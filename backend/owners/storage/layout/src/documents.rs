@@ -14,6 +14,7 @@ pub enum Document {
     JavaCatalog,
     Profile,
     RuntimeReceipt,
+    ContentNamesIndex,
 }
 
 impl Document {
@@ -25,6 +26,7 @@ impl Document {
             Self::JavaCatalog => "javas.json",
             Self::Profile => ".axlprofile",
             Self::RuntimeReceipt => ".axlauncher-complete",
+            Self::ContentNamesIndex => "content-names.sqlite3",
         })
     }
 
@@ -39,6 +41,7 @@ impl Document {
             Self::Settings => ("settings.lock", Mode::WaitExclusive),
             Self::JavaCatalog => ("javas.lock", Mode::WaitExclusive),
             Self::RuntimeReceipt => (".axlauncher-install.lock", Mode::TryExclusive),
+            Self::ContentNamesIndex => ("content-names.lock", Mode::WaitExclusive),
         };
         file_lock::with_parents(&directory.join(name), mode)
     }
@@ -55,6 +58,7 @@ pub enum ManagedFile<'name> {
     SettingsQuarantine,
     InstanceContentCache,
     InstanceContentStaging,
+    ContentChangeJournal,
     InstanceRuntime,
     MinecraftPrivate,
     MinecraftInstallLock,
@@ -82,6 +86,13 @@ pub enum ManagedFile<'name> {
     },
     InstanceOptions,
     InstanceMods,
+    InstanceResourcePacks,
+    InstanceShaderPacks,
+    InstanceSaves,
+    WorldDataPacks,
+    WorldMarker,
+    ContentNamesSource,
+    ContentNamesArchive,
     JobDocument(&'name str),
     DownloadBatchOutput(usize),
     RuntimeStaging,
@@ -94,6 +105,7 @@ impl ManagedFile<'_> {
             Self::SettingsQuarantine => directory.join("settings.json.invalid"),
             Self::InstanceContentCache => directory.join(".axlcache"),
             Self::InstanceContentStaging => directory.join(".axl-staging"),
+            Self::ContentChangeJournal => directory.join("changes.json"),
             Self::InstanceRuntime => directory.join(".axl-runtime"),
             Self::MinecraftPrivate => directory.join(minecraft::AXOLOTL_DIRECTORY),
             Self::MinecraftInstallLock => minecraft::private_path(directory, "install.lock"),
@@ -122,6 +134,13 @@ impl ManagedFile<'_> {
             }
             Self::InstanceOptions => directory.join("options.txt"),
             Self::InstanceMods => directory.join("mods"),
+            Self::InstanceResourcePacks => directory.join("resourcepacks"),
+            Self::InstanceShaderPacks => directory.join("shaderpacks"),
+            Self::InstanceSaves => directory.join("saves"),
+            Self::WorldDataPacks => directory.join("datapacks"),
+            Self::WorldMarker => directory.join("level.dat"),
+            Self::ContentNamesSource => directory.join("data/names.sqlite3"),
+            Self::ContentNamesArchive => directory.join("content-names.sqlite3.xz"),
             Self::JobDocument(id) => directory.join(format!("{id}.json")),
             Self::RuntimeStaging => directory.join(".axlauncher-staging"),
             Self::RuntimePackedObject(name) => Self::RuntimeStaging

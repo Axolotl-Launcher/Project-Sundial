@@ -113,8 +113,16 @@ impl RootView {
         self.page == shell::Page::Instances
     }
 
-    fn content_page_is_open(&self) -> bool {
-        self.page == shell::Page::Content
+    fn content_instance(&self) -> Option<axlauncher_core::desktop::instance_model::InstanceId> {
+        match self.page {
+            shell::Page::InstanceContent(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    #[cfg(feature = "dev-tools")]
+    fn debug_page_is_open(&self) -> bool {
+        self.page == shell::Page::Debug
     }
 
     #[cfg(feature = "dev-tools")]
@@ -212,6 +220,7 @@ impl RootView {
         #[cfg(feature = "dev-tools")]
         self.invalidate_inspection();
         self.defer_content_index(cx);
+        self.prune_content_cart(cx);
         cx.notify();
     }
     fn record_loaded_selection(
