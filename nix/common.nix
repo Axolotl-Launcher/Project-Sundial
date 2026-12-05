@@ -11,8 +11,9 @@ let
     fileset = lib.fileset.unions [
       ../Cargo.lock
       ../.cargo/config.toml
-      # frontend/ui embeds the window icon with include_bytes!.
+      # frontend/ui embeds the window icon and UI font with include_bytes!.
       ../packaging/icons
+      ../frontend/ui/assets
       ../frontend/content-render/assets
       ../frontend/app/locales
       (lib.fileset.fileFilter (file: file.name == "Cargo.toml") ../.)
@@ -126,6 +127,8 @@ in
     runHook preInstall
 
     install -Dm755 target/release/axlauncher "$out/bin/axlauncher"
+    install -Dm644 frontend/ui/assets/NotoSansSC-OFL.txt \
+      "$out/share/doc/axlauncher/NotoSansSC-OFL.txt"
 
     runHook postInstall
   '';
