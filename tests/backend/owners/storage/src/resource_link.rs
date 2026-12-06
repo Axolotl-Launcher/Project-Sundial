@@ -54,6 +54,10 @@ fn can_symlink() -> bool {
     link::create_symlink(&target, &root.path().join("link")).is_ok()
 }
 
+fn canonical(path: &Path) -> PathBuf {
+    dunce::canonicalize(path).unwrap()
+}
+
 #[test]
 fn managed_links_may_target_global_share_or_a_portable_root() {
     let fixture = Fixture::new();
@@ -249,7 +253,10 @@ fn a_moved_portable_package_relocates_a_broken_link() {
         HealOutcome::Relocated
     );
     assert_eq!(fs::read(&destination).unwrap(), b"moved");
-    assert_eq!(fs::read_link(&destination).unwrap(), new_file);
+    assert_eq!(
+        canonical(&fs::read_link(&destination).unwrap()),
+        canonical(&new_file)
+    );
 }
 
 #[test]
@@ -278,7 +285,10 @@ fn a_broken_link_relinks_to_another_local_copy() {
         HealOutcome::Relinked
     );
     assert_eq!(fs::read(&destination).unwrap(), b"lateral");
-    assert_eq!(fs::read_link(&destination).unwrap(), shared);
+    assert_eq!(
+        canonical(&fs::read_link(&destination).unwrap()),
+        canonical(&shared)
+    );
 }
 
 #[test]
@@ -338,7 +348,10 @@ fn a_tree_repair_reports_relinked_and_unresolved_entries() {
     assert_eq!(summary.unresolved, 1);
     assert_eq!(summary.missing, [unresolved]);
     assert_eq!(fs::read(&relink).unwrap(), b"tree");
-    assert_eq!(fs::read_link(&relink).unwrap(), source);
+    assert_eq!(
+        canonical(&fs::read_link(&relink).unwrap()),
+        canonical(&source)
+    );
 }
 
 #[test]

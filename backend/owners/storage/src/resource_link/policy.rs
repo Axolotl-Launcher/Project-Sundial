@@ -171,7 +171,22 @@ fn normalize(path: &Path) -> PathBuf {
 /// Windows may address the same directory through an 8.3 short name, so the
 /// lexical fallback alone would not match a canonical destination.
 fn comparable(path: &Path) -> PathBuf {
-    dunce::canonicalize(path).unwrap_or_else(|_| normalize(path))
+    let path = normalize(path);
+    let mut suffix = Vec::new();
+    let mut current = path.as_path();
+    loop {
+        if let Ok(canonical) = dunce::canonicalize(current) {
+            return suffix
+                .iter()
+                .rev()
+                .fold(canonical, |base, part| base.join(part));
+        }
+        let (Some(parent), Some(name)) = (current.parent(), current.file_name()) else {
+            return path;
+        };
+        suffix.push(name);
+        current = parent;
+    }
 }
 
 fn push_component(normalized: &mut PathBuf, component: Component<'_>) {
