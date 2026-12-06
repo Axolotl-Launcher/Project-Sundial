@@ -261,13 +261,11 @@ fn read_instance_file(
         }
         return file_stamp(&metadata);
     };
+    if managed_link {
+        return copy_managed_link(&physical, destination, name);
+    }
     let mut read = OpenOptions::new();
-    let follow = if managed_link {
-        FollowSymlinks::Yes
-    } else {
-        FollowSymlinks::No
-    };
-    read.read(true).follow(follow);
+    read.read(true).follow(FollowSymlinks::No);
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         use cap_std::fs::OpenOptionsExt;
@@ -291,6 +289,40 @@ fn read_instance_file(
         )));
     }
     output.set_permissions(portable_file_permissions(permissions))?;
+    Ok(after)
+}
+
+/// Copies a managed link through its verified target.
+///
+/// The target lives in another share root, so the capability handle cannot
+/// follow it. The link policy keeps the open constrained to managed storage.
+fn copy_managed_link(physical: &Path, destination: &Dir, name: &Path) -> io::Result<FileStamp> {
+    let mut input = std::fs::File::open(physical)?;
+    let before = input.metadata()?;
+    if !before.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "Cannot copy a link or special file in the instance: {}",
+                name.display()
+            ),
+        ));
+    }
+    let mut output =
+        destination.open_with(name, OpenOptions::new().write(true).create_new(true))?;
+    let copied = io::copy(&mut input, &mut output)?;
+    let permissions = before.permissions();
+    let before = std_file_stamp(&before)?;
+    let after = std_file_stamp(&input.metadata()?)?;
+    if copied != before.size || before != after {
+        return Err(io::Error::other(format!(
+            "The instance file {} changed while copying.",
+            name.display()
+        )));
+    }
+    output.set_permissions(portable_file_permissions(
+        cap_std::fs::Permissions::from_std(permissions),
+    ))?;
     Ok(after)
 }
 
