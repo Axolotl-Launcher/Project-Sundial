@@ -6,8 +6,7 @@ use std::path::{Path, PathBuf};
 use axlauncher_launch::{SystemJava, Target, Version, chain};
 use axlauncher_spi::{LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution, ModLoader};
 use axlauncher_storage::{
-    GameDir, ManagedFile, ResourceLinker, VersionPath, processor_marker::ProcessorMarker,
-    write_atomic,
+    GameDir, ManagedFile, VersionPath, processor_marker::ProcessorMarker, write_atomic,
 };
 use axlauncher_worker::installation::{MinecraftInstall, Target as InstallTarget};
 
@@ -44,8 +43,7 @@ impl Install<'_> {
         }
         let directory = ManagedFile::MinecraftStagedFolder(name).path(stage);
         let client = ManagedFile::MinecraftStagedClient(name).path(stage);
-        let linker =
-            ResourceLinker::from_data_dir(&self.data).map_err(|error| error.to_string())?;
+        let linker = self.linker();
         let placement = Placement {
             tree: &tree,
             directory: &directory,
@@ -181,8 +179,7 @@ impl Install<'_> {
         resolution: LoaderResolution,
         java: &SystemJava,
     ) -> Result<LoaderProfile, String> {
-        let linker =
-            ResourceLinker::from_data_dir(&self.data).map_err(|error| error.to_string())?;
+        let linker = self.linker();
         let operation = loader::InstallRequest {
             network: &self.network,
             downloader: &self.relay,
@@ -289,8 +286,7 @@ impl Install<'_> {
         if directory != tree.root() && document.parent() != Some(directory) {
             return Err("The repair directory does not belong to this Minecraft version.".into());
         }
-        let linker =
-            ResourceLinker::from_data_dir(&self.data).map_err(|error| error.to_string())?;
+        let linker = self.linker();
         let placement = Placement {
             tree,
             directory,
@@ -307,8 +303,7 @@ impl Install<'_> {
             self.minecraft_processors(tree, target.game_version(), &version, &client, java)
                 .await?;
         }
-        let linker =
-            ResourceLinker::from_data_dir(&self.data).map_err(|error| error.to_string())?;
+        let linker = self.linker();
         axlauncher_install::prepare::check_local_files(
             tree,
             directory,

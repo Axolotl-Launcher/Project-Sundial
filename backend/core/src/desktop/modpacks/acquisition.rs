@@ -273,7 +273,7 @@ async fn download_remaining(
     }
     let directory = pack.staging.directory();
     let files = pack.plan.downloads();
-    let linker = ResourceLinker::from_data_dir(&pack.data).map_err(|error| error.to_string())?;
+    let linker = linker_for(&pack.data);
     let linker = &linker;
     let size = |index: usize| files[index].size_hint().unwrap_or(0);
     remaining.sort_by_key(|&index| Reverse(size(index)));
@@ -324,16 +324,17 @@ async fn download_remaining(
     failure.map_or(Ok(()), Err)
 }
 
-async fn acquire(
+fn linker_for(data: &DataDir) -> ResourceLinker {
+    ResourceLinker::for_data(data, axlauncher_state::archives::portable_roots(data))
+}
+
+pub(super) async fn acquire(
     downloader: &impl FileDownloader,
     linker: &ResourceLinker,
     directory: &Path,
     file: &Download,
 ) -> Result<Option<ManualFilePrompt>, String> {
     let destination = directory.join(file.path());
-    if file.urls().is_empty() {
-        return offer_manual(file, None);
-    }
     if let Some(sha1) = file.sha1() {
         match linker.restore_known(&destination, sha1, None) {
             Ok(true) => return Ok(None),
@@ -344,6 +345,9 @@ async fn acquire(
                 "could not reuse a verified local copy"
             ),
         }
+    }
+    if file.urls().is_empty() {
+        return offer_manual(file, None);
     }
     match download(downloader, &destination, file).await {
         Ok(()) => Ok(None),
@@ -381,3 +385,7 @@ mod tests;
 #[cfg(test)]
 #[path = "../../../../../tests/backend/core/src/desktop/modpacks/acquisition/download_mode.rs"]
 mod mode_tests;
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/core/src/desktop/modpacks/acquisition/manual_copy.rs"]
+mod manual_copy_tests;

@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use axlauncher_content_index::{
-    Cache, CacheRow, ContentPath, FileStamp, HashedFile, ScanFile, Sha1, plan, unix_nanos,
+    Cache, CacheRow, ContentPath, FileStamp, FollowPolicy, HashedFile, ScanFile, Sha1, plan,
+    unix_nanos,
 };
 use axlauncher_domain::ResourceKind;
 
@@ -16,6 +17,7 @@ use super::LocalHash;
 /// A reconciled local file list and the hashes observed in this round.
 pub struct Inventory {
     files: BTreeMap<ContentPath, InventoryFile>,
+    policy: FollowPolicy,
     hashed: usize,
     reverified: bool,
 }
@@ -33,6 +35,7 @@ impl Inventory {
     /// The current files and the paths that still need hashing.
     pub fn from_scan(
         cache: &Cache,
+        policy: &FollowPolicy,
         files: impl IntoIterator<Item = (ScanFile, ResourceKind, bool)>,
     ) -> (Self, Vec<ContentPath>) {
         let mut states = BTreeMap::new();
@@ -79,6 +82,7 @@ impl Inventory {
         (
             Self {
                 files,
+                policy: policy.clone(),
                 hashed: 0,
                 reverified: false,
             },
@@ -92,13 +96,16 @@ impl Inventory {
     ) -> impl Iterator<Item = LocalHash> + 'a {
         self.files.iter().filter_map(move |(path, file)| {
             let sha1 = file.sha1.as_ref().filter(|_| !file.verify)?.clone();
-            Some(LocalHash::new(
-                sha1,
-                file.kind,
-                directory.join(path.as_str()),
-                file.stamp,
-                None,
-            ))
+            Some(
+                LocalHash::new(
+                    sha1,
+                    file.kind,
+                    directory.join(path.as_str()),
+                    file.stamp,
+                    None,
+                )
+                .with_policy(&self.policy),
+            )
         })
     }
 
@@ -126,7 +133,8 @@ impl Inventory {
             directory.join(path.as_str()),
             file.stamp,
             Some(hashed.filtered_length),
-        );
+        )
+        .with_policy(&self.policy);
         file.sha1 = Some(hashed.sha1);
         self.reverified |= std::mem::take(&mut file.verify);
         self.hashed += 1;

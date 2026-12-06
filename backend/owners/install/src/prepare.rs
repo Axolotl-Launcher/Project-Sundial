@@ -245,6 +245,44 @@ fn restore_known_files(
         .collect()
 }
 
+/// Restores flat asset copies whose hashed object is already local.
+///
+/// The legacy flat tree is absent from the download queue, so readiness would
+/// otherwise reject a pre-1.7.3 version even with every object present.
+#[axlauncher_attributes::compat(
+    reason = "Minecraft 1.7.2 and older require hashed objects copied into a flat virtual or resources tree",
+    remove_when = "Minecraft versions prior to 1.7.3 are dropped"
+)]
+pub fn restore_flat_copies(
+    game_root: &GameDir,
+    game_directory: &Path,
+    version: &Version,
+    index: &AssetIndexDocument,
+) -> (usize, Vec<String>) {
+    let Some(asset_index) = &version.asset_index else {
+        return (0, Vec::new());
+    };
+    let mut restored = 0;
+    let mut failures = Vec::new();
+    for (destination, hash) in
+        assets::missing_flat_copies(game_root, game_directory, &asset_index.id, index)
+    {
+        let Some(source) = game_root.asset_object(hash) else {
+            continue;
+        };
+        if !source.is_file() {
+            continue;
+        }
+        let result = std::fs::read(&source)
+            .and_then(|bytes| axlauncher_storage::write_atomic(&destination, &bytes));
+        match result {
+            Ok(()) => restored += 1,
+            Err(error) => failures.push(format!("{}: {error}", destination.display())),
+        }
+    }
+    (restored, failures)
+}
+
 #[axlauncher_attributes::compat(
     reason = "Pre-1.7.3 versions fail at runtime if flat virtual or resources asset copies are missing",
     remove_when = "Minecraft versions prior to 1.7.3 are dropped"
@@ -296,3 +334,7 @@ fn local_index(
         std::fs::read(&path).map_err(|error| format!("Cannot read {}: {error}", path.display()))?;
     parse_local_index(game_root, index, &bytes).map_err(|error| error.to_string())
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/backend/owners/install/src/prepare.rs"]
+mod tests;

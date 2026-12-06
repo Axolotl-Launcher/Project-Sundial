@@ -132,6 +132,32 @@ pub fn read(archive_root: &Path) -> Result<Option<ArchiveDocument>, ArchiveError
     read_archive_unlocked(archive_root)
 }
 
+/// Every live portable package registered in L1.
+///
+/// A corrupt registry fails closed to no portable roots: unrelated operations
+/// keep the L0 share policy, and the parse failure is surfaced on its own.
+pub fn portable_roots(data: &DataDir) -> Vec<PathBuf> {
+    let device_root = data.layers().device_user();
+    let path = Document::Archives.path(device_root);
+    match read_registry(&path) {
+        Ok(registry) => registry
+            .archives
+            .into_iter()
+            .filter(|entry| entry.mode == ArchiveMode::Portable)
+            .map(|entry| entry.root_path)
+            .filter(|root| root.is_dir())
+            .collect(),
+        Err(error) => {
+            tracing::warn!(
+                path = %path.display(),
+                %error,
+                "archive registry is unreadable; portable roots are refused"
+            );
+            Vec::new()
+        }
+    }
+}
+
 /// The selected Minecraft account is written to the active archive.
 pub fn set_selected_account(
     archive_root: &Path,

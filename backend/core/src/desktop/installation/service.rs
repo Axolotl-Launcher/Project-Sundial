@@ -297,12 +297,10 @@ impl InstallRequest {
         if cancellation.is_cancelled() {
             return Err("Installation cancelled.".into());
         }
-        let command = configure(worker::Command::new(
+        let command = configure(preparation::command(
             &self.data,
             self.target.0.clone(),
-            self.options.mirrors(),
-            axlauncher_download_spi::DEFAULT_CONCURRENCY,
-            java::install_snapshot(&self.data),
+            &self.options,
         ))?;
         on_worker(worker::install_traced(
             Some(observation.trace()),

@@ -301,9 +301,12 @@ fn visit_link(
     policy: &ShareLinkPolicy,
     entry: &mut impl FnMut(fs::DirEntry, fs::Metadata) -> io::Result<()>,
 ) -> io::Result<()> {
-    match managed_file_metadata(&item.path(), policy)? {
-        Some(target) => entry(item, target),
-        None => Ok(()),
+    match managed_file_metadata(&item.path(), policy) {
+        Ok(Some(target)) => entry(item, target),
+        // A link removed since the scan read its metadata is simply gone.
+        Ok(None) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
     }
 }
 
@@ -312,7 +315,12 @@ fn metadata_for(path: &Path, policy: &ShareLinkPolicy) -> io::Result<Option<fs::
     if !is_link(&metadata) {
         return Ok(Some(metadata));
     }
-    managed_file_metadata(path, policy)
+    match managed_file_metadata(path, policy) {
+        Ok(Some(metadata)) => Ok(Some(metadata)),
+        Ok(None) => Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 fn managed_file_metadata(

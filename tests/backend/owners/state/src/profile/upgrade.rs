@@ -262,3 +262,95 @@ fn in_place_upgrade_rolls_back_if_a_save_changes_during_preparation() {
     );
     assert_eq!(super::super::discover(profiles).instances.len(), 1);
 }
+
+#[cfg(unix)]
+#[test]
+fn in_place_upgrade_accepts_a_managed_content_link() {
+    let root = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(root.path()).unwrap();
+    let profiles = data.path(DataPath::Profiles);
+    let source = super::super::create(profiles, "Linked", Game::new("1.20.1")).unwrap();
+    let portable = root.path().join("pack");
+    let target = portable.join(".axolotl/share/mods/linked.jar");
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    fs::write(&target, b"linked mod").unwrap();
+    register_portable(&data, &portable);
+    fs::create_dir(source.join("mods")).unwrap();
+    std::os::unix::fs::symlink(&target, source.join("mods/linked.jar")).unwrap();
+    let original = read(&source).unwrap().unwrap();
+
+    let staged = StagedProfile::new(profiles).unwrap();
+    let (profile, snapshot) = staged
+        .copy_for_upgrade(
+            &data,
+            &source,
+            &original,
+            "Linked (upgraded)".into(),
+            Game::new("1.21.1"),
+        )
+        .unwrap();
+    let backup =
+        staged.publish_upgrade_in_place(snapshot, profile, "1.21.1", "Linked (backup)".into());
+
+    assert!(backup.is_ok());
+    assert_eq!(
+        fs::read(source.join("mods/linked.jar")).unwrap(),
+        b"linked mod"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn in_place_upgrade_still_rejects_an_unrelated_change_to_a_managed_link() {
+    let root = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(root.path()).unwrap();
+    let profiles = data.path(DataPath::Profiles);
+    let source = super::super::create(profiles, "Linked", Game::new("1.20.1")).unwrap();
+    let portable = root.path().join("pack");
+    let target = portable.join(".axolotl/share/mods/linked.jar");
+    fs::create_dir_all(target.parent().unwrap()).unwrap();
+    fs::write(&target, b"linked mod").unwrap();
+    register_portable(&data, &portable);
+    fs::create_dir(source.join("mods")).unwrap();
+    std::os::unix::fs::symlink(&target, source.join("mods/linked.jar")).unwrap();
+    let original = read(&source).unwrap().unwrap();
+
+    let staged = StagedProfile::new(profiles).unwrap();
+    let (profile, snapshot) = staged
+        .copy_for_upgrade(
+            &data,
+            &source,
+            &original,
+            "Linked (upgraded)".into(),
+            Game::new("1.21.1"),
+        )
+        .unwrap();
+    fs::remove_file(source.join("mods/linked.jar")).unwrap();
+
+    assert!(
+        staged
+            .publish_upgrade_in_place(snapshot, profile, "1.21.1", "Backup".into())
+            .is_err()
+    );
+    assert!(target.is_file());
+}
+
+#[cfg(unix)]
+fn register_portable(data: &DataDir, root: &std::path::Path) {
+    let registry = data.layers().device_user().join(".axolotl/archives.json");
+    fs::create_dir_all(registry.parent().unwrap()).unwrap();
+    fs::write(
+        &registry,
+        serde_json::json!({
+            "schema_version": 1,
+            "archives": [{
+                "archive_id": "aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "root_path": root.to_string_lossy(),
+                "executable_path": root.join("axlauncher").to_string_lossy(),
+                "mode": "portable"
+            }]
+        })
+        .to_string(),
+    )
+    .unwrap();
+}

@@ -213,7 +213,7 @@ fn a_manifest_with_the_wrong_hash_is_not_saved() {
 }
 
 #[test]
-fn offline_check_detects_a_missing_pre_1_6_resource_copy() {
+fn offline_install_restores_a_missing_pre_1_6_resource_copy_from_its_object() {
     use crate::test_tempfile as tempfile;
 
     let root = tempfile::tempdir().unwrap();

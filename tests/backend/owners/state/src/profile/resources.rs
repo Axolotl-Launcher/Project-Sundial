@@ -19,6 +19,9 @@ fn create_link(target: &Path, link: &Path) {
     std::os::windows::fs::symlink_file(target, link).unwrap();
 }
 
+#[path = "resources/dangling.rs"]
+mod dangling;
+
 #[cfg(any(unix, windows))]
 #[test]
 fn managed_links_are_listed_and_wild_links_are_skipped() {

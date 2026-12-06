@@ -213,16 +213,10 @@ impl LaunchJob {
     }
 
     fn mod_count_policy(&self) -> ShareLinkPolicy {
-        match ShareLinkPolicy::from_data_dir(&self.data) {
-            Ok(policy) => policy,
-            Err(error) => {
-                tracing::warn!(
-                    %error,
-                    "could not load the share link policy; managed mods are not counted"
-                );
-                ShareLinkPolicy::deny_all()
-            }
-        }
+        ShareLinkPolicy::for_data(
+            &self.data,
+            axlauncher_state::archives::portable_roots(&self.data),
+        )
     }
 
     fn configured_java(&self) -> Result<(SystemJava, LaunchRequest), FlowError> {
@@ -258,8 +252,10 @@ impl LaunchJob {
         let game = &self.request.game_root;
         let version = self.version_id();
         let target = Target::host();
-        let linker = ResourceLinker::from_data_dir(&self.data)
-            .map_err(|error| LaunchFailure::Failed(error.to_string()))?;
+        let linker = ResourceLinker::for_data(
+            &self.data,
+            axlauncher_state::archives::portable_roots(&self.data),
+        );
         heal_instance_content(self.instance_directory(), &linker)?;
         let checked = if self.vanilla {
             vanilla::check_files(game, version, &target, Some(&linker))

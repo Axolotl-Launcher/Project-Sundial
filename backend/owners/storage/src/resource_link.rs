@@ -67,12 +67,13 @@ pub struct ResourceLinker {
 }
 
 impl ResourceLinker {
-    pub fn from_data_dir(data: &DataDir) -> io::Result<Self> {
-        Ok(Self {
-            policy: ShareLinkPolicy::from_data_dir(data)?,
+    /// Builds a linker from the snapshot and the portable roots its owner resolves.
+    pub fn for_data(data: &DataDir, portable_roots: impl IntoIterator<Item = PathBuf>) -> Self {
+        Self {
+            policy: ShareLinkPolicy::for_data(data, portable_roots),
             mode: data.run_mode(),
             capabilities: LinkCapabilities::default(),
-        })
+        }
     }
 
     pub fn new(policy: ShareLinkPolicy, mode: RunMode) -> Self {
@@ -164,6 +165,14 @@ impl ResourceLinker {
         Ok(self.place(path, sha1, &sources)? != Placement::Missing)
     }
 
+    /// Moves downloaded bytes into L0 share and links `path` back to them.
+    ///
+    /// A download that landed outside the launcher's shared tree (an external
+    /// Minecraft root) is adopted once verified, so the next repair can reuse it.
+    pub fn adopt_shared(&self, path: &Path, sha1: &str) -> io::Result<()> {
+        place::adopt_shared(&self.policy, self.mode, path, sha1)
+    }
+
     /// Relocates or relinks a broken managed entry, then reports its state.
     pub fn heal(&self, path: &Path, expected: Option<&str>) -> io::Result<HealOutcome> {
         let metadata = match fs::symlink_metadata(path) {
@@ -187,7 +196,7 @@ impl ResourceLinker {
             return Ok(HealOutcome::Unresolved);
         };
         if let Some(candidate) = self.find_relocation(&old_target, expected)? {
-            self.point_at(path, &candidate)?;
+            self.point_at(path, &candidate, Some(expected))?;
             return Ok(HealOutcome::Relocated);
         }
         if let Some(source) = search::find_source(
@@ -195,7 +204,7 @@ impl ResourceLinker {
             expected,
             search::share_tail(&old_target).as_deref(),
         )? {
-            self.point_at(path, &source)?;
+            self.point_at(path, &source, Some(expected))?;
             return Ok(HealOutcome::Relinked);
         }
         Ok(HealOutcome::Unresolved)
@@ -228,7 +237,7 @@ impl ResourceLinker {
         };
         match self.find_relocation(old_target, expected)? {
             Some(candidate) => {
-                self.point_at(path, &candidate)?;
+                self.point_at(path, &candidate, Some(expected))?;
                 Ok(HealOutcome::Relocated)
             }
             None => Ok(HealOutcome::Wild),
@@ -328,9 +337,9 @@ impl ResourceLinker {
     }
 
     /// A portable package keeps an independent entity; an install may link.
-    fn point_at(&self, path: &Path, source: &Path) -> io::Result<()> {
+    fn point_at(&self, path: &Path, source: &Path, expected: Option<&str>) -> io::Result<()> {
         if self.mode == RunMode::Portable {
-            link::copy_atomic(source, path)?;
+            link::copy_atomic_verified(source, path, expected)?;
             return Ok(());
         }
         link::replace_symlink(path, source)

@@ -80,6 +80,26 @@ pub(crate) fn reflink_atomic(source: &Path, destination: &Path) -> io::Result<()
     replace_path(&temporary, destination)
 }
 
+/// Reflinks, then proves the published bytes match `expected`.
+///
+/// A reflink snapshots at copy time, so a source that changed after the caller
+/// verified it would otherwise publish bytes the launcher never approved.
+pub(crate) fn reflink_atomic_verified(
+    source: &Path,
+    destination: &Path,
+    expected: &str,
+) -> io::Result<()> {
+    reflink_atomic(source, destination)?;
+    if sha1_matches(destination, expected)? {
+        return Ok(());
+    }
+    fs::remove_file(destination)?;
+    Err(io::Error::new(
+        io::ErrorKind::InvalidData,
+        format!("{} changed while being copied", source.display()),
+    ))
+}
+
 pub(crate) fn hard_link_atomic(source: &Path, destination: &Path) -> io::Result<()> {
     let temporary = temporary_path(destination)?;
     remove_if_present(&temporary)?;
@@ -98,13 +118,30 @@ fn mark_read_only(path: &Path) -> io::Result<()> {
     fs::set_permissions(path, permissions)
 }
 
-pub(crate) fn copy_atomic(source: &Path, destination: &Path) -> io::Result<()> {
+/// Copies, then proves the staged bytes still match `expected` before publishing.
+///
+/// A source can change after the caller's own verification and during the copy;
+/// checking the completed temporary file keeps those bytes out of `destination`.
+pub(crate) fn copy_atomic_verified(
+    source: &Path,
+    destination: &Path,
+    expected: Option<&str>,
+) -> io::Result<()> {
     let temporary = temporary_path(destination)?;
     remove_if_present(&temporary)?;
     let result = copy_to(source, &temporary);
     if let Err(error) = result {
         let _ = fs::remove_file(&temporary);
         return Err(error);
+    }
+    if let Some(expected) = expected
+        && !sha1_matches(&temporary, expected)?
+    {
+        fs::remove_file(&temporary)?;
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{} changed while being copied", source.display()),
+        ));
     }
     replace_path(&temporary, destination)
 }

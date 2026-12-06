@@ -105,7 +105,8 @@ fn a_registered_tree_is_serialized_without_exporting_the_host_lock() {
     let bytes = serde_json::to_vec(&command).unwrap();
     let worker: installation::Command = serde_json::from_slice(&bytes).unwrap();
     assert!(worker.lock(&data).is_err());
-    let (rebuilt, _, _, _, _, native) = worker.into_install().unwrap();
+    let (rebuilt, _, _, _, _, portable_roots, native) = worker.into_install().unwrap();
+    assert!(portable_roots.is_empty());
     let native = native.unwrap();
     assert_eq!(native.tree(&rebuilt), game);
     assert_eq!(native.staging(), Some(stage.path()));

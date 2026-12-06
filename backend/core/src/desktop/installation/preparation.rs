@@ -8,6 +8,22 @@ use super::{
     StagedMinecraftPack, TaskStages, java, on_worker, worker,
 };
 
+/// The worker command shared by shared installs, repairs and loader installs.
+pub(super) fn command(
+    data: &DataDir,
+    target: worker::Target,
+    options: &DownloadOptions,
+) -> worker::Command {
+    worker::Command::new(
+        data,
+        target,
+        options.mirrors(),
+        axlauncher_download_spi::DEFAULT_CONCURRENCY,
+        java::install_snapshot(data),
+    )
+    .with_portable_roots(axlauncher_state::archives::portable_roots(data))
+}
+
 impl InstallTarget {
     /// Shared installations exclude isolated runtimes and unsupported loaders.
     pub fn for_game(game: &super::Game) -> Option<Self> {
@@ -69,13 +85,7 @@ pub(in crate::desktop) fn prepare_shared(
     let started = Instant::now();
     let metrics = Metrics::global();
     metrics.counter(metric::INSTALL_STARTED).inc();
-    let command = worker::Command::new(
-        data,
-        target.0,
-        options.mirrors(),
-        axlauncher_download_spi::DEFAULT_CONCURRENCY,
-        java::install_snapshot(data),
-    );
+    let command = command(data, target.0, &options);
     let command = match stage {
         Some(stage) => stage.configure(data, command),
         None => Ok(command),

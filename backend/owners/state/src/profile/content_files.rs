@@ -50,7 +50,11 @@ pub fn content_location(
 ) -> Result<PathBuf, ContentFileError> {
     let directory = folders::current_directory(paths, directory, id)
         .map_err(|_| ContentFileError::InstanceChanged)?;
-    content_file_location(&directory, relative, &ResourceLinker::from_data_dir(paths)?)
+    content_file_location(
+        &directory,
+        relative,
+        &ResourceLinker::for_data(paths, crate::archives::portable_roots(paths)),
+    )
 }
 
 pub fn content_file_location(
@@ -236,7 +240,7 @@ pub fn lock_content_files(
     let original_staging = ManagedFile::InstanceContentStaging.path(directory);
     let directory = folders::current_directory(paths, directory, id)
         .map_err(|_| ContentFileError::InstanceChanged)?;
-    let linker = ResourceLinker::from_data_dir(paths)?;
+    let linker = ResourceLinker::for_data(paths, crate::archives::portable_roots(paths));
     let lock = ContentWriterLock::for_profile(&directory).map_err(io::Error::from)?;
     folders::check_identity(&directory, id).map_err(|_| ContentFileError::InstanceChanged)?;
     let staging = ManagedFile::InstanceContentStaging.path(&directory);

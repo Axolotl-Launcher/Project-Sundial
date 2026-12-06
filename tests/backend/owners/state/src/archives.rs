@@ -183,3 +183,25 @@ fn an_unreadable_old_archive_never_reassigns_the_registration() {
         assert_eq!(registry.archives[0].root_path, old);
     }
 }
+
+#[test]
+fn an_unreadable_registry_refuses_portable_roots_without_failing() {
+    let root = TempRoot::new();
+    let data = DataDir::isolated(root.path()).unwrap();
+    let path = Document::Archives.path(data.layers().device_user());
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, b"{ not json").unwrap();
+
+    assert!(portable_roots(&data).is_empty());
+}
+
+#[test]
+fn a_live_portable_registration_supplies_its_root() {
+    let root = TempRoot::new();
+    let global = root.path().join("global");
+    let archive = root.path().join("pack");
+    let data = portable(&global, &archive);
+    prepare(&data).unwrap();
+
+    assert_eq!(portable_roots(&data), [archive]);
+}

@@ -91,7 +91,13 @@ pub fn move_instance_folder(directory: &Path, destination: &Path) -> io::Result<
 }
 
 /// The directory entries and file stamps read during a profile copy.
-pub struct InstanceFolderSnapshot(BTreeMap<PathBuf, Option<FileStamp>>);
+///
+/// The snapshot keeps the link policy it was taken with, so a later re-scan
+/// classifies links exactly as the copy did.
+pub struct InstanceFolderSnapshot {
+    entries: BTreeMap<PathBuf, Option<FileStamp>>,
+    policy: ShareLinkPolicy,
+}
 
 #[derive(PartialEq, Eq)]
 struct FileStamp {
@@ -102,9 +108,8 @@ struct FileStamp {
 impl InstanceFolderSnapshot {
     /// Rejects a changed source before an in-place upgrade can replace it.
     pub fn check(&self, source: &Path, exclude_at_root: &[PathBuf]) -> io::Result<()> {
-        let current =
-            read_instance_folder(source, None, exclude_at_root, &ShareLinkPolicy::deny_all())?;
-        if self.0 == current.0 {
+        let current = read_instance_folder(source, None, exclude_at_root, &self.policy)?;
+        if self.entries == current.entries {
             Ok(())
         } else {
             Err(io::Error::other(
@@ -160,7 +165,10 @@ fn read_instance_folder(
     while let Some(folder) = pending.pop() {
         scan_folder(folder, exclude_at_root, policy, &mut pending, &mut snapshot)?;
     }
-    Ok(InstanceFolderSnapshot(snapshot))
+    Ok(InstanceFolderSnapshot {
+        entries: snapshot,
+        policy: policy.clone(),
+    })
 }
 
 struct FolderRead {

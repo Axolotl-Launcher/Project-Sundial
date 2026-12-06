@@ -6,7 +6,9 @@ use std::io;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
 
-use axlauncher_content_index::{Cache, CacheRow, ContentPath, ScanFile, Target, unix_nanos};
+use axlauncher_content_index::{
+    Cache, CacheRow, ContentPath, FollowPolicy, ScanFile, Target, unix_nanos,
+};
 use axlauncher_instance_content::ResolveProgress;
 use axlauncher_instance_content::file_reads::{HashQueue, Inventory, LocalHash};
 use axlauncher_state::profile::{self, Resource, ResourceKind};
@@ -62,6 +64,7 @@ impl Request {
 struct Round {
     cache: Cache,
     inventory: Inventory,
+    policy: ShareLinkPolicy,
     update: UpdateState,
     target: Option<Target>,
     resolved: usize,
@@ -184,16 +187,19 @@ impl Round {
     ) -> Result<(Self, Vec<ContentPath>), ContentError> {
         let target = instance.target()?;
         let cache = instance.read_cache()?;
-        let linker = ResourceLinker::from_data_dir(data)?;
+        let roots = axlauncher_state::archives::portable_roots(data);
+        let policy = ShareLinkPolicy::for_data(data, roots);
+        let linker = ResourceLinker::new(policy.clone(), data.run_mode());
         heal_links(&linker, instance, &cache)?;
-        let policy = ShareLinkPolicy::from_data_dir(data)?;
         let files = scan_files(instance.game_directory(), &policy)?;
-        let (inventory, queue) = Inventory::from_scan(&cache, files);
+        let follow = FollowPolicy::new(policy.clone());
+        let (inventory, queue) = Inventory::from_scan(&cache, &follow, files);
         let update = local_update_state(target.as_ref());
         Ok((
             Self {
                 cache,
                 inventory,
+                policy,
                 update,
                 target,
                 resolved: 0,
@@ -219,7 +225,8 @@ impl Round {
         work: &mut HashWork<'_>,
         publish: &mut (impl FnMut(ContentStage, Sample) + Send),
     ) -> Result<(), ContentError> {
-        let mut hashes = HashQueue::new(directory, queue, work.stop);
+        let follow = FollowPolicy::new(self.policy.clone());
+        let mut hashes = HashQueue::new(directory, &follow, queue, work.stop);
         let mut last_sample = Instant::now();
         loop {
             tokio::select! {

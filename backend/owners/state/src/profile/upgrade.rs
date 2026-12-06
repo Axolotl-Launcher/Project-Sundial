@@ -41,7 +41,7 @@ impl StagedProfile {
         let source = current_directory(data, directory, expected.id())?;
         let _lock = Document::Profile.lock(&source).map_err(io::Error::from)?;
         check_source(&source, expected)?;
-        let policy = ShareLinkPolicy::from_data_dir(data)?;
+        let policy = ShareLinkPolicy::for_data(data, crate::archives::portable_roots(data));
         let tree = copy_instance_folder_with_policy(
             &source,
             self.directory(),

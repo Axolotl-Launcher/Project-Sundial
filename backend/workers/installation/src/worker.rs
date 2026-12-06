@@ -6,7 +6,7 @@ use axlauncher_install::prepare::{Prepared, Progress};
 use axlauncher_launch::{Java, JavaMode, SystemJava, Target, version};
 use axlauncher_network::ReqwestNetwork;
 use axlauncher_spi::{LoaderKind, LoaderRequest};
-use axlauncher_storage::{DataDir, DataPath};
+use axlauncher_storage::{DataDir, DataPath, ResourceLinker};
 use axlauncher_worker::downloads::File;
 use axlauncher_worker::installation::{Command, JavaPaths, NativePath, Reply};
 use axlauncher_worker::{Callbacks, Cancellation, Responder, serve_with_callbacks};
@@ -92,7 +92,7 @@ impl FileDownloader for Relay {
 }
 
 async fn install(command: Command, relay: Relay, cancel: &Cancellation) -> Result<String, String> {
-    let (data, target, (mirrors, dns), concurrency, java, minecraft) =
+    let (data, target, (mirrors, dns), concurrency, java, portable_roots, minecraft) =
         command.into_install().map_err(|error| error.to_string())?;
     let network =
         ReqwestNetwork::desktop_with_mirrors(mirrors, dns).map_err(|error| error.to_string())?;
@@ -101,6 +101,7 @@ async fn install(command: Command, relay: Relay, cancel: &Cancellation) -> Resul
         network,
         relay,
         concurrency,
+        portable_roots,
         cancel,
     };
     let java = install.java(java);
@@ -130,6 +131,7 @@ struct Install<'a> {
     network: ReqwestNetwork,
     relay: Relay,
     concurrency: usize,
+    portable_roots: Vec<PathBuf>,
     cancel: &'a Cancellation,
 }
 
@@ -141,9 +143,12 @@ impl Install<'_> {
             .with_registered(registered)
     }
 
+    fn linker(&self) -> ResourceLinker {
+        ResourceLinker::for_data(&self.data, self.portable_roots.clone())
+    }
+
     async fn vanilla(&self, id: &str, java: &SystemJava) -> Result<String, String> {
-        let linker = axlauncher_storage::ResourceLinker::from_data_dir(&self.data)
-            .map_err(|error| error.to_string())?;
+        let linker = self.linker();
         let prepared = self
             .cancellable(vanilla::install_with_placement(
                 &self.network,
@@ -188,8 +193,7 @@ impl Install<'_> {
     ) -> Result<String, String> {
         let provider = axlauncher_loader::provider(self.network.clone(), kind)
             .map_err(|error| error.to_string())?;
-        let linker = axlauncher_storage::ResourceLinker::from_data_dir(&self.data)
-            .map_err(|error| error.to_string())?;
+        let linker = self.linker();
         let operation = loader::InstallRequest {
             network: &self.network,
             downloader: &self.relay,

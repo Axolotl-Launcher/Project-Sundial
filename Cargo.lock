@@ -832,6 +832,7 @@ dependencies = [
  "sha1_smol",
  "tempfile",
  "tokio",
+ "tracing",
  "xz2",
  "zip",
 ]
@@ -1134,6 +1135,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.21",
+ "tracing",
  "uuid",
 ]
 

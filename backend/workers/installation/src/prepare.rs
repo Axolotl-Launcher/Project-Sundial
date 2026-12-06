@@ -12,16 +12,16 @@ use std::path::Path;
 
 use axlauncher_download_spi::{DEFAULT_CONCURRENCY, DownloadMode, FileDownloader, MissingFile};
 use axlauncher_install::{
-    assets::{AssetIndexDocument, missing_flat_copies},
+    assets::AssetIndexDocument,
     prepare::{
         PrepareError, Prepared, Progress, index_error, outstanding_with_linker, parse_index,
-        parse_local_index, summarise,
+        parse_local_index, restore_flat_copies, summarise,
     },
 };
 use axlauncher_launch::Target;
 use axlauncher_launch::version::Version;
 use axlauncher_network_spi::{FetchKind, Network};
-use axlauncher_storage::{AssetPath, GameDir, ResourceLinker};
+use axlauncher_storage::{AssetPath, GameDir, GameLayout, ResourceLinker};
 use futures::{StreamExt, stream};
 
 // Deferred retries can wait here while other objects fill the engine's request quota.
@@ -158,50 +158,52 @@ pub(crate) async fn prepare_reporting(
     .await;
     report(Progress::Finishing);
     let mut prepared = summarise(&outcomes);
-
-    // The flat tree copies from the object store, so it is built after the
-    // objects land. A version whose index asks for none does nothing here.
-    if let Some(index_id) = version.asset_index.as_ref().map(|index| index.id.as_str()) {
-        prepared.failures.extend(materialise_flat(
-            placement.tree,
-            placement.directory,
-            index_id,
-            &index,
-        ));
+    if let Some(linker) = placement.linker
+        && placement.staged_client.is_none()
+        && matches!(placement.tree.layout(), GameLayout::Minecraft { .. })
+    {
+        adopt_downloaded(linker, &files, &assets, &outcomes);
     }
+
+    // The flat tree copies from the object store, so missing copies are restored
+    // after the objects land. A version whose index asks for none does nothing.
+    let (restored, failures) =
+        restore_flat_copies(placement.tree, placement.directory, version, &index);
+    prepared.written += restored;
+    prepared.failures.extend(failures);
     Ok(prepared)
+}
+
+/// Puts verified downloads outside L0 share into it, then links them back.
+fn adopt_downloaded(
+    linker: &ResourceLinker,
+    files: &[MissingFile],
+    assets: &[MissingFile],
+    outcomes: &[axlauncher_download_spi::DownloadOutcome],
+) {
+    let hashes: std::collections::BTreeMap<_, _> = files
+        .iter()
+        .chain(assets)
+        .filter_map(|file| Some((file.path.as_path(), file.sha1.as_deref()?)))
+        .collect();
+    for outcome in outcomes.iter().filter(|outcome| outcome.result.is_ok()) {
+        let Some(sha1) = hashes.get(outcome.path.as_path()) else {
+            continue;
+        };
+        match linker.adopt_shared(&outcome.path, sha1) {
+            Ok(()) => {}
+            Err(error) => tracing::warn!(
+                path = %outcome.path.display(),
+                %error,
+                "could not adopt a downloaded game file into the shared store"
+            ),
+        }
+    }
 }
 
 /// Starts the large sound files first so they do not finish after the small objects.
 fn largest_first(assets: &mut [MissingFile]) {
     assets.sort_by_key(|asset| std::cmp::Reverse(asset.size));
-}
-
-#[axlauncher_attributes::compat(
-    reason = "Materialize flat virtual and resources asset trees for pre-1.7.3 Minecraft asset indexes",
-    remove_when = "Minecraft versions prior to 1.7.3 are dropped"
-)]
-fn materialise_flat(
-    game: &GameDir,
-    directory: &Path,
-    id: &str,
-    index: &AssetIndexDocument,
-) -> Vec<String> {
-    const MAX_FLAT_FAILURES: usize = 8;
-    let mut failures = Vec::new();
-    for (destination, hash) in missing_flat_copies(game, directory, id, index) {
-        let Some(source) = game.asset_object(hash) else {
-            continue;
-        };
-        let result = std::fs::read(source)
-            .and_then(|bytes| axlauncher_storage::write_atomic(&destination, &bytes));
-        if let Err(error) = result
-            && failures.len() < MAX_FLAT_FAILURES
-        {
-            failures.push(format!("{}: {error}", destination.display()));
-        }
-    }
-    failures
 }
 
 #[cfg(test)]

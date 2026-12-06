@@ -13,9 +13,21 @@ pub(super) fn heal_instance_content(
     directory: &Path,
     linker: &ResourceLinker,
 ) -> Result<(), LaunchFailure> {
-    let cache =
-        axlauncher_content_index::Cache::read(&ManagedFile::InstanceContentCache.path(directory))
-            .map_err(|error| LaunchFailure::Failed(error.to_string()))?;
+    // A damaged inventory is rebuilt by the content scan; a launch needs the
+    // files themselves, so each cached hash is an optional repair hint here.
+    let cache = match axlauncher_content_index::Cache::read(
+        &ManagedFile::InstanceContentCache.path(directory),
+    ) {
+        Ok(cache) => cache,
+        Err(error) => {
+            tracing::warn!(
+                directory = %directory.display(),
+                %error,
+                "ignoring an unreadable instance content cache"
+            );
+            axlauncher_content_index::Cache::default()
+        }
+    };
     let summary = linker
         .heal_tree(directory, |path| {
             let relative = path.strip_prefix(directory).ok()?;
@@ -36,3 +48,7 @@ pub(super) fn heal_instance_content(
             .map_or_else(String::new, |path| path.display().to_string())
     )))
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/core/src/desktop/launching/heal.rs"]
+mod tests;

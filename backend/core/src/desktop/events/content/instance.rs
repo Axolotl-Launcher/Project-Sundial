@@ -140,7 +140,10 @@ impl ContentInstance {
                 profile::content_file_location(
                     content.directory(),
                     relative,
-                    &ResourceLinker::from_data_dir(data)?,
+                    &ResourceLinker::for_data(
+                        data,
+                        axlauncher_state::archives::portable_roots(data),
+                    ),
                 )
             }
         }
@@ -156,7 +159,10 @@ impl ContentInstance {
                     content.directory().to_owned(),
                     content.staging(),
                     writer,
-                    ResourceLinker::from_data_dir(data)?,
+                    ResourceLinker::for_data(
+                        data,
+                        axlauncher_state::archives::portable_roots(data),
+                    ),
                 ))
             }
         }

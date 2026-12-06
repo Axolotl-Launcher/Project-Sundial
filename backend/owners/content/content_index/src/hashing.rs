@@ -7,10 +7,28 @@ use std::path::Path;
 use std::time::SystemTime;
 
 use axlauncher_mod_metadata::{FileDigest, Fingerprint, fingerprint_length};
+use axlauncher_storage::ShareLinkPolicy;
 
 use crate::Sha1;
 
 const CHUNK_SIZE: usize = 256 * 1024;
+
+/// The managed-link policy a caller applies before following a path.
+///
+/// Content crates hold this without naming the storage type, and hashing
+/// re-checks it immediately before every read.
+#[derive(Debug, Clone)]
+pub struct FollowPolicy(ShareLinkPolicy);
+
+impl FollowPolicy {
+    pub fn new(policy: ShareLinkPolicy) -> Self {
+        Self(policy)
+    }
+
+    fn verify(&self, path: &Path) -> io::Result<()> {
+        self.0.verify_followable(path)
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum HashError {
@@ -33,7 +51,16 @@ pub struct HashedFile {
 
 /// SHA-1 and both byte counts from a stable, cancellable read.
 pub fn hash_file(path: &Path, canceled: impl Fn() -> bool) -> Result<HashedFile, HashError> {
-    stable_read(path, &canceled, |file, buffer, stat, _| {
+    hash_file_with_policy(path, None, canceled)
+}
+
+/// SHA-1 and both byte counts, refusing to follow a link `policy` does not own.
+pub fn hash_file_with_policy(
+    path: &Path,
+    policy: Option<&FollowPolicy>,
+    canceled: impl Fn() -> bool,
+) -> Result<HashedFile, HashError> {
+    stable_read(path, policy, &canceled, |file, buffer, stat, _| {
         let mut digest = FileDigest::default();
         let size = stream(file, buffer, &canceled, |chunk| digest.update(chunk))?;
         let digest = digest.finish();
@@ -55,7 +82,17 @@ pub fn fingerprint_file(
     filtered_length: Option<u64>,
     canceled: impl Fn() -> bool,
 ) -> Result<u32, HashError> {
-    stable_read(path, &canceled, |file, buffer, stat, retry| {
+    fingerprint_file_with_policy(path, filtered_length, None, canceled)
+}
+
+/// CurseForge's fingerprint, refusing to follow a link `policy` does not own.
+pub fn fingerprint_file_with_policy(
+    path: &Path,
+    filtered_length: Option<u64>,
+    policy: Option<&FollowPolicy>,
+    canceled: impl Fn() -> bool,
+) -> Result<u32, HashError> {
+    stable_read(path, policy, &canceled, |file, buffer, stat, retry| {
         let length = match filtered_length.filter(|_| !retry) {
             Some(length) => Some(length),
             None => measure_fingerprint(file, buffer, &canceled, stat.size)?,
@@ -113,6 +150,7 @@ impl Stat {
 
 fn stable_read<T>(
     path: &Path,
+    policy: Option<&FollowPolicy>,
     canceled: &impl Fn() -> bool,
     mut read: impl FnMut(&mut File, &mut [u8], Stat, bool) -> Result<Option<T>, HashError>,
 ) -> Result<T, HashError> {
@@ -120,6 +158,9 @@ fn stable_read<T>(
     let mut buffer = vec![0; CHUNK_SIZE];
     for retry in [false, true] {
         check_canceled(canceled)?;
+        if let Some(policy) = policy {
+            policy.verify(path)?;
+        }
         let before = Stat::from_metadata(fs::metadata(path)?)?;
         let mut file = axlauncher_storage::open_for_read(path)?;
         if Stat::from_metadata(file.metadata()?)? != before {

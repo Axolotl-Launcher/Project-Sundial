@@ -6,10 +6,10 @@ use std::fs;
 use super::*;
 
 #[test]
-fn a_missing_registry_limits_managed_links_to_global_share() {
+fn no_portable_roots_limits_managed_links_to_global_share() {
     let root = tempfile::tempdir().unwrap();
     let data = DataDir::isolated(root.path()).unwrap();
-    let policy = ShareLinkPolicy::from_data_dir(&data).unwrap();
+    let policy = ShareLinkPolicy::for_data(&data, Vec::new());
 
     assert!(policy.portable_roots().is_empty());
     assert!(policy.allows(data.game().root()));
@@ -17,31 +17,13 @@ fn a_missing_registry_limits_managed_links_to_global_share() {
 }
 
 #[test]
-fn a_live_portable_registration_extends_the_managed_roots() {
+fn an_owner_resolved_portable_root_extends_the_managed_roots() {
     let root = tempfile::tempdir().unwrap();
     let data = DataDir::isolated(root.path()).unwrap();
     let portable = root.path().join("pack");
     fs::create_dir_all(&portable).unwrap();
-    let registry = data
-        .layers()
-        .device_user()
-        .join(".axolotl")
-        .join("archives.json");
-    fs::create_dir_all(registry.parent().unwrap()).unwrap();
-    fs::write(
-        &registry,
-        serde_json::json!({
-            "schema_version": 1,
-            "archives": [
-                { "archive_id": "aaaaaaaaaaaaaaaaaaaaaaaaaa", "root_path": portable.to_string_lossy(), "executable_path": portable.join("axlauncher").to_string_lossy(), "mode": "portable" },
-                { "archive_id": "bbbbbbbbbbbbbbbbbbbbbbbbbb", "root_path": root.path().join("gone").to_string_lossy(), "executable_path": root.path().join("gone/axlauncher").to_string_lossy(), "mode": "portable" }
-            ]
-        })
-        .to_string(),
-    )
-    .unwrap();
 
-    let policy = ShareLinkPolicy::from_data_dir(&data).unwrap();
+    let policy = ShareLinkPolicy::for_data(&data, [portable.clone()]);
 
     assert_eq!(policy.portable_roots().len(), 1);
     assert!(policy.allows(&portable.join(".axolotl/share/mods/mod.jar")));
@@ -64,7 +46,7 @@ fn portable_mode_includes_the_active_package_root() {
         crate::RunMode::Portable,
     )
     .unwrap();
-    let policy = ShareLinkPolicy::from_data_dir(&data).unwrap();
+    let policy = ShareLinkPolicy::for_data(&data, Vec::new());
 
     assert!(policy.allows(&portable.join(".axolotl/share/mods/mod.jar")));
 }
@@ -85,7 +67,7 @@ fn portable_mode_still_accepts_the_l0_share_root() {
         crate::RunMode::Portable,
     )
     .unwrap();
-    let policy = ShareLinkPolicy::from_data_dir(&data).unwrap();
+    let policy = ShareLinkPolicy::for_data(&data, Vec::new());
     let l0_share = root.path().join(".axolotl/share");
     fs::create_dir_all(&l0_share).unwrap();
     fs::write(l0_share.join("mod.jar"), b"l0").unwrap();

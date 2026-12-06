@@ -94,6 +94,9 @@ pub struct Command {
     dns: DnsResolution,
     concurrency: usize,
     java: JavaPaths,
+    /// Portable roots resolved by the archive-registry owner, State.
+    #[serde(default)]
+    portable_roots: Vec<NativePath>,
     minecraft: Option<MinecraftInstall>,
     #[serde(skip)]
     host_lock: Option<Arc<[std::fs::File]>>,
@@ -173,6 +176,7 @@ impl Command {
             dns: crate::dns_resolution(),
             concurrency,
             java,
+            portable_roots: Vec::new(),
             minecraft: None,
             host_lock: None,
         }
@@ -184,6 +188,11 @@ impl Command {
         self
     }
 
+    pub fn with_portable_roots(mut self, roots: Vec<PathBuf>) -> Self {
+        self.portable_roots = roots.into_iter().map(NativePath::from).collect();
+        self
+    }
+
     pub fn into_install(
         self,
     ) -> std::io::Result<(
@@ -192,6 +201,7 @@ impl Command {
         (MirrorSettings, DnsResolution),
         usize,
         JavaPaths,
+        Vec<PathBuf>,
         Option<MinecraftInstall>,
     )> {
         let data = self.roots.rebuild()?;
@@ -201,6 +211,7 @@ impl Command {
             (self.mirrors, self.dns),
             self.concurrency,
             self.java,
+            self.portable_roots.into_iter().map(PathBuf::from).collect(),
             self.minecraft,
         ))
     }

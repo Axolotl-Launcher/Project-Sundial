@@ -15,7 +15,10 @@ mod target;
 
 pub use cache::{Cache, CacheRow, FileStamp, unix_nanos};
 pub use clock::Clock;
-pub use hashing::{HashError, HashedFile, fingerprint_file, hash_file};
+pub use hashing::{
+    FollowPolicy, HashError, HashedFile, fingerprint_file, fingerprint_file_with_policy, hash_file,
+    hash_file_with_policy,
+};
 pub use index::{
     ContentIndex, Dependency, DependencyKind, Description, Freshen, IconFormat, IndexError,
     IndexSession, InstalledMatch, Lookup, PreparedIcon, ProjectRecord, UpdateKey, UpdateRecord,

@@ -117,7 +117,7 @@ fn a_managed_link_reports_target_metadata_and_a_wild_link_is_refused() {
 }
 
 #[test]
-fn installed_placement_falls_back_to_a_hard_link_without_symlinks_or_reflinks() {
+fn installed_placement_falls_back_to_a_hard_link_from_a_read_only_source() {
     let fixture = Fixture::new();
     let portable = fixture.portable("pack");
     let (source, sha1) = fixture.write_hashed(
@@ -125,6 +125,9 @@ fn installed_placement_falls_back_to_a_hard_link_without_symlinks_or_reflinks() 
         "mod.jar",
         b"mod bytes",
     );
+    let mut permissions = fs::metadata(&source).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&source, permissions).unwrap();
     let destination = fixture.instance().join("mod.jar");
     let linker = fixture
         .linker(&[portable])

@@ -7,9 +7,7 @@ use std::fs;
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use serde::Deserialize;
-
-use crate::{DataDir, Document, RunMode};
+use crate::{DataDir, RunMode};
 
 /// How an existing directory entry relates to a managed share link.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,14 +45,13 @@ impl ShareLinkPolicy {
         }
     }
 
-    /// The active snapshot's L0 share and every live registered portable root.
-    pub fn from_data_dir(data: &DataDir) -> io::Result<Self> {
-        let mut portable_roots = read_portable_roots(data)?;
+    /// The active snapshot's L0 share and the portable roots its owner supplied.
+    pub fn for_data(data: &DataDir, portable_roots: impl IntoIterator<Item = PathBuf>) -> Self {
+        let mut portable_roots = portable_roots.into_iter().collect::<Vec<_>>();
         if data.run_mode() == RunMode::Portable {
             portable_roots.push(normalize(data.layers().archive()));
         }
-        let global = data.global_share().to_path_buf();
-        Ok(Self::new(Some(global), portable_roots))
+        Self::new(Some(data.global_share().to_path_buf()), portable_roots)
     }
 
     /// A policy that refuses every link, for callers without a data snapshot.
@@ -98,8 +95,34 @@ impl ShareLinkPolicy {
         self.roots().any(|root| is_within(root, &target))
     }
 
+    /// Whether `path` lives inside the launcher-owned L0 shared store.
+    pub fn in_global_share(&self, path: &Path) -> bool {
+        self.global_share
+            .as_deref()
+            .is_some_and(|global| is_within(global, &comparable(path)))
+    }
+
     pub fn is_managed(&self, path: &Path) -> io::Result<bool> {
         Ok(self.classify(path)? == LinkKind::Managed)
+    }
+
+    /// Confirms that following `path` stays inside a managed root.
+    ///
+    /// A real file is always followable; a link must resolve into this policy.
+    /// Callers run this immediately before reading so a concurrently replaced
+    /// entry cannot redirect the read outside the launcher's roots.
+    pub fn verify_followable(&self, path: &Path) -> io::Result<()> {
+        let metadata = fs::symlink_metadata(path)?;
+        if !is_link(&metadata) {
+            return Ok(());
+        }
+        match self.classify(path)? {
+            LinkKind::Managed => Ok(()),
+            LinkKind::Wild | LinkKind::NotALink => Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!("{} is a link outside managed share storage", path.display()),
+            )),
+        }
     }
 }
 
@@ -198,40 +221,6 @@ fn push_component(normalized: &mut PathBuf, component: Component<'_>) {
         Component::ParentDir => {}
         Component::Normal(name) => normalized.push(name),
     }
-}
-
-#[derive(Deserialize)]
-struct Registry {
-    schema_version: u32,
-    #[serde(default)]
-    archives: Vec<Registration>,
-}
-
-#[derive(Deserialize)]
-struct Registration {
-    root_path: PathBuf,
-    mode: String,
-}
-
-fn read_portable_roots(data: &DataDir) -> io::Result<Vec<PathBuf>> {
-    let path = Document::Archives.path(data.layers().device_user());
-    let bytes = match fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(error),
-    };
-    let registry: Registry = serde_json::from_slice(&bytes)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    if registry.schema_version != 1 {
-        return Ok(Vec::new());
-    }
-    Ok(registry
-        .archives
-        .into_iter()
-        .filter(|entry| entry.mode == "portable")
-        .map(|entry| entry.root_path)
-        .filter(|root| root.is_dir())
-        .collect())
 }
 
 #[cfg(test)]

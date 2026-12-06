@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use axlauncher_storage::{DataDir, ResourceLinker, ShareLinkPolicy};
+use axlauncher_storage::{DataDir, ResourceLinker};
 
 fn register_portable_copy(data: &DataDir, root: &std::path::Path) {
     let registry = data
@@ -51,10 +51,7 @@ fn a_missing_game_file_is_rebuilt_from_a_registered_portable_copy() {
         "assetIndex":{"id":"34","url":""}
     }))
     .unwrap();
-    let linker = ResourceLinker::new(
-        ShareLinkPolicy::from_data_dir(&data).unwrap(),
-        data.run_mode(),
-    );
+    let linker = ResourceLinker::for_data(&data, [root]);
 
     let restored = axlauncher_install::prepare::outstanding_with_linker(
         &game,
