@@ -5,9 +5,44 @@ use std::fs;
 use std::path::Path;
 
 use super::{
-    ResourceKind, ToggleState, count_enabled_mods, scan_kind, scan_resources, toggle_state,
+    ResourceKind, ToggleState, count_enabled_mods, scan_kind, scan_resources,
+    scan_resources_with_policy, toggle_state,
 };
 use crate::test_support::TempRoot;
+use axlauncher_storage::ShareLinkPolicy;
+
+#[cfg(any(unix, windows))]
+fn create_link(target: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    #[cfg(windows)]
+    std::os::windows::fs::symlink_file(target, link).unwrap();
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn managed_links_are_listed_and_wild_links_are_skipped() {
+    let temp = TempRoot::new();
+    let share = temp.path().join("share");
+    fs::create_dir_all(&share).unwrap();
+    let managed_target = share.join("managed.jar");
+    fs::write(&managed_target, b"mod").unwrap();
+    let wild_target = temp.path().join("wild.jar");
+    fs::write(&wild_target, b"mod").unwrap();
+    fs::create_dir_all(temp.path().join("mods")).unwrap();
+    create_link(&managed_target, &temp.path().join("mods/managed.jar"));
+    create_link(&wild_target, &temp.path().join("mods/wild.jar"));
+    let policy = ShareLinkPolicy::new(Some(share), []);
+
+    let resources = scan_resources_with_policy(temp.path(), &policy).unwrap();
+
+    let paths: Vec<_> = resources
+        .iter()
+        .map(|resource| resource.relative_path.as_str())
+        .collect();
+    assert_eq!(paths, ["mods/managed.jar"]);
+    assert_eq!(resources[0].size_bytes, Some(3));
+}
 
 fn put(root: &Path, relative: &str, bytes: &[u8]) {
     let path = root.join(relative);
@@ -41,7 +76,10 @@ fn mods_and_packs_keep_their_kind_and_enabled_state() {
     put(temp.path(), "resourcepacks/pack.zip", b"pack");
     put(temp.path(), "shaderpacks/shiny.zip.disabled", b"shader");
     put(temp.path(), "datapacks/data.ZIP", b"data");
-    assert_eq!(count_enabled_mods(temp.path()).unwrap(), 1);
+    assert_eq!(
+        count_enabled_mods(temp.path(), &ShareLinkPolicy::deny_all()).unwrap(),
+        1
+    );
 
     let kind =
         |name: &str, kind: ResourceKind, enabled: bool| (name.to_owned(), kind, Some(enabled));

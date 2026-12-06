@@ -142,14 +142,14 @@ impl Install<'_> {
     }
 
     async fn vanilla(&self, id: &str, java: &SystemJava) -> Result<String, String> {
+        let linker = axlauncher_storage::ResourceLinker::from_data_dir(&self.data)
+            .map_err(|error| error.to_string())?;
         let prepared = self
-            .cancellable(vanilla::install(
+            .cancellable(vanilla::install_with_placement(
                 &self.network,
                 &self.relay,
-                self.data.game(),
-                id,
-                &Target::host(),
-                self.concurrency,
+                crate::prepare::Placement::shared(self.data.game()).with_linker(&linker),
+                vanilla::version_request(id, &Target::host(), self.concurrency),
                 |progress| self.relay.progress(progress),
             ))
             .await?;
@@ -188,6 +188,8 @@ impl Install<'_> {
     ) -> Result<String, String> {
         let provider = axlauncher_loader::provider(self.network.clone(), kind)
             .map_err(|error| error.to_string())?;
+        let linker = axlauncher_storage::ResourceLinker::from_data_dir(&self.data)
+            .map_err(|error| error.to_string())?;
         let operation = loader::InstallRequest {
             network: &self.network,
             downloader: &self.relay,
@@ -197,6 +199,7 @@ impl Install<'_> {
             request,
             target: &Target::host(),
             concurrency: self.concurrency,
+            linker: Some(&linker),
         };
         let report = |progress| self.relay.progress(progress);
         let installed = match operation.install_cancellable(self.cancel, report).await {

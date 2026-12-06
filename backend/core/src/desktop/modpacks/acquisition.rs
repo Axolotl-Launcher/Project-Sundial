@@ -14,7 +14,7 @@ use axlauncher_modpack::{Download, InstallPlan};
 use axlauncher_scheduler_backend::SchedulerError;
 use axlauncher_state::MinecraftRoot;
 use axlauncher_state::profile::{Game, Profile, ProfileFolderName};
-use axlauncher_storage::{AtomicFile, DataDir};
+use axlauncher_storage::{AtomicFile, DataDir, ResourceLinker};
 use axlauncher_worker::Cancellation;
 use futures::{StreamExt, stream};
 
@@ -273,6 +273,8 @@ async fn download_remaining(
     }
     let directory = pack.staging.directory();
     let files = pack.plan.downloads();
+    let linker = ResourceLinker::from_data_dir(&pack.data).map_err(|error| error.to_string())?;
+    let linker = &linker;
     let size = |index: usize| files[index].size_hint().unwrap_or(0);
     remaining.sort_by_key(|&index| Reverse(size(index)));
     let total_bytes = remaining
@@ -284,7 +286,7 @@ async fn download_remaining(
         let result = if cancellation.is_cancelled() {
             Err("Modpack installation cancelled.".to_owned())
         } else {
-            acquire(downloader, directory, &files[index]).await
+            acquire(downloader, linker, directory, &files[index]).await
         };
         (index, result)
     }))
@@ -324,12 +326,20 @@ async fn download_remaining(
 
 async fn acquire(
     downloader: &impl FileDownloader,
+    linker: &ResourceLinker,
     directory: &Path,
     file: &Download,
 ) -> Result<Option<ManualFilePrompt>, String> {
     let destination = directory.join(file.path());
     if file.urls().is_empty() {
         return offer_manual(file, None);
+    }
+    if let Some(sha1) = file.sha1()
+        && linker
+            .ensure_file(&destination, sha1, None)
+            .is_ok_and(|restored| restored)
+    {
+        return Ok(None);
     }
     match download(downloader, &destination, file).await {
         Ok(()) => Ok(None),

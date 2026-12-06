@@ -9,15 +9,15 @@ use std::{
 };
 
 use axlauncher_storage::{
-    DataDir, Document, InstanceFolderSnapshot, ManagedFile, copy_instance_folder,
-    move_instance_folder, reserve_instance_move, write_atomic,
+    DataDir, Document, InstanceFolderSnapshot, ManagedFile, ShareLinkPolicy,
+    copy_instance_folder_with_policy, move_instance_folder, reserve_instance_move, write_atomic,
 };
 
 use super::{
     ContentFileError, Game, Profile, StagedProfile,
-    content_files::{ModsDirectory, promote},
     folders::{current_directory, restore_after_move_failure},
     installation::set_ready,
+    mods::{ModsDirectory, promote},
     read, read_marker, save,
 };
 
@@ -41,7 +41,13 @@ impl StagedProfile {
         let source = current_directory(data, directory, expected.id())?;
         let _lock = Document::Profile.lock(&source).map_err(io::Error::from)?;
         check_source(&source, expected)?;
-        let tree = copy_instance_folder(&source, self.directory(), &exclusions(&source))?;
+        let policy = ShareLinkPolicy::from_data_dir(data)?;
+        let tree = copy_instance_folder_with_policy(
+            &source,
+            self.directory(),
+            &exclusions(&source),
+            &policy,
+        )?;
         let marker = original_marker(&source, expected)?;
         seed_profile_marker(self.directory(), &marker)?;
         let mut copy = Profile::new(name, Some(game));

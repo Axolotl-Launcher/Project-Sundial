@@ -77,6 +77,7 @@ impl LoaderInstall<'_> {
             request,
             target: self.target,
             concurrency: 0,
+            linker: None,
         };
         let report = |_| {};
         let result = match install.install(report).await {

@@ -14,14 +14,14 @@ use axlauncher_download_spi::{DEFAULT_CONCURRENCY, DownloadMode, FileDownloader,
 use axlauncher_install::{
     assets::{AssetIndexDocument, missing_flat_copies},
     prepare::{
-        PrepareError, Prepared, Progress, index_error, outstanding, parse_index, parse_local_index,
-        summarise,
+        PrepareError, Prepared, Progress, index_error, outstanding_with_linker, parse_index,
+        parse_local_index, summarise,
     },
 };
 use axlauncher_launch::Target;
 use axlauncher_launch::version::Version;
 use axlauncher_network_spi::{FetchKind, Network};
-use axlauncher_storage::{AssetPath, GameDir};
+use axlauncher_storage::{AssetPath, GameDir, ResourceLinker};
 use futures::{StreamExt, stream};
 
 // Deferred retries can wait here while other objects fill the engine's request quota.
@@ -83,6 +83,7 @@ pub(crate) struct Placement<'a> {
     pub(crate) tree: &'a GameDir,
     pub(crate) directory: &'a Path,
     pub(crate) staged_client: Option<&'a Path>,
+    pub(crate) linker: Option<&'a ResourceLinker>,
 }
 
 impl<'a> Placement<'a> {
@@ -91,7 +92,13 @@ impl<'a> Placement<'a> {
             tree,
             directory: tree.root(),
             staged_client: None,
+            linker: None,
         }
+    }
+
+    pub(crate) fn with_linker(mut self, linker: &'a ResourceLinker) -> Self {
+        self.linker = Some(linker);
+        self
     }
 }
 
@@ -106,13 +113,23 @@ pub(crate) async fn prepare_reporting(
 ) -> Result<Prepared, PrepareError> {
     report(Progress::CheckingFiles);
     let index = ensure_asset_index(network, placement.tree, version).await?;
-    let files = outstanding(
-        placement.tree,
-        version,
-        &index,
-        target,
-        placement.staged_client,
-    );
+    let files = match placement.linker {
+        Some(linker) => outstanding_with_linker(
+            placement.tree,
+            version,
+            &index,
+            target,
+            placement.staged_client,
+            linker,
+        ),
+        None => axlauncher_install::prepare::outstanding(
+            placement.tree,
+            version,
+            &index,
+            target,
+            placement.staged_client,
+        ),
+    };
     let total = files.len();
     let (mut assets, files): (Vec<_>, Vec<_>) = files
         .into_iter()

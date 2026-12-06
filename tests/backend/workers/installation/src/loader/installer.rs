@@ -224,6 +224,7 @@ fn install_request<'a>(
         },
         target,
         concurrency: 1,
+        linker: None,
     }
 }
 

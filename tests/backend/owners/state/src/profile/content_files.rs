@@ -96,15 +96,86 @@ impl Fixture {
     }
 
     fn set_enabled(&self, path: &str, enabled: bool) -> Result<(), ContentFileError> {
-        set_content_enabled(
-            &self.data,
-            &self.directory,
-            &self.id,
-            path,
-            self.stamp,
-            enabled,
-        )
+        self.set_enabled_with(path, self.stamp, enabled)
     }
+
+    fn set_enabled_with(
+        &self,
+        path: &str,
+        stamp: ContentFileStamp,
+        enabled: bool,
+    ) -> Result<(), ContentFileError> {
+        set_content_enabled(&self.data, &self.directory, &self.id, path, stamp, enabled)
+    }
+
+    fn managed_link(&self, name: &str, bytes: &[u8]) -> PathBuf {
+        let share = self.data.game().root().join("content/sha1");
+        fs::create_dir_all(&share).unwrap();
+        let target = share.join(name);
+        fs::write(&target, bytes).unwrap();
+        let link = self.mods.join(name);
+        create_link(&target, &link);
+        link
+    }
+}
+
+#[cfg(unix)]
+fn create_link(target: &Path, link: &Path) {
+    std::os::unix::fs::symlink(target, link).unwrap();
+}
+
+#[cfg(windows)]
+fn create_link(target: &Path, link: &Path) {
+    std::os::windows::fs::symlink_file(target, link).unwrap();
+}
+
+fn managed_stamp(path: &Path) -> ContentFileStamp {
+    let metadata = fs::metadata(path).unwrap();
+    ContentFileStamp {
+        size: metadata.len(),
+        modified: metadata.modified().unwrap(),
+    }
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn a_managed_link_can_be_toggled_and_unlinked_without_touching_its_target() {
+    let fixture = Fixture::new();
+    let link = fixture.managed_link("linked.jar", b"linked bytes");
+    let target = fs::read_link(&link).unwrap();
+    let stamp = managed_stamp(&link);
+    fixture
+        .set_enabled_with("mods/linked.jar", stamp, false)
+        .unwrap();
+    let disabled = fixture.mods.join("linked.jar.disabled");
+    assert!(disabled.is_symlink());
+    fixture
+        .set_enabled_with("mods/linked.jar.disabled", stamp, true)
+        .unwrap();
+
+    assert_eq!(
+        fixture.remove("mods/linked.jar", stamp).unwrap(),
+        RemovedContent::PermanentlyDeleted
+    );
+    assert!(!link.exists());
+    assert_eq!(fs::read(&target).unwrap(), b"linked bytes");
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn a_wild_link_is_still_refused() {
+    let fixture = Fixture::new();
+    let outside = fixture._root.path().join("outside.jar");
+    fs::write(&outside, b"outside").unwrap();
+    let link = fixture.mods.join("wild.jar");
+    create_link(&outside, &link);
+
+    let refused = fixture.remove("mods/wild.jar", managed_stamp(&link));
+    assert!(
+        matches!(refused, Err(ContentFileError::Io(_))),
+        "{refused:?}"
+    );
+    assert!(link.exists());
 }
 
 #[test]

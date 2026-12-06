@@ -10,7 +10,7 @@ use axlauncher_content_index::{Cache, CacheRow, ContentPath, ScanFile, Target, u
 use axlauncher_instance_content::ResolveProgress;
 use axlauncher_instance_content::file_reads::{HashQueue, Inventory, LocalHash};
 use axlauncher_state::profile::{self, Resource, ResourceKind};
-use axlauncher_storage::DataDir;
+use axlauncher_storage::{DataDir, ResourceLinker, ShareLinkPolicy};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
@@ -90,7 +90,8 @@ async fn refresh(
     publish: &mut (impl FnMut(ContentStage, Sample) + Send),
 ) -> Result<RemoteCoverage, ContentError> {
     let target = instance.clone();
-    let (mut round, queue) = tokio::task::spawn_blocking(move || Round::scan(&target))
+    let scan_data = data.clone();
+    let (mut round, queue) = tokio::task::spawn_blocking(move || Round::scan(&scan_data, &target))
         .await
         .map_err(|_| ContentError::Runtime)??;
     publish(ContentStage::Hashing, round.sample());
@@ -145,8 +146,11 @@ struct CacheWrite {
 }
 
 /// Publishes current paths and stamps after a mutation, before remote resolution.
-pub(super) fn sync_inventory(instance: &ContentInstance) -> Result<(), ContentError> {
-    let (mut round, _) = Round::scan(instance)?;
+pub(super) fn sync_inventory(
+    data: &DataDir,
+    instance: &ContentInstance,
+) -> Result<(), ContentError> {
+    let (mut round, _) = Round::scan(data, instance)?;
     round.stage_cache().save(instance)
 }
 
@@ -174,10 +178,16 @@ pub(super) async fn upgrade_entries(
 }
 
 impl Round {
-    fn scan(instance: &ContentInstance) -> Result<(Self, Vec<ContentPath>), ContentError> {
+    fn scan(
+        data: &DataDir,
+        instance: &ContentInstance,
+    ) -> Result<(Self, Vec<ContentPath>), ContentError> {
         let target = instance.target()?;
-        let files = scan_files(instance.game_directory())?;
         let cache = instance.read_cache()?;
+        let linker = ResourceLinker::from_data_dir(data)?;
+        heal_links(&linker, instance, &cache)?;
+        let policy = ShareLinkPolicy::from_data_dir(data)?;
+        let files = scan_files(instance.game_directory(), &policy)?;
         let (inventory, queue) = Inventory::from_scan(&cache, files);
         let update = local_update_state(target.as_ref());
         Ok((
@@ -282,11 +292,29 @@ impl CacheWrite {
     }
 }
 
-fn scan_files(directory: &Path) -> io::Result<Vec<(ScanFile, ResourceKind, bool)>> {
+fn heal_links(
+    linker: &ResourceLinker,
+    instance: &ContentInstance,
+    cache: &Cache,
+) -> io::Result<()> {
+    let directory = instance.game_directory();
+    linker.heal_tree(directory, |path| {
+        let relative = path.strip_prefix(directory).ok()?;
+        let relative = relative.to_string_lossy().replace('\\', "/");
+        let path = ContentPath::new(relative).ok()?;
+        cache.get(&path)?.sha1.as_ref().map(|sha1| sha1.to_string())
+    })?;
+    Ok(())
+}
+
+fn scan_files(
+    directory: &Path,
+    policy: &ShareLinkPolicy,
+) -> io::Result<Vec<(ScanFile, ResourceKind, bool)>> {
     let mut files = Vec::new();
     for kind in INDEXED_KINDS {
         files.extend(
-            profile::scan_kind(directory, kind)?
+            profile::scan_kind_with_policy(directory, kind, policy)?
                 .into_iter()
                 .filter_map(scan_file),
         );

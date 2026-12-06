@@ -11,6 +11,9 @@ use std::path::PathBuf;
 
 use crate::test_tempfile as tempfile;
 
+#[path = "prepare/link_repair.rs"]
+mod link_repair;
+
 struct FakeNetwork {
     bodies: BTreeMap<String, Vec<u8>>,
 }
@@ -135,6 +138,7 @@ fn native_preparation_writes_the_client_and_flat_assets_into_staging() {
             tree: &game,
             directory: &directory,
             staged_client: Some(&client),
+            linker: None,
         },
         &version,
         &Target::host(),
@@ -257,8 +261,14 @@ fn a_shared_tree_uses_the_local_index_with_its_replaced_assets() {
     let index = block_on(ensure_asset_index(&network, &game, &version)).unwrap();
     assert_eq!(index, AssetIndexDocument::parse(cached.as_bytes()).unwrap());
     assert_eq!(fs::read(&path).unwrap(), cached.as_bytes());
-    axlauncher_install::prepare::check_local_files(&game, game.root(), &version, &Target::host())
-        .unwrap();
+    axlauncher_install::prepare::check_local_files(
+        &game,
+        game.root(),
+        &version,
+        &Target::host(),
+        None,
+    )
+    .unwrap();
 
     let managed = GameDir::new(&temp.0, GameLayout::Axolotl);
     let error = block_on(ensure_asset_index(&network, &managed, &version)).unwrap_err();

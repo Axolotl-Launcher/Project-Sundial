@@ -19,8 +19,11 @@ dirs = { workspace = true }
 dunce = { workspace = true }
 keyring = { workspace = true }
 open = { workspace = true }
+reflink-copy = { workspace = true }
+same-file = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha1_smol = { workspace = true }
 sha2 = { workspace = true }
 sysinfo = { workspace = true, features = ["system"] }
 tempfile = { workspace = true }

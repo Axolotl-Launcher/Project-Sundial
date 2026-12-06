@@ -30,8 +30,9 @@ pub use folders::{
 };
 mod instance_folders;
 pub use instance_folders::{
-    InstanceFolderSnapshot, MinecraftStaging, copy_instance_folder, instance_move_is_active,
-    is_reserved_instance_directory, move_instance_folder, reserve_instance_move,
+    InstanceFolderSnapshot, MinecraftStaging, copy_instance_folder,
+    copy_instance_folder_with_policy, instance_move_is_active, is_reserved_instance_directory,
+    move_instance_folder, reserve_instance_move,
 };
 
 /// Opens an existing file for sequential verification.
@@ -67,6 +68,10 @@ pub use java_paths::java_search_roots;
 mod memory;
 pub use axlauncher_storage_layout::processor_marker;
 pub use memory::PhysicalMemory;
+mod resource_link;
+pub use resource_link::{
+    HealOutcome, HealSummary, LinkKind, Placement, ResourceLinker, ShareLinkPolicy,
+};
 
 /// The physical filesystem path in the ordinary spelling accepted by Java.
 pub fn canonical_game_path(path: &Path) -> io::Result<PathBuf> {

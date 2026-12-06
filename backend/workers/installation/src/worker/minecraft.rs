@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use axlauncher_launch::{SystemJava, Target, Version, chain};
 use axlauncher_spi::{LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution, ModLoader};
 use axlauncher_storage::{
-    GameDir, ManagedFile, VersionPath, processor_marker::ProcessorMarker, write_atomic,
+    GameDir, ManagedFile, ResourceLinker, VersionPath, processor_marker::ProcessorMarker,
+    write_atomic,
 };
 use axlauncher_worker::installation::{MinecraftInstall, Target as InstallTarget};
 
@@ -43,10 +44,13 @@ impl Install<'_> {
         }
         let directory = ManagedFile::MinecraftStagedFolder(name).path(stage);
         let client = ManagedFile::MinecraftStagedClient(name).path(stage);
+        let linker =
+            ResourceLinker::from_data_dir(&self.data).map_err(|error| error.to_string())?;
         let placement = Placement {
             tree: &tree,
             directory: &directory,
             staged_client: Some(&client),
+            linker: Some(&linker),
         };
         let version = self
             .cancellable(self.prepare_minecraft(stage, name, placement, target, java))
@@ -177,6 +181,8 @@ impl Install<'_> {
         resolution: LoaderResolution,
         java: &SystemJava,
     ) -> Result<LoaderProfile, String> {
+        let linker =
+            ResourceLinker::from_data_dir(&self.data).map_err(|error| error.to_string())?;
         let operation = loader::InstallRequest {
             network: &self.network,
             downloader: &self.relay,
@@ -186,6 +192,7 @@ impl Install<'_> {
             request,
             target: &Target::host(),
             concurrency: self.concurrency,
+            linker: Some(&linker),
         };
         operation
             .profile(resolution)
@@ -282,10 +289,13 @@ impl Install<'_> {
         if directory != tree.root() && document.parent() != Some(directory) {
             return Err("The repair directory does not belong to this Minecraft version.".into());
         }
+        let linker =
+            ResourceLinker::from_data_dir(&self.data).map_err(|error| error.to_string())?;
         let placement = Placement {
             tree,
             directory,
             staged_client: None,
+            linker: Some(&linker),
         };
         let version = self
             .cancellable(self.prepare_repair(name, placement, target, java))
@@ -297,7 +307,15 @@ impl Install<'_> {
             self.minecraft_processors(tree, target.game_version(), &version, &client, java)
                 .await?;
         }
-        axlauncher_install::prepare::check_local_files(tree, directory, &version, &Target::host())?;
+        let linker =
+            ResourceLinker::from_data_dir(&self.data).map_err(|error| error.to_string())?;
+        axlauncher_install::prepare::check_local_files(
+            tree,
+            directory,
+            &version,
+            &Target::host(),
+            Some(&linker),
+        )?;
         if !version.processors.is_empty() {
             marker.complete().map_err(|error| error.to_string())?;
         }

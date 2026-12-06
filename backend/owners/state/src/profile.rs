@@ -19,6 +19,7 @@ mod discovery;
 mod folders;
 mod game;
 mod installation;
+mod mods;
 mod resources;
 mod staged;
 mod update;
@@ -27,17 +28,18 @@ mod write;
 pub use content_files::{
     BackupOutcome, ContentFileError, ContentFileStamp, ContentFiles, ContentRemoval,
     ContentReplacement, ContentStage, RemovedContent, ReplacedContent, content_file_location,
-    content_location, is_enabled_mod_filename, lock_content_files, remove_content, replace_content,
-    set_content_enabled, stage_content,
+    content_location, lock_content_files, remove_content, replace_content, set_content_enabled,
+    stage_content,
 };
 pub use create::create;
 pub use discovery::{DiscoveredProfile, DiscoveryError, ProfileDiscovery, discover};
 pub use folders::{ProfileFolderName, delete_folder, open_folder};
 pub use game::{Game, Loader};
 pub use installation::{mark_failed, mark_installed};
+pub use mods::is_enabled_mod_filename;
 pub use resources::{
     Resource, ResourceKind, ToggleState, content_kind, count_enabled_mods, scan_kind,
-    scan_resources, toggle_state,
+    scan_kind_with_policy, scan_resources, scan_resources_with_policy, toggle_state,
 };
 pub use staged::StagedProfile;
 pub use update::{

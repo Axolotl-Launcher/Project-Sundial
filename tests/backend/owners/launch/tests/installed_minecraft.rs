@@ -43,7 +43,7 @@ async fn existing_fabric_and_flattened_forge_launch_from_their_minecraft_roots()
 async fn launch(game: &GameDir, offline: &Offline) -> LaunchCommand {
     let request = request(game);
     let target = Target::host();
-    check_instance_files(game, &request.instance_directory, NAME, &target).unwrap();
+    check_instance_files(game, &request.instance_directory, NAME, &target, None).unwrap();
     let version = chain::load_resolved(game, NAME).unwrap();
     let prepared =
         axlauncher_install_runtime::prepare::prepare(offline, offline, game, &version, &target, 1)
@@ -100,8 +100,14 @@ fn missing_name_only_libraries_block_minecraft_readiness() {
         .join(axlauncher_launch::version::maven_path(coordinate).unwrap());
     fs::remove_file(&library).unwrap();
     let request = request(&game);
-    let error = check_instance_files(&game, &request.instance_directory, NAME, &Target::host())
-        .unwrap_err();
+    let error = check_instance_files(
+        &game,
+        &request.instance_directory,
+        NAME,
+        &Target::host(),
+        None,
+    )
+    .unwrap_err();
     assert!(error.contains(&library.display().to_string()), "{error}");
     assert!(matches!(
         flow::preview(&LocalJava, &request),

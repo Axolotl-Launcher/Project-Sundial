@@ -8,7 +8,7 @@ use std::io;
 use std::path::Path;
 use std::time::SystemTime;
 
-use axlauncher_storage::ManagedFile;
+use axlauncher_storage::{LinkKind, ManagedFile, ShareLinkPolicy};
 
 pub use axlauncher_domain::ResourceKind;
 
@@ -63,7 +63,15 @@ pub fn toggle_state(kind: ResourceKind, path: &str) -> Option<ToggleState> {
 /// Only schematics recurse. World entries come from `level.dat` and screenshots
 /// from PNG files. The scan uses filesystem metadata without opening archives.
 pub fn scan_resources(root: &Path) -> io::Result<Vec<Resource>> {
-    scan_inventory(root, RESOURCE_KINDS)
+    scan_resources_with_policy(root, &ShareLinkPolicy::deny_all())
+}
+
+/// The current local inventory under an explicit managed-link policy.
+pub fn scan_resources_with_policy(
+    root: &Path,
+    policy: &ShareLinkPolicy,
+) -> io::Result<Vec<Resource>> {
+    scan_inventory(root, RESOURCE_KINDS, policy)
 }
 
 /// Classifies a cached relative path using the indexed archive locations.
@@ -88,12 +96,22 @@ pub fn content_kind(path: &str) -> Option<ResourceKind> {
 
 /// The sorted local inventory for one resource kind.
 pub fn scan_kind(root: &Path, kind: ResourceKind) -> io::Result<Vec<Resource>> {
-    scan_inventory(root, [kind])
+    scan_kind_with_policy(root, kind, &ShareLinkPolicy::deny_all())
+}
+
+/// The sorted local inventory for one resource kind under a link policy.
+pub fn scan_kind_with_policy(
+    root: &Path,
+    kind: ResourceKind,
+    policy: &ShareLinkPolicy,
+) -> io::Result<Vec<Resource>> {
+    scan_inventory(root, [kind], policy)
 }
 
 fn scan_inventory(
     root: &Path,
     kinds: impl IntoIterator<Item = ResourceKind>,
+    policy: &ShareLinkPolicy,
 ) -> io::Result<Vec<Resource>> {
     let metadata = fs::symlink_metadata(root)?;
     if !metadata.is_dir() || is_link(&metadata) {
@@ -104,44 +122,53 @@ fn scan_inventory(
     }
     let mut resources = Vec::new();
     for kind in kinds {
-        collect_kind(root, kind, &mut resources)?;
+        collect_kind(root, kind, policy, &mut resources)?;
     }
     resources.sort_unstable_by(|a, b| a.relative_path.cmp(&b.relative_path));
     Ok(resources)
 }
 
-fn collect_kind(root: &Path, kind: ResourceKind, resources: &mut Vec<Resource>) -> io::Result<()> {
+fn collect_kind(
+    root: &Path,
+    kind: ResourceKind,
+    policy: &ShareLinkPolicy,
+    resources: &mut Vec<Resource>,
+) -> io::Result<()> {
     let folder = match kind {
         ResourceKind::Mod => "mods",
         ResourceKind::ResourcePack => "resourcepacks",
         ResourceKind::ShaderPack => "shaderpacks",
         ResourceKind::DataPack => "datapacks",
         ResourceKind::Schematic => "schematics",
-        ResourceKind::World => return scan_saves(root, kind, resources),
+        ResourceKind::World => return scan_saves(root, kind, policy, resources),
         ResourceKind::Screenshot => "screenshots",
     };
-    scan_folder(root, folder, kind, resources)?;
+    scan_folder(root, folder, kind, policy, resources)?;
     if kind == ResourceKind::DataPack {
-        skip_unreadable(scan_saves(root, kind, resources))?;
+        skip_unreadable(scan_saves(root, kind, policy, resources))?;
     }
     Ok(())
 }
 
 /// Counts the enabled archives that Minecraft can load from this instance.
-pub fn count_enabled_mods(root: &Path) -> io::Result<usize> {
+pub fn count_enabled_mods(root: &Path, policy: &ShareLinkPolicy) -> io::Result<usize> {
     let mut count = 0;
-    visit(&ManagedFile::InstanceMods.path(root), |entry, metadata| {
-        if metadata.is_file()
-            && entry
-                .file_name()
-                .to_str()
-                .and_then(|name| resource_state(ResourceKind::Mod, name))
-                == Some(Some(true))
-        {
-            count += 1;
-        }
-        Ok(())
-    })?;
+    visit(
+        &ManagedFile::InstanceMods.path(root),
+        policy,
+        |entry, metadata| {
+            if metadata.is_file()
+                && entry
+                    .file_name()
+                    .to_str()
+                    .and_then(|name| resource_state(ResourceKind::Mod, name))
+                    == Some(Some(true))
+            {
+                count += 1;
+            }
+            Ok(())
+        },
+    )?;
     Ok(count)
 }
 
@@ -149,6 +176,7 @@ fn scan_folder(
     root: &Path,
     folder: &str,
     kind: ResourceKind,
+    policy: &ShareLinkPolicy,
     resources: &mut Vec<Resource>,
 ) -> io::Result<()> {
     let mut pending = vec![folder.to_owned()];
@@ -158,7 +186,7 @@ fn scan_folder(
         } else {
             root.join(&folder)
         };
-        visit(&directory, |entry, metadata| {
+        visit(&directory, policy, |entry, metadata| {
             collect_entry(&folder, kind, &entry, &metadata, &mut pending, resources);
             Ok(())
         })?;
@@ -193,8 +221,13 @@ fn collect_entry(
     }
 }
 
-fn scan_saves(root: &Path, kind: ResourceKind, resources: &mut Vec<Resource>) -> io::Result<()> {
-    visit(&root.join("saves"), |entry, metadata| {
+fn scan_saves(
+    root: &Path,
+    kind: ResourceKind,
+    policy: &ShareLinkPolicy,
+    resources: &mut Vec<Resource>,
+) -> io::Result<()> {
+    visit(&root.join("saves"), policy, |entry, metadata| {
         let Some(name) = entry
             .file_name()
             .into_string()
@@ -209,12 +242,13 @@ fn scan_saves(root: &Path, kind: ResourceKind, resources: &mut Vec<Resource>) ->
                 root,
                 &format!("{relative_path}/datapacks"),
                 kind,
+                policy,
                 resources,
             ));
         }
         let level = entry.path().join("level.dat");
-        if fs::symlink_metadata(level)
-            .is_ok_and(|metadata| metadata.is_file() && !is_link(&metadata))
+        if metadata_for(&level, policy)
+            .is_ok_and(|metadata| metadata.is_some_and(|metadata| metadata.is_file()))
         {
             resources.push(Resource {
                 relative_path,
@@ -239,6 +273,7 @@ fn skip_unreadable(result: io::Result<()>) -> io::Result<()> {
 
 fn visit(
     directory: &Path,
+    policy: &ShareLinkPolicy,
     mut entry: impl FnMut(fs::DirEntry, fs::Metadata) -> io::Result<()>,
 ) -> io::Result<()> {
     let metadata = match fs::symlink_metadata(directory) {
@@ -253,12 +288,45 @@ fn visit(
         let item = item?;
         match fs::symlink_metadata(item.path()) {
             Ok(metadata) if !is_link(&metadata) => entry(item, metadata)?,
-            Ok(_) => (),
+            Ok(_) => visit_link(item, policy, &mut entry)?,
             Err(error) if error.kind() == io::ErrorKind::NotFound => (),
             Err(error) => return Err(error),
         }
     }
     Ok(())
+}
+
+fn visit_link(
+    item: fs::DirEntry,
+    policy: &ShareLinkPolicy,
+    entry: &mut impl FnMut(fs::DirEntry, fs::Metadata) -> io::Result<()>,
+) -> io::Result<()> {
+    match managed_file_metadata(&item.path(), policy)? {
+        Some(target) => entry(item, target),
+        None => Ok(()),
+    }
+}
+
+fn metadata_for(path: &Path, policy: &ShareLinkPolicy) -> io::Result<Option<fs::Metadata>> {
+    let metadata = fs::symlink_metadata(path)?;
+    if !is_link(&metadata) {
+        return Ok(Some(metadata));
+    }
+    managed_file_metadata(path, policy)
+}
+
+fn managed_file_metadata(
+    path: &Path,
+    policy: &ShareLinkPolicy,
+) -> io::Result<Option<fs::Metadata>> {
+    if policy.classify(path)? != LinkKind::Managed {
+        return Ok(None);
+    }
+    match fs::metadata(path) {
+        Ok(metadata) => Ok(metadata.is_file().then_some(metadata)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 fn resource_state(kind: ResourceKind, name: &str) -> Option<Option<bool>> {

@@ -120,7 +120,7 @@ fn stable_read<T>(
     let mut buffer = vec![0; CHUNK_SIZE];
     for retry in [false, true] {
         check_canceled(canceled)?;
-        let before = Stat::from_metadata(path.symlink_metadata()?)?;
+        let before = Stat::from_metadata(fs::metadata(path)?)?;
         let mut file = axlauncher_storage::open_for_read(path)?;
         if Stat::from_metadata(file.metadata()?)? != before {
             continue;
@@ -128,7 +128,7 @@ fn stable_read<T>(
         let result = read(&mut file, &mut buffer, before, retry)?;
         if let Some(result) = result
             && Stat::from_metadata(file.metadata()?)? == before
-            && Stat::from_metadata(path.symlink_metadata()?)? == before
+            && Stat::from_metadata(fs::metadata(path)?)? == before
         {
             return Ok(result);
         }

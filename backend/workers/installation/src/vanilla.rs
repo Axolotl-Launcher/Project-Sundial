@@ -28,15 +28,38 @@ pub async fn install(
     id: &str,
     target: &Target,
     concurrency: usize,
+    report: impl FnMut(Progress),
+) -> Result<Prepared, String> {
+    install_with_placement(
+        network,
+        downloader,
+        Placement::shared(game_root),
+        version_request(id, target, concurrency),
+        report,
+    )
+    .await
+}
+
+pub(crate) async fn install_with_placement(
+    network: &impl Network,
+    downloader: &impl FileDownloader,
+    placement: Placement<'_>,
+    request: InstallRequest<'_>,
     mut report: impl FnMut(Progress),
 ) -> Result<Prepared, String> {
+    let InstallRequest {
+        id,
+        target,
+        concurrency,
+    } = request;
+    let game_root = placement.tree;
     check_id(id)?;
     report(Progress::Version);
     let version = ensure_version(network, game_root, id).await?;
     prepare_reporting(
         network,
         downloader,
-        Placement::shared(game_root),
+        placement,
         &version,
         target,
         concurrency,
@@ -44,6 +67,24 @@ pub async fn install(
     )
     .await
     .map_err(|error| error.to_string())
+}
+
+pub(crate) struct InstallRequest<'a> {
+    pub(crate) id: &'a str,
+    pub(crate) target: &'a Target,
+    pub(crate) concurrency: usize,
+}
+
+pub(crate) fn version_request<'a>(
+    id: &'a str,
+    target: &'a Target,
+    concurrency: usize,
+) -> InstallRequest<'a> {
+    InstallRequest {
+        id,
+        target,
+        concurrency,
+    }
 }
 
 pub(crate) async fn ensure_version(

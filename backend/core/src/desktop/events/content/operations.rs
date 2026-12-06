@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axlauncher_event::{Delivery, EventId, EventOrigin, EventScope, Reservation, ReserveError};
+use axlauncher_storage::DataDir;
 use tokio::sync::oneshot;
 
 use crate::desktop::events::publish_reserved;
@@ -118,7 +119,7 @@ impl DesktopContent {
             Err(error) => (Err(error), error.outcome()),
         };
         if matches!(outcome, OperationOutcome::Completed { succeeded, .. } if succeeded > 0) {
-            sync_inventory(&instance).await;
+            sync_inventory(&self.data, &instance).await;
         }
         observe.terminal.outcome = outcome;
         observe.terminal.revision = self.tasks.next_revision();
@@ -133,9 +134,10 @@ impl DesktopContent {
     }
 }
 
-async fn sync_inventory(instance: &ContentInstance) {
+async fn sync_inventory(data: &DataDir, instance: &ContentInstance) {
     let instance = instance.clone();
-    let result = tokio::task::spawn_blocking(move || round::sync_inventory(&instance)).await;
+    let data = data.clone();
+    let result = tokio::task::spawn_blocking(move || round::sync_inventory(&data, &instance)).await;
     if !matches!(result, Ok(Ok(()))) {
         tracing::warn!("content was changed but the local inventory could not be saved");
     }

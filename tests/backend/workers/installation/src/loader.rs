@@ -289,6 +289,7 @@ fn install_once(
             request: request(),
             target: &target,
             concurrency: 1,
+            linker: None,
         }
         .install(report),
     )
@@ -328,9 +329,10 @@ fn installing_a_loader_writes_the_profile_and_its_files() {
     );
     assert!(root.join("libraries/example/loader.jar").is_file());
     let target = axlauncher_launch::Target::host();
-    check_files(&game, &installed.version_id, &target).expect("installed loader files");
+    check_files(&game, &installed.version_id, &target, None).expect("installed loader files");
     std::fs::remove_file(root.join("versions/1.21.11/1.21.11.jar")).expect("remove inherited jar");
-    let error = check_files(&game, &installed.version_id, &target).expect_err("missing client");
+    let error =
+        check_files(&game, &installed.version_id, &target, None).expect_err("missing client");
     assert!(error.contains("1.21.11.jar"), "{error}");
     let _ = std::fs::remove_dir_all(&root);
 }

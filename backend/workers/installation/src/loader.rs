@@ -14,7 +14,9 @@ use std::path::{Path, PathBuf};
 use axlauncher_install::prepare::{Prepared, Progress};
 use axlauncher_launch::{Version, resolve};
 use axlauncher_spi::{LoaderProfile, LoaderResolution};
-use axlauncher_storage::{GameDir, VersionPath, processor_marker::ProcessorMarker, write_atomic};
+use axlauncher_storage::{
+    GameDir, ResourceLinker, VersionPath, processor_marker::ProcessorMarker, write_atomic,
+};
 use axlauncher_worker::Cancellation;
 
 mod document;
@@ -195,6 +197,7 @@ pub struct InstallRequest<
     pub request: axlauncher_spi::LoaderRequest,
     pub target: &'a axlauncher_launch::Target,
     pub concurrency: usize,
+    pub linker: Option<&'a ResourceLinker>,
 }
 
 impl<N, D, L, J> InstallRequest<'_, N, D, L, J>
@@ -254,10 +257,14 @@ where
                 source,
             })?;
 
+        let placement = match self.linker {
+            Some(linker) => crate::prepare::Placement::shared(self.game_root).with_linker(linker),
+            None => crate::prepare::Placement::shared(self.game_root),
+        };
         let prepared = crate::prepare::prepare_reporting(
             self.network,
             self.downloader,
-            crate::prepare::Placement::shared(self.game_root),
+            placement,
             &version,
             self.target,
             self.concurrency,
@@ -313,6 +320,7 @@ where
                 self.game_root,
                 &version.id,
                 self.target,
+                self.linker,
             )
             .map_err(|failure| LoaderInstallError::Incomplete { failure });
         }
@@ -340,6 +348,7 @@ where
             self.game_root.root(),
             version,
             self.target,
+            self.linker,
         )
         .map_err(|failure| LoaderInstallError::Incomplete { failure })?;
         flag.complete().map_err(marker)

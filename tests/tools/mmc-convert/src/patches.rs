@@ -164,7 +164,7 @@ fn publish(staging: StagedProfile, version: &Version) -> (PathBuf, PathBuf) {
         ManagedFile::InstanceRuntime.path(&directory),
         GameLayout::Axolotl,
     );
-    loader::check_files(&game, &version.id, &Target::host()).unwrap();
+    loader::check_files(&game, &version.id, &Target::host(), None).unwrap();
     (directory, game.root().to_path_buf())
 }
 

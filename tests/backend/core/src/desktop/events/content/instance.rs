@@ -160,7 +160,7 @@ fn native_content_inventory_finds_packs_in_the_physical_game_directory() {
         fs::create_dir_all(archive.parent().unwrap()).unwrap();
         fs::write(&archive, b"pack").unwrap();
 
-        super::super::round::sync_inventory(&instance).unwrap();
+        super::super::round::sync_inventory(&minecraft.data, &instance).unwrap();
         let entries = super::super::listing::cached_entries(&instance).unwrap();
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].relative_path, relative);

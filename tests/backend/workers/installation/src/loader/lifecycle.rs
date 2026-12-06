@@ -92,6 +92,7 @@ impl Fixture {
             },
             target: &Target::host(),
             concurrency: 1,
+            linker: None,
         }
         .install_cancellable(cancel, |_| {})
         .await
@@ -196,7 +197,7 @@ fn interrupted_processor_output_is_not_reused_even_when_it_exists() {
     let marker = ProcessorMarker::for_version(&fixture.game, LOADER);
     assert!(marker.is_incomplete().unwrap());
     assert!(
-        check_files(&fixture.game, LOADER, &Target::host())
+        check_files(&fixture.game, LOADER, &Target::host(), None)
             .unwrap_err()
             .contains("did not finish")
     );
@@ -210,7 +211,7 @@ fn interrupted_processor_output_is_not_reused_even_when_it_exists() {
     );
     assert_eq!(fixture.output(), b"complete");
     assert!(!marker.is_incomplete().unwrap());
-    check_files(&fixture.game, LOADER, &Target::host()).unwrap();
+    check_files(&fixture.game, LOADER, &Target::host(), None).unwrap();
 }
 
 #[test]

@@ -21,7 +21,7 @@ use axlauncher_launch::{
 };
 use axlauncher_observability::operation_span;
 use axlauncher_state::{javas, profile::count_enabled_mods};
-use axlauncher_storage::{DataDir, GameAccess};
+use axlauncher_storage::{DataDir, GameAccess, ResourceLinker, ShareLinkPolicy};
 
 use super::{
     accounts::{AccountKey, DesktopAccounts, SignInProxy},
@@ -32,10 +32,12 @@ use super::{
     settings::{DownloadOptions, SettingsSnapshot},
 };
 
+mod heal;
 mod observe;
 mod player;
 mod preflight;
 mod processor_check;
+use heal::heal_instance_content;
 use player::resolve_session;
 use preflight::heap_policy;
 
@@ -204,7 +206,9 @@ impl LaunchJob {
             enabled_mods: Some(count),
         }) = &mut request.heap
         {
-            *count = count_enabled_mods(&request.instance_directory).unwrap_or_default();
+            let policy = ShareLinkPolicy::from_data_dir(&self.data)
+                .unwrap_or_else(|_| ShareLinkPolicy::deny_all());
+            *count = count_enabled_mods(&request.instance_directory, &policy).unwrap_or_default();
         }
         Ok((java, request))
     }
@@ -242,10 +246,19 @@ impl LaunchJob {
         let game = &self.request.game_root;
         let version = self.version_id();
         let target = Target::host();
+        let linker = ResourceLinker::from_data_dir(&self.data)
+            .map_err(|error| LaunchFailure::Failed(error.to_string()))?;
+        heal_instance_content(self.instance_directory(), &linker)?;
         let checked = if self.vanilla {
-            vanilla::check_files(game, version, &target)
+            vanilla::check_files(game, version, &target, Some(&linker))
         } else {
-            loader::check_instance_files(game, self.instance_directory(), version, &target)
+            loader::check_instance_files(
+                game,
+                self.instance_directory(),
+                version,
+                &target,
+                Some(&linker),
+            )
         };
         checked
             .and_then(|()| match &self.processors {

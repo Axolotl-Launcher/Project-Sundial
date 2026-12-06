@@ -16,6 +16,8 @@ use cap_std::{
 };
 use tempfile::NamedTempFile;
 
+use crate::{LinkKind, ShareLinkPolicy};
+
 const MOVE_LOCK_EXTENSION: &str = "move-lock";
 
 /// The private staging area owns its temporary directories until publication finishes.
@@ -100,7 +102,8 @@ struct FileStamp {
 impl InstanceFolderSnapshot {
     /// Rejects a changed source before an in-place upgrade can replace it.
     pub fn check(&self, source: &Path, exclude_at_root: &[PathBuf]) -> io::Result<()> {
-        let current = read_instance_folder(source, None, exclude_at_root)?;
+        let current =
+            read_instance_folder(source, None, exclude_at_root, &ShareLinkPolicy::deny_all())?;
         if self.0 == current.0 {
             Ok(())
         } else {
@@ -118,25 +121,44 @@ pub fn copy_instance_folder(
     exclude_at_root: &[PathBuf],
 ) -> io::Result<InstanceFolderSnapshot> {
     let destination = Dir::open_ambient_dir(destination, ambient_authority())?;
-    read_instance_folder(source, Some(destination), exclude_at_root)
+    read_instance_folder(
+        source,
+        Some(destination),
+        exclude_at_root,
+        &ShareLinkPolicy::deny_all(),
+    )
+}
+
+/// Copies a profile, dereferencing managed content links into real files.
+pub fn copy_instance_folder_with_policy(
+    source: &Path,
+    destination: &Path,
+    exclude_at_root: &[PathBuf],
+    policy: &ShareLinkPolicy,
+) -> io::Result<InstanceFolderSnapshot> {
+    let destination = Dir::open_ambient_dir(destination, ambient_authority())?;
+    read_instance_folder(source, Some(destination), exclude_at_root, policy)
 }
 
 fn read_instance_folder(
     source: &Path,
     destination: Option<Dir>,
     exclude_at_root: &[PathBuf],
+    policy: &ShareLinkPolicy,
 ) -> io::Result<InstanceFolderSnapshot> {
     let parent = source.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let name = source.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+    let physical = source.to_path_buf();
     let source = Dir::open_ambient_dir(parent, ambient_authority())?.open_dir_nofollow(name)?;
     let mut pending = vec![FolderRead {
         source,
         destination,
+        physical,
         relative: PathBuf::new(),
     }];
     let mut snapshot = BTreeMap::new();
     while let Some(folder) = pending.pop() {
-        scan_folder(folder, exclude_at_root, &mut pending, &mut snapshot)?;
+        scan_folder(folder, exclude_at_root, policy, &mut pending, &mut snapshot)?;
     }
     Ok(InstanceFolderSnapshot(snapshot))
 }
@@ -144,12 +166,14 @@ fn read_instance_folder(
 struct FolderRead {
     source: Dir,
     destination: Option<Dir>,
+    physical: PathBuf,
     relative: PathBuf,
 }
 
 fn scan_folder(
     folder: FolderRead,
     exclude_at_root: &[PathBuf],
+    policy: &ShareLinkPolicy,
     pending: &mut Vec<FolderRead>,
     snapshot: &mut BTreeMap<PathBuf, Option<FileStamp>>,
 ) -> io::Result<()> {
@@ -171,7 +195,9 @@ fn scan_folder(
             let stamp = read_instance_file(
                 &folder.source,
                 folder.destination.as_ref(),
+                &folder.physical,
                 Path::new(&name),
+                policy,
             )?;
             snapshot.insert(path, Some(stamp));
         }
@@ -193,6 +219,7 @@ impl FolderRead {
         Ok(Self {
             source,
             destination,
+            physical: self.physical.join(name),
             relative,
         })
     }
@@ -201,7 +228,9 @@ impl FolderRead {
 fn read_instance_file(
     source: &Dir,
     destination: Option<&Dir>,
+    directory: &Path,
     name: &Path,
+    policy: &ShareLinkPolicy,
 ) -> io::Result<FileStamp> {
     let unsafe_entry = || {
         io::Error::new(
@@ -213,14 +242,24 @@ fn read_instance_file(
         )
     };
     let metadata = source.symlink_metadata(name)?;
-    if !metadata.is_file() {
+    let physical = directory.join(name);
+    let managed_link = policy.classify(&physical)? == LinkKind::Managed;
+    if !metadata.is_file() && !managed_link {
         return Err(unsafe_entry());
     }
     let Some(destination) = destination else {
+        if managed_link {
+            return std_file_stamp(&std::fs::metadata(physical)?);
+        }
         return file_stamp(&metadata);
     };
     let mut read = OpenOptions::new();
-    read.read(true).follow(FollowSymlinks::No);
+    let follow = if managed_link {
+        FollowSymlinks::Yes
+    } else {
+        FollowSymlinks::No
+    };
+    read.read(true).follow(follow);
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
         use cap_std::fs::OpenOptionsExt;
@@ -262,6 +301,13 @@ fn file_stamp(metadata: &cap_std::fs::Metadata) -> io::Result<FileStamp> {
     Ok(FileStamp {
         size: metadata.len(),
         modified: metadata.modified()?.into_std(),
+    })
+}
+
+fn std_file_stamp(metadata: &fs::Metadata) -> io::Result<FileStamp> {
+    Ok(FileStamp {
+        size: metadata.len(),
+        modified: metadata.modified()?,
     })
 }
 

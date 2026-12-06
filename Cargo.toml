@@ -104,6 +104,8 @@ zip = { version = "9.8.1", default-features = false }
 
 quick-xml = "0.42.0"
 
+reflink-copy = "0.1.34"
+
 dunce = "1.0.5"
 objc2-foundation = { version = "0.3.2", default-features = false }
 open = "5.4.5"

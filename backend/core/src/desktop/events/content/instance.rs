@@ -8,7 +8,9 @@ use axlauncher_content_index::{Cache, Target};
 use axlauncher_instance_content::targets::{self, GameTarget};
 use axlauncher_minecraft_instances::ContentLocation;
 use axlauncher_state::profile::{self, ContentFileError, ContentFiles, DiscoveredProfile, Profile};
-use axlauncher_storage::{DataDir, DataPath, Document, ManagedFile, is_real_directory};
+use axlauncher_storage::{
+    DataDir, DataPath, Document, ManagedFile, ResourceLinker, is_real_directory,
+};
 
 use super::ContentError;
 
@@ -135,7 +137,11 @@ impl ContentInstance {
                 content
                     .validate()
                     .map_err(|_| ContentFileError::InstanceChanged)?;
-                profile::content_file_location(content.directory(), relative)
+                profile::content_file_location(
+                    content.directory(),
+                    relative,
+                    &ResourceLinker::from_data_dir(data)?,
+                )
             }
         }
     }
@@ -150,6 +156,7 @@ impl ContentInstance {
                     content.directory().to_owned(),
                     content.staging(),
                     writer,
+                    ResourceLinker::from_data_dir(data)?,
                 ))
             }
         }

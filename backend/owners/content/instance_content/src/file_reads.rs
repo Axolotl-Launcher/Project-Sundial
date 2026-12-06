@@ -124,7 +124,7 @@ fn read_fingerprint(
 }
 
 fn same_stamp(path: &Path, stamp: FileStamp) -> bool {
-    let Ok(metadata) = path.symlink_metadata() else {
+    let Ok(metadata) = std::fs::metadata(path) else {
         return false;
     };
     metadata.is_file()

@@ -7,7 +7,7 @@ use axlauncher_launch::version::{AssetIndex, Version};
 use axlauncher_launch::{Target, classpath};
 use axlauncher_network::verify;
 use axlauncher_network_spi::FetchError;
-use axlauncher_storage::{AssetPath, GameDir, GameLayout, VersionPath};
+use axlauncher_storage::{AssetPath, GameDir, GameLayout, ResourceLinker, VersionPath};
 use serde::{Deserialize, Serialize};
 
 use crate::assets::{self, AssetIndexDocument};
@@ -132,7 +132,35 @@ pub fn outstanding(
     target: &Target,
     staged_client: Option<&Path>,
 ) -> Vec<MissingFile> {
-    missing_files(game_root, version, index, target, false, staged_client)
+    missing_files(
+        game_root,
+        version,
+        index,
+        target,
+        false,
+        staged_client,
+        None,
+    )
+}
+
+/// Downloadable files absent from the game tree after a repair attempt.
+pub fn outstanding_with_linker(
+    game_root: &GameDir,
+    version: &Version,
+    index: &AssetIndexDocument,
+    target: &Target,
+    staged_client: Option<&Path>,
+    linker: &ResourceLinker,
+) -> Vec<MissingFile> {
+    missing_files(
+        game_root,
+        version,
+        index,
+        target,
+        false,
+        staged_client,
+        Some(linker),
+    )
 }
 
 fn missing_files(
@@ -142,6 +170,7 @@ fn missing_files(
     target: &Target,
     include_local: bool,
     staged_client: Option<&Path>,
+    linker: Option<&ResourceLinker>,
 ) -> Vec<MissingFile> {
     let mut files: Vec<_> = [
         assets::client_jar(game_root, version, staged_client),
@@ -157,7 +186,7 @@ fn missing_files(
         include_local,
     ));
     files.extend(assets::missing_assets(game_root, index));
-    files
+    restore_known_files(game_root, files, linker)
 }
 
 /// Readiness requires downloaded files and flat asset copies; loader callers
@@ -167,12 +196,13 @@ pub fn check_local_files(
     game_directory: &Path,
     version: &Version,
     target: &Target,
+    linker: Option<&ResourceLinker>,
 ) -> Result<(), String> {
     if matches!(game_root.layout(), GameLayout::Minecraft { .. }) {
         check_minecraft_classpath(game_root, version, target)?;
     }
     let index = local_index(game_root, version.asset_index.as_ref())?;
-    let missing = missing_files(game_root, version, &index, target, true, None);
+    let missing = missing_files(game_root, version, &index, target, true, None, linker);
     if let Some(file) = missing.first() {
         return Err(format!(
             "{} required game file(s) are missing or incomplete. First: {}",
@@ -181,6 +211,28 @@ pub fn check_local_files(
         ));
     }
     check_flat_asset_copies(game_root, game_directory, version, &index)
+}
+
+fn restore_known_files(
+    game_root: &GameDir,
+    files: Vec<MissingFile>,
+    linker: Option<&ResourceLinker>,
+) -> Vec<MissingFile> {
+    let Some(linker) = linker else {
+        return files;
+    };
+    files
+        .into_iter()
+        .filter(|file| {
+            let Some(sha1) = file.sha1.as_deref() else {
+                return true;
+            };
+            let tail = file.path.strip_prefix(game_root.root()).ok();
+            // A repair that cannot place the entity leaves the entry in the
+            // missing queue, so the caller falls back to the original download.
+            !linker.ensure_file(&file.path, sha1, tail).unwrap_or(false)
+        })
+        .collect()
 }
 
 #[axlauncher_attributes::compat(

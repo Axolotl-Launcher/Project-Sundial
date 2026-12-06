@@ -95,7 +95,7 @@ async fn convert(input: &Path, data: &DataDir) -> Result<PathBuf> {
         &game_root.version_path(&effective.id, VersionPath::Document),
         &serde_json::to_vec_pretty(&effective)?,
     )?;
-    loader::check_files(&game_root, &effective.id, &target)?;
+    loader::check_files(&game_root, &effective.id, &target, None)?;
     drop(lock);
     Ok(staging.publish_installed(profile, &effective.id)?)
 }

@@ -216,7 +216,46 @@ leaves a discoverable identity. A device-user record missing for an existing L3
 identity is recovered under the anonymous launcher; credentials missing on the
 current machine still report `SignInRequired`.
 
+## Resource links
+
+`axlauncher_storage::ResourceLinker` places a game file the launcher does not
+own a second copy of. An installed archive tries a symbolic link to the existing
+entity first, then a same-volume reflink, then a same-volume read-only hard
+link. When none is possible it lands one verified entity under L0 `.axolotl/share`
+and points the destination there, falling back to a plain copy only when links
+are refused. A portable archive never links outward: it takes a reflink on the
+same volume or a streaming copy, so the package stays a self-contained real
+file tree. The linker never writes inside a portable package's existing bytes;
+it only reads one as a source.
+
+`ShareLinkPolicy` decides whether an existing link is managed. A managed link
+resolves inside L0 `share` or inside the root of a live portable archive
+registered in L1 `archives.json`. A link to any other path stays wild and is
+refused exactly as before. Content scanning, hashing and hashing's stability
+check read a managed link's target size and timestamp; a wild link or a
+non-file entry is skipped. Removing a managed link unlinks the entry itself and
+leaves the portable source untouched, and the `.disabled` rename moves the link,
+not its target.
+
+## Broken-link repair
+
+Install readiness, the instance content scan and the pre-launch check share one
+repair order:
+
+1. **Relocate.** If the archived package moved to a new root in L1 and the same
+   share-relative path hashes to the expected SHA-1 there, the link is atomically
+   repointed.
+2. **Relink sideways.** Each other live portable package and L0 `share` is
+   searched for a real file with the expected SHA-1. A hit is atomically
+   repointed, or copied into place for a portable destination.
+3. **Re-download.** With no local copy, the entry joins the missing queue. The
+   installer downloads and verifies it under L0 `share`, then rebuilds the link.
+
+A broken link whose target is gone is not a wild link: it is repaired while
+that remains possible and otherwise reported as missing content rather than
+blocking an unrelated scan. A link missing its expected hash cannot be verified,
+so it is left unresolved until the owning document supplies one.
+
 ## Later phases
 
-Phase 3 introduces resource links, reuse and broken-link repair. Phase 4 adds
-archive switching and cross-process restart.
+Phase 4 adds archive switching and cross-process restart.

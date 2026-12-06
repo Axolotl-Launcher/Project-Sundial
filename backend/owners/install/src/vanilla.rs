@@ -4,14 +4,19 @@ use axlauncher_launch::{
     Target,
     version::{self, Version},
 };
-use axlauncher_storage::{GameDir, processor_marker::ProcessorMarker};
+use axlauncher_storage::{GameDir, ResourceLinker, processor_marker::ProcessorMarker};
 
 mod catalog;
 
 pub use catalog::{MinecraftCatalog, MinecraftVersion, find_version, versions};
 
 /// Vanilla readiness is a local check, independent of the network.
-pub fn check_files(game_root: &GameDir, id: &str, target: &Target) -> Result<(), String> {
+pub fn check_files(
+    game_root: &GameDir,
+    id: &str,
+    target: &Target,
+    linker: Option<&ResourceLinker>,
+) -> Result<(), String> {
     check_id(id)?;
     if ProcessorMarker::for_version(game_root, id)
         .is_incomplete()
@@ -21,7 +26,7 @@ pub fn check_files(game_root: &GameDir, id: &str, target: &Target) -> Result<(),
     }
     let version = version::load(game_root, id).map_err(|error| error.to_string())?;
     let version = vanilla_client(version, id)?;
-    crate::prepare::check_local_files(game_root, game_root.root(), &version, target)
+    crate::prepare::check_local_files(game_root, game_root.root(), &version, target, linker)
 }
 
 pub fn check_id(id: &str) -> Result<(), String> {
