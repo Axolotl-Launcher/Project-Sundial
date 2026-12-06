@@ -9,7 +9,7 @@ use std::{
 };
 
 use axlauncher_storage::{
-    DataDir, Document, InstanceFolderSnapshot, ManagedFile, ShareLinkPolicy,
+    AtomicFile, DataDir, Document, InstanceFolderSnapshot, ManagedFile, ShareLinkPolicy,
     copy_instance_folder_with_policy, move_instance_folder, reserve_instance_move, write_atomic,
 };
 
@@ -124,14 +124,10 @@ impl StagedProfile {
         let mods = ModsDirectory::new(self.directory())?;
         let (old, state) = mods.mod_file(previous)?;
         let old_path = mods.file_path(old);
-        let old = if old_path.is_symlink() {
-            let name = old.to_owned();
-            let target = std::fs::read_link(&old_path).map_err(ContentFileError::Io)?;
-            materialize_link(&old_path, &target, &name)?;
-            name
-        } else {
-            old.to_owned()
-        };
+        let old = old.to_owned();
+        if let Ok(target) = std::fs::read_link(&old_path) {
+            materialize_link(&old_path, &target)?;
+        }
         let new_path = mods.replacement_path(new_name, state.enabled)?;
         let (new, _) = mods.mod_file(&new_path)?;
         mods.check_collision(&old, new)?;
@@ -193,21 +189,11 @@ fn backup_profile(original: &Profile, name: String) -> io::Result<Profile> {
 }
 
 /// Replaces a managed staged link with a real copy of its target.
-fn materialize_link(link: &Path, target: &Path, name: &str) -> Result<(), ContentFileError> {
-    let bytes = std::fs::read(target).map_err(ContentFileError::Io)?;
-    let temporary = link.with_file_name(format!(".axl-upgrade-{name}"));
-    std::fs::remove_file(&temporary)
-        .or_else(|error| {
-            if error.kind() == io::ErrorKind::NotFound {
-                Ok(())
-            } else {
-                Err(error)
-            }
-        })
-        .map_err(ContentFileError::Io)?;
-    std::fs::write(&temporary, bytes).map_err(ContentFileError::Io)?;
-    std::fs::remove_file(link).map_err(ContentFileError::Io)?;
-    std::fs::rename(&temporary, link).map_err(ContentFileError::Io)
+fn materialize_link(link: &Path, target: &Path) -> Result<(), ContentFileError> {
+    let mut staged = AtomicFile::new(link).map_err(ContentFileError::Io)?;
+    let mut source = std::fs::File::open(target).map_err(ContentFileError::Io)?;
+    io::copy(&mut source, staged.file()).map_err(ContentFileError::Io)?;
+    staged.commit(link).map_err(ContentFileError::Io)
 }
 
 fn restore_backup<T>(

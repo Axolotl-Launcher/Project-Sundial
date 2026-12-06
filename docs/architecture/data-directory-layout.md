@@ -251,10 +251,15 @@ repair order:
 3. **Re-download.** With no local copy, the entry joins the missing queue. The
    installer downloads and verifies it under L0 `share`, then rebuilds the link.
 
-A broken link whose target is gone is not a wild link: it is repaired while
-that remains possible and otherwise reported as missing content rather than
-blocking an unrelated scan. A link missing its expected hash cannot be verified,
-so it is left unresolved until the owning document supplies one.
+A broken link whose target is gone is repaired while that remains possible and
+otherwise reported as missing content rather than blocking an unrelated scan.
+An existing target outside every managed root stays wild and is refused, while
+a dangling link is adopted only when a live registered root holds a file at the
+same share-relative path whose SHA-1 matches. A link missing its expected hash
+cannot be verified, so it is left unresolved until the owning document supplies
+one. Bulk readiness checks only the deterministic share paths and never hash a
+tree for each missing file; the installer downloads anything that is still
+absent.
 
 ## Later phases
 
