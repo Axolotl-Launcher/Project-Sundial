@@ -133,6 +133,7 @@ struct ResolvedPaths {
     content_index: PathBuf,
     content_icons: PathBuf,
     caches: PathBuf,
+    global_share: PathBuf,
     logs: PathBuf,
     workspace: PathBuf,
     instances: PathBuf,
@@ -196,6 +197,7 @@ impl DataDir {
                     .join("authlib-injector-1.2.8.jar"),
                 layers,
                 caches,
+                global_share: global.join("share"),
                 instances: workspace.join("profiles"),
                 workspace,
                 temp: global.join("tmp"),
@@ -261,6 +263,11 @@ impl DataDir {
     /// The same game files and native archive cache serve installation and launch.
     pub fn game(&self) -> &GameDir {
         &self.paths.game
+    }
+
+    /// The L0 shared pool, which stays L0 even for a portable archive.
+    pub fn global_share(&self) -> &Path {
+        &self.paths.global_share
     }
 
     /// A unique cache directory that keeps the outputs of one development test.

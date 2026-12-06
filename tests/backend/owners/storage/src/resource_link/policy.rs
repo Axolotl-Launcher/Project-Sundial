@@ -68,3 +68,28 @@ fn portable_mode_includes_the_active_package_root() {
 
     assert!(policy.allows(&portable.join(".axolotl/share/mods/mod.jar")));
 }
+
+#[test]
+fn portable_mode_still_accepts_the_l0_share_root() {
+    let root = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(root.path()).unwrap();
+    let portable = root.path().join("portable");
+    fs::create_dir_all(portable.join(".axolotl")).unwrap();
+    let data = crate::DataDir::from_resolved_roots(
+        crate::Layers::new(
+            root.path().to_path_buf(),
+            data.layers().device_user().to_path_buf(),
+            portable.clone(),
+            None,
+        ),
+        crate::RunMode::Portable,
+    )
+    .unwrap();
+    let policy = ShareLinkPolicy::from_data_dir(&data).unwrap();
+    let l0_share = root.path().join(".axolotl/share");
+    fs::create_dir_all(&l0_share).unwrap();
+    fs::write(l0_share.join("mod.jar"), b"l0").unwrap();
+
+    assert!(policy.allows(&l0_share.join("mod.jar")));
+    assert_ne!(policy.global_share(), Some(portable.as_path()));
+}

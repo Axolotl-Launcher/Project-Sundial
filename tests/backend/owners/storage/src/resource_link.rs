@@ -143,6 +143,7 @@ fn installed_placement_falls_back_to_a_hard_link_without_symlinks_or_reflinks() 
     );
     assert_eq!(fs::read(&destination).unwrap(), b"mod bytes");
     assert!(same_file::is_same_file(&source, &destination).unwrap());
+    assert!(fs::metadata(&destination).unwrap().permissions().readonly());
 }
 
 #[test]

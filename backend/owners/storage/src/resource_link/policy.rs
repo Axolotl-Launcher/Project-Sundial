@@ -53,10 +53,8 @@ impl ShareLinkPolicy {
         if data.run_mode() == RunMode::Portable {
             portable_roots.push(normalize(data.layers().archive()));
         }
-        Ok(Self::new(
-            Some(data.game().root().to_path_buf()),
-            portable_roots,
-        ))
+        let global = data.global_share().to_path_buf();
+        Ok(Self::new(Some(global), portable_roots))
     }
 
     /// A policy that refuses every link, for callers without a data snapshot.

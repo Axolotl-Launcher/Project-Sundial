@@ -87,7 +87,15 @@ pub(crate) fn hard_link_atomic(source: &Path, destination: &Path) -> io::Result<
         let _ = fs::remove_file(&temporary);
         return Err(error);
     }
+    mark_read_only(&temporary)?;
     replace_path(&temporary, destination)
+}
+
+/// A shared entity is never written through; only the source may change it.
+fn mark_read_only(path: &Path) -> io::Result<()> {
+    let mut permissions = fs::metadata(path)?.permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(path, permissions)
 }
 
 pub(crate) fn copy_atomic(source: &Path, destination: &Path) -> io::Result<()> {
