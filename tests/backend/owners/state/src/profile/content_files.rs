@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_storage::DataPath;
 use std::time::SystemTime;
+
+use axlauncher_storage::DataPath;
 
 use super::super::{Game, create, read};
 use super::*;

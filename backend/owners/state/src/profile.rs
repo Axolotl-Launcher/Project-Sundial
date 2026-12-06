@@ -9,23 +9,32 @@ use std::{fmt, fs, io};
 use axlauncher_domain::{is_visible_instance_name, memory::MaximumHeap};
 use axlauncher_storage::Document;
 
+use resources::relative_path;
 use serde::{Deserialize, Serialize};
 
 use crate::document::Schema;
 
+mod content_changes;
 mod content_files;
+#[path = "profile/content_changes/journal.rs"]
+mod content_journal;
 mod content_model;
 mod create;
 mod discovery;
 mod folders;
 mod game;
 mod installation;
-mod mods;
+mod resource_directory;
 mod resources;
 mod staged;
 mod update;
 mod upgrade;
 mod write;
+
+pub use content_changes::{
+    ContentAddition, ContentBasis, ContentChangeError, ContentChangeSet, content_basis,
+    scan_destination,
+};
 pub use content_files::{
     ContentFiles, ContentStage, content_file_location, content_location, lock_content_files,
     remove_content, replace_content, set_content_enabled, stage_content,
@@ -39,18 +48,17 @@ pub use discovery::{DiscoveredProfile, DiscoveryError, ProfileDiscovery, discove
 pub use folders::{ProfileFolderName, delete_folder, open_folder};
 pub use game::{Game, Loader};
 pub use installation::{mark_failed, mark_installed};
-pub use mods::is_enabled_mod_filename;
+pub use resource_directory::ContentDestination;
 pub use resources::{
-    Resource, ResourceKind, ToggleState, content_kind, count_enabled_mods, scan_kind,
-    scan_kind_with_policy, scan_resources, scan_resources_with_policy, toggle_state,
+    Resource, ResourceKind, ToggleState, content_kind, count_enabled_mods, data_pack_worlds,
+    scan_kind, scan_kind_with_policy, scan_resources, scan_resources_with_policy, toggle_state,
 };
-pub use staged::StagedProfile;
 pub use update::{
     ProfileUpdateError, rename_if_current, rename_with_folder_if_current, set_memory_if_current,
 };
-pub use upgrade::InstanceUpgradeSnapshot;
 pub use write::save;
 use write::write_marker;
+pub use {staged::StagedProfile, upgrade::InstanceUpgradeSnapshot};
 
 const SCHEMA_VERSION: u32 = 1;
 
@@ -196,14 +204,6 @@ fn validate_game(game: &Game) -> Result<(), String> {
         .chain(game.version_id.as_deref())
         .find(|id| !axlauncher_domain::is_version_id(id));
     invalid.map_or(Ok(()), |id| Err(format!("invalid game version id {id:?}")))
-}
-
-fn relative_path(path: &str) -> bool {
-    !path.contains(['\\', ':'])
-        && !path.chars().any(char::is_control)
-        && path
-            .split('/')
-            .all(|part| !matches!(part, "" | "." | "..") && !part.ends_with(['.', ' ']))
 }
 
 fn invalid(path: &Path, reason: impl Into<String>) -> DiscoveryError {

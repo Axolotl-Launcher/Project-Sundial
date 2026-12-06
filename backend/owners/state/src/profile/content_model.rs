@@ -7,7 +7,9 @@ use std::io;
 use std::path::Path;
 use std::time::SystemTime;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub struct ContentFileStamp {
     pub size: u64,
     pub modified: SystemTime,

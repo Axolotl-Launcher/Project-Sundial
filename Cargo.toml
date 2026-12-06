@@ -6,12 +6,14 @@ resolver = "3"
 members = [
   "backend/contracts/domain",
   "backend/contracts/download_spi",
+  "backend/contracts/install_marker",
   "backend/contracts/network_spi",
   "backend/contracts/spi",
   "backend/core",
   "backend/event",
   "backend/owners/content/catalog",
   "backend/owners/content/content_index",
+  "backend/owners/content/content_names",
   "backend/owners/content/instance_content",
   "backend/owners/content/mod_metadata",
   "backend/owners/install",
@@ -135,6 +137,7 @@ keyring = "4.2.0"
 axlauncher_attributes = { path = "shared/attributes" }
 axlauncher_content_catalog = { path = "backend/owners/content/catalog" }
 axlauncher_content_index = { path = "backend/owners/content/content_index" }
+axlauncher_content_names = { path = "backend/owners/content/content_names" }
 axlauncher_content_render = { path = "frontend/content-render" }
 axlauncher_core = { path = "backend/core" }
 axlauncher_domain = { path = "backend/contracts/domain" }
@@ -144,6 +147,7 @@ axlauncher_event = { path = "backend/event" }
 axlauncher_frontend = { path = "frontend/app" }
 axlauncher_host = { path = "host/entry" }
 axlauncher_install = { path = "backend/owners/install" }
+axlauncher_install_marker = { path = "backend/contracts/install_marker" }
 axlauncher_install_runtime = { path = "backend/workers/installation" }
 axlauncher_instance_content = { path = "backend/owners/content/instance_content" }
 axlauncher_launch = { path = "backend/owners/launch" }

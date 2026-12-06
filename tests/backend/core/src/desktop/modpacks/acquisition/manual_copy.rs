@@ -70,6 +70,7 @@ fn no_distribution_mod() -> Mod {
         authors: Vec::new(),
         logo: None,
         download_count: None,
+        is_featured: None,
         date_created: None,
         date_modified: None,
         date_released: None,

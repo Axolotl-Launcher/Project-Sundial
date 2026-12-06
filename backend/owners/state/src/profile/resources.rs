@@ -8,11 +8,21 @@ use std::io;
 use std::path::Path;
 use std::time::SystemTime;
 
-use axlauncher_storage::{LinkKind, ManagedFile, ShareLinkPolicy};
+use axlauncher_storage::{ManagedFile, ShareLinkPolicy};
 
 pub use axlauncher_domain::ResourceKind;
 
 use super::is_link;
+
+mod links;
+
+pub(super) fn relative_path(path: &str) -> bool {
+    !path.contains(['\\', ':'])
+        && !path.chars().any(char::is_control)
+        && path
+            .split('/')
+            .all(|part| !matches!(part, "" | "." | "..") && !part.ends_with(['.', ' ']))
+}
 
 const RESOURCE_KINDS: [ResourceKind; 7] = [
     ResourceKind::Mod,
@@ -23,6 +33,9 @@ const RESOURCE_KINDS: [ResourceKind; 7] = [
     ResourceKind::World,
     ResourceKind::Screenshot,
 ];
+pub(super) const MODS_FOLDER: &str = "mods";
+pub(super) const RESOURCE_PACKS_FOLDER: &str = "resourcepacks";
+pub(super) const SHADER_PACKS_FOLDER: &str = "shaderpacks";
 const DISABLED_SUFFIX: &str = ".disabled";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,9 +91,9 @@ pub fn scan_resources_with_policy(
 pub fn content_kind(path: &str) -> Option<ResourceKind> {
     let (parent, _) = path.rsplit_once('/')?;
     let kind = match parent {
-        "mods" => ResourceKind::Mod,
-        "resourcepacks" => ResourceKind::ResourcePack,
-        "shaderpacks" => ResourceKind::ShaderPack,
+        MODS_FOLDER => ResourceKind::Mod,
+        RESOURCE_PACKS_FOLDER => ResourceKind::ResourcePack,
+        SHADER_PACKS_FOLDER => ResourceKind::ShaderPack,
         "datapacks" => ResourceKind::DataPack,
         _ => {
             let world = parent.strip_prefix("saves/")?.strip_suffix("/datapacks")?;
@@ -106,6 +119,42 @@ pub fn scan_kind_with_policy(
     policy: &ShareLinkPolicy,
 ) -> io::Result<Vec<Resource>> {
     scan_inventory(root, [kind], policy)
+}
+
+pub(super) fn scan_content_folder(
+    directory: &Path,
+    folder: &str,
+    kind: ResourceKind,
+    policy: &ShareLinkPolicy,
+) -> io::Result<Vec<Resource>> {
+    let mut entries = Vec::new();
+    visit(directory, policy, |entry, metadata| {
+        collect_entry(
+            folder,
+            kind,
+            &entry,
+            &metadata,
+            &mut Vec::new(),
+            &mut entries,
+        );
+        Ok(())
+    })?;
+    entries.sort_unstable_by(|left, right| left.relative_path.cmp(&right.relative_path));
+    Ok(entries)
+}
+
+/// Local save directories eligible for a data pack installation.
+pub fn data_pack_worlds(root: &Path) -> io::Result<Vec<String>> {
+    Ok(scan_kind(root, ResourceKind::World)?
+        .into_iter()
+        .filter_map(|entry| {
+            entry
+                .relative_path
+                .strip_prefix("saves/")
+                .map(str::to_owned)
+        })
+        .filter(|name| axlauncher_domain::is_portable_directory_name(name))
+        .collect())
 }
 
 fn scan_inventory(
@@ -135,9 +184,9 @@ fn collect_kind(
     resources: &mut Vec<Resource>,
 ) -> io::Result<()> {
     let folder = match kind {
-        ResourceKind::Mod => "mods",
-        ResourceKind::ResourcePack => "resourcepacks",
-        ResourceKind::ShaderPack => "shaderpacks",
+        ResourceKind::Mod => MODS_FOLDER,
+        ResourceKind::ResourcePack => RESOURCE_PACKS_FOLDER,
+        ResourceKind::ShaderPack => SHADER_PACKS_FOLDER,
         ResourceKind::DataPack => "datapacks",
         ResourceKind::Schematic => "schematics",
         ResourceKind::World => return scan_saves(root, kind, policy, resources),
@@ -227,39 +276,43 @@ fn scan_saves(
     policy: &ShareLinkPolicy,
     resources: &mut Vec<Resource>,
 ) -> io::Result<()> {
-    visit(&root.join("saves"), policy, |entry, metadata| {
-        let Some(name) = entry
-            .file_name()
-            .into_string()
-            .ok()
-            .filter(|_| metadata.is_dir())
-        else {
-            return Ok(());
-        };
-        let relative_path = format!("saves/{name}");
-        if kind == ResourceKind::DataPack {
-            return skip_unreadable(scan_folder(
-                root,
-                &format!("{relative_path}/datapacks"),
-                kind,
-                policy,
-                resources,
-            ));
-        }
-        let level = entry.path().join("level.dat");
-        if metadata_for(&level, policy)
-            .is_ok_and(|metadata| metadata.is_some_and(|metadata| metadata.is_file()))
-        {
-            resources.push(Resource {
-                relative_path,
-                kind,
-                size_bytes: None,
-                modified: metadata.modified().ok(),
-                enabled: None,
-            });
-        }
-        Ok(())
-    })
+    visit(
+        &ManagedFile::InstanceSaves.path(root),
+        policy,
+        |entry, metadata| {
+            let Some(name) = entry
+                .file_name()
+                .into_string()
+                .ok()
+                .filter(|_| metadata.is_dir())
+            else {
+                return Ok(());
+            };
+            let relative_path = format!("saves/{name}");
+            if kind == ResourceKind::DataPack {
+                return skip_unreadable(scan_folder(
+                    root,
+                    &format!("{relative_path}/datapacks"),
+                    kind,
+                    policy,
+                    resources,
+                ));
+            }
+            let level = ManagedFile::WorldMarker.path(&entry.path());
+            if links::metadata_for(&level, policy)
+                .is_ok_and(|metadata| metadata.is_some_and(|metadata| metadata.is_file()))
+            {
+                resources.push(Resource {
+                    relative_path,
+                    kind,
+                    size_bytes: None,
+                    modified: metadata.modified().ok(),
+                    enabled: None,
+                });
+            }
+            Ok(())
+        },
+    )
 }
 
 // Save-local data packs are optional to the inventory. Directories that the
@@ -288,53 +341,12 @@ fn visit(
         let item = item?;
         match fs::symlink_metadata(item.path()) {
             Ok(metadata) if !is_link(&metadata) => entry(item, metadata)?,
-            Ok(_) => visit_link(item, policy, &mut entry)?,
+            Ok(_) => links::visit_link(item, policy, &mut entry)?,
             Err(error) if error.kind() == io::ErrorKind::NotFound => (),
             Err(error) => return Err(error),
         }
     }
     Ok(())
-}
-
-fn visit_link(
-    item: fs::DirEntry,
-    policy: &ShareLinkPolicy,
-    entry: &mut impl FnMut(fs::DirEntry, fs::Metadata) -> io::Result<()>,
-) -> io::Result<()> {
-    match managed_file_metadata(&item.path(), policy) {
-        Ok(Some(target)) => entry(item, target),
-        // A link removed since the scan read its metadata is simply gone.
-        Ok(None) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error),
-    }
-}
-
-fn metadata_for(path: &Path, policy: &ShareLinkPolicy) -> io::Result<Option<fs::Metadata>> {
-    let metadata = fs::symlink_metadata(path)?;
-    if !is_link(&metadata) {
-        return Ok(Some(metadata));
-    }
-    match managed_file_metadata(path, policy) {
-        Ok(Some(metadata)) => Ok(Some(metadata)),
-        Ok(None) => Ok(None),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
-}
-
-fn managed_file_metadata(
-    path: &Path,
-    policy: &ShareLinkPolicy,
-) -> io::Result<Option<fs::Metadata>> {
-    if policy.classify(path)? != LinkKind::Managed {
-        return Ok(None);
-    }
-    match fs::metadata(path) {
-        Ok(metadata) => Ok(metadata.is_file().then_some(metadata)),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
-    }
 }
 
 fn resource_state(kind: ResourceKind, name: &str) -> Option<Option<bool>> {
