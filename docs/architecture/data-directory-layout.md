@@ -221,7 +221,9 @@ current machine still report `SignInRequired`.
 `axlauncher_storage::ResourceLinker` places a game file the launcher does not
 own a second copy of. An installed archive tries a symbolic link to the existing
 entity first, then a same-volume reflink, then a same-volume read-only hard
-link. When none is possible it lands one verified entity under L0 `.axolotl/share`
+link from a source the launcher cannot write (L0 share or a read-only file), so
+a writable portable source is never hard-linked. When none is possible it lands
+one verified entity under L0 `.axolotl/share`
 and points the destination there, falling back to a plain copy only when links
 are refused. A portable archive never links outward: it takes a reflink on the
 same volume or a streaming copy, so the package stays a self-contained real
