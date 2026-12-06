@@ -34,10 +34,10 @@ impl ShareLinkPolicy {
         global_share: Option<PathBuf>,
         portable_roots: impl IntoIterator<Item = PathBuf>,
     ) -> Self {
-        let global_share = global_share.map(|root| normalize(&root));
+        let global_share = global_share.map(|root| comparable(&root));
         let mut roots: Vec<_> = portable_roots
             .into_iter()
-            .map(|root| normalize(&root))
+            .map(|root| comparable(&root))
             .collect();
         roots.sort();
         roots.dedup();
@@ -96,7 +96,7 @@ impl ShareLinkPolicy {
     }
 
     pub fn allows(&self, target: &Path) -> bool {
-        let target = normalize(target);
+        let target = comparable(target);
         self.roots().any(|root| is_within(root, &target))
     }
 
@@ -164,6 +164,14 @@ fn normalize(path: &Path) -> PathBuf {
         push_component(&mut normalized, component);
     }
     normalized
+}
+
+/// A spelling that compares equal to a resolved link target on this platform.
+///
+/// Windows may address the same directory through an 8.3 short name, so the
+/// lexical fallback alone would not match a canonical destination.
+fn comparable(path: &Path) -> PathBuf {
+    dunce::canonicalize(path).unwrap_or_else(|_| normalize(path))
 }
 
 fn push_component(normalized: &mut PathBuf, component: Component<'_>) {
