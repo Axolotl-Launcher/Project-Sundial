@@ -10,11 +10,8 @@ use std::path::{Component, Path, PathBuf};
 use axlauncher_domain::is_portable_directory_name;
 use axlauncher_storage::{ManagedFile, ResourceLinker, move_file, remove_file_permanently};
 
-use super::content_files::BackupOutcome;
-use super::{
-    ContentFileError, ContentFileStamp, ResourceKind, ToggleState, is_link, relative_path,
-    toggle_state,
-};
+use super::content_model::{BackupOutcome, ContentFileError, ContentFileStamp};
+use super::{ResourceKind, ToggleState, is_link, relative_path, toggle_state};
 
 pub(crate) struct ModsDirectory {
     pub(crate) path: PathBuf,

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 use std::{fs, io};
 
 use axlauncher_storage::{
@@ -10,49 +9,15 @@ use axlauncher_storage::{
     remove_file_permanently,
 };
 
+use super::content_model::{
+    ContentFileError, ContentFileStamp, ContentRemoval, ContentReplacement, RemovedContent,
+    ReplacedContent,
+};
 use super::mods::{
     ModsDirectory, check_stamp, cleanup_backup, file_error, promote, recycle_error,
     require_directory, staged_file, staging_error,
 };
 use super::{content_kind, folders, relative_path};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ContentFileStamp {
-    pub size: u64,
-    pub modified: SystemTime,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ContentRemoval {
-    Recycle,
-    Permanent,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RemovedContent {
-    Recycled,
-    PermanentlyDeleted,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum BackupOutcome {
-    Recycled,
-    PermanentlyDeleted,
-    Kept { file_name: String },
-}
-
-pub struct ContentReplacement<'a> {
-    pub old_relative_path: &'a str,
-    pub expected: ContentFileStamp,
-    pub staged: &'a Path,
-    pub new_file_name: &'a str,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ReplacedContent {
-    pub relative_path: String,
-    pub backup: BackupOutcome,
-}
 
 /// A same-filesystem work directory for one replacement download.
 pub struct ContentStage(tempfile::TempDir);
@@ -74,24 +39,6 @@ pub fn stage_content(
     id: &str,
 ) -> Result<ContentStage, ContentFileError> {
     lock_content_files(paths, directory, id)?.stage()
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum ContentFileError {
-    #[error("the selected instance has changed")]
-    InstanceChanged,
-    #[error("invalid instance content path")]
-    InvalidPath,
-    #[error("the selected file has changed")]
-    Changed,
-    #[error("the file is in use")]
-    InUse,
-    #[error("the destination already exists")]
-    TargetExists,
-    #[error("the recycle bin is unavailable")]
-    RecycleUnsupported,
-    #[error(transparent)]
-    Io(#[from] io::Error),
 }
 
 /// An existing content archive or the mods directory in the selected instance.

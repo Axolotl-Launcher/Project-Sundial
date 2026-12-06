@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::document::Schema;
 
 mod content_files;
+mod content_model;
 mod create;
 mod discovery;
 mod folders;
@@ -26,10 +27,12 @@ mod update;
 mod upgrade;
 mod write;
 pub use content_files::{
-    BackupOutcome, ContentFileError, ContentFileStamp, ContentFiles, ContentRemoval,
-    ContentReplacement, ContentStage, RemovedContent, ReplacedContent, content_file_location,
-    content_location, lock_content_files, remove_content, replace_content, set_content_enabled,
-    stage_content,
+    ContentFiles, ContentStage, content_file_location, content_location, lock_content_files,
+    remove_content, replace_content, set_content_enabled, stage_content,
+};
+pub use content_model::{
+    BackupOutcome, ContentFileError, ContentFileStamp, ContentRemoval, ContentReplacement,
+    RemovedContent, ReplacedContent,
 };
 pub use create::create;
 pub use discovery::{DiscoveredProfile, DiscoveryError, ProfileDiscovery, discover};
