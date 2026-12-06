@@ -144,7 +144,23 @@ impl ResourceLinker {
         if path.is_file() && link::sha1_matches(path, sha1)? {
             return Ok(true);
         }
-        let sources = search::find_all(&self.policy, sha1, tail)?;
+        let sources: Vec<_> = search::find_known(&self.policy, sha1, tail)?
+            .into_iter()
+            .collect();
+        Ok(self.place(path, sha1, &sources)? != Placement::Missing)
+    }
+
+    /// Restores a missing entry from deterministic locations only.
+    ///
+    /// Bulk callers use this so a missing file never triggers a full hashing
+    /// walk; the entry stays in their download queue when no known copy exists.
+    pub fn restore_known(&self, path: &Path, sha1: &str, tail: Option<&Path>) -> io::Result<bool> {
+        if path.is_file() && link::sha1_matches(path, sha1)? {
+            return Ok(true);
+        }
+        let sources: Vec<_> = search::find_known(&self.policy, sha1, tail)?
+            .into_iter()
+            .collect();
         Ok(self.place(path, sha1, &sources)? != Placement::Missing)
     }
 
@@ -167,17 +183,18 @@ impl ResourceLinker {
         if self.target_is_usable(path, expected)? {
             return Ok(HealOutcome::Intact);
         }
+        let Some(expected) = expected else {
+            return Ok(HealOutcome::Unresolved);
+        };
         if let Some(candidate) = self.find_relocation(&old_target, expected)? {
             self.point_at(path, &candidate)?;
             return Ok(HealOutcome::Relocated);
         }
-        if let Some(expected) = expected
-            && let Some(source) = search::find_source(
-                &self.policy,
-                expected,
-                search::share_tail(&old_target).as_deref(),
-            )?
-        {
+        if let Some(source) = search::find_source(
+            &self.policy,
+            expected,
+            search::share_tail(&old_target).as_deref(),
+        )? {
             self.point_at(path, &source)?;
             return Ok(HealOutcome::Relinked);
         }
@@ -190,19 +207,35 @@ impl ResourceLinker {
         old_target: &Path,
         expected: Option<&str>,
     ) -> io::Result<Option<HealOutcome>> {
-        let broken_wild = path.exists() || search::share_tail(old_target).is_none();
         Ok(match self.policy.classify(path)? {
-            LinkKind::Wild if broken_wild => Some(HealOutcome::Wild),
-            LinkKind::Wild | LinkKind::Managed => None,
+            LinkKind::Wild => Some(self.heal_dangling(path, old_target, expected)?),
+            LinkKind::Managed => None,
             LinkKind::NotALink => Some(self.intact_real_file(path, expected)?),
         })
     }
 
-    fn find_relocation(
+    /// A dangling link is adopted only when a live registered root holds a
+    /// verified copy of the expected entity at the same share-relative path.
+    fn heal_dangling(
         &self,
+        path: &Path,
         old_target: &Path,
         expected: Option<&str>,
-    ) -> io::Result<Option<PathBuf>> {
+    ) -> io::Result<HealOutcome> {
+        let adoptable = !path.exists() && search::share_tail(old_target).is_some();
+        let Some(expected) = expected.filter(|_| adoptable) else {
+            return Ok(HealOutcome::Wild);
+        };
+        match self.find_relocation(old_target, expected)? {
+            Some(candidate) => {
+                self.point_at(path, &candidate)?;
+                Ok(HealOutcome::Relocated)
+            }
+            None => Ok(HealOutcome::Wild),
+        }
+    }
+
+    fn find_relocation(&self, old_target: &Path, expected: &str) -> io::Result<Option<PathBuf>> {
         let mut candidates = search::relocation_candidates(&self.policy, old_target);
         candidates.sort_unstable();
         candidates.dedup();
@@ -212,7 +245,7 @@ impl ResourceLinker {
     fn first_verified(
         &self,
         candidates: impl IntoIterator<Item = PathBuf>,
-        expected: Option<&str>,
+        expected: &str,
     ) -> io::Result<Option<PathBuf>> {
         let mut found = None;
         for candidate in candidates {
@@ -223,8 +256,8 @@ impl ResourceLinker {
         Ok(found)
     }
 
-    fn verify_candidate(&self, candidate: &Path, expected: Option<&str>) -> io::Result<bool> {
-        Ok(candidate.is_file() && self.matches_expected(candidate, expected)?)
+    fn verify_candidate(&self, candidate: &Path, expected: &str) -> io::Result<bool> {
+        Ok(link::is_real_file(candidate)? && link::sha1_matches(candidate, expected)?)
     }
 
     /// Repairs links below the known instance content directories.

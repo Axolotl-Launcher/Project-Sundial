@@ -206,11 +206,23 @@ impl LaunchJob {
             enabled_mods: Some(count),
         }) = &mut request.heap
         {
-            let policy = ShareLinkPolicy::from_data_dir(&self.data)
-                .unwrap_or_else(|_| ShareLinkPolicy::deny_all());
+            let policy = self.mod_count_policy();
             *count = count_enabled_mods(&request.instance_directory, &policy).unwrap_or_default();
         }
         Ok((java, request))
+    }
+
+    fn mod_count_policy(&self) -> ShareLinkPolicy {
+        match ShareLinkPolicy::from_data_dir(&self.data) {
+            Ok(policy) => policy,
+            Err(error) => {
+                tracing::warn!(
+                    %error,
+                    "could not load the share link policy; managed mods are not counted"
+                );
+                ShareLinkPolicy::deny_all()
+            }
+        }
     }
 
     fn configured_java(&self) -> Result<(SystemJava, LaunchRequest), FlowError> {

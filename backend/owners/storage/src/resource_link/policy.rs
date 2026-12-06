@@ -9,7 +9,7 @@ use std::path::{Component, Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::{DataDir, RunMode};
+use crate::{DataDir, Document, RunMode};
 
 /// How an existing directory entry relates to a managed share link.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -216,11 +216,7 @@ struct Registration {
 }
 
 fn read_portable_roots(data: &DataDir) -> io::Result<Vec<PathBuf>> {
-    let path = data
-        .layers()
-        .device_user()
-        .join(".axolotl")
-        .join("archives.json");
+    let path = Document::Archives.path(data.layers().device_user());
     let bytes = match fs::read(&path) {
         Ok(bytes) => bytes,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),

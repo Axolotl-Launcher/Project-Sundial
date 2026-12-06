@@ -17,37 +17,30 @@ pub(crate) fn find_source(
     expected: &str,
     tail: Option<&Path>,
 ) -> io::Result<Option<PathBuf>> {
-    let mut candidates = deterministic_candidates(policy, expected, tail);
-    candidates.sort();
-    candidates.dedup();
-    for candidate in candidates {
-        if candidate.is_file() && link::sha1_matches(&candidate, expected)? {
-            return Ok(Some(candidate));
-        }
+    if let Some(found) = find_known(policy, expected, tail)? {
+        return Ok(Some(found));
     }
     walk_for_hash(policy, expected)
 }
 
-pub(crate) fn find_all(
+/// The first verified copy at a deterministic share location.
+///
+/// These locations are the paths a placement would use, so a lookup never
+/// hashes an arbitrary tree.
+pub(crate) fn find_known(
     policy: &ShareLinkPolicy,
     expected: &str,
     tail: Option<&Path>,
-) -> io::Result<Vec<PathBuf>> {
-    let mut found = Vec::new();
+) -> io::Result<Option<PathBuf>> {
     let mut candidates = deterministic_candidates(policy, expected, tail);
     candidates.sort();
     candidates.dedup();
     for candidate in candidates {
-        if candidate.is_file() && link::sha1_matches(&candidate, expected)? {
-            found.push(candidate);
+        if link::is_real_file(&candidate)? && link::sha1_matches(&candidate, expected)? {
+            return Ok(Some(candidate));
         }
     }
-    if found.is_empty()
-        && let Some(path) = walk_for_hash(policy, expected)?
-    {
-        found.push(path);
-    }
-    Ok(found)
+    Ok(None)
 }
 
 /// The path after `.axolotl/share` in a managed target.

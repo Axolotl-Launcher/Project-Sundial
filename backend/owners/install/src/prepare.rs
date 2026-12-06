@@ -230,7 +230,17 @@ fn restore_known_files(
             let tail = file.path.strip_prefix(game_root.root()).ok();
             // A repair that cannot place the entity leaves the entry in the
             // missing queue, so the caller falls back to the original download.
-            !linker.ensure_file(&file.path, sha1, tail).unwrap_or(false)
+            match linker.restore_known(&file.path, sha1, tail) {
+                Ok(restored) => !restored,
+                Err(error) => {
+                    tracing::warn!(
+                        path = %file.path.display(),
+                        %error,
+                        "could not restore a shared game file"
+                    );
+                    true
+                }
+            }
         })
         .collect()
 }

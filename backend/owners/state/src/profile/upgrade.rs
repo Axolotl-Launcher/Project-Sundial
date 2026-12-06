@@ -123,13 +123,22 @@ impl StagedProfile {
     ) -> Result<(), ContentFileError> {
         let mods = ModsDirectory::new(self.directory())?;
         let (old, state) = mods.mod_file(previous)?;
+        let old_path = mods.file_path(old);
+        let old = if old_path.is_symlink() {
+            let name = old.to_owned();
+            let target = std::fs::read_link(&old_path).map_err(ContentFileError::Io)?;
+            materialize_link(&old_path, &target, &name)?;
+            name
+        } else {
+            old.to_owned()
+        };
         let new_path = mods.replacement_path(new_name, state.enabled)?;
         let (new, _) = mods.mod_file(&new_path)?;
-        mods.check_collision(old, new)?;
+        mods.check_collision(&old, new)?;
         let download_directory = verified.parent().ok_or(ContentFileError::InvalidPath)?;
-        let backup = ManagedFile::ReplacedContent { file_name: old }.path(download_directory);
+        let backup = ManagedFile::ReplacedContent { file_name: &old }.path(download_directory);
         promote(
-            &mods.file_path(old),
+            &mods.file_path(&old),
             verified,
             &mods.file_path(new),
             &backup,
@@ -181,6 +190,24 @@ fn backup_profile(original: &Profile, name: String) -> io::Result<Profile> {
     backup.instance.name = name;
     super::validate(&backup).map_err(io::Error::other)?;
     Ok(backup)
+}
+
+/// Replaces a managed staged link with a real copy of its target.
+fn materialize_link(link: &Path, target: &Path, name: &str) -> Result<(), ContentFileError> {
+    let bytes = std::fs::read(target).map_err(ContentFileError::Io)?;
+    let temporary = link.with_file_name(format!(".axl-upgrade-{name}"));
+    std::fs::remove_file(&temporary)
+        .or_else(|error| {
+            if error.kind() == io::ErrorKind::NotFound {
+                Ok(())
+            } else {
+                Err(error)
+            }
+        })
+        .map_err(ContentFileError::Io)?;
+    std::fs::write(&temporary, bytes).map_err(ContentFileError::Io)?;
+    std::fs::remove_file(link).map_err(ContentFileError::Io)?;
+    std::fs::rename(&temporary, link).map_err(ContentFileError::Io)
 }
 
 fn restore_backup<T>(

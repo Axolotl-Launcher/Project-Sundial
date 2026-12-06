@@ -246,7 +246,7 @@ fn a_moved_portable_package_relocates_a_broken_link() {
     fs::create_dir_all(new_file.parent().unwrap()).unwrap();
     fs::rename(&old_file, &new_file).unwrap();
     fs::remove_dir_all(&old).unwrap();
-    let linker = fixture.linker(&[new]);
+    let linker = fixture.linker(std::slice::from_ref(&new));
 
     assert_eq!(
         linker.heal(&destination, Some(&sha1)).unwrap(),
@@ -330,11 +330,14 @@ fn a_tree_repair_reports_relinked_and_unresolved_entries() {
     }
     let directory = fixture.instance();
     let relink = directory.join("mod.jar");
-    let unresolved = directory.join("missing.jar");
+    let unresolved = directory.join("gone.jar");
+    let unresolved_target = portable.join(".axolotl/share/mods/gone.jar");
+    let wild = directory.join("wild.jar");
     link::create_symlink(&missing, &relink).unwrap();
-    link::create_symlink(&missing, &unresolved).unwrap();
+    link::create_symlink(&unresolved_target, &unresolved).unwrap();
+    link::create_symlink(&fixture.root.path().join("outside.jar"), &wild).unwrap();
     fs::remove_file(&missing).unwrap();
-    let linker = fixture.linker(&[portable]);
+    let linker = fixture.linker(&[portable, missing_root]);
     let hashes = std::collections::BTreeMap::from([
         (relink.clone(), sha1),
         (unresolved.clone(), missing_sha1),
@@ -346,6 +349,7 @@ fn a_tree_repair_reports_relinked_and_unresolved_entries() {
 
     assert_eq!(summary.repaired, 1);
     assert_eq!(summary.unresolved, 1);
+    assert_eq!(summary.wild, 1);
     assert_eq!(summary.missing, [unresolved]);
     assert_eq!(fs::read(&relink).unwrap(), b"tree");
     assert_eq!(
@@ -381,3 +385,6 @@ fn portable_healing_never_creates_a_link_to_another_root() {
     assert!(!same_file::is_same_file(&copy, &destination).unwrap());
     assert_eq!(fs::read(&destination).unwrap(), b"portable heal");
 }
+
+#[path = "repair_guards.rs"]
+mod repair_guards;

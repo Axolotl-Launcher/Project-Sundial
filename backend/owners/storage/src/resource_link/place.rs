@@ -111,18 +111,13 @@ fn place_in_global_share(
         return Ok(Placement::Missing);
     };
     if destination.starts_with(global) {
-        return match sources.first() {
-            Some(source) if link::copy_atomic(source, destination).is_ok() => {
-                Ok(Placement::SharedCopy)
-            }
-            _ => Ok(Placement::Missing),
-        };
+        return copy_verified(destination, sha1, sources);
     }
     let Some((prefix, _)) = sha1.split_at_checked(2) else {
         return Ok(Placement::Missing);
     };
     let shared = global.join("content").join("sha1").join(prefix).join(sha1);
-    if !shared.is_file() {
+    if !shared.is_file() || !link::sha1_matches(&shared, sha1)? {
         let Some(source) = sources.first() else {
             return Ok(Placement::Missing);
         };
@@ -135,4 +130,15 @@ fn place_in_global_share(
         return Ok(Placement::SharedCopy);
     }
     Ok(Placement::Missing)
+}
+
+/// Lands a verified copy of the expected entity, replacing a stale file.
+fn copy_verified(destination: &Path, sha1: &str, sources: &[PathBuf]) -> io::Result<Placement> {
+    if destination.is_file() && link::sha1_matches(destination, sha1)? {
+        return Ok(Placement::SharedCopy);
+    }
+    match sources.first() {
+        Some(source) if link::copy_atomic(source, destination).is_ok() => Ok(Placement::SharedCopy),
+        _ => Ok(Placement::Missing),
+    }
 }

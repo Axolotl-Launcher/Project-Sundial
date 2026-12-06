@@ -34,6 +34,16 @@ pub(crate) fn sha1_matches(path: &Path, expected: &str) -> io::Result<bool> {
     Ok(sha1_file(path)?.eq_ignore_ascii_case(expected))
 }
 
+/// A regular file that is not itself a link.
+pub(crate) fn is_real_file(path: &Path) -> io::Result<bool> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    Ok(metadata.is_file() && !crate::resource_link::policy::is_link(&metadata))
+}
+
 pub(crate) fn create_symlink(target: &Path, link: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {

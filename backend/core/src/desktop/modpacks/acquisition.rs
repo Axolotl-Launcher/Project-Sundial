@@ -334,12 +334,16 @@ async fn acquire(
     if file.urls().is_empty() {
         return offer_manual(file, None);
     }
-    if let Some(sha1) = file.sha1()
-        && linker
-            .ensure_file(&destination, sha1, None)
-            .is_ok_and(|restored| restored)
-    {
-        return Ok(None);
+    if let Some(sha1) = file.sha1() {
+        match linker.restore_known(&destination, sha1, None) {
+            Ok(true) => return Ok(None),
+            Ok(false) => {}
+            Err(error) => tracing::warn!(
+                path = %destination.display(),
+                %error,
+                "could not reuse a verified local copy"
+            ),
+        }
     }
     match download(downloader, &destination, file).await {
         Ok(()) => Ok(None),
