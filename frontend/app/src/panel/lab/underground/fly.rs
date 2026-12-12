@@ -23,6 +23,8 @@ const PITCH_LIMIT: f32 = 1.55;
 const REACH: f64 = 256.;
 const MOVE_KEYS: [&str; 5] = ["w", "a", "s", "d", "space"];
 const SHIFT: &str = "shift";
+/// The ticker's frame interval while flying.
+const FRAME: std::time::Duration = std::time::Duration::from_millis(16);
 
 fn layer_bit(block: u8) -> u8 {
     use super::mesh::Layer;
@@ -40,7 +42,7 @@ impl Fly {
     pub(super) fn key_down(
         &mut self,
         event: &KeyDownEvent,
-        window: &mut Window,
+        _: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let key = event.keystroke.key.as_str();
@@ -54,7 +56,7 @@ impl Fly {
             self.keys.insert(key);
             self.explored = true;
             self.tick = Some(Instant::now());
-            window.request_animation_frame();
+            self.start_ticker(cx);
             cx.stop_propagation();
         }
     }
@@ -73,13 +75,13 @@ impl Fly {
     pub(super) fn modifiers(
         &mut self,
         event: &ModifiersChangedEvent,
-        window: &mut Window,
+        _: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         if event.modifiers.shift {
             self.keys.insert(SHIFT);
             self.tick = Some(Instant::now());
-            window.request_animation_frame();
+            self.start_ticker(cx);
         } else {
             self.keys.remove(SHIFT);
         }
@@ -174,6 +176,22 @@ impl Fly {
         true
     }
 
+    /// Redraws about sixty times a second while a movement key is held.
+    fn start_ticker(&mut self, cx: &mut Context<'_, Self>) {
+        if self.ticking {
+            return;
+        }
+        self.ticking = true;
+        cx.spawn(async move |view, cx| ticker(view, cx).await)
+            .detach();
+    }
+
+    fn tick_frame(&mut self, cx: &mut Context<'_, Self>) -> bool {
+        self.ticking = self.moving();
+        cx.notify();
+        self.ticking
+    }
+
     pub(super) fn moving(&self) -> bool {
         !self.keys.is_empty()
     }
@@ -240,4 +258,14 @@ fn first_boundary(origin: f64, cell: i32, direction: f64) -> f64 {
     }
     let edge = f64::from(cell + i32::from(direction > 0.));
     (edge - origin) / direction
+}
+
+async fn ticker(view: axlauncher_ui::WeakEntity<Fly>, cx: &mut axlauncher_ui::AsyncApp) {
+    let mut going = true;
+    while going {
+        cx.background_executor().timer(FRAME).await;
+        going = view
+            .update(cx, |fly, cx| fly.tick_frame(cx))
+            .unwrap_or(false);
+    }
 }

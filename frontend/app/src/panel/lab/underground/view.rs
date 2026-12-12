@@ -294,10 +294,8 @@ fn hint(cx: &Context<'_, Fly>) -> AnyElement {
 }
 
 impl Render for Fly {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        if self.step() || self.moving() {
-            window.request_animation_frame();
-        }
+    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        self.step();
         if self.loading.is_none() && self.failed.is_none() {
             self.pump(cx);
         }
