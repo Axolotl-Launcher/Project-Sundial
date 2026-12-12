@@ -25,6 +25,7 @@ mod overlays;
 mod palette;
 mod palette_colors;
 mod shell;
+mod surfaces;
 mod tokens;
 
 // Enable the styled components' support for Base's observed elements in tests.
@@ -67,7 +68,9 @@ pub use menu::{
     QuietFilterItem, QuietFilterMenu, QuietMenu, QuietMenuItem, quiet_dropdown,
     quiet_filter_dropdown,
 };
-pub use overlays::{ConfirmationKind, open_quiet_confirmation, open_quiet_dialog, quiet_popover};
+pub use overlays::{
+    ConfirmationKind, open_quiet_confirmation, open_quiet_dialog, quiet_popover, quiet_popover_at,
+};
 pub use palette::Palette;
 pub use shell::{
     QuietTabs, TagKind, breadcrumb, breadcrumb_item, category_chip, detail_header_surface,
@@ -76,6 +79,7 @@ pub use shell::{
     navigation_rail, navigation_tile, shell_title_bar, shell_window_options, tag, toolbar_divider,
     toolbar_surface,
 };
+pub use surfaces::SurfaceLevels;
 
 #[cfg(feature = "test-support")]
 pub use gpui_kit::base::test_support::snapshots as accessibility_snapshots;
