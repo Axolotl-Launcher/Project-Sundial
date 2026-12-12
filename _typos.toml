@@ -6,6 +6,7 @@
 [files]
 extend-exclude = [
   "target/",
+  "vendor/cubiomes/",
   "node_modules/",
   "pnpm-lock.yaml",
   "Cargo.lock",
