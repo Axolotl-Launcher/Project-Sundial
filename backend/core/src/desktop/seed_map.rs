@@ -4,6 +4,7 @@
 //! Bounded Java Edition biome slices for the desktop seed map.
 
 mod assets;
+pub mod discovery;
 mod features;
 pub mod history;
 pub mod ores;

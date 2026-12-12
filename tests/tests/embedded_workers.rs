@@ -302,6 +302,8 @@ fn assert_container_loot(
     layout: &axlauncher_core::desktop::seed_map::Layout,
 ) {
     let insight = &layout.insight;
+    let quick = run(renderer.insight(data, world, marker)).unwrap();
+    assert_eq!(&quick, insight, "{marker:?}");
     assert!(
         insight.supported && insight.capabilities.containers,
         "{marker:?}"

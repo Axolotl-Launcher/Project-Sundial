@@ -48,6 +48,33 @@ impl Renderer {
         world: World,
         marker: Marker,
     ) -> Result<Layout, String> {
+        let native = self.native(root, world, marker).await?;
+        let pack = load_pack(marker.kind, world.version)?;
+        assemble(native, marker, pack)
+    }
+
+    /// Structure facts without placing template blocks, for scans over many structures.
+    pub async fn insight(
+        &self,
+        root: &DataRoot,
+        world: World,
+        marker: Marker,
+    ) -> Result<Insight, String> {
+        let native = self.native(root, world, marker).await?;
+        let pack = if marker.kind == Feature::AncientCity {
+            load_pack(marker.kind, world.version)?
+        } else {
+            Pack::default()
+        };
+        Ok(Insight::new(&native, marker.kind, &pack))
+    }
+
+    async fn native(
+        &self,
+        root: &DataRoot,
+        world: World,
+        marker: Marker,
+    ) -> Result<Native, String> {
         let mut query = details_query(world, marker);
         if marker.kind == Feature::AncientCity {
             let compressed = assets::city(world.version).ok_or("Missing ancient city template")?;
@@ -58,9 +85,7 @@ impl Renderer {
             query["layout"] = layout.into();
         }
         let json = self.0.details(&root.0, query).await?;
-        let native: Native = serde_json::from_value(json).map_err(|e| e.to_string())?;
-        let pack = load_pack(marker.kind, world.version)?;
-        assemble(native, marker, pack)
+        serde_json::from_value(json).map_err(|e| e.to_string())
     }
 }
 
