@@ -159,7 +159,8 @@ fn variant_facts(kind: Feature, variant: &Variant, insight: &Insight, cx: &App) 
 }
 
 fn fact(term: String, value: AnyElement) -> [AnyElement; 2] {
-    [Label::new(term).into_any_element(), value]
+    let id = format!("structure-fact-{term}");
+    [Label::new(term).id(id).into_any_element(), value]
 }
 
 impl Inspector {

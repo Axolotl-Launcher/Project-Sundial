@@ -13,14 +13,18 @@ use axlauncher_ui::{
 };
 
 pub(super) fn note(text: impl Into<String>, cx: &App) -> AnyElement {
-    Label::new(text.into())
+    let text = text.into();
+    Label::new(text.clone())
+        .id(format!("area-note-{text}"))
         .text_sm()
         .text_color(cx.theme().muted_foreground)
         .into_any_element()
 }
 
 pub(super) fn small(text: impl Into<String>, cx: &App) -> AnyElement {
-    Label::new(text.into())
+    let text = text.into();
+    Label::new(text.clone())
+        .id(format!("area-small-{text}"))
         .text_xs()
         .text_color(cx.theme().muted_foreground)
         .into_any_element()

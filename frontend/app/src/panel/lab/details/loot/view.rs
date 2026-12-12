@@ -119,11 +119,13 @@ impl Inspector {
         } else {
             name
         };
-        let enchantments = item.enchantments.iter().map(|enchantment| {
+        let enchantments = item.enchantments.iter().enumerate();
+        let enchantments = enchantments.map(|(slot, enchantment)| {
             let text = tr(cx, "seed-map.details.enchantment-level")
                 .replace("{name}", &enchantment_name(&enchantment.id, items, cx))
                 .replace("{level}", &enchantment_level(enchantment.level, items, cx));
             Label::new(text)
+                .id(format!("loot-enchantment-{index}-{slot}"))
                 .text_xs()
                 .text_color(muted)
                 .into_any_element()
@@ -204,5 +206,8 @@ fn effect_text(effect: &str, duration: Option<u32>, items: &Items, cx: &App) -> 
 }
 
 pub(super) fn small(text: &str) -> AnyElement {
-    Label::new(text.to_owned()).text_xs().into_any_element()
+    Label::new(text.to_owned())
+        .id(format!("loot-note-{text}"))
+        .text_xs()
+        .into_any_element()
 }

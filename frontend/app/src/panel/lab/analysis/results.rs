@@ -149,8 +149,9 @@ impl AreaPanel {
             .replace("{number}", &(found.container.id + 1).to_string());
         let title = format!("{} · {chest}", Self::feature_label(found.marker.kind, cx));
         let at = [found.container.x, found.container.z];
-        let items = found.items.iter().map(|item| {
+        let items = found.items.iter().enumerate().map(|(slot, item)| {
             Label::new(item_text(item, &catalog, lang, cx))
+                .id(format!("area-match-item-{index}-{slot}"))
                 .text_sm()
                 .into_any_element()
         });

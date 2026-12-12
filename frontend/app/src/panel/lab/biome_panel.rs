@@ -133,7 +133,7 @@ impl Lab {
             .bg(surfaces.overlay)
             .text_xs()
             .font_weight(axlauncher_ui::FontWeight::BOLD)
-            .child(switch);
+            .child(div().flex().items_center().child(switch));
         let menu = self.biome_menu(window, cx);
         let trigger = secondary_button("map-biome-picker", false, cx)
             .w_full()
