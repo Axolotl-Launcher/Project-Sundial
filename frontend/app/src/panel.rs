@@ -51,6 +51,7 @@ mod home;
 mod instances;
 mod java;
 mod lab;
+mod lab_home;
 mod memory_edits;
 mod profile_creation;
 mod service_sources;
@@ -82,7 +83,7 @@ pub(crate) struct RootView {
     modpack_attempts: Entity<ModpackAttempts>,
     pack_checks: HashMap<InstanceId, discover_modpacks::CheckedPack>,
     downloads: Entity<downloads::DownloadsPanel>,
-    lab: Entity<lab::Lab>,
+    lab: Entity<lab_home::LabHome>,
     #[cfg(feature = "dev-tools")]
     download_debug: Entity<download_debug::DownloadDebug>,
     #[cfg(feature = "dev-tools")]

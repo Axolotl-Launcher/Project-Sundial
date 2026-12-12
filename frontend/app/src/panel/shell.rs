@@ -142,7 +142,7 @@ impl RootView {
             self.lab
                 .update(cx, |lab, cx| lab.open(self.paths.clone(), cx));
         } else if self.page == Page::Lab {
-            self.lab.update(cx, |lab, _| lab.close());
+            self.lab.update(cx, |lab, cx| lab.close(cx));
         }
         let page_changed = self.page != page;
         let content_was_open = self.content_surface_is_open();
