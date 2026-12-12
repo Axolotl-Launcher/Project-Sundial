@@ -32,6 +32,7 @@ mod strip;
 mod tiles;
 mod toolbar;
 mod tools;
+mod underground;
 mod view;
 
 use axlauncher_core::desktop::data::DataRoot;
@@ -113,6 +114,7 @@ pub(super) struct Lab {
     linked: Option<tools::Linked>,
     profiles: profiles::Profiles,
     mode: mode::Mode,
+    underground: Option<underground::FlyView>,
     ores: ores::OreLayer,
     ore_art: ores::OreArt,
     items: std::sync::Arc<items::Items>,
@@ -121,6 +123,12 @@ pub(super) struct Lab {
 }
 
 impl Lab {
+    fn search_field(window: &mut Window, cx: &mut Context<'_, Self>) -> Entity<InputState> {
+        let search = cx.new(|cx| InputState::new(window, cx));
+        cx.subscribe(&search, Self::search_event).detach();
+        search
+    }
+
     fn field(
         value: &'static str,
         window: &mut Window,
@@ -138,12 +146,10 @@ impl Lab {
         let marker_name = cx.new(|cx| {
             InputState::new(window, cx).placeholder(crate::i18n::tr(cx, "seed-map.marker-name"))
         });
-        let biome_search = cx.new(|cx| InputState::new(window, cx));
-        cx.subscribe(&biome_search, Self::search_event).detach();
         Self {
             root: None,
             highlight: biome_panel::Highlight::default(),
-            biome_search,
+            biome_search: Self::search_field(window, cx),
             history: SeedHistory::default(),
             history_revision: 0,
             seed_source: None,
@@ -186,6 +192,7 @@ impl Lab {
             linked: None,
             profiles: profiles::Profiles::default(),
             mode: mode::Mode::default(),
+            underground: None,
             ores: ores::OreLayer::with_default(),
             ore_art: ores::OreArt::default(),
             items: std::sync::Arc::default(),

@@ -80,6 +80,10 @@ impl Lab {
         }
     }
 
+    pub(super) fn underground_mode(&self) -> bool {
+        self.mode == Mode::Underground
+    }
+
     pub(super) fn heading_key(&self) -> &'static str {
         match self.mode {
             Mode::Structures => "seed-map.layers",

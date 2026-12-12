@@ -238,13 +238,16 @@ impl Lab {
                     .flex_1()
                     .min_w(px(320.)),
             )
-            .when(self.dimension == Dimension::Overworld, |row| {
-                row.child(
-                    group("seed-map.depth", depth, cx)
-                        .w(px(168.))
-                        .flex_shrink_0(),
-                )
-            })
+            .when(
+                self.dimension == Dimension::Overworld && !self.underground_mode(),
+                |row| {
+                    row.child(
+                        group("seed-map.depth", depth, cx)
+                            .w(px(168.))
+                            .flex_shrink_0(),
+                    )
+                },
+            )
             .into_any_element()
     }
 }

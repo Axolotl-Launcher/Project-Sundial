@@ -153,8 +153,21 @@ impl Lab {
             .when_some(basis.filter(|_| narrow), |map, basis| {
                 map.flex_none().w_full().h(basis)
             })
-            .bg(surfaces.card)
-            .child(self.stage(cx))
+            .bg(surfaces.card);
+        let map = match self.underground.clone() {
+            Some(fly) => map.child(fly),
+            None => self.map_layers(map, window, cx),
+        };
+        self.split_view(map, narrow, window, cx)
+    }
+
+    fn map_layers(
+        &self,
+        map: axlauncher_ui::Stateful<axlauncher_ui::Div>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> axlauncher_ui::Stateful<axlauncher_ui::Div> {
+        map.child(self.stage(cx))
             .children(self.chunk_labels())
             .children(self.structure_badges(cx))
             .children(self.custom_pins(cx))
@@ -165,7 +178,17 @@ impl Lab {
             .children(self.status_chips(cx))
             .children(self.selection_popup(window, cx))
             .children(self.settings_panel(cx))
-            .child(self.bottom_toolbar(window, cx));
+            .child(self.bottom_toolbar(window, cx))
+    }
+
+    fn split_view(
+        &self,
+        map: axlauncher_ui::Stateful<axlauncher_ui::Div>,
+        narrow: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let surfaces = SurfaceLevels::current(cx);
         v_flex()
             .flex_1()
             .min_h(px(320.))
@@ -201,6 +224,7 @@ impl Render for Lab {
         if self.mode == super::mode::Mode::Ores {
             self.sync_range_sliders(window, cx);
         }
+        self.sync_underground(cx);
         v_flex()
             .id("seed-map-page")
             .size_full()
