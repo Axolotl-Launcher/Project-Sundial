@@ -99,8 +99,9 @@ impl Lab {
         }
         self.part_focus = Some(index);
         if let Some(panel) = self.details.clone() {
-            panel.update(cx, |panel, cx| panel.set_focus(Some(index), cx));
+            panel.update(cx, |panel, cx| panel.focus_quietly(Some(index), cx));
         }
+        cx.notify();
     }
 }
 
@@ -165,9 +166,7 @@ impl Inspector {
 
     /// Focuses one piece in the 3D view and on the map.
     pub(super) fn set_focus(&mut self, index: Option<usize>, cx: &mut Context<'_, Self>) {
-        self.orbit.focus = index;
-        self.orbit.cut = None;
-        self.orbit.zoom = 1.;
+        self.reset_focus(index);
         self.owner
             .update(cx, |lab, cx| {
                 lab.part_focus = index;
@@ -175,6 +174,19 @@ impl Inspector {
             })
             .unwrap_or_else(|error| tracing::debug!(%error, "Map released"));
         self.redraw(cx);
+    }
+
+    /// Moves the 3D view to one piece without touching the map; the map
+    /// calls this while it is itself being updated.
+    fn reset_focus(&mut self, index: Option<usize>) {
+        self.orbit.focus = index;
+        self.orbit.cut = None;
+        self.orbit.zoom = 1.;
+    }
+
+    fn focus_quietly(&mut self, index: Option<usize>, cx: &mut Context<'_, Self>) {
+        self.reset_focus(index);
+        cx.notify();
     }
 
     fn discard_image(&mut self, cx: &mut App) {
