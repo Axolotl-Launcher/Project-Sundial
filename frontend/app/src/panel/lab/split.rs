@@ -104,7 +104,7 @@ impl Lab {
     }
 
     pub(super) fn divider(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        if self.details.is_none() || self.split.narrow() {
+        if !self.side_open() || self.split.narrow() {
             return None;
         }
         let surfaces = SurfaceLevels::current(cx);
@@ -152,8 +152,6 @@ impl Lab {
 
     /// The map pane's share of the split, or all of it while no details are open.
     pub(super) fn map_basis(&self) -> Option<axlauncher_ui::DefiniteLength> {
-        self.details
-            .as_ref()
-            .map(|_| relative(self.split.map_share()))
+        self.side_open().then(|| relative(self.split.map_share()))
     }
 }

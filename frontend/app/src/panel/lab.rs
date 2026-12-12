@@ -3,6 +3,7 @@
 
 //! The lab keeps its seed map alive across sidebar navigation.
 
+mod analysis;
 mod area;
 mod biome_panel;
 mod biomes;
@@ -20,6 +21,7 @@ mod mode;
 mod ores;
 mod overlays;
 mod paint;
+mod pickers;
 mod popup;
 mod profiles;
 mod rulers;
@@ -35,12 +37,11 @@ mod view;
 use axlauncher_core::desktop::data::DataRoot;
 use axlauncher_core::desktop::seed_map::history::{SeedHistory, SeedSource};
 use axlauncher_core::desktop::seed_map::{
-    Dimension, Feature, InvalidSlice, Layers, WORLD_LIMIT, World, versions,
+    Dimension, Feature, InvalidSlice, Layers, WORLD_LIMIT, World,
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    App, Context, Entity, FocusHandle, IndexPath, InputEvent, InputState, Pixels, Point,
-    SelectState, Window,
+    App, Context, Entity, FocusHandle, InputEvent, InputState, Pixels, Point, SelectState, Window,
 };
 use camera::Camera;
 use tiles::Tiles;
@@ -120,50 +121,6 @@ pub(super) struct Lab {
 }
 
 impl Lab {
-    fn version_picker(
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> Entity<SelectState<Vec<&'static str>>> {
-        let version =
-            cx.new(|cx| SelectState::new(versions(), Some(IndexPath::default()), window, cx));
-        cx.subscribe(
-            &version,
-            |this, _, _: &axlauncher_ui::SelectEvent<Vec<&'static str>>, cx| this.generate(cx),
-        )
-        .detach();
-        version
-    }
-
-    fn depth_picker(
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> Entity<SelectState<Vec<String>>> {
-        let depth = cx.new(|cx| {
-            let labels = ELEVATIONS.map(|y| view::depth_label(y, cx)).to_vec();
-            SelectState::new(labels, Some(IndexPath::default()), window, cx)
-        });
-        cx.subscribe(&depth, Self::depth_event).detach();
-        depth
-    }
-
-    fn edition_picker(
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> Entity<SelectState<Vec<String>>> {
-        let edition = cx.new(|cx| {
-            let labels = EDITIONS
-                .map(|key| crate::i18n::tr(cx, key).to_owned())
-                .to_vec();
-            SelectState::new(labels, Some(IndexPath::default()), window, cx)
-        });
-        cx.subscribe(
-            &edition,
-            |this, _, _: &axlauncher_ui::SelectEvent<Vec<String>>, cx| this.generate(cx),
-        )
-        .detach();
-        edition
-    }
-
     fn field(
         value: &'static str,
         window: &mut Window,
@@ -244,22 +201,6 @@ impl Lab {
         cx: &mut Context<'_, Self>,
     ) {
         if matches!(event, InputEvent::PressEnter { .. }) {
-            self.generate(cx);
-        }
-    }
-
-    fn depth_event(
-        &mut self,
-        depth: Entity<SelectState<Vec<String>>>,
-        _: &axlauncher_ui::SelectEvent<Vec<String>>,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let chosen = depth.read(cx).selected_value().cloned();
-        let picked = ELEVATIONS
-            .into_iter()
-            .find(|&y| chosen.as_deref() == Some(view::depth_label(y, cx).as_str()));
-        if let Some(elevation) = picked {
-            self.elevation = elevation;
             self.generate(cx);
         }
     }
@@ -362,6 +303,9 @@ impl Lab {
             return;
         }
         let previous = self.world;
+        if previous.is_some_and(|old| !old.same_ores(world)) {
+            self.close_analysis();
+        }
         let new_seed = !previous.is_some_and(|old| old.same_seed(world));
         if previous != Some(world) {
             self.invalidate(world, cx);

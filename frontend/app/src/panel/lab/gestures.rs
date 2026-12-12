@@ -97,7 +97,7 @@ impl Lab {
             return;
         };
         if drag.moved && event.button == MouseButton::Right {
-            self.finish_area(cx);
+            self.finish_area(window, cx);
         } else if drag.moved {
             self.sync_center(window, cx);
         } else if event.button == MouseButton::Right {

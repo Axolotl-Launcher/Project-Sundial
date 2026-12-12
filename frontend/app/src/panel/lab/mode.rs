@@ -54,6 +54,7 @@ impl Lab {
             self.select_dimension(Dimension::Overworld, window, cx);
         }
         self.mode = mode;
+        self.close_analysis();
         self.pick = super::popup::Pick::Point;
         self.pin = None;
         self.details = None;

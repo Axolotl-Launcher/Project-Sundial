@@ -132,7 +132,8 @@ impl Lab {
     }
 
     fn side_panel(&self) -> Option<AnyElement> {
-        self.details.clone().map(IntoElement::into_any_element)
+        let area = self.area.panel.clone().map(IntoElement::into_any_element);
+        area.or_else(|| self.details.clone().map(IntoElement::into_any_element))
     }
 
     fn experience(&self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
