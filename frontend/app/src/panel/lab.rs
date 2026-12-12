@@ -115,6 +115,9 @@ pub(super) struct Lab {
     profiles: profiles::Profiles,
     mode: mode::Mode,
     underground: Option<underground::FlyView>,
+    /// Keeps the seed map workers running while the lab is open; each request alone would
+    /// otherwise start and stop a worker process.
+    leases: Vec<axlauncher_core::desktop::seed_map::Renderer>,
     ores: ores::OreLayer,
     ore_art: ores::OreArt,
     items: std::sync::Arc<items::Items>,
@@ -193,6 +196,7 @@ impl Lab {
             profiles: profiles::Profiles::default(),
             mode: mode::Mode::default(),
             underground: None,
+            leases: Vec::new(),
             ores: ores::OreLayer::with_default(),
             ore_art: ores::OreArt::default(),
             items: std::sync::Arc::default(),
@@ -225,6 +229,7 @@ impl Lab {
 
     pub(super) fn open(&mut self, root: Option<DataRoot>, cx: &mut Context<'_, Self>) {
         self.root = root;
+        self.hold_workers();
         self.load_history(cx);
         self.load_icons(cx);
         self.load_items(cx);
@@ -237,11 +242,24 @@ impl Lab {
 
     pub(super) fn close(&mut self) {
         self.root = None;
+        self.leases.clear();
         self.tiles.stop();
         self.ores.stop();
         self.drag = None;
         self.pointer = None;
         self.zoom_target = None;
+    }
+
+    fn hold_workers(&mut self) {
+        if !self.leases.is_empty() {
+            return;
+        }
+        let acquired = (0..axlauncher_core::desktop::seed_map::LANES)
+            .map(axlauncher_core::desktop::seed_map::Renderer::acquire);
+        match acquired.collect::<Result<Vec<_>, _>>() {
+            Ok(leases) => self.leases = leases,
+            Err(error) => tracing::warn!(?error, "Could not hold the seed map workers"),
+        }
     }
 
     fn request(&self, cx: &App) -> Result<(World, [i32; 2]), InvalidSlice> {
