@@ -10,6 +10,7 @@ pub mod history;
 pub mod ores;
 pub mod profile;
 pub mod structure;
+pub mod underground;
 mod versions;
 pub mod world_import;
 use super::data::DataRoot;

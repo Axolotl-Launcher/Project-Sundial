@@ -75,7 +75,9 @@ static int ores(double id, const cJSON *command, uint64_t seed, int mc, int flag
     int count = cJSON_GetArraySize(kinds);
     if (!cJSON_IsArray(kinds) || count < 1 || count > ORE_KINDS || cx < -1875000 || cx > 1875000
         || cz < -1875000 || cz > 1875000) return 0;
-    size_t capacity = (size_t)(4096 / count);
+    /* Map scans share 4096 results; underground volumes ask for a per-kind budget. */
+    int per_kind = number(command, "per_kind");
+    size_t capacity = per_kind > 0 && per_kind <= ORE_CAPACITY ? (size_t)per_kind : (size_t)(4096 / count);
     if (capacity < 1) capacity = 1;
     int32_t *xyz = malloc(capacity * 3 * sizeof(int32_t));
     if (!xyz) return 0;

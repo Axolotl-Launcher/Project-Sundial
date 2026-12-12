@@ -211,6 +211,7 @@ fn assert_seed_map(fixture: &Fixture) {
     assert_seed_features(&renderer, &data);
     assert_city_models(&renderer, &data);
     assert_profiles(&renderer, &data);
+    assert_underground(&renderer, &data);
     drop(renderer);
     fixture.wait_for_cleanup();
 }
@@ -331,4 +332,20 @@ fn assert_profiles(
     assert!(modern.biomes.contains(&185) && modern.ores.contains(&0));
     let legacy = run(renderer.profile(data, "1.12.2")).unwrap();
     assert!(!legacy.biomes.contains(&185) && legacy.ores.is_empty());
+}
+
+/// A modern Overworld chunk has caves, deepslate and ore candidates.
+fn assert_underground(
+    renderer: &axlauncher_core::desktop::seed_map::Renderer,
+    data: &axlauncher_core::desktop::data::DataRoot,
+) {
+    use axlauncher_core::desktop::seed_map::{Dimension, World, underground};
+    let world = World::new("10292992", "1.21.3", Dimension::Overworld, 64).unwrap();
+    let volume = run(renderer.underground_chunk(data, world, [0, 0])).unwrap();
+    assert_eq!(volume.height, 384);
+    assert_eq!(volume.origin, [-1, -64, -1]);
+    let count = |test: fn(u8) -> bool| volume.blocks.iter().filter(|block| test(**block)).count();
+    assert!(count(|block| block == underground::AIR) > 1000);
+    assert!(count(|block| block == underground::DEEPSLATE) > 1000);
+    assert!(count(|block| block >= underground::ORE_BASE) > 10);
 }
