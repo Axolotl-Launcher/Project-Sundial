@@ -92,7 +92,7 @@ syn = "3.0.10"
 toml = { version = "1", default-features = false, features = ["parse", "serde"] }
 tracing = { version = "0.1.44", features = ["std"] }
 tracing-subscriber = { version = "0.3.20", features = ["ansi", "env-filter", "fmt", "json"] }
-x11rb = { version = "0.13.2", default-features = false }
+x11rb = { version = "0.14.0", default-features = false }
 
 async-lock = "3.4.2"
 fastrand = "2.5.0"
@@ -134,7 +134,7 @@ hyper-util = "0.1"
 libc = "0.2.191"
 libloading = "0.9.1"
 reqwest = { version = "0.13.5", default-features = false, features = ["http2", "json", "rustls", "stream"] }
-resvg = { version = "0.50.0", default-features = false, features = ["system-fonts", "text"] }
+resvg = { version = "0.51.0", default-features = false, features = ["system-fonts", "text"] }
 roxmltree = "0.21.2"
 rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "cache", "libsqlite3-sys"] }
 rustix = "1.1.6"
@@ -178,11 +178,11 @@ axlauncher_storage = { path = "backend/owners/storage" }
 axlauncher_storage_layout = { path = "backend/owners/storage/layout" }
 axlauncher_ui = { path = "frontend/ui" }
 axlauncher_worker = { path = "backend/workers/host" }
-jiff = { version = "=1.1.0", default-features = false, features = ["serde", "std", "tz-system", "tzdb-zoneinfo"] }
+jiff = { version = "=1.1.1", default-features = false, features = ["serde", "std", "tz-system", "tzdb-zoneinfo"] }
 sysinfo = { version = "0.40.4", default-features = false }
 thiserror = "2.0.21"
 windows-registry = "0.101.0"
-windows-sys = "0.61.2"
+windows-sys = "0.101.0"
 
 # Deliberately absent, with the reason, so a later reader does not add them by
 # reflex: the reference launcher's Tauri stack (tauri, its plugins, wry), its
