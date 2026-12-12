@@ -11,10 +11,10 @@ const platforms: Partial<Record<NodeJS.Platform, string>> = {
   linux: "linux",
   darwin: "macos",
 };
-const extensions: Partial<Record<NodeJS.Platform, string>> = {
-  win32: ".dll",
+const extensions: Record<string, string> = {
+  windows: ".dll",
   linux: ".so",
-  darwin: ".dylib",
+  macos: ".dylib",
 };
 
 interface Artifact {
@@ -51,19 +51,15 @@ async function cargoArtifact(
   return artifact;
 }
 
-function library(name: string, profile: string): Promise<string> {
-  const extension = extensions[process.platform];
+function accountImage(profile: string, platform: string): Promise<string> {
+  const extension = extensions[platform];
+  if (!extension) throw new Error(`Unsupported desktop target: ${platform}`);
+  const name = "axlauncher_accounts";
   return cargoArtifact(
     ["rustc", "--locked", "--profile", profile, "-p", name, "--lib", "--crate-type", "cdylib"],
     name,
     ({ filenames }) => filenames?.find((file) => extname(file) === extension),
   );
-}
-
-async function workerImages(profile: string): Promise<Record<string, string>> {
-  return {
-    AXLAUNCHER_ACCOUNT_IMAGE: await library("axlauncher_accounts", profile),
-  };
 }
 
 function exec(program: string, args: string[], env = process.env): number {
@@ -93,6 +89,11 @@ function runEmbeddedSmoke(executable: string, env: NodeJS.ProcessEnv, rest: stri
 
 async function main(args: string[]): Promise<number> {
   const [mode, ...rest] = args;
+  if (mode === "account-image") {
+    const profile = process.env.PROFILE === "release" ? "release" : "dev";
+    process.stdout.write(await accountImage(profile, process.env.CARGO_CFG_TARGET_OS ?? ""));
+    return 0;
+  }
   const platform = platforms[process.platform];
   if (!platform) throw new Error(`Unsupported desktop host: ${process.platform}`);
   const desktop = `axlauncher_platform_${platform}`;
@@ -106,7 +107,7 @@ async function main(args: string[]): Promise<number> {
   if (!mode || !(mode in commands || mode === "exec" || mode === "smoke")) {
     throw new Error("Usage: node scripts/desktop.ts <build|dev|lint|test|smoke|exec command ...>");
   }
-  const images = await workerImages(profile);
+  const images: Record<string, string> = { AXLAUNCHER_ACCOUNT_IMAGE: await accountImage(profile, platform) };
   const identity = process.platform === "darwin" ? process.env.AXLAUNCHER_MACOS_SIGN_IDENTITY : undefined;
   const staging = identity ? mkdtempSync(join(tmpdir(), "axlauncher-sign-")) : undefined;
   try {
