@@ -228,3 +228,13 @@ SPDX-License-Identifier = "LicenseRef-Loader-Marks"
 path = "frontend/ui/assets/loaders/neoforge.png"
 SPDX-FileCopyrightText = "NeoForged contributors"
 SPDX-License-Identifier = "LicenseRef-Loader-Marks"
+
+[[annotations]]
+path = "frontend/app/src/panel/lab/icons/**"
+SPDX-FileCopyrightText = ["Mojang Studios / Microsoft", "MinecraftSearch and respective artwork creators"]
+SPDX-License-Identifier = "LicenseRef-Third-Party-Assets"
+
+[[annotations]]
+path = "backend/core/src/desktop/seed_map/assets/**"
+SPDX-FileCopyrightText = "Mojang Studios / Microsoft"
+SPDX-License-Identifier = "LicenseRef-Minecraft-Resources"

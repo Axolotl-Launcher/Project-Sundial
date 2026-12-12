@@ -50,6 +50,8 @@ mod environment;
 mod home;
 mod instances;
 mod java;
+mod lab;
+mod lab_home;
 mod memory_edits;
 mod profile_creation;
 mod service_sources;
@@ -79,11 +81,9 @@ pub(crate) struct RootView {
     instance_subscriptions: instances::InstanceBindings,
     java: Entity<java::JavaPanel>,
     modpack_attempts: Entity<ModpackAttempts>,
-    pack_checks: HashMap<
-        axlauncher_core::desktop::instance_model::InstanceId,
-        discover_modpacks::CheckedPack,
-    >,
+    pack_checks: HashMap<InstanceId, discover_modpacks::CheckedPack>,
     downloads: Entity<downloads::DownloadsPanel>,
+    lab: Entity<lab_home::LabHome>,
     #[cfg(feature = "dev-tools")]
     download_debug: Entity<download_debug::DownloadDebug>,
     #[cfg(feature = "dev-tools")]

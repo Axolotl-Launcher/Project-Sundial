@@ -283,6 +283,42 @@ fn production_dependencies_respect_crate_boundaries() {
 }
 
 #[test]
+fn direct_cargo_build_tracks_account_worker_sources() {
+    let workspace = workspace();
+    let build = include_str!("../../host/entry/build.rs");
+    let mut pending = vec!["axlauncher_accounts"];
+    let mut visited = std::collections::HashSet::new();
+    while let Some(name) = pending.pop() {
+        if !visited.insert(name) {
+            continue;
+        }
+        let package = workspace
+            .packages
+            .iter()
+            .find(|pkg| pkg.name == name)
+            .unwrap();
+        let directory = package.manifest_path.parent().unwrap();
+        let relative = directory.strip_prefix(&workspace.workspace_root).unwrap();
+        assert!(
+            relative.ancestors().any(|input| {
+                let path = input.to_string_lossy().replace('\\', "/");
+                !path.is_empty() && build.contains(&format!("\"{path}\""))
+            }),
+            "The account image build does not track {}",
+            relative.display()
+        );
+        pending.extend(
+            package
+                .dependencies
+                .iter()
+                .filter(|dep| dep.kind.as_deref() != Some("dev"))
+                .filter(|dep| dep.name.starts_with("axlauncher_"))
+                .map(|dep| dep.name.as_str()),
+        );
+    }
+}
+
+#[test]
 fn the_frontend_does_not_link_modpack_acquisition() {
     let workspace = workspace();
     let frontend = workspace
