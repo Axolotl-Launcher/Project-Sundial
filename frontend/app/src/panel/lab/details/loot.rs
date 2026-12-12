@@ -17,7 +17,10 @@ use axlauncher_ui::{
 };
 use std::{collections::HashMap, sync::Arc};
 
+mod hover;
 mod view;
+
+pub(super) use hover::Hover;
 
 /// Cached containers per structure, like the original's 32-entry cache.
 const CACHE_LIMIT: usize = 32;

@@ -8,7 +8,11 @@ use axlauncher_ui::RenderImage;
 use image::{Frame, Rgba, RgbaImage};
 use std::sync::Arc;
 
-pub(super) const SIDE: u32 = 600;
+/// The preview renders at this size, in the original's 4:3 frame.
+pub(super) const WIDTH: u32 = 640;
+pub(super) const HEIGHT: u32 = 480;
+/// The frame size per screen axis, then a depth extent for the third.
+const EXTENT: [u32; 3] = [WIDTH, HEIGHT, HEIGHT];
 type Vec3 = [f32; 3];
 
 #[derive(Clone, Copy, PartialEq)]
@@ -21,6 +25,10 @@ pub(super) struct Orbit {
     pub focus: Option<usize>,
     /// World-space offset of the orbit pivot from the structure centre.
     pub pan: [f64; 3],
+    /// Piece frames instead of the template blocks.
+    pub frames: bool,
+    /// Chest markers drawn through walls.
+    pub chests: bool,
 }
 
 impl Default for Orbit {
@@ -33,6 +41,8 @@ impl Default for Orbit {
             cut: None,
             focus: None,
             pan: [0.; 3],
+            frames: false,
+            chests: true,
         }
     }
 }
@@ -72,18 +82,18 @@ impl Projection {
         Self {
             axes,
             center,
-            scale: SIDE as f32 * 0.91 * orbit.zoom / extent.max(1.),
+            scale: HEIGHT as f32 * 0.91 * orbit.zoom / extent.max(1.),
         }
     }
 
     fn project(&self, at: [i32; 3]) -> Vec3 {
         let offset: Vec3 = std::array::from_fn(|i| (f64::from(at[i]) - self.center[i]) as f32);
-        let half = SIDE as f32 / 2.;
         std::array::from_fn(|i| {
-            half + self.scale
-                * (self.axes[0][i] * offset[0]
-                    + self.axes[1][i] * offset[1]
-                    + self.axes[2][i] * offset[2])
+            EXTENT[i] as f32 / 2.
+                + self.scale
+                    * (self.axes[0][i] * offset[0]
+                        + self.axes[1][i] * offset[1]
+                        + self.axes[2][i] * offset[2])
         })
     }
 }
@@ -148,7 +158,7 @@ fn paint_chest(pixels: &mut RgbaImage, [x, y]: [f32; 2]) {
     let (cx, cy) = (x.round() as i64, y.round() as i64);
     let half = i64::from(CHEST_HALF);
     let inside =
-        |px: i64, py: i64| px >= 0 && py >= 0 && px < i64::from(SIDE) && py < i64::from(SIDE);
+        |px: i64, py: i64| px >= 0 && py >= 0 && px < i64::from(WIDTH) && py < i64::from(HEIGHT);
     let cells = (cx - half..=cx + half)
         .flat_map(|px| (cy - half..=cy + half).map(move |py| (px, py)))
         .filter(|&(px, py)| inside(px, py));
@@ -205,7 +215,7 @@ impl Scan {
             return;
         }
         let z = self.origin[2] + self.across[2] * along + self.down[2] * vertical;
-        let depth = &mut surface.depth[(y * SIDE + x) as usize];
+        let depth = &mut surface.depth[(y * WIDTH + x) as usize];
         if z < *depth {
             return;
         }
@@ -233,7 +243,7 @@ fn face(
     let range = |i: usize| {
         let a = origin[i] + across[i].min(0.) + down[i].min(0.);
         let b = origin[i] + across[i].max(0.) + down[i].max(0.);
-        (a.floor() as u32)..(b.ceil() as u32).min(SIDE)
+        (a.floor() as u32)..(b.ceil() as u32).min(EXTENT[i])
     };
     let [red, green, blue] = color;
     let edge = if outline { 0.04 } else { 0. };
@@ -255,15 +265,15 @@ fn face(
 pub(super) fn render(layout: &Layout, orbit: Orbit) -> Arc<RenderImage> {
     let mut surface = Surface {
         projection: Projection::new(layout, orbit),
-        pixels: RgbaImage::new(SIDE, SIDE),
-        depth: vec![f32::NEG_INFINITY; (SIDE * SIDE) as usize],
+        pixels: RgbaImage::new(WIDTH, HEIGHT),
+        depth: vec![f32::NEG_INFINITY; (WIDTH * HEIGHT) as usize],
     };
     let cut = orbit.cut.unwrap_or(i32::MAX);
     for (i, part) in layout
         .parts
         .iter()
         .enumerate()
-        .filter(|_| layout.blocks.is_empty())
+        .filter(|_| layout.blocks.is_empty() || orbit.frames)
     {
         if part.min[1] > cut || orbit.focus.is_some_and(|f| f != i) {
             continue;
@@ -277,13 +287,17 @@ pub(super) fn render(layout: &Layout, orbit: Orbit) -> Arc<RenderImage> {
         };
         surface.cuboid(part.min, top, color, true);
     }
-    for block in &layout.blocks {
+    let blocks = layout.blocks.iter().filter(|_| !orbit.frames);
+    for block in blocks {
         if block.at[1] > cut || orbit.focus.is_some_and(|f| f != block.part) {
             continue;
         }
         surface.cuboid(block.at, block.at, block.color, false);
     }
-    for (_, point) in chest_points(layout, &surface.projection) {
+    let chests = chest_points(layout, &surface.projection)
+        .into_iter()
+        .filter(|_| orbit.chests);
+    for (_, point) in chests {
         paint_chest(&mut surface.pixels, point);
     }
     Arc::new(RenderImage::new(vec![Frame::new(surface.pixels)]))

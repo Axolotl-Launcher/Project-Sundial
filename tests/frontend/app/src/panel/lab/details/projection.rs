@@ -33,7 +33,7 @@ fn plan_depth_and_cut_follow_world_height() {
     };
     let center = |orbit| {
         let image = render(&layout, orbit);
-        let index = ((SIDE / 2) * SIDE + SIDE / 2) as usize * 4;
+        let index = ((HEIGHT / 2) * WIDTH + WIDTH / 2) as usize * 4;
         image.as_bytes(0).unwrap()[index..index + 4].to_vec()
     };
     let plan = Orbit {

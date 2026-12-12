@@ -8,7 +8,7 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Context, CursorStyle, IconName, IntoElement, Label, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, QuietTabs, ScrollEvent, ScrollableElement,
-    Window, div, h_flex, img, secondary_button, square_icon_button, v_flex,
+    Window, div, h_flex, img, px, secondary_button, square_icon_button, v_flex,
 };
 
 /// The layout tab explains heights the engine cannot place in the world.
@@ -30,7 +30,10 @@ fn height_note(layout: &Layout, cx: &Context<'_, Inspector>) -> Option<AnyElemen
 }
 
 /// The preview renders at this many pixels per side, whatever its on-screen size.
-const PREVIEW_PIXELS: f32 = super::projection::SIDE as f32;
+const PREVIEW_PIXELS: f32 = super::projection::WIDTH as f32;
+/// The original preview frame is 4:3; wider panels keep it at this width.
+const PREVIEW_ASPECT: f32 = 4. / 3.;
+const PREVIEW_MAX_WIDTH: f32 = 480.;
 /// Pointer travel below this many pixels counts as a click rather than a drag.
 const CLICK_SLOP: f32 = 4.;
 
@@ -42,6 +45,7 @@ impl Inspector {
     /// Primary drag orbits (or pans the plan view); secondary drag pans.
     fn rotate(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<'_, Self>) {
         let Some((start, orbit, button)) = self.drag else {
+            self.hover_chest(event, cx);
             return;
         };
         if event.pressed_button != Some(button) {
@@ -112,29 +116,71 @@ impl Inspector {
                 this.orbit.plan = *index == 1;
                 this.redraw(cx);
             }));
-        let reset = square_icon_button(
-            "structure-reset",
-            IconName::RefreshCw,
-            tr(cx, "seed-map.reset"),
-            false,
-            cx,
-        )
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.orbit = Orbit::default();
-            this.redraw(cx);
-        }));
+        let fit = secondary_button("structure-fit", false, cx)
+            .label(tr(cx, "seed-map.preview.fit"))
+            .on_click(cx.listener(|this, _, _, cx| {
+                let keep = (this.orbit.frames, this.orbit.chests, this.orbit.plan);
+                this.orbit = Orbit::default();
+                (this.orbit.frames, this.orbit.chests, this.orbit.plan) = keep;
+                this.redraw(cx);
+            }));
         h_flex()
             .justify_between()
             .child(tabs)
-            .child(reset)
+            .child(fit)
             .into_any_element()
     }
+    /// Frames or real blocks, and the chest X-ray, as the original preview toolbar.
+    fn preview_toggles(&self, layout: &Layout, cx: &Context<'_, Self>) -> AnyElement {
+        let modes = (!layout.blocks.is_empty()).then(|| {
+            QuietTabs::segmented("structure-render")
+                .tab(None, tr(cx, "seed-map.preview.frames"))
+                .tab(None, tr(cx, "seed-map.preview.blocks"))
+                .selected_index(usize::from(!self.orbit.frames))
+                .on_change(cx.listener(|this, index, _, cx| this.show_frames(*index == 0, cx)))
+                .into_any_element()
+        });
+        let chests = layout.insight.containers.len();
+        let xray = (chests > 0).then(|| self.xray_toggle(chests, cx));
+        h_flex()
+            .gap_2()
+            .flex_wrap()
+            .children(modes)
+            .children(xray)
+            .into_any_element()
+    }
+
+    fn xray_toggle(&self, chests: usize, cx: &Context<'_, Self>) -> AnyElement {
+        let label = tr(cx, "seed-map.preview.chest-xray").replace("{count}", &chests.to_string());
+        let button = if self.orbit.chests {
+            axlauncher_ui::primary_button("structure-xray", false, cx)
+        } else {
+            secondary_button("structure-xray", false, cx)
+        };
+        button
+            .label(label)
+            .on_click(cx.listener(|this, _, _, cx| this.toggle_xray(cx)))
+            .into_any_element()
+    }
+
+    fn show_frames(&mut self, frames: bool, cx: &mut Context<'_, Self>) {
+        self.orbit.frames = frames;
+        self.redraw(cx);
+    }
+
+    fn toggle_xray(&mut self, cx: &mut Context<'_, Self>) {
+        self.orbit.chests = !self.orbit.chests;
+        self.hover = None;
+        self.redraw(cx);
+    }
+
     fn preview(&self, cx: &Context<'_, Self>) -> AnyElement {
-        div()
+        let frame = div()
             .id("structure-preview")
             .relative()
             .w_full()
-            .aspect_ratio(1.)
+            .max_w(px(PREVIEW_MAX_WIDTH))
+            .aspect_ratio(PREVIEW_ASPECT)
             .flex_shrink_0()
             .rounded_lg()
             .bg(cx.theme().muted)
@@ -158,10 +204,23 @@ impl Inspector {
                 cx.listener(|this, _, _, _| this.drag = None),
             )
             .child(self.size_probe())
+            .on_hover(cx.listener(|this, over: &bool, _, cx| this.leave_preview(*over, cx)))
             .when_some(self.image.clone(), |view, image| {
                 view.child(img(image).absolute().inset_0().size_full())
             })
+            .children(self.hover_card(cx));
+        h_flex()
+            .w_full()
+            .flex_shrink_0()
+            .justify_center()
+            .child(frame)
             .into_any_element()
+    }
+
+    fn leave_preview(&mut self, over: bool, cx: &mut Context<'_, Self>) {
+        if !over && self.hover.take().is_some() {
+            cx.notify();
+        }
     }
     fn slice_controls(&self, layout: &Layout, cx: &Context<'_, Self>) -> AnyElement {
         let low = layout
@@ -270,6 +329,7 @@ impl Inspector {
         } else {
             top = top
                 .child(self.modes(cx))
+                .child(self.preview_toggles(layout, cx))
                 .child(self.preview(cx))
                 .child(
                     Label::new(tr(cx, "seed-map.preview.controls"))
