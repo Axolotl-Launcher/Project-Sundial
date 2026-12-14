@@ -7,13 +7,20 @@
 use axlauncher_core::desktop::content_catalog::{Lookup, ProjectSummary, Provider};
 use axlauncher_core::desktop::discovery::lookup;
 use axlauncher_scheduler::UiKey;
-use axlauncher_ui::{Context, ScrollHandle, Window, motion};
+use axlauncher_ui::{Context, ScrollHandle, Window};
 use futures::channel::oneshot;
 
 use super::{Discover, Output, ProjectOutput, ProjectTab};
 use crate::ui_scheduler::submit_latest_window_reply;
 
 const PREVIEW: UiKey = "discover.preview";
+
+#[derive(Clone, Copy)]
+pub(super) enum PageChange {
+    Expand,
+    Back,
+    Drawer,
+}
 
 /// The project a preview shows, by provider identity and its place in the results.
 #[derive(Clone)]
@@ -69,12 +76,16 @@ pub(super) struct Preview {
     cancel: Option<oneshot::Sender<()>>,
 }
 
-/// Search results put aside while the previewed project is open as a full page.
+pub(super) enum ProjectOrigin {
+    Catalog,
+    Preview(Box<PreviewOrigin>),
+}
+
+/// Keep the catalog state independent of where the project was opened.
 pub(super) struct Stash {
     output: Option<Output>,
     error: Option<String>,
-    project_scroll: ScrollHandle,
-    pub(super) origin: PreviewOrigin,
+    origin: ProjectOrigin,
 }
 
 impl Discover {
@@ -93,15 +104,28 @@ impl Discover {
             cx.notify();
             return;
         }
+        self.show_preview(origin, PreviewDetails::Loading, window, cx);
+    }
+
+    fn show_preview(
+        &mut self,
+        origin: PreviewOrigin,
+        details: PreviewDetails,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let loading = matches!(details, PreviewDetails::Loading);
         self.preview = Some(Preview {
             origin,
-            details: PreviewDetails::Loading,
+            details,
             closing: false,
             keep_open: false,
             picking: false,
             cancel: None,
         });
-        self.load_preview(window, cx);
+        if loading {
+            self.load_preview(window, cx);
+        }
         cx.notify();
     }
 
@@ -174,6 +198,10 @@ impl Discover {
 
     /// Starts the drawer's exit motion; the preview is dropped once it ends.
     pub(super) fn close_preview(&mut self, cx: &mut Context<'_, Self>) {
+        if cx.reduce_motion() {
+            self.dismiss_preview(cx);
+            return;
+        }
         let Some(preview) = &mut self.preview else {
             return;
         };
@@ -182,23 +210,13 @@ impl Discover {
         }
         preview.closing = true;
         cx.notify();
-        cx.spawn(async move |view, cx| {
-            cx.background_executor().timer(motion::EXIT_DURATION).await;
-            view.update(cx, Self::drop_closed_preview).unwrap_or_else(
-                |error| tracing::debug!(%error, "Discover closed while the preview was leaving"),
-            );
-        })
-        .detach();
     }
 
-    /// Drops a preview whose exit motion finished, unless it was reopened meanwhile.
-    fn drop_closed_preview(&mut self, cx: &mut Context<'_, Self>) {
-        if !self.preview.as_ref().is_some_and(|preview| preview.closing) {
-            return;
+    /// A new selection can reopen the drawer before the deferred cleanup runs.
+    pub(super) fn drop_closed_preview(&mut self, cx: &mut Context<'_, Self>) {
+        if self.preview.as_ref().is_some_and(|preview| preview.closing) {
+            self.dismiss_preview(cx);
         }
-        self.preview = None;
-        self.preview_scheduler.cancel_pending();
-        cx.notify();
     }
 
     /// Closes the drawer after a press outside it, unless the press landed on a
@@ -229,7 +247,7 @@ impl Discover {
             .and_then(|stash| stash.output.as_ref())
             .or(self.output.as_ref());
         match output {
-            Some(Output::Search { page, .. }) => &page.items,
+            Some(Output::Search { pages, .. }) => pages.projects(),
             _ => &[],
         }
     }
@@ -267,7 +285,7 @@ impl Discover {
 
     pub(super) fn catalog_scroll(&self) -> &ScrollHandle {
         match &self.stashed {
-            Some(page) => &page.project_scroll,
+            Some(_) => &self.presentation.project_scroll,
             None => self.presentation.scroll(),
         }
     }
@@ -278,60 +296,67 @@ impl Discover {
             return;
         };
         self.preview_scheduler.cancel_pending();
-        self.cancel_lookup();
-        self.tab = ProjectTab::Description;
-        self.stashed = Some(Stash {
-            output: self.output.take(),
-            error: self.error.take(),
-            project_scroll: ScrollHandle::new(),
-            origin: preview.origin.clone(),
-        });
+        self.enter_full_page(ProjectOrigin::Preview(Box::new(preview.origin.clone())), cx);
         match preview.details {
             PreviewDetails::Ready(details) => self.output = Some(Output::Project(details)),
             PreviewDetails::Loading | PreviewDetails::Failed(_) => {
                 self.project(preview.origin.source, preview.origin.id, window, cx);
             }
         }
-        cx.notify();
     }
 
-    /// Leaves the full page for the results, optionally reopening its preview.
+    pub(super) fn enter_full_page(&mut self, origin: ProjectOrigin, cx: &mut Context<'_, Self>) {
+        let (output, error) = match self.stashed.take() {
+            Some(previous) => (previous.output, previous.error),
+            None => (self.output.take(), self.error.take()),
+        };
+        self.clear_results(cx);
+        self.stashed = Some(Stash {
+            output,
+            error,
+            origin,
+        });
+        self.tab = ProjectTab::Description;
+        self.presentation
+            .project_scroll
+            .set_offset(axlauncher_ui::Point::default());
+    }
+
+    pub(super) fn restore_catalog(
+        &mut self,
+        cx: &mut Context<'_, Self>,
+    ) -> Option<(ProjectOrigin, Option<Output>)> {
+        let stash = self.stashed.take()?;
+        let page = self.output.take();
+        self.clear_results(cx);
+        self.output = stash.output;
+        self.error = stash.error;
+        Some((stash.origin, page))
+    }
+
+    /// Escape can reopen the preview that led to this page.
     pub(super) fn leave_full_page(
         &mut self,
         reopen: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(stash) = self.stashed.take() else {
+        let Some((origin, page)) = self.restore_catalog(cx) else {
             return;
         };
-        self.cancel_lookup();
-        self.error = stash.error;
-        let page = std::mem::replace(&mut self.output, stash.output);
-        if !reopen {
-            window.focus(&self.focus, cx);
-            cx.notify();
-            return;
-        }
+        window.focus(&self.focus, cx);
+        let origin = match origin {
+            ProjectOrigin::Preview(origin) if reopen => *origin,
+            ProjectOrigin::Catalog if self.output.is_none() => return self.submit(window, cx),
+            _ => return,
+        };
         let details = match page {
-            Some(Output::Project(details)) if stash.origin.is(&details.project) => {
+            Some(Output::Project(details)) if origin.is(&details.project) => {
                 PreviewDetails::Ready(details)
             }
             _ => PreviewDetails::Loading,
         };
-        let loading = matches!(details, PreviewDetails::Loading);
-        self.preview = Some(Preview {
-            origin: stash.origin,
-            details,
-            closing: false,
-            keep_open: false,
-            picking: false,
-            cancel: None,
-        });
-        if loading {
-            self.load_preview(window, cx);
-        }
-        cx.notify();
+        self.show_preview(origin, details, window, cx);
     }
 }
 

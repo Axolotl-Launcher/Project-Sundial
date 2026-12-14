@@ -17,8 +17,8 @@ use crate::{
     ui_scheduler::submit_latest_window_reply,
 };
 
+use super::Discover;
 use super::project_labels::{kind_icon, kind_label};
-use super::{Discover, Mode};
 
 #[path = "instance/analysis.rs"]
 mod analysis;
@@ -152,8 +152,6 @@ impl Discover {
         cx: &mut Context<'_, Self>,
     ) {
         self.clear_results(cx);
-        self.mode = Mode::Search;
-        self.project_scope = None;
         let scope = match self.scope {
             super::SearchScope::Only(super::Provider::BbsMc) => super::SearchScope::All,
             scope => scope,
@@ -170,17 +168,6 @@ impl Discover {
         );
         self.context = DiscoverContext::Instance(Box::new(source));
         self.load_instance_targets(window, cx);
-    }
-
-    /// Rechecks the instance on return and closes the transient preview when
-    /// the window loses focus. A full page survives, and so does a preview
-    /// whose save dialog took the focus.
-    pub(crate) fn window_activation_changed(&mut self, active: bool, cx: &mut Context<'_, Self>) {
-        if active {
-            self.load_instance_inventory(cx);
-        } else if !self.choosing_file {
-            self.close_preview(cx);
-        }
     }
 
     pub(crate) fn open_catalog(&mut self, cx: &mut Context<'_, Self>) {
@@ -200,7 +187,7 @@ impl Discover {
     /// popular projects.
     pub(crate) fn browse(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         self.open_catalog(cx);
-        if self.output.is_none() && self.request.is_none() && self.mode == Mode::Search {
+        if self.stashed.is_none() && self.output.is_none() && self.request.is_none() {
             self.submit(window, cx);
         }
     }
@@ -214,6 +201,10 @@ impl Discover {
 
     pub(super) fn target(&self) -> Option<&(ResourceKind, SearchTarget)> {
         self.instance_search()?.selected()
+    }
+
+    pub(super) fn destination_index(&self) -> Option<usize> {
+        self.instance_search().map(|source| source.selected)
     }
 
     pub(super) fn search_target(&self) -> Option<&(ResourceKind, SearchTarget)> {
@@ -353,7 +344,6 @@ impl Discover {
         if destination_changed {
             self.invalidate_inventory(cx);
         }
-        self.mode = Mode::Search;
         self.clear_results(cx);
         self.submit(window, cx);
     }

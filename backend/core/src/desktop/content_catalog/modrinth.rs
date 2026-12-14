@@ -3,9 +3,9 @@
 
 use crate::desktop::modrinth::DesktopModrinth;
 use axlauncher_spi::modrinth::{
-    CatalogError, Comparison, Facet, FacetField, HashAlgorithm, HashLookup, Project,
-    ProjectGalleryImage, ProjectHit, ProjectKey, ProjectVersions, Search, SearchResult,
-    SearchSort as ModrinthSort, Version, VersionFilters,
+    CatalogError, Comparison, Facet, FacetField, Project, ProjectGalleryImage, ProjectHit,
+    ProjectKey, ProjectVersions, Search, SearchResult, SearchSort as ModrinthSort, Version,
+    VersionFilters,
 };
 use axlauncher_storage::DataDir;
 use futures::{StreamExt, stream};
@@ -40,7 +40,6 @@ pub(super) async fn query(
         } => versions(&service, project_id, offset(cursor)?)
             .await
             .map(Lookup::Versions),
-        Query::Match { value, .. } => match_file(&service, value).await.map(Lookup::Matches),
     }
     .map_err(|error| error.to_string())
 }
@@ -348,22 +347,6 @@ async fn list_versions(
             .collect(),
         next: next_offset.map(|offset| PageCursor::new(Cursor::Modrinth(offset))),
     })
-}
-
-async fn match_file(
-    service: &DesktopModrinth,
-    value: String,
-) -> Result<Vec<VersionSummary>, CatalogError> {
-    let hash = HashLookup {
-        algorithm: HashAlgorithm::Sha1,
-        hash: value,
-        version: None,
-    };
-    match service.version_by_hash(hash).await {
-        Ok(version) => Ok(vec![version_summary(version)]),
-        Err(CatalogError::NotFound) => Ok(Vec::new()),
-        Err(error) => Err(error),
-    }
 }
 
 pub(super) fn version_summary(version: Version) -> VersionSummary {

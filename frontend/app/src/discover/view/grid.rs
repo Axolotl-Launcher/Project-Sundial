@@ -5,13 +5,13 @@
 //! measured width, so a floating drawer never reflows the grid.
 
 use axlauncher_content_render::ContentImages;
-use axlauncher_core::desktop::content_catalog::ProjectSummary;
+use axlauncher_core::desktop::content_catalog::{PAGE_SIZE, ProjectSummary};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, DesignIcon, IntoElement, MouseButton, Window, canvas,
+    AnyElement, App, Context, DesignIcon, IntoElement, MouseButton, Window, canvas,
     card_action_slot, card_author, card_facts, card_separator, card_stat, card_summary, card_text,
     card_title, cover_fallback, div, img, picked_marker, project_badge, project_card,
-    project_cover,
+    project_card_skeleton, project_cover,
 };
 
 use super::super::Discover;
@@ -22,9 +22,6 @@ use super::super::project_labels::{compact_count, primary_name};
 use super::super::toolbar::PAGE_INSET;
 use super::results::{Surface, result_id};
 use crate::i18n::tr;
-
-/// Rows of card placeholders shown while the first page loads.
-const PLACEHOLDER_ROWS: usize = 2;
 
 impl Discover {
     pub(super) fn render_grid(
@@ -126,22 +123,16 @@ impl Discover {
         .into_any_element()
     }
 
-    /// Card-shaped placeholders while the first page loads.
-    pub(super) fn loading_placeholder(&self, cx: &App) -> Option<AnyElement> {
-        if self.request.is_none() || self.output.is_some() || self.stashed.is_some() {
-            return None;
-        }
-        let fill = cx.theme().secondary;
-        let placeholders = (0..self.presentation.columns() * PLACEHOLDER_ROWS)
-            .map(|_| {
-                axlauncher_ui::Skeleton::new()
+    /// Card-shaped placeholders in the same measured columns as the results.
+    pub(super) fn grid_placeholder(&self, cx: &App) -> AnyElement {
+        let placeholders = (0..usize::from(PAGE_SIZE))
+            .map(|slot| {
+                project_card_skeleton(slot, cx)
                     .h(CARD_HEIGHT)
-                    .rounded_xl()
-                    .bg(fill)
                     .into_any_element()
             })
             .collect();
-        Some(self.measured_grid(placeholders))
+        self.measured_grid(placeholders)
     }
 }
 

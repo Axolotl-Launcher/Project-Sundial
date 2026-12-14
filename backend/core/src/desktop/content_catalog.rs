@@ -92,10 +92,6 @@ pub enum Query {
         project_id: String,
         cursor: Option<PageCursor>,
     },
-    Match {
-        provider: Provider,
-        value: String,
-    },
     /// All required dependencies of a release, including indirect requirements.
     Dependencies(DependencyRequest),
 }
@@ -169,42 +165,6 @@ pub enum SearchOrder {
     Downloads,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MatchInputError {
-    Sha1,
-    Fingerprint,
-    Unsupported,
-    Unrecognized,
-}
-
-impl Query {
-    /// Validates the provider's file identifier before starting a lookup.
-    pub fn match_file(scope: SearchScope, value: &str) -> Result<Self, MatchInputError> {
-        let sha1 = axlauncher_spi::modrinth::HashAlgorithm::Sha1.accepts(value);
-        let fingerprint = value.parse::<u32>().is_ok();
-        let provider = match scope {
-            SearchScope::Only(provider) => provider,
-            SearchScope::All if sha1 => Provider::Modrinth,
-            SearchScope::All if fingerprint => Provider::CurseForge,
-            SearchScope::All => return Err(MatchInputError::Unrecognized),
-        };
-        match provider {
-            Provider::BbsMc => return Err(MatchInputError::Unsupported),
-            Provider::Modrinth if !sha1 => {
-                return Err(MatchInputError::Sha1);
-            }
-            Provider::CurseForge if !fingerprint => {
-                return Err(MatchInputError::Fingerprint);
-            }
-            _ => {}
-        }
-        Ok(Self::Match {
-            provider,
-            value: value.to_owned(),
-        })
-    }
-}
-
 pub enum Lookup {
     Search {
         page: Page<ProjectSummary>,
@@ -217,7 +177,6 @@ pub enum Lookup {
     },
     Project(Box<ProjectDetails>),
     Versions(Page<VersionSummary>),
-    Matches(Vec<VersionSummary>),
     /// Required projects in breadth-first order, including unresolved releases.
     Dependencies(Vec<ResolvedDependency>),
 }
@@ -260,9 +219,7 @@ pub(super) async fn read(paths: Option<&DataRoot>, query: Query) -> Result<Looku
             return aggregate::search(request, cursor, paths).await;
         }
         Query::Dependencies(request) => return dependencies::resolve(request).await,
-        Query::Project { provider, .. }
-        | Query::Versions { provider, .. }
-        | Query::Match { provider, .. } => provider,
+        Query::Project { provider, .. } | Query::Versions { provider, .. } => provider,
     };
     let preview_target = match &query {
         Query::Project { preview_target, .. } => preview_target.clone(),
@@ -283,6 +240,13 @@ pub(super) async fn read(paths: Option<&DataRoot>, query: Query) -> Result<Looku
     {
         details.matching_release =
             dependencies::preview_release(&details.project, page, &target).await;
+        // The project metadata may list only recent files, even when an older release matches.
+        let games = &mut details.profile.games;
+        if matches!(details.matching_release, Ok(Some(_)))
+            && !games.iter().any(|game| game == target.minecraft())
+        {
+            games.push(target.minecraft().to_owned());
+        }
     }
     if let Lookup::Project(details) = &mut result
         && let Some(names) = names

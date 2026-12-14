@@ -18,7 +18,7 @@ use super::super::super::{Discover, DiscoverEvent};
 use super::super::muted;
 use crate::i18n::tr;
 
-/// How far the instance list drops while it unfolds.
+/// How far the instance list rises from the footer.
 const PICKER_TRAVEL: axlauncher_ui::Pixels = axlauncher_ui::px(8.);
 /// Height of the footer actions, matching the primary pill.
 const FOOTER_ACTION_HEIGHT: axlauncher_ui::Pixels = axlauncher_ui::px(44.);
@@ -189,7 +189,7 @@ impl Discover {
             )
             .children(rows)
             .children(empty);
-        motion::drop_in(list, "discover-drawer-picker", PICKER_TRAVEL).into_any_element()
+        motion::unfold_above(list, "discover-drawer-picker", PICKER_TRAVEL).into_any_element()
     }
 
     /// One instance in the unfolded list; choosing it carries the project there.

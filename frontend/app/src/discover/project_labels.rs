@@ -39,14 +39,21 @@ const LOADERS: [&str; 8] = [
 
 /// Localized category labels in catalog order, skipping loader slugs.
 pub(super) fn category_labels(categories: &[String], cx: &App) -> Vec<String> {
+    all_category_labels(categories, cx)
+        .take(MAX_CATEGORIES)
+        .collect()
+}
+
+pub(super) fn all_category_labels<'a>(
+    categories: &'a [String],
+    cx: &'a App,
+) -> impl Iterator<Item = String> + 'a {
     categories
         .iter()
         .filter(|category| !LOADERS.contains(&category.as_str()))
-        .take(MAX_CATEGORIES)
-        .map(|category| {
+        .map(move |category| {
             category_key(category).map_or_else(|| category.clone(), |key| tr(cx, key).to_owned())
         })
-        .collect()
 }
 
 fn category_key(slug: &str) -> Option<&'static str> {

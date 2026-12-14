@@ -3,7 +3,9 @@
 
 use super::*;
 use axlauncher_core::desktop::events::DesktopLifecycle;
-use axlauncher_ui::{WindowOptions, kit, point, px};
+use axlauncher_ui::{
+    ElementId, Palette, Pixels, WindowOptions, accessibility_snapshots, kit, motion, point, px,
+};
 use gpui::{TestAppContext, VisualTestContext};
 
 fn origin(source: Provider, id: &str) -> PreviewOrigin {
@@ -81,4 +83,79 @@ fn full_page_scrolling_preserves_the_results_position_on_both_return_paths() {
             assert_eq!(view.preview.is_some(), reopen);
         }
     });
+}
+
+#[test]
+fn reversing_the_drawer_keeps_its_position_and_only_the_final_close_removes_it() -> gpui::Result<()>
+{
+    let app = TestAppContext::single();
+    let lifecycle = DesktopLifecycle::start().expect("start desktop services");
+    let (handle, discover) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(false);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    let project = origin(Provider::Modrinth, "AANobbMI");
+    window.update(|_, cx| {
+        discover.update(cx, |view, cx| {
+            view.preview = Some(Preview {
+                origin: project.clone(),
+                details: PreviewDetails::Failed("Offline".into()),
+                closing: false,
+                keep_open: false,
+                picking: false,
+                cancel: None,
+            });
+            cx.notify();
+        });
+    });
+    let start = drawer_position(&mut window);
+    window.deactivate_window();
+    app.read(|cx| {
+        assert!(
+            discover
+                .read(cx)
+                .preview
+                .as_ref()
+                .is_some_and(|preview| !preview.closing)
+        )
+    });
+    window.update(|window, _| window.activate_window());
+    app.executor().advance_clock(motion::ENTER_DURATION / 3);
+    let entering = drawer_position(&mut window);
+    assert!(entering < start);
+    window.update(|_, cx| discover.update(cx, Discover::close_preview));
+    assert_eq!(drawer_position(&mut window), entering);
+    app.executor().advance_clock(motion::EXIT_DURATION / 4);
+    let leaving = drawer_position(&mut window);
+    assert!(leaving > entering);
+    window.update(|window, cx| {
+        discover.update(cx, |view, cx| view.open_preview(project, window, cx));
+    });
+    assert_eq!(drawer_position(&mut window), leaving);
+    app.executor().advance_clock(motion::ENTER_DURATION);
+    assert!(drawer_position(&mut window) < entering);
+    window.update(|_, cx| discover.update(cx, Discover::close_preview));
+    drawer_position(&mut window);
+    app.executor().advance_clock(motion::EXIT_DURATION);
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    app.update(|cx| assert!(discover.read(cx).preview.is_none()));
+    app.quit();
+    Ok(())
+}
+
+fn drawer_position(window: &mut VisualTestContext) -> Pixels {
+    window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let close = ElementId::from("discover-drawer-close");
+        accessibility_snapshots(window)
+            .into_iter()
+            .find(|node| node.path().contains(&close))
+            .expect("drawer close button")
+            .bounds()
+            .left()
+    })
 }

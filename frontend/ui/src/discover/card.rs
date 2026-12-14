@@ -10,7 +10,7 @@ use gpui_kit::{base::LogicalStyledExt, component::Colorize};
 use crate::{
     ActiveTheme, AnyElement, App, Button, Div, ElementId, FontWeight, Icon, IconName, Img,
     InteractiveElement, IntoElement, ObjectFit, Palette, ParentElement, Pixels, SharedString,
-    Stateful, Styled, StyledImage, div, h_flex, px, rgb, rgba, tokens, v_flex,
+    Skeleton, Stateful, Styled, StyledImage, div, h_flex, px, relative, rgb, rgba, tokens, v_flex,
 };
 
 const CARD_RADIUS: crate::Pixels = px(19.);
@@ -66,17 +66,21 @@ pub fn project_card(
     } else {
         cx.theme().border
     };
-    v_flex()
+    card_surface()
         .id(id)
-        .relative()
-        .min_w_0()
-        .p(CARD_INSET - px(1.))
-        .rounded(CARD_RADIUS)
         .bg(fill)
-        .border_1()
         .border_color(border)
         .cursor_pointer()
         .hover(move |style| style.bg(hover))
+}
+
+fn card_surface() -> Div {
+    v_flex()
+        .relative()
+        .min_w_0()
+        .border_1()
+        .p(CARD_INSET - px(1.))
+        .rounded(CARD_RADIUS)
 }
 
 /// Builds a card's cover well, with room for [`cover_fallback`] while the image is absent.
@@ -120,6 +124,10 @@ pub fn cover_fallback(icon: Option<Img>, cx: &App) -> Div {
 /// Builds the project icon that overlaps the cover's lower edge; its ring takes
 /// the card fill so the icon appears cut into the cover.
 pub fn project_badge(selected: bool, icon: Option<Img>, cx: &App) -> Div {
+    badge_surface(selected, cx).child(project_icon_image(icon, BADGE_RADIUS - BADGE_RING, cx))
+}
+
+fn badge_surface(selected: bool, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     let ring = if selected {
         colors.project_selected
@@ -137,7 +145,66 @@ pub fn project_badge(selected: bool, icon: Option<Img>, cx: &App) -> Div {
         .overflow_hidden()
         .rounded(BADGE_RADIUS)
         .bg(rgb(ring))
-        .child(project_icon_image(icon, BADGE_RADIUS - BADGE_RING, cx))
+}
+
+/// The cover, badge, action and text occupy their final slots throughout loading.
+pub fn project_card_skeleton(slot: usize, cx: &App) -> Stateful<Div> {
+    let theme = cx.theme();
+    let fill = theme.secondary_hover;
+    let cover = project_cover(None, cx).id("cover").child(
+        Skeleton::new()
+            .size_full()
+            .rounded_t(COVER_RADIUS)
+            .bg(theme.secondary),
+    );
+    let badge = badge_surface(false, cx).id("badge").child(
+        Skeleton::new()
+            .size_full()
+            .rounded(BADGE_RADIUS - BADGE_RING)
+            .bg(fill),
+    );
+    let action = card_action_slot().id("action").child(
+        Skeleton::new()
+            .w(PILL_WIDTH)
+            .h(PILL_HEIGHT)
+            .rounded(PILL_RADIUS)
+            .bg(fill),
+    );
+    let line = || Skeleton::new().h_3().rounded_md().bg(fill);
+    let title_width = match slot % 3 {
+        0 => 0.62,
+        1 => 0.46,
+        _ => 0.76,
+    };
+    let text = card_text()
+        .child(
+            h_flex()
+                .id("title")
+                .h(CARD_TITLE_LINE)
+                .child(line().h_4().w(relative(title_width))),
+        )
+        .child(
+            card_facts()
+                .h(CARD_META_LINE)
+                .child(div().id("author").w(relative(0.28)).child(line()))
+                .child(div().id("downloads").w(relative(0.17)).child(line()))
+                .child(div().id("follows").w(relative(0.14)).child(line())),
+        )
+        .child(
+            h_flex()
+                .id("summary")
+                .mt_1()
+                .h(CARD_SUMMARY_LINE)
+                .child(line().w(relative(if slot.is_multiple_of(2) { 0.91 } else { 0.78 }))),
+        );
+    card_surface()
+        .id(("catalog-loading-card", slot))
+        .border_color(theme.border)
+        .bg(rgb(Palette::current(cx).colors().card))
+        .child(cover)
+        .child(badge)
+        .child(action)
+        .child(text)
 }
 
 /// Fits a project icon to its well, with a package glyph while the image is absent.

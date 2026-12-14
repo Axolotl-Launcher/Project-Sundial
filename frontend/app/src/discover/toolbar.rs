@@ -3,21 +3,22 @@
 
 //! Discover's header: the title, kind tabs and layout toggle on the first
 //! row; the source, query and install target on the second; the result
-//! count, lookup tools and sort above the results.
+//! count and sort above the results.
 
 use std::rc::Rc;
 
+use axlauncher_core::desktop::content_catalog::SourceStatus;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, CatalogMark, Context, DesignIcon, Focusable, Icon,
-    IntoElement, QuietMenu, QuietMenuItem, QuietTabs, Window, active_filter_button,
+    IntoElement, QuietMenu, QuietMenuItem, QuietTabs, Role, Window, active_filter_button,
     bare_search_input, discover_title, div, filter_button, h_flex, quiet_dropdown, search_field,
-    secondary_button, shortcut_hint, source_trigger, toolbar_divider, v_flex,
+    secondary_button, shortcut_hint, source_trigger, v_flex,
 };
 
 use super::presentation::ResultLayout;
 use super::scope::{SCOPES, scope_label};
-use super::{Discover, Mode, Output, Provider, SearchOrder, SearchScope, sort_options, tr};
+use super::{Discover, Output, Provider, SearchOrder, SearchScope, sort_options, tr};
 use crate::i18n::interpolate;
 
 /// Horizontal inset of the page content.
@@ -55,7 +56,7 @@ impl Discover {
     }
 
     fn render_search(&self, window: &Window, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
-        let aggregate = self.lookup_scope() == SearchScope::All;
+        let aggregate = self.scope == SearchScope::All;
         let focused = self.input.read(cx).focus_handle(cx).is_focused(window);
         let field = search_field(focused, cx)
             .id("discover-search-field")
@@ -63,7 +64,7 @@ impl Discover {
             .child(
                 bare_search_input(&self.input, cx)
                     .id("catalog-query")
-                    .aria_label(tr(cx, self.input_label())),
+                    .aria_label(tr(cx, "discover.search-terms")),
             )
             .child(shortcut_hint("/", cx).mr_1p5());
         h_flex()
@@ -121,31 +122,26 @@ impl Discover {
                 h_flex()
                     .gap_3()
                     .min_w_0()
-                    .children(self.result_count(cx))
+                    .children(self.result_status(cx))
                     .children(self.render_instance_filter(cx)),
             )
             .child(self.render_trailing(cx))
     }
 
-    fn result_count(&self, cx: &App) -> Option<AnyElement> {
-        let Some(Output::Search { page, kind, .. }) = &self.output else {
-            return None;
-        };
-        let key = if page.next.is_some() {
-            "discover.result-count-more"
+    fn result_status(&self, cx: &App) -> Option<AnyElement> {
+        let label = if self.request.is_some() && !self.turning_page() {
+            tr(cx, "discover.loading").to_owned()
         } else {
-            "discover.result-count"
+            self.result_count(cx)?
         };
-        let label = interpolate(
-            tr(cx, key),
-            &[
-                ("count", &page.items.len().to_string()),
-                ("kind", super::project_labels::kind_label(*kind, cx)),
-            ],
-        );
         Some(
             div()
-                .flex_shrink_0()
+                .id("catalog-result-status")
+                .debug_selector(|| "catalog-result-status".into())
+                .role(Role::Status)
+                .aria_label(label.clone())
+                .min_w_0()
+                .truncate()
                 .text_sm()
                 .font_weight(axlauncher_ui::FontWeight::MEDIUM)
                 .text_color(cx.theme().muted_foreground)
@@ -154,40 +150,41 @@ impl Discover {
         )
     }
 
-    /// The lookup mode and sort, or cancel while a lookup runs.
+    fn result_count(&self, cx: &App) -> Option<String> {
+        let Some(Output::Search { pages, kind, .. }) = &self.output else {
+            return None;
+        };
+        let (indices, total) = pages.result_count();
+        if total == 0
+            && !pages
+                .sources()
+                .iter()
+                .any(|(_, state)| *state == SourceStatus::Ok)
+        {
+            return None;
+        }
+        let kind = super::project_labels::kind_label(*kind, cx);
+        let range = (pages.total_pages() > 1 && !indices.is_empty()).then_some(indices);
+        Some(count_label(kind, total, range, cx))
+    }
+
+    /// Sorting and cancellation stay available for both catalog and instance searches.
     fn render_trailing(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let cancel = self.request.is_some().then(|| {
+        let cancel = (self.request.is_some() && !self.turning_page()).then(|| {
             secondary_button("catalog-cancel", false, cx)
                 .label(tr(cx, "discover.cancel"))
                 .on_click(cx.listener(|view, _, _, cx| view.cancel(cx)))
         });
-        let modes = self.instance_search().is_none().then(|| self.mode_tabs(cx));
-        let sort = (self.mode == Mode::Search).then(|| self.render_sort(cx));
         h_flex()
+            .h_9()
             .gap_3()
             .children(cancel)
-            .children(modes)
-            .when(sort.is_some(), |row| row.child(toolbar_divider(cx)))
-            .children(sort)
+            .child(self.render_sort(cx))
             .into_any_element()
     }
 
-    fn mode_tabs(&self, cx: &Context<'_, Self>) -> QuietTabs {
-        let selected = self
-            .modes()
-            .iter()
-            .position(|mode| *mode == self.mode)
-            .unwrap_or(0);
-        let mut tabs = QuietTabs::segmented("catalog-mode");
-        for mode in self.modes() {
-            tabs = tabs.tab(None, tr(cx, mode.label()));
-        }
-        tabs.selected_index(selected)
-            .on_change(cx.listener(Self::select_mode))
-    }
-
     fn render_provider(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let selected = self.lookup_scope();
+        let selected = self.scope;
         let current = scope_label(selected, cx);
         let source = tr(cx, "discover.source");
         let scopes = SCOPES.map(|scope| self.supports_scope(scope));
@@ -247,16 +244,6 @@ impl Discover {
                 .into_any_element(),
         )
     }
-
-    fn input_label(&self) -> &'static str {
-        match (self.mode, self.scope) {
-            (Mode::Search, _) => "discover.search-terms",
-            (Mode::Project, _) => "discover.project-key",
-            (Mode::Match, SearchScope::Only(Provider::Modrinth)) => "discover.sha1",
-            (Mode::Match, SearchScope::Only(Provider::CurseForge)) => "discover.fingerprint",
-            (Mode::Match, _) => "discover.match-key",
-        }
-    }
 }
 
 fn source_mark(scope: SearchScope) -> CatalogMark {
@@ -266,6 +253,25 @@ fn source_mark(scope: SearchScope) -> CatalogMark {
         SearchScope::Only(Provider::CurseForge) => CatalogMark::CurseForge,
         SearchScope::Only(Provider::BbsMc) => CatalogMark::BbsMc,
     }
+}
+
+fn count_label(kind: &str, total: u64, range: Option<std::ops::Range<usize>>, cx: &App) -> String {
+    let count = total.to_string();
+    let Some(range) = range else {
+        return interpolate(
+            tr(cx, "discover.result-count"),
+            &[("kind", kind), ("count", &count)],
+        );
+    };
+    let range = if range.len() == 1 {
+        range.end.to_string()
+    } else {
+        format!("{}–{}", range.start + 1, range.end)
+    };
+    interpolate(
+        tr(cx, "discover.result-count-more"),
+        &[("kind", kind), ("range", &range), ("count", &count)],
+    )
 }
 
 fn scope_menu(
@@ -305,12 +311,6 @@ fn sort_menu(
     menu
 }
 
-impl Mode {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Search => "discover.search",
-            Self::Project => "discover.project",
-            Self::Match => "discover.match",
-        }
-    }
-}
+#[cfg(test)]
+#[path = "../../../../tests/frontend/app/src/discover/toolbar.rs"]
+mod tests;

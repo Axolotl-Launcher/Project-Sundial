@@ -6,7 +6,7 @@
 
 use std::{cell::Cell, rc::Rc};
 
-use axlauncher_ui::{Pixels, ScrollHandle, point, px};
+use axlauncher_ui::{Pixels, ScrollAnchor, ScrollHandle, point, px};
 
 /// The narrowest grid card that still fits the cover, icon and action.
 const MIN_CARD_WIDTH: Pixels = px(280.);
@@ -27,6 +27,8 @@ pub(super) enum ResultLayout {
 pub(super) struct Presentation {
     layout: ResultLayout,
     scroll: ScrollHandle,
+    pub(super) project_scroll: ScrollHandle,
+    pub(super) versions_anchor: ScrollAnchor,
     /// The results width from the last frame. Only a real change in the
     /// available width may reflow the grid; floating surfaces never do.
     width: Rc<Cell<Pixels>>,
@@ -36,9 +38,12 @@ pub(super) struct Presentation {
 
 impl Presentation {
     pub(super) fn new(scroll: ScrollHandle) -> Self {
+        let project_scroll = ScrollHandle::new();
         Self {
             layout: ResultLayout::Grid,
             scroll,
+            versions_anchor: ScrollAnchor::for_handle(project_scroll.clone()),
+            project_scroll,
             width: Rc::new(Cell::new(Pixels::ZERO)),
             selection_open: false,
         }
@@ -67,13 +72,6 @@ impl Presentation {
 
     pub(super) fn scroll_to_top(&self) {
         self.scroll.set_offset(point(px(0.), px(0.)));
-    }
-
-    /// Scrolls back to the top when a new result set replaces the previous one.
-    pub(super) fn restart_scroll(&self, new_results: bool) {
-        if new_results {
-            self.scroll_to_top();
-        }
     }
 
     pub(super) fn columns(&self) -> usize {

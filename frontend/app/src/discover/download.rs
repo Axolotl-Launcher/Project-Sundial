@@ -7,9 +7,7 @@ use std::path::PathBuf;
 
 use super::Discover;
 use crate::i18n::{interpolate, tr};
-use axlauncher_core::desktop::content_catalog::{
-    CatalogDownloadError, SaveReport, VersionFile,
-};
+use axlauncher_core::desktop::content_catalog::{CatalogDownloadError, SaveReport, VersionFile};
 use axlauncher_ui::{App, AppContext, Context, NotificationType, Window, WindowExt, quiet_toast};
 
 pub(super) enum Saved {

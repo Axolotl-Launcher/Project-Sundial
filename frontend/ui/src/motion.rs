@@ -26,10 +26,6 @@ fn ease_out(delta: f32) -> f32 {
     1. - (1. - delta).powi(4)
 }
 
-fn ease_in(delta: f32) -> f32 {
-    delta * delta * delta
-}
-
 fn arrival(duration: Duration) -> Animation {
     Animation::new(duration).with_easing(ease_out)
 }
@@ -340,49 +336,6 @@ pub fn surface_progress(
     (open || sample.progress > 0.).then_some(sample.progress)
 }
 
-/// Fades content in when it first renders under `id`.
-pub fn fade_in<E>(element: E, id: impl Into<ElementId>) -> AnimationElement<E>
-where
-    E: Styled + IntoElement + 'static,
-{
-    element.with_animation(id, arrival(SWAP_DURATION), |element, delta| {
-        element.opacity(delta)
-    })
-}
-
-/// Slides an end-anchored surface in from beyond its resting `inset`.
-pub fn slide_in_from_end<E>(
-    element: E,
-    id: impl Into<ElementId>,
-    inset: Pixels,
-    travel: Pixels,
-) -> AnimationElement<E>
-where
-    E: Styled + IntoElement + 'static,
-{
-    element.with_animation(id, arrival(ENTER_DURATION), move |element, delta| {
-        element
-            .right(inset - travel * (1. - delta))
-            .opacity(delta.clamp(0., 1.))
-    })
-}
-
-/// Slides an end-anchored surface back out past its resting `inset`.
-pub fn slide_out_to_end<E>(
-    element: E,
-    id: impl Into<ElementId>,
-    inset: Pixels,
-    travel: Pixels,
-) -> AnimationElement<E>
-where
-    E: Styled + IntoElement + 'static,
-{
-    let exit = Animation::new(EXIT_DURATION).with_easing(ease_in);
-    element.with_animation(id, exit, move |element, delta| {
-        element.right(inset - travel * delta).opacity(1. - delta)
-    })
-}
-
 /// Raises a bottom-anchored surface from below its resting `inset`.
 pub fn rise_in<E>(
     element: E,
@@ -397,16 +350,6 @@ where
         element
             .bottom(inset - travel * (1. - delta))
             .opacity(delta.clamp(0., 1.))
-    })
-}
-
-/// Lowers a top-anchored panel into place, for popups that open downward.
-pub fn drop_in<E>(element: E, id: impl Into<ElementId>, travel: Pixels) -> AnimationElement<E>
-where
-    E: Styled + IntoElement + 'static,
-{
-    element.with_animation(id, arrival(SWAP_DURATION), move |element, delta| {
-        element.mt(-travel * (1. - delta)).opacity(delta)
     })
 }
 

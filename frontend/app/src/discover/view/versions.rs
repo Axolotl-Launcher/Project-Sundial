@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use axlauncher_core::desktop::content_catalog::{
-    ProjectKind, ProjectSummary, Provider, ReleaseChannel, VersionFile, VersionSummary,
+    ProjectKind, ProjectSummary, ReleaseChannel, VersionFile, VersionSummary,
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -18,49 +18,22 @@ use crate::i18n::interpolate;
 use super::{super::project_labels::channel_label, Discover, Output, modpacks::games, muted, tr};
 
 impl Discover {
-    fn project_button(
-        &self,
-        namespace: &'static str,
-        provider: Provider,
-        id: &str,
-        project_id: &str,
-        cx: &Context<'_, Self>,
-    ) -> Button {
-        let key = project_id.to_owned();
-        Button::new(ElementId::Name(
-            format!("{namespace}:{}:{id}", super::provider_label(provider)).into(),
-        ))
-        .outline()
-        .small()
-        .flex_shrink_0()
-        .label(tr(cx, "discover.view-project"))
-        .disabled(self.request.is_some())
-        .on_click(
-            cx.listener(move |view, _, window, cx| view.project(provider, key.clone(), window, cx)),
-        )
-    }
-
     pub(super) fn render_versions(
         &self,
         versions: &[VersionSummary],
-        matched_source: Option<Provider>,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement + use<> {
-        let empty_key = if matched_source.is_some() {
-            "discover.no-match"
-        } else {
-            "discover.no-versions"
-        };
+        let modpack = self.modpack_version_project();
         v_flex()
             .gap_1()
             .when(versions.is_empty(), |list| {
-                list.child(muted(tr(cx, empty_key), cx))
+                list.child(muted(tr(cx, "discover.no-versions"), cx))
             })
             .children(
                 versions
                     .iter()
                     .enumerate()
-                    .map(|(index, version)| self.version_row(index, version, matched_source, cx)),
+                    .map(|(index, version)| self.version_row(index, version, modpack, cx)),
             )
     }
 
@@ -68,10 +41,9 @@ impl Discover {
         &self,
         index: usize,
         version: &VersionSummary,
-        matched_source: Option<Provider>,
+        modpack: Option<&ProjectSummary>,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement + use<> {
-        let modpack = self.modpack_version_project(matched_source.is_some());
         let kind = ListRowKind::Content;
         let title = h_flex()
             .gap_1p5()
@@ -93,7 +65,7 @@ impl Discover {
                 }),
             );
         let meta = version_metadata(version, cx);
-        let action = self.version_action(version, matched_source, modpack, cx);
+        let action = modpack.map(|project| self.pack_install_button(project, Some(version), cx));
         list_row(
             ElementId::from((ElementId::from("catalog-version-row"), version.id.clone())),
             kind,
@@ -112,29 +84,8 @@ impl Discover {
         .children(action.map(|action| list_actions(kind).child(action)))
     }
 
-    fn version_action(
-        &self,
-        version: &VersionSummary,
-        matched_source: Option<Provider>,
-        modpack: Option<&ProjectSummary>,
-        cx: &Context<'_, Self>,
-    ) -> Option<Button> {
-        if let Some(project) = modpack {
-            return Some(self.pack_install_button(project, Some(version), cx));
-        }
-        matched_source.map(|source| {
-            self.project_button(
-                "catalog-match-project",
-                source,
-                &version.id,
-                &version.project_id,
-                cx,
-            )
-        })
-    }
-
-    fn modpack_version_project(&self, matches: bool) -> Option<&ProjectSummary> {
-        if matches || self.instance_search().is_some() {
+    fn modpack_version_project(&self) -> Option<&ProjectSummary> {
+        if self.instance_search().is_some() {
             return None;
         }
         let Some(Output::Project(project)) = &self.output else {

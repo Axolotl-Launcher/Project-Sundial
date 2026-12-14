@@ -1,24 +1,21 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The floating preview drawer: the project's art and summary, the release
-//! that matches the context, and the action for that context.
+//! The floating project preview and its catalog metadata.
 
-use axlauncher_core::desktop::content_catalog::{ProjectSummary, ReleaseChannel, VersionSummary};
+use axlauncher_core::desktop::content_catalog::ProjectSummary;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DRAWER_INSET, DesignIcon, Disableable, ElementId,
-    IconName, IntoElement, Skeleton, TagKind, Window, div, drawer_body, drawer_cover,
-    drawer_header, drawer_header_rule, drawer_icon, drawer_icon_button, drawer_name,
-    drawer_release, drawer_rule, drawer_section, drawer_summary, h_flex, img, motion,
-    preview_drawer, secondary_button, tag, v_flex,
+    IconName, IntoElement, TagKind, Window, div, drawer_body, drawer_cover, drawer_header,
+    drawer_header_rule, drawer_icon, drawer_icon_button, drawer_name, drawer_rule, drawer_summary,
+    h_flex, img, motion, preview_drawer, secondary_button, tag, v_flex,
 };
 
-use super::super::preview::{Preview, PreviewDetails};
-use super::super::project_labels::release_card_parts;
+use super::super::preview::{PageChange, Preview, PreviewDetails};
 use super::super::project_labels::{category_labels, compact_count, primary_name};
 use super::super::{Discover, provider_label};
-use super::{error_label, muted};
+use super::error_label;
 use crate::i18n::{interpolate, tr};
 
 #[path = "drawer/footer.rs"]
@@ -34,45 +31,53 @@ impl Discover {
         cx: &mut Context<'_, Self>,
     ) -> Option<AnyElement> {
         let preview = self.preview.as_ref()?;
+        let Some(progress) =
+            motion::surface_progress("discover-drawer", !preview.closing, window, cx)
+        else {
+            cx.defer_in(window, |view, _, cx| view.drop_closed_preview(cx));
+            return None;
+        };
         let project = preview_project(preview);
-        let images = &self.images;
+        let position = self.preview_position();
         let content_key = format!(
             "discover-drawer-content:{}:{}",
             provider_label(preview.origin.source),
             preview.origin.id
         );
-        let body = v_flex()
-            .id("discover-drawer-scroll")
-            .flex_1()
-            .min_h_0()
+        let scroll = v_flex()
+            .id((ElementId::from("discover-drawer-scroll"), content_key))
+            .size_full()
             .overflow_y_scroll()
-            .child(motion::fade_in(
-                self.drawer_content(preview, project, images, window, cx),
-                ElementId::Name(content_key.into()),
-            ));
+            .child(self.drawer_content(preview, project, window, cx));
+        let body = div()
+            .size_full()
+            .child(scroll)
+            .when_some(position, |body, index| {
+                motion::slide_preview(body, index, window, cx)
+            });
         let drawer = preview_drawer(cx)
             .id("discover-drawer")
+            .right(DRAWER_INSET - DRAWER_TRAVEL * (1. - progress))
+            .opacity(progress)
             .occlude()
             .on_mouse_down_out(cx.listener(|_, _, window, cx| {
                 // Results register their press after this capture-phase check.
                 cx.defer_in(window, |view, _, cx| view.dismiss_outside(cx));
             }))
-            .child(self.drawer_top(preview, cx))
-            .child(body)
+            .child(self.drawer_top(preview, position, cx))
+            .child(div().flex_1().min_h_0().overflow_hidden().child(body))
             .children(preview.picking.then(|| self.drawer_picker(project, cx)))
             .child(self.drawer_bottom(preview, project, cx));
-        Some(if preview.closing {
-            motion::slide_out_to_end(drawer, "discover-drawer-exit", DRAWER_INSET, DRAWER_TRAVEL)
-                .into_any_element()
-        } else {
-            motion::slide_in_from_end(drawer, "discover-drawer-enter", DRAWER_INSET, DRAWER_TRAVEL)
-                .into_any_element()
-        })
+        Some(drawer.into_any_element())
     }
 
-    fn drawer_top(&self, preview: &Preview, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+    fn drawer_top(
+        &self,
+        preview: &Preview,
+        position: Option<usize>,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement + use<> {
         let total = self.result_projects().len();
-        let position = self.preview_position();
         let counter = position.map(|index| format!("{} / {total}", index + 1));
         let first = position.is_none_or(|index| index == 0);
         let last = position.is_none_or(|index| index + 1 >= total);
@@ -126,7 +131,9 @@ impl Discover {
                     tr(cx, "discover.preview.expand"),
                     cx,
                 )
-                .on_click(cx.listener(|view, _, window, cx| view.expand_preview(window, cx))),
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.change_page(PageChange::Expand, window, cx)
+                })),
             )
     }
 
@@ -160,32 +167,37 @@ impl Discover {
         &self,
         preview: &Preview,
         project: Option<&ProjectSummary>,
-        images: &axlauncher_content_render::ContentImages,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> axlauncher_ui::Div {
         let icon = project
             .and_then(|project| project.icon_url.as_deref())
-            .and_then(|url| images.load(url, window, cx))
+            .and_then(|url| self.images.load(url, window, cx))
             .map(img);
-        let cover = project
-            .and_then(|project| project.cover_url.as_deref())
-            .and_then(|url| images.load(url, window, cx))
+        let cover_url = project.and_then(|project| project.cover_url.as_deref());
+        let cover = cover_url
+            .and_then(|url| self.images.load(url, window, cx))
             .map(img);
+        let icon = drawer_icon(icon, cx).when(cover_url.is_none(), |icon| icon.mt_0().ml_0());
         let name = project.map_or_else(
             || preview.origin.name.clone(),
             |project| primary_name(project, cx).to_owned(),
         );
         drawer_body()
             .child(
-                v_flex().w_full().child(drawer_cover(cover, cx)).child(
-                    h_flex()
-                        .w_full()
-                        .items_end()
-                        .justify_between()
-                        .child(drawer_icon(icon, cx))
-                        .children(project.map(|project| drawer_stats(project, cx))),
-                ),
+                v_flex()
+                    .w_full()
+                    .when(cover_url.is_some(), |art| {
+                        art.child(drawer_cover(cover, cx))
+                    })
+                    .child(
+                        h_flex()
+                            .w_full()
+                            .items_end()
+                            .justify_between()
+                            .child(icon)
+                            .children(project.map(|project| drawer_stats(project, cx))),
+                    ),
             )
             .child(
                 v_flex()
@@ -199,86 +211,39 @@ impl Discover {
                     .map(|project| drawer_summary(project.summary.clone(), cx)),
             )
             .child(drawer_rule(cx))
-            .child(self.drawer_release_section(preview, cx))
+            .child(self.drawer_profile(preview, window, cx))
     }
 
-    fn drawer_release_section(&self, preview: &Preview, cx: &Context<'_, Self>) -> AnyElement {
-        let target = self.search_target().map(|(_, target)| target);
-        let note = target.map(|target| {
-            let loaders = target
-                .loaders()
-                .iter()
-                .map(|loader| super::super::instance::loader_label(loader))
-                .collect::<Vec<_>>()
-                .join(tr(cx, "discover.list-separator"));
-            format!("{} · {loaders}", target.minecraft()).into()
-        });
-        let title = if target.is_some() {
-            "discover.preview.matching-release"
-        } else {
-            "discover.preview.releases"
+    fn drawer_profile(
+        &self,
+        preview: &Preview,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let content = match &preview.details {
+            PreviewDetails::Loading => None,
+            PreviewDetails::Ready(details) => {
+                Some(self.project_profile(details, window, cx).into_any_element())
+            }
+            PreviewDetails::Failed(error) => Some(
+                v_flex()
+                    .gap_2()
+                    .items_start()
+                    .child(error_label(error, cx))
+                    .child(
+                        secondary_button("discover-drawer-retry", false, cx)
+                            .label(tr(cx, "discover.retry"))
+                            .on_click(
+                                cx.listener(|view, _, window, cx| view.retry_preview(window, cx)),
+                            ),
+                    )
+                    .into_any_element(),
+            ),
         };
-        let body = match &preview.details {
-            PreviewDetails::Loading => Skeleton::new()
-                .h(axlauncher_ui::px(69.))
-                .rounded_xl()
-                .into_any_element(),
-            PreviewDetails::Failed(error) => Self::release_error(error, cx),
-            PreviewDetails::Ready(details) => match preview_release(details, target.is_some()) {
-                Err(error) => Self::release_error(error, cx),
-                Ok(Some(version)) => release_card(version, cx).into_any_element(),
-                Ok(None) => muted(
-                    tr(
-                        cx,
-                        if target.is_some() {
-                            "discover.preview.no-matching-release"
-                        } else {
-                            "discover.no-versions"
-                        },
-                    ),
-                    cx,
-                )
-                .into_any_element(),
-            },
-        };
-        v_flex()
-            .gap_3()
-            .child(drawer_section(tr(cx, title), note, cx))
-            .child(body)
-            .into_any_element()
+        motion::loading_swap("drawer-profile", content, window, cx, |cx| {
+            super::profile::profile_placeholder(cx).into_any_element()
+        })
     }
-
-    fn release_error(error: &str, cx: &Context<'_, Self>) -> AnyElement {
-        v_flex()
-            .gap_2()
-            .items_start()
-            .child(error_label(error, cx))
-            .child(
-                secondary_button("discover-drawer-retry", false, cx)
-                    .label(tr(cx, "discover.retry"))
-                    .on_click(cx.listener(|view, _, window, cx| view.retry_preview(window, cx))),
-            )
-            .into_any_element()
-    }
-}
-
-fn preview_release(
-    details: &super::super::ProjectOutput,
-    targeted: bool,
-) -> Result<Option<&VersionSummary>, &str> {
-    let page = details.versions.as_ref().map_err(String::as_str)?;
-    if targeted {
-        return details
-            .matching_release
-            .as_ref()
-            .map(Option::as_ref)
-            .map_err(String::as_str);
-    }
-    Ok(page
-        .items
-        .iter()
-        .find(|version| version.channel == Some(ReleaseChannel::Release))
-        .or_else(|| page.items.first()))
 }
 
 fn preview_project(preview: &Preview) -> Option<&ProjectSummary> {
@@ -335,9 +300,4 @@ fn drawer_byline(project: &ProjectSummary, cx: &App) -> impl IntoElement + use<>
                 .next()
                 .map(|label| tag("discover-drawer-category", TagKind::Primary, label, cx)),
         )
-}
-
-pub(super) fn release_card(version: &VersionSummary, cx: &App) -> impl IntoElement + use<> {
-    let (name, badge, facts) = release_card_parts(version, cx);
-    drawer_release(name, badge, facts, cx)
 }

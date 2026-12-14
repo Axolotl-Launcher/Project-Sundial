@@ -27,9 +27,6 @@ pub(super) async fn query(pairs: &PairMap, query: Query) -> Result<Lookup, Strin
         } => versions(parse_id(&project_id)?, page_request(cursor)?)
             .await
             .map(Lookup::Versions),
-        Query::Match { value, .. } => match_files(parse_fingerprint(&value)?)
-            .await
-            .map(Lookup::Matches),
     }
     .map_err(|error| error.to_string())
 }
@@ -141,25 +138,9 @@ pub(super) fn client_versions(files: Vec<File>) -> Vec<VersionSummary> {
         .collect()
 }
 
-async fn match_files(fingerprint: u32) -> Result<Vec<VersionSummary>, CatalogError> {
-    let mut matches = DesktopCurseForge.match_fingerprints(&[fingerprint]).await?;
-    Ok(matches
-        .remove(&fingerprint)
-        .unwrap_or_default()
-        .into_iter()
-        .map(version_summary)
-        .collect())
-}
-
 fn parse_id(id: &str) -> Result<u32, String> {
     id.parse()
         .map_err(|_| "Enter a CurseForge project ID.".into())
-}
-
-fn parse_fingerprint(value: &str) -> Result<u32, String> {
-    value
-        .parse()
-        .map_err(|_| "Enter a numeric CurseForge file fingerprint.".into())
 }
 
 pub(super) fn project_summary(project: Mod) -> ProjectSummary {

@@ -55,16 +55,7 @@ impl Discover {
             .enumerate()
             .map(|(index, project)| self.render_row(index, project, images, window, cx))
             .collect();
-        div()
-            .px(PAGE_INSET)
-            .child(
-                v_flex()
-                    .w_full()
-                    .overflow_hidden()
-                    .rounded(LIST_RADIUS)
-                    .children(rows),
-            )
-            .into_any_element()
+        list_surface(rows)
     }
 
     fn render_row(
@@ -241,6 +232,19 @@ impl Discover {
     }
 }
 
+pub(super) fn list_surface(rows: Vec<AnyElement>) -> AnyElement {
+    div()
+        .px(PAGE_INSET)
+        .child(
+            v_flex()
+                .w_full()
+                .overflow_hidden()
+                .rounded(LIST_RADIUS)
+                .children(rows),
+        )
+        .into_any_element()
+}
+
 fn action(id: ElementId, emphasized: bool, surface: Surface, cx: &App) -> Button {
     match surface {
         Surface::Card => card_action(id, emphasized, cx),
@@ -289,19 +293,15 @@ fn row_title(
 /// The leading category in an aligned column that can contract in a narrow window.
 fn row_category(index: usize, project: &ProjectSummary, cx: &App) -> impl IntoElement + use<> {
     let label = category_labels(&project.categories, cx).into_iter().next();
-    div()
-        .w(relative(0.105))
-        .max_w(CATEGORY_WIDTH)
-        .flex_shrink_0()
-        .children(label.map(|label| {
-            tag(
-                ("catalog-project-category", index),
-                TagKind::Neutral,
-                label,
-                cx,
-            )
-            .max_w_full()
-        }))
+    category_column().children(label.map(|label| {
+        tag(
+            ("catalog-project-category", index),
+            TagKind::Neutral,
+            label,
+            cx,
+        )
+        .max_w_full()
+    }))
 }
 
 /// Downloads and followers in aligned columns; a missing count is left blank.
@@ -312,13 +312,24 @@ fn row_stats(project: &ProjectSummary, cx: &App) -> impl IntoElement + use<> {
             .min_w_0()
             .children(count.map(|count| card_stat(icon, compact_count(count), cx)))
     };
+    stats_column()
+        .child(stat(DesignIcon::Download, project.downloads))
+        .child(stat(DesignIcon::Heart, project.follows))
+}
+
+pub(super) fn category_column() -> axlauncher_ui::Div {
+    div()
+        .w(relative(0.105))
+        .max_w(CATEGORY_WIDTH)
+        .flex_shrink_0()
+}
+
+pub(super) fn stats_column() -> axlauncher_ui::Div {
     h_flex()
         .w(relative(0.16))
         .min_w(STATS_MIN_WIDTH)
         .max_w(STATS_WIDTH)
         .flex_shrink_0()
-        .child(stat(DesignIcon::Download, project.downloads))
-        .child(stat(DesignIcon::Heart, project.follows))
 }
 
 pub(super) fn result_id(namespace: &str, project: &ProjectSummary) -> ElementId {

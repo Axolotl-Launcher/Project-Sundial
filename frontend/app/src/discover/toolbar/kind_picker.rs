@@ -15,7 +15,7 @@ use axlauncher_ui::{
 };
 
 use super::project_labels::{kind_icon, kind_label};
-use super::{Discover, Mode, tr};
+use super::{Discover, tr};
 
 /// Kinds shown as tabs; other catalog kinds stay reachable from "more".
 const PRIMARY_KINDS: [ProjectKind; 5] = [
@@ -63,7 +63,7 @@ impl Discover {
     }
 
     pub(crate) fn refresh_kind_picker(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let options = kind_options(self.lookup_scope(), cx);
+        let options = kind_options(self.scope, cx);
         let selected = self.kind(cx);
         let selected = options
             .iter()
@@ -83,6 +83,19 @@ impl Discover {
             .unwrap_or(ProjectKind::Modpack)
     }
 
+    /// Follow visual order, including the choices in the overflow menu.
+    pub(super) fn kind_index(&self, cx: &App) -> usize {
+        if let Some(index) = self.destination_index() {
+            return index;
+        }
+        let selected = self.kind(cx);
+        PRIMARY_KINDS
+            .into_iter()
+            .chain(ProjectKind::for_scope(self.scope).filter(|kind| !PRIMARY_KINDS.contains(kind)))
+            .position(|kind| kind == selected)
+            .unwrap_or_default()
+    }
+
     /// Switches the catalog to `kind` and searches again from the first page.
     pub(super) fn select_kind(
         &mut self,
@@ -97,9 +110,7 @@ impl Discover {
             picker.set_selected_value(&kind, window, cx);
         });
         self.clear_results(cx);
-        if self.mode == Mode::Search {
-            self.submit(window, cx);
-        }
+        self.submit(window, cx);
     }
 
     fn kind_confirmed(
@@ -113,9 +124,7 @@ impl Discover {
             return;
         };
         self.clear_results(cx);
-        if self.mode == Mode::Search {
-            self.submit(window, cx);
-        }
+        self.submit(window, cx);
     }
 
     pub(super) fn render_kinds(&self, cx: &Context<'_, Self>) -> AnyElement {
@@ -123,9 +132,8 @@ impl Discover {
             return destinations;
         }
         let selected = self.kind(cx);
-        let disabled =
-            self.mode == Mode::Match || self.lookup_scope() == SearchScope::Only(Provider::BbsMc);
-        let available: Vec<_> = ProjectKind::for_scope(self.lookup_scope()).collect();
+        let disabled = self.scope == SearchScope::Only(Provider::BbsMc);
+        let available: Vec<_> = ProjectKind::for_scope(self.scope).collect();
         let tabs = PRIMARY_KINDS
             .into_iter()
             .filter(|kind| available.contains(kind))
