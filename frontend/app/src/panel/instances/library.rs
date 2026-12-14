@@ -8,7 +8,7 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     AnyElement, Context, DesignIcon, ElementId, IconName, IntoElement, ListRowKind, QuietTabs,
     card_art, card_body, card_footer, card_loader, gallery_badge, gallery_body, gallery_cover,
-    h_flex, instance_card, launch_button, list_meta, list_meta_line, list_title, v_flex,
+    h_flex, instance_card, launch_button, list_meta, list_meta_line, list_title, motion, v_flex,
 };
 
 use crate::i18n::{language, tr};
@@ -45,20 +45,23 @@ const VIEWS: [(LibraryView, IconName, &str); 3] = [
 ];
 
 impl RootView {
+    fn library_view_index(&self) -> usize {
+        VIEWS
+            .iter()
+            .position(|(view, _, _)| *view == self.library_view)
+            .unwrap_or_default()
+    }
+
     /// Chooses between the detailed list and the grid of instance cards.
     pub(super) fn render_view_switch(
         &self,
         cx: &mut Context<'_, Self>,
     ) -> impl IntoElement + use<> {
-        let selected = VIEWS
-            .iter()
-            .position(|(view, _, _)| *view == self.library_view)
-            .unwrap_or_default();
         let tabs = VIEWS.into_iter().fold(
             QuietTabs::segmented("library-view"),
             |tabs, (_, icon, key)| tabs.tab(Some(icon.into()), tr(cx, key)),
         );
-        tabs.selected_index(selected)
+        tabs.selected_index(self.library_view_index())
             .on_change(cx.listener(|view, index: &usize, _, cx| {
                 view.library_view = VIEWS.get(*index).map_or(view.library_view, |entry| entry.0);
                 cx.notify();
@@ -67,9 +70,15 @@ impl RootView {
 
     /// Lays out every instance as rows or cards, with the selected one's tools below.
     pub(super) fn render_library(&self, cx: &mut Context<'_, Self>) -> AnyElement {
-        if self.library_view == LibraryView::Details {
-            return self.render_library_rows(cx);
-        }
+        let content = match self.library_view {
+            LibraryView::Details => self.render_library_rows(cx),
+            LibraryView::Grid | LibraryView::Gallery => self.render_library_cards(cx),
+        };
+        motion::slide_section(content, "library-layout", self.library_view_index())
+            .into_any_element()
+    }
+
+    fn render_library_cards(&self, cx: &mut Context<'_, Self>) -> axlauncher_ui::Div {
         let cards: Vec<_> = self
             .instances
             .entries()
@@ -83,10 +92,9 @@ impl RootView {
             .gap_3()
             .child(h_flex().flex_wrap().gap_3().children(cards))
             .children(tools)
-            .into_any_element()
     }
 
-    fn render_library_rows(&self, cx: &mut Context<'_, Self>) -> AnyElement {
+    fn render_library_rows(&self, cx: &mut Context<'_, Self>) -> axlauncher_ui::Div {
         let rows: Vec<_> = self
             .instances
             .entries()
@@ -99,7 +107,6 @@ impl RootView {
             .overflow_hidden()
             .rounded_lg()
             .children(rows)
-            .into_any_element()
     }
 
     fn render_card(&self, entry: &Instance, cx: &mut Context<'_, Self>) -> AnyElement {

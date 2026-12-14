@@ -323,10 +323,11 @@ fn render_image(
         .when(image.is_centered(), |row| row.items_center())
         .child(picture(
             state,
-            image.width(),
-            image.height(),
+            image,
+            start,
             name.to_owned().into(),
             link,
+            window,
             cx,
         ))
 }

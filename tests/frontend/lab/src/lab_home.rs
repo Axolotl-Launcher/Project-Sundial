@@ -46,6 +46,10 @@ fn lab_uses_the_shell_locale_and_returns_to_the_tool_picker() -> gpui::Result<()
     assert_picker_title(&mut window, "lab-favorites", "未收藏");
     click(&mut window, ("lab-enter", Tool::SeedMap as usize));
     app.read(|cx| assert_eq!(home.read(cx).tool, Some(Tool::SeedMap)));
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    app.executor()
+        .advance_clock(std::time::Duration::from_millis(105));
+    window.update(|window, cx| window.draw(cx).clear(cx));
     click(&mut window, "lab-back");
     app.read(|cx| assert_eq!(home.read(cx).tool, None));
     app.update(|cx| set_interface_locale("en-US", cx));

@@ -10,7 +10,8 @@ use axlauncher_ui::kit::base::Link;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, ButtonVariants, ClickEvent, Div, IntoElement,
-    MouseButton, ObjectFit, Pixels, RenderImage, Role, SharedString, Skeleton, div, img, px, size,
+    MouseButton, ObjectFit, Pixels, RenderImage, Role, SharedString, Skeleton, Window, div, img,
+    motion, px, size,
 };
 
 use super::images::{ImageState, SKELETON_HEIGHT, SKELETON_WIDTH};
@@ -18,11 +19,12 @@ use super::{image_placeholder, image_preview};
 
 pub(super) fn picture(
     state: ImageState,
-    width: Option<u16>,
-    height: Option<u16>,
+    block: &super::blocks::ImageBlock,
+    start: usize,
     name: SharedString,
     link: Option<SharedString>,
-    cx: &App,
+    window: &mut Window,
+    cx: &mut App,
 ) -> Div {
     let intrinsic = match &state {
         ImageState::Ready(image) => image
@@ -32,24 +34,32 @@ pub(super) fn picture(
             size(px(SKELETON_WIDTH as f32), px(SKELETON_HEIGHT as f32))
         }
     };
-    let preferred = preferred_size(intrinsic, width, height);
+    let preferred = preferred_size(intrinsic, block.width(), block.height());
     // Constrain the outer width before the child derives its height from the aspect ratio.
     let frame = div().w_full().max_w(preferred.width);
     if preferred.height <= Pixels::ZERO {
         return frame;
     }
     let ratio = aspect_ratio(preferred);
-    match state {
-        ImageState::Loading => frame.child(
+    let content = match state {
+        ImageState::Loading => None,
+        ImageState::Ready(image) => Some(loaded_picture(image, ratio, name, link, cx)),
+        ImageState::Unavailable => Some(unavailable_picture(ratio, name, link, cx)),
+    };
+    frame.child(motion::loading_swap(
+        ("picture-load", start),
+        content,
+        window,
+        cx,
+        |_| {
             Skeleton::new()
                 .w_full()
                 .h_auto()
                 .border_0()
-                .aspect_ratio(ratio),
-        ),
-        ImageState::Ready(image) => frame.child(loaded_picture(image, ratio, name, link, cx)),
-        ImageState::Unavailable => frame.child(unavailable_picture(ratio, name, link, cx)),
-    }
+                .aspect_ratio(ratio)
+                .into_any_element()
+        },
+    ))
 }
 
 fn loaded_picture(

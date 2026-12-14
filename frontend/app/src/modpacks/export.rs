@@ -19,7 +19,8 @@ use axlauncher_core::desktop::{
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     AnyElement, App, Button, CheckboxState, ClickEvent, Context, DialogFooter, Entity, InputState,
-    Pixels, Task, Window, WindowExt, div, open_quiet_dialog, primary_button, px, secondary_button,
+    Pixels, Task, Window, WindowExt, div, motion, open_quiet_dialog, primary_button, px,
+    secondary_button,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -222,7 +223,11 @@ impl ExportDialog {
             .id("instance-export-body")
             .h(BODY_HEIGHT)
             .overflow_y_scroll()
-            .child(content)
+            .child(motion::slide_pane(
+                div().w_full().child(content),
+                "instance-export-step",
+                self.step.number(),
+            ))
             .into_any_element()
     }
 

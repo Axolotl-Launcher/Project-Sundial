@@ -8,7 +8,7 @@ use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Context, IconName, IntoElement, Label, Render, ScrollableElement,
-    SurfaceLevels, TagKind, Window, compact_select, div, h_flex, img, primary_button, px,
+    SurfaceLevels, TagKind, Window, compact_select, div, h_flex, img, motion, primary_button, px,
     search_input, secondary_button, square_icon_button, tag, v_flex,
 };
 
@@ -199,13 +199,8 @@ impl LabHome {
             .child(div().flex_1().min_h_0().child(self.seed_map.clone()))
             .into_any_element()
     }
-}
 
-impl Render for LabHome {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        if self.tool.is_some() {
-            return self.tool_page(cx);
-        }
+    fn tool_list(&self, cx: &Context<'_, Self>) -> AnyElement {
         v_flex()
             .id("lab-home")
             .size_full()
@@ -218,5 +213,43 @@ impl Render for LabHome {
             .child(self.filters(cx))
             .child(self.list(cx))
             .into_any_element()
+    }
+}
+
+impl Render for LabHome {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let detail = self.tool.is_some();
+        let visible = window.use_keyed_state("lab-visible-tool", cx, |_, _| detail);
+        let showing_tool = if cx.reduce_motion() {
+            detail
+        } else {
+            *visible.read(cx)
+        };
+        let content = if showing_tool {
+            self.tool_page(cx)
+        } else {
+            self.tool_list(cx)
+        };
+        let slide = match (showing_tool, detail) {
+            (false, true) => Some(motion::PageSlide::Forward),
+            (true, false) => Some(motion::PageSlide::Back),
+            _ => None,
+        };
+        let page = motion::drill_in(div().size_full().child(content), "lab-page", showing_tool);
+        let key = ("lab-leaving", usize::from(showing_tool));
+        let (page, finished) =
+            motion::exit_page(div().size_full().child(page), key, slide, window, cx);
+        if finished || cx.reduce_motion() && *visible.read(cx) != detail {
+            visible.update(cx, |shown, _| *shown = detail);
+            window.request_animation_frame();
+        }
+        div()
+            .size_full()
+            .min_h_0()
+            .overflow_hidden()
+            .child(page)
+            .when(slide.is_some(), |host| {
+                host.child(div().absolute().inset_0().occlude())
+            })
     }
 }

@@ -5,6 +5,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use axlauncher_core::desktop::bootstrap::{content_client, modpack_client};
 use axlauncher_core::desktop::content::{RefreshOutcome, RemoteCoverage};
@@ -269,6 +270,34 @@ fn the_categories_step_starts_from_the_default_categories() {
         Some(true)
     );
     assert_eq!(checkbox(&snapshots, "Alpha").checked(), Some(true));
+}
+
+#[test]
+fn export_steps_slide_in_opposite_directions_and_slow_near_rest() {
+    let fixture = Fixture::new();
+    let clock = fixture.app.executor();
+    fixture.update(|_, cx| cx.set_reduce_motion(false));
+    let first = fixture.snapshots();
+    let original = checkbox(&first, "Game settings").bounds().left();
+    fixture.click(button(&first, "Next"));
+    let files = || checkbox(&fixture.snapshots(), "mods").bounds().left();
+    let start = files();
+    clock.advance_clock(Duration::from_millis(125));
+    let middle = files();
+    clock.advance_clock(Duration::from_millis(125));
+    let rest = files();
+    assert!(start > middle && middle > rest);
+    assert!(start - middle > middle - rest);
+
+    fixture.click(button(&fixture.snapshots(), "Back"));
+    let returning = || {
+        checkbox(&fixture.snapshots(), "Game settings")
+            .bounds()
+            .left()
+    };
+    assert!(returning() < original);
+    clock.advance_clock(Duration::from_millis(250));
+    assert_eq!(returning(), original);
 }
 
 #[test]

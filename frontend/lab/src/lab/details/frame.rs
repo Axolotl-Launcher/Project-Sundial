@@ -9,7 +9,7 @@ use axlauncher_core::desktop::seed_map::Layout;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Context, IconName, IntoElement, Label, QuietTabs, Render,
-    ScrollableElement, Window, div, h_flex, square_icon_button, v_flex,
+    ScrollableElement, Window, div, h_flex, motion, square_icon_button, v_flex,
 };
 
 impl Inspector {
@@ -50,17 +50,20 @@ impl Inspector {
             .into_any_element()
     }
 
-    fn tabs(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let index = match self.tab {
+    fn tab_index(&self) -> usize {
+        match self.tab {
             Tab::Overview => 0,
             Tab::Layout => 1,
             Tab::Loot => 2,
-        };
+        }
+    }
+
+    fn tabs(&self, cx: &Context<'_, Self>) -> AnyElement {
         QuietTabs::segmented("structure-tabs")
             .tab(None, tr(cx, "seed-map.details.overview"))
             .tab(None, tr(cx, "seed-map.details.layout"))
             .tab(None, tr(cx, "seed-map.details.loot"))
-            .selected_index(index)
+            .selected_index(self.tab_index())
             .on_change(cx.listener(|this, index, _, cx| {
                 let tab = match *index {
                     0 => Tab::Overview,
@@ -100,18 +103,15 @@ impl Inspector {
                 .into_any_element();
         }
         let column = v_flex().flex_1().min_h_0().gap_3().child(self.tabs(cx));
-        if self.tab == Tab::Layout {
-            return column
-                .child(actions)
-                .child(self.body(layout, cx))
-                .into_any_element();
-        }
-        let tab = match self.tab {
-            Tab::Loot => self.loot_tab(cx),
-            _ => self.overview(&layout.insight, cx),
-        };
-        column
-            .child(
+        let body = v_flex().flex_1().min_h_0().gap_3();
+        let body = if self.tab == Tab::Layout {
+            body.child(actions).child(self.body(layout, cx))
+        } else {
+            let tab = match self.tab {
+                Tab::Loot => self.loot_tab(cx),
+                _ => self.overview(&layout.insight, cx),
+            };
+            body.child(
                 v_flex()
                     .id("structure-scroll")
                     .flex_1()
@@ -123,6 +123,14 @@ impl Inspector {
                     .child(tab)
                     .child(self.footer(&layout.insight, cx)),
             )
+        };
+        column
+            .overflow_hidden()
+            .child(motion::slide_pane(
+                body,
+                "structure-tab-content",
+                self.tab_index(),
+            ))
             .into_any_element()
     }
 }
