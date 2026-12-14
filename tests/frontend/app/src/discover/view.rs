@@ -72,7 +72,7 @@ fn separate_metadata_labels_have_distinct_accessibility_ids() {
 }
 
 #[test]
-fn browsing_modpacks_hides_the_cart_in_both_themes_and_languages() {
+fn unbound_browsing_offers_the_target_and_layouts_without_a_capsule() {
     use axlauncher_core::desktop::{content_catalog::ProjectKind, settings::LauncherLanguage};
     use axlauncher_ui::{Palette, accessibility_snapshots};
 
@@ -88,15 +88,14 @@ fn browsing_modpacks_hides_the_cart_in_both_themes_and_languages() {
     });
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| {
-        assert_cart(window, cx, false);
-        let picker = discover.read(cx).kind_picker.clone();
-        picker.update(cx, |picker, cx| {
-            picker.set_selected_value(&ProjectKind::Mod, window, cx)
+        assert_surface(window, cx);
+        discover.update(cx, |view, cx| {
+            view.select_kind(ProjectKind::Mod, window, cx);
+            assert_eq!(view.kind(cx), ProjectKind::Mod);
+            view.set_layout(super::super::presentation::ResultLayout::List, cx);
+            assert!(view.presentation.layout() == super::super::presentation::ResultLayout::List);
         });
-        assert_cart(window, cx, true);
-        picker.update(cx, |picker, cx| {
-            picker.set_selected_value(&ProjectKind::Modpack, window, cx);
-        });
+        assert_surface(window, cx);
     });
     let modes = [
         (Palette::Dark, LauncherLanguage::English),
@@ -106,24 +105,47 @@ fn browsing_modpacks_hides_the_cart_in_both_themes_and_languages() {
         window.update(|window, cx| {
             palette.install(cx);
             crate::i18n::set_language(language, cx);
-            assert_cart(window, cx, false);
+            assert_surface(window, cx);
         });
     }
     app.quit();
 
-    fn assert_cart(window: &mut Window, cx: &mut App, visible: bool) {
+    fn assert_surface(window: &mut Window, cx: &mut App) {
         window.draw(cx).clear(cx);
-        let cart = ElementId::from("content-cart-review-pending");
-        let old_pack_cart = ElementId::from("modpack-panel-install");
         let snapshots = accessibility_snapshots(window);
-        assert_eq!(
-            snapshots.iter().any(|entry| entry.path().contains(&cart)),
-            visible
-        );
-        assert!(
-            !snapshots
-                .iter()
-                .any(|entry| entry.path().contains(&old_pack_cart))
-        );
+        let present = |id: &str| {
+            let id = ElementId::from(id.to_owned());
+            snapshots.iter().any(|entry| entry.path().contains(&id))
+        };
+        assert!(present("discover-target"));
+        assert!(present("discover-layout"));
+        // Without an instance there is nothing to install, so no capsule.
+        assert!(!present("content-cart-review-pending"));
+        assert!(!present("modpack-panel-install"));
     }
+}
+
+#[test]
+fn slash_moves_focus_from_the_results_to_the_search_field() {
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let app = TestAppContext::single();
+    let (handle, discover) = app.update(|cx| {
+        kit::init(cx);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        })
+        .unwrap()
+    });
+    let mut window = VisualTestContext::from_window(handle, &app);
+    window.update(|window, cx| {
+        let focus = discover.read(cx).focus.clone();
+        focus.focus(window, cx);
+        window.draw(cx).clear(cx);
+    });
+    window.simulate_keystrokes("/");
+    window.update(|window, cx| {
+        let input = discover.read(cx).input.read(cx).focus_handle(cx);
+        assert!(input.is_focused(window));
+    });
+    app.quit();
 }

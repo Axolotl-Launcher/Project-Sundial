@@ -10,7 +10,9 @@ use super::on_current_runtime;
 
 mod aggregate;
 mod bbsmc;
+mod bundle;
 mod curseforge;
+mod dependencies;
 pub mod desktop_service;
 mod download;
 pub(in crate::desktop) mod equivalences;
@@ -26,6 +28,10 @@ mod sources;
 
 use aggregate::SearchRequest;
 pub use axlauncher_content_catalog::bbsmc::{DownloadSite, ExternalDownload};
+pub use bundle::{SaveOutcome, SaveReport, SaveTarget, SavedFile, save_files};
+pub use dependencies::{
+    DependencyRelease, DependencyRequest, RequiredDependency, ResolvedDependency,
+};
 pub use download::{CatalogDownloadError, VersionFile};
 pub use kind::ProjectKind;
 use model::Cursor;
@@ -94,6 +100,8 @@ pub enum Query {
         provider: Provider,
         value: String,
     },
+    /// Direct required dependencies of a release, each matched to a compatible release.
+    Dependencies(DependencyRequest),
 }
 
 /// The game and compatible loaders used to scope a catalog search to an instance.
@@ -183,6 +191,8 @@ pub enum Lookup {
     Project(Box<ProjectDetails>),
     Versions(Page<VersionSummary>),
     Matches(Vec<VersionSummary>),
+    /// One entry per requested dependency, in published order; none are dropped.
+    Dependencies(Vec<ResolvedDependency>),
 }
 
 pub(super) fn read_lookup(
@@ -222,6 +232,7 @@ pub(super) async fn read(paths: Option<&DataRoot>, query: Query) -> Result<Looku
             };
             return aggregate::search(request, cursor, paths).await;
         }
+        Query::Dependencies(request) => return dependencies::resolve(request).await,
         Query::Project { provider, .. }
         | Query::Versions { provider, .. }
         | Query::Match { provider, .. } => provider,

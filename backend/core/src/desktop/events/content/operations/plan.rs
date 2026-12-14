@@ -115,6 +115,13 @@ impl ContentPlan {
     pub fn total_bytes(&self) -> u64 {
         self.0.resolved.total_bytes
     }
+    /// The download size of the file planned for `project`, when it is downloaded.
+    pub fn install_bytes(&self, project: &ProjectRef) -> Option<u64> {
+        self.downloads()
+            .iter()
+            .find(|item| &item.record.project == project)
+            .map(|item| item.download.size)
+    }
     pub fn project_name(&self, project: &ProjectRef) -> Option<&str> {
         self.0.projects.get(project).map(String::as_str)
     }

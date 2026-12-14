@@ -8,6 +8,7 @@ mod dropdown;
 mod filter;
 mod filter_view;
 mod item;
+mod live;
 mod render;
 
 use gpui_kit::base::{
@@ -32,7 +33,6 @@ use item::MenuEntry;
 pub use item::QuietMenuItem;
 
 const SCROLL_TO_CHECKED_FRAMES: u8 = 4;
-
 /// Quiet dropdown menu surface matching Ardot's Menu specification.
 pub struct QuietMenu {
     focus_handle: FocusHandle,
@@ -46,6 +46,8 @@ pub struct QuietMenu {
     scroll_to_checked_frames: u8,
     search_input: Option<Entity<InputState>>,
     _search_subscription: Option<Subscription>,
+    live: Option<live::LiveItems>,
+    on_scroll_end: Option<live::ScrollEnd>,
 }
 
 impl QuietMenu {
@@ -62,6 +64,8 @@ impl QuietMenu {
             scroll_to_checked_frames: SCROLL_TO_CHECKED_FRAMES,
             search_input: None,
             _search_subscription: None,
+            live: None,
+            on_scroll_end: None,
         }
     }
 
@@ -340,6 +344,7 @@ impl Render for QuietMenu {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         if self.scrollable {
             self.scroll_to_checked(cx);
+            self.request_more_near_end(window, cx);
         }
         let colors = Palette::current(cx).colors();
         let visible = self.visible_indices(cx);

@@ -10,7 +10,7 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, AsyncApp, Context, Div, ElementId, IntoElement, NoteTone, QuietMenu,
+    Anchor, AnyElement, App, AsyncApp, Context, Div, ElementId, IntoElement, NoteTone,
     QuietMenuItem, Render, WeakEntity, Window, cart_field, cart_field_trigger, cart_note,
     compact_secondary_button, quiet_dropdown, v_flex,
 };
@@ -133,15 +133,9 @@ impl CatalogVersions {
     }
 
     fn footer(&self, cx: &App) -> Option<Footer> {
-        if self.request.is_some() && !self.entries.is_empty() {
-            return Some(Footer::Loading);
-        }
         if let Some(error) = &self.error {
             let text = interpolate(tr(cx, "modpack-install.load-failed"), &[("reason", error)]);
             return Some(Footer::Retry(text));
-        }
-        if self.next.is_some() {
-            return Some(Footer::More);
         }
         (self.request.is_none() && self.entries.is_empty()).then_some(Footer::Empty)
     }
@@ -189,13 +183,18 @@ struct VersionChoice {
 }
 
 enum Footer {
-    Loading,
     Retry(String),
-    More,
     Empty,
 }
 
 impl CatalogVersions {
+    /// Loads the next page, once the first page has told us one exists.
+    fn load_more(&mut self, cx: &mut Context<'_, Self>) {
+        if self.next.is_some() && self.error.is_none() {
+            self.load(cx);
+        }
+    }
+
     pub(crate) fn load(&mut self, cx: &mut Context<'_, Self>) {
         if self.request.is_some() {
             return;
@@ -228,37 +227,40 @@ impl CatalogVersions {
     fn version_picker(&self, cx: &Context<'_, Self>) -> AnyElement {
         let (trigger, choices) = self.picker(cx);
         let disabled = choices.is_empty();
-        let view = cx.entity().downgrade();
+        let source = cx.entity();
         quiet_dropdown(
             trigger,
             Anchor::TopLeft,
             disabled,
             move |menu, window, cx| {
-                let menu = menu
-                    .searchable(tr(cx, "modpack-install.search-versions"), window, cx)
+                let weak = source.downgrade();
+                let more = source.downgrade();
+                menu.searchable(tr(cx, "modpack-install.search-versions"), window, cx)
                     .scrollable(true)
-                    .max_h(VERSION_MENU_HEIGHT.to_pixels(window.rem_size()));
-                Self::version_items(menu, &choices, &view)
+                    .max_h(VERSION_MENU_HEIGHT.to_pixels(window.rem_size()))
+                    .live_items(
+                        &source,
+                        move |versions, cx| versions.menu_items(&weak, cx),
+                        cx,
+                    )
+                    .on_scroll_end(move |_, cx| Self::request_more(&more, cx))
             },
         )
     }
 
+    fn request_more(view: &WeakEntity<Self>, cx: &mut App) {
+        if let Err(error) = view.update(cx, Self::load_more) {
+            tracing::debug!(%error, "more versions requested after the version picker closed");
+        }
+    }
+
     fn version_footer(&self, cx: &Context<'_, Self>) -> Option<Div> {
         Some(match self.footer(cx)? {
-            Footer::Loading => v_flex().child(axlauncher_ui::cart_note(
-                tr(cx, "discover.loading"),
-                axlauncher_ui::NoteTone::Muted,
-                None,
-                cx,
-            )),
             Footer::Retry(text) => v_flex()
                 .gap_2()
                 .items_start()
                 .child(cart_note(text, NoteTone::Danger, None, cx))
                 .child(Self::page_button("modpack-panel.retry", cx)),
-            Footer::More => v_flex()
-                .items_start()
-                .child(Self::page_button("modpack-install.more", cx)),
             Footer::Empty => v_flex().child(cart_note(
                 tr(cx, "discover.no-versions"),
                 NoteTone::Danger,
@@ -280,21 +282,31 @@ impl CatalogVersions {
         }
     }
 
-    fn version_items(
-        menu: QuietMenu,
-        choices: &[VersionChoice],
-        view: &WeakEntity<Self>,
-    ) -> QuietMenu {
-        choices.iter().fold(menu, |menu, choice| {
-            let (view, id) = (view.clone(), choice.id.clone());
-            menu.item(
+    /// The versions so far, ending with a loading row while the next page arrives.
+    fn menu_items(&self, view: &WeakEntity<Self>, cx: &App) -> Vec<QuietMenuItem> {
+        let mut items = Self::version_items(&self.picker(cx).1, view);
+        if self.request.is_some() && !self.entries.is_empty() {
+            items.push(
+                QuietMenuItem::new(tr(cx, "discover.loading"))
+                    .id("catalog-versions-loading")
+                    .disabled(true),
+            );
+        }
+        items
+    }
+
+    fn version_items(choices: &[VersionChoice], view: &WeakEntity<Self>) -> Vec<QuietMenuItem> {
+        choices
+            .iter()
+            .map(|choice| {
+                let (view, id) = (view.clone(), choice.id.clone());
                 QuietMenuItem::new(choice.label.clone())
                     .id(ElementId::Name(id.clone().into()))
                     .subtitle(choice.detail.clone())
                     .checked(choice.checked)
-                    .on_click(move |_, cx| Self::select_version(&view, &id, cx)),
-            )
-        })
+                    .on_click(move |_, cx| Self::select_version(&view, &id, cx))
+            })
+            .collect()
     }
 
     fn select_version(view: &WeakEntity<Self>, version: &str, cx: &mut App) {

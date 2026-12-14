@@ -6,31 +6,37 @@
 use axlauncher_content_render::{ContentDocument, ContentImages, ContentRenderer};
 use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::content_catalog::{
-    LocalSuggestion, Lookup, Page, PageCursor, ProjectDetails, ProjectKind, ProjectSummary,
-    Provider, Query, SearchOrder, SearchScope, SourceStatus, VersionSummary,
+    LocalSuggestion, Page, PageCursor, ProjectKind, ProjectSummary, Provider, Query, SearchOrder,
+    SearchScope, SourceStatus, VersionSummary,
 };
-use axlauncher_core::desktop::discovery::{LookupError, lookup, suggest};
+use axlauncher_core::desktop::discovery::{lookup, suggest};
 use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{Context, Entity, InputEvent, InputState, Window};
+use axlauncher_ui::{Context, Entity, FocusHandle, InputEvent, InputState, ScrollHandle, Window};
 use futures::channel::oneshot;
 
 use crate::i18n::tr;
 use crate::project_content::{self, provider_label};
 use crate::ui_scheduler::{submit_latest_window_reply, ui_scheduler};
 
-mod cart_panel;
+mod checkout;
 mod download;
 mod instance;
 mod kind_picker;
+mod manual_download;
 mod modpack;
+mod output;
 pub(crate) use instance::{InstanceChoice, InstanceSearch};
 pub(crate) use modpack::{DiscoverEvent, LinkedPack};
 mod pagination;
+mod presentation;
+mod preview;
 mod project_icon;
 mod project_labels;
 mod scope;
+mod selection;
+mod target;
 mod toolbar;
 mod view;
 
@@ -60,6 +66,9 @@ pub(super) struct Discover {
     tab: ProjectTab,
     input: Entity<InputState>,
     renderer: ContentRenderer,
+    /// Icons and covers for the preview and the pending list, kept across frames
+    /// so their loads can finish.
+    images: ContentImages,
     request: Option<oneshot::Sender<()>>,
     scheduler: FrontendScheduler,
     inventory_scheduler: FrontendScheduler,
@@ -73,6 +82,14 @@ pub(super) struct Discover {
     download: download::Status,
     suggestions: Vec<LocalSuggestion>,
     linked_packs: Vec<LinkedPack>,
+    presentation: presentation::Presentation,
+    preview: Option<preview::Preview>,
+    preview_scheduler: FrontendScheduler,
+    /// Search results kept aside while a project is open as a full page.
+    stashed: Option<preview::Stash>,
+    /// The install review grown out of the capsule, while it is shown.
+    checkout: Option<checkout::Checkout>,
+    focus: FocusHandle,
 }
 
 enum Output {
@@ -107,9 +124,13 @@ impl Discover {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx));
+        let input = cx.new(|cx| {
+            InputState::new(window, cx).placeholder(tr(cx, "discover.search-placeholder"))
+        });
         cx.subscribe_in(&input, window, Self::input_event).detach();
         let scope = SearchScope::All;
+        let renderer = project_content::renderer();
+        let images = renderer.images(cx);
         Self {
             paths,
             events,
@@ -120,7 +141,8 @@ impl Discover {
             order: SearchOrder::Automatic,
             tab: ProjectTab::Description,
             input,
-            renderer: project_content::renderer(),
+            renderer,
+            images,
             request: None,
             scheduler: ui_scheduler(cx),
             inventory_scheduler: ui_scheduler(cx),
@@ -134,6 +156,12 @@ impl Discover {
             download: download::Status::default(),
             suggestions: Vec::new(),
             linked_packs: Vec::new(),
+            presentation: presentation::Presentation::new(ScrollHandle::new()),
+            preview: None,
+            preview_scheduler: ui_scheduler(cx),
+            stashed: None,
+            checkout: None,
+            focus: cx.focus_handle(),
         }
     }
 
@@ -182,6 +210,8 @@ impl Discover {
 
     fn clear_results(&mut self, cx: &mut Context<'_, Self>) {
         self.cancel_lookup();
+        self.dismiss_preview(cx);
+        self.stashed = None;
         self.output = None;
         self.error = None;
         self.suggestions.clear();
@@ -303,87 +333,6 @@ impl Discover {
             cx,
         );
         cx.notify();
-    }
-
-    fn finish(
-        &mut self,
-        query: Query,
-        response: Result<Lookup, LookupError>,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.request = None;
-        match response {
-            Ok(result) => self.show_results(query, result, cx),
-            Err(error) => self.error = Some(error.to_string()),
-        }
-    }
-
-    fn show_results(&mut self, query: Query, result: Lookup, cx: &mut Context<'_, Self>) {
-        match (query, result) {
-            (
-                Query::Search {
-                    term,
-                    kind,
-                    order,
-                    cursor,
-                    ..
-                },
-                Lookup::Search { page, sources },
-            ) => {
-                self.output = Some(Output::Search {
-                    term,
-                    kind,
-                    order,
-                    page,
-                    sources,
-                    images: self.renderer.images(cx),
-                    paged: cursor.is_some(),
-                });
-            }
-            (Query::Project { .. }, Lookup::Project(project)) => self.show_project(*project, cx),
-            (Query::Versions { cursor, .. }, Lookup::Versions(versions)) => {
-                self.show_version_page(versions, cursor.is_some())
-            }
-            (Query::Match { provider, .. }, Lookup::Matches(versions)) => {
-                self.output = Some(Output::Matches { provider, versions })
-            }
-            _ => self.error = Some(tr(cx, "discover.invalid-result").into()),
-        }
-    }
-
-    fn show_version_page(&mut self, versions: Page<VersionSummary>, paged: bool) {
-        if let Some(Output::Project(project)) = &mut self.output {
-            project.versions = Ok(versions);
-            project.paged = paged;
-        }
-    }
-
-    fn select_tab(&mut self, index: &usize, _: &mut Window, cx: &mut Context<'_, Self>) {
-        self.tab = if *index == 0 {
-            ProjectTab::Description
-        } else {
-            ProjectTab::Versions
-        };
-        cx.notify();
-    }
-
-    fn show_project(&mut self, details: ProjectDetails, cx: &mut Context<'_, Self>) {
-        let switching = matches!(&self.output, Some(Output::Project(previous))
-            if previous.project.counterpart.as_ref().is_some_and(|(source, id)|
-                *source == details.project.source && *id == details.project.id));
-        if !switching {
-            self.tab = ProjectTab::Description;
-        }
-        let description = details
-            .description
-            .map(|description| project_content::document(&self.renderer, description, cx));
-        self.output = Some(Output::Project(Box::new(ProjectOutput {
-            project: details.project,
-            counterpart: details.counterpart,
-            description,
-            versions: details.versions,
-            paged: false,
-        })));
     }
 
     fn project(

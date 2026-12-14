@@ -810,7 +810,6 @@ dependencies = [
  "axlauncher_ui",
  "futures",
  "gpui-pre",
- "jiff",
  "serde_json",
  "tempfile",
  "tokio",

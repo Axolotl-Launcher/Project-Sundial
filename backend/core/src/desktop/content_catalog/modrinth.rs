@@ -3,9 +3,9 @@
 
 use crate::desktop::modrinth::DesktopModrinth;
 use axlauncher_spi::modrinth::{
-    CatalogError, Comparison, Facet, FacetField, HashAlgorithm, HashLookup, Project, ProjectHit,
-    ProjectKey, ProjectVersions, Search, SearchResult, SearchSort as ModrinthSort, Version,
-    VersionFilters,
+    CatalogError, Comparison, Facet, FacetField, HashAlgorithm, HashLookup, Project,
+    ProjectGalleryImage, ProjectHit, ProjectKey, ProjectVersions, Search, SearchResult,
+    SearchSort as ModrinthSort, Version, VersionFilters,
 };
 use axlauncher_storage::DataDir;
 use futures::{StreamExt, stream};
@@ -27,7 +27,9 @@ pub(super) async fn query(
     paths.ok_or("Set a launcher data directory before querying Modrinth.")?;
     let service = DesktopModrinth;
     match query {
-        Query::Search { .. } => return Err("Expected a Modrinth project or file lookup.".into()),
+        Query::Search { .. } | Query::Dependencies(_) => {
+            return Err("Expected a Modrinth project or file lookup.".into());
+        }
         Query::Project { key, .. } => project(&service, pairs, key)
             .await
             .map(|item| Lookup::Project(Box::new(item))),
@@ -121,9 +123,15 @@ pub(super) fn project_hit(hit: ProjectHit, source: Provider) -> ProjectSummary {
         name: hit.title,
         summary: hit.description,
         icon_url: hit.icon_url,
+        cover_url: hit
+            .featured_gallery
+            .filter(|url| !url.trim().is_empty())
+            .or_else(|| hit.gallery.into_iter().next()),
+        author: hit.author.filter(|author| !author.trim().is_empty()),
         name_zh: None,
         name_en: None,
         downloads: Some(hit.downloads),
+        follows: hit.follows,
         updated: hit.date_modified,
         categories: hit.display_categories,
         kinds,
@@ -218,15 +226,27 @@ pub(super) fn project_summary(project: Project, source: Provider) -> ProjectSumm
         name: project.title,
         summary: project.description,
         icon_url: project.icon_url,
+        cover_url: gallery_cover(&project.gallery),
+        author: None,
         name_zh: None,
         name_en: None,
         downloads: Some(project.downloads),
+        follows: project.followers,
         updated: project.updated,
         categories: project.categories,
         kinds: ProjectKind::from_modrinth(&project.project_type)
             .into_iter()
             .collect(),
     }
+}
+
+/// The featured gallery image, or the first one when none is featured.
+fn gallery_cover(gallery: &[ProjectGalleryImage]) -> Option<String> {
+    gallery
+        .iter()
+        .find(|image| image.featured)
+        .or_else(|| gallery.first())
+        .map(|image| image.url.clone())
 }
 
 fn hit_project_types(hit: &ProjectHit) -> &[String] {
@@ -344,7 +364,8 @@ async fn match_file(
     }
 }
 
-fn version_summary(version: Version) -> VersionSummary {
+pub(super) fn version_summary(version: Version) -> VersionSummary {
+    let dependencies = super::dependencies::modrinth_required(&version.dependencies);
     VersionSummary {
         id: version.id,
         project_id: version.project_id,
@@ -359,6 +380,7 @@ fn version_summary(version: Version) -> VersionSummary {
             .map(VersionFile::modrinth)
             .collect(),
         external_downloads: Vec::new(),
+        dependencies,
     }
 }
 

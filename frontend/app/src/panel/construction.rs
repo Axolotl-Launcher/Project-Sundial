@@ -61,7 +61,7 @@ impl RootView {
             cx,
         );
         view.initialize_events(cx);
-        view.sync_modpack_context(cx);
+        view.sync_content_destinations(cx);
         view.observe_instance_window(window, cx);
         view
     }

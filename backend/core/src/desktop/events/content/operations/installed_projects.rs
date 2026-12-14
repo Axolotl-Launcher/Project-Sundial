@@ -63,10 +63,16 @@ impl DesktopContent {
         let tasks = Arc::clone(&self.tasks);
         let data = self.data.clone();
         let instance = instance.clone();
-        on_remote(move || async move {
+        // Discover awaits this from the UI thread, which has no Tokio runtime;
+        // the remote catalog work needs one, so it starts on the content runtime.
+        let inspection = on_remote(move || async move {
             inspect_if_changed(&tasks, data, instance, destination, previous.as_deref()).await
-        })
-        .await
+        });
+        super::super::runtime()
+            .ok_or(ContentError::Runtime)?
+            .spawn(inspection)
+            .await
+            .map_err(|_| ContentError::Runtime)?
     }
 }
 

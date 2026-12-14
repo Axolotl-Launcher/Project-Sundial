@@ -90,8 +90,11 @@ pub(in crate::desktop::content_catalog) fn project(
         slug: None,
         summary: String::new(),
         icon_url: None,
+        cover_url: None,
+        author: None,
         kinds: Vec::new(),
         downloads: Some(downloads),
+        follows: None,
         updated: None,
         categories: Vec::new(),
     }

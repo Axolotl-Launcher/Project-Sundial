@@ -5,9 +5,8 @@
 
 use axlauncher_core::desktop::{content_catalog::ProjectSummary, settings::LauncherLanguage};
 use axlauncher_ui::App;
-use jiff::{SignedDuration, Timestamp};
 
-use crate::i18n::{interpolate, language, tr};
+use crate::i18n::{language, tr};
 
 /// The project name in the launcher language, when the index knows one.
 pub(super) fn primary_name<'a>(project: &'a ProjectSummary, cx: &App) -> &'a str {
@@ -20,10 +19,6 @@ pub(super) fn primary_name<'a>(project: &'a ProjectSummary, cx: &App) -> &'a str
 
 /// Category tags shown on one row before the rest are left out.
 const MAX_CATEGORIES: usize = 2;
-const SECONDS_PER_DAY: i64 = 86_400;
-const DAYS_PER_WEEK: i64 = 7;
-const DAYS_PER_MONTH: i64 = 30;
-const DAYS_PER_YEAR: i64 = 365;
 
 /// Loader slugs Modrinth lists among display categories; the source tag and
 /// instance filter already say this.
@@ -83,23 +78,4 @@ pub(super) fn compact_count(count: u64) -> String {
     };
     let tenths = count / (step / 10);
     format!("{}.{}{suffix}", tenths / 10, tenths % 10)
-}
-
-/// How long ago a project changed, in the largest whole unit.
-pub(super) fn updated_ago(updated: &str, cx: &App) -> Option<String> {
-    let updated: Timestamp = updated.parse().ok()?;
-    let age = Timestamp::now().duration_since(updated);
-    Some(age_label(age, cx))
-}
-
-fn age_label(age: SignedDuration, cx: &App) -> String {
-    let days = age.as_secs().max(0) / SECONDS_PER_DAY;
-    let (key, count) = match days {
-        0 => return tr(cx, "discover.updated-today").to_owned(),
-        days if days < DAYS_PER_WEEK => ("discover.updated-days", days),
-        days if days < DAYS_PER_MONTH => ("discover.updated-weeks", days / DAYS_PER_WEEK),
-        days if days < DAYS_PER_YEAR => ("discover.updated-months", days / DAYS_PER_MONTH),
-        days => ("discover.updated-years", days / DAYS_PER_YEAR),
-    };
-    interpolate(tr(cx, key), &[("count", &count.to_string())])
 }

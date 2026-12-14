@@ -1,27 +1,26 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The install list beside the catalog: where content goes, what is pending,
-//! and the dependencies the background plan adds.
-
-use std::rc::Rc;
+//! The pending list for the bound instance: what is selected, the
+//! dependencies the background plan adds, and the controls to check or
+//! remove each entry.
 
 use axlauncher_core::desktop::content::{ResourceKind, UnresolvedReason};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, AppContext, CheckboxState, Context, DesignIcon, Disableable, Div,
-    Entity, IconName, InputState, IntoElement, TagKind, Window, cart_art, cart_caption,
-    cart_header_action, cart_install_button, cart_instance_meta, cart_instance_selector, cart_list,
-    cart_list_header, cart_list_title, cart_panel, cart_remove_button, cart_row, cart_row_name,
-    cart_row_text, cart_section, div, filled_icon_button, h_flex, list_badge, px, quiet_dropdown,
-    quiet_row_checkbox, search_input, tag, v_flex,
+    AnyElement, App, AppContext, CheckboxState, Context, Div, Entity, InputState, IntoElement,
+    TagKind, Window, cart_art, cart_header_action, cart_list_header, cart_list_title,
+    cart_remove_button, cart_row, cart_row_name, cart_row_text, div, h_flex, list_badge, px,
+    quiet_row_checkbox, tag, v_flex,
 };
 
 use super::Discover;
-use super::instance::{IndexSelection, choice_menu};
 use super::project_icon::icon_image;
-use crate::content_cart::rows::{CartRow, RowDetail, RowRole, cart_rows};
+use crate::content_cart::rows::{CartRow, RowDetail, RowRole};
 use crate::i18n::{interpolate, tr};
+
+#[path = "selection/capsule.rs"]
+mod capsule;
 
 /// Width of the remove action, kept as a gap on dependency rows.
 const REMOVE_SLOT: axlauncher_ui::Pixels = px(24.);
@@ -38,128 +37,7 @@ impl Discover {
         filter
     }
 
-    pub(in crate::discover) fn render_cart_panel(
-        &self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> impl IntoElement + use<> {
-        let key = self.cart_key();
-        let plan = key
-            .as_ref()
-            .filter(|key| key.1 != ResourceKind::DataPack)
-            .and_then(|key| self.cart.plan(key));
-        let mut rows = key
-            .as_ref()
-            .map_or_else(Vec::new, |key| cart_rows(self.cart.entries(key), plan));
-        if key
-            .as_ref()
-            .is_some_and(|key| key.1 == ResourceKind::DataPack)
-        {
-            rows.iter_mut()
-                .filter(|row| row.detail == RowDetail::Checking)
-                .for_each(|row| row.detail = RowDetail::ChooseWorld);
-        }
-        let picked = rows.iter().filter(|row| row.role != RowRole::Dependency);
-        let selected = picked.clone().filter(|row| is_checked(row)).count();
-        let total = picked.count();
-        cart_panel(cx)
-            .h_full()
-            .child(self.render_cart_top(selected, total, cx))
-            .child(
-                cart_list(cx)
-                    .min_h_0()
-                    .child(self.render_cart_header(&rows, selected, total, window, cx))
-                    .child(self.render_cart_rows(rows, window, cx)),
-            )
-    }
-
-    fn render_cart_top(&self, selected: usize, total: usize, cx: &mut Context<'_, Self>) -> Div {
-        let bound = self.cart_key().is_some();
-        let install = interpolate(
-            tr(cx, "content-cart.install-count"),
-            &[("count", &selected.to_string())],
-        );
-        cart_section()
-            .child(cart_caption(tr(cx, "content-cart.install-to"), cx))
-            .child(self.render_cart_selector(cx))
-            .child(
-                search_input(&self.cart_filter, true, !bound, cx)
-                    .id("content-cart-filter")
-                    .aria_label(tr(cx, "content-cart.search")),
-            )
-            .child(
-                h_flex()
-                    .w_full()
-                    .gap_2()
-                    .child(
-                        cart_install_button(
-                            "content-cart-review-pending",
-                            install,
-                            selected == 0 || self.cart_inventory_checking(),
-                            cx,
-                        )
-                        .on_click(
-                            cx.listener(|view, _, window, cx| view.review_pending(window, cx)),
-                        ),
-                    )
-                    .child(
-                        filled_icon_button(
-                            "content-cart-clear",
-                            IconName::Delete,
-                            tr(cx, "content-cart.clear"),
-                            false,
-                            cx,
-                        )
-                        .disabled(total == 0)
-                        .on_click(cx.listener(|view, _, _, cx| {
-                            view.change_cart(cx, |cart, key| cart.clear(key))
-                        })),
-                    ),
-            )
-    }
-
-    fn render_cart_selector(&self, cx: &mut Context<'_, Self>) -> AnyElement {
-        let current = self.current_choice();
-        let (name, meta) = match current {
-            Some(choice) => (
-                choice.name.clone(),
-                cart_instance_meta(
-                    &choice.loader_kind,
-                    choice.loader.clone(),
-                    choice.version.clone(),
-                    cx,
-                ),
-            ),
-            None => (
-                tr(cx, "content-cart.choose-instance").to_owned(),
-                cart_instance_meta("", "", tr(cx, "content-cart.choose-instance-hint"), cx),
-            ),
-        };
-        let choices = self.instance_choices();
-        let names: Vec<_> = choices
-            .iter()
-            .map(|choice| choice.name.clone())
-            .enumerate()
-            .collect();
-        let selected = current
-            .and_then(|current| {
-                choices
-                    .iter()
-                    .position(|choice| choice.instance == current.instance)
-            })
-            .unwrap_or(usize::MAX);
-        let select: Rc<IndexSelection> = Rc::new(cx.listener(Self::select_instance_choice));
-        let trigger =
-            cart_instance_selector("content-cart-instance", DesignIcon::Box, name, meta, cx);
-        quiet_dropdown(
-            trigger,
-            Anchor::TopLeft,
-            names.is_empty(),
-            move |menu, _, _| choice_menu(menu, &names, selected, &select),
-        )
-    }
-
-    fn render_cart_header(
+    pub(super) fn render_cart_header(
         &self,
         rows: &[CartRow],
         selected: usize,
@@ -220,7 +98,7 @@ impl Discover {
         tr(cx, key)
     }
 
-    fn render_cart_rows(
+    pub(super) fn render_cart_rows(
         &self,
         rows: Vec<CartRow>,
         window: &mut Window,
@@ -264,8 +142,12 @@ impl Discover {
         let name = cart_row_name(row.name.clone(), cx).when(dependency, |line| {
             line.child(list_badge(tr(cx, "content-cart.dependency"), cx))
         });
-        let images = self.renderer.images(cx);
-        let art = cart_art(cx).child(icon_image(row.icon_url.as_deref(), &images, window, cx));
+        let art = cart_art(cx).child(icon_image(
+            row.icon_url.as_deref(),
+            &self.images,
+            window,
+            cx,
+        ));
         let detail = detail_text(&row.detail, cx);
         cart_row(("content-cart-row", index), index, cx)
             .child(self.row_checkbox(index, &row, window, cx))
@@ -319,7 +201,7 @@ impl Discover {
     }
 }
 
-fn is_checked(row: &CartRow) -> bool {
+pub(super) fn is_checked(row: &CartRow) -> bool {
     match row.role {
         RowRole::Picked { checked } => checked,
         RowRole::Dependency => true,

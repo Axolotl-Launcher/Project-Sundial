@@ -149,7 +149,9 @@ impl RootView {
         let discover_changed =
             page_changed && (self.page == Page::Discover || page == Page::Discover);
         self.page = page;
-        if discover_changed {
+        if discover_changed && page == Page::Discover {
+            self.discover.update(cx, |view, cx| view.browse(window, cx));
+        } else if discover_changed {
             self.discover.update(cx, |view, cx| view.open_catalog(cx));
         }
         match (self.content_surface_is_open(), page_changed) {
@@ -167,9 +169,10 @@ impl RootView {
     }
 
     fn instance_window_activation(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.page == Page::Discover && window.is_window_active() {
+        if self.page == Page::Discover {
+            let active = window.is_window_active();
             self.discover
-                .update(cx, |view, cx| view.load_instance_inventory(cx));
+                .update(cx, |view, cx| view.window_activation_changed(active, cx));
         }
         if self.page == Page::Instances && window.is_window_active() {
             self.check_instance_directories(cx);

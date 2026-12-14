@@ -4,7 +4,7 @@
 use url::Url;
 
 use super::{
-    ExternalDownload, ProjectKind, Provider, VersionFile,
+    ExternalDownload, ProjectKind, Provider, RequiredDependency, VersionFile,
     identity::{PairMap, SourceRef},
 };
 
@@ -36,11 +36,17 @@ pub struct ProjectSummary {
     pub name: String,
     pub summary: String,
     pub icon_url: Option<String>,
+    /// The project's own showcase image for a grid cover.
+    pub cover_url: Option<String>,
+    /// The display name of the project's owner.
+    pub author: Option<String>,
     pub kinds: Vec<ProjectKind>,
     pub name_zh: Option<String>,
     pub name_en: Option<String>,
     /// Lifetime downloads as reported by the catalog.
     pub downloads: Option<u64>,
+    /// Followers on Modrinth or likes on CurseForge, when the catalog reports them.
+    pub follows: Option<u64>,
     /// When the project last changed, as an RFC 3339 timestamp.
     pub updated: Option<String>,
     /// Catalog categories: Modrinth slugs or CurseForge display names.
@@ -111,6 +117,8 @@ pub struct VersionSummary {
     pub loaders: Vec<String>,
     pub files: Vec<VersionFile>,
     pub(in crate::desktop) external_downloads: Vec<ExternalDownload>,
+    /// Projects this release directly requires; empty for catalogs without file downloads.
+    pub dependencies: Vec<RequiredDependency>,
 }
 
 impl VersionSummary {

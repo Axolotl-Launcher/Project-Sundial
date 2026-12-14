@@ -1,0 +1,364 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The floating project preview. Opening a project never changes the target,
+//! the pending list or installed files, and the results stay mounted behind it.
+
+use axlauncher_core::desktop::content_catalog::{Lookup, ProjectSummary, Provider, Query};
+use axlauncher_core::desktop::discovery::lookup;
+use axlauncher_scheduler::UiKey;
+use axlauncher_ui::{Context, Window, motion};
+use futures::channel::oneshot;
+
+use super::{Discover, Output, ProjectOutput, ProjectTab};
+use crate::ui_scheduler::submit_latest_window_reply;
+
+const PREVIEW: UiKey = "discover.preview";
+
+/// The project a preview shows, by provider identity and its place in the results.
+#[derive(Clone)]
+pub(super) struct PreviewOrigin {
+    pub(super) source: Provider,
+    pub(super) id: String,
+    pub(super) name: String,
+    pub(super) summary: Option<ProjectSummary>,
+}
+
+impl PreviewOrigin {
+    pub(super) fn of(project: &ProjectSummary, name: String) -> Self {
+        Self {
+            source: project.source,
+            id: project.id.clone(),
+            name,
+            summary: Some(project.clone()),
+        }
+    }
+
+    pub(super) fn is(&self, project: &ProjectSummary) -> bool {
+        self.identifies(project.source, &project.id, project.counterpart.as_ref())
+    }
+
+    /// Whether this is the project with `id` on `source`, or its confirmed equivalent.
+    fn identifies(
+        &self,
+        source: Provider,
+        id: &str,
+        counterpart: Option<&(Provider, String)>,
+    ) -> bool {
+        (self.source == source && self.id == id)
+            || counterpart.is_some_and(|(source, id)| *source == self.source && *id == self.id)
+    }
+}
+
+pub(super) enum PreviewDetails {
+    Loading,
+    Ready(Box<ProjectOutput>),
+    Failed(String),
+}
+
+pub(super) struct Preview {
+    pub(super) origin: PreviewOrigin,
+    pub(super) details: PreviewDetails,
+    /// True while the exit motion plays; the preview is dropped when it ends.
+    pub(super) closing: bool,
+    /// Marks a press on a result, which replaces the preview instead of closing it.
+    pub(super) keep_open: bool,
+    /// Whether the drawer lists instances to install the project into.
+    pub(super) picking: bool,
+    /// Dropping the sender cancels the lookup for a project no longer shown.
+    cancel: Option<oneshot::Sender<()>>,
+}
+
+/// Search results put aside while the previewed project is open as a full page.
+pub(super) struct Stash {
+    pub(super) output: Output,
+    pub(super) origin: PreviewOrigin,
+}
+
+impl Discover {
+    pub(super) fn open_preview(
+        &mut self,
+        origin: PreviewOrigin,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(preview) = &mut self.preview
+            && preview.origin.source == origin.source
+            && preview.origin.id == origin.id
+        {
+            preview.closing = false;
+            preview.keep_open = false;
+            cx.notify();
+            return;
+        }
+        self.preview = Some(Preview {
+            origin,
+            details: PreviewDetails::Loading,
+            closing: false,
+            keep_open: false,
+            picking: false,
+            cancel: None,
+        });
+        self.load_preview(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn retry_preview(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        if let Some(preview) = &mut self.preview {
+            preview.details = PreviewDetails::Loading;
+            self.load_preview(window, cx);
+            cx.notify();
+        }
+    }
+
+    fn load_preview(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        let Some(preview) = &mut self.preview else {
+            return;
+        };
+        let (sender, cancellation) = oneshot::channel();
+        preview.cancel = Some(sender);
+        let cancelled = async move {
+            match cancellation.await {
+                Ok(()) | Err(oneshot::Canceled) => (),
+            }
+        };
+        let query = Query::Project {
+            provider: preview.origin.source,
+            key: preview.origin.id.clone(),
+            kind: None,
+        };
+        let (source, id) = (preview.origin.source, preview.origin.id.clone());
+        let reply = lookup(&self.events, self.paths.clone(), query, cancelled);
+        submit_latest_window_reply(
+            &self.preview_scheduler,
+            PREVIEW,
+            reply,
+            move |view, response, _, cx| view.finish_preview(source, &id, response, cx),
+            window,
+            cx,
+        );
+    }
+
+    fn finish_preview(
+        &mut self,
+        source: Provider,
+        id: &str,
+        response: Result<Lookup, axlauncher_core::desktop::discovery::LookupError>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        // A late answer for a project the player has moved past is ignored.
+        let current = self
+            .preview
+            .as_ref()
+            .is_some_and(|preview| preview.origin.source == source && preview.origin.id == id);
+        if !current {
+            return;
+        }
+        let known = self
+            .preview
+            .as_ref()
+            .and_then(|preview| preview.origin.summary.clone());
+        let details = match response {
+            Ok(Lookup::Project(details)) => {
+                let mut output = self.project_output(*details, cx);
+                fill_missing(&mut output.project, known.as_ref());
+                PreviewDetails::Ready(Box::new(output))
+            }
+            Ok(_) => PreviewDetails::Failed(crate::i18n::tr(cx, "discover.invalid-result").into()),
+            Err(error) => PreviewDetails::Failed(error.to_string()),
+        };
+        if let Some(preview) = &mut self.preview {
+            preview.details = details;
+            preview.cancel = None;
+        }
+        cx.notify();
+    }
+
+    /// Starts the drawer's exit motion; the preview is dropped once it ends.
+    pub(super) fn close_preview(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(preview) = &mut self.preview else {
+            return;
+        };
+        if preview.closing {
+            return;
+        }
+        preview.closing = true;
+        cx.notify();
+        cx.spawn(async move |view, cx| {
+            cx.background_executor().timer(motion::EXIT_DURATION).await;
+            view.update(cx, Self::drop_closed_preview).unwrap_or_else(
+                |error| tracing::debug!(%error, "Discover closed while the preview was leaving"),
+            );
+        })
+        .detach();
+    }
+
+    /// Drops a preview whose exit motion finished, unless it was reopened meanwhile.
+    fn drop_closed_preview(&mut self, cx: &mut Context<'_, Self>) {
+        if !self.preview.as_ref().is_some_and(|preview| preview.closing) {
+            return;
+        }
+        self.preview = None;
+        self.preview_scheduler.cancel_pending();
+        cx.notify();
+    }
+
+    /// Closes the drawer after a press outside it, unless the press landed on a
+    /// result (which replaces the preview) or a native chooser owns the moment.
+    pub(super) fn dismiss_outside(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(preview) = &mut self.preview else {
+            return;
+        };
+        if std::mem::take(&mut preview.keep_open) || self.download.is_busy() {
+            return;
+        }
+        self.close_preview(cx);
+    }
+
+    /// Rechecks the instance on return and closes the transient preview when
+    /// the window loses focus. A full page survives, and so does a preview
+    /// whose save dialog took the focus.
+    pub(crate) fn window_activation_changed(&mut self, active: bool, cx: &mut Context<'_, Self>) {
+        if active {
+            self.load_instance_inventory(cx);
+        } else if !self.download.is_busy() {
+            self.close_preview(cx);
+        }
+    }
+
+    /// Drops the preview at once, for changes that invalidate what it shows.
+    pub(super) fn dismiss_preview(&mut self, cx: &mut Context<'_, Self>) {
+        if self.preview.take().is_some() {
+            self.preview_scheduler.cancel_pending();
+            cx.notify();
+        }
+    }
+
+    /// The projects in result order, including results kept aside by a full page.
+    pub(super) fn result_projects(&self) -> &[ProjectSummary] {
+        let output = self
+            .stashed
+            .as_ref()
+            .map(|stash| &stash.output)
+            .or(self.output.as_ref());
+        match output {
+            Some(Output::Search { page, .. }) => &page.items,
+            _ => &[],
+        }
+    }
+
+    /// The previewed project's place in the results, by identity.
+    pub(super) fn preview_position(&self) -> Option<usize> {
+        let preview = self.preview.as_ref()?;
+        self.result_projects()
+            .iter()
+            .position(|project| preview.origin.is(project))
+    }
+
+    /// Moves the preview to an adjacent result without closing the drawer.
+    pub(super) fn step_preview(
+        &mut self,
+        forward: bool,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(position) = self.preview_position() else {
+            return;
+        };
+        let next = if forward {
+            position.checked_add(1)
+        } else {
+            position.checked_sub(1)
+        };
+        let Some(project) = next.and_then(|next| self.result_projects().get(next)) else {
+            return;
+        };
+        let name = super::project_labels::primary_name(project, cx).to_owned();
+        let origin = PreviewOrigin::of(project, name);
+        self.open_preview(origin, window, cx);
+    }
+
+    /// Opens the previewed project as a full page, keeping the results aside.
+    pub(super) fn expand_preview(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        let Some(preview) = self.preview.take() else {
+            return;
+        };
+        self.preview_scheduler.cancel_pending();
+        let Some(output) = self.output.take() else {
+            return;
+        };
+        self.tab = ProjectTab::Description;
+        self.stashed = Some(Stash {
+            output,
+            origin: preview.origin.clone(),
+        });
+        match preview.details {
+            PreviewDetails::Ready(details) => self.output = Some(Output::Project(details)),
+            PreviewDetails::Loading | PreviewDetails::Failed(_) => {
+                self.project(preview.origin.source, preview.origin.id, window, cx);
+            }
+        }
+        cx.notify();
+    }
+
+    /// Leaves the full page for the results, optionally reopening its preview.
+    pub(super) fn leave_full_page(
+        &mut self,
+        reopen: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(stash) = self.stashed.take() else {
+            return;
+        };
+        self.cancel_lookup();
+        let page = self.output.replace(stash.output);
+        if !reopen {
+            window.focus(&self.focus, cx);
+            cx.notify();
+            return;
+        }
+        let details = match page {
+            Some(Output::Project(details)) if stash.origin.is(&details.project) => {
+                PreviewDetails::Ready(details)
+            }
+            _ => PreviewDetails::Loading,
+        };
+        let loading = matches!(details, PreviewDetails::Loading);
+        self.preview = Some(Preview {
+            origin: stash.origin,
+            details,
+            closing: false,
+            keep_open: false,
+            picking: false,
+            cancel: None,
+        });
+        if loading {
+            self.load_preview(window, cx);
+        }
+        cx.notify();
+    }
+}
+
+/// Keeps what the search result already showed when the project lookup
+/// omits it; the search index reports authors and covers the lookup may not.
+fn fill_missing(project: &mut ProjectSummary, known: Option<&ProjectSummary>) {
+    let Some(known) = known else {
+        return;
+    };
+    if project.icon_url.is_none() {
+        project.icon_url.clone_from(&known.icon_url);
+    }
+    if project.cover_url.is_none() {
+        project.cover_url.clone_from(&known.cover_url);
+    }
+    if project.author.is_none() {
+        project.author.clone_from(&known.author);
+    }
+    project.downloads = project.downloads.or(known.downloads);
+    project.follows = project.follows.or(known.follows);
+}
+
+#[cfg(test)]
+#[path = "../../../../tests/frontend/app/src/discover/preview.rs"]
+mod tests;

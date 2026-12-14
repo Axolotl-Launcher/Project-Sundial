@@ -16,13 +16,19 @@ mod asset_source;
 mod card;
 mod cart;
 mod cart_form;
+mod checkout;
 mod controls;
+mod discover;
+mod discover_capsule;
+mod discover_card;
+mod discover_overlay;
 mod feedback;
 mod list;
 mod list_content;
 #[path = "shell/locale.rs"]
 mod locale;
 mod menu;
+pub mod motion;
 mod overlays;
 mod palette;
 mod palette_colors;
@@ -49,6 +55,12 @@ pub use cart_form::{
     NoteTone, cart_field, cart_field_trigger, cart_hint, cart_note, cart_pack_summary,
     cart_row_status,
 };
+pub use checkout::{
+    CHECKOUT_MAX_WIDTH, CHECKOUT_SIDE_WIDTH, checkout_action, checkout_bar, checkout_card,
+    checkout_close, checkout_columns, checkout_heading, checkout_note, checkout_page, checkout_row,
+    checkout_row_name, checkout_state, checkout_summary, checkout_summary_line, checkout_target,
+    checkout_title, checkout_total, checkout_value,
+};
 pub use controls::{
     Button, CheckboxState, QuietSwitch, Select, SelectEvent, SelectState, active_filter_button,
     active_select, add_button, breadcrumb, breadcrumb_item, compact_secondary_button,
@@ -59,6 +71,24 @@ pub use controls::{
     toolbar_surface,
 };
 pub use controls::{choose_directory, choose_file};
+pub use discover::{
+    bare_search_input, captioned_rule, choice_trigger, discover_title, file_action, kind_tab,
+    search_field, shortcut_hint, source_trigger, target_selector,
+};
+pub use discover_capsule::{
+    CAPSULE_BOTTOM, CAPSULE_HEIGHT, capsule_art, capsule_count, capsule_next, capsule_rule,
+    selection_capsule, selection_sheet,
+};
+pub use discover_card::{
+    card_action, card_action_shape, card_action_slot, card_author, card_facts, card_separator,
+    card_stat, card_summary, card_text, card_title, cover_fallback, picked_marker, project_badge,
+    project_card, project_cover,
+};
+pub use discover_overlay::{
+    DRAWER_INSET, DRAWER_WIDTH, drawer_action, drawer_body, drawer_cover, drawer_footer,
+    drawer_header, drawer_header_rule, drawer_icon, drawer_icon_button, drawer_name,
+    drawer_release, drawer_rule, drawer_section, drawer_summary, preview_drawer,
+};
 pub use feedback::{ProgressState, QuietProgress, quiet_progress, quiet_toast, quiet_toast_action};
 
 pub use list::{

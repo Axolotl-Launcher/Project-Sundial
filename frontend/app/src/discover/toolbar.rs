@@ -1,81 +1,141 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Discover's toolbar: content type, search and source on the first row; sort,
-//! the instance filter or the lookup mode on the second.
+//! Discover's header: the title, kind tabs and layout toggle on the first
+//! row; the source, query and install target on the second; the result
+//! count, lookup tools and sort above the results.
 
 use std::rc::Rc;
 
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, Context, DesignIcon, IconName, IntoElement, QuietMenu, QuietMenuItem,
-    QuietTabs, Window, active_filter_button, compact_select, filter_button, h_flex, quiet_dropdown,
-    search_input, secondary_button, toolbar_divider, toolbar_surface,
+    ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Icon, IntoElement, QuietMenu,
+    QuietMenuItem, QuietTabs, Window, active_filter_button, bare_search_input, discover_title, div,
+    filter_button, h_flex, quiet_dropdown, search_field, secondary_button, shortcut_hint,
+    source_trigger, toolbar_divider, v_flex,
 };
 
+use super::presentation::ResultLayout;
 use super::scope::{SCOPES, scope_label};
-use super::{Discover, Mode, Provider, SearchOrder, SearchScope, sort_options, tr};
+use super::{Discover, Mode, Output, Provider, SearchOrder, SearchScope, sort_options, tr};
+use crate::i18n::interpolate;
 
-/// Horizontal inset of the catalog toolbar.
-const TOOLBAR_INSET: axlauncher_ui::Pixels = axlauncher_ui::px(24.);
-/// Width of the content type trigger on the first row.
-const KIND_WIDTH: axlauncher_ui::Pixels = axlauncher_ui::px(90.);
-
+/// Horizontal inset of the page content.
+pub(super) const PAGE_INSET: axlauncher_ui::Pixels = axlauncher_ui::px(30.);
 type IndexSelection = dyn Fn(&usize, &mut Window, &mut App);
 
 impl Discover {
     pub(super) fn render_controls(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
-        let input_label = tr(cx, self.input_label());
-        let search = search_input(&self.input, false, false, cx)
-            .id("catalog-query")
-            .aria_label(input_label)
-            .flex_1();
-        toolbar_surface(cx)
-            .px(TOOLBAR_INSET)
+        v_flex()
+            .w_full()
+            .flex_shrink_0()
+            .px(PAGE_INSET)
+            .pt_3p5()
+            .gap_4()
             .child(
                 h_flex()
                     .w_full()
-                    .gap_2p5()
-                    .child(self.render_kind(cx))
-                    .child(search)
-                    .child(self.render_provider(cx)),
+                    .gap_6()
+                    .child(discover_title(tr(cx, "navigation.discover"), cx))
+                    .child(self.render_kinds(cx))
+                    .child(div().flex_1())
+                    .child(div().flex_shrink_0().child(self.render_layout_toggle(cx))),
             )
             .child(
                 h_flex()
                     .w_full()
-                    .justify_between()
-                    .gap_3()
-                    .child(self.render_refinements(cx))
-                    .child(self.render_trailing(cx)),
+                    .gap_3p5()
+                    .child(self.render_search(cx))
+                    .child(self.render_target(cx)),
             )
     }
 
-    fn render_kind(&self, cx: &Context<'_, Self>) -> AnyElement {
-        if let Some(destinations) = self.render_destinations(cx) {
-            return destinations;
-        }
-        compact_select(
-            &self.kind_picker,
-            self.mode == Mode::Match || self.lookup_scope() == SearchScope::Only(Provider::BbsMc),
-            cx,
-        )
-        .id("catalog-kind")
-        .accessibility_label(tr(cx, "discover.kind.label"))
-        .min_w(KIND_WIDTH)
-        .into_any_element()
+    fn render_search(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+        let label = tr(cx, self.input_label());
+        search_field(cx)
+            .id("discover-search-field")
+            .child(self.render_provider(cx))
+            .child(
+                bare_search_input(&self.input, cx)
+                    .id("catalog-query")
+                    .aria_label(label),
+            )
+            .child(shortcut_hint("/", cx).mr_1p5())
     }
 
-    fn render_refinements(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let row = h_flex().gap_2();
-        let row = match self.mode {
-            Mode::Search => row.child(self.render_sort(cx)),
-            Mode::Project | Mode::Match => row,
+    fn choose_layout(&mut self, index: &usize, _: &mut Window, cx: &mut Context<'_, Self>) {
+        let layout = if *index == 0 {
+            ResultLayout::List
+        } else {
+            ResultLayout::Grid
         };
-        row.children(self.render_instance_filter(cx))
+        self.set_layout(layout, cx);
+    }
+
+    fn render_layout_toggle(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let selected = usize::from(self.presentation.layout() == ResultLayout::Grid);
+        QuietTabs::segmented("discover-layout")
+            .tab(
+                Some(Icon::new(DesignIcon::List)),
+                tr(cx, "discover.layout.list"),
+            )
+            .tab(
+                Some(Icon::new(DesignIcon::LayoutGrid)),
+                tr(cx, "discover.layout.grid"),
+            )
+            .selected_index(selected)
+            .on_change(cx.listener(Self::choose_layout))
             .into_any_element()
     }
 
-    /// The lookup mode while browsing the catalog, or cancel while a lookup runs.
+    /// The count, filters and lookup tools in the row above the results.
+    pub(super) fn render_results_bar(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+        h_flex()
+            .w_full()
+            .flex_shrink_0()
+            .px(PAGE_INSET)
+            .pt_4()
+            .pb_3()
+            .gap_3()
+            .justify_between()
+            .child(
+                h_flex()
+                    .gap_3()
+                    .min_w_0()
+                    .children(self.result_count(cx))
+                    .children(self.render_instance_filter(cx)),
+            )
+            .child(self.render_trailing(cx))
+    }
+
+    fn result_count(&self, cx: &App) -> Option<AnyElement> {
+        let Some(Output::Search { page, kind, .. }) = &self.output else {
+            return None;
+        };
+        let key = if page.next.is_some() {
+            "discover.result-count-more"
+        } else {
+            "discover.result-count"
+        };
+        let label = interpolate(
+            tr(cx, key),
+            &[
+                ("count", &page.items.len().to_string()),
+                ("kind", super::kind_picker::kind_label(*kind, cx)),
+            ],
+        );
+        Some(
+            div()
+                .flex_shrink_0()
+                .text_sm()
+                .font_weight(axlauncher_ui::FontWeight::MEDIUM)
+                .text_color(cx.theme().muted_foreground)
+                .child(label)
+                .into_any_element(),
+        )
+    }
+
+    /// The lookup mode and sort, or cancel while a lookup runs.
     fn render_trailing(&self, cx: &Context<'_, Self>) -> AnyElement {
         let cancel = self.request.is_some().then(|| {
             secondary_button("catalog-cancel", false, cx)
@@ -83,12 +143,13 @@ impl Discover {
                 .on_click(cx.listener(|view, _, _, cx| view.cancel(cx)))
         });
         let modes = self.instance_search().is_none().then(|| self.mode_tabs(cx));
-        let show_divider = cancel.is_some() && modes.is_some();
+        let sort = (self.mode == Mode::Search).then(|| self.render_sort(cx));
         h_flex()
             .gap_3()
             .children(cancel)
-            .when(show_divider, |row| row.child(toolbar_divider(cx)))
             .children(modes)
+            .when(sort.is_some(), |row| row.child(toolbar_divider(cx)))
+            .children(sort)
             .into_any_element()
     }
 
@@ -113,14 +174,10 @@ impl Discover {
         let scopes = SCOPES.map(|scope| self.supports_scope(scope));
         let select: Rc<IndexSelection> = Rc::new(cx.listener(Self::select_scope));
         quiet_dropdown(
-            filter_button("catalog-source", IconName::ChevronDown, cx)
-                .label(if selected == SearchScope::All {
-                    current.to_owned()
-                } else {
-                    format!("{source} {current}")
-                })
+            source_trigger("catalog-source", cx)
+                .label(current.to_owned())
                 .accessibility_label(format!("{source} · {current}")),
-            Anchor::TopRight,
+            Anchor::TopLeft,
             false,
             move |menu, _, cx| scope_menu(menu, selected, scopes, &select, cx),
         )
@@ -130,13 +187,18 @@ impl Discover {
         let current = sort_options()
             .find(|(sort, _)| *sort == self.order)
             .map_or("discover.sort.automatic", |(_, key)| key);
-        let sort = tr(cx, "discover.sort.label");
-        let label = format!("{sort} {}", tr(cx, current));
         let selected = self.order;
         let select: Rc<IndexSelection> = Rc::new(cx.listener(Self::select_sort));
         quiet_dropdown(
-            filter_button("catalog-sort", IconName::ChevronDown, cx).label(label),
-            Anchor::TopLeft,
+            filter_button("catalog-sort", DesignIcon::ArrowUpDown, cx)
+                .label(tr(cx, current))
+                .accessibility_label(format!(
+                    "{} · {}",
+                    tr(cx, "discover.sort.label"),
+                    tr(cx, current)
+                ))
+                .dropdown_caret(true),
+            Anchor::TopRight,
             false,
             move |menu, _, cx| sort_menu(menu, selected, &select, cx),
         )

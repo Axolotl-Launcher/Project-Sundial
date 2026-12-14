@@ -66,7 +66,8 @@ impl AtomicFile {
         }
     }
 
-    pub(super) fn commit_new(self, destination: &Path) -> io::Result<()> {
+    /// Promotes the completed file only while nothing exists at the destination.
+    pub fn commit_new(self, destination: &Path) -> io::Result<()> {
         self.0
             .persist_noclobber(destination)
             .map(|_| ())

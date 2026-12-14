@@ -104,6 +104,7 @@ async fn versions(
             loaders: version.loaders,
             files: Vec::new(),
             external_downloads,
+            dependencies: Vec::new(),
         })
         .collect::<Vec<_>>();
     let next = if items.len() > usize::from(PAGE_SIZE) {

@@ -88,6 +88,8 @@ impl ContentRenderer {
 }
 
 /// A bounded image collection that shares the renderer's transport and decoder.
+/// Clones share one collection.
+#[derive(Clone)]
 pub struct ContentImages(Entity<ImageCache>);
 
 impl ContentImages {

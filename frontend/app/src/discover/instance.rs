@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::{rc::Rc, sync::Arc};
+use std::sync::Arc;
 
 use axlauncher_core::desktop::{
     content::{ContentError, ContentInstance, DesktopContent, InstalledProjects, ResourceKind},
@@ -9,10 +9,8 @@ use axlauncher_core::desktop::{
     instance_model::InstanceKey,
 };
 use axlauncher_scheduler::UiKey;
-use axlauncher_ui::{
-    Anchor, AnyElement, App, Context, DesignIcon, QuietMenu, QuietMenuItem, Task, Window,
-    filter_button, quiet_dropdown,
-};
+use axlauncher_ui::prelude::*;
+use axlauncher_ui::{AnyElement, App, Context, ElementId, Task, Window, h_flex, kind_tab};
 
 use crate::{
     content_cart::CartKey, event_subscriptions::PanelSubscriptions, i18n::tr,
@@ -22,8 +20,6 @@ use crate::{
 use super::kind_picker::kind_label;
 use super::{Discover, Mode};
 
-pub(super) type IndexSelection = dyn Fn(&usize, &mut Window, &mut App);
-
 #[path = "instance/analysis.rs"]
 mod analysis;
 #[path = "instance/cart.rs"]
@@ -32,6 +28,7 @@ mod cart;
 mod choices;
 #[path = "instance/inventory.rs"]
 mod inventory;
+pub(super) use cart::{Carried, InstanceAction};
 pub(crate) use choices::InstanceChoice;
 
 const TARGETS: UiKey = "discover.instance-targets";
@@ -52,6 +49,10 @@ pub(crate) struct InstanceSearch {
     inventory_task: Option<Task<()>>,
     inventory_events: PanelSubscriptions,
     filter_by_instance: bool,
+    /// The resource kind to open on, when the player bound from a kind's results.
+    preferred: Option<ProjectKind>,
+    /// A project chosen for this instance before its targets and inventory loaded.
+    carried: Option<cart::Carried>,
 }
 
 enum InstallationCheck {
@@ -78,7 +79,15 @@ impl InstanceSearch {
             inventory_task: None,
             inventory_events: PanelSubscriptions::default(),
             filter_by_instance: true,
+            preferred: None,
+            carried: None,
         })
+    }
+
+    /// Opens on the destination for `kind` once the instance's targets load.
+    pub(crate) fn prefer(mut self, kind: ProjectKind) -> Self {
+        self.preferred = Some(kind);
+        self
     }
 
     fn selected(&self) -> Option<&(ResourceKind, SearchTarget)> {
@@ -128,6 +137,15 @@ impl Discover {
             self.inventory_scheduler.cancel_pending();
             self.context = DiscoverContext::Catalog;
             self.clear_results(cx);
+        }
+    }
+
+    /// Opens unbound browsing; with nothing shown yet, an empty query lists
+    /// popular projects.
+    pub(crate) fn browse(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        self.open_catalog(cx);
+        if self.output.is_none() && self.request.is_none() && self.mode == Mode::Search {
+            self.submit(window, cx);
         }
     }
 
@@ -207,8 +225,10 @@ impl Discover {
         };
         match result {
             Ok(targets) if !targets.is_empty() => {
+                source.selected = preferred_target(&targets, source.preferred).unwrap_or(0);
                 source.targets = targets;
                 self.load_instance_inventory(cx);
+                self.add_carried(cx);
                 self.submit(window, cx);
             }
             Ok(_) => self.error = Some(tr(cx, "content-cart.target-unavailable").into()),
@@ -219,29 +239,51 @@ impl Discover {
         }
     }
 
-    /// The content type picker while bound to an instance: one entry per target.
+    /// The kind tabs while bound to an instance: one tab per destination.
     pub(super) fn render_destinations(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let source = self.instance_search()?;
-        let (kind, _) = source.selected()?;
-        let kinds: Vec<_> = source
+        source.selected()?;
+        let tabs = source
             .targets
             .iter()
             .enumerate()
             .filter_map(|(index, (kind, _))| {
-                Some((index, kind_label(ProjectKind::for_resource(*kind)?, cx)))
-            })
-            .collect();
-        let current = ProjectKind::for_resource(*kind).map_or("", |kind| kind_label(kind, cx));
-        let selected = source.selected;
-        let select: Rc<IndexSelection> = Rc::new(cx.listener(Self::choose_destination));
-        Some(quiet_dropdown(
-            filter_button("instance-content-kind", DesignIcon::Package, cx)
-                .label(current)
-                .accessibility_label(tr(cx, "discover.kind.label")),
-            Anchor::TopLeft,
-            false,
-            move |menu, _, _| choice_menu(menu, &kinds, selected, &select),
-        ))
+                let kind = ProjectKind::for_resource(*kind)?;
+                Some(Self::destination_tab(
+                    index,
+                    kind,
+                    index == source.selected,
+                    cx,
+                ))
+            });
+        Some(
+            h_flex()
+                .id("instance-content-kinds")
+                .min_w_0()
+                .overflow_hidden()
+                .gap_1p5()
+                .children(tabs)
+                .into_any_element(),
+        )
+    }
+
+    fn destination_tab(
+        index: usize,
+        kind: ProjectKind,
+        selected: bool,
+        cx: &Context<'_, Self>,
+    ) -> axlauncher_ui::Button {
+        let choose = cx.listener(move |view, _: &axlauncher_ui::ClickEvent, window, cx| {
+            view.choose_destination(&index, window, cx);
+        });
+        kind_tab(
+            ElementId::named_usize("instance-content-kind", index),
+            super::kind_picker::kind_icon(kind),
+            kind_label(kind, cx),
+            selected,
+            cx,
+        )
+        .on_click(choose)
     }
 
     fn choose_destination(
@@ -270,6 +312,17 @@ impl Discover {
     }
 }
 
+/// The destination for the kind the player was browsing, when the instance has one.
+fn preferred_target(
+    targets: &[(ResourceKind, SearchTarget)],
+    preferred: Option<ProjectKind>,
+) -> Option<usize> {
+    let preferred = preferred?;
+    targets
+        .iter()
+        .position(|(target, _)| ProjectKind::for_resource(*target) == Some(preferred))
+}
+
 pub(in crate::discover) fn loader_label(loader: &str) -> &str {
     match loader {
         "fabric" => "Fabric",
@@ -281,19 +334,4 @@ pub(in crate::discover) fn loader_label(loader: &str) -> &str {
         "optifine" => "OptiFine",
         _ => loader,
     }
-}
-
-/// Fills a menu with indexed choices, checking the selected one.
-pub(super) fn choice_menu<L: Clone + Into<axlauncher_ui::SharedString>>(
-    mut menu: QuietMenu,
-    choices: &[(usize, L)],
-    selected: usize,
-    select: &Rc<IndexSelection>,
-) -> QuietMenu {
-    for (index, label) in choices.iter().cloned() {
-        let select = select.clone();
-        let item = QuietMenuItem::new(label).checked(index == selected);
-        menu = menu.item(item.on_click(move |window, cx| select(&index, window, cx)));
-    }
-    menu
 }

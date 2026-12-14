@@ -1,0 +1,266 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Discover's grid card from the Figma page "发现 / 模组预览与安装": the cover,
+//! the icon overlapping its edge, the action pill and the text below. The
+//! caller fills the slots and owns every interaction.
+
+use gpui_kit::{base::LogicalStyledExt, prelude::FluentBuilder};
+
+use crate::{
+    ActiveTheme, App, Button, Div, ElementId, FontWeight, Icon, IconName, InteractiveElement,
+    IntoElement, Palette, ParentElement, SharedString, Stateful, Styled, div, h_flex, px, rgb,
+    tokens, v_flex,
+};
+
+const CARD_RADIUS: crate::Pixels = px(19.);
+const CARD_INSET: crate::Pixels = px(6.);
+const COVER_HEIGHT: crate::Pixels = px(158.);
+const COVER_RADIUS: crate::Pixels = px(14.);
+const BADGE_SIZE: crate::Pixels = px(60.);
+const BADGE_RADIUS: crate::Pixels = px(16.);
+const BADGE_RING: crate::Pixels = px(3.);
+const BADGE_START: crate::Pixels = px(10.);
+const BADGE_OVERLAP: crate::Pixels = px(40.);
+const PILL_HEIGHT: crate::Pixels = px(36.);
+const PILL_RADIUS: crate::Pixels = px(18.);
+const PILL_END: crate::Pixels = px(10.);
+const PILL_TRAILING: crate::Pixels = px(16.);
+const PILL_BOTTOM: crate::Pixels = px(4.);
+const CARD_BODY_TOP: crate::Pixels = px(28.);
+const CARD_BODY_X: crate::Pixels = px(12.);
+const CARD_BODY_BOTTOM: crate::Pixels = px(14.);
+const CARD_TITLE: crate::Pixels = px(17.);
+const CARD_TITLE_LINE: crate::Pixels = px(25.);
+const CARD_META: crate::Pixels = px(13.);
+const CARD_META_LINE: crate::Pixels = px(20.);
+const CARD_SUMMARY: crate::Pixels = px(14.);
+const CARD_SUMMARY_LINE: crate::Pixels = px(22.);
+const META_ICON: crate::Pixels = px(15.);
+const META_DOT: crate::Pixels = px(3.);
+const FALLBACK_ICON: crate::Pixels = px(72.);
+const FALLBACK_RADIUS: crate::Pixels = px(18.);
+const PICKED_HEIGHT: crate::Pixels = px(26.);
+const PICKED_RADIUS: crate::Pixels = px(9.);
+const PICKED_INSET: crate::Pixels = px(10.);
+
+/// Builds a grid card. Selected and previewed cards take distinct surfaces so
+/// a pending choice never reads like the open preview.
+pub fn project_card(
+    id: impl Into<ElementId>,
+    selected: bool,
+    previewed: bool,
+    cx: &App,
+) -> Stateful<Div> {
+    let palette = Palette::current(cx);
+    let rows = palette.list_colors();
+    let colors = palette.colors();
+    let fill = match (selected, previewed) {
+        (true, _) => colors.accent_soft,
+        (false, true) => rows.selected,
+        (false, false) => rows.odd,
+    };
+    let hover = if selected {
+        colors.accent_soft
+    } else {
+        rows.selected
+    };
+    v_flex()
+        .id(id)
+        .relative()
+        .min_w_0()
+        .p(CARD_INSET)
+        .rounded(CARD_RADIUS)
+        .bg(rgb(fill))
+        .shadow(colors.highlight_elevation())
+        .cursor_pointer()
+        .hover(move |style| style.bg(rgb(hover)))
+        .when(previewed, |card| {
+            card.border_2().border_color(cx.theme().ring.opacity(0.55))
+        })
+}
+
+/// Builds a card's cover well; the caller adds the image or [`cover_fallback`].
+pub fn project_cover(cx: &App) -> Div {
+    div()
+        .relative()
+        .w_full()
+        .h(COVER_HEIGHT)
+        .flex_shrink_0()
+        .overflow_hidden()
+        .rounded_t(COVER_RADIUS)
+        .bg(rgb(Palette::current(cx).colors().menu_picker_well))
+}
+
+/// Builds the icon-based cover for a project without showcase art.
+pub fn cover_fallback(icon: impl IntoElement, cx: &App) -> Div {
+    let colors = Palette::current(cx).colors();
+    h_flex()
+        .size_full()
+        .items_center()
+        .justify_center()
+        .bg(rgb(colors.toolbar))
+        .child(
+            h_flex()
+                .size(FALLBACK_ICON)
+                .items_center()
+                .justify_center()
+                .overflow_hidden()
+                .rounded(FALLBACK_RADIUS)
+                .shadow(colors.secondary_elevation())
+                .child(icon),
+        )
+}
+
+/// Builds the project icon that overlaps the cover's lower edge; its ring takes
+/// the card fill so the icon appears cut into the cover.
+pub fn project_badge(selected: bool, cx: &App) -> Div {
+    let palette = Palette::current(cx);
+    let ring = if selected {
+        palette.colors().accent_soft
+    } else {
+        palette.list_colors().odd
+    };
+    h_flex()
+        .absolute()
+        .left(BADGE_START)
+        .top(CARD_INSET + COVER_HEIGHT - BADGE_OVERLAP)
+        .size(BADGE_SIZE)
+        .p(BADGE_RING)
+        .items_center()
+        .justify_center()
+        .overflow_hidden()
+        .rounded(BADGE_RADIUS)
+        .bg(rgb(ring))
+}
+
+/// Places a card's action pill on the cover's lower end corner.
+pub fn card_action_slot() -> Div {
+    h_flex()
+        .absolute()
+        .right(PILL_END)
+        .top(CARD_INSET + COVER_HEIGHT - PILL_HEIGHT / 2. - PILL_BOTTOM)
+}
+
+/// Builds the always-visible card action; emphasized for download and install.
+pub fn card_action(id: impl Into<ElementId>, emphasized: bool, cx: &App) -> Button {
+    let button = if emphasized {
+        crate::primary_button(id, false, cx)
+    } else {
+        crate::secondary_button(id, false, cx)
+    };
+    button
+        .h(PILL_HEIGHT)
+        .rounded(PILL_RADIUS)
+        .ps(tokens::BUTTON_END, cx)
+        .pe(PILL_TRAILING, cx)
+        .font_weight(FontWeight::BOLD)
+}
+
+/// Gives an action built elsewhere the card action's pill shape.
+pub fn card_action_shape(button: Button) -> Button {
+    button.h(PILL_HEIGHT).rounded(PILL_RADIUS)
+}
+
+/// Builds the marker that a card is in the pending selection.
+pub fn picked_marker(label: impl Into<SharedString>, cx: &App) -> Div {
+    let colors = Palette::current(cx).colors();
+    h_flex()
+        .absolute()
+        .left(PICKED_INSET)
+        .top(PICKED_INSET)
+        .h(PICKED_HEIGHT)
+        .px_2()
+        .gap_1()
+        .rounded(PICKED_RADIUS)
+        .bg(rgb(colors.menu_bg))
+        .shadow(colors.menu_elevation())
+        .text_size(tokens::SELECT_TEXT)
+        .font_weight(tokens::SELECT_WEIGHT)
+        .text_color(cx.theme().foreground)
+        .child(
+            Icon::new(IconName::Check)
+                .size(tokens::MENU_CHECK_SIZE)
+                .text_color(rgb(colors.accent_text)),
+        )
+        .child(label.into())
+}
+
+/// Builds the card body under the cover for the title, facts and summary.
+pub fn card_text() -> Div {
+    v_flex()
+        .w_full()
+        .min_w_0()
+        .gap_0p5()
+        .pt(CARD_BODY_TOP)
+        .px(CARD_BODY_X)
+        .pb(CARD_BODY_BOTTOM)
+}
+
+/// Builds a card's project name.
+pub fn card_title(text: impl Into<SharedString>, cx: &App) -> Div {
+    div()
+        .w_full()
+        .truncate()
+        .text_size(CARD_TITLE)
+        .line_height(CARD_TITLE_LINE)
+        .font_weight(FontWeight::BOLD)
+        .text_color(cx.theme().foreground)
+        .child(text.into())
+}
+
+/// Builds the author, downloads and popularity line.
+pub fn card_facts() -> Div {
+    h_flex()
+        .w_full()
+        .min_w_0()
+        .gap_2()
+        .text_size(CARD_META)
+        .line_height(CARD_META_LINE)
+        .font_weight(tokens::INPUT_WEIGHT)
+}
+
+/// Builds the author at the start of the facts line.
+pub fn card_author(text: impl Into<SharedString>, cx: &App) -> Div {
+    div()
+        .min_w_0()
+        .truncate()
+        .text_color(cx.theme().muted_foreground)
+        .child(text.into())
+}
+
+/// Builds the dot between the author and the statistics.
+pub fn card_separator(cx: &App) -> Div {
+    div()
+        .flex_shrink_0()
+        .size(META_DOT)
+        .rounded_full()
+        .bg(cx.theme().muted_foreground.opacity(0.7))
+}
+
+/// Builds a statistic with its icon, such as downloads or followers.
+pub fn card_stat(icon: impl Into<Icon>, value: impl Into<SharedString>, cx: &App) -> Div {
+    let colors = Palette::current(cx).colors();
+    h_flex()
+        .flex_shrink_0()
+        .gap_1()
+        .text_color(rgb(colors.icon_button_foreground))
+        .child(icon.into().size(META_ICON))
+        .child(value.into())
+}
+
+/// Builds the one-line project summary that ends a card.
+pub fn card_summary(text: impl Into<SharedString>, cx: &App) -> Div {
+    div()
+        .w_full()
+        .mt_1()
+        .truncate()
+        .text_size(CARD_SUMMARY)
+        .line_height(CARD_SUMMARY_LINE)
+        .text_color(rgb(Palette::current(cx).colors().icon_button_foreground))
+        .child(text.into())
+}
+
+#[cfg(test)]
+#[path = "../../../tests/frontend/ui/src/discover_card.rs"]
+mod tests;

@@ -2,14 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::instance_model::InstanceId;
-use axlauncher_ui::{App, Context, EventEmitter};
+use axlauncher_ui::{Context, EventEmitter};
 
-use super::{Discover, Output, ProjectKind, Provider};
+use super::{Discover, Provider};
 use crate::modpacks::catalog_versions::CatalogProject;
 
 pub(crate) enum DiscoverEvent {
     OpenModpackInstall(Box<CatalogProject>),
     UpgradeInstance(InstanceId),
+    /// No instance can take the content; the player goes to manage instances.
+    ManageInstances,
 }
 
 impl EventEmitter<DiscoverEvent> for Discover {}
@@ -26,11 +28,5 @@ impl Discover {
     pub(crate) fn set_linked_packs(&mut self, linked: Vec<LinkedPack>, cx: &mut Context<'_, Self>) {
         self.linked_packs = linked;
         cx.notify();
-    }
-
-    pub(super) fn modpack_view(&self, cx: &App) -> bool {
-        self.instance_search().is_none()
-            && (self.kind(cx) == ProjectKind::Modpack
-                || matches!(&self.output, Some(Output::Project(output)) if output.project.kinds.contains(&ProjectKind::Modpack)))
     }
 }

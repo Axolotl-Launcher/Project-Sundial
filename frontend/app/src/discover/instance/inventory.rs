@@ -99,6 +99,7 @@ impl Discover {
         } else {
             self.cart.settled(key, &satisfied);
         }
+        self.add_carried(cx);
         self.prefetch_plan(key, cx);
         cx.notify();
     }
