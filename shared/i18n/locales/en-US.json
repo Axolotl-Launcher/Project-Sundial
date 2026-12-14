@@ -159,7 +159,7 @@
   "discover.download-file": "Download…",
   "discover.download-file-label": "Download {name}…",
   "discover.download-unavailable": "Direct download unavailable",
-  "discover.downloading-file": "Downloading {name}…",
+  "discover.download-queued": "Added to Downloads",
   "discover.enter-project": "Enter a project ID or slug.",
   "discover.fingerprint": "CurseForge file fingerprint",
   "discover.first-page": "First page",
@@ -1565,7 +1565,6 @@
   "discover.download-dialog.dependencies": "Dependencies",
   "discover.download-dialog.dependency-unavailable": "No release for this version",
   "discover.download-dialog.dependency-failed": "Could not check dependencies: {error}",
-  "discover.download-dialog.saving": "Saving…",
   "discover.download-dialog.saved": "Saved {count} files",
   "discover.download-dialog.partial": "{count} files were not saved: {names}"
 }

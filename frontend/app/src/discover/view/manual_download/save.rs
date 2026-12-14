@@ -7,21 +7,26 @@
 use std::path::PathBuf;
 
 use axlauncher_core::desktop::content_catalog::{SaveTarget, VersionFile, save_files};
-use axlauncher_ui::{AppContext, AsyncApp, Context, PathPromptOptions, WeakEntity};
+use axlauncher_ui::{Context, PathPromptOptions, Window, WindowExt};
 
-use super::{ManualDownload, SaveState};
+use super::ManualDownload;
+use crate::discover::download::{self, Saved};
 
 impl ManualDownload {
-    pub(super) fn save_single_release(&mut self, cx: &mut Context<'_, Self>) {
+    pub(super) fn save_single_release(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if let Some(files) = self.files()
             && let [file] = files.as_slice()
         {
-            self.save_one(file.clone(), cx);
+            self.save_one(file.clone(), window, cx);
         }
     }
 
-    /// Saves one file through the system chooser; cancelling keeps the choices.
-    pub(super) fn save_one(&mut self, file: VersionFile, cx: &mut Context<'_, Self>) {
+    pub(super) fn save_one(
+        &mut self,
+        file: VersionFile,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let Some(paths) = self.paths.as_ref() else {
             return;
         };
@@ -30,18 +35,20 @@ impl ManualDownload {
         }
         let selection = cx.prompt_for_new_path(paths.identity(), file.suggested_name());
         let center = self.events.download_center();
-        self.run_save(
+        self.choose(
+            window,
             cx,
             async move { chosen(selection.await) },
-            move |path| match file.download(&center, &path) {
-                Ok(()) => SaveState::SavedFile(path),
-                Err(error) => SaveState::Failed(error.to_string()),
-            },
+            move |path| file.download(&center, &path).map(|()| Saved::File(path)),
         );
     }
 
-    /// Saves every file, separately into a folder or together in one zip.
-    pub(super) fn save_all(&mut self, archive: bool, cx: &mut Context<'_, Self>) {
+    pub(super) fn save_all(
+        &mut self,
+        archive: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let Some(paths) = self.paths.clone() else {
             return;
         };
@@ -59,51 +66,41 @@ impl ManualDownload {
         } else {
             futures::future::Either::Right(folder_choice(cx.prompt_for_paths(FOLDER_PROMPT)))
         };
-        self.run_save(cx, chooser, move |target| {
-            match save_files(&center, &paths, &label, &files, &target) {
-                Ok(report) => SaveState::Saved(report),
-                Err(error) => SaveState::Failed(error.to_string()),
-            }
+        self.choose(window, cx, chooser, move |target| {
+            save_files(&center, &paths, &label, &files, &target).map(Saved::Bundle)
         });
     }
 
-    /// Waits for the system chooser, then runs `save` off the UI thread.
-    /// Cancelling the chooser returns to the dialog with its choices intact.
-    fn run_save<T: Send + 'static>(
+    /// Only the native chooser belongs to the dialog. The window owns transfer feedback.
+    fn choose<T: Send + 'static>(
         &mut self,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
         chooser: impl Future<Output = Result<Option<T>, String>> + 'static,
-        save: impl FnOnce(T) -> SaveState + Send + 'static,
+        save: impl FnOnce(T) -> download::Outcome + Send + 'static,
     ) {
-        self.set_save(SaveState::Choosing, cx);
-        cx.spawn(async move |view, cx| {
-            let state = Self::save_when_chosen(chooser, save, &view, cx).await;
-            log_closed(view.update(cx, |view, cx| view.set_save(state, cx)));
-        })
-        .detach();
+        self.choosing = true;
+        cx.notify();
+        download::choose(chooser, window, cx, move |view, answer, window, cx| {
+            view.accept_choice(answer, save, window, cx);
+        });
     }
 
-    async fn save_when_chosen<T: Send + 'static>(
-        chooser: impl Future<Output = Result<Option<T>, String>>,
-        save: impl FnOnce(T) -> SaveState + Send + 'static,
-        view: &WeakEntity<Self>,
-        cx: &mut AsyncApp,
-    ) -> SaveState {
-        let target = match chooser.await {
-            Ok(Some(target)) => target,
-            Ok(None) => return SaveState::Idle,
-            Err(error) => return SaveState::Failed(error),
-        };
-        log_closed(view.update(cx, Self::mark_saving));
-        cx.background_spawn(async move { save(target) }).await
-    }
-
-    fn mark_saving(&mut self, cx: &mut Context<'_, Self>) {
-        self.set_save(SaveState::Saving, cx);
-    }
-
-    fn set_save(&mut self, state: SaveState, cx: &mut Context<'_, Self>) {
-        self.save = state;
+    fn accept_choice<T: Send + 'static>(
+        &mut self,
+        answer: Result<Option<T>, String>,
+        save: impl FnOnce(T) -> download::Outcome + Send + 'static,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Ok(Some(target)) = answer {
+            start_download(move || save(target), window, cx);
+            return;
+        }
+        self.choosing = false;
+        if let Err(error) = answer {
+            download::failed(&error, window, cx);
+        }
         cx.notify();
     }
 
@@ -114,6 +111,15 @@ impl ManualDownload {
             None => self.name.clone(),
         }
     }
+}
+
+fn start_download(
+    save: impl FnOnce() -> download::Outcome + Send + 'static,
+    window: &mut Window,
+    cx: &mut axlauncher_ui::App,
+) {
+    download::submit(save, window, cx);
+    window.close_dialog(cx);
 }
 
 /// The zip path the save chooser returned, when it returned one.
@@ -153,8 +159,6 @@ fn chosen<T, E: std::fmt::Display, C: std::fmt::Display>(
     }
 }
 
-fn log_closed<E: std::fmt::Display>(result: Result<(), E>) {
-    if let Err(error) = result {
-        tracing::debug!(%error, "a save finished after the download dialog closed");
-    }
-}
+#[cfg(test)]
+#[path = "../../../../../../tests/frontend/app/src/discover/view/manual_download/save.rs"]
+mod tests;

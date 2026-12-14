@@ -123,7 +123,6 @@ impl Discover {
             .gap_2()
             .when(self.has_notices(), |notices| notices.pb_3())
             .children(self.suggestion_list(cx))
-            .children(self.download.label(cx))
             .children(self.error.as_ref().map(|error| error_label(error, cx)))
             .when(self.request.is_some(), |view| {
                 view.child(muted(tr(cx, "discover.loading"), cx))
@@ -199,10 +198,7 @@ impl Discover {
     }
 
     fn has_notices(&self) -> bool {
-        !self.suggestions.is_empty()
-            || self.download.is_busy()
-            || self.error.is_some()
-            || self.request.is_some()
+        !self.suggestions.is_empty() || self.error.is_some() || self.request.is_some()
     }
 
     fn suggestion_list(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {

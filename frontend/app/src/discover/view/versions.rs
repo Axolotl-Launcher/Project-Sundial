@@ -174,6 +174,8 @@ impl Discover {
             .child(div().min_w_0().flex_1().child(muted(name.to_owned(), cx)));
         if file.download_available() {
             let file = file.clone();
+            let save =
+                cx.listener(move |view, _, window, cx| view.save_file(file.clone(), window, cx));
             row = row.child(
                 Button::new("catalog-save-file")
                     .outline()
@@ -184,8 +186,8 @@ impl Discover {
                         tr(cx, "discover.download-file-label"),
                         &[("name", name)],
                     ))
-                    .disabled(self.paths.is_none() || self.download.is_busy())
-                    .on_click(cx.listener(move |view, _, _, cx| view.save_file(file.clone(), cx))),
+                    .disabled(self.paths.is_none() || self.choosing_file)
+                    .on_click(save),
             );
         } else {
             row = row.child(muted(tr(cx, "discover.download-unavailable"), cx));

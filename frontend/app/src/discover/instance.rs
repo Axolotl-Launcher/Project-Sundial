@@ -178,7 +178,7 @@ impl Discover {
     pub(crate) fn window_activation_changed(&mut self, active: bool, cx: &mut Context<'_, Self>) {
         if active {
             self.load_instance_inventory(cx);
-        } else if !self.download.is_busy() {
+        } else if !self.choosing_file {
             self.close_preview(cx);
         }
     }

@@ -5,13 +5,11 @@
 //! see the matching release and its required dependencies, then save one
 //! file, every file separately, or every file in one zip.
 
-use std::path::PathBuf;
-
 use axlauncher_content_render::ContentImages;
 use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::content_catalog::{
-    DependencyRequest, Lookup, PageCursor, ProjectSummary, Query, ResolvedDependency, SaveReport,
-    VersionFile, VersionSummary, bundle_files,
+    DependencyRequest, Lookup, PageCursor, ProjectSummary, Query, ResolvedDependency, VersionFile,
+    VersionSummary, bundle_files,
 };
 use axlauncher_core::desktop::discovery::lookup;
 use axlauncher_core::desktop::events::DesktopEvents;
@@ -49,15 +47,6 @@ impl Dependencies {
     }
 }
 
-pub(super) enum SaveState {
-    Idle,
-    Choosing,
-    Saving,
-    Saved(SaveReport),
-    SavedFile(PathBuf),
-    Failed(String),
-}
-
 pub(super) struct ManualDownload {
     events: DesktopEvents,
     paths: Option<DataRoot>,
@@ -74,7 +63,7 @@ pub(super) struct ManualDownload {
     dependencies: Dependencies,
     /// The release, game version and loader the dependencies were resolved for.
     resolved_for: Option<(String, String, String)>,
-    save: SaveState,
+    choosing: bool,
 }
 
 impl ManualDownload {
@@ -100,7 +89,7 @@ impl ManualDownload {
             loader: None,
             dependencies: Dependencies::Idle,
             resolved_for: None,
-            save: SaveState::Idle,
+            choosing: false,
         };
         view.load_page(cx);
         view
@@ -228,7 +217,6 @@ impl ManualDownload {
             return;
         }
         self.resolved_for = Some(key.clone());
-        self.save = SaveState::Idle;
         if release.dependencies.is_empty() {
             self.dependencies = Dependencies::Ready(Vec::new());
             return;
@@ -280,7 +268,7 @@ impl ManualDownload {
     }
 
     pub(super) fn busy(&self) -> bool {
-        matches!(self.save, SaveState::Choosing | SaveState::Saving)
+        self.choosing
     }
 }
 

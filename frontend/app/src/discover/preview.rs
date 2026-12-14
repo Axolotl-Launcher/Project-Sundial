@@ -207,7 +207,7 @@ impl Discover {
         let Some(preview) = &mut self.preview else {
             return;
         };
-        if std::mem::take(&mut preview.keep_open) || self.download.is_busy() {
+        if std::mem::take(&mut preview.keep_open) || self.choosing_file {
             return;
         }
         self.close_preview(cx);

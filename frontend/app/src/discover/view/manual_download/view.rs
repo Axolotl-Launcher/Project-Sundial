@@ -10,11 +10,11 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Disableable, ElementId, IntoElement,
     Render, Window, captioned_rule, checkout_card, choice_trigger, div, drawer_release,
-    file_action, h_flex, primary_button, secondary_button, v_flex,
+    file_action, h_flex, motion, primary_button, secondary_button, v_flex,
 };
 
 use super::menus::{option_menu, release_placeholder};
-use super::{Dependencies, ManualDownload, SaveState};
+use super::{Dependencies, ManualDownload};
 use crate::byte_size::byte_size;
 use crate::discover::project_icon::icon_image;
 use crate::discover::project_labels::release_card_parts;
@@ -30,7 +30,13 @@ impl Render for ManualDownload {
                 cx,
             ))
             .child(self.choices(cx))
-            .child(self.release_section(cx))
+            .child(motion::loading_swap(
+                "download-release",
+                self.release_section(cx),
+                window,
+                cx,
+                |_| release_placeholder(),
+            ))
             .children(self.dependency_section(window, cx))
             .child(self.footer(cx))
     }
@@ -76,9 +82,13 @@ impl ManualDownload {
             .into_any_element()
     }
 
-    fn release_section(&self, cx: &mut Context<'_, Self>) -> AnyElement {
+    fn release_section(&self, cx: &mut Context<'_, Self>) -> Option<AnyElement> {
         let Some(release) = self.release().cloned() else {
-            return self.missing_release(cx);
+            let empty = tr(cx, "discover.download-dialog.no-release");
+            return self
+                .loading
+                .is_none()
+                .then(|| muted(empty, cx).into_any_element());
         };
         let (name, badge, facts) = release_card_parts(&release, cx);
         let save = release.primary_download().cloned().map(|file| {
@@ -88,22 +98,18 @@ impl ManualDownload {
             );
             file_action("discover-download-release", label, cx)
                 .disabled(!self.can_save())
-                .on_click(cx.listener(move |view, _, _, cx| view.save_one(file.clone(), cx)))
+                .on_click(
+                    cx.listener(move |view, _, window, cx| view.save_one(file.clone(), window, cx)),
+                )
         });
-        drawer_release(name, badge, facts, cx)
-            .when(save.is_none(), |row| {
-                row.child(muted(tr(cx, "discover.download-unavailable"), cx))
-            })
-            .children(save)
-            .into_any_element()
-    }
-
-    /// A placeholder while versions load, otherwise why there is no release.
-    fn missing_release(&self, cx: &App) -> AnyElement {
-        if self.loading.is_some() {
-            return release_placeholder();
-        }
-        muted(tr(cx, "discover.download-dialog.no-release"), cx).into_any_element()
+        Some(
+            drawer_release(name, badge, facts, cx)
+                .when(save.is_none(), |row| {
+                    row.child(muted(tr(cx, "discover.download-unavailable"), cx))
+                })
+                .children(save)
+                .into_any_element(),
+        )
     }
 
     fn dependency_section(
@@ -173,7 +179,9 @@ impl ManualDownload {
             );
             file_action(id.clone(), label, cx)
                 .disabled(!self.can_save())
-                .on_click(cx.listener(move |view, _, _, cx| view.save_one(file.clone(), cx)))
+                .on_click(
+                    cx.listener(move |view, _, window, cx| view.save_one(file.clone(), window, cx)),
+                )
         });
         dependency_line(id, icon, dependency.name.clone(), detail, size, cx)
             .children(save)
@@ -200,11 +208,11 @@ impl ManualDownload {
                 secondary_button("discover-download-zip", disabled, cx)
                     .icon(DesignIcon::FileBox)
                     .label(tr(cx, "discover.download-dialog.zip"))
-                    .on_click(cx.listener(|view, _, _, cx| view.save_all(true, cx))),
+                    .on_click(cx.listener(|view, _, window, cx| view.save_all(true, window, cx))),
                 primary_button("discover-download-folder", disabled, cx)
                     .icon(DesignIcon::FolderOpen)
                     .label(tr(cx, "discover.download-dialog.save-all"))
-                    .on_click(cx.listener(|view, _, _, cx| view.save_all(false, cx))),
+                    .on_click(cx.listener(|view, _, window, cx| view.save_all(false, window, cx))),
             ]
         };
         v_flex()
@@ -212,7 +220,6 @@ impl ManualDownload {
             .pt_4()
             .border_t_1()
             .border_color(cx.theme().border)
-            .children(self.save_status(cx))
             .child(
                 h_flex()
                     .w_full()
@@ -229,47 +236,7 @@ impl ManualDownload {
         let button = primary_button("discover-download-save", disabled, cx)
             .icon(DesignIcon::Download)
             .label(tr(cx, "discover.download-dialog.save"));
-        button.on_click(cx.listener(|view, _, _, cx| view.save_single_release(cx)))
-    }
-
-    fn save_status(&self, cx: &App) -> Option<AnyElement> {
-        let text = match &self.save {
-            SaveState::Idle | SaveState::Choosing => return None,
-            SaveState::Saving => tr(cx, "discover.download-dialog.saving").to_owned(),
-            SaveState::SavedFile(path) => interpolate(
-                tr(cx, "discover.saved-file"),
-                &[("path", &path.to_string_lossy())],
-            ),
-            SaveState::Failed(error) => {
-                interpolate(tr(cx, "discover.download-failed"), &[("error", error)])
-            }
-            SaveState::Saved(report) => report_text(report, cx),
-        };
-        Some(muted(text, cx).into_any_element())
-    }
-}
-
-/// What a multi-file save did, naming any file that failed.
-fn report_text(report: &axlauncher_core::desktop::content_catalog::SaveReport, cx: &App) -> String {
-    let failed: Vec<_> = report.unsaved().map(|file| file.name.as_str()).collect();
-    if !failed.is_empty() {
-        return interpolate(
-            tr(cx, "discover.download-dialog.partial"),
-            &[
-                ("count", &failed.len().to_string()),
-                ("names", &failed.join(tr(cx, "discover.list-separator"))),
-            ],
-        );
-    }
-    match &report.archive {
-        Some(path) => interpolate(
-            tr(cx, "discover.saved-file"),
-            &[("path", &path.to_string_lossy())],
-        ),
-        None => interpolate(
-            tr(cx, "discover.download-dialog.saved"),
-            &[("count", &report.files.len().to_string())],
-        ),
+        button.on_click(cx.listener(|view, _, window, cx| view.save_single_release(window, cx)))
     }
 }
 
