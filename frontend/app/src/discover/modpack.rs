@@ -10,6 +10,7 @@ use crate::modpacks::catalog_versions::CatalogProject;
 pub(crate) enum DiscoverEvent {
     OpenModpackInstall(Box<CatalogProject>),
     UpgradeInstance(InstanceId),
+    ReturnToInstanceContent(InstanceId),
     /// No instance can take the content; the player goes to manage instances.
     ManageInstances,
 }

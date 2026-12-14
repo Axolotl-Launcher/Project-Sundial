@@ -137,6 +137,48 @@ fn content_type_picker_resets_a_curseforge_only_selection_on_modrinth() {
 }
 
 #[test]
+fn direct_project_links_preserve_search_when_leaving_discover() {
+    let app = TestAppContext::single();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (handle, discover) = app.update(|cx| {
+        kit::init(cx);
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            test_discover(lifecycle.events(), window, cx)
+        })
+        .unwrap()
+    });
+    let mut window = VisualTestContext::from_window(handle, &app);
+    let scope = SearchScope::Only(Provider::CurseForge);
+    window.update(|window, cx| {
+        discover.update(cx, |view, cx| {
+            view.set_scope(scope, window, cx);
+            view.input
+                .update(cx, |field, cx| field.set_value("sodium", window, cx));
+            view.output = Some(empty_results(view, cx));
+            let instance = InstanceId::from_profile("00000000-0000-0000-0000-000000000001");
+            view.open_project(Provider::Modrinth, "first".into(), instance, window, cx);
+            view.open_project(Provider::Modrinth, "second".into(), instance, window, cx);
+            assert!(view.is_instance_project());
+            assert!(view.output.is_none());
+            assert_eq!(view.scope, scope);
+            assert_eq!(view.input.read(cx).value().as_ref(), "sodium");
+        });
+        window.draw(cx).clear(cx);
+    });
+    window.update(|_, cx| discover.update(cx, Discover::leave_discover));
+    app.read(|cx| {
+        let view = discover.read(cx);
+        assert!(view.stashed.is_none() && view.preview.is_none());
+        assert!(matches!(&view.output, Some(Output::Search {term, ..}) if term == "sodium"));
+        assert!(view.error.is_none());
+        assert!(view.request.is_none());
+    });
+    app.quit();
+}
+
+#[test]
 fn back_from_a_catalog_link_before_the_first_search_opens_the_catalog() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
@@ -150,7 +192,7 @@ fn back_from_a_catalog_link_before_the_first_search_opens_the_catalog() -> gpui:
     let mut window = VisualTestContext::from_window(handle, &app);
     let back = window.update(|window, cx| {
         discover.update(cx, |view, cx| {
-            view.open_project(Provider::Modrinth, "project".into(), window, cx);
+            view.open_project(Provider::Modrinth, "project".into(), None, window, cx);
             view.cancel_lookup();
             view.error = Some("Offline".into());
         });

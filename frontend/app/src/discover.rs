@@ -11,6 +11,7 @@ use axlauncher_core::desktop::content_catalog::{
 };
 use axlauncher_core::desktop::discovery::suggest;
 use axlauncher_core::desktop::events::DesktopEvents;
+use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{Context, Entity, FocusHandle, InputEvent, InputState, ScrollHandle, Window};
@@ -333,13 +334,15 @@ impl Discover {
         &mut self,
         provider: Provider,
         key: String,
+        instance: Option<InstanceId>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         use preview::ProjectOrigin;
 
         self.open_catalog(cx);
-        self.enter_full_page(ProjectOrigin::Catalog, cx);
+        let origin = instance.map_or(ProjectOrigin::Catalog, ProjectOrigin::InstanceContent);
+        self.enter_full_page(origin, cx);
         window.focus(&self.focus, cx);
         self.project(provider, key, window, cx);
     }

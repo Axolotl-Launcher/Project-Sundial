@@ -140,7 +140,10 @@ impl RootView {
                 self.show_instance_content(*id, window, cx);
                 self.check_pack_update(*id, window, cx);
             }
-            DiscoverEvent::ManageInstances => self.navigate(shell::Page::Instances, window, cx),
+            DiscoverEvent::ReturnToInstanceContent(id) => {
+                self.return_to_instance_content(*id, window, cx)
+            }
+            DiscoverEvent::ManageInstances => self.select_page(shell::Page::Instances, window, cx),
         }
     }
 

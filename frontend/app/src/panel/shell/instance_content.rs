@@ -33,10 +33,11 @@ impl RootView {
         let Some((provider, key)) = super::super::instances::discover_project(&project.0) else {
             return;
         };
-        self.navigate(Page::Discover, window, cx);
+        let instance = self.content_instance();
         self.discover.update(cx, |discover, cx| {
-            discover.open_project(provider, key, window, cx)
+            discover.open_project(provider, key, instance, window, cx)
         });
+        self.navigate(Page::Discover, window, cx);
     }
 
     pub(in crate::panel) fn new_content_index(

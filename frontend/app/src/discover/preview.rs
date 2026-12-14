@@ -10,7 +10,7 @@ use axlauncher_scheduler::UiKey;
 use axlauncher_ui::{Context, ScrollHandle, Window};
 use futures::channel::oneshot;
 
-use super::{Discover, Output, ProjectOutput, ProjectTab};
+use super::{Discover, DiscoverEvent, InstanceId, Output, ProjectOutput, ProjectTab};
 use crate::ui_scheduler::submit_latest_window_reply;
 
 const PREVIEW: UiKey = "discover.preview";
@@ -79,6 +79,7 @@ pub(super) struct Preview {
 pub(super) enum ProjectOrigin {
     Catalog,
     Preview(Box<PreviewOrigin>),
+    InstanceContent(InstanceId),
 }
 
 /// Keep the catalog state independent of where the project was opened.
@@ -322,6 +323,12 @@ impl Discover {
             .set_offset(axlauncher_ui::Point::default());
     }
 
+    pub(super) fn is_instance_project(&self) -> bool {
+        self.stashed
+            .as_ref()
+            .is_some_and(|stash| matches!(stash.origin, ProjectOrigin::InstanceContent(_)))
+    }
+
     pub(super) fn restore_catalog(
         &mut self,
         cx: &mut Context<'_, Self>,
@@ -334,7 +341,7 @@ impl Discover {
         Some((stash.origin, page))
     }
 
-    /// Escape can reopen the preview that led to this page.
+    /// Escape can reopen a preview, while an instance link always returns to its list.
     pub(super) fn leave_full_page(
         &mut self,
         reopen: bool,
@@ -344,6 +351,10 @@ impl Discover {
         let Some((origin, page)) = self.restore_catalog(cx) else {
             return;
         };
+        if let ProjectOrigin::InstanceContent(id) = origin {
+            cx.emit(DiscoverEvent::ReturnToInstanceContent(id));
+            return;
+        }
         window.focus(&self.focus, cx);
         let origin = match origin {
             ProjectOrigin::Preview(origin) if reopen => *origin,

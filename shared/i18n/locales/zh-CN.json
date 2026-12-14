@@ -1505,6 +1505,7 @@
   "discover.result-count": "共 {count} 个{kind}",
   "discover.result-count-more": "{kind} · {range} / {count}",
   "discover.back-to-results": "返回发现",
+  "discover.back-to-instance-content": "返回实例内容",
   "discover.picked": "已选",
   "discover.pick": "选择",
   "discover.unpick": "移出待安装清单",

@@ -170,12 +170,20 @@ impl Discover {
         self.load_instance_targets(window, cx);
     }
 
-    pub(crate) fn open_catalog(&mut self, cx: &mut Context<'_, Self>) {
+    pub(super) fn open_catalog(&mut self, cx: &mut Context<'_, Self>) {
         if self.instance_search().is_some() {
             self.inventory_scheduler.cancel_pending();
             self.context = DiscoverContext::Catalog;
             self.clear_results(cx);
         }
+    }
+
+    /// A sidebar switch ends a direct visit without following its back destination.
+    pub(crate) fn leave_discover(&mut self, cx: &mut Context<'_, Self>) {
+        if self.is_instance_project() {
+            self.restore_catalog(cx);
+        }
+        self.open_catalog(cx);
     }
 
     /// Refresh installed files when the user returns from another application.

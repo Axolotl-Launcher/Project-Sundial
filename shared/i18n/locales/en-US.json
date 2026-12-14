@@ -1505,6 +1505,7 @@
   "discover.result-count": "{kind} · {count} results",
   "discover.result-count-more": "{kind} · {range} / {count}",
   "discover.back-to-results": "Back to Discover",
+  "discover.back-to-instance-content": "Back to instance content",
   "discover.picked": "Selected",
   "discover.pick": "Select",
   "discover.unpick": "Remove from the pending list",

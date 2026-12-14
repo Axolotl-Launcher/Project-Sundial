@@ -44,13 +44,21 @@ impl RootView {
         }
     }
 
-    pub(in crate::panel) fn show_instance_content(
+    pub(in crate::panel) fn return_to_instance_content(
         &mut self,
         id: InstanceId,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.navigate(Page::InstanceContent(id), window, cx);
+        if self.page != Page::Discover || self.navigation.pending.is_some() {
+            return;
+        }
+        let destination = match self.content_instance_entry(id) {
+            Some(_) => Page::InstanceContent(id),
+            None => Page::Instances,
+        };
+        // Discover has already played the detail page's exit.
+        self.activate_page(destination, motion::PageSlide::Back, window, cx);
     }
 
     pub(in crate::panel) fn navigate(
@@ -113,7 +121,7 @@ impl RootView {
         if discover_changed && page == Page::Discover {
             self.discover.update(cx, |view, cx| view.browse(window, cx));
         } else if discover_changed {
-            self.discover.update(cx, |view, cx| view.open_catalog(cx));
+            self.discover.update(cx, |view, cx| view.leave_discover(cx));
         }
         match (self.content_surface_is_open(), page_changed) {
             (true, true) => self.open_content_index(window, cx),

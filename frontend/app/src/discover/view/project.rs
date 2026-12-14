@@ -17,6 +17,11 @@ use super::{PAGE_INSET, PageChange, error_label, muted};
 
 impl Discover {
     pub(super) fn render_full_page_bar(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+        let back = if self.is_instance_project() {
+            "discover.back-to-instance-content"
+        } else {
+            "discover.back-to-results"
+        };
         h_flex()
             .w_full()
             .flex_shrink_0()
@@ -25,7 +30,7 @@ impl Discover {
             .child(
                 secondary_button("discover-back-to-results", false, cx)
                     .icon(IconName::ArrowLeft)
-                    .label(tr(cx, "discover.back-to-results"))
+                    .label(tr(cx, back))
                     .on_click(cx.listener(|view, _, window, cx| {
                         view.change_page(PageChange::Back, window, cx);
                     })),

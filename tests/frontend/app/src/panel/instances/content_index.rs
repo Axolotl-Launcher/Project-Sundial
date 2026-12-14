@@ -18,36 +18,41 @@ fn project_references_open_their_provider_with_the_id() {
     assert!(forge == Some((Provider::CurseForge, "42".into())));
 }
 
+#[cfg(debug_assertions)]
+fn content_startup(data: axlauncher_storage::DataDir, events: DesktopEvents) -> crate::Startup {
+    use axlauncher_core::desktop::bootstrap;
+    use axlauncher_state::profile::{self, Game};
+    use axlauncher_storage::DataPath;
+
+    let profiles = data.path(DataPath::Profiles);
+    profile::create(profiles, "Instance", Game::new("1.21.11")).unwrap();
+    let (mut loaded, _) = bootstrap::load_startup_with_events(data.clone(), &events);
+    loaded.paths = None;
+    crate::Startup {
+        palette: axlauncher_ui::Palette::Dark,
+        instances: crate::scan_instances(Some(&data), None),
+        loaded,
+        settings: None,
+        modpacks: bootstrap::modpack_client(&events),
+        content: bootstrap::content_client(&events),
+        events,
+    }
+}
+
 #[test]
 #[cfg(debug_assertions)]
-fn the_content_project_event_navigates_to_discover() {
+fn project_back_and_escape_return_to_the_same_scrolled_instance_list() {
+    use crate::panel::shell::Page;
     use axlauncher_core::desktop::events::DesktopLifecycle;
-    use axlauncher_state::profile::{self, Game};
-    use axlauncher_storage::{DataDir, DataPath};
-    use axlauncher_ui::{Palette, WindowOptions, kit};
+    use axlauncher_ui::{Palette, WindowOptions, kit, point, px};
     use gpui::TestAppContext;
 
     let root = tempfile::tempdir().unwrap();
-    let data = DataDir::isolated(root.path()).unwrap();
-    let profiles = data.path(DataPath::Profiles);
-    profile::create(profiles, "Instance", Game::new("1.21.11")).unwrap();
+    let data = axlauncher_storage::DataDir::isolated(root.path()).unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
-    let (mut loaded, _) = axlauncher_core::desktop::bootstrap::load_startup_with_events(
-        data.clone(),
-        &lifecycle.events(),
-    );
-    loaded.paths = None;
-    let startup = crate::Startup {
-        palette: Palette::Dark,
-        instances: crate::scan_instances(Some(&data), None),
-        loaded,
-        events: lifecycle.events(),
-        settings: None,
-        modpacks: axlauncher_core::desktop::bootstrap::modpack_client(&lifecycle.events()),
-        content: axlauncher_core::desktop::bootstrap::content_client(&lifecycle.events()),
-    };
+    let startup = content_startup(data, lifecycle.events());
     let app = TestAppContext::single();
-    let (_, view) = app.update(|cx| {
+    let (handle, view) = app.update(|cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
@@ -55,17 +60,61 @@ fn the_content_project_event_navigates_to_discover() {
         })
         .unwrap()
     });
-    let panel = app.update(|cx| view.read(cx).content_index.clone());
+    let mut window = gpui::VisualTestContext::from_window(handle, &app);
+    let (panel, origin) = app.read(|cx| (view.read(cx).content_index.clone(), view.read(cx).page));
+    let offset = point(px(0.), px(-480.));
     app.update(|cx| {
-        panel.update(cx, |_, cx| {
-            cx.emit(OpenContentProject(ProjectRef::new(
-                Platform::Modrinth,
-                "example",
-            )))
+        panel.update(cx, |panel, cx| {
+            panel.select_row("mods/example-8.jar", true, cx);
+            panel.page_scroll.set_offset(offset);
         })
     });
-    app.update(|cx| assert!(view.read(cx).page == crate::panel::shell::Page::Discover));
+    for escape in [false, true] {
+        app.update(|cx| cx.set_reduce_motion(!escape));
+        panel.update(&mut window, |_, cx| {
+            let project = ProjectRef::new(Platform::Modrinth, "example");
+            cx.emit(OpenContentProject(project));
+        });
+        app.read(|cx| assert_eq!(view.read(cx).page, Page::Discover));
+        let back = instance_back_button(&mut window);
+        if escape {
+            window.simulate_keystrokes("escape");
+            window.update(|window, cx| window.draw(cx).clear(cx));
+            app.read(|cx| assert_eq!(view.read(cx).page, Page::Discover));
+            app.executor()
+                .advance_clock(std::time::Duration::from_millis(120));
+            window.update(|window, cx| window.draw(cx).clear(cx));
+        } else {
+            window.simulate_click(back.center(), gpui::Modifiers::default());
+        }
+        window.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert_eq!(view.read(cx).page, origin);
+            assert_eq!(panel.read(cx).page_scroll.offset(), offset);
+            assert!(panel.read(cx).selected.contains("mods/example-8.jar"));
+        });
+    }
     app.quit();
+}
+
+#[cfg(debug_assertions)]
+fn instance_back_button(window: &mut gpui::VisualTestContext) -> gpui::Bounds<gpui::Pixels> {
+    window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let nodes = axlauncher_ui::accessibility_snapshots(window);
+        let find = |id: &'static str| {
+            nodes
+                .iter()
+                .find(|node| node.path().contains(&axlauncher_ui::ElementId::from(id)))
+        };
+        let button = find("discover-back-to-results").unwrap();
+        assert_eq!(
+            button.label(),
+            Some(crate::i18n::tr(cx, "discover.back-to-instance-content"))
+        );
+        assert!(find("discover-back-to-drawer").is_none() && find("catalog-source").is_none());
+        button.bounds()
+    })
 }
 
 #[test]

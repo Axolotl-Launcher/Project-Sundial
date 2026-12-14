@@ -187,7 +187,7 @@ impl RootView {
         self.page == shell::Page::Instances
     }
 
-    fn content_instance(&self) -> Option<axlauncher_core::desktop::instance_model::InstanceId> {
+    fn content_instance(&self) -> Option<InstanceId> {
         match self.page {
             shell::Page::InstanceContent(id) => Some(id),
             _ => None,
@@ -244,7 +244,7 @@ impl RootView {
 
     fn directory_snapshot_changed(
         &mut self,
-        previous: Option<axlauncher_core::desktop::instance_model::InstanceId>,
+        previous: Option<InstanceId>,
         cx: &mut Context<'_, Self>,
     ) {
         self.record_loaded_selection(previous);
@@ -254,10 +254,8 @@ impl RootView {
         self.sync_content_destinations(cx);
         cx.notify();
     }
-    fn record_loaded_selection(
-        &mut self,
-        previous: Option<axlauncher_core::desktop::instance_model::InstanceId>,
-    ) {
+
+    fn record_loaded_selection(&mut self, previous: Option<InstanceId>) {
         if let Err(error) = self.publish_instance_selection(previous, EventOrigin::System) {
             self.show_operation_error(error.to_string());
         }
@@ -322,6 +320,15 @@ impl RootView {
         self.instances
             .entries()
             .find(|instance| instance.id() == id)
+    }
+
+    fn show_instance_content(
+        &mut self,
+        id: InstanceId,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.navigate(shell::Page::InstanceContent(id), window, cx);
     }
 
     fn show_operation_error(&mut self, message: impl Into<String>) {
