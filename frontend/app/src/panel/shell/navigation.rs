@@ -1,0 +1,156 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Keep the current destination mounted until the sidebar handoff completes.
+
+use axlauncher_core::desktop::instance_model::InstanceId;
+use axlauncher_ui::prelude::*;
+use axlauncher_ui::{ActiveTheme, Context, Div, ElementId, Window, div, motion, v_flex};
+
+use super::{PAGE_RADIUS, Page, RootView};
+
+#[derive(Default)]
+pub(in crate::panel) struct Navigation {
+    pending: Option<(Page, motion::PageSlide)>,
+    entrance: motion::PageSlide,
+}
+
+impl RootView {
+    pub(super) fn selected_page(&self) -> Page {
+        match self.navigation.pending.map_or(self.page, |(page, _)| page) {
+            Page::InstanceContent(_) => Page::Instances,
+            page => page,
+        }
+    }
+
+    pub(in crate::panel) fn select_page(
+        &mut self,
+        page: Page,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.page == page || cx.reduce_motion() {
+            self.activate_page(page, motion::PageSlide::Still, window, cx);
+            return;
+        }
+        // Another click during the fade only replaces the destination.
+        self.navigation.pending = Some((page, motion::PageSlide::Up));
+        cx.notify();
+    }
+
+    fn finish_page_exit(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if let Some((page, slide)) = self.navigation.pending.take() {
+            self.activate_page(page, slide, window, cx);
+        }
+    }
+
+    pub(in crate::panel) fn show_instance_content(
+        &mut self,
+        id: InstanceId,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.navigate(Page::InstanceContent(id), window, cx);
+    }
+
+    pub(in crate::panel) fn navigate(
+        &mut self,
+        page: Page,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let slide = match (self.page, page) {
+            (Page::InstanceContent(_), Page::Instances) => motion::PageSlide::Back,
+            (_, Page::InstanceContent(_)) | (Page::InstanceContent(_), Page::Discover) => {
+                motion::PageSlide::Forward
+            }
+            _ => motion::PageSlide::Up,
+        };
+        // Discover callers bind a specific project or instance immediately after navigation.
+        if !cx.reduce_motion()
+            && matches!(
+                (self.page, page),
+                (Page::Instances, Page::InstanceContent(_))
+                    | (Page::InstanceContent(_), Page::Instances)
+            )
+        {
+            self.navigation.pending = Some((page, slide));
+            cx.notify();
+            return;
+        }
+        self.activate_page(page, slide, window, cx);
+    }
+
+    fn activate_page(
+        &mut self,
+        page: Page,
+        slide: motion::PageSlide,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.navigation.pending = None;
+        let page_changed = self.page != page;
+        if page == Page::Instances && page_changed {
+            self.check_instance_directories(cx);
+        }
+        if (self.page == Page::Downloads) != (page == Page::Downloads) {
+            self.downloads
+                .update(cx, |view, cx| view.set_visible(page == Page::Downloads, cx));
+        }
+        if page_changed && page == Page::Lab {
+            self.lab
+                .update(cx, |lab, cx| lab.open(self.paths.clone(), cx));
+        } else if page_changed && self.page == Page::Lab {
+            self.lab.update(cx, |lab, cx| lab.close(cx));
+        }
+        let content_was_open = self.content_surface_is_open();
+        let discover_changed =
+            page_changed && (self.page == Page::Discover || page == Page::Discover);
+        if page_changed {
+            self.navigation.entrance = slide;
+        }
+        self.page = page;
+        if discover_changed && page == Page::Discover {
+            self.discover.update(cx, |view, cx| view.browse(window, cx));
+        } else if discover_changed {
+            self.discover.update(cx, |view, cx| view.open_catalog(cx));
+        }
+        match (self.content_surface_is_open(), page_changed) {
+            (true, true) => self.open_content_index(window, cx),
+            (true, false) => self.sync_content_index(window, cx),
+            (false, _) if content_was_open => self.close_content_index(cx),
+            _ => (),
+        }
+        cx.notify();
+    }
+
+    pub(super) fn render_page(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> Div {
+        let key = match self.page {
+            Page::InstanceContent(id) => ElementId::from(format!("instance-content-{id:?}")),
+            page => ElementId::from((ElementId::from("page-content"), page.navigation_id())),
+        };
+        let exit = self.navigation.pending.map(|(_, slide)| slide);
+        let content = self.render_page_content(cx);
+        let page = self
+            .navigation
+            .entrance
+            .enter(content, key.clone(), window, cx);
+        let (page, finished) =
+            motion::exit_page(div().size_full().child(page), key, exit, window, cx);
+        if finished {
+            cx.defer_in(window, Self::finish_page_exit);
+        }
+        v_flex()
+            .relative()
+            .h_full()
+            .flex_1()
+            .min_w_0()
+            .bg(cx.theme().background)
+            .rounded_tl(PAGE_RADIUS)
+            .overflow_hidden()
+            .child(page)
+            .when(exit.is_some(), |host| {
+                host.child(div().absolute().inset_0().occlude())
+            })
+    }
+}

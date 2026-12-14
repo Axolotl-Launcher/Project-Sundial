@@ -18,6 +18,8 @@ use crate::i18n::tr;
 use super::RootView;
 
 mod instance_content;
+mod navigation;
+pub(super) use navigation::Navigation;
 
 /// Corner where the page surface meets the title bar and navigation rail.
 const PAGE_RADIUS: axlauncher_ui::Pixels = axlauncher_ui::px(10.);
@@ -57,8 +59,7 @@ impl Page {
     fn navigation_id(self) -> &'static str {
         match self {
             Self::Home => "navigate-home",
-            Self::Instances => "navigate-instances",
-            Self::InstanceContent(_) => "navigate-instance-content",
+            Self::Instances | Self::InstanceContent(_) => "navigate-instances",
             Self::Discover => "navigate-discover",
             Self::Downloads => "navigate-downloads",
             Self::Lab => "navigate-lab",
@@ -73,8 +74,7 @@ impl Page {
     fn icon(self) -> Icon {
         match self {
             Self::Home => DesignIcon::House.into(),
-            Self::Instances => DesignIcon::LibraryBig.into(),
-            Self::InstanceContent(_) => DesignIcon::Package.into(),
+            Self::Instances | Self::InstanceContent(_) => DesignIcon::LibraryBig.into(),
             Self::Discover => DesignIcon::Compass.into(),
             Self::Downloads => DesignIcon::Download.into(),
             Self::Lab => IconName::Globe.into(),
@@ -89,12 +89,11 @@ impl Page {
 
 // Erase each button before collecting it: a full array of styled buttons
 // exhausts the Windows main-thread stack during an unoptimized first paint.
-fn primary_tiles(tile: impl Fn(Page) -> AnyElement, content: AnyElement) -> [AnyElement; 6] {
+fn primary_tiles(tile: impl Fn(Page) -> AnyElement) -> [AnyElement; 5] {
     [
         tile(Page::Home),
         tile(Page::Discover),
         tile(Page::Instances),
-        content,
         tile(Page::Downloads),
         tile(Page::Lab),
     ]
@@ -102,10 +101,7 @@ fn primary_tiles(tile: impl Fn(Page) -> AnyElement, content: AnyElement) -> [Any
 
 impl RootView {
     fn render_sidebar(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let primary = primary_tiles(
-            |page| self.navigation_button(page, cx).into_any_element(),
-            self.content_navigation_button(cx).into_any_element(),
-        );
+        let primary = primary_tiles(|page| self.navigation_button(page, cx).into_any_element());
         let footer = [
             Page::Settings,
             #[cfg(feature = "dev-tools")]
@@ -122,45 +118,12 @@ impl RootView {
             ElementId::Name(page.navigation_id().into()),
             page.icon(),
             page.label(cx),
-            self.page == page,
+            self.selected_page() == page,
             cx,
         )
         .on_click(cx.listener(move |view, _, window, cx| {
-            view.navigate(page, window, cx);
+            view.select_page(page, window, cx);
         }))
-    }
-
-    pub(super) fn navigate(&mut self, page: Page, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let page_changed = self.page != page;
-        if page == Page::Instances && page_changed {
-            self.check_instance_directories(cx);
-        }
-        if (self.page == Page::Downloads) != (page == Page::Downloads) {
-            self.downloads
-                .update(cx, |view, cx| view.set_visible(page == Page::Downloads, cx));
-        }
-        if page_changed && page == Page::Lab {
-            self.lab
-                .update(cx, |lab, cx| lab.open(self.paths.clone(), cx));
-        } else if page_changed && self.page == Page::Lab {
-            self.lab.update(cx, |lab, cx| lab.close(cx));
-        }
-        let content_was_open = self.content_surface_is_open();
-        let discover_changed =
-            page_changed && (self.page == Page::Discover || page == Page::Discover);
-        self.page = page;
-        if discover_changed && page == Page::Discover {
-            self.discover.update(cx, |view, cx| view.browse(window, cx));
-        } else if discover_changed {
-            self.discover.update(cx, |view, cx| view.open_catalog(cx));
-        }
-        match (self.content_surface_is_open(), page_changed) {
-            (true, true) => self.open_content_index(window, cx),
-            (true, false) => self.sync_content_index(window, cx),
-            (false, _) if content_was_open => self.close_content_index(cx),
-            _ => (),
-        }
-        cx.notify();
     }
 
     pub(super) fn observe_instance_window(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -169,12 +132,14 @@ impl RootView {
     }
 
     fn instance_window_activation(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.page == Page::Discover {
-            let active = window.is_window_active();
-            self.discover
-                .update(cx, |view, cx| view.window_activation_changed(active, cx));
+        if !window.is_window_active() {
+            return;
         }
-        if self.page == Page::Instances && window.is_window_active() {
+        if self.page == Page::Discover {
+            self.discover
+                .update(cx, |view, cx| view.window_activated(cx));
+        }
+        if self.page == Page::Instances {
             self.check_instance_directories(cx);
         }
     }
@@ -329,21 +294,15 @@ impl Render for RootView {
                     .min_h_0()
                     .w_full()
                     .child(self.render_sidebar(cx))
-                    .child(self.render_page(cx).rounded_br(radii.bottom_right)),
+                    .child(self.render_page(window, cx).rounded_br(radii.bottom_right)),
             )
             .children(axlauncher_ui::dialog_smoke(window, cx))
     }
 }
 
 impl RootView {
-    fn render_page(&mut self, cx: &mut Context<'_, Self>) -> axlauncher_ui::Div {
-        let page = v_flex()
-            .h_full()
-            .flex_1()
-            .min_w_0()
-            .bg(cx.theme().background)
-            .rounded_tl(PAGE_RADIUS)
-            .overflow_hidden();
+    fn render_page_content(&mut self, cx: &mut Context<'_, Self>) -> axlauncher_ui::Div {
+        let page = v_flex().size_full().min_h_0().min_w_0();
         if self.page_is_full_bleed() {
             return page
                 .children(self.render_notices(cx).map(|notices| notices.px_6().py_2()))

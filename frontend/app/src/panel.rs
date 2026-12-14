@@ -60,6 +60,7 @@ const DEFAULT_PLAYER: &str = "Player";
 
 pub(crate) struct RootView {
     page: shell::Page,
+    navigation: shell::Navigation,
     events: DesktopEvents,
     ui: FrontendScheduler,
     paths: Option<DataRoot>,
@@ -321,15 +322,6 @@ impl RootView {
         self.instances
             .entries()
             .find(|instance| instance.id() == id)
-    }
-
-    fn show_instance_content(
-        &mut self,
-        id: InstanceId,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.navigate(shell::Page::InstanceContent(id), window, cx);
     }
 
     fn show_operation_error(&mut self, message: impl Into<String>) {

@@ -13,8 +13,8 @@ use axlauncher_core::desktop::content_catalog::Provider;
 use axlauncher_core::desktop::events::{DesktopEvents, EventScope, ScopedSubscription};
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::{
-    AnyWindowHandle, AppContext, Context, Entity, EventEmitter, SelectEvent, SelectItem,
-    SelectState, SharedString, Task, UniformListScrollHandle, Window,
+    AnyWindowHandle, AppContext, Context, Entity, EventEmitter, ScrollHandle, SelectEvent,
+    SelectItem, SelectState, SharedString, Task, Window,
 };
 
 use crate::event_subscriptions::PanelSubscriptions;
@@ -112,7 +112,7 @@ pub(in crate::panel) struct ContentIndexDebug {
     selected: selection::Selection,
     working: bool,
     files_busy: bool,
-    table_scroll: UniformListScrollHandle,
+    page_scroll: ScrollHandle,
     error: Option<PanelError>,
     revision: Revision,
     auto_refresh_pending: bool,
@@ -163,7 +163,7 @@ impl ContentIndexDebug {
             selected: selection::Selection::default(),
             working: false,
             files_busy: false,
-            table_scroll: UniformListScrollHandle::default(),
+            page_scroll: ScrollHandle::new(),
             error: None,
             revision: Revision::default(),
             auto_refresh_pending: false,
@@ -250,7 +250,7 @@ impl ContentIndexDebug {
         self.terminal = None;
         self.entries = Arc::default();
         self.selected.clear();
-        self.table_scroll = UniformListScrollHandle::default();
+        self.page_scroll = ScrollHandle::new();
         self.error = None;
         self.revision.reset();
         self.instance = instance;
@@ -308,13 +308,6 @@ fn sync_picker(
     picker.set_items(choices, window, cx);
     if let Some(choice) = selected {
         picker.set_selected_value(&choice.directory, window, cx);
-    }
-}
-
-impl ContentIndexDebug {
-    /// How many files the panel lists for its instance.
-    pub(in crate::panel) fn entry_count(&self) -> usize {
-        self.entries.len()
     }
 }
 

@@ -191,6 +191,11 @@ impl Discover {
         }
     }
 
+    /// Refresh installed files when the user returns from another application.
+    pub(crate) fn window_activated(&mut self, cx: &mut Context<'_, Self>) {
+        self.load_instance_inventory(cx);
+    }
+
     /// Opens unbound browsing; with nothing shown yet, an empty query lists
     /// popular projects.
     pub(crate) fn browse(&mut self, window: &Window, cx: &mut Context<'_, Self>) {

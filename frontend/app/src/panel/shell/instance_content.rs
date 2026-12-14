@@ -9,10 +9,9 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, Button, Context, DesignIcon, Disableable, Div, Entity, IconName, IntoElement,
-    Label, ListRowKind, QuietTabs, ScrollableElement, Window, detail_header_surface,
-    detail_header_title, div, filled_icon_button, h_flex, list_art, list_meta, navigation_tile,
-    play_button, v_flex,
+    AnyElement, App, Context, DesignIcon, Div, Entity, IconName, IntoElement, Label, ListRowKind,
+    Window, detail_header_surface, detail_header_title, div, filled_icon_button, h_flex, list_art,
+    list_meta, play_button, v_flex,
 };
 
 use crate::{discover::InstanceSearch, i18n::tr};
@@ -62,19 +61,6 @@ impl RootView {
         panel
     }
 
-    /// The Content tile opens the selected instance's content page.
-    pub(super) fn content_navigation_button(&self, cx: &Context<'_, Self>) -> Button {
-        let selected = self.selected_instance_id();
-        let page = self
-            .content_instance()
-            .or(selected)
-            .map(Page::InstanceContent);
-        match page {
-            Some(page) => self.navigation_button(page, cx),
-            None => idle_content_tile(cx),
-        }
-    }
-
     pub(super) fn render_instance_content(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         let instance = self
             .content_instance()
@@ -94,27 +80,14 @@ impl RootView {
         v_flex()
             .size_full()
             .child(self.render_detail_header(instance, cx))
-            .child(
-                div()
-                    .id("instance-content-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scrollbar()
-                    .child(self.content_index.clone()),
-            )
+            .child(self.content_index.clone())
             .into_any_element()
     }
 
     fn render_detail_header(&self, entry: &Instance, cx: &mut Context<'_, Self>) -> Div {
-        let count = self.content_index.read(cx).entry_count().to_string();
-        let tabs = QuietTabs::folder("instance-content-tabs")
-            .counted_tab(
-                Some(DesignIcon::Package.into()),
-                tr(cx, "instances.content"),
-                count,
-            )
-            .selected_index(0);
         detail_header_surface(cx)
+            .debug_selector(|| "instance-detail-header".into())
+            .pb_4()
             .child(
                 h_flex()
                     .w_full()
@@ -140,7 +113,6 @@ impl RootView {
                     ),
             )
             .children(self.pack_update_strip(entry, cx))
-            .child(tabs)
     }
 
     fn back_button(&self, cx: &mut Context<'_, Self>) -> axlauncher_ui::Button {
@@ -216,16 +188,4 @@ fn detail_meta(entry: &Instance, cx: &App) -> Vec<Div> {
         .chain(version)
         .chain(pack::pack_meta(entry, cx))
         .collect()
-}
-
-/// The Content tile while no instance is selected: shown, but not reachable.
-pub(super) fn idle_content_tile(cx: &axlauncher_ui::App) -> axlauncher_ui::Button {
-    navigation_tile(
-        "navigate-instance-content",
-        DesignIcon::Package,
-        tr(cx, "navigation.instance-content"),
-        false,
-        cx,
-    )
-    .disabled(true)
 }
