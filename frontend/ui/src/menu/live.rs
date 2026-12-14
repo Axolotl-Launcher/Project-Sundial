@@ -24,6 +24,21 @@ pub(super) struct LiveItems {
 }
 
 impl QuietMenu {
+    /// Builds a bounded set of matches from the current query for large pickers.
+    pub fn search_items(
+        self,
+        placeholder: impl Into<crate::SharedString>,
+        build: impl Fn(&str, &App) -> Vec<QuietMenuItem> + 'static,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Self {
+        let menu = self.searchable(placeholder, window, cx);
+        let Some(input) = menu.search_input.clone() else {
+            return menu;
+        };
+        menu.live_items(&input, move |input, cx| build(input.value().trim(), cx), cx)
+    }
+
     /// Appends items built from `source` and rebuilds them whenever it changes,
     /// keeping the highlight and scroll position.
     pub fn live_items<T: 'static>(

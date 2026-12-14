@@ -346,7 +346,18 @@ fn version_detail(version: &VersionSummary, cx: &App) -> String {
     });
     channel
         .into_iter()
-        .chain(version.game_versions.iter().map(String::as_str))
+        .chain(
+            version
+                .game_versions
+                .iter()
+                .map(String::as_str)
+                .filter(|tag| {
+                    !version
+                        .loaders
+                        .iter()
+                        .any(|loader| loader.eq_ignore_ascii_case(tag))
+                }),
+        )
         .chain(version.loaders.iter().map(String::as_str))
         .collect::<Vec<_>>()
         .join(tr(cx, "modpack-install.detail-separator"))

@@ -5,11 +5,10 @@
 
 use std::rc::Rc;
 
-use crate::gpui::{Bounds, FocusHandle, Subscription, deferred};
+use crate::gpui::{Bounds, FocusHandle, Subscription};
 use gpui_kit::{
     base::{
-        Align, DeferredPopover, ElementExt as _, GlobalState, POPUP_PRIORITY, Placement,
-        Positioner,
+        Align, DeferredPopover, ElementExt as _, GlobalState, Placement, Positioner,
         actions::{Cancel, Confirm},
     },
     component::Selectable as _,
@@ -19,11 +18,8 @@ use gpui_kit::{
 use crate::{
     Anchor, AnyElement, AnyView, App, Button, Context, DismissEvent, ElementId, Entity,
     EventEmitter, Focusable, InteractiveElement, IntoElement, MouseButton, ParentElement, Pixels,
-    Render, RenderOnce, WeakEntity, Window, div, px,
+    Render, RenderOnce, Styled, WeakEntity, Window, div, surfaces::anchored_menu,
 };
-
-const POPUP_OFFSET: Pixels = px(4.);
-const WINDOW_MARGIN: Pixels = px(8.);
 
 type ViewFactory = Rc<dyn Fn(&Entity<AnchoredHost>, &mut Window, &mut App) -> OpenView>;
 
@@ -239,7 +235,12 @@ impl RenderOnce for AnchoredPopup {
             .or(self.element_content)
             .unwrap_or_else(|| div().into_any_element());
         let surface = wrap_popup_surface(popup, &content_focus, self.overlay_closable, &host);
-        let positioned = position_popup(surface, bounds, self.anchor);
+        let (placement, align) = placement_and_align(self.anchor);
+        let positioner = Positioner::side(bounds)
+            .placement(placement)
+            .align(align)
+            .occlude();
+        let positioned = anchored_menu(self.id, positioner, surface, window, cx);
 
         div().child(trigger).child(positioned).into_any_element()
     }
@@ -283,7 +284,7 @@ fn wrap_popup_surface(
     content_focus: &FocusHandle,
     overlay_closable: bool,
     host: &Entity<AnchoredHost>,
-) -> AnyElement {
+) -> impl IntoElement + Styled + use<> {
     let cancel_host = host.clone();
     let out_host = host.clone();
 
@@ -304,22 +305,6 @@ fn wrap_popup_surface(
             })
         })
         .child(popup)
-        .into_any_element()
-}
-
-fn position_popup(surface: AnyElement, bounds: Bounds<Pixels>, anchor: Anchor) -> AnyElement {
-    let (placement, align) = placement_and_align(anchor);
-    let positioned = Positioner::side(bounds)
-        .placement(placement)
-        .align(align)
-        .offset(POPUP_OFFSET)
-        .margin(WINDOW_MARGIN)
-        .occlude()
-        .child(surface);
-
-    deferred(positioned)
-        .with_priority(POPUP_PRIORITY)
-        .into_any_element()
 }
 
 fn dismiss_weak(weak_host: &WeakEntity<AnchoredHost>, window: &mut Window, cx: &mut App) {

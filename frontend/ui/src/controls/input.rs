@@ -57,6 +57,7 @@ pub(crate) fn menu_search_box(
     let colors = crate::Palette::current(cx).colors();
     div()
         .w_full()
+        .flex_shrink_0()
         .px(tokens::MENU_SEARCH_INSET)
         .pt(tokens::MENU_SEARCH_INSET)
         .pb(tokens::MENU_SEARCH_GAP)

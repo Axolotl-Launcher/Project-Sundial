@@ -179,8 +179,13 @@ impl QuietMenu {
             return;
         }
         self.highlighted_index = Some(index);
-        if self.scrollable {
-            self.scroll_handle.scroll_to_item(index);
+        if self.scrollable
+            && let Some(row) = self
+                .visible_indices(cx)
+                .iter()
+                .position(|item| *item == index)
+        {
+            self.scroll_handle.scroll_to_item(row);
         }
         cx.notify();
     }
@@ -317,7 +322,8 @@ impl QuietMenu {
         let half = window.window_bounds().get_bounds().size.height * 0.5;
         let max_height = self
             .max_height
-            .unwrap_or_else(|| half.min(rems(28.125).to_pixels(window.rem_size())));
+            .unwrap_or_else(|| half.min(rems(28.125).to_pixels(window.rem_size())))
+            .min(window.viewport_size().height - tokens::MENU_ITEM_INSET * 2.);
         let min_width = self.min_width.unwrap_or(if self.search_input.is_some() {
             tokens::MENU_PICKER_WIDTH
         } else {
@@ -358,6 +364,13 @@ impl Render for QuietMenu {
             .track_focus(&self.focus_handle)
             .occlude()
             .relative()
+            .min_w(min_width)
+            .max_w(max_width)
+            .p(tokens::MENU_PADDING)
+            .when(self.scrollable, |menu| menu.max_h(max_height))
+            .when_some(self.search_input.as_ref(), |menu, input| {
+                menu.child(menu_search_box("quiet-menu-search", input, cx))
+            })
             .on_action(cx.listener(Self::on_select_up))
             .on_action(cx.listener(Self::on_select_down))
             .on_action(cx.listener(Self::on_confirm))
@@ -367,17 +380,9 @@ impl Render for QuietMenu {
             .child(
                 v_flex()
                     .id("items")
-                    .p(tokens::MENU_PADDING)
-                    .gap_0()
-                    .min_w(min_width)
-                    .max_w(max_width)
-                    .when_some(self.search_input.as_ref(), |list, input| {
-                        list.child(menu_search_box("quiet-menu-search", input, cx))
-                    })
+                    .min_h_0()
                     .when(self.scrollable, |list| {
-                        list.max_h(max_height)
-                            .overflow_y_scroll()
-                            .track_scroll(&self.scroll_handle)
+                        list.overflow_y_scroll().track_scroll(&self.scroll_handle)
                     })
                     .children(
                         visible

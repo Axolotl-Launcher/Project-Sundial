@@ -5,8 +5,7 @@
 
 use gpui_kit::{
     base::{
-        Align, ElementExt as _, LogicalStyledExt as _, POPUP_PRIORITY, Placement, Positioner,
-        TestSupportExt as _,
+        Align, ElementExt as _, LogicalStyledExt as _, Placement, Positioner, TestSupportExt as _,
     },
     component::{
         Colorize as _, ThemeStyled as _,
@@ -19,7 +18,7 @@ use super::{SelectState, SelectSurface};
 use crate::{
     ActiveTheme, AnyElement, App, Context, Hsla, Icon, IconName, InteractiveElement, IntoElement,
     ParentElement, Render, ScrollStrategy, StatefulInteractiveElement, Styled, StyledExt as _,
-    Window, deferred, div, h_flex, px, rgb, tokens,
+    Window, div, h_flex, rgb, surfaces::anchored_menu, tokens,
 };
 
 impl<D> Render for SelectState<D>
@@ -42,17 +41,17 @@ where
             })
             .child(self.render_trigger(focused, allow_open, window, cx))
             .when(self.open, |root| {
-                root.child(
-                    deferred(
-                        Positioner::side(self.bounds)
-                            .placement(Placement::Bottom)
-                            .align(Align::Start)
-                            .offset(px(4.))
-                            .margin(px(8.))
-                            .child(self.render_popup(window, cx)),
-                    )
-                    .with_priority(POPUP_PRIORITY),
-                )
+                let positioner = Positioner::side(self.bounds)
+                    .placement(Placement::Bottom)
+                    .align(Align::Start);
+                let surface = self.render_popup(window, cx);
+                root.child(anchored_menu(
+                    "quiet-select".into(),
+                    positioner,
+                    surface,
+                    window,
+                    cx,
+                ))
             })
     }
 }

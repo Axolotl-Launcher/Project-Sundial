@@ -29,7 +29,7 @@ where
         &self,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
+    ) -> impl IntoElement + Styled + use<D> {
         let min_width = self.bounds.size.width.max(tokens::MENU_WIDTH);
         let sections = self.delegate.sections_count(cx);
 
@@ -69,7 +69,6 @@ where
             } else {
                 self.render_sectioned_items(sections, window, cx)
             })
-            .into_any_element()
     }
 
     fn render_flat_items(&self, cx: &mut Context<'_, Self>) -> AnyElement {
