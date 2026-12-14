@@ -5,12 +5,14 @@
 //! the page title and kind tabs, the search field and the install target.
 //! The caller fills the slots and owns every interaction.
 
-use gpui_kit::base::LogicalStyledExt;
+use gpui_kit::base::{ElementExt as _, LogicalStyledExt};
+use gpui_kit::component::button::ButtonCustomVariant;
+use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::{
-    ActiveTheme, App, Button, ButtonVariants, Div, ElementId, FontWeight, Icon, IconName,
-    IntoElement, Palette, ParentElement, SharedString, Styled, div, h_flex, px, rgb, tokens,
-    v_flex,
+    ActiveTheme, AnyElement, App, Button, ButtonVariants, CatalogMark, Div, ElementId, FontWeight,
+    Icon, IconName, InteractiveElement, IntoElement, Palette, ParentElement, SharedString, Styled,
+    div, h_flex, px, rgb, tokens, v_flex,
 };
 
 const TITLE_TEXT: crate::Pixels = px(25.);
@@ -30,6 +32,10 @@ const SEARCH_TEXT: crate::Pixels = px(16.);
 const SEARCH_ICON: crate::Pixels = px(20.);
 const SOURCE_HEIGHT: crate::Pixels = px(38.);
 const SOURCE_RADIUS: crate::Pixels = px(11.);
+const SOURCE_WIDTH: crate::Pixels = px(148.);
+const AGGREGATE_WIDTH: crate::Pixels = px(144.);
+const AGGREGATE_HEIGHT: crate::Pixels = px(50.);
+const AGGREGATE_RADIUS: crate::Pixels = px(15.);
 const SHORTCUT_SIZE: crate::Pixels = px(24.);
 const SHORTCUT_RADIUS: crate::Pixels = px(6.);
 const SHORTCUT_TEXT: crate::Pixels = px(12.);
@@ -50,7 +56,35 @@ pub fn discover_title(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-/// Builds a resource kind tab; the selected tab takes a filled surface.
+/// The active surface follows the selected kind, including wrapped rows and the overflow trigger.
+pub fn kind_tabs(
+    id: &'static str,
+    tabs: impl IntoIterator<Item = (bool, AnyElement)>,
+    cx: &App,
+) -> AnyElement {
+    let selected = crate::motion::SelectionBounds::default();
+    h_flex()
+        .id(id)
+        .relative()
+        .min_w_0()
+        .flex_wrap()
+        .gap_1p5()
+        .child(crate::motion::selection_indicator(
+            selected.clone(),
+            KIND_RADIUS,
+            px(0.),
+            Some(cx.theme().input),
+        ))
+        .children(tabs.into_iter().map(|(active, tab)| {
+            div().relative().child(tab).when(active, |item| {
+                let selected = selected.clone();
+                item.on_prepaint(move |bounds, _, _| selected.set(Some(bounds)))
+            })
+        }))
+        .into_any_element()
+}
+
+/// Builds a resource kind tab above the shared selection surface.
 pub fn kind_tab(
     id: impl Into<ElementId>,
     icon: impl Into<Icon>,
@@ -64,12 +98,8 @@ pub fn kind_tab(
     } else {
         rgb(colors.icon_button_foreground).into()
     };
-    let button = if selected {
-        crate::secondary_button(id, false, cx).bg(cx.theme().button_secondary_hover)
-    } else {
-        Button::new(id).ghost()
-    };
-    button
+    Button::new(id)
+        .ghost()
         .h(KIND_HEIGHT)
         .ps(tokens::BUTTON_END, cx)
         .pe(tokens::BUTTON_END, cx)
@@ -122,15 +152,77 @@ pub fn bare_search_input(state: &crate::Entity<crate::InputState>, cx: &App) -> 
         )
 }
 
-/// Builds the source trigger at the start of the search field.
-pub fn source_trigger(id: impl Into<ElementId>, cx: &App) -> Button {
-    crate::secondary_button(id, false, cx)
-        .flex_shrink_0()
-        .h(SOURCE_HEIGHT)
-        .rounded(SOURCE_RADIUS)
-        .ps(tokens::BUTTON_START, cx)
-        .pe(tokens::SELECT_END, cx)
-        .dropdown_caret(true)
+fn source_surface(id: ElementId, aggregate: bool, cx: &App) -> Button {
+    let colors = Palette::current(cx).colors();
+    if aggregate {
+        Button::new(id)
+            .secondary()
+            .w(AGGREGATE_WIDTH)
+            .h(AGGREGATE_HEIGHT)
+            .rounded(AGGREGATE_RADIUS)
+            .shadow(vec![
+                tokens::shadow_offset(colors.menu_shadow_near, px(1.), px(0.), false),
+                tokens::shadow_offset(colors.menu_shadow_near, px(2.), px(2.), false),
+            ])
+            .border_t_1()
+            .border_color(cx.theme().foreground.opacity(0.16))
+            .pe(tokens::BUTTON_END, cx)
+    } else {
+        let fill = rgb(colors.preview_surface).into();
+        let style = ButtonCustomVariant::new(cx)
+            .color(fill)
+            .foreground(cx.theme().foreground)
+            .hover(cx.theme().secondary)
+            .active(cx.theme().secondary_active);
+        Button::new(id)
+            .custom(style)
+            .w(SOURCE_WIDTH)
+            .h(SOURCE_HEIGHT)
+            .rounded(SOURCE_RADIUS)
+            .bg(fill)
+            .border_0()
+            .pe(SOURCE_RADIUS, cx)
+    }
+}
+
+/// The standalone and inset variants align the query at the same horizontal position.
+pub fn source_trigger(
+    id: impl Into<ElementId>,
+    mark: CatalogMark,
+    label: impl Into<SharedString>,
+    cx: &App,
+) -> Button {
+    let aggregate = mark == CatalogMark::Aggregate;
+    let trigger = source_surface(id.into(), aggregate, cx);
+    let text = if mark == CatalogMark::CurseForge {
+        tokens::SELECT_TEXT
+    } else {
+        KIND_TEXT
+    };
+    trigger.flex_shrink_0().ps(tokens::BUTTON_START, cx).child(
+        h_flex()
+            .w_full()
+            .child(mark.render(cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .ms(if aggregate { px(10.) } else { px(9.) }, cx)
+                    .text_size(text)
+                    .font_weight(if aggregate {
+                        FontWeight::BOLD
+                    } else {
+                        tokens::SELECT_WEIGHT
+                    })
+                    .child(label.into()),
+            )
+            .child(
+                Icon::new(IconName::ChevronDown)
+                    .size_4()
+                    .text_color(cx.theme().muted_foreground),
+            ),
+    )
 }
 
 /// Builds the keyboard hint at the end of the search field.

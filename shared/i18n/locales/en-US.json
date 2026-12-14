@@ -212,7 +212,7 @@
   "discover.source": "Source",
   "discover.source-failed": "{source} could not be searched. {reason}",
   "discover.source-skipped-key": "{source} was skipped because no API key is configured.",
-  "discover.source.all": "All sources",
+  "discover.source.all": "All",
   "discover.versions": "Versions",
   "discover.view-project": "View project",
   "content-index.pack-badge": "Modpack",

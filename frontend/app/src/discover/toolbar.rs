@@ -9,10 +9,10 @@ use std::rc::Rc;
 
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Focusable, Icon, IntoElement,
-    QuietMenu, QuietMenuItem, QuietTabs, Window, active_filter_button, bare_search_input,
-    discover_title, div, filter_button, h_flex, quiet_dropdown, search_field, secondary_button,
-    shortcut_hint, source_trigger, toolbar_divider, v_flex,
+    ActiveTheme, Anchor, AnyElement, App, CatalogMark, Context, DesignIcon, Focusable, Icon,
+    IntoElement, QuietMenu, QuietMenuItem, QuietTabs, Window, active_filter_button,
+    bare_search_input, discover_title, div, filter_button, h_flex, quiet_dropdown, search_field,
+    secondary_button, shortcut_hint, source_trigger, toolbar_divider, v_flex,
 };
 
 use super::presentation::ResultLayout;
@@ -55,17 +55,23 @@ impl Discover {
     }
 
     fn render_search(&self, window: &Window, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
-        let label = tr(cx, self.input_label());
+        let aggregate = self.lookup_scope() == SearchScope::All;
         let focused = self.input.read(cx).focus_handle(cx).is_focused(window);
-        search_field(focused, cx)
+        let field = search_field(focused, cx)
             .id("discover-search-field")
-            .child(self.render_provider(cx))
+            .when(!aggregate, |field| field.child(self.render_provider(cx)))
             .child(
                 bare_search_input(&self.input, cx)
                     .id("catalog-query")
-                    .aria_label(label),
+                    .aria_label(tr(cx, self.input_label())),
             )
-            .child(shortcut_hint("/", cx).mr_1p5())
+            .child(shortcut_hint("/", cx).mr_1p5());
+        h_flex()
+            .min_w_0()
+            .flex_1()
+            .gap_3()
+            .when(aggregate, |row| row.child(self.render_provider(cx)))
+            .child(field)
     }
 
     pub(super) fn set_layout(&mut self, layout: ResultLayout, cx: &mut Context<'_, Self>) {
@@ -187,8 +193,7 @@ impl Discover {
         let scopes = SCOPES.map(|scope| self.supports_scope(scope));
         let select: Rc<IndexSelection> = Rc::new(cx.listener(Self::select_scope));
         quiet_dropdown(
-            source_trigger("catalog-source", cx)
-                .label(current.to_owned())
+            source_trigger("catalog-source", source_mark(selected), current, cx)
                 .accessibility_label(format!("{source} · {current}")),
             Anchor::TopLeft,
             false,
@@ -254,6 +259,15 @@ impl Discover {
     }
 }
 
+fn source_mark(scope: SearchScope) -> CatalogMark {
+    match scope {
+        SearchScope::All => CatalogMark::Aggregate,
+        SearchScope::Only(Provider::Modrinth) => CatalogMark::Modrinth,
+        SearchScope::Only(Provider::CurseForge) => CatalogMark::CurseForge,
+        SearchScope::Only(Provider::BbsMc) => CatalogMark::BbsMc,
+    }
+}
+
 fn scope_menu(
     mut menu: QuietMenu,
     selected: SearchScope,
@@ -267,7 +281,10 @@ fn scope_menu(
             continue;
         }
         let select = select.clone();
-        let item = QuietMenuItem::new(scope_label(scope, cx)).checked(scope == selected);
+        let mark = source_mark(scope);
+        let item = QuietMenuItem::new(scope_label(scope, cx))
+            .artwork(move |cx| mark.render(cx))
+            .checked(scope == selected);
         menu = menu.item(item.on_click(move |window, cx| select(&index, window, cx)));
     }
     menu

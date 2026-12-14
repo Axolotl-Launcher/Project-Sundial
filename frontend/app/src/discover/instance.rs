@@ -10,7 +10,7 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_scheduler::UiKey;
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{AnyElement, App, Context, ElementId, Task, Window, h_flex, kind_tab};
+use axlauncher_ui::{AnyElement, App, Context, ElementId, Task, Window, kind_tab, kind_tabs};
 
 use crate::{
     content_cart::CartKey, event_subscriptions::PanelSubscriptions, i18n::tr,
@@ -300,22 +300,13 @@ impl Discover {
             .enumerate()
             .filter_map(|(index, (kind, _))| {
                 let kind = ProjectKind::for_resource(*kind)?;
-                Some(Self::destination_tab(
-                    index,
-                    kind,
-                    index == source.selected,
-                    cx,
+                let active = index == source.selected;
+                Some((
+                    active,
+                    Self::destination_tab(index, kind, active, cx).into_any_element(),
                 ))
             });
-        Some(
-            h_flex()
-                .id("instance-content-kinds")
-                .min_w_0()
-                .flex_wrap()
-                .gap_1p5()
-                .children(tabs)
-                .into_any_element(),
-        )
+        Some(kind_tabs("instance-content-kinds", tabs, cx))
     }
 
     fn destination_tab(

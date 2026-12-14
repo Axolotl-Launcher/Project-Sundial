@@ -6,7 +6,9 @@
 
 use std::borrow::Cow;
 
+mod catalog;
 mod loader;
+pub use catalog::CatalogMark;
 pub use loader::{LoaderMark, loader_mark};
 
 use gpui_kit::assets::{Assets as KitAssets, icon_assets};
@@ -20,16 +22,23 @@ icon_assets!(
     DesignIcons,
     [
         ArrowUpDown,
+        BookOpen,
         Box,
         Boxes,
+        Bug,
+        Building2,
+        CalendarDays,
         ChevronsRight,
         ClipboardCopy,
         Clock,
+        CodeXml,
+        Coffee,
         Compass,
         Crosshair,
         Dices,
         Download,
         Expand,
+        ExternalLink,
         FileBox,
         FileCode,
         Flag,
@@ -50,18 +59,22 @@ icon_assets!(
         LocateFixed,
         Lock,
         MapPin,
+        MessageCircle,
+        Monitor,
         MoveDiagonal,
         Package,
         Pickaxe,
         Pin,
         Puzzle,
         Scale,
+        Server,
         Share,
         Share2,
         Shrink,
         Sun,
         Trash,
         Unlink,
+        UserRound,
     ]
 );
 

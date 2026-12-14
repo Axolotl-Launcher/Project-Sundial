@@ -212,7 +212,7 @@
   "discover.source": "来源",
   "discover.source-failed": "无法搜索 {source}。{reason}",
   "discover.source-skipped-key": "尚未配置 API 密钥，已跳过 {source}。",
-  "discover.source.all": "全部来源",
+  "discover.source.all": "聚合",
   "discover.versions": "版本",
   "discover.view-project": "查看项目",
   "content-index.pack-badge": "整合包",

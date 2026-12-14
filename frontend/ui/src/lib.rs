@@ -47,7 +47,7 @@ mod tokens;
 #[cfg(feature = "test-support")]
 use gpui_component as _;
 
-pub use asset_source::{DesignIcon, LauncherAssets, LoaderMark, loader_mark};
+pub use asset_source::{CatalogMark, DesignIcon, LauncherAssets, LoaderMark, loader_mark};
 pub use card::{
     card_art, card_body, card_footer, card_loader, gallery_badge, gallery_body, gallery_cover,
     gallery_favorite, instance_card, new_instance_card,
@@ -79,7 +79,7 @@ pub use controls::{
 pub use controls::{choose_directory, choose_file};
 pub use discover::{
     bare_search_input, captioned_rule, choice_trigger, discover_title, file_action, kind_tab,
-    search_field, shortcut_hint, source_trigger, target_selector,
+    kind_tabs, search_field, shortcut_hint, source_trigger, target_selector,
 };
 pub use discover_capsule::{
     CAPSULE_BOTTOM, CAPSULE_HEIGHT, capsule_art, capsule_count, capsule_next, capsule_rule,

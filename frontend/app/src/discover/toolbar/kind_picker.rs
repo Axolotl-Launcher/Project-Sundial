@@ -11,7 +11,7 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     Anchor, AnyElement, App, Context, DesignIcon, Disableable, Entity, IndexPath, IntoElement,
     QuietMenu, QuietMenuItem, SelectEvent, SelectItem, SelectState, SharedString, Window,
-    drawer_icon_button, h_flex, kind_tab, quiet_dropdown,
+    drawer_icon_button, kind_tab, kind_tabs, quiet_dropdown,
 };
 
 use super::project_labels::{kind_icon, kind_label};
@@ -129,20 +129,20 @@ impl Discover {
         let tabs = PRIMARY_KINDS
             .into_iter()
             .filter(|kind| available.contains(kind))
-            .map(|kind| self.kind_button(kind, kind == selected, disabled, cx));
+            .map(|kind| {
+                let active = kind == selected;
+                (active, self.kind_button(kind, active, disabled, cx))
+            });
         let more: Vec<_> = available
             .iter()
             .copied()
             .filter(|kind| !PRIMARY_KINDS.contains(kind))
             .collect();
-        h_flex()
-            .id("catalog-kind")
-            .min_w_0()
-            .flex_wrap()
-            .gap_1p5()
-            .children(tabs)
-            .children((!more.is_empty()).then(|| self.more_kinds(more, selected, cx)))
-            .into_any_element()
+        let active = more
+            .contains(&selected)
+            .then(|| (true, self.kind_button(selected, true, disabled, cx)));
+        let overflow = (!more.is_empty()).then(|| (false, self.more_kinds(more, selected, cx)));
+        kind_tabs("catalog-kind", tabs.chain(active).chain(overflow), cx)
     }
 
     fn kind_button(
@@ -170,18 +170,9 @@ impl Discover {
         selected: ProjectKind,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        let current = kinds.contains(&selected);
-        let label = if current {
-            kind_label(selected, cx)
-        } else {
-            tr(cx, "discover.kind.more")
-        };
+        let label = tr(cx, "discover.kind.more");
         let select: Rc<KindSelection> = Rc::new(cx.listener(Self::choose_kind));
-        let trigger = if current {
-            kind_tab("catalog-kind-more", kind_icon(selected), label, true, cx)
-        } else {
-            drawer_icon_button("catalog-kind-more", DesignIcon::Ellipsis, label, cx)
-        };
+        let trigger = drawer_icon_button("catalog-kind-more", DesignIcon::Ellipsis, label, cx);
         quiet_dropdown(trigger, Anchor::TopLeft, false, move |menu, _, cx| {
             kinds_menu(menu, &kinds, selected, &select, cx)
         })
