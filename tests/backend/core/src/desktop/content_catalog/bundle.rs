@@ -60,7 +60,7 @@ fn outcomes(report: &SaveReport) -> Vec<&SaveOutcome> {
 #[tokio::test]
 async fn folder_keeps_successful_files_under_free_names_and_reports_failures() {
     let folder = tempfile::tempdir().unwrap();
-    fs::write(folder.path().join("lib.jar"), "user file").unwrap();
+    fs::write(folder.path().join("Lib.jar"), "user file").unwrap();
     let files = [
         catalog_file("lib.jar", "first"),
         catalog_file("LIB.jar", "second"),
@@ -90,7 +90,7 @@ async fn folder_keeps_successful_files_under_free_names_and_reports_failures() {
     assert!(!report.is_complete());
     assert_eq!(report.archive, None);
     assert_eq!(
-        fs::read_to_string(folder.path().join("lib.jar")).unwrap(),
+        fs::read_to_string(folder.path().join("Lib.jar")).unwrap(),
         "user file"
     );
     assert!(fs::read_to_string(first).unwrap().contains("/first/"));

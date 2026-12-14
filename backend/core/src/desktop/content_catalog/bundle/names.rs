@@ -4,6 +4,8 @@
 //! Distinct file names for files that share a destination.
 
 use std::collections::HashSet;
+use std::io;
+use std::path::Path;
 
 use super::VersionFile;
 
@@ -16,11 +18,19 @@ pub(super) fn file_name(file: &VersionFile) -> Result<&str, String> {
         .ok_or_else(|| format!("The file name \"{}\" cannot be used here.", file.name()))
 }
 
-/// Names already handed out for one destination, compared case-insensitively for Windows.
+/// Reserve existing and newly assigned names using the same case folding on every platform.
 #[derive(Default)]
 pub(super) struct UniqueNames(HashSet<String>);
 
 impl UniqueNames {
+    pub(super) fn in_folder(folder: &Path) -> io::Result<Self> {
+        let mut names = Self::default();
+        for entry in axlauncher_storage::folder_entry_names(folder)? {
+            names.0.extend(entry?.to_str().map(folded));
+        }
+        Ok(names)
+    }
+
     /// The name itself, else `stem (2).ext`, `stem (3).ext` and so on: the first that neither
     /// this set nor `occupied` has taken.
     pub(super) fn claim(&mut self, name: &str, occupied: impl Fn(&str) -> bool) -> Option<String> {

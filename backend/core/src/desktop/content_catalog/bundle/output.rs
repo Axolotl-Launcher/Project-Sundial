@@ -30,7 +30,7 @@ pub(in crate::desktop::content_catalog) fn publish(
                 (fetched, _) => fetched,
             });
     match target {
-        SaveTarget::Folder(folder) => Ok(into_folder(files, fetched, folder)),
+        SaveTarget::Folder(folder) => into_folder(files, fetched, folder),
         SaveTarget::Archive(path) => into_archive(files, fetched.collect(), path),
     }
 }
@@ -39,8 +39,8 @@ fn into_folder(
     files: &[VersionFile],
     fetched: impl Iterator<Item = Fetched>,
     folder: &Path,
-) -> SaveReport {
-    let mut names = UniqueNames::default();
+) -> Result<SaveReport, CatalogDownloadError> {
+    let mut names = UniqueNames::in_folder(folder).map_err(super::failed)?;
     let files = files
         .iter()
         .zip(fetched)
@@ -56,10 +56,10 @@ fn into_folder(
             saved(file, outcome)
         })
         .collect();
-    SaveReport {
+    Ok(SaveReport {
         files,
         archive: None,
-    }
+    })
 }
 
 fn save_into(
