@@ -138,7 +138,7 @@ impl Discover {
         h_flex()
             .id("catalog-kind")
             .min_w_0()
-            .overflow_hidden()
+            .flex_wrap()
             .gap_1p5()
             .children(tabs)
             .children((!more.is_empty()).then(|| self.more_kinds(more, selected, cx)))

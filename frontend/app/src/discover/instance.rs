@@ -311,7 +311,7 @@ impl Discover {
             h_flex()
                 .id("instance-content-kinds")
                 .min_w_0()
-                .overflow_hidden()
+                .flex_wrap()
                 .gap_1p5()
                 .children(tabs)
                 .into_any_element(),

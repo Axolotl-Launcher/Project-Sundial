@@ -8,8 +8,8 @@ use gpui_kit::{base::LogicalStyledExt, prelude::FluentBuilder};
 
 use crate::discover_overlay::float_elevation;
 use crate::{
-    App, Button, ButtonVariants, Div, ElementId, FontWeight, Icon, Palette, SharedString, Styled,
-    div, h_flex, px, rgb, rgba, v_flex,
+    ActiveTheme, App, Button, ButtonVariants, Div, ElementId, FontWeight, Icon, Palette,
+    SharedString, Styled, div, h_flex, px, rgb, v_flex,
 };
 
 /// Height of the selection capsule; scrolling content reserves this much plus [`CAPSULE_BOTTOM`].
@@ -45,10 +45,12 @@ pub fn selection_capsule(cx: &App) -> Div {
     h_flex()
         .h(CAPSULE_HEIGHT)
         .gap_3()
-        .ps(CAPSULE_START, cx)
-        .pe(CAPSULE_END, cx)
+        .ps(CAPSULE_START - px(1.), cx)
+        .pe(CAPSULE_END - px(1.), cx)
         .rounded(CAPSULE_RADIUS)
-        .bg(rgb(colors.menu_bg))
+        .bg(rgb(colors.floating_toolbar))
+        .border_1()
+        .border_color(cx.theme().border)
         .shadow(float_elevation(cx))
 }
 
@@ -71,10 +73,10 @@ pub fn capsule_count(id: impl Into<ElementId>, label: impl Into<SharedString>, c
 /// Builds the divider between the count and the project icons.
 pub fn capsule_rule(cx: &App) -> Div {
     div()
-        .w(px(1.))
+        .w_px()
         .h(CAPSULE_RULE)
         .flex_shrink_0()
-        .bg(rgba(Palette::current(cx).colors().menu_separator))
+        .bg(cx.theme().border)
 }
 
 /// Builds one stacked project icon; later icons overlap earlier ones.
@@ -89,8 +91,8 @@ pub fn capsule_art(first: bool, cx: &App) -> Div {
         .overflow_hidden()
         .rounded(CAPSULE_ART_RADIUS)
         .border_2()
-        .border_color(rgb(colors.menu_bg))
-        .bg(rgb(colors.menu_picker_well))
+        .border_color(rgb(colors.floating_toolbar))
+        .bg(rgb(colors.project_cover))
 }
 
 /// Builds the capsule's next step, which expands into the review.
@@ -112,7 +114,9 @@ pub fn selection_sheet(cx: &App) -> Div {
         .max_h(LIST_MAX_HEIGHT)
         .overflow_hidden()
         .rounded(LIST_RADIUS)
-        .bg(rgb(colors.menu_bg))
+        .bg(rgb(colors.preview_surface))
+        .border_1()
+        .border_color(cx.theme().border)
         .shadow(float_elevation(cx))
 }
 

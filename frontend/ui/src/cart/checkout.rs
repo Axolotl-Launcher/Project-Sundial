@@ -8,9 +8,9 @@
 use gpui_kit::{base::LogicalStyledExt, prelude::FluentBuilder};
 
 use crate::{
-    ActiveTheme, App, Button, ButtonVariants, Div, ElementId, FontWeight, Icon, IconName,
-    InteractiveElement, IntoElement, Palette, ParentElement, SharedString, Styled, div, h_flex, px,
-    rgb, rgba, tokens, v_flex,
+    ActiveTheme, App, Button, Div, ElementId, FontWeight, Icon, IconName, InteractiveElement,
+    IntoElement, Palette, ParentElement, SharedString, Styled, div, h_flex, px, rgb, tokens,
+    v_flex,
 };
 
 /// Width of the target and summary column in the reference layout.
@@ -21,20 +21,20 @@ const CHECKOUT_SIDE_MIN_WIDTH: crate::Pixels = px(340.);
 pub const CHECKOUT_MAX_WIDTH: crate::Pixels = px(1256.);
 
 const PAGE_X: crate::Pixels = px(48.);
-const PAGE_TOP: crate::Pixels = px(36.);
+const PAGE_TOP: crate::Pixels = px(38.);
 const COLUMN_GAP: crate::Pixels = px(56.);
-const TITLE_TEXT: crate::Pixels = px(30.);
-const TITLE_LINE: crate::Pixels = px(42.);
-const HEADING_TEXT: crate::Pixels = px(18.);
-const HEADING_LINE: crate::Pixels = px(26.);
+const TITLE_TEXT: crate::Pixels = px(32.);
+const TITLE_LINE: crate::Pixels = px(48.);
+const HEADING_TEXT: crate::Pixels = px(19.);
+const HEADING_LINE: crate::Pixels = px(29.);
 const CARD_RADIUS: crate::Pixels = px(16.);
-const CARD_PAD: crate::Pixels = px(20.);
+const CARD_PAD: crate::Pixels = px(24.);
 const ROW_MIN_HEIGHT: crate::Pixels = px(78.);
 const ROW_X: crate::Pixels = px(18.);
-const ROW_ART: crate::Pixels = px(48.);
-const ROW_ART_RADIUS: crate::Pixels = px(12.);
-const ROW_NAME: crate::Pixels = px(16.);
-const ROW_DETAIL: crate::Pixels = px(13.);
+const ROW_ART: crate::Pixels = px(52.);
+const ROW_ART_RADIUS: crate::Pixels = px(13.);
+const ROW_NAME: crate::Pixels = px(17.);
+const ROW_DETAIL: crate::Pixels = px(14.);
 const CLOSE_SIZE: crate::Pixels = px(40.);
 const CLOSE_RADIUS: crate::Pixels = px(12.);
 const TOTAL_TEXT: crate::Pixels = px(24.);
@@ -45,12 +45,22 @@ const ACTION_END: crate::Pixels = px(32.);
 
 /// Builds the scrolling page inside the expanded surface.
 pub fn checkout_page() -> Div {
-    v_flex().w_full().pt(PAGE_TOP).px(PAGE_X).pb_10().gap_5()
+    v_flex()
+        .w_full()
+        .items_center()
+        .pt(PAGE_TOP)
+        .px(PAGE_X)
+        .pb_10()
+        .gap_5()
 }
 
 /// Builds the bar with "continue choosing" at the start and close at the end.
 pub fn checkout_bar() -> Div {
-    h_flex().w_full().justify_between().gap_3()
+    h_flex()
+        .w_full()
+        .max_w(CHECKOUT_MAX_WIDTH)
+        .justify_between()
+        .gap_3()
 }
 
 /// Builds the close action; the caller places the Esc hint beside it.
@@ -60,12 +70,11 @@ pub fn checkout_close(
     cx: &App,
 ) -> Button {
     let label = label.into();
-    let colors = Palette::current(cx).colors();
-    Button::new(id)
-        .ghost()
+    crate::secondary_button(id, false, cx)
         .size(CLOSE_SIZE)
         .rounded(CLOSE_RADIUS)
-        .bg(rgb(colors.toolbar))
+        .ps(px(0.), cx)
+        .pe(px(0.), cx)
         .icon(IconName::Close)
         .accessibility_label(label.clone())
         .tooltip(label)
@@ -74,6 +83,9 @@ pub fn checkout_close(
 /// Builds the page title.
 pub fn checkout_title(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
+        .w_full()
+        .max_w(CHECKOUT_MAX_WIDTH)
+        .pb_6()
         .text_size(TITLE_TEXT)
         .line_height(TITLE_LINE)
         .font_weight(FontWeight::BOLD)
@@ -121,15 +133,16 @@ pub fn checkout_heading(
         .children(badge)
 }
 
-/// Builds a raised card that groups rows or the summary.
+/// Builds a card that groups rows or the summary.
 pub fn checkout_card(cx: &App) -> Div {
-    let palette = Palette::current(cx);
+    let colors = Palette::current(cx).colors();
     v_flex()
         .w_full()
         .overflow_hidden()
         .rounded(CARD_RADIUS)
-        .bg(rgb(palette.list_colors().odd))
-        .shadow(palette.colors().highlight_elevation())
+        .bg(rgb(colors.surface))
+        .border_1()
+        .border_color(cx.theme().border)
 }
 
 /// Builds a card row: the art, the name and detail, then trailing content.
@@ -149,7 +162,7 @@ pub fn checkout_row(
         .py_3()
         .gap_4()
         .border_b_1()
-        .border_color(rgba(colors.menu_separator))
+        .border_color(cx.theme().border)
         .child(
             h_flex()
                 .size(ROW_ART)
@@ -158,7 +171,7 @@ pub fn checkout_row(
                 .justify_center()
                 .overflow_hidden()
                 .rounded(ROW_ART_RADIUS)
-                .bg(rgb(colors.menu_picker_well))
+                .bg(rgb(colors.project_cover))
                 .child(art),
         )
         .child(
@@ -237,7 +250,7 @@ pub fn checkout_total(
         .items_end()
         .pt_4()
         .border_t_1()
-        .border_color(rgba(colors.menu_separator))
+        .border_color(cx.theme().border)
         .child(
             div()
                 .text_size(tokens::CONTROL_TEXT)

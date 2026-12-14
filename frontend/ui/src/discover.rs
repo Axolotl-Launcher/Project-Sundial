@@ -32,6 +32,7 @@ const SOURCE_HEIGHT: crate::Pixels = px(38.);
 const SOURCE_RADIUS: crate::Pixels = px(11.);
 const SHORTCUT_SIZE: crate::Pixels = px(24.);
 const SHORTCUT_RADIUS: crate::Pixels = px(6.);
+const SHORTCUT_TEXT: crate::Pixels = px(12.);
 const TARGET_MAX_WIDTH: crate::Pixels = px(320.);
 const TARGET_ART: crate::Pixels = px(36.);
 const TARGET_ART_RADIUS: crate::Pixels = px(11.);
@@ -63,8 +64,12 @@ pub fn kind_tab(
     } else {
         rgb(colors.icon_button_foreground).into()
     };
-    let button = Button::new(id)
-        .ghost()
+    let button = if selected {
+        crate::secondary_button(id, false, cx).bg(cx.theme().button_secondary_hover)
+    } else {
+        Button::new(id).ghost()
+    };
+    button
         .h(KIND_HEIGHT)
         .ps(tokens::BUTTON_END, cx)
         .pe(tokens::BUTTON_END, cx)
@@ -77,29 +82,30 @@ pub fn kind_tab(
             tokens::INPUT_WEIGHT
         })
         .icon_size(KIND_ICON)
-        .icon(icon.into().text_color(tone))
-        .label(label);
-    if selected {
-        button
-            .bg(rgb(colors.toolbar))
-            .shadow(colors.highlight_elevation())
-    } else {
-        button
-    }
+        .icon_color(if selected {
+            rgb(colors.accent_text).into()
+        } else {
+            tone
+        })
+        .icon(icon.into())
+        .toggled(selected)
+        .label(label)
 }
 
 /// Builds the recessed band that holds the source menu, query and shortcut hint.
-pub fn search_field(cx: &App) -> Div {
+pub fn search_field(focused: bool, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
+    let theme = cx.theme();
     h_flex()
         .flex_1()
         .min_w_0()
         .h(SEARCH_HEIGHT)
         .gap_2()
-        .p(SEARCH_INSET)
+        .p(SEARCH_INSET - px(1.))
         .rounded(SEARCH_RADIUS)
         .bg(colors.recessed())
-        .shadow(colors.recessed_elevation())
+        .border_1()
+        .border_color(if focused { theme.ring } else { theme.border })
 }
 
 /// Builds the query editor inside [`search_field`], without a field of its own.
@@ -107,6 +113,7 @@ pub fn bare_search_input(state: &crate::Entity<crate::InputState>, cx: &App) -> 
     crate::Input::new(state)
         .appearance(false)
         .flex_1()
+        .min_w_0()
         .text_size(SEARCH_TEXT)
         .prefix(
             Icon::new(IconName::Search)
@@ -137,7 +144,7 @@ pub fn shortcut_hint(key: impl Into<SharedString>, cx: &App) -> Div {
         .justify_center()
         .rounded(SHORTCUT_RADIUS)
         .bg(rgb(colors.tag))
-        .text_size(tokens::TAG_TEXT)
+        .text_size(SHORTCUT_TEXT)
         .font_weight(tokens::SELECT_WEIGHT)
         .text_color(rgb(colors.icon_button_foreground))
         .child(key.into())
@@ -194,23 +201,25 @@ pub fn target_selector(
         .ps(tokens::SELECT_START, cx)
         .pe(tokens::BUTTON_START, cx)
         .child(
-            h_flex().min_w_0().gap_2p5().child(well).child(lines).child(
-                Icon::new(IconName::ChevronDown)
-                    .size(tokens::SEGMENT_ICON_SIZE)
-                    .text_color(tone),
-            ),
+            h_flex()
+                .w_full()
+                .min_w_0()
+                .gap_2p5()
+                .child(well)
+                .child(lines)
+                .child(
+                    Icon::new(IconName::ChevronDown)
+                        .size(tokens::SEGMENT_ICON_SIZE)
+                        .flex_shrink_0()
+                        .text_color(tone),
+                ),
         )
 }
 
 /// Builds a section rule with its caption centred, as in the download dialog.
 pub fn captioned_rule(caption: impl Into<SharedString>, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
-    let line = || {
-        div()
-            .flex_1()
-            .h(px(1.))
-            .bg(crate::rgba(colors.menu_separator))
-    };
+    let line = || div().flex_1().h_px().bg(cx.theme().border);
     h_flex()
         .w_full()
         .gap_4()
@@ -247,7 +256,8 @@ pub fn choice_trigger(
                 .w_full()
                 .min_w_0()
                 .gap_3()
-                .child(icon.into().size(KIND_ICON).text_color(tone))
+                .text_color(tone)
+                .child(icon.into().size(KIND_ICON))
                 .child(
                     div()
                         .flex_1()

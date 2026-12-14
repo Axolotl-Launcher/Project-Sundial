@@ -15,7 +15,9 @@ use crate::{
     ActiveTheme, AnyElement, App, Context, FontWeight, Hsla, Icon, IconName, IndexPath,
     InteractiveElement, IntoElement, Length, ListSizingBehavior, MouseButton, ParentElement, Role,
     ScrollableElement, Scrollbar, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    Window, div, h_flex, px, rems, rgb, rgba, tokens, uniform_list, v_flex,
+    Window, div, h_flex, px, rems, rgb, rgba,
+    surfaces::{choice_background, menu_surface},
+    tokens, uniform_list, v_flex,
 };
 
 impl<D> SelectState<D>
@@ -28,11 +30,10 @@ where
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        let colors = crate::Palette::current(cx).colors();
         let min_width = self.bounds.size.width.max(tokens::MENU_WIDTH);
         let sections = self.delegate.sections_count(cx);
 
-        let mut surface = v_flex()
+        let mut surface = menu_surface(cx)
             .id("quiet-select-menu")
             .debug_selector(|| "quiet-select-menu".into())
             .test_support()
@@ -42,9 +43,6 @@ where
             .relative()
             .p(tokens::MENU_PADDING)
             .gap_0()
-            .rounded(tokens::POPUP_RADIUS)
-            .bg(rgb(colors.menu_bg))
-            .shadow(colors.menu_elevation())
             .on_action(cx.listener(Self::on_select_up))
             .on_action(cx.listener(Self::on_select_down))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -209,7 +207,7 @@ where
                     el.child(
                         Icon::new(IconName::Check)
                             .size(tokens::MENU_CHECK_SIZE)
-                            .text_color(rgb(colors.menu_accent)),
+                            .text_color(text_color),
                     )
                 })
                 .into_any_element(),
@@ -256,18 +254,12 @@ fn row_palette(
             tokens::INPUT_WEIGHT,
         );
     }
-    if checked {
-        return (
-            Some(rgb(colors.menu_selected_bg).into()),
-            rgb(colors.menu_accent).into(),
-            FontWeight::BOLD,
-        );
-    }
-    (
-        highlighted.then(|| rgba(colors.menu_hover).into()),
-        cx.theme().foreground,
-        tokens::INPUT_WEIGHT,
-    )
+    let (text, weight) = if checked {
+        (rgb(colors.accent_text).into(), tokens::SELECT_WEIGHT)
+    } else {
+        (cx.theme().popover_foreground, tokens::INPUT_WEIGHT)
+    };
+    (choice_background(checked, highlighted, cx), text, weight)
 }
 
 fn row_text(content: impl IntoElement, text_color: Hsla, weight: FontWeight) -> AnyElement {

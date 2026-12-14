@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_ui::{Element, RenderOnce, WindowOptions, kit};
+use axlauncher_ui::{Element, RenderOnce, WindowOptions, kit, size};
 use gpui::{TestAppContext, VisualTestContext};
 
 use super::*;
@@ -74,7 +74,7 @@ fn separate_metadata_labels_have_distinct_accessibility_ids() {
 #[test]
 fn unbound_browsing_offers_the_target_and_layouts_without_a_capsule() {
     use axlauncher_core::desktop::{content_catalog::ProjectKind, settings::LauncherLanguage};
-    use axlauncher_ui::{Palette, accessibility_snapshots};
+    use axlauncher_ui::Palette;
 
     let lifecycle = DesktopLifecycle::start().unwrap();
     let app = TestAppContext::single();
@@ -88,41 +88,58 @@ fn unbound_browsing_offers_the_target_and_layouts_without_a_capsule() {
     });
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| {
-        assert_surface(window, cx);
+        assert_catalog_surface(window, cx);
         discover.update(cx, |view, cx| {
             view.select_kind(ProjectKind::Mod, window, cx);
             assert_eq!(view.kind(cx), ProjectKind::Mod);
             view.set_layout(super::super::presentation::ResultLayout::List, cx);
             assert!(view.presentation.layout() == super::super::presentation::ResultLayout::List);
         });
-        assert_surface(window, cx);
+        assert_catalog_surface(window, cx);
     });
     let modes = [
         (Palette::Dark, LauncherLanguage::English),
         (Palette::Light, LauncherLanguage::SimplifiedChinese),
     ];
     for (palette, language) in modes {
+        window.simulate_resize(size(px(638.), px(516.)));
         window.update(|window, cx| {
             palette.install(cx);
             crate::i18n::set_language(language, cx);
-            assert_surface(window, cx);
+            assert_catalog_surface(window, cx);
         });
     }
     app.quit();
+}
 
-    fn assert_surface(window: &mut Window, cx: &mut App) {
-        window.draw(cx).clear(cx);
-        let snapshots = accessibility_snapshots(window);
-        let present = |id: &str| {
-            let id = ElementId::from(id.to_owned());
-            snapshots.iter().any(|entry| entry.path().contains(&id))
-        };
-        assert!(present("discover-target"));
-        assert!(present("discover-layout"));
-        // Without an instance there is nothing to install, so no capsule.
-        assert!(!present("content-cart-review-pending"));
-        assert!(!present("modpack-panel-install"));
+fn assert_catalog_surface(window: &mut Window, cx: &mut App) {
+    window.draw(cx).clear(cx);
+    let snapshots = axlauncher_ui::accessibility_snapshots(window);
+    let bound = |id: &str| {
+        let id = ElementId::from(id.to_owned());
+        snapshots
+            .iter()
+            .find(|entry| entry.path().contains(&id))
+            .map(|entry| entry.bounds())
+    };
+    let target = bound("discover-target").unwrap();
+    let layout = bound("discover-layout").unwrap();
+    assert!(target.right() <= window.viewport_size().width - PAGE_INSET);
+    for kind in [
+        "modpack",
+        "mod",
+        "resource-pack",
+        "shader",
+        "data-pack",
+        "more",
+    ] {
+        let kind = bound(&format!("catalog-kind-{kind}")).unwrap();
+        assert!(kind.right() <= layout.left());
+        assert!(kind.bottom() <= target.top());
     }
+    // Without an instance there is nothing to install, so no capsule.
+    assert!(bound("content-cart-review-pending").is_none());
+    assert!(bound("modpack-panel-install").is_none());
 }
 
 #[test]

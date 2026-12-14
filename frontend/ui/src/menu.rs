@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Quiet dropdown menus implementing Ardot's dark and light menu specifications.
+//! Quiet dropdown menus for the launcher.
 
 mod anchored;
 mod dropdown;
@@ -19,12 +19,13 @@ use gpui_kit::prelude::FluentBuilder;
 
 use crate::{
     App, AppContext, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
-    InputEvent, InputState, InteractiveElement, IntoElement, KeyDownEvent, Modifiers, Palette,
+    InputEvent, InputState, InteractiveElement, IntoElement, KeyDownEvent, Modifiers,
     ParentElement, Pixels, Render, Role, ScrollHandle, ScrollableElement, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, rems, rgb, tokens, v_flex,
+    StatefulInteractiveElement, Styled, Subscription, Window, rems, tokens, v_flex,
 };
 
 use crate::controls::menu_search_box;
+use crate::surfaces::menu_surface;
 pub(crate) use anchored::anchored_element_popup;
 pub use dropdown::quiet_dropdown;
 pub use filter::{QuietFilterItem, QuietFilterMenu};
@@ -346,11 +347,10 @@ impl Render for QuietMenu {
             self.scroll_to_checked(cx);
             self.request_more_near_end(window, cx);
         }
-        let colors = Palette::current(cx).colors();
         let visible = self.visible_indices(cx);
         let (min_width, max_width, max_height) = self.menu_bounds(window);
 
-        v_flex()
+        menu_surface(cx)
             .id("quiet-menu")
             .test_support()
             .role(Role::Menu)
@@ -358,9 +358,6 @@ impl Render for QuietMenu {
             .track_focus(&self.focus_handle)
             .occlude()
             .relative()
-            .rounded(tokens::POPUP_RADIUS)
-            .bg(rgb(colors.menu_bg))
-            .shadow(colors.menu_elevation())
             .on_action(cx.listener(Self::on_select_up))
             .on_action(cx.listener(Self::on_select_down))
             .on_action(cx.listener(Self::on_confirm))

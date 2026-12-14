@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The Ardot window shell: a client-drawn 44px title bar on the chrome surface.
+//! The launcher window shell draws its own title bar on the chrome surface.
 //!
 //! The platforms differ in who draws the window controls:
 //!
@@ -50,10 +50,9 @@ const TRAFFIC_LIGHT_Y: crate::Pixels = px(15.);
 const CONTROL_WIDTH: crate::Pixels = px(46.);
 const CONTROL_ICON: crate::Pixels = px(16.);
 const BRAND_GAP: crate::Pixels = px(10.);
-const BRAND_MARK_WIDTH: crate::Pixels = px(31.);
-const BRAND_MARK_HEIGHT: crate::Pixels = px(22.);
-const BRAND_TEXT: crate::Pixels = px(17.);
-const BRAND_LINE: crate::Pixels = px(22.);
+const BRAND_MARK_SIZE: crate::Pixels = px(28.);
+const BRAND_TEXT: crate::Pixels = px(18.);
+const BRAND_LINE: crate::Pixels = px(24.);
 
 static BRAND_MARK: LazyLock<Arc<Image>> = LazyLock::new(|| {
     Arc::new(Image::from_bytes(
@@ -202,15 +201,14 @@ fn brand_mark(brand: impl Into<SharedString>, cx: &App) -> impl IntoElement {
         .gap(BRAND_GAP)
         .child(
             img(BRAND_MARK.clone())
-                .w(BRAND_MARK_WIDTH)
-                .h(BRAND_MARK_HEIGHT)
+                .size(BRAND_MARK_SIZE)
                 .object_fit(crate::ObjectFit::Contain),
         )
         .child(
             div()
                 .text_size(BRAND_TEXT)
                 .line_height(BRAND_LINE)
-                .font_weight(crate::FontWeight::SEMIBOLD)
+                .font_weight(crate::FontWeight::BOLD)
                 .text_color(cx.theme().foreground)
                 .child(brand.into()),
         )

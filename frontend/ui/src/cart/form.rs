@@ -113,8 +113,8 @@ impl NoteTone {
         match self {
             Self::Muted => cx.theme().muted_foreground,
             Self::Accent => rgb(Palette::current(cx).colors().accent_text).into(),
-            Self::Danger => rgb(tokens::PROGRESS_ERROR).into(),
-            Self::Success => rgb(tokens::PROGRESS_SUCCESS).into(),
+            Self::Danger => rgb(Palette::current(cx).colors().danger_text).into(),
+            Self::Success => cx.theme().success,
         }
     }
 }

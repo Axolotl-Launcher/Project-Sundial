@@ -1,9 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Quiet-drawn tab lists on GPUI Kit's unstyled `base::Tabs`: the segmented
-//! selector and the folder tabs. Base owns the tab-list semantics, roving
-//! focus, arrow-key navigation and activation; this module owns every pixel.
+//! Segmented and folder tab styling for GPUI Kit's `base::Tabs`.
 
 use std::rc::Rc;
 
@@ -19,8 +17,11 @@ use crate::{
 
 type ChangeHandler = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 
-const SEGMENT_HEIGHT: crate::Pixels = px(26.);
-const SEGMENT_RADIUS: crate::Pixels = px(8.);
+const SEGMENT_TRACK_HEIGHT: crate::Pixels = px(38.);
+const SEGMENT_TRACK_RADIUS: crate::Pixels = px(13.);
+const SEGMENT_TRACK_PADDING: crate::Pixels = px(2.);
+const SEGMENT_HEIGHT: crate::Pixels = px(32.);
+const SEGMENT_RADIUS: crate::Pixels = px(10.);
 const SEGMENT_INSET: crate::Pixels = px(8.);
 const SEGMENT_GAP: crate::Pixels = px(2.);
 const FOLDER_INSET: crate::Pixels = px(14.);
@@ -185,15 +186,16 @@ fn base_tab(spec: TabSpec, label: SharedString, cx: &App) -> Tab {
 }
 
 fn segmented_track(list: Tabs, cx: &App) -> Tabs {
-    let colors = Palette::current(cx).colors();
+    let theme = cx.theme();
     list.items_center()
         .self_start()
         .gap(SEGMENT_GAP)
-        .h(tokens::SELECT_HEIGHT)
-        .p(tokens::SEGMENT_PADDING)
-        .rounded(tokens::GLASS_RADIUS)
-        .bg(colors.recessed())
-        .shadow(colors.recessed_elevation())
+        .h(SEGMENT_TRACK_HEIGHT)
+        .p(SEGMENT_TRACK_PADDING)
+        .rounded(SEGMENT_TRACK_RADIUS)
+        .bg(theme.tab_bar_segmented)
+        .border_1()
+        .border_color(theme.border)
 }
 
 fn segment(spec: TabSpec, item: Item, cx: &App) -> AnyElement {
@@ -226,11 +228,7 @@ fn segment(spec: TabSpec, item: Item, cx: &App) -> AnyElement {
         .h(SEGMENT_HEIGHT)
         .px(SEGMENT_INSET)
         .rounded(SEGMENT_RADIUS)
-        .cursor_pointer()
-        .when(selected, |tab| {
-            tab.bg(cx.theme().button_secondary_hover)
-                .shadow(colors.secondary_elevation())
-        })
+        .when(selected, |tab| tab.bg(cx.theme().button_secondary_hover))
         .when(!selected, |tab| tab.hover(move |style| style.bg(hover)))
         .child(content)
         .into_any_element()
@@ -241,7 +239,7 @@ fn folder_tab(spec: TabSpec, item: Item, cx: &App) -> AnyElement {
     let selected = spec.selected;
     let muted = cx.theme().muted_foreground;
     let (foreground, weight) = if selected {
-        (cx.theme().foreground, tokens::ACTION_WEIGHT)
+        (cx.theme().foreground, tokens::SELECT_WEIGHT)
     } else {
         (muted, tokens::INPUT_WEIGHT)
     };
@@ -271,11 +269,7 @@ fn folder_tab(spec: TabSpec, item: Item, cx: &App) -> AnyElement {
         .h(tokens::TAB_HEIGHT)
         .px(FOLDER_INSET)
         .rounded_t(tokens::CONTROL_RADIUS)
-        .cursor_pointer()
-        .when(selected, |tab| {
-            tab.bg(cx.theme().background)
-                .shadow(colors.highlight_elevation())
-        })
+        .when(selected, |tab| tab.bg(cx.theme().background))
         .when(!selected, |tab| {
             let hover = rgba(colors.icon_button_hover);
             tab.hover(move |style| style.bg(hover))

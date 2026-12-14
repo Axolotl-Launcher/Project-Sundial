@@ -9,10 +9,10 @@ use std::rc::Rc;
 
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Icon, IntoElement, QuietMenu,
-    QuietMenuItem, QuietTabs, Window, active_filter_button, bare_search_input, discover_title, div,
-    filter_button, h_flex, quiet_dropdown, search_field, secondary_button, shortcut_hint,
-    source_trigger, toolbar_divider, v_flex,
+    ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Focusable, Icon, IntoElement,
+    QuietMenu, QuietMenuItem, QuietTabs, Window, active_filter_button, bare_search_input,
+    discover_title, div, filter_button, h_flex, quiet_dropdown, search_field, secondary_button,
+    shortcut_hint, source_trigger, toolbar_divider, v_flex,
 };
 
 use super::presentation::ResultLayout;
@@ -25,7 +25,11 @@ pub(super) const PAGE_INSET: axlauncher_ui::Pixels = axlauncher_ui::px(30.);
 type IndexSelection = dyn Fn(&usize, &mut Window, &mut App);
 
 impl Discover {
-    pub(super) fn render_controls(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+    pub(super) fn render_controls(
+        &self,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement + use<> {
         v_flex()
             .w_full()
             .flex_shrink_0()
@@ -35,24 +39,25 @@ impl Discover {
             .child(
                 h_flex()
                     .w_full()
+                    .items_start()
                     .gap_6()
                     .child(discover_title(tr(cx, "navigation.discover"), cx))
-                    .child(self.render_kinds(cx))
-                    .child(div().flex_1())
+                    .child(div().min_w_0().flex_1().child(self.render_kinds(cx)))
                     .child(div().flex_shrink_0().child(self.render_layout_toggle(cx))),
             )
             .child(
                 h_flex()
                     .w_full()
                     .gap_3p5()
-                    .child(self.render_search(cx))
+                    .child(self.render_search(window, cx))
                     .child(self.render_target(cx)),
             )
     }
 
-    fn render_search(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+    fn render_search(&self, window: &Window, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
         let label = tr(cx, self.input_label());
-        search_field(cx)
+        let focused = self.input.read(cx).focus_handle(cx).is_focused(window);
+        search_field(focused, cx)
             .id("discover-search-field")
             .child(self.render_provider(cx))
             .child(

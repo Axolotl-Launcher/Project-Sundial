@@ -12,8 +12,8 @@ use crate::{
 
 /// Builds a recessed single-line field around an existing editor state.
 pub fn text_input(state: &Entity<InputState>, disabled: bool, cx: &App) -> Input {
-    let colors = Palette::current(cx).colors();
-    let input = Styled::h(Input::new(state).disabled(disabled), tokens::CONTROL_HEIGHT)
+    let fill = Palette::current(cx).colors().recessed();
+    Styled::h(Input::new(state).disabled(disabled), tokens::CONTROL_HEIGHT)
         .ps(tokens::INPUT_START, cx)
         .pe(tokens::INPUT_END, cx)
         .gap(tokens::INPUT_GAP)
@@ -21,14 +21,7 @@ pub fn text_input(state: &Entity<InputState>, disabled: bool, cx: &App) -> Input
         .text_size(tokens::CONTROL_TEXT)
         .line_height(tokens::CONTROL_LINE)
         .font_weight(tokens::INPUT_WEIGHT)
-        .border_color(cx.theme().transparent);
-    if disabled {
-        input
-    } else {
-        input
-            .bg(colors.recessed())
-            .shadow(colors.recessed_elevation())
-    }
+        .bg(if disabled { fill.opacity(0.5) } else { fill })
 }
 
 /// Builds a search field with a leading search icon and the toolbar or compact height.
@@ -69,11 +62,7 @@ pub(crate) fn menu_search_box(
         .pb(tokens::MENU_SEARCH_GAP)
         .child(
             Styled::h(
-                Input::new(state)
-                    .id(id)
-                    .bordered(false)
-                    .focus_bordered(false)
-                    .small(),
+                Input::new(state).id(id).small(),
                 tokens::COMPACT_BUTTON_HEIGHT,
             )
             .ps(tokens::INPUT_START, cx)
@@ -85,7 +74,6 @@ pub(crate) fn menu_search_box(
             .line_height(tokens::CONTROL_LINE)
             .font_weight(tokens::INPUT_WEIGHT)
             .bg(rgb(colors.menu_search_bg))
-            .shadow(colors.menu_recessed_elevation())
             .prefix(
                 Icon::new(IconName::Search)
                     .size(tokens::MENU_SEARCH_ICON_SIZE)

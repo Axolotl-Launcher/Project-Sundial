@@ -87,8 +87,8 @@ pub use discover_capsule::{
 };
 pub use discover_card::{
     card_action, card_action_shape, card_action_slot, card_author, card_facts, card_separator,
-    card_stat, card_summary, card_text, card_title, cover_fallback, picked_marker, project_badge,
-    project_card, project_cover,
+    card_stat, card_summary, card_text, card_title, cover_fallback, installed_content_button,
+    picked_marker, project_badge, project_card, project_cover, project_icon_image,
 };
 pub use discover_overlay::{
     DRAWER_INSET, DRAWER_WIDTH, drawer_action, drawer_body, drawer_cover, drawer_footer,

@@ -9,6 +9,7 @@ use gpui_kit::{
     prelude::FluentBuilder,
 };
 
+use crate::surfaces::choice_background;
 use crate::{
     ActiveTheme, AnyElement, App, Context, Div, ElementId, FontWeight, Hsla, Icon, IconName,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Role, SharedString, Stateful,
@@ -175,32 +176,28 @@ fn item_appearance(
             weight: tokens::INPUT_WEIGHT,
         };
     }
+    let bg = choice_background(checked, highlighted, cx);
     if checked {
-        let accent: Hsla = rgb(colors.menu_accent).into();
+        let accent: Hsla = rgb(colors.accent_text).into();
         return ItemAppearance {
-            bg: Some(rgb(colors.menu_selected_bg).into()),
+            bg,
             text: accent,
             icon: accent,
-            weight: if rich {
-                FontWeight::EXTRA_BOLD
-            } else {
-                FontWeight::BOLD
-            },
+            weight: tokens::SELECT_WEIGHT,
         };
     }
-    let hover_bg = highlighted.then(|| rgba(colors.menu_hover).into());
     if item.danger {
-        let danger: Hsla = rgb(colors.menu_danger).into();
+        let danger: Hsla = rgb(colors.danger_text).into();
         return ItemAppearance {
-            bg: hover_bg,
+            bg,
             text: danger,
             icon: danger,
             weight: tokens::INPUT_WEIGHT,
         };
     }
     ItemAppearance {
-        bg: hover_bg,
-        text: cx.theme().foreground,
+        bg,
+        text: cx.theme().popover_foreground,
         icon: rgb(colors.icon_button_foreground).into(),
         weight: if rich {
             tokens::SELECT_WEIGHT
@@ -230,7 +227,7 @@ impl QuietMenuItem {
                 row.child(
                     Icon::new(IconName::Check)
                         .size(tokens::MENU_CHECK_SIZE)
-                        .text_color(rgb(colors.menu_accent)),
+                        .text_color(appearance.icon),
                 )
             })
             .into_any_element()
@@ -313,7 +310,6 @@ fn item_leading_icon(
         .size(tokens::MENU_PICKER_ICON_WELL)
         .rounded(tokens::MENU_PICKER_ICON_RADIUS)
         .bg(rgb(colors.menu_picker_well))
-        .shadow(colors.menu_picker_well_elevation())
         .child(icon.size(tokens::MENU_PICKER_ICON_SIZE).text_color(color))
         .into_any_element()
 }

@@ -158,7 +158,7 @@ impl Discover {
             .size_full()
             .min_w_0()
             .when(!full_page, |page| {
-                page.child(self.render_controls(cx))
+                page.child(self.render_controls(window, cx))
                     .child(self.render_results_bar(cx))
             })
             .when(full_page, |page| page.child(self.render_full_page_bar(cx)))

@@ -1,12 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Rows of Ardot's `ListRow` set. A row owns its tier fill, selection and
+//! Rows share alternating fills, selection styling and
 //! column geometry; the caller fills the columns and owns every interaction.
 
-use gpui_kit::{
-    base::LogicalStyledExt, component::button::ButtonCustomVariant, prelude::FluentBuilder,
-};
+use gpui_kit::{base::LogicalStyledExt, component::button::ButtonCustomVariant};
 
 use crate::{
     ActiveTheme, App, Button, ButtonVariants, Div, ElementId, Icon, IconName, InteractiveElement,
@@ -78,7 +76,7 @@ impl ListRowKind {
 /// Kit draws a button's icon at this fraction of the button's custom size.
 const KIT_ICON_SCALE: f32 = 0.75;
 
-/// Builds a row whose fill alternates by `index` and lifts when `selected`.
+/// Builds a row whose fill alternates by `index` until selected.
 pub fn list_row(
     id: impl Into<ElementId>,
     kind: ListRowKind,
@@ -92,7 +90,7 @@ pub fn list_row(
         .w_full()
         .flex_shrink_0()
         .bg(rgb(row_fill(colors, index, selected)));
-    let row = match kind {
+    match kind {
         ListRowKind::Instance => row
             .h(list::INSTANCE_HEIGHT)
             .px(list::INSTANCE_INSET)
@@ -107,8 +105,7 @@ pub fn list_row(
             .px(list::CONTENT_START)
             .py(list::RESOURCE_INSET_Y)
             .gap(list::CONTENT_GAP),
-    };
-    row.when(selected, |row| row.shadow(colors.selected_elevation()))
+    }
 }
 
 /// Picks the tier fill: even indexes take the first tier, and selection overrides both.
@@ -142,7 +139,6 @@ pub fn list_art(kind: ListRowKind, cx: &App) -> Div {
         .overflow_hidden()
         .rounded(radius)
         .bg(rgb(colors.menu_picker_well))
-        .shadow(colors.list_well_elevation())
 }
 
 fn art_size(kind: ListRowKind) -> crate::Pixels {

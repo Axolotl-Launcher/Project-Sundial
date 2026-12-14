@@ -10,8 +10,8 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Disableable, ElementId, IconName,
     IntoElement, ListRowKind, MouseButton, TagKind, Window, card_action, card_action_shape,
-    card_stat, div, h_flex, list_description, list_primary, list_row, list_title, secondary_button,
-    tag, v_flex,
+    card_stat, div, h_flex, installed_content_button, list_description, list_primary, list_row,
+    list_title, relative, secondary_button, tag, v_flex,
 };
 
 use super::super::instance::InstanceAction;
@@ -28,12 +28,12 @@ use crate::i18n::tr;
 
 /// The rounding of the list block that holds the rows.
 const LIST_RADIUS: axlauncher_ui::Pixels = axlauncher_ui::px(14.);
-/// Width of the aligned download and follower columns.
+/// Width limits of the aligned download and follower columns.
 const STATS_WIDTH: axlauncher_ui::Pixels = axlauncher_ui::px(200.);
-/// Width of one statistic inside the statistics columns.
-const STAT_WIDTH: axlauncher_ui::Pixels = axlauncher_ui::px(100.);
-/// Width of the category column, so tags align across rows.
+const STATS_MIN_WIDTH: axlauncher_ui::Pixels = axlauncher_ui::px(144.);
+/// Maximum width of the category cell.
 const CATEGORY_WIDTH: axlauncher_ui::Pixels = axlauncher_ui::px(140.);
+const ROW_ACTION_WIDTH: axlauncher_ui::Pixels = axlauncher_ui::px(96.);
 
 /// How a result is drawn, which decides the action's emphasis.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -81,26 +81,7 @@ impl Discover {
             self.instance_action(project),
             Some(InstanceAction::Available { selected: true })
         );
-        let title = h_flex()
-            .min_w_0()
-            .gap_2p5()
-            .child(list_title(kind, name.clone(), false, cx))
-            .children(project.author.clone().map(|author| {
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(author)
-            }))
-            .children(picked.then(|| {
-                tag(
-                    ("catalog-project-picked", index),
-                    TagKind::Primary,
-                    tr(cx, "discover.picked"),
-                    cx,
-                )
-            }));
+        let title = row_title(index, name.clone(), project, picked, cx);
         let origin = PreviewOrigin::of(project, name);
         list_row(
             result_id("catalog-project-row", project),
@@ -130,7 +111,13 @@ impl Discover {
         )
         .child(row_category(index, project, cx))
         .child(row_stats(project, cx))
-        .child(self.result_action(project, Surface::Row, cx))
+        .child(
+            h_flex()
+                .flex_shrink_0()
+                .max_w(relative(0.32))
+                .justify_end()
+                .child(self.result_action(project, Surface::Row, cx)),
+        )
         .into_any_element()
     }
 
@@ -168,15 +155,17 @@ impl Discover {
         let button = match self.instance_action(project) {
             Some(InstanceAction::Checking) => action(id, false, surface, cx)
                 .label(tr(cx, "content-cart.checking-installed"))
+                .tooltip(tr(cx, "content-cart.checking-installed"))
                 .disabled(true),
             Some(InstanceAction::Retry) => action(id, false, surface, cx)
                 .icon(IconName::Redo)
                 .label(tr(cx, "content-cart.retry-installed"))
+                .tooltip(tr(cx, "content-cart.retry-installed"))
                 .on_click(cx.listener(Self::retry_from_result)),
-            Some(InstanceAction::Installed) => action(id, false, surface, cx)
-                .icon(IconName::Check)
-                .label(tr(cx, "content-cart.installed"))
-                .disabled(true),
+            Some(InstanceAction::Installed) => shape(
+                installed_content_button(id, tr(cx, "content-cart.installed"), cx),
+                surface,
+            ),
             Some(InstanceAction::Available { selected }) => {
                 Self::selection_action(id, project, selected, surface, cx)
             }
@@ -255,24 +244,54 @@ impl Discover {
 fn action(id: ElementId, emphasized: bool, surface: Surface, cx: &App) -> Button {
     match surface {
         Surface::Card => card_action(id, emphasized, cx),
-        Surface::Row if emphasized => axlauncher_ui::primary_button(id, false, cx).flex_shrink_0(),
-        Surface::Row => secondary_button(id, false, cx).flex_shrink_0(),
+        Surface::Row if emphasized => shape(axlauncher_ui::primary_button(id, false, cx), surface),
+        Surface::Row => shape(secondary_button(id, false, cx), surface),
     }
 }
 
-/// Gives a modpack's own install action the result's shape.
+/// Gives the action the sizing of its result surface.
 fn shape(button: Button, surface: Surface) -> Button {
     match surface {
         Surface::Card => card_action_shape(button),
-        Surface::Row => button,
+        Surface::Row => button.min_w(ROW_ACTION_WIDTH).max_w_full(),
     }
 }
 
-/// The leading category in a fixed-width column, so tags align across rows.
+fn row_title(
+    index: usize,
+    name: String,
+    project: &ProjectSummary,
+    picked: bool,
+    cx: &App,
+) -> axlauncher_ui::Div {
+    h_flex()
+        .min_w_0()
+        .gap_2p5()
+        .child(list_title(ListRowKind::Resource, name, false, cx))
+        .children(project.author.clone().map(|author| {
+            div()
+                .min_w_0()
+                .truncate()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(author)
+        }))
+        .children(picked.then(|| {
+            tag(
+                ("catalog-project-picked", index),
+                TagKind::Primary,
+                tr(cx, "discover.picked"),
+                cx,
+            )
+        }))
+}
+
+/// The leading category in an aligned column that can contract in a narrow window.
 fn row_category(index: usize, project: &ProjectSummary, cx: &App) -> impl IntoElement + use<> {
     let label = category_labels(&project.categories, cx).into_iter().next();
     div()
-        .w(CATEGORY_WIDTH)
+        .w(relative(0.105))
+        .max_w(CATEGORY_WIDTH)
         .flex_shrink_0()
         .children(label.map(|label| {
             tag(
@@ -281,6 +300,7 @@ fn row_category(index: usize, project: &ProjectSummary, cx: &App) -> impl IntoEl
                 label,
                 cx,
             )
+            .max_w_full()
         }))
 }
 
@@ -288,11 +308,14 @@ fn row_category(index: usize, project: &ProjectSummary, cx: &App) -> impl IntoEl
 fn row_stats(project: &ProjectSummary, cx: &App) -> impl IntoElement + use<> {
     let stat = |icon: DesignIcon, count: Option<u64>| {
         div()
-            .w(STAT_WIDTH)
+            .flex_1()
+            .min_w_0()
             .children(count.map(|count| card_stat(icon, compact_count(count), cx)))
     };
     h_flex()
-        .w(STATS_WIDTH)
+        .w(relative(0.16))
+        .min_w(STATS_MIN_WIDTH)
+        .max_w(STATS_WIDTH)
         .flex_shrink_0()
         .child(stat(DesignIcon::Download, project.downloads))
         .child(stat(DesignIcon::Heart, project.follows))

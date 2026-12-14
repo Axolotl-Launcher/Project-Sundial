@@ -193,18 +193,19 @@ pub fn quiet_progress(
     state: ProgressState,
     cx: &App,
 ) -> QuietProgress {
+    let colors = Palette::current(cx).colors();
     let (value, color) = match state {
         ProgressState::Determinate(value) => (value, cx.theme().primary),
         ProgressState::Indeterminate => (0., cx.theme().primary),
-        ProgressState::Success => (100., rgb(tokens::PROGRESS_SUCCESS).into()),
-        ProgressState::Error(value) => (value.unwrap_or(0.), rgb(tokens::PROGRESS_ERROR).into()),
+        ProgressState::Success => (100., cx.theme().success),
+        ProgressState::Error(value) => (value.unwrap_or(0.), rgb(colors.danger_text).into()),
     };
     let value = if value.is_finite() {
         value.clamp(0., 100.)
     } else {
         0.
     };
-    let track: Hsla = rgb(Palette::current(cx).colors().progress_track).into();
+    let track: Hsla = rgb(colors.progress_track).into();
     QuietProgress {
         id: id.into(),
         label: label.into(),

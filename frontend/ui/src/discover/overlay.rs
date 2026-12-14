@@ -7,9 +7,9 @@
 use gpui_kit::{base::LogicalStyledExt, prelude::FluentBuilder};
 
 use crate::{
-    ActiveTheme, App, BoxShadow, Button, ButtonVariants, Div, ElementId, FontWeight, Icon,
-    IntoElement, Palette, ParentElement, SharedString, Styled, div, h_flex, px, rgb, rgba, tokens,
-    v_flex,
+    ActiveTheme, App, BoxShadow, Button, ButtonVariants, Div, ElementId, FontWeight, Icon, Img,
+    IntoElement, ObjectFit, Palette, ParentElement, SharedString, Styled, StyledImage, div, h_flex,
+    project_icon_image, px, rgb, tokens, v_flex,
 };
 
 /// Width of the preview drawer in the reference layout.
@@ -48,36 +48,15 @@ const HEADER_X: crate::Pixels = px(12.);
 const FOOTER_ACTION_START: crate::Pixels = px(26.);
 const FOOTER_ACTION_END: crate::Pixels = px(28.);
 
-/// Shadow colors for the floating surfaces, darker than menus because they
-/// cover a larger area of busy art.
-struct FloatColors {
-    far: u32,
-    near: u32,
-}
-
-const DARK: FloatColors = FloatColors {
-    far: 0x080B185E,
-    near: 0x080B1859,
-};
-
-const LIGHT: FloatColors = FloatColors {
-    far: 0x1E233233,
-    near: 0x1E23321F,
-};
-
 pub(crate) fn float_elevation(cx: &App) -> Vec<BoxShadow> {
-    let palette = Palette::current(cx);
-    let tones = match palette {
-        Palette::Dark => &DARK,
-        Palette::Light => &LIGHT,
-    };
+    let colors = Palette::current(cx).colors();
     // CSS/Figma blur radii are 2x GPUI's Gaussian sigma.
-    let mut shadows = vec![
-        tokens::shadow_offset(tones.far, px(10.), px(20.), false),
-        tokens::shadow_offset(tones.near, px(4.), px(6.), false),
-    ];
-    shadows.extend(palette.colors().highlight_elevation());
-    shadows
+    vec![tokens::shadow_offset(
+        colors.menu_shadow_far,
+        px(10.),
+        px(20.),
+        false,
+    )]
 }
 
 /// Builds the floating drawer; the caller positions it and adds the sections.
@@ -91,7 +70,9 @@ pub fn preview_drawer(cx: &App) -> Div {
         .max_w_full()
         .overflow_hidden()
         .rounded(DRAWER_RADIUS)
-        .bg(rgb(Palette::current(cx).colors().menu_bg))
+        .bg(rgb(Palette::current(cx).colors().preview_surface))
+        .border_1()
+        .border_color(cx.theme().border)
         .shadow(float_elevation(cx))
 }
 
@@ -126,11 +107,7 @@ pub fn drawer_icon_button(
 
 /// Builds the short divider between the header actions and the title.
 pub fn drawer_header_rule(cx: &App) -> Div {
-    div()
-        .w(px(1.))
-        .h(HEADER_RULE)
-        .mx_2()
-        .bg(rgba(Palette::current(cx).colors().menu_separator))
+    div().w_px().h(HEADER_RULE).mx_2().bg(cx.theme().border)
 }
 
 /// Builds the scrolling column under the header.
@@ -138,8 +115,8 @@ pub fn drawer_body() -> Div {
     v_flex().w_full().px(DRAWER_X).pb_6().gap_4()
 }
 
-/// Builds the drawer's cover well; the caller adds the image.
-pub fn drawer_cover(cx: &App) -> Div {
+/// Builds the drawer's cover well and rounds the image to match it.
+pub fn drawer_cover(image: Option<Img>, cx: &App) -> Div {
     div()
         .relative()
         .w_full()
@@ -147,11 +124,17 @@ pub fn drawer_cover(cx: &App) -> Div {
         .flex_shrink_0()
         .overflow_hidden()
         .rounded(COVER_RADIUS)
-        .bg(rgb(Palette::current(cx).colors().menu_picker_well))
+        .bg(rgb(Palette::current(cx).colors().project_cover))
+        .children(image.map(|image| {
+            image
+                .size_full()
+                .object_fit(ObjectFit::Cover)
+                .rounded(COVER_RADIUS)
+        }))
 }
 
 /// Builds the project icon that overlaps the drawer cover's lower edge.
-pub fn drawer_icon(cx: &App) -> Div {
+pub fn drawer_icon(icon: Option<Img>, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     h_flex()
         .size(ICON_SIZE)
@@ -163,8 +146,8 @@ pub fn drawer_icon(cx: &App) -> Div {
         .justify_center()
         .overflow_hidden()
         .rounded(ICON_RADIUS)
-        .bg(rgb(colors.menu_bg))
-        .shadow(colors.secondary_elevation())
+        .bg(rgb(colors.preview_surface))
+        .child(project_icon_image(icon, ICON_RADIUS - ICON_RING, cx))
 }
 
 /// Builds the drawer's project name.
@@ -190,11 +173,7 @@ pub fn drawer_summary(text: impl Into<SharedString>, cx: &App) -> Div {
 
 /// Builds a hairline between drawer sections.
 pub fn drawer_rule(cx: &App) -> Div {
-    div()
-        .w_full()
-        .h(px(1.))
-        .flex_shrink_0()
-        .bg(rgba(Palette::current(cx).colors().menu_separator))
+    div().w_full().h_px().flex_shrink_0().bg(cx.theme().border)
 }
 
 /// Builds a section heading with an optional trailing note.
@@ -237,8 +216,7 @@ pub fn drawer_release(
         .gap_3()
         .p_3()
         .rounded(FILE_RADIUS)
-        .bg(colors.recessed())
-        .shadow(colors.recessed_elevation())
+        .bg(cx.theme().background)
         .child(
             h_flex()
                 .size(FILE_ART)
@@ -292,9 +270,9 @@ pub fn drawer_footer(cx: &App) -> Div {
         .gap_3()
         .py(FOOTER_Y)
         .px(FOOTER_X)
-        .bg(rgb(colors.toolbar))
+        .bg(rgb(colors.project_cover))
         .border_t_1()
-        .border_color(rgba(colors.menu_separator))
+        .border_color(cx.theme().border)
 }
 
 /// Builds the footer's primary action pill.

@@ -186,7 +186,6 @@ pub fn list_badge(label: impl Into<SharedString>, cx: &App) -> Div {
         .px(list::BADGE_INSET)
         .rounded(tokens::TAG_RADIUS)
         .bg(rgb(colors.tag))
-        .shadow(colors.tag_elevation())
         .text_size(list::BADGE_TEXT)
         .line_height(list::BADGE_HEIGHT)
         .font_weight(tokens::INPUT_WEIGHT)

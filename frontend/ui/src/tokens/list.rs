@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! List row, group header and column header tokens from Ardot's `ListRow` set.
+//! List row, group header and column header tokens.
 
-use crate::{BoxShadow, FontWeight, Pixels, px};
+use crate::{FontWeight, Pixels, px};
 
 pub(crate) const INSTANCE_HEIGHT: Pixels = px(72.);
 pub(crate) const CONTENT_HEIGHT: Pixels = px(60.);
@@ -81,40 +81,22 @@ pub(crate) struct ListColors {
     pub(crate) rule: u32,
     pub(crate) section_rule: u32,
     pub(crate) update: u32,
-    selected_highlight: u32,
-    selected_shadow: Option<u32>,
 }
 
 pub(crate) const DARK: ListColors = ListColors {
-    odd: 0x2A2C3C,
-    even: 0x252635,
-    selected: 0x373B55,
-    rule: 0xFFFFFF14,
+    odd: 0x2B3043,
+    even: 0x303649,
+    selected: 0x44374C,
+    rule: 0xFFFFFF17,
     section_rule: 0xFFFFFF0F,
-    // The mockup's #6BB36B falls below 4.5:1 on the selected row.
-    update: 0x76BE76,
-    selected_highlight: 0xFFFFFF17,
-    selected_shadow: None,
+    update: 0x61DBB5,
 };
 
 pub(crate) const LIGHT: ListColors = ListColors {
-    odd: 0xEFF1F4,
-    even: 0xE8EBEF,
-    selected: 0xFFFFFF,
-    rule: 0x00000014,
-    section_rule: 0x00000012,
-    // A darker green keeps the update glyph at 4.5:1 on every light row.
-    update: 0x2B7330,
-    selected_highlight: 0xFFFFFFE6,
-    selected_shadow: Some(0x0000001A),
+    odd: 0xF4F6FA,
+    even: 0xE7EDF6,
+    selected: 0xF3DFEA,
+    rule: 0x35446024,
+    section_rule: 0x3544601C,
+    update: 0x146963,
 };
-
-impl ListColors {
-    pub(crate) fn selected_elevation(&self) -> Vec<BoxShadow> {
-        self.selected_shadow
-            .into_iter()
-            .map(|color| super::shadow(color, px(3.), false))
-            .chain([super::shadow(self.selected_highlight, px(0.), true)])
-            .collect()
-    }
-}

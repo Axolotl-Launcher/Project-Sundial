@@ -10,7 +10,8 @@ fn the_drawer_follows_the_reference_metrics() {
 }
 
 #[test]
-fn floating_shadows_are_tuned_per_palette() {
-    assert_ne!(DARK.far, LIGHT.far);
-    assert_ne!(DARK.near, LIGHT.near);
+fn the_preview_uses_a_subtler_shadow_in_the_light_palette() {
+    let dark = crate::rgba(Palette::Dark.colors().menu_shadow_far);
+    let light = crate::rgba(Palette::Light.colors().menu_shadow_far);
+    assert!(light.a < dark.a);
 }

@@ -8,9 +8,9 @@ use axlauncher_content_render::ContentImages;
 use axlauncher_core::desktop::content_catalog::ProjectSummary;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, DesignIcon, IntoElement, MouseButton, ObjectFit, Window,
-    canvas, card_action_slot, card_author, card_facts, card_separator, card_stat, card_summary,
-    card_text, card_title, cover_fallback, div, img, picked_marker, project_badge, project_card,
+    ActiveTheme, AnyElement, App, Context, DesignIcon, IntoElement, MouseButton, Window, canvas,
+    card_action_slot, card_author, card_facts, card_separator, card_stat, card_summary, card_text,
+    card_title, cover_fallback, div, img, picked_marker, project_badge, project_card,
     project_cover,
 };
 
@@ -18,7 +18,6 @@ use super::super::Discover;
 use super::super::instance::InstanceAction;
 use super::super::presentation::{CARD_HEIGHT, GRID_GAP};
 use super::super::preview::PreviewOrigin;
-use super::super::project_icon::icon_image;
 use super::super::project_labels::{compact_count, primary_name};
 use super::super::toolbar::PAGE_INSET;
 use super::results::{Surface, result_id};
@@ -88,22 +87,16 @@ impl Discover {
             self.instance_action(project),
             Some(InstanceAction::Available { selected: true })
         );
-        let icon = icon_image(project.icon_url.as_deref(), images, window, cx);
-        let cover = match project
+        let icon = project
+            .icon_url
+            .as_deref()
+            .and_then(|url| images.load(url, window, cx));
+        let cover = project
             .cover_url
             .as_deref()
             .and_then(|url| images.load(url, window, cx))
-        {
-            Some(image) => img(image)
-                .size_full()
-                .object_fit(ObjectFit::Cover)
-                .into_any_element(),
-            None => cover_fallback(
-                icon_image(project.icon_url.as_deref(), images, window, cx),
-                cx,
-            )
-            .into_any_element(),
-        };
+            .map(img);
+        let fallback = cover.is_none();
         let origin = PreviewOrigin::of(project, name.clone());
         project_card(
             result_id("catalog-project-card", project),
@@ -116,8 +109,10 @@ impl Discover {
         .on_click(cx.listener(move |view, _, window, cx| {
             view.open_preview(origin.clone(), window, cx);
         }))
-        .child(project_cover(cx).child(cover))
-        .child(project_badge(picked, cx).child(icon))
+        .child(project_cover(cover, cx).when(fallback, |well| {
+            well.child(cover_fallback(icon.clone().map(img), cx))
+        }))
+        .child(project_badge(picked, icon.map(img), cx))
         .children(picked.then(|| picked_marker(tr(cx, "discover.picked"), cx)))
         .child(card_action_slot().child(self.result_action(project, Surface::Card, cx)))
         .child(

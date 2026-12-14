@@ -5,12 +5,12 @@
 //! the icon overlapping its edge, the action pill and the text below. The
 //! caller fills the slots and owns every interaction.
 
-use gpui_kit::{base::LogicalStyledExt, prelude::FluentBuilder};
+use gpui_kit::{base::LogicalStyledExt, component::Colorize};
 
 use crate::{
-    ActiveTheme, App, Button, Div, ElementId, FontWeight, Icon, IconName, InteractiveElement,
-    IntoElement, Palette, ParentElement, SharedString, Stateful, Styled, div, h_flex, px, rgb,
-    tokens, v_flex,
+    ActiveTheme, AnyElement, App, Button, Div, ElementId, FontWeight, Icon, IconName, Img,
+    InteractiveElement, IntoElement, ObjectFit, Palette, ParentElement, Pixels, SharedString,
+    Stateful, Styled, StyledImage, div, h_flex, px, rgb, rgba, tokens, v_flex,
 };
 
 const CARD_RADIUS: crate::Pixels = px(19.);
@@ -24,6 +24,7 @@ const BADGE_START: crate::Pixels = px(10.);
 const BADGE_OVERLAP: crate::Pixels = px(40.);
 const PILL_HEIGHT: crate::Pixels = px(36.);
 const PILL_RADIUS: crate::Pixels = px(18.);
+const PILL_WIDTH: crate::Pixels = px(94.);
 const PILL_END: crate::Pixels = px(10.);
 const PILL_TRAILING: crate::Pixels = px(16.);
 const PILL_BOTTOM: crate::Pixels = px(4.);
@@ -52,36 +53,34 @@ pub fn project_card(
     previewed: bool,
     cx: &App,
 ) -> Stateful<Div> {
-    let palette = Palette::current(cx);
-    let rows = palette.list_colors();
-    let colors = palette.colors();
-    let fill = match (selected, previewed) {
-        (true, _) => colors.accent_soft,
-        (false, true) => rows.selected,
-        (false, false) => rows.odd,
-    };
-    let hover = if selected {
-        colors.accent_soft
+    let colors = Palette::current(cx).colors();
+    let fill: crate::Hsla = rgb(if selected {
+        colors.project_selected
     } else {
-        rows.selected
+        colors.card
+    })
+    .into();
+    let hover = cx.theme().foreground.mix_oklab(fill, 0.045);
+    let border = if previewed {
+        cx.theme().ring.opacity(0.68)
+    } else {
+        cx.theme().border
     };
     v_flex()
         .id(id)
         .relative()
         .min_w_0()
-        .p(CARD_INSET)
+        .p(CARD_INSET - px(1.))
         .rounded(CARD_RADIUS)
-        .bg(rgb(fill))
-        .shadow(colors.highlight_elevation())
+        .bg(fill)
+        .border_1()
+        .border_color(border)
         .cursor_pointer()
-        .hover(move |style| style.bg(rgb(hover)))
-        .when(previewed, |card| {
-            card.border_2().border_color(cx.theme().ring.opacity(0.55))
-        })
+        .hover(move |style| style.bg(hover))
 }
 
-/// Builds a card's cover well; the caller adds the image or [`cover_fallback`].
-pub fn project_cover(cx: &App) -> Div {
+/// Builds a card's cover well, with room for [`cover_fallback`] while the image is absent.
+pub fn project_cover(image: Option<Img>, cx: &App) -> Div {
     div()
         .relative()
         .w_full()
@@ -89,17 +88,23 @@ pub fn project_cover(cx: &App) -> Div {
         .flex_shrink_0()
         .overflow_hidden()
         .rounded_t(COVER_RADIUS)
-        .bg(rgb(Palette::current(cx).colors().menu_picker_well))
+        .bg(rgb(Palette::current(cx).colors().project_cover))
+        .children(image.map(|image| {
+            image
+                .size_full()
+                .object_fit(ObjectFit::Cover)
+                .rounded_t(COVER_RADIUS)
+        }))
 }
 
 /// Builds the icon-based cover for a project without showcase art.
-pub fn cover_fallback(icon: impl IntoElement, cx: &App) -> Div {
+pub fn cover_fallback(icon: Option<Img>, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
     h_flex()
         .size_full()
         .items_center()
         .justify_center()
-        .bg(rgb(colors.toolbar))
+        .bg(rgb(colors.project_cover))
         .child(
             h_flex()
                 .size(FALLBACK_ICON)
@@ -107,19 +112,19 @@ pub fn cover_fallback(icon: impl IntoElement, cx: &App) -> Div {
                 .justify_center()
                 .overflow_hidden()
                 .rounded(FALLBACK_RADIUS)
-                .shadow(colors.secondary_elevation())
-                .child(icon),
+                .bg(rgb(colors.card))
+                .child(project_icon_image(icon, FALLBACK_RADIUS, cx)),
         )
 }
 
 /// Builds the project icon that overlaps the cover's lower edge; its ring takes
 /// the card fill so the icon appears cut into the cover.
-pub fn project_badge(selected: bool, cx: &App) -> Div {
-    let palette = Palette::current(cx);
+pub fn project_badge(selected: bool, icon: Option<Img>, cx: &App) -> Div {
+    let colors = Palette::current(cx).colors();
     let ring = if selected {
-        palette.colors().accent_soft
+        colors.project_selected
     } else {
-        palette.list_colors().odd
+        colors.card
     };
     h_flex()
         .absolute()
@@ -132,14 +137,32 @@ pub fn project_badge(selected: bool, cx: &App) -> Div {
         .overflow_hidden()
         .rounded(BADGE_RADIUS)
         .bg(rgb(ring))
+        .child(project_icon_image(icon, BADGE_RADIUS - BADGE_RING, cx))
+}
+
+/// Fits a project icon to its well, with a package glyph while the image is absent.
+pub fn project_icon_image(image: Option<Img>, radius: Pixels, cx: &App) -> AnyElement {
+    match image {
+        Some(image) => image
+            .size_full()
+            .object_fit(ObjectFit::Contain)
+            .rounded(radius)
+            .into_any_element(),
+        None => Icon::new(crate::DesignIcon::Package)
+            .size_4()
+            .text_color(cx.theme().muted_foreground)
+            .into_any_element(),
+    }
 }
 
 /// Places a card's action pill on the cover's lower end corner.
 pub fn card_action_slot() -> Div {
     h_flex()
         .absolute()
+        .left(BADGE_START + BADGE_SIZE + PILL_END)
         .right(PILL_END)
         .top(CARD_INSET + COVER_HEIGHT - PILL_HEIGHT / 2. - PILL_BOTTOM)
+        .justify_end()
 }
 
 /// Builds the always-visible card action; emphasized for download and install.
@@ -149,9 +172,7 @@ pub fn card_action(id: impl Into<ElementId>, emphasized: bool, cx: &App) -> Butt
     } else {
         crate::secondary_button(id, false, cx)
     };
-    button
-        .h(PILL_HEIGHT)
-        .rounded(PILL_RADIUS)
+    card_action_shape(button)
         .ps(tokens::BUTTON_END, cx)
         .pe(PILL_TRAILING, cx)
         .font_weight(FontWeight::BOLD)
@@ -159,7 +180,27 @@ pub fn card_action(id: impl Into<ElementId>, emphasized: bool, cx: &App) -> Butt
 
 /// Gives an action built elsewhere the card action's pill shape.
 pub fn card_action_shape(button: Button) -> Button {
-    button.h(PILL_HEIGHT).rounded(PILL_RADIUS)
+    button
+        .h(PILL_HEIGHT)
+        .min_w(PILL_WIDTH)
+        .max_w_full()
+        .rounded(PILL_RADIUS)
+}
+
+/// Shows installed content in the result's action slot without offering an action.
+pub fn installed_content_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    cx: &App,
+) -> Button {
+    let colors = Palette::current(cx).colors();
+    let tone = rgb(colors.teal);
+    crate::secondary_button(id, true, cx)
+        .bg(rgba(colors.teal_fill))
+        .text_color(tone)
+        .icon_color(tone)
+        .icon(IconName::Check)
+        .label(label)
 }
 
 /// Builds the marker that a card is in the pending selection.
@@ -173,11 +214,10 @@ pub fn picked_marker(label: impl Into<SharedString>, cx: &App) -> Div {
         .px_2()
         .gap_1()
         .rounded(PICKED_RADIUS)
-        .bg(rgb(colors.menu_bg))
-        .shadow(colors.menu_elevation())
+        .bg(rgb(colors.accent_soft))
         .text_size(tokens::SELECT_TEXT)
         .font_weight(tokens::SELECT_WEIGHT)
-        .text_color(cx.theme().foreground)
+        .text_color(rgb(colors.accent_text))
         .child(
             Icon::new(IconName::Check)
                 .size(tokens::MENU_CHECK_SIZE)

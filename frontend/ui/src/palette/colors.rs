@@ -3,22 +3,28 @@
 
 // Text, surface and elevation colors for the launcher palettes.
 
-use crate::{
-    BoxShadow, Hsla, Pixels, px, rgb,
-    tokens::{shadow, shadow_offset},
-};
+use crate::{BoxShadow, Hsla, px, rgb, tokens::shadow_offset};
 
 pub(crate) struct Colors {
     pub(crate) foreground: &'static str,
     pub(crate) muted_text: &'static str,
     pub(crate) primary: &'static str,
     pub(crate) on_primary: &'static str,
+    pub(crate) primary_hover: &'static str,
+    pub(crate) primary_active: &'static str,
     pub(crate) secondary: &'static str,
     pub(crate) secondary_hover: &'static str,
+    pub(crate) secondary_active: &'static str,
+    pub(crate) border: &'static str,
     /// The hairline around Kit's default buttons and plain fields.
     pub(crate) control_border: &'static str,
     pub(crate) focus: &'static str,
-    pub(crate) selected_tab: &'static str,
+    pub(crate) workspace: &'static str,
+    pub(crate) card: u32,
+    pub(crate) preview_surface: u32,
+    pub(crate) project_cover: u32,
+    pub(crate) project_selected: u32,
+    pub(crate) floating_toolbar: u32,
     pub(crate) toolbar: u32,
     pub(crate) icon_button_foreground: u32,
     pub(crate) accent_soft: u32,
@@ -30,172 +36,131 @@ pub(crate) struct Colors {
     pub(crate) amber_fill: u32,
     pub(crate) teal: u32,
     pub(crate) teal_fill: u32,
+    pub(crate) danger_text: u32,
     pub(crate) icon_button_hover: u32,
     pub(crate) switch_track: &'static str,
     pub(crate) switch_off_thumb: u32,
     pub(crate) surface: u32,
-    pub(crate) menu: &'static str,
-    pub(crate) menu_highlight: &'static str,
+    pub(crate) scrim: &'static str,
     pub(crate) menu_bg: u32,
     pub(crate) menu_selected_bg: u32,
     pub(crate) menu_hover: u32,
     pub(crate) menu_separator: u32,
     pub(crate) menu_section: u32,
-    pub(crate) menu_danger: u32,
-    pub(crate) menu_accent: u32,
     pub(crate) menu_search_bg: u32,
-    pub(crate) menu_checkbox_tick: u32,
     pub(crate) menu_picker_well: u32,
-    pub(crate) menu_inner_highlight: Option<u32>,
     pub(crate) menu_shadow_far: u32,
     pub(crate) menu_shadow_near: u32,
-    menu_picker_well_inner: u32,
-    chip_highlight: u32,
-    chip_shadow: u32,
-    menu_picker_well_inner_blur: Pixels,
-    menu_picker_well_drop: Option<u32>,
     pub(crate) progress_track: u32,
     chrome: &'static str,
     field: &'static str,
     recessed: u32,
-    primary_highlight: u32,
-    primary_shadow: u32,
-    secondary_highlight: u32,
-    secondary_shadow: Option<u32>,
-    secondary_outline: Option<u32>,
-    tag_highlight: u32,
-    input_shadow: u32,
-    glass_highlight: u32,
     glass_shadow: u32,
-    glass_blur: Pixels,
-    edge_drop: Pixels,
 }
 
 pub(super) const DARK: Colors = Colors {
-    foreground: "#EBECF4",
-    muted_text: "#A4A7BB",
-    primary: "#F066A4",
-    on_primary: "#1E1418",
-    secondary: "#3F4259",
-    secondary_hover: "#484C66",
-    control_border: "#FFFFFF14",
-    focus: "#F066A4",
-    selected_tab: "#1F212E",
-    toolbar: 0x323549,
-    icon_button_foreground: 0xB0B2C4,
-    accent_soft: 0x4A2C3D,
-    // The brand pink needs a lighter tone over the soft accent surface.
-    accent_text: 0xF477AF,
-    nav_selected: 0x44303F,
-    glass: 0x323549D1,
-    tag: 0x343649,
+    foreground: "#EFF2FF",
+    muted_text: "#A6AFC8",
+    primary: "#F56DA6",
+    on_primary: "#241320",
+    primary_hover: "#FF87B8",
+    primary_active: "#E65B92",
+    secondary: "#3B4159",
+    secondary_hover: "#434960",
+    secondary_active: "#343A50",
+    border: "#FFFFFF17",
+    control_border: "#FFFFFF1C",
+    focus: "#FF84B4",
+    workspace: "#1F2231",
+    card: 0x2E3347,
+    preview_surface: 0x2C3144,
+    project_cover: 0x252939,
+    project_selected: 0x44374C,
+    floating_toolbar: 0x383F58,
+    toolbar: 0x343A50,
+    icon_button_foreground: 0xC3C9DF,
+    accent_soft: 0x4B3D56,
+    accent_text: 0xFF98C2,
+    nav_selected: 0x59364F,
+    glass: 0x33394FF2,
+    tag: 0x383E54,
     amber: 0xDDB055,
     amber_fill: 0xDDB05524,
-    teal: 0x57BDB7,
-    teal_fill: 0x57BDB724,
-    icon_button_hover: 0xFFFFFF18,
-    switch_track: "#45485E",
-    switch_off_thumb: 0xA4A7BB,
-    surface: 0x2D3138,
-    menu: "#35384D",
-    menu_highlight: "#5B3450",
-    menu_bg: 0x35384D,
-    menu_selected_bg: 0x5B3450,
-    menu_hover: 0xFFFFFF0F,
-    menu_separator: 0xFFFFFF0F,
-    menu_section: 0x808399,
-    menu_danger: 0xE5767A,
-    menu_accent: 0xF066A4,
-    menu_search_bg: 0x1A1B26,
-    menu_checkbox_tick: 0x1E1418,
-    menu_picker_well: 0x1D1F2B,
-    menu_inner_highlight: Some(0xFFFFFF0F),
-    menu_shadow_far: 0x0000006B,
-    menu_shadow_near: 0x00000047,
-    menu_picker_well_inner: 0x00000061,
-    chip_highlight: 0xFFFFFF1A,
-    chip_shadow: 0x0000004D,
-    menu_picker_well_inner_blur: px(1.),
-    menu_picker_well_drop: Some(0xFFFFFF0D),
-    progress_track: 0x4C515B,
-    chrome: "#181923",
-    field: "#1A1B26",
-    recessed: 0x1A1B26,
-    primary_highlight: 0xFFFFFF47,
-    primary_shadow: 0x00000059,
-    secondary_highlight: 0xFFFFFF0F,
-    secondary_shadow: None,
-    secondary_outline: None,
-    tag_highlight: 0xFFFFFF12,
-    input_shadow: 0x00000047,
-    glass_highlight: 0xFFFFFF12,
-    glass_shadow: 0x00000059,
-    glass_blur: px(24.),
-    edge_drop: px(8.),
+    teal: 0x61DBB5,
+    teal_fill: 0x61DBB51C,
+    danger_text: 0xFF9FA6,
+    icon_button_hover: 0xAACCFF12,
+    switch_track: "#42495F",
+    switch_off_thumb: 0xA6AFC8,
+    surface: 0x2B3043,
+    scrim: "#080A17A8",
+    menu_bg: 0x33394F,
+    menu_selected_bg: 0x4B3D56,
+    menu_hover: 0xAACCFF12,
+    menu_separator: 0xFFFFFF17,
+    menu_section: 0xA6AFC8,
+    menu_search_bg: 0x202435,
+    menu_picker_well: 0x252939,
+    menu_shadow_far: 0x080B1852,
+    menu_shadow_near: 0x080B1838,
+    progress_track: 0x414860,
+    chrome: "#191A24",
+    field: "#181B28",
+    recessed: 0x181B28,
+    glass_shadow: 0x080B1842,
 };
 
 pub(super) const LIGHT: Colors = Colors {
-    foreground: "#1D2025",
-    muted_text: "#5D626C",
+    foreground: "#242C40",
+    muted_text: "#546078",
     primary: "#D6538C",
     // White lettering in the mockup falls below 4.5:1 on this pink.
-    on_primary: "#1E1418",
-    secondary: "#FFFFFF",
-    secondary_hover: "#FFFFFF",
-    control_border: "#00000014",
+    on_primary: "#1B1018",
+    primary_hover: "#E4639B",
+    primary_active: "#D45088",
+    secondary: "#E1E7F0",
+    secondary_hover: "#D8E0ED",
+    secondary_active: "#CDD7E7",
+    border: "#35446024",
+    control_border: "#35446038",
     focus: "#A12F65",
-    selected_tab: "#E3E6EA",
-    toolbar: 0xF7F8FA,
-    icon_button_foreground: 0x555A63,
-    accent_soft: 0xF5DEE8,
-    accent_text: 0x9B2E60,
-    nav_selected: 0xEEDDE5,
-    glass: 0xFFFFFFD6,
-    tag: 0xE6E9ED,
+    workspace: "#EDF1F7",
+    card: 0xF4F6FA,
+    preview_surface: 0xF6F8FC,
+    project_cover: 0xDCE4F0,
+    project_selected: 0xF3DFEA,
+    floating_toolbar: 0xF3F6FC,
+    toolbar: 0xE1E7F0,
+    icon_button_foreground: 0x4B5872,
+    accent_soft: 0xF2DDE9,
+    accent_text: 0x8E2B57,
+    nav_selected: 0xEED6E5,
+    glass: 0xF3F6FCF2,
+    tag: 0xE2E8F2,
     amber: 0x75500F,
     amber_fill: 0xA874141F,
     teal: 0x146963,
     teal_fill: 0x198E871F,
-    icon_button_hover: 0x00000012,
-    switch_track: "#CDD1D8",
-    switch_off_thumb: 0x686D77,
-    surface: 0xFFFFFF,
-    menu: "#FFFFFF",
-    menu_highlight: "#F7D9E6",
-    menu_bg: 0xFFFFFF,
-    menu_selected_bg: 0xF7D9E6,
-    menu_hover: 0x0000000B,
-    menu_separator: 0x00000012,
-    menu_section: 0x878C95,
-    menu_danger: 0xC94B55,
-    menu_accent: 0xD6538C,
-    menu_search_bg: 0xDCE0E6,
-    menu_checkbox_tick: 0xFFFFFF,
-    menu_picker_well: 0xE1E4E9,
-    menu_inner_highlight: None,
-    menu_shadow_far: 0x1E233229,
-    menu_shadow_near: 0x1E233214,
-    menu_picker_well_inner: 0xFFFFFFB3,
-    chip_highlight: 0xFFFFFFE6,
-    chip_shadow: 0xD6538C38,
-    menu_picker_well_inner_blur: px(0.),
-    menu_picker_well_drop: None,
-    progress_track: 0xD4D6DA,
-    chrome: "#DCDFE4",
-    field: "#E2E5E9",
-    recessed: 0xDCE0E6,
-    primary_highlight: 0xFFFFFF59,
-    primary_shadow: 0x96285A40,
-    secondary_highlight: 0xFFFFFFB3,
-    // A white button on the light page needs a hairline beside the mockup's drop.
-    secondary_shadow: Some(0x00000017),
-    secondary_outline: Some(0x00000014),
-    tag_highlight: 0xFFFFFFD9,
-    input_shadow: 0x00000014,
-    glass_highlight: 0xFFFFFFE6,
-    glass_shadow: 0x1E233224,
-    glass_blur: px(20.),
-    edge_drop: px(6.),
+    danger_text: 0xA73342,
+    icon_button_hover: 0x455D8614,
+    switch_track: "#CBD5E4",
+    switch_off_thumb: 0x5C6880,
+    surface: 0xF8FAFD,
+    scrim: "#161F3566",
+    menu_bg: 0xF8FAFD,
+    menu_selected_bg: 0xF2DDE9,
+    menu_hover: 0x455D8614,
+    menu_separator: 0x35446024,
+    menu_section: 0x546078,
+    menu_search_bg: 0xE6ECF5,
+    menu_picker_well: 0xDFE6F1,
+    menu_shadow_far: 0x202D4829,
+    menu_shadow_near: 0x202D481A,
+    progress_track: 0xCDDAEB,
+    chrome: "#DEE5F0",
+    field: "#E1E8F2",
+    recessed: 0xE1E8F2,
+    glass_shadow: 0x202D4829,
 };
 
 impl Colors {
@@ -211,112 +176,15 @@ impl Colors {
         rgb(self.recessed).into()
     }
 
-    pub(crate) fn primary_elevation(&self) -> Vec<BoxShadow> {
-        vec![
-            shadow(self.primary_shadow, px(2.), false),
-            shadow(self.primary_highlight, px(0.), true),
-        ]
-    }
-
-    pub(crate) fn secondary_elevation(&self) -> Vec<BoxShadow> {
-        self.secondary_outline
-            .into_iter()
-            .map(outline)
-            .chain(
-                self.secondary_shadow
-                    .map(|color| shadow(color, px(2.), false)),
-            )
-            .chain([shadow(self.secondary_highlight, px(0.), true)])
-            .collect()
-    }
-
-    /// The lift of a selected filter chip.
-    pub(crate) fn selected_chip_elevation(&self) -> Vec<BoxShadow> {
-        vec![
-            shadow(self.chip_shadow, px(2.), false),
-            shadow(self.chip_highlight, px(0.), true),
-        ]
-    }
-
-    /// The top highlight alone, for raised bands and selected tiles without a drop shadow.
-    pub(crate) fn highlight_elevation(&self) -> Vec<BoxShadow> {
-        vec![shadow(self.secondary_highlight, px(0.), true)]
-    }
-
-    pub(crate) fn recessed_elevation(&self) -> Vec<BoxShadow> {
-        vec![shadow(self.input_shadow, px(2.), true)]
-    }
-
-    pub(crate) fn tag_elevation(&self) -> Vec<BoxShadow> {
-        vec![shadow(self.tag_highlight, px(0.), true)]
-    }
-
     pub(crate) fn glass_elevation(&self) -> Vec<BoxShadow> {
-        vec![
-            shadow(self.glass_shadow, self.glass_blur, false),
-            shadow(self.glass_highlight, px(0.), true),
-        ]
-    }
-
-    /// The floating edge rail's glass lift, dropped further than a glass button's.
-    pub(crate) fn edge_elevation(&self) -> Vec<BoxShadow> {
-        vec![
-            shadow_offset(self.glass_shadow, self.edge_drop, self.glass_blur, false),
-            shadow(self.glass_highlight, px(0.), true),
-        ]
+        vec![shadow_offset(self.glass_shadow, px(3.), px(10.), false)]
     }
 
     pub(crate) fn menu_elevation(&self) -> Vec<BoxShadow> {
-        self.menu_inner_highlight
-            .into_iter()
-            .map(|color| shadow(color, px(0.), true))
-            .chain([
-                // CSS/Figma blur radii are 2x GPUI's Gaussian sigma.
-                shadow_offset(self.menu_shadow_far, px(12.), px(16.), false),
-                shadow_offset(self.menu_shadow_near, px(2.), px(3.), false),
-            ])
-            .collect()
-    }
-
-    pub(crate) fn menu_recessed_elevation(&self) -> Vec<BoxShadow> {
-        vec![shadow(self.input_shadow, px(1.), true)]
-    }
-
-    /// The picker well's recess at the list rows' unhalved blur radius.
-    pub(crate) fn list_well_elevation(&self) -> Vec<BoxShadow> {
-        std::iter::once(shadow(
-            self.menu_picker_well_inner,
-            self.menu_picker_well_inner_blur * 2.,
-            true,
-        ))
-        .chain(
-            self.menu_picker_well_drop
-                .map(|color| shadow(color, px(0.), false)),
-        )
-        .collect()
-    }
-
-    pub(crate) fn menu_picker_well_elevation(&self) -> Vec<BoxShadow> {
-        std::iter::once(shadow(
-            self.menu_picker_well_inner,
-            self.menu_picker_well_inner_blur,
-            true,
-        ))
-        .chain(
-            self.menu_picker_well_drop
-                .map(|color| shadow(color, px(0.), false)),
-        )
-        .collect()
-    }
-}
-
-/// A 1px ring that traces a surface's edge without changing its layout.
-fn outline(color: u32) -> BoxShadow {
-    BoxShadow {
-        color: crate::rgba(color).into(),
-        offset: crate::point(px(0.), px(0.)),
-        blur_radius: px(0.),
-        spread_radius: px(1.),
-        inset: false,
+        vec![
+            // CSS/Figma blur radii are 2x GPUI's Gaussian sigma.
+            shadow_offset(self.menu_shadow_far, px(12.), px(16.), false),
+            shadow_offset(self.menu_shadow_near, px(2.), px(3.), false),
+        ]
     }
 }

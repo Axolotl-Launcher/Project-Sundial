@@ -3,8 +3,9 @@
 
 //! Stacked work surfaces for dense tool pages such as the seed map.
 
-use crate::{ActiveTheme, App, BoxShadow, Hsla, Palette, rgb};
-use gpui_kit::component::Colorize;
+use gpui_kit::component::Colorize as _;
+
+use crate::{ActiveTheme, App, BoxShadow, Div, Hsla, Palette, Styled, rgb, rgba, tokens, v_flex};
 
 /// Five elevation steps, from the page floor to floating overlays.
 #[derive(Clone, Copy)]
@@ -18,18 +19,13 @@ pub struct SurfaceLevels {
     pub accent_text: Hsla,
 }
 
-/// How far a card sits between the page floor and the raised toolbar tone.
-const CARD_MIX: f32 = 0.45;
-
 impl SurfaceLevels {
     pub fn current(cx: &App) -> Self {
         let colors = Palette::current(cx).colors();
-        let floor = cx.theme().background;
-        let raised: Hsla = rgb(colors.toolbar).into();
         Self {
-            floor,
-            card: raised.mix_oklab(floor, CARD_MIX),
-            raised,
+            floor: cx.theme().background,
+            card: rgb(colors.card).into(),
+            raised: rgb(colors.toolbar).into(),
             overlay: rgb(colors.menu_bg).into(),
             border: cx.theme().border,
             accent_soft: rgb(colors.accent_soft).into(),
@@ -41,4 +37,27 @@ impl SurfaceLevels {
     pub fn float_shadow(self, cx: &App) -> Vec<BoxShadow> {
         Palette::current(cx).colors().menu_elevation()
     }
+}
+
+pub(crate) fn menu_surface(cx: &App) -> Div {
+    v_flex()
+        .rounded(tokens::POPUP_RADIUS)
+        .bg(cx.theme().popover)
+        .text_color(cx.theme().popover_foreground)
+        .border_1()
+        .border_color(cx.theme().border)
+        .shadow(Palette::current(cx).colors().menu_elevation())
+}
+
+pub(crate) fn choice_background(checked: bool, highlighted: bool, cx: &App) -> Option<Hsla> {
+    let colors = Palette::current(cx).colors();
+    if checked {
+        let fill = Hsla::from(rgb(colors.menu_selected_bg));
+        return Some(if highlighted {
+            cx.theme().popover_foreground.mix_oklab(fill, 0.04)
+        } else {
+            fill
+        });
+    }
+    highlighted.then(|| rgba(colors.menu_hover).into())
 }

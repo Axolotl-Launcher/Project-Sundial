@@ -8,14 +8,13 @@ use axlauncher_core::desktop::content_catalog::{ProjectSummary, ReleaseChannel, 
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DRAWER_INSET, DesignIcon, Disableable, ElementId,
-    IconName, IntoElement, ObjectFit, Skeleton, TagKind, Window, div, drawer_body, drawer_cover,
+    IconName, IntoElement, Skeleton, TagKind, Window, div, drawer_body, drawer_cover,
     drawer_header, drawer_header_rule, drawer_icon, drawer_icon_button, drawer_name,
     drawer_release, drawer_rule, drawer_section, drawer_summary, h_flex, img, motion,
     preview_drawer, secondary_button, tag, v_flex,
 };
 
 use super::super::preview::{Preview, PreviewDetails};
-use super::super::project_icon::icon_image;
 use super::super::project_labels::release_card_parts;
 use super::super::project_labels::{category_labels, compact_count, primary_name};
 use super::super::{Discover, provider_label};
@@ -165,33 +164,28 @@ impl Discover {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> axlauncher_ui::Div {
-        let icon_url = project.and_then(|project| project.icon_url.as_deref());
+        let icon = project
+            .and_then(|project| project.icon_url.as_deref())
+            .and_then(|url| images.load(url, window, cx))
+            .map(img);
         let cover = project
             .and_then(|project| project.cover_url.as_deref())
             .and_then(|url| images.load(url, window, cx))
-            .map(|image| {
-                img(image)
-                    .size_full()
-                    .object_fit(ObjectFit::Cover)
-                    .into_any_element()
-            });
+            .map(img);
         let name = project.map_or_else(
             || preview.origin.name.clone(),
             |project| primary_name(project, cx).to_owned(),
         );
         drawer_body()
             .child(
-                v_flex()
-                    .w_full()
-                    .child(drawer_cover(cx).children(cover))
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .items_end()
-                            .justify_between()
-                            .child(drawer_icon(cx).child(icon_image(icon_url, images, window, cx)))
-                            .children(project.map(|project| drawer_stats(project, cx))),
-                    ),
+                v_flex().w_full().child(drawer_cover(cover, cx)).child(
+                    h_flex()
+                        .w_full()
+                        .items_end()
+                        .justify_between()
+                        .child(drawer_icon(icon, cx))
+                        .children(project.map(|project| drawer_stats(project, cx))),
+                ),
             )
             .child(
                 v_flex()
