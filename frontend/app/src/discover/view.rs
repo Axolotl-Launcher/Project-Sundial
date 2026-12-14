@@ -51,7 +51,7 @@ impl Render for Discover {
         let capsule = self.render_capsule(window, cx);
         let reserve = capsule.is_some();
         let drawer = self.render_drawer(window, cx);
-        let checkout = self.render_checkout(cx);
+        let checkout = self.render_checkout(window, cx);
         div()
             .id("discover")
             .key_context("Discover")

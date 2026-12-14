@@ -23,7 +23,7 @@ use crate::i18n::{interpolate, tr};
 const CAPSULE_ICONS: usize = 3;
 /// How far the capsule rises while it appears.
 const CAPSULE_TRAVEL: axlauncher_ui::Pixels = px(24.);
-/// How far the pending list drops while it unfolds.
+/// How far the pending list rises from the capsule.
 const SHEET_TRAVEL: axlauncher_ui::Pixels = px(10.);
 
 impl Discover {
@@ -158,7 +158,7 @@ impl Discover {
                 ),
             )
             .child(self.render_cart_rows(rows, window, cx));
-        motion::drop_in(sheet, "content-cart-sheet", SHEET_TRAVEL).into_any_element()
+        motion::unfold_above(sheet, "content-cart-sheet", SHEET_TRAVEL).into_any_element()
     }
 
     /// Rows of the active list with the dependencies its latest plan adds.

@@ -112,7 +112,8 @@ pub use menu::{
     quiet_filter_dropdown,
 };
 pub use overlays::{
-    ConfirmationKind, open_quiet_confirmation, open_quiet_dialog, quiet_popover, quiet_popover_at,
+    ConfirmationKind, dialog_smoke, open_quiet_confirmation, open_quiet_dialog, quiet_popover,
+    quiet_popover_at,
 };
 pub use palette::Palette;
 pub use shell::{

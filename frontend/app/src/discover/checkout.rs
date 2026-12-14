@@ -6,9 +6,7 @@
 
 use axlauncher_core::desktop::content::ProjectRef;
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{
-    ActiveTheme, AnyElement, Context, Entity, IntoElement, Subscription, Window, div, motion,
-};
+use axlauncher_ui::{AnyElement, Context, Entity, IntoElement, Subscription, Window, div, motion};
 
 use crate::content_cart::review::{Review, ReviewEvent};
 
@@ -66,15 +64,12 @@ impl Discover {
         if checkout.closing || checkout.review.read(cx).is_installing() {
             return;
         }
-        checkout.closing = true;
+        if cx.reduce_motion() {
+            self.checkout = None;
+        } else {
+            checkout.closing = true;
+        }
         cx.notify();
-        cx.spawn(async move |view, cx| {
-            cx.background_executor().timer(motion::EXIT_DURATION).await;
-            view.update(cx, Self::drop_closed_checkout).unwrap_or_else(
-                |error| tracing::debug!(%error, "Discover closed during the review exit"),
-            );
-        })
-        .detach();
     }
 
     fn drop_closed_checkout(&mut self, cx: &mut Context<'_, Self>) {
@@ -113,17 +108,27 @@ impl Discover {
     }
 
     /// The review page over the whole of Discover, while it is open or closing.
-    pub(super) fn render_checkout(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    pub(super) fn render_checkout(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Option<AnyElement> {
         let checkout = self.checkout.as_ref()?;
+        let Some(progress) =
+            motion::surface_progress("content-cart-checkout", !checkout.closing, window, cx)
+        else {
+            cx.defer_in(window, |view, _, cx| view.drop_closed_checkout(cx));
+            return None;
+        };
+        // Keep the review hidden while its container is still narrow.
+        const REVEAL_AT: f32 = 0.8;
         let content = (!checkout.closing).then(|| {
-            motion::fade_in_after_expand(
-                div()
-                    .id("content-cart-checkout-scroll")
-                    .size_full()
-                    .overflow_y_scroll()
-                    .child(checkout.review.clone()),
-                "content-cart-checkout-content",
-            )
+            div()
+                .id("content-cart-checkout-scroll")
+                .size_full()
+                .overflow_y_scroll()
+                .opacity(((progress - REVEAL_AT) / (1. - REVEAL_AT)).clamp(0., 1.))
+                .child(checkout.review.clone())
         });
         let surface = div()
             .id("content-cart-checkout")
@@ -131,17 +136,7 @@ impl Discover {
             .inset_0()
             .occlude()
             .overflow_hidden()
-            .bg(cx.theme().background)
             .children(content);
-        let id = if checkout.closing {
-            "content-cart-checkout-collapse"
-        } else {
-            "content-cart-checkout-expand"
-        };
-        let (accent, page) = (cx.theme().primary, cx.theme().background);
-        Some(
-            motion::expand_from_capsule(surface, id, checkout.closing, accent, page)
-                .into_any_element(),
-        )
+        Some(motion::expand_from_capsule(surface, progress, cx).into_any_element())
     }
 }

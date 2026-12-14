@@ -8,6 +8,14 @@ use crate::{BoxShadow, FontWeight, Pixels, point, px, rgba};
 
 pub(crate) mod list;
 
+/// Fluent's gentle deceleration for shared dialog, page and selection transitions.
+pub(super) const DECELERATE_MIN: gpui_kit::base::Easing = gpui_kit::base::Easing::CubicBezier {
+    x1: 0.33,
+    y1: 0.,
+    x2: 0.1,
+    y2: 1.,
+};
+
 pub(super) const CONTROL_RADIUS: Pixels = px(10.);
 pub(super) const CONTROL_HEIGHT: Pixels = px(36.);
 pub(super) const COMPACT_BUTTON_HEIGHT: Pixels = px(34.);

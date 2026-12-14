@@ -3,6 +3,7 @@
 
 //! Quiet overlays use GPUI Kit's window-scoped dismissal and focus handling.
 
+use gpui_kit::base::{Transition, transition};
 use gpui_kit::component::dialog::Dialog;
 use gpui_kit::prelude::FluentBuilder;
 
@@ -13,6 +14,32 @@ use crate::{
     Disableable, ElementId, Icon, IconName, IntoElement, ParentElement, SharedString, Styled,
     Window, WindowExt, div, primary_button, secondary_button, tokens,
 };
+
+/// A single Smoke layer for the entire dialog stack, including mid-flight dismissal.
+pub fn dialog_smoke(window: &mut Window, cx: &mut App) -> Option<crate::Div> {
+    let open = window.has_active_dialog(cx);
+    let tokens = cx.theme().motion_tokens();
+    let timing = Transition::new(tokens.duration_normal).easing(tokens.easing_enter.clone());
+    let visibility = transition(
+        "dialog-smoke",
+        if open { 1_f32 } else { 0. },
+        timing,
+        window,
+        cx,
+    );
+    (visibility > 0.).then(|| {
+        let radii = gpui_kit::component::window_corner_radii(window, cx);
+        div()
+            .absolute()
+            .inset_0()
+            .rounded_tl(radii.top_left)
+            .rounded_tr(radii.top_right)
+            .rounded_bl(radii.bottom_left)
+            .rounded_br(radii.bottom_right)
+            .bg(crate::rgba(0x0000004D))
+            .opacity(visibility)
+    })
+}
 
 /// Opens a centered dialog. Kit handles Escape, backdrop dismissal and focus restoration.
 /// The builder can set a title, add form content and veto dismissal while saving.
@@ -25,7 +52,7 @@ pub fn open_quiet_dialog(
         let dialog = dialog
             .centered()
             .width(tokens::DIALOG_WIDTH)
-            .entrance(DialogEntrance::Fade)
+            .entrance(DialogEntrance::FadeSlide)
             .p_5()
             .bg(overlay_surface(cx))
             .border_color(overlay_border(cx))
@@ -83,7 +110,7 @@ pub fn open_quiet_confirmation(
         dialog
             .centered()
             .width(tokens::DIALOG_WIDTH)
-            .entrance(DialogEntrance::Fade)
+            .entrance(DialogEntrance::FadeSlide)
             .keyboard(!destructive)
             .on_ok(|_, _, _| false)
             .p_5()

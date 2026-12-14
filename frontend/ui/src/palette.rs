@@ -49,6 +49,9 @@ impl Palette {
         let config = Rc::new(self.configure(base));
         Theme::update(cx, |theme| {
             theme.apply_config(&config);
+            theme.motion.duration_normal = std::time::Duration::from_millis(200);
+            theme.motion.distance_short = crate::rems(0.75);
+            theme.motion.easing_enter = tokens::DECELERATE_MIN;
             theme.notification.width = tokens::TOAST_WIDTH;
         });
     }
@@ -146,7 +149,8 @@ impl Palette {
         theme.switch_thumb = Some(tokens::SWITCH_ON_THUMB.into());
         theme.popover = solid(colors.menu_bg);
         theme.popover_foreground = Some(colors.foreground.into());
-        theme.overlay = Some(colors.scrim.into());
+        // Kit's deferred backdrop handles input. The shell animates Smoke below it.
+        theme.overlay = Some("#00000000".into());
         theme.accent = solid(colors.menu_selected_bg);
         theme.accent_foreground = Some(colors.foreground.into());
         theme.success = solid(colors.teal);

@@ -17,8 +17,8 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    App, AsyncWindowContext, Button, Context, Disableable, ElementId, Entity, Sizable, Task,
-    WeakEntity, Window, WindowExt, rems,
+    App, AsyncWindowContext, Button, Context, DialogEntrance, Disableable, ElementId, Entity,
+    Sizable, Task, WeakEntity, Window, WindowExt, rems,
 };
 use futures::{StreamExt, channel::mpsc};
 
@@ -96,6 +96,7 @@ fn open(
     window.open_dialog(cx, move |dialog, _, _| {
         let cancel = editor.clone();
         dialog
+            .entrance(DialogEntrance::FadeSlide)
             .title(title.clone())
             .width(width)
             .overlay_closable(false)

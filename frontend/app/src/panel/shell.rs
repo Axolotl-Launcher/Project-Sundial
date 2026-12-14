@@ -331,6 +331,7 @@ impl Render for RootView {
                     .child(self.render_sidebar(cx))
                     .child(self.render_page(cx).rounded_br(radii.bottom_right)),
             )
+            .children(axlauncher_ui::dialog_smoke(window, cx))
     }
 }
 

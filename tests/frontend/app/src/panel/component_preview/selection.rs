@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::{cell::RefCell, rc::Rc};
+use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use axlauncher_ui::{
-    AppContext, Context, Entity, IconName, IndexPath, IntoElement, Palette, ParentElement,
-    QuietTabs, Render, Role, SearchableVec, Select, SelectState, Styled, Window, WindowOptions,
-    accessibility_snapshots, div, kit,
+    ActiveTheme, AppContext, Bounds, Context, Entity, IconName, IndexPath, IntoElement, Palette,
+    ParentElement, Pixels, QuietTabs, Render, Role, SearchableVec, Select, SelectState, Styled,
+    Window, WindowOptions, accessibility_snapshots, div, kit,
 };
 use gpui::{TestAppContext, VisualTestContext};
 
@@ -70,6 +70,59 @@ fn quiet_tabs_rove_with_arrows_and_activate_with_enter() -> gpui::Result<()> {
         verify_keyboard(folder)?;
     }
     Ok(())
+}
+
+#[test]
+fn segment_highlight_tracks_the_active_label_and_respects_reduced_motion() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (handle, _) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(false);
+        kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            cx.new(|_| fixture(false, Rc::default()))
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    let start = highlight_bounds(&mut window);
+    let tab = |window: &mut VisualTestContext, label: &str| {
+        window.update(|window, _| {
+            accessibility_snapshots(window)
+                .into_iter()
+                .find(|node| node.role() == Some(Role::Tab) && node.label() == Some(label))
+                .expect("tab is present")
+                .bounds()
+        })
+    };
+    assert_eq!(start, tab(&mut window, "Details"));
+    let gallery = tab(&mut window, "Gallery");
+    window.simulate_click(gallery.center(), gpui::Modifiers::default());
+    assert_eq!(highlight_bounds(&mut window), start);
+    app.executor().advance_clock(Duration::from_millis(50));
+    let moving = highlight_bounds(&mut window);
+    app.executor().advance_clock(Duration::from_millis(200));
+    let settled = highlight_bounds(&mut window);
+    assert!(start.left() < moving.left() && moving.left() < settled.left());
+    assert_eq!(settled, tab(&mut window, "Gallery"));
+    app.update(|cx| cx.set_reduce_motion(true));
+    let grid = tab(&mut window, "Grid");
+    window.simulate_click(grid.center(), gpui::Modifiers::default());
+    assert_eq!(highlight_bounds(&mut window), tab(&mut window, "Grid"));
+    app.quit();
+    Ok(())
+}
+
+fn highlight_bounds(window: &mut VisualTestContext) -> Bounds<Pixels> {
+    window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let color = cx.theme().button_secondary_hover;
+        window
+            .painted_quads()
+            .into_iter()
+            .find(|quad| quad.background.as_solid() == Some(color))
+            .expect("the segmented track paints a selection")
+            .bounds
+            .map(|value| gpui::px(value.as_f32() / window.scale_factor()))
+    })
 }
 
 fn verify_keyboard(folder: bool) -> gpui::Result<()> {
@@ -200,6 +253,45 @@ fn long_select(window: &mut Window, cx: &mut Context<'_, LongSelect>) -> LongSel
         )
         .searchable(true)
     }))
+}
+
+#[test]
+fn pointer_open_moves_the_select_menu_away_from_its_trigger_once() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (handle, _) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(false);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| long_select(window, cx))
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    let trigger = window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        accessibility_snapshots(window)
+            .into_iter()
+            .find(|node| node.path().last() == Some(&gpui::ElementId::from("select-trigger")))
+            .expect("select trigger")
+            .bounds()
+    });
+    let menu = |window: &mut VisualTestContext| {
+        window.update(|window, cx| window.draw(cx).clear(cx));
+        window
+            .debug_bounds("quiet-select-menu")
+            .expect("select menu")
+    };
+    window.simulate_click(trigger.center(), gpui::Modifiers::default());
+    let start = menu(&mut window);
+    app.executor().advance_clock(Duration::from_millis(250));
+    let rest = menu(&mut window);
+    assert!(start.top() >= trigger.bottom() && start.top() < rest.top());
+    assert_eq!(start.size, rest.size);
+    window.simulate_keystrokes("2");
+    assert_eq!(menu(&mut window).top(), rest.top());
+    press(&mut window, "escape");
+    assert!(window.debug_bounds("quiet-select-menu").is_none());
+    app.quit();
+    Ok(())
 }
 
 #[test]

@@ -3,16 +3,18 @@
 
 //! Segmented and folder tab styling for GPUI Kit's `base::Tabs`.
 
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use gpui_kit::{
-    base::{Tab, Tabs},
+    base::{ElementExt as _, Tab, Tabs},
     prelude::FluentBuilder,
 };
 
 use crate::{
     ActiveTheme, AnyElement, App, Div, ElementId, Icon, InteractiveElement, IntoElement, Palette,
-    ParentElement, RenderOnce, SharedString, Styled, Window, div, h_flex, px, rgba, tokens,
+    ParentElement, RenderOnce, SharedString, Styled, Window, div, h_flex,
+    motion::{SelectionBounds, selection_indicator},
+    px, rgba, tokens,
 };
 
 type ChangeHandler = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
@@ -124,6 +126,7 @@ impl RenderOnce for QuietTabs {
             on_change,
         } = self;
         let size = items.len();
+        let indicator = Rc::new(Cell::new(None));
         let tabs: Vec<AnyElement> = items
             .into_iter()
             .enumerate()
@@ -139,18 +142,27 @@ impl RenderOnce for QuietTabs {
                     on_change: on_change.clone(),
                 };
                 match shape {
-                    Shape::Segmented => segment(tab, item, cx),
+                    Shape::Segmented => segment(tab, item, &indicator, cx),
                     Shape::Folder => folder_tab(tab, item, cx),
                 }
             })
             .collect();
-        let list = Tabs::new(id).flex().flex_row().children(tabs);
+        let list = Tabs::new(id).flex().flex_row();
         match shape {
-            Shape::Segmented => segmented_track(list, cx).into_any_element(),
+            Shape::Segmented => segmented_track(list, cx)
+                .child(selection_indicator(
+                    indicator,
+                    SEGMENT_RADIUS,
+                    SEGMENT_TRACK_PADDING,
+                    None,
+                ))
+                .children(tabs)
+                .into_any_element(),
             Shape::Folder => list
                 .items_end()
                 .gap(SEGMENT_GAP)
                 .min_h(tokens::TAB_BAR_HEIGHT)
+                .children(tabs)
                 .into_any_element(),
         }
     }
@@ -198,7 +210,7 @@ fn segmented_track(list: Tabs, cx: &App) -> Tabs {
         .border_color(theme.border)
 }
 
-fn segment(spec: TabSpec, item: Item, cx: &App) -> AnyElement {
+fn segment(spec: TabSpec, item: Item, indicator: &SelectionBounds, cx: &App) -> AnyElement {
     let colors = Palette::current(cx).colors();
     let selected = spec.selected;
     let foreground = if selected {
@@ -228,7 +240,10 @@ fn segment(spec: TabSpec, item: Item, cx: &App) -> AnyElement {
         .h(SEGMENT_HEIGHT)
         .px(SEGMENT_INSET)
         .rounded(SEGMENT_RADIUS)
-        .when(selected, |tab| tab.bg(cx.theme().button_secondary_hover))
+        .when(selected, |tab| {
+            let indicator = indicator.clone();
+            tab.on_prepaint(move |bounds, _, _| indicator.set(Some(bounds.dilate(px(1.)))))
+        })
         .when(!selected, |tab| tab.hover(move |style| style.bg(hover)))
         .child(content)
         .into_any_element()
