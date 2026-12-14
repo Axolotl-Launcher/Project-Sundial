@@ -98,7 +98,7 @@ impl Discover {
         }
         for (index, choice) in choices.into_iter().enumerate() {
             let item =
-                download_target_item(discover.clone(), Rc::clone(project), index, choice, cx);
+                Self::download_target_item(discover.clone(), Rc::clone(project), index, choice, cx);
             menu = menu.item(item);
         }
         let manager = discover.clone();
@@ -112,33 +112,33 @@ impl Discover {
             );
         }))
     }
-}
 
-fn download_target_item(
-    target: WeakEntity<Discover>,
-    project: Rc<ProjectSummary>,
-    index: usize,
-    (name, detail, vanilla): (String, String, bool),
-    cx: &App,
-) -> QuietMenuItem {
-    let unavailable = project.kinds.contains(&ProjectKind::Mod) && vanilla;
-    let subtitle = if unavailable {
-        tr(cx, "discover.target.needs-loader").to_owned()
-    } else {
-        detail
-    };
-    let item = QuietMenuItem::new(name)
-        .id(ElementId::named_usize("discover-download-choice", index))
-        .subtitle(subtitle)
-        .icon(DesignIcon::Box)
-        .disabled(unavailable);
-    item.on_click(move |window, cx| {
-        let chosen = target.update(cx, |view, cx| {
-            view.choose_target(index, Some(&project), window, cx);
-        });
-        if let Err(error) = chosen {
-            tracing::debug!(%error, "Discover closed before the instance was chosen");
-        }
-        window.close_dialog(cx);
-    })
+    fn download_target_item(
+        target: WeakEntity<Self>,
+        project: Rc<ProjectSummary>,
+        index: usize,
+        (name, detail, vanilla): (String, String, bool),
+        cx: &App,
+    ) -> QuietMenuItem {
+        let unavailable = project.kinds.contains(&ProjectKind::Mod) && vanilla;
+        let subtitle = if unavailable {
+            tr(cx, "discover.target.needs-loader").to_owned()
+        } else {
+            detail
+        };
+        let item = QuietMenuItem::new(name)
+            .id(ElementId::named_usize("discover-download-choice", index))
+            .subtitle(subtitle)
+            .icon(DesignIcon::Box)
+            .disabled(unavailable);
+        item.on_click(move |window, cx| {
+            let carried = Some(project.as_ref());
+            target
+                .update(cx, |view, cx| view.choose_target(index, carried, window, cx))
+                .unwrap_or_else(
+                    |error| tracing::debug!(%error, "Discover closed before the instance was chosen"),
+                );
+            window.close_dialog(cx);
+        })
+    }
 }
