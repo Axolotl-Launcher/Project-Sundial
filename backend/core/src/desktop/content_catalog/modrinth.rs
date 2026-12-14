@@ -19,6 +19,8 @@ use super::{
 
 const ALIAS_CHECK_CONCURRENCY: usize = 8;
 
+mod contributors;
+
 pub(super) async fn query(
     paths: Option<&DataDir>,
     pairs: &PairMap,
@@ -270,25 +272,9 @@ async fn project(
     key: String,
 ) -> Result<ProjectDetails, CatalogError> {
     let project_key = ProjectKey::new(key)?;
-    let metadata = project_details(service, pairs, project_key.clone());
-    let ((project, description, counterpart), versions) = tokio::try_join!(metadata, async {
+    let (project, versions) = tokio::try_join!(service.get_project(project_key.clone()), async {
         Ok::<_, CatalogError>(list_versions(service, project_key, 0).await)
-    })?;
-    Ok(ProjectDetails {
-        matching_release: Ok(None),
-        description: Ok(description),
-        project,
-        counterpart,
-        versions: versions.map_err(|error| error.to_string()),
-    })
-}
-
-async fn project_details(
-    service: &DesktopModrinth,
-    pairs: &PairMap,
-    key: ProjectKey,
-) -> Result<(ProjectSummary, Description, Option<ProjectSummary>), CatalogError> {
-    let project = service.get_project(key).await?;
+    },)?;
     let mut base = Url::parse("https://modrinth.com/").expect("fixed project origin");
     base.path_segments_mut()
         .expect("HTTPS project path")
@@ -300,10 +286,24 @@ async fn project_details(
         format: DescriptionFormat::Markdown,
         base_url: Some(base),
     };
+    let mut profile = super::ProjectProfile::modrinth(&project);
+    let group = project.organization.clone();
     let mut project = project_summary(project, Provider::Modrinth);
     project.identify(pairs);
-    let counterpart = pairs.details(&project.source_ref(), lookup_summary).await;
-    Ok((project, description, counterpart))
+    let reference = project.source_ref();
+    let (counterpart, authors) = tokio::join!(
+        pairs.details(&reference, lookup_summary),
+        contributors::load(service, &project.id, group.as_deref()),
+    );
+    profile.contributors = authors;
+    Ok(ProjectDetails {
+        matching_release: Ok(None),
+        profile,
+        description: Ok(description),
+        project,
+        counterpart,
+        versions: versions.map_err(|error| error.to_string()),
+    })
 }
 
 pub(super) async fn summary(id: &str) -> Result<ProjectSummary, CatalogError> {

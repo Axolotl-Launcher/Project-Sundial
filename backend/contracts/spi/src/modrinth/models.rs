@@ -40,6 +40,12 @@ pub struct ProjectCheck {
 }
 
 #[derive(Debug, Serialize, Deserialize)]
+pub struct DonationLink {
+    pub platform: String,
+    pub url: String,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
 pub struct ProjectLicense {
     pub id: String,
     pub name: String,

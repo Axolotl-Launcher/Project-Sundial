@@ -84,6 +84,7 @@ async fn project(
         }
     };
     let project_id = project.id;
+    let profile = super::ProjectProfile::curseforge(&project);
     let base_url = project
         .links
         .website_url
@@ -99,6 +100,7 @@ async fn project(
     );
     Ok(ProjectDetails {
         matching_release: Ok(None),
+        profile,
         project,
         counterpart,
         description: description

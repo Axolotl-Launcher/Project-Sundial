@@ -31,8 +31,9 @@ pub use dependencies::{DependencyRelease, DependencyRequest, ResolvedDependency,
 pub use download::{CatalogDownloadError, VersionFile};
 use model::Cursor;
 pub use model::{
-    Description, DescriptionFormat, Page, PageCursor, ProjectDetails, ProjectKind, ProjectSummary,
-    ReleaseChannel, RequiredDependency, SkipReason, SourceStatus, VersionSummary,
+    Contributor, Description, DescriptionFormat, Page, PageCursor, ProjectDetails, ProjectKind,
+    ProjectLink, ProjectProfile, ProjectSummary, ReleaseChannel, RequiredDependency, SkipReason,
+    SourceStatus, VersionSummary,
 };
 pub use names::LocalSuggestion;
 pub(super) use names::suggestions;

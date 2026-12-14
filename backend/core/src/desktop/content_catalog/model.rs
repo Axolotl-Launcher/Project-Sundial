@@ -11,7 +11,9 @@ use super::{
 mod cursor;
 mod fusion;
 mod kind;
+mod profile;
 pub use kind::ProjectKind;
+pub use profile::{Contributor, ProjectLink, ProjectProfile};
 
 pub use cursor::PageCursor;
 pub(super) use cursor::{Cursor, Pending, SearchCursor};
@@ -129,6 +131,7 @@ impl ProjectSummary {
 #[non_exhaustive]
 pub struct ProjectDetails {
     pub project: ProjectSummary,
+    pub profile: ProjectProfile,
     pub counterpart: Option<ProjectSummary>,
     pub description: Result<Description, String>,
     pub versions: Result<Page<VersionSummary>, String>,

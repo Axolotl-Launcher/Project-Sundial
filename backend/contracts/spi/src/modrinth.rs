@@ -297,6 +297,7 @@ pub struct Project {
     pub source_url: Option<String>,
     pub wiki_url: Option<String>,
     pub discord_url: Option<String>,
+    pub donation_urls: Option<Vec<DonationLink>>,
     #[serde(default)]
     pub gallery: Vec<ProjectGalleryImage>,
     #[serde(default)]
