@@ -15,12 +15,17 @@
 mod asset_source;
 mod card;
 mod cart;
+#[path = "cart/form.rs"]
 mod cart_form;
+#[path = "cart/checkout.rs"]
 mod checkout;
 mod controls;
 mod discover;
+#[path = "discover/capsule.rs"]
 mod discover_capsule;
+#[path = "discover/card.rs"]
 mod discover_card;
+#[path = "discover/overlay.rs"]
 mod discover_overlay;
 mod feedback;
 mod list;
@@ -31,6 +36,7 @@ mod menu;
 pub mod motion;
 mod overlays;
 mod palette;
+#[path = "palette/colors.rs"]
 mod palette_colors;
 mod shell;
 #[path = "palette/surfaces.rs"]

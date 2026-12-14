@@ -239,7 +239,7 @@ fn matches_target(project: &Mod, target: &SearchTarget) -> bool {
 }
 
 pub(super) fn version_summary(file: File) -> VersionSummary {
-    let dependencies = super::dependencies::curseforge_required(&file.dependencies);
+    let dependencies = super::model::curseforge_required(&file.dependencies);
     let download = VersionFile::curseforge(&file);
     let loaders = axlauncher_instance_content::targets::loader_tags(&file.game_versions);
     let channel = match file.release_type {

@@ -17,7 +17,7 @@ use crate::{
     ui_scheduler::submit_latest_window_reply,
 };
 
-use super::kind_picker::kind_label;
+use super::project_labels::{kind_icon, kind_label};
 use super::{Discover, Mode};
 
 #[path = "instance/analysis.rs"]
@@ -100,6 +100,46 @@ impl InstanceSearch {
 }
 
 impl Discover {
+    fn apply_inventory(
+        &mut self,
+        key: &CartKey,
+        result: Result<Option<InstalledProjects>, ContentError>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let DiscoverContext::Instance(source) = &mut self.context else {
+            return;
+        };
+        if source.cart_key().as_ref() != Some(key) {
+            return;
+        }
+        source.inventory_task = None;
+        let installed = match result {
+            Ok(Some(installed)) => installed,
+            Ok(None) => return,
+            Err(error) => {
+                tracing::debug!(%error, "could not read installed content for Discover");
+                source.installed = InstallationCheck::Unavailable;
+                cx.notify();
+                return;
+            }
+        };
+        let satisfied: Vec<_> = self
+            .cart
+            .entries(key)
+            .filter(|(project, _)| installed.contains(project))
+            .map(|(project, _)| project.clone())
+            .collect();
+        source.installed = InstallationCheck::Ready(Arc::new(installed));
+        if satisfied.is_empty() {
+            self.cart.invalidate_analysis(key);
+        } else {
+            self.cart.settled(key, &satisfied);
+        }
+        self.add_carried(cx);
+        self.prefetch_plan(key, cx);
+        cx.notify();
+    }
+
     /// The key of the install list the page currently adds to.
     pub(in crate::discover) fn cart_key(&self) -> Option<CartKey> {
         self.instance_search().and_then(InstanceSearch::cart_key)
@@ -130,6 +170,17 @@ impl Discover {
         );
         self.context = DiscoverContext::Instance(Box::new(source));
         self.load_instance_targets(window, cx);
+    }
+
+    /// Rechecks the instance on return and closes the transient preview when
+    /// the window loses focus. A full page survives, and so does a preview
+    /// whose save dialog took the focus.
+    pub(crate) fn window_activation_changed(&mut self, active: bool, cx: &mut Context<'_, Self>) {
+        if active {
+            self.load_instance_inventory(cx);
+        } else if !self.download.is_busy() {
+            self.close_preview(cx);
+        }
     }
 
     pub(crate) fn open_catalog(&mut self, cx: &mut Context<'_, Self>) {
@@ -278,7 +329,7 @@ impl Discover {
         });
         kind_tab(
             ElementId::named_usize("instance-content-kind", index),
-            super::kind_picker::kind_icon(kind),
+            kind_icon(kind),
             kind_label(kind, cx),
             selected,
             cx,

@@ -22,13 +22,11 @@ pub(super) struct Checkout {
 }
 
 impl Discover {
-    /// Expands the capsule into the review of `review`'s plan.
-    pub(super) fn open_checkout(
-        &mut self,
-        review: Entity<Review>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    /// Expands the capsule into a review of the pending selection.
+    pub(super) fn review_pending(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(review) = self.pending_review(window, cx) else {
+            return;
+        };
         let events = cx.subscribe_in(&review, window, Self::checkout_event);
         self.dismiss_preview(cx);
         self.presentation.selection_open = false;

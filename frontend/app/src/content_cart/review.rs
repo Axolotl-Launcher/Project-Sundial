@@ -14,7 +14,9 @@ use axlauncher_core::desktop::content::{
 };
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{App, AsyncApp, Context, EventEmitter, Window};
+use axlauncher_ui::{
+    ActiveTheme, App, AsyncApp, Context, EventEmitter, IntoElement, Label, Window,
+};
 
 use crate::{
     project_content::operation_error_key,
@@ -262,6 +264,18 @@ impl Review {
     }
 }
 
+fn display_name<'a>(plan: &'a ContentPlan, project: &'a ProjectRef) -> &'a str {
+    plan.project_name(project).unwrap_or(project.as_str())
+}
+
+/// The dependency's initial in its well; the plan carries no icon for it.
+fn initial_icon(name: &str, cx: &App) -> impl IntoElement + use<> {
+    let initial = name.chars().next().map(|c| c.to_uppercase().to_string());
+    Label::new(initial.unwrap_or_default())
+        .text_lg()
+        .text_color(cx.theme().muted_foreground)
+}
+
 /// A selected project's icon from the pending list, or a package glyph.
 fn row_icon(
     entry: Option<&CartEntry>,
@@ -269,7 +283,7 @@ fn row_icon(
     window: &mut Window,
     cx: &mut App,
 ) -> axlauncher_ui::AnyElement {
-    use axlauncher_ui::{ActiveTheme, DesignIcon, Icon, IntoElement, ObjectFit, Styled, img};
+    use axlauncher_ui::{DesignIcon, Icon, ObjectFit, Styled, img};
     let image = entry
         .and_then(|entry| entry.icon_url.as_deref())
         .and_then(|url| images.load(url, window, cx));

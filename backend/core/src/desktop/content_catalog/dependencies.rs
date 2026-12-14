@@ -9,24 +9,15 @@ use axlauncher_content_index::{Channel, Target};
 use axlauncher_instance_content::targets::{GameTarget, target as loader_target};
 use futures::{StreamExt, stream};
 
-use super::{Lookup, ProjectSummary, Provider, ReleaseChannel, SearchTarget, VersionSummary};
+use super::{
+    Lookup, ProjectSummary, Provider, ReleaseChannel, RequiredDependency, SearchTarget,
+    VersionSummary,
+};
 
 mod curseforge;
 mod modrinth;
 
-pub(super) use curseforge::required as curseforge_required;
-pub(super) use modrinth::required as modrinth_required;
-
 const RELEASE_LOOKUP_CONCURRENCY: usize = 8;
-
-/// A project that a release cannot work without, as published by its catalog.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RequiredDependency {
-    pub provider: Provider,
-    pub project_id: String,
-    /// The exact release the author pinned, when the catalog records one.
-    pub version_id: Option<String>,
-}
 
 /// One required dependency with the release that fits the chosen game version and loader.
 #[non_exhaustive]

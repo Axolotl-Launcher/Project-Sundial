@@ -186,7 +186,9 @@ impl Discover {
         let kind = self
             .cart_key()
             .and_then(|key| ProjectKind::for_resource(key.1))
-            .map_or("", |kind| super::super::kind_picker::kind_label(kind, cx));
+            .map_or("", |kind| {
+                super::super::project_labels::kind_label(kind, cx)
+            });
         interpolate(
             tr(cx, "content-cart.selected-count"),
             &[("count", &selected.to_string()), ("kind", kind)],

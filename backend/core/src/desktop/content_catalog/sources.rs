@@ -1,20 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{ProjectKind, Provider, SearchScope};
-
-/// The outcome of a source participating in this search.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum SourceStatus {
-    Ok,
-    Failed(String),
-    Skipped(SkipReason),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SkipReason {
-    MissingApiKey,
-}
+use super::{ProjectKind, Provider, SearchScope, SkipReason, SourceStatus};
 
 pub(super) fn sources_for(
     scope: SearchScope,

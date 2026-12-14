@@ -4,8 +4,7 @@
 use std::collections::HashMap;
 
 use axlauncher_spi::modrinth::{
-    CatalogError, DependencyType, ProjectKey, ProjectVersions, VersionDependency, VersionFilters,
-    VersionId,
+    CatalogError, ProjectKey, ProjectVersions, VersionFilters, VersionId,
 };
 
 use super::super::modrinth::{project_summary, version_summary};
@@ -15,23 +14,6 @@ use crate::desktop::content_catalog::Provider;
 
 /// Enough releases for one game version and loader to include a stable one behind prereleases.
 const RELEASE_WINDOW: u8 = 50;
-
-/// Required dependencies that name a project; version-only entries cannot be shown or resolved.
-pub(in crate::desktop::content_catalog) fn required(
-    dependencies: &[VersionDependency],
-) -> Vec<RequiredDependency> {
-    dependencies
-        .iter()
-        .filter(|dependency| matches!(dependency.dependency_type, DependencyType::Required))
-        .filter_map(|dependency| {
-            Some(RequiredDependency {
-                provider: Provider::Modrinth,
-                project_id: dependency.project_id.clone()?,
-                version_id: dependency.version_id.clone(),
-            })
-        })
-        .collect()
-}
 
 pub(super) async fn resolve(
     dependencies: Vec<RequiredDependency>,

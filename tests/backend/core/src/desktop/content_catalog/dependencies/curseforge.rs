@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::super::super::super::curseforge::File;
 use super::*;
+use crate::desktop::content_catalog::Provider;
+use crate::desktop::curseforge::{File, FileDependency};
 
 fn file(dependencies: Vec<FileDependency>) -> File {
     File {
@@ -45,7 +46,7 @@ fn only_required_relations_become_dependencies() {
         relation(351_725, 6),
         relation(348_521, 3),
     ];
-    let required = required(&published);
+    let required = crate::desktop::content_catalog::model::curseforge_required(&published);
     assert_eq!(
         required
             .iter()

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_core::desktop::{
-    content_catalog::{ProjectKind, ProjectSummary, Provider, ReleaseChannel, VersionSummary},
+    content_catalog::{ProjectKind, ProjectSummary, Provider, VersionSummary},
     instance_model::InstanceId,
 };
 use axlauncher_ui::prelude::*;
@@ -128,17 +128,6 @@ impl Discover {
             .label(tr(cx, "modpack-panel.update-instance"))
             .on_click(cx.listener(move |_, _, _, cx| cx.emit(DiscoverEvent::UpgradeInstance(id))))
     }
-}
-
-pub(super) fn channel_label(channel: Option<ReleaseChannel>, cx: &App) -> Option<&'static str> {
-    Some(tr(
-        cx,
-        match channel? {
-            ReleaseChannel::Release => "discover.channel.release",
-            ReleaseChannel::Beta => "discover.channel.beta",
-            ReleaseChannel::Alpha => "discover.channel.alpha",
-        },
-    ))
 }
 
 pub(super) fn games(version: &VersionSummary, limit: usize, cx: &App) -> String {

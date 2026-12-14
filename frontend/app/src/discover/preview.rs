@@ -215,17 +215,6 @@ impl Discover {
         self.close_preview(cx);
     }
 
-    /// Rechecks the instance on return and closes the transient preview when
-    /// the window loses focus. A full page survives, and so does a preview
-    /// whose save dialog took the focus.
-    pub(crate) fn window_activation_changed(&mut self, active: bool, cx: &mut Context<'_, Self>) {
-        if active {
-            self.load_instance_inventory(cx);
-        } else if !self.download.is_busy() {
-            self.close_preview(cx);
-        }
-    }
-
     /// Drops the preview at once, for changes that invalidate what it shows.
     pub(super) fn dismiss_preview(&mut self, cx: &mut Context<'_, Self>) {
         if self.preview.take().is_some() {

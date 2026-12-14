@@ -23,8 +23,8 @@ use crate::ui_scheduler::{submit_latest_window_reply, ui_scheduler};
 mod checkout;
 mod download;
 mod instance;
+#[path = "discover/toolbar/kind_picker.rs"]
 mod kind_picker;
-mod manual_download;
 mod modpack;
 mod output;
 pub(crate) use instance::{InstanceChoice, InstanceSearch};
@@ -34,8 +34,10 @@ mod presentation;
 mod preview;
 mod project_icon;
 mod project_labels;
+#[path = "discover/toolbar/scope.rs"]
 mod scope;
 mod selection;
+#[path = "discover/toolbar/target.rs"]
 mod target;
 mod toolbar;
 mod view;

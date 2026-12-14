@@ -365,7 +365,7 @@ async fn match_file(
 }
 
 pub(super) fn version_summary(version: Version) -> VersionSummary {
-    let dependencies = super::dependencies::modrinth_required(&version.dependencies);
+    let dependencies = super::model::modrinth_required(&version.dependencies);
     VersionSummary {
         id: version.id,
         project_id: version.project_id,

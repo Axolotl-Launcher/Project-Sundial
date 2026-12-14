@@ -13,7 +13,7 @@ use axlauncher_ui::{
     checkout_row_name, checkout_state, v_flex,
 };
 
-use super::view::{display_name, initial_icon};
+use super::{display_name, initial_icon};
 use crate::i18n::{interpolate, tr};
 
 pub(super) fn unresolved_section(plan: &ContentPlan, cx: &App) -> Option<AnyElement> {

@@ -10,7 +10,7 @@ use axlauncher_spi::modrinth::{
     Member, Organization, Project, ProjectKey, TeamId, UpdateFilters, Version, VersionId,
 };
 
-use super::modrinth_service::DesktopModrinth;
+use super::DesktopModrinth;
 
 impl DesktopModrinth {
     pub async fn teams_batched(&self, ids: &[TeamId]) -> Result<Vec<Vec<Member>>, CatalogError> {
@@ -151,5 +151,5 @@ where
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/backend/core/src/desktop/content_catalog/modrinth_batches.rs"]
+#[path = "../../../../../../tests/backend/core/src/desktop/content_catalog/modrinth_service/batches.rs"]
 mod tests;

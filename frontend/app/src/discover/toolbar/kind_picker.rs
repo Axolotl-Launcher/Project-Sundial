@@ -9,11 +9,12 @@ use std::rc::Rc;
 use axlauncher_core::desktop::content_catalog::{ProjectKind, Provider, SearchScope};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, Context, DesignIcon, Disableable, Entity, Icon, IndexPath,
-    IntoElement, QuietMenu, QuietMenuItem, SelectEvent, SelectItem, SelectState, SharedString,
-    Window, drawer_icon_button, h_flex, kind_tab, quiet_dropdown,
+    Anchor, AnyElement, App, Context, DesignIcon, Disableable, Entity, IndexPath, IntoElement,
+    QuietMenu, QuietMenuItem, SelectEvent, SelectItem, SelectState, SharedString, Window,
+    drawer_icon_button, h_flex, kind_tab, quiet_dropdown,
 };
 
+use super::project_labels::{kind_icon, kind_label};
 use super::{Discover, Mode, tr};
 
 /// Kinds shown as tabs; other catalog kinds stay reachable from "more".
@@ -195,35 +196,6 @@ fn kind_options(scope: SearchScope, cx: &App) -> Vec<KindOption> {
     ProjectKind::for_scope(scope)
         .map(|kind| KindOption(kind, kind_label(kind, cx)))
         .collect()
-}
-
-pub(super) fn kind_label(kind: ProjectKind, cx: &App) -> &'static str {
-    let key = match kind {
-        ProjectKind::Mod => "discover.kind.mod",
-        ProjectKind::Modpack => "discover.kind.modpack",
-        ProjectKind::ResourcePack => "discover.kind.resource-pack",
-        ProjectKind::Shader => "discover.kind.shader",
-        ProjectKind::DataPack => "discover.kind.data-pack",
-        ProjectKind::Plugin => "discover.kind.plugin",
-        ProjectKind::World => "discover.kind.world",
-        ProjectKind::Customization => "discover.kind.customization",
-        ProjectKind::AddOn => "discover.kind.add-on",
-    };
-    tr(cx, key)
-}
-
-pub(super) fn kind_icon(kind: ProjectKind) -> Icon {
-    Icon::new(match kind {
-        ProjectKind::Modpack => DesignIcon::Package,
-        ProjectKind::Mod => DesignIcon::Puzzle,
-        ProjectKind::ResourcePack => DesignIcon::Layers,
-        ProjectKind::Shader => DesignIcon::Sun,
-        ProjectKind::DataPack => DesignIcon::FileCode,
-        ProjectKind::Plugin
-        | ProjectKind::World
-        | ProjectKind::Customization
-        | ProjectKind::AddOn => DesignIcon::Box,
-    })
 }
 
 fn kind_slug(kind: ProjectKind) -> &'static str {

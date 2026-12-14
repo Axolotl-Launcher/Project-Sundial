@@ -15,10 +15,8 @@ use axlauncher_core::desktop::content_catalog::{
 };
 use axlauncher_core::desktop::discovery::lookup;
 use axlauncher_core::desktop::events::DesktopEvents;
-use axlauncher_ui::{Context, WeakEntity};
+use axlauncher_ui::Context;
 use futures::channel::oneshot;
-
-use super::Discover;
 
 #[path = "manual_download/choices.rs"]
 mod choices;
@@ -52,7 +50,6 @@ pub(super) enum SaveState {
 }
 
 pub(super) struct ManualDownload {
-    discover: WeakEntity<Discover>,
     events: DesktopEvents,
     paths: Option<DataRoot>,
     project: ProjectSummary,
@@ -73,7 +70,6 @@ pub(super) struct ManualDownload {
 
 impl ManualDownload {
     pub(super) fn new(
-        discover: WeakEntity<Discover>,
         project: ProjectSummary,
         name: String,
         context: (DesktopEvents, Option<DataRoot>, ContentImages),
@@ -81,7 +77,6 @@ impl ManualDownload {
     ) -> Self {
         let (events, paths, images) = context;
         let mut view = Self {
-            discover,
             events,
             paths,
             project,
@@ -297,5 +292,5 @@ pub(super) fn primary_file(version: &VersionSummary) -> Option<VersionFile> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/frontend/app/src/discover/manual_download.rs"]
+#[path = "../../../../../tests/frontend/app/src/discover/view/manual_download.rs"]
 mod tests;

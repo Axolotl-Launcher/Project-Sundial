@@ -3,7 +3,7 @@
 
 //! Content types supported by the desktop catalog.
 
-use super::{Provider, SearchScope};
+use crate::desktop::content_catalog::{Provider, SearchScope};
 use axlauncher_domain::ResourceKind;
 
 /// A kind of downloadable Minecraft project in a content catalog.
@@ -64,7 +64,7 @@ impl ProjectKind {
         })
     }
 
-    pub(super) fn modrinth_type(self) -> Option<&'static str> {
+    pub(in crate::desktop::content_catalog) fn modrinth_type(self) -> Option<&'static str> {
         match self {
             Self::Mod => Some("mod"),
             Self::Modpack => Some("modpack"),
@@ -90,13 +90,13 @@ impl ProjectKind {
         }
     }
 
-    pub(super) fn from_modrinth(value: &str) -> Option<Self> {
+    pub(in crate::desktop::content_catalog) fn from_modrinth(value: &str) -> Option<Self> {
         KINDS
             .into_iter()
             .find(|kind| kind.modrinth_type() == Some(value))
     }
 
-    pub(super) fn from_curseforge(class: u32) -> Option<Self> {
+    pub(in crate::desktop::content_catalog) fn from_curseforge(class: u32) -> Option<Self> {
         KINDS
             .into_iter()
             .find(|kind| kind.curseforge_class() == class)

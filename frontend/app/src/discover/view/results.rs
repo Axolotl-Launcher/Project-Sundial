@@ -10,12 +10,12 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Disableable, ElementId, IconName,
     IntoElement, ListRowKind, MouseButton, TagKind, Window, card_action, card_action_shape,
-    card_stat, div, h_flex, list_description, list_primary, list_row, list_title, motion,
-    secondary_button, tag, v_flex,
+    card_stat, div, h_flex, list_description, list_primary, list_row, list_title, secondary_button,
+    tag, v_flex,
 };
 
 use super::super::instance::InstanceAction;
-use super::super::presentation::{LIST_ROW_HEIGHT, ResultLayout};
+use super::super::presentation::LIST_ROW_HEIGHT;
 use super::super::preview::PreviewOrigin;
 use super::super::project_icon::project_icon;
 use super::super::toolbar::PAGE_INSET;
@@ -43,29 +43,7 @@ pub(super) enum Surface {
 }
 
 impl Discover {
-    pub(super) fn render_results(
-        &self,
-        projects: &[ProjectSummary],
-        images: &ContentImages,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
-        if projects.is_empty() {
-            return div().into_any_element();
-        }
-        let layout = self.presentation.layout();
-        let body = match layout {
-            ResultLayout::Grid => self.render_grid(projects, images, window, cx),
-            ResultLayout::List => self.render_list(projects, images, window, cx),
-        };
-        let key = match layout {
-            ResultLayout::Grid => "discover-results-grid",
-            ResultLayout::List => "discover-results-list",
-        };
-        motion::fade_in(div().w_full().child(body), key).into_any_element()
-    }
-
-    fn render_list(
+    pub(super) fn render_list(
         &self,
         projects: &[ProjectSummary],
         images: &ContentImages,

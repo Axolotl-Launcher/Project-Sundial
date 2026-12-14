@@ -280,5 +280,5 @@ pub fn checkout_target(valid: bool, cx: &App) -> Div {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/frontend/ui/src/checkout.rs"]
+#[path = "../../../../tests/frontend/ui/src/cart/checkout.rs"]
 mod tests;

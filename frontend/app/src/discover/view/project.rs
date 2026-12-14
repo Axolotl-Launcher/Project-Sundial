@@ -4,16 +4,14 @@
 //! A project opened as a full page: its heading, sources, actions, and the
 //! description and versions tabs.
 
-use axlauncher_core::desktop::content_catalog::{ProjectSummary, Provider};
+use axlauncher_core::desktop::content_catalog::ProjectSummary;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, Context, Disableable, ElementId, IntoElement, Label,
-    QuietTabs, Sizable, toolbar_surface, v_flex,
+    ActiveTheme, AnyElement, App, Button, Context, Disableable, IntoElement, Label, QuietTabs,
+    Sizable, toolbar_surface, v_flex,
 };
 
-use super::super::{
-    Discover, ProjectOutput, ProjectTab, project_labels::primary_name, provider_label, tr,
-};
+use super::super::{Discover, ProjectOutput, ProjectTab, project_labels::primary_name, tr};
 use super::{error_label, muted};
 
 impl Discover {
@@ -82,28 +80,6 @@ impl Discover {
                 )
                 .into_any_element(),
         }
-    }
-
-    pub(super) fn project_button(
-        &self,
-        namespace: &'static str,
-        provider: Provider,
-        id: &str,
-        project_id: &str,
-        cx: &Context<'_, Self>,
-    ) -> Button {
-        let key = project_id.to_owned();
-        Button::new(ElementId::Name(
-            format!("{namespace}:{}:{id}", provider_label(provider)).into(),
-        ))
-        .outline()
-        .small()
-        .flex_shrink_0()
-        .label(tr(cx, "discover.view-project"))
-        .disabled(self.request.is_some())
-        .on_click(
-            cx.listener(move |view, _, window, cx| view.project(provider, key.clone(), window, cx)),
-        )
     }
 }
 

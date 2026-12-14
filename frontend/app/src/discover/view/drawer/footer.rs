@@ -13,7 +13,7 @@ use axlauncher_ui::{
 };
 
 use super::super::super::instance::{InstanceAction, InstanceChoice};
-use super::super::super::preview::{Preview, PreviewDetails};
+use super::super::super::preview::Preview;
 use super::super::super::{Discover, DiscoverEvent};
 use super::super::muted;
 use crate::i18n::tr;
@@ -30,6 +30,23 @@ const PICKER_MAX_HEIGHT: axlauncher_ui::Pixels = axlauncher_ui::px(260.);
 const VANILLA: &str = "vanilla";
 
 impl Discover {
+    /// Explains that no instance can take content and offers instance management.
+    fn no_instances(cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+        v_flex()
+            .gap_2()
+            .items_start()
+            .px_2()
+            .child(muted(tr(cx, "discover.target.empty"), cx))
+            .child(
+                secondary_button("discover-drawer-manage-instances", false, cx)
+                    .icon(DesignIcon::LibraryBig)
+                    .label(tr(cx, "discover.target.manage"))
+                    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                        cx.emit(DiscoverEvent::ManageInstances);
+                    })),
+            )
+    }
+
     pub(super) fn drawer_bottom(
         &self,
         preview: &Preview,
@@ -122,7 +139,7 @@ impl Discover {
 
     /// Opens the same download choices as the result action.
     fn drawer_download(&self, preview: &Preview, cx: &Context<'_, Self>) -> AnyElement {
-        let project = preview_summary(preview).cloned();
+        let project = super::preview_project(preview).cloned();
         let button = drawer_action("discover-drawer-download", project.is_none(), cx)
             .icon(DesignIcon::Download)
             .label(tr(cx, "discover.download"));
@@ -151,7 +168,7 @@ impl Discover {
             .enumerate()
             .map(|(index, choice)| self.picker_choice(index, choice, kind, project, cx))
             .collect();
-        let empty = choices.is_empty().then(|| no_instances(cx));
+        let empty = choices.is_empty().then(|| Self::no_instances(cx));
         let list = v_flex()
             .id("discover-drawer-picker")
             .w_full()
@@ -245,28 +262,4 @@ fn choice_label(name: String, detail: String, cx: &App) -> impl IntoElement + us
         .gap_3()
         .child(Icon::new(DesignIcon::Box).size_4())
         .child(lines)
-}
-
-/// Explains that no instance can take content and offers instance management.
-fn no_instances(cx: &Context<'_, Discover>) -> impl IntoElement + use<> {
-    v_flex()
-        .gap_2()
-        .items_start()
-        .px_2()
-        .child(muted(tr(cx, "discover.target.empty"), cx))
-        .child(
-            secondary_button("discover-drawer-manage-instances", false, cx)
-                .icon(DesignIcon::LibraryBig)
-                .label(tr(cx, "discover.target.manage"))
-                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
-                    cx.emit(DiscoverEvent::ManageInstances);
-                })),
-        )
-}
-
-fn preview_summary(preview: &Preview) -> Option<&ProjectSummary> {
-    match &preview.details {
-        PreviewDetails::Ready(details) => Some(&details.project),
-        PreviewDetails::Loading | PreviewDetails::Failed(_) => preview.origin.summary.as_ref(),
-    }
 }

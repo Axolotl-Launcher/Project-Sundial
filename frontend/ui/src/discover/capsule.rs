@@ -117,5 +117,5 @@ pub fn selection_sheet(cx: &App) -> Div {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/frontend/ui/src/discover_capsule.rs"]
+#[path = "../../../../tests/frontend/ui/src/discover/capsule.rs"]
 mod tests;

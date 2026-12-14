@@ -16,11 +16,10 @@ use axlauncher_ui::{
 
 use super::super::preview::{Preview, PreviewDetails};
 use super::super::project_icon::icon_image;
+use super::super::project_labels::release_card_parts;
 use super::super::project_labels::{category_labels, compact_count, primary_name};
 use super::super::{Discover, provider_label};
-use super::modpacks::channel_label;
 use super::{error_label, muted};
-use crate::byte_size::byte_size;
 use crate::i18n::{interpolate, tr};
 
 #[path = "drawer/footer.rs"]
@@ -93,7 +92,7 @@ impl Discover {
                     .text_color(cx.theme().muted_foreground)
                     .child(interpolate(
                         tr(cx, "discover.preview.title"),
-                        &[("kind", super::super::kind_picker::kind_label(kind, cx))],
+                        &[("kind", super::super::project_labels::kind_label(kind, cx))],
                     )),
             )
             .children(counter.map(|counter| {
@@ -364,36 +363,4 @@ fn drawer_byline(project: &ProjectSummary, cx: &App) -> impl IntoElement + use<>
 pub(super) fn release_card(version: &VersionSummary, cx: &App) -> impl IntoElement + use<> {
     let (name, badge, facts) = release_card_parts(version, cx);
     drawer_release(name, badge, facts, cx)
-}
-
-/// A release's name, its channel tag, and its date and primary file size.
-pub(in crate::discover) fn release_card_parts(
-    version: &VersionSummary,
-    cx: &App,
-) -> (String, Option<AnyElement>, String) {
-    let channel = channel_label(version.channel, cx).map(|label| {
-        let kind = if version.channel == Some(ReleaseChannel::Release) {
-            TagKind::Primary
-        } else {
-            TagKind::Snapshot
-        };
-        tag("discover-drawer-channel", kind, label, cx).into_any_element()
-    });
-    let date = version
-        .date
-        .as_deref()
-        .map(|date| date.split_once('T').map_or(date, |(date, _)| date));
-    let size = version
-        .files
-        .iter()
-        .find(|file| file.is_primary())
-        .or_else(|| version.files.first())
-        .map(|file| byte_size(file.size()));
-    let facts = match (date, size) {
-        (Some(date), Some(size)) => format!("{date}  ·  {size}"),
-        (Some(date), None) => date.to_owned(),
-        (None, Some(size)) => size,
-        (None, None) => String::new(),
-    };
-    (version.number.clone(), channel, facts)
 }

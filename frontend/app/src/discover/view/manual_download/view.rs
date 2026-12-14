@@ -1,28 +1,25 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The download dialog's body: choose an instance, or pick a game version
-//! and loader and save the release with its dependencies.
+//! Select a game version and loader and save a release with its dependencies.
 
 use std::rc::Rc;
 
 use axlauncher_core::desktop::content_catalog::{
-    DependencyRelease, ProjectKind, ResolvedDependency, SaveOutcome,
+    DependencyRelease, ResolvedDependency, SaveOutcome,
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, ElementId,
-    Icon, IntoElement, Render, Window, captioned_rule, checkout_card, choice_trigger, div,
-    drawer_release, file_action, h_flex, primary_button, quiet_dropdown, secondary_button, v_flex,
+    ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Disableable, ElementId, IntoElement,
+    Render, Window, captioned_rule, checkout_card, choice_trigger, div, drawer_release,
+    file_action, h_flex, primary_button, secondary_button, v_flex,
 };
 
-use super::super::project_icon::icon_image;
-use super::super::view::release_card_parts;
-use super::menus::{
-    Choose, choices_menu, choose_instance, manage_instances, option_menu, release_placeholder,
-};
+use super::menus::{option_menu, release_placeholder};
 use super::{Dependencies, ManualDownload, SaveState, primary_file};
 use crate::byte_size::byte_size;
+use crate::discover::project_icon::icon_image;
+use crate::discover::project_labels::release_card_parts;
 use crate::i18n::{interpolate, tr};
 
 impl Render for ManualDownload {
@@ -30,12 +27,6 @@ impl Render for ManualDownload {
         v_flex()
             .w_full()
             .gap_4()
-            .child(captioned_rule(
-                tr(cx, "discover.download-dialog.install"),
-                cx,
-            ))
-            .child(self.target(cx))
-            .child(muted(tr(cx, "discover.download-dialog.install-hint"), cx))
             .child(captioned_rule(
                 tr(cx, "discover.download-dialog.manual"),
                 cx,
@@ -48,33 +39,6 @@ impl Render for ManualDownload {
 }
 
 impl ManualDownload {
-    /// The instance choice; choosing adds the project to that instance's
-    /// pending list and closes the dialog.
-    fn target(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let trigger = choice_trigger(
-            "discover-download-target",
-            Icon::new(DesignIcon::Boxes).text_color(cx.theme().primary),
-            tr(cx, "discover.target.choose"),
-            cx,
-        );
-        let (discover, project) = (self.discover.clone(), self.project.clone());
-        let choose: Rc<Choose> = Rc::new(move |index, window, cx| {
-            choose_instance(&discover, &project, index, window, cx)
-        });
-        let manager = self.discover.clone();
-        let manage: Rc<dyn Fn(&mut Window, &mut App)> =
-            Rc::new(move |window, cx| manage_instances(&manager, window, cx));
-        let discover = self.discover.clone();
-        let mod_kind = self.project.kinds.contains(&ProjectKind::Mod);
-        quiet_dropdown(trigger, Anchor::TopLeft, false, move |menu, _, cx| {
-            let choices = discover
-                .upgrade()
-                .map(|view| view.read(cx).instance_choice_rows())
-                .unwrap_or_default();
-            choices_menu(menu, &choices, mod_kind, &choose, &manage, cx)
-        })
-    }
-
     /// The game version and loader, side by side.
     fn choices(&self, cx: &Context<'_, Self>) -> AnyElement {
         if self.versions.is_empty() {
@@ -86,7 +50,7 @@ impl ManualDownload {
         }
         let game = self.game.clone().unwrap_or_default();
         let loader = self.loader.as_deref().map_or_else(String::new, |loader| {
-            super::super::instance::loader_label(loader).to_owned()
+            crate::discover::instance::loader_label(loader).to_owned()
         });
         let pick_game =
             cx.listener(|view, game: &String, _, cx| view.choose_game(game.clone(), cx));

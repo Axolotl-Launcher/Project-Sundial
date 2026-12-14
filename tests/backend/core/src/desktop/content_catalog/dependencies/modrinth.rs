@@ -29,7 +29,7 @@ fn only_required_dependencies_with_a_project_are_kept() {
         dependency(None, Some("gx7ZDjvA"), DependencyType::Required),
     ];
     assert_eq!(
-        required(&published),
+        crate::desktop::content_catalog::model::modrinth_required(&published),
         [
             RequiredDependency {
                 provider: Provider::Modrinth,

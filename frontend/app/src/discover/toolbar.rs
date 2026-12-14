@@ -63,6 +63,14 @@ impl Discover {
             .child(shortcut_hint("/", cx).mr_1p5())
     }
 
+    pub(super) fn set_layout(&mut self, layout: ResultLayout, cx: &mut Context<'_, Self>) {
+        if self.presentation.layout() != layout {
+            self.presentation
+                .set_layout(layout, self.result_projects().len());
+            cx.notify();
+        }
+    }
+
     fn choose_layout(&mut self, index: &usize, _: &mut Window, cx: &mut Context<'_, Self>) {
         let layout = if *index == 0 {
             ResultLayout::List
@@ -121,7 +129,7 @@ impl Discover {
             tr(cx, key),
             &[
                 ("count", &page.items.len().to_string()),
-                ("kind", super::kind_picker::kind_label(*kind, cx)),
+                ("kind", super::project_labels::kind_label(*kind, cx)),
             ],
         );
         Some(

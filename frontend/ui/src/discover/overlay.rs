@@ -310,5 +310,5 @@ pub fn drawer_action(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Butt
 }
 
 #[cfg(test)]
-#[path = "../../../tests/frontend/ui/src/discover_overlay.rs"]
+#[path = "../../../../tests/frontend/ui/src/discover/overlay.rs"]
 mod tests;

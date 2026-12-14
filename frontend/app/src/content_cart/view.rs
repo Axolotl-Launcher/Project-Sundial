@@ -17,7 +17,7 @@ use axlauncher_ui::{
 };
 
 use super::unresolved::unresolved_section;
-use super::{Review, ReviewEvent, State};
+use super::{Review, ReviewEvent, State, display_name, initial_icon};
 use crate::byte_size::byte_size;
 use crate::i18n::{interpolate, tr};
 
@@ -278,10 +278,6 @@ pub(super) fn optional_pages(plan: &ContentPlan) -> usize {
     plan.optional().len().div_ceil(OPTIONAL_PAGE_SIZE)
 }
 
-pub(super) fn display_name<'a>(plan: &'a ContentPlan, project: &'a ProjectRef) -> &'a str {
-    plan.project_name(project).unwrap_or(project.as_str())
-}
-
 /// The planned version with any note on how it was chosen.
 fn install_detail(plan: &ContentPlan, project: &ProjectRef, version: &str, cx: &App) -> String {
     let notes = plan
@@ -337,14 +333,6 @@ fn dependency_row(
     )
     .child(checkout_state(true, cx).size_5())
     .into_any_element()
-}
-
-/// The dependency's initial in its well; the plan carries no icon for it.
-pub(super) fn initial_icon(name: &str, cx: &App) -> impl IntoElement + use<> {
-    let initial = name.chars().next().map(|c| c.to_uppercase().to_string());
-    Label::new(initial.unwrap_or_default())
-        .text_lg()
-        .text_color(cx.theme().muted_foreground)
 }
 
 #[track_caller]

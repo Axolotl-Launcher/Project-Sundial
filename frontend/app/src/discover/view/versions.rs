@@ -15,13 +15,31 @@ use axlauncher_ui::{
 
 use crate::i18n::interpolate;
 
-use super::{
-    Discover, Output,
-    modpacks::{channel_label, games},
-    muted, tr,
-};
+use super::{super::project_labels::channel_label, Discover, Output, modpacks::games, muted, tr};
 
 impl Discover {
+    fn project_button(
+        &self,
+        namespace: &'static str,
+        provider: Provider,
+        id: &str,
+        project_id: &str,
+        cx: &Context<'_, Self>,
+    ) -> Button {
+        let key = project_id.to_owned();
+        Button::new(ElementId::Name(
+            format!("{namespace}:{}:{id}", super::provider_label(provider)).into(),
+        ))
+        .outline()
+        .small()
+        .flex_shrink_0()
+        .label(tr(cx, "discover.view-project"))
+        .disabled(self.request.is_some())
+        .on_click(
+            cx.listener(move |view, _, window, cx| view.project(provider, key.clone(), window, cx)),
+        )
+    }
+
     pub(super) fn render_versions(
         &self,
         versions: &[VersionSummary],

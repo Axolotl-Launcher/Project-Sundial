@@ -262,5 +262,5 @@ pub fn card_summary(text: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 #[cfg(test)]
-#[path = "../../../tests/frontend/ui/src/discover_card.rs"]
+#[path = "../../../../tests/frontend/ui/src/discover/card.rs"]
 mod tests;

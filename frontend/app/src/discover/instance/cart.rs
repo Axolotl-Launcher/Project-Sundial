@@ -10,7 +10,7 @@ use axlauncher_core::desktop::{
     content::{ContentInstallReport, OperationError, ProjectRef, ResourceKind},
     content_catalog::{ProjectKind, ProjectSummary},
 };
-use axlauncher_ui::{App, AppContext, Context, WeakEntity, Window};
+use axlauncher_ui::{App, AppContext, Context, Entity, WeakEntity, Window};
 
 use crate::{
     content_cart::{
@@ -43,10 +43,22 @@ pub(in crate::discover) enum InstanceAction {
     Available { selected: bool },
 }
 
+fn project_refs(project: &ProjectSummary) -> Option<Vec<ProjectRef>> {
+    let parse = |source: super::super::Provider, id: &str| {
+        ProjectRef::parse(&format!("{}:{id}", source.platform()?))
+    };
+    let main = parse(project.source, &project.id)?;
+    let other = project
+        .counterpart
+        .as_ref()
+        .and_then(|(source, id)| parse(*source, id));
+    Some(std::iter::once(main).chain(other).collect())
+}
+
 impl Carried {
     pub(in crate::discover) fn new(project: &ProjectSummary, cx: &App) -> Option<Self> {
         Some(Self {
-            refs: Discover::project_refs(project)?,
+            refs: project_refs(project)?,
             entry: CartEntry::new(
                 primary_name(project, cx).to_owned(),
                 project.icon_url.clone(),
@@ -69,7 +81,7 @@ impl Discover {
         {
             return None;
         }
-        let refs = Self::project_refs(project)?;
+        let refs = project_refs(project)?;
         let selected = self.cart.contains_any(&key, &refs);
         if key.1 == ResourceKind::DataPack {
             return Some(InstanceAction::Available { selected });
@@ -95,18 +107,6 @@ impl Discover {
 
     pub(in crate::discover) fn retry_installation_check(&mut self, cx: &mut Context<'_, Self>) {
         self.invalidate_inventory(cx);
-    }
-
-    pub(in crate::discover) fn project_refs(project: &ProjectSummary) -> Option<Vec<ProjectRef>> {
-        let parse = |source: super::super::Provider, id: &str| {
-            ProjectRef::parse(&format!("{}:{id}", source.platform()?))
-        };
-        let main = parse(project.source, &project.id)?;
-        let other = project
-            .counterpart
-            .as_ref()
-            .and_then(|(source, id)| parse(*source, id));
-        Some(std::iter::once(main).chain(other).collect())
     }
 
     /// Toggles the project's place in the pending list.
@@ -194,19 +194,17 @@ impl Discover {
         cx.notify();
     }
 
-    pub(in crate::discover) fn review_pending(
-        &mut self,
+    pub(in crate::discover) fn pending_review(
+        &self,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
-    ) {
+    ) -> Option<Entity<Review>> {
         if self.cart_inventory_checking() {
-            return;
+            return None;
         }
-        let Some(key) = self.cart_key() else { return };
+        let key = self.cart_key()?;
         let roots = self.pending_roots(&key);
-        let Some(request) = self.review_request(&key, &roots) else {
-            return;
-        };
+        let request = self.review_request(&key, &roots)?;
         let entity = cx.weak_entity();
         let finished = Rc::new(
             move |report: Result<&ContentInstallReport, OperationError>, cx: &mut App| {
@@ -214,8 +212,7 @@ impl Discover {
             },
         );
         let ui = ui_scheduler(cx);
-        let review = cx.new(|cx| Review::new(request, ui, finished, window, cx));
-        self.open_checkout(review, window, cx);
+        Some(cx.new(|cx| Review::new(request, ui, finished, window, cx)))
     }
 
     /// The checked projects the instance does not have yet.

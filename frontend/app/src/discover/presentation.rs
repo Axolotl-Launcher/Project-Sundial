@@ -6,9 +6,7 @@
 
 use std::{cell::Cell, rc::Rc};
 
-use axlauncher_ui::{Context, Pixels, ScrollHandle, point, px};
-
-use super::Discover;
+use axlauncher_ui::{Pixels, ScrollHandle, point, px};
 
 /// The narrowest grid card that still fits the cover, icon and action.
 const MIN_CARD_WIDTH: Pixels = px(280.);
@@ -46,6 +44,15 @@ impl Presentation {
         }
     }
 
+    pub(super) fn set_layout(&mut self, layout: ResultLayout, count: usize) {
+        let columns = self.columns();
+        let offset = -self.scroll.offset().y;
+        let first = first_visible(self.layout, columns, offset, count);
+        self.layout = layout;
+        let restored = offset_of(layout, columns, first);
+        self.scroll.set_offset(point(px(0.), -restored));
+    }
+
     pub(super) fn layout(&self) -> ResultLayout {
         self.layout
     }
@@ -81,23 +88,6 @@ pub(super) fn grid_columns(width: Pixels) -> usize {
         .rev()
         .find(|&columns| times(MIN_CARD_WIDTH, columns) + times(GRID_GAP, columns - 1) <= width)
         .unwrap_or(1)
-}
-
-impl Discover {
-    pub(super) fn set_layout(&mut self, layout: ResultLayout, cx: &mut Context<'_, Self>) {
-        if self.presentation.layout == layout {
-            return;
-        }
-        let count = self.result_projects().len();
-        let presentation = &mut self.presentation;
-        let columns = presentation.columns();
-        let offset = -presentation.scroll.offset().y;
-        let first = first_visible(presentation.layout, columns, offset, count);
-        presentation.layout = layout;
-        let restored = offset_of(layout, columns, first);
-        presentation.scroll.set_offset(point(px(0.), -restored));
-        cx.notify();
-    }
 }
 
 /// `length` repeated `count` times; result pages stay far below the `u16` range.

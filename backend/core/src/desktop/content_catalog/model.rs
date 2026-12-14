@@ -4,16 +4,78 @@
 use url::Url;
 
 use super::{
-    ExternalDownload, ProjectKind, Provider, RequiredDependency, VersionFile,
+    ExternalDownload, Provider, VersionFile,
     identity::{PairMap, SourceRef},
 };
 
 mod cursor;
 mod fusion;
+mod kind;
+pub use kind::ProjectKind;
 
 pub use cursor::PageCursor;
 pub(super) use cursor::{Cursor, Pending, SearchCursor};
 pub(super) use fusion::Take;
+
+/// A project that a release cannot work without, as published by its catalog.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RequiredDependency {
+    pub provider: Provider,
+    pub project_id: String,
+    /// The exact release the author pinned, when the catalog records one.
+    pub version_id: Option<String>,
+}
+
+/// Required dependencies that name a project; version-only entries cannot be shown or resolved.
+pub(super) fn modrinth_required(
+    dependencies: &[axlauncher_spi::modrinth::VersionDependency],
+) -> Vec<RequiredDependency> {
+    dependencies
+        .iter()
+        .filter(|dependency| {
+            matches!(
+                dependency.dependency_type,
+                axlauncher_spi::modrinth::DependencyType::Required
+            )
+        })
+        .filter_map(|dependency| {
+            Some(RequiredDependency {
+                provider: Provider::Modrinth,
+                project_id: dependency.project_id.clone()?,
+                version_id: dependency.version_id.clone(),
+            })
+        })
+        .collect()
+}
+
+pub(super) fn curseforge_required(
+    dependencies: &[crate::desktop::curseforge::FileDependency],
+) -> Vec<RequiredDependency> {
+    // The CurseForge `RelationType` for a dependency the file cannot run without.
+    const REQUIRED_DEPENDENCY: u8 = 3;
+    dependencies
+        .iter()
+        .filter(|dependency| dependency.relation_type == REQUIRED_DEPENDENCY)
+        .map(|dependency| RequiredDependency {
+            provider: Provider::CurseForge,
+            project_id: dependency.mod_id.to_string(),
+            version_id: None,
+        })
+        .collect()
+}
+
+/// The outcome of a source participating in this search.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SourceStatus {
+    Ok,
+    Failed(String),
+    Skipped(SkipReason),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SkipReason {
+    MissingApiKey,
+}
 
 pub(super) struct SourceWindow {
     pub items: Vec<ProjectSummary>,

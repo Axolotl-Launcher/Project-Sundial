@@ -5,7 +5,7 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, ButtonVariants, CAPSULE_BOTTOM, CAPSULE_HEIGHT, Context,
     DesignIcon, Disableable, ElementId, Focusable, IconName, IntoElement, KeyDownEvent, Label,
-    Render, ScrollableElement, Sizable, Window, div, h_flex, px, secondary_button, v_flex,
+    Render, ScrollableElement, Sizable, Window, div, h_flex, motion, px, secondary_button, v_flex,
 };
 
 use axlauncher_content_render::ContentImages;
@@ -15,9 +15,10 @@ use axlauncher_core::desktop::content_catalog::{
 
 use crate::i18n::interpolate;
 
+use super::presentation::ResultLayout;
 use super::preview::PreviewOrigin;
 use super::toolbar::PAGE_INSET;
-use super::{Discover, Output, PageCursor, ProjectOutput, provider_label, tr};
+use super::{Discover, Output, ProjectOutput, provider_label, tr};
 
 #[path = "view/bbsmc_download.rs"]
 mod bbsmc_download;
@@ -25,9 +26,10 @@ mod bbsmc_download;
 mod download_dialog;
 #[path = "view/drawer.rs"]
 mod drawer;
-pub(super) use drawer::release_card_parts;
 #[path = "view/grid.rs"]
 mod grid;
+#[path = "view/manual_download.rs"]
+mod manual_download;
 #[path = "view/modpacks.rs"]
 mod modpacks;
 #[path = "view/project.rs"]
@@ -261,6 +263,28 @@ impl Discover {
         }
     }
 
+    fn render_results(
+        &self,
+        projects: &[ProjectSummary],
+        images: &ContentImages,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        if projects.is_empty() {
+            return div().into_any_element();
+        }
+        let layout = self.presentation.layout();
+        let body = match layout {
+            ResultLayout::Grid => self.render_grid(projects, images, window, cx),
+            ResultLayout::List => self.render_list(projects, images, window, cx),
+        };
+        let key = match layout {
+            ResultLayout::Grid => "discover-results-grid",
+            ResultLayout::List => "discover-results-list",
+        };
+        motion::fade_in(div().w_full().child(body), key).into_any_element()
+    }
+
     fn render_search_output(
         &self,
         page: &Page<ProjectSummary>,
@@ -327,49 +351,6 @@ impl Discover {
                     .on_click(cx.listener(|view, _, window, cx| view.page(None, window, cx))),
             )
             .into_any_element()
-    }
-
-    fn render_pagination(
-        &self,
-        paged: bool,
-        next: Option<PageCursor>,
-        cx: &Context<'_, Self>,
-    ) -> Option<AnyElement> {
-        if !paged && next.is_none() {
-            return None;
-        }
-        let loading = self.request.is_some();
-        Some(
-            h_flex()
-                .gap_2()
-                .when(paged, |row| {
-                    row.child(
-                        Button::new("catalog-first-page")
-                            .outline()
-                            .small()
-                            .label(tr(cx, "discover.first-page"))
-                            .disabled(loading)
-                            .on_click(
-                                cx.listener(|view, _, window, cx| view.page(None, window, cx)),
-                            ),
-                    )
-                })
-                .when_some(next, |row, cursor| {
-                    row.child(Self::next_page_button(cursor, loading, cx))
-                })
-                .into_any_element(),
-        )
-    }
-
-    fn next_page_button(cursor: PageCursor, loading: bool, cx: &Context<'_, Self>) -> Button {
-        Button::new("catalog-next-page")
-            .outline()
-            .small()
-            .label(tr(cx, "discover.next-page"))
-            .disabled(loading)
-            .on_click(
-                cx.listener(move |view, _, window, cx| view.page(Some(cursor.clone()), window, cx)),
-            )
     }
 }
 

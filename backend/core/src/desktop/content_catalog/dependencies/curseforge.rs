@@ -4,30 +4,14 @@
 use std::collections::HashMap;
 
 use super::super::super::curseforge::{
-    CatalogError, DesktopCurseForge, FileDependency, FileFilters, ModLoaderType, PageRequest,
+    CatalogError, DesktopCurseForge, FileFilters, ModLoaderType, PageRequest,
 };
 use super::super::curseforge::{client_versions, project_summary};
 use super::{Prefetched, RequiredDependency, ResolvedDependency, SearchTarget, assemble};
-use crate::desktop::content_catalog::{Provider, VersionSummary};
+use crate::desktop::content_catalog::VersionSummary;
 
-/// The CurseForge `RelationType` for a dependency the file cannot run without.
-const REQUIRED_DEPENDENCY: u8 = 3;
 /// The largest file page CurseForge serves, newest first.
 const RELEASE_WINDOW: u8 = 50;
-
-pub(in crate::desktop::content_catalog) fn required(
-    dependencies: &[FileDependency],
-) -> Vec<RequiredDependency> {
-    dependencies
-        .iter()
-        .filter(|dependency| dependency.relation_type == REQUIRED_DEPENDENCY)
-        .map(|dependency| RequiredDependency {
-            provider: Provider::CurseForge,
-            project_id: dependency.mod_id.to_string(),
-            version_id: None,
-        })
-        .collect()
-}
 
 pub(super) async fn resolve(
     dependencies: Vec<RequiredDependency>,

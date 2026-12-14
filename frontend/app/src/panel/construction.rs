@@ -6,6 +6,7 @@
 use super::environment::RootInit;
 use super::*;
 use crate::Startup;
+use crate::discover::DiscoverEvent;
 
 impl RootView {
     pub(crate) fn new(startup: Startup, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
@@ -120,6 +121,25 @@ impl RootView {
             account_events: PanelSubscriptions::default(),
             launch_controls: HashMap::new(),
             launch_watchers: HashMap::new(),
+        }
+    }
+
+    fn discover_pack_event(
+        &mut self,
+        _: &Entity<Discover>,
+        event: &DiscoverEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match event {
+            DiscoverEvent::OpenModpackInstall(project) => {
+                self.open_catalog_pack((**project).clone(), window, cx)
+            }
+            DiscoverEvent::UpgradeInstance(id) => {
+                self.show_instance_content(*id, window, cx);
+                self.check_pack_update(*id, window, cx);
+            }
+            DiscoverEvent::ManageInstances => self.navigate(shell::Page::Instances, window, cx),
         }
     }
 

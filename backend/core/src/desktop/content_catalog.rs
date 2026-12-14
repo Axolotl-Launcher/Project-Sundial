@@ -18,10 +18,8 @@ mod download;
 pub(in crate::desktop) mod equivalences;
 mod identity;
 pub mod images;
-mod kind;
 mod model;
 mod modrinth;
-mod modrinth_batches;
 pub mod modrinth_service;
 mod names;
 mod sources;
@@ -29,20 +27,15 @@ mod sources;
 use aggregate::SearchRequest;
 pub use axlauncher_content_catalog::bbsmc::{DownloadSite, ExternalDownload};
 pub use bundle::{SaveOutcome, SaveReport, SaveTarget, SavedFile, save_files};
-pub use dependencies::{
-    DependencyRelease, DependencyRequest, RequiredDependency, ResolvedDependency,
-};
+pub use dependencies::{DependencyRelease, DependencyRequest, ResolvedDependency};
 pub use download::{CatalogDownloadError, VersionFile};
-pub use kind::ProjectKind;
 use model::Cursor;
-pub use model::PageCursor;
 pub use model::{
-    Description, DescriptionFormat, Page, ProjectDetails, ProjectSummary, ReleaseChannel,
-    VersionSummary,
+    Description, DescriptionFormat, Page, PageCursor, ProjectDetails, ProjectKind, ProjectSummary,
+    ReleaseChannel, RequiredDependency, SkipReason, SourceStatus, VersionSummary,
 };
 pub use names::LocalSuggestion;
 pub(super) use names::suggestions;
-pub use sources::{SkipReason, SourceStatus};
 
 const PAGE_SIZE: u8 = 16;
 const SOURCE_TIMEOUT: Duration = Duration::from_secs(10);
