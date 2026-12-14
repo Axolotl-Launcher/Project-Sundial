@@ -90,11 +90,32 @@ async fn search_page(
             1,
         ),
     };
-    let mut items = collect_page(&mut cursor, &request, &rewritten, names, fetch, windows).await;
-    let (next, sources) = cursor.finish(&mut items);
+    let prefix = cursor
+        .seek(async |pending| {
+            request_window(pending, &request, &rewritten, None, fetch)
+                .await
+                .1
+        })
+        .await?;
+    let (number, start) = cursor.position();
+    let mut items = collect_page(
+        &mut cursor,
+        &request,
+        &rewritten,
+        names,
+        fetch,
+        windows,
+        prefix,
+    )
+    .await;
+    let offset = start + prefix;
+    let (next, sources, total) = cursor.finish(&mut items);
     Ok(Lookup::Search {
         page: Page { items, next },
         sources,
+        total,
+        number,
+        offset,
     })
 }
 
@@ -105,12 +126,15 @@ async fn collect_page(
     names: Option<&NameIndex>,
     fetch: &impl SourceFetch,
     mut windows: usize,
+    mut prefix: usize,
 ) -> Vec<ProjectSummary> {
     let mut items = Vec::with_capacity(WINDOW);
+    let max_windows = MAX_WINDOWS_PER_PAGE + prefix.div_ceil(WINDOW);
     while items.len() < WINDOW {
         match cursor.take() {
+            Take::Item(_) if prefix > 0 => prefix -= 1,
             Take::Item(item) => items.push(*item),
-            Take::Refill(indices) if windows < MAX_WINDOWS_PER_PAGE => {
+            Take::Refill(indices) if windows < max_windows => {
                 fetch_windows(cursor, request, rewritten, names, fetch, indices).await;
                 windows += 1;
             }

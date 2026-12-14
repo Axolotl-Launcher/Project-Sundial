@@ -81,6 +81,7 @@ pub enum SkipReason {
 pub(super) struct SourceWindow {
     pub items: Vec<ProjectSummary>,
     pub next: Option<Cursor>,
+    pub total: u64,
 }
 
 #[non_exhaustive]

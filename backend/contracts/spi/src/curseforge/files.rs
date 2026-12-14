@@ -91,16 +91,16 @@ impl<T> Page<T> {
         self.pagination.total_count
     }
 
+    /// Number of hits reachable within the catalog's pagination window.
+    pub fn accessible_count(&self) -> u32 {
+        self.total_count().min(MAX_RESULT_WINDOW)
+    }
+
     pub fn next_request(&self) -> Option<PageRequest> {
-        let pagination = &self.pagination;
-        let next = pagination.index.saturating_add(pagination.result_count);
-        let remaining = MAX_RESULT_WINDOW
-            .min(pagination.total_count)
-            .saturating_sub(next);
-        let size = u32::from(pagination.page_size).min(remaining) as u8;
-        (pagination.result_count != 0)
-            .then(|| PageRequest::new(next, size).ok())
-            .flatten()
+        let next = self.pagination.next_index()?;
+        let remaining = self.accessible_count().saturating_sub(next);
+        let size = u32::from(self.pagination.page_size).min(remaining) as u8;
+        PageRequest::new(next, size).ok()
     }
 
     pub fn into_unique_item(mut self) -> Result<T, CatalogError> {
@@ -130,4 +130,13 @@ struct Pagination {
     page_size: u8,
     result_count: u32,
     total_count: u32,
+}
+
+impl Pagination {
+    fn next_index(&self) -> Option<u32> {
+        if self.result_count == 0 {
+            return None;
+        }
+        self.index.checked_add(self.result_count)
+    }
 }

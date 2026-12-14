@@ -65,6 +65,7 @@ pub(super) async fn search_window(
         return Err(CatalogError::InvalidResponse);
     };
     Ok(SourceWindow {
+        total: page.total_hits,
         next: page.next_offset().map(Cursor::Modrinth),
         items: page
             .into_hits()

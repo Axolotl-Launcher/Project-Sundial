@@ -36,7 +36,7 @@ impl Discover {
                     cursor,
                     ..
                 },
-                Lookup::Search { page, sources },
+                Lookup::Search { page, sources, .. },
             ) => {
                 self.stashed = None;
                 self.presentation.restart_scroll(cursor.is_none());

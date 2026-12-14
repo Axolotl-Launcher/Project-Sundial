@@ -118,6 +118,7 @@ fn search_and_listing_use_the_documented_query_keys_and_pagination() {
         let result = client.search(query).await.unwrap();
         assert_eq!(result.items[0].slug, "example");
         assert_eq!(result.total_count(), 12_000);
+        assert_eq!(result.accessible_count(), 10_000);
         assert_eq!(result.next_request(), PageRequest::new(3, 1).ok());
         let result = client
             .list_files(24, PageRequest::new(0, 3).unwrap())

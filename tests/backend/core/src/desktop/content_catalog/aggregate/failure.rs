@@ -35,7 +35,7 @@ async fn source_failure_keeps_local_rows_and_is_terminal() {
     );
     let mut cursor = None;
     for first in [true, false] {
-        let (page, sources) = expect_search(
+        let (page, sources, total) = expect_search(
             search_page(
                 request("示例", ProjectKind::Mod),
                 cursor,
@@ -46,6 +46,7 @@ async fn source_failure_keeps_local_rows_and_is_terminal() {
             )
             .await,
         );
+        assert_eq!(total, 33);
         assert_eq!(ids(&page).contains(&"Example"), first);
         assert_eq!(
             sources[0],

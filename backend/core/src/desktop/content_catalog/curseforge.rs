@@ -65,6 +65,7 @@ pub(super) async fn search_window(
         .await?;
     let next = page.next_request().map(Cursor::CurseForge);
     Ok(SourceWindow {
+        total: u64::from(page.accessible_count()),
         next,
         items: page.into_items().into_iter().map(project_summary).collect(),
     })

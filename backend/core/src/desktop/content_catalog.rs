@@ -38,7 +38,8 @@ pub use model::{
 pub use names::LocalSuggestion;
 pub(super) use names::suggestions;
 
-const PAGE_SIZE: u8 = 16;
+/// Maximum projects or releases displayed on one discovery page.
+pub const PAGE_SIZE: u8 = 16;
 const SOURCE_TIMEOUT: Duration = Duration::from_secs(10);
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(25);
 
@@ -208,6 +209,11 @@ pub enum Lookup {
     Search {
         page: Page<ProjectSummary>,
         sources: Vec<(Provider, SourceStatus)>,
+        /// Reachable hits after known duplicates are merged. Unread hits can still overlap.
+        total: u64,
+        /// One-based page and zero-based result positions can diverge after short pages.
+        number: usize,
+        offset: usize,
     },
     Project(Box<ProjectDetails>),
     Versions(Page<VersionSummary>),

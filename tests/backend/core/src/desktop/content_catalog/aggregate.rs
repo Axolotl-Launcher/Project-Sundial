@@ -13,6 +13,12 @@ mod identity;
 #[path = "aggregate/failure.rs"]
 mod failure;
 
+#[path = "aggregate/totals.rs"]
+mod totals;
+
+#[path = "aggregate/jumps.rs"]
+mod jumps;
+
 type MockWindows = BTreeMap<(Provider, usize), Result<SourceWindow, String>>;
 
 #[derive(Default)]
@@ -68,9 +74,21 @@ impl Catalogs {
         items: Vec<ProjectSummary>,
         next: Option<Cursor>,
     ) {
+        let total = next.map_or(offset + items.len(), |cursor| cursor.rank_offset() + WINDOW);
+        self.window_with_total(provider, offset, items, next, total as u64);
+    }
+
+    fn window_with_total(
+        &self,
+        provider: Provider,
+        offset: usize,
+        items: Vec<ProjectSummary>,
+        next: Option<Cursor>,
+        total: u64,
+    ) {
         self.windows
             .borrow_mut()
-            .insert((provider, offset), Ok(SourceWindow { items, next }));
+            .insert((provider, offset), Ok(SourceWindow { items, next, total }));
     }
 }
 
@@ -116,11 +134,17 @@ fn ids(page: &Page<ProjectSummary>) -> Vec<&str> {
 
 fn expect_search(
     result: Result<Lookup, String>,
-) -> (Page<ProjectSummary>, Vec<(Provider, SourceStatus)>) {
-    let Lookup::Search { page, sources } = result.unwrap() else {
+) -> (Page<ProjectSummary>, Vec<(Provider, SourceStatus)>, u64) {
+    let Lookup::Search {
+        page,
+        sources,
+        total,
+        ..
+    } = result.unwrap()
+    else {
         panic!("expected search results");
     };
-    (page, sources)
+    (page, sources, total)
 }
 
 #[tokio::test]
@@ -158,8 +182,9 @@ async fn assert_create_match(
         .insert(provider, vec![project(provider, create, 10)]);
     let mut request = request(term, ProjectKind::Mod);
     request.scope = SearchScope::Only(provider);
-    let (page, sources) =
+    let (page, sources, total) =
         expect_search(search_page(request, None, &fetch, Some(names), true, Arc::default()).await);
+    assert_eq!(total, 2);
     assert_eq!(sources, [(provider, SourceStatus::Ok)]);
     assert_eq!(ids(&page), [create, minimap]);
     assert_eq!(page.items[0].name_zh.as_deref(), Some("机械动力"));
@@ -188,7 +213,7 @@ async fn automatic_pagination_drains_fused_windows_before_fetching_more() {
     );
     let mut cursor = None;
     for first_rank in [0, 8] {
-        let (page, _) = expect_search(
+        let (page, _, total) = expect_search(
             search_page(
                 request("example", ProjectKind::Mod),
                 cursor,
@@ -203,6 +228,7 @@ async fn automatic_pagination_drains_fused_windows_before_fetching_more() {
             .flat_map(|rank| [format!("m{rank}"), format!("c{rank}")])
             .collect();
         assert_eq!(ids(&page), expected);
+        assert_eq!(total, 64);
         assert_eq!(fetch.queries.borrow().len(), 2);
         cursor = page.next;
     }
@@ -226,19 +252,19 @@ async fn two_windows_can_return_a_short_page_and_later_reach_exhaustion() {
         vec![project(Modrinth, "same", 0), project(Modrinth, "new", 0)],
         None,
     );
-    let Lookup::Search { page, sources } = search_page(
-        request("example", ProjectKind::Mod),
-        None,
-        &fetch,
-        None,
-        false,
-        Arc::default(),
-    )
-    .await
-    .unwrap() else {
-        panic!("expected search results");
-    };
+    let (page, sources, total) = expect_search(
+        search_page(
+            request("example", ProjectKind::Mod),
+            None,
+            &fetch,
+            None,
+            false,
+            Arc::default(),
+        )
+        .await,
+    );
     assert_eq!(ids(&page), ["same"]);
+    assert_eq!(total, 17);
     assert_eq!(
         sources,
         [
@@ -247,19 +273,19 @@ async fn two_windows_can_return_a_short_page_and_later_reach_exhaustion() {
         ]
     );
     assert_eq!(fetch.queries.borrow().len(), 2);
-    let Lookup::Search { page, .. } = search_page(
-        request("example", ProjectKind::Mod),
-        page.next,
-        &fetch,
-        None,
-        false,
-        Arc::default(),
-    )
-    .await
-    .unwrap() else {
-        panic!("expected search results");
-    };
+    let (page, _, total) = expect_search(
+        search_page(
+            request("example", ProjectKind::Mod),
+            page.next,
+            &fetch,
+            None,
+            false,
+            Arc::default(),
+        )
+        .await,
+    );
     assert_eq!(ids(&page), ["new"]);
+    assert_eq!(total, 2);
     assert!(page.next.is_none());
 }
 
