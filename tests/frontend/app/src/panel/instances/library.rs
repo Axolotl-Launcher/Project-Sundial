@@ -211,3 +211,55 @@ fn click(window: &mut VisualTestContext, selector: &'static str) {
     );
     window.simulate_click(bounds.center(), Modifiers::default());
 }
+
+#[test]
+fn upgrade_reviews_before_applying_and_keeps_the_original_by_default() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let startup = startup(DataDir::isolated(root.path()).unwrap(), &lifecycle);
+    let app = TestAppContext::single();
+    let (handle, _) = app.update(|cx| {
+        kit::init(cx);
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| library_root(startup, window, cx))
+        })
+        .unwrap()
+    });
+    let mut window = VisualTestContext::from_window(handle, &app);
+    window.simulate_resize(size(px(720.), px(620.)));
+    click(&mut window, "tile-cover:Alpha");
+    click(&mut window, "instance-detail-settings");
+    click(&mut window, "instance-upgrade-open");
+    wait_for(&mut window, "upgrade-profile-form");
+    let editor = window.debug_bounds("upgrade-editor").unwrap();
+    assert!(
+        editor.bottom() < px(620.) && editor.right() <= px(720.),
+        "{editor:?}"
+    );
+    click(&mut window, "upgrade-version-mode");
+    click(&mut window, "manual-game-version");
+    window.simulate_keystrokes("ctrl-a 1 . 2 1 . 5");
+    click(&mut window, "upgrade-check");
+    click(&mut window, "upgrade-next");
+    wait_for(&mut window, "upgrade-copy-name");
+    assert!(window.debug_bounds("upgrade-backup").is_none());
+    click(&mut window, "upgrade.original");
+    wait_for(&mut window, "upgrade-backup");
+    assert!(window.debug_bounds("upgrade-copy-name").is_none());
+    click(&mut window, "upgrade-back");
+    click(&mut window, "upgrade-next");
+    wait_for(&mut window, "upgrade-backup");
+    click(&mut window, "upgrade.copy");
+    wait_for(&mut window, "upgrade-copy-name");
+    let apply = window.debug_bounds("upgrade-apply").unwrap();
+    assert!(
+        apply.bottom() <= editor.bottom() && apply.right() <= editor.right(),
+        "{apply:?}"
+    );
+    window.simulate_keystrokes("escape");
+    wait_for(&mut window, "instance-settings");
+    assert!(window.debug_bounds("upgrade-editor").is_none());
+    app.quit();
+}

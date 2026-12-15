@@ -190,14 +190,11 @@ impl ProfileCreation {
 
     pub(super) fn configure_upgrade(
         &mut self,
-        name: String,
         game: &GameSelection,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         self.upgrading = true;
-        self.name
-            .update(cx, |input, cx| input.set_value(name, window, cx));
         self.manual_game.update(cx, |input, cx| {
             input.set_value(game.minecraft().to_owned(), window, cx);
         });
@@ -234,6 +231,10 @@ impl ProfileCreation {
     fn profile(&self, cx: &App) -> Option<(String, GameSelection)> {
         let name = self.name.read(cx).value();
         let name = nonempty(&name)?.to_owned();
+        Some((name, self.game_selection(cx)?))
+    }
+
+    pub(in crate::panel) fn game_selection(&self, cx: &App) -> Option<GameSelection> {
         let minecraft = if self.manual {
             self.manual_game.read(cx).value()
         } else {
@@ -241,17 +242,14 @@ impl ProfileCreation {
         };
         let game = GameSelection::new(nonempty(&minecraft)?);
         let Some(kind) = self.loader_kind(cx) else {
-            return Some((name, game));
+            return Some(game);
         };
         let build = if self.manual {
             self.manual_build.read(cx).value()
         } else {
             self.loader_version.read(cx).selected_value()?.clone()
         };
-        Some((
-            name,
-            game.with_loader(kind.as_str(), nonempty(&build).map(str::to_owned)),
-        ))
+        Some(game.with_loader(kind.as_str(), nonempty(&build).map(str::to_owned)))
     }
 
     fn submit(&self, cx: &mut Context<'_, Self>) {

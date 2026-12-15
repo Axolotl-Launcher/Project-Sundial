@@ -4,10 +4,15 @@
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, ButtonVariants, Context, Disableable, Div, Input,
-    IntoElement, Label, Render, Select, SharedString, Sizable, Window, h_flex, rems, v_flex,
+    IntoElement, Label, Render, SharedString, Sizable, Window, h_flex, rems, v_flex,
 };
 
-use crate::i18n::tr;
+use crate::i18n::{interpolate, tr};
+use axlauncher_ui::{
+    DesignIcon, compact_select,
+    library::{self, Tone},
+    px, text_input,
+};
 
 use super::{BrowseCreationDirectory, CatalogStatus, LoaderCatalog, ProfileCreation};
 
@@ -46,12 +51,11 @@ impl LoaderCatalog {
 impl Render for ProfileCreation {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let disabled = !self.enabled || self.install_progress.is_some();
+        if self.upgrading {
+            return self.upgrade_fields(cx).into_any_element();
+        }
         v_flex()
-            .id(if self.upgrading {
-                "upgrade-profile-form"
-            } else {
-                "create-profile-form"
-            })
+            .id("create-profile-form")
             .gap_2()
             .child(self.creation_fields(disabled, cx))
             .when(!self.manual, |column| {
@@ -63,26 +67,101 @@ impl Render for ProfileCreation {
                     .text_sm()
             }))
             .child(self.version_mode_button(disabled, cx))
+            .into_any_element()
     }
 }
 
 impl ProfileCreation {
+    fn upgrade_heading(&self, cx: &Context<'_, Self>) -> Div {
+        let mode = if self.manual {
+            "instances.create.browse"
+        } else {
+            "instances.create.manual"
+        };
+        let action = library::button("upgrade-version-mode", Tone::Plain, cx)
+            .debug_selector(|| "upgrade-version-mode".into())
+            .icon(if self.manual {
+                DesignIcon::List
+            } else {
+                DesignIcon::Pencil
+            })
+            .label(tr(cx, mode))
+            .small()
+            .on_click(cx.listener(|form, _, window, cx| form.toggle_manual_versions(window, cx)));
+        h_flex()
+            .w_full()
+            .justify_between()
+            .child(
+                Label::new(tr(cx, "upgrade.target"))
+                    .text_sm()
+                    .font_weight(axlauncher_ui::FontWeight::SEMIBOLD),
+            )
+            .child(action)
+    }
+
+    fn upgrade_fields(&self, cx: &mut Context<'_, Self>) -> Div {
+        let title = self.upgrade_heading(cx);
+        let loader = compact_select(&self.loader, false, cx)
+            .id("upgrade-loader")
+            .accessibility_label(tr(cx, "instances.create.loader"))
+            .w_full();
+        let fields = h_flex()
+            .w_full()
+            .gap_3()
+            .items_end()
+            .child(
+                field(
+                    "upgrade-minecraft-label",
+                    tr(cx, "instances.create.minecraft.label"),
+                    self.minecraft_input(false, cx),
+                )
+                .flex_1()
+                .min_w_0(),
+            )
+            .child(
+                field(
+                    "upgrade-loader-label",
+                    tr(cx, "instances.create.loader"),
+                    loader,
+                )
+                .flex_1()
+                .min_w_0(),
+            );
+        v_flex()
+            .debug_selector(|| "upgrade-profile-form".into())
+            .flex_shrink_0()
+            .gap_3()
+            .w_full()
+            .p_4()
+            .rounded(px(15.))
+            .bg(library::surface(cx))
+            .child(title)
+            .child(fields)
+            .when(self.loader_kind(cx).is_some(), |v| {
+                v.child(
+                    field(
+                        "upgrade-build-label",
+                        tr(cx, "instances.create.loader.version"),
+                        self.build_input(false, cx),
+                    )
+                    .w_full(),
+                )
+            })
+            .when(!self.manual, |v| v.child(self.catalog_feedback(cx)))
+    }
+
     fn creation_fields(
         &self,
         disabled: bool,
         cx: &mut Context<'_, Self>,
     ) -> impl IntoElement + use<> {
         let has_loader = self.loader_kind(cx).is_some();
-        let name_label = if self.upgrading {
-            tr(cx, "instances.upgrade.copy-name-label")
-        } else {
-            tr(cx, "instances.create.name")
-        };
+        let name_label = tr(cx, "instances.create.name");
         let name = Input::new(&self.name)
             .id("new-profile-name")
             .aria_label(name_label)
             .disabled(disabled);
-        let loader = Select::new(&self.loader)
+        let loader = compact_select(&self.loader, disabled, cx)
             .placeholder(tr(cx, "instances.create.loader.choose"))
             .accessibility_label(tr(cx, "instances.create.loader"))
             .disabled(disabled);
@@ -91,9 +170,7 @@ impl ProfileCreation {
             .items_end()
             .flex_wrap()
             .child(field("profile-name-label", name_label, name).w_40())
-            .when(!self.upgrading, |row| {
-                row.child(self.destination_field(disabled, cx))
-            })
+            .child(self.destination_field(disabled, cx))
             .child(
                 field(
                     "profile-minecraft-label",
@@ -145,11 +222,7 @@ impl ProfileCreation {
     }
 
     fn submit_button(&self, disabled: bool, cx: &mut Context<'_, Self>) -> Button {
-        let label = if self.upgrading {
-            "instances.upgrade.preview"
-        } else {
-            "instances.create.submit"
-        };
+        let label = "instances.create.submit";
         Button::new("new-profile-create")
             .label(tr(cx, label))
             .primary()
@@ -193,7 +266,7 @@ impl ProfileCreation {
             ),
             CatalogStatus::Failed(error) => Some(retry_row(
                 "minecraft-versions-error",
-                format!("Could not load Minecraft versions. {error}"),
+                interpolate(tr(cx, "upgrade.minecraft-error"), &[("error", error)]),
                 Button::new("minecraft-versions-retry")
                     .label(tr(cx, "instances.create.minecraft.retry"))
                     .on_click(
@@ -214,7 +287,7 @@ impl ProfileCreation {
             ),
             Some(LoaderNotice::Failed(error)) => Some(retry_row(
                 "loader-versions-error",
-                format!("Could not load loader versions. {error}"),
+                interpolate(tr(cx, "upgrade.loader-error"), &[("error", error)]),
                 Button::new("loader-versions-retry")
                     .label(tr(cx, "instances.create.loader.retry"))
                     .on_click(
@@ -230,13 +303,17 @@ impl ProfileCreation {
 impl ProfileCreation {
     fn minecraft_input(&self, disabled: bool, cx: &App) -> AnyElement {
         if self.manual {
-            return Input::new(&self.manual_game)
-                .id("new-profile-minecraft-manual")
-                .aria_label(tr(cx, "instances.create.minecraft.label"))
-                .disabled(disabled)
+            return axlauncher_ui::div()
+                .debug_selector(|| "manual-game-version".into())
+                .w_full()
+                .child(
+                    text_input(&self.manual_game, disabled, cx)
+                        .id("new-profile-minecraft-manual")
+                        .aria_label(tr(cx, "instances.create.minecraft.label")),
+                )
                 .into_any_element();
         }
-        Select::new(&self.minecraft)
+        compact_select(&self.minecraft, disabled, cx)
             .accessibility_label(tr(cx, "instances.create.minecraft.label"))
             .placeholder(
                 self.minecraft_status
@@ -250,13 +327,13 @@ impl ProfileCreation {
 
     fn build_input(&self, disabled: bool, cx: &App) -> AnyElement {
         if self.manual {
-            return Input::new(&self.manual_build)
+            return text_input(&self.manual_build, disabled, cx)
                 .id("new-profile-loader-manual")
                 .aria_label(tr(cx, "instances.create.loader.version"))
                 .disabled(disabled)
                 .into_any_element();
         }
-        Select::new(&self.loader_version)
+        compact_select(&self.loader_version, disabled, cx)
             .accessibility_label(tr(cx, "instances.create.loader.version"))
             .placeholder(self.loader_catalog.placeholder(cx))
             .search_placeholder(tr(cx, "instances.create.loader.search"))
