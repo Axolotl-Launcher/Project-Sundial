@@ -25,3 +25,24 @@ fn project_metadata_preserves_supported_sides_and_web_links() -> serde_json::Res
     ));
     Ok(())
 }
+
+#[test]
+fn curseforge_combines_indexed_loaders_and_file_tags_once() -> serde_json::Result<()> {
+    let indexes = [0, 4, 5, 6, 6, 99].map(|loader| {
+        serde_json::json!({
+            "fileId": 123, "gameVersion": "1.21.1", "modLoader": loader, "releaseType": 1
+        })
+    });
+    let project: Mod = serde_json::from_value(serde_json::json!({
+        "id": 42, "gameId": 432, "name": "Example", "slug": "example", "summary": "",
+        "links": {}, "latestFilesIndexes": indexes,
+        "latestFiles": [{
+            "id": 123, "modId": 42, "gameId": 432, "displayName": "Example",
+            "fileName": "example.jar", "fileLength": 42, "isAvailable": true,
+            "gameVersions": ["1.21.1", "Forge", "Fabric"]
+        }]
+    }))?;
+    let profile = ProjectProfile::curseforge(&project);
+    assert_eq!(profile.loaders, ["forge", "fabric", "quilt", "neoforge"]);
+    Ok(())
+}

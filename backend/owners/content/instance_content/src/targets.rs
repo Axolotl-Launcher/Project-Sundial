@@ -97,15 +97,32 @@ pub(crate) fn loader_name(loader: ModLoaderType) -> &'static str {
 
 /// Loader names carried as tags in CurseForge file metadata.
 pub fn loader_tags(tags: &[String]) -> Vec<String> {
+    project_loaders(tags, &[])
+}
+
+/// Project indexes can name loaders missing from the tags on the latest files.
+pub fn project_loaders(
+    tags: &[String],
+    indexes: &[axlauncher_spi::curseforge::FileIndex],
+) -> Vec<String> {
     [
         ModLoaderType::Forge,
+        ModLoaderType::Cauldron,
+        ModLoaderType::LiteLoader,
         ModLoaderType::Fabric,
         ModLoaderType::Quilt,
         ModLoaderType::NeoForge,
     ]
     .into_iter()
+    .filter(|&loader| {
+        indexes
+            .iter()
+            .any(|file| file.mod_loader == Some(loader as u8))
+            || tags
+                .iter()
+                .any(|tag| tag.eq_ignore_ascii_case(loader_name(loader)))
+    })
     .map(loader_name)
-    .filter(|loader| tags.iter().any(|tag| tag.eq_ignore_ascii_case(loader)))
     .map(str::to_owned)
     .collect()
 }

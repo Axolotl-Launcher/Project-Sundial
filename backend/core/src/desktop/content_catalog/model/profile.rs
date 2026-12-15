@@ -67,7 +67,10 @@ impl ProjectProfile {
             .flat_map(|file| file.game_versions.iter().cloned())
             .collect::<Vec<_>>();
         let mut profile = Self {
-            loaders: axlauncher_instance_content::targets::loader_tags(&tags),
+            loaders: axlauncher_instance_content::targets::project_loaders(
+                &tags,
+                &project.latest_files_indexes,
+            ),
             published: project.date_created.clone(),
             contributors: project
                 .authors

@@ -20,6 +20,8 @@ mod local;
 
 const WINDOW: usize = PAGE_SIZE as usize;
 const MAX_WINDOWS_PER_PAGE: usize = 2;
+/// A long jump yields a resumable cursor between pages.
+const MAX_PAGES_PER_LOOKUP: usize = 8;
 
 pub(super) struct SearchRequest {
     pub scope: SearchScope,
@@ -90,14 +92,13 @@ async fn search_page(
             1,
         ),
     };
-    let prefix = cursor
+    let consumed = cursor
         .seek(async |pending| {
             request_window(pending, &request, &rewritten, None, fetch)
                 .await
                 .1
         })
         .await?;
-    let (number, start) = cursor.position();
     let mut items = collect_page(
         &mut cursor,
         &request,
@@ -105,10 +106,17 @@ async fn search_page(
         names,
         fetch,
         windows,
-        prefix,
+        consumed,
     )
     .await;
-    let offset = start + prefix;
+    for _ in 1..MAX_PAGES_PER_LOOKUP {
+        if items.is_empty() || !cursor.skip_page() {
+            break;
+        }
+        items = collect_page(&mut cursor, &request, &rewritten, names, fetch, 0, 0).await;
+    }
+    let (number, end) = cursor.position();
+    let offset = end - items.len();
     let (next, sources, total) = cursor.finish(&mut items);
     Ok(Lookup::Search {
         page: Page { items, next },
@@ -126,15 +134,13 @@ async fn collect_page(
     names: Option<&NameIndex>,
     fetch: &impl SourceFetch,
     mut windows: usize,
-    mut prefix: usize,
+    consumed: usize,
 ) -> Vec<ProjectSummary> {
     let mut items = Vec::with_capacity(WINDOW);
-    let max_windows = MAX_WINDOWS_PER_PAGE + prefix.div_ceil(WINDOW);
-    while items.len() < WINDOW {
+    while consumed + items.len() < WINDOW {
         match cursor.take() {
-            Take::Item(_) if prefix > 0 => prefix -= 1,
             Take::Item(item) => items.push(*item),
-            Take::Refill(indices) if windows < max_windows => {
+            Take::Refill(indices) if windows < MAX_WINDOWS_PER_PAGE => {
                 fetch_windows(cursor, request, rewritten, names, fetch, indices).await;
                 windows += 1;
             }

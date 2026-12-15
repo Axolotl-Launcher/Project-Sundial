@@ -8,6 +8,8 @@ use super::*;
 struct RankedCatalogs {
     requests: Cell<usize>,
     sizes: [usize; 2],
+    batch: usize,
+    fail_from: Option<(Provider, usize)>,
 }
 
 impl RankedCatalogs {
@@ -15,6 +17,8 @@ impl RankedCatalogs {
         Self {
             requests: Cell::default(),
             sizes,
+            batch: WINDOW,
+            fail_from: None,
         }
     }
 }
@@ -33,9 +37,15 @@ impl SourceFetch for RankedCatalogs {
             Cursor::BbsMc(_) => panic!("unexpected source"),
         };
         let start = cursor.rank_offset();
+        if self
+            .fail_from
+            .is_some_and(|(source, offset)| provider == source && start >= offset)
+        {
+            return Err("offline".into());
+        }
         let size = self.sizes[index];
         assert!(start < size);
-        let end = (start + WINDOW).min(size);
+        let end = (start + self.batch).min(size);
         let next = match cursor {
             _ if end == size => None,
             Cursor::CurseForge(_) => Some(Cursor::CurseForge(
@@ -159,4 +169,216 @@ async fn a_single_source_can_go_to_the_last_page_in_one_more_request() {
         assert!(page.next.is_none());
         assert_eq!(fetch.requests.get(), 2);
     }
+}
+
+fn paired_ranks(count: usize, shift: usize) -> Arc<PairMap> {
+    use crate::desktop::content_catalog::identity::SourceRef;
+    let pairs: Vec<_> = (0..count)
+        .map(|rank| {
+            let modern = SourceRef(Modrinth, (rank * 2).to_string());
+            let forge = SourceRef(CurseForge, ((rank + shift) * 2 + 1).to_string());
+            (modern.project_ref().unwrap(), forge.project_ref().unwrap())
+        })
+        .collect();
+    Arc::new(PairMap::from_pairs(&pairs))
+}
+
+struct Results {
+    page: Page<ProjectSummary>,
+    number: usize,
+    offset: usize,
+    total: u64,
+    sources: Vec<(Provider, SourceStatus)>,
+}
+
+async fn results(
+    fetch: &RankedCatalogs,
+    term: &str,
+    cursor: Option<PageCursor>,
+    pairs: Arc<PairMap>,
+) -> Results {
+    let mut query = request(term, ProjectKind::Mod);
+    if fetch.sizes[1] == 0 {
+        query.scope = SearchScope::Only(Modrinth);
+    }
+    let lookup = search_page(query, cursor, fetch, None, true, pairs)
+        .await
+        .unwrap();
+    search_results(lookup)
+}
+
+fn search_results(lookup: Lookup) -> Results {
+    let Lookup::Search {
+        page,
+        number,
+        offset,
+        total,
+        sources,
+    } = lookup
+    else {
+        panic!("expected search results")
+    };
+    Results {
+        page,
+        number,
+        offset,
+        total,
+        sources,
+    }
+}
+
+async fn compare_jump(fetch: &RankedCatalogs, term: &str, pairs: Arc<PairMap>, target: usize) {
+    let first = results(fetch, term, None, pairs).await;
+    let mut next = first.page.next.unwrap();
+    let jump = next.for_search_page(target);
+    for _ in 2..target {
+        next = results(fetch, term, Some(next), Arc::default())
+            .await
+            .page
+            .next
+            .unwrap();
+    }
+    let mut sequential = Some(next);
+    let mut jumped = Some(jump);
+    for number in target..=target + 1 {
+        let expected = results(fetch, term, sequential, Arc::default()).await;
+        let actual = results(fetch, term, jumped, Arc::default()).await;
+        assert_eq!(actual.number, number);
+        assert_eq!(actual.offset, expected.offset);
+        assert_eq!(ids(&actual.page), ids(&expected.page));
+        assert_eq!(actual.total, expected.total);
+        sequential = expected.page.next;
+        jumped = actual.page.next;
+    }
+}
+
+#[tokio::test]
+async fn jumps_count_each_counterpart_once_even_across_windows() {
+    for term in ["example", ""] {
+        let fetch = RankedCatalogs::new([96, 96]);
+        compare_jump(&fetch, term, paired_ranks(96, 0), 4).await;
+        compare_jump(&fetch, term, paired_ranks(64, 22), 5).await;
+    }
+}
+
+#[tokio::test]
+async fn short_nonterminal_batches_use_the_same_page_boundaries_when_jumping() {
+    let mut fetch = RankedCatalogs::new([100, 0]);
+    fetch.batch = 3;
+    for term in ["example", ""] {
+        compare_jump(&fetch, term, Arc::default(), 5).await;
+    }
+}
+
+#[tokio::test]
+async fn a_failed_download_probe_keeps_buffered_rows_and_the_healthy_source() {
+    let mut fetch = RankedCatalogs::new([160, 160]);
+    fetch.fail_from = Some((CurseForge, WINDOW));
+    let first = results(&fetch, "", None, Arc::default()).await;
+    let jump = first.page.next.unwrap().for_search_page(8);
+    let result = results(&fetch, "", Some(jump), Arc::default()).await;
+    assert_eq!((result.number, result.offset, result.total), (8, 112, 176));
+    assert_eq!(ids(&result.page).first(), Some(&"192"));
+    assert_eq!(
+        result.sources,
+        [
+            (Modrinth, SourceStatus::Ok),
+            (CurseForge, SourceStatus::Failed("offline".into())),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_late_probe_failure_rolls_back_the_speculative_prefix() {
+    let mut fetch = RankedCatalogs::new([160, 160]);
+    // The first probe succeeds and consumes a Modrinth prefix. Its next probe fails.
+    fetch.fail_from = Some((Modrinth, 64));
+    let first = results(&fetch, "", None, Arc::default()).await;
+    let jump = first.page.next.unwrap().for_search_page(8);
+    let result = results(&fetch, "", Some(jump), Arc::default()).await;
+    assert_eq!((result.number, result.offset, result.total), (8, 112, 176));
+    assert_eq!(ids(&result.page).first(), Some(&"193"));
+    assert_eq!(
+        result.sources[0],
+        (Modrinth, SourceStatus::Failed("offline".into()))
+    );
+}
+
+#[tokio::test]
+async fn a_bounded_jump_resumes_on_the_next_real_page_with_its_original_target() {
+    let mut fetch = RankedCatalogs::new([240, 0]);
+    fetch.batch = 3;
+    let rows = fetch.batch * MAX_WINDOWS_PER_PAGE;
+    let target = MAX_PAGES_PER_LOOKUP + 3;
+    for term in ["example", ""] {
+        let first = results(&fetch, term, None, Arc::default()).await;
+        let jump = first.page.next.unwrap().for_search_page(target);
+        let partial = results(&fetch, term, Some(jump), Arc::default()).await;
+        assert!(partial.number < target);
+        assert_eq!(partial.offset, (partial.number - 1) * rows);
+        let answer = results(&fetch, term, partial.page.next, Arc::default()).await;
+        assert_eq!(
+            (answer.number, answer.offset),
+            (target, (target - 1) * rows)
+        );
+        assert_eq!(answer.page.items[0].id, (answer.offset * 2).to_string());
+    }
+}
+
+#[tokio::test]
+async fn a_jump_past_an_overestimated_total_returns_the_last_unique_page() {
+    let fetch = RankedCatalogs::new([64, 64]);
+    for term in ["example", ""] {
+        let first = results(&fetch, term, None, paired_ranks(64, 0)).await;
+        let jump = first.page.next.unwrap().for_search_page(7);
+        let answer = results(&fetch, term, Some(jump), Arc::default()).await;
+        assert_eq!((answer.number, answer.offset, answer.total), (4, 48, 64));
+        assert_eq!(answer.page.items.len(), WINDOW);
+        assert!(answer.page.next.is_none());
+    }
+}
+
+#[tokio::test]
+async fn duplicate_only_refills_keep_the_current_page_and_resume_the_pending_jump() {
+    for term in ["example", ""] {
+        check_duplicate_refills(term).await;
+    }
+}
+
+async fn check_duplicate_refills(term: &str) {
+    let fetch = Catalogs::default();
+    let query = || request(term, ProjectKind::Mod);
+    // The first two windows admit one project. The next two admit none.
+    for offset in [0, 16, 32, 48] {
+        fetch.window_with_total(
+            Modrinth,
+            offset,
+            vec![project(Modrinth, "same", 5); WINDOW],
+            Some(Cursor::Modrinth((offset + WINDOW) as u32)),
+            96,
+        );
+    }
+    for offset in [64, 80] {
+        let items = (offset..offset + WINDOW)
+            .map(|id| project(Modrinth, id, 1))
+            .collect();
+        let next = (offset == 64).then_some(Cursor::Modrinth(80));
+        fetch.window(Modrinth, offset, items, next);
+    }
+    let read = async |cursor| {
+        search_results(
+            search_page(query(), cursor, &fetch, None, false, Arc::default())
+                .await
+                .unwrap(),
+        )
+    };
+    let jump = read(None).await.page.next.unwrap().for_search_page(3);
+    let partial = read(Some(jump)).await;
+    assert_eq!((partial.number, partial.offset), (2, 1));
+    assert!(partial.page.items.is_empty());
+    assert_eq!(fetch.queries.borrow().len(), 4);
+    let answer = read(partial.page.next).await;
+    assert_eq!((answer.number, answer.offset, answer.total), (3, 17, 33));
+    assert_eq!(ids(&answer.page).first(), Some(&"80"));
+    assert!(answer.page.next.is_none());
 }

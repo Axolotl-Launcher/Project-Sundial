@@ -370,8 +370,10 @@ fn preferred_target(
 
 pub(in crate::discover) fn loader_label(loader: &str) -> &str {
     match loader {
+        "cauldron" => "Cauldron",
         "fabric" => "Fabric",
         "legacy-fabric" => "Legacy Fabric",
+        "liteloader" => "LiteLoader",
         "forge" => "Forge",
         "neoforge" => "NeoForge",
         "quilt" => "Quilt",

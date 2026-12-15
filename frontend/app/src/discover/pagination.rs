@@ -164,6 +164,14 @@ impl Pages<SearchBatch> {
         if batch.items.is_empty() {
             return self.skip_search_batch(batch, next, number, target);
         }
+        // An exact merge can take several bounded lookups. Retain its checkpoint
+        // without replacing the displayed page while the jump is in progress.
+        if number < target
+            && let Some(cursor) = next
+        {
+            self.cursors.insert(number + 1, cursor);
+            return PageTurn::Loading(target);
+        }
         if number < self.last() && (next.is_none() || self.shifted(number, &batch)) {
             self.discard_after(number);
         }

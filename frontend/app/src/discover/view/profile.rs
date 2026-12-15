@@ -254,16 +254,10 @@ fn group(key: &'static str, items: Div, cx: &App) -> Div {
 /// Collapse consecutive patch releases only. A gap always starts another chip.
 fn game_ranges(games: &[String]) -> Vec<String> {
     let mut result = Vec::new();
-    let stable = games.iter().map(String::as_str).filter(|version| {
-        version.contains('.') && version.split('.').all(|part| part.parse::<u32>().is_ok())
-    });
-    let mut stable = stable.peekable();
-    if stable.peek().is_none() {
-        return games.to_vec();
-    }
-    while let Some(newest) = stable.next() {
+    let mut versions = games.iter().map(String::as_str).peekable();
+    while let Some(newest) = versions.next() {
         let mut oldest = newest;
-        while let Some(previous) = stable.next_if(|candidate| adjacent(oldest, candidate)) {
+        while let Some(previous) = versions.next_if(|candidate| adjacent(oldest, candidate)) {
             oldest = previous;
         }
         result.push(if oldest == newest {
@@ -279,7 +273,7 @@ fn adjacent(newer: &str, older: &str) -> bool {
     let Some((series, patch)) = newer.rsplit_once('.') else {
         return false;
     };
-    if !series.contains('.') {
+    if !series.contains('.') || !series.split('.').all(|part| part.parse::<u32>().is_ok()) {
         return false;
     }
     let previous = older

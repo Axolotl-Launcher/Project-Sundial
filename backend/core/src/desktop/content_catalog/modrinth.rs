@@ -272,9 +272,35 @@ async fn project(
     key: String,
 ) -> Result<ProjectDetails, CatalogError> {
     let project_key = ProjectKey::new(key)?;
-    let (project, versions) = tokio::try_join!(service.get_project(project_key.clone()), async {
-        Ok::<_, CatalogError>(list_versions(service, project_key, 0).await)
-    },)?;
+    let metadata = project_metadata(service, pairs, project_key.clone());
+    let ((project, profile, description, counterpart), versions) =
+        tokio::try_join!(metadata, async {
+            Ok::<_, CatalogError>(list_versions(service, project_key, 0).await)
+        })?;
+    Ok(ProjectDetails {
+        matching_release: Ok(None),
+        profile,
+        description: Ok(description),
+        project,
+        counterpart,
+        versions: versions.map_err(|error| error.to_string()),
+    })
+}
+
+async fn project_metadata(
+    service: &DesktopModrinth,
+    pairs: &PairMap,
+    key: ProjectKey,
+) -> Result<
+    (
+        ProjectSummary,
+        super::ProjectProfile,
+        Description,
+        Option<ProjectSummary>,
+    ),
+    CatalogError,
+> {
+    let project = service.get_project(key).await?;
     let mut base = Url::parse("https://modrinth.com/").expect("fixed project origin");
     base.path_segments_mut()
         .expect("HTTPS project path")
@@ -296,14 +322,7 @@ async fn project(
         contributors::load(service, &project.id, group.as_deref()),
     );
     profile.contributors = authors;
-    Ok(ProjectDetails {
-        matching_release: Ok(None),
-        profile,
-        description: Ok(description),
-        project,
-        counterpart,
-        versions: versions.map_err(|error| error.to_string()),
-    })
+    Ok((project, profile, description, counterpart))
 }
 
 pub(super) async fn summary(id: &str) -> Result<ProjectSummary, CatalogError> {

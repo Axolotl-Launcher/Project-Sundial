@@ -56,7 +56,7 @@ fn the_parent_scrolls_all_rows_below_the_fixed_instance_header() {
         window.simulate_resize(size(px(width), px(700.)));
         window.update(|window, cx| {
             crate::i18n::set_language(language, cx);
-            let _ = window.draw(cx);
+            window.draw(cx).clear(cx);
         });
         verify_toolbar_layout(&mut window);
     }
@@ -79,10 +79,21 @@ fn verify_row_actions(window: &mut gpui::VisualTestContext) {
     let trigger = window
         .debug_bounds("content-index-row-menu:mods/example-0.jar")
         .unwrap();
+    let menu_open = |window: &mut gpui::Window, cx: &mut gpui::App| {
+        window.draw(cx).clear(cx);
+        let label = crate::i18n::tr(cx, "content-index.reveal");
+        axlauncher_ui::accessibility_snapshots(window)
+            .iter()
+            .any(|node| {
+                node.role() == Some(gpui::Role::MenuItem)
+                    && node.label() == Some(label)
+                    && node.visible()
+            })
+    };
     window.simulate_click(trigger.center(), gpui::Modifiers::default());
-    let _ = window.update(|window, cx| window.draw(cx));
+    assert!(window.update(menu_open));
     window.simulate_keystrokes("escape");
-    let _ = window.update(|window, cx| window.draw(cx));
+    assert!(!window.update(menu_open));
 }
 
 fn verify_toolbar_layout(window: &mut gpui::VisualTestContext) {
@@ -147,7 +158,7 @@ fn verify_table_scrolling(window: &mut gpui::VisualTestContext) {
         delta: ScrollDelta::Lines(point(0., -500.)),
         ..Default::default()
     });
-    let _ = window.update(|window, cx| window.draw(cx));
+    window.update(|window, cx| window.draw(cx).clear(cx));
     let last = window
         .debug_bounds("content-index-row:mods/example-48.jar")
         .unwrap();
@@ -157,7 +168,7 @@ fn verify_table_scrolling(window: &mut gpui::VisualTestContext) {
         point(rail.center().x, rail.top() + px(4.)),
         Modifiers::default(),
     );
-    let _ = window.update(|window, cx| window.draw(cx));
+    window.update(|window, cx| window.draw(cx).clear(cx));
     assert_eq!(
         window.debug_bounds("content-index-row:mods/example-0.jar"),
         Some(first)

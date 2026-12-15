@@ -177,6 +177,8 @@ pub(in crate::desktop::content_catalog) struct SearchCursor {
     number: usize,
     target: usize,
     skipped: usize,
+    /// Raw ranks are usable only while the streams have full, distinct windows.
+    can_skip: bool,
 }
 
 impl SearchCursor {
@@ -204,13 +206,20 @@ impl SearchCursor {
         order: SearchOrder,
         pairs: Arc<PairMap>,
     ) -> Result<Self, String> {
-        let sources = statuses
+        let sources: Vec<_> = statuses
             .map(|(provider, status)| Source::new(provider, status))
             .collect::<Result<Vec<_>, _>>()?;
         let merge = match order {
             SearchOrder::Automatic => Merge::Rrf(VecDeque::new()),
             SearchOrder::Downloads => Merge::Downloads(vec![VecDeque::new(); sources.len() + 1]),
         };
+        let active = |provider| {
+            sources
+                .iter()
+                .any(|source| source.provider == provider && source.state.cursor().is_some())
+        };
+        let overlap =
+            !pairs.is_empty() && active(Provider::Modrinth) && active(Provider::CurseForge);
         Ok(Self {
             sources,
             local: Arc::default(),
@@ -221,6 +230,7 @@ impl SearchCursor {
             number: 1,
             target: 1,
             skipped: 0,
+            can_skip: !overlap,
         })
     }
 
@@ -259,6 +269,7 @@ impl SearchCursor {
     }
 
     fn set_local(&mut self, mut local: Vec<ProjectSummary>) {
+        self.can_skip &= local.is_empty();
         if matches!(self.merge, Merge::Downloads(_)) {
             local.sort_by_key(|project| Reverse(project.downloads.unwrap_or_default()));
         }
@@ -278,7 +289,7 @@ impl SearchCursor {
     pub(in crate::desktop::content_catalog) fn take(&mut self) -> Take<Pending> {
         loop {
             match self.take_next() {
-                Take::Item(item) if !self.admit(&item) => continue,
+                Take::Item(item) if !self.admit(&item) => self.can_skip = false,
                 remaining => return remaining,
             }
         }
@@ -312,7 +323,10 @@ impl SearchCursor {
                     offset,
                     items,
                 };
-                buffer.extend(rrf_window(std::iter::once(local).chain(batch), &self.pairs));
+                let rows = batch.iter().map(|window| window.items.len()).sum::<usize>();
+                let fused = rrf_window(std::iter::once(local).chain(batch), &self.pairs);
+                self.can_skip &= fused.len() == rows;
+                buffer.extend(fused);
                 self.window += 1;
             }
             Merge::Downloads(queues) => batch
@@ -345,10 +359,14 @@ impl SearchCursor {
         let window = match result {
             Ok(success) => success,
             Err(error) => {
+                self.can_skip = false;
                 source.state = SourceState::Failed(error);
                 return None;
             }
         };
+        if window.next.is_some() && window.items.len() != WINDOW {
+            self.can_skip = false;
+        }
         source.state = window
             .next
             .map_or(SourceState::Exhausted, |cursor| SourceState::Live {
