@@ -94,7 +94,7 @@ impl RenderOnce for QuietSwitch {
             .h_flex()
             .flex_row_dir(cx)
             .items_center()
-            .self_start()
+            .when(self.label_visible, |switch| switch.self_start())
             .gap_2()
             .child(track)
             .children(caption)
