@@ -4,6 +4,42 @@
 use super::*;
 
 #[test]
+fn launching_without_an_account_opens_home_without_starting_the_game() {
+    use crate::panel::shell::Page;
+
+    let root = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(root.path()).unwrap();
+    let profiles = data.path(DataPath::Profiles);
+    let first = profile::create(profiles, "First", Game::new("1.21.11")).unwrap();
+    let directory = profile::create(profiles, "Second", Game::new("1.21.11")).unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let cx = TestAppContext::single();
+    cx.update(|cx| cx.set_reduce_motion(true));
+    let (window, view) = desktop_window(&cx, data, lifecycle.events());
+    let deadline = Instant::now() + DEADLINE;
+    while cx.read(|cx| view.read(cx).accounts.read(cx).account_selection_pending()) {
+        assert!(
+            Instant::now() < deadline,
+            "account selection did not settle"
+        );
+        cx.run_until_parked();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    VisualTestContext::from_window(window, &cx).update(|window, cx| {
+        view.update(cx, |view, cx| {
+            view.page = Page::Instances;
+            view.select_instance(first, cx);
+            view.launch(&directory, window, cx);
+            assert_eq!(view.page, Page::Home);
+            assert!(view.instances.is_selected(&directory));
+            assert!(view.launches.is_empty());
+            assert!(view.launch_controls.is_empty());
+        });
+    });
+    cx.quit();
+}
+
+#[test]
 fn an_unavailable_game_tree_releases_the_launch_after_failure() {
     use crate::launches::Launch;
     use axlauncher_storage::{GameAccess, GameDir, GameLayout, VersionPath};
@@ -27,17 +63,13 @@ fn an_unavailable_game_tree_releases_the_launch_after_failure() {
     let _lock = tree.lock(GameAccess::Install).unwrap();
     let cx = TestAppContext::single();
     let (window, view) = desktop_window(&cx, data, lifecycle.events());
-    let pending_until = Instant::now() + DEADLINE;
-    while cx.read(|cx| view.read(cx).accounts.read(cx).account_selection_pending()) {
-        assert!(
-            Instant::now() < pending_until,
-            "account selection did not settle"
-        );
-        cx.run_until_parked();
-        std::thread::sleep(Duration::from_millis(10));
-    }
     VisualTestContext::from_window(window, &cx).update(|window, cx| {
-        view.update(cx, |view, cx| view.launch(directory, window, cx));
+        view.update(cx, |view, cx| {
+            let entry = view.instances.find(directory).unwrap();
+            let job = view.launch_job(entry, "Fixture".into()).unwrap();
+            let player = axlauncher_core::desktop::launching::Player::offline("Fixture");
+            view.start_launch(directory, job, player, window, cx);
+        });
     });
     cx.read(|cx| assert!(view.read(cx).launches.contains_key(directory)));
     let deadline = Instant::now() + DEADLINE;

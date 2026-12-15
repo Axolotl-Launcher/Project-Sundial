@@ -24,14 +24,12 @@ impl RootView {
         ));
         let ui = ui_scheduler(cx);
         let workspace_input = Self::new_workspace_input(loaded.settings.as_ref(), window, cx);
-        let player_input = cx.new(|cx| InputState::new(window, cx).placeholder(DEFAULT_PLAYER));
         let profile_creation = Self::new_profile_creation(&loaded, events.clone(), window, cx);
         let (theme, language) = environment::settings_appearance(loaded.settings.as_ref());
         let game_language = Self::new_game_language_field(language, window, cx);
         let modpack_attempts = cx.new(|_| ModpackAttempts::new(modpacks.clone()));
         let download_sources = Self::new_download_sources(loaded.settings.as_ref(), window, cx);
-        let accounts =
-            Self::new_accounts(&loaded, player_input.clone(), events.clone(), window, cx);
+        let accounts = Self::new_accounts(&loaded, events.clone(), window, cx);
         let java = Self::new_java_panel(loaded.paths.clone(), events.clone(), cx);
         #[cfg(feature = "dev-tools")]
         let download_debug = Self::new_download_debug(&loaded, &events, window, cx);
@@ -44,7 +42,6 @@ impl RootView {
                 ui,
                 settings_client: settings,
                 workspace_input,
-                player_input,
                 profile_creation,
                 theme,
                 game_language,
@@ -99,7 +96,6 @@ impl RootView {
             theme: init.theme,
             workspace_input: init.workspace_input,
             root_editing: false,
-            player_input: init.player_input,
             accounts: init.accounts,
             profile_creation: init.profile_creation,
             instances: instances::InstancesState::new(init.instances),
@@ -185,7 +181,6 @@ impl RootView {
 
     fn new_accounts(
         loaded: &Loaded,
-        player_input: Entity<InputState>,
         events: DesktopEvents,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -193,7 +188,6 @@ impl RootView {
         let accounts = cx.new(|cx| {
             accounts::AccountsPanel::new(
                 loaded.paths.as_ref(),
-                player_input,
                 loaded.settings.as_ref(),
                 events,
                 window,

@@ -74,9 +74,6 @@ impl RootView {
         );
         let runtime =
             library::settings_group(tr(cx, "instance-settings.runtime"), DesignIcon::Cpu, cx)
-                .when(self.accounts.read(cx).selected().is_none(), |v| {
-                    v.child(self.offline_player(cx))
-                })
                 .child(InstancePicker::new(self.java.clone(), entry))
                 .children(self.instance_memory_button(entry, cx).map(|b| {
                     library::settings_row(

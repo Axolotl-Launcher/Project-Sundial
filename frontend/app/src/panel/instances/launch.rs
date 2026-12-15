@@ -3,6 +3,7 @@
 
 //! Read-only version and launch diagnostics for the selected profile.
 
+use axlauncher_core::desktop::accounts::PreviewSession;
 use axlauncher_core::desktop::launching::{LaunchPreflight, preflight};
 use axlauncher_ui::{Context, Task};
 
@@ -54,17 +55,28 @@ impl RootView {
         game.version()
     }
 
-    fn inspect_launch(&mut self, preview: bool, cx: &mut Context<'_, Self>) {
+    fn preview_launch(&mut self, cx: &mut Context<'_, Self>) {
+        if let Some(session) = self.accounts.read(cx).preview_session() {
+            self.inspect_launch(Some(session), cx);
+        }
+    }
+
+    fn inspect_launch(&mut self, session: Option<PreviewSession>, cx: &mut Context<'_, Self>) {
         let Some(entry) = self.instances.selected() else {
             return;
         };
         if self.java_write_pending(entry, cx) {
             return;
         }
-        let Some(job) = self.launch_job(entry, self.player_name(cx)) else {
+        let name = self
+            .accounts
+            .read(cx)
+            .selected()
+            .map(|account| account.name().to_owned())
+            .unwrap_or_default();
+        let Some(job) = self.launch_job(entry, name) else {
             return;
         };
-        let session = preview.then(|| self.preview_session(cx));
         let reply = preflight(job, &self.events, session);
         self.inspection.track(cx.spawn(async move |view, cx| {
             let output = reply.await.map_err(|error| error.to_string());

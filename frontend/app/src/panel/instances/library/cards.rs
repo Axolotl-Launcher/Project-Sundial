@@ -306,14 +306,4 @@ impl RootView {
             ),
         )
     }
-
-    pub(super) fn offline_player(&self, cx: &axlauncher_ui::App) -> impl IntoElement + use<> {
-        library::settings_row(
-            tr(cx, "instances.offline-player"),
-            axlauncher_ui::text_input(&self.player_input, false, cx)
-                .id("offline-player-name")
-                .aria_label(tr(cx, "instances.offline-player"))
-                .w_48(),
-        )
-    }
 }

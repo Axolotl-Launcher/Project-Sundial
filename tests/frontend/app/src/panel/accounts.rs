@@ -13,7 +13,7 @@ use axlauncher_storage::DataDir;
 use super::*;
 
 #[test]
-fn an_empty_anonymous_launcher_uses_the_temporary_player() {
+fn an_empty_launcher_has_no_launch_identity() {
     let launcher = LauncherId::new("b50ad385-829d-3141-a216-7e7d7539ba7f".parse().unwrap());
     let snapshot = AccountSnapshot::new(
         vec![LauncherAccount::new(launcher, None)],
@@ -22,8 +22,10 @@ fn an_empty_anonymous_launcher_uses_the_temporary_player() {
         None,
     );
 
-    let player = launch_player(Some(&snapshot), None, None, || "Temporary".into());
-    assert!(matches!(player, Player::Offline(_)));
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let service = for_root(DataDir::isolated(root.path()).unwrap(), &lifecycle.events());
+    assert!(launch_player(&snapshot, &service, None).is_none());
 }
 
 #[test]
@@ -39,9 +41,8 @@ fn a_saved_offline_player_keeps_its_launcher_scope_at_launch() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
     let service = for_root(DataDir::isolated(root.path()).unwrap(), &lifecycle.events());
-    let player = launch_player(Some(&snapshot), Some(&service), None, || {
-        panic!("saved identities must not silently become temporary players")
-    });
+    let (name, player) = launch_player(&snapshot, &service, None).unwrap();
+    assert_eq!(name, "Saved");
     assert!(
         matches!(player, Player::Saved { key, .. } if key.launcher() == launcher && key.id() == id)
     );

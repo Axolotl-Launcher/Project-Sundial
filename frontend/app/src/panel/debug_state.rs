@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_ui::{Context, Entity, InputEvent, InputState};
+use axlauncher_ui::{Context, Entity};
 
 use super::{RootView, java, shell};
 
@@ -22,17 +22,5 @@ impl RootView {
             java::JavaEvent::CatalogWritten => self.invalidate_inspection(),
         }
         cx.notify();
-    }
-
-    pub(super) fn player_changed(
-        &mut self,
-        _: Entity<InputState>,
-        event: &InputEvent,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if matches!(event, InputEvent::Change) {
-            self.invalidate_inspection();
-            cx.notify();
-        }
     }
 }

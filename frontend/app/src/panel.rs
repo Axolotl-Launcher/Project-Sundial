@@ -7,13 +7,12 @@ use std::collections::HashMap;
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 
-#[cfg(feature = "dev-tools")]
-use axlauncher_core::desktop::accounts::PreviewSession;
 use axlauncher_core::desktop::accounts::SignInProxy;
 use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::content::ContentClient;
 use axlauncher_core::desktop::events::{DesktopEvents, EventOrigin, EventScope, EventView};
 use axlauncher_core::desktop::instance_model::{Instance, InstanceId, InstanceRoot};
+use axlauncher_core::desktop::launching::{LaunchJob, Player};
 use axlauncher_core::desktop::modpacks::ModpackClient;
 use axlauncher_core::desktop::settings::{
     MinecraftRoot, SettingsClient, SettingsCommandError, SettingsCommitted, SettingsReply,
@@ -56,8 +55,6 @@ mod profile_creation;
 mod service_sources;
 mod shell;
 
-const DEFAULT_PLAYER: &str = "Player";
-
 pub(crate) struct RootView {
     page: shell::Page,
     navigation: shell::Navigation,
@@ -73,7 +70,6 @@ pub(crate) struct RootView {
     theme: ThemeChoice,
     workspace_input: Entity<InputState>,
     root_editing: bool,
-    player_input: Entity<InputState>,
     accounts: Entity<accounts::AccountsPanel>,
     profile_creation: Entity<profile_creation::ProfileCreation>,
     instances: instances::InstancesState,
@@ -127,12 +123,27 @@ impl RootView {
         if self.java_write_pending(entry, cx) {
             return;
         }
-        let Some(job) = self.launch_job(entry, self.player_name(cx)) else {
+        let Some((name, player)) = self.accounts.read(cx).player() else {
+            self.select_instance(directory.to_owned(), cx);
+            self.select_page(shell::Page::Home, window, cx);
             return;
         };
+        let Some(job) = self.launch_job(entry, name.to_owned()) else {
+            return;
+        };
+        self.start_launch(directory, job, player, window, cx);
+    }
+
+    fn start_launch(
+        &mut self,
+        directory: &Path,
+        job: LaunchJob,
+        player: Player,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.crash_reports.remove(directory);
         self.operation_feedback = None;
-        let player = self.accounts.read(cx).player(cx);
         self.set_launch(directory, job.version_id(), Launch::Starting, cx);
         let options = SettingsSnapshot::download_options(self.settings.as_ref());
         let version = job.version_id().to_owned();
@@ -174,9 +185,6 @@ impl RootView {
     }
 
     fn initialize_events(&mut self, cx: &mut Context<'_, Self>) {
-        #[cfg(feature = "dev-tools")]
-        cx.subscribe(&self.player_input, Self::player_changed)
-            .detach();
         self.bind_account_events(cx);
         self.bind_instance_events(cx);
         self.record_loaded_selection(None);
@@ -192,15 +200,6 @@ impl RootView {
             shell::Page::InstanceContent(id) => Some(id),
             _ => None,
         }
-    }
-
-    fn player_name(&self, cx: &Context<'_, Self>) -> String {
-        self.accounts.read(cx).player_name(cx)
-    }
-
-    #[cfg(feature = "dev-tools")]
-    fn preview_session(&self, cx: &Context<'_, Self>) -> PreviewSession {
-        self.accounts.read(cx).preview_session(cx)
     }
 
     fn account_selection_pending(&self, cx: &Context<'_, Self>) -> bool {
