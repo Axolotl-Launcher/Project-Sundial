@@ -28,6 +28,8 @@ mod discover_card;
 #[path = "discover/overlay.rs"]
 mod discover_overlay;
 mod feedback;
+#[path = "shell/library.rs"]
+pub mod library;
 mod list;
 mod list_content;
 #[path = "shell/locale.rs"]

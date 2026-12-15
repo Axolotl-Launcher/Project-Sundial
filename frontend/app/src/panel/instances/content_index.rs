@@ -22,6 +22,7 @@ use crate::event_subscriptions::PanelSubscriptions;
 mod actions;
 mod binding;
 mod feedback;
+mod inventory;
 mod reload;
 mod selection;
 mod toggle;
@@ -113,6 +114,7 @@ pub(in crate::panel) struct ContentIndexDebug {
     working: bool,
     files_busy: bool,
     page_scroll: ScrollHandle,
+    inventory: inventory::Inventory,
     error: Option<PanelError>,
     revision: Revision,
     auto_refresh_pending: bool,
@@ -120,6 +122,16 @@ pub(in crate::panel) struct ContentIndexDebug {
 }
 
 impl ContentIndexDebug {
+    pub(in crate::panel) fn refresh_language(
+        &self,
+        window: &mut Window,
+        cx: &mut axlauncher_ui::App,
+    ) {
+        self.inventory.input.update(cx, |input, cx| {
+            input.set_placeholder(crate::i18n::tr(cx, "library.search-content"), window, cx)
+        });
+    }
+
     fn close(&mut self) {
         self.auto_refresh_pending = false;
         self.auto_retry = None;
@@ -164,6 +176,7 @@ impl ContentIndexDebug {
             working: false,
             files_busy: false,
             page_scroll: ScrollHandle::new(),
+            inventory: Self::new_inventory(window, cx),
             error: None,
             revision: Revision::default(),
             auto_refresh_pending: false,
@@ -208,6 +221,9 @@ impl ContentIndexDebug {
         self.picker.update(cx, |picker, cx| {
             sync_picker(picker, choices.clone(), selected.as_ref(), window, cx)
         });
+        if !same_data || previous != selected.as_ref().map(|c| c.directory.as_path()) {
+            self.inventory = Self::new_inventory(window, cx);
+        }
         self.choices = choices;
         self.bind(selected, same_data, cx);
     }

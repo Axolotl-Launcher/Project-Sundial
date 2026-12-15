@@ -98,27 +98,21 @@ fn verify_row_actions(window: &mut gpui::VisualTestContext) {
 
 fn verify_toolbar_layout(window: &mut gpui::VisualTestContext) {
     let toolbar = window.debug_bounds("content-index-toolbar").unwrap();
-    let management = window
-        .debug_bounds("content-index-management-toolbar")
-        .unwrap();
-    let status = window.debug_bounds("content-index-status").unwrap();
     let header = window.debug_bounds("content-index-header").unwrap();
+    assert!(toolbar.bottom() < header.top());
     assert!(
-        toolbar.bottom() < management.top(),
-        "{toolbar:?} {management:?}"
+        window
+            .debug_bounds("content-index-management-toolbar")
+            .is_none()
     );
-    assert!(
-        management.bottom() < status.top(),
-        "{management:?} {status:?}"
-    );
-    assert!(status.bottom() < header.top());
     for (name, region) in [
-        ("content-index-refresh-button", toolbar),
-        ("content-index-revalidate-button", toolbar),
-        ("content-index-delete-selected", management),
-        ("content-index-upgrade-selected", management),
-        ("content-index-upgrade-all", management),
-        ("content-index-reveal-selected", management),
+        ("inventory-kind", toolbar),
+        ("library.search-content", toolbar),
+        ("content-index-upgrade-all", toolbar),
+        ("content-index-browse", toolbar),
+        ("inventory-refresh", header),
+        ("inventory-sort", header),
+        ("content-index-status", header),
     ] {
         let button = window.debug_bounds(name).unwrap();
         assert!(
@@ -141,16 +135,16 @@ fn verify_table_scrolling(window: &mut gpui::VisualTestContext) {
         .unwrap();
     let header = window.debug_bounds("instance-detail-header").unwrap();
     assert_eq!(header.bottom(), rail.top());
-    if rail.size.height > px(900.) {
+    if rail.size.height > px(850.) {
         assert!(
             window
-                .debug_bounds("content-index-row:mods/example-12.jar")
+                .debug_bounds("content-index-row:mods/example-16.jar")
                 .is_some()
         );
     }
     assert!(
         window
-            .debug_bounds("content-index-row:mods/example-48.jar")
+            .debug_bounds("content-index-row:mods/example-9.jar")
             .is_none()
     );
     window.simulate_event(ScrollEvent {
@@ -160,7 +154,7 @@ fn verify_table_scrolling(window: &mut gpui::VisualTestContext) {
     });
     window.update(|window, cx| window.draw(cx).clear(cx));
     let last = window
-        .debug_bounds("content-index-row:mods/example-48.jar")
+        .debug_bounds("content-index-row:mods/example-9.jar")
         .unwrap();
     assert!(last.bottom() <= rail.bottom() && last.top() > rail.top());
     assert_eq!(window.debug_bounds("instance-detail-header"), Some(header));
@@ -173,4 +167,63 @@ fn verify_table_scrolling(window: &mut gpui::VisualTestContext) {
         window.debug_bounds("content-index-row:mods/example-0.jar"),
         Some(first)
     );
+}
+
+#[test]
+fn inventory_filters_clear_hidden_selections_and_return_to_the_first_page() {
+    use axlauncher_core::desktop::events::DesktopLifecycle;
+    use axlauncher_ui::{WindowOptions, kit, px, size};
+    use gpui::{Modifiers, TestAppContext, VisualTestContext};
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let app = TestAppContext::single();
+    let root = tempfile::tempdir().unwrap();
+    let data = axlauncher_storage::DataDir::isolated(root.path()).unwrap();
+    let startup = super::content_startup(data, lifecycle.events());
+    let (handle, root_view) = app.update(|cx| {
+        kit::init(cx);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| content_with_rows(startup, window, cx))
+        })
+        .unwrap()
+    });
+    let mut window = VisualTestContext::from_window(handle, &app);
+    let view = app.read(|cx| root_view.read(cx).content_index.clone());
+    window.simulate_resize(size(px(920.), px(760.)));
+    view.update(&mut window, |panel, cx| {
+        let mut entries: Vec<_> = (0..54).map(super::fixture_row).collect();
+        entries.last_mut().unwrap().enabled = false;
+        panel.entries = entries.into();
+        panel.select_row("mods/example-1.jar", true, cx);
+    });
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(
+        window
+            .debug_bounds("content-index-management-toolbar")
+            .is_some()
+    );
+    view.update(&mut window, |panel, cx| {
+        panel.page_scroll.scroll_to_bottom();
+        cx.notify();
+    });
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let next = window.debug_bounds("library.next").unwrap();
+    assert!(next.top() > px(0.) && next.bottom() <= px(760.), "{next:?}");
+    window.simulate_click(next.center(), Modifiers::default());
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    app.read(|cx| assert_eq!(view.read(cx).inventory.page, 1, "{next:?}"));
+    let filter = window.debug_bounds("library.disabled").unwrap();
+    window.simulate_click(filter.center(), Modifiers::default());
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    app.read(|cx| {
+        let panel = view.read(cx);
+        assert!(panel.selected.is_empty());
+        assert_eq!(panel.inventory.page, 0);
+        assert_eq!(panel.inventory.filtered(&panel.entries, cx), vec![53]);
+    });
+    assert!(
+        window
+            .debug_bounds("content-index-row:mods/example-53.jar")
+            .is_some()
+    );
+    app.quit();
 }

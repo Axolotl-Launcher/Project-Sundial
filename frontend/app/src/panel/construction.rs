@@ -92,7 +92,7 @@ impl RootView {
             paths: loaded.paths,
             notice: loaded.notice,
             operation_feedback: None,
-            library_view: super::instances::LibraryView::default(),
+            library: Self::new_library(window, cx),
             settings: loaded.settings,
             settings_client: init.settings_client,
             last_settings_commit: None,

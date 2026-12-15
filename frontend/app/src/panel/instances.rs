@@ -16,11 +16,7 @@ use axlauncher_core::desktop::{
     instances::{DesktopInstances, InstanceSelection},
     launching::LaunchJob,
 };
-use axlauncher_ui::prelude::*;
-use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, Context, Disableable, ElementId, GroupBox, IntoElement,
-    Label, Sizable, WeakEntity, Window, v_flex,
-};
+use axlauncher_ui::{App, Button, Context, Disableable, ElementId, Sizable, WeakEntity, Window};
 
 use crate::i18n::{interpolate, tr};
 
@@ -49,7 +45,8 @@ pub(super) use instance_row::{loader_kind, loader_label};
 #[cfg(feature = "dev-tools")]
 pub(super) mod launch;
 mod library;
-pub(super) use library::LibraryView;
+pub(super) use library::Library;
+mod filters;
 mod rename;
 mod upgrade;
 
@@ -347,49 +344,5 @@ impl RootView {
             view.commit_instance_memory_edit(edit, heap, cx)
         })
         .map_err(|error| error.to_string())?
-    }
-
-    pub(super) fn render_instances(&self, cx: &mut Context<'_, Self>) -> AnyElement {
-        let muted = cx.theme().muted_foreground;
-        let danger = cx.theme().danger;
-        let has_entries = self.instances.entries().next().is_some();
-        GroupBox::new()
-            .id("instances")
-            .title(
-                Label::new(tr(cx, "instances.title"))
-                    .text_sm()
-                    .text_color(muted),
-            )
-            .child(
-                v_flex()
-                    .gap_3()
-                    .child(self.import_modpack_button(cx))
-                    .children(self.instances.issues().enumerate().map(|(index, issue)| {
-                        Label::new(issue.to_string())
-                            .id(ElementId::named_usize("profile-discovery-issue", index))
-                            .text_xs()
-                            .text_color(danger)
-                    }))
-                    .when(
-                        !has_entries && self.instances.issues().next().is_none(),
-                        |column| {
-                            column.child(
-                                Label::new(tr(cx, "instances.empty"))
-                                    .text_sm()
-                                    .text_color(muted),
-                            )
-                        },
-                    )
-                    .child(self.profile_creation.clone())
-                    .when(
-                        has_entries && self.accounts.read(cx).selected().is_none(),
-                        |column| column.child(self.offline_player(cx)),
-                    )
-                    .when(has_entries, |column| {
-                        column.child(self.render_view_switch(cx))
-                    })
-                    .child(self.render_library(cx)),
-            )
-            .into_any_element()
     }
 }

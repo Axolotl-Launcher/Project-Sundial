@@ -26,6 +26,12 @@ impl Selection {
         self.0.is_empty()
     }
 
+    pub(super) fn replace(&mut self, paths: &[String], selected: bool) {
+        self.clear();
+        if selected {
+            self.0.extend(paths.iter().cloned());
+        }
+    }
     pub(super) fn clear(&mut self) {
         self.0.clear();
     }
@@ -88,9 +94,10 @@ impl ContentIndexDebug {
         self.eligible_upgrades(selected).next().is_some()
     }
 
-    fn eligible_upgrades(&self, selected: bool) -> impl Iterator<Item = &ContentEntry> {
+    pub(super) fn eligible_upgrades(&self, selected: bool) -> impl Iterator<Item = &ContentEntry> {
         self.selectable_entries().filter(move |entry| {
-            (!selected || self.selected.contains(&entry.relative_path))
+            !entry.is_pack_locked()
+                && (!selected || self.selected.contains(&entry.relative_path))
                 && matches!(
                     entry.catalog_details().update,
                     UpdateState::Available { .. }

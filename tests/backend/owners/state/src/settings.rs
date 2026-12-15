@@ -271,3 +271,23 @@ fn saving_preserves_fields_written_by_a_newer_build() {
 
 #[path = "settings/schema.rs"]
 mod schema;
+
+#[test]
+fn favorites_survive_reload_and_are_removed_independently() {
+    let temp = TempRoot::new();
+    let data = DataDir::isolated(temp.path()).unwrap();
+    load_settings(&data).unwrap();
+    for (key, enabled) in [
+        ("profile:first", true),
+        ("profile:second", true),
+        ("profile:first", false),
+    ] {
+        update_settings(&data, |settings| {
+            settings.apply_change(SettingsChange::InstanceFavorite(key.into(), enabled));
+        })
+        .unwrap();
+    }
+    let saved = load_settings(&data).unwrap().data;
+    assert!(!saved.is_favorite("profile:first"));
+    assert!(saved.is_favorite("profile:second"));
+}

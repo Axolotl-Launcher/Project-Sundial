@@ -259,7 +259,7 @@ pub(super) async fn read(paths: Option<&DataRoot>, query: Query) -> Result<Looku
     Ok(result)
 }
 
-async fn lookup_summary(provider: Provider, id: &str) -> Result<ProjectSummary, String> {
+pub(super) async fn lookup_summary(provider: Provider, id: &str) -> Result<ProjectSummary, String> {
     match provider {
         Provider::Modrinth => modrinth::summary(id)
             .await

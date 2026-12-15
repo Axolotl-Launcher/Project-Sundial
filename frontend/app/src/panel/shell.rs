@@ -193,7 +193,7 @@ impl RootView {
     fn page_is_full_bleed(&self) -> bool {
         matches!(
             self.page,
-            Page::Lab | Page::Discover | Page::InstanceContent(_)
+            Page::Lab | Page::Discover | Page::Instances | Page::InstanceContent(_)
         )
     }
 
@@ -225,14 +225,18 @@ impl RootView {
             )
     }
 
-    fn page_sections(&mut self, cx: &mut Context<'_, Self>) -> Vec<AnyElement> {
+    fn page_sections(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Vec<AnyElement> {
         match self.page {
             Page::Home => vec![
                 self.render_home(cx),
                 self.accounts.clone().into_any_element(),
             ],
-            Page::Instances => vec![self.render_instances(cx)],
-            Page::InstanceContent(_) => vec![self.render_instance_content(cx)],
+            Page::Instances => vec![self.render_instances(window, cx)],
+            Page::InstanceContent(_) => vec![self.render_instance_content(window, cx)],
             Page::Discover => vec![self.discover.clone().into_any_element()],
             Page::Lab => vec![self.lab.clone().into_any_element()],
             Page::Downloads => vec![self.downloads.clone().into_any_element()],
@@ -301,7 +305,11 @@ impl Render for RootView {
 }
 
 impl RootView {
-    fn render_page_content(&mut self, cx: &mut Context<'_, Self>) -> axlauncher_ui::Div {
+    fn render_page_content(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> axlauncher_ui::Div {
         let page = v_flex().size_full().min_h_0().min_w_0();
         if self.page_is_full_bleed() {
             return page
@@ -311,7 +319,7 @@ impl RootView {
                         .flex_1()
                         .min_h_0()
                         .w_full()
-                        .children(self.page_sections(cx)),
+                        .children(self.page_sections(window, cx)),
                 );
         }
         page.gap_4()
@@ -328,7 +336,7 @@ impl RootView {
                     .id(ElementId::Name(
                         format!("page-scroll-{}", self.page.navigation_id()).into(),
                     ))
-                    .children(self.page_sections(cx)),
+                    .children(self.page_sections(window, cx)),
             )
     }
 }

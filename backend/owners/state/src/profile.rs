@@ -271,6 +271,13 @@ impl Profile {
         &self.id
     }
 
+    pub fn play_history(&self) -> (u64, Option<&str>) {
+        (
+            self.playtime.total_seconds,
+            self.playtime.last_played_at.as_deref(),
+        )
+    }
+
     pub fn game(&self) -> Option<&Game> {
         self.game.as_ref()
     }

@@ -100,6 +100,7 @@ impl RootView {
         let page_changed = self.page != page;
         if page == Page::Instances && page_changed {
             self.check_instance_directories(cx);
+            self.load_pack_artwork(cx);
         }
         if (self.page == Page::Downloads) != (page == Page::Downloads) {
             self.downloads
@@ -138,7 +139,7 @@ impl RootView {
             page => ElementId::from((ElementId::from("page-content"), page.navigation_id())),
         };
         let exit = self.navigation.pending.map(|(_, slide)| slide);
-        let content = self.render_page_content(cx);
+        let content = self.render_page_content(window, cx);
         let page = self
             .navigation
             .entrance

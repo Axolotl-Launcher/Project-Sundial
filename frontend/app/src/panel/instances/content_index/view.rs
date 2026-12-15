@@ -20,6 +20,7 @@ use super::{ContentIndexDebug, OpenContentProject, PanelError};
 
 mod page;
 mod rows;
+mod tools;
 use rows::{RowAction, RowHandler};
 
 impl Render for ContentIndexDebug {
@@ -81,7 +82,6 @@ impl ContentIndexDebug {
                         .min_w_0(),
                 )
             })
-            .children(self.browse_button(cx))
             .child(
                 secondary_button("content-index-refresh", refresh_disabled, cx)
                     .debug_selector(|| "content-index-refresh-button".into())
@@ -100,6 +100,15 @@ impl ContentIndexDebug {
                         cx.listener(|panel, _, _, cx| panel.refresh(RefreshMode::Revalidate, cx)),
                     ),
             )
+    }
+
+    fn upgrade_all(
+        &mut self,
+        _: &axlauncher_ui::ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.confirm_upgrade(false, window, cx);
     }
 
     fn management_toolbar(&self, cx: &mut Context<'_, Self>) -> impl IntoElement + use<> {
@@ -130,17 +139,17 @@ impl ContentIndexDebug {
                     cx.listener(|panel, _, window, cx| panel.confirm_upgrade(true, window, cx)),
                 ),
             )
-            .child(
-                management_button(
-                    "content-index-upgrade-all",
-                    tr(cx, "content-index.upgrade-all"),
+            .when(self.debug_surface, |row| {
+                row.child(
+                    management_button(
+                        "content-index-upgrade-all",
+                        tr(cx, "content-index.upgrade-all"),
+                    )
+                    .outline()
+                    .disabled(blocked || !self.has_upgrades(false))
+                    .on_click(cx.listener(Self::upgrade_all)),
                 )
-                .outline()
-                .disabled(blocked || !self.has_upgrades(false))
-                .on_click(
-                    cx.listener(|panel, _, window, cx| panel.confirm_upgrade(false, window, cx)),
-                ),
-            )
+            })
             .child(
                 management_button(
                     "content-index-reveal-selected",
@@ -211,12 +220,12 @@ impl ContentIndexDebug {
                 .rounded_md()
                 .overflow_hidden()
                 .child(self.table_header(window, cx))
-                .child(self.rows(cx))
+                .child(self.rows((0..self.entries.len()).collect(), cx))
                 .into_any_element(),
         )
     }
 
-    fn rows(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+    fn rows(&self, indices: Vec<usize>, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
         let entries = Arc::clone(&self.entries);
         let selected = self.selected.clone();
         let panel = cx.weak_entity();
@@ -228,7 +237,7 @@ impl ContentIndexDebug {
                 );
         });
         let busy = self.mutation_disabled();
-        page::visible_rows(entries, selected, busy, action)
+        page::visible_rows(entries, indices, selected, busy, action)
     }
 
     fn table_header(
@@ -293,6 +302,7 @@ impl ContentIndexDebug {
                 self.set_entry_enabled(&path, enabled, window, cx)
             }
             RowAction::Reveal(path) => self.reveal(Some(path), window, cx),
+            RowAction::Upgrade(path) => self.upgrade_one(&path, window, cx),
             RowAction::Versions(path) => self.versions(&path, window, cx),
         }
     }

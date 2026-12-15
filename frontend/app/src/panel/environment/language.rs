@@ -132,6 +132,9 @@ impl RootView {
         }
         set_language(selected, cx);
         self.download_sources.refresh_language(window, cx);
+        self.refresh_library_language(window, cx);
+        self.content_index
+            .update(cx, |panel, cx| panel.refresh_language(window, cx));
         self.profile_creation.update(cx, |form, cx| {
             form.refresh_language(window, cx);
         });

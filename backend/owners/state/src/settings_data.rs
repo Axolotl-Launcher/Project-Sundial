@@ -3,7 +3,7 @@
 
 //! The launcher preferences stored in the settings document.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU32, NonZeroU64};
 
 use axlauncher_domain::memory::MemoryAllocation;
@@ -46,6 +46,7 @@ pub enum DownloadSource {
 /// A single preference change that leaves other settings untouched.
 #[derive(Debug, Clone)]
 pub enum SettingsChange {
+    InstanceFavorite(String, bool),
     Theme(ThemeChoice),
     LauncherLanguage(LauncherLanguage),
     DefaultGameLanguage(String),
@@ -62,6 +63,8 @@ pub struct SettingsData {
     memory: MemoryAllocation,
     #[serde(default)]
     theme: ThemeChoice,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    favorite_instances: BTreeSet<String>,
     /// The language of the launcher interface.
     #[serde(default)]
     launcher_language: LauncherLanguagePreference,
@@ -152,6 +155,10 @@ impl SettingsData {
         true
     }
 
+    pub fn is_favorite(&self, key: &str) -> bool {
+        self.favorite_instances.contains(key)
+    }
+
     pub const fn theme(&self) -> ThemeChoice {
         self.theme
     }
@@ -182,6 +189,12 @@ impl SettingsData {
     /// Applies a preference without replacing unrelated values in the snapshot.
     pub fn apply_change(&mut self, change: SettingsChange) -> bool {
         match change {
+            SettingsChange::InstanceFavorite(key, true) => {
+                self.favorite_instances.insert(key);
+            }
+            SettingsChange::InstanceFavorite(key, false) => {
+                self.favorite_instances.remove(&key);
+            }
             SettingsChange::Theme(theme) => self.theme = theme,
             SettingsChange::LauncherLanguage(language) => {
                 self.launcher_language = LauncherLanguagePreference::Known(language);
@@ -237,6 +250,7 @@ impl Default for SettingsData {
             maven_central_source: SourcePreference::default(),
             use_fallen_proxy: false,
             use_doh: default_use_doh(),
+            favorite_instances: BTreeSet::new(),
             extra: BTreeMap::new(),
         }
     }

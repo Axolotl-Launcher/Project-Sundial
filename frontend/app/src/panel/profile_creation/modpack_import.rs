@@ -10,8 +10,10 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_scheduler::UiKey;
 use axlauncher_ui::{
-    App, Button, Context, Entity, NotificationType, WeakEntity, Window, WindowExt, quiet_toast,
-    secondary_button,
+    App, Button, Context, DesignIcon, Disableable, Entity, NotificationType, WeakEntity, Window,
+    WindowExt,
+    library::{Tone, button},
+    quiet_toast,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -39,8 +41,11 @@ impl RootView {
     }
 
     pub(in crate::panel) fn import_modpack_button(&self, cx: &Context<'_, Self>) -> Button {
-        secondary_button("instances-import-modpack", self.paths.is_none(), cx)
-            .label(tr(cx, "modpacks.import"))
+        button("instances-import-modpack", Tone::Plain, cx)
+            .disabled(self.paths.is_none())
+            .icon(DesignIcon::Import)
+            .label(tr(cx, "library.import"))
+            .tooltip(tr(cx, "modpacks.import"))
             .on_click(cx.listener(|view, _, window, cx| view.inspect_local_pack(window, cx)))
     }
 

@@ -66,6 +66,24 @@ impl ContentIndexDebug {
         }
     }
 
+    pub(super) fn upgrade_one(&self, path: &str, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.mutation_disabled() {
+            return;
+        }
+        let Some(entry) = self
+            .eligible_upgrades(false)
+            .find(|entry| entry.relative_path == path)
+        else {
+            return;
+        };
+        self.confirm(
+            Command::Upgrade(vec![ContentSelection::from(entry)]),
+            None,
+            window,
+            cx,
+        );
+    }
+
     fn confirm(
         &self,
         command: Command,

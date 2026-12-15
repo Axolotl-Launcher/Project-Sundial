@@ -139,7 +139,12 @@ impl RootView {
         .accessibility_label(format!("Open Folder for {name}"))
         .disabled(self.instance_folder_is_busy(directory))
         .on_click(cx.listener(move |view, _, window, cx| {
-            view.open_instance_folder(&open_directory, window, cx);
+            view.open_instance_folder(
+                &open_directory,
+                axlauncher_core::desktop::instance_queries::InstanceFolder::Files,
+                window,
+                cx,
+            );
         }));
         vec![
             open,
@@ -176,9 +181,10 @@ impl RootView {
         })
     }
 
-    fn open_instance_folder(
+    pub(in crate::panel) fn open_instance_folder(
         &self,
         directory: &Path,
+        folder: axlauncher_core::desktop::instance_queries::InstanceFolder,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -190,7 +196,7 @@ impl RootView {
         else {
             return;
         };
-        let reply = open_folder(&self.events, data, entry);
+        let reply = open_folder(&self.events, data, entry, folder);
         cx.spawn_in(window, async move |_, cx| {
             Self::report_open_folder(reply.await, cx);
         })
