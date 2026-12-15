@@ -38,6 +38,10 @@ struct MountedWorkflow {
 }
 
 impl Navigation {
+    pub(super) fn workflow_parent(&self) -> Option<Page> {
+        self.workflow.as_ref().map(|workflow| workflow.parent)
+    }
+
     pub(super) fn workflow_body(&self) -> AnyElement {
         self.workflow
             .as_ref()
@@ -89,7 +93,7 @@ impl RootView {
         self.navigate(page, window, cx);
     }
 
-    fn leave_workflow(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(super) fn leave_workflow(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some(workflow) = &self.navigation.workflow else {
             return;
         };

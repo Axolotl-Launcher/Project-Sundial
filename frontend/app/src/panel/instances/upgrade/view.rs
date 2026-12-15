@@ -48,7 +48,6 @@ impl Render for UpgradeEditor {
                 }),
             )
             .child(workflow::header(
-                &self.original,
                 tr(cx, "upgrade.title"),
                 DesignIcon::CircleArrowUp,
                 cx,

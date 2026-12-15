@@ -155,6 +155,8 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> Entity<Discover> {
         let discover = cx.new(|cx| Discover::new(loaded.paths.clone(), events.clone(), window, cx));
+        cx.observe(&discover, |root, _, cx| root.refresh_project_trail(cx))
+            .detach();
         cx.subscribe_in(&discover, window, Self::discover_pack_event)
             .detach();
         cx.subscribe_in(attempts, window, Self::discover_attempt_event)

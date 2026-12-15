@@ -86,7 +86,7 @@ pub(super) enum ProjectOrigin {
 pub(super) struct Stash {
     output: Option<Output>,
     error: Option<String>,
-    origin: ProjectOrigin,
+    pub(super) origin: ProjectOrigin,
 }
 
 impl Discover {

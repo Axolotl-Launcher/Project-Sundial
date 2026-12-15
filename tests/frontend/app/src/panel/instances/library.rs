@@ -78,6 +78,9 @@ fn library_resizes_filters_and_opens_the_selected_tile() {
     let cover = window.debug_bounds("tile-cover:Alpha").unwrap();
     window.simulate_click(cover.center(), Modifiers::default());
     app.read(|cx| assert!(matches!(view.read(cx).page, Page::InstanceContent(_))));
+    click(&mut window, "instance-content-back");
+    wait_for(&mut window, "instance-tile:Alpha");
+    assert!(window.debug_bounds("instance-tile:Beta").is_none());
     app.quit();
 }
 
@@ -146,6 +149,7 @@ fn instance_sections_browse_real_data_and_settings_dismisses_in_place() {
     click(&mut window, "tile-cover:Alpha");
     let page = app.read(|cx| view.read(cx).page);
     click(&mut window, "library.files");
+    verify_deep_path(&mut window);
     click(&mut window, "browser-entry:logs");
     wait_for(&mut window, "browser-parent");
     wait_for(&mut window, "browser-entry:latest.log");
@@ -154,7 +158,7 @@ fn instance_sections_browse_real_data_and_settings_dismisses_in_place() {
     click(&mut window, "library.worlds");
     click(&mut window, "browser-entry:First");
     wait_for(&mut window, "browser-entry:level.dat");
-    click(&mut window, "browser-parent");
+    click(&mut window, "browser-trail-0");
     wait_for(&mut window, "browser-entry:First");
     click(&mut window, "library.screenshots");
     click(&mut window, "browser-entry:Frame.png");
@@ -175,9 +179,45 @@ fn instance_sections_browse_real_data_and_settings_dismisses_in_place() {
     app.quit();
 }
 
+fn verify_deep_path(window: &mut VisualTestContext) {
+    for id in [
+        "browser-entry:first",
+        "browser-entry:second",
+        "browser-entry:third",
+        "browser-entry:fourth",
+        "browser-entry:fifth",
+    ] {
+        click(window, id);
+    }
+    wait_for(window, "browser-trail-5");
+    assert!(window.debug_bounds("browser-trail-1").is_none());
+    click(window, "browser-trail-more");
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let second = window.update(|w, _| {
+        axlauncher_ui::accessibility_snapshots(w)
+            .into_iter()
+            .find(|node| {
+                node.visible()
+                    && node.role() == Some(gpui::Role::MenuItem)
+                    && node.label() == Some("second")
+            })
+            .unwrap()
+            .bounds()
+    });
+    window.simulate_click(second.center(), Modifiers::default());
+    wait_for(window, "browser-entry:third");
+    click(window, "browser-trail-0");
+    wait_for(window, "browser-entry:logs");
+}
+
 fn seed_browser(root: &std::path::Path) {
     use std::fs;
-    for folder in ["logs", "saves/First", "screenshots"] {
+    for folder in [
+        "logs",
+        "saves/First",
+        "screenshots",
+        "first/second/third/fourth/fifth",
+    ] {
         fs::create_dir_all(root.join(folder)).unwrap();
     }
     fs::write(root.join("logs/latest.log"), "INFO Ready\nWARN Slow\n").unwrap();
@@ -320,8 +360,18 @@ fn export_page_writes_the_archive_and_returns_to_the_same_instance() {
     app.simulate_new_path_selection(|_| Some(archive.clone()));
     wait_for(&mut window, "export-result");
     assert!(std::fs::metadata(archive).unwrap().len() > 0);
+    check_title_layout(&mut window);
     click(&mut window, "workflow-back");
     wait_for(&mut window, "instance-detail-header");
     assert_eq!(app.read(|cx| view.read(cx).page), origin);
     app.quit();
+}
+fn check_title_layout(window: &mut VisualTestContext) {
+    let path = window.debug_bounds("page-breadcrumbs").unwrap();
+    let drag = window.debug_bounds("shell-title-bar-drag").unwrap();
+    assert!(
+        path.bottom() <= px(44.) && path.right() <= drag.left(),
+        "{path:?} {drag:?}"
+    );
+    assert!(drag.size.width >= px(54.), "{drag:?}");
 }

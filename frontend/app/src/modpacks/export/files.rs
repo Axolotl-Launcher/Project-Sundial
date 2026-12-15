@@ -6,10 +6,10 @@
 use axlauncher_core::desktop::modpacks::{ExportCandidate, ExportSources, ModpackExportSnapshot};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, Context, Div, Icon, IconName, ListRowKind, NoteTone,
-    Scrollbar, TagKind, Window, breadcrumb, breadcrumb_item, cart_note, cart_row_name,
-    cart_row_text, compact_secondary_button, div, h_flex, library, list_icon_button, px,
-    quiet_checkbox, quiet_row_checkbox, search_input, tag, uniform_list, v_flex,
+    ActiveTheme, AnyElement, App, Context, Div, Icon, IconName, ListRowKind, NoteTone, Scrollbar,
+    TagKind, Window, cart_note, cart_row_name, cart_row_text, compact_secondary_button, div,
+    folder_trail, h_flex, library, list_icon_button, px, quiet_checkbox, quiet_row_checkbox,
+    search_input, tag, uniform_list, v_flex,
 };
 
 use super::ExportPage;
@@ -86,36 +86,20 @@ impl ExportPage {
             .child(restore)
     }
 
-    fn folder_path(&self, cx: &mut Context<'_, Self>) -> Div {
-        let mut items: Vec<Button> = vec![self.folder_item(
-            0,
-            tr(cx, "instance-export.root").to_owned(),
-            String::new(),
-            cx,
-        )];
+    fn folder_path(&self, cx: &Context<'_, Self>) -> Div {
+        let mut folders = vec![(tr(cx, "instance-export.root").to_owned(), String::new())];
         let mut path = String::new();
-        for (index, segment) in self
-            .folder
-            .split('/')
-            .filter(|segment| !segment.is_empty())
-            .enumerate()
-        {
+        for segment in self.folder.split('/').filter(|part| !part.is_empty()) {
             path = join(&path, segment);
-            items.push(self.folder_item(index + 1, segment.to_owned(), path.clone(), cx));
+            folders.push((segment.to_owned(), path.clone()));
         }
-        breadcrumb(items, cx)
-    }
-
-    fn folder_item(
-        &self,
-        index: usize,
-        label: String,
-        path: String,
-        cx: &mut Context<'_, Self>,
-    ) -> Button {
-        let current = path == self.folder;
-        breadcrumb_item(("instance-export-path", index), label, current, cx)
-            .on_click(cx.listener(move |page, _, _, cx| page.open_folder(path.clone(), cx)))
+        folder_trail(
+            "export-trail",
+            folders,
+            tr(cx, "navigation.ancestors"),
+            cx.listener(|page, path: &String, _, cx| page.open_folder(path.clone(), cx)),
+            cx,
+        )
     }
 
     pub(super) fn open_folder(&mut self, folder: String, cx: &mut Context<'_, Self>) {

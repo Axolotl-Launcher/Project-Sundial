@@ -17,6 +17,7 @@ use crate::i18n::tr;
 
 use super::RootView;
 
+mod breadcrumbs;
 mod instance_content;
 mod navigation;
 mod settings;
@@ -300,6 +301,7 @@ impl Render for RootView {
             .bg(cx.theme().title_bar)
             .child(shell_title_bar(
                 axlauncher_core::BRAND_NAME,
+                self.page_trail(cx),
                 tr(cx, "window.close"),
                 tr(cx, "window.exit-fullscreen"),
                 window,

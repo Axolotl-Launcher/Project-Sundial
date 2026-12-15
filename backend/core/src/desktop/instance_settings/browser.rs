@@ -70,9 +70,24 @@ impl FolderLocation {
         base.relative_path().join(&self.relative)
     }
 
-    pub fn breadcrumb(&self) -> String {
-        self.directory_path().to_string_lossy().replace('\\', " / ")
+    /// Ancestors retain the origin section so a world never escapes into the files root.
+    pub fn breadcrumbs(&self, root: &str) -> Vec<(String, Self)> {
+        let mut folders = Vec::new();
+        let mut cursor = Some(self.clone());
+        while let Some(location) = cursor {
+            let name = location
+                .relative
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or(root)
+                .to_owned();
+            cursor = location.parent();
+            folders.push((name, location));
+        }
+        folders.reverse();
+        folders
     }
+
     pub fn parent(&self) -> Option<Self> {
         let mut parent = self.clone();
         if !parent.relative.pop() {

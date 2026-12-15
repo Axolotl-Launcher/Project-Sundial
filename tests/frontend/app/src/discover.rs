@@ -190,21 +190,15 @@ fn back_from_a_catalog_link_before_the_first_search_opens_the_catalog() -> gpui:
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
-    let back = window.update(|window, cx| {
+    window.update(|window, cx| {
         discover.update(cx, |view, cx| {
             view.open_project(Provider::Modrinth, "project".into(), None, window, cx);
             view.cancel_lookup();
             view.error = Some("Offline".into());
         });
         window.draw(cx).clear(cx);
-        let id = ElementId::from("discover-back-to-results");
-        accessibility_snapshots(window)
-            .into_iter()
-            .find(|entry| entry.path().contains(&id))
-            .expect("back to search")
-            .bounds()
+        discover.update(cx, |view, cx| view.back_from_project(window, cx));
     });
-    window.simulate_click(back.center(), gpui::Modifiers::default());
     app.read(|cx| {
         let view = discover.read(cx);
         assert!(view.stashed.is_none() && view.preview.is_none());

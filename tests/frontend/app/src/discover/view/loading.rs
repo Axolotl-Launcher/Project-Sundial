@@ -33,6 +33,12 @@ fn project_loading_follows_the_detail_columns_and_ends_on_error() -> gpui::Resul
     for width in [1200., 720.] {
         window.simulate_resize(size(px(width), px(960.)));
         verify_placeholders(&mut window, width);
+        app.read(|cx| {
+            assert_eq!(
+                discover.read(cx).project_trail(cx),
+                Some((None, tr(cx, "navigation.project").to_owned()))
+            )
+        });
     }
     window.update(|window, cx| {
         let error = axlauncher_scheduler::SchedulerError::Closed;
@@ -63,9 +69,7 @@ fn verify_placeholders(window: &mut VisualTestContext, width: f32) {
     window.update(|window, cx| {
         window.draw(cx).clear(cx);
         let nodes = accessibility_snapshots(window);
-        let back = tr(cx, "discover.back-to-results");
         let loading = tr(cx, "discover.loading");
-        assert!(nodes.iter().any(|node| node.label() == Some(back)));
         assert!(nodes.iter().all(|node| node.value() != Some(loading)));
         let quads = window
             .painted_quads()

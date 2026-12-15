@@ -3,7 +3,7 @@
 
 //! Instance sections own a cancellable directory read and the current search.
 use super::{RootView, filters};
-use crate::i18n::{interpolate, tr};
+use crate::i18n::tr;
 use axlauncher_core::desktop::{
     events::DesktopEvents,
     instance_model::Instance,
@@ -13,12 +13,13 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Div, Entity, InputEvent, InputState,
     IntoElement, Render, Task, UniformListScrollHandle, Window, div, h_flex,
-    library::{self, Tone, button},
+    library::{Tone, button},
     motion, px, v_flex,
 };
 
 mod entries;
 mod logs;
+mod toolbar;
 use logs::LogView;
 
 const SECTIONS: [(Option<InstanceFolder>, DesignIcon, &str); 5] = [
@@ -261,65 +262,6 @@ impl Browser {
         }) {
             tracing::debug!(%error,"Instance window closed");
         }
-    }
-
-    fn up(
-        parent: FolderLocation,
-        cx: &Context<'_, Self>,
-    ) -> impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + use<> {
-        let panel = cx.weak_entity();
-        move |_, window, cx| {
-            panel
-                .update(cx, |panel, cx| panel.navigate(parent.clone(), window, cx))
-                .unwrap_or_else(|error| tracing::debug!(%error,"Directory closed"))
-        }
-    }
-    fn toolbar(&self, cx: &Context<'_, Self>) -> Div {
-        let back = self
-            .location
-            .parent()
-            .filter(|_| self.location.section() == InstanceFolder::Files)
-            .map(|parent| {
-                library::icon_button(
-                    "browser-parent",
-                    DesignIcon::ArrowUp,
-                    tr(cx, "browser.parent"),
-                    cx,
-                )
-                .on_click(Self::up(parent, cx))
-            });
-        let refresh = library::icon_button(
-            "browser-refresh",
-            DesignIcon::RefreshCw,
-            tr(cx, "content-index.refresh"),
-            cx,
-        )
-        .on_click(cx.listener(|panel, _, _, cx| panel.refresh(cx)));
-        let open = button("browser-show", Tone::Normal, cx)
-            .icon(DesignIcon::FolderOpen)
-            .label(tr(cx, "library.folder"))
-            .on_click(cx.listener(|panel, _, window, cx| panel.show_folder(window, cx)));
-        library::tools(cx)
-            .children(back)
-            .child(filters::search(&self.input, "browser.search", cx))
-            .child(refresh)
-            .child(open)
-    }
-
-    fn summary(&self, cx: &App) -> Div {
-        let count = interpolate(
-            tr(cx, "browser.count"),
-            &[("count", &self.visible.len().to_string())],
-        );
-        let path = self.location.breadcrumb();
-        h_flex()
-            .w_full()
-            .gap_2()
-            .flex_shrink_0()
-            .text_sm()
-            .text_color(cx.theme().muted_foreground)
-            .child(div().min_w_0().flex_1().truncate().child(path))
-            .child(count)
     }
 
     fn empty_key(&self) -> &'static str {

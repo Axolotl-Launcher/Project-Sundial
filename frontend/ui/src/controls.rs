@@ -4,7 +4,6 @@
 //! Axolotl presentations of native Kit controls. Callers retain the component's
 //! normal events, accessibility, and state ownership.
 
-mod breadcrumb;
 mod button;
 mod file_picker;
 mod input;
@@ -13,7 +12,6 @@ mod toggle;
 mod toolbar;
 mod tooltip;
 
-pub use breadcrumb::{breadcrumb, breadcrumb_item};
 pub use button::Button;
 pub use file_picker::{choose_directory, choose_file};
 pub(crate) use input::menu_search_box;

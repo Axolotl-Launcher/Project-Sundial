@@ -844,6 +844,8 @@
   "navigation.dismiss-feedback": "Dismiss",
   "navigation.instance-content": "Instance content",
   "navigation.home": "Home",
+  "navigation.ancestors": "Parent folders",
+  "navigation.project": "Project details",
   "navigation.instances": "Instances",
   "navigation.lab": "Lab",
   "seed-map.title": "Seed map",

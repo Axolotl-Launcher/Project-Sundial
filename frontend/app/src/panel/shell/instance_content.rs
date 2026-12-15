@@ -9,10 +9,7 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Button, Context, DesignIcon, Div, Entity, FontWeight, Icon,
-    IntoElement, Label, Window, div, h_flex,
-    library::{Tone, button},
-    px, v_flex,
+    AnyElement, Context, Div, Entity, IntoElement, Label, Window, div, px, v_flex,
 };
 
 use crate::{discover::InstanceSearch, i18n::tr};
@@ -74,7 +71,6 @@ impl RootView {
         let Some(instance) = instance else {
             return v_flex()
                 .size_full()
-                .child(div().p_4().child(self.back_button(cx)))
                 .child(
                     div()
                         .px_6()
@@ -100,7 +96,6 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
-        let breadcrumb = self.breadcrumb(entry.name().to_owned(), cx);
         let hero = self.instance_banner(entry, compact, self.pack_actions(entry, cx), window, cx);
         v_flex()
             .debug_selector(|| "instance-detail-header".into())
@@ -108,37 +103,9 @@ impl RootView {
             .px(if compact { px(16.) } else { px(28.) })
             .py_2()
             .gap_2()
-            .child(breadcrumb)
             .child(hero)
             .children(self.pack_update_strip(entry, cx))
             .child(self.detail_sections(entry, compact, cx))
-    }
-
-    fn breadcrumb(&self, name: String, cx: &Context<'_, Self>) -> Div {
-        h_flex()
-            .gap_2()
-            .min_w_0()
-            .child(self.back_button(cx))
-            .child(
-                Icon::new(DesignIcon::ChevronRight)
-                    .size(px(14.))
-                    .text_color(cx.theme().muted_foreground),
-            )
-            .child(
-                div()
-                    .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(name),
-            )
-    }
-
-    fn back_button(&self, cx: &Context<'_, Self>) -> Button {
-        button("instance-content-back", Tone::Plain, cx)
-            .icon(DesignIcon::ChevronLeft)
-            .label(tr(cx, "navigation.instances"))
-            .accessibility_label(tr(cx, "instances.content-back"))
-            .px_0()
-            .on_click(cx.listener(|view, _, window, cx| view.navigate(Page::Instances, window, cx)))
     }
 
     /// Opens Discover bound to the page's instance when the content tools ask for it.

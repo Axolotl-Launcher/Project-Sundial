@@ -288,7 +288,6 @@ impl Render for ExportPage {
                 }),
             )
             .child(workflow::header(
-                self.instance.name(),
                 tr(cx, "instance-export.title"),
                 DesignIcon::Package,
                 cx,

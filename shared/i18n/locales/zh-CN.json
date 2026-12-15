@@ -844,6 +844,8 @@
   "navigation.dismiss-feedback": "关闭",
   "navigation.instance-content": "实例内容",
   "navigation.home": "主页",
+  "navigation.ancestors": "上级目录",
+  "navigation.project": "项目详情",
   "navigation.instances": "实例",
   "navigation.lab": "实验室",
   "seed-map.title": "种子地图",

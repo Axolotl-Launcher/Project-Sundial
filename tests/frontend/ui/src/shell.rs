@@ -60,7 +60,7 @@ impl crate::Render for FullscreenFixture {
         window: &mut Window,
         cx: &mut crate::Context<'_, Self>,
     ) -> impl IntoElement {
-        shell_title_bar("Axolotl", CLOSE_WINDOW, EXIT_FULL_SCREEN, window, cx)
+        shell_title_bar("Axolotl", None, CLOSE_WINDOW, EXIT_FULL_SCREEN, window, cx)
     }
 }
 

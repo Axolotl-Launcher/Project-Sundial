@@ -73,12 +73,11 @@ pub use checkout::{
 };
 pub use controls::{
     Button, CheckboxState, QuietSwitch, Select, SelectEvent, SelectState, active_filter_button,
-    active_select, add_button, breadcrumb, breadcrumb_item, compact_secondary_button,
-    compact_select, detail_header_surface, detail_header_title, detail_toolbar_surface,
-    filled_icon_button, filter_button, glass_button, launch_button, outlined_button, play_button,
-    prepend_icon_button, primary_button, quiet_checkbox, quiet_row_checkbox, quiet_tooltip,
-    search_input, secondary_button, square_icon_button, text_input, tonal_button, toolbar_divider,
-    toolbar_surface,
+    active_select, add_button, compact_secondary_button, compact_select, detail_header_surface,
+    detail_header_title, detail_toolbar_surface, filled_icon_button, filter_button, glass_button,
+    launch_button, outlined_button, play_button, prepend_icon_button, primary_button,
+    quiet_checkbox, quiet_row_checkbox, quiet_tooltip, search_input, secondary_button,
+    square_icon_button, text_input, tonal_button, toolbar_divider, toolbar_surface,
 };
 pub use controls::{choose_directory, choose_file};
 pub use discover::{
@@ -122,9 +121,10 @@ pub use overlays::{
 };
 pub use palette::Palette;
 pub use shell::{
-    QuietTabs, TagKind, category_chip, edge_tabs, home_account, home_dock, home_dock_actions,
-    home_stat, home_stats, home_version_block, home_version_loader, navigation_rail,
-    navigation_tile, shell_title_bar, shell_window_options, tag,
+    QuietTabs, TagKind, breadcrumb, breadcrumb_item, category_chip, edge_tabs, folder_trail,
+    home_account, home_dock, home_dock_actions, home_stat, home_stats, home_version_block,
+    home_version_loader, navigation_rail, navigation_tile, shell_title_bar, shell_window_options,
+    tag,
 };
 pub use surfaces::SurfaceLevels;
 

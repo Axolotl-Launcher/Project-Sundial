@@ -98,6 +98,31 @@ impl Render for Discover {
 }
 
 impl Discover {
+    pub(crate) fn project_trail(
+        &self,
+        cx: &axlauncher_ui::App,
+    ) -> Option<(Option<super::InstanceId>, String)> {
+        let stash = self.stashed.as_ref()?;
+        let instance = match stash.origin {
+            super::preview::ProjectOrigin::InstanceContent(id) => Some(id),
+            _ => None,
+        };
+        let name = match (&self.output, &stash.origin) {
+            (Some(Output::Project(details)), _) => {
+                super::project_labels::primary_name(&details.project, cx).to_owned()
+            }
+            (_, super::preview::ProjectOrigin::Preview(origin)) => origin.name.clone(),
+            _ => crate::i18n::tr(cx, "navigation.project").to_owned(),
+        };
+        Some((instance, name))
+    }
+
+    pub(crate) fn back_from_project(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.stashed.is_some() && self.pending_page.is_none() && !self.checkout_open() {
+            self.change_page(PageChange::Back, window, cx);
+        }
+    }
+
     fn change_page(&mut self, page: PageChange, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.pending_page = Some(page);
         if cx.reduce_motion() {
@@ -199,7 +224,7 @@ impl Discover {
                 page.child(self.render_controls(window, cx))
                     .child(self.render_results_bar(cx))
             })
-            .when(full_page, |page| page.child(self.render_full_page_bar(cx)))
+            .when(full_page, |page| page.pt_4())
             .child(
                 div()
                     .relative()

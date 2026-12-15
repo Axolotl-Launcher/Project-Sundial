@@ -10,41 +10,22 @@ use crate::{
     px, v_flex,
 };
 
-pub fn header<T: EventEmitter<DismissEvent> + 'static>(
-    name: &str,
-    title: &'static str,
-    icon: DesignIcon,
-    cx: &Context<'_, T>,
-) -> Div {
-    let back = button("workflow-back", Tone::Plain, cx)
-        .icon(DesignIcon::ChevronLeft)
-        .label(name.to_owned())
-        .tooltip(name.to_owned())
-        .px_0()
-        .min_w_0()
-        .max_w_full()
-        .debug_selector(|| "workflow-back".into())
-        .on_click(cx.listener(|_, _, _, cx| cx.emit(DismissEvent)));
-    v_flex()
-        .w_full()
-        .gap_2()
-        .flex_shrink_0()
-        .child(h_flex().min_w_0().child(back))
-        .child(
-            h_flex()
-                .gap_3()
-                .child(
-                    Icon::new(icon)
-                        .size(px(23.))
-                        .text_color(cx.theme().muted_foreground),
-                )
-                .child(
-                    div()
-                        .text_size(px(23.))
-                        .font_weight(FontWeight::BOLD)
-                        .child(title),
-                ),
-        )
+pub fn header(title: &'static str, icon: DesignIcon, cx: &App) -> Div {
+    v_flex().w_full().flex_shrink_0().child(
+        h_flex()
+            .gap_3()
+            .child(
+                Icon::new(icon)
+                    .size(px(23.))
+                    .text_color(cx.theme().muted_foreground),
+            )
+            .child(
+                div()
+                    .text_size(px(23.))
+                    .font_weight(FontWeight::BOLD)
+                    .child(title),
+            ),
+    )
 }
 
 pub fn page() -> Div {
