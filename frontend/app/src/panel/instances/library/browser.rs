@@ -280,18 +280,21 @@ impl Browser {
             .parent()
             .filter(|_| self.location.section() == InstanceFolder::Files)
             .map(|parent| {
-                button("browser-parent", Tone::Subtle, cx)
-                    .icon(DesignIcon::ArrowUp)
-                    .debug_selector(|| "browser-parent".into())
-                    .tooltip(tr(cx, "browser.parent"))
-                    .accessibility_label(tr(cx, "browser.parent"))
-                    .on_click(Self::up(parent, cx))
+                library::icon_button(
+                    "browser-parent",
+                    DesignIcon::ArrowUp,
+                    tr(cx, "browser.parent"),
+                    cx,
+                )
+                .on_click(Self::up(parent, cx))
             });
-        let refresh = button("browser-refresh", Tone::Subtle, cx)
-            .icon(DesignIcon::RefreshCw)
-            .tooltip(tr(cx, "content-index.refresh"))
-            .accessibility_label(tr(cx, "content-index.refresh"))
-            .on_click(cx.listener(|panel, _, _, cx| panel.refresh(cx)));
+        let refresh = library::icon_button(
+            "browser-refresh",
+            DesignIcon::RefreshCw,
+            tr(cx, "content-index.refresh"),
+            cx,
+        )
+        .on_click(cx.listener(|panel, _, _, cx| panel.refresh(cx)));
         let open = button("browser-show", Tone::Normal, cx)
             .icon(DesignIcon::FolderOpen)
             .label(tr(cx, "library.folder"))

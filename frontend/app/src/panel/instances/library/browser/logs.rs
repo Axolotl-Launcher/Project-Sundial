@@ -6,9 +6,8 @@ use crate::{byte_size::byte_size, i18n::tr};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DesignIcon, Div, FontWeight, Icon, IntoElement, Render,
-    Scrollbar, SharedString, Task, UniformListScrollHandle, Window, div, h_flex,
-    library::{self, Tone, button},
-    px, uniform_list, v_flex,
+    Scrollbar, SharedString, Task, UniformListScrollHandle, Window, div, h_flex, library, px,
+    uniform_list, v_flex,
 };
 
 pub(super) struct LogView {
@@ -140,11 +139,13 @@ impl LogView {
 
     fn heading(&self, cx: &Context<'_, Self>) -> Div {
         let path = self.item.path();
-        let reveal = button("show-log", Tone::Plain, cx)
-            .icon(DesignIcon::FolderOpen)
-            .accessibility_label(tr(cx, "content-index.reveal"))
-            .tooltip(tr(cx, "content-index.reveal"))
-            .on_click(move |_, _, cx| cx.reveal_path(&path));
+        let reveal = library::icon_button(
+            "show-log",
+            DesignIcon::FolderOpen,
+            tr(cx, "content-index.reveal"),
+            cx,
+        )
+        .on_click(move |_, _, cx| cx.reveal_path(&path));
         h_flex()
             .px_3()
             .py_1()
@@ -235,8 +236,8 @@ impl LogView {
                 .h(px(22.))
                 .line_height(px(22.))
                 .truncate()
-                .text_xs()
-                .font_family("monospace")
+                .text_size(cx.theme().mono_font_size)
+                .font_family(cx.theme().mono_font_family.clone())
                 .text_color(color)
                 .child(line.clone())
                 .tooltip(move |window, cx| axlauncher_ui::quiet_tooltip(text.clone(), window, cx))

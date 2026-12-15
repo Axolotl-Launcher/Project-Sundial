@@ -11,7 +11,7 @@ use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, Div, ElementId, FontWeight,
-    Input, Label, QuietMenuItem, Sizable, Window, card_loader, div, h_flex,
+    QuietMenuItem, Sizable, Window, card_loader, div, h_flex,
     library::{self, Tone, button},
     list_meta, px, quiet_dropdown, v_flex,
 };
@@ -308,14 +308,12 @@ impl RootView {
     }
 
     pub(super) fn offline_player(&self, cx: &axlauncher_ui::App) -> impl IntoElement + use<> {
-        h_flex()
-            .gap_3()
-            .child(Label::new(tr(cx, "instances.offline-player")).text_sm())
-            .child(
-                Input::new(&self.player_input)
-                    .id("offline-player-name")
-                    .aria_label(tr(cx, "instances.offline-player"))
-                    .w_48(),
-            )
+        library::settings_row(
+            tr(cx, "instances.offline-player"),
+            axlauncher_ui::text_input(&self.player_input, false, cx)
+                .id("offline-player-name")
+                .aria_label(tr(cx, "instances.offline-player"))
+                .w_48(),
+        )
     }
 }

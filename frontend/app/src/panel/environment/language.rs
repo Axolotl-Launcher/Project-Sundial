@@ -5,8 +5,8 @@ use axlauncher_core::desktop::settings::{LauncherLanguage, SettingsCommandError,
 use axlauncher_scheduler::UiKey;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    App, Context, Entity, IndexPath, IntoElement, Label, Select, SelectEvent, SelectItem,
-    SelectState, SharedString, Window, rems, v_flex,
+    App, Context, Entity, IndexPath, IntoElement, SelectEvent, SelectItem, SelectState,
+    SharedString, Window, compact_select, rems,
 };
 
 use crate::i18n::{interpolate, language, set_language, tr};
@@ -69,13 +69,13 @@ impl RootView {
 
     pub(in crate::panel) fn render_language_picker(&self, cx: &App) -> impl IntoElement + use<> {
         let label = tr(cx, "settings.launcher-language.label");
-        v_flex().gap_1().child(Label::new(label).text_sm()).child(
-            Select::new(&self.language_picker)
+        axlauncher_ui::library::settings_row(
+            label,
+            compact_select(&self.language_picker, self.settings_readonly(), cx)
                 .id("launcher-language")
                 .accessibility_label(label)
                 .w_48()
-                .menu_width(rems(12.))
-                .disabled(self.settings_readonly()),
+                .menu_width(rems(12.)),
         )
     }
 

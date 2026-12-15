@@ -9,8 +9,18 @@ use axlauncher_ui::{ActiveTheme, Context, Div, ElementId, Window, div, motion, v
 
 use super::{PAGE_RADIUS, Page, RootView};
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SettingsSection {
+    #[default]
+    General,
+    Runtime,
+    Directories,
+    Network,
+}
+
 #[derive(Default)]
 pub(in crate::panel) struct Navigation {
+    pub(super) settings: SettingsSection,
     pending: Option<(Page, motion::PageSlide)>,
     entrance: motion::PageSlide,
 }

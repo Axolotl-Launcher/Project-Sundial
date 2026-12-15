@@ -80,6 +80,25 @@ pub fn button(id: impl Into<ElementId>, tone: Tone, cx: &App) -> Button {
         .icon_size(px(15.))
 }
 
+/// Square actions keep their own inset and glyph size even in a dense toolbar.
+pub fn icon_button(
+    id: &'static str,
+    icon: crate::DesignIcon,
+    label: &'static str,
+    cx: &App,
+) -> Button {
+    crate::controls::icon_action(
+        button(id, Tone::Subtle, cx).px_0(),
+        icon,
+        label,
+        (px(38.), px(18.)),
+        cx,
+    )
+    .rounded(px(11.))
+    .flex_shrink_0()
+    .debug_selector(move || id.into())
+}
+
 pub fn choice(id: impl Into<ElementId>, selected: bool, cx: &App) -> Button {
     button(id, if selected { Tone::Strong } else { Tone::Plain }, cx)
         .toggled(selected)
@@ -161,4 +180,38 @@ fn draw_ridges(
             ));
         }
     }
+}
+
+/// Shared grouping and heading for launcher and instance preferences.
+pub fn settings_group(title: &'static str, icon: crate::DesignIcon, cx: &App) -> Div {
+    crate::v_flex()
+        .w_full()
+        .min_w_0()
+        .flex_shrink_0()
+        .gap_4()
+        .rounded(px(15.))
+        .p_4()
+        .bg(surface(cx))
+        .child(
+            h_flex()
+                .gap_2()
+                .text_sm()
+                .font_weight(crate::FontWeight::SEMIBOLD)
+                .child(
+                    crate::Icon::new(icon)
+                        .size(px(17.))
+                        .text_color(cx.theme().muted_foreground),
+                )
+                .child(title),
+        )
+}
+
+pub fn settings_row(label: &'static str, control: impl crate::IntoElement) -> Div {
+    h_flex()
+        .w_full()
+        .min_w_0()
+        .gap_3()
+        .justify_between()
+        .child(div().text_sm().min_w_0().flex_1().child(label))
+        .child(control)
 }

@@ -97,6 +97,27 @@ fn verify_row_actions(window: &mut gpui::VisualTestContext) {
 }
 
 fn verify_toolbar_layout(window: &mut gpui::VisualTestContext) {
+    let actions = [
+        "instance-detail-folder",
+        "instance-detail-settings",
+        "instance-more",
+    ]
+    .map(|id| window.debug_bounds(id).unwrap());
+    for action in actions {
+        assert_eq!(
+            action.size,
+            axlauncher_ui::size(axlauncher_ui::px(38.), axlauncher_ui::px(38.))
+        );
+    }
+    let [folder, settings, more] = actions;
+    assert!(folder.right() < settings.left() && settings.right() < more.left());
+    assert!(
+        more.right()
+            <= window
+                .debug_bounds("instance-detail-header")
+                .unwrap()
+                .right()
+    );
     let toolbar = window.debug_bounds("content-index-toolbar").unwrap();
     let header = window.debug_bounds("content-index-header").unwrap();
     assert!(toolbar.bottom() < header.top());

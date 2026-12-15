@@ -6,9 +6,7 @@ use super::{Instance, RootView};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, Context, DesignIcon, Div, FontWeight, Window, div, h_flex,
-    library::{self, Tone, button},
-    px, v_flex,
+    AnyElement, Context, DesignIcon, Div, FontWeight, Window, div, h_flex, library, px, v_flex,
 };
 
 impl RootView {
@@ -60,21 +58,24 @@ impl RootView {
     fn detail_actions(&self, entry: &Instance, more: AnyElement, cx: &Context<'_, Self>) -> Div {
         let path = entry.location().directory().to_owned();
         let folder = path.clone();
-        let open = button("instance-detail-folder", Tone::Subtle, cx)
-            .icon(DesignIcon::Folder)
-            .tooltip(tr(cx, "library.folder"))
-            .accessibility_label(tr(cx, "library.folder"))
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.open_instance_folder(&folder, window, cx)
-            }));
-        let settings = button("instance-detail-settings", Tone::Subtle, cx)
-            .debug_selector(|| "instance-detail-settings".into())
-            .icon(DesignIcon::Settings)
-            .tooltip(tr(cx, "navigation.settings"))
-            .accessibility_label(tr(cx, "navigation.settings"))
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.open_instance_settings(&path, window, cx)
-            }));
+        let open = library::icon_button(
+            "instance-detail-folder",
+            DesignIcon::Folder,
+            tr(cx, "library.folder"),
+            cx,
+        )
+        .on_click(
+            cx.listener(move |view, _, window, cx| view.open_instance_folder(&folder, window, cx)),
+        );
+        let settings = library::icon_button(
+            "instance-detail-settings",
+            DesignIcon::Settings,
+            tr(cx, "navigation.settings"),
+            cx,
+        )
+        .on_click(
+            cx.listener(move |view, _, window, cx| view.open_instance_settings(&path, window, cx)),
+        );
         h_flex()
             .gap_2()
             .flex_shrink_0()

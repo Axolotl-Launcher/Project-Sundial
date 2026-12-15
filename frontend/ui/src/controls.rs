@@ -254,7 +254,7 @@ pub fn filled_icon_button(
 /// Kit draws a button's icon at this fraction of the button's custom size.
 const KIT_ICON_SCALE: f32 = 0.75;
 
-fn icon_action(
+pub(crate) fn icon_action(
     button: Button,
     icon: impl Into<Icon>,
     label: impl Into<SharedString>,

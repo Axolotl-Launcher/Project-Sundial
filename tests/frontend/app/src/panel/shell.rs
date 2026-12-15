@@ -344,3 +344,47 @@ fn find_element_bounds(
             .map(|snapshot| snapshot.bounds())
     })
 }
+
+#[test]
+fn settings_categories_keep_the_theme_draft_and_fit_narrow_windows() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (handle, view) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| super::RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    window.simulate_resize(size(px(720.), px(700.)));
+    let settings = element_bounds(&mut window, "navigate-settings");
+    click_point(&mut window, settings.center());
+    let light = element_bounds(&mut window, "settings.theme.light");
+    click_point(&mut window, light.center());
+    for (tab, item) in [
+        ("instance-settings.runtime", "configure-global-memory"),
+        ("settings.directories", "add-minecraft-root"),
+        ("settings.network", "save-download-limits"),
+        ("settings.general", "settings-save"),
+    ] {
+        let category = element_bounds(&mut window, tab);
+        assert!(category.right() <= px(720.));
+        click_point(&mut window, category.center());
+        let button = element_bounds(&mut window, item);
+        assert!(
+            button.top() > category.bottom() && button.right() <= px(720.),
+            "{item} {button:?}"
+        );
+    }
+    app.read(|cx| {
+        assert_eq!(
+            view.read(cx).theme,
+            axlauncher_core::desktop::settings::ThemeChoice::Light
+        )
+    });
+    app.quit();
+    Ok(())
+}

@@ -75,8 +75,14 @@ impl RenderOnce for InstancePicker {
                 self.instance.location().directory(),
             ))
             .gap_1()
-            .child(Label::new(label.clone()).text_sm().truncate())
-            .child(h_flex().child(self.render_control(panel, label, cx)))
+            .child(gpui::library::settings_row(
+                tr(cx, "settings.java.title"),
+                h_flex()
+                    .w_56()
+                    .min_w_0()
+                    .justify_end()
+                    .child(self.render_control(panel, label, cx)),
+            ))
             .children(java_feedback(
                 panel,
                 Some(&preference_owner(&self.instance)),

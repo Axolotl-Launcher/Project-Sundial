@@ -227,12 +227,13 @@ impl RootView {
         entry: &Instance,
         cx: &mut Context<'_, Self>,
     ) -> Option<Button> {
-        entry.game()?;
         let directory = entry.location().directory().to_path_buf();
-        let label = if entry.game().and_then(|game| game.memory()).is_some() {
-            tr(cx, "instances.memory.manual")
-        } else {
-            tr(cx, "instances.memory.global")
+        let label = match entry.game()?.memory() {
+            Some(heap) => interpolate(
+                tr(cx, "settings.memory.maximum"),
+                &[("heap", &heap.mib().to_string())],
+            ),
+            None => tr(cx, "instances.memory.inherit").to_owned(),
         };
         let button =
             Button::new(ElementId::Name(

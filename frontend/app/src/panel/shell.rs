@@ -19,6 +19,7 @@ use super::RootView;
 
 mod instance_content;
 mod navigation;
+mod settings;
 pub(super) use navigation::Navigation;
 
 /// Corner where the page surface meets the title bar and navigation rail.
@@ -240,13 +241,7 @@ impl RootView {
             Page::Discover => vec![self.discover.clone().into_any_element()],
             Page::Lab => vec![self.lab.clone().into_any_element()],
             Page::Downloads => vec![self.downloads.clone().into_any_element()],
-            Page::Settings => vec![
-                self.render_environment(self.render_language_picker(cx), cx),
-                self.render_memory(cx),
-                self.java.clone().into_any_element(),
-                self.render_download_limits(cx),
-                self.render_service_sources(cx),
-            ],
+            Page::Settings => vec![self.settings_page(window, cx).into_any_element()],
             #[cfg(feature = "dev-tools")]
             Page::ComponentPreview => vec![self.component_preview.clone().into_any_element()],
             #[cfg(feature = "dev-tools")]
@@ -321,6 +316,9 @@ impl RootView {
                         .w_full()
                         .children(self.page_sections(window, cx)),
                 );
+        }
+        if self.page == Page::Settings {
+            return page.children(self.page_sections(window, cx));
         }
         page.gap_4()
             .child(div().px_6().pt_6().child(self.render_header(cx)))

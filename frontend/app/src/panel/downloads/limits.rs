@@ -8,8 +8,8 @@ use std::num::{NonZeroU32, NonZeroU64};
 use axlauncher_core::desktop::settings::{SettingsCommandError, SettingsRequest, SettingsSnapshot};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Button, Context, Disableable, Entity, GroupBox, InputState, Label,
-    NumberInput, Window, h_flex, v_flex,
+    ActiveTheme, AnyElement, Context, DesignIcon, Disableable, Entity, InputState, Label,
+    NumberInput, Window, h_flex, library, v_flex,
 };
 
 use super::RootView;
@@ -138,9 +138,8 @@ impl RootView {
         let disabled = self.settings_readonly() || limits.saving;
         let connections = tr(cx, "settings.downloads.connections");
         let speed = tr(cx, "settings.downloads.speed");
-        GroupBox::new()
+        library::settings_group(tr(cx, "settings.downloads.title"), DesignIcon::Download, cx)
             .id("download-limits")
-            .title(tr(cx, "settings.downloads.title"))
             .child(
                 v_flex()
                     .gap_3()
@@ -167,8 +166,9 @@ impl RootView {
                             .text_color(cx.theme().muted_foreground),
                     )
                     .child(
-                        h_flex().child(
-                            Button::new("save-download-limits")
+                        h_flex().justify_end().child(
+                            library::button("save-download-limits", library::Tone::Strong, cx)
+                                .icon(DesignIcon::Check)
                                 .label(tr(cx, "settings.downloads.save"))
                                 .disabled(disabled)
                                 .on_click(cx.listener(|view, _, window, cx| {

@@ -13,9 +13,8 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     Anchor, AnyElement, App, Button, ConfirmationKind, Context, DesignIcon, Div, Icon, IconName,
     NoteTone, NotificationType, QuietMenuItem, WeakEntity, Window, WindowExt, cart_note,
-    compact_secondary_button, h_flex,
-    library::{Tone, button},
-    open_quiet_confirmation, quiet_dropdown, quiet_toast, tonal_button,
+    compact_secondary_button, h_flex, library, open_quiet_confirmation, quiet_dropdown,
+    quiet_toast, tonal_button,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -31,10 +30,12 @@ impl RootView {
         let checking = matches!(self.pack_check(entry), Some(PackCheck::Checking(_)))
             || self.upgrade_pending(id, cx);
         let view = cx.entity().downgrade();
-        let trigger = button("instance-more", Tone::Subtle, cx)
-            .icon(DesignIcon::Ellipsis)
-            .tooltip(tr(cx, "instances.more"))
-            .accessibility_label(tr(cx, "instances.more"));
+        let trigger = library::icon_button(
+            "instance-more",
+            DesignIcon::Ellipsis,
+            tr(cx, "instances.more"),
+            cx,
+        );
         if !linked {
             return Self::reload_menu(trigger, view);
         }

@@ -27,17 +27,20 @@ impl RootView {
             .settings
             .iter()
             .flat_map(SettingsSnapshot::minecraft_roots);
-        let title = Label::new(tr(cx, "settings.minecraft-roots.title")).text_sm();
         let disabled = read_only || self.root_editing;
-        let add = Button::new("add-minecraft-root")
-            .small()
-            .label(tr(cx, "settings.minecraft-roots.add"))
-            .disabled(disabled)
-            .on_click(cx.listener(|view, _, window, cx| view.choose_minecraft_root(window, cx)));
+        let add = axlauncher_ui::library::button(
+            "add-minecraft-root",
+            axlauncher_ui::library::Tone::Normal,
+            cx,
+        )
+        .icon(axlauncher_ui::DesignIcon::FolderPlus)
+        .label(tr(cx, "settings.minecraft-roots.add"))
+        .disabled(disabled)
+        .on_click(cx.listener(|view, _, window, cx| view.choose_minecraft_root(window, cx)));
         v_flex()
             .gap_1()
-            .child(h_flex().justify_between().gap_3().child(title).child(add))
             .children(roots.map(|root| Self::minecraft_root_row(root, disabled, cx)))
+            .child(h_flex().child(add))
             .into_any_element()
     }
 
