@@ -369,6 +369,7 @@ fn export_page_writes_the_archive_and_returns_to_the_same_instance() {
 fn check_title_layout(window: &mut VisualTestContext) {
     let path = window.debug_bounds("page-breadcrumbs").unwrap();
     let drag = window.debug_bounds("shell-title-bar-drag").unwrap();
+    assert_eq!(path.center().y, drag.center().y + px(1.));
     assert!(
         path.bottom() <= px(44.) && path.right() <= drag.left(),
         "{path:?} {drag:?}"

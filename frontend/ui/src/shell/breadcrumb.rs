@@ -25,7 +25,7 @@ pub fn breadcrumb_item(
     Button::new(id)
         .ghost()
         .small()
-        .h(px(29.))
+        .h(crate::tokens::SMALL_BUTTON_HEIGHT)
         .rounded(px(8.))
         .px_2()
         .min_w_0()

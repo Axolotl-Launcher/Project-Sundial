@@ -42,7 +42,7 @@ fn project_header_remains_navigable_during_the_first_lookup() -> gpui::Result<()
     assert!(back.bottom() <= px(44.) && back.size.width > px(0.));
     window.simulate_click(back.center(), Modifiers::default());
     window.update(|window, cx| window.draw(cx).clear(cx));
-    assert!(window.debug_bounds("page-breadcrumbs").is_none());
+    assert!(window.debug_bounds("current-page").is_some());
     assert_eq!(app.read(|cx| view.read(cx).page), Page::Discover);
     app.quit();
     Ok(())

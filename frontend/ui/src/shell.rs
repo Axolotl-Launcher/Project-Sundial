@@ -93,7 +93,7 @@ fn client_decorations() -> Option<crate::WindowDecorations> {
 /// Builds the 44px title bar with the brand mark and name and the window controls.
 pub fn shell_title_bar(
     brand: impl Into<SharedString>,
-    trail: Option<Div>,
+    trail: Div,
     close_label: &'static str,
     exit_fullscreen_label: &'static str,
     window: &mut Window,
@@ -128,13 +128,9 @@ pub fn shell_title_bar(
         .child(
             drag_region("shell-title-bar-brand", &dragging, window)
                 .flex_shrink_0()
-                .child(brand_mark(
-                    brand,
-                    trail.is_some() && window.viewport_size().width < px(920.),
-                    cx,
-                )),
+                .child(brand_mark(brand, cx)),
         )
-        .children(trail.map(|trail| title_path(trail, cx)))
+        .child(title_path(trail, cx))
         .child(
             drag_region("shell-title-bar-drag", &dragging, window)
                 .min_w(px(54.))
@@ -207,6 +203,7 @@ fn drag_region(id: &'static str, dragging: &Entity<bool>, window: &Window) -> cr
 }
 fn title_path(trail: Div, cx: &App) -> Div {
     h_flex()
+        .h_full()
         .min_w_0()
         .flex_shrink_1()
         .mx_2()
@@ -218,10 +215,11 @@ fn title_path(trail: Div, cx: &App) -> Div {
                 .bg(cx.theme().border)
                 .flex_shrink_0(),
         )
-        .child(trail)
+        // Centering the top margin lowers the smaller glyphs by one logical pixel.
+        .child(trail.mt(px(2.)))
 }
 
-fn brand_mark(brand: impl Into<SharedString>, compact: bool, cx: &App) -> impl IntoElement {
+fn brand_mark(brand: impl Into<SharedString>, cx: &App) -> impl IntoElement {
     h_flex()
         .gap(BRAND_GAP)
         .child(
@@ -229,16 +227,14 @@ fn brand_mark(brand: impl Into<SharedString>, compact: bool, cx: &App) -> impl I
                 .size(BRAND_MARK_SIZE)
                 .object_fit(crate::ObjectFit::Contain),
         )
-        .when(!compact, |row| {
-            row.child(
-                div()
-                    .text_size(BRAND_TEXT)
-                    .line_height(BRAND_LINE)
-                    .font_weight(crate::FontWeight::BOLD)
-                    .text_color(cx.theme().foreground)
-                    .child(brand.into()),
-            )
-        })
+        .child(
+            div()
+                .text_size(BRAND_TEXT)
+                .line_height(BRAND_LINE)
+                .font_weight(crate::FontWeight::BOLD)
+                .text_color(cx.theme().foreground)
+                .child(brand.into()),
+        )
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

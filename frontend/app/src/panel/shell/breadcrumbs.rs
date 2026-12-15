@@ -15,7 +15,19 @@ impl RootView {
         }
     }
 
-    pub(super) fn page_trail(&self, cx: &Context<'_, Self>) -> Option<Div> {
+    pub(super) fn page_trail(&self, cx: &Context<'_, Self>) -> Div {
+        let items = self.detail_trail(cx).unwrap_or_else(|| {
+            vec![
+                breadcrumb_item("current-page", self.page.label(cx), true, cx)
+                    .debug_selector(|| "current-page".into())
+                    .icon(self.page.icon())
+                    .hover_tooltip(false),
+            ]
+        });
+        breadcrumb(items, cx).debug_selector(|| "page-breadcrumbs".into())
+    }
+
+    fn detail_trail(&self, cx: &Context<'_, Self>) -> Option<Vec<Button>> {
         let mut items = Vec::new();
         match self.page {
             Page::InstanceContent(id) => {
@@ -47,7 +59,7 @@ impl RootView {
             }
             _ => return None,
         }
-        Some(breadcrumb(items, cx).debug_selector(|| "page-breadcrumbs".into()))
+        Some(items)
     }
 
     fn instance_label(&self, id: InstanceId, cx: &Context<'_, Self>) -> String {
