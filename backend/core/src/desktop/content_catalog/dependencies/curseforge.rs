@@ -19,7 +19,7 @@ pub(super) async fn resolve(
 ) -> Result<Vec<ResolvedDependency>, String> {
     let ids = dependencies
         .iter()
-        .map(|dependency| parse_id(&dependency.project_id))
+        .map(|dependency| parse_id(dependency.project_id.as_deref().unwrap_or_default()))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| error.to_string())?;
     let projects = DesktopCurseForge
@@ -42,7 +42,7 @@ pub(super) async fn resolve(
 }
 
 /// Lists the newest files for each accepted loader, since one CurseForge filter takes one loader.
-async fn releases(
+pub(super) async fn releases(
     project: &str,
     target: &SearchTarget,
 ) -> Result<Vec<VersionSummary>, CatalogError> {

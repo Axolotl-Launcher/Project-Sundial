@@ -43,6 +43,7 @@ pub(super) fn query_for(
                 provider,
                 key: value.to_owned(),
                 kind: Some(kind),
+                preview_target: None,
             })
         }
         Mode::Match => Query::match_file(scope, value).map_err(|error| match error {

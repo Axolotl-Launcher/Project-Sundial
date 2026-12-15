@@ -98,6 +98,7 @@ async fn project(
         pairs.details(&reference, lookup_summary),
     );
     Ok(ProjectDetails {
+        matching_release: Ok(None),
         project,
         counterpart,
         description: description

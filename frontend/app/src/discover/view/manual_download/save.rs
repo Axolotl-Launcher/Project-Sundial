@@ -12,12 +12,20 @@ use axlauncher_ui::{AppContext, AsyncApp, Context, PathPromptOptions, WeakEntity
 use super::{ManualDownload, SaveState};
 
 impl ManualDownload {
+    pub(super) fn save_single_release(&mut self, cx: &mut Context<'_, Self>) {
+        if let Some(files) = self.files()
+            && let [file] = files.as_slice()
+        {
+            self.save_one(file.clone(), cx);
+        }
+    }
+
     /// Saves one file through the system chooser; cancelling keeps the choices.
     pub(super) fn save_one(&mut self, file: VersionFile, cx: &mut Context<'_, Self>) {
         let Some(paths) = self.paths.as_ref() else {
             return;
         };
-        if self.busy() {
+        if !self.can_save() {
             return;
         }
         let selection = cx.prompt_for_new_path(paths.identity(), file.suggested_name());
@@ -37,10 +45,12 @@ impl ManualDownload {
         let Some(paths) = self.paths.clone() else {
             return;
         };
-        let files = self.files();
-        if self.busy() || files.is_empty() {
+        if !self.can_save() {
             return;
         }
+        let Some(files) = self.files() else {
+            return;
+        };
         let label = self.bundle_name();
         let center = self.events.download_center();
         let chooser = if archive {

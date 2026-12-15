@@ -8,6 +8,7 @@ use axlauncher_content_index::{ContentIndex, Freshen, IndexError, Sha1};
 use axlauncher_instance_content::file_reads::LocalHash;
 use axlauncher_state::profile::{ContentBasis, ContentDestination, content_basis};
 use axlauncher_storage::DataDir;
+use futures::FutureExt;
 
 use crate::desktop::{content_catalog::equivalences::project_pairs, curseforge::DesktopCurseForge};
 
@@ -66,14 +67,34 @@ impl DesktopContent {
         // Discover awaits this from the UI thread, which has no Tokio runtime;
         // the remote catalog work needs one, so it starts on the content runtime.
         let inspection = on_remote(move || async move {
-            inspect_if_changed(&tasks, data, instance, destination, previous.as_deref()).await
+            let work = inspect_if_changed(&tasks, data, instance, destination, previous.as_deref());
+            // The inspection runs on a dedicated thread. A panic there would otherwise
+            // just drop the reply channel before the outer Tokio task sees the cause.
+            std::panic::AssertUnwindSafe(work)
+                .catch_unwind()
+                .await
+                .map_err(inspection_panic)?
         });
         super::super::runtime()
             .ok_or(ContentError::Runtime)?
             .spawn(inspection)
             .await
-            .map_err(|_| ContentError::Runtime)?
+            .map_err(inspection_error)?
     }
+}
+
+fn inspection_panic(panic: Box<dyn std::any::Any + Send>) -> ContentError {
+    let message = panic
+        .downcast_ref::<String>()
+        .map(String::as_str)
+        .or_else(|| panic.downcast_ref::<&str>().copied())
+        .unwrap_or("inspection thread panicked");
+    inspection_error(message)
+}
+
+fn inspection_error(error: impl std::fmt::Display) -> ContentError {
+    tracing::warn!(%error, "installed project inspection failed");
+    ContentError::Inspection(error.to_string())
 }
 
 async fn inspect_if_changed(

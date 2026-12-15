@@ -50,7 +50,7 @@ fn only_required_relations_become_dependencies() {
     assert_eq!(
         required
             .iter()
-            .map(|dependency| dependency.project_id.as_str())
+            .filter_map(|dependency| dependency.project_id.as_deref())
             .collect::<Vec<_>>(),
         ["306612", "348521"]
     );
@@ -66,7 +66,7 @@ fn curseforge_files_carry_their_required_dependencies() {
         versions[0].dependencies,
         [RequiredDependency {
             provider: Provider::CurseForge,
-            project_id: "306612".into(),
+            project_id: Some("306612".into()),
             version_id: None,
         }]
     );

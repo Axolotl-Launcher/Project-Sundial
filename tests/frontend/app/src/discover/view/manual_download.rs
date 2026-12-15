@@ -8,6 +8,17 @@ fn strings(items: &[&str]) -> Vec<String> {
 }
 
 #[test]
+fn only_a_completed_lookup_can_authorize_a_root_only_save() {
+    assert!(Dependencies::Idle.resolved().is_none());
+    assert!(Dependencies::Loading.resolved().is_none());
+    assert!(Dependencies::Failed("offline".into()).resolved().is_none());
+    assert!(matches!(
+        Dependencies::Ready(Vec::new()).resolved(),
+        Some([])
+    ));
+}
+
+#[test]
 fn choices_follow_the_newest_stable_release_and_the_chosen_game_version() {
     // Newest first, as the catalog lists them.
     let (alpha_games, alpha_loaders) = (strings(&["26.3"]), strings(&["fabric"]));

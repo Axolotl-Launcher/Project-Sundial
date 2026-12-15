@@ -19,7 +19,7 @@ fn dependency(
 }
 
 #[test]
-fn only_required_dependencies_with_a_project_are_kept() {
+fn required_dependencies_with_either_identifier_are_kept() {
     let published = [
         dependency(Some("P7dR8mSH"), None, DependencyType::Required),
         dependency(Some("AANobbMI"), Some("tFw0iWAk"), DependencyType::Required),
@@ -27,19 +27,25 @@ fn only_required_dependencies_with_a_project_are_kept() {
         dependency(Some("Ha28R6CL"), None, DependencyType::Incompatible),
         dependency(Some("9s6osm5g"), None, DependencyType::Embedded),
         dependency(None, Some("gx7ZDjvA"), DependencyType::Required),
+        dependency(None, None, DependencyType::Required),
     ];
     assert_eq!(
         crate::desktop::content_catalog::model::modrinth_required(&published),
         [
             RequiredDependency {
                 provider: Provider::Modrinth,
-                project_id: "P7dR8mSH".into(),
+                project_id: Some("P7dR8mSH".into()),
                 version_id: None,
             },
             RequiredDependency {
                 provider: Provider::Modrinth,
-                project_id: "AANobbMI".into(),
+                project_id: Some("AANobbMI".into()),
                 version_id: Some("tFw0iWAk".into()),
+            },
+            RequiredDependency {
+                provider: Provider::Modrinth,
+                project_id: None,
+                version_id: Some("gx7ZDjvA".into()),
             },
         ]
     );
@@ -70,5 +76,30 @@ fn modrinth_versions_carry_their_required_dependencies() {
     };
     let summary = version_summary(version);
     assert_eq!(summary.dependencies.len(), 1);
-    assert_eq!(summary.dependencies[0].project_id, "P7dR8mSH");
+    assert_eq!(
+        summary.dependencies[0].project_id.as_deref(),
+        Some("P7dR8mSH")
+    );
+}
+
+#[tokio::test]
+async fn version_only_pins_resolve_to_their_project_or_remain_visible() {
+    use super::super::{DependencyRelease, search_target, tests::prefetched};
+    let mut required = crate::desktop::content_catalog::model::modrinth_required(&[
+        dependency(None, Some("pin-1"), DependencyType::Required),
+        dependency(None, Some("missing"), DependencyType::Required),
+    ]);
+    let data = prefetched();
+    identify_projects(&mut required, &data.pinned);
+    let target = search_target("1.21.1", Some("fabric"));
+    let rows = assemble(required, data, &target, async |_| {
+        panic!("unexpected release search")
+    })
+    .await;
+    assert_eq!(rows[0].name, "Pinned Lib");
+    assert!(
+        matches!(&rows[0].release, DependencyRelease::Compatible(release) if release.id == "pin-1")
+    );
+    assert_eq!(rows[1].name, "missing");
+    assert!(matches!(rows[1].release, DependencyRelease::Unavailable));
 }

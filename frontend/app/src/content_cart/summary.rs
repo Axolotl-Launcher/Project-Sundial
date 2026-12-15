@@ -136,7 +136,7 @@ impl Review {
             State::Loading => "content-cart.checking",
             State::Installing => "content-cart.creating-task",
             State::Failed(message) => message,
-            State::Ready | State::ChooseWorld => return None,
+            State::Ready | State::ChooseWorld | State::Admitted => return None,
         };
         Some(Label::new(tr(cx, key)).text_sm())
     }

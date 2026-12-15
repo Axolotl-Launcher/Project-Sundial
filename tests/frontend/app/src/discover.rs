@@ -106,7 +106,7 @@ fn project_lookup_requires_a_source() {
     );
     assert!(
         matches!(query(SearchScope::Only(Provider::CurseForge)), Ok(Query::Project {
-        provider: Provider::CurseForge, key, kind: Some(ProjectKind::ResourcePack),
+        provider: Provider::CurseForge, key, kind: Some(ProjectKind::ResourcePack), preview_target: None,
     }) if key == "fresh-animations")
     );
 }

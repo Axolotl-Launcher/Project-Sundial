@@ -4,6 +4,7 @@
 use std::fs;
 
 use axlauncher_download_spi::{DownloadJob, ExtraDigest};
+use axlauncher_event::{BusConfig, EventBus};
 use axlauncher_spi::modrinth;
 
 use super::*;
@@ -30,7 +31,7 @@ impl FileDownloader for FakeTransfer {
     }
 }
 
-fn catalog_file(name: &str, slot: &str) -> VersionFile {
+pub(in crate::desktop::content_catalog) fn catalog_file(name: &str, slot: &str) -> VersionFile {
     VersionFile::modrinth(modrinth::VersionFile {
         filename: name.into(),
         url: format!("https://cdn.modrinth.com/data/{slot}/versions/v1/file.jar"),
@@ -44,13 +45,54 @@ fn catalog_file(name: &str, slot: &str) -> VersionFile {
     })
 }
 
+fn task() -> (DownloadCenter, crate::desktop::downloads::TaskOwner) {
+    let bus = EventBus::new(BusConfig::default()).unwrap();
+    let center = DownloadCenter::new(bus, &tokio::runtime::Handle::current());
+    let owner = center
+        .begin(
+            DownloadTaskKind::CatalogFile,
+            "Bundle",
+            &[StageKind::ContentFiles],
+        )
+        .unwrap();
+    (center, owner)
+}
+
 async fn save(
     files: &[VersionFile],
     target: &SaveTarget,
 ) -> Result<SaveReport, CatalogDownloadError> {
     let scratch = tempfile::tempdir().unwrap();
     let fetched = fetch(files, scratch.path(), |_| FakeTransfer).await;
-    output::publish(files, fetched, target)
+    let (center, owner) = task();
+    let result = output::publish(files, fetched, target, &owner.stages());
+    if result.as_ref().is_ok_and(SaveReport::is_complete) {
+        assert!(!center.cancel(owner.id()));
+    }
+    owner.finish(task_outcome(&result));
+    result
+}
+
+#[tokio::test]
+async fn cancellation_after_fetch_prevents_folder_and_archive_publication() {
+    let files = [catalog_file("mod.jar", "main")];
+    let scratch = tempfile::tempdir().unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let archive = folder.path().join("bundle.zip");
+    fs::write(&archive, "original").unwrap();
+    for target in [
+        SaveTarget::Folder(folder.path().to_owned()),
+        SaveTarget::Archive(archive.clone()),
+    ] {
+        let (center, owner) = task();
+        let fetched = fetch(&files, scratch.path(), |_| FakeTransfer).await;
+        assert!(center.cancel(owner.id()));
+        let result = output::publish(&files, fetched, &target, &owner.stages());
+        assert!(matches!(result, Err(CatalogDownloadError::Cancelled)));
+        owner.finish(task_outcome(&result));
+        assert_eq!(fs::read_to_string(&archive).unwrap(), "original");
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
+    }
 }
 
 fn outcomes(report: &SaveReport) -> Vec<&SaveOutcome> {
@@ -147,6 +189,13 @@ async fn archive_is_not_written_when_any_file_fails() {
         ]
     );
     assert_eq!(report.archive, None);
+    assert_eq!(
+        report
+            .unsaved()
+            .map(|file| file.name.as_str())
+            .collect::<Vec<_>>(),
+        ["mod.jar", "api.jar"]
+    );
     assert!(!path.exists());
     assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 0);
 }

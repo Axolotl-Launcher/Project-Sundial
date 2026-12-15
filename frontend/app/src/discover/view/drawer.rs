@@ -229,28 +229,11 @@ impl Discover {
                 .h(axlauncher_ui::px(69.))
                 .rounded_xl()
                 .into_any_element(),
-            PreviewDetails::Failed(error) => v_flex()
-                .gap_2()
-                .items_start()
-                .child(error_label(error, cx))
-                .child(
-                    secondary_button("discover-drawer-retry", false, cx)
-                        .label(tr(cx, "discover.retry"))
-                        .on_click(
-                            cx.listener(|view, _, window, cx| view.retry_preview(window, cx)),
-                        ),
-                )
-                .into_any_element(),
-            PreviewDetails::Ready(details) => match self.preview_release(
-                details
-                    .versions
-                    .as_ref()
-                    .ok()
-                    .map(|page| page.items.as_slice())
-                    .unwrap_or_default(),
-            ) {
-                Some(version) => release_card(version, cx).into_any_element(),
-                None => muted(
+            PreviewDetails::Failed(error) => Self::release_error(error, cx),
+            PreviewDetails::Ready(details) => match preview_release(details, target.is_some()) {
+                Err(error) => Self::release_error(error, cx),
+                Ok(Some(version)) => release_card(version, cx).into_any_element(),
+                Ok(None) => muted(
                     tr(
                         cx,
                         if target.is_some() {
@@ -271,37 +254,37 @@ impl Discover {
             .into_any_element()
     }
 
-    /// The release the drawer offers: the newest one matching the instance,
-    /// or the newest one when no instance is chosen.
-    pub(super) fn preview_release<'a>(
-        &self,
-        versions: &'a [VersionSummary],
-    ) -> Option<&'a VersionSummary> {
-        let target = self.search_target().map(|(_, target)| target);
-        let fits =
-            |version: &&VersionSummary| target.is_none_or(|target| fits_target(version, target));
-        // Prefer the newest stable release; a pre-release only when nothing stable fits.
-        versions
-            .iter()
-            .filter(fits)
-            .find(|version| version.channel == Some(ReleaseChannel::Release))
-            .or_else(|| versions.iter().find(fits))
+    fn release_error(error: &str, cx: &Context<'_, Self>) -> AnyElement {
+        v_flex()
+            .gap_2()
+            .items_start()
+            .child(error_label(error, cx))
+            .child(
+                secondary_button("discover-drawer-retry", false, cx)
+                    .label(tr(cx, "discover.retry"))
+                    .on_click(cx.listener(|view, _, window, cx| view.retry_preview(window, cx))),
+            )
+            .into_any_element()
     }
 }
 
-/// Whether a release runs on the instance's game version with one of its loaders.
-fn fits_target(
-    version: &VersionSummary,
-    target: &axlauncher_core::desktop::content_catalog::SearchTarget,
-) -> bool {
-    version
-        .game_versions
+fn preview_release(
+    details: &super::super::ProjectOutput,
+    targeted: bool,
+) -> Result<Option<&VersionSummary>, &str> {
+    let page = details.versions.as_ref().map_err(String::as_str)?;
+    if targeted {
+        return details
+            .matching_release
+            .as_ref()
+            .map(Option::as_ref)
+            .map_err(String::as_str);
+    }
+    Ok(page
+        .items
         .iter()
-        .any(|game| game == target.minecraft())
-        && version
-            .loaders
-            .iter()
-            .any(|loader| target.loaders().contains(loader))
+        .find(|version| version.channel == Some(ReleaseChannel::Release))
+        .or_else(|| page.items.first()))
 }
 
 fn preview_project(preview: &Preview) -> Option<&ProjectSummary> {

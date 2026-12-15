@@ -74,6 +74,7 @@ async fn project(catalog: &Catalog, key: String) -> Result<ProjectDetails, Strin
         base_url,
     });
     Ok(ProjectDetails {
+        matching_release: Ok(None),
         counterpart: None,
         versions: versions(catalog, &project.id, 0).await,
         project: modrinth::project_summary(project, Provider::BbsMc),

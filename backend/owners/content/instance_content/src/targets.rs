@@ -116,30 +116,43 @@ pub(crate) fn matches_target(
     target: &Target,
     curseforge_loader_filtered: bool,
 ) -> bool {
-    if !record
-        .game_versions
-        .iter()
-        .any(|game| game == target.minecraft())
-    {
+    let Some(platform) = record.reference.platform() else {
+        return false;
+    };
+    matches_release(
+        platform,
+        &record.game_versions,
+        &record.loaders,
+        target,
+        curseforge_loader_filtered,
+    )
+}
+
+/// Tests catalog release metadata against the same instance rules used during installation.
+pub fn matches_release(
+    platform: Platform,
+    game_versions: &[String],
+    loaders: &[String],
+    target: &Target,
+    curseforge_loader_filtered: bool,
+) -> bool {
+    if !game_versions.iter().any(|game| game == target.minecraft()) {
         return false;
     }
-    match record.reference.platform() {
-        Some(Platform::Modrinth) => record
-            .loaders
+    match platform {
+        Platform::Modrinth => loaders
             .iter()
             .any(|loader| target.loaders().contains(loader)),
-        Some(Platform::CurseForge) => {
+        Platform::CurseForge => {
             is_pack(target)
                 || curseforge_loader_filtered
                 || target.loaders().iter().any(|loader| {
-                    record.loaders.contains(loader)
-                        || record
-                            .game_versions
+                    loaders.contains(loader)
+                        || game_versions
                             .iter()
                             .any(|tag| tag.eq_ignore_ascii_case(loader))
                 })
         }
-        None => false,
     }
 }
 

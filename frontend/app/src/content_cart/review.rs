@@ -75,6 +75,7 @@ enum State {
     Ready,
     Failed(&'static str),
     Installing,
+    Admitted,
 }
 
 pub(crate) struct Review {
@@ -243,6 +244,7 @@ impl Review {
         cx: &mut Context<'_, Self>,
     ) {
         if admitted.is_ok() {
+            self.state = State::Admitted;
             cx.emit(ReviewEvent::Close);
         }
     }
@@ -316,3 +318,7 @@ async fn install_with_receipt(
     });
     result
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/frontend/app/src/content_cart/review.rs"]
+mod tests;

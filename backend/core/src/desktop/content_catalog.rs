@@ -27,7 +27,7 @@ mod sources;
 use aggregate::SearchRequest;
 pub use axlauncher_content_catalog::bbsmc::{DownloadSite, ExternalDownload};
 pub use bundle::{SaveOutcome, SaveReport, SaveTarget, SavedFile, save_files};
-pub use dependencies::{DependencyRelease, DependencyRequest, ResolvedDependency};
+pub use dependencies::{DependencyRelease, DependencyRequest, ResolvedDependency, bundle_files};
 pub use download::{CatalogDownloadError, VersionFile};
 use model::Cursor;
 pub use model::{
@@ -83,6 +83,7 @@ pub enum Query {
         provider: Provider,
         key: String,
         kind: Option<ProjectKind>,
+        preview_target: Option<SearchTarget>,
     },
     Versions {
         provider: Provider,
@@ -93,7 +94,7 @@ pub enum Query {
         provider: Provider,
         value: String,
     },
-    /// Direct required dependencies of a release, each matched to a compatible release.
+    /// All required dependencies of a release, including indirect requirements.
     Dependencies(DependencyRequest),
 }
 
@@ -111,6 +112,32 @@ impl SearchTarget {
     }
     pub fn loaders(&self) -> &[String] {
         self.0.loaders()
+    }
+    fn matches_release(
+        &self,
+        provider: Provider,
+        version: &VersionSummary,
+        filtered: bool,
+    ) -> bool {
+        if self.loaders().is_empty() {
+            return version
+                .game_versions
+                .iter()
+                .any(|game| game == self.minecraft());
+        }
+        provider.platform().is_some_and(|platform| {
+            let loader_filtered = filtered
+                && version.loaders.is_empty()
+                && provider == Provider::CurseForge
+                && !self.curseforge_loaders().is_empty();
+            axlauncher_instance_content::targets::matches_release(
+                platform,
+                &version.game_versions,
+                &version.loaders,
+                &self.0,
+                loader_filtered,
+            )
+        })
     }
     fn curseforge_loaders(&self) -> Vec<super::curseforge::ModLoaderType> {
         axlauncher_instance_content::targets::curseforge(&self.0)
@@ -184,7 +211,7 @@ pub enum Lookup {
     Project(Box<ProjectDetails>),
     Versions(Page<VersionSummary>),
     Matches(Vec<VersionSummary>),
-    /// One entry per requested dependency, in published order; none are dropped.
+    /// Required projects in breadth-first order, including unresolved releases.
     Dependencies(Vec<ResolvedDependency>),
 }
 
@@ -230,6 +257,10 @@ pub(super) async fn read(paths: Option<&DataRoot>, query: Query) -> Result<Looku
         | Query::Versions { provider, .. }
         | Query::Match { provider, .. } => provider,
     };
+    let preview_target = match &query {
+        Query::Project { preview_target, .. } => preview_target.clone(),
+        _ => None,
+    };
     let names = matches!(query, Query::Project { .. })
         .then(|| names::cached_names(paths))
         .flatten();
@@ -239,6 +270,13 @@ pub(super) async fn read(paths: Option<&DataRoot>, query: Query) -> Result<Looku
         Provider::CurseForge => curseforge::query(&pairs, query).await,
         Provider::BbsMc => bbsmc::query(query).await,
     }?;
+    if let Lookup::Project(details) = &mut result
+        && let Some(target) = preview_target
+        && let Ok(page) = &details.versions
+    {
+        details.matching_release =
+            dependencies::preview_release(&details.project, page, &target).await;
+    }
     if let Lookup::Project(details) = &mut result
         && let Some(names) = names
     {

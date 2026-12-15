@@ -22,11 +22,12 @@ pub(super) fn option_menu(
     selected: Option<String>,
     pick: Rc<dyn Fn(&String, &mut Window, &mut App)>,
     loaders: bool,
+    disabled: bool,
 ) -> AnyElement {
     quiet_dropdown(
         trigger,
         Anchor::TopLeft,
-        options.is_empty(),
+        disabled || options.is_empty(),
         move |menu, _, _| {
             let menu = menu.scrollable(true).max_h(OPTION_MENU_HEIGHT);
             options.iter().fold(menu, |menu, option| {

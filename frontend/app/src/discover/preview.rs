@@ -4,7 +4,7 @@
 //! The floating project preview. Opening a project never changes the target,
 //! the pending list or installed files, and the results stay mounted behind it.
 
-use axlauncher_core::desktop::content_catalog::{Lookup, ProjectSummary, Provider, Query};
+use axlauncher_core::desktop::content_catalog::{Lookup, ProjectSummary, Provider};
 use axlauncher_core::desktop::discovery::lookup;
 use axlauncher_scheduler::UiKey;
 use axlauncher_ui::{Context, Window, motion};
@@ -71,7 +71,8 @@ pub(super) struct Preview {
 
 /// Search results put aside while the previewed project is open as a full page.
 pub(super) struct Stash {
-    pub(super) output: Output,
+    output: Option<Output>,
+    error: Option<String>,
     pub(super) origin: PreviewOrigin,
 }
 
@@ -122,12 +123,8 @@ impl Discover {
                 Ok(()) | Err(oneshot::Canceled) => (),
             }
         };
-        let query = Query::Project {
-            provider: preview.origin.source,
-            key: preview.origin.id.clone(),
-            kind: None,
-        };
         let (source, id) = (preview.origin.source, preview.origin.id.clone());
+        let query = self.project_query(source, id.clone());
         let reply = lookup(&self.events, self.paths.clone(), query, cancelled);
         submit_latest_window_reply(
             &self.preview_scheduler,
@@ -228,7 +225,7 @@ impl Discover {
         let output = self
             .stashed
             .as_ref()
-            .map(|stash| &stash.output)
+            .and_then(|stash| stash.output.as_ref())
             .or(self.output.as_ref());
         match output {
             Some(Output::Search { page, .. }) => &page.items,
@@ -273,12 +270,11 @@ impl Discover {
             return;
         };
         self.preview_scheduler.cancel_pending();
-        let Some(output) = self.output.take() else {
-            return;
-        };
+        self.cancel_lookup();
         self.tab = ProjectTab::Description;
         self.stashed = Some(Stash {
-            output,
+            output: self.output.take(),
+            error: self.error.take(),
             origin: preview.origin.clone(),
         });
         match preview.details {
@@ -301,7 +297,8 @@ impl Discover {
             return;
         };
         self.cancel_lookup();
-        let page = self.output.replace(stash.output);
+        self.error = stash.error;
+        let page = std::mem::replace(&mut self.output, stash.output);
         if !reopen {
             window.focus(&self.focus, cx);
             cx.notify();

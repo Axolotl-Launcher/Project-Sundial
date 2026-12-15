@@ -5,9 +5,7 @@
 
 use std::rc::Rc;
 
-use axlauncher_core::desktop::content_catalog::{
-    DependencyRelease, ResolvedDependency, SaveOutcome,
-};
+use axlauncher_core::desktop::content_catalog::{DependencyRelease, ResolvedDependency};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Disableable, ElementId, IntoElement,
@@ -16,7 +14,7 @@ use axlauncher_ui::{
 };
 
 use super::menus::{option_menu, release_placeholder};
-use super::{Dependencies, ManualDownload, SaveState, primary_file};
+use super::{Dependencies, ManualDownload, SaveState};
 use crate::byte_size::byte_size;
 use crate::discover::project_icon::icon_image;
 use crate::discover::project_labels::release_card_parts;
@@ -65,6 +63,7 @@ impl ManualDownload {
                 Some(game),
                 Rc::new(pick_game),
                 false,
+                self.busy(),
             )))
             .child(div().flex_1().min_w_0().child(option_menu(
                 choice_trigger("discover-download-loader", DesignIcon::Layers2, loader, cx),
@@ -72,6 +71,7 @@ impl ManualDownload {
                 self.loader.clone(),
                 Rc::new(pick_loader),
                 true,
+                self.busy(),
             )))
             .into_any_element()
     }
@@ -81,16 +81,19 @@ impl ManualDownload {
             return self.missing_release(cx);
         };
         let (name, badge, facts) = release_card_parts(&release, cx);
-        let save = primary_file(&release).map(|file| {
+        let save = release.primary_download().cloned().map(|file| {
             let label = interpolate(
                 tr(cx, "discover.download-dialog.save-file"),
                 &[("name", file.name())],
             );
             file_action("discover-download-release", label, cx)
-                .disabled(self.busy() || self.paths.is_none())
+                .disabled(!self.can_save())
                 .on_click(cx.listener(move |view, _, _, cx| view.save_one(file.clone(), cx)))
         });
         drawer_release(name, badge, facts, cx)
+            .when(save.is_none(), |row| {
+                row.child(muted(tr(cx, "discover.download-unavailable"), cx))
+            })
             .children(save)
             .into_any_element()
     }
@@ -151,22 +154,17 @@ impl ManualDownload {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        let id = ElementId::Name(
-            format!("discover-dependency:{}", dependency.dependency.project_id).into(),
-        );
+        let id = ElementId::Name(format!("discover-dependency:{}", dependency.key()).into());
         let icon = icon_image(dependency.icon_url.as_deref(), &self.images, window, cx);
-        let (detail, size, file) = match &dependency.release {
-            DependencyRelease::Compatible(version) => {
-                let file = primary_file(version);
-                let size = file.as_ref().map(|file| byte_size(file.size()));
-                (version.number.clone(), size, file)
+        let file = dependency.primary_download().cloned();
+        let size = file.as_ref().map(|file| byte_size(file.size()));
+        let detail = match &dependency.release {
+            DependencyRelease::Compatible(version) if file.is_some() => version.number.clone(),
+            DependencyRelease::Compatible(_) => tr(cx, "discover.download-unavailable").to_owned(),
+            DependencyRelease::Unavailable => {
+                tr(cx, "discover.download-dialog.dependency-unavailable").to_owned()
             }
-            DependencyRelease::Unavailable => (
-                tr(cx, "discover.download-dialog.dependency-unavailable").to_owned(),
-                None,
-                None,
-            ),
-            DependencyRelease::Failed(error) => (error.clone(), None, None),
+            DependencyRelease::Failed(error) => error.clone(),
         };
         let save = file.map(|file| {
             let label = interpolate(
@@ -174,7 +172,7 @@ impl ManualDownload {
                 &[("name", file.name())],
             );
             file_action(id.clone(), label, cx)
-                .disabled(self.busy() || self.paths.is_none())
+                .disabled(!self.can_save())
                 .on_click(cx.listener(move |view, _, _, cx| view.save_one(file.clone(), cx)))
         });
         dependency_line(id, icon, dependency.name.clone(), detail, size, cx)
@@ -185,18 +183,18 @@ impl ManualDownload {
     /// The file count with the bundle and separate-save actions.
     fn footer(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         let files = self.files();
-        let dependencies = files.len().saturating_sub(1);
-        let disabled = files.is_empty() || self.busy() || self.paths.is_none();
-        let summary = if dependencies == 0 {
-            tr(cx, "discover.download-dialog.single").to_owned()
-        } else {
-            interpolate(
+        let dependencies = self.dependencies.resolved().map_or(0, <[_]>::len);
+        let disabled = files.is_none() || !self.can_save();
+        let summary = match &files {
+            None => String::new(),
+            Some(_) if dependencies == 0 => tr(cx, "discover.download-dialog.single").to_owned(),
+            Some(_) => interpolate(
                 tr(cx, "discover.download-dialog.includes"),
                 &[("count", &dependencies.to_string())],
-            )
+            ),
         };
         let actions = if dependencies == 0 {
-            vec![self.save_button(files.into_iter().next(), disabled, cx)]
+            vec![Self::save_button(disabled, cx)]
         } else {
             vec![
                 secondary_button("discover-download-zip", disabled, cx)
@@ -227,19 +225,11 @@ impl ManualDownload {
     }
 
     /// "Save as" for a release without dependencies.
-    fn save_button(
-        &self,
-        file: Option<axlauncher_core::desktop::content_catalog::VersionFile>,
-        disabled: bool,
-        cx: &mut Context<'_, Self>,
-    ) -> Button {
+    fn save_button(disabled: bool, cx: &mut Context<'_, Self>) -> Button {
         let button = primary_button("discover-download-save", disabled, cx)
             .icon(DesignIcon::Download)
             .label(tr(cx, "discover.download-dialog.save"));
-        let Some(file) = file else {
-            return button;
-        };
-        button.on_click(cx.listener(move |view, _, _, cx| view.save_one(file.clone(), cx)))
+        button.on_click(cx.listener(|view, _, _, cx| view.save_single_release(cx)))
     }
 
     fn save_status(&self, cx: &App) -> Option<AnyElement> {
@@ -261,17 +251,7 @@ impl ManualDownload {
 
 /// What a multi-file save did, naming any file that failed.
 fn report_text(report: &axlauncher_core::desktop::content_catalog::SaveReport, cx: &App) -> String {
-    let failed: Vec<_> = report
-        .files
-        .iter()
-        .filter(|file| {
-            matches!(
-                file.outcome,
-                SaveOutcome::Failed(_) | SaveOutcome::Cancelled
-            )
-        })
-        .map(|file| file.name.as_str())
-        .collect();
+    let failed: Vec<_> = report.unsaved().map(|file| file.name.as_str()).collect();
     if !failed.is_empty() {
         return interpolate(
             tr(cx, "discover.download-dialog.partial"),

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use axlauncher_spi::modrinth::{
     CatalogError, ProjectKey, ProjectVersions, VersionFilters, VersionId,
@@ -16,10 +16,10 @@ use crate::desktop::content_catalog::Provider;
 const RELEASE_WINDOW: u8 = 50;
 
 pub(super) async fn resolve(
-    dependencies: Vec<RequiredDependency>,
+    mut dependencies: Vec<RequiredDependency>,
     target: &SearchTarget,
 ) -> Result<Vec<ResolvedDependency>, String> {
-    let prefetched = prefetch(&dependencies)
+    let prefetched = prefetch(&mut dependencies)
         .await
         .map_err(|error| error.to_string())?;
     Ok(assemble(dependencies, prefetched, target, async |project| {
@@ -30,23 +30,30 @@ pub(super) async fn resolve(
     .await)
 }
 
-async fn prefetch(dependencies: &[RequiredDependency]) -> Result<Prefetched, CatalogError> {
-    let keys = dependencies
-        .iter()
-        .map(|dependency| ProjectKey::new(dependency.project_id.as_str()))
-        .collect::<Result<Vec<_>, _>>()?;
+async fn prefetch(dependencies: &mut [RequiredDependency]) -> Result<Prefetched, CatalogError> {
     let pins = dependencies
         .iter()
         .filter_map(|dependency| dependency.version_id.as_deref())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
         .map(VersionId::new)
         .collect::<Result<Vec<_>, _>>()?;
     let service = DesktopModrinth;
-    let (projects, pinned) = tokio::try_join!(service.get_projects_batched(&keys), async {
-        if pins.is_empty() {
-            return Ok(Vec::new());
-        }
-        service.get_versions_batched(&pins).await
-    })?;
+    let pinned = service
+        .get_versions_batched(&pins)
+        .await?
+        .into_iter()
+        .map(|version| (version.id.clone(), version_summary(version)))
+        .collect::<HashMap<_, _>>();
+    identify_projects(dependencies, &pinned);
+    let keys = dependencies
+        .iter()
+        .filter_map(|dependency| dependency.project_id.as_deref())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .map(ProjectKey::new)
+        .collect::<Result<Vec<_>, _>>()?;
+    let projects = service.get_projects_batched(&keys).await?;
     Ok(Prefetched {
         projects: projects
             .into_iter()
@@ -57,14 +64,25 @@ async fn prefetch(dependencies: &[RequiredDependency]) -> Result<Prefetched, Cat
                 )
             })
             .collect(),
-        pinned: pinned
-            .into_iter()
-            .map(|version| (version.id.clone(), version_summary(version)))
-            .collect::<HashMap<_, _>>(),
+        pinned,
     })
 }
 
-async fn releases(
+fn identify_projects(
+    dependencies: &mut [RequiredDependency],
+    pinned: &HashMap<String, crate::desktop::content_catalog::VersionSummary>,
+) {
+    for dependency in dependencies
+        .iter_mut()
+        .filter(|item| item.project_id.is_none())
+    {
+        if let Some(version) = dependency.version_id.as_ref().and_then(|id| pinned.get(id)) {
+            dependency.project_id = Some(version.project_id.clone());
+        }
+    }
+}
+
+pub(super) async fn releases(
     project: &str,
     target: &SearchTarget,
 ) -> Result<Vec<crate::desktop::content_catalog::VersionSummary>, CatalogError> {

@@ -275,6 +275,7 @@ async fn project(
         Ok::<_, CatalogError>(list_versions(service, project_key, 0).await)
     })?;
     Ok(ProjectDetails {
+        matching_release: Ok(None),
         description: Ok(description),
         project,
         counterpart,

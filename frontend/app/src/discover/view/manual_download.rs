@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use axlauncher_content_render::ContentImages;
 use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::content_catalog::{
-    DependencyRelease, DependencyRequest, Lookup, PageCursor, ProjectSummary, Query,
-    ResolvedDependency, SaveReport, VersionFile, VersionSummary,
+    DependencyRequest, Lookup, PageCursor, ProjectSummary, Query, ResolvedDependency, SaveReport,
+    VersionFile, VersionSummary, bundle_files,
 };
 use axlauncher_core::desktop::discovery::lookup;
 use axlauncher_core::desktop::events::DesktopEvents;
@@ -38,6 +38,15 @@ pub(super) enum Dependencies {
     Loading,
     Ready(Vec<ResolvedDependency>),
     Failed(String),
+}
+
+impl Dependencies {
+    fn resolved(&self) -> Option<&[ResolvedDependency]> {
+        match self {
+            Self::Ready(rows) => Some(rows),
+            Self::Idle | Self::Loading | Self::Failed(_) => None,
+        }
+    }
 }
 
 pub(super) enum SaveState {
@@ -177,6 +186,9 @@ impl ManualDownload {
     }
 
     pub(super) fn choose_game(&mut self, game: String, cx: &mut Context<'_, Self>) {
+        if self.busy() {
+            return;
+        }
         self.game = Some(game);
         self.settle_choices();
         self.refresh_dependencies(cx);
@@ -184,6 +196,9 @@ impl ManualDownload {
     }
 
     pub(super) fn choose_loader(&mut self, loader: String, cx: &mut Context<'_, Self>) {
+        if self.busy() {
+            return;
+        }
         self.loader = Some(loader);
         self.refresh_dependencies(cx);
         cx.notify();
@@ -213,6 +228,7 @@ impl ManualDownload {
             return;
         }
         self.resolved_for = Some(key.clone());
+        self.save = SaveState::Idle;
         if release.dependencies.is_empty() {
             self.dependencies = Dependencies::Ready(Vec::new());
             return;
@@ -220,7 +236,7 @@ impl ManualDownload {
         self.dependencies = Dependencies::Loading;
         let request = DependencyRequest {
             provider: self.project.source,
-            dependencies: release.dependencies,
+            root: Box::new(release),
             game_version: game,
             loader,
         };
@@ -255,40 +271,17 @@ impl ManualDownload {
         cx.notify();
     }
 
-    /// The release's file followed by each compatible dependency's file.
-    pub(super) fn files(&self) -> Vec<VersionFile> {
-        let dependencies = match &self.dependencies {
-            Dependencies::Ready(resolved) => resolved.as_slice(),
-            Dependencies::Idle | Dependencies::Loading | Dependencies::Failed(_) => &[],
-        };
-        self.release()
-            .into_iter()
-            .chain(
-                dependencies
-                    .iter()
-                    .filter_map(|dependency| match &dependency.release {
-                        DependencyRelease::Compatible(version) => Some(version),
-                        DependencyRelease::Unavailable | DependencyRelease::Failed(_) => None,
-                    }),
-            )
-            .filter_map(primary_file)
-            .collect()
+    fn files(&self) -> Option<Vec<VersionFile>> {
+        bundle_files(self.release()?, self.dependencies.resolved()?)
+    }
+
+    fn can_save(&self) -> bool {
+        self.loading.is_none() && self.paths.is_some() && !self.busy()
     }
 
     pub(super) fn busy(&self) -> bool {
         matches!(self.save, SaveState::Choosing | SaveState::Saving)
     }
-}
-
-/// The file a release is downloaded as, when the catalog offers a direct link.
-pub(super) fn primary_file(version: &VersionSummary) -> Option<VersionFile> {
-    version
-        .files
-        .iter()
-        .find(|file| file.is_primary())
-        .or_else(|| version.files.first())
-        .filter(|file| file.download_available())
-        .cloned()
 }
 
 #[cfg(test)]

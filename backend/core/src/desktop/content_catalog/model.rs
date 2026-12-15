@@ -18,15 +18,15 @@ pub(super) use cursor::{Cursor, Pending, SearchCursor};
 pub(super) use fusion::Take;
 
 /// A project that a release cannot work without, as published by its catalog.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RequiredDependency {
     pub provider: Provider,
-    pub project_id: String,
+    pub project_id: Option<String>,
     /// The exact release the author pinned, when the catalog records one.
     pub version_id: Option<String>,
 }
 
-/// Required dependencies that name a project; version-only entries cannot be shown or resolved.
+/// A Modrinth requirement can identify just the exact release.
 pub(super) fn modrinth_required(
     dependencies: &[axlauncher_spi::modrinth::VersionDependency],
 ) -> Vec<RequiredDependency> {
@@ -38,12 +38,11 @@ pub(super) fn modrinth_required(
                 axlauncher_spi::modrinth::DependencyType::Required
             )
         })
-        .filter_map(|dependency| {
-            Some(RequiredDependency {
-                provider: Provider::Modrinth,
-                project_id: dependency.project_id.clone()?,
-                version_id: dependency.version_id.clone(),
-            })
+        .filter(|dependency| dependency.project_id.is_some() || dependency.version_id.is_some())
+        .map(|dependency| RequiredDependency {
+            provider: Provider::Modrinth,
+            project_id: dependency.project_id.clone(),
+            version_id: dependency.version_id.clone(),
         })
         .collect()
 }
@@ -58,7 +57,7 @@ pub(super) fn curseforge_required(
         .filter(|dependency| dependency.relation_type == REQUIRED_DEPENDENCY)
         .map(|dependency| RequiredDependency {
             provider: Provider::CurseForge,
-            project_id: dependency.mod_id.to_string(),
+            project_id: Some(dependency.mod_id.to_string()),
             version_id: None,
         })
         .collect()
@@ -133,6 +132,8 @@ pub struct ProjectDetails {
     pub counterpart: Option<ProjectSummary>,
     pub description: Result<Description, String>,
     pub versions: Result<Page<VersionSummary>, String>,
+    /// A target-specific preview, independent of pagination in the full project view.
+    pub matching_release: Result<Option<VersionSummary>, String>,
 }
 
 #[non_exhaustive]
@@ -184,6 +185,17 @@ pub struct VersionSummary {
 }
 
 impl VersionSummary {
+    pub fn primary_file(&self) -> Option<&VersionFile> {
+        self.files
+            .iter()
+            .find(|file| file.is_primary())
+            .or_else(|| self.files.first())
+    }
+
+    pub fn primary_download(&self) -> Option<&VersionFile> {
+        self.primary_file().filter(|file| file.download_available())
+    }
+
     /// Links that let the browser download an archive for the selected version.
     pub fn external_downloads(&self) -> &[ExternalDownload] {
         &self.external_downloads

@@ -100,6 +100,7 @@ impl Discover {
             counterpart: details.counterpart,
             description,
             versions: details.versions,
+            matching_release: details.matching_release,
             paged: false,
         }
     }

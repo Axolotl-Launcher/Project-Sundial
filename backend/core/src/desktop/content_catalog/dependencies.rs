@@ -1,23 +1,36 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Direct required dependencies of a catalog release, resolved for one game version and loader.
+//! Required dependencies of a catalog release, resolved for one game version and loader.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use axlauncher_content_index::{Channel, Target};
 use axlauncher_instance_content::targets::{GameTarget, target as loader_target};
 use futures::{StreamExt, stream};
 
 use super::{
-    Lookup, ProjectSummary, Provider, ReleaseChannel, RequiredDependency, SearchTarget,
-    VersionSummary,
+    Lookup, Page, ProjectSummary, Provider, ReleaseChannel, RequiredDependency, SearchTarget,
+    VersionFile, VersionSummary,
 };
 
 mod curseforge;
+mod graph;
 mod modrinth;
 
 const RELEASE_LOOKUP_CONCURRENCY: usize = 8;
+
+/// A bundle always starts with the root file and includes every required file.
+pub fn bundle_files(
+    root: &VersionSummary,
+    dependencies: &[ResolvedDependency],
+) -> Option<Vec<VersionFile>> {
+    let mut files = vec![root.primary_download()?.clone()];
+    for dependency in dependencies {
+        files.push(dependency.primary_download()?.clone());
+    }
+    Some(files)
+}
 
 /// One required dependency with the release that fits the chosen game version and loader.
 #[non_exhaustive]
@@ -30,10 +43,30 @@ pub struct ResolvedDependency {
     pub release: DependencyRelease,
 }
 
+impl ResolvedDependency {
+    pub fn primary_download(&self) -> Option<&VersionFile> {
+        match &self.release {
+            DependencyRelease::Compatible(version) => version.primary_download(),
+            DependencyRelease::Unavailable | DependencyRelease::Failed(_) => None,
+        }
+    }
+
+    /// A missing version-only pin has its own identity even without project metadata.
+    pub fn key(&self) -> String {
+        match &self.dependency.project_id {
+            Some(project) => format!("project:{project}"),
+            None => format!(
+                "version:{}",
+                self.dependency.version_id.as_deref().unwrap_or_default()
+            ),
+        }
+    }
+}
+
 /// Whether a dependency can be downloaded for the chosen game version and loader.
 #[derive(Clone)]
 pub enum DependencyRelease {
-    /// The pinned release, or else the newest compatible one, preferring stable releases.
+    /// The exact compatible pin or the newest compatible release for an unpinned requirement.
     Compatible(VersionSummary),
     /// The catalog publishes no release for the chosen game version and loader.
     Unavailable,
@@ -45,7 +78,7 @@ pub enum DependencyRelease {
 #[derive(Clone)]
 pub struct DependencyRequest {
     pub provider: Provider,
-    pub dependencies: Vec<RequiredDependency>,
+    pub root: Box<VersionSummary>,
     pub game_version: String,
     /// The loader tag shown on the release, such as `fabric`; `None` skips loader matching.
     pub loader: Option<String>,
@@ -53,15 +86,17 @@ pub struct DependencyRequest {
 
 pub(super) async fn resolve(request: DependencyRequest) -> Result<Lookup, String> {
     let target = search_target(&request.game_version, request.loader.as_deref());
-    let dependencies = unique(request.provider, request.dependencies);
-    if dependencies.is_empty() {
-        return Ok(Lookup::Dependencies(Vec::new()));
-    }
-    let resolved = match request.provider {
-        Provider::Modrinth => modrinth::resolve(dependencies, &target).await,
-        Provider::CurseForge => curseforge::resolve(dependencies, &target).await,
-        Provider::BbsMc => Ok(Vec::new()),
-    }?;
+    let provider = request.provider;
+    let resolved = graph::resolve(
+        provider,
+        &request.root,
+        async |dependencies| match provider {
+            Provider::Modrinth => modrinth::resolve(dependencies, &target).await,
+            Provider::CurseForge => curseforge::resolve(dependencies, &target).await,
+            Provider::BbsMc => Err("BBSMC does not support dependency lookups.".into()),
+        },
+    )
+    .await?;
     Ok(Lookup::Dependencies(resolved))
 }
 
@@ -81,48 +116,60 @@ pub(super) fn search_target(game_version: &str, loader: Option<&str>) -> SearchT
     SearchTarget::from_instance(target)
 }
 
-/// Keeps the first entry for each project of the requested provider, in published order.
-pub(super) fn unique(
-    provider: Provider,
-    dependencies: Vec<RequiredDependency>,
-) -> Vec<RequiredDependency> {
-    let mut seen = BTreeSet::new();
-    dependencies
-        .into_iter()
-        .filter(|dependency| {
-            dependency.provider == provider && seen.insert(dependency.project_id.clone())
-        })
-        .collect()
-}
-
 /// The newest release for the target, preferring a stable release over any prerelease.
 pub(super) fn newest_compatible(
     candidates: Vec<VersionSummary>,
     target: &SearchTarget,
+    provider: Provider,
 ) -> Option<VersionSummary> {
     candidates
         .into_iter()
-        .filter(|version| fits(version, target))
+        .filter(|version| target.matches_release(provider, version, true))
         .max_by(|left, right| rank(left).cmp(&rank(right)))
-}
-
-fn fits(version: &VersionSummary, target: &SearchTarget) -> bool {
-    let game = version
-        .game_versions
-        .iter()
-        .any(|game| game == target.minecraft());
-    let loader = target.loaders().is_empty()
-        || version.loaders.is_empty()
-        || version
-            .loaders
-            .iter()
-            .any(|loader| target.loaders().contains(loader));
-    game && loader
 }
 
 fn rank(version: &VersionSummary) -> (bool, Option<jiff::Timestamp>) {
     let published = version.date.as_deref().and_then(|date| date.parse().ok());
     (version.channel == Some(ReleaseChannel::Release), published)
+}
+
+pub(super) async fn preview_release(
+    project: &ProjectSummary,
+    page: &Page<VersionSummary>,
+    target: &SearchTarget,
+) -> Result<Option<VersionSummary>, String> {
+    preview_with(project, page, target, async || match project.source {
+        Provider::Modrinth => modrinth::releases(&project.id, target)
+            .await
+            .map_err(|error| error.to_string()),
+        Provider::CurseForge => curseforge::releases(&project.id, target)
+            .await
+            .map_err(|error| error.to_string()),
+        Provider::BbsMc => Ok(Vec::new()),
+    })
+    .await
+}
+
+async fn preview_with(
+    project: &ProjectSummary,
+    page: &Page<VersionSummary>,
+    target: &SearchTarget,
+    filtered: impl AsyncFnOnce() -> Result<Vec<VersionSummary>, String>,
+) -> Result<Option<VersionSummary>, String> {
+    let provider = project.source;
+    let current = page
+        .items
+        .iter()
+        .filter(|version| {
+            version.project_id == project.id && target.matches_release(provider, version, false)
+        })
+        .max_by_key(|version| rank(version));
+    if current.is_some() || page.next.is_none() {
+        return Ok(current.cloned());
+    }
+    let mut releases = filtered().await?;
+    releases.retain(|version| version.project_id == project.id);
+    Ok(newest_compatible(releases, target, provider))
 }
 
 /// Catalog data fetched in bulk before each dependency's own release listing.
@@ -152,10 +199,19 @@ pub(super) async fn assemble(
     entries
         .into_iter()
         .map(|(dependency, release)| {
-            let project = projects.get(&dependency.project_id);
+            let project = dependency
+                .project_id
+                .as_ref()
+                .and_then(|id| projects.get(id));
             ResolvedDependency {
                 name: project.map_or_else(
-                    || dependency.project_id.clone(),
+                    || {
+                        dependency
+                            .project_id
+                            .clone()
+                            .or_else(|| dependency.version_id.clone())
+                            .unwrap_or_default()
+                    },
                     |project| project.name.clone(),
                 ),
                 icon_url: project.and_then(|project| project.icon_url.clone()),
@@ -172,16 +228,24 @@ async fn release(
     target: &SearchTarget,
     releases: &impl AsyncFn(&str) -> Result<Vec<VersionSummary>, String>,
 ) -> DependencyRelease {
-    let pin = dependency
-        .version_id
-        .as_ref()
-        .and_then(|id| pinned.get(id))
-        .filter(|version| version.project_id == dependency.project_id);
-    if let Some(version) = pin {
-        return DependencyRelease::Compatible(version.clone());
+    let Some(project) = dependency.project_id.as_deref() else {
+        return DependencyRelease::Unavailable;
+    };
+    if let Some(id) = &dependency.version_id {
+        return pinned
+            .get(id)
+            .filter(|version| {
+                version.project_id == project
+                    && target.matches_release(dependency.provider, version, false)
+            })
+            .cloned()
+            .map_or(
+                DependencyRelease::Unavailable,
+                DependencyRelease::Compatible,
+            );
     }
-    match releases(&dependency.project_id).await {
-        Ok(candidates) => newest_compatible(candidates, target).map_or(
+    match releases(project).await {
+        Ok(candidates) => newest_compatible(candidates, target, dependency.provider).map_or(
             DependencyRelease::Unavailable,
             DependencyRelease::Compatible,
         ),

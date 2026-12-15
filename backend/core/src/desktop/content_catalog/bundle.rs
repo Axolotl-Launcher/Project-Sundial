@@ -40,8 +40,13 @@ pub struct SaveReport {
 impl SaveReport {
     /// Whether every requested file reached its destination.
     pub fn is_complete(&self) -> bool {
-        self.files.iter().all(|file| {
-            matches!(
+        self.unsaved().next().is_none()
+    }
+
+    /// Includes files discarded when a ZIP could not be published.
+    pub fn unsaved(&self) -> impl Iterator<Item = &SavedFile> {
+        self.files.iter().filter(|file| {
+            !matches!(
                 file.outcome,
                 SaveOutcome::Saved(_) | SaveOutcome::Bundled(_)
             )
@@ -95,7 +100,8 @@ pub fn save_files(
             &[StageKind::ContentFiles],
         )
         .map_err(failed)?;
-    let stage = owner.stages().stage(StageKind::ContentFiles);
+    let stages = owner.stages();
+    let stage = stages.stage(StageKind::ContentFiles);
     stage.start();
     stage.set_expected(files.len(), files.iter().map(VersionFile::size).sum());
     let cancellation = owner.cancellation();
@@ -106,7 +112,7 @@ pub fn save_files(
                 .pack_downloader(source.origins)
                 .with_cancellation(cancellation.clone())
         }));
-    let report = output::publish(files, fetched, target);
+    let report = output::publish(files, fetched, target, &stages);
     let outcome = task_outcome(&report);
     stage.settle(outcome == TaskOutcome::Completed);
     owner.finish(outcome);
@@ -177,4 +183,4 @@ async fn fetch_one<D: FileDownloader>(
 
 #[cfg(test)]
 #[path = "../../../../../tests/backend/core/src/desktop/content_catalog/bundle.rs"]
-mod tests;
+pub(super) mod tests;

@@ -43,9 +43,10 @@ impl Discover {
         }
         let rows = self.pending_rows();
         let picked = rows.iter().filter(|row| row.role != RowRole::Dependency);
-        let selected = picked.clone().filter(|row| is_checked(row)).count();
         let total = picked.clone().count();
-        let art = self.capsule_icons(&rows, window, cx);
+        let checked = picked.filter(|row| is_checked(row));
+        let selected = checked.clone().count();
+        let art = self.capsule_icons(checked, window, cx);
         let sheet = self
             .presentation
             .selection_open
@@ -72,14 +73,13 @@ impl Discover {
     }
 
     /// Up to three icons of the selected projects, overlapping one another.
-    fn capsule_icons(
+    fn capsule_icons<'a>(
         &self,
-        rows: &[CartRow],
+        checked: impl Iterator<Item = &'a CartRow>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Vec<axlauncher_ui::Div> {
-        rows.iter()
-            .filter(|row| row.role != RowRole::Dependency)
+        checked
             .take(CAPSULE_ICONS)
             .enumerate()
             .map(|(index, row)| {

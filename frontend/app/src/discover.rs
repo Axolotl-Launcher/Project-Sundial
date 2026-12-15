@@ -116,6 +116,7 @@ struct ProjectOutput {
     counterpart: Option<ProjectSummary>,
     description: Result<Option<ContentDocument>, String>,
     versions: Result<Page<VersionSummary>, String>,
+    matching_release: Result<Option<VersionSummary>, String>,
     paged: bool,
 }
 
@@ -337,6 +338,15 @@ impl Discover {
         cx.notify();
     }
 
+    fn project_query(&self, provider: Provider, key: String) -> Query {
+        Query::Project {
+            provider,
+            key,
+            kind: None,
+            preview_target: self.search_target().map(|(_, target)| target.clone()),
+        }
+    }
+
     fn project(
         &mut self,
         provider: Provider,
@@ -344,15 +354,7 @@ impl Discover {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.start(
-            Query::Project {
-                provider,
-                key,
-                kind: None,
-            },
-            window,
-            cx,
-        );
+        self.start(self.project_query(provider, key), window, cx);
     }
 
     pub(crate) fn open_project(

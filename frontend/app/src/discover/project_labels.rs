@@ -141,12 +141,7 @@ pub(super) fn release_card_parts(
         .date
         .as_deref()
         .map(|date| date.split_once('T').map_or(date, |(date, _)| date));
-    let size = version
-        .files
-        .iter()
-        .find(|file| file.is_primary())
-        .or_else(|| version.files.first())
-        .map(|file| byte_size(file.size()));
+    let size = version.primary_file().map(|file| byte_size(file.size()));
     let facts = match (date, size) {
         (Some(date), Some(size)) => format!("{date}  ·  {size}"),
         (Some(date), None) => date.to_owned(),
