@@ -99,6 +99,7 @@ impl RootView {
         self.navigation.pending = None;
         let page_changed = self.page != page;
         if page == Page::Instances && page_changed {
+            self.reset_instance_browser();
             self.check_instance_directories(cx);
             self.load_pack_artwork(cx);
         }

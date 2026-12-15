@@ -10,7 +10,7 @@ use axlauncher_core::desktop::{
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Button, Context, DesignIcon, Div, Entity, FontWeight, Icon,
-    IntoElement, Label, ScrollableElement, Window, div, h_flex,
+    IntoElement, Label, Window, div, h_flex,
     library::{Tone, button},
     px, v_flex,
 };
@@ -84,21 +84,8 @@ impl RootView {
                 .into_any_element();
         };
         let compact = window.viewport_size().width < px(920.);
-        let tools = self.instance_tools(instance, cx);
         let header = self.render_detail_header(instance, compact, window, cx);
-        let body = match tools {
-            Some(tools) => v_flex()
-                .id("instance-settings")
-                .flex_1()
-                .min_h_0()
-                .px_6()
-                .pb_4()
-                .overflow_y_scrollbar()
-                .children(pack::pack_meta(instance, cx))
-                .child(tools)
-                .into_any_element(),
-            None => self.content_index.clone().into_any_element(),
-        };
+        let body = self.instance_section(instance, cx);
         v_flex()
             .size_full()
             .child(header)
@@ -151,10 +138,7 @@ impl RootView {
             .label(tr(cx, "navigation.instances"))
             .accessibility_label(tr(cx, "instances.content-back"))
             .px_0()
-            .on_click(cx.listener(|view, _, window, cx| {
-                view.close_instance_tools(cx);
-                view.navigate(Page::Instances, window, cx)
-            }))
+            .on_click(cx.listener(|view, _, window, cx| view.navigate(Page::Instances, window, cx)))
     }
 
     /// Opens Discover bound to the page's instance when the content tools ask for it.

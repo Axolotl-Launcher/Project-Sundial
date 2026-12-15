@@ -722,6 +722,7 @@ dependencies = [
  "axlauncher_state",
  "axlauncher_storage",
  "axlauncher_worker",
+ "flate2",
  "futures",
  "jiff",
  "serde_json",

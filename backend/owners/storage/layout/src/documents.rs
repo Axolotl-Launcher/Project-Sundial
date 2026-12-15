@@ -126,6 +126,7 @@ pub enum ManagedFile<'name> {
     InstanceSaves,
     WorldDataPacks,
     WorldMarker,
+    WorldIcon,
     ContentNamesSource,
     ContentNamesArchive,
     /// The verified names database identity, beside the database itself.
@@ -182,6 +183,7 @@ impl ManagedFile<'_> {
             }
             Self::InstanceOptions => directory.join("options.txt"),
             Self::WorldLevelData | Self::WorldMarker => directory.join("level.dat"),
+            Self::WorldIcon => directory.join("icon.png"),
             Self::WorldGenSettings => directory.join("data/minecraft/world_gen_settings.dat"),
             Self::InstanceCrashReports => directory.join("crash-reports"),
             Self::InstanceLatestLog => directory.join("logs/latest.log"),

@@ -27,8 +27,12 @@ impl RootView {
         Some(
             Button::new(id)
                 .small()
-                .label("Rename…")
-                .accessibility_label(format!("Rename {}", entry.name()))
+                .label(crate::i18n::tr(cx, "instance-settings.rename"))
+                .accessibility_label(format!(
+                    "{} · {}",
+                    crate::i18n::tr(cx, "instance-settings.rename"),
+                    entry.name()
+                ))
                 .disabled(self.instance_files_busy(&directory))
                 .on_click(cx.listener(move |view, _, window, cx| {
                     view.open_rename(&directory, window, cx);

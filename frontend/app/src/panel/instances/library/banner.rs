@@ -6,7 +6,7 @@ use super::{Instance, RootView};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, Button, Context, DesignIcon, Div, FontWeight, Window, div, h_flex,
+    AnyElement, Context, DesignIcon, Div, FontWeight, Window, div, h_flex,
     library::{self, Tone, button},
     px, v_flex,
 };
@@ -58,7 +58,6 @@ impl RootView {
             .child(badge.absolute().left(px(20.)).bottom(px(21.)))
     }
     fn detail_actions(&self, entry: &Instance, more: AnyElement, cx: &Context<'_, Self>) -> Div {
-        use axlauncher_core::desktop::instance_queries::InstanceFolder;
         let path = entry.location().directory().to_owned();
         let folder = path.clone();
         let open = button("instance-detail-folder", Tone::Subtle, cx)
@@ -66,15 +65,16 @@ impl RootView {
             .tooltip(tr(cx, "library.folder"))
             .accessibility_label(tr(cx, "library.folder"))
             .on_click(cx.listener(move |view, _, window, cx| {
-                view.open_instance_folder(&folder, InstanceFolder::Files, window, cx)
+                view.open_instance_folder(&folder, window, cx)
             }));
         let settings = button("instance-detail-settings", Tone::Subtle, cx)
+            .debug_selector(|| "instance-detail-settings".into())
             .icon(DesignIcon::Settings)
             .tooltip(tr(cx, "navigation.settings"))
             .accessibility_label(tr(cx, "navigation.settings"))
-            .on_click(
-                cx.listener(move |view, _, _, cx| view.toggle_instance_tools(path.clone(), cx)),
-            );
+            .on_click(cx.listener(move |view, _, window, cx| {
+                view.open_instance_settings(&path, window, cx)
+            }));
         h_flex()
             .gap_2()
             .flex_shrink_0()
@@ -82,55 +82,5 @@ impl RootView {
             .child(open)
             .child(settings)
             .child(more)
-    }
-
-    pub(in crate::panel) fn detail_sections(
-        &self,
-        entry: &Instance,
-        compact: bool,
-        cx: &Context<'_, Self>,
-    ) -> Div {
-        use axlauncher_core::desktop::instance_queries::InstanceFolder;
-        let path = entry.location().directory();
-        let selected = !self.tools_open(entry);
-        let mut row = h_flex().gap_1().w_full().child(
-            button(
-                "instance-detail-content",
-                if selected { Tone::Subtle } else { Tone::Plain },
-                cx,
-            )
-            .icon(DesignIcon::Box)
-            .label(tr(cx, "instances.content"))
-            .toggled(selected)
-            .on_click(cx.listener(move |view, _, _, cx| view.close_instance_tools(cx))),
-        );
-        for (folder, icon, key) in [
-            (InstanceFolder::Files, DesignIcon::Folder, "library.files"),
-            (InstanceFolder::Worlds, DesignIcon::Globe, "library.worlds"),
-            (
-                InstanceFolder::Screenshots,
-                DesignIcon::Image,
-                "library.screenshots",
-            ),
-            (InstanceFolder::Logs, DesignIcon::ScrollText, "library.logs"),
-        ] {
-            let item = button(key, Tone::Plain, cx)
-                .when(compact, |b| b.px_2())
-                .icon(icon)
-                .label(tr(cx, key));
-            row = row.child(Self::folder_action(item, path.to_owned(), folder, cx));
-        }
-        row
-    }
-
-    fn folder_action(
-        item: Button,
-        path: std::path::PathBuf,
-        folder: axlauncher_core::desktop::instance_queries::InstanceFolder,
-        cx: &Context<'_, Self>,
-    ) -> Button {
-        item.on_click(cx.listener(move |view, _, window, cx| {
-            view.open_instance_folder(&path, folder, window, cx)
-        }))
     }
 }

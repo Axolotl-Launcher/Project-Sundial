@@ -56,11 +56,14 @@ impl RootView {
                 format!("isolation:{}", directory.display()).into(),
             ))
             .small()
-            .label(if isolated {
-                "Use Shared Game Folder"
-            } else {
-                "Use Instance Game Folder"
-            })
+            .label(tr(
+                cx,
+                if isolated {
+                    "instance-settings.shared"
+                } else {
+                    "instance-settings.isolate"
+                },
+            ))
             .disabled(self.instance_files_busy(directory))
             .on_click(cx.listener(move |view, _, window, cx| {
                 view.change_isolation(paths.clone(), Arc::clone(&target), !isolated, window, cx);
@@ -123,7 +126,7 @@ impl RootView {
         &self,
         entry: &Instance,
         cx: &Context<'_, Self>,
-    ) -> Vec<Button> {
+    ) -> [Button; 2] {
         let directory = entry.location().directory();
         let name = entry.name();
         let deleting = self
@@ -135,25 +138,27 @@ impl RootView {
             format!("open-folder:{}", directory.display()).into(),
         ))
         .small()
-        .label("Open Folder")
-        .accessibility_label(format!("Open Folder for {name}"))
+        .label(tr(cx, "library.folder"))
+        .accessibility_label(format!("{} · {name}", tr(cx, "library.folder")))
         .disabled(self.instance_folder_is_busy(directory))
         .on_click(cx.listener(move |view, _, window, cx| {
-            view.open_instance_folder(
-                &open_directory,
-                axlauncher_core::desktop::instance_queries::InstanceFolder::Files,
-                window,
-                cx,
-            );
+            view.open_instance_folder(&open_directory, window, cx);
         }));
-        vec![
+        [
             open,
             Button::new(ElementId::Name(
                 format!("delete:{}", directory.display()).into(),
             ))
             .small()
-            .label(if deleting { "Deleting…" } else { "Delete…" })
-            .accessibility_label(format!("Delete {name}"))
+            .label(tr(
+                cx,
+                if deleting {
+                    "instance-settings.deleting"
+                } else {
+                    "instance-settings.delete"
+                },
+            ))
+            .accessibility_label(format!("{} · {name}", tr(cx, "instance-settings.delete")))
             .disabled(self.instance_files_busy(directory))
             .on_click(cx.listener(move |view, _, window, cx| {
                 view.confirm_instance_deletion(&delete_directory, window, cx);
@@ -184,7 +189,6 @@ impl RootView {
     pub(in crate::panel) fn open_instance_folder(
         &self,
         directory: &Path,
-        folder: axlauncher_core::desktop::instance_queries::InstanceFolder,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -196,7 +200,7 @@ impl RootView {
         else {
             return;
         };
-        let reply = open_folder(&self.events, data, entry, folder);
+        let reply = open_folder(&self.events, data, entry);
         cx.spawn_in(window, async move |_, cx| {
             Self::report_open_folder(reply.await, cx);
         })

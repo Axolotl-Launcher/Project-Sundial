@@ -17,7 +17,11 @@ use crate::desktop::instance_pipeline::{InstanceCommandError, edit_error, submit
 const DIRECTORY_READ: CallbackOptions =
     CallbackOptions::new("instance-directory-read", 0, Duration::from_secs(30));
 
-#[derive(Clone, Copy)]
+#[path = "browser.rs"]
+mod browser;
+pub use browser::{BrowseError, BrowserItem, FolderLocation};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstanceFolder {
     Files,
     Worlds,
@@ -29,7 +33,6 @@ pub fn open_folder(
     events: &DesktopEvents,
     data: DataRoot,
     instance: Instance,
-    folder: InstanceFolder,
 ) -> Reply<(), InstanceCommandError> {
     let tree = instance
         .location()
@@ -38,15 +41,7 @@ pub fn open_folder(
             InstanceRoot::Minecraft(root.clone())
         });
     submit(events, tree.scope(&data, events), move || {
-        use axlauncher_storage::ManagedFile;
-        let child = match folder {
-            InstanceFolder::Files => return reveal_folder(&instance, &data).map_err(edit_error),
-            InstanceFolder::Worlds => ManagedFile::InstanceSaves,
-            InstanceFolder::Screenshots => ManagedFile::InstanceScreenshots,
-            InstanceFolder::Logs => ManagedFile::InstanceLogs,
-        };
-        let path = child.path(instance.location().working_directory());
-        axlauncher_storage::open_folder(&path).map_err(edit_error)
+        reveal_folder(&instance, &data).map_err(edit_error)
     })
 }
 

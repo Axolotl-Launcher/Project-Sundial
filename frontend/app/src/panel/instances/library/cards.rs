@@ -7,7 +7,7 @@ use crate::{
     i18n::{interpolate, tr},
     launches::Launch,
 };
-use axlauncher_core::desktop::{instance_model::Instance, instance_queries::InstanceFolder};
+use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, Div, ElementId, FontWeight,
@@ -83,26 +83,6 @@ impl RootView {
             )
             .child(foot)
             .into_any_element()
-    }
-
-    fn open_tile(
-        &mut self,
-        path: &std::path::Path,
-        settings: bool,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.select_instance(path.to_owned(), cx);
-        let Some(entry) = self
-            .instances
-            .selected()
-            .filter(|entry| entry.location().directory() == path)
-        else {
-            return;
-        };
-        self.library.tools =
-            (settings || entry.content_instance().is_none()).then(|| path.to_owned());
-        self.show_instance_content(entry.id(), window, cx);
     }
 
     fn tile_actions(&self, entry: &Instance, cx: &Context<'_, Self>) -> AnyElement {
@@ -291,7 +271,7 @@ impl RootView {
         QuietMenuItem::new(tr(cx, "library.folder"))
             .icon(DesignIcon::Folder)
             .on_click(Self::tile_handler(root, move |view, window, cx| {
-                view.open_instance_folder(&path, InstanceFolder::Files, window, cx)
+                view.open_instance_folder(&path, window, cx)
             }))
     }
     fn settings_item(

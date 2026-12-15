@@ -114,3 +114,100 @@ fn assert_library_layout(window: &mut VisualTestContext, width: f32) {
         assert_eq!(first, 3);
     }
 }
+
+#[test]
+fn instance_sections_browse_real_data_and_settings_dismisses_in_place() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let startup = startup(DataDir::isolated(root.path()).unwrap(), &lifecycle);
+    let app = TestAppContext::single();
+    let (handle, view) = app.update(|cx| {
+        kit::init(cx);
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| library_root(startup, window, cx))
+        })
+        .unwrap()
+    });
+    let mut window = VisualTestContext::from_window(handle, &app);
+    window.simulate_resize(size(px(1080.), px(800.)));
+    let directory = app.read(|cx| {
+        view.read(cx)
+            .instances
+            .entries()
+            .find(|e| e.name() == "Alpha")
+            .unwrap()
+            .location()
+            .working_directory()
+            .to_owned()
+    });
+    seed_browser(&directory);
+    click(&mut window, "tile-cover:Alpha");
+    let page = app.read(|cx| view.read(cx).page);
+    click(&mut window, "library.files");
+    click(&mut window, "browser-entry:logs");
+    wait_for(&mut window, "browser-parent");
+    wait_for(&mut window, "browser-entry:latest.log");
+    click(&mut window, "browser-parent");
+    wait_for(&mut window, "browser-entry:logs");
+    click(&mut window, "library.worlds");
+    click(&mut window, "browser-entry:First");
+    wait_for(&mut window, "browser-entry:level.dat");
+    click(&mut window, "browser-parent");
+    wait_for(&mut window, "browser-entry:First");
+    click(&mut window, "library.screenshots");
+    click(&mut window, "browser-entry:Frame.png");
+    wait_for(&mut window, "instance-shot-preview");
+    window.simulate_keystrokes("escape");
+    window.run_until_parked();
+    click(&mut window, "library.logs");
+    wait_for(&mut window, "log-preview");
+    click(&mut window, "instance-detail-settings");
+    wait_for(&mut window, "instance-settings");
+    window.simulate_keystrokes("escape");
+    window.run_until_parked();
+    wait_for(&mut window, "log-preview");
+    assert!(window.debug_bounds("instance-settings").is_none());
+    click(&mut window, "instances.content");
+    wait_for(&mut window, "content-index-toolbar");
+    assert_eq!(app.read(|cx| view.read(cx).page), page);
+    app.quit();
+}
+
+fn seed_browser(root: &std::path::Path) {
+    use std::fs;
+    for folder in ["logs", "saves/First", "screenshots"] {
+        fs::create_dir_all(root.join(folder)).unwrap();
+    }
+    fs::write(root.join("logs/latest.log"), "INFO Ready\nWARN Slow\n").unwrap();
+    fs::write(root.join("saves/First/level.dat"), "level").unwrap();
+    fs::write(
+        root.join("screenshots/Frame.png"),
+        include_bytes!("../../../../../../frontend/ui/assets/loaders/fabric.png"),
+    )
+    .unwrap();
+}
+
+fn wait_for(window: &mut VisualTestContext, selector: &'static str) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        window.run_until_parked();
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        if window.debug_bounds(selector).is_some() {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "Missing {selector}");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+fn click(window: &mut VisualTestContext, selector: &'static str) {
+    wait_for(window, selector);
+    let bounds = window.debug_bounds(selector).unwrap();
+    assert!(
+        bounds.size.height > px(0.) && bounds.size.width > px(0.),
+        "{selector}: {bounds:?}"
+    );
+    window.simulate_click(bounds.center(), Modifiers::default());
+}

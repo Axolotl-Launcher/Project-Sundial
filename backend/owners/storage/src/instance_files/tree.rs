@@ -9,7 +9,39 @@ use std::path::Path;
 
 use super::DiagnosticDirectory;
 
+type DirectoryItem = (String, Option<u64>, Option<std::time::SystemTime>);
+
 impl DiagnosticDirectory {
+    /// Lists immediate children without traversing links. Only files have a size.
+    pub fn children(&self) -> io::Result<Vec<DirectoryItem>> {
+        let mut entries = Vec::new();
+        for name in self.names()? {
+            entries.extend(self.child_info(&name?));
+        }
+        Ok(entries)
+    }
+
+    fn child_info(&self, name: &std::ffi::OsStr) -> Option<DirectoryItem> {
+        let text = portable_name(name, 0)?;
+        let path = Path::new(text);
+        if let Ok(child) = self.directory(path) {
+            let time = child
+                .0
+                .dir_metadata()
+                .ok()?
+                .modified()
+                .ok()
+                .map(|t| t.into_std());
+            return Some((text.to_owned(), None, time));
+        }
+        let metadata = self.file(path).ok()?.metadata().ok()?;
+        Some((
+            text.to_owned(),
+            Some(metadata.len()),
+            metadata.modified().ok(),
+        ))
+    }
+
     /// Every regular file below the directory, by slash-separated relative name.
     pub fn walk(&self) -> io::Result<InstanceTree> {
         let mut tree = InstanceTree::default();

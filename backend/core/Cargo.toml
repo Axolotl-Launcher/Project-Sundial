@@ -43,6 +43,7 @@ axlauncher_spi = { workspace = true }
 axlauncher_state = { workspace = true }
 axlauncher_storage = { workspace = true }
 axlauncher_worker = { workspace = true }
+flate2 = { workspace = true }
 futures = { workspace = true }
 jiff = { workspace = true }
 serde_json = { workspace = true }

@@ -4,7 +4,6 @@
 use std::sync::Arc;
 
 use axlauncher_core::desktop::{
-    content_catalog::Provider,
     instance_model::{Instance, InstanceId},
     instance_settings::{InstanceTarget, submit_unlink_pack},
     instances::InstanceCommandError,
@@ -13,37 +12,16 @@ use axlauncher_core::desktop::{
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     Anchor, AnyElement, App, Button, ConfirmationKind, Context, DesignIcon, Div, Icon, IconName,
-    NoteTone, NotificationType, QuietMenuItem, TagKind, WeakEntity, Window, WindowExt, cart_note,
+    NoteTone, NotificationType, QuietMenuItem, WeakEntity, Window, WindowExt, cart_note,
     compact_secondary_button, h_flex,
     library::{Tone, button},
-    list_meta, open_quiet_confirmation, quiet_dropdown, quiet_toast, tag, tonal_button,
+    open_quiet_confirmation, quiet_dropdown, quiet_toast, tonal_button,
 };
 
 use crate::i18n::{interpolate, tr};
 use crate::panel::discover_modpacks::PackCheck;
-use crate::project_content::provider_label;
 
 use super::RootView;
-
-pub(super) fn pack_meta(entry: &Instance, cx: &App) -> Option<Div> {
-    let link = entry.pack_link()?;
-    let provider = Provider::from(link.project.platform()?);
-    let label = interpolate(
-        tr(cx, "modpack-link.meta"),
-        &[("version", &link.version_label)],
-    );
-    Some(
-        h_flex()
-            .gap_1p5()
-            .child(tag(
-                "instance-pack-source",
-                TagKind::Source,
-                provider_label(provider),
-                cx,
-            ))
-            .child(list_meta(Some(DesignIcon::Package.into()), label, cx)),
-    )
-}
 
 impl RootView {
     pub(super) fn pack_actions(&self, entry: &Instance, cx: &Context<'_, Self>) -> AnyElement {

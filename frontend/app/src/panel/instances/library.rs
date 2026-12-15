@@ -4,7 +4,6 @@
 //! Instance library, grouped by registered game directory.
 use super::{RootView, filters, instance_row};
 use crate::i18n::tr;
-use crate::panel::java::InstancePicker;
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -15,7 +14,9 @@ use std::collections::BTreeMap;
 
 mod artwork;
 mod banner;
+mod browser;
 mod cards;
+mod settings;
 mod toolbar;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -41,7 +42,7 @@ pub(in crate::panel) struct Library {
     input: Entity<InputState>,
     filters: Filters,
     creating: bool,
-    tools: Option<std::path::PathBuf>,
+    browser: Option<Entity<browser::Browser>>,
     art: artwork::Artwork,
     scroll: axlauncher_ui::ScrollHandle,
 }
@@ -57,7 +58,7 @@ impl RootView {
             input,
             filters: Filters::default(),
             creating: false,
-            tools: None,
+            browser: None,
             art: artwork::Artwork::new(cx),
             scroll: axlauncher_ui::ScrollHandle::new(),
         }
@@ -256,42 +257,8 @@ impl RootView {
         grid
     }
 
-    fn tools_open(&self, entry: &Instance) -> bool {
-        self.library.tools.as_deref() == Some(entry.location().directory())
-    }
-    pub(in crate::panel) fn close_instance_tools(&mut self, cx: &mut Context<'_, Self>) {
-        self.library.tools = None;
-        cx.notify();
-    }
-
-    pub(in crate::panel) fn instance_tools(
-        &self,
-        entry: &Instance,
-        cx: &mut Context<'_, Self>,
-    ) -> Option<Div> {
-        if !self.tools_open(entry) {
-            return None;
-        }
-        Some(
-            v_flex()
-                .gap_2()
-                .p_3()
-                .rounded_xl()
-                .bg(library::surface(cx))
-                .when(self.accounts.read(cx).selected().is_none(), |v| {
-                    v.child(self.offline_player(cx))
-                })
-                .child(self.render_instance_tools(entry, cx)),
-        )
-    }
-
-    fn toggle_instance_tools(&mut self, path: std::path::PathBuf, cx: &mut Context<'_, Self>) {
-        self.library.tools = if self.library.tools.as_ref() == Some(&path) {
-            None
-        } else {
-            Some(path)
-        };
-        cx.notify();
+    pub(in crate::panel) fn reset_instance_browser(&mut self) {
+        self.library.browser = None;
     }
 
     fn render_instance(
@@ -318,35 +285,47 @@ impl RootView {
             cx,
             Self::row_listener(entry.location().directory().to_path_buf(), cx),
         );
-        v_flex().child(row).when(selected, |instance| {
-            instance.child(self.render_instance_tools(entry, cx))
-        })
+        v_flex()
+            .child(row)
+            .when(selected, |v| v.child(self.row_tools(entry, cx)))
     }
 
-    fn render_instance_tools(
-        &self,
-        entry: &Instance,
+    fn open_tile(
+        &mut self,
+        path: &std::path::Path,
+        settings: bool,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
-    ) -> impl IntoElement + use<> {
-        v_flex()
+    ) {
+        self.select_instance(path.to_owned(), cx);
+        let Some(entry) = self
+            .instances
+            .selected()
+            .filter(|entry| entry.location().directory() == path)
+        else {
+            return;
+        };
+        if settings || entry.content_instance().is_none() {
+            self.open_instance_settings(path, window, cx);
+            return;
+        }
+        self.show_instance_content(entry.id(), window, cx);
+    }
+
+    fn row_tools(&self, entry: &Instance, cx: &mut Context<'_, Self>) -> Div {
+        let path = entry.location().directory().to_owned();
+        let settings = library::button("instance-list-settings", library::Tone::Normal, cx)
+            .icon(axlauncher_ui::DesignIcon::Settings)
+            .label(tr(cx, "navigation.settings"))
+            .on_click(cx.listener(move |view, _, window, cx| {
+                view.open_instance_settings(&path, window, cx)
+            }));
+        h_flex()
+            .py_2()
+            .px_4()
             .gap_2()
-            .px_2()
-            .py_3()
-            .child(InstancePicker::new(self.java.clone(), entry))
-            .child(
-                h_flex()
-                    .gap_2()
-                    .flex_wrap()
-                    .when(self.instances_page_is_open(), |row| {
-                        row.children(self.instance_content_button(entry, cx))
-                    })
-                    .children(self.instance_memory_button(entry, cx))
-                    .children(self.instance_upgrade_button(entry, cx))
-                    .children(self.instance_isolation_button(entry, cx))
-                    .children(self.instance_export_button(entry, cx))
-                    .children(self.rename_instance_button(entry, cx))
-                    .children(self.instance_folder_buttons(entry, cx)),
-            )
+            .children(self.instance_content_button(entry, cx))
+            .child(settings)
             .children(self.render_instance_export(entry, cx))
     }
 }
