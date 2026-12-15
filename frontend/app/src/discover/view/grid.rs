@@ -19,7 +19,6 @@ use super::super::instance::InstanceAction;
 use super::super::presentation::{CARD_HEIGHT, GRID_GAP};
 use super::super::preview::PreviewOrigin;
 use super::super::project_labels::{compact_count, primary_name};
-use super::super::toolbar::PAGE_INSET;
 use super::results::{Surface, result_id};
 use crate::i18n::tr;
 
@@ -46,7 +45,6 @@ impl Discover {
         div()
             .relative()
             .w_full()
-            .px(PAGE_INSET)
             .child(
                 div()
                     .w_full()
@@ -65,8 +63,8 @@ impl Discover {
                 )
                 .absolute()
                 .top_0()
-                .left(PAGE_INSET)
-                .right(PAGE_INSET)
+                .left_0()
+                .right_0()
                 .h_0(),
             )
             .into_any_element()

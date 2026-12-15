@@ -7,12 +7,12 @@ use axlauncher_ui::kit::base::{Pagination, PaginationItem, PaginationState};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable,
-    ElementId, Icon, IconName, IntoElement, QuietMenuItem, Sizable, Window,
+    ElementId, Icon, IconName, IntoElement, PageLayout, QuietMenuItem, Sizable, Window,
     compact_secondary_button, h_flex, px, quiet_dropdown, square_icon_button, tonal_button,
 };
 
 use super::super::pagination::PageTurn;
-use super::{Discover, PAGE_INSET, tr};
+use super::{Discover, tr};
 use crate::i18n::interpolate;
 
 impl Discover {
@@ -73,7 +73,7 @@ impl Discover {
                 .w_full()
                 .flex_shrink_0()
                 .h(px(54.))
-                .px(PAGE_INSET)
+                .px(PageLayout::new(window).inset())
                 .bg(cx.theme().background)
                 .border_t_1()
                 .border_color(cx.theme().border)

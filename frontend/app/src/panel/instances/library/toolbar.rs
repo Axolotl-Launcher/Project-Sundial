@@ -6,7 +6,7 @@ use super::{RootView, Sort, filters, group_name};
 use crate::i18n::{interpolate, tr};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Context, DesignIcon, Div, FontWeight, div, h_flex,
+    ActiveTheme, AnyElement, Context, DesignIcon, Div, PageLayout, Window, div, h_flex,
     library::{self, Tone, button, choice},
     px,
 };
@@ -44,15 +44,25 @@ impl RootView {
         self.library_changed(cx);
     }
 
-    pub(super) fn library_heading(&self, width: f32, cx: &mut Context<'_, Self>) -> Div {
+    pub(super) fn library_header(
+        &self,
+        count: usize,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Div {
+        let width = f32::from(window.viewport_size().width);
+        PageLayout::new(window).catalog_header(
+            tr(cx, "navigation.instances"),
+            self.library_tools(cx),
+            self.library_filters(width, cx),
+            self.library_sort(count, width, cx),
+            cx,
+        )
+    }
+
+    fn library_tools(&self, cx: &mut Context<'_, Self>) -> Div {
         let mode = &self.library.filters;
-        let mut head = h_flex().gap_2().flex_shrink_0().w_full().child(
-            div()
-                .mr_3()
-                .font_weight(FontWeight::BOLD)
-                .text_size(px(if width < 850. { 20. } else { 25. }))
-                .child(tr(cx, "navigation.instances")),
-        );
+        let mut head = h_flex().gap_2();
         for (fav, icon, key) in [
             (false, DesignIcon::Boxes, "library.all"),
             (true, DesignIcon::Star, "library.favorites"),
@@ -95,7 +105,7 @@ impl RootView {
             .child(layout)
     }
 
-    pub(super) fn library_filters(&self, width: f32, cx: &mut Context<'_, Self>) -> Div {
+    fn library_filters(&self, width: f32, cx: &mut Context<'_, Self>) -> Div {
         let loader = self.library_filter(Field::Loader, cx);
         let version = self.library_filter(Field::Version, cx);
         let group = self.library_filter(Field::Group, cx);
@@ -148,7 +158,7 @@ impl RootView {
         )
     }
 
-    pub(super) fn library_sort(&self, count: usize, width: f32, cx: &Context<'_, Self>) -> Div {
+    fn library_sort(&self, count: usize, width: f32, cx: &Context<'_, Self>) -> Div {
         let f = &self.library.filters;
         let mut modes = library::track(cx);
         for (group, key) in [(false, "library.flat"), (true, "library.grouped")] {

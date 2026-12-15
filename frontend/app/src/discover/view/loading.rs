@@ -11,7 +11,7 @@ use axlauncher_ui::{
 
 use super::super::presentation::{LIST_ROW_HEIGHT, ResultLayout};
 use super::results::{category_column, list_surface, stats_column};
-use super::{Discover, Output, PAGE_INSET, profile::profile_placeholder, project, skeleton_line};
+use super::{Discover, Output, profile::profile_placeholder, project, skeleton_line};
 
 const LOADING_ROWS: usize = 8;
 
@@ -65,7 +65,7 @@ impl Discover {
         let body = motion::loading_swap("catalog-project-load", content, window, cx, |cx| {
             project_placeholder(wide, cx)
         });
-        Some(div().px(PAGE_INSET).py_4().child(body).into_any_element())
+        Some(div().pt_4().child(body).into_any_element())
     }
 }
 

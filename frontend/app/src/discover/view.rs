@@ -4,8 +4,8 @@
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, ButtonVariants, CAPSULE_BOTTOM, CAPSULE_HEIGHT, Context,
-    Disableable, ElementId, Focusable, IntoElement, KeyDownEvent, Label, Render, ScrollableElement,
-    Sizable, Skeleton, Window, div, h_flex, motion, px, relative, v_flex,
+    Disableable, ElementId, Focusable, IntoElement, KeyDownEvent, Label, PageLayout, Render,
+    ScrollableElement, Sizable, Skeleton, Window, div, h_flex, motion, px, relative, v_flex,
 };
 
 use axlauncher_content_render::ContentImages;
@@ -18,7 +18,6 @@ use crate::i18n::interpolate;
 use super::pagination::{Pages, SearchBatch};
 use super::presentation::ResultLayout;
 use super::preview::{PageChange, PreviewOrigin};
-use super::toolbar::PAGE_INSET;
 use super::{Discover, Output, ProjectOutput, provider_label, tr};
 
 #[path = "view/bbsmc_download.rs"]
@@ -191,13 +190,16 @@ impl Discover {
         cx: &mut Context<'_, Self>,
     ) -> impl IntoElement + use<> {
         let notices = v_flex()
-            .px(PAGE_INSET)
             .gap_2()
             .when(self.has_notices(), |notices| notices.pb_3())
             .children(self.suggestion_list(cx))
             .children(self.error.as_ref().map(|error| error_label(error, cx)));
         let full_page = self.stashed.is_some();
         let scroll = self.catalog_scroll();
+        let body = PageLayout::new(window)
+            .body()
+            .child(notices)
+            .children(self.result_surface(window, cx));
         let content = v_flex()
             .id(if full_page {
                 "discover-project-scroll"
@@ -208,8 +210,7 @@ impl Discover {
             .overflow_y_scroll()
             .track_scroll(scroll)
             .on_click(cx.listener(|view, _, window, cx| window.focus(&view.focus, cx)))
-            .child(notices)
-            .children(self.result_surface(window, cx))
+            .child(body)
             .when(reserve_capsule, |column| {
                 column.child(
                     div()
@@ -222,7 +223,6 @@ impl Discover {
             .min_w_0()
             .when(!full_page, |page| {
                 page.child(self.render_controls(window, cx))
-                    .child(self.render_results_bar(cx))
             })
             .when(full_page, |page| page.pt_4())
             .child(
@@ -312,7 +312,6 @@ impl Discover {
                     .any(|(_, status)| *status == SourceStatus::Ok)))
         .then(|| muted(tr(cx, "discover.no-projects"), cx));
         let notes = v_flex()
-            .px(PAGE_INSET)
             .gap_2()
             .when(!notices.is_empty() || projects.is_empty(), |notes| {
                 notes.pb_3()
@@ -322,7 +321,7 @@ impl Discover {
             .children(empty);
         let results = self.render_results(projects, images, window, cx);
         motion::slide_section(
-            v_flex().w_full().child(notes).child(results).pb_4(),
+            v_flex().w_full().child(notes).child(results),
             "catalog-page",
             pages.number(),
         )

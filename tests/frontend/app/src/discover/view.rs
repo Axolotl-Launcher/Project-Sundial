@@ -74,7 +74,7 @@ fn list_loading_rows_slide_with_the_kind_then_fade_in_place() -> gpui::Result<()
         });
     });
     let (start, top, alpha) = loading_row(&mut window).expect("full-width list skeleton");
-    assert_eq!(start, PAGE_INSET);
+    assert_eq!(start, window.update(|w, _| PageLayout::new(w).inset()));
     assert_eq!(alpha, 1.);
     #[cfg(debug_assertions)]
     assert_inline_status(&mut window, top);
@@ -126,7 +126,7 @@ fn assert_inline_status(window: &mut VisualTestContext, top: gpui::Pixels) {
 fn loading_row(window: &mut VisualTestContext) -> Option<(gpui::Pixels, gpui::Pixels, f32)> {
     window.update(|window, cx| {
         window.draw(cx).clear(cx);
-        let width = window.viewport_size().width - PAGE_INSET * 2.;
+        let width = window.viewport_size().width - PageLayout::new(window).inset() * 2.;
         window.painted_quads().into_iter().find_map(|quad| {
             let bounds = quad.bounds.map(|p| px(p.as_f32() / window.scale_factor()));
             let alpha = quad.background.as_solid()?.a;
@@ -315,7 +315,7 @@ fn assert_catalog_surface(window: &mut Window, cx: &mut App) {
     let layout = bound("discover-layout").unwrap();
     assert!(bound("catalog-mode").is_none());
     assert!(bound("catalog-sort").is_some());
-    assert!(target.right() <= window.viewport_size().width - PAGE_INSET);
+    assert!(target.right() <= window.viewport_size().width - PageLayout::new(window).inset());
     for kind in [
         "modpack",
         "mod",

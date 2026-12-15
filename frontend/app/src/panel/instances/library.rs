@@ -8,7 +8,7 @@ use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, Div, Entity, InputEvent, InputState, IntoElement, Label,
-    ScrollableElement, Window, div, h_flex, library, motion, px, v_flex,
+    PageLayout, ScrollableElement, Window, div, h_flex, library, motion, v_flex,
 };
 use std::collections::BTreeMap;
 
@@ -154,7 +154,8 @@ impl RootView {
             .filter(|entry| !self.library.filters.favorites || self.favorite(entry));
         let groups = self.library.groups(entries, cx);
         let count = groups.values().map(Vec::len).sum();
-        let width = f32::from(window.viewport_size().width);
+        let layout = PageLayout::new(window);
+        let width = f32::from(layout.content_width());
         let mut body = v_flex().w_full().gap_3().flex_shrink_0();
         for (group, entries) in groups {
             body = body
@@ -166,62 +167,58 @@ impl RootView {
         } else {
             "library.no-results"
         };
-        self.library_page(body, width, count, empty, cx)
-    }
-
-    fn library_page(
-        &self,
-        body: Div,
-        width: f32,
-        count: usize,
-        empty: &'static str,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
-        let mode = &self.library.filters;
+        let content = self.library_content(layout, body, count, empty, cx);
         v_flex()
             .id("instances")
             .size_full()
             .min_h_0()
-            .px(if width < 900. { px(16.) } else { px(28.) })
-            .py_3()
-            .gap_3()
             .on_key_down(cx.listener(|view, event, window, cx| {
                 filters::shortcut(event, &view.library.input, window, cx)
             }))
-            .child(self.library_heading(width, cx))
-            .child(self.library_filters(width, cx))
-            .child(self.library_sort(count, width, cx))
+            .child(self.library_header(count, window, cx))
             .child(
                 v_flex()
                     .id("instance-library-scroll")
                     .flex_1()
                     .min_h_0()
-                    .gap_3()
                     .overflow_y_scroll()
                     .track_scroll(&self.library.scroll)
                     .vertical_scrollbar(&self.library.scroll)
-                    .when(self.library.creating, |v| {
-                        v.child(self.profile_creation.clone())
-                    })
-                    .children(self.instances.issues().map(|issue| {
-                        Label::new(issue.to_string())
-                            .text_xs()
-                            .text_color(cx.theme().danger)
-                    }))
-                    .when(count == 0, |list| {
-                        list.child(
-                            Label::new(tr(cx, empty)).text_color(cx.theme().muted_foreground),
-                        )
-                    })
-                    .child(motion::slide_section(
-                        body,
-                        "library-layout",
-                        usize::from(mode.list)
-                            + 2 * usize::from(mode.grouped)
-                            + 4 * usize::from(mode.favorites),
-                    )),
+                    .child(content),
             )
             .into_any_element()
+    }
+
+    fn library_content(
+        &self,
+        layout: PageLayout,
+        body: Div,
+        count: usize,
+        empty: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let mode = &self.library.filters;
+        layout
+            .body()
+            .gap_3()
+            .when(self.library.creating, |v| {
+                v.child(self.profile_creation.clone())
+            })
+            .children(self.instances.issues().map(|issue| {
+                Label::new(issue.to_string())
+                    .text_xs()
+                    .text_color(cx.theme().danger)
+            }))
+            .when(count == 0, |list| {
+                list.child(Label::new(tr(cx, empty)).text_color(cx.theme().muted_foreground))
+            })
+            .child(motion::slide_section(
+                body,
+                "library-layout",
+                usize::from(mode.list)
+                    + 2 * usize::from(mode.grouped)
+                    + 4 * usize::from(mode.favorites),
+            ))
     }
 
     fn library_group(
@@ -244,7 +241,7 @@ impl RootView {
                         .map(|(index, entry)| self.render_instance(index, entry, cx)),
                 );
         }
-        let columns = (((width - 120.) / 313.).floor() as u16).max(1);
+        let columns = ((width / 313.).floor() as u16).max(1);
         let mut grid = div()
             .w_full()
             .grid()

@@ -202,6 +202,10 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
     Ok(())
 }
 
+#[cfg(debug_assertions)]
+#[path = "shell/layout.rs"]
+mod layout;
+
 fn header_alpha(window: &mut VisualTestContext, header: Bounds<Pixels>) -> f32 {
     window.update(|window, cx| {
         window.draw(cx).clear(cx);

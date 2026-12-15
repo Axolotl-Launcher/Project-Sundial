@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Discover's header vocabulary from the Figma page "发现 / 模组预览与安装":
-//! the page title and kind tabs, the search field and the install target.
+//! the kind tabs, the search field and the install target.
 //! The caller fills the slots and owns every interaction.
 
+use crate::page::SEARCH_HEIGHT;
 use gpui_kit::base::{ElementExt as _, LogicalStyledExt};
 use gpui_kit::component::button::ButtonCustomVariant;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -15,17 +16,14 @@ use crate::{
     div, h_flex, px, rgb, tokens, v_flex,
 };
 
-const TITLE_TEXT: crate::Pixels = px(25.);
 const CHOICE_HEIGHT: crate::Pixels = px(44.);
 const CHOICE_RADIUS: crate::Pixels = px(12.);
 const CHOICE_START: crate::Pixels = px(14.);
 const FILE_ACTION: crate::Pixels = px(40.);
-const TITLE_LINE: crate::Pixels = px(36.);
 const KIND_HEIGHT: crate::Pixels = px(36.);
 const KIND_RADIUS: crate::Pixels = px(12.);
 const KIND_ICON: crate::Pixels = px(18.);
 const KIND_TEXT: crate::Pixels = px(15.);
-const SEARCH_HEIGHT: crate::Pixels = px(52.);
 const SEARCH_RADIUS: crate::Pixels = px(16.);
 const SEARCH_INSET: crate::Pixels = px(7.);
 const SEARCH_TEXT: crate::Pixels = px(16.);
@@ -44,17 +42,6 @@ const TARGET_ART: crate::Pixels = px(36.);
 const TARGET_ART_RADIUS: crate::Pixels = px(11.);
 const TARGET_TITLE: crate::Pixels = px(15.);
 const TARGET_SUBTITLE: crate::Pixels = px(12.);
-
-/// Builds the page title at the start of Discover's header row.
-pub fn discover_title(text: impl Into<SharedString>, cx: &App) -> Div {
-    div()
-        .flex_shrink_0()
-        .text_size(TITLE_TEXT)
-        .line_height(TITLE_LINE)
-        .font_weight(FontWeight::BOLD)
-        .text_color(cx.theme().foreground)
-        .child(text.into())
-}
 
 /// The active surface follows the selected kind, including wrapped rows and the overflow trigger.
 pub fn kind_tabs(

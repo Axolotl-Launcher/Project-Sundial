@@ -8,8 +8,8 @@ use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_ui::GroupBox;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Button, Context, DesignIcon, Disableable, ElementId, Icon, IconName,
-    IntoElement, Label, Render, ScrollableElement, Sizable, StyledExt, Window, div, h_flex,
+    ActiveTheme, AnyElement, Button, Context, DesignIcon, Disableable, Div, ElementId, Icon,
+    IconName, IntoElement, Label, PageLayout, Render, ScrollableElement, Sizable, Window, h_flex,
     navigation_rail, navigation_tile, shell_title_bar, v_flex,
 };
 
@@ -156,25 +156,17 @@ impl RootView {
         }
     }
 
-    fn render_header(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
-        let header = v_flex().gap_2();
+    fn render_header(&self, layout: PageLayout, cx: &Context<'_, Self>) -> Div {
+        let tools = h_flex().justify_end();
         #[cfg(feature = "dev-tools")]
         if self.page == Page::ComponentPreview {
-            return header.child(Label::new(self.page.label(cx)).text_xl());
+            return layout.header(self.page.label(cx), tools, cx);
         }
-        header
-            .child(
-                h_flex()
-                    .justify_between()
-                    .child(Label::new(self.page.label(cx)).text_xl())
-                    .child(
-                        Button::new("reload-all")
-                            .label(tr(cx, "navigation.reload"))
-                            .disabled(self.settings_client.is_none())
-                            .on_click(cx.listener(|view, _, window, cx| view.reload(window, cx))),
-                    ),
-            )
-            .children(self.render_notices(cx))
+        let reload = Button::new("reload-all")
+            .label(tr(cx, "navigation.reload"))
+            .disabled(self.settings_client.is_none())
+            .on_click(cx.listener(|view, _, window, cx| view.reload(window, cx)));
+        layout.header(self.page.label(cx), tools.child(reload), cx)
     }
 
     /// The settings notice and the latest operation result, when either exists.
@@ -325,37 +317,39 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> axlauncher_ui::Div {
-        let page = v_flex().size_full().min_h_0().min_w_0();
+        let layout = PageLayout::new(window);
+        let page = v_flex().size_full().min_h_0().min_w_0().children(
+            self.render_notices(cx)
+                .map(|notices| notices.px(layout.inset()).py_2()),
+        );
         if self.page_is_full_bleed() {
-            return page
-                .children(self.render_notices(cx).map(|notices| notices.px_6().py_2()))
-                .child(
-                    v_flex()
-                        .flex_1()
-                        .min_h_0()
-                        .w_full()
-                        .children(self.page_sections(window, cx)),
-                );
+            return page.child(
+                v_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .children(self.page_sections(window, cx)),
+            );
         }
+        let page = page.child(self.render_header(layout, cx));
         if self.page == Page::Settings {
             return page.children(self.page_sections(window, cx));
         }
-        page.gap_4()
-            .child(div().px_6().pt_6().child(self.render_header(cx)))
-            .child(
-                div()
-                    .v_flex()
-                    .flex_1()
-                    .min_h_0()
-                    .px_6()
-                    .pb_6()
-                    .gap_5()
-                    .overflow_y_scrollbar()
-                    .id(ElementId::Name(
-                        format!("page-scroll-{}", self.page.navigation_id()).into(),
-                    ))
-                    .children(self.page_sections(window, cx)),
-            )
+        page.child(
+            v_flex()
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scrollbar()
+                .id(ElementId::Name(
+                    format!("page-scroll-{}", self.page.navigation_id()).into(),
+                ))
+                .child(
+                    layout
+                        .body()
+                        .gap_5()
+                        .children(self.page_sections(window, cx)),
+                ),
+        )
     }
 }
 

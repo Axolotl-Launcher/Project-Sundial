@@ -7,30 +7,26 @@ use super::{COVER_HEIGHT, COVER_WIDTH, FILTER_WIDTH, LabHome, TOOLS, Tool, categ
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Context, IconName, IntoElement, Label, Render, ScrollableElement,
-    SurfaceLevels, TagKind, Window, compact_select, div, h_flex, img, motion, primary_button, px,
-    search_input, secondary_button, square_icon_button, tag, v_flex,
+    ActiveTheme, AnyElement, Context, Div, IconName, IntoElement, Label, PageLayout, Render,
+    ScrollableElement, SurfaceLevels, TagKind, Window, compact_select, div, h_flex, img, motion,
+    primary_button, px, search_input, secondary_button, square_icon_button, tag, v_flex,
 };
 
 impl LabHome {
-    fn header(&self, cx: &Context<'_, Self>) -> AnyElement {
+    fn header(&self, layout: PageLayout, cx: &Context<'_, Self>) -> Div {
         let key = if TOOLS.len() == 1 {
             "lab.tool-count"
         } else {
             "lab.tool-count-plural"
         };
-        v_flex()
-            .child(
-                Label::new(tr(cx, "lab.title"))
-                    .text_2xl()
-                    .font_weight(axlauncher_ui::FontWeight::BOLD),
-            )
-            .child(
-                Label::new(tr(cx, key).replace("{count}", &TOOLS.len().to_string()))
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground),
-            )
-            .into_any_element()
+        let count = h_flex().child(
+            Label::new(tr(cx, key).replace("{count}", &TOOLS.len().to_string()))
+                .text_sm()
+                .text_color(cx.theme().muted_foreground),
+        );
+        layout
+            .header(tr(cx, "lab.title"), count, cx)
+            .child(self.filters(cx))
     }
 
     fn filters(&self, cx: &Context<'_, Self>) -> AnyElement {
@@ -200,18 +196,22 @@ impl LabHome {
             .into_any_element()
     }
 
-    fn tool_list(&self, cx: &Context<'_, Self>) -> AnyElement {
+    fn tool_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
+        let layout = PageLayout::new(window);
         v_flex()
             .id("lab-home")
             .size_full()
             .min_h_0()
-            .gap_6()
-            .p_6()
             .bg(SurfaceLevels::current(cx).floor)
-            .overflow_y_scrollbar()
-            .child(self.header(cx))
-            .child(self.filters(cx))
-            .child(self.list(cx))
+            .child(self.header(layout, cx))
+            .child(
+                v_flex()
+                    .id("lab-tools")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scrollbar()
+                    .child(layout.body().child(self.list(cx))),
+            )
             .into_any_element()
     }
 }
@@ -228,7 +228,7 @@ impl Render for LabHome {
         let content = if showing_tool {
             self.tool_page(cx)
         } else {
-            self.tool_list(cx)
+            self.tool_list(window, cx)
         };
         let slide = match (showing_tool, detail) {
             (false, true) => Some(motion::PageSlide::Forward),

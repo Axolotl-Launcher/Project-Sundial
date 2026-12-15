@@ -37,6 +37,8 @@ mod locale;
 mod menu;
 pub mod motion;
 mod overlays;
+#[path = "shell/page.rs"]
+mod page;
 mod palette;
 #[path = "palette/colors.rs"]
 mod palette_colors;
@@ -81,8 +83,8 @@ pub use controls::{
 };
 pub use controls::{choose_directory, choose_file};
 pub use discover::{
-    bare_search_input, captioned_rule, choice_trigger, discover_title, file_action, kind_tab,
-    kind_tabs, search_field, shortcut_hint, source_trigger, target_selector,
+    bare_search_input, captioned_rule, choice_trigger, file_action, kind_tab, kind_tabs,
+    search_field, shortcut_hint, source_trigger, target_selector,
 };
 pub use discover_capsule::{
     CAPSULE_BOTTOM, CAPSULE_HEIGHT, capsule_art, capsule_count, capsule_next, capsule_rule,
@@ -119,6 +121,7 @@ pub use overlays::{
     ConfirmationKind, dialog_smoke, open_quiet_confirmation, open_quiet_dialog, quiet_popover,
     quiet_popover_at,
 };
+pub use page::PageLayout;
 pub use palette::Palette;
 pub use shell::{
     QuietTabs, TagKind, breadcrumb, breadcrumb_item, category_chip, edge_tabs, folder_trail,

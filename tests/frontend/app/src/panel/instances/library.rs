@@ -6,7 +6,7 @@ use crate::panel::shell::Page;
 use axlauncher_core::desktop::{bootstrap, events::DesktopLifecycle};
 use axlauncher_state::profile::{self, Game};
 use axlauncher_storage::{DataDir, DataPath};
-use axlauncher_ui::{Palette, WindowOptions, kit, size};
+use axlauncher_ui::{Palette, WindowOptions, kit, px, size};
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
 fn startup(data: DataDir, lifecycle: &DesktopLifecycle) -> crate::Startup {

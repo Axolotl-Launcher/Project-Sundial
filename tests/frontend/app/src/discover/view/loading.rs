@@ -6,10 +6,10 @@ use axlauncher_core::desktop::events::DesktopLifecycle;
 use axlauncher_ui::{Palette, WindowOptions, accessibility_snapshots, kit, px, size};
 use gpui::{TestAppContext, VisualTestContext};
 
-use super::PAGE_INSET;
 use crate::discover::preview::ProjectOrigin;
 use crate::discover::tests::{pending_lookup, test_discover};
 use crate::i18n::tr;
+use axlauncher_ui::PageLayout;
 
 #[test]
 fn project_loading_follows_the_detail_columns_and_ends_on_error() -> gpui::Result<()> {
@@ -68,6 +68,7 @@ fn project_loading_follows_the_detail_columns_and_ends_on_error() -> gpui::Resul
 fn verify_placeholders(window: &mut VisualTestContext, width: f32) {
     window.update(|window, cx| {
         window.draw(cx).clear(cx);
+        let inset = PageLayout::new(window).inset();
         let nodes = accessibility_snapshots(window);
         let loading = tr(cx, "discover.loading");
         assert!(nodes.iter().all(|node| node.value() != Some(loading)));
@@ -80,26 +81,22 @@ fn verify_placeholders(window: &mut VisualTestContext, width: f32) {
         let icon = element(80., 80.);
         let action = element(96., 36.);
         let tabs = element(112., 36.);
-        assert!(icon.left() > PAGE_INSET && icon.right() < action.left());
+        assert!(icon.left() > inset && icon.right() < action.left());
         assert_eq!(icon.center().y, action.center().y);
         assert!(tabs.top() > icon.bottom());
-        assert_eq!(tabs.left(), PAGE_INSET);
+        assert_eq!(tabs.left(), inset);
         let profile = quads
             .iter()
             .find(|q| q.size.width == px(304.) && q.size.height > px(120.));
         if width >= 1040. {
             let profile = profile.expect("compatibility column");
             assert_eq!(profile.top(), tabs.top());
-            assert_eq!(profile.right(), px(width) - PAGE_INSET);
+            assert_eq!(profile.right(), px(width) - inset);
         } else {
             assert!(profile.is_none());
-            assert!(
-                quads
-                    .iter()
-                    .any(|q| q.size.width == px(width) - PAGE_INSET * 2.
-                        && q.top() > tabs.bottom()
-                        && q.size.height > px(150.))
-            );
+            assert!(quads.iter().any(|q| q.size.width == px(width) - inset * 2.
+                && q.top() > tabs.bottom()
+                && q.size.height > px(150.)));
         }
     });
 }

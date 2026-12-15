@@ -18,7 +18,6 @@ use super::super::instance::InstanceAction;
 use super::super::presentation::LIST_ROW_HEIGHT;
 use super::super::preview::PreviewOrigin;
 use super::super::project_icon::project_icon;
-use super::super::toolbar::PAGE_INSET;
 use super::super::{
     Discover,
     project_labels::{category_labels, compact_count, primary_name},
@@ -233,15 +232,11 @@ impl Discover {
 }
 
 pub(super) fn list_surface(rows: Vec<AnyElement>) -> AnyElement {
-    div()
-        .px(PAGE_INSET)
-        .child(
-            v_flex()
-                .w_full()
-                .overflow_hidden()
-                .rounded(LIST_RADIUS)
-                .children(rows),
-        )
+    v_flex()
+        .w_full()
+        .overflow_hidden()
+        .rounded(LIST_RADIUS)
+        .children(rows)
         .into_any_element()
 }
 

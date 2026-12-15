@@ -10,10 +10,10 @@ use std::rc::Rc;
 use axlauncher_core::desktop::content_catalog::SourceStatus;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, CatalogMark, Context, DesignIcon, Focusable, Icon,
-    IntoElement, QuietMenu, QuietMenuItem, QuietTabs, Role, Window, active_filter_button,
-    bare_search_input, discover_title, div, filter_button, h_flex, quiet_dropdown, search_field,
-    secondary_button, shortcut_hint, source_trigger, v_flex,
+    ActiveTheme, Anchor, AnyElement, App, CatalogMark, Context, DesignIcon, Div, Focusable, Icon,
+    IntoElement, PageLayout, QuietMenu, QuietMenuItem, QuietTabs, Role, Window,
+    active_filter_button, bare_search_input, div, filter_button, h_flex, quiet_dropdown,
+    search_field, secondary_button, shortcut_hint, source_trigger,
 };
 
 use super::presentation::ResultLayout;
@@ -21,8 +21,6 @@ use super::scope::{SCOPES, scope_label};
 use super::{Discover, Output, Provider, SearchOrder, SearchScope, sort_options, tr};
 use crate::i18n::interpolate;
 
-/// Horizontal inset of the page content.
-pub(super) const PAGE_INSET: axlauncher_ui::Pixels = axlauncher_ui::px(30.);
 type IndexSelection = dyn Fn(&usize, &mut Window, &mut App);
 
 impl Discover {
@@ -31,28 +29,23 @@ impl Discover {
         window: &Window,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement + use<> {
-        v_flex()
+        let tools = h_flex()
+            .items_start()
+            .gap_3()
+            .child(div().min_w_0().flex_1().child(self.render_kinds(cx)))
+            .child(div().flex_shrink_0().child(self.render_layout_toggle(cx)));
+        let filters = h_flex()
             .w_full()
-            .flex_shrink_0()
-            .px(PAGE_INSET)
-            .pt_3p5()
-            .gap_4()
-            .child(
-                h_flex()
-                    .w_full()
-                    .items_start()
-                    .gap_6()
-                    .child(discover_title(tr(cx, "navigation.discover"), cx))
-                    .child(div().min_w_0().flex_1().child(self.render_kinds(cx)))
-                    .child(div().flex_shrink_0().child(self.render_layout_toggle(cx))),
-            )
-            .child(
-                h_flex()
-                    .w_full()
-                    .gap_3p5()
-                    .child(self.render_search(window, cx))
-                    .child(self.render_target(cx)),
-            )
+            .gap_3p5()
+            .child(self.render_search(window, cx))
+            .child(self.render_target(cx));
+        PageLayout::new(window).catalog_header(
+            tr(cx, "navigation.discover"),
+            tools,
+            filters,
+            self.render_results_bar(cx),
+            cx,
+        )
     }
 
     fn render_search(&self, window: &Window, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
@@ -109,13 +102,10 @@ impl Discover {
     }
 
     /// The count, filters and lookup tools in the row above the results.
-    pub(super) fn render_results_bar(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+    fn render_results_bar(&self, cx: &Context<'_, Self>) -> Div {
         h_flex()
             .w_full()
             .flex_shrink_0()
-            .px(PAGE_INSET)
-            .pt_4()
-            .pb_3()
             .gap_3()
             .justify_between()
             .child(

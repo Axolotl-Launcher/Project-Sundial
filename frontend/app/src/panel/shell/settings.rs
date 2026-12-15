@@ -6,7 +6,8 @@ use super::{RootView, navigation::SettingsSection as Section};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, Context, DesignIcon, Div, IntoElement, ScrollableElement, Window, div, h_flex,
+    AnyElement, Context, DesignIcon, Div, IntoElement, PageLayout, ScrollableElement, Window, div,
+    h_flex,
     library::{Tone, button},
     motion, px, v_flex,
 };
@@ -32,6 +33,7 @@ const TABS: [(Section, DesignIcon, &str); 4] = [
 
 impl RootView {
     pub(super) fn settings_page(&self, window: &Window, cx: &mut Context<'_, Self>) -> Div {
+        let layout = PageLayout::new(window);
         let compact = window.viewport_size().width < px(840.);
         let current = self.navigation.settings;
         let mut tabs = h_flex().w_full().gap_1().flex_shrink_0();
@@ -54,27 +56,27 @@ impl RootView {
             .w_full()
             .overflow_y_scrollbar()
             .child(
-                v_flex()
-                    .w_full()
-                    .max_w(px(1080.))
-                    .mx_auto()
-                    .pb_6()
-                    .gap_3()
-                    .flex_shrink_0()
-                    .child(self.settings_content(cx)),
+                layout.body().child(
+                    v_flex()
+                        .w_full()
+                        .max_w(px(1080.))
+                        .mx_auto()
+                        .gap_3()
+                        .flex_shrink_0()
+                        .child(self.settings_content(cx)),
+                ),
             );
         v_flex()
-            .size_full()
+            .flex_1()
             .min_h_0()
-            .gap_4()
-            .child(div().px_6().pt_6().child(self.render_header(cx)))
+            .gap_3()
             .child(
                 div()
-                    .px_6()
+                    .px(layout.inset())
                     .child(div().max_w(px(1080.)).mx_auto().child(tabs)),
             )
             .child(motion::slide_section(
-                v_flex().flex_1().min_h_0().px_6().child(body),
+                v_flex().flex_1().min_h_0().child(body),
                 "settings-section",
                 index,
             ))
