@@ -8,6 +8,11 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{ActiveTheme, Context, Div, ElementId, Window, div, motion, v_flex};
 
 use super::{PAGE_RADIUS, Page, RootView};
+use crate::panel::instances::Workflow;
+use axlauncher_ui::{
+    AnyElement, AnyView, DismissEvent, Entity, EventEmitter, Focusable, IntoElement, Render,
+    WindowExt,
+};
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub(super) enum SettingsSection {
@@ -21,14 +26,97 @@ pub(super) enum SettingsSection {
 #[derive(Default)]
 pub(in crate::panel) struct Navigation {
     pub(super) settings: SettingsSection,
+    workflow: Option<MountedWorkflow>,
     pending: Option<(Page, motion::PageSlide)>,
     entrance: motion::PageSlide,
 }
 
+struct MountedWorkflow {
+    parent: Page,
+    body: AnyView,
+    focus: axlauncher_ui::FocusHandle,
+}
+
+impl Navigation {
+    pub(super) fn workflow_body(&self) -> AnyElement {
+        self.workflow
+            .as_ref()
+            .map(|workflow| workflow.body.clone().into_any_element())
+            .unwrap_or_else(|| div().into_any_element())
+    }
+}
+
+impl Page {
+    fn is_workflow(self) -> bool {
+        matches!(self, Self::InstanceUpgrade(_) | Self::InstanceExport(_))
+    }
+}
+
 impl RootView {
+    pub(in crate::panel) fn enter_workflow(
+        &mut self,
+        workflow: Workflow,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        window.close_dialog(cx);
+        match workflow {
+            Workflow::Upgrade(id, editor) => {
+                self.mount_workflow(Page::InstanceUpgrade(id), editor, window, cx)
+            }
+            Workflow::Export(id, editor) => {
+                self.mount_workflow(Page::InstanceExport(id), editor, window, cx)
+            }
+        }
+    }
+
+    fn mount_workflow<T: Render + Focusable + EventEmitter<DismissEvent> + 'static>(
+        &mut self,
+        page: Page,
+        editor: Entity<T>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        cx.subscribe_in(&editor, window, |view, _, _: &DismissEvent, window, cx| {
+            view.leave_workflow(window, cx)
+        })
+        .detach();
+        self.navigation.workflow = Some(MountedWorkflow {
+            parent: self.page,
+            focus: editor.read(cx).focus_handle(cx),
+            body: editor.into(),
+        });
+        self.navigate(page, window, cx);
+    }
+
+    fn leave_workflow(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(workflow) = &self.navigation.workflow else {
+            return;
+        };
+        let parent = match workflow.parent {
+            Page::InstanceContent(id) if self.content_instance_entry(id).is_some() => {
+                workflow.parent
+            }
+            _ => Page::Instances,
+        };
+        self.navigate(parent, window, cx);
+    }
+
+    fn sync_workflow(&mut self, page: Page, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if !page.is_workflow() {
+            self.navigation.workflow = None;
+            return;
+        }
+        if let Some(workflow) = &self.navigation.workflow {
+            workflow.focus.focus(window, cx);
+        }
+    }
+
     pub(super) fn selected_page(&self) -> Page {
         match self.navigation.pending.map_or(self.page, |(page, _)| page) {
-            Page::InstanceContent(_) => Page::Instances,
+            Page::InstanceContent(_) | Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
+                Page::Instances
+            }
             page => page,
         }
     }
@@ -78,6 +166,8 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) {
         let slide = match (self.page, page) {
+            (from, _) if from.is_workflow() => motion::PageSlide::Back,
+            (_, to) if to.is_workflow() => motion::PageSlide::Forward,
             (Page::InstanceContent(_), Page::Instances) => motion::PageSlide::Back,
             (_, Page::InstanceContent(_)) | (Page::InstanceContent(_), Page::Discover) => {
                 motion::PageSlide::Forward
@@ -86,11 +176,13 @@ impl RootView {
         };
         // Discover callers bind a specific project or instance immediately after navigation.
         if !cx.reduce_motion()
-            && matches!(
-                (self.page, page),
-                (Page::Instances, Page::InstanceContent(_))
-                    | (Page::InstanceContent(_), Page::Instances)
-            )
+            && (self.page.is_workflow()
+                || page.is_workflow()
+                || matches!(
+                    (self.page, page),
+                    (Page::Instances, Page::InstanceContent(_))
+                        | (Page::InstanceContent(_), Page::Instances)
+                ))
         {
             self.navigation.pending = Some((page, slide));
             cx.notify();
@@ -130,6 +222,7 @@ impl RootView {
             self.navigation.entrance = slide;
         }
         self.page = page;
+        self.sync_workflow(page, window, cx);
         if discover_changed && page == Page::Discover {
             self.discover.update(cx, |view, cx| view.browse(window, cx));
         } else if discover_changed {
@@ -146,6 +239,8 @@ impl RootView {
 
     pub(super) fn render_page(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> Div {
         let key = match self.page {
+            Page::InstanceExport(id) => ElementId::from(format!("export-page-{id:?}")),
+            Page::InstanceUpgrade(id) => ElementId::from(format!("upgrade-page-{id:?}")),
             Page::InstanceContent(id) => ElementId::from(format!("instance-content-{id:?}")),
             page => ElementId::from((ElementId::from("page-content"), page.navigation_id())),
         };

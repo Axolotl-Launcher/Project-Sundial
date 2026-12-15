@@ -12,12 +12,12 @@ use axlauncher_core::desktop::accounts::PreviewSession;
 use axlauncher_core::desktop::accounts::SignInProxy;
 use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::content::ContentClient;
-use axlauncher_core::desktop::events::{DesktopEvents, EventOrigin, EventScope};
-use axlauncher_core::desktop::instance_model::{Instance, InstanceId};
+use axlauncher_core::desktop::events::{DesktopEvents, EventOrigin, EventScope, EventView};
+use axlauncher_core::desktop::instance_model::{Instance, InstanceId, InstanceRoot};
 use axlauncher_core::desktop::modpacks::ModpackClient;
 use axlauncher_core::desktop::settings::{
-    SettingsClient, SettingsCommandError, SettingsReply, SettingsSnapshot, ThemeChoice,
-    fallen_proxy,
+    MinecraftRoot, SettingsClient, SettingsCommandError, SettingsCommitted, SettingsReply,
+    SettingsSnapshot, ThemeChoice, fallen_proxy,
 };
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
 use axlauncher_ui::{AppContext, Context, Entity, InputState, Task, Window};
@@ -261,7 +261,7 @@ impl RootView {
         }
     }
 
-    fn registered_pack_roots(&self) -> Vec<axlauncher_core::desktop::settings::MinecraftRoot> {
+    fn registered_pack_roots(&self) -> Vec<MinecraftRoot> {
         self.settings
             .as_ref()
             .map(|settings| settings.minecraft_roots().cloned().collect::<Vec<_>>())
@@ -271,28 +271,22 @@ impl RootView {
     pub(super) fn pack_destinations(
         &self,
     ) -> (
-        Vec<axlauncher_core::desktop::settings::MinecraftRoot>,
+        Vec<MinecraftRoot>,
         crate::modpacks::install_folder::TakenFolders,
     ) {
         let roots = self.registered_pack_roots();
-        let folders =
-            std::iter::once(axlauncher_core::desktop::instance_model::InstanceRoot::Workspace)
-                .chain(
-                    roots
-                        .iter()
-                        .cloned()
-                        .map(axlauncher_core::desktop::instance_model::InstanceRoot::Minecraft),
-                )
-                .map(|root| {
-                    let folders = self
-                        .instances
-                        .entries()
-                        .filter(|entry| entry.location().belongs_to(&root))
-                        .filter_map(discover_modpacks::folder_name)
-                        .collect::<std::collections::BTreeSet<_>>();
-                    (root, folders)
-                })
-                .collect();
+        let folders = std::iter::once(InstanceRoot::Workspace)
+            .chain(roots.iter().cloned().map(InstanceRoot::Minecraft))
+            .map(|root| {
+                let folders = self
+                    .instances
+                    .entries()
+                    .filter(|entry| entry.location().belongs_to(&root))
+                    .filter_map(discover_modpacks::folder_name)
+                    .collect::<std::collections::BTreeSet<_>>();
+                (root, folders)
+            })
+            .collect();
         (roots, folders)
     }
 
@@ -331,6 +325,15 @@ impl RootView {
         self.navigate(shell::Page::InstanceContent(id), window, cx);
     }
 
+    fn show_workflow(
+        &mut self,
+        editor: instances::Workflow,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.enter_workflow(editor, window, cx);
+    }
+
     fn show_operation_error(&mut self, message: impl Into<String>) {
         let message = message.into();
         #[cfg(feature = "dev-tools")]
@@ -354,11 +357,7 @@ impl RootView {
 
     fn apply_settings_reply(
         &mut self,
-        commit: Option<
-            &axlauncher_core::desktop::events::EventView<
-                axlauncher_core::desktop::settings::SettingsCommitted,
-            >,
-        >,
+        commit: Option<&EventView<SettingsCommitted>>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {

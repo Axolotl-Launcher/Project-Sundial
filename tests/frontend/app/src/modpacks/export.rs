@@ -43,5 +43,5 @@ fn an_empty_pack_name_falls_back_to_a_stem() {
     );
 }
 
-#[path = "export/dialog_tests.rs"]
-mod dialog_tests;
+#[path = "export/page_tests.rs"]
+mod page_tests;

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Stable dialog chrome surrounding the upgrade steps.
+//! Page layout surrounding the upgrade steps.
 use super::{
     Phase, UpgradeEditor,
     overview::{notice, target_label},
@@ -10,10 +10,10 @@ use crate::i18n::tr;
 use axlauncher_core::desktop::installation::InstanceUpgradeProgress;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, Button, Context, DesignIcon, Div, FontWeight, Icon, IntoElement,
-    ProgressState, Render, ScrollableElement, Sizable, Window, WindowExt, div, h_flex,
+    ActiveTheme, App, Button, Context, DesignIcon, DismissEvent, Div, FontWeight, Icon,
+    IntoElement, ProgressState, Render, ScrollableElement, Sizable, Window, div, h_flex,
     library::{self, Tone, button},
-    motion, primary_button, px, quiet_progress, v_flex,
+    motion, primary_button, px, quiet_progress, v_flex, workflow,
 };
 
 impl Phase {
@@ -29,25 +29,40 @@ impl Phase {
 }
 
 impl Render for UpgradeEditor {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let step = self.phase.step();
         let transition = if matches!(self.phase, Phase::Planning(_)) {
             1
         } else {
             step * 2
         };
-        let height = (window.viewport_size().height - px(178.)).clamp(px(270.), px(494.));
         let body = self.body(cx);
         let footer = self.footer(cx);
-        v_flex()
+        workflow::page()
             .id("upgrade-editor")
             .track_focus(&self.focus)
             .debug_selector(|| "upgrade-editor".into())
-            .w_full()
-            .min_w_0()
-            .h(height)
-            .gap_3()
-            .child(steps(step, cx))
+            .on_key_down(
+                cx.listener(|_, event: &axlauncher_ui::KeyDownEvent, _, cx| {
+                    Self::escape(event, cx)
+                }),
+            )
+            .child(workflow::header(
+                &self.original,
+                tr(cx, "upgrade.title"),
+                DesignIcon::CircleArrowUp,
+                cx,
+            ))
+            .child(workflow::steps(
+                step,
+                [
+                    "upgrade.versions",
+                    "upgrade.compatibility",
+                    "upgrade.confirm",
+                ]
+                .map(|key| tr(cx, key)),
+                cx,
+            ))
             .child(
                 div()
                     .relative()
@@ -61,6 +76,13 @@ impl Render for UpgradeEditor {
 }
 
 impl UpgradeEditor {
+    fn escape(event: &axlauncher_ui::KeyDownEvent, cx: &mut Context<'_, Self>) {
+        if event.keystroke.key == "escape" {
+            cx.stop_propagation();
+            cx.emit(DismissEvent);
+        }
+    }
+
     fn body(&self, cx: &mut Context<'_, Self>) -> Div {
         let body = v_flex().size_full().min_h_0().gap_3();
         match &self.phase {
@@ -163,14 +185,8 @@ impl UpgradeEditor {
     }
 
     fn footer(&self, cx: &Context<'_, Self>) -> Div {
-        let row = h_flex()
-            .w_full()
-            .flex_shrink_0()
-            .gap_2()
-            .pt_3()
-            .border_t_1()
-            .border_color(cx.theme().border);
-        if self.applying() {
+        let row = workflow::footer(cx);
+        if matches!(self.phase, Phase::Applying { .. }) {
             return div();
         }
         if let Phase::Complete { path, .. } = &self.phase {
@@ -183,10 +199,14 @@ impl UpgradeEditor {
                         .icon(DesignIcon::FolderOpen)
                         .on_click(move |_, _, cx| cx.reveal_path(&path)),
                 )
-                .child(close("upgrade.done", cx));
+                .child(workflow::dismiss(tr(cx, "upgrade.done"), true, cx));
         }
         let row = row
-            .child(close("instances.upgrade.cancel", cx))
+            .child(workflow::dismiss(
+                tr(cx, "instances.upgrade.cancel"),
+                false,
+                cx,
+            ))
             .child(div().flex_1());
         match &self.phase {
             Phase::Choose(_) => row.child(self.check_button(cx)),
@@ -230,77 +250,6 @@ impl UpgradeEditor {
             .icon(DesignIcon::CircleArrowUp)
             .on_click(cx.listener(|view, _, window, cx| view.apply(window, cx)))
     }
-}
-
-fn close(key: &'static str, cx: &App) -> Button {
-    let tone = if key == "upgrade.done" {
-        Tone::Strong
-    } else {
-        Tone::Plain
-    };
-    button("cancel-upgrade", tone, cx)
-        .label(tr(cx, key))
-        .on_click(|_, window, cx| window.close_dialog(cx))
-}
-
-fn steps(step: usize, cx: &App) -> Div {
-    let mut row = h_flex().gap_2().w_full().flex_shrink_0();
-    for (index, key) in [
-        "upgrade.versions",
-        "upgrade.compatibility",
-        "upgrade.confirm",
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        row = row.child(step_label(index, step, tr(cx, key), cx));
-    }
-    row
-}
-
-fn step_label(index: usize, step: usize, label: &'static str, cx: &App) -> Div {
-    let active = step.min(2) == index;
-    let accent = axlauncher_ui::SurfaceLevels::current(cx);
-    let color = if step > index {
-        cx.theme().success
-    } else if active {
-        accent.accent_text
-    } else {
-        cx.theme().muted_foreground
-    };
-    let number = h_flex()
-        .size(px(24.))
-        .rounded_full()
-        .justify_center()
-        .text_color(color)
-        .bg(if active {
-            accent.accent_soft
-        } else {
-            library::surface(cx)
-        })
-        .when(step <= index, |v| v.child((index + 1).to_string()))
-        .when(step > index, |v| {
-            v.child(Icon::new(DesignIcon::Check).size(px(14.)))
-        });
-    h_flex()
-        .flex_1()
-        .gap_2()
-        .min_w_0()
-        .text_sm()
-        .child(number)
-        .child(
-            div()
-                .truncate()
-                .text_color(if active {
-                    cx.theme().foreground
-                } else {
-                    cx.theme().muted_foreground
-                })
-                .child(label),
-        )
-        .when(index < 2, |v| {
-            v.child(div().flex_1().h(px(1.)).bg(cx.theme().border))
-        })
 }
 
 fn waiting(label: &'static str, cx: &App) -> Div {

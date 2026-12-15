@@ -17,8 +17,9 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    App, AsyncWindowContext, Button, Context, Disableable, ElementId, Entity, InputState, Sizable,
-    Task, WeakEntity, Window, open_quiet_dialog, px,
+    App, AsyncWindowContext, Button, Context, Disableable, DismissEvent, ElementId, Entity,
+    EventEmitter, FocusHandle, Focusable, InputState, NotificationType, Sizable, Task, WeakEntity,
+    Window, WindowExt, quiet_toast,
 };
 use futures::{StreamExt, channel::mpsc};
 
@@ -43,6 +44,7 @@ impl RootView {
         let service = DesktopInstanceUpgrade::new(self.paths.clone()?, &self.events);
         let source = entry.content_instance()?;
         let name = entry.name().to_owned();
+        let id = entry.id();
         let directory = entry.location().directory();
         Some(
             Button::new(ElementId::Name(
@@ -55,7 +57,7 @@ impl RootView {
             .disabled(linked || self.instance_files_busy(directory))
             .on_click(cx.listener(move |view, _, window, cx| {
                 let options = SettingsSnapshot::download_options(view.settings.as_ref());
-                open(
+                let editor = new_editor(
                     service.clone(),
                     source.clone(),
                     name.clone(),
@@ -64,12 +66,13 @@ impl RootView {
                     window,
                     cx,
                 );
+                view.show_workflow(super::Workflow::Upgrade(id, editor), window, cx);
             })),
         )
     }
 }
 
-fn open(
+fn new_editor(
     service: DesktopInstanceUpgrade,
     source: ContentInstance,
     name: String,
@@ -77,8 +80,7 @@ fn open(
     (options, events): (DownloadOptions, DesktopEvents),
     window: &mut Window,
     cx: &mut App,
-) {
-    let title = interpolate(tr(cx, "instances.upgrade.title"), &[("name", &name)]);
+) -> Entity<UpgradeEditor> {
     let copy_name = interpolate(tr(cx, "instances.upgrade.copy-name"), &[("name", &name)]);
     let backup_name = interpolate(tr(cx, "instances.upgrade.backup-name"), &[("name", &name)]);
     let form = cx.new(|cx| {
@@ -87,7 +89,7 @@ fn open(
         form
     });
     let copy_name = cx.new(|cx| InputState::new(window, cx).default_value(copy_name));
-    let editor = cx.new(|cx| {
+    cx.new(|cx| {
         cx.observe(&form, |_, _, cx| cx.notify()).detach();
         cx.observe(&copy_name, |_, _, cx| cx.notify()).detach();
         UpgradeEditor {
@@ -103,21 +105,17 @@ fn open(
             phase: Phase::Choose(None),
             in_place: false,
         }
-    });
-    open_quiet_dialog(window, cx, move |dialog, window, _| {
-        let cancel = editor.clone();
-        dialog
-            .title(title.clone())
-            .width((window.viewport_size().width - px(56.)).min(px(744.)))
-            .overlay_closable(false)
-            .close_button(false)
-            .on_ok(|_, _, _| false)
-            .on_cancel(move |_, _, cx| !cancel.read(cx).applying())
-            .child(editor.clone())
-    });
+    })
 }
 
-struct UpgradeEditor {
+impl EventEmitter<DismissEvent> for UpgradeEditor {}
+impl Focusable for UpgradeEditor {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
+
+pub(in crate::panel) struct UpgradeEditor {
     service: DesktopInstanceUpgrade,
     source: ContentInstance,
     options: DownloadOptions,
@@ -150,10 +148,6 @@ enum Phase {
 }
 
 impl UpgradeEditor {
-    fn applying(&self) -> bool {
-        matches!(self.phase, Phase::Applying { .. })
-    }
-
     fn selected_game(&self, cx: &App) -> Option<GameSelection> {
         let game = self.form.read(cx).game_selection(cx)?;
         let valid = axlauncher_core::desktop::instances::is_version_id(game.minecraft());
@@ -232,7 +226,7 @@ impl UpgradeEditor {
             view.accept_preview(result, cx);
             cx.notify();
         }) {
-            tracing::debug!(%error, "upgrade preview dialog closed");
+            tracing::debug!(%error, "upgrade preview page closed");
         }
     }
 
@@ -264,11 +258,30 @@ impl UpgradeEditor {
             && Self::update_progress(&view, cx, stage)
         {}
         let result = task.await;
+        if view.upgrade().is_none() {
+            Self::report_background(result, cx);
+            return;
+        }
         if let Err(error) = view.update_in(cx, |view, _, cx| {
             view.finish_upgrade(result);
             cx.notify();
         }) {
-            tracing::debug!(%error, "instance upgrade dialog closed");
+            tracing::debug!(%error, "instance upgrade page closed");
+        }
+    }
+
+    fn report_background(result: Result<PathBuf, String>, cx: &mut AsyncWindowContext) {
+        if let Err(error) = cx.update(|window, cx| {
+            let (tone, message) = match result {
+                Ok(path) => (
+                    NotificationType::Success,
+                    format!("{} · {}", tr(cx, "upgrade.finished"), path.display()),
+                ),
+                Err(error) => (NotificationType::Error, error),
+            };
+            window.push_notification(quiet_toast(tone, message, cx), cx);
+        }) {
+            tracing::debug!(%error,"Upgrade window closed");
         }
     }
 

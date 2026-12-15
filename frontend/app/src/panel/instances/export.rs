@@ -4,7 +4,6 @@
 //! Exporting one instance as a modpack archive.
 
 use std::path::{Path, PathBuf};
-use std::rc::Rc;
 
 use axlauncher_core::desktop::{
     events::EventView,
@@ -16,17 +15,18 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    App, AsyncApp, Button, Context, Disableable, Div, ElementId, Label, Sizable, Task, WeakEntity,
-    Window, h_flex,
+    AsyncApp, Button, Context, Disableable, Div, ElementId, Entity, Label, Sizable, Task,
+    WeakEntity, Window, h_flex,
 };
 
 use crate::event_subscriptions::{LatestSubscription, subscribe_latest};
 use crate::i18n::{interpolate, tr};
-use crate::modpacks::export::{self, ExportRequest, ExportServices};
+use crate::modpacks::export::{ExportPage, ExportRequest, ExportServices, StopExport, stage_key};
 use crate::panel::RootView;
 
 /// One export running for an instance directory.
 pub(in crate::panel) struct ExportRun {
+    page: WeakEntity<ExportPage>,
     cancellation: ModpackExportCancellation,
     stage: ModpackExportStage,
     done: usize,
@@ -48,6 +48,7 @@ impl RootView {
         Some(
             Button::new(id)
                 .small()
+                .debug_selector(|| "instance-export-open".into())
                 .label(tr(cx, "instance-export.button"))
                 .accessibility_label(tr(cx, "instance-export.title"))
                 .disabled(self.paths.is_none() || busy)
@@ -82,7 +83,7 @@ impl RootView {
     }
 
     fn open_instance_export(
-        &self,
+        &mut self,
         instance: Instance,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -96,26 +97,37 @@ impl RootView {
             events: self.events.clone(),
             data,
         };
-        let entity = cx.entity().downgrade();
-        let submit: Rc<dyn Fn(ExportRequest, &mut Window, &mut App)> =
-            Rc::new(move |request, _window, cx| {
-                RootView::request_export_destination(entity.clone(), request, cx);
-            });
+        let directory = instance.location().directory().to_owned();
+        let id = instance.id();
         let requirements = requirements(&instance);
-        export::open_export(instance, requirements, services, submit, window, cx);
+        let page = cx.new(|cx| ExportPage::new(instance, requirements, services, window, cx));
+        cx.subscribe(&page, Self::begin_instance_export).detach();
+        cx.subscribe(&page, move |view, _, _: &StopExport, cx| {
+            view.cancel_instance_export(&directory, cx)
+        })
+        .detach();
+        self.show_workflow(super::Workflow::Export(id, page), window, cx);
     }
 
     fn begin_instance_export(
         &mut self,
-        request: ExportRequest,
-        destination: PathBuf,
+        page: Entity<ExportPage>,
+        request: &ExportRequest,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(paths) = self.paths.clone() else {
-            return;
-        };
         let instance = request.instance.clone();
         let directory = instance.location().directory().to_path_buf();
+        let Some(paths) = self.paths.clone().filter(|_| {
+            !self.instance_files_busy(&directory)
+                && self
+                    .instances
+                    .find(&directory)
+                    .is_some_and(|current| current.id() == instance.id())
+        }) else {
+            let error = tr(cx, "instance-export.unavailable").to_owned();
+            page.update(cx, |p, cx| p.failed(error, cx));
+            return;
+        };
         let mut cancellation = ModpackExportCancellation::default();
         let updates = subscribe_latest(
             &self.events,
@@ -126,9 +138,9 @@ impl RootView {
             paths,
             instance,
             request.format,
-            request.metadata,
-            request.files,
-            destination,
+            request.metadata.clone(),
+            request.files.clone(),
+            request.destination.clone(),
         );
         let reply = self.modpacks.export(export_request, &mut cancellation);
         let watched = directory.clone();
@@ -138,6 +150,7 @@ impl RootView {
         self.exports.insert(
             directory,
             ExportRun {
+                page: page.downgrade(),
                 cancellation,
                 stage: ModpackExportStage::Scanning,
                 done: 0,
@@ -160,6 +173,9 @@ impl RootView {
         run.stage = sample.stage;
         run.done = sample.done;
         run.total = sample.total;
+        if let Some(page) = run.page.upgrade() {
+            page.update(cx, |page, cx| page.progress(sample, cx));
+        }
         cx.notify();
     }
 
@@ -169,7 +185,14 @@ impl RootView {
         result: Result<ModpackExportResult, ModpackExportError>,
         cx: &mut Context<'_, Self>,
     ) {
-        self.exports.remove(directory);
+        if let Some(page) = self
+            .exports
+            .remove(directory)
+            .and_then(|run| run.page.upgrade())
+        {
+            page.update(cx, |page, cx| page.settle(result, cx));
+            return;
+        }
         match result {
             Ok(export) => self.show_operation_success(Self::export_message(&export, cx)),
             Err(error) if error.is_cancelled() => {
@@ -185,32 +208,6 @@ impl RootView {
             run.cancellation.cancel();
         }
         cx.notify();
-    }
-
-    fn request_export_destination(entity: WeakEntity<Self>, request: ExportRequest, cx: &mut App) {
-        let suggested = export::suggested_name(&request.metadata, request.format);
-        let Some(start) = axlauncher_core::desktop::modpacks::default_export_directory() else {
-            return;
-        };
-        let selection = cx.prompt_for_new_path(&start, Some(&suggested));
-        cx.spawn(async move |cx| {
-            Self::start_export(entity, request, selection.await, cx);
-        })
-        .detach();
-    }
-
-    fn start_export<Outer, Inner>(
-        entity: WeakEntity<Self>,
-        request: ExportRequest,
-        selection: Result<Result<Option<PathBuf>, Inner>, Outer>,
-        cx: &mut AsyncApp,
-    ) {
-        let Ok(Ok(Some(destination))) = selection else {
-            return;
-        };
-        let _ = entity.update(cx, |view, cx| {
-            view.begin_instance_export(request, destination, cx);
-        });
     }
 
     async fn watch_export(
@@ -280,16 +277,7 @@ impl RootView {
     }
 }
 
-fn stage_key(stage: ModpackExportStage) -> &'static str {
-    match stage {
-        ModpackExportStage::Scanning => "instance-export.stage-scanning",
-        ModpackExportStage::Identifying => "instance-export.stage-identifying",
-        ModpackExportStage::Writing => "instance-export.stage-writing",
-        ModpackExportStage::Finishing => "instance-export.stage-finishing",
-    }
-}
-
-/// The game and loader line the export dialog shows for the manifest.
+/// The game and loader line the export page shows for the manifest.
 fn requirements(instance: &Instance) -> String {
     let game = instance.game();
     let minecraft = game

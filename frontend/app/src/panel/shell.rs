@@ -30,6 +30,8 @@ pub(super) enum Page {
     Home,
     Instances,
     InstanceContent(InstanceId),
+    InstanceUpgrade(InstanceId),
+    InstanceExport(InstanceId),
     Discover,
     Downloads,
     Lab,
@@ -46,6 +48,8 @@ impl Page {
             Self::Home => tr(cx, "navigation.home"),
             Self::Instances => tr(cx, "navigation.instances"),
             Self::InstanceContent(_) => tr(cx, "navigation.instance-content"),
+            Self::InstanceUpgrade(_) => tr(cx, "upgrade.title"),
+            Self::InstanceExport(_) => tr(cx, "instance-export.title"),
             Self::Discover => tr(cx, "navigation.discover"),
             Self::Downloads => tr(cx, "navigation.downloads"),
             Self::Lab => tr(cx, "navigation.lab"),
@@ -60,7 +64,10 @@ impl Page {
     fn navigation_id(self) -> &'static str {
         match self {
             Self::Home => "navigate-home",
-            Self::Instances | Self::InstanceContent(_) => "navigate-instances",
+            Self::Instances
+            | Self::InstanceContent(_)
+            | Self::InstanceUpgrade(_)
+            | Self::InstanceExport(_) => "navigate-instances",
             Self::Discover => "navigate-discover",
             Self::Downloads => "navigate-downloads",
             Self::Lab => "navigate-lab",
@@ -75,7 +82,10 @@ impl Page {
     fn icon(self) -> Icon {
         match self {
             Self::Home => DesignIcon::House.into(),
-            Self::Instances | Self::InstanceContent(_) => DesignIcon::LibraryBig.into(),
+            Self::Instances
+            | Self::InstanceContent(_)
+            | Self::InstanceUpgrade(_)
+            | Self::InstanceExport(_) => DesignIcon::LibraryBig.into(),
             Self::Discover => DesignIcon::Compass.into(),
             Self::Downloads => DesignIcon::Download.into(),
             Self::Lab => IconName::Globe.into(),
@@ -194,7 +204,12 @@ impl RootView {
     fn page_is_full_bleed(&self) -> bool {
         matches!(
             self.page,
-            Page::Lab | Page::Discover | Page::Instances | Page::InstanceContent(_)
+            Page::Lab
+                | Page::Discover
+                | Page::Instances
+                | Page::InstanceContent(_)
+                | Page::InstanceUpgrade(_)
+                | Page::InstanceExport(_)
         )
     }
 
@@ -237,6 +252,9 @@ impl RootView {
                 self.accounts.clone().into_any_element(),
             ],
             Page::Instances => vec![self.render_instances(window, cx)],
+            Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
+                vec![self.navigation.workflow_body()]
+            }
             Page::InstanceContent(_) => vec![self.render_instance_content(window, cx)],
             Page::Discover => vec![self.discover.clone().into_any_element()],
             Page::Lab => vec![self.lab.clone().into_any_element()],

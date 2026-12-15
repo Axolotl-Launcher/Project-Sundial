@@ -218,7 +218,7 @@ fn upgrade_reviews_before_applying_and_keeps_the_original_by_default() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let startup = startup(DataDir::isolated(root.path()).unwrap(), &lifecycle);
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, view) = app.update(|cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
@@ -233,9 +233,14 @@ fn upgrade_reviews_before_applying_and_keeps_the_original_by_default() {
     click(&mut window, "instance-detail-settings");
     click(&mut window, "instance-upgrade-open");
     wait_for(&mut window, "upgrade-profile-form");
+    assert!(matches!(
+        app.read(|cx| view.read(cx).page),
+        Page::InstanceUpgrade(_)
+    ));
+    assert!(window.debug_bounds("instance-settings").is_none());
     let editor = window.debug_bounds("upgrade-editor").unwrap();
     assert!(
-        editor.bottom() < px(620.) && editor.right() <= px(720.),
+        editor.bottom() <= px(620.) && editor.right() <= px(720.),
         "{editor:?}"
     );
     click(&mut window, "upgrade-version-mode");
@@ -259,7 +264,64 @@ fn upgrade_reviews_before_applying_and_keeps_the_original_by_default() {
         "{apply:?}"
     );
     window.simulate_keystrokes("escape");
-    wait_for(&mut window, "instance-settings");
+    wait_for(&mut window, "instance-detail-header");
     assert!(window.debug_bounds("upgrade-editor").is_none());
+    app.quit();
+}
+
+#[test]
+fn export_page_writes_the_archive_and_returns_to_the_same_instance() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let startup = startup(DataDir::isolated(root.path()).unwrap(), &lifecycle);
+    let app = TestAppContext::single();
+    let (handle, view) = app.update(|cx| {
+        kit::init(cx);
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| library_root(startup, window, cx))
+        })
+        .unwrap()
+    });
+    let mut window = VisualTestContext::from_window(handle, &app);
+    window.simulate_resize(size(px(720.), px(620.)));
+    let directory = app.read(|cx| {
+        view.read(cx)
+            .instances
+            .entries()
+            .find(|e| e.name() == "Alpha")
+            .unwrap()
+            .location()
+            .directory()
+            .to_owned()
+    });
+    std::fs::create_dir_all(directory.join("config")).unwrap();
+    std::fs::write(directory.join("config/example.toml"), "enabled = true").unwrap();
+    click(&mut window, "tile-cover:Alpha");
+    let origin = app.read(|cx| view.read(cx).page);
+    click(&mut window, "instance-detail-settings");
+    click(&mut window, "instance-export-open");
+    wait_for(&mut window, "instance-export-page");
+    assert!(matches!(
+        app.read(|cx| view.read(cx).page),
+        Page::InstanceExport(_)
+    ));
+    assert!(window.debug_bounds("instance-settings").is_none());
+    wait_for(&mut window, "export-categories");
+    click(&mut window, "instance-export-next");
+    wait_for(&mut window, "export-files");
+    click(&mut window, "instance-export-next");
+    wait_for(&mut window, "instance-export-confirm");
+    click(&mut window, "instance-export-confirm");
+    assert!(app.did_prompt_for_new_path());
+    let out = tempfile::tempdir().unwrap();
+    let archive = out.path().join("Alpha.mrpack");
+    app.simulate_new_path_selection(|_| Some(archive.clone()));
+    wait_for(&mut window, "export-result");
+    assert!(std::fs::metadata(archive).unwrap().len() > 0);
+    click(&mut window, "workflow-back");
+    wait_for(&mut window, "instance-detail-header");
+    assert_eq!(app.read(|cx| view.read(cx).page), origin);
     app.quit();
 }

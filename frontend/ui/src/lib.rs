@@ -44,6 +44,8 @@ mod shell;
 #[path = "palette/surfaces.rs"]
 mod surfaces;
 mod tokens;
+#[path = "shell/workflow.rs"]
+pub mod workflow;
 
 // Enable the styled components' support for Base's observed elements in tests.
 #[cfg(feature = "test-support")]

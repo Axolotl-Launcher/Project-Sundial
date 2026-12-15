@@ -50,6 +50,14 @@ mod filters;
 mod rename;
 mod upgrade;
 
+pub(super) enum Workflow {
+    Upgrade(InstanceId, axlauncher_ui::Entity<upgrade::UpgradeEditor>),
+    Export(
+        InstanceId,
+        axlauncher_ui::Entity<crate::modpacks::export::ExportPage>,
+    ),
+}
+
 pub(super) use instance_row::RowAction;
 
 #[derive(Clone)]
