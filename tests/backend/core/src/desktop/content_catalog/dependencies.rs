@@ -260,6 +260,55 @@ async fn an_indirect_pin_replaces_a_default_and_prunes_its_obsolete_requirements
 }
 
 #[tokio::test]
+async fn replaced_releases_cannot_conflict_with_the_root_or_another_pin() {
+    let mut root = version("main", "root", "1.21.1", "fabric", 1);
+    root.dependencies = vec![
+        required("a", None),
+        required("x", None),
+        required("b", Some("b2")),
+    ];
+    let target = search_target("1.21.1", Some("fabric"));
+    let mut old = version("old", "a", "1.21.1", "fabric", 1);
+    old.dependencies = vec![required("b", Some("b2"))];
+    let pinned = HashMap::from([
+        ("old".into(), old),
+        ("b1".into(), version("b1", "b", "1.21.1", "fabric", 1)),
+        ("b2".into(), version("b2", "b", "1.21.1", "fabric", 1)),
+    ]);
+    let releases = async |id: &str| {
+        let mut release = version("latest", id, "1.21.1", "fabric", 2);
+        release.dependencies = match id {
+            "a" => vec![required("b", Some("b1")), required("root", Some("other"))],
+            "x" => vec![required("a", Some("old"))],
+            _ => vec![],
+        };
+        Ok(vec![release])
+    };
+    let lookup = async |needs| {
+        let data = Prefetched {
+            projects: HashMap::new(),
+            pinned: pinned.clone(),
+        };
+        Ok(assemble(needs, data, &target, &releases).await)
+    };
+    let rows = graph::resolve(Provider::Modrinth, &root, &lookup)
+        .await
+        .unwrap();
+    assert_eq!(
+        rows.iter()
+            .filter_map(|row| selected(&row.release))
+            .collect::<Vec<_>>(),
+        ["old", "latest", "b2"]
+    );
+    root.dependencies.push(required("root", Some("other")));
+    let error = graph::resolve(Provider::Modrinth, &root, lookup)
+        .await
+        .err()
+        .unwrap();
+    assert!(error.contains("Conflicting releases for root"));
+}
+
+#[tokio::test]
 async fn preview_looks_past_newer_game_versions_without_replacing_the_first_page() {
     use crate::desktop::content_catalog::{Cursor, PageCursor};
     let project = project("lib", "Library");

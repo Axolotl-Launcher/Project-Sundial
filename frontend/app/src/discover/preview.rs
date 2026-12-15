@@ -7,7 +7,7 @@
 use axlauncher_core::desktop::content_catalog::{Lookup, ProjectSummary, Provider};
 use axlauncher_core::desktop::discovery::lookup;
 use axlauncher_scheduler::UiKey;
-use axlauncher_ui::{Context, Window, motion};
+use axlauncher_ui::{Context, ScrollHandle, Window, motion};
 use futures::channel::oneshot;
 
 use super::{Discover, Output, ProjectOutput, ProjectTab};
@@ -73,6 +73,7 @@ pub(super) struct Preview {
 pub(super) struct Stash {
     output: Option<Output>,
     error: Option<String>,
+    project_scroll: ScrollHandle,
     pub(super) origin: PreviewOrigin,
 }
 
@@ -264,6 +265,13 @@ impl Discover {
         self.open_preview(origin, window, cx);
     }
 
+    pub(super) fn catalog_scroll(&self) -> &ScrollHandle {
+        match &self.stashed {
+            Some(page) => &page.project_scroll,
+            None => self.presentation.scroll(),
+        }
+    }
+
     /// Opens the previewed project as a full page, keeping the results aside.
     pub(super) fn expand_preview(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
         let Some(preview) = self.preview.take() else {
@@ -275,6 +283,7 @@ impl Discover {
         self.stashed = Some(Stash {
             output: self.output.take(),
             error: self.error.take(),
+            project_scroll: ScrollHandle::new(),
             origin: preview.origin.clone(),
         });
         match preview.details {

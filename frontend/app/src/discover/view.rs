@@ -129,9 +129,13 @@ impl Discover {
                 view.child(muted(tr(cx, "discover.loading"), cx))
             });
         let full_page = self.stashed.is_some();
-        let scroll = self.presentation.scroll().clone();
+        let scroll = self.catalog_scroll().clone();
         let content = v_flex()
-            .id("discover-results")
+            .id(if full_page {
+                "discover-project-scroll"
+            } else {
+                "discover-results"
+            })
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&scroll)

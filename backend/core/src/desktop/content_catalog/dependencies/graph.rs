@@ -12,6 +12,12 @@ const MAX_REQUIREMENTS: usize = 256;
 
 type Cache = BTreeMap<RequiredDependency, ResolvedDependency>;
 
+struct Pass {
+    selected: Vec<RequiredDependency>,
+    missing: Vec<RequiredDependency>,
+    pins: Result<(), String>,
+}
+
 pub(super) async fn resolve(
     provider: Provider,
     root: &VersionSummary,
@@ -23,14 +29,18 @@ pub(super) async fn resolve(
     // of the superseded release disappear, without repeating any catalog lookups.
     // Allow a final selection and stability check after the deepest possible lookup.
     for _ in 0..MAX_REQUIREMENTS + 2 {
-        let (next, missing) = walk(provider, root, &selected, &cache)?;
-        if missing.is_empty() && selected == next {
-            return Ok(next
+        let pass = walk(provider, root, &selected, &cache)?;
+        if pass.missing.is_empty() && selected == pass.selected {
+            // Only the stable graph can reject a pin. Earlier passes still visit
+            // dependencies of releases that another branch of the graph replaces.
+            pass.pins?;
+            return Ok(selected
                 .iter()
                 .filter_map(|key| cache.get(key).cloned())
                 .collect());
         }
-        selected = next;
+        selected = pass.selected;
+        let missing = pass.missing;
         if missing.is_empty() {
             continue;
         }
@@ -43,14 +53,12 @@ pub(super) async fn resolve(
     Err("The required releases could not be reconciled.".into())
 }
 
-type Requirements = Vec<RequiredDependency>;
-
 fn walk(
     provider: Provider,
     root: &VersionSummary,
     previous: &[RequiredDependency],
     cache: &Cache,
-) -> Result<(Requirements, Requirements), String> {
+) -> Result<Pass, String> {
     let previous: BTreeMap<_, _> = previous
         .iter()
         .filter_map(|key| cache.get(key))
@@ -61,6 +69,7 @@ fn walk(
     let mut missing = Vec::new();
     let mut chosen = BTreeMap::new();
     let mut order = Vec::new();
+    let mut pins = Ok(());
     while let Some(need) = queue.pop_front() {
         if need.provider != provider || !seen.insert(need) {
             continue;
@@ -74,7 +83,7 @@ fn walk(
             .project_id
             .as_deref();
         if project == Some(&root.project_id) {
-            check_pin(&root.project_id, &root.id, need)?;
+            pins = pins.and(check_pin(&root.project_id, &root.id, need));
             continue;
         }
         let Some(row) = row else {
@@ -83,7 +92,7 @@ fn walk(
         };
         let key = row.key();
         if let Some(existing) = chosen.get_mut(&key) {
-            prefer_pin(existing, need, &row.name)?;
+            pins = pins.and(prefer_pin(existing, need, &row.name));
             continue;
         }
         chosen.insert(key.clone(), need);
@@ -93,11 +102,15 @@ fn walk(
         }
         order.push(key);
     }
-    let next = order
+    let selected = order
         .into_iter()
         .filter_map(|key| chosen.remove(&key).cloned())
         .collect();
-    Ok((next, missing))
+    Ok(Pass {
+        selected,
+        missing,
+        pins,
+    })
 }
 
 fn prefer_pin<'a>(
