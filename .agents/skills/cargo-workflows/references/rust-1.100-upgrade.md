@@ -1,8 +1,8 @@
 # Upgrade to Rust 1.100
 
 Read this file when the workspace moves from Rust 1.99 or older to 1.100.
-Axolotl keeps the package MSRV, Clippy MSRV and toolchain pin aligned.
-Check the pinned compiler before adopting newly stable APIs.
+Keep the package MSRV separate from the CI toolchain pin. Run the MSRV job before
+using a newly stable API in a library that supports an older compiler.
 
 ## Check compatibility first
 

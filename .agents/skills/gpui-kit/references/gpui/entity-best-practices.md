@@ -1,7 +1,5 @@
 # Entity Best Practices
 
-> Adapted for Axolotl to clarify when a render callback needs a snapshot.
-
 **Contents:** [Avoiding Common Pitfalls](#avoiding-common-pitfalls) · [Performance Optimization](#performance-optimization) · [Entity Lifecycle Management](#entity-lifecycle-management) · [Entity Observation Best Practices](#entity-observation-best-practices) · [Async Best Practices](#async-best-practices) · [Testing Best Practices](#testing-best-practices) · [Performance Checklist](#performance-checklist)
 
 ## Avoiding Common Pitfalls
@@ -69,18 +67,25 @@ fn confirm(&mut self, _: bool, window: &mut Window, cx: &mut Context<ListState<S
 }
 ```
 
-### Rendering and re-entry
+### Render Callbacks Must Not Access External Entities
 
-GPUI temporarily removes the entity being updated from its entity map. Reading
-that same entity through its handle will panic. Use the state already supplied
-to the callback. Reading a different, available entity is fine. For example,
-the [rename dialog](../../../../../frontend/app/src/panel/instances/rename/dialog.rs)
-reads its name input directly with `self.name.read(cx).value()`.
+`render_item` and any other rendering hook runs inside the entity's render pass. Calling `entity.read(cx)` or `entity.update(cx, …)` on an external entity (which may itself be in a render/update pass) panics with the same re-entrancy error.
 
-If a parent is still being updated when a child renders a row, pass the row's
-selection into the renderer instead of reading back through the parent handle.
-Keep a separate snapshot only when the renderer needs data beyond that call
-and the owner can keep it current. Keep mutations outside render.
+**Fix:** Keep a plain `snapshot` field updated eagerly from outside render after every mutation:
+
+```rust
+// ❌ Panic — called during ListState render; external entity access re-enters
+fn render_item(&mut self, ix: IndexPath, …) -> … {
+    let checked = parent.read(cx).selection.contains(&ix); // PANIC
+}
+
+// ✅ Read from snapshot field — no entity access at all
+fn render_item(&mut self, ix: IndexPath, …) -> … {
+    let checked = self.selection_snapshot.iter().any(|(sel_ix, _)| sel_ix == &ix);
+}
+// After every mutation from outside render:
+list.update(cx, |l, _| l.delegate_mut().update_snapshot(new_snapshot));
+```
 
 ### Use Weak References in Closures
 

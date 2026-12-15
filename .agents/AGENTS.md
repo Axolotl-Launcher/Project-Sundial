@@ -12,10 +12,10 @@ requested work needs a durable reference that has no suitable home. Routine
 maintenance within the task needs no separate approval. Keep unrelated proposals
 out of feature changes. Explain deliberate rule changes in the commit message.
 
-Use [skills](skills/README.md) for task-specific guidance. Read the matching
-entry point and follow relevant references relative to its directory. Local
-contracts, pinned APIs and configuration take precedence over upstream examples.
-When refreshing a skill, keep Axolotl adaptations and third-party notices intact.
+Keep imported [skills](skills/README.md), their references and the Zed snapshot
+unchanged during project work. Put local corrections and examples in
+[Axolotl's skill notes](docs/skills.md). When explicitly refreshing upstream
+copies, preserve attribution and recheck the notes against the new versions.
 
 Keep drafts and logs in the ignored `plans/` directory if needed. Production
 code, scripts, tests, build tools and CI must stay independent of its contents.

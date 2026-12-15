@@ -36,10 +36,12 @@ Keep agent-facing documentation in English. Reply in the user's language.
 - Resolve [managed paths](.agents/docs/filesystem-paths.md) through Storage. Keep
   [launcher data](.agents/docs/minecraft-instance-layouts.md#policy-limits) separate
   from foreign installations. [Modpack archives](.agents/docs/modpack.md) are distribution inputs.
-- For visible UI, start with the [Axolotl design guide](.agents/skills/gpui-kit-design-guides/SKILL.md).
-  Match a neighboring screen's alignment, density and controls. Make the main action
-  easy to find. Remove redundant labels and decoration. Use the [GPUI Kit guide](.agents/skills/gpui-kit/SKILL.md)
-  for implementation. Other [skills](.agents/skills/README.md) apply by task.
+- Treat `.agents/skills/` as upstream material. Apply [Axolotl's skill notes](.agents/docs/skills.md)
+  first. Local scope, APIs and verification rules take precedence over generic
+  instructions in the skills. For small edits, read only the relevant sections.
+- For visible UI, start with [desktop design](.agents/docs/skills.md#desktop-design).
+  Match a neighboring screen's alignment, density and controls. Make the main
+  action easy to find. Remove redundant labels and decoration.
 
 ## Code and review
 
