@@ -1,6 +1,6 @@
 # Entity State Management
 
-> The Axolotl Team adjusted whitespace in this file for repository formatting checks.
+> The Axolotl Team adjusted formatting and clarified entity access during rendering.
 
 **Contents:** [Overview](#overview) · [Quick Start](#quick-start) · [Core Principles](#core-principles) · [Common Use Cases](#common-use-cases) · [Extended References](#reference-documentation)
 
@@ -123,7 +123,8 @@ entity.update(cx, |state, inner_cx| {
 
 ### Avoid Nested Entity Updates
 
-Nested `entity.update(cx, …)` calls are dangerous. The default posture is: **do not nest them**. The sub-cases below clarify when a panic is guaranteed vs. merely possible.
+Check which entity each callback accesses. An update can access a different
+entity provided the call chain never re-enters an active mutable borrow.
 
 **Same entity → always panics.**\
 GPUI locks an entity for the entire duration of its update or render pass. Re-entering that same lock panics immediately:
@@ -190,19 +191,10 @@ impl SomeDelegate for MyAdapter {
 }
 ```
 
-**Snapshot pattern for render callbacks.** `render_item` (and any other rendering hook) runs inside the entity's render pass. It must never call `entity.read(cx)` or `entity.update(cx, …)` on any external entity. Instead, keep a plain `snapshot` field updated eagerly from *outside* render after every mutation:
-
-```rust
-// ❌ Panic in render_item — ListState is already locked
-fn render_item(&mut self, ix: IndexPath, window: &mut Window, cx: &mut Context<ListState<Self>>) -> … {
-    let checked = parent_entity.read(cx).selection.contains(&ix); // PANIC
-}
-
-// ✅ Read from a plain snapshot field — no entity access
-fn render_item(&mut self, ix: IndexPath, window: &mut Window, cx: &mut Context<ListState<Self>>) -> … {
-    let checked = self.selection_snapshot.iter().any(|(sel_ix, _)| sel_ix == &ix);
-}
-```
+**Render callbacks.** Read the current entity through `self` or the supplied
+callback argument. A separate input entity may be read directly when available.
+See [rendering and re-entry](entity-best-practices.md#rendering-and-re-entry)
+before introducing a snapshot.
 
 ## Common Use Cases
 

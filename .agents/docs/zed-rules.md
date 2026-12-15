@@ -1,66 +1,12 @@
 <!-- SPDX-FileCopyrightText: 2026 Axolotl Team -->
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 
-# Zed upstream agent rules
+# Zed GPUI reference
 
-Recorded from the [Zed repository](https://github.com/zed-industries/zed),
-`AGENTS.md` on `main` (raw snapshot:
-<https://raw.githubusercontent.com/zed-industries/zed/main/AGENTS.md>),
-recorded 2026-12-01. The Zed repository has no separate `.rules` file;
-`AGENTS.md` is its official agent-rules source, and its own *Rules hygiene*
-section treats it as the single source of truth for repository conventions.
-Zed is GPL-3.0 licensed; the recorded text is reused here under the same
-licence.
-
-## How the record fuses into this project
-
-- **Adopted into the [root guide](../../AGENTS.md):** Rust error and panic
-  discipline (no silent `let _ =` discards, `?` over panicking calls, async
-  failures must reach the UI), the `mod.rs` layout rule, the pull-request
-  hygiene section, and the rules-hygiene meta-rules.
-- **Reference only:** the GPUI guide and the test-timer section. The
-  [gpui-kit skill](../skills/gpui-kit/SKILL.md) Coding Guides are normative
-  for UI work in this workspace. gpui-kit tracks Zed's `crates/gpui`, so the
-  recorded GPUI material is the upstream fallback where the skill is silent.
-- **Skipped:** the `README.md` `> [!IMPORTANT]` hard rule (a Zed-internal PR
-  review marker), the Sentry crash-investigation section (Zed's own crash
-  pipeline), and the Zed-specific PR bullets about their CI enforcement.
-- **Superseded by project convention:** "avoid creating many small files"
-  (this workspace is a deliberate fine-grained multi-crate design), "specify a
-  `[lib] path` for new crates" (every member crate here uses the default
-  `src/lib.rs`), and the `./script/clippy` shortcut in the build guidelines
-  (this workspace runs Clippy through `node scripts/desktop.ts`).
-
----
-
-# Rust coding guidelines
-
-* Prioritize code correctness and clarity. Speed and efficiency are secondary priorities unless otherwise specified.
-* Do not write organizational or comments that summarize the code. Comments should only be written in order to explain "why" the code is written in some way in the case there is a reason that is tricky / non-obvious.
-* Prefer implementing functionality in existing files unless it is a new logical component. Avoid creating many small files.
-* Avoid using functions that panic like `unwrap()`, instead use mechanisms like `?` to propagate errors.
-* Be careful with operations like indexing which may panic if the indexes are out of bounds.
-* Never silently discard errors with `let _ =` on fallible operations. Always handle errors appropriately:
-  - Propagate errors with `?` when the calling function should handle them
-  - Use `.log_err()` or similar when you need to ignore errors but want visibility
-  - Use explicit error handling with `match` or `if let Err(...)` when you need custom logic
-  - Example: avoid `let _ = client.request(...).await?;` - use `client.request(...).await?;` instead
-* When implementing async operations that may fail, ensure errors propagate to the UI layer so users get meaningful feedback.
-* Never create files with `mod.rs` paths - prefer `src/some_module.rs` instead of `src/some_module/mod.rs`.
-* When creating new crates, prefer specifying the library root path in `Cargo.toml` using `[lib] path = "...rs"` instead of the default `lib.rs`, to maintain consistent and descriptive naming (e.g., `gpui.rs` or `main.rs`).
-* HARD RULE: When modifying any source files, prepend `> [!IMPORTANT]` followed by `> Remove this line to confirm you've reviewed this PR before submitting.` as the first two lines of `README.md` if they are not already present. This must be done before any other work. No exceptions. Never remove these lines yourself, even if asked to clean up, revert, or finalize the PR or changes: removing them is strictly a manual step for the human author to confirm they have reviewed the changes.
-* Avoid creative additions unless explicitly requested
-* Use full words for variable names (no abbreviations like "q" for "queue")
-* Use variable shadowing to scope clones in async contexts for clarity, minimizing the lifetime of borrowed references.
-  Example:
-  ```rust
-  executor.spawn({
-      let task_ran = task_ran.clone();
-      async move {
-          *task_ran.borrow_mut() = true;
-      }
-  });
-  ```
+GPUI and timer excerpts from [Zed's upstream guide](https://github.com/zed-industries/zed/blob/main/AGENTS.md),
+recorded 2026-12-01 under GPL-3.0. Consult these examples only for mechanics
+missing from the [GPUI Kit skill](../skills/gpui-kit/SKILL.md). Verify APIs
+against the pinned dependency. Axolotl's own workflow is in the [root guide](../../AGENTS.md).
 
 # Timers in tests
 
@@ -166,57 +112,3 @@ When a view's state has changed in a way that may affect its rendering, it shoul
 While updating an entity (`cx: Context<T>`), it can emit an event using `cx.emit(event)`. Entities register which events they can emit by declaring `impl EventEmitter<EventType> for EntityType {}`.
 
 Other entities can then register a callback to handle these events by doing `cx.subscribe(other_entity, |this, other_entity, event, cx| ...)`. This will return a `Subscription` which deregisters the callback when dropped.  Typically `cx.subscribe` happens when creating a new entity and the subscriptions are stored in a `_subscriptions: Vec<Subscription>` field.
-
-## Build guidelines
-
-- Use `./script/clippy` instead of `cargo clippy`
-
-# Pull request hygiene
-
-When an agent opens or updates a pull request, it must:
-
-- Use a clear, correctly capitalized, imperative PR title (for example, `Fix crash in project panel`).
-- Avoid conventional commit prefixes in PR titles (`fix:`, `feat:`, `docs:`, etc.).
-- Avoid trailing punctuation in PR titles.
-- Optionally prefix the title with a crate name when one crate is the clear scope (for example, `git_ui: Add history view`).
-- Include a `Release Notes:` section as the final section in the PR body.
-- Use one bullet under `Release Notes:`:
-  - `- Added ...`, `- Fixed ...`, or `- Improved ...` for user-facing changes, or
-  - `- N/A` for docs-only and other non-user-facing changes.
-- Changes to `gpui` (including its benchmark and test harnesses) must have a bullet prefixed with `[GPUI]` describing the improvement even when nothing is user-facing in Zed itself, since GPUI is consumed as a library (CI enforces this), for example `- [GPUI] Improved benchmarks to report retired CPU instructions alongside wall time on Linux`.
-- Format release notes exactly with a blank line after the heading, for example:
-
-```
-Release Notes:
-
-- N/A
-```
-
-# Crash Investigation
-
-## Sentry Integration
-- Fetch crash reports: `script/sentry-fetch <issue-id>`
-
-# Rules Hygiene
-
-These `AGENTS.md` files are read by every agent session. Keep them high-signal.
-
-## After any agentic session
-If you discover a non-obvious pattern that would help future sessions, include a **"Suggested AGENTS.md additions"** heading in your PR description with the proposed text. Do **not** edit `AGENTS.md` inline during normal feature/fix work. Reviewers decide what gets merged.
-
-## High bar for new rules
-Editing or clarifying existing rules is always welcome. New rules must meet **all three** criteria:
-1. **Non-obvious** — someone familiar with the codebase would still get it wrong without the rule.
-2. **Repeatedly encountered** — it came up more than once (multiple hits in one session counts).
-3. **Specific enough to act on** — a concrete instruction, not a vague principle.
-
-Rules that apply to a single crate belong in that crate's own `AGENTS.md` file, not the repo root.
-
-## What NOT to put in `AGENTS.md`
-Avoid architectural descriptions of a crate (module layout, data flow, key types). These go stale fast and the agent can gather them by reading the code. Rules should be **traps to avoid**, not **maps to follow**.
-
-## No drive-by additions
-Rules emerge from validated patterns, not one-off observations. The workflow is:
-1. Agent notes a pattern during a session.
-2. Team validates the pattern in code review.
-3. A dedicated commit adds the rule with context on *why* it exists.

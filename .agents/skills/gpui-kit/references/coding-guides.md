@@ -6,10 +6,9 @@ order: -13
 
 # Coding Guides
 
-This guide describes the application architecture and code patterns that have
-proved durable in GPUI Kit. It is written for both engineers and coding
-agents. Read [Design Guides](../../gpui-kit-design-guides/references/design-guides.md) first: code structure should
-preserve product intent, not replace it.
+Adapted for Axolotl. Use the sections relevant to the component or behavior
+being changed. For visible work, start with the [local design patterns](../../gpui-kit-design-guides/SKILL.md).
+Use the [UI facade](../../../../frontend/ui/src/lib.rs) for application imports.
 
 This is a normative guide. **Must** marks lifecycle, correctness, or ecosystem
 constraints; **should** is the default architecture and requires a concrete
@@ -423,10 +422,9 @@ application UI should normally use relative helpers—`text_sm()`, `gap_2()`,
 together. A custom component that combines rem-based text with fixed-pixel
 padding or icon geometry must document why that part should not zoom.
 
-Treat every direct `px(...)` and raw color constructor in application UI as a
-review finding. Accept it only for a documented physical/platform boundary,
-measured runtime geometry, raster/data color, or the theme/token definition
-itself. Convenience and matching a screenshot are not valid exceptions.
+Axolotl defines shared logical-pixel metrics in `frontend/ui`. Reuse those
+controls and their layout rules. Keep one-off colors and alignment offsets
+out of feature code. Verify scaling when introducing custom geometry.
 
 Anything cached from resolved layout must include `window.rem_size()` in its
 invalidation key, directly or through a revision that changes with it. This
@@ -628,12 +626,9 @@ For reusable components:
 
 Private fields are the default for behavioral state that must evolve without
 breaking callers. Public fields are appropriate for deliberately record-like
-configuration, theme tokens, geometry, and serialized schemas. Every public
-struct with public fields must carry `#[non_exhaustive]`. Provide constructors,
-`Default`, or builders so callers can create values without exhaustive struct
-literals. This preserves the ability to add fields without breaking callers.
-Apply this rule to new types and public API changes; unrelated existing types
-can be migrated separately.
+configuration, theme tokens, geometry, and serialized schemas. Use
+`#[non_exhaustive]` when the public API needs to evolve independently of its
+callers. Follow the owning crate's construction patterns for workspace types.
 
 Keep public module paths stable while reorganizing internals: use a module seam
 with deliberate re-exports so folders can change without forcing downstream
@@ -871,12 +866,10 @@ Avoid these patterns:
 
 ## Rules for coding agents
 
-Before editing, an agent must read the nearest implementation, its tests, the
-re-export seam, and the relevant component documentation. It must search the
-current source for signatures instead of translating a React, CSS, or old GPUI
-example by analogy.
+Read the nearest implementation and check the source for unfamiliar signatures.
+Follow the relevant re-export or test when changing an API or behavior.
 
-For each change, the agent should be able to name:
+For a new component, identify the following as part of the design:
 
 1. the behavior owner and presentation owner;
 2. the retained identity and state lifecycle;
@@ -885,13 +878,13 @@ For each change, the agent should be able to name:
 5. the theme tokens and intentional exceptions;
 6. the test that would fail if the behavior regressed.
 
-Generated code must be reviewed and tested by a person. “Compiles” is not a UI
-quality bar, and a broad refactor that merely makes generated code look tidy is
-not a substitute for matching the repository's architecture.
+Exercise the affected interaction and inspect the result where possible. Report
+unverified visual or platform behavior without requiring a manual handoff for
+work the agent can complete.
 
 ## Implementation checklist
 
-Before opening a change for review, confirm that:
+Before opening a change for review, check the applicable items:
 
 - state and side-effect ownership are explicit;
 - `RenderOnce` versus `Entity<T>` is chosen deliberately;

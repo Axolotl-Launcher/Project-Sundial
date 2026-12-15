@@ -6,10 +6,9 @@ order: -12
 
 # Design Guides
 
-Use this guide before choosing components or writing layout code. It records
-the product judgment accumulated through years of GPUI Kit desktop work:
-an interface should feel native, restrained, precise, and understandable
-without guesswork.
+Adapted for Axolotl. Start from the [local design patterns](../SKILL.md).
+Use the relevant sections for a local change and the full guide for a new
+screen or redesign.
 
 This is a normative guide. **Must** identifies a correctness or ecosystem
 constraint, **should** is the default that needs a concrete reason to override,
@@ -78,7 +77,7 @@ Do not copy these web assumptions blindly:
 
 ## Start from the task
 
-Before drawing a screen, write down:
+When composing a screen, identify:
 
 - the user's primary task;
 - the object being viewed or changed;
@@ -401,14 +400,10 @@ inside a stale virtual-list measurement destroys the original rhythm and can
 clip content. Conversely, multiplying every physical pixel—including
 hairlines—can make the interface visually heavy.
 
-As a rule, application layout should not call `px(...)` directly. Use GPUI's
-rem-based scale helpers (`p_2`, `gap_3`, `w_64`, `text_sm`, and related
-builders) or semantic component sizes. Use fixed pixels only when the value
-represents a physical or raster boundary:
-a one-device-pixel hairline, platform window inset, bitmap dimension, minimum
-hit-test tolerance, or geometry that must match an external surface. These are
-audited, documented exceptions. Product spacing, typography, icon size, and
-ordinary control geometry stay on the relative scale.
+Use the shared Axolotl controls and their logical-pixel metrics for consistent
+desktop density. For flexible spacing, follow the surrounding scale helpers
+(`p_2`, `gap_3`, `text_sm`). Keep platform geometry and bitmap dimensions in
+the units their APIs require. Avoid local pixel offsets to align peer controls.
 
 Test interface zoom at several base-font values, not just the default. Verify
 hierarchy, wrapping, truncation, minimum window size, pane resizing, focus-ring
@@ -906,16 +901,11 @@ pixel equality.
 
 ## Guidance for AI-generated interfaces
 
-An AI changing a GPUI interface should first inspect the nearest feature,
-theme tokens, and component documentation. It should state the primary task,
-state owner, component composition, and keyboard path before generating code.
-It must not infer an API from React/Shadcn examples or invent a GPUI method
-because the name seems plausible.
-
-AI output is incomplete until a human can explain why the hierarchy, density,
-component choice, and exceptional literal values belong in this product. A
-visually plausible screenshot is not proof: keyboard behavior, focus, dynamic
-content, themes, resizing, and failure states are part of the design.
+Inspect the nearest feature and shared controls. Verify unfamiliar APIs in
+source. For an existing screen, compare the changed area with its neighbors
+and preserve working interactions. Check keyboard behavior and resizing as
+well as appearance when a change affects them. Apply the checklists below
+to the affected surface.
 
 ## Accessibility checklist
 

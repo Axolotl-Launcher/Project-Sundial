@@ -50,8 +50,9 @@ instance discovery and coordinates Java path updates and cleanup. The frontend
 displays settings status, progress and recovery actions through Core's desktop
 APIs.
 
-The instrumented boundaries, event types, log fields, metrics and deliberate
-omissions are listed in the [observability coverage matrix](../../docs/observability.md).
+For event payloads and logging boundaries, see [desktop lifecycle and domain
+observations](#desktop-lifecycle-and-domain-observations) and the
+[event diagnostics contract](../../backend/event/README.md#diagnostic-data).
 
 Use `core::desktop` for the workflows that span several owners: profile version
 catalogs, game installation and launch. It wires providers, applies settings,
@@ -437,8 +438,8 @@ across handler attempts. An attempt that ends without reporting an outcome
 publishes one failed terminal instead of losing the result.
 
 Finalize modpack changes under the owning root’s commit order. Keep provider
-URLs and suspended staging out of events. Follow the
-[event model](../../docs/architecture/event-model.md) for command finalization.
+URLs and suspended staging out of events. Follow the bus rules for
+[admission and delivery](../../backend/event/README.md#admission-delivery-and-shutdown).
 
 Reserve the launch scope and terminal identity before subscribing. Publish
 exactly one terminal outcome for every attempt, including failures before spawn
@@ -509,18 +510,14 @@ subscription mechanism when a worker surface needs them.
 
 ## Proposing a boundary change
 
-If a better design would cross a documented boundary, explain the trade-off to
-the user before changing the implementation, the dependency graph or its checks.
+Extend an owner's API or SPI and update its callers directly when access rights
+and dependency direction stay the same. For example, adding a desktop query
+and displaying its result in a panel is routine cross-crate work.
 
-1. Name the exact rule, resource owner and callers involved. Describe the best
-   design that fits the current contract, including which existing port or
-   helper it would reuse and the concrete problem that would remain.
-2. Describe the proposed ownership or interface change. Compare the two designs
-   on the behavior the user needs, coupling, testing and maintenance. Give
-   evidence for the expected benefit and identify the cost and risks.
-3. Ask the user to approve the specific boundary change. Wait for explicit
-   agreement before implementing it. If the user chooses the existing boundary,
-   proceed with the design that fits it.
-4. After approval, deliver the implementation, the revised ownership and caller
-   rules in this guide, and the corresponding contract or policy tests in the
-   same change. Update the root guide if a repository-wide rule also changes.
+Moving ownership, allowing a forbidden dependency or weakening an access check
+changes the contract. For example, letting the panel read storage directly
+would change who may access the resource. Prefer the owner API when it meets
+the request. If the task requires a boundary change the user has not already
+authorized, name the constraint, explain the trade-off and ask once about that
+decision. Continue independent work. Deliver authorized changes together with
+the updated caller rules and contract tests.

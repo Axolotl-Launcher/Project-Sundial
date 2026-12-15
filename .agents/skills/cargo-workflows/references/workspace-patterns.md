@@ -25,7 +25,7 @@ Contents:
   Cargo.lock              # Committed, libraries included
   rust-toolchain.toml     # Pinned toolchain + components (rustfmt, clippy)
   rustfmt.toml            # Formatter config
-  clippy.toml             # Clippy thresholds; msrv only to override rust-version
+  clippy.toml             # Axolotl keeps msrv aligned with rust-version
   deny.toml               # cargo-deny policy
   .cargo/config.toml      # Per-target rustflags and runners
   .config/nextest.toml    # nextest profiles
@@ -61,7 +61,6 @@ serde      = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio      = { version = "1", default-features = false }
 rusqlite   = { version = "0.40", default-features = false, features = ["bundled"] }
-flate2     = { version = "1", default-features = false, features = ["rust_backend"] }
 
 # Determinism-critical: Cargo.lock holds the exact version. Bump it alone.
 libm       = "0.2.16"     # Bit-identical transcendentals
@@ -125,9 +124,8 @@ cargo tree --locked -i <crate>            # Confirms who pulls it in
   default lint levels.
 - Set `edition.workspace = true` and `rust-version.workspace = true`, so the member follows the
   workspace MSRV and edition.
-- Put `#![forbid(unsafe_code)]` in the crate root of every crate with no hand-written `unsafe`.
-  A crate that calls FFI only through a safe wrapper crate qualifies. Do not set it in the
-  workspace lint table: every member inherits that table, and the FFI crate needs `unsafe`.
+- Axolotl inherits `unsafe_code = "deny"` through workspace lints. Keep the
+  [existing native boundaries](../../../../tests/tests/unsafe_boundaries.rs) intact.
 
 ## Selective build commands
 
