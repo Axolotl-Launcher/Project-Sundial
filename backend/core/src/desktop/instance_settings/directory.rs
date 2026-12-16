@@ -17,6 +17,11 @@ use crate::desktop::instance_pipeline::{InstanceCommandError, edit_error, submit
 const DIRECTORY_READ: CallbackOptions =
     CallbackOptions::new("instance-directory-read", 0, Duration::from_secs(30));
 
+#[path = "artwork.rs"]
+mod artwork;
+pub use artwork::{load_artwork, save_artwork};
+pub use axlauncher_storage::InstanceArt;
+
 #[path = "browser.rs"]
 mod browser;
 pub use browser::{BrowseError, BrowserItem, FolderLocation};

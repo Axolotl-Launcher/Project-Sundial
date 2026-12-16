@@ -267,7 +267,7 @@ fn tail(reader: impl Read) -> io::Result<String> {
     Ok(String::from_utf8_lossy(bytes.make_contiguous()).into_owned())
 }
 
-fn query<T: Send + 'static>(
+pub(super) fn query<T: Send + 'static>(
     events: &DesktopEvents,
     read: impl FnOnce() -> io::Result<T> + Send + 'static,
 ) -> Reply<T, BrowseError> {

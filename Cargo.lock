@@ -724,6 +724,7 @@ dependencies = [
  "axlauncher_worker",
  "flate2",
  "futures",
+ "image",
  "jiff",
  "serde_json",
  "tempfile",

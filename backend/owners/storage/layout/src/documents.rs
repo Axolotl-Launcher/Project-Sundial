@@ -70,6 +70,26 @@ impl DirectoryDocument {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum InstanceArt {
+    Icon,
+    Cover,
+}
+
+impl InstanceArt {
+    pub fn relative_path(self) -> PathBuf {
+        self.path(Path::new(""))
+    }
+
+    pub fn path(self, directory: &Path) -> PathBuf {
+        let name = match self {
+            Self::Icon => "icon.png",
+            Self::Cover => "cover.png",
+        };
+        minecraft::private_path(directory, name)
+    }
+}
+
 /// A fixed launcher location relative to the directory owned by a workflow.
 #[derive(Clone, Copy)]
 pub enum ManagedFile<'name> {

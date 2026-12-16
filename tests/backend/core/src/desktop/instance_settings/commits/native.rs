@@ -242,3 +242,61 @@ fn write_version(game: &axlauncher_storage::GameDir, name: &str, json: &str) {
     std::fs::create_dir_all(document.parent().unwrap()).unwrap();
     std::fs::write(document, json).unwrap();
 }
+
+#[test]
+fn shared_versions_keep_independent_artwork_and_reject_invalid_replacements() {
+    use crate::desktop::{
+        instance_discovery::discover_root,
+        instance_model::InstanceRoot,
+        instance_queries::{InstanceArt, load_artwork, save_artwork},
+    };
+    use axlauncher_storage::ManagedFile;
+    let temp = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(temp.path().join("launcher")).unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let events = lifecycle.events();
+    let (root, game) = register_minecraft(&data, temp.path(), &lifecycle);
+    for name in ["One", "Two"] {
+        write_version(&game, name, &format!(r#"{{"id":"{name}"}}"#));
+        let settings = ManagedFile::MinecraftInstanceSettings.path(&game.versions().join(name));
+        std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+        std::fs::write(settings, r#"{"schema_version":1,"isolated":false}"#).unwrap();
+    }
+    let entries = discover_root(&data, &InstanceRoot::Minecraft(root)).instances;
+    let [first, second] = entries.as_slice() else {
+        panic!("expected two versions")
+    };
+    assert_eq!(first.location().working_directory(), game.root());
+    let source = temp.path().join("cover.png");
+    image::RgbaImage::new(64, 32).save(&source).unwrap();
+    let kind = InstanceArt::Cover;
+    let save = |path| {
+        block_on(save_artwork(
+            kind,
+            &events,
+            data.clone().into(),
+            first.clone(),
+            path,
+        ))
+    };
+    let original = save(Some(source.clone())).unwrap().unwrap();
+    assert!(kind.path(first.location().directory()).is_file());
+    assert!(!kind.path(game.root()).exists());
+    assert!(
+        block_on(load_artwork(kind, &events, second))
+            .unwrap()
+            .is_none()
+    );
+    std::fs::write(&source, b"invalid").unwrap();
+    assert!(save(Some(source)).is_err());
+    assert_eq!(
+        block_on(load_artwork(kind, &events, first)).unwrap(),
+        Some(original)
+    );
+    save(None).unwrap();
+    assert!(
+        block_on(load_artwork(kind, &events, first))
+            .unwrap()
+            .is_none()
+    );
+}

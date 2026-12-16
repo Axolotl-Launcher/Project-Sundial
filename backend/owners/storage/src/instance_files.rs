@@ -27,6 +27,27 @@ impl<'a> InstanceFiles<'a> {
         Self(directory)
     }
 
+    pub fn set_artwork(&self, kind: crate::InstanceArt, bytes: Option<&[u8]>) -> io::Result<()> {
+        use std::io::Write;
+        if !ensure_directory(self.0, false)? {
+            return Err(io::ErrorKind::NotFound.into());
+        }
+        let folder = ManagedFile::MinecraftPrivate.path(self.0);
+        if !ensure_directory(&folder, bytes.is_some())? {
+            return Ok(());
+        }
+        let path = kind.path(self.0);
+        let exists = optional_file(&path)?;
+        if let Some(bytes) = bytes {
+            let mut file = AtomicFile::new(&path)?;
+            file.file().write_all(bytes)?;
+            file.commit(&path)?;
+        } else if exists {
+            fs::remove_file(path)?;
+        }
+        Ok(())
+    }
+
     /// Reads a regular file without traversing links in the instance.
     pub fn read(&self, path: &str) -> io::Result<Option<PathBuf>> {
         let file = pack_file(self.0, path, false)?;

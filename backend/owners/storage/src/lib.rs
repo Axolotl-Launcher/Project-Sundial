@@ -88,7 +88,8 @@ pub use console_log::open_instance_console_log;
 
 pub use axlauncher_storage_layout::{
     AssetPath, ContentWriterLock, DataDir, DataPath, Directory, DirectoryDocument, Document,
-    GameAccess, GameDir, GameLayout, LockError, ManagedFile, RunMode, ScratchSpace, VersionPath,
+    GameAccess, GameDir, GameLayout, InstanceArt, LockError, ManagedFile, RunMode, ScratchSpace,
+    VersionPath,
 };
 mod java_paths;
 #[cfg(windows)]
