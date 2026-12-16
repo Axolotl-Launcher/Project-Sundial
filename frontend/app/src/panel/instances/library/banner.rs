@@ -19,7 +19,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> Div {
         let short = window.viewport_size().height < px(760.);
-        let (cover, badge) = self.instance_art(entry, true, window, cx);
+        let (cover, badge) = self.library.art.instance_art(entry, true, window, cx);
         let name = entry.name().to_owned();
         let title = div()
             .absolute()

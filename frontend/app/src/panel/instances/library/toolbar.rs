@@ -83,6 +83,7 @@ impl RootView {
         ] {
             layout = layout.child(
                 choice(key, list == mode.list, cx)
+                    .debug_selector(move || key.into())
                     .px_0()
                     .w(px(30.))
                     .icon(icon)

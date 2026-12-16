@@ -8,11 +8,12 @@ use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, Div, Entity, InputEvent, InputState, IntoElement, Label,
-    PageLayout, ScrollableElement, Window, div, h_flex, library, motion, v_flex,
+    PageLayout, ScrollableElement, Window, div, motion, v_flex,
 };
 use std::collections::BTreeMap;
 
 mod artwork;
+mod artwork_cache;
 mod banner;
 mod browser;
 mod cards;
@@ -43,7 +44,7 @@ pub(in crate::panel) struct Library {
     filters: Filters,
     creating: bool,
     browser: Option<Entity<browser::Browser>>,
-    art: artwork::Artwork,
+    art: artwork_cache::Artwork,
     scroll: axlauncher_ui::ScrollHandle,
 }
 
@@ -59,7 +60,7 @@ impl RootView {
             filters: Filters::default(),
             creating: false,
             browser: None,
-            art: artwork::Artwork::new(cx),
+            art: artwork_cache::Artwork::new(cx),
             scroll: axlauncher_ui::ScrollHandle::new(),
         }
     }
@@ -215,7 +216,7 @@ impl RootView {
             .child(motion::slide_section(
                 body,
                 "library-layout",
-                usize::from(mode.list)
+                usize::from(!mode.list)
                     + 2 * usize::from(mode.grouped)
                     + 4 * usize::from(mode.favorites),
             ))
@@ -238,7 +239,7 @@ impl RootView {
                     entries
                         .iter()
                         .enumerate()
-                        .map(|(index, entry)| self.render_instance(index, entry, cx)),
+                        .map(|(index, entry)| self.render_instance(index, entry, window, cx)),
                 );
         }
         let columns = ((width / 313.).floor() as u16).max(1);
@@ -256,35 +257,6 @@ impl RootView {
 
     pub(in crate::panel) fn reset_instance_browser(&mut self) {
         self.library.browser = None;
-    }
-
-    fn render_instance(
-        &self,
-        index: usize,
-        entry: &Instance,
-        cx: &mut Context<'_, Self>,
-    ) -> impl IntoElement + use<> {
-        let directory = entry.location().directory();
-        let selected = self.instances.is_selected(directory);
-        let row = instance_row::row(
-            entry,
-            instance_row::RowState {
-                index,
-                selected,
-                launch: self.launches.get(directory),
-                has_report: self.has_crash_report(directory),
-                availability: instance_row::Availability {
-                    changing_folder: self.instance_folder_is_busy(directory),
-                    launch_pending: self.account_selection_pending(cx)
-                        || self.java_write_pending(entry, cx),
-                },
-            },
-            cx,
-            Self::row_listener(entry.location().directory().to_path_buf(), cx),
-        );
-        v_flex()
-            .child(row)
-            .when(selected, |v| v.child(self.row_tools(entry, cx)))
     }
 
     fn open_tile(
@@ -307,23 +279,6 @@ impl RootView {
             return;
         }
         self.show_instance_content(entry.id(), window, cx);
-    }
-
-    fn row_tools(&self, entry: &Instance, cx: &mut Context<'_, Self>) -> Div {
-        let path = entry.location().directory().to_owned();
-        let settings = library::button("instance-list-settings", library::Tone::Normal, cx)
-            .icon(axlauncher_ui::DesignIcon::Settings)
-            .label(tr(cx, "navigation.settings"))
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.open_instance_settings(&path, window, cx)
-            }));
-        h_flex()
-            .py_2()
-            .px_4()
-            .gap_2()
-            .children(self.instance_content_button(entry, cx))
-            .child(settings)
-            .children(self.render_instance_export(entry, cx))
     }
 }
 

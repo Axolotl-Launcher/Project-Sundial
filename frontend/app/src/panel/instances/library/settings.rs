@@ -4,11 +4,16 @@
 //! Per-instance settings use the same dialog stack as the editors they launch.
 use super::RootView;
 use crate::{i18n::tr, panel::java::InstancePicker};
-use axlauncher_core::desktop::instance_model::{Instance, InstanceId};
+use axlauncher_core::desktop::{
+    instance_model::{Instance, InstanceId},
+    instance_queries::{InstanceArt, save_artwork},
+};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, ButtonVariants, Context, DesignIcon, Div, FontWeight, ScrollableElement,
-    Window, div, h_flex, library, open_quiet_dialog, px, v_flex,
+    ActiveTheme, App, ButtonVariants, Context, DesignIcon, Disableable, Div, FontWeight,
+    ScrollableElement, Window, choose_file, div, h_flex,
+    library::{self, Tone, button},
+    open_quiet_dialog, px, v_flex,
 };
 use std::path::Path;
 
@@ -55,7 +60,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> Option<Div> {
         let entry = self.instances.find(path).filter(|entry| entry.id() == id)?;
-        let (_, badge) = self.instance_art(entry, false, window, cx);
+        let (cover, badge) = self.library.art.instance_art(entry, false, window, cx);
         let identity = v_flex()
             .min_w_0()
             .flex_1()
@@ -96,8 +101,109 @@ impl RootView {
                 .w_full()
                 .child(head)
                 .child(runtime)
-                .child(files),
+                .child(files)
+                .child(self.appearance_controls(entry, cover, cx)),
         )
+    }
+
+    fn appearance_controls(&self, entry: &Instance, cover: Div, cx: &Context<'_, Self>) -> Div {
+        let mut actions = h_flex().flex_wrap().gap_2();
+        let mut errors = Vec::new();
+        for kind in [InstanceArt::Icon, InstanceArt::Cover] {
+            let (group, error) = self.art_buttons(entry, kind, cx);
+            errors.extend(error);
+            actions = actions.child(group);
+        }
+        library::settings_group(
+            tr(cx, "instance-settings.appearance"),
+            DesignIcon::Image,
+            cx,
+        )
+        .child(cover.h(px(90.)))
+        .child(actions)
+        .children(errors)
+    }
+
+    fn art_buttons(
+        &self,
+        entry: &Instance,
+        kind: InstanceArt,
+        cx: &Context<'_, Self>,
+    ) -> (Div, Option<Div>) {
+        let (label, reset) = match kind {
+            InstanceArt::Icon => ("instance-settings.icon", "instance-settings.reset-icon"),
+            InstanceArt::Cover => ("instance-settings.cover", "instance-settings.reset-cover"),
+        };
+        let art = self.library.art.custom((entry.id(), kind));
+        let busy = self.paths.is_none()
+            || art.is_some_and(|art| art.busy())
+            || self.instance_folder_is_busy(entry.location().directory());
+        let target = entry.clone();
+        let change = button(label, Tone::Normal, cx)
+            .label(tr(cx, label))
+            .disabled(busy)
+            .debug_selector(move || label.into())
+            .on_click(cx.listener(move |view, _, _, cx| {
+                view.change_art(target.clone(), kind, Some(label), cx)
+            }));
+        let mut group = h_flex().gap_1().child(change);
+        let target = entry.clone();
+        let restore =
+            cx.listener(move |view, _, _, cx| view.change_art(target.clone(), kind, None, cx));
+        if art.is_some_and(|art| art.can_reset()) {
+            group = group.child(
+                library::icon_button(reset, DesignIcon::RotateCcw, tr(cx, reset), cx)
+                    .disabled(busy)
+                    .on_click(restore),
+            );
+        }
+        let error = art.and_then(|art| art.error()).map(|error| {
+            div()
+                .text_xs()
+                .text_color(cx.theme().danger)
+                .child(format!("{} · {error}", tr(cx, label)))
+        });
+        (group, error)
+    }
+
+    fn change_art(
+        &mut self,
+        entry: Instance,
+        kind: InstanceArt,
+        prompt: Option<&'static str>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(data) = self.paths.clone() else {
+            return;
+        };
+        let key = (entry.id(), kind);
+        if !self.library.art.begin_edit(key) {
+            return;
+        }
+        let selection = prompt.map(|label| choose_file(tr(cx, label), cx));
+        let events = self.events.clone();
+        cx.notify();
+        let edit = async move {
+            let source = match selection {
+                Some(picker) => picker.await.map(|path| path.map(Some)),
+                None => Ok(Some(None)),
+            };
+            match source {
+                Ok(Some(path)) => Some(
+                    save_artwork(kind, &events, data, entry, path)
+                        .await
+                        .map_err(|error| error.to_string()),
+                ),
+                Ok(None) => None,
+                Err(error) => Some(Err(error)),
+            }
+        };
+        cx.spawn(async move |view, cx| {
+            let result = edit.await;
+            view.update(cx, |view, cx| view.finish_art(key, result, cx))
+                .unwrap_or_else(|error| tracing::debug!(%error, "Instance settings closed"));
+        })
+        .detach();
     }
 
     fn manage_actions(&self, entry: &Instance, cx: &Context<'_, Self>) -> Div {

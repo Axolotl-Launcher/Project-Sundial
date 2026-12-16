@@ -11,7 +11,7 @@ use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, Div, ElementId, FontWeight,
-    QuietMenuItem, Sizable, Window, card_loader, div, h_flex,
+    QuietMenuItem, Window, card_loader, div, h_flex,
     library::{self, Tone, button},
     list_meta, px, quiet_dropdown, v_flex,
 };
@@ -25,7 +25,7 @@ impl RootView {
     ) -> AnyElement {
         let path = entry.location().directory().to_owned();
         let name = entry.name().to_owned();
-        let (cover, badge) = self.instance_art(entry, false, window, cx);
+        let (cover, badge) = self.library.art.instance_art(entry, false, window, cx);
         let launch = self.library_play(entry, false, cx);
         let more = self.tile_actions(entry, cx);
         let title = h_flex()
@@ -286,24 +286,63 @@ impl RootView {
             }))
     }
 
-    pub(super) fn instance_content_button(
+    pub(super) fn render_instance(
         &self,
-        instance: &Instance,
-        cx: &Context<'_, Self>,
-    ) -> Option<Button> {
-        instance.content_instance()?;
-        let directory = instance.location().directory();
-        let id = instance.id();
-        Some(
-            Button::new(axlauncher_ui::ElementId::Name(
-                format!("instance-content-{}", directory.display()).into(),
-            ))
-            .label(tr(cx, "instances.content"))
-            .small()
-            .disabled(self.paths.is_none())
-            .on_click(
-                cx.listener(move |view, _, window, cx| view.show_instance_content(id, window, cx)),
-            ),
+        index: usize,
+        entry: &Instance,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        use axlauncher_ui::{ListRowKind, list_meta_line, list_primary, list_row, list_title};
+        let path = entry.location().directory().to_owned();
+        let kind = ListRowKind::Instance;
+        let badge = self.library.art.instance_badge(entry, false, window, cx);
+        let title = list_title(kind, entry.name().to_owned(), false, cx);
+        let root = entry.location().label(tr(cx, "settings.workspace.label"));
+        let status = self.launches.get(&path).and_then(|(version, status)| {
+            let game = entry.game()?;
+            (status.is_active() || game.version().or_else(|| game.base()) == Some(version.as_str()))
+                .then(|| status.message(crate::i18n::language(cx)).into_owned())
+        });
+        let meta = list_meta_line()
+            .children(status.map(|message| list_meta(None, message, cx)))
+            .child(list_meta(Some(DesignIcon::Folder.into()), root, cx));
+        let directory = path.clone();
+        let report = Self::tile_handler(cx.weak_entity(), move |view, window, cx| {
+            cx.stop_propagation();
+            view.show_crash_report(&directory, window, cx);
+        });
+        let details = self
+            .has_crash_report(&path)
+            .then(|| super::super::crash_dialog::details_button(&path, report, cx));
+        let actions = h_flex()
+            .gap_2()
+            .flex_shrink_0()
+            .children(details)
+            .child(
+                self.library_play(entry, false, cx)
+                    .debug_selector(|| format!("row-play:{}", entry.name())),
+            )
+            .child(self.tile_actions(entry, cx));
+        list_row(
+            ElementId::Name(format!("instance-row:{}", path.display()).into()),
+            kind,
+            index,
+            false,
+            cx,
         )
+        .debug_selector(|| format!("instance-row:{}", entry.name()))
+        .cursor_pointer()
+        .hover(|s| s.bg(axlauncher_ui::SurfaceLevels::current(cx).raised))
+        .on_click(cx.listener(move |view, _, window, cx| view.open_tile(&path, false, window, cx)))
+        .child(
+            badge
+                .size(px(48.))
+                .debug_selector(|| format!("row-badge:{}", entry.name())),
+        )
+        .child(list_primary(kind, title).child(meta))
+        .child(Self::version_line(entry, cx))
+        .child(actions)
+        .into_any_element()
     }
 }

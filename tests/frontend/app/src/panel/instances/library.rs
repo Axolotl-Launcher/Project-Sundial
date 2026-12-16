@@ -37,11 +37,11 @@ fn library_root(
     view
 }
 
-#[test]
-fn library_resizes_filters_and_opens_the_selected_tile() {
-    let root = tempfile::tempdir().unwrap();
-    let lifecycle = DesktopLifecycle::start().unwrap();
-    let startup = startup(DataDir::isolated(root.path()).unwrap(), &lifecycle);
+fn library_window(
+    root: &std::path::Path,
+    lifecycle: &DesktopLifecycle,
+) -> (TestAppContext, Entity<RootView>, VisualTestContext) {
+    let startup = startup(DataDir::isolated(root).unwrap(), lifecycle);
     let app = TestAppContext::single();
     let (handle, view) = app.update(|cx| {
         kit::init(cx);
@@ -52,12 +52,24 @@ fn library_resizes_filters_and_opens_the_selected_tile() {
         })
         .unwrap()
     });
-    let mut window = VisualTestContext::from_window(handle, &app);
+    let window = VisualTestContext::from_window(handle, &app);
+    (app, view, window)
+}
+
+#[test]
+fn library_resizes_filters_and_opens_the_selected_tile() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
     for width in [720., 1280.] {
         window.simulate_resize(size(px(width), px(960.)));
         window.update(|w, cx| w.draw(cx).clear(cx));
         assert_library_layout(&mut window, width);
     }
+    click(&mut window, "instances.view-list");
+    wait_for(&mut window, "row-badge:Alpha");
+    click(&mut window, "instances.view-grid");
+    wait_for(&mut window, "tile-cover:Alpha");
     let menu = window.debug_bounds("tile-more:Alpha").unwrap();
     window.simulate_click(menu.center(), Modifiers::default());
     window.update(|w, cx| {
@@ -122,18 +134,7 @@ fn assert_library_layout(window: &mut VisualTestContext, width: f32) {
 fn instance_sections_browse_real_data_and_settings_dismisses_in_place() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
-    let startup = startup(DataDir::isolated(root.path()).unwrap(), &lifecycle);
-    let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
-        kit::init(cx);
-        Palette::Dark.install(cx);
-        cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| library_root(startup, window, cx))
-        })
-        .unwrap()
-    });
-    let mut window = VisualTestContext::from_window(handle, &app);
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
     window.simulate_resize(size(px(1080.), px(800.)));
     let directory = app.read(|cx| {
         view.read(cx)
@@ -256,18 +257,7 @@ fn click(window: &mut VisualTestContext, selector: &'static str) {
 fn upgrade_reviews_before_applying_and_keeps_the_original_by_default() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
-    let startup = startup(DataDir::isolated(root.path()).unwrap(), &lifecycle);
-    let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
-        kit::init(cx);
-        Palette::Dark.install(cx);
-        cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| library_root(startup, window, cx))
-        })
-        .unwrap()
-    });
-    let mut window = VisualTestContext::from_window(handle, &app);
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
     window.simulate_resize(size(px(720.), px(620.)));
     click(&mut window, "tile-cover:Alpha");
     click(&mut window, "instance-detail-settings");
@@ -313,18 +303,7 @@ fn upgrade_reviews_before_applying_and_keeps_the_original_by_default() {
 fn export_page_writes_the_archive_and_returns_to_the_same_instance() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
-    let startup = startup(DataDir::isolated(root.path()).unwrap(), &lifecycle);
-    let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
-        kit::init(cx);
-        Palette::Dark.install(cx);
-        cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| library_root(startup, window, cx))
-        })
-        .unwrap()
-    });
-    let mut window = VisualTestContext::from_window(handle, &app);
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
     window.simulate_resize(size(px(720.), px(620.)));
     let directory = app.read(|cx| {
         view.read(cx)
@@ -375,4 +354,42 @@ fn check_title_layout(window: &mut VisualTestContext) {
         "{path:?} {drag:?}"
     );
     assert!(drag.size.width >= px(54.), "{drag:?}");
+}
+
+#[test]
+fn list_opens_details_and_settings_import_an_icon() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    click(&mut window, "instances.view-list");
+    for width in [720., 1280.] {
+        window.simulate_resize(size(px(width), px(960.)));
+        wait_for(&mut window, "instance-row:Beta");
+        let row = window.debug_bounds("instance-row:Beta").unwrap();
+        let badge = window.debug_bounds("row-badge:Beta").unwrap();
+        let play = window.debug_bounds("row-play:Beta").unwrap();
+        assert_eq!(badge.size.width, px(48.));
+        assert!(play.size.width >= px(84.) && play.right() < row.right());
+        assert_eq!(play.center().y, badge.center().y);
+    }
+    click(&mut window, "row-badge:Beta");
+    wait_for(&mut window, "instance-detail-settings");
+    let directory = app.read(|cx| {
+        let view = view.read(cx);
+        let selected = view.instances.selected().unwrap();
+        assert_eq!(selected.name(), "Beta");
+        assert_eq!(view.page, Page::InstanceContent(selected.id()));
+        selected.location().directory().to_owned()
+    });
+    click(&mut window, "instance-detail-settings");
+    click(&mut window, "instance-settings.icon");
+    let source = root.path().join("art.png");
+    std::fs::write(
+        &source,
+        include_bytes!("../../../../../../frontend/ui/assets/loaders/fabric.png"),
+    )
+    .unwrap();
+    app.simulate_path_prompt_response(|_| Some(vec![source]));
+    wait_for(&mut window, "instance-settings.reset-icon");
+    assert!(directory.join("AXLauncher/icon.png").is_file());
 }

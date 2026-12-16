@@ -207,6 +207,8 @@ impl RootView {
         if page == Page::Instances && page_changed {
             self.reset_instance_browser();
             self.check_instance_directories(cx);
+        }
+        if page_changed && matches!(page, Page::Instances | Page::InstanceContent(_)) {
             self.load_pack_artwork(cx);
         }
         if (self.page == Page::Downloads) != (page == Page::Downloads) {

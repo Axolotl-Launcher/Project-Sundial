@@ -177,10 +177,8 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) {
         match action {
-            instances::RowAction::Select => self.select_instance(directory.to_path_buf(), cx),
             instances::RowAction::Stop => self.stop(directory, cx),
             instances::RowAction::Launch => self.launch(directory, window, cx),
-            instances::RowAction::Details => self.show_crash_report(directory, window, cx),
         }
     }
 
