@@ -30,7 +30,8 @@ impl Fly {
         };
         let size = scene.frame_size(
             self.viewport,
-            self.flight.active() || self.moving() || self.look.is_some(),
+            self.flight.active(),
+            self.moving() || self.look.is_some(),
         );
         let [width, height] = size;
         if width < 8 || height < 8 || (!self.dirty && scene.matches(size)) {

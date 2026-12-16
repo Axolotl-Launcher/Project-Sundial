@@ -5,7 +5,8 @@
 
 mod flight;
 mod fly;
-pub(super) use flight::Depth;
+use flight::Depth;
+pub(super) use flight::Surface;
 mod mesh;
 mod raster;
 mod textures;
@@ -197,12 +198,12 @@ impl Fly {
             && self.viewport.iter().all(|side| *side >= 8)
     }
 
-    pub(super) fn surface_depth(&self, window: &axlauncher_ui::Window) -> Depth {
-        let (depth, animating) = self.flight.surface(Instant::now());
+    pub(super) fn surface(&self, window: &axlauncher_ui::Window) -> Surface {
+        let (surface, animating) = self.flight.surface(Instant::now());
         if animating {
             window.request_animation_frame();
         }
-        depth
+        surface
     }
 
     fn depth(&self) -> Depth {

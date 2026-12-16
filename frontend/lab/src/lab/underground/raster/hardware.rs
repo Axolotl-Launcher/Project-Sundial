@@ -32,8 +32,9 @@ impl Scene {
         self.last_size == size
     }
 
-    pub fn frame_size(&self, size: [usize; 2], moving: bool) -> [usize; 2] {
-        if moving && self.world.is_none() {
+    pub fn frame_size(&self, size: [usize; 2], transitioning: bool, moving: bool) -> [usize; 2] {
+        // Keep the same preview size when the GPU takes over from software mid-flight.
+        if transitioning || (moving && self.world.is_none()) {
             size.map(|v| v / 2)
         } else {
             size

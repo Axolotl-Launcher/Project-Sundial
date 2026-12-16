@@ -17,7 +17,7 @@ fn descent_and_ascent_share_the_same_camera_path() {
     let mut flight = Flight::new(false);
     let mut now = flight.started;
     let start = flight.next(now);
-    assert_eq!(start.magnification(), 1.);
+    assert_eq!(flight.surface(now).0.magnification(), 1.);
     assert_eq!(start.surface_opacity(), 1.);
     assert_eq!(start.camera(eye).at[1], 69.);
     for descending in [true, false] {
@@ -52,13 +52,44 @@ fn surface_moves_immediately_and_waits_for_the_first_frame_before_fading() {
     let (waiting, moving) = flight.surface(later);
     assert!(!moving);
     assert!(flight.at_surface());
-    assert_eq!(waiting.surface_opacity(), 1.);
+    assert_eq!(waiting.opacity, 1.);
     let first = flight.next(later);
-    assert_eq!(first.magnification(), waiting.magnification());
     assert!(flight.present(first, false));
+    assert_eq!(
+        flight.surface(later).0.magnification(),
+        waiting.magnification()
+    );
     let next = flight.next(later + Duration::from_millis(16));
     assert!(next.surface_opacity() < 1.);
     assert!(!Flight::new(true).surface(later).1);
+}
+
+#[test]
+fn zoom_keeps_moving_across_delayed_frames_and_reverses_without_jumping() {
+    let mut flight = Flight::new(false);
+    let mut now = flight.started;
+    let mut previous = 1.;
+    for index in 1..=40 {
+        now += Duration::from_millis(16);
+        let (surface, moving) = flight.surface(now);
+        assert!(moving);
+        assert!(surface.magnification() > previous);
+        previous = surface.magnification();
+        if index <= 20 {
+            assert_eq!(surface.opacity, 1.);
+        }
+        if index == 20 || index == 28 {
+            let frame = flight.next(now);
+            assert!(flight.present(frame, false));
+            assert_eq!(flight.surface(now).0.magnification(), previous);
+        }
+    }
+    assert!(flight.surface(now).0.opacity < 1.);
+    flight.aim(false, now);
+    assert_eq!(flight.surface(now).0.magnification(), previous);
+    let frame = flight.next(now + Duration::from_millis(16));
+    assert!(flight.present(frame, false));
+    assert!(flight.surface(now).0.magnification() < previous);
 }
 
 #[test]
