@@ -3,13 +3,17 @@
 
 # Tests
 
-Every test lives under this directory. A `src` directory holds production code
-only; the one exception is the `#[path]` declaration that attaches a file from
-here.
+Rust tests live under `tests/` and attach to their owning modules with `#[path]`.
+For Node tests, follow the existing suite in `scripts/` or `tests/scripts/`.
+Both are discovered by `pnpm test:scripts`.
 
-The one package-level exception is `shared/i18n`, whose tests live in its
-`src/tests.rs` so the crate still compiles and tests when copied to another
-repository. Do not add a second exception without the same portability reason.
+Keep `shared/i18n` tests in its `src/tests.rs` so the crate can be copied and
+tested independently.
+
+Test the smallest observable behavior that distinguishes success from failure.
+Prefer real code and local fixtures. Use doubles to isolate an external service
+or make timing deterministic. For policy checks, prefer the actual dependency
+graph, type or behavior over source snippets and exact documentation wording.
 
 ## Unit tests
 
@@ -44,8 +48,4 @@ here and the source module re-exports it under `#[cfg(test)]`.
   `tests/<workspace-relative crate path>/tests/` and is declared as a `[[test]]` target in
   `Cargo.toml`.
 
-## Rules
-
-- Do not add a `#[cfg(test)] mod tests { ... }` block inside `src`.
-- Do not put tests in a package's own `tests/` directory outside this tree.
-- Keep each test file under the 500-line limit; split by module or by scenario.
+Split test files by module or scenario to stay within the 500-line code limit.

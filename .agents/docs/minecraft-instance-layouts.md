@@ -6,8 +6,9 @@
 Use this specification when implementing discovery, installation, launch, or
 instance edits. `minecraft_instances` owns native instance discovery and writes.
 Resolve managed files and locks through Storage as described in the
-[filesystem path policy](filesystem-paths.md). For external manifests and
-loader recipes, see the [Minecraft Java format reference](../../docs/minecraft-java-format-reference.md).
+[filesystem path policy](filesystem-paths.md). See [base version and loader
+identification](#base-version-and-loader-identification) and the
+[loader implementation](../../backend/owners/installation/loader/src/lib.rs).
 
 `R` is the game tree. Resolve version documents, inheritance, libraries, and
 assets under `R`. `G` is the process working directory and the root for
@@ -233,7 +234,13 @@ does not read PCL-CE configuration, `.pclignore` markers, HMCL's `.hmcl/`
 data, or the official launcher's `launcher_profiles.json`. Converting another
 launcher's installed settings or custom launch components belongs to an
 independent tool. `DiscoveryError::UnsupportedSchema` applies to an unknown
-`.axlprofile` schema.
+`.axlprofile` schema. Native discovery reports an unknown sidecar schema as
+`SettingsState::Unsupported` and leaves the file intact. See the
+[profile](../../tests/backend/owners/state/src/profile.rs) and
+[sidecar](../../tests/backend/owners/minecraft_instances/src/sidecar.rs) tests.
+The modpack plugin accepts a user-selected [MultiMC instance export](modpack.md#multimc-instance-export)
+as a distribution input. Core owns catalog lookups, hashing and the instance
+tree when [writing a pack](modpack.md#writing-a-pack-from-an-instance).
 [Launcher data policy][repo-policy] · [Crate ownership](crates.md) ·
 [Modpack formats](modpack.md)
 
