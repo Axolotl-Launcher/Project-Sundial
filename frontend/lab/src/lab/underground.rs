@@ -37,10 +37,10 @@ const BORDER: i32 = 29_999_984;
 const START_Y: i32 = 16;
 const ALL_LAYERS: u8 = 0b11_1111;
 
-/// One loaded chunk: its faces for drawing and its blocks for aiming.
+/// Drawing and picking share the same faces.
 struct Loaded {
     faces: Arc<ChunkFaces>,
-    volume: Arc<Volume>,
+    truncated: bool,
 }
 
 pub(super) struct FrameChanged;
@@ -68,7 +68,6 @@ pub(super) struct Fly {
     tick: Option<Instant>,
     ticking: bool,
     look: Option<Point<Pixels>>,
-    explored: bool,
     image: Option<Arc<RenderImage>>,
     scene: Option<raster::Scene>,
     accelerated: Option<raster::Scene>,
@@ -116,7 +115,7 @@ fn prepare(volume: &Volume, world: World, textures: &Textures) -> (ChunkFaces, O
     (faces, built.spawn)
 }
 
-type Generated = Result<(Volume, ChunkFaces, Option<[f64; 3]>), InvalidSlice>;
+type Generated = Result<(Loaded, Option<[f64; 3]>), InvalidSlice>;
 
 async fn generate(
     root: DataRoot,
@@ -128,7 +127,11 @@ async fn generate(
         .underground_chunk(&root, world, origin)
         .await?;
     let (faces, spawn) = prepare(&volume, world, &textures);
-    Ok((volume, faces, spawn))
+    let loaded = Loaded {
+        faces: Arc::new(faces),
+        truncated: volume.truncated,
+    };
+    Ok((loaded, spawn))
 }
 
 impl Fly {
@@ -172,7 +175,6 @@ impl Fly {
             tick: None,
             ticking: false,
             look: None,
-            explored: false,
             image: None,
             scene: Some(raster::Scene::default()),
             accelerated: None,
@@ -304,7 +306,7 @@ impl Fly {
         }
         self.loading = None;
         match generated {
-            Ok((volume, faces, spawn)) => self.insert(origin, volume, faces, spawn),
+            Ok((loaded, spawn)) => self.insert(origin, loaded, spawn),
             Err(error) => {
                 tracing::warn!(?error, "Could not generate an underground chunk");
                 self.failed = Some(origin);
@@ -316,22 +318,12 @@ impl Fly {
     }
 
     /// The first chunk places the camera in the open space nearest the start height.
-    fn insert(
-        &mut self,
-        origin: [i32; 2],
-        volume: Volume,
-        faces: ChunkFaces,
-        spawn: Option<[f64; 3]>,
-    ) {
+    fn insert(&mut self, origin: [i32; 2], loaded: Loaded, spawn: Option<[f64; 3]>) {
         if !self.ready {
             self.no_air = spawn.is_none();
             self.camera.at = spawn.unwrap_or(self.camera.at);
             self.ready = true;
         }
-        let loaded = Loaded {
-            faces: Arc::new(faces),
-            volume: Arc::new(volume),
-        };
         self.chunks.insert(origin, loaded);
         self.dirty = true;
     }
@@ -344,7 +336,7 @@ impl Fly {
     }
 
     fn truncated(&self) -> bool {
-        self.chunks.values().any(|chunk| chunk.volume.truncated)
+        self.chunks.values().any(|chunk| chunk.truncated)
     }
 
     fn generating(&self) -> bool {

@@ -13,7 +13,8 @@ use std::sync::Arc;
 
 /// Vertical field of view, as the original walk view.
 const FOV_Y: f32 = 90. * std::f32::consts::PI / 180.;
-const NEAR: f32 = 0.05;
+pub(super) const VIEW_DISTANCE: f32 = 112.;
+pub(super) const NEAR: f32 = 0.05;
 /// Brightness per face direction, like Minecraft's flat block lighting.
 const SHADE: [f32; 6] = [0.6, 0.6, 0.5, 1.0, 0.8, 0.8];
 pub(super) const BACKGROUND: [u8; 3] = [18, 20, 24];

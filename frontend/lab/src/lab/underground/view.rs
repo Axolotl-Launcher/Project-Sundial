@@ -14,9 +14,6 @@ use axlauncher_ui::{
 use image::{Frame, RgbaImage};
 use std::sync::Arc;
 
-/// Blocks drawn before the fog hides them.
-const VIEW_DISTANCE: f32 = 112.;
-
 impl Fly {
     /// Starts a frame off the UI thread when the view changed and no frame is in flight.
     fn schedule(&mut self, cx: &mut Context<'_, Self>) {
@@ -52,7 +49,7 @@ impl Fly {
             width,
             height,
             layers: self.layers,
-            distance: VIEW_DISTANCE,
+            distance: raster::VIEW_DISTANCE,
         };
         let chunks = self
             .chunks
@@ -224,12 +221,13 @@ impl Fly {
             .replace("{y}", &y.to_string())
             .replace("{z}", &z.to_string())
             .replace("{speed}", &format!("{}", self.speed));
-        let target = self.target().map(|[tx, ty, tz]| {
-            tr(cx, "seed-map.underground-3d.target")
-                .replace("{x}", &tx.to_string())
-                .replace("{y}", &ty.to_string())
-                .replace("{z}", &tz.to_string())
-        });
+        let target =
+            super::fly::target(self.camera, &self.chunks, self.layers).map(|[tx, ty, tz]| {
+                tr(cx, "seed-map.underground-3d.target")
+                    .replace("{x}", &tx.to_string())
+                    .replace("{y}", &ty.to_string())
+                    .replace("{z}", &tz.to_string())
+            });
         v_flex()
             .absolute()
             .top(px(8.))
@@ -251,7 +249,6 @@ impl Fly {
             .opacity(self.depth().controls())
             .child(self.readout(cx))
             .child(self.settings(cx))
-            .when(!self.explored && self.ready, |layer| layer.child(hint(cx)))
     }
 
     fn resize(&mut self, size: &[usize; 2], _: &mut Window, cx: &mut Context<'_, Self>) {
@@ -308,26 +305,6 @@ fn crosshair() -> AnyElement {
         .justify_center()
         .text_color(axlauncher_ui::white())
         .child("+")
-        .into_any_element()
-}
-
-fn hint(cx: &axlauncher_ui::App) -> AnyElement {
-    div()
-        .absolute()
-        .bottom(px(48.))
-        .left_0()
-        .right_0()
-        .flex()
-        .justify_center()
-        .child(
-            div()
-                .px_3()
-                .py_2()
-                .rounded_lg()
-                .bg(SurfaceLevels::current(cx).raised)
-                .text_sm()
-                .child(tr(cx, "seed-map.underground-3d.paused")),
-        )
         .into_any_element()
 }
 

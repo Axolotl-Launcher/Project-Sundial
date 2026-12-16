@@ -1619,7 +1619,6 @@
   "seed-map.underground-3d.no-air": "No open cave was found near this position. You can fly through rock or generate another region.",
   "seed-map.underground-3d.no-target": "Target: no block within 256 blocks",
   "seed-map.underground-3d.ores": "Mineral candidates",
-  "seed-map.underground-3d.paused": "Click the view to explore",
   "seed-map.underground-3d.position": "X {x} · Y {y} · Z {z} · {speed} blocks/s",
   "seed-map.underground-3d.retry": "Retry region",
   "seed-map.underground-3d.surface": "Surface layer",

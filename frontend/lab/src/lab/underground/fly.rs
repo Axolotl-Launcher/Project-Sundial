@@ -3,12 +3,12 @@
 
 //! Free flight: drag to look, WASD to move, Space and Shift to rise and sink, wheel for speed.
 
-use super::Fly;
-use axlauncher_core::desktop::seed_map::underground::{AIR, BEDROCK, LAVA, ORE_BASE, WATER};
+use super::{Camera, Fly, Loaded, raster};
 use axlauncher_ui::{
     Context, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseDownEvent, MouseMoveEvent,
     ScrollEvent, Window,
 };
+use std::collections::HashMap;
 use std::time::Instant;
 
 pub(super) const DEFAULT_SPEED: f32 = 8.;
@@ -19,24 +19,10 @@ const SPEED_STEP: f32 = 0.85;
 /// Radians turned per pixel of pointer travel.
 const LOOK: f32 = 0.002;
 const PITCH_LIMIT: f32 = 1.55;
-/// The crosshair finds blocks up to this far away.
-const REACH: f64 = 256.;
 const MOVE_KEYS: [&str; 5] = ["w", "a", "s", "d", "space"];
 const SHIFT: &str = "shift";
 /// The ticker's frame interval while flying.
 const FRAME: std::time::Duration = std::time::Duration::from_millis(16);
-
-fn layer_bit(block: u8) -> u8 {
-    use super::mesh::Layer;
-    let layer = match block {
-        WATER => Layer::Water,
-        LAVA => Layer::Lava,
-        BEDROCK => Layer::Bedrock,
-        id if id >= ORE_BASE => Layer::Ores,
-        _ => Layer::Terrain,
-    };
-    layer.bit()
-}
 
 impl Fly {
     pub(super) fn key_down(
@@ -54,7 +40,6 @@ impl Fly {
         }
         if let Some(&key) = MOVE_KEYS.iter().find(|candidate| **candidate == key) {
             self.keys.insert(key);
-            self.explored = true;
             self.tick = Some(Instant::now());
             self.start_ticker(cx);
             cx.stop_propagation();
@@ -95,7 +80,6 @@ impl Fly {
         cx: &mut Context<'_, Self>,
     ) {
         self.look = Some(event.position);
-        self.explored = true;
         window.focus(&self.focus, cx);
         cx.notify();
     }
@@ -195,51 +179,54 @@ impl Fly {
     pub(super) fn moving(&self) -> bool {
         !self.keys.is_empty()
     }
+}
 
-    fn block_at(&self, [x, y, z]: [i32; 3]) -> u8 {
-        let origin = [x.div_euclid(16) * 16, z.div_euclid(16) * 16];
-        let Some(chunk) = self.chunks.get(&origin) else {
-            return AIR;
-        };
-        let volume = &chunk.volume;
-        let local = |v: i32, o: i32| usize::try_from(v - o).ok();
-        let (Some(lx), Some(ly), Some(lz)) = (
-            local(x, volume.origin[0]),
-            local(y, volume.origin[1]),
-            local(z, volume.origin[2]),
-        ) else {
-            return AIR;
-        };
-        if ly >= volume.height {
-            return AIR;
-        }
-        volume.at(lx, ly, lz)
+impl Loaded {
+    fn has_face(&self, [x, y, z]: [i32; 3], side: usize, layers: u8) -> bool {
+        // The mesh builder emits each (x, z) column together, surface first.
+        let faces = &self.faces.faces;
+        let start = faces.partition_point(|face| [face.at[0], face.at[2]] < [x, z]);
+        faces[start..]
+            .iter()
+            .take_while(|face| [face.at[0], face.at[2]] == [x, z])
+            .any(|face| {
+                face.at[1] == y && usize::from(face.side) == side && layers & face.layer.bit() != 0
+            })
     }
+}
 
-    fn visible_block(&self, cell: [i32; 3]) -> bool {
-        let block = self.block_at(cell);
-        block != AIR && self.layers & layer_bit(block) != 0
-    }
-
-    /// The first visible block along the view ray, stepping voxel by voxel.
-    pub(super) fn target(&self) -> Option<[i32; 3]> {
-        let origin = self.camera.at;
-        let direction = self.camera.forward().map(f64::from);
-        let mut cell = origin.map(|v| v.floor() as i32);
-        let step = direction.map(|d| if d > 0. { 1 } else { -1 });
-        let mut boundary: [f64; 3] =
-            std::array::from_fn(|axis| first_boundary(origin[axis], cell[axis], direction[axis]));
-        let delta = direction.map(inverse);
-        let mut travelled = 0.;
-        while travelled <= REACH && !self.visible_block(cell) {
-            let axis = (0..3)
-                .min_by(|a, b| boundary[*a].total_cmp(&boundary[*b]))
-                .unwrap_or(0);
-            travelled = boundary[axis];
-            boundary[axis] += delta[axis];
-            cell[axis] += step[axis];
+/// Step across entry faces so a ray inside rock skips its hidden interior.
+pub(super) fn target(
+    camera: Camera,
+    chunks: &HashMap<[i32; 2], Loaded>,
+    layers: u8,
+) -> Option<[i32; 3]> {
+    let origin = camera.at;
+    let direction = camera.forward().map(f64::from);
+    let mut cell = origin.map(|v| v.floor() as i32);
+    let step = direction.map(|d| if d > 0. { 1 } else { -1 });
+    let mut boundary: [f64; 3] =
+        std::array::from_fn(|axis| first_boundary(origin[axis], cell[axis], direction[axis]));
+    let delta = direction.map(inverse);
+    loop {
+        let axis = (0..3).min_by(|a, b| boundary[*a].total_cmp(&boundary[*b]))?;
+        let distance = boundary[axis];
+        if distance >= f64::from(raster::VIEW_DISTANCE) {
+            return None;
         }
-        (travelled <= REACH).then_some(cell)
+        cell[axis] += step[axis];
+        boundary[axis] += delta[axis];
+        if distance < f64::from(raster::NEAR) {
+            continue;
+        }
+        let chunk = [cell[0], cell[2]].map(|v| v.div_euclid(16) * 16);
+        let side = axis * 2 + usize::from(step[axis] < 0);
+        if chunks
+            .get(&chunk)
+            .is_some_and(|loaded| loaded.has_face(cell, side, layers))
+        {
+            return Some(cell);
+        }
     }
 }
 
@@ -271,3 +258,7 @@ impl Fly {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/frontend/lab/src/lab/underground/fly.rs"]
+mod tests;
