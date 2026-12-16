@@ -3,7 +3,7 @@
 
 //! The fly view: toolbar, rendered frame, layer toggles and position readout.
 
-use super::{Fly, mesh::Layer, raster};
+use super::{Depth, Fly, FrameChanged, mesh::Layer, raster};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -20,10 +20,16 @@ const VIEW_DISTANCE: f32 = 112.;
 impl Fly {
     /// Starts a frame off the UI thread when the view changed and no frame is in flight.
     fn schedule(&mut self, cx: &mut Context<'_, Self>) {
+        if !self.ready {
+            return;
+        }
         let Some(scene) = self.scene.as_ref() else {
             return;
         };
-        let size = scene.frame_size(self.viewport, self.moving() || self.look.is_some());
+        let size = scene.frame_size(
+            self.viewport,
+            self.flight.active() || self.moving() || self.look.is_some(),
+        );
         let [width, height] = size;
         if width < 8 || height < 8 || (!self.dirty && scene.matches(size)) {
             return;
@@ -35,8 +41,9 @@ impl Fly {
             return;
         };
         self.dirty = false;
+        let depth = self.flight.next(std::time::Instant::now());
         let frame = raster::Frame {
-            camera: self.camera,
+            camera: depth.camera(self.camera),
             width,
             height,
             layers: self.layers,
@@ -57,8 +64,8 @@ impl Fly {
             )
         });
         cx.spawn(async move |view, cx| {
-            let (scene, pixels) = job.await;
-            let update = view.update(cx, |fly, cx| fly.present(scene, pixels, cx));
+            let frame = job.await;
+            let update = view.update(cx, |fly, cx| fly.present(frame, depth, cx));
             update.unwrap_or_else(|error| tracing::debug!(%error, "Underground view closed"));
         })
         .detach();
@@ -66,11 +73,24 @@ impl Fly {
 
     fn present(
         &mut self,
-        scene: raster::Scene,
-        pixels: Option<RgbaImage>,
+        (scene, pixels): (raster::Scene, Option<RgbaImage>),
+        depth: Depth,
         cx: &mut Context<'_, Self>,
     ) {
         self.scene = Some(scene);
+        if self
+            .flight
+            .present(depth, cx.reduce_motion() || self.failed.is_some())
+        {
+            cx.emit(FrameChanged);
+        }
+        // A frame submitted before a reversal must not move the camera in the old direction.
+        if depth != self.depth() {
+            self.dirty = true;
+            cx.notify();
+            return;
+        }
+        self.dirty |= self.flight.active();
         if let Some(old) = self.image.take() {
             cx.drop_image(old, None);
         }
@@ -219,6 +239,16 @@ impl Fly {
             .into_any_element()
     }
 
+    fn instruments(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+        div()
+            .absolute()
+            .inset_0()
+            .opacity(self.depth().controls())
+            .child(self.readout(cx))
+            .child(self.settings(cx))
+            .when(!self.explored && self.ready, |layer| layer.child(hint(cx)))
+    }
+
     fn resize(&mut self, size: &[usize; 2], _: &mut Window, cx: &mut Context<'_, Self>) {
         self.viewport = *size;
         cx.notify();
@@ -259,9 +289,7 @@ impl Fly {
                 stage.child(img(image).absolute().inset_0().size_full())
             })
             .when(looking, |stage| stage.child(crosshair()))
-            .child(self.readout(cx))
-            .child(self.settings(cx))
-            .when(!self.explored && self.ready, |stage| stage.child(hint(cx)))
+            .child(self.instruments(cx))
             .into_any_element()
     }
 }
@@ -300,7 +328,9 @@ fn hint(cx: &axlauncher_ui::App) -> AnyElement {
 
 impl Render for Fly {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        self.step();
+        if !self.flight.active() {
+            self.step();
+        }
         if self.loading.is_none() && self.failed.is_none() {
             self.pump(cx);
         }
@@ -311,7 +341,12 @@ impl Render for Fly {
             .inset_0()
             .bg(cx.theme().background)
             .occlude()
-            .child(self.toolbar(cx))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .opacity(self.depth().controls())
+                    .child(self.toolbar(cx)),
+            )
             .child(self.stage(cx))
     }
 }

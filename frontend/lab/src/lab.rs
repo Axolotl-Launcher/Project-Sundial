@@ -141,6 +141,7 @@ pub(super) struct Lab {
     linked: Option<tools::Linked>,
     profiles: profiles::Profiles,
     mode: Mode,
+    surface_mode: Mode,
     underground: Option<underground::FlyView>,
     /// Keeps the seed map workers running while the lab is open; each request alone would
     /// otherwise start and stop a worker process.
@@ -256,6 +257,7 @@ impl Lab {
             linked: None,
             profiles: profiles::Profiles::default(),
             mode: Mode::default(),
+            surface_mode: Mode::default(),
             underground: None,
             leases: Vec::new(),
             ores: ore_scan::OreScan::default(),

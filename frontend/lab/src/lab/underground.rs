@@ -3,13 +3,14 @@
 
 //! The underground X-ray fly view: chunk streaming around the camera, then a depth-tested frame.
 
+mod flight;
 mod fly;
+pub(super) use flight::Depth;
 mod mesh;
 mod raster;
 mod textures;
 mod view;
 
-use super::Lab;
 use axlauncher_core::desktop::{
     data::DataRoot,
     seed_map::{
@@ -42,7 +43,10 @@ struct Loaded {
     volume: Arc<Volume>,
 }
 
-struct Exit;
+pub(super) struct FrameChanged;
+impl EventEmitter<FrameChanged> for Fly {}
+
+pub(super) struct Exit;
 impl EventEmitter<Exit> for Fly {}
 
 pub(super) struct Fly {
@@ -55,6 +59,7 @@ pub(super) struct Fly {
     failed: Option<[i32; 2]>,
     generation: u64,
     camera: Camera,
+    flight: flight::Flight,
     ready: bool,
     no_air: bool,
     layers: u8,
@@ -153,9 +158,11 @@ impl Fly {
             generation: 0,
             camera: Camera {
                 at: [center[0], y, center[1]],
-                yaw: 0.,
+                // North is up on the biome map, so the overhead view looks toward -Z.
+                yaw: std::f32::consts::PI,
                 pitch: 0.,
             },
+            flight: flight::Flight::new(cx.reduce_motion()),
             ready: false,
             no_air: false,
             layers: ALL_LAYERS,
@@ -173,8 +180,29 @@ impl Fly {
         }
     }
 
-    pub(super) fn world(&self) -> World {
-        self.world
+    pub(super) fn same_world(&self, world: World) -> bool {
+        self.world.same_ores(world)
+    }
+
+    pub(super) fn returning(&self, cx: &axlauncher_ui::App) -> bool {
+        self.ready
+            && self.failed.is_none()
+            && !cx.reduce_motion()
+            && !self.flight.descending()
+            && self.flight.active()
+            && self.viewport.iter().all(|side| *side >= 8)
+    }
+
+    pub(super) fn depth(&self) -> Depth {
+        self.flight.depth()
+    }
+
+    pub(super) fn travel(&mut self, descending: bool, cx: &mut Context<'_, Self>) {
+        self.keys.clear();
+        self.look = None;
+        self.flight.aim(descending, Instant::now());
+        self.dirty = true;
+        cx.notify();
     }
 
     fn textures_loaded(
@@ -189,8 +217,17 @@ impl Fly {
                 self.failed = Some([0, 0]);
             }
         }
+        if self.failed.is_some() {
+            self.reveal_failure(cx);
+        }
         self.pump(cx);
         cx.notify();
+    }
+
+    fn reveal_failure(&mut self, cx: &mut Context<'_, Self>) {
+        if self.flight.present(self.flight.depth(), true) {
+            cx.emit(FrameChanged);
+        }
     }
 
     fn discard(&mut self, cx: &mut axlauncher_ui::App) {
@@ -240,6 +277,7 @@ impl Fly {
             Err(error) => {
                 tracing::warn!(?error, "Could not generate an underground chunk");
                 self.failed = Some(origin);
+                self.reveal_failure(cx);
             }
         }
         self.pump(cx);
@@ -284,35 +322,6 @@ impl Fly {
 
     fn close(&self, cx: &mut Context<'_, Self>) {
         cx.emit(Exit);
-    }
-}
-
-impl Lab {
-    /// Keeps one fly view for the current world while underground mode is shown.
-    pub(super) fn sync_underground(
-        &mut self,
-        window: &axlauncher_ui::Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let wanted = self.mode == super::Mode::Underground;
-        let Some((root, world)) = self.root.clone().zip(self.world).filter(|_| wanted) else {
-            self.underground = None;
-            return;
-        };
-        let current = self
-            .underground
-            .as_ref()
-            .is_some_and(|fly| fly.read(cx).world().same_ores(world));
-        if current {
-            return;
-        }
-        let center = self.camera.center;
-        let fly = cx.new(|cx| Fly::new(root, world, center, cx));
-        cx.subscribe_in(&fly, window, |lab, _, _, window, cx| {
-            lab.set_mode(super::Mode::Structures, window, cx)
-        })
-        .detach();
-        self.underground = Some(fly);
     }
 }
 

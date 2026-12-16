@@ -289,6 +289,10 @@ impl Lab {
 
     /// Rebuilds visible candidates and schedules a scan of uncached chunks.
     pub(in crate::lab) fn refresh_ores(&mut self, cx: &mut Context<'_, Self>) {
+        if self.mode == Mode::Underground && self.surface_mode == Mode::Ores {
+            self.ores.stop();
+            return;
+        }
         let Some((world, kinds)) = self.scan_target(cx) else {
             self.ores.clear_view();
             return;
