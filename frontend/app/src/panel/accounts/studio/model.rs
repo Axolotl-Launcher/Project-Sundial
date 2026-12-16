@@ -73,7 +73,7 @@ impl Player<'_> {
                 tilt: -0.19 - 0.035 * time.sin(),
                 roll: 0.,
             };
-            self.surface.draw(&back, cape, [0, 0], 0., false);
+            self.surface.draw_cape(&back, cape);
         }
     }
 

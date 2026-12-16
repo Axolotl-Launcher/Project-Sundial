@@ -176,6 +176,35 @@ fn check_patterns(pattern: &'static str) {
 }
 
 #[test]
+fn cape_art_faces_outward_and_reads_left_to_right_from_behind() {
+    use image::{Rgba, RgbaImage};
+    let cape = RgbaImage::from_fn(64, 32, |x, _| match x {
+        1..=5 => Rgba([255, 0, 0, 255]),
+        6..=10 => Rgba([0, 255, 0, 255]),
+        12..=21 => Rgba([0, 0, 255, 255]),
+        _ => Rgba([0; 4]),
+    });
+    let skin = Skin {
+        pixels: RgbaImage::new(64, 64),
+        slim: false,
+        cape: Some(cape),
+    };
+    let render = |yaw| {
+        let orbit = Orbit {
+            yaw,
+            pitch: 0.,
+            zoom: 1.,
+        };
+        model::render(&skin, &Equipment::default(), orbit, 0.)
+    };
+    let rear = render(std::f32::consts::PI);
+    let (x, y) = (rear.width() / 2, rear.height() / 2);
+    assert!(rear.get_pixel(x - 30, y)[0] > 150);
+    assert!(rear.get_pixel(x + 30, y)[1] > 150);
+    assert!(render(0.).get_pixel(x, y)[2] > 150);
+}
+
+#[test]
 fn skin_and_armor_are_visible_on_both_sides_of_the_model() {
     let skin = Skin::preset("Alex", true);
     let mut equipment = Equipment::default();

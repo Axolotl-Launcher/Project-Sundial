@@ -71,10 +71,29 @@ impl Surface {
         inflate: f32,
         mirror: bool,
     ) {
-        let [width, height, depth] = block.size.map(|n| n as u32);
-        let [u, v] = uv;
         let corners: [Point; 8] =
             std::array::from_fn(|corner| self.project(block, block.corner(corner, inflate)));
+        self.draw_faces(corners, block.size, image, uv, mirror);
+    }
+
+    pub fn draw_cape(&mut self, block: &Block, image: &RgbaImage) {
+        // The cape's first atlas face points away from the player's back.
+        // Flip local X and Z together before the shoulder tilt to keep the artwork readable.
+        let corners =
+            std::array::from_fn(|corner| self.project(block, block.corner(corner ^ 0b101, 0.)));
+        self.draw_faces(corners, block.size, image, [0, 0], false);
+    }
+
+    fn draw_faces(
+        &mut self,
+        corners: [Point; 8],
+        size: Point,
+        image: &RgbaImage,
+        uv: [u32; 2],
+        mirror: bool,
+    ) {
+        let [width, height, depth] = size.map(|n| n as u32);
+        let [u, v] = uv;
         let left = [u, v + depth, depth, height];
         let right = [u + depth + width, v + depth, depth, height];
         let faces = [
