@@ -4,7 +4,6 @@
 //! The selected skin stays on the stage while the gallery scrolls.
 use super::{AccountsPanel, collection::Choice, texture, view::title};
 use crate::i18n::{interpolate, tr};
-use axlauncher_core::desktop::accounts::AccountId;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Button, ConfirmationKind, Context, DesignIcon, Disableable, Div, ObjectFit,
@@ -309,11 +308,15 @@ impl AccountsPanel {
                     .on_click(move |_, _, cx| cx.open_url(&url)),
             );
         }
-        let label = match account.id() {
-            AccountId::Offline(_) => "studio.apply-local",
-            _ => "studio.apply",
+        let required = self.required_model(cx);
+        let label = match required {
+            Some(true) => "studio.requires-slim",
+            Some(false) => "studio.requires-classic",
+            None if !account.id().is_online() => "studio.apply-local",
+            None => "studio.apply",
         };
-        let disabled = self.controls_disabled()
+        let disabled = required.is_some()
+            || self.controls_disabled()
             || !self.skin_ready()
             || !self.appearance.studio.read(cx).preview_changed();
         Some(

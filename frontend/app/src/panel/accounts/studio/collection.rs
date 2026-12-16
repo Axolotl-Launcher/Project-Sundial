@@ -135,7 +135,7 @@ impl Library {
     fn saved_preview(&self, index: usize, slim: Option<bool>) -> Option<(String, Skin)> {
         let entry = self.entries.get(index)?;
         let mut skin = Skin::from_saved(&entry.saved)?;
-        skin.slim = slim.unwrap_or(skin.slim) && skin.pixels.height() == 64;
+        skin.slim = slim.unwrap_or(skin.slim);
         Some((entry.saved.name.clone(), skin))
     }
 
@@ -205,13 +205,14 @@ impl AccountsPanel {
 
     pub(super) fn local_skin(&self, key: Option<AccountKey>) -> Skin {
         let id = key.map(AccountKey::id);
-        if matches!(id, Some(AccountId::Offline(_)))
-            && let Some(skin) = self
+        if let Some(offline @ AccountId::Offline(_)) = id
+            && let Some(mut skin) = self
                 .snapshot
                 .as_ref()
                 .and_then(|s| s.offline_skin())
                 .and_then(Skin::from_saved)
         {
+            skin.slim = Skin::default_model(offline).0;
             return skin;
         }
         Skin::fallback(id)
@@ -224,6 +225,7 @@ impl AccountsPanel {
         cx: &mut Context<'_, Self>,
     ) {
         let current = self.appearance.studio.read(cx).arm_model();
+        let slim = slim.or_else(|| self.offline_model());
         let selected = self.appearance.library.choose(choice, slim, current);
         self.appearance
             .studio
@@ -310,12 +312,24 @@ impl AccountsPanel {
         }
     }
 
+    fn offline_model(&self) -> Option<bool> {
+        let id = self.appearance.key?.id();
+        (!id.is_online()).then(|| Skin::default_model(id).0)
+    }
+
+    pub(super) fn required_model(&self, cx: &App) -> Option<bool> {
+        let slim = self.offline_model()?;
+        (self.appearance.studio.read(cx).skin.slim != slim).then_some(slim)
+    }
+
     pub(super) fn apply_preview(&mut self, reset: bool, cx: &mut Context<'_, Self>) {
         let Some(key) = self.appearance.key else {
             return;
         };
         let studio = self.appearance.studio.read(cx);
-        if !self.skin_ready() || (!reset && !studio.preview_changed()) {
+        if !self.skin_ready()
+            || (!reset && (!studio.preview_changed() || self.required_model(cx).is_some()))
+        {
             return;
         }
         let skin = studio.to_apply(reset, key);

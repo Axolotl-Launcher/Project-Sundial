@@ -29,6 +29,8 @@
   "navigation.accounts": "Account",
   "studio.manage": "Manage accounts",
   "studio.classic": "Classic",
+  "studio.requires-slim": "Requires slim",
+  "studio.requires-classic": "Requires classic",
   "studio.slim": "Slim",
   "studio.clear": "Unequip all",
   "studio.armor": "Armor and trims",

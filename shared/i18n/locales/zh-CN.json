@@ -29,6 +29,8 @@
   "navigation.accounts": "账户",
   "studio.manage": "账户管理",
   "studio.classic": "粗手臂",
+  "studio.requires-slim": "需选细手臂",
+  "studio.requires-classic": "需选粗手臂",
   "studio.slim": "细手臂",
   "studio.clear": "全部卸下",
   "studio.armor": "盔甲与纹饰",

@@ -196,6 +196,7 @@ fn check_skin_preview(window: &mut gpui::VisualTestContext, accounts: &Entity<Ac
             assert_eq!(studio.arm_model(), Some(false));
             assert!(studio.preview_changed());
             assert!(studio.account.slim);
+            assert_eq!(panel.required_model(cx), Some(true));
         });
         click_skin_control(window, "default-skin");
         let cancel = rail(window, "quiet-confirmation-cancel");

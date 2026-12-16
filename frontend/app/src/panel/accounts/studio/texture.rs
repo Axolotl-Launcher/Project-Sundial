@@ -66,6 +66,11 @@ impl Skin {
         let Some(id) = id else {
             return Self::preset("Steve", false);
         };
+        let (slim, index) = Self::default_model(id);
+        presets(slim)[index].clone()
+    }
+
+    pub(super) fn default_model(id: AccountId) -> (bool, usize) {
         let hash = id
             .uuid()
             .as_bytes()
@@ -74,7 +79,7 @@ impl Skin {
             .iter()
             .fold(0i32, |hash, word| hash ^ i32::from_be_bytes(*word));
         let index = hash.rem_euclid(2 * NAMES.len() as i32) as usize;
-        presets(index < NAMES.len())[index % NAMES.len()].clone()
+        (index < NAMES.len(), index % NAMES.len())
     }
 
     pub fn preset(name: &str, slim: bool) -> Self {
