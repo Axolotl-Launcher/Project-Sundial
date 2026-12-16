@@ -8,18 +8,19 @@ use std::ops::Range;
 use axlauncher_core::desktop::modpacks::{ExportCategory, ModpackExportSnapshot};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, CheckboxState, Context, Div, NoteTone, Window, cart_note, cart_row,
-    cart_row_name, cart_row_text, div, quiet_row_checkbox, rems, v_flex,
+    ActiveTheme, AnyElement, App, CheckboxState, Context, DesignIcon, Div, Icon, NoteTone, Window,
+    cart_note, cart_row_name, cart_row_text, div, h_flex, library, px, quiet_row_checkbox, rems,
+    v_flex,
 };
 
-use super::ExportDialog;
+use super::ExportPage;
 use crate::byte_size::byte_size;
 use crate::i18n::{interpolate, tr};
 
 /// Indents the packs and worlds below their category.
 const ENTRY_INDENT: axlauncher_ui::Rems = rems(2.);
 
-impl ExportDialog {
+impl ExportPage {
     pub(super) fn categories_step(
         &mut self,
         snapshot: &ModpackExportSnapshot,
@@ -32,31 +33,29 @@ impl ExportDialog {
             rows.extend(self.category_rows(snapshot, range, first, window, cx));
         }
         v_flex()
+            .debug_selector(|| "export-categories".into())
             .gap_3()
-            .child(cart_note(
-                tr(cx, "instance-export.categories-hint"),
-                NoteTone::Muted,
-                None,
-                cx,
-            ))
+            .flex_shrink_0()
             .child(self.requirements_card(cx))
             .children(empty_note(snapshot, cx))
-            .child(v_flex().children(rows))
+            .child(v_flex().gap_2().children(rows))
             .children(protected_note(snapshot, cx))
-            .child(self.selection_summary(snapshot, cx))
             .into_any_element()
     }
 
     fn requirements_card(&self, cx: &Context<'_, Self>) -> Div {
-        v_flex()
-            .gap_1()
+        h_flex()
+            .w_full()
+            .gap_3()
+            .rounded(px(14.))
+            .p_3()
+            .bg(library::surface(cx))
+            .child(
+                Icon::new(DesignIcon::Box)
+                    .size(px(20.))
+                    .text_color(cx.theme().muted_foreground),
+            )
             .child(cart_row_name(self.requirements.clone(), cx))
-            .child(cart_note(
-                tr(cx, "instance-export.requirements-hint"),
-                NoteTone::Muted,
-                None,
-                cx,
-            ))
     }
 
     fn category_rows(
@@ -78,6 +77,7 @@ impl ExportDialog {
             groups: groups.clone(),
             label: tr(cx, category_key(category)).to_owned(),
             nested: false,
+            icon: category_icon(category),
             index: first,
         }];
         if category.splits_by_entry() {
@@ -85,6 +85,7 @@ impl ExportDialog {
                 groups: group..group + 1,
                 label: entry_name(snapshot, group),
                 nested: true,
+                icon: DesignIcon::Folder,
                 index: first + 1 + position,
             }));
         }
@@ -131,13 +132,25 @@ impl ExportDialog {
             window,
             cx,
         )
-        .on_change(Self::checkbox_listener(cx, move |dialog, selected| {
-            dialog.draft.set_groups(groups.clone(), selected);
+        .on_change(Self::checkbox_listener(cx, move |page, selected| {
+            page.draft.set_groups(groups.clone(), selected);
         }));
-        cart_row(("instance-export-group-row", row.index), row.index, cx)
-            .items_center()
-            .when(row.nested, |line| line.pl(ENTRY_INDENT))
+        h_flex()
+            .id(("instance-export-group-row", row.index))
+            .flex_shrink_0()
+            .gap_3()
+            .rounded(px(13.))
+            .bg(library::surface(cx))
+            .px_4()
+            .h(px(58.))
+            .when(row.nested, |line| line.ml(ENTRY_INDENT).h(px(50.)))
+            .hover(|s| s.bg(axlauncher_ui::SurfaceLevels::current(cx).raised))
             .child(check)
+            .child(
+                Icon::new(row.icon)
+                    .size(px(18.))
+                    .text_color(cx.theme().muted_foreground),
+            )
             .child(cart_row_text(cart_row_name(row.label, cx), detail, cx))
             .into_any_element()
     }
@@ -155,7 +168,13 @@ impl ExportDialog {
                 ("size", &byte_size(tally.bytes)),
             ],
         );
-        div().child(cart_row_name(text, cx))
+        div()
+            .min_w_0()
+            .ml_2()
+            .text_sm()
+            .text_color(cx.theme().muted_foreground)
+            .truncate()
+            .child(text)
     }
 }
 
@@ -164,6 +183,7 @@ struct GroupRow {
     groups: Range<usize>,
     label: String,
     nested: bool,
+    icon: DesignIcon,
     /// The row's position in the whole list, for its stable ID and fill.
     index: usize,
 }
@@ -242,5 +262,18 @@ pub(super) fn category_key(category: ExportCategory) -> &'static str {
         ExportCategory::Recordings => "instance-export.category-recordings",
         ExportCategory::Servers => "instance-export.category-servers",
         ExportCategory::Other => "instance-export.category-other",
+    }
+}
+
+fn category_icon(category: ExportCategory) -> DesignIcon {
+    use ExportCategory::*;
+    match category {
+        Mods => DesignIcon::Puzzle,
+        Worlds => DesignIcon::Globe,
+        Servers => DesignIcon::Server,
+        Screenshots | ResourcePacks | ShaderPacks => DesignIcon::Image,
+        GameSettings | ModConfig | DefaultConfig | OptiFine => DesignIcon::Settings,
+        MapRecords => DesignIcon::MapPin,
+        _ => DesignIcon::Files,
     }
 }

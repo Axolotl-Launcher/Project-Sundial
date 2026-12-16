@@ -117,6 +117,8 @@ fn project_fixture() -> ProjectHit {
         server_side: None,
         date_modified: None,
         featured_gallery: None,
+        gallery: Vec::new(),
+        follows: None,
         display_categories: Vec::new(),
         versions: Vec::new(),
     }

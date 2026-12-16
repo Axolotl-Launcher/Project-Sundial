@@ -8,11 +8,10 @@ use axlauncher_core::desktop::content::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Axis, Button, CheckboxState, Context, Disableable, GroupBox,
-    IntoElement, Label, ListColumn, ListRowKind, ListSizingBehavior, Render, ScrollableMask,
-    Scrollbar, ScrollbarMode, Sizable, Window, compact_select, detail_toolbar_surface, div, h_flex,
-    list_cell, list_header, list_header_cell, quiet_row_checkbox, secondary_button, uniform_list,
-    v_flex,
+    ActiveTheme, AnyElement, App, Button, CheckboxState, Context, Disableable, GroupBox,
+    IntoElement, Label, ListColumn, ListRowKind, Render, Sizable, Window, compact_select,
+    detail_toolbar_surface, div, h_flex, list_cell, list_header, list_header_cell,
+    quiet_row_checkbox, secondary_button, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -21,10 +20,8 @@ use super::{ContentIndexDebug, OpenContentProject, PanelError};
 
 mod page;
 mod rows;
-use rows::{RowAction, RowContext, RowHandler, rows};
-
-/// Rows drawn before the table starts scrolling.
-const VISIBLE_ROWS: usize = 8;
+mod tools;
+use rows::{RowAction, RowHandler};
 
 impl Render for ContentIndexDebug {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
@@ -85,7 +82,6 @@ impl ContentIndexDebug {
                         .min_w_0(),
                 )
             })
-            .children(self.browse_button(cx))
             .child(
                 secondary_button("content-index-refresh", refresh_disabled, cx)
                     .debug_selector(|| "content-index-refresh-button".into())
@@ -104,6 +100,15 @@ impl ContentIndexDebug {
                         cx.listener(|panel, _, _, cx| panel.refresh(RefreshMode::Revalidate, cx)),
                     ),
             )
+    }
+
+    fn upgrade_all(
+        &mut self,
+        _: &axlauncher_ui::ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.confirm_upgrade(false, window, cx);
     }
 
     fn management_toolbar(&self, cx: &mut Context<'_, Self>) -> impl IntoElement + use<> {
@@ -134,17 +139,17 @@ impl ContentIndexDebug {
                     cx.listener(|panel, _, window, cx| panel.confirm_upgrade(true, window, cx)),
                 ),
             )
-            .child(
-                management_button(
-                    "content-index-upgrade-all",
-                    tr(cx, "content-index.upgrade-all"),
+            .when(self.debug_surface, |row| {
+                row.child(
+                    management_button(
+                        "content-index-upgrade-all",
+                        tr(cx, "content-index.upgrade-all"),
+                    )
+                    .outline()
+                    .disabled(blocked || !self.has_upgrades(false))
+                    .on_click(cx.listener(Self::upgrade_all)),
                 )
-                .outline()
-                .disabled(blocked || !self.has_upgrades(false))
-                .on_click(
-                    cx.listener(|panel, _, window, cx| panel.confirm_upgrade(false, window, cx)),
-                ),
-            )
+            })
             .child(
                 management_button(
                     "content-index-reveal-selected",
@@ -204,26 +209,6 @@ impl ContentIndexDebug {
         if self.entries.is_empty() {
             return None;
         }
-        let rows = self.rows(cx);
-        let viewport = div()
-            .relative()
-            .flex_shrink_0()
-            .child(rows)
-            .child(ScrollableMask::new(Axis::Vertical, &self.table_scroll))
-            .child(
-                div()
-                    .debug_selector(|| "content-index-scrollbar".into())
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .right_0()
-                    .w(Scrollbar::width())
-                    .child(
-                        Scrollbar::vertical(&self.table_scroll)
-                            .viewport_from_layout()
-                            .mode(ScrollbarMode::Always),
-                    ),
-            );
         Some(
             v_flex()
                 .id("content-index-table")
@@ -235,39 +220,24 @@ impl ContentIndexDebug {
                 .rounded_md()
                 .overflow_hidden()
                 .child(self.table_header(window, cx))
-                .child(viewport)
+                .child(self.rows((0..self.entries.len()).collect(), cx))
                 .into_any_element(),
         )
     }
 
-    fn rows(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+    fn rows(&self, indices: Vec<usize>, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
         let entries = Arc::clone(&self.entries);
         let selected = self.selected.clone();
         let panel = cx.weak_entity();
         let action: Rc<RowHandler> = Rc::new(move |action, window, cx| {
-            let _ = panel.update(cx, |panel, cx| panel.row_action(action, window, cx));
+            panel
+                .update(cx, |panel, cx| panel.row_action(action, window, cx))
+                .unwrap_or_else(
+                    |error| tracing::debug!(%error, "content panel closed before the row action"),
+                );
         });
         let busy = self.mutation_disabled();
-        let row_height = ListRowKind::Content.height().unwrap_or_default();
-        uniform_list(
-            "content-index-rows",
-            entries.len(),
-            move |range, window, cx| {
-                let start = range.start;
-                let context = RowContext {
-                    index: start,
-                    selected: &selected,
-                    busy,
-                    action: &action,
-                };
-                rows(&entries[range], context, window, cx)
-            },
-        )
-        .with_sizing_behavior(ListSizingBehavior::Auto)
-        .track_scroll(&self.table_scroll)
-        .w_full()
-        .flex_shrink_0()
-        .h(row_height * self.entries.len().min(VISIBLE_ROWS) as f32)
+        page::visible_rows(entries, indices, selected, busy, action)
     }
 
     fn table_header(
@@ -332,6 +302,7 @@ impl ContentIndexDebug {
                 self.set_entry_enabled(&path, enabled, window, cx)
             }
             RowAction::Reveal(path) => self.reveal(Some(path), window, cx),
+            RowAction::Upgrade(path) => self.upgrade_one(&path, window, cx),
             RowAction::Versions(path) => self.versions(&path, window, cx),
         }
     }

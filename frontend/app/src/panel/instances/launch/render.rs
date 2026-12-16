@@ -24,6 +24,9 @@ impl RootView {
             .selected()
             .is_some_and(|entry| self.java_write_pending(entry, cx));
         let disabled = busy || java_pending || self.selected_version().is_none();
+        let accounts = self.accounts.read(cx);
+        let preview_disabled =
+            disabled || accounts.account_selection_pending() || accounts.selected().is_none();
 
         GroupBox::new()
             .id("launch-diagnostics")
@@ -44,17 +47,15 @@ impl RootView {
                                     .label(tr(cx, "launch.diagnostics.inspect"))
                                     .disabled(disabled)
                                     .on_click(
-                                        cx.listener(|view, _, _, cx| {
-                                            view.inspect_launch(false, cx)
-                                        }),
+                                        cx.listener(|view, _, _, cx| view.inspect_launch(None, cx)),
                                     ),
                             )
                             .child(
                                 Button::new("launch-preview")
                                     .label(tr(cx, "launch.diagnostics.preview"))
-                                    .disabled(disabled || self.account_selection_pending(cx))
+                                    .disabled(preview_disabled)
                                     .on_click(
-                                        cx.listener(|view, _, _, cx| view.inspect_launch(true, cx)),
+                                        cx.listener(|view, _, _, cx| view.preview_launch(cx)),
                                     ),
                             ),
                     )

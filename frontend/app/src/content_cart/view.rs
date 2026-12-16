@@ -1,110 +1,216 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+//! The review's main column: the selected projects, the dependency check,
+//! optional dependencies and anything that still needs the player.
+
 use std::collections::BTreeSet;
 
-use axlauncher_core::desktop::content::{
-    ContentPlan, PlanNoteKind, ProjectRef, Suggestion, UnresolvedReason,
-};
+use axlauncher_core::desktop::content::{ContentPlan, PlanNoteKind, ProjectRef, Suggestion};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, ButtonVariants, Checkbox, Context, Disableable,
-    ElementId, IntoElement, Label, Pagination, Render, Sizable, Window, WindowExt, h_flex, rems,
-    v_flex,
+    ElementId, IconName, IntoElement, Label, Pagination, Render, Sizable, TagKind, Window,
+    checkout_bar, checkout_card, checkout_close, checkout_columns, checkout_heading, checkout_page,
+    checkout_row, checkout_row_name, checkout_state, checkout_title, checkout_value, h_flex,
+    shortcut_hint, tag, v_flex,
 };
 
-use super::{Review, State};
+use super::unresolved::unresolved_section;
+use super::{Review, ReviewEvent, State, display_name, initial_icon};
+use crate::byte_size::byte_size;
 use crate::i18n::{interpolate, tr};
 
 const OPTIONAL_PAGE_SIZE: usize = 8;
 
 impl Render for Review {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        v_flex()
-            .gap_4()
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let main = v_flex()
+            .gap_8()
             .children(self.world_picker(cx))
-            .children(self.status(cx))
-            .when_some(self.plan.as_ref(), |column, plan| {
-                column.child(self.sections(plan, cx))
-            })
-            .child(self.actions(cx))
+            .child(self.selected_section(window, cx))
+            .children(self.plan.clone().map(|plan| self.plan_sections(&plan, cx)));
+        checkout_page()
+            .child(self.top_bar(cx))
+            .child(checkout_title(tr(cx, "content-cart.checkout-title"), cx))
+            .child(checkout_columns(main, self.summary(cx)))
     }
 }
 
 impl Review {
-    fn actions(&self, cx: &mut Context<'_, Self>) -> impl IntoElement + use<> {
-        let close = Button::new("content-cart-close")
-            .label(tr(cx, "content-index.cancel"))
-            .disabled(self.state == State::Installing)
-            .on_click(|_, window, cx| window.close_dialog(cx));
-        h_flex()
-            .justify_end()
-            .gap_2()
-            .child(close)
-            .child(self.primary_action(cx))
+    fn top_bar(&self, cx: &mut Context<'_, Self>) -> impl IntoElement + use<> {
+        let leaving = self.state != State::Installing;
+        checkout_bar()
+            .child(
+                Button::new("content-cart-continue")
+                    .ghost()
+                    .icon(IconName::ArrowLeft)
+                    .label(tr(cx, "content-cart.continue"))
+                    .disabled(!leaving)
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ReviewEvent::Close))),
+            )
+            .child(
+                h_flex().gap_3().child(shortcut_hint("Esc", cx)).child(
+                    checkout_close(
+                        "content-cart-close",
+                        tr(cx, "content-cart.close-review"),
+                        cx,
+                    )
+                    .disabled(!leaving)
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(ReviewEvent::Close))),
+                ),
+            )
     }
 
-    fn primary_action(&self, cx: &mut Context<'_, Self>) -> Button {
-        if matches!(self.state, State::Failed(_)) {
-            return Button::new("content-cart-retry")
-                .label(tr(cx, "content-cart.review-again"))
-                .primary()
-                .on_click(cx.listener(|view, _, window, cx| view.reload(window, cx)));
-        }
-        let key =
-            if self.plan.as_ref().is_some_and(|plan| {
-                plan.installs().next().is_none() && plan.enables().next().is_none()
-            }) {
-                "content-cart.done"
-            } else {
-                "content-cart.install"
-            };
-        Button::new("content-cart-install")
-            .label(tr(cx, key))
-            .primary()
-            .disabled(self.ready_plan().is_none())
-            .on_click(cx.listener(|view, _, window, cx| view.install(window, cx)))
-    }
-
-    fn status(&self, cx: &App) -> Option<Label> {
-        let key = match self.state {
-            State::Loading => "content-cart.checking",
-            State::Installing => "content-cart.creating-task",
-            State::Failed(message) => message,
-            State::Ready | State::ChooseWorld => return None,
-        };
-        Some(Label::new(tr(cx, key)).text_sm())
-    }
-
-    fn sections(&self, plan: &ContentPlan, cx: &mut Context<'_, Self>) -> impl IntoElement + use<> {
-        let total = interpolate(
-            tr(cx, "content-cart.total"),
-            &[("size", &crate::byte_size::byte_size(plan.total_bytes()))],
+    /// The projects the player chose, each removable from the pending list.
+    fn selected_section(&self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+        let count = interpolate(
+            tr(cx, "content-cart.count"),
+            &[("count", &self.request.roots.len().to_string())],
         );
-        let rows = v_flex()
-            .gap_3()
-            .children(install_section(plan, cx))
-            .children(section(
-                "content-cart.enable-group",
-                plan.enables().map(|(project, path)| {
-                    item_row(path.to_owned(), display_name(plan, project), path, cx)
-                }),
+        let rows: Vec<_> = self
+            .request
+            .roots
+            .iter()
+            .map(|project| self.selected_row(project, window, cx))
+            .collect();
+        v_flex()
+            .gap_4()
+            .child(checkout_heading(
+                tr(cx, super::summary::selected_key(self.request.kind)),
+                Some(tag(
+                    "content-cart-selected-count",
+                    TagKind::Primary,
+                    count,
+                    cx,
+                )),
                 cx,
             ))
-            .children(section(
-                "content-cart.satisfied-group",
-                plan.satisfied().map(|(project, path)| {
-                    item_row(path.to_owned(), display_name(plan, project), path, cx)
-                }),
-                cx,
-            ))
-            .children(unresolved_section(plan, cx));
-        v_flex().gap_3().child(Label::new(total).text_sm()).child(
-            rows.children(self.optionals(plan, cx))
-                .id("content-cart-changes")
-                .max_h(rems(19.0))
-                .overflow_y_scroll(),
+            .child(checkout_card(cx).children(rows))
+            .into_any_element()
+    }
+
+    fn selected_row(
+        &self,
+        project: &ProjectRef,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let entry = self.request.labels.get(project);
+        let name = self
+            .plan
+            .as_ref()
+            .and_then(|plan| plan.project_name(project))
+            .or(entry.map(|entry| entry.name.as_str()))
+            .unwrap_or(project.as_str())
+            .to_owned();
+        let version = self
+            .plan
+            .as_ref()
+            .and_then(|plan| plan.installs().find(|(item, _, _)| *item == project))
+            .map_or_else(
+                || tr(cx, "content-cart.checking").to_owned(),
+                |(_, label, _)| label.to_owned(),
+            );
+        let size = self
+            .plan
+            .as_ref()
+            .and_then(|plan| plan.install_bytes(project))
+            .map(byte_size);
+        let icon = super::row_icon(entry, &self.request.images, window, cx);
+        let label = interpolate(tr(cx, "content-cart.remove"), &[("name", &name)]);
+        let removed = project.clone();
+        checkout_row(
+            ElementId::from((
+                ElementId::from("content-cart-selected"),
+                project.as_str().to_owned(),
+            )),
+            icon,
+            checkout_row_name(name, cx),
+            version,
+            cx,
         )
+        .children(size.map(|size| checkout_value(size, cx)))
+        .child(
+            Button::new(ElementId::from((
+                ElementId::from("content-cart-remove"),
+                project.as_str().to_owned(),
+            )))
+            .ghost()
+            .small()
+            .icon(IconName::Close)
+            .accessibility_label(label.clone())
+            .tooltip(label)
+            .disabled(self.state == State::Installing)
+            .on_click(
+                cx.listener(move |_, _, _, cx| cx.emit(ReviewEvent::Remove(removed.clone()))),
+            ),
+        )
+        .into_any_element()
+    }
+
+    fn plan_sections(&self, plan: &ContentPlan, cx: &mut Context<'_, Self>) -> AnyElement {
+        v_flex()
+            .gap_8()
+            .child(self.dependency_section(plan, cx))
+            .children(self.optionals(plan, cx))
+            .children(unresolved_section(plan, cx))
+            .into_any_element()
+    }
+
+    /// Dependencies the plan adds, enables or finds already installed.
+    fn dependency_section(&self, plan: &ContentPlan, cx: &App) -> AnyElement {
+        let roots: BTreeSet<_> = self.request.roots.iter().collect();
+        let mut rows: Vec<AnyElement> = plan
+            .installs()
+            .filter(|(project, _, _)| !roots.contains(project))
+            .map(|(project, label, _)| {
+                let detail = install_detail(plan, project, label, cx);
+                dependency_row(
+                    plan,
+                    project,
+                    "content-cart.needs-download",
+                    &detail,
+                    false,
+                    cx,
+                )
+            })
+            .collect();
+        rows.extend(plan.enables().map(|(project, _)| {
+            let detail = tr(cx, "content-cart.enable-detail");
+            dependency_row(plan, project, "content-cart.needs-enable", detail, true, cx)
+        }));
+        rows.extend(plan.satisfied().map(|(project, _)| {
+            let detail = tr(cx, "content-cart.satisfied-detail");
+            dependency_row(plan, project, "content-cart.installed", detail, true, cx)
+        }));
+        let passed = plan.unresolved().is_empty();
+        let status = h_flex()
+            .gap_1p5()
+            .text_sm()
+            .child(checkout_state(passed, cx).size_4())
+            .child(tr(
+                cx,
+                if passed {
+                    "content-cart.check-passed"
+                } else {
+                    "content-cart.unresolved-group"
+                },
+            ));
+        let body = if rows.is_empty() {
+            muted(tr(cx, "content-cart.no-dependencies"), cx).into_any_element()
+        } else {
+            checkout_card(cx).children(rows).into_any_element()
+        };
+        v_flex()
+            .gap_4()
+            .child(checkout_heading(
+                tr(cx, "content-cart.dependency-check"),
+                Some(status),
+                cx,
+            ))
+            .child(body)
+            .into_any_element()
     }
 
     fn optionals(&self, plan: &ContentPlan, cx: &mut Context<'_, Self>) -> Option<AnyElement> {
@@ -119,12 +225,21 @@ impl Review {
             .take(OPTIONAL_PAGE_SIZE);
         Some(
             v_flex()
-                .gap_1()
-                .child(Label::new(tr(cx, "content-cart.optional-group")).text_sm())
-                .children(rows.map(|suggestion| self.optional(plan, suggestion, cx)))
+                .gap_4()
+                .child(checkout_heading(
+                    tr(cx, "content-cart.optional-group"),
+                    None::<AnyElement>,
+                    cx,
+                ))
+                .child(
+                    checkout_card(cx)
+                        .p_4()
+                        .gap_2()
+                        .children(rows.map(|suggestion| self.optional(plan, suggestion, cx))),
+                )
                 .when(pages > 1, |column| {
                     column.child(
-                        Pagination::new("content-cart-option-pages")
+                        Pagination::new("content-cart-optional-pages")
                             .current_page(self.optional_page)
                             .total_pages(pages)
                             .on_click(cx.listener(Self::select_optional_page)),
@@ -143,18 +258,19 @@ impl Review {
         &self,
         plan: &ContentPlan,
         suggestion: &Suggestion,
-        cx: &Context<'_, Self>,
-    ) -> Checkbox {
+        cx: &mut Context<'_, Self>,
+    ) -> impl IntoElement + use<> {
         let project = suggestion.project.clone();
-        let label = display_name(plan, &project).to_owned();
-        Checkbox::new(ElementId::Name(project.as_str().to_owned().into()))
-            .label(label)
-            .small()
-            .checked(self.accepted.contains(&project))
-            .disabled(self.state == State::Installing)
-            .on_click(cx.listener(move |view, checked, window, cx| {
-                view.change_optional(project.clone(), *checked, window, cx)
-            }))
+        Checkbox::new(ElementId::from((
+            ElementId::from("content-cart-optional"),
+            project.as_str().to_owned(),
+        )))
+        .label(display_name(plan, &project).to_owned())
+        .checked(self.accepted.contains(&project))
+        .disabled(self.state != State::Ready)
+        .on_click(cx.listener(move |view, checked: &bool, window, cx| {
+            view.change_optional(project.clone(), *checked, window, cx)
+        }))
     }
 }
 
@@ -162,125 +278,68 @@ pub(super) fn optional_pages(plan: &ContentPlan) -> usize {
     plan.optional().len().div_ceil(OPTIONAL_PAGE_SIZE)
 }
 
-fn display_name<'a>(plan: &'a ContentPlan, project: &'a ProjectRef) -> &'a str {
-    plan.project_name(project).unwrap_or(project.as_str())
-}
-
-fn section(
-    key: &'static str,
-    rows: impl Iterator<Item = AnyElement>,
-    cx: &App,
-) -> Option<AnyElement> {
-    let mut rows = rows.peekable();
-    rows.peek()?;
-    Some(
-        v_flex()
-            .id(key)
-            .gap_1()
-            .child(Label::new(tr(cx, key)).text_sm())
-            .children(rows)
-            .into_any_element(),
-    )
-}
-
-fn install_section(plan: &ContentPlan, cx: &App) -> Option<AnyElement> {
-    section(
-        "content-cart.install-group",
-        plan.installs().map(|(project, version, _)| {
-            let detail = plan
-                .notes()
-                .iter()
-                .filter(|note| &note.project == project)
-                .map(|note| match &note.kind {
-                    PlanNoteKind::PreRelease => tr(cx, "content-cart.prerelease").to_owned(),
-                    PlanNoteKind::PinnedFallback => {
-                        tr(cx, "content-cart.pinned-fallback").to_owned()
-                    }
-                    PlanNoteKind::SourceFallback { .. } => {
-                        let source = project
-                            .platform()
-                            .map(|platform| crate::project_content::provider_label(platform.into()))
-                            .unwrap_or_default();
-                        crate::i18n::interpolate(
-                            tr(cx, "content-cart.source-fallback"),
-                            &[("source", source)],
-                        )
-                    }
-                });
-            let detail = std::iter::once(version.to_owned())
-                .chain(detail)
-                .collect::<Vec<_>>()
-                .join(tr(cx, "discover.list-separator"));
-            item_row(
-                project.as_str().to_owned(),
-                display_name(plan, project),
-                &detail,
-                cx,
-            )
-        }),
-        cx,
-    )
-}
-
-fn unresolved_section(plan: &ContentPlan, cx: &App) -> Option<AnyElement> {
-    let mut seen = BTreeSet::new();
-    section(
-        "content-cart.unresolved-group",
-        plan.unresolved().iter().filter_map(|item| {
-            let key = match item.reason {
-                UnresolvedReason::NoCompatibleVersion => "content-cart.no-compatible-version",
-                UnresolvedReason::ProjectUnavailable => "content-cart.project-unavailable",
-                UnresolvedReason::ManualOnly => "content-cart.manual-only",
-                UnresolvedReason::Catalog => "content-cart.catalog-error",
-            };
-            let project = item.project.as_ref().map(ProjectRef::as_str);
-            let version = item.version.as_ref().map(|version| version.as_str());
-            if !seen.insert((key, project, version)) {
-                return None;
+/// The planned version with any note on how it was chosen.
+fn install_detail(plan: &ContentPlan, project: &ProjectRef, version: &str, cx: &App) -> String {
+    let notes = plan
+        .notes()
+        .iter()
+        .filter(|note| &note.project == project)
+        .map(|note| match &note.kind {
+            PlanNoteKind::PreRelease => tr(cx, "content-cart.prerelease").to_owned(),
+            PlanNoteKind::PinnedFallback => tr(cx, "content-cart.pinned-fallback").to_owned(),
+            PlanNoteKind::SourceFallback { .. } => {
+                let source = project
+                    .platform()
+                    .map(|platform| crate::project_content::provider_label(platform.into()))
+                    .unwrap_or_default();
+                interpolate(
+                    tr(cx, "content-cart.source-fallback"),
+                    &[("source", source)],
+                )
             }
-            let id =
-                ElementId::from((ElementId::from(key), project.unwrap_or_default().to_owned()));
-            let id = ElementId::from((id, version.unwrap_or_default().to_owned()));
-            let name = item
-                .project
-                .as_ref()
-                .map(|project| display_name(plan, project))
-                .or(version)
-                .unwrap_or_else(|| tr(cx, "content-cart.unknown"));
-            Some(item_row(id, name, &unresolved_detail(item, key, cx), cx))
-        }),
+        });
+    std::iter::once(version.to_owned())
+        .chain(notes)
+        .collect::<Vec<_>>()
+        .join(tr(cx, "discover.list-separator"))
+}
+
+fn dependency_row(
+    plan: &ContentPlan,
+    project: &ProjectRef,
+    state: &'static str,
+    detail: &str,
+    satisfied: bool,
+    cx: &App,
+) -> AnyElement {
+    let kind = if satisfied {
+        TagKind::Neutral
+    } else {
+        TagKind::Primary
+    };
+    let id = ElementId::from((ElementId::from(state), project.as_str().to_owned()));
+    let name = checkout_row_name(display_name(plan, project).to_owned(), cx).child(tag(
+        id.clone(),
+        kind,
+        tr(cx, state),
+        cx,
+    ));
+    checkout_row(
+        id,
+        initial_icon(display_name(plan, project), cx),
+        name,
+        detail.to_owned(),
         cx,
     )
+    .child(checkout_state(true, cx).size_5())
+    .into_any_element()
 }
 
-fn unresolved_detail(
-    item: &axlauncher_core::desktop::content::Unresolved,
-    key: &'static str,
-    cx: &App,
-) -> String {
-    let reason = tr(cx, key);
-    let Some(platform) = item.unavailable_fallback else {
-        return reason.to_owned();
-    };
-    let source = crate::project_content::provider_label(platform.into());
-    crate::i18n::interpolate(
-        tr(cx, "content-cart.fallback-unavailable"),
-        &[("reason", reason), ("source", source)],
-    )
-}
-
-fn item_row(id: impl Into<ElementId>, name: &str, detail: &str, cx: &App) -> AnyElement {
-    h_flex()
-        .id(id)
-        .gap_2()
-        .min_w_0()
-        .child(Label::new(name.to_owned()).text_sm())
-        .child(
-            Label::new(detail.to_owned())
-                .text_sm()
-                .text_color(cx.theme().muted_foreground),
-        )
-        .into_any_element()
+#[track_caller]
+fn muted(text: impl Into<axlauncher_ui::SharedString>, cx: &App) -> Label {
+    Label::new(text)
+        .text_sm()
+        .text_color(cx.theme().muted_foreground)
 }
 
 #[cfg(test)]

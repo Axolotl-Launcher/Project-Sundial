@@ -1,132 +1,101 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_ui::{Bounds, Focusable, WindowBounds, WindowOptions, kit, point, px, size};
+use axlauncher_ui::{
+    App, ElementId, Palette, WindowOptions, accessibility_snapshots, kit, px, size,
+};
 use gpui::{TestAppContext, VisualTestContext};
 
 use super::*;
 use axlauncher_core::desktop::events::DesktopLifecycle;
 
+pub(super) fn pending_lookup(query: Query) -> PendingLookup {
+    PendingLookup {
+        query,
+        _cancel: oneshot::channel().0,
+    }
+}
+
+pub(super) fn empty_results(view: &Discover, cx: &mut App) -> Output {
+    let batch = pagination::SearchBatch {
+        items: Vec::new(),
+        sources: Vec::new(),
+        total: 0,
+        offset: 0,
+    };
+    Output::Search {
+        term: view.input.read(cx).value().to_string(),
+        kind: view.kind(cx),
+        order: view.order,
+        pages: Box::new(pagination::Pages::new(batch, None)),
+        images: view.renderer.images(cx),
+    }
+}
+
 #[test]
-fn pressing_enter_on_an_empty_project_input_shows_validation() {
+fn search_treats_even_fingerprints_and_project_ids_as_search_terms() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let lifecycle = DesktopLifecycle::start().unwrap();
-    let (handle, debug) = app.update(|cx| {
-        kit::init(cx);
-        kit::open_window(
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(Bounds::new(
-                    point(px(0.), px(0.)),
-                    size(px(720.), px(560.)),
-                ))),
-                ..Default::default()
-            },
-            cx,
-            |window, cx| test_discover(lifecycle.events(), window, cx),
-        )
-        .unwrap()
-    });
+    let lifecycle = DesktopLifecycle::start()?;
+    let (handle, discover) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            test_discover(lifecycle.events(), window, cx)
+        })
+    })?;
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| {
-        debug.update(cx, |view, cx| {
-            view.set_scope(SearchScope::Only(Provider::Modrinth), window, cx);
-            view.select_mode(&1, window, cx);
+        discover.update(cx, |view, cx| {
+            view.set_scope(SearchScope::Only(Provider::CurseForge), window, cx);
         });
-        let input = debug.read(cx).input.read(cx);
-        input.focus_handle(cx).focus(window, cx);
-        window.draw(cx).clear(cx);
+        let picker = discover.read(cx).kind_picker.clone();
+        picker.update(cx, |picker, cx| {
+            picker.set_selected_value(&ProjectKind::ResourcePack, window, cx);
+        });
     });
-    window.simulate_keystrokes("enter");
-    app.update(|cx| {
-        let debug = debug.read(cx);
-        assert_eq!(debug.error.as_deref(), Some("Enter a project ID or slug."));
-        assert!(debug.request.is_none());
-    });
+    for input in [
+        "",
+        "  sodium  ",
+        "4294967295",
+        "1291977c6adf83781e8580c6bb7315e0322d7064",
+    ] {
+        window.update(|window, cx| {
+            let field = discover.read(cx).input.clone();
+            field.update(cx, |field, cx| field.set_value(input, window, cx));
+            discover.update(cx, |view, cx| assert_search_terms(view, input, cx));
+        });
+    }
     app.quit();
+    Ok(())
 }
 
-#[test]
-fn match_input_is_validated_and_all_sources_detect_the_identifier() {
-    let sha1 = "1291977c6adf83781e8580c6bb7315e0322d7064";
-    let fingerprint = "4294967295";
-    let query = |scope, input| {
-        query_for(
+fn assert_search_terms(view: &mut Discover, input: &str, cx: &App) {
+    for (order, _) in sort_options() {
+        view.order = order;
+        let Query::Search {
             scope,
-            Mode::Match,
-            input,
-            ProjectKind::Modpack,
-            SearchOrder::Automatic,
-        )
-    };
-    for scope in [SearchScope::All, SearchScope::Only(Provider::Modrinth)] {
-        assert!(
-            matches!(query(scope, sha1), Ok(Query::Match { provider: Provider::Modrinth, value }) if value == sha1)
-        );
-    }
-    for scope in [SearchScope::All, SearchScope::Only(Provider::CurseForge)] {
-        assert!(
-            matches!(query(scope, fingerprint), Ok(Query::Match { provider: Provider::CurseForge, value }) if value == fingerprint)
-        );
-    }
-    assert_eq!(
-        query(SearchScope::All, "4294967296").err(),
-        Some("discover.invalid-match")
-    );
-    assert!(query(SearchScope::Only(Provider::Modrinth), fingerprint).is_err());
-    assert!(query(SearchScope::Only(Provider::CurseForge), sha1).is_err());
-}
-
-#[test]
-fn search_starts_on_page_one_with_the_selected_kind_and_order() {
-    for scope in [SearchScope::All, SearchScope::Only(Provider::CurseForge)] {
-        for (order, _) in sort_options() {
-            assert!(matches!(
-                query_for(scope, Mode::Search, "  sodium  ", ProjectKind::ResourcePack, order),
-                Ok(Query::Search { scope: selected, term, kind: ProjectKind::ResourcePack, order: selected_order, cursor: None, .. })
-                    if term == "sodium" && selected == scope && selected_order == order
-            ));
-        }
+            term,
+            kind,
+            order: selected,
+            cursor,
+            ..
+        } = view.input_query(cx)
+        else {
+            panic!("expected a search query");
+        };
+        assert_eq!(term, input.trim());
+        assert_eq!(scope, view.scope);
+        assert_eq!(kind, ProjectKind::ResourcePack);
+        assert_eq!(selected, order);
+        assert!(cursor.is_none());
     }
 }
 
 #[test]
-fn project_lookup_requires_a_source() {
-    let query = |scope| {
-        query_for(
-            scope,
-            Mode::Project,
-            "fresh-animations",
-            ProjectKind::ResourcePack,
-            SearchOrder::Automatic,
-        )
-    };
-    assert_eq!(
-        query(SearchScope::All).err(),
-        Some("discover.project-source-required")
-    );
-    assert!(
-        matches!(query(SearchScope::Only(Provider::CurseForge)), Ok(Query::Project {
-        provider: Provider::CurseForge, key, kind: Some(ProjectKind::ResourcePack),
-    }) if key == "fresh-animations")
-    );
-}
-
-#[test]
-fn bbsmc_supports_modpacks_without_file_matching() {
+fn bbsmc_supports_only_modpacks() {
     let scope = SearchScope::Only(Provider::BbsMc);
     assert_eq!(
         ProjectKind::for_scope(scope).collect::<Vec<_>>(),
         [ProjectKind::Modpack]
-    );
-    assert!(
-        query_for(
-            scope,
-            Mode::Match,
-            "123",
-            ProjectKind::Modpack,
-            SearchOrder::Automatic
-        )
-        .is_err()
     );
 }
 
@@ -144,7 +113,6 @@ fn content_type_picker_resets_a_curseforge_only_selection_on_modrinth() {
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| {
         let view = discover.read(cx);
-        assert!(view.mode == Mode::Search);
         assert_eq!(view.scope, SearchScope::All);
         assert_eq!(view.kind(cx), ProjectKind::Modpack);
         assert_eq!(view.order, SearchOrder::Automatic);
@@ -169,45 +137,140 @@ fn content_type_picker_resets_a_curseforge_only_selection_on_modrinth() {
 }
 
 #[test]
-fn direct_project_resubmission_uses_its_source_and_preserves_the_search_scope() {
+fn direct_project_links_preserve_search_when_leaving_discover() {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start().unwrap();
     let (handle, discover) = app.update(|cx| {
         kit::init(cx);
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             test_discover(lifecycle.events(), window, cx)
         })
         .unwrap()
     });
     let mut window = VisualTestContext::from_window(handle, &app);
+    let scope = SearchScope::Only(Provider::CurseForge);
     window.update(|window, cx| {
         discover.update(cx, |view, cx| {
-            assert_direct_project_source(view, SearchScope::All, window, cx)
+            view.set_scope(scope, window, cx);
+            view.input
+                .update(cx, |field, cx| field.set_value("sodium", window, cx));
+            view.output = Some(empty_results(view, cx));
+            let instance = InstanceId::from_profile("00000000-0000-0000-0000-000000000001");
+            view.open_project(Provider::Modrinth, "first".into(), instance, window, cx);
+            view.open_project(Provider::Modrinth, "second".into(), instance, window, cx);
+            assert!(view.is_instance_project());
+            assert!(view.output.is_none());
+            assert_eq!(view.scope, scope);
+            assert_eq!(view.input.read(cx).value().as_ref(), "sodium");
         });
+        window.draw(cx).clear(cx);
     });
-    window.update(|window, cx| {
-        let scope = SearchScope::Only(Provider::CurseForge);
-        discover.update(cx, |view, cx| {
-            assert_direct_project_source(view, scope, window, cx)
-        });
+    window.update(|_, cx| discover.update(cx, Discover::leave_discover));
+    app.read(|cx| {
+        let view = discover.read(cx);
+        assert!(view.stashed.is_none() && view.preview.is_none());
+        assert!(matches!(&view.output, Some(Output::Search {term, ..}) if term == "sodium"));
+        assert!(view.error.is_none());
+        assert!(view.request.is_none());
     });
     app.quit();
 }
 
-fn assert_direct_project_source(
-    view: &mut Discover,
-    scope: SearchScope,
-    window: &mut Window,
-    cx: &mut Context<'_, Discover>,
-) {
-    view.set_scope(scope, window, cx);
-    view.open_project(Provider::Modrinth, "prefilled".into(), window, cx);
-    assert_eq!(view.lookup_scope(), SearchScope::Only(Provider::Modrinth));
-    assert!(
-        matches!(view.input_query(cx), Ok(Query::Project { provider: Provider::Modrinth, key, .. }) if key == "prefilled")
-    );
-    view.select_mode(&0, window, cx);
-    assert_eq!(view.lookup_scope(), scope);
+#[test]
+fn back_from_a_catalog_link_before_the_first_search_opens_the_catalog() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let lifecycle = DesktopLifecycle::start()?;
+    let (handle, discover) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            test_discover(lifecycle.events(), window, cx)
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    window.update(|window, cx| {
+        discover.update(cx, |view, cx| {
+            view.open_project(Provider::Modrinth, "project".into(), None, window, cx);
+            view.cancel_lookup();
+            view.error = Some("Offline".into());
+        });
+        window.draw(cx).clear(cx);
+        discover.update(cx, |view, cx| view.back_from_project(window, cx));
+    });
+    app.read(|cx| {
+        let view = discover.read(cx);
+        assert!(view.stashed.is_none() && view.preview.is_none());
+        assert!(view.error.is_none());
+        assert!(view.request.is_some() || matches!(view.output, Some(Output::Search { .. })));
+        assert!(view.input.read(cx).value().is_empty());
+    });
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn the_source_menu_switches_between_the_paired_and_inset_triggers() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let lifecycle = DesktopLifecycle::start()?;
+    let (handle, discover) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        crate::i18n::set_language(
+            axlauncher_core::desktop::settings::LauncherLanguage::SimplifiedChinese,
+            cx,
+        );
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            test_discover(lifecycle.events(), window, cx)
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    window.simulate_resize(size(px(840.), px(600.)));
+    let mut current = SearchScope::All;
+    let targets = [
+        SearchScope::Only(Provider::Modrinth),
+        SearchScope::Only(Provider::BbsMc),
+        SearchScope::All,
+    ];
+    for target in targets {
+        let bounds = window.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            let id = ElementId::from("catalog-source");
+            let label = format!("来源 · {}", scope::scope_label(current, cx));
+            let nodes = accessibility_snapshots(window);
+            let button = nodes.iter().find(|node| node.path().contains(&id)).unwrap();
+            assert_eq!(button.label(), Some(label.as_str()));
+            button.bounds()
+        });
+        let expected = if current == SearchScope::All {
+            size(px(144.), px(50.))
+        } else {
+            size(px(148.), px(38.))
+        };
+        assert_eq!(bounds.size, expected);
+        window.simulate_click(bounds.center(), gpui::Modifiers::default());
+        let item = window.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            let nodes = accessibility_snapshots(window);
+            let items: Vec<_> = nodes
+                .iter()
+                .filter(|node| node.role() == Some(gpui::Role::MenuItem))
+                .collect();
+            assert_eq!(items.len(), 4);
+            assert!(items.iter().all(|row| row.bounds().size.height == px(44.)));
+            items
+                .iter()
+                .find(|row| row.label() == Some(scope::scope_label(target, cx)))
+                .unwrap()
+                .bounds()
+        });
+        window.simulate_click(item.center(), gpui::Modifiers::default());
+        app.read(|cx| assert_eq!(discover.read(cx).scope, target));
+        current = target;
+    }
+    app.quit();
+    Ok(())
 }
 
 pub(super) fn test_discover(

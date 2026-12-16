@@ -14,8 +14,8 @@ use axlauncher_core::desktop::java::{JavaCatalog, JavaRuntimeView};
 use axlauncher_ui::EventEmitter;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, Context, Disableable, ElementId, GroupBox, Hsla,
-    IntoElement, Label, Render, Sizable, Window, div, h_flex, quiet_tooltip, v_flex,
+    ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Disableable, ElementId, Hsla,
+    IntoElement, Label, Render, Sizable, Window, div, h_flex, library, quiet_tooltip, v_flex,
 };
 
 use crate::i18n::tr;
@@ -216,7 +216,7 @@ impl JavaPanel {
             return;
         };
         let root = paths.identity().to_owned();
-        let selection = choose_file("Choose a Java executable", cx);
+        let selection = choose_file(tr(cx, "settings.java.choose"), cx);
         cx.spawn(async move |view, cx| {
             let outcome = selection.await;
             let _ = view.update(cx, |view, cx| view.finish_picker(&root, outcome, cx));
@@ -266,17 +266,12 @@ impl Render for JavaPanel {
         let snapshot = self.snapshot();
         let rows = snapshot.as_deref().map(catalog_rows);
         let status = match &rows {
-            _ if !available => Some("Choose a data directory to manage Java."),
-            Some(rows) if rows.is_empty() => Some("No Java installations found."),
+            _ if !available => Some(tr(cx, "settings.data-directory.required")),
+            Some(rows) if rows.is_empty() => Some(tr(cx, "settings.java.none")),
             _ => None,
         };
-        GroupBox::new()
+        library::settings_group(tr(cx, "settings.java.title"), DesignIcon::Coffee, cx)
             .id("java")
-            .title(
-                Label::new(tr(cx, "settings.java.title"))
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground),
-            )
             .child(
                 v_flex()
                     .gap_3()
@@ -320,13 +315,15 @@ fn java_toolbar(disabled: bool, cx: &mut Context<'_, JavaPanel>) -> impl IntoEle
     h_flex()
         .gap_2()
         .child(
-            Button::new("java-add")
+            library::button("java-add", library::Tone::Normal, cx)
+                .icon(DesignIcon::Plus)
                 .label(tr(cx, "settings.java.add"))
                 .disabled(disabled)
                 .on_click(cx.listener(|view, _, _, cx| view.add_java(cx))),
         )
         .child(
-            Button::new("java-discover")
+            library::button("java-discover", library::Tone::Subtle, cx)
+                .icon(DesignIcon::Search)
                 .label(tr(cx, "settings.java.detect"))
                 .disabled(disabled)
                 .on_click(cx.listener(|view, _, _, cx| view.run(Operation::Discover, cx))),
@@ -363,14 +360,15 @@ fn java_row(
 ) -> AnyElement {
     let title = row
         .runtime
-        .map_or_else(|| "Unavailable".into(), runtime_title);
+        .map_or_else(|| tr(cx, "settings.java.unavailable").into(), runtime_title);
     let muted = cx.theme().muted_foreground;
     let statuses = row.preferred.iter().map(|&major| {
-        let status = if row.runtime.is_some_and(|runtime| runtime.major() == major) {
-            format!("Preferred for Java {major}")
+        let key = if row.runtime.is_some_and(|runtime| runtime.major() == major) {
+            "settings.java.selected"
         } else {
-            format!("Preferred Java {major} unavailable")
+            "settings.java.missing"
         };
+        let status = crate::i18n::interpolate(tr(cx, key), &[("major", &major.to_string())]);
         (major, status)
     });
     h_flex()
@@ -411,7 +409,10 @@ fn runtime_actions(
             let selected = path.to_owned();
             Button::new(java_id("java-prefer", path))
                 .label(tr(cx, "settings.java.preferred"))
-                .tooltip(format!("Prefer this installation for Java {major}"))
+                .tooltip(crate::i18n::interpolate(
+                    tr(cx, "settings.java.prefer"),
+                    &[("major", &major.to_string())],
+                ))
                 .small()
                 .disabled(disabled)
                 .on_click(cx.listener(move |view, _, _, cx| {

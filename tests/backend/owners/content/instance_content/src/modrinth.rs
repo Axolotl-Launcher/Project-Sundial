@@ -245,6 +245,7 @@ fn project(group: bool) -> Project {
         source_url: None,
         wiki_url: None,
         discord_url: None,
+        donation_urls: None,
         gallery: vec![],
         categories: vec![],
         additional_categories: vec![],

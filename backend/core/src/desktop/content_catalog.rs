@@ -10,35 +10,36 @@ use super::on_current_runtime;
 
 mod aggregate;
 mod bbsmc;
+mod bundle;
 mod curseforge;
+mod dependencies;
 pub mod desktop_service;
 mod download;
 pub(in crate::desktop) mod equivalences;
 mod identity;
 pub mod images;
-mod kind;
 mod model;
 mod modrinth;
-mod modrinth_batches;
 pub mod modrinth_service;
 mod names;
 mod sources;
 
 use aggregate::SearchRequest;
 pub use axlauncher_content_catalog::bbsmc::{DownloadSite, ExternalDownload};
+pub use bundle::{SaveOutcome, SaveReport, SaveTarget, SavedFile, save_files};
+pub use dependencies::{DependencyRelease, DependencyRequest, ResolvedDependency, bundle_files};
 pub use download::{CatalogDownloadError, VersionFile};
-pub use kind::ProjectKind;
 use model::Cursor;
-pub use model::PageCursor;
 pub use model::{
-    Description, DescriptionFormat, Page, ProjectDetails, ProjectSummary, ReleaseChannel,
-    VersionSummary,
+    Contributor, Description, DescriptionFormat, Page, PageCursor, ProjectDetails, ProjectKind,
+    ProjectLink, ProjectProfile, ProjectSummary, ReleaseChannel, RequiredDependency, SkipReason,
+    SourceStatus, VersionSummary,
 };
 pub use names::LocalSuggestion;
 pub(super) use names::suggestions;
-pub use sources::{SkipReason, SourceStatus};
 
-const PAGE_SIZE: u8 = 16;
+/// Maximum projects or releases displayed on one discovery page.
+pub const PAGE_SIZE: u8 = 16;
 const SOURCE_TIMEOUT: Duration = Duration::from_secs(10);
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(25);
 
@@ -84,16 +85,15 @@ pub enum Query {
         provider: Provider,
         key: String,
         kind: Option<ProjectKind>,
+        preview_target: Option<SearchTarget>,
     },
     Versions {
         provider: Provider,
         project_id: String,
         cursor: Option<PageCursor>,
     },
-    Match {
-        provider: Provider,
-        value: String,
-    },
+    /// All required dependencies of a release, including indirect requirements.
+    Dependencies(DependencyRequest),
 }
 
 /// The game and compatible loaders used to scope a catalog search to an instance.
@@ -110,6 +110,32 @@ impl SearchTarget {
     }
     pub fn loaders(&self) -> &[String] {
         self.0.loaders()
+    }
+    fn matches_release(
+        &self,
+        provider: Provider,
+        version: &VersionSummary,
+        filtered: bool,
+    ) -> bool {
+        if self.loaders().is_empty() {
+            return version
+                .game_versions
+                .iter()
+                .any(|game| game == self.minecraft());
+        }
+        provider.platform().is_some_and(|platform| {
+            let loader_filtered = filtered
+                && version.loaders.is_empty()
+                && provider == Provider::CurseForge
+                && !self.curseforge_loaders().is_empty();
+            axlauncher_instance_content::targets::matches_release(
+                platform,
+                &version.game_versions,
+                &version.loaders,
+                &self.0,
+                loader_filtered,
+            )
+        })
     }
     fn curseforge_loaders(&self) -> Vec<super::curseforge::ModLoaderType> {
         axlauncher_instance_content::targets::curseforge(&self.0)
@@ -139,50 +165,20 @@ pub enum SearchOrder {
     Downloads,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MatchInputError {
-    Sha1,
-    Fingerprint,
-    Unsupported,
-    Unrecognized,
-}
-
-impl Query {
-    /// Validates the provider's file identifier before starting a lookup.
-    pub fn match_file(scope: SearchScope, value: &str) -> Result<Self, MatchInputError> {
-        let sha1 = axlauncher_spi::modrinth::HashAlgorithm::Sha1.accepts(value);
-        let fingerprint = value.parse::<u32>().is_ok();
-        let provider = match scope {
-            SearchScope::Only(provider) => provider,
-            SearchScope::All if sha1 => Provider::Modrinth,
-            SearchScope::All if fingerprint => Provider::CurseForge,
-            SearchScope::All => return Err(MatchInputError::Unrecognized),
-        };
-        match provider {
-            Provider::BbsMc => return Err(MatchInputError::Unsupported),
-            Provider::Modrinth if !sha1 => {
-                return Err(MatchInputError::Sha1);
-            }
-            Provider::CurseForge if !fingerprint => {
-                return Err(MatchInputError::Fingerprint);
-            }
-            _ => {}
-        }
-        Ok(Self::Match {
-            provider,
-            value: value.to_owned(),
-        })
-    }
-}
-
 pub enum Lookup {
     Search {
         page: Page<ProjectSummary>,
         sources: Vec<(Provider, SourceStatus)>,
+        /// Reachable hits after known duplicates are merged. Unread hits can still overlap.
+        total: u64,
+        /// One-based page and zero-based result positions can diverge after short pages.
+        number: usize,
+        offset: usize,
     },
     Project(Box<ProjectDetails>),
     Versions(Page<VersionSummary>),
-    Matches(Vec<VersionSummary>),
+    /// Required projects in breadth-first order, including unresolved releases.
+    Dependencies(Vec<ResolvedDependency>),
 }
 
 pub(super) fn read_lookup(
@@ -222,9 +218,12 @@ pub(super) async fn read(paths: Option<&DataRoot>, query: Query) -> Result<Looku
             };
             return aggregate::search(request, cursor, paths).await;
         }
-        Query::Project { provider, .. }
-        | Query::Versions { provider, .. }
-        | Query::Match { provider, .. } => provider,
+        Query::Dependencies(request) => return dependencies::resolve(request).await,
+        Query::Project { provider, .. } | Query::Versions { provider, .. } => provider,
+    };
+    let preview_target = match &query {
+        Query::Project { preview_target, .. } => preview_target.clone(),
+        _ => None,
     };
     let names = matches!(query, Query::Project { .. })
         .then(|| names::cached_names(paths))
@@ -236,6 +235,20 @@ pub(super) async fn read(paths: Option<&DataRoot>, query: Query) -> Result<Looku
         Provider::BbsMc => bbsmc::query(query).await,
     }?;
     if let Lookup::Project(details) = &mut result
+        && let Some(target) = preview_target
+        && let Ok(page) = &details.versions
+    {
+        details.matching_release =
+            dependencies::preview_release(&details.project, page, &target).await;
+        // The project metadata may list only recent files, even when an older release matches.
+        let games = &mut details.profile.games;
+        if matches!(details.matching_release, Ok(Some(_)))
+            && !games.iter().any(|game| game == target.minecraft())
+        {
+            games.push(target.minecraft().to_owned());
+        }
+    }
+    if let Lookup::Project(details) = &mut result
         && let Some(names) = names
     {
         names::describe_project(&names, &mut details.project);
@@ -246,7 +259,7 @@ pub(super) async fn read(paths: Option<&DataRoot>, query: Query) -> Result<Looku
     Ok(result)
 }
 
-async fn lookup_summary(provider: Provider, id: &str) -> Result<ProjectSummary, String> {
+pub(super) async fn lookup_summary(provider: Provider, id: &str) -> Result<ProjectSummary, String> {
     match provider {
         Provider::Modrinth => modrinth::summary(id)
             .await

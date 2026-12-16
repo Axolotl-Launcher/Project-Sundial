@@ -8,16 +8,17 @@ use axlauncher_core::desktop::content::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, Button, ButtonVariants, CheckboxState, DesignIcon, Disableable, Div,
-    ElementId, IconName, InteractiveElement, IntoElement, ListColumn, ListRowKind, ObjectFit,
-    QuietMenuItem, QuietSwitch, SharedString, Sizable, Window, div, h_flex, img,
-    list_action_spacer, list_actions, list_art, list_badge, list_cell, list_icon_button, list_meta,
-    list_primary, list_row, list_slot_icon, list_title, list_update_icon, list_version,
-    quiet_dropdown, quiet_row_checkbox, quiet_tooltip,
+    Anchor, AnyElement, App, Button, ButtonVariants, CatalogMark, CheckboxState, DesignIcon,
+    Disableable, Div, ElementId, InteractiveElement, IntoElement, ListColumn, ListRowKind,
+    ObjectFit, QuietMenuItem, QuietSwitch, SharedString, Sizable, Window, div, h_flex, img,
+    library, list_art, list_badge, list_cell, list_icon_button, list_meta, list_primary, list_row,
+    list_slot_icon, list_title, px, quiet_dropdown, quiet_row_checkbox, quiet_tooltip,
 };
 
 use super::super::selection::Selection;
-use crate::i18n::{interpolate, tr};
+use crate::i18n::tr;
+mod update;
+use update::{update, update_button};
 
 const KIND: ListRowKind = ListRowKind::Content;
 
@@ -27,6 +28,7 @@ pub(super) enum RowAction {
     SetEnabled(String, bool),
     Reveal(String),
     Versions(String),
+    Upgrade(String),
 }
 
 pub(super) type RowHandler = dyn Fn(RowAction, &mut Window, &mut App);
@@ -41,15 +43,15 @@ pub(super) struct RowContext<'a> {
 }
 
 /// Builds the rows for a visible slice; `context.index` is the slice's first index.
-pub(super) fn rows(
-    entries: &[ContentEntry],
+pub(super) fn rows<'a>(
+    entries: impl Iterator<Item = &'a ContentEntry>,
     context: RowContext<'_>,
     window: &mut Window,
     cx: &mut App,
 ) -> Vec<AnyElement> {
     let start = context.index;
-    let mut built = Vec::with_capacity(entries.len());
-    for (offset, entry) in entries.iter().enumerate() {
+    let mut built = Vec::new();
+    for (offset, entry) in entries.enumerate() {
         let context = RowContext {
             index: start + offset,
             ..context
@@ -83,10 +85,16 @@ pub(super) fn row(
         false,
         cx,
     )
+    .bg(library::surface(cx))
+    .rounded(px(13.))
+    .hover(|style| style.bg(axlauncher_ui::SurfaceLevels::current(cx).raised))
     .debug_selector(|| format!("content-index-row:{path}"))
     .child(list_cell(KIND, ListColumn::Select).children(checkbox))
     .child(project_art(entry.catalog_details().icon, path, cx))
     .child(primary(entry, context.action, cx))
+    .when(window.viewport_size().width >= px(820.), |row| {
+        row.child(source(entry, cx))
+    })
     .child(version(entry, cx))
     .child(actions(entry, context.busy, context.action, cx))
 }
@@ -122,12 +130,14 @@ fn row_checkbox(
 }
 
 fn project_art(icon: Option<&Path>, row_path: &str, cx: &App) -> Div {
-    list_art(KIND, cx).children(icon.map(|icon| {
-        img(icon.to_owned())
-            .debug_selector(|| format!("content-index-project-icon:{row_path}"))
-            .size_full()
-            .object_fit(ObjectFit::Contain)
-    }))
+    list_art(KIND, cx)
+        .rounded(px(10.))
+        .children(icon.map(|icon| {
+            img(icon.to_owned())
+                .debug_selector(|| format!("content-index-project-icon:{row_path}"))
+                .size_full()
+                .object_fit(ObjectFit::Contain)
+        }))
 }
 
 fn primary(entry: &ContentEntry, action: &Rc<RowHandler>, cx: &App) -> Div {
@@ -151,16 +161,13 @@ fn primary(entry: &ContentEntry, action: &Rc<RowHandler>, cx: &App) -> Div {
         })
         .children(pack_badge(entry.pack, cx));
     let kind = kind_label(entry.kind(), cx);
+    let authors = if details.authors.is_empty() {
+        kind.to_owned()
+    } else {
+        details.authors.join(tr(cx, "discover.list-separator"))
+    };
     list_primary(KIND, title).child(
-        h_flex()
-            .min_w_0()
-            .gap_1()
-            .child(
-                list_meta(None, kind, cx)
-                    .flex_shrink_0()
-                    .debug_selector(move || format!("content-index-cell:{kind}")),
-            )
-            .child(list_meta(None, subtitle(entry, cx), cx)),
+        list_meta(None, authors, cx).debug_selector(move || format!("content-index-cell:{kind}")),
     )
 }
 
@@ -173,14 +180,18 @@ fn pack_badge(ownership: PackOwnership, cx: &App) -> Option<Div> {
     Some(list_badge(tr(cx, key), cx))
 }
 
-fn subtitle(entry: &ContentEntry, cx: &App) -> String {
-    let separator = tr(cx, "discover.list-separator");
-    let authors = entry.catalog_details().authors;
-    let state = entry_state(entry, cx);
-    if authors.is_empty() {
-        return format!("{separator}{state}");
-    }
-    format!("{separator}{state}{separator}{}", authors.join(separator))
+fn source(entry: &ContentEntry, cx: &App) -> Div {
+    let mark = match entry.state {
+        ContentState::Identified(Platform::Modrinth) => Some(CatalogMark::Modrinth),
+        ContentState::Identified(Platform::CurseForge) => Some(CatalogMark::CurseForge),
+        _ => None,
+    };
+    h_flex()
+        .w(axlauncher_ui::relative(0.18))
+        .gap_1()
+        .min_w_0()
+        .children(mark.map(|mark| mark.render(cx)))
+        .child(list_meta(None, entry_state(entry, cx), cx))
 }
 
 fn file_name(path: &str) -> &str {
@@ -191,12 +202,12 @@ fn version(entry: &ContentEntry, cx: &App) -> impl IntoElement + use<> {
     let details = entry.catalog_details();
     let path: SharedString = entry.relative_path.clone().into();
     let selector = entry.relative_path.clone();
-    list_version(
+    list_meta(
+        Some(DesignIcon::Tag.into()),
         details.installed.unwrap_or("—").to_owned(),
-        path.clone(),
-        !entry.enabled,
         cx,
     )
+    .w(axlauncher_ui::relative(0.16))
     .id("path")
     .debug_selector(move || format!("content-index-cell:{selector}"))
     .tooltip(move |window, cx| quiet_tooltip(path.clone(), window, cx))
@@ -218,6 +229,7 @@ fn actions(
             entry.enabled,
         )
         .hide_label()
+        .neutral()
         .disabled(busy)
         .on_change(move |enabled, window, cx| {
             action(RowAction::SetEnabled(path.clone(), *enabled), window, cx)
@@ -225,11 +237,22 @@ fn actions(
     });
     let update = match update {
         _ if entry.is_pack_locked() => lock_indicator(&entry.relative_path, cx).into_any_element(),
-        Some(label) => update_indicator(&entry.relative_path, label, cx).into_any_element(),
-        None => list_action_spacer().into_any_element(),
+        Some(label) if entry.kind() == ResourceKind::Mod => {
+            update_button(&entry.relative_path, label, busy, action.clone(), cx).into_any_element()
+        }
+        _ if matches!(
+            entry.catalog_details().update,
+            UpdateState::UpToDate { stale: false }
+        ) =>
+        {
+            list_meta(None, tr(cx, "library.current"), cx).into_any_element()
+        }
+        _ => div().into_any_element(),
     };
-    list_actions(KIND)
-        .child(update)
+    h_flex()
+        .gap_3()
+        .flex_shrink_0()
+        .child(h_flex().w(px(100.)).justify_center().child(update))
         .children(switch)
         .child(row_menu(entry, busy, action.clone(), cx))
 }
@@ -245,15 +268,6 @@ fn lock_indicator(path: &str, cx: &App) -> impl IntoElement + use<> {
         .tooltip(move |window, cx| quiet_tooltip(tip.clone(), window, cx))
 }
 
-fn update_indicator(path: &str, label: String, cx: &App) -> impl IntoElement + use<> {
-    let tooltip: SharedString = label.into();
-    div()
-        .id(ElementId::Name(format!("content-update:{path}").into()))
-        .flex_shrink_0()
-        .child(list_update_icon(IconName::ArrowDown, cx))
-        .tooltip(move |window, cx| quiet_tooltip(tooltip.clone(), window, cx))
-}
-
 pub(super) fn row_menu(
     entry: &ContentEntry,
     busy: bool,
@@ -267,7 +281,7 @@ pub(super) fn row_menu(
     let trigger = list_icon_button(
         ElementId::Name(format!("content-actions:{path}").into()),
         KIND,
-        IconName::EllipsisVertical,
+        DesignIcon::Ellipsis,
         tr(cx, "content-index.row-actions"),
         cx,
     )
@@ -339,6 +353,8 @@ fn open_project_button(
         format!("content-index-project:{path}").into(),
     ))
     .ghost()
+    .px_0()
+    .font_weight(axlauncher_ui::FontWeight::SEMIBOLD)
     .small()
     .flex_shrink_1()
     .min_w_0()
@@ -360,26 +376,5 @@ fn entry_state(entry: &ContentEntry, cx: &App) -> &'static str {
         ContentState::Unmatched => tr(cx, "content-index.unmatched"),
         ContentState::Identified(Platform::Modrinth) => "Modrinth",
         ContentState::Identified(Platform::CurseForge) => "CurseForge",
-    }
-}
-
-/// The update tooltip, or nothing when the row has no update to offer.
-fn update(state: &UpdateState, cx: &App) -> Option<String> {
-    match state {
-        UpdateState::Available {
-            version,
-            stale: true,
-        } => Some(interpolate(
-            tr(cx, "content-index.stale-version"),
-            &[("version", &version.label)],
-        )),
-        UpdateState::Available {
-            version,
-            stale: false,
-        } => Some(interpolate(
-            tr(cx, "content-index.update-to"),
-            &[("version", &version.label)],
-        )),
-        UpdateState::NotApplicable | UpdateState::Unchecked | UpdateState::UpToDate { .. } => None,
     }
 }

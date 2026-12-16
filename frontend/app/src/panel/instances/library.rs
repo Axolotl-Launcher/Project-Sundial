@@ -1,286 +1,287 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Library rows and the tools shown under the selected instance.
-
+//! Instance library, grouped by registered game directory.
+use super::{RootView, filters, instance_row};
+use crate::i18n::tr;
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, Context, DesignIcon, ElementId, IconName, IntoElement, ListRowKind, QuietTabs,
-    card_art, card_body, card_footer, card_loader, gallery_badge, gallery_body, gallery_cover,
-    h_flex, instance_card, launch_button, list_meta, list_meta_line, list_title, v_flex,
+    ActiveTheme, AnyElement, App, Context, Div, Entity, InputEvent, InputState, IntoElement, Label,
+    PageLayout, ScrollableElement, Window, div, motion, v_flex,
 };
+use std::collections::BTreeMap;
 
-use crate::i18n::{language, tr};
-use crate::launches::Launch;
+mod artwork;
+mod artwork_cache;
+mod banner;
+mod browser;
+mod cards;
+mod settings;
+mod toolbar;
 
-use super::{RootView, instance_row};
-use crate::panel::java::InstancePicker;
-
-/// How the instance library lays out its instances.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(in crate::panel) enum LibraryView {
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum Sort {
     #[default]
-    Details,
-    Grid,
-    Gallery,
+    Recent,
+    Name,
+    Played,
 }
 
-const VIEWS: [(LibraryView, IconName, &str); 3] = [
-    (
-        LibraryView::Details,
-        IconName::FileText,
-        "instances.view-list",
-    ),
-    (
-        LibraryView::Grid,
-        IconName::LayoutDashboard,
-        "instances.view-grid",
-    ),
-    (
-        LibraryView::Gallery,
-        IconName::GalleryVerticalEnd,
-        "instances.view-gallery",
-    ),
-];
+#[derive(Default)]
+struct Filters {
+    loader: Option<String>,
+    version: Option<String>,
+    group: Option<String>,
+    favorites: bool,
+    grouped: bool,
+    list: bool,
+    sort: Sort,
+}
+
+pub(in crate::panel) struct Library {
+    input: Entity<InputState>,
+    filters: Filters,
+    creating: bool,
+    browser: Option<Entity<browser::Browser>>,
+    art: artwork_cache::Artwork,
+    scroll: axlauncher_ui::ScrollHandle,
+}
 
 impl RootView {
-    /// Chooses between the detailed list and the grid of instance cards.
-    pub(super) fn render_view_switch(
-        &self,
+    pub(in crate::panel) fn new_library(
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
-    ) -> impl IntoElement + use<> {
-        let selected = VIEWS
-            .iter()
-            .position(|(view, _, _)| *view == self.library_view)
-            .unwrap_or_default();
-        let tabs = VIEWS.into_iter().fold(
-            QuietTabs::segmented("library-view"),
-            |tabs, (_, icon, key)| tabs.tab(Some(icon.into()), tr(cx, key)),
-        );
-        tabs.selected_index(selected)
-            .on_change(cx.listener(|view, index: &usize, _, cx| {
-                view.library_view = VIEWS.get(*index).map_or(view.library_view, |entry| entry.0);
-                cx.notify();
-            }))
-    }
-
-    /// Lays out every instance as rows or cards, with the selected one's tools below.
-    pub(super) fn render_library(&self, cx: &mut Context<'_, Self>) -> AnyElement {
-        if self.library_view == LibraryView::Details {
-            return self.render_library_rows(cx);
+    ) -> Library {
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "library.search")));
+        cx.subscribe(&input, Self::library_search_changed).detach();
+        Library {
+            input,
+            filters: Filters::default(),
+            creating: false,
+            browser: None,
+            art: artwork_cache::Artwork::new(cx),
+            scroll: axlauncher_ui::ScrollHandle::new(),
         }
-        let cards: Vec<_> = self
-            .instances
-            .entries()
-            .map(|entry| self.render_card(entry, cx))
-            .collect();
-        let tools = self
-            .instances
-            .selected()
-            .map(|entry| self.render_instance_tools(entry, cx).into_any_element());
-        v_flex()
-            .gap_3()
-            .child(h_flex().flex_wrap().gap_3().children(cards))
-            .children(tools)
-            .into_any_element()
+    }
+}
+
+impl Library {
+    fn group(&self, entry: &Instance, search: &str, cx: &App) -> Option<String> {
+        let f = &self.filters;
+        if f.loader
+            .as_deref()
+            .is_some_and(|v| v != super::loader_kind(entry))
+            || f.version
+                .as_deref()
+                .is_some_and(|v| Some(v) != entry.game().and_then(|g| g.base()))
+            || (!search.is_empty() && !entry.name().to_lowercase().contains(search))
+        {
+            return None;
+        }
+        let group = group_name(entry, cx);
+        if f.group.as_ref().is_some_and(|v| v != &group) {
+            return None;
+        }
+        Some(if f.grouped { group } else { String::new() })
     }
 
-    fn render_library_rows(&self, cx: &mut Context<'_, Self>) -> AnyElement {
-        let rows: Vec<_> = self
-            .instances
-            .entries()
-            .enumerate()
-            .map(|(index, entry)| self.render_instance(index, entry, cx))
-            .map(IntoElement::into_any_element)
-            .collect();
-        v_flex()
-            .w_full()
-            .overflow_hidden()
-            .rounded_lg()
-            .children(rows)
-            .into_any_element()
-    }
-
-    fn render_card(&self, entry: &Instance, cx: &mut Context<'_, Self>) -> AnyElement {
-        match self.library_view {
-            LibraryView::Gallery => self.render_gallery_card(entry, cx).into_any_element(),
-            LibraryView::Details | LibraryView::Grid => {
-                self.render_instance_card(entry, cx).into_any_element()
+    fn groups<'a>(
+        &self,
+        entries: impl Iterator<Item = &'a Instance>,
+        cx: &App,
+    ) -> BTreeMap<String, Vec<&'a Instance>> {
+        let mut groups = BTreeMap::<String, Vec<_>>::new();
+        let search = self.input.read(cx).value().trim().to_lowercase();
+        let f = &self.filters;
+        for (group, entry) in
+            entries.filter_map(|entry| Some((self.group(entry, &search, cx)?, entry)))
+        {
+            groups.entry(group).or_default().push(entry);
+        }
+        for entries in groups.values_mut() {
+            match f.sort {
+                Sort::Recent => entries.sort_by_key(|e| std::cmp::Reverse(e.play_history().1)),
+                Sort::Played => entries.sort_by_key(|e| std::cmp::Reverse(e.play_history().0)),
+                Sort::Name => entries.sort_by_cached_key(|e| e.name().to_lowercase()),
             }
         }
+        groups
+    }
+}
+
+fn group_name(entry: &Instance, cx: &App) -> String {
+    entry.location().label(tr(cx, "settings.workspace.label"))
+}
+
+impl RootView {
+    pub(in crate::panel) fn refresh_library_language(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.library.input.update(cx, |field, cx| {
+            field.set_placeholder(tr(cx, "library.search"), window, cx)
+        });
+        self.library.filters.group = None;
     }
 
-    fn render_instance_card(
-        &self,
-        entry: &Instance,
+    fn library_search_changed(
+        &mut self,
+        _: Entity<InputState>,
+        event: &InputEvent,
         cx: &mut Context<'_, Self>,
-    ) -> impl IntoElement + use<> {
-        let directory = entry.location().directory();
-        let selected = self.instances.is_selected(directory);
-        self.library_card(entry, cx)
-            .child(
-                card_body()
-                    .child(card_art(cx).child(DesignIcon::Box))
-                    .child(self.card_heading(entry, cx)),
-            )
-            .child(card_footer(cx).child(self.card_launch(entry, selected, cx)))
+    ) {
+        if matches!(event, InputEvent::Change) {
+            self.library_changed(cx);
+        }
     }
 
-    fn render_gallery_card(
-        &self,
-        entry: &Instance,
-        cx: &mut Context<'_, Self>,
-    ) -> impl IntoElement + use<> {
-        let selected = self.instances.is_selected(entry.location().directory());
-        let cover = gallery_cover(cx).child(gallery_badge(cx).child(DesignIcon::Box));
-        self.library_card(entry, cx).child(cover).child(
-            gallery_body().child(self.card_heading(entry, cx)).child(
-                h_flex()
-                    .w_full()
-                    .justify_end()
-                    .child(self.card_launch(entry, selected, cx)),
-            ),
-        )
+    fn library_changed(&mut self, cx: &mut Context<'_, Self>) {
+        self.library
+            .scroll
+            .set_offset(axlauncher_ui::Point::default());
+        cx.notify();
     }
 
-    /// The card shell that selects its instance when clicked.
-    fn library_card(
+    pub(in crate::panel) fn render_instances(
         &self,
-        entry: &Instance,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
-    ) -> axlauncher_ui::Stateful<axlauncher_ui::Div> {
-        let directory = entry.location().directory().to_path_buf();
-        let selected = self.instances.is_selected(&directory);
-        instance_card(
-            ElementId::Name(format!("instance-card:{}", directory.display()).into()),
-            selected,
-            cx,
-        )
-        .on_click(cx.listener(move |view, _, _, cx| view.select_instance(directory.clone(), cx)))
-    }
-
-    fn card_launch(
-        &self,
-        entry: &Instance,
-        selected: bool,
-        cx: &mut Context<'_, Self>,
-    ) -> axlauncher_ui::Button {
-        let directory = entry.location().directory().to_path_buf();
-        let status = self.launches.get(&directory).map(|(_, status)| status);
-        let action = instance_row::launch_action(status);
-        let stopping = action == instance_row::RowAction::Stop;
-        let (label, disabled, icon) = if stopping {
-            (
-                "launch.stop",
-                matches!(status, Some(Launch::Stopping)),
-                IconName::Square,
-            )
+    ) -> AnyElement {
+        let entries = self
+            .instances
+            .entries()
+            .filter(|entry| !self.library.filters.favorites || self.favorite(entry));
+        let groups = self.library.groups(entries, cx);
+        let count = groups.values().map(Vec::len).sum();
+        let layout = PageLayout::new(window);
+        let width = f32::from(layout.content_width());
+        let mut body = v_flex().w_full().gap_3().flex_shrink_0();
+        for (group, entries) in groups {
+            body = body
+                .children((!group.is_empty()).then(|| Label::new(group).text_sm()))
+                .child(self.library_group(entries, width, window, cx));
+        }
+        let empty = if self.instances.entries().next().is_none() {
+            "instances.empty"
         } else {
-            (
-                "instances.launch",
-                self.launch_button_disabled(entry, cx),
-                IconName::Play,
-            )
+            "library.no-results"
         };
-        launch_button(
-            ElementId::Name(format!("card-launch:{}", directory.display()).into()),
-            selected,
-            true,
-            disabled,
-            cx,
-        )
-        .icon(icon)
-        .label(tr(cx, label))
-        .on_click(cx.listener(move |view, _, window, cx| {
-            view.handle_row_action(&directory, action, window, cx)
-        }))
-    }
-
-    fn card_heading(&self, entry: &Instance, cx: &axlauncher_ui::App) -> axlauncher_ui::Div {
-        let directory = entry.location().directory();
-        let status = self.launches.get(directory).map(|(_, status)| status);
-        card_heading(entry, cx).children(
-            status
-                .filter(|status| status.is_active())
-                .map(|status| list_meta(None, status.message(language(cx)).into_owned(), cx)),
-        )
-    }
-
-    pub(super) fn render_instance(
-        &self,
-        index: usize,
-        entry: &Instance,
-        cx: &mut Context<'_, Self>,
-    ) -> impl IntoElement + use<> {
-        let directory = entry.location().directory();
-        let selected = self.instances.is_selected(directory);
-        let row = instance_row::row(
-            entry,
-            instance_row::RowState {
-                index,
-                selected,
-                launch: self.launches.get(directory),
-                has_report: self.has_crash_report(directory),
-                availability: instance_row::Availability {
-                    changing_folder: self.instance_folder_is_busy(directory),
-                    launch_pending: self.account_selection_pending(cx)
-                        || self.java_write_pending(entry, cx),
-                },
-            },
-            cx,
-            Self::row_listener(entry.location().directory().to_path_buf(), cx),
-        );
-        v_flex().child(row).when(selected, |instance| {
-            instance.child(self.render_instance_tools(entry, cx))
-        })
-    }
-
-    pub(super) fn render_instance_tools(
-        &self,
-        entry: &Instance,
-        cx: &mut Context<'_, Self>,
-    ) -> impl IntoElement + use<> {
+        let content = self.library_content(layout, body, count, empty, cx);
         v_flex()
-            .gap_2()
-            .px_7()
-            .py_3()
-            .child(InstancePicker::new(self.java.clone(), entry))
+            .id("instances")
+            .size_full()
+            .min_h_0()
+            .on_key_down(cx.listener(|view, event, window, cx| {
+                filters::shortcut(event, &view.library.input, window, cx)
+            }))
+            .child(self.library_header(count, window, cx))
             .child(
-                h_flex()
-                    .gap_2()
-                    .flex_wrap()
-                    .children(self.instance_content_button(entry, cx))
-                    .children(self.instance_memory_button(entry, cx))
-                    .children(self.instance_upgrade_button(entry, cx))
-                    .children(self.instance_isolation_button(entry, cx))
-                    .children(self.instance_export_button(entry, cx))
-                    .children(self.rename_instance_button(entry, cx))
-                    .children(self.instance_folder_buttons(entry, cx)),
+                v_flex()
+                    .id("instance-library-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.library.scroll)
+                    .vertical_scrollbar(&self.library.scroll)
+                    .child(content),
             )
-            .children(self.render_instance_export(entry, cx))
+            .into_any_element()
+    }
+
+    fn library_content(
+        &self,
+        layout: PageLayout,
+        body: Div,
+        count: usize,
+        empty: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let mode = &self.library.filters;
+        layout
+            .body()
+            .gap_3()
+            .when(self.library.creating, |v| {
+                v.child(self.profile_creation.clone())
+            })
+            .children(self.instances.issues().map(|issue| {
+                Label::new(issue.to_string())
+                    .text_xs()
+                    .text_color(cx.theme().danger)
+            }))
+            .when(count == 0, |list| {
+                list.child(Label::new(tr(cx, empty)).text_color(cx.theme().muted_foreground))
+            })
+            .child(motion::slide_section(
+                body,
+                "library-layout",
+                usize::from(!mode.list)
+                    + 2 * usize::from(mode.grouped)
+                    + 4 * usize::from(mode.favorites),
+            ))
+    }
+
+    fn library_group(
+        &self,
+        entries: Vec<&Instance>,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Div {
+        if self.library.filters.list {
+            return v_flex()
+                .w_full()
+                .flex_shrink_0()
+                .rounded_xl()
+                .overflow_hidden()
+                .children(
+                    entries
+                        .iter()
+                        .enumerate()
+                        .map(|(index, entry)| self.render_instance(index, entry, window, cx)),
+                );
+        }
+        let columns = ((width / 313.).floor() as u16).max(1);
+        let mut grid = div()
+            .w_full()
+            .grid()
+            .grid_cols(columns)
+            .gap_3()
+            .flex_shrink_0();
+        for entry in entries {
+            grid = grid.child(self.instance_tile(entry, window, cx));
+        }
+        grid
+    }
+
+    pub(in crate::panel) fn reset_instance_browser(&mut self) {
+        self.library.browser = None;
+    }
+
+    fn open_tile(
+        &mut self,
+        path: &std::path::Path,
+        settings: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.select_instance(path.to_owned(), cx);
+        let Some(entry) = self
+            .instances
+            .selected()
+            .filter(|entry| entry.location().directory() == path)
+        else {
+            return;
+        };
+        if settings || entry.content_instance().is_none() {
+            self.open_instance_settings(path, window, cx);
+            return;
+        }
+        self.show_instance_content(entry.id(), window, cx);
     }
 }
 
-/// The card title above its loader and game version.
-fn card_heading(entry: &Instance, cx: &axlauncher_ui::App) -> axlauncher_ui::Div {
-    let kind = super::loader_kind(entry);
-    v_flex()
-        .gap_1()
-        .child(list_title(
-            ListRowKind::Instance,
-            entry.name().to_owned(),
-            false,
-            cx,
-        ))
-        .child(
-            list_meta_line()
-                .child(card_loader(kind, super::loader_label(kind), cx))
-                .children(
-                    entry
-                        .game()
-                        .and_then(|game| game.base().map(str::to_owned))
-                        .map(|version| list_meta(None, version, cx)),
-                ),
-        )
-}
+#[cfg(all(test, debug_assertions))]
+#[path = "../../../../../tests/frontend/app/src/panel/instances/library.rs"]
+mod tests;

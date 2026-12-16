@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Quiet dropdown menus implementing Ardot's dark and light menu specifications.
+//! Quiet dropdown menus for the launcher.
 
 mod anchored;
 mod dropdown;
 mod filter;
 mod filter_view;
 mod item;
+mod live;
 mod render;
 
 use gpui_kit::base::{
@@ -18,12 +19,13 @@ use gpui_kit::prelude::FluentBuilder;
 
 use crate::{
     App, AppContext, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable,
-    InputEvent, InputState, InteractiveElement, IntoElement, KeyDownEvent, Modifiers, Palette,
+    InputEvent, InputState, InteractiveElement, IntoElement, KeyDownEvent, Modifiers,
     ParentElement, Pixels, Render, Role, ScrollHandle, ScrollableElement, SharedString,
-    StatefulInteractiveElement, Styled, Subscription, Window, rems, rgb, tokens, v_flex,
+    StatefulInteractiveElement, Styled, Subscription, Window, rems, tokens, v_flex,
 };
 
 use crate::controls::menu_search_box;
+use crate::surfaces::menu_surface;
 pub(crate) use anchored::anchored_element_popup;
 pub use dropdown::quiet_dropdown;
 pub use filter::{QuietFilterItem, QuietFilterMenu};
@@ -32,7 +34,6 @@ use item::MenuEntry;
 pub use item::QuietMenuItem;
 
 const SCROLL_TO_CHECKED_FRAMES: u8 = 4;
-
 /// Quiet dropdown menu surface matching Ardot's Menu specification.
 pub struct QuietMenu {
     focus_handle: FocusHandle,
@@ -46,6 +47,8 @@ pub struct QuietMenu {
     scroll_to_checked_frames: u8,
     search_input: Option<Entity<InputState>>,
     _search_subscription: Option<Subscription>,
+    live: Option<live::LiveItems>,
+    on_scroll_end: Option<live::ScrollEnd>,
 }
 
 impl QuietMenu {
@@ -62,6 +65,8 @@ impl QuietMenu {
             scroll_to_checked_frames: SCROLL_TO_CHECKED_FRAMES,
             search_input: None,
             _search_subscription: None,
+            live: None,
+            on_scroll_end: None,
         }
     }
 
@@ -174,8 +179,13 @@ impl QuietMenu {
             return;
         }
         self.highlighted_index = Some(index);
-        if self.scrollable {
-            self.scroll_handle.scroll_to_item(index);
+        if self.scrollable
+            && let Some(row) = self
+                .visible_indices(cx)
+                .iter()
+                .position(|item| *item == index)
+        {
+            self.scroll_handle.scroll_to_item(row);
         }
         cx.notify();
     }
@@ -312,7 +322,8 @@ impl QuietMenu {
         let half = window.window_bounds().get_bounds().size.height * 0.5;
         let max_height = self
             .max_height
-            .unwrap_or_else(|| half.min(rems(28.125).to_pixels(window.rem_size())));
+            .unwrap_or_else(|| half.min(rems(28.125).to_pixels(window.rem_size())))
+            .min(window.viewport_size().height - tokens::MENU_ITEM_INSET * 2.);
         let min_width = self.min_width.unwrap_or(if self.search_input.is_some() {
             tokens::MENU_PICKER_WIDTH
         } else {
@@ -340,12 +351,12 @@ impl Render for QuietMenu {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         if self.scrollable {
             self.scroll_to_checked(cx);
+            self.request_more_near_end(window, cx);
         }
-        let colors = Palette::current(cx).colors();
         let visible = self.visible_indices(cx);
         let (min_width, max_width, max_height) = self.menu_bounds(window);
 
-        v_flex()
+        menu_surface(cx)
             .id("quiet-menu")
             .test_support()
             .role(Role::Menu)
@@ -353,9 +364,13 @@ impl Render for QuietMenu {
             .track_focus(&self.focus_handle)
             .occlude()
             .relative()
-            .rounded(tokens::POPUP_RADIUS)
-            .bg(rgb(colors.menu_bg))
-            .shadow(colors.menu_elevation())
+            .min_w(min_width)
+            .max_w(max_width)
+            .p(tokens::MENU_PADDING)
+            .when(self.scrollable, |menu| menu.max_h(max_height))
+            .when_some(self.search_input.as_ref(), |menu, input| {
+                menu.child(menu_search_box("quiet-menu-search", input, cx))
+            })
             .on_action(cx.listener(Self::on_select_up))
             .on_action(cx.listener(Self::on_select_down))
             .on_action(cx.listener(Self::on_confirm))
@@ -365,17 +380,9 @@ impl Render for QuietMenu {
             .child(
                 v_flex()
                     .id("items")
-                    .p(tokens::MENU_PADDING)
-                    .gap_0()
-                    .min_w(min_width)
-                    .max_w(max_width)
-                    .when_some(self.search_input.as_ref(), |list, input| {
-                        list.child(menu_search_box("quiet-menu-search", input, cx))
-                    })
+                    .min_h_0()
                     .when(self.scrollable, |list| {
-                        list.max_h(max_height)
-                            .overflow_y_scroll()
-                            .track_scroll(&self.scroll_handle)
+                        list.overflow_y_scroll().track_scroll(&self.scroll_handle)
                     })
                     .children(
                         visible

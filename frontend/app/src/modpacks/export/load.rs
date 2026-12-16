@@ -20,11 +20,11 @@ use axlauncher_ui::{
 };
 use tokio::sync::mpsc;
 
-use super::{ExportDialog, selection::ExportDraft};
+use super::{ExportPage, selection::ExportDraft};
 use crate::event_subscriptions::{LatestSubscription, subscribe_event, subscribe_latest};
 use crate::i18n::{interpolate, tr};
 
-/// How far the dialog is from a usable snapshot.
+/// How far the page is from a usable snapshot.
 #[derive(Default)]
 pub(super) enum Load {
     #[default]
@@ -71,7 +71,7 @@ impl RefreshNotice {
 
 type Terminals = mpsc::Receiver<EventView<ContentRefreshTerminal>>;
 
-impl ExportDialog {
+impl ExportPage {
     pub(super) fn start_load(&mut self, cx: &mut Context<'_, Self>) {
         self.refresh_notice = None;
         let Some(content) = self.instance.content_instance() else {
@@ -119,16 +119,16 @@ impl ExportDialog {
         self.load = Load::Refreshing(None);
         self._loading = Some(cx.spawn(async move |view, cx| {
             let terminal = Self::follow_refresh(&view, ticket, registration, terminals, samples, cx).await;
-            view.update(cx, |dialog, cx| dialog.refresh_settled(terminal, cx))
-                .unwrap_or_else(|error| tracing::debug!(%error, "the export dialog closed during its content refresh"));
+            view.update(cx, |page, cx| page.refresh_settled(terminal, cx))
+                .unwrap_or_else(|error| tracing::debug!(%error, "the export page closed during its content refresh"));
         }));
-        Self::changed(cx);
+        cx.notify();
     }
 
     fn refresh_sample(&mut self, sample: ContentRefreshEvent, cx: &mut Context<'_, Self>) {
         if let Load::Refreshing(progress) = &mut self.load {
             *progress = Some(sample);
-            Self::changed(cx);
+            cx.notify();
         }
     }
 
@@ -149,10 +149,10 @@ impl ExportDialog {
             .export_snapshot(self.services.data.clone(), self.instance.clone());
         self._loading = Some(cx.spawn(async move |view, cx| {
             let result = reply.await;
-            view.update(cx, |dialog, cx| dialog.snapshot_read(result, cx))
-                .unwrap_or_else(|error| tracing::debug!(%error, "the export dialog closed before its snapshot arrived"));
+            view.update(cx, |page, cx| page.snapshot_read(result, cx))
+                .unwrap_or_else(|error| tracing::debug!(%error, "the export page closed before its snapshot arrived"));
         }));
-        Self::changed(cx);
+        cx.notify();
     }
 
     pub(super) fn snapshot_read(
@@ -168,14 +168,14 @@ impl ExportDialog {
             Err(error) => Load::Failed(error.to_string()),
         };
         self._loading = None;
-        Self::changed(cx);
+        cx.notify();
     }
 
     pub(super) fn loading_view(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         if let Load::Failed(error) = &self.load {
             let retry = secondary_button("instance-export-retry", false, cx)
                 .label(tr(cx, "instance-export.retry"))
-                .on_click(cx.listener(|dialog, _, _, cx| dialog.start_load(cx)));
+                .on_click(cx.listener(|page, _, _, cx| page.start_load(cx)));
             return v_flex()
                 .gap_3()
                 .items_start()
@@ -191,15 +191,18 @@ impl ExportDialog {
         }
         let (label, state) = self.loading_status(cx);
         v_flex()
-            .gap_3()
+            .w_full()
+            .max_w(axlauncher_ui::px(460.))
+            .mx_auto()
+            .mt_12()
+            .items_center()
+            .gap_4()
+            .child(
+                axlauncher_ui::Icon::new(axlauncher_ui::DesignIcon::Package)
+                    .size(axlauncher_ui::px(38.)),
+            )
             .child(cart_note(label.clone(), NoteTone::Muted, None, cx))
             .child(quiet_progress("instance-export-loading", label, state, cx))
-            .child(cart_note(
-                tr(cx, "instance-export.refresh-hint"),
-                NoteTone::Muted,
-                None,
-                cx,
-            ))
             .into_any_element()
     }
 
@@ -257,7 +260,7 @@ impl ExportDialog {
                         .map(|event| *event.payload())
                         .filter(|sample| sample.terminal == ticket.terminal);
                     if let Some(sample) = sample
-                        && view.update(cx, |dialog, cx| dialog.refresh_sample(sample, cx)).is_err()
+                        && view.update(cx, |page, cx| page.refresh_sample(sample, cx)).is_err()
                     {
                         return None;
                     }

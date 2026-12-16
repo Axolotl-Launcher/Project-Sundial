@@ -29,12 +29,12 @@ impl gpui::Render for OwnedRows {
         let selected = Selection::default();
         let action: Rc<RowHandler> = Rc::new(|_, _, _| ());
         let entries = [
-            ("mods/pack.jar", PackOwnership::Pack),
-            ("mods/changed.jar", PackOwnership::Modified),
-            ("mods/user.jar", PackOwnership::User),
+            ("mods/pack.jar", PackOwnership::Pack, true),
+            ("mods/changed.jar", PackOwnership::Modified, false),
+            ("mods/user.jar", PackOwnership::User, true),
         ];
-        let render = |(index, (path, pack))| {
-            let mut entry = local_mod(path, true);
+        let render = |(index, (path, pack, enabled))| {
+            let mut entry = local_mod(path, enabled);
             entry.pack = pack;
             row(
                 &entry,
@@ -59,7 +59,7 @@ impl gpui::Render for OwnedRows {
 
 #[cfg(debug_assertions)]
 #[test]
-fn only_pack_owned_rows_render_the_lock_indicator() {
+fn mod_rows_center_the_switch_and_show_locks_only_for_pack_content() {
     use axlauncher_ui::{WindowOptions, kit};
     use gpui::{TestAppContext, VisualTestContext};
 
@@ -70,16 +70,31 @@ fn only_pack_owned_rows_render_the_lock_indicator() {
     });
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| window.draw(cx).clear(cx));
-    assert!(
-        window
-            .debug_bounds("content-locked:mods/pack.jar")
-            .is_some()
-    );
-    assert!(
-        window
-            .debug_bounds("content-locked:mods/changed.jar")
-            .is_some()
-    );
+    let nodes = window.update(|window, _| axlauncher_ui::accessibility_snapshots(window));
+    for (row, lock, menu, switch) in [
+        (
+            "content-index-row:mods/pack.jar",
+            "content-locked:mods/pack.jar",
+            "content-index-row-menu:mods/pack.jar",
+            "content-enabled:mods/pack.jar",
+        ),
+        (
+            "content-index-row:mods/changed.jar",
+            "content-locked:mods/changed.jar",
+            "content-index-row-menu:mods/changed.jar",
+            "content-enabled:mods/changed.jar",
+        ),
+    ] {
+        let center = window.debug_bounds(row).unwrap().center().y;
+        let switch_id = ElementId::from(switch);
+        let switch = nodes
+            .iter()
+            .find(|node| node.path().last() == Some(&switch_id))
+            .unwrap();
+        assert_eq!(switch.bounds().center().y, center, "{row}");
+        assert_eq!(window.debug_bounds(lock).unwrap().center().y, center);
+        assert_eq!(window.debug_bounds(menu).unwrap().center().y, center);
+    }
     assert!(
         window
             .debug_bounds("content-locked:mods/user.jar")

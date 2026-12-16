@@ -10,7 +10,8 @@ use gpui_kit::{
 use crate::{
     ActiveTheme, AnyElement, App, Button, ButtonVariants, Div, ElementId, Hsla, Icon,
     InteractiveElement, Label, Palette, ParentElement, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, div, h_flex, rgb, rgba, tokens, tonal_button, v_flex,
+    StatefulInteractiveElement, Styled, SurfaceLevels, div, h_flex, rgb, rgba, tokens,
+    tonal_button, v_flex,
 };
 
 /// Visual meaning of a non-interactive tag in a content row.
@@ -65,11 +66,10 @@ pub fn tag(
                 .px_0()
                 .pb(tokens::TAG_SOURCE_BOTTOM_INSET)
         })
-        .when(matches!(kind, TagKind::Primary | TagKind::Neutral), |tag| {
-            tag.shadow(colors.tag_elevation())
-        })
         .child(
             Label::new(label)
+                .min_w_0()
+                .truncate()
                 .text_size(tokens::TAG_TEXT)
                 .line_height(if source {
                     tokens::CHIP_COUNT_LINE
@@ -98,10 +98,10 @@ pub fn category_chip(
     let (button, label_color, count_color, weight) = if selected {
         let accent = rgb(colors.accent_text).into();
         (
-            tonal_button(id, false, cx).shadow(colors.selected_chip_elevation()),
+            tonal_button(id, false, cx),
             accent,
             accent,
-            tokens::ACTION_WEIGHT,
+            tokens::SELECT_WEIGHT,
         )
     } else {
         let count_color = if warning {
@@ -162,7 +162,7 @@ fn unselected_chip(id: impl Into<ElementId>, cx: &App) -> Button {
     Button::new(id).custom(style)
 }
 
-/// Builds a square navigation item with a visible icon and caption.
+/// Builds a navigation tile with a visible icon and caption.
 pub fn navigation_tile(
     id: impl Into<ElementId>,
     icon: impl Into<Icon>,
@@ -178,10 +178,10 @@ pub fn navigation_tile(
     } else {
         cx.theme().muted_foreground
     };
-    let weight = if selected {
-        tokens::SELECT_WEIGHT
+    let icon_color: Hsla = if selected {
+        rgb(colors.accent_text).into()
     } else {
-        tokens::INPUT_WEIGHT
+        rgb(colors.icon_button_foreground).into()
     };
     let style = ButtonCustomVariant::new(cx)
         .foreground(foreground)
@@ -191,43 +191,50 @@ pub fn navigation_tile(
         .custom(style)
         .selected(selected)
         .toggled(selected)
-        .size(tokens::NAV_SIZE)
+        .w(tokens::NAV_WIDTH)
+        .h(tokens::NAV_HEIGHT)
+        .py_0()
         .px_0()
         .rounded(tokens::NAV_RADIUS)
         .accessibility_label(label.clone())
         .tooltip(label.clone())
-        .when(selected, |button| {
-            button.shadow(colors.highlight_elevation())
-        })
+        .child(navigation_tile_content(
+            icon.into(),
+            label,
+            icon_color,
+            selected,
+        ))
+}
+
+fn navigation_tile_content(
+    icon: Icon,
+    label: SharedString,
+    icon_color: Hsla,
+    selected: bool,
+) -> Div {
+    v_flex()
+        .size_full()
+        .items_center()
+        .justify_center()
+        .gap(tokens::NAV_GAP)
+        .child(icon.size(tokens::NAV_ICON_SIZE).text_color(icon_color))
         .child(
-            v_flex()
-                .size_full()
-                .items_center()
-                .justify_center()
-                .gap(tokens::NAV_GAP)
-                .child(
-                    Into::<Icon>::into(icon)
-                        .size(tokens::NAV_ICON_SIZE)
-                        .text_color(foreground),
-                )
-                .child(
-                    div()
-                        .w_full()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .text_center()
-                        .text_size(tokens::TAG_TEXT)
-                        .line_height(tokens::NAV_LABEL_LINE)
-                        .font_weight(weight)
-                        .text_color(foreground)
-                        .child(label),
-                ),
+            div()
+                .w_full()
+                .truncate()
+                .text_center()
+                .text_size(tokens::SELECT_TEXT)
+                .line_height(tokens::SELECT_LINE)
+                .font_weight(if selected {
+                    crate::FontWeight::BOLD
+                } else {
+                    tokens::INPUT_WEIGHT
+                })
+                .child(label),
         )
 }
 
-/// Vertical 72px navigation rail separating primary and footer tiles.
+/// Vertical navigation rail separating primary and footer tiles.
 ///
 /// The rail draws no fill: it sits on the shell's chrome surface, which also
 /// rounds the window's corners.
@@ -266,12 +273,13 @@ pub fn navigation_rail(
 
 /// Frames an icon-only group of edge navigation controls.
 pub fn edge_tabs(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
+    let surfaces = SurfaceLevels::current(cx);
     v_flex()
         .items_center()
         .gap_1()
         .p_1p5()
         .rounded_l(tokens::EDGE_TABS_RADIUS)
-        .bg(rgba(colors.glass))
-        .shadow(colors.edge_elevation())
+        .bg(surfaces.raised)
+        .border_1()
+        .border_color(surfaces.border)
 }

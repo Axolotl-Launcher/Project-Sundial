@@ -70,6 +70,26 @@ impl DirectoryDocument {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub enum InstanceArt {
+    Icon,
+    Cover,
+}
+
+impl InstanceArt {
+    pub fn relative_path(self) -> PathBuf {
+        self.path(Path::new(""))
+    }
+
+    pub fn path(self, directory: &Path) -> PathBuf {
+        let name = match self {
+            Self::Icon => "icon.png",
+            Self::Cover => "cover.png",
+        };
+        minecraft::private_path(directory, name)
+    }
+}
+
 /// A fixed launcher location relative to the directory owned by a workflow.
 #[derive(Clone, Copy)]
 pub enum ManagedFile<'name> {
@@ -121,9 +141,12 @@ pub enum ManagedFile<'name> {
     InstanceMods,
     InstanceResourcePacks,
     InstanceShaderPacks,
+    InstanceScreenshots,
+    InstanceLogs,
     InstanceSaves,
     WorldDataPacks,
     WorldMarker,
+    WorldIcon,
     ContentNamesSource,
     ContentNamesArchive,
     /// The verified names database identity, beside the database itself.
@@ -179,7 +202,8 @@ impl ManagedFile<'_> {
                 directory.join(format!("{digest}.{extension}"))
             }
             Self::InstanceOptions => directory.join("options.txt"),
-            Self::WorldLevelData => directory.join("level.dat"),
+            Self::WorldLevelData | Self::WorldMarker => directory.join("level.dat"),
+            Self::WorldIcon => directory.join("icon.png"),
             Self::WorldGenSettings => directory.join("data/minecraft/world_gen_settings.dat"),
             Self::InstanceCrashReports => directory.join("crash-reports"),
             Self::InstanceLatestLog => directory.join("logs/latest.log"),
@@ -188,18 +212,23 @@ impl ManagedFile<'_> {
             Self::InstanceMods => directory.join("mods"),
             Self::InstanceResourcePacks => directory.join("resourcepacks"),
             Self::InstanceShaderPacks => directory.join("shaderpacks"),
+            Self::InstanceScreenshots => directory.join("screenshots"),
+            Self::InstanceLogs => directory.join("logs"),
             Self::InstanceSaves => directory.join("saves"),
             Self::WorldDataPacks => directory.join("datapacks"),
-            Self::WorldMarker => directory.join("level.dat"),
             Self::ContentNamesSource => directory.join("data/names.sqlite3"),
             Self::ContentNamesArchive => directory.join("content-names.sqlite3.xz"),
             Self::RuntimeStaging => directory.join(".axlauncher-staging"),
-            Self::RuntimePackedObject(name) => Self::RuntimeStaging
-                .path(directory)
-                .join(format!("{name}.lzma")),
+            Self::RuntimePackedObject(name) => packed_object(directory, name),
             Self::DownloadBatchOutput(line) => directory.join(format!("{line}.bin")),
         }
     }
+}
+
+fn packed_object(directory: &Path, name: &str) -> PathBuf {
+    ManagedFile::RuntimeStaging
+        .path(directory)
+        .join(format!("{name}.lzma"))
 }
 
 #[cfg(test)]

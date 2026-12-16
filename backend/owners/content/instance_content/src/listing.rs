@@ -67,6 +67,21 @@ pub struct CatalogDetails<'a> {
 }
 
 impl ContentEntry {
+    /// Match a lowercased inventory search against the file, project and authors.
+    pub fn matches_search(&self, term: &str) -> bool {
+        if term.is_empty() || self.relative_path.to_lowercase().contains(term) {
+            return true;
+        }
+        let details = self.catalog_details();
+        details
+            .project_name
+            .is_some_and(|name| name.to_lowercase().contains(term))
+            || details
+                .authors
+                .iter()
+                .any(|name| name.to_lowercase().contains(term))
+    }
+
     pub fn is_pack_locked(&self) -> bool {
         self.pack.is_locked()
     }

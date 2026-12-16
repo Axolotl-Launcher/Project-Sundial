@@ -10,13 +10,14 @@ use axlauncher_core::desktop::java::JavaCatalog;
 use axlauncher_ui as gpui;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Button, Context, ElementId, Entity, IconName,
-    IntoElement, Label, QuietMenu, QuietMenuItem, RenderOnce, Sizable, WeakEntity, Window, h_flex,
+    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, ElementId, Entity,
+    IconName, IntoElement, Label, QuietMenu, QuietMenuItem, RenderOnce, WeakEntity, Window, h_flex,
     quiet_dropdown, v_flex,
 };
 
 use super::operation::preference_owner;
 use super::{JavaPanel, Operation, java_feedback, java_id, runtime_title};
+use crate::i18n::tr;
 
 #[derive(IntoElement)]
 pub(in crate::panel) struct InstancePicker {
@@ -37,7 +38,7 @@ impl InstancePicker {
             return java_picker_placeholder(panel.busy(), cx);
         };
         let selected = catalog.instance_preference(&self.instance);
-        let title = selection_title(&catalog, selected);
+        let title = selection_title(&catalog, selected, cx);
         let target = InstanceChoice {
             panel: self.panel.downgrade(),
             scope: panel.scope,
@@ -48,29 +49,40 @@ impl InstancePicker {
             .label(title)
             .accessibility_label(label)
             .icon(IconName::ChevronDown)
-            .outline()
-            .small()
+            .secondary()
+            .h(gpui::px(34.))
+            .rounded(gpui::px(9.))
+            .max_w_full()
             .when_some(selected, |trigger, path| {
                 trigger.tooltip(path.display().to_string())
             });
-        quiet_dropdown(trigger, Anchor::TopLeft, panel.busy(), move |menu, _, _| {
-            target.menu(menu, &catalog)
-        })
+        quiet_dropdown(
+            trigger,
+            Anchor::TopLeft,
+            panel.busy(),
+            move |menu, _, cx| target.menu(menu, &catalog, cx),
+        )
     }
 }
 
 impl RenderOnce for InstancePicker {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let panel = self.panel.read(cx);
-        let label = format!("Java for {}", self.instance.name());
+        let label = tr(cx, "settings.java.title").to_owned();
         v_flex()
             .id(java_id(
                 "instance-java-picker",
                 self.instance.location().directory(),
             ))
             .gap_1()
-            .child(Label::new(label.clone()).text_sm().truncate())
-            .child(h_flex().child(self.render_control(panel, label, cx)))
+            .child(gpui::library::settings_row(
+                tr(cx, "settings.java.title"),
+                h_flex()
+                    .w_56()
+                    .min_w_0()
+                    .justify_end()
+                    .child(self.render_control(panel, label, cx)),
+            ))
             .children(java_feedback(
                 panel,
                 Some(&preference_owner(&self.instance)),
@@ -81,9 +93,9 @@ impl RenderOnce for InstancePicker {
 
 fn java_picker_placeholder(busy: bool, cx: &App) -> AnyElement {
     let message = if busy {
-        "Loading Java list…"
+        tr(cx, "instance-settings.java-loading")
     } else {
-        "Java list unavailable. Reload the launcher data to try again."
+        tr(cx, "instance-settings.java-unavailable")
     };
     Label::new(message)
         .text_xs()
@@ -91,16 +103,16 @@ fn java_picker_placeholder(busy: bool, cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn selection_title(catalog: &JavaCatalog, selected: Option<&Path>) -> String {
+fn selection_title(catalog: &JavaCatalog, selected: Option<&Path>, cx: &App) -> String {
     let Some(selected) = selected else {
-        return "Automatic".into();
+        return tr(cx, "instances.create.loader.automatic").into();
     };
     catalog
         .available()
         .iter()
         .find(|runtime| runtime.path() == selected)
         .map_or_else(
-            || "Automatic (saved Java unavailable)".into(),
+            || tr(cx, "instance-settings.java-fallback").into(),
             runtime_title,
         )
 }
@@ -113,11 +125,13 @@ struct InstanceChoice {
 }
 
 impl InstanceChoice {
-    fn menu(&self, menu: QuietMenu, catalog: &JavaCatalog) -> QuietMenu {
+    fn menu(&self, menu: QuietMenu, catalog: &JavaCatalog, cx: &App) -> QuietMenu {
         let selected = catalog.instance_preference(&self.instance);
-        let mut menu = menu
-            .scrollable(true)
-            .item(self.item("Automatic".into(), None, selected));
+        let mut menu = menu.scrollable(true).item(self.item(
+            tr(cx, "instances.create.loader.automatic").into(),
+            None,
+            selected,
+        ));
         for runtime in catalog.available() {
             let title = format!("{} · {}", runtime_title(runtime), runtime.path().display());
             menu = menu.item(self.item(title, Some(runtime.path().to_owned()), selected));

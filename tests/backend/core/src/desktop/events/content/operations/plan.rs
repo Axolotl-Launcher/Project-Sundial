@@ -268,6 +268,41 @@ async fn discover_reads_enabled_projects_from_the_live_install_destination() {
     );
 }
 
+/// Discover polls installed content from the UI thread, which has no Tokio
+/// runtime of its own; the check must still run on the content runtime.
+#[test]
+fn installed_content_is_checked_from_a_thread_without_a_runtime() {
+    use crate::desktop::content::ContentClient;
+    use crate::desktop::events::DesktopEvents;
+    use axlauncher_storage::DataPath;
+
+    let root = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(root.path()).unwrap();
+    let profiles = data.path(DataPath::Profiles);
+    profile::create(
+        profiles,
+        "Mods",
+        profile::Game::new("1.21.11").with_loader("fabric", None),
+    )
+    .unwrap();
+    let instance = ContentInstance::new(&profile::discover(profiles).instances.remove(0));
+    let host = tokio::runtime::Runtime::new().unwrap();
+    // The desktop services start inside the host runtime; the check itself
+    // is then awaited from a plain executor, as the UI thread does.
+    let service = {
+        let _host = host.enter();
+        let bus = axlauncher_event::EventBus::new(axlauncher_event::BusConfig::default()).unwrap();
+        let events = DesktopEvents::with_bus(bus, host.handle());
+        ContentClient::new(&events).bind(data)
+    };
+    let installed = futures::executor::block_on(service.installed_projects(
+        &instance,
+        ContentDestination::Mods,
+        None,
+    ));
+    assert!(installed.is_ok(), "{:?}", installed.err());
+}
+
 async fn assert_unchanged_focus_skips_the_inspection(
     service: &DesktopContent,
     instance: &ContentInstance,

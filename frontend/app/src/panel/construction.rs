@@ -6,6 +6,7 @@
 use super::environment::RootInit;
 use super::*;
 use crate::Startup;
+use crate::discover::DiscoverEvent;
 
 impl RootView {
     pub(crate) fn new(startup: Startup, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
@@ -23,14 +24,12 @@ impl RootView {
         ));
         let ui = ui_scheduler(cx);
         let workspace_input = Self::new_workspace_input(loaded.settings.as_ref(), window, cx);
-        let player_input = cx.new(|cx| InputState::new(window, cx).placeholder(DEFAULT_PLAYER));
         let profile_creation = Self::new_profile_creation(&loaded, events.clone(), window, cx);
         let (theme, language) = environment::settings_appearance(loaded.settings.as_ref());
         let game_language = Self::new_game_language_field(language, window, cx);
         let modpack_attempts = cx.new(|_| ModpackAttempts::new(modpacks.clone()));
         let download_sources = Self::new_download_sources(loaded.settings.as_ref(), window, cx);
-        let accounts =
-            Self::new_accounts(&loaded, player_input.clone(), events.clone(), window, cx);
+        let accounts = Self::new_accounts(&loaded, events.clone(), window, cx);
         let java = Self::new_java_panel(loaded.paths.clone(), events.clone(), cx);
         #[cfg(feature = "dev-tools")]
         let download_debug = Self::new_download_debug(&loaded, &events, window, cx);
@@ -43,7 +42,6 @@ impl RootView {
                 ui,
                 settings_client: settings,
                 workspace_input,
-                player_input,
                 profile_creation,
                 theme,
                 game_language,
@@ -61,7 +59,7 @@ impl RootView {
             cx,
         );
         view.initialize_events(cx);
-        view.sync_modpack_context(cx);
+        view.sync_content_destinations(cx);
         view.observe_instance_window(window, cx);
         view
     }
@@ -72,6 +70,7 @@ impl RootView {
         let component_preview = cx.new(|cx| component_preview::ComponentPreview::new(window, cx));
         Self {
             page: shell::Page::Home,
+            navigation: shell::Navigation::default(),
             lab: cx.new(|cx| axlauncher_lab::LabHome::new(window, cx)),
             downloads: Self::new_downloads(&init.events, window, cx),
             discover: Self::new_discover(&loaded, &init.events, &init.modpack_attempts, window, cx),
@@ -90,14 +89,13 @@ impl RootView {
             paths: loaded.paths,
             notice: loaded.notice,
             operation_feedback: None,
-            library_view: super::instances::LibraryView::default(),
+            library: Self::new_library(window, cx),
             settings: loaded.settings,
             settings_client: init.settings_client,
             last_settings_commit: None,
             theme: init.theme,
             workspace_input: init.workspace_input,
             root_editing: false,
-            player_input: init.player_input,
             accounts: init.accounts,
             profile_creation: init.profile_creation,
             instances: instances::InstancesState::new(init.instances),
@@ -123,6 +121,28 @@ impl RootView {
         }
     }
 
+    fn discover_pack_event(
+        &mut self,
+        _: &Entity<Discover>,
+        event: &DiscoverEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match event {
+            DiscoverEvent::OpenModpackInstall(project) => {
+                self.open_catalog_pack((**project).clone(), window, cx)
+            }
+            DiscoverEvent::UpgradeInstance(id) => {
+                self.show_instance_content(*id, window, cx);
+                self.check_pack_update(*id, window, cx);
+            }
+            DiscoverEvent::ReturnToInstanceContent(id) => {
+                self.return_to_instance_content(*id, window, cx)
+            }
+            DiscoverEvent::ManageInstances => self.select_page(shell::Page::Instances, window, cx),
+        }
+    }
+
     fn new_discover(
         loaded: &Loaded,
         events: &DesktopEvents,
@@ -131,6 +151,8 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> Entity<Discover> {
         let discover = cx.new(|cx| Discover::new(loaded.paths.clone(), events.clone(), window, cx));
+        cx.observe(&discover, |root, _, cx| root.refresh_project_trail(cx))
+            .detach();
         cx.subscribe_in(&discover, window, Self::discover_pack_event)
             .detach();
         cx.subscribe_in(attempts, window, Self::discover_attempt_event)
@@ -159,7 +181,6 @@ impl RootView {
 
     fn new_accounts(
         loaded: &Loaded,
-        player_input: Entity<InputState>,
         events: DesktopEvents,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -167,7 +188,6 @@ impl RootView {
         let accounts = cx.new(|cx| {
             accounts::AccountsPanel::new(
                 loaded.paths.as_ref(),
-                player_input,
                 loaded.settings.as_ref(),
                 events,
                 window,

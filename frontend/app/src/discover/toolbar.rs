@@ -1,126 +1,188 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Discover's toolbar: content type, search and source on the first row; sort,
-//! the instance filter or the lookup mode on the second.
+//! Discover's header: the title, kind tabs and layout toggle on the first
+//! row; the source, query and install target on the second; the result
+//! count and sort above the results.
 
 use std::rc::Rc;
 
+use axlauncher_core::desktop::content_catalog::SourceStatus;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, Context, DesignIcon, IconName, IntoElement, QuietMenu, QuietMenuItem,
-    QuietTabs, Window, active_filter_button, compact_select, filter_button, h_flex, quiet_dropdown,
-    search_input, secondary_button, toolbar_divider, toolbar_surface,
+    ActiveTheme, Anchor, AnyElement, App, CatalogMark, Context, DesignIcon, Div, Focusable, Icon,
+    IntoElement, PageLayout, QuietMenu, QuietMenuItem, QuietTabs, Role, Window,
+    active_filter_button, bare_search_input, div, filter_button, h_flex, quiet_dropdown,
+    search_field, secondary_button, shortcut_hint, source_trigger,
 };
 
+use super::presentation::ResultLayout;
 use super::scope::{SCOPES, scope_label};
-use super::{Discover, Mode, Provider, SearchOrder, SearchScope, sort_options, tr};
-
-/// Horizontal inset of the catalog toolbar.
-const TOOLBAR_INSET: axlauncher_ui::Pixels = axlauncher_ui::px(24.);
-/// Width of the content type trigger on the first row.
-const KIND_WIDTH: axlauncher_ui::Pixels = axlauncher_ui::px(90.);
+use super::{Discover, Output, Provider, SearchOrder, SearchScope, sort_options, tr};
+use crate::i18n::interpolate;
 
 type IndexSelection = dyn Fn(&usize, &mut Window, &mut App);
 
 impl Discover {
-    pub(super) fn render_controls(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
-        let input_label = tr(cx, self.input_label());
-        let search = search_input(&self.input, false, false, cx)
-            .id("catalog-query")
-            .aria_label(input_label)
-            .flex_1();
-        toolbar_surface(cx)
-            .px(TOOLBAR_INSET)
-            .child(
-                h_flex()
-                    .w_full()
-                    .gap_2p5()
-                    .child(self.render_kind(cx))
-                    .child(search)
-                    .child(self.render_provider(cx)),
-            )
-            .child(
-                h_flex()
-                    .w_full()
-                    .justify_between()
-                    .gap_3()
-                    .child(self.render_refinements(cx))
-                    .child(self.render_trailing(cx)),
-            )
-    }
-
-    fn render_kind(&self, cx: &Context<'_, Self>) -> AnyElement {
-        if let Some(destinations) = self.render_destinations(cx) {
-            return destinations;
-        }
-        compact_select(
-            &self.kind_picker,
-            self.mode == Mode::Match || self.lookup_scope() == SearchScope::Only(Provider::BbsMc),
+    pub(super) fn render_controls(
+        &self,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> impl IntoElement + use<> {
+        let tools = h_flex()
+            .items_start()
+            .gap_3()
+            .child(div().min_w_0().flex_1().child(self.render_kinds(cx)))
+            .child(div().flex_shrink_0().child(self.render_layout_toggle(cx)));
+        let filters = h_flex()
+            .w_full()
+            .gap_3p5()
+            .child(self.render_search(window, cx))
+            .child(self.render_target(cx));
+        PageLayout::new(window).catalog_header(
+            tr(cx, "navigation.discover"),
+            tools,
+            filters,
+            self.render_results_bar(cx),
             cx,
         )
-        .id("catalog-kind")
-        .accessibility_label(tr(cx, "discover.kind.label"))
-        .min_w(KIND_WIDTH)
-        .into_any_element()
     }
 
-    fn render_refinements(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let row = h_flex().gap_2();
-        let row = match self.mode {
-            Mode::Search => row.child(self.render_sort(cx)),
-            Mode::Project | Mode::Match => row,
+    fn render_search(&self, window: &Window, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+        let aggregate = self.scope == SearchScope::All;
+        let focused = self.input.read(cx).focus_handle(cx).is_focused(window);
+        let field = search_field(focused, cx)
+            .id("discover-search-field")
+            .when(!aggregate, |field| field.child(self.render_provider(cx)))
+            .child(
+                bare_search_input(&self.input, cx)
+                    .id("catalog-query")
+                    .aria_label(tr(cx, "discover.search-terms")),
+            )
+            .child(shortcut_hint("/", cx).mr_1p5());
+        h_flex()
+            .min_w_0()
+            .flex_1()
+            .gap_3()
+            .when(aggregate, |row| row.child(self.render_provider(cx)))
+            .child(field)
+    }
+
+    pub(super) fn set_layout(&mut self, layout: ResultLayout, cx: &mut Context<'_, Self>) {
+        if self.presentation.layout() != layout {
+            self.presentation
+                .set_layout(layout, self.result_projects().len());
+            cx.notify();
+        }
+    }
+
+    fn choose_layout(&mut self, index: &usize, _: &mut Window, cx: &mut Context<'_, Self>) {
+        let layout = if *index == 0 {
+            ResultLayout::List
+        } else {
+            ResultLayout::Grid
         };
-        row.children(self.render_instance_filter(cx))
+        self.set_layout(layout, cx);
+    }
+
+    fn render_layout_toggle(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let selected = usize::from(self.presentation.layout() == ResultLayout::Grid);
+        QuietTabs::segmented("discover-layout")
+            .tab(
+                Some(Icon::new(DesignIcon::List)),
+                tr(cx, "discover.layout.list"),
+            )
+            .tab(
+                Some(Icon::new(DesignIcon::LayoutGrid)),
+                tr(cx, "discover.layout.grid"),
+            )
+            .selected_index(selected)
+            .on_change(cx.listener(Self::choose_layout))
             .into_any_element()
     }
 
-    /// The lookup mode while browsing the catalog, or cancel while a lookup runs.
+    /// The count, filters and lookup tools in the row above the results.
+    fn render_results_bar(&self, cx: &Context<'_, Self>) -> Div {
+        h_flex()
+            .w_full()
+            .flex_shrink_0()
+            .gap_3()
+            .justify_between()
+            .child(
+                h_flex()
+                    .gap_3()
+                    .min_w_0()
+                    .children(self.result_status(cx))
+                    .children(self.render_instance_filter(cx)),
+            )
+            .child(self.render_trailing(cx))
+    }
+
+    fn result_status(&self, cx: &App) -> Option<AnyElement> {
+        let label = if self.request.is_some() && !self.turning_page() {
+            tr(cx, "discover.loading").to_owned()
+        } else {
+            self.result_count(cx)?
+        };
+        Some(
+            div()
+                .id("catalog-result-status")
+                .debug_selector(|| "catalog-result-status".into())
+                .role(Role::Status)
+                .aria_label(label.clone())
+                .min_w_0()
+                .truncate()
+                .text_sm()
+                .font_weight(axlauncher_ui::FontWeight::MEDIUM)
+                .text_color(cx.theme().muted_foreground)
+                .child(label)
+                .into_any_element(),
+        )
+    }
+
+    fn result_count(&self, cx: &App) -> Option<String> {
+        let Some(Output::Search { pages, kind, .. }) = &self.output else {
+            return None;
+        };
+        let (indices, total) = pages.result_count();
+        if total == 0
+            && !pages
+                .sources()
+                .iter()
+                .any(|(_, state)| *state == SourceStatus::Ok)
+        {
+            return None;
+        }
+        let kind = super::project_labels::kind_label(*kind, cx);
+        let range = (pages.total_pages() > 1 && !indices.is_empty()).then_some(indices);
+        Some(count_label(kind, total, range, cx))
+    }
+
+    /// Sorting and cancellation stay available for both catalog and instance searches.
     fn render_trailing(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let cancel = self.request.is_some().then(|| {
+        let cancel = (self.request.is_some() && !self.turning_page()).then(|| {
             secondary_button("catalog-cancel", false, cx)
                 .label(tr(cx, "discover.cancel"))
                 .on_click(cx.listener(|view, _, _, cx| view.cancel(cx)))
         });
-        let modes = self.instance_search().is_none().then(|| self.mode_tabs(cx));
-        let show_divider = cancel.is_some() && modes.is_some();
         h_flex()
+            .h_9()
             .gap_3()
             .children(cancel)
-            .when(show_divider, |row| row.child(toolbar_divider(cx)))
-            .children(modes)
+            .child(self.render_sort(cx))
             .into_any_element()
     }
 
-    fn mode_tabs(&self, cx: &Context<'_, Self>) -> QuietTabs {
-        let selected = self
-            .modes()
-            .iter()
-            .position(|mode| *mode == self.mode)
-            .unwrap_or(0);
-        let mut tabs = QuietTabs::segmented("catalog-mode");
-        for mode in self.modes() {
-            tabs = tabs.tab(None, tr(cx, mode.label()));
-        }
-        tabs.selected_index(selected)
-            .on_change(cx.listener(Self::select_mode))
-    }
-
     fn render_provider(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let selected = self.lookup_scope();
+        let selected = self.scope;
         let current = scope_label(selected, cx);
         let source = tr(cx, "discover.source");
         let scopes = SCOPES.map(|scope| self.supports_scope(scope));
         let select: Rc<IndexSelection> = Rc::new(cx.listener(Self::select_scope));
         quiet_dropdown(
-            filter_button("catalog-source", IconName::ChevronDown, cx)
-                .label(if selected == SearchScope::All {
-                    current.to_owned()
-                } else {
-                    format!("{source} {current}")
-                })
+            source_trigger("catalog-source", source_mark(selected), current, cx)
                 .accessibility_label(format!("{source} · {current}")),
-            Anchor::TopRight,
+            Anchor::TopLeft,
             false,
             move |menu, _, cx| scope_menu(menu, selected, scopes, &select, cx),
         )
@@ -130,13 +192,18 @@ impl Discover {
         let current = sort_options()
             .find(|(sort, _)| *sort == self.order)
             .map_or("discover.sort.automatic", |(_, key)| key);
-        let sort = tr(cx, "discover.sort.label");
-        let label = format!("{sort} {}", tr(cx, current));
         let selected = self.order;
         let select: Rc<IndexSelection> = Rc::new(cx.listener(Self::select_sort));
         quiet_dropdown(
-            filter_button("catalog-sort", IconName::ChevronDown, cx).label(label),
-            Anchor::TopLeft,
+            filter_button("catalog-sort", DesignIcon::ArrowUpDown, cx)
+                .label(tr(cx, current))
+                .accessibility_label(format!(
+                    "{} · {}",
+                    tr(cx, "discover.sort.label"),
+                    tr(cx, current)
+                ))
+                .dropdown_caret(true),
+            Anchor::TopRight,
             false,
             move |menu, _, cx| sort_menu(menu, selected, &select, cx),
         )
@@ -167,16 +234,34 @@ impl Discover {
                 .into_any_element(),
         )
     }
+}
 
-    fn input_label(&self) -> &'static str {
-        match (self.mode, self.scope) {
-            (Mode::Search, _) => "discover.search-terms",
-            (Mode::Project, _) => "discover.project-key",
-            (Mode::Match, SearchScope::Only(Provider::Modrinth)) => "discover.sha1",
-            (Mode::Match, SearchScope::Only(Provider::CurseForge)) => "discover.fingerprint",
-            (Mode::Match, _) => "discover.match-key",
-        }
+fn source_mark(scope: SearchScope) -> CatalogMark {
+    match scope {
+        SearchScope::All => CatalogMark::Aggregate,
+        SearchScope::Only(Provider::Modrinth) => CatalogMark::Modrinth,
+        SearchScope::Only(Provider::CurseForge) => CatalogMark::CurseForge,
+        SearchScope::Only(Provider::BbsMc) => CatalogMark::BbsMc,
     }
+}
+
+fn count_label(kind: &str, total: u64, range: Option<std::ops::Range<usize>>, cx: &App) -> String {
+    let count = total.to_string();
+    let Some(range) = range else {
+        return interpolate(
+            tr(cx, "discover.result-count"),
+            &[("kind", kind), ("count", &count)],
+        );
+    };
+    let range = if range.len() == 1 {
+        range.end.to_string()
+    } else {
+        format!("{}–{}", range.start + 1, range.end)
+    };
+    interpolate(
+        tr(cx, "discover.result-count-more"),
+        &[("kind", kind), ("range", &range), ("count", &count)],
+    )
 }
 
 fn scope_menu(
@@ -192,7 +277,10 @@ fn scope_menu(
             continue;
         }
         let select = select.clone();
-        let item = QuietMenuItem::new(scope_label(scope, cx)).checked(scope == selected);
+        let mark = source_mark(scope);
+        let item = QuietMenuItem::new(scope_label(scope, cx))
+            .artwork(move |cx| mark.render(cx))
+            .checked(scope == selected);
         menu = menu.item(item.on_click(move |window, cx| select(&index, window, cx)));
     }
     menu
@@ -213,12 +301,6 @@ fn sort_menu(
     menu
 }
 
-impl Mode {
-    fn label(self) -> &'static str {
-        match self {
-            Self::Search => "discover.search",
-            Self::Project => "discover.project",
-            Self::Match => "discover.match",
-        }
-    }
-}
+#[cfg(test)]
+#[path = "../../../../tests/frontend/app/src/discover/toolbar.rs"]
+mod tests;

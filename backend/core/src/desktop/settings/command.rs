@@ -116,6 +116,7 @@ impl From<axlauncher_state::SettingsError> for SettingsCommandError {
 /// The kind of change carried by a committed settings event.
 #[derive(Debug, Clone)]
 pub enum SettingsChangeView {
+    InstanceFavorites,
     Workspace,
     MinecraftRoots,
     Theme(ThemeChoice),
@@ -138,6 +139,7 @@ pub enum SettingsChangeView {
 /// One settings mutation submitted through the backend scheduler.
 #[derive(Debug, Clone)]
 pub enum SettingsRequest {
+    InstanceFavorite(String, bool),
     Workspace(Option<PathBuf>),
     CancelWorkspaceChange,
     AddMinecraftRoot(PathBuf),
@@ -269,6 +271,10 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
         SettingsRequest::RemoveMinecraftRoot(id) => Ok(root(
             SettingsChangeView::MinecraftRoots,
             RootChange::Remove(*id),
+        )),
+        SettingsRequest::InstanceFavorite(key, enabled) => Ok(single(
+            SettingsChangeView::InstanceFavorites,
+            SettingsChange::InstanceFavorite(key.clone(), *enabled),
         )),
         SettingsRequest::Theme(theme) => Ok(single(
             SettingsChangeView::Theme(*theme),

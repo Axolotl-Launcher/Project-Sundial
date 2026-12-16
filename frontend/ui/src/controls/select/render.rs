@@ -5,21 +5,20 @@
 
 use gpui_kit::{
     base::{
-        Align, ElementExt as _, LogicalStyledExt as _, POPUP_PRIORITY, Placement, Positioner,
-        TestSupportExt as _,
+        Align, ElementExt as _, LogicalStyledExt as _, Placement, Positioner, TestSupportExt as _,
     },
     component::{
-        ThemeStyled as _,
+        Colorize as _, ThemeStyled as _,
         select::{SelectDelegate, SelectItem},
     },
     prelude::FluentBuilder,
 };
 
-use super::SelectState;
+use super::{SelectState, SelectSurface};
 use crate::{
     ActiveTheme, AnyElement, App, Context, Hsla, Icon, IconName, InteractiveElement, IntoElement,
     ParentElement, Render, ScrollStrategy, StatefulInteractiveElement, Styled, StyledExt as _,
-    Window, deferred, div, h_flex, px, rgb, tokens,
+    Window, div, h_flex, rgb, surfaces::anchored_menu, tokens,
 };
 
 impl<D> Render for SelectState<D>
@@ -42,17 +41,17 @@ where
             })
             .child(self.render_trigger(focused, allow_open, window, cx))
             .when(self.open, |root| {
-                root.child(
-                    deferred(
-                        Positioner::side(self.bounds)
-                            .placement(Placement::Bottom)
-                            .align(Align::Start)
-                            .offset(px(4.))
-                            .margin(px(8.))
-                            .child(self.render_popup(window, cx)),
-                    )
-                    .with_priority(POPUP_PRIORITY),
-                )
+                let positioner = Positioner::side(self.bounds)
+                    .placement(Placement::Bottom)
+                    .align(Align::Start);
+                let surface = self.render_popup(window, cx);
+                root.child(anchored_menu(
+                    "quiet-select".into(),
+                    positioner,
+                    surface,
+                    window,
+                    cx,
+                ))
             })
     }
 }
@@ -82,24 +81,16 @@ where
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        let colors = crate::Palette::current(cx).colors();
-        let (bg, fg, elevation) = trigger_palette(
-            self.presentation.disabled,
-            self.presentation.active,
-            colors,
-            cx,
-        );
-        let trailing = self
-            .presentation
-            .icon
-            .clone()
-            .unwrap_or_else(|| Icon::new(IconName::ChevronDown))
-            .size(tokens::SELECT_CHEVRON_SIZE)
-            .text_color(if self.presentation.active && !self.presentation.disabled {
-                fg
-            } else {
-                cx.theme().muted_foreground
-            });
+        let theme = cx.theme();
+        let surface = self.presentation.surface;
+        let (bg, fg) = trigger_palette(surface, self.presentation.disabled, cx);
+        let hover = theme.foreground.mix_oklab(bg, 0.04);
+        let pressed = theme.background.mix_oklab(bg, 0.16);
+        let border = if self.presentation.disabled {
+            theme.input.opacity(0.5)
+        } else {
+            theme.input
+        };
 
         h_flex()
             .id("select-trigger")
@@ -116,21 +107,41 @@ where
             .line_height(tokens::SELECT_LINE)
             .font_weight(tokens::SELECT_WEIGHT)
             .text_color(fg)
-            .bg(bg)
-            .when_some(elevation, |el, shadow| el.shadow(shadow))
+            .bg(if self.open { pressed } else { bg })
+            .border_1()
+            .border_color(border)
             .refine_style(&self.presentation.style)
-            .when(focused && !self.presentation.disabled, |el| {
-                el.focus_ring_style(window, cx)
-            })
+            .when(focused, |el| el.focus_ring_style(window, cx))
             .when(self.presentation.disabled, |el| el.cursor_not_allowed())
             .when(!self.presentation.disabled, |el| el.cursor_pointer())
             .when(allow_open, |el| {
-                el.on_click(cx.listener(|state, _, window, cx| state.open_from_trigger(window, cx)))
+                el.hover(move |el| el.bg(hover))
+                    .active(move |el| el.bg(pressed))
+                    .on_click(
+                        cx.listener(|state, _, window, cx| state.open_from_trigger(window, cx)),
+                    )
             })
             .test_support()
             .child(self.render_trigger_label(fg, cx))
-            .child(trailing)
+            .child(self.render_trigger_icon(fg, cx))
             .into_any_element()
+    }
+
+    fn render_trigger_icon(&self, fg: Hsla, cx: &App) -> Icon {
+        self.presentation
+            .icon
+            .clone()
+            .unwrap_or_else(|| Icon::new(IconName::ChevronDown))
+            .size(tokens::SELECT_CHEVRON_SIZE)
+            .text_color(
+                if self.presentation.surface == SelectSurface::Filtered
+                    || self.presentation.disabled
+                {
+                    fg
+                } else {
+                    cx.theme().muted_foreground
+                },
+            )
     }
 
     fn render_trigger_label(&self, fg: Hsla, cx: &App) -> AnyElement {
@@ -165,29 +176,20 @@ where
     }
 }
 
-fn trigger_palette(
-    disabled: bool,
-    active: bool,
-    colors: &'static crate::palette_colors::Colors,
-    cx: &App,
-) -> (Hsla, Hsla, Option<Vec<crate::BoxShadow>>) {
-    if disabled {
-        return (
-            cx.theme().tokens.secondary.opacity(0.5),
-            cx.theme().muted_foreground.opacity(0.6),
-            None,
-        );
-    }
-    if active {
-        return (
+fn trigger_palette(surface: SelectSurface, disabled: bool, cx: &App) -> (Hsla, Hsla) {
+    let colors = crate::Palette::current(cx).colors();
+    let theme = cx.theme();
+    let (fill, text) = match surface {
+        SelectSurface::Field => (colors.recessed(), theme.foreground),
+        SelectSurface::Toolbar => (theme.secondary, theme.secondary_foreground),
+        SelectSurface::Filtered => (
             rgb(colors.accent_soft).into(),
             rgb(colors.accent_text).into(),
-            Some(colors.selected_chip_elevation()),
-        );
+        ),
+    };
+    if disabled {
+        (fill.opacity(0.5), theme.muted_foreground.opacity(0.6))
+    } else {
+        (fill, text)
     }
-    (
-        *cx.theme().tokens.secondary,
-        cx.theme().foreground,
-        Some(colors.secondary_elevation()),
-    )
 }

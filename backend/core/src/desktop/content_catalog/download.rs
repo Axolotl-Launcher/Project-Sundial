@@ -61,6 +61,10 @@ impl VersionFile {
         self.source.is_some()
     }
 
+    pub(super) fn source(&self) -> Option<&DownloadSource> {
+        self.source.as_ref()
+    }
+
     pub(in crate::desktop) fn has_sha1(&self) -> bool {
         self.source
             .as_ref()

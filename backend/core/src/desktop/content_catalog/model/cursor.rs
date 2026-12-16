@@ -16,6 +16,8 @@ use crate::desktop::content_catalog::{
 
 const WINDOW: usize = PAGE_SIZE as usize;
 
+mod seek;
+
 pub(in crate::desktop::content_catalog) struct Pending {
     index: usize,
     provider: Provider,
@@ -47,6 +49,15 @@ enum CursorState {
 }
 
 impl PageCursor {
+    /// Continues a search towards the requested page using the current ranking and filters.
+    pub fn for_search_page(&self, number: usize) -> Self {
+        let mut next = self.clone();
+        if let CursorState::Search(cursor) = &mut next.0 {
+            cursor.target = number;
+        }
+        next
+    }
+
     pub(in crate::desktop::content_catalog) fn new(cursor: Cursor) -> Self {
         Self(CursorState::Provider(cursor))
     }
@@ -99,7 +110,7 @@ impl Cursor {
 
 #[derive(Clone)]
 enum SourceState {
-    Live(Cursor),
+    Live { cursor: Cursor, remaining: u64 },
     Exhausted,
     Failed(String),
     Skipped(SkipReason),
@@ -108,7 +119,7 @@ enum SourceState {
 impl SourceState {
     fn status(&self) -> SourceStatus {
         match self {
-            Self::Live(_) | Self::Exhausted => SourceStatus::Ok,
+            Self::Live { .. } | Self::Exhausted => SourceStatus::Ok,
             Self::Failed(error) => SourceStatus::Failed(error.clone()),
             Self::Skipped(reason) => SourceStatus::Skipped(*reason),
         }
@@ -116,8 +127,15 @@ impl SourceState {
 
     fn cursor(&self) -> Option<Cursor> {
         match self {
-            Self::Live(cursor) => Some(*cursor),
+            Self::Live { cursor, .. } => Some(*cursor),
             _ => None,
+        }
+    }
+
+    fn remaining(&self) -> u64 {
+        match self {
+            Self::Live { remaining, .. } => *remaining,
+            _ => 0,
         }
     }
 }
@@ -131,7 +149,10 @@ struct Source {
 impl Source {
     fn new(provider: Provider, status: SourceStatus) -> Result<Self, String> {
         let state = match status {
-            SourceStatus::Ok => SourceState::Live(Cursor::first(provider)?),
+            SourceStatus::Ok => SourceState::Live {
+                cursor: Cursor::first(provider)?,
+                remaining: 0,
+            },
             SourceStatus::Failed(error) => SourceState::Failed(error),
             SourceStatus::Skipped(reason) => SourceState::Skipped(reason),
         };
@@ -153,23 +174,31 @@ pub(in crate::desktop::content_catalog) struct SearchCursor {
     merge: Merge,
     seen: Arc<BTreeSet<SourceRef>>,
     pairs: Arc<PairMap>,
+    number: usize,
+    target: usize,
+    skipped: usize,
+    /// Raw ranks are usable only while the streams have full, distinct windows.
+    can_skip: bool,
 }
 
 impl SearchCursor {
     pub(in crate::desktop::content_catalog) fn finish(
-        self,
+        mut self,
         items: &mut [ProjectSummary],
-    ) -> (Option<PageCursor>, Vec<(Provider, SourceStatus)>) {
+    ) -> (Option<PageCursor>, Vec<(Provider, SourceStatus)>, u64) {
         let sources = self
             .sources
             .iter()
             .map(|source| (source.provider, source.state.status()))
             .collect();
+        self.number += usize::from(!items.is_empty());
         for item in items {
             item.identify(&self.pairs);
         }
-        let next = self.has_more().then(|| PageCursor::search(self));
-        (next, sources)
+        let remaining = self.remaining();
+        let total = (self.position().1 as u64).saturating_add(remaining);
+        let next = (remaining > 0).then(|| PageCursor::search(self));
+        (next, sources, total)
     }
 
     pub(in crate::desktop::content_catalog) fn new(
@@ -177,13 +206,20 @@ impl SearchCursor {
         order: SearchOrder,
         pairs: Arc<PairMap>,
     ) -> Result<Self, String> {
-        let sources = statuses
+        let sources: Vec<_> = statuses
             .map(|(provider, status)| Source::new(provider, status))
             .collect::<Result<Vec<_>, _>>()?;
         let merge = match order {
             SearchOrder::Automatic => Merge::Rrf(VecDeque::new()),
             SearchOrder::Downloads => Merge::Downloads(vec![VecDeque::new(); sources.len() + 1]),
         };
+        let active = |provider| {
+            sources
+                .iter()
+                .any(|source| source.provider == provider && source.state.cursor().is_some())
+        };
+        let overlap =
+            !pairs.is_empty() && active(Provider::Modrinth) && active(Provider::CurseForge);
         Ok(Self {
             sources,
             local: Arc::default(),
@@ -191,6 +227,10 @@ impl SearchCursor {
             merge,
             seen: Arc::default(),
             pairs,
+            number: 1,
+            target: 1,
+            skipped: 0,
+            can_skip: !overlap,
         })
     }
 
@@ -208,17 +248,28 @@ impl SearchCursor {
             .collect()
     }
 
-    fn has_more(&self) -> bool {
+    /// Count pending matches exactly once, then add each catalog's unread hits.
+    fn remaining(&self) -> u64 {
+        let mut pending = BTreeSet::new();
+        let count = |item: &ProjectSummary| {
+            pending.insert(self.pairs.identity(&item.source_ref()).clone());
+        };
+        match &self.merge {
+            Merge::Rrf(buffer) => buffer
+                .iter()
+                .chain(self.local.iter().skip(self.window * WINDOW))
+                .for_each(count),
+            Merge::Downloads(queues) => queues.iter().flatten().for_each(count),
+        }
+        let known = pending.difference(&self.seen).count() as u64;
         self.sources
             .iter()
-            .any(|source| source.state.cursor().is_some())
-            || match &self.merge {
-                Merge::Rrf(buffer) => !buffer.is_empty() || self.window * WINDOW < self.local.len(),
-                Merge::Downloads(queues) => queues.iter().any(|queue| !queue.is_empty()),
-            }
+            .map(|source| source.state.remaining())
+            .fold(known, u64::saturating_add)
     }
 
     fn set_local(&mut self, mut local: Vec<ProjectSummary>) {
+        self.can_skip &= local.is_empty();
         if matches!(self.merge, Merge::Downloads(_)) {
             local.sort_by_key(|project| Reverse(project.downloads.unwrap_or_default()));
         }
@@ -231,18 +282,14 @@ impl SearchCursor {
     }
 
     fn admit(&mut self, item: &ProjectSummary) -> bool {
-        let reference = item.source_ref();
-        let counterpart = self.pairs.counterpart(&reference);
-        let seen = Arc::make_mut(&mut self.seen);
-        let is_new = seen.insert(reference);
-        let other_new = counterpart.is_none_or(|other| seen.insert(other.clone()));
-        is_new && other_new
+        let id = self.pairs.identity(&item.source_ref()).clone();
+        Arc::make_mut(&mut self.seen).insert(id)
     }
 
     pub(in crate::desktop::content_catalog) fn take(&mut self) -> Take<Pending> {
         loop {
             match self.take_next() {
-                Take::Item(item) if !self.admit(&item) => continue,
+                Take::Item(item) if !self.admit(&item) => self.can_skip = false,
                 remaining => return remaining,
             }
         }
@@ -276,7 +323,10 @@ impl SearchCursor {
                     offset,
                     items,
                 };
-                buffer.extend(rrf_window(std::iter::once(local).chain(batch), &self.pairs));
+                let rows = batch.iter().map(|window| window.items.len()).sum::<usize>();
+                let fused = rrf_window(std::iter::once(local).chain(batch), &self.pairs);
+                self.can_skip &= fused.len() == rows;
+                buffer.extend(fused);
                 self.window += 1;
             }
             Merge::Downloads(queues) => batch
@@ -309,13 +359,20 @@ impl SearchCursor {
         let window = match result {
             Ok(success) => success,
             Err(error) => {
+                self.can_skip = false;
                 source.state = SourceState::Failed(error);
                 return None;
             }
         };
+        if window.next.is_some() && window.items.len() != WINDOW {
+            self.can_skip = false;
+        }
         source.state = window
             .next
-            .map_or(SourceState::Exhausted, SourceState::Live);
+            .map_or(SourceState::Exhausted, |cursor| SourceState::Live {
+                cursor,
+                remaining: window.total.saturating_sub(cursor.rank_offset() as u64),
+            });
         Some(RankedWindow {
             source: pending.index + 1,
             offset: pending.cursor.rank_offset(),

@@ -15,27 +15,45 @@
 mod asset_source;
 mod card;
 mod cart;
+#[path = "cart/form.rs"]
 mod cart_form;
+#[path = "cart/checkout.rs"]
+mod checkout;
 mod controls;
+mod discover;
+#[path = "discover/capsule.rs"]
+mod discover_capsule;
+#[path = "discover/card.rs"]
+mod discover_card;
+#[path = "discover/overlay.rs"]
+mod discover_overlay;
 mod feedback;
+#[path = "shell/library.rs"]
+pub mod library;
 mod list;
 mod list_content;
 #[path = "shell/locale.rs"]
 mod locale;
 mod menu;
+pub mod motion;
 mod overlays;
+#[path = "shell/page.rs"]
+mod page;
 mod palette;
+#[path = "palette/colors.rs"]
 mod palette_colors;
 mod shell;
 #[path = "palette/surfaces.rs"]
 mod surfaces;
 mod tokens;
+#[path = "shell/workflow.rs"]
+pub mod workflow;
 
 // Enable the styled components' support for Base's observed elements in tests.
 #[cfg(feature = "test-support")]
 use gpui_component as _;
 
-pub use asset_source::{DesignIcon, LauncherAssets, LoaderMark, loader_mark};
+pub use asset_source::{CatalogMark, DesignIcon, LauncherAssets, LoaderMark, loader_mark};
 pub use card::{
     card_art, card_body, card_footer, card_loader, gallery_badge, gallery_body, gallery_cover,
     gallery_favorite, instance_card, new_instance_card,
@@ -49,16 +67,40 @@ pub use cart_form::{
     NoteTone, cart_field, cart_field_trigger, cart_hint, cart_note, cart_pack_summary,
     cart_row_status,
 };
+pub use checkout::{
+    CHECKOUT_MAX_WIDTH, CHECKOUT_SIDE_WIDTH, checkout_action, checkout_bar, checkout_card,
+    checkout_close, checkout_columns, checkout_heading, checkout_note, checkout_page, checkout_row,
+    checkout_row_name, checkout_state, checkout_summary, checkout_summary_line, checkout_target,
+    checkout_title, checkout_total, checkout_value,
+};
 pub use controls::{
     Button, CheckboxState, QuietSwitch, Select, SelectEvent, SelectState, active_filter_button,
-    active_select, add_button, breadcrumb, breadcrumb_item, compact_secondary_button,
-    compact_select, detail_header_surface, detail_header_title, detail_toolbar_surface,
-    filled_icon_button, filter_button, glass_button, launch_button, outlined_button, play_button,
-    prepend_icon_button, primary_button, quiet_checkbox, quiet_row_checkbox, quiet_tooltip,
-    search_input, secondary_button, square_icon_button, text_input, tonal_button, toolbar_divider,
-    toolbar_surface,
+    active_select, add_button, compact_secondary_button, compact_select, detail_header_surface,
+    detail_header_title, detail_toolbar_surface, filled_icon_button, filter_button, glass_button,
+    launch_button, outlined_button, play_button, prepend_icon_button, primary_button,
+    quiet_checkbox, quiet_row_checkbox, quiet_tooltip, search_input, secondary_button,
+    square_icon_button, text_input, tonal_button, toolbar_divider, toolbar_surface,
 };
 pub use controls::{choose_directory, choose_file};
+pub use discover::{
+    bare_search_input, captioned_rule, choice_trigger, file_action, kind_tab, kind_tabs,
+    search_field, shortcut_hint, source_trigger, target_selector,
+};
+pub use discover_capsule::{
+    CAPSULE_BOTTOM, CAPSULE_HEIGHT, capsule_art, capsule_count, capsule_next, capsule_rule,
+    selection_capsule, selection_sheet,
+};
+pub use discover_card::{
+    card_action, card_action_shape, card_action_slot, card_author, card_facts, card_separator,
+    card_stat, card_summary, card_text, card_title, cover_fallback, installed_content_button,
+    picked_marker, project_badge, project_card, project_card_skeleton, project_cover,
+    project_icon_image,
+};
+pub use discover_overlay::{
+    DRAWER_INSET, DRAWER_WIDTH, drawer_action, drawer_body, drawer_cover, drawer_footer,
+    drawer_header, drawer_header_rule, drawer_icon, drawer_icon_button, drawer_name,
+    drawer_release, drawer_rule, drawer_section, drawer_summary, preview_drawer,
+};
 pub use feedback::{ProgressState, QuietProgress, quiet_progress, quiet_toast, quiet_toast_action};
 
 pub use list::{
@@ -76,13 +118,16 @@ pub use menu::{
     quiet_filter_dropdown,
 };
 pub use overlays::{
-    ConfirmationKind, open_quiet_confirmation, open_quiet_dialog, quiet_popover, quiet_popover_at,
+    ConfirmationKind, dialog_smoke, open_quiet_confirmation, open_quiet_dialog, quiet_popover,
+    quiet_popover_at,
 };
+pub use page::PageLayout;
 pub use palette::Palette;
 pub use shell::{
-    QuietTabs, TagKind, category_chip, edge_tabs, home_account, home_dock, home_dock_actions,
-    home_stat, home_stats, home_version_block, home_version_loader, navigation_rail,
-    navigation_tile, shell_title_bar, shell_window_options, tag,
+    QuietTabs, TagKind, breadcrumb, breadcrumb_item, category_chip, edge_tabs, folder_trail,
+    home_account, home_dock, home_dock_actions, home_stat, home_stats, home_version_block,
+    home_version_loader, navigation_rail, navigation_tile, shell_title_bar, shell_window_options,
+    tag,
 };
 pub use surfaces::SurfaceLevels;
 

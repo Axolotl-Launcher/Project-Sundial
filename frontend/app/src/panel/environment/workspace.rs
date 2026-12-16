@@ -8,8 +8,8 @@ use axlauncher_core::desktop::settings::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, Button, Context, Disableable, Entity, Input, InputState, IntoElement, Label,
-    Window, h_flex, v_flex,
+    AnyElement, Button, Context, Disableable, Entity, InputState, IntoElement, Label, Window,
+    h_flex, v_flex,
 };
 
 use crate::{
@@ -67,7 +67,6 @@ impl RootView {
         Some(
             v_flex()
                 .gap_2()
-                .child(Label::new(label).text_sm())
                 .child(self.workspace_entry(label, read_only, using_default, cx))
                 .children(pending.map(|pending| self.workspace_pending(pending, read_only, cx)))
                 .into_any_element(),
@@ -84,29 +83,34 @@ impl RootView {
         h_flex()
             .gap_3()
             .child(
-                Input::new(&self.workspace_input)
+                axlauncher_ui::text_input(&self.workspace_input, read_only, cx)
                     .id("workspace-input")
                     .aria_label(label)
-                    .disabled(read_only)
                     .min_w_0()
                     .flex_1(),
             )
             .child(
-                Button::new("workspace-apply")
-                    .label(tr(cx, "settings.workspace.apply"))
-                    .disabled(read_only)
-                    .on_click(cx.listener(|view, _, window, cx| {
-                        let text = view.workspace_input.read(cx).value().trim().to_owned();
-                        view.save_workspace(Some(Path::new(&text)), window, cx);
-                    })),
+                axlauncher_ui::library::button(
+                    "workspace-apply",
+                    axlauncher_ui::library::Tone::Normal,
+                    cx,
+                )
+                .label(tr(cx, "settings.workspace.apply"))
+                .disabled(read_only)
+                .on_click(cx.listener(|view, _, window, cx| {
+                    let text = view.workspace_input.read(cx).value().trim().to_owned();
+                    view.save_workspace(Some(Path::new(&text)), window, cx);
+                })),
             )
             .child(
-                Button::new("workspace-reset")
-                    .label(tr(cx, "settings.workspace.default"))
-                    .disabled(read_only || using_default)
-                    .on_click(
-                        cx.listener(|view, _, window, cx| view.save_workspace(None, window, cx)),
-                    ),
+                axlauncher_ui::library::button(
+                    "workspace-reset",
+                    axlauncher_ui::library::Tone::Plain,
+                    cx,
+                )
+                .label(tr(cx, "settings.workspace.default"))
+                .disabled(read_only || using_default)
+                .on_click(cx.listener(|view, _, window, cx| view.save_workspace(None, window, cx))),
             )
             .into_any_element()
     }

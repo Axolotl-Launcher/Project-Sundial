@@ -16,7 +16,9 @@ use super::{
 
 pub(super) async fn query(pairs: &PairMap, query: Query) -> Result<Lookup, String> {
     match query {
-        Query::Search { .. } => return Err("Expected a CurseForge project or file lookup.".into()),
+        Query::Search { .. } | Query::Dependencies(_) => {
+            return Err("Expected a CurseForge project or file lookup.".into());
+        }
         Query::Project { key, kind, .. } => project(pairs, &key, kind)
             .await
             .map(|item| Lookup::Project(Box::new(item))),
@@ -25,9 +27,6 @@ pub(super) async fn query(pairs: &PairMap, query: Query) -> Result<Lookup, Strin
         } => versions(parse_id(&project_id)?, page_request(cursor)?)
             .await
             .map(Lookup::Versions),
-        Query::Match { value, .. } => match_files(parse_fingerprint(&value)?)
-            .await
-            .map(Lookup::Matches),
     }
     .map_err(|error| error.to_string())
 }
@@ -63,6 +62,7 @@ pub(super) async fn search_window(
         .await?;
     let next = page.next_request().map(Cursor::CurseForge);
     Ok(SourceWindow {
+        total: u64::from(page.accessible_count()),
         next,
         items: page.into_items().into_iter().map(project_summary).collect(),
     })
@@ -82,6 +82,7 @@ async fn project(
         }
     };
     let project_id = project.id;
+    let profile = super::ProjectProfile::curseforge(&project);
     let base_url = project
         .links
         .website_url
@@ -96,6 +97,8 @@ async fn project(
         pairs.details(&reference, lookup_summary),
     );
     Ok(ProjectDetails {
+        matching_release: Ok(None),
+        profile,
         project,
         counterpart,
         description: description
@@ -127,7 +130,7 @@ async fn versions(
     })
 }
 
-fn client_versions(files: Vec<File>) -> Vec<VersionSummary> {
+pub(super) fn client_versions(files: Vec<File>) -> Vec<VersionSummary> {
     files
         .into_iter()
         .filter(|file| file.is_server_pack != Some(true))
@@ -135,28 +138,12 @@ fn client_versions(files: Vec<File>) -> Vec<VersionSummary> {
         .collect()
 }
 
-async fn match_files(fingerprint: u32) -> Result<Vec<VersionSummary>, CatalogError> {
-    let mut matches = DesktopCurseForge.match_fingerprints(&[fingerprint]).await?;
-    Ok(matches
-        .remove(&fingerprint)
-        .unwrap_or_default()
-        .into_iter()
-        .map(version_summary)
-        .collect())
-}
-
 fn parse_id(id: &str) -> Result<u32, String> {
     id.parse()
         .map_err(|_| "Enter a CurseForge project ID.".into())
 }
 
-fn parse_fingerprint(value: &str) -> Result<u32, String> {
-    value
-        .parse()
-        .map_err(|_| "Enter a numeric CurseForge file fingerprint.".into())
-}
-
-fn project_summary(project: Mod) -> ProjectSummary {
+pub(super) fn project_summary(project: Mod) -> ProjectSummary {
     ProjectSummary {
         source: Provider::CurseForge,
         counterpart: None,
@@ -167,6 +154,16 @@ fn project_summary(project: Mod) -> ProjectSummary {
         name_zh: None,
         name_en: None,
         downloads: project.download_count,
+        // CurseForge reports zero for projects whose likes it does not track.
+        follows: project.thumbs_up_count.filter(|count| *count > 0),
+        author: project.authors.first().map(|author| author.name.clone()),
+        cover_url: project.screenshots.first().map(|screenshot| {
+            screenshot
+                .thumbnail_url
+                .clone()
+                .filter(|url| !url.trim().is_empty())
+                .unwrap_or_else(|| screenshot.url.clone())
+        }),
         updated: project.date_modified,
         categories: project
             .categories
@@ -226,7 +223,8 @@ fn matches_target(project: &Mod, target: &SearchTarget) -> bool {
     })
 }
 
-fn version_summary(file: File) -> VersionSummary {
+pub(super) fn version_summary(file: File) -> VersionSummary {
+    let dependencies = super::model::curseforge_required(&file.dependencies);
     let download = VersionFile::curseforge(&file);
     let loaders = axlauncher_instance_content::targets::loader_tags(&file.game_versions);
     let channel = match file.release_type {
@@ -245,6 +243,7 @@ fn version_summary(file: File) -> VersionSummary {
         loaders,
         files: vec![download],
         external_downloads: Vec::new(),
+        dependencies,
     }
 }
 

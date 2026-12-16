@@ -24,7 +24,9 @@ impl RootView {
         let version = base_version(instance, cx);
         let kind = loader_kind(instance);
         let loader = home_version_loader(kind, loader_label(kind), cx);
-        let play = play_button("home-play", self.launch_button_disabled(instance, cx), cx)
+        let disabled = self.accounts.read(cx).selected().is_none()
+            || self.launch_button_disabled(instance, cx);
+        let play = play_button("home-play", disabled, cx)
             .label(self.launch_button_label(&directory, "home.play", cx))
             .on_click(cx.listener(move |view, _, window, cx| view.launch(&directory, window, cx)));
         v_flex()

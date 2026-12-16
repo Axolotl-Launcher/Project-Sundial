@@ -14,13 +14,14 @@ use crate::{
     ElementId, EventEmitter, FocusHandle, Focusable, FontWeight, Icon, IconName,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Render, Role,
     StatefulInteractiveElement, Styled, Window, div, h_flex, primary_button, px, rgb, rgba,
-    secondary_button, tokens, v_flex,
+    secondary_button, tokens,
 };
 
 use super::{
     anchored::anchored_view_popup,
     filter::{QuietFilterItem, QuietFilterMenu},
 };
+use crate::surfaces::menu_surface;
 
 const FOOTER_GAP: crate::Pixels = px(8.);
 
@@ -81,7 +82,7 @@ impl Render for QuietFilterView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let colors = crate::Palette::current(cx).colors();
         let selected_count = self.draft.iter().filter(|checked| **checked).count();
-        v_flex()
+        menu_surface(cx)
             .id("quiet-filter-menu")
             .test_support()
             .role(Role::Dialog)
@@ -89,9 +90,6 @@ impl Render for QuietFilterView {
             .occlude()
             .w(tokens::MENU_FILTER_WIDTH)
             .p(tokens::MENU_PADDING)
-            .rounded(tokens::POPUP_RADIUS)
-            .bg(rgb(colors.menu_bg))
-            .shadow(colors.menu_elevation())
             .on_action(cx.listener(|_, _: &Cancel, _, cx| {
                 cx.stop_propagation();
                 cx.emit(DismissEvent);
@@ -139,7 +137,7 @@ fn render_header(
                 .text_size(tokens::MENU_FILTER_ACTION_TEXT)
                 .line_height(tokens::MENU_SECTION_LINE)
                 .font_weight(tokens::SELECT_WEIGHT)
-                .text_color(rgb(colors.menu_accent))
+                .text_color(rgb(colors.accent_text))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(|view, _, _, cx| view.clear_all(cx)))
                 .child(config.clear_label.clone()),
@@ -150,6 +148,7 @@ fn render_header(
 fn render_filter_checkbox(
     checked: bool,
     colors: &'static crate::palette_colors::Colors,
+    cx: &App,
 ) -> AnyElement {
     h_flex()
         .size(tokens::MENU_CHECKBOX_SIZE)
@@ -158,16 +157,17 @@ fn render_filter_checkbox(
         .justify_center()
         .rounded(tokens::CHECKBOX_RADIUS)
         .when(checked, |box_el| {
-            box_el.bg(rgb(colors.menu_accent)).child(
+            box_el.bg(cx.theme().primary).child(
                 Icon::new(IconName::Check)
                     .size(tokens::MENU_CHECKBOX_TICK)
-                    .text_color(rgb(colors.menu_checkbox_tick)),
+                    .text_color(cx.theme().primary_foreground),
             )
         })
         .when(!checked, |box_el| {
             box_el
                 .bg(rgb(colors.menu_search_bg))
-                .shadow(colors.menu_recessed_elevation())
+                .border_1()
+                .border_color(cx.theme().input)
         })
         .into_any_element()
 }
@@ -179,7 +179,7 @@ fn render_filter_row(
     colors: &'static crate::palette_colors::Colors,
     cx: &mut Context<'_, QuietFilterView>,
 ) -> AnyElement {
-    let foreground = cx.theme().foreground;
+    let foreground = cx.theme().popover_foreground;
     let row_id = item.id.clone().unwrap_or(ElementId::Integer(index as u64));
     h_flex()
         .id(row_id)
@@ -208,7 +208,7 @@ fn render_filter_row(
                 .flex_1()
                 .items_center()
                 .gap(tokens::MENU_ITEM_INSET)
-                .child(render_filter_checkbox(checked, colors))
+                .child(render_filter_checkbox(checked, colors, cx))
                 .child(
                     div()
                         .min_w_0()

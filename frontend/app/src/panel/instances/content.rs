@@ -1,11 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use crate::discover::InstanceChoice;
 use axlauncher_core::desktop::instance_model::Instance;
-use axlauncher_ui::prelude::*;
-use axlauncher_ui::{Button, Context, Disableable, Input, IntoElement, Label, Sizable, h_flex};
-
-use crate::{discover::InstanceChoice, i18n::tr};
+use axlauncher_ui::Context;
 
 use super::super::RootView;
 
@@ -13,6 +11,9 @@ impl RootView {
     /// Hands Discover the instances its install list can target.
     pub(in crate::panel) fn sync_content_destinations(&mut self, cx: &mut Context<'_, Self>) {
         self.sync_modpack_context(cx);
+        if self.instances_page_is_open() {
+            self.load_pack_artwork(cx);
+        }
         let choices = self
             .instances
             .entries()
@@ -25,39 +26,6 @@ impl RootView {
         self.discover.update(cx, |view, cx| {
             view.set_instance_choices(choices, service, cx)
         });
-    }
-
-    pub(super) fn instance_content_button(
-        &self,
-        instance: &Instance,
-        cx: &Context<'_, Self>,
-    ) -> Option<Button> {
-        instance.content_instance()?;
-        let directory = instance.location().directory();
-        let id = instance.id();
-        Some(
-            Button::new(axlauncher_ui::ElementId::Name(
-                format!("instance-content-{}", directory.display()).into(),
-            ))
-            .label(tr(cx, "instances.content"))
-            .small()
-            .disabled(self.paths.is_none())
-            .on_click(
-                cx.listener(move |view, _, window, cx| view.show_instance_content(id, window, cx)),
-            ),
-        )
-    }
-
-    pub(super) fn offline_player(&self, cx: &axlauncher_ui::App) -> impl IntoElement + use<> {
-        h_flex()
-            .gap_3()
-            .child(Label::new(tr(cx, "instances.offline-player")).text_sm())
-            .child(
-                Input::new(&self.player_input)
-                    .id("offline-player-name")
-                    .aria_label(tr(cx, "instances.offline-player"))
-                    .w_48(),
-            )
     }
 }
 

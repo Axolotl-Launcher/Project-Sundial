@@ -3,11 +3,14 @@
 
 //! Localized project names, categories and metadata shown in Discover.
 
-use axlauncher_core::desktop::{content_catalog::ProjectSummary, settings::LauncherLanguage};
-use axlauncher_ui::App;
-use jiff::{SignedDuration, Timestamp};
+use crate::byte_size::byte_size;
+use axlauncher_core::desktop::{
+    content_catalog::{ProjectKind, ProjectSummary, ReleaseChannel, VersionSummary},
+    settings::LauncherLanguage,
+};
+use axlauncher_ui::{AnyElement, App, DesignIcon, Icon, IntoElement, TagKind, tag};
 
-use crate::i18n::{interpolate, language, tr};
+use crate::i18n::{language, tr};
 
 /// The project name in the launcher language, when the index knows one.
 pub(super) fn primary_name<'a>(project: &'a ProjectSummary, cx: &App) -> &'a str {
@@ -20,10 +23,6 @@ pub(super) fn primary_name<'a>(project: &'a ProjectSummary, cx: &App) -> &'a str
 
 /// Category tags shown on one row before the rest are left out.
 const MAX_CATEGORIES: usize = 2;
-const SECONDS_PER_DAY: i64 = 86_400;
-const DAYS_PER_WEEK: i64 = 7;
-const DAYS_PER_MONTH: i64 = 30;
-const DAYS_PER_YEAR: i64 = 365;
 
 /// Loader slugs Modrinth lists among display categories; the source tag and
 /// instance filter already say this.
@@ -40,14 +39,21 @@ const LOADERS: [&str; 8] = [
 
 /// Localized category labels in catalog order, skipping loader slugs.
 pub(super) fn category_labels(categories: &[String], cx: &App) -> Vec<String> {
+    all_category_labels(categories, cx)
+        .take(MAX_CATEGORIES)
+        .collect()
+}
+
+pub(super) fn all_category_labels<'a>(
+    categories: &'a [String],
+    cx: &'a App,
+) -> impl Iterator<Item = String> + 'a {
     categories
         .iter()
         .filter(|category| !LOADERS.contains(&category.as_str()))
-        .take(MAX_CATEGORIES)
-        .map(|category| {
+        .map(move |category| {
             category_key(category).map_or_else(|| category.clone(), |key| tr(cx, key).to_owned())
         })
-        .collect()
 }
 
 fn category_key(slug: &str) -> Option<&'static str> {
@@ -85,21 +91,69 @@ pub(super) fn compact_count(count: u64) -> String {
     format!("{}.{}{suffix}", tenths / 10, tenths % 10)
 }
 
-/// How long ago a project changed, in the largest whole unit.
-pub(super) fn updated_ago(updated: &str, cx: &App) -> Option<String> {
-    let updated: Timestamp = updated.parse().ok()?;
-    let age = Timestamp::now().duration_since(updated);
-    Some(age_label(age, cx))
+pub(super) fn kind_label(kind: ProjectKind, cx: &App) -> &'static str {
+    let key = match kind {
+        ProjectKind::Mod => "discover.kind.mod",
+        ProjectKind::Modpack => "discover.kind.modpack",
+        ProjectKind::ResourcePack => "discover.kind.resource-pack",
+        ProjectKind::Shader => "discover.kind.shader",
+        ProjectKind::DataPack => "discover.kind.data-pack",
+        ProjectKind::Plugin => "discover.kind.plugin",
+        ProjectKind::World => "discover.kind.world",
+        ProjectKind::Customization => "discover.kind.customization",
+        ProjectKind::AddOn => "discover.kind.add-on",
+    };
+    tr(cx, key)
 }
 
-fn age_label(age: SignedDuration, cx: &App) -> String {
-    let days = age.as_secs().max(0) / SECONDS_PER_DAY;
-    let (key, count) = match days {
-        0 => return tr(cx, "discover.updated-today").to_owned(),
-        days if days < DAYS_PER_WEEK => ("discover.updated-days", days),
-        days if days < DAYS_PER_MONTH => ("discover.updated-weeks", days / DAYS_PER_WEEK),
-        days if days < DAYS_PER_YEAR => ("discover.updated-months", days / DAYS_PER_MONTH),
-        days => ("discover.updated-years", days / DAYS_PER_YEAR),
+pub(super) fn kind_icon(kind: ProjectKind) -> Icon {
+    Icon::new(match kind {
+        ProjectKind::Modpack => DesignIcon::Package,
+        ProjectKind::Mod => DesignIcon::Puzzle,
+        ProjectKind::ResourcePack => DesignIcon::Layers,
+        ProjectKind::Shader => DesignIcon::Sun,
+        ProjectKind::DataPack => DesignIcon::FileCode,
+        ProjectKind::Plugin
+        | ProjectKind::World
+        | ProjectKind::Customization
+        | ProjectKind::AddOn => DesignIcon::Box,
+    })
+}
+
+pub(super) fn channel_label(channel: Option<ReleaseChannel>, cx: &App) -> Option<&'static str> {
+    Some(tr(
+        cx,
+        match channel? {
+            ReleaseChannel::Release => "discover.channel.release",
+            ReleaseChannel::Beta => "discover.channel.beta",
+            ReleaseChannel::Alpha => "discover.channel.alpha",
+        },
+    ))
+}
+
+/// A release's name, its channel tag, and its date and primary file size.
+pub(super) fn release_card_parts(
+    version: &VersionSummary,
+    cx: &App,
+) -> (String, Option<AnyElement>, String) {
+    let channel = channel_label(version.channel, cx).map(|label| {
+        let kind = if version.channel == Some(ReleaseChannel::Release) {
+            TagKind::Primary
+        } else {
+            TagKind::Snapshot
+        };
+        tag("discover-drawer-channel", kind, label, cx).into_any_element()
+    });
+    let date = version
+        .date
+        .as_deref()
+        .map(|date| date.split_once('T').map_or(date, |(date, _)| date));
+    let size = version.primary_file().map(|file| byte_size(file.size()));
+    let facts = match (date, size) {
+        (Some(date), Some(size)) => format!("{date}  ·  {size}"),
+        (Some(date), None) => date.to_owned(),
+        (None, Some(size)) => size,
+        (None, None) => String::new(),
     };
-    interpolate(tr(cx, key), &[("count", &count.to_string())])
+    (version.number.clone(), channel, facts)
 }

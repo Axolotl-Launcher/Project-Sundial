@@ -1,7 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::{collections::BTreeSet, rc::Rc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    rc::Rc,
+};
+
+use axlauncher_content_render::ContentImages;
 
 use axlauncher_core::desktop::content::{
     ContentError, ContentInstallReport, ContentInstance, ContentOperation, ContentOutput,
@@ -9,19 +14,24 @@ use axlauncher_core::desktop::content::{
 };
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{App, AsyncApp, Context, Window, WindowExt};
+use axlauncher_ui::{
+    ActiveTheme, App, AsyncApp, Context, EventEmitter, IntoElement, Label, Window,
+};
 
 use crate::{
-    i18n::{interpolate, tr},
     project_content::operation_error_key,
     ui_scheduler::{submit_latest_window_reply, submit_window_reply},
 };
 
-use super::{Analysis, destination};
+use super::{Analysis, CartEntry, destination};
 
 const REVIEW_KEY: UiKey = "content-cart.review";
 const INSTALL_KEY: UiKey = "content-cart.install";
 const ADMISSION_KEY: UiKey = "content-cart.install-admission";
+#[path = "summary.rs"]
+mod summary;
+#[path = "unresolved.rs"]
+mod unresolved;
 #[path = "view.rs"]
 mod view;
 #[path = "world.rs"]
@@ -30,34 +40,33 @@ use view::optional_pages;
 
 type InstallFinished = Rc<dyn Fn(Result<&ContentInstallReport, OperationError>, &mut App)>;
 
+/// The instance the review installs into, as the target card shows it.
+pub(crate) struct ReviewTarget {
+    pub(crate) name: String,
+    pub(crate) detail: String,
+}
+
 pub(crate) struct ReviewRequest {
     pub(crate) service: DesktopContent,
     pub(crate) instance: ContentInstance,
     pub(crate) kind: ResourceKind,
     pub(crate) roots: Vec<ProjectRef>,
     pub(crate) analysis: Option<Analysis>,
+    pub(crate) target: ReviewTarget,
+    /// Names and icons the pending list already knows, shown before the plan resolves.
+    pub(crate) labels: BTreeMap<ProjectRef, CartEntry>,
+    pub(crate) images: ContentImages,
 }
 
-pub(crate) fn open(
-    request: ReviewRequest,
-    name: &str,
-    ui: FrontendScheduler,
-    finished: InstallFinished,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let title = interpolate(tr(cx, "content-cart.review-title"), &[("name", name)]);
-    let review = cx.new(|cx| Review::new(request, ui, finished, window, cx));
-    window.open_dialog(cx, move |dialog, _, cx| {
-        let dismissible = review.read(cx).state != State::Installing;
-        dialog
-            .title(title.clone())
-            .close_button(dismissible)
-            .overlay_closable(dismissible)
-            .keyboard(dismissible)
-            .child(review.clone())
-    });
+/// What the review asks of the page that shows it.
+pub(crate) enum ReviewEvent {
+    /// Leaves the review for browsing; the pending list stays as it is.
+    Close,
+    /// Take this project out of the pending list.
+    Remove(ProjectRef),
 }
+
+impl EventEmitter<ReviewEvent> for Review {}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum State {
@@ -66,9 +75,10 @@ enum State {
     Ready,
     Failed(&'static str),
     Installing,
+    Admitted,
 }
 
-struct Review {
+pub(crate) struct Review {
     request: ReviewRequest,
     ui: FrontendScheduler,
     finished: InstallFinished,
@@ -81,7 +91,7 @@ struct Review {
 }
 
 impl Review {
-    fn new(
+    pub(crate) fn new(
         request: ReviewRequest,
         ui: FrontendScheduler,
         finished: InstallFinished,
@@ -105,6 +115,25 @@ impl Review {
             None => view.reload(window, cx),
         }
         view
+    }
+
+    /// Reviews a changed selection, such as after a project was removed here.
+    pub(crate) fn set_roots(
+        &mut self,
+        roots: Vec<ProjectRef>,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.state == State::Installing {
+            return;
+        }
+        self.request.roots = roots;
+        self.reload(window, cx);
+    }
+
+    /// Whether the plan was handed to the installer, so leaving must wait.
+    pub(crate) fn is_installing(&self) -> bool {
+        self.state == State::Installing
     }
 
     fn reload(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
@@ -207,14 +236,16 @@ impl Review {
         cx.notify();
     }
 
+    /// Leaves for browsing once the task is admitted; Downloads tracks the rest.
     fn close_after_admission(
         &mut self,
         admitted: Result<(), futures::channel::oneshot::Canceled>,
-        window: &mut Window,
+        _: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         if admitted.is_ok() {
-            window.close_dialog(cx);
+            self.state = State::Admitted;
+            cx.emit(ReviewEvent::Close);
         }
     }
 
@@ -235,6 +266,41 @@ impl Review {
     }
 }
 
+fn display_name<'a>(plan: &'a ContentPlan, project: &'a ProjectRef) -> &'a str {
+    plan.project_name(project).unwrap_or(project.as_str())
+}
+
+/// The dependency's initial in its well; the plan carries no icon for it.
+fn initial_icon(name: &str, cx: &App) -> impl IntoElement + use<> {
+    let initial = name.chars().next().map(|c| c.to_uppercase().to_string());
+    Label::new(initial.unwrap_or_default())
+        .text_lg()
+        .text_color(cx.theme().muted_foreground)
+}
+
+/// A selected project's icon from the pending list, or a package glyph.
+fn row_icon(
+    entry: Option<&CartEntry>,
+    images: &ContentImages,
+    window: &mut Window,
+    cx: &mut App,
+) -> axlauncher_ui::AnyElement {
+    use axlauncher_ui::{DesignIcon, Icon, ObjectFit, Styled, img};
+    let image = entry
+        .and_then(|entry| entry.icon_url.as_deref())
+        .and_then(|url| images.load(url, window, cx));
+    match image {
+        Some(image) => img(image)
+            .size_full()
+            .object_fit(ObjectFit::Contain)
+            .into_any_element(),
+        None => Icon::new(DesignIcon::Package)
+            .size_5()
+            .text_color(cx.theme().muted_foreground)
+            .into_any_element(),
+    }
+}
+
 async fn install_with_receipt(
     operation: ContentOperation<ContentInstallReport>,
     app: AsyncApp,
@@ -252,3 +318,7 @@ async fn install_with_receipt(
     });
     result
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/frontend/app/src/content_cart/review.rs"]
+mod tests;

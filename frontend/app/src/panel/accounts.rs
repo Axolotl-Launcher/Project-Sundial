@@ -9,7 +9,7 @@ pub(crate) use axlauncher_core::desktop::accounts::DesktopAccounts;
 #[cfg(feature = "dev-tools")]
 use axlauncher_core::desktop::accounts::PreviewSession;
 use axlauncher_core::desktop::accounts::{
-    Account, AccountRootSession, AccountSnapshot, AccountSnapshotSlot, Change,
+    Account, AccountKey, AccountRootSession, AccountSnapshot, AccountSnapshotSlot, Change,
     LaunchAccountSettled, LauncherId, SignInCommit, SignInProxy, for_root,
 };
 use axlauncher_core::desktop::bootstrap::DataRoot;
@@ -54,7 +54,6 @@ pub(super) struct AccountsPanel {
     root_session: AccountRootSession,
     pending_snapshot: Option<AccountSnapshotSlot>,
     root_loaded: bool,
-    offline_player: Entity<InputState>,
     proxy: Option<SignInProxy>,
     snapshot: Option<AccountSnapshot>,
     error: Option<String>,
@@ -72,7 +71,6 @@ pub(super) struct AccountsPanel {
 impl AccountsPanel {
     pub(super) fn new(
         paths: Option<&DataRoot>,
-        offline_player: Entity<InputState>,
         settings: Option<&SettingsSnapshot>,
         events: DesktopEvents,
         window: &mut Window,
@@ -89,7 +87,6 @@ impl AccountsPanel {
         }
         cx.subscribe_in(&launcher_name, window, Self::launcher_form_input)
             .detach();
-        cx.observe(&offline_player, |_, _, cx| cx.notify()).detach();
         let third_party = third_party::Form::new(window, cx, Self::third_party_input);
         let mut panel = Self {
             service: account_service(paths, &events),
@@ -97,7 +94,6 @@ impl AccountsPanel {
             root_session: AccountRootSession::default(),
             pending_snapshot: None,
             root_loaded: settings.is_some(),
-            offline_player,
             proxy: fallen_proxy(settings),
             snapshot: None,
             error: None,
@@ -161,12 +157,11 @@ impl AccountsPanel {
         self.root_loaded = settings.is_some();
     }
 
-    pub(super) fn player(&self, cx: &App) -> Player {
+    pub(super) fn player(&self) -> Option<(&str, Player)> {
         launch_player(
-            self.snapshot.as_ref(),
-            self.service.as_ref(),
+            self.snapshot.as_ref()?,
+            self.service.as_ref()?,
             self.proxy.clone(),
-            || self.player_name(cx),
         )
     }
 
@@ -179,23 +174,14 @@ impl AccountsPanel {
     fn is_busy(&self) -> bool {
         self.working || self.login.is_some() || self.third_party.is_working()
     }
-    pub(super) fn player_name(&self, cx: &App) -> String {
-        let value = self.offline_player.read(cx).value();
-        let name = value.trim();
-        if name.is_empty() {
-            super::DEFAULT_PLAYER.to_owned()
-        } else {
-            name.to_owned()
-        }
-    }
 
     #[cfg(feature = "dev-tools")]
-    pub(super) fn preview_session(&self, cx: &App) -> PreviewSession {
-        let Some(account) = self.selected() else {
-            return PreviewSession::offline(self.player_name(cx));
-        };
-        let service = self.service.as_ref().expect("saved account service");
-        service.preview(account, self.proxy.clone())
+    pub(super) fn preview_session(&self) -> Option<PreviewSession> {
+        Some(
+            self.service
+                .as_ref()?
+                .preview(self.selected()?, self.proxy.clone()),
+        )
     }
 
     fn refresh_accounts(&mut self, cx: &mut Context<'_, Self>) {
@@ -436,20 +422,18 @@ impl AccountsPanel {
     }
 }
 
-fn launch_player(
-    snapshot: Option<&AccountSnapshot>,
-    service: Option<&Arc<DesktopAccounts>>,
+fn launch_player<'a>(
+    snapshot: &'a AccountSnapshot,
+    service: &Arc<DesktopAccounts>,
     fallen_proxy: Option<SignInProxy>,
-    temporary: impl FnOnce() -> String,
-) -> Player {
-    match snapshot.and_then(AccountSnapshot::selected_key) {
-        Some(key) => Player::Saved {
-            service: Arc::clone(service.expect("saved account service")),
-            key,
-            fallen_proxy,
-        },
-        None => Player::offline(temporary()),
-    }
+) -> Option<(&'a str, Player)> {
+    let account = snapshot.selected()?;
+    let player = Player::Saved {
+        service: Arc::clone(service),
+        key: AccountKey::new(snapshot.launcher(), account.id()),
+        fallen_proxy,
+    };
+    Some((account.name(), player))
 }
 
 fn account_service(

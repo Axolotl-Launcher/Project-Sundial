@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The Accounts section of the development panel.
+//! Launcher and Minecraft account management on the home page.
 
 use axlauncher_core::desktop::accounts::{Account, AccountId, AccountKey, LauncherId, Persistence};
 use axlauncher_ui::prelude::*;
@@ -27,7 +27,6 @@ impl Render for AccountsPanel {
         let rows = snapshot.map_or_else(Vec::new, |snapshot| {
             Self::account_rows(snapshot, disabled, cx)
         });
-        let empty = snapshot.is_some() && rows.is_empty();
         GroupBox::new()
             .id("accounts")
             .title(
@@ -45,13 +44,14 @@ impl Render for AccountsPanel {
                         panel.child(Label::new(tr(cx, "accounts.status.loading")))
                     })
                     .child(Label::new(tr(cx, "accounts.minecraft.title")).text_sm())
-                    .child(
-                        Label::new(self.launch_label(cx))
-                            .text_sm()
-                            .text_color(muted),
-                    )
                     .when_some(snapshot, |panel, snapshot| {
-                        panel.child(self.account_commands(snapshot.launcher(), disabled, cx))
+                        panel
+                            .child(
+                                Label::new(self.launch_label(cx))
+                                    .text_sm()
+                                    .text_color(muted),
+                            )
+                            .child(self.account_commands(snapshot.launcher(), disabled, cx))
                     })
                     .when(self.add_offline.is_some(), |panel| {
                         panel.child(self.offline_form(cx))
@@ -64,13 +64,6 @@ impl Render for AccountsPanel {
                     })
                     .when_some(self.error.clone(), |panel, error| {
                         panel.child(Label::new(error).text_sm().text_color(danger))
-                    })
-                    .when(empty, |panel| {
-                        panel.child(
-                            Label::new(tr(cx, "accounts.minecraft.empty"))
-                                .text_sm()
-                                .text_color(muted),
-                        )
                     })
                     .children(rows),
             )
@@ -87,10 +80,7 @@ impl AccountsPanel {
                     ("provider", account_provider(account, cx)),
                 ],
             ),
-            None => interpolate(
-                tr(cx, "accounts.identity.temporary"),
-                &[("name", &self.player_name(cx))],
-            ),
+            None => tr(cx, "accounts.identity.required").to_owned(),
         }
     }
 
@@ -100,9 +90,6 @@ impl AccountsPanel {
         disabled: bool,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        let temporary = self
-            .selected()
-            .map(|_| Self::temporary_button(launcher, disabled, cx));
         h_flex()
             .gap_2()
             .flex_wrap()
@@ -133,7 +120,6 @@ impl AccountsPanel {
                     })),
             )
             .child(self.third_party_button(launcher, disabled, cx))
-            .children(temporary)
             .into_any_element()
     }
 
@@ -331,15 +317,6 @@ impl AccountsPanel {
             }
             AccountId::Offline(_) => (),
         }
-    }
-
-    fn temporary_button(launcher: LauncherId, disabled: bool, cx: &Context<'_, Self>) -> Button {
-        Button::new("use-temporary-player")
-            .label(tr(cx, "accounts.temporary.use"))
-            .disabled(disabled)
-            .on_click(cx.listener(move |view, _, _, cx| {
-                view.change_accounts(AccountAction::Select { launcher, id: None }, cx)
-            }))
     }
 
     fn device_controls(url: &str, code: &str, cx: &Context<'_, Self>) -> AnyElement {

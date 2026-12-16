@@ -267,6 +267,9 @@ pub struct ProjectHit {
     pub date_modified: Option<String>,
     pub featured_gallery: Option<String>,
     #[serde(default)]
+    pub gallery: Vec<String>,
+    pub follows: Option<u64>,
+    #[serde(default)]
     pub display_categories: Vec<String>,
     #[serde(default)]
     pub versions: Vec<String>,
@@ -294,6 +297,7 @@ pub struct Project {
     pub source_url: Option<String>,
     pub wiki_url: Option<String>,
     pub discord_url: Option<String>,
+    pub donation_urls: Option<Vec<DonationLink>>,
     #[serde(default)]
     pub gallery: Vec<ProjectGalleryImage>,
     #[serde(default)]

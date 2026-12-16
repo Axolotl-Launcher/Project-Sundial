@@ -9,11 +9,12 @@ async fn known_counterpart_is_shown_without_its_result_and_skipped_on_the_next_p
     let fetch = Catalogs::default();
     let more = crate::desktop::curseforge::PageRequest::new(16, PAGE_SIZE).unwrap();
     fetch.window(Modrinth, 0, vec![project(Modrinth, "alpha", 900)], None);
-    fetch.window(
+    fetch.window_with_total(
         CurseForge,
         0,
         (100..116).map(|id| project(CurseForge, id, 0)).collect(),
         Some(Cursor::CurseForge(more)),
+        17,
     );
     fetch.window(CurseForge, 16, vec![project(CurseForge, "42", 10)], None);
     let pair = (
@@ -21,33 +22,33 @@ async fn known_counterpart_is_shown_without_its_result_and_skipped_on_the_next_p
         SourceRef(CurseForge, "42".into()).project_ref().unwrap(),
     );
     let known = Arc::new(PairMap::from_pairs(&[pair]));
-    let Lookup::Search { page, .. } = search_page(
-        request("example", ProjectKind::Mod),
-        None,
-        &fetch,
-        None,
-        true,
-        known,
-    )
-    .await
-    .unwrap() else {
-        panic!("expected search results");
-    };
+    let (page, _, total) = expect_search(
+        search_page(
+            request("example", ProjectKind::Mod),
+            None,
+            &fetch,
+            None,
+            true,
+            known,
+        )
+        .await,
+    );
     assert_eq!(page.items[0].counterpart, Some((CurseForge, "42".into())));
+    assert_eq!(total, 18);
     assert_eq!(page.items[0].downloads, Some(900));
-    let Lookup::Search { page, .. } = search_page(
-        request("example", ProjectKind::Mod),
-        page.next,
-        &fetch,
-        None,
-        true,
-        Arc::default(),
-    )
-    .await
-    .unwrap() else {
-        panic!("expected search results");
-    };
+    let (page, _, total) = expect_search(
+        search_page(
+            request("example", ProjectKind::Mod),
+            page.next,
+            &fetch,
+            None,
+            true,
+            Arc::default(),
+        )
+        .await,
+    );
     assert_eq!(ids(&page), ["115"]);
+    assert_eq!(total, 17);
     assert!(page.next.is_none());
 }
 
@@ -60,7 +61,7 @@ async fn only_confirmed_pairs_fuse_projects_with_matching_names() {
         item.name = "Example project".into();
         fetch.window(source, 0, vec![item], None);
     }
-    let (page, _) = expect_search(
+    let (page, _, total) = expect_search(
         search_page(
             request("example", ProjectKind::Mod),
             None,
@@ -72,6 +73,7 @@ async fn only_confirmed_pairs_fuse_projects_with_matching_names() {
         .await,
     );
     assert_eq!(ids(&page), ["modern", "42"]);
+    assert_eq!(total, 2);
     assert!(page.items.iter().all(|item| item.counterpart.is_none()));
 }
 
@@ -92,7 +94,7 @@ async fn confirmed_counterparts_in_the_same_window_contribute_to_one_result() {
         SourceRef(Modrinth, "alpha".into()).project_ref().unwrap(),
         SourceRef(CurseForge, "42".into()).project_ref().unwrap(),
     );
-    let (page, _) = expect_search(
+    let (page, _, total) = expect_search(
         search_page(
             request("example", ProjectKind::Mod),
             None,
@@ -104,6 +106,7 @@ async fn confirmed_counterparts_in_the_same_window_contribute_to_one_result() {
         .await,
     );
     assert_eq!(ids(&page), ["42", "other"]);
+    assert_eq!(total, 2);
     assert_eq!(page.items[0].counterpart, Some((Modrinth, "alpha".into())));
     assert_eq!(page.items[0].downloads, Some(500));
 }

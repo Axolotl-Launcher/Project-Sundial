@@ -20,6 +20,8 @@ mod local;
 
 const WINDOW: usize = PAGE_SIZE as usize;
 const MAX_WINDOWS_PER_PAGE: usize = 2;
+/// A long jump yields a resumable cursor between pages.
+const MAX_PAGES_PER_LOOKUP: usize = 8;
 
 pub(super) struct SearchRequest {
     pub scope: SearchScope,
@@ -90,11 +92,38 @@ async fn search_page(
             1,
         ),
     };
-    let mut items = collect_page(&mut cursor, &request, &rewritten, names, fetch, windows).await;
-    let (next, sources) = cursor.finish(&mut items);
+    let consumed = cursor
+        .seek(async |pending| {
+            request_window(pending, &request, &rewritten, None, fetch)
+                .await
+                .1
+        })
+        .await?;
+    let mut items = collect_page(
+        &mut cursor,
+        &request,
+        &rewritten,
+        names,
+        fetch,
+        windows,
+        consumed,
+    )
+    .await;
+    for _ in 1..MAX_PAGES_PER_LOOKUP {
+        if items.is_empty() || !cursor.skip_page() {
+            break;
+        }
+        items = collect_page(&mut cursor, &request, &rewritten, names, fetch, 0, 0).await;
+    }
+    let (number, end) = cursor.position();
+    let offset = end - items.len();
+    let (next, sources, total) = cursor.finish(&mut items);
     Ok(Lookup::Search {
         page: Page { items, next },
         sources,
+        total,
+        number,
+        offset,
     })
 }
 
@@ -105,9 +134,10 @@ async fn collect_page(
     names: Option<&NameIndex>,
     fetch: &impl SourceFetch,
     mut windows: usize,
+    consumed: usize,
 ) -> Vec<ProjectSummary> {
     let mut items = Vec::with_capacity(WINDOW);
-    while items.len() < WINDOW {
+    while consumed + items.len() < WINDOW {
         match cursor.take() {
             Take::Item(item) => items.push(*item),
             Take::Refill(indices) if windows < MAX_WINDOWS_PER_PAGE => {

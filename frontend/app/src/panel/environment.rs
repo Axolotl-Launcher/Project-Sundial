@@ -12,8 +12,8 @@ use axlauncher_core::desktop::settings::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, Context, Disableable, ElementId, Entity, GroupBox, Hsla,
-    InputEvent, InputState, IntoElement, Label, QuietSwitch, Window, h_flex, v_flex,
+    ActiveTheme, AnyElement, App, Context, DesignIcon, Disableable, ElementId, Entity, Hsla,
+    InputEvent, InputState, IntoElement, Label, Window, h_flex, library, v_flex,
 };
 
 use crate::i18n::tr;
@@ -108,13 +108,7 @@ impl RootView {
         }
     }
 
-    pub(super) fn render_environment(
-        &mut self,
-        language_picker: impl IntoElement,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
-        let muted = cx.theme().muted_foreground;
-        let paths = environment_paths(self.paths.as_ref(), muted, cx);
+    pub(super) fn render_environment(&self, cx: &Context<'_, Self>) -> AnyElement {
         let read_only = self.settings_readonly();
         let language = self.game_language.value(cx);
         let save_disabled = read_only
@@ -122,72 +116,83 @@ impl RootView {
                 settings.theme() == self.theme
                     && language.trim() == settings.default_game_language()
             });
-
-        GroupBox::new()
+        let mut themes = library::track(cx);
+        for (light, icon, key) in [
+            (false, DesignIcon::Moon, "settings.theme.dark"),
+            (true, DesignIcon::Sun, "settings.theme.light"),
+        ] {
+            let active = (self.theme == ThemeChoice::Light) == light;
+            let option = library::choice(key, active, cx)
+                .icon(icon)
+                .label(tr(cx, key))
+                .disabled(read_only)
+                .debug_selector(move || key.into())
+                .on_click(cx.listener(move |view, _, _, cx| view.toggle_theme(light, cx)));
+            themes = themes.child(option);
+        }
+        let game = self.game_language.render(read_only, cx).w_48();
+        let save = library::button("settings-save", library::Tone::Strong, cx)
+            .label(tr(cx, "settings.save"))
+            .icon(DesignIcon::Check)
+            .disabled(save_disabled)
+            .on_click(cx.listener(|view, _, window, cx| view.save_settings(window, cx)));
+        v_flex()
             .id("environment")
-            .title(
-                Label::new(tr(cx, "settings.title"))
-                    .text_sm()
-                    .text_color(muted),
+            .gap_3()
+            .w_full()
+            .flex_shrink_0()
+            .child(
+                library::settings_group(tr(cx, "settings.appearance"), DesignIcon::Palette, cx)
+                    .child(library::settings_row(tr(cx, "settings.theme"), themes)),
             )
             .child(
-                v_flex()
+                library::settings_group(tr(cx, "settings.languages"), DesignIcon::Languages, cx)
+                    .child(self.render_language_picker(cx))
+                    .child(library::settings_row(
+                        tr(cx, "settings.game-language.label"),
+                        game,
+                    )),
+            )
+            .child(
+                h_flex()
+                    .w_full()
+                    .justify_end()
                     .gap_3()
-                    .child(language_picker)
-                    .children(self.workspace_controls(cx))
-                    .child(self.minecraft_root_controls(read_only, cx))
-                    .children(paths)
-                    .child(self.settings_controls(cx, read_only, save_disabled))
-                    .child(
-                        Label::new(format!("settings.json: {}", self.settings_origin(cx)))
-                            .text_xs()
-                            .text_color(muted),
-                    )
-                    .children(self.environment_feedback.render(cx)),
+                    .children(self.environment_feedback.render(cx))
+                    .child(save),
             )
             .into_any_element()
     }
 
-    fn settings_controls(
-        &self,
-        cx: &mut Context<'_, Self>,
-        read_only: bool,
-        save_disabled: bool,
-    ) -> AnyElement {
-        v_flex()
-            .gap_3()
-            .child(
-                QuietSwitch::new(
-                    "theme-switch",
-                    tr(cx, "settings.theme.light"),
-                    self.theme == ThemeChoice::Light,
-                )
-                .on_change(cx.listener(|this, light, _window, cx| {
-                    this.toggle_theme(*light, cx);
-                })),
+    pub(super) fn render_directories(&self, cx: &mut Context<'_, Self>) -> AnyElement {
+        let muted = cx.theme().muted_foreground;
+        let paths = environment_paths(self.paths.as_ref(), muted, cx);
+        let mut body = v_flex().gap_3().flex_shrink_0().w_full();
+        if let Some(workspace) = self.workspace_controls(cx) {
+            body = body.child(
+                library::settings_group(tr(cx, "settings.workspace.label"), DesignIcon::Folder, cx)
+                    .child(workspace),
+            );
+        }
+        body.child(
+            library::settings_group(
+                tr(cx, "settings.minecraft-roots.title"),
+                DesignIcon::Boxes,
+                cx,
             )
-            .child(
-                h_flex()
-                    .gap_3()
-                    .flex_wrap()
-                    .items_end()
-                    .child(
-                        v_flex()
-                            .gap_1()
-                            .w_48()
-                            .child(Label::new(tr(cx, "settings.game-language.label")).text_sm())
-                            .child(self.game_language.render(read_only, cx)),
-                    )
-                    .child(
-                        Button::new("settings-save")
-                            .label(tr(cx, "settings.save"))
-                            .disabled(save_disabled)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.save_settings(window, cx);
-                            })),
-                    ),
-            )
-            .into_any_element()
+            .child(self.minecraft_root_controls(self.settings_readonly(), cx)),
+        )
+        .children(self.environment_feedback.render(cx))
+        .child(
+            library::settings_group(tr(cx, "settings.paths.title"), DesignIcon::Files, cx)
+                .children(paths)
+                .child(
+                    Label::new(format!("settings.json · {}", self.settings_origin(cx)))
+                        .text_xs()
+                        .text_color(muted),
+                ),
+        )
+        .into_any_element()
     }
 
     fn settings_origin(&self, cx: &App) -> String {

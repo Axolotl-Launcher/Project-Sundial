@@ -4,20 +4,84 @@
 use url::Url;
 
 use super::{
-    ExternalDownload, ProjectKind, Provider, VersionFile,
+    ExternalDownload, Provider, VersionFile,
     identity::{PairMap, SourceRef},
 };
 
 mod cursor;
 mod fusion;
+mod kind;
+mod profile;
+pub use kind::ProjectKind;
+pub use profile::{Contributor, ProjectLink, ProjectProfile};
 
 pub use cursor::PageCursor;
 pub(super) use cursor::{Cursor, Pending, SearchCursor};
 pub(super) use fusion::Take;
 
+/// A project that a release cannot work without, as published by its catalog.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct RequiredDependency {
+    pub provider: Provider,
+    pub project_id: Option<String>,
+    /// The exact release the author pinned, when the catalog records one.
+    pub version_id: Option<String>,
+}
+
+/// A Modrinth requirement can identify just the exact release.
+pub(super) fn modrinth_required(
+    dependencies: &[axlauncher_spi::modrinth::VersionDependency],
+) -> Vec<RequiredDependency> {
+    dependencies
+        .iter()
+        .filter(|dependency| {
+            matches!(
+                dependency.dependency_type,
+                axlauncher_spi::modrinth::DependencyType::Required
+            )
+        })
+        .filter(|dependency| dependency.project_id.is_some() || dependency.version_id.is_some())
+        .map(|dependency| RequiredDependency {
+            provider: Provider::Modrinth,
+            project_id: dependency.project_id.clone(),
+            version_id: dependency.version_id.clone(),
+        })
+        .collect()
+}
+
+pub(super) fn curseforge_required(
+    dependencies: &[crate::desktop::curseforge::FileDependency],
+) -> Vec<RequiredDependency> {
+    // The CurseForge `RelationType` for a dependency the file cannot run without.
+    const REQUIRED_DEPENDENCY: u8 = 3;
+    dependencies
+        .iter()
+        .filter(|dependency| dependency.relation_type == REQUIRED_DEPENDENCY)
+        .map(|dependency| RequiredDependency {
+            provider: Provider::CurseForge,
+            project_id: Some(dependency.mod_id.to_string()),
+            version_id: None,
+        })
+        .collect()
+}
+
+/// The outcome of a source participating in this search.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SourceStatus {
+    Ok,
+    Failed(String),
+    Skipped(SkipReason),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SkipReason {
+    MissingApiKey,
+}
+
 pub(super) struct SourceWindow {
     pub items: Vec<ProjectSummary>,
     pub next: Option<Cursor>,
+    pub total: u64,
 }
 
 #[non_exhaustive]
@@ -36,11 +100,17 @@ pub struct ProjectSummary {
     pub name: String,
     pub summary: String,
     pub icon_url: Option<String>,
+    /// The project's own showcase image for a grid cover.
+    pub cover_url: Option<String>,
+    /// The display name of the project's owner.
+    pub author: Option<String>,
     pub kinds: Vec<ProjectKind>,
     pub name_zh: Option<String>,
     pub name_en: Option<String>,
     /// Lifetime downloads as reported by the catalog.
     pub downloads: Option<u64>,
+    /// Followers on Modrinth or likes on CurseForge, when the catalog reports them.
+    pub follows: Option<u64>,
     /// When the project last changed, as an RFC 3339 timestamp.
     pub updated: Option<String>,
     /// Catalog categories: Modrinth slugs or CurseForge display names.
@@ -62,9 +132,12 @@ impl ProjectSummary {
 #[non_exhaustive]
 pub struct ProjectDetails {
     pub project: ProjectSummary,
+    pub profile: ProjectProfile,
     pub counterpart: Option<ProjectSummary>,
     pub description: Result<Description, String>,
     pub versions: Result<Page<VersionSummary>, String>,
+    /// A target-specific preview, independent of pagination in the full project view.
+    pub matching_release: Result<Option<VersionSummary>, String>,
 }
 
 #[non_exhaustive]
@@ -111,9 +184,22 @@ pub struct VersionSummary {
     pub loaders: Vec<String>,
     pub files: Vec<VersionFile>,
     pub(in crate::desktop) external_downloads: Vec<ExternalDownload>,
+    /// Projects this release directly requires; empty for catalogs without file downloads.
+    pub dependencies: Vec<RequiredDependency>,
 }
 
 impl VersionSummary {
+    pub fn primary_file(&self) -> Option<&VersionFile> {
+        self.files
+            .iter()
+            .find(|file| file.is_primary())
+            .or_else(|| self.files.first())
+    }
+
+    pub fn primary_download(&self) -> Option<&VersionFile> {
+        self.primary_file().filter(|file| file.download_available())
+    }
+
     /// Links that let the browser download an archive for the selected version.
     pub fn external_downloads(&self) -> &[ExternalDownload] {
         &self.external_downloads

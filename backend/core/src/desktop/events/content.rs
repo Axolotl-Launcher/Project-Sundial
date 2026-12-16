@@ -86,6 +86,8 @@ pub enum ContentError {
     InstanceChanged,
     #[error("the content runtime is unavailable")]
     Runtime,
+    #[error("content inspection failed: {0}")]
+    Inspection(String),
     #[error("content version lookup failed: {0}")]
     Catalog(String),
     #[error("content review failed: {0}")]
@@ -122,6 +124,7 @@ impl From<ContentError> for ContentFailure {
         match error {
             ContentError::InstanceChanged => Self::InstanceChanged,
             ContentError::Runtime
+            | ContentError::Inspection(_)
             | ContentError::Catalog(_)
             | ContentError::Plan(_)
             | ContentError::Profile(_)

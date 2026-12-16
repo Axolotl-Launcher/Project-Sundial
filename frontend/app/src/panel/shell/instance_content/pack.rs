@@ -4,7 +4,6 @@
 use std::sync::Arc;
 
 use axlauncher_core::desktop::{
-    content_catalog::Provider,
     instance_model::{Instance, InstanceId},
     instance_settings::{InstanceTarget, submit_unlink_pack},
     instances::InstanceCommandError,
@@ -13,74 +12,47 @@ use axlauncher_core::desktop::{
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     Anchor, AnyElement, App, Button, ConfirmationKind, Context, DesignIcon, Div, Icon, IconName,
-    NoteTone, NotificationType, QuietMenuItem, TagKind, WeakEntity, Window, WindowExt, cart_note,
-    compact_secondary_button, filled_icon_button, h_flex, list_meta, open_quiet_confirmation,
-    quiet_dropdown, quiet_toast, tag, tonal_button,
+    NoteTone, NotificationType, QuietMenuItem, WeakEntity, Window, WindowExt, cart_note,
+    compact_secondary_button, h_flex, library, open_quiet_confirmation, quiet_dropdown,
+    quiet_toast, tonal_button,
 };
 
 use crate::i18n::{interpolate, tr};
 use crate::panel::discover_modpacks::PackCheck;
-use crate::project_content::provider_label;
 
 use super::RootView;
 
-pub(super) fn pack_meta(entry: &Instance, cx: &App) -> Option<Div> {
-    let link = entry.pack_link()?;
-    let provider = Provider::from(link.project.platform()?);
-    let label = interpolate(
-        tr(cx, "modpack-link.meta"),
-        &[("version", &link.version_label)],
-    );
-    Some(
-        h_flex()
-            .gap_1p5()
-            .child(tag(
-                "instance-pack-source",
-                TagKind::Source,
-                provider_label(provider),
-                cx,
-            ))
-            .child(list_meta(Some(DesignIcon::Package.into()), label, cx)),
-    )
-}
-
 impl RootView {
-    pub(super) fn pack_actions(
-        &self,
-        entry: &Instance,
-        cx: &Context<'_, Self>,
-    ) -> Option<AnyElement> {
-        entry.pack_link()?;
+    pub(super) fn pack_actions(&self, entry: &Instance, cx: &Context<'_, Self>) -> AnyElement {
+        let linked = entry.pack_link().is_some();
         let id = entry.id();
         let can_check = ModpackClient::can_check_update(entry);
         let checking = matches!(self.pack_check(entry), Some(PackCheck::Checking(_)))
             || self.upgrade_pending(id, cx);
         let view = cx.entity().downgrade();
-        let trigger = filled_icon_button(
+        let trigger = library::icon_button(
             "instance-more",
-            IconName::EllipsisVertical,
+            DesignIcon::Ellipsis,
             tr(cx, "instances.more"),
-            false,
             cx,
         );
-        Some(quiet_dropdown(
-            trigger,
-            Anchor::TopRight,
-            false,
-            move |menu, _, cx| {
-                let menu = match can_check {
-                    true => menu.item(Self::check_item(view.clone(), id, checking, cx)),
-                    false => menu,
-                };
-                let view = view.clone();
-                menu.item(
-                    QuietMenuItem::new(tr(cx, "modpack-link.unlink"))
-                        .icon(DesignIcon::Unlink)
-                        .danger(true)
-                        .on_click(move |window, cx| Self::confirm_unlink(&view, id, window, cx)),
-                )
-            },
-        ))
+        if !linked {
+            return Self::reload_menu(trigger, view);
+        }
+        quiet_dropdown(trigger, Anchor::TopRight, false, move |menu, _, cx| {
+            let menu = menu.item(Self::reload_item(view.clone(), cx));
+            let menu = match can_check {
+                true => menu.item(Self::check_item(view.clone(), id, checking, cx)),
+                false => menu,
+            };
+            let view = view.clone();
+            menu.item(
+                QuietMenuItem::new(tr(cx, "modpack-link.unlink"))
+                    .icon(DesignIcon::Unlink)
+                    .danger(true)
+                    .on_click(move |window, cx| Self::confirm_unlink(&view, id, window, cx)),
+            )
+        })
     }
 
     pub(super) fn pack_update_strip(
@@ -244,4 +216,18 @@ fn report_unlink(
         ),
     };
     window.push_notification(quiet_toast(tone, message, cx), cx);
+}
+impl RootView {
+    fn reload_item(root: WeakEntity<RootView>, cx: &App) -> QuietMenuItem {
+        QuietMenuItem::new(tr(cx, "navigation.reload"))
+            .icon(DesignIcon::RefreshCw)
+            .on_click(move |window, cx| {
+                RootView::update_root(&root, cx, |view, cx| view.reload(window, cx))
+            })
+    }
+    fn reload_menu(trigger: Button, view: WeakEntity<RootView>) -> AnyElement {
+        quiet_dropdown(trigger, Anchor::TopRight, false, move |menu, _, cx| {
+            menu.item(Self::reload_item(view.clone(), cx))
+        })
+    }
 }

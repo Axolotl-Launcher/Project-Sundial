@@ -9,13 +9,14 @@ use gpui_kit::{
     prelude::FluentBuilder,
 };
 
+use crate::surfaces::choice_background;
 use crate::{
     ActiveTheme, AnyElement, App, Context, Div, ElementId, FontWeight, Hsla, Icon, IconName,
     InteractiveElement, IntoElement, MouseButton, ParentElement, Role, SharedString, Stateful,
     StatefulInteractiveElement, Styled, div, h_flex, px, rgb, rgba, tokens, v_flex,
 };
 
-use super::{MenuEntry, QuietMenu, QuietMenuItem};
+use super::{MenuEntry, QuietMenu, QuietMenuItem, item::Leading};
 
 struct ItemAppearance {
     bg: Option<Hsla>,
@@ -126,6 +127,7 @@ impl QuietMenu {
             .id(item_id)
             .w_full()
             .h(height)
+            .flex_shrink_0()
             .ps(inset, cx)
             .pe(tokens::MENU_ITEM_INSET, cx)
             .rounded(tokens::MENU_ITEM_RADIUS)
@@ -135,7 +137,7 @@ impl QuietMenu {
             .when_some(appearance.bg, |row, bg| row.bg(bg));
 
         let row = Self::wire_item(row, item, index, cx);
-        item.render_row_content(row, highlighted, &appearance, colors)
+        item.render_row_content(row, highlighted, &appearance, cx)
     }
 
     fn wire_item(
@@ -175,32 +177,28 @@ fn item_appearance(
             weight: tokens::INPUT_WEIGHT,
         };
     }
+    let bg = choice_background(checked, highlighted, cx);
     if checked {
-        let accent: Hsla = rgb(colors.menu_accent).into();
+        let accent: Hsla = rgb(colors.accent_text).into();
         return ItemAppearance {
-            bg: Some(rgb(colors.menu_selected_bg).into()),
+            bg,
             text: accent,
             icon: accent,
-            weight: if rich {
-                FontWeight::EXTRA_BOLD
-            } else {
-                FontWeight::BOLD
-            },
+            weight: tokens::SELECT_WEIGHT,
         };
     }
-    let hover_bg = highlighted.then(|| rgba(colors.menu_hover).into());
     if item.danger {
-        let danger: Hsla = rgb(colors.menu_danger).into();
+        let danger: Hsla = rgb(colors.danger_text).into();
         return ItemAppearance {
-            bg: hover_bg,
+            bg,
             text: danger,
             icon: danger,
             weight: tokens::INPUT_WEIGHT,
         };
     }
     ItemAppearance {
-        bg: hover_bg,
-        text: cx.theme().foreground,
+        bg,
+        text: cx.theme().popover_foreground,
         icon: rgb(colors.icon_button_foreground).into(),
         weight: if rich {
             tokens::SELECT_WEIGHT
@@ -216,7 +214,7 @@ impl QuietMenuItem {
         row: Stateful<Div>,
         highlighted: bool,
         appearance: &ItemAppearance,
-        colors: &'static crate::palette_colors::Colors,
+        cx: &App,
     ) -> AnyElement {
         row.test_support()
             .role(Role::MenuItem)
@@ -225,12 +223,12 @@ impl QuietMenuItem {
             .when_some(self.checked.map(Toggled::from), |row, state| {
                 row.aria_toggled(state)
             })
-            .child(self.render_content(appearance, colors))
+            .child(self.render_content(appearance, cx))
             .when(self.checked == Some(true), |row| {
                 row.child(
                     Icon::new(IconName::Check)
                         .size(tokens::MENU_CHECK_SIZE)
-                        .text_color(rgb(colors.menu_accent)),
+                        .text_color(appearance.icon),
                 )
             })
             .into_any_element()
@@ -243,17 +241,22 @@ impl QuietMenuItem {
                 tokens::MENU_PICKER_ROW_HEIGHT,
                 tokens::MENU_PICKER_ROW_START,
             )
+        } else if matches!(self.leading, Some(Leading::Artwork(_))) {
+            (true, tokens::MENU_ART_ROW_HEIGHT, tokens::MENU_ITEM_INSET)
         } else {
             (false, tokens::MENU_ITEM_HEIGHT, tokens::MENU_ITEM_INSET)
         }
     }
 
-    fn render_content(
-        &self,
-        appearance: &ItemAppearance,
-        colors: &'static crate::palette_colors::Colors,
-    ) -> AnyElement {
+    fn render_content(&self, appearance: &ItemAppearance, cx: &App) -> AnyElement {
+        let colors = crate::Palette::current(cx).colors();
         let rich = self.subtitle.is_some();
+        let leading = self.leading.as_ref().map(|item| match item {
+            Leading::Icon(icon) => {
+                item_leading_icon(icon.as_ref().clone(), rich, appearance.icon, colors)
+            }
+            Leading::Artwork(render) => render(cx),
+        });
         let label = div()
             .min_w_0()
             .truncate()
@@ -265,7 +268,7 @@ impl QuietMenuItem {
         let text = match self.subtitle.as_ref() {
             Some(subtitle) => v_flex()
                 .min_w_0()
-                .gap(px(1.))
+                .gap(tokens::MENU_PICKER_TEXT_GAP)
                 .child(label)
                 .child(
                     div()
@@ -285,9 +288,7 @@ impl QuietMenuItem {
             .flex_1()
             .items_center()
             .gap(tokens::MENU_ITEM_INSET)
-            .when_some(self.icon.clone(), |group, icon| {
-                group.child(item_leading_icon(icon, rich, appearance.icon, colors))
-            })
+            .children(leading)
             .child(text)
             .into_any_element()
     }
@@ -313,7 +314,6 @@ fn item_leading_icon(
         .size(tokens::MENU_PICKER_ICON_WELL)
         .rounded(tokens::MENU_PICKER_ICON_RADIUS)
         .bg(rgb(colors.menu_picker_well))
-        .shadow(colors.menu_picker_well_elevation())
         .child(icon.size(tokens::MENU_PICKER_ICON_SIZE).text_color(color))
         .into_any_element()
 }

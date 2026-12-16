@@ -1,13 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The three-step dialog that turns one instance into a modpack archive.
-//!
-//! Opening it refreshes the instance's content once and then reads a snapshot
-//! from the local content index. The user chooses categories, adjusts single
-//! files and names the pack before choosing where to save it.
-
-use std::rc::Rc;
+//! A page for choosing instance files and building an export archive.
+use std::path::PathBuf;
 
 use axlauncher_core::desktop::{
     content::DesktopContent,
@@ -18,28 +13,27 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, Button, CheckboxState, ClickEvent, Context, DialogFooter, Entity, InputState,
-    Pixels, Task, Window, WindowExt, div, open_quiet_dialog, primary_button, px, secondary_button,
+    AnyElement, App, CheckboxState, ClickEvent, Context, DesignIcon, DismissEvent, Div, Entity,
+    EventEmitter, FocusHandle, Focusable, InputState, Render, ScrollableElement, Task, Window, div,
+    library::{Tone, button},
+    motion, primary_button, v_flex, workflow,
 };
 
-use crate::i18n::{interpolate, tr};
+use crate::i18n::tr;
 
 mod categories;
 mod files;
 mod load;
+mod output;
 mod package;
+use output::Output;
+pub(crate) use output::stage_key;
 mod selection;
 
 use load::{Load, RefreshNotice};
 use selection::ExportDraft;
 
-/// Fits the file listing and its sizes beside each other.
-const DIALOG_WIDTH: Pixels = px(720.);
-/// Keeps the footer on screen while a long listing scrolls.
-const BODY_HEIGHT: Pixels = px(440.);
-const STEP_COUNT: usize = 3;
-
-/// The services one export dialog reads from.
+/// The services used for the export snapshot.
 #[derive(Clone)]
 pub(crate) struct ExportServices {
     pub(crate) content: DesktopContent,
@@ -48,49 +42,25 @@ pub(crate) struct ExportServices {
     pub(crate) data: DataRoot,
 }
 
-/// What one completed dialog submits.
+/// A validated export after the archive destination has been chosen.
+#[derive(Clone)]
 pub(crate) struct ExportRequest {
+    pub(crate) destination: PathBuf,
     pub(crate) instance: Instance,
     pub(crate) format: ModpackExportFormat,
     pub(crate) metadata: ModpackExportMetadata,
     pub(crate) files: Vec<String>,
 }
 
-type Submit = Rc<dyn Fn(ExportRequest, &mut Window, &mut App)>;
+pub(crate) struct StopExport;
 
-/// Opens the dialog. `requirements` names the game and loader the manifest records.
-pub(crate) fn open_export(
-    instance: Instance,
-    requirements: String,
-    services: ExportServices,
-    submit: Submit,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let dialog = cx.new(|cx| {
-        let mut dialog = ExportDialog::idle(instance, requirements, services, window, cx);
-        dialog.start_load(cx);
-        dialog
-    });
-    present(dialog, submit, window, cx);
-}
-
-/// Shows one dialog entity, drawing its current step on every frame.
-fn present(dialog: Entity<ExportDialog>, submit: Submit, window: &mut Window, cx: &mut App) {
-    open_quiet_dialog(window, cx, move |modal, window, cx| {
-        let (title, body, footer) = dialog.update(cx, |dialog, cx| {
-            (
-                dialog.title(cx),
-                dialog.body(window, cx),
-                dialog.footer(&submit, cx),
-            )
-        });
-        modal
-            .width(DIALOG_WIDTH)
-            .title(title)
-            .child(body)
-            .footer(footer)
-    });
+impl EventEmitter<ExportRequest> for ExportPage {}
+impl EventEmitter<StopExport> for ExportPage {}
+impl EventEmitter<DismissEvent> for ExportPage {}
+impl Focusable for ExportPage {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
 }
 
 /// The archive name a chosen format suggests.
@@ -134,25 +104,11 @@ enum Step {
     Package,
 }
 
-impl Step {
-    fn number(self) -> usize {
-        match self {
-            Self::Categories => 1,
-            Self::Files => 2,
-            Self::Package => 3,
-        }
-    }
-
-    fn key(self) -> &'static str {
-        match self {
-            Self::Categories => "instance-export.step-categories",
-            Self::Files => "instance-export.step-files",
-            Self::Package => "instance-export.step-package",
-        }
-    }
-}
-
-struct ExportDialog {
+pub(crate) struct ExportPage {
+    focus: FocusHandle,
+    output: Output,
+    scroll: axlauncher_ui::ScrollHandle,
+    list_scroll: axlauncher_ui::UniformListScrollHandle,
     instance: Instance,
     requirements: String,
     services: ExportServices,
@@ -167,8 +123,19 @@ struct ExportDialog {
     _loading: Option<Task<()>>,
 }
 
-impl ExportDialog {
-    /// A dialog on its first step that has not started loading.
+impl ExportPage {
+    pub(crate) fn new(
+        instance: Instance,
+        requirements: String,
+        services: ExportServices,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Self {
+        let mut page = Self::idle(instance, requirements, services, window, cx);
+        page.start_load(cx);
+        page
+    }
+
     fn idle(
         instance: Instance,
         requirements: String,
@@ -176,11 +143,15 @@ impl ExportDialog {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx));
-        cx.observe(&search, |_, _, cx| cx.refresh_windows())
-            .detach();
+        let search =
+            cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "instance-export.search")));
+        cx.subscribe(&search, Self::search_changed).detach();
         let package = package::PackageForm::new(instance.name(), window, cx);
         Self {
+            focus: cx.focus_handle(),
+            output: Output::Editing,
+            scroll: axlauncher_ui::ScrollHandle::new(),
+            list_scroll: axlauncher_ui::UniformListScrollHandle::new(),
             instance,
             requirements,
             services,
@@ -196,66 +167,82 @@ impl ExportDialog {
         }
     }
 
-    fn title(&self, cx: &App) -> String {
-        let current = self.step.number().to_string();
-        let total = STEP_COUNT.to_string();
-        interpolate(
-            tr(cx, "instance-export.step"),
-            &[
-                ("current", &current),
-                ("total", &total),
-                ("name", tr(cx, self.step.key())),
-            ],
-        )
+    fn search_changed(
+        &mut self,
+        _: Entity<InputState>,
+        event: &axlauncher_ui::InputEvent,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if matches!(event, axlauncher_ui::InputEvent::Change) {
+            self.reset_scroll(cx);
+        }
     }
 
     fn body(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+        if let Some(status) = self.output_body(cx) {
+            return status;
+        }
         let content = match (&self.load, self.step) {
             (Load::Ready(snapshot), Step::Categories) => {
                 self.categories_step(&snapshot.clone(), window, cx)
             }
-            (Load::Ready(snapshot), Step::Files) => self.files_step(&snapshot.clone(), window, cx),
+            (Load::Ready(snapshot), Step::Files) => {
+                return self.files_step(&snapshot.clone(), window, cx);
+            }
             (Load::Ready(snapshot), Step::Package) => self.package_step(&snapshot.clone(), cx),
             _ => self.loading_view(cx),
         };
-        div()
+        v_flex()
             .id("instance-export-body")
-            .h(BODY_HEIGHT)
+            .size_full()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
+            .vertical_scrollbar(&self.scroll)
+            .gap_3()
+            .children(self.output_error(cx))
             .child(content)
             .into_any_element()
     }
 
-    fn footer(&self, submit: &Submit, cx: &Context<'_, Self>) -> DialogFooter {
+    fn footer(&self, cx: &Context<'_, Self>) -> Div {
+        if let Some(status) = self.output_footer(cx) {
+            return status;
+        }
         let back = match self.step {
-            Step::Categories => secondary_button("instance-export-cancel", false, cx)
-                .label(tr(cx, "modpacks.cancel"))
-                .on_click(|_, window, cx| window.close_dialog(cx)),
-            _ => secondary_button("instance-export-back", false, cx)
+            Step::Categories => workflow::dismiss(tr(cx, "modpacks.cancel"), false, cx),
+            _ => button("instance-export-back", Tone::Plain, cx)
+                .icon(DesignIcon::ChevronLeft)
                 .label(tr(cx, "instance-export.back"))
-                .on_click(cx.listener(|dialog, _, _, cx| dialog.go_back(cx))),
+                .on_click(cx.listener(|page, _, window, cx| {
+                    page.focus.focus(window, cx);
+                    page.go_back(cx)
+                })),
         };
         let forward = match self.step {
-            Step::Package => self.confirm_button(submit.clone(), cx),
+            Step::Package => self.confirm_button(cx),
             _ => primary_button("instance-export-next", !self.load.is_ready(), cx)
+                .icon(DesignIcon::ArrowRight)
                 .label(tr(cx, "instance-export.next"))
-                .on_click(cx.listener(|dialog, _, _, cx| dialog.go_forward(cx))),
+                .debug_selector(|| "instance-export-next".into())
+                .on_click(cx.listener(|page, _, window, cx| {
+                    page.focus.focus(window, cx);
+                    page.go_forward(cx)
+                })),
         };
-        DialogFooter::new().child(back).child(forward)
-    }
-
-    fn confirm_button(&self, submit: Submit, cx: &Context<'_, Self>) -> Button {
-        primary_button("instance-export-confirm", !self.can_submit(cx), cx)
-            .label(tr(cx, "instance-export.confirm"))
-            .on_click(cx.listener(move |dialog, _, window, cx| dialog.submit(&submit, window, cx)))
+        let mut row = workflow::footer(cx).child(back);
+        if let Load::Ready(snapshot) = &self.load {
+            row = row.child(self.selection_summary(snapshot, cx));
+        }
+        row.child(div().flex_1()).child(forward)
     }
 
     fn go_back(&mut self, cx: &mut Context<'_, Self>) {
+        self.output = Output::Editing;
         self.step = match self.step {
             Step::Package => Step::Files,
             Step::Files | Step::Categories => Step::Categories,
         };
-        Self::changed(cx);
+        self.reset_scroll(cx);
     }
 
     fn go_forward(&mut self, cx: &mut Context<'_, Self>) {
@@ -266,49 +253,67 @@ impl ExportDialog {
             Step::Categories => Step::Files,
             Step::Files | Step::Package => Step::Package,
         };
-        Self::changed(cx);
-    }
-
-    fn selected_paths(&self) -> Vec<String> {
-        match &self.load {
-            Load::Ready(snapshot) => self.draft.selected_paths(&snapshot.files),
-            _ => Vec::new(),
-        }
-    }
-
-    fn can_submit(&self, cx: &App) -> bool {
-        self.package.is_complete(cx) && !self.selected_paths().is_empty()
-    }
-
-    fn submit(&self, submit: &Submit, window: &mut Window, cx: &mut App) {
-        if !self.can_submit(cx) {
-            return;
-        }
-        let request = ExportRequest {
-            instance: self.instance.clone(),
-            format: self.package.format,
-            metadata: self.package.metadata(cx),
-            files: self.selected_paths(),
-        };
-        window.close_dialog(cx);
-        submit(request, window, cx);
-    }
-
-    /// Re-renders the dialog, which is drawn from outside this entity.
-    fn changed(cx: &mut Context<'_, Self>) {
-        cx.notify();
-        cx.refresh_windows();
+        self.reset_scroll(cx);
     }
 
     fn checkbox_listener(
         cx: &Context<'_, Self>,
         apply: impl Fn(&mut Self, bool) + 'static,
     ) -> impl Fn(CheckboxState, &ClickEvent, &mut Window, &mut App) + 'static {
-        let listener = cx.listener(move |dialog, state: &CheckboxState, _, cx| {
-            apply(dialog, *state == CheckboxState::Checked);
-            Self::changed(cx);
+        let listener = cx.listener(move |page, state: &CheckboxState, _, cx| {
+            apply(page, *state == CheckboxState::Checked);
+            cx.notify();
         });
         move |state, _, window, cx| listener(&state, window, cx)
+    }
+}
+
+impl Render for ExportPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let labels = [
+            "instance-export.step-categories",
+            "instance-export.step-files",
+            "instance-export.step-package",
+        ]
+        .map(|key| tr(cx, key));
+        let step = self.output.step(self.step as usize);
+        let body = self.body(window, cx);
+        workflow::page()
+            .id("instance-export-page")
+            .debug_selector(|| "instance-export-page".into())
+            .track_focus(&self.focus)
+            .on_key_down(
+                cx.listener(|_, event: &axlauncher_ui::KeyDownEvent, _, cx| {
+                    Self::escape(event, cx)
+                }),
+            )
+            .child(workflow::header(
+                tr(cx, "instance-export.title"),
+                DesignIcon::Package,
+                cx,
+            ))
+            .child(workflow::steps(step, labels, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(motion::slide_pane(
+                        v_flex().size_full().min_h_0().child(body),
+                        "instance-export-step",
+                        step,
+                    )),
+            )
+            .child(self.footer(cx))
+    }
+}
+
+impl ExportPage {
+    fn escape(event: &axlauncher_ui::KeyDownEvent, cx: &mut Context<'_, Self>) {
+        if event.keystroke.key == "escape" {
+            cx.stop_propagation();
+            cx.emit(DismissEvent);
+        }
     }
 }
 

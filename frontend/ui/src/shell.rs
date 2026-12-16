@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The Ardot window shell: a client-drawn 44px title bar on the chrome surface.
+//! The launcher window shell draws its own title bar on the chrome surface.
 //!
 //! The platforms differ in who draws the window controls:
 //!
@@ -15,6 +15,8 @@
 //!   keeps server decorations, its own bar is the window's only set of
 //!   controls.
 
+mod breadcrumb;
+pub use breadcrumb::{breadcrumb, breadcrumb_item, folder_trail};
 mod home;
 mod indicators;
 mod tabs;
@@ -50,10 +52,9 @@ const TRAFFIC_LIGHT_Y: crate::Pixels = px(15.);
 const CONTROL_WIDTH: crate::Pixels = px(46.);
 const CONTROL_ICON: crate::Pixels = px(16.);
 const BRAND_GAP: crate::Pixels = px(10.);
-const BRAND_MARK_WIDTH: crate::Pixels = px(31.);
-const BRAND_MARK_HEIGHT: crate::Pixels = px(22.);
-const BRAND_TEXT: crate::Pixels = px(17.);
-const BRAND_LINE: crate::Pixels = px(22.);
+const BRAND_MARK_SIZE: crate::Pixels = px(28.);
+const BRAND_TEXT: crate::Pixels = px(18.);
+const BRAND_LINE: crate::Pixels = px(24.);
 
 static BRAND_MARK: LazyLock<Arc<Image>> = LazyLock::new(|| {
     Arc::new(Image::from_bytes(
@@ -92,6 +93,7 @@ fn client_decorations() -> Option<crate::WindowDecorations> {
 /// Builds the 44px title bar with the brand mark and name and the window controls.
 pub fn shell_title_bar(
     brand: impl Into<SharedString>,
+    trail: Div,
     close_label: &'static str,
     exit_fullscreen_label: &'static str,
     window: &mut Window,
@@ -115,23 +117,25 @@ pub fn shell_title_bar(
         .w_full()
         .h(TITLE_BAR_HEIGHT)
         .flex_shrink_0()
-        .justify_between()
         .bg(cx.theme().title_bar)
         .pl(start_inset)
-        // Windows handles a double click on the drag area itself.
-        .when(is_macos && !macos_fullscreen, |bar| {
-            bar.on_double_click(|_, window, _| window.titlebar_double_click())
-        })
-        .when(cfg!(target_os = "linux"), |bar| {
-            bar.on_double_click(|_, window, _| window.zoom_window())
-        })
         .when(macos_fullscreen, |bar| {
             bar.child(macos_fullscreen_controls(
                 close_label,
                 exit_fullscreen_label,
             ))
         })
-        .child(drag_region(brand, &dragging, window, cx))
+        .child(
+            drag_region("shell-title-bar-brand", &dragging, window)
+                .flex_shrink_0()
+                .child(brand_mark(brand, cx)),
+        )
+        .child(title_path(trail, cx))
+        .child(
+            drag_region("shell-title-bar-drag", &dragging, window)
+                .min_w(px(54.))
+                .flex_1(),
+        )
         .children(window_controls(window, cx))
 }
 
@@ -162,17 +166,19 @@ fn macos_fullscreen_controls(
 }
 
 /// The bar's empty area: it moves the window and, on Linux, opens the window menu.
-fn drag_region(
-    brand: impl Into<SharedString>,
-    dragging: &Entity<bool>,
-    window: &Window,
-    cx: &App,
-) -> impl IntoElement {
+fn drag_region(id: &'static str, dragging: &Entity<bool>, window: &Window) -> crate::Stateful<Div> {
     let client_decorated = matches!(window.window_decorations(), Decorations::Client { .. });
     let (press, motion, release) = (dragging.clone(), dragging.clone(), dragging.clone());
     h_flex()
-        .id("shell-title-bar-drag")
-        .flex_1()
+        .id(id)
+        .debug_selector(move || id.into())
+        .when(cfg!(target_os = "linux"), |bar| {
+            bar.on_double_click(|_, window, _| window.zoom_window())
+        })
+        .when(
+            cfg!(target_os = "macos") && !window.is_fullscreen(),
+            |bar| bar.on_double_click(|_, window, _| window.titlebar_double_click()),
+        )
         .h_full()
         .window_control_area(WindowControlArea::Drag)
         .on_mouse_down(MouseButton::Left, move |_, window, cx| {
@@ -194,7 +200,23 @@ fn drag_region(
                 window.show_window_menu(event.position);
             })
         })
-        .child(brand_mark(brand, cx))
+}
+fn title_path(trail: Div, cx: &App) -> Div {
+    h_flex()
+        .h_full()
+        .min_w_0()
+        .flex_shrink_1()
+        .mx_2()
+        .gap_2()
+        .child(
+            div()
+                .w(px(1.))
+                .h(px(17.))
+                .bg(cx.theme().border)
+                .flex_shrink_0(),
+        )
+        // Centering the top margin lowers the smaller glyphs by one logical pixel.
+        .child(trail.mt(px(2.)))
 }
 
 fn brand_mark(brand: impl Into<SharedString>, cx: &App) -> impl IntoElement {
@@ -202,15 +224,14 @@ fn brand_mark(brand: impl Into<SharedString>, cx: &App) -> impl IntoElement {
         .gap(BRAND_GAP)
         .child(
             img(BRAND_MARK.clone())
-                .w(BRAND_MARK_WIDTH)
-                .h(BRAND_MARK_HEIGHT)
+                .size(BRAND_MARK_SIZE)
                 .object_fit(crate::ObjectFit::Contain),
         )
         .child(
             div()
                 .text_size(BRAND_TEXT)
                 .line_height(BRAND_LINE)
-                .font_weight(crate::FontWeight::SEMIBOLD)
+                .font_weight(crate::FontWeight::BOLD)
                 .text_color(cx.theme().foreground)
                 .child(brand.into()),
         )

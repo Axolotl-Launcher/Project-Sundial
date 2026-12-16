@@ -232,6 +232,11 @@ path = ".agents/skills/turborepo/**"
 SPDX-FileCopyrightText = "Copyright holder not stated"
 SPDX-License-Identifier = "GPL-3.0-only"
 
+[[annotations]]
+path = "frontend/ui/assets/catalog/bbsmc.ico"
+SPDX-FileCopyrightText = "BBSMC"
+SPDX-License-Identifier = "LicenseRef-Catalog-Marks"
+
 # Official loader marks, used to identify the mod loaders an instance runs.
 [[annotations]]
 path = "frontend/ui/assets/loaders/fabric.png"

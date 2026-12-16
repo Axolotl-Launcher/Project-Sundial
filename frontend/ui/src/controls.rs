@@ -4,7 +4,6 @@
 //! Axolotl presentations of native Kit controls. Callers retain the component's
 //! normal events, accessibility, and state ownership.
 
-mod breadcrumb;
 mod button;
 mod file_picker;
 mod input;
@@ -13,11 +12,11 @@ mod toggle;
 mod toolbar;
 mod tooltip;
 
-pub use breadcrumb::{breadcrumb, breadcrumb_item};
 pub use button::Button;
 pub use file_picker::{choose_directory, choose_file};
 pub(crate) use input::menu_search_box;
 pub use input::{search_input, text_input};
+use select::SelectSurface;
 pub use select::{Select, SelectEvent, SelectState};
 pub use toggle::{CheckboxState, QuietSwitch, quiet_checkbox, quiet_row_checkbox};
 pub use toolbar::{
@@ -43,26 +42,21 @@ const LAUNCH_SMALL_GAP: Pixels = px(5.);
 
 /// Builds the filled action button for the primary action in a decision area.
 pub fn primary_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
-    let colors = Palette::current(cx).colors();
-    let button = shape_action(Button::new(id).primary(), disabled, cx);
-    if disabled {
-        button
-    } else {
-        button.shadow(colors.primary_elevation())
-    }
+    shape_action(Button::new(id).primary(), disabled, cx)
 }
 
 /// Builds the neutral action button for toolbars and dialogs.
 pub fn secondary_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Button {
-    let colors = Palette::current(cx).colors();
-    let button = shape_action(Button::new(id).secondary(), disabled, cx)
+    let theme = cx.theme();
+    shape_action(Button::new(id).secondary(), disabled, cx)
         .font_weight(tokens::SELECT_WEIGHT)
-        .icon_color(rgb(colors.icon_button_foreground));
-    if disabled {
-        button
-    } else {
-        button.shadow(colors.secondary_elevation())
-    }
+        .icon_color(theme.muted_foreground)
+        .border_1()
+        .border_color(if disabled {
+            theme.input.opacity(0.5)
+        } else {
+            theme.input
+        })
 }
 
 /// Builds the shorter neutral action button used in compact instance rows.
@@ -164,7 +158,7 @@ pub fn tonal_button(id: impl Into<ElementId>, disabled: bool, cx: &App) -> Butto
     let fill: crate::Hsla = rgb(Palette::current(cx).colors().accent_soft).into();
     // Kit paints a custom variant's color at a fraction of its strength at rest.
     shape_action(Button::new(id).custom(soft_variant(cx)), disabled, cx)
-        .bg(fill)
+        .when(!disabled, |button| button.bg(fill))
         .font_weight(tokens::SELECT_WEIGHT)
 }
 
@@ -174,8 +168,8 @@ fn soft_variant(cx: &App) -> ButtonCustomVariant {
     ButtonCustomVariant::new(cx)
         .color(fill)
         .foreground(rgb(colors.accent_text).into())
-        .hover(fill.mix_oklab(cx.theme().background, 0.2))
-        .active(fill)
+        .hover(cx.theme().foreground.mix_oklab(fill, 0.04))
+        .active(cx.theme().background.mix_oklab(fill, 0.16))
 }
 
 /// Builds the translucent button for controls floating over page content.
@@ -192,6 +186,8 @@ pub fn glass_button(id: impl Into<ElementId>, cx: &App) -> Button {
         .bg(fill)
         .h(tokens::GLASS_HEIGHT)
         .rounded(tokens::GLASS_RADIUS)
+        .border_1()
+        .border_color(cx.theme().border)
         .shadow(colors.glass_elevation())
 }
 
@@ -256,7 +252,7 @@ pub fn filled_icon_button(
 /// Kit draws a button's icon at this fraction of the button's custom size.
 const KIT_ICON_SCALE: f32 = 0.75;
 
-fn icon_action(
+pub(crate) fn icon_action(
     button: Button,
     icon: impl Into<Icon>,
     label: impl Into<SharedString>,
@@ -292,7 +288,7 @@ where
     D: SelectDelegate + 'static,
     <D::Item as SelectItem>::Value: Clone + PartialEq,
 {
-    styled_select(state, false, disabled, cx)
+    styled_select(state, SelectSurface::Toolbar, disabled, cx)
 }
 
 /// Emphasizes a select whose current value applies a filter or grouping.
@@ -301,12 +297,12 @@ where
     D: SelectDelegate + 'static,
     <D::Item as SelectItem>::Value: Clone + PartialEq,
 {
-    styled_select(state, true, disabled, cx)
+    styled_select(state, SelectSurface::Filtered, disabled, cx)
 }
 
 fn styled_select<D>(
     state: &Entity<SelectState<D>>,
-    active: bool,
+    surface: SelectSurface,
     disabled: bool,
     cx: &App,
 ) -> Select<D>
@@ -315,7 +311,7 @@ where
     <D::Item as SelectItem>::Value: Clone + PartialEq,
 {
     Select::new(state)
-        .active(active)
+        .surface(surface)
         .disabled(disabled)
         .small()
         .h(tokens::SELECT_HEIGHT)
@@ -343,7 +339,6 @@ pub fn active_filter_button(id: impl Into<ElementId>, icon: impl Into<Icon>, cx:
         .text_size(tokens::SELECT_TEXT)
         .line_height(tokens::SELECT_LINE)
         .font_weight(tokens::SELECT_WEIGHT)
-        .shadow(colors.selected_chip_elevation())
         .icon(icon.into().text_color(rgb(colors.accent_text)))
 }
 

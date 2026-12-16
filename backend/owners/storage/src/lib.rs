@@ -50,6 +50,11 @@ pub fn open_for_read(path: &Path) -> io::Result<fs::File> {
     fs::File::open(path)
 }
 
+/// Lists the names already taken in a destination folder, including directories and links.
+pub fn folder_entry_names(folder: &Path) -> io::Result<impl Iterator<Item = io::Result<OsString>>> {
+    Ok(fs::read_dir(folder)?.map(|entry| entry.map(|entry| entry.file_name())))
+}
+
 /// Removes a disposable SQLite database and its journal files if present.
 pub fn remove_database_files(path: &Path) -> io::Result<()> {
     for suffix in ["-wal", "-shm", "-journal", ""] {
@@ -83,7 +88,8 @@ pub use console_log::open_instance_console_log;
 
 pub use axlauncher_storage_layout::{
     AssetPath, ContentWriterLock, DataDir, DataPath, Directory, DirectoryDocument, Document,
-    GameAccess, GameDir, GameLayout, LockError, ManagedFile, RunMode, ScratchSpace, VersionPath,
+    GameAccess, GameDir, GameLayout, InstanceArt, LockError, ManagedFile, RunMode, ScratchSpace,
+    VersionPath,
 };
 mod java_paths;
 #[cfg(windows)]

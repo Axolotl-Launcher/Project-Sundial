@@ -34,13 +34,6 @@ pub use sign_in::{SignInCommit, SignInOutcome, SignInRequest, SignInStage};
 #[cfg(feature = "dev-tools")]
 pub struct PreviewSession(pub(super) axlauncher_launch::plan::Session);
 
-#[cfg(feature = "dev-tools")]
-impl PreviewSession {
-    pub fn offline(name: impl Into<String>) -> Self {
-        Self(axlauncher_launch::plan::Session::offline(name.into()))
-    }
-}
-
 /// The account worker committed a mutation before reading its next snapshot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AccountCommitted(AccountCommit);

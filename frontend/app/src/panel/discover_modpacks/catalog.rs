@@ -21,7 +21,7 @@ use crate::modpacks::{
 };
 
 impl RootView {
-    pub(super) fn open_catalog_pack(
+    pub(in crate::panel) fn open_catalog_pack(
         &self,
         project: CatalogProject,
         window: &mut Window,

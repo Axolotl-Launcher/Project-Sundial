@@ -8,16 +8,14 @@ use axlauncher_core::desktop::modpacks::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, Context, Div, Entity, InputState, NoteTone, QuietMenu, QuietMenuItem,
-    WeakEntity, Window, cart_field, cart_field_trigger, cart_note, quiet_dropdown, rems,
-    text_input, v_flex,
+    AnyElement, App, Context, DesignIcon, Div, Entity, InputState, NoteTone, Window, cart_field,
+    cart_note, h_flex,
+    library::{self, Tone, button},
+    px, text_input, v_flex,
 };
 
-use super::ExportDialog;
+use super::ExportPage;
 use crate::i18n::{interpolate, tr};
-
-/// Separates the groups of the package form.
-const GROUP_GAP: axlauncher_ui::Rems = rems(0.75);
 
 const FORMATS: [ModpackExportFormat; 2] = [
     ModpackExportFormat::Modrinth,
@@ -44,7 +42,7 @@ impl PackageForm {
         let author = cx.new(|cx| InputState::new(window, cx));
         let summary = cx.new(|cx| InputState::new(window, cx));
         for input in [&name, &version] {
-            cx.observe(input, |_, _, cx| cx.refresh_windows()).detach();
+            cx.observe(input, |_, _, cx| cx.notify()).detach();
         }
         Self {
             name,
@@ -74,7 +72,7 @@ impl PackageForm {
     }
 }
 
-impl ExportDialog {
+impl ExportPage {
     pub(super) fn package_step(
         &mut self,
         snapshot: &ModpackExportSnapshot,
@@ -88,22 +86,36 @@ impl ExportDialog {
                 cx,
             )
         };
+        let metadata = library::settings_group(
+            tr(cx, "instance-export.step-package"),
+            DesignIcon::Package,
+            cx,
+        )
+        .child(
+            h_flex()
+                .gap_3()
+                .items_end()
+                .w_full()
+                .child(
+                    field("instance-export.name", &form.name, cx)
+                        .flex_1()
+                        .min_w_0(),
+                )
+                .child(field("instance-export.version", &form.version, cx).w_40()),
+        )
+        .child(field("instance-export.author", &form.author, cx))
+        .child(field("instance-export.summary", &form.summary, cx));
+        let format =
+            library::settings_group(tr(cx, "instance-export.format"), DesignIcon::Files, cx)
+                .child(self.format_field(cx))
+                .child(self.source_summary(snapshot, cx))
+                .children(self.package_notes(snapshot, cx));
         v_flex()
-            .gap(GROUP_GAP)
-            .child(self.selection_summary(snapshot, cx))
-            .child(self.source_summary(snapshot, cx))
-            .children(self.package_notes(snapshot, cx))
-            .child(field("instance-export.name", &form.name, cx))
-            .child(field("instance-export.version", &form.version, cx))
-            .child(field("instance-export.author", &form.author, cx))
-            .child(field("instance-export.summary", &form.summary, cx))
-            .child(self.format_field(cx))
-            .child(cart_note(
-                tr(cx, "instance-export.format-hint"),
-                NoteTone::Muted,
-                None,
-                cx,
-            ))
+            .gap_3()
+            .flex_shrink_0()
+            .w_full()
+            .child(metadata)
+            .child(format)
             .into_any_element()
     }
 
@@ -150,46 +162,31 @@ impl ExportDialog {
     }
 
     fn format_field(&self, cx: &Context<'_, Self>) -> Div {
-        let labels = FORMATS.map(|format| (format, tr(cx, format_key(format)).to_owned()));
-        let current = labels
-            .iter()
-            .find(|(format, _)| *format == self.package.format)
-            .map(|(_, label)| label.clone())
-            .unwrap_or_default();
-        let selected = self.package.format;
-        let trigger = cart_field_trigger("instance-export-format", current, None, false, cx);
-        let view = cx.entity().downgrade();
-        let field = quiet_dropdown(trigger, Anchor::TopLeft, false, move |menu, _, _| {
-            Self::format_menu(menu, &labels, selected, &view)
-        });
-        cart_field(tr(cx, "instance-export.format"), field, cx)
-    }
-
-    fn format_menu(
-        menu: QuietMenu,
-        labels: &[(ModpackExportFormat, String)],
-        selected: ModpackExportFormat,
-        view: &WeakEntity<Self>,
-    ) -> QuietMenu {
-        labels.iter().fold(menu, |menu, (format, label)| {
-            let view = view.clone();
-            let format = *format;
-            menu.item(
-                QuietMenuItem::new(label.clone())
-                    .checked(format == selected)
-                    .on_click(move |_, cx| Self::select_format(&view, format, cx)),
-            )
-        })
-    }
-
-    fn select_format(view: &WeakEntity<Self>, format: ModpackExportFormat, cx: &mut App) {
-        if let Err(error) = view.update(cx, |dialog, cx| {
-            dialog.package.format = format;
-            Self::changed(cx);
-        }) {
-            tracing::debug!(%error, "export format selected after the dialog closed");
+        let mut row = h_flex().gap_2().w_full();
+        for format in FORMATS {
+            let key = format_key(format);
+            let selected = self.package.format == format;
+            let tone = format_tone(selected);
+            row = row.child(
+                button(key, tone, cx)
+                    .flex_1()
+                    .h(px(42.))
+                    .toggled(selected)
+                    .label(tr(cx, key))
+                    .debug_selector(move || key.into())
+                    .on_click(cx.listener(move |page, _, _, cx| page.select_format(format, cx))),
+            );
         }
+        row
     }
+
+    fn select_format(&mut self, format: ModpackExportFormat, cx: &mut Context<'_, Self>) {
+        self.package.format = format;
+        cx.notify();
+    }
+}
+fn format_tone(selected: bool) -> Tone {
+    if selected { Tone::Strong } else { Tone::Subtle }
 }
 
 fn format_key(format: ModpackExportFormat) -> &'static str {

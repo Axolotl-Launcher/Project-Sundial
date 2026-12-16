@@ -133,6 +133,10 @@ impl SettingsSnapshot {
         )
     }
 
+    pub fn is_favorite(&self, entry: &super::super::instance_model::Instance) -> bool {
+        self.data.is_favorite(&entry.preference_key())
+    }
+
     pub fn theme(&self) -> ThemeChoice {
         self.data.theme()
     }

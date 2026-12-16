@@ -4,7 +4,6 @@
 use axlauncher_ui::{AnyElement, Context, IntoElement, QuietTabs, Window};
 
 use super::{Discover, Output, ProjectOutput, ProjectSummary, muted, provider_label};
-use crate::discover::Mode;
 
 impl Discover {
     pub(super) fn render_project_sources(
@@ -45,9 +44,6 @@ impl Discover {
             return;
         }
         let (source, key) = (other.source, other.id.clone());
-        if self.mode == Mode::Project {
-            self.set_project_query(source, &key, window, cx);
-        }
         self.project(source, key, window, cx);
     }
 
@@ -55,7 +51,12 @@ impl Discover {
         let source = provider_label(project.source);
         project.downloads.map_or_else(
             || source.to_owned(),
-            |downloads| format!("{source} · {downloads}"),
+            |downloads| {
+                format!(
+                    "{source} · {}",
+                    super::super::project_labels::compact_count(downloads)
+                )
+            },
         )
     }
 }

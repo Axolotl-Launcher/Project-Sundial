@@ -21,7 +21,6 @@ axlauncher_lab = { workspace = true }
 axlauncher_scheduler = { workspace = true }
 axlauncher_ui = { workspace = true }
 futures = { workspace = true }
-jiff = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros"] }
 tracing = { workspace = true }

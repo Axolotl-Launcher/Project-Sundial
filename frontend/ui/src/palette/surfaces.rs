@@ -1,10 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Stacked work surfaces for dense tool pages such as the seed map.
+//! Shared work surfaces and anchored menus.
 
-use crate::{ActiveTheme, App, BoxShadow, Hsla, Palette, rgb};
-use gpui_kit::component::Colorize;
+use gpui_kit::{
+    base::{POPUP_PRIORITY, Positioner, Presence, Transition},
+    component::Colorize as _,
+};
+
+use crate::{
+    ActiveTheme, AnyElement, App, BoxShadow, Div, ElementId, Hsla, IntoElement, Palette,
+    ParentElement, Pixels, Styled, Window, deferred, px, rgb, rgba, tokens, v_flex,
+};
+
+const POPUP_GAP: Pixels = px(4.);
+const WINDOW_MARGIN: Pixels = px(8.);
 
 /// Five elevation steps, from the page floor to floating overlays.
 #[derive(Clone, Copy)]
@@ -18,18 +28,13 @@ pub struct SurfaceLevels {
     pub accent_text: Hsla,
 }
 
-/// How far a card sits between the page floor and the raised toolbar tone.
-const CARD_MIX: f32 = 0.45;
-
 impl SurfaceLevels {
     pub fn current(cx: &App) -> Self {
         let colors = Palette::current(cx).colors();
-        let floor = cx.theme().background;
-        let raised: Hsla = rgb(colors.toolbar).into();
         Self {
-            floor,
-            card: raised.mix_oklab(floor, CARD_MIX),
-            raised,
+            floor: cx.theme().background,
+            card: rgb(colors.card).into(),
+            raised: rgb(colors.toolbar).into(),
             overlay: rgb(colors.menu_bg).into(),
             border: cx.theme().border,
             accent_soft: rgb(colors.accent_soft).into(),
@@ -41,4 +46,55 @@ impl SurfaceLevels {
     pub fn float_shadow(self, cx: &App) -> Vec<BoxShadow> {
         Palette::current(cx).colors().menu_elevation()
     }
+}
+
+pub(crate) fn menu_surface(cx: &App) -> Div {
+    v_flex()
+        .rounded(tokens::POPUP_RADIUS)
+        .bg(cx.theme().popover)
+        .text_color(cx.theme().popover_foreground)
+        .border_1()
+        .border_color(cx.theme().border)
+        .shadow(Palette::current(cx).colors().menu_elevation())
+}
+
+/// Animate the resolved gap so even a flipped popup moves away from its trigger.
+pub(crate) fn anchored_menu(
+    id: ElementId,
+    positioner: Positioner,
+    surface: impl Styled + IntoElement,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let motion = cx.theme().motion_tokens();
+    let duration = if window.last_input_was_keyboard() {
+        motion.duration_instant
+    } else {
+        motion.duration_normal
+    };
+    let enter = Transition::new(duration).easing(motion.easing_enter.clone());
+    let progress = Presence::new((id, "popup"), true)
+        .transition(enter)
+        .sample(window, cx)
+        .progress;
+    let popup = positioner
+        .offset(POPUP_GAP * progress)
+        .margin(WINDOW_MARGIN)
+        .child(surface.opacity(progress));
+    deferred(popup)
+        .with_priority(POPUP_PRIORITY)
+        .into_any_element()
+}
+
+pub(crate) fn choice_background(checked: bool, highlighted: bool, cx: &App) -> Option<Hsla> {
+    let colors = Palette::current(cx).colors();
+    if checked {
+        let fill = Hsla::from(rgb(colors.menu_selected_bg));
+        return Some(if highlighted {
+            cx.theme().popover_foreground.mix_oklab(fill, 0.04)
+        } else {
+            fill
+        });
+    }
+    highlighted.then(|| rgba(colors.menu_hover).into())
 }

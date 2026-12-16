@@ -1,22 +1,19 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Ardot's minimal Home: the floating dock with playtime statistics and the
-//! current instance's version block. Callers compose the slots.
+//! Home's launch dock and the current instance's version block.
 
 use crate::{
     ActiveTheme, App, Div, FontWeight, IntoElement, Palette, ParentElement, SharedString, Styled,
-    div, h_flex, px, rgb, rgba, tokens, v_flex,
+    SurfaceLevels, div, h_flex, px, rgb, tokens, v_flex,
 };
 
 const DOCK_HEIGHT: crate::Pixels = px(84.);
-const DOCK_RADIUS: crate::Pixels = px(18.);
-const DOCK_START: crate::Pixels = px(28.);
-const DOCK_END: crate::Pixels = px(16.);
+const DOCK_RADIUS: crate::Pixels = px(20.);
+const DOCK_START: crate::Pixels = px(24.);
+const DOCK_END: crate::Pixels = px(20.);
 const DOCK_STAT_GAP: crate::Pixels = px(28.);
 const DOCK_DIVIDER_HEIGHT: crate::Pixels = px(36.);
-const DOCK_DARK: u32 = 0x323549E6;
-const DOCK_LIGHT: u32 = 0xFFFFFFE6;
 const STAT_VALUE_TEXT: crate::Pixels = px(32.);
 const STAT_VALUE_LINE: crate::Pixels = px(34.);
 const STAT_UNIT_TEXT: crate::Pixels = px(14.);
@@ -34,21 +31,14 @@ const VERSION_NAME_LINE: crate::Pixels = px(20.);
 const LOADER_MARK: crate::Pixels = px(20.);
 const AVATAR_SIZE: crate::Pixels = px(44.);
 const AVATAR_RADIUS: crate::Pixels = px(10.);
-const ACCOUNT_GAP: crate::Pixels = px(10.);
-const ACCOUNT_NAME_TEXT: crate::Pixels = px(14.);
-const ACCOUNT_NAME_LINE: crate::Pixels = px(19.);
 const DOCK_ACTIONS_GAP: crate::Pixels = px(16.);
 const LOADER_TEXT: crate::Pixels = px(22.);
 const LOADER_LINE: crate::Pixels = px(28.);
 const LOADER_GAP: crate::Pixels = px(8.);
 
-/// Builds the floating dock; the caller places it and fills its two groups.
+/// Builds the launch dock with slots for its leading and trailing groups.
 pub fn home_dock(cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
-    let fill = match Palette::current(cx) {
-        Palette::Dark => DOCK_DARK,
-        Palette::Light => DOCK_LIGHT,
-    };
+    let surfaces = SurfaceLevels::current(cx);
     h_flex()
         .w_full()
         .h(DOCK_HEIGHT)
@@ -56,13 +46,14 @@ pub fn home_dock(cx: &App) -> Div {
         .pr(DOCK_END)
         .justify_between()
         .rounded(DOCK_RADIUS)
-        .bg(rgba(fill))
-        .shadow(colors.edge_elevation())
+        .bg(surfaces.card)
+        .border_1()
+        .border_color(surfaces.border)
 }
 
 /// Builds the dock's statistics group with dividers between the statistics.
 pub fn home_stats(stats: impl IntoIterator<Item = Div>, cx: &App) -> Div {
-    let divider = rgba(Palette::current(cx).colors().menu_separator);
+    let divider = cx.theme().border;
     let mut group = h_flex().gap(DOCK_STAT_GAP);
     for (index, stat) in stats.into_iter().enumerate() {
         if index > 0 {
@@ -87,7 +78,7 @@ pub fn home_account(
 ) -> Div {
     let colors = Palette::current(cx).colors();
     h_flex()
-        .gap(ACCOUNT_GAP)
+        .gap_3()
         .child(
             h_flex()
                 .size(AVATAR_SIZE)
@@ -104,9 +95,8 @@ pub fn home_account(
                 .gap_0p5()
                 .child(
                     div()
-                        .text_size(ACCOUNT_NAME_TEXT)
-                        .line_height(ACCOUNT_NAME_LINE)
-                        .font_weight(tokens::ACTION_WEIGHT)
+                        .text_base()
+                        .font_weight(tokens::SELECT_WEIGHT)
                         .text_color(cx.theme().foreground)
                         .child(name.into()),
                 )
@@ -140,7 +130,7 @@ pub fn home_stat(
                     div()
                         .text_size(STAT_UNIT_TEXT)
                         .line_height(STAT_UNIT_LINE)
-                        .font_weight(tokens::ACTION_WEIGHT)
+                        .font_weight(tokens::SELECT_WEIGHT)
                         .text_color(rgb(colors.icon_button_foreground))
                         .child(unit.into()),
                 ),
@@ -165,7 +155,7 @@ pub fn home_version_loader(kind: &str, name: impl Into<SharedString>, cx: &App) 
         div()
             .text_size(LOADER_TEXT)
             .line_height(LOADER_LINE)
-            .font_weight(tokens::ACTION_WEIGHT)
+            .font_weight(tokens::INPUT_WEIGHT)
             .text_color(cx.theme().foreground)
             .child(name.into()),
     )
@@ -179,15 +169,16 @@ pub fn home_version_block(
     version: impl Into<SharedString>,
     cx: &App,
 ) -> Div {
-    let colors = Palette::current(cx).colors();
+    let surfaces = SurfaceLevels::current(cx);
     let well = h_flex()
         .size(WELL_SIZE)
         .flex_shrink_0()
         .items_center()
         .justify_center()
         .rounded(WELL_RADIUS)
-        .bg(rgba(colors.glass))
-        .shadow(colors.list_well_elevation())
+        .bg(surfaces.raised)
+        .border_1()
+        .border_color(surfaces.border)
         .child(art);
     let header = h_flex().gap(VERSION_GAP).child(well).child(
         v_flex()
@@ -195,20 +186,17 @@ pub fn home_version_block(
                 div()
                     .text_size(VERSION_NAME_TEXT)
                     .line_height(VERSION_NAME_LINE)
-                    .font_weight(tokens::ACTION_WEIGHT)
+                    .font_weight(tokens::SELECT_WEIGHT)
                     .text_color(cx.theme().foreground)
                     .child(name.into()),
             )
-            .child(caption_text(
-                caption,
-                rgb(colors.icon_button_foreground).into(),
-            )),
+            .child(caption_text(caption, cx.theme().muted_foreground)),
     );
     v_flex().items_start().gap(VERSION_GAP).child(header).child(
         div()
             .text_size(VERSION_TEXT)
             .line_height(VERSION_LINE)
-            .font_weight(FontWeight::BOLD)
+            .font_weight(FontWeight::EXTRA_BOLD)
             .text_color(cx.theme().foreground)
             .child(version.into()),
     )

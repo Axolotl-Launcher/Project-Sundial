@@ -97,15 +97,32 @@ pub(crate) fn loader_name(loader: ModLoaderType) -> &'static str {
 
 /// Loader names carried as tags in CurseForge file metadata.
 pub fn loader_tags(tags: &[String]) -> Vec<String> {
+    project_loaders(tags, &[])
+}
+
+/// Project indexes can name loaders missing from the tags on the latest files.
+pub fn project_loaders(
+    tags: &[String],
+    indexes: &[axlauncher_spi::curseforge::FileIndex],
+) -> Vec<String> {
     [
         ModLoaderType::Forge,
+        ModLoaderType::Cauldron,
+        ModLoaderType::LiteLoader,
         ModLoaderType::Fabric,
         ModLoaderType::Quilt,
         ModLoaderType::NeoForge,
     ]
     .into_iter()
+    .filter(|&loader| {
+        indexes
+            .iter()
+            .any(|file| file.mod_loader == Some(loader as u8))
+            || tags
+                .iter()
+                .any(|tag| tag.eq_ignore_ascii_case(loader_name(loader)))
+    })
     .map(loader_name)
-    .filter(|loader| tags.iter().any(|tag| tag.eq_ignore_ascii_case(loader)))
     .map(str::to_owned)
     .collect()
 }
@@ -116,30 +133,43 @@ pub(crate) fn matches_target(
     target: &Target,
     curseforge_loader_filtered: bool,
 ) -> bool {
-    if !record
-        .game_versions
-        .iter()
-        .any(|game| game == target.minecraft())
-    {
+    let Some(platform) = record.reference.platform() else {
+        return false;
+    };
+    matches_release(
+        platform,
+        &record.game_versions,
+        &record.loaders,
+        target,
+        curseforge_loader_filtered,
+    )
+}
+
+/// Tests catalog release metadata against the same instance rules used during installation.
+pub fn matches_release(
+    platform: Platform,
+    game_versions: &[String],
+    loaders: &[String],
+    target: &Target,
+    curseforge_loader_filtered: bool,
+) -> bool {
+    if !game_versions.iter().any(|game| game == target.minecraft()) {
         return false;
     }
-    match record.reference.platform() {
-        Some(Platform::Modrinth) => record
-            .loaders
+    match platform {
+        Platform::Modrinth => loaders
             .iter()
             .any(|loader| target.loaders().contains(loader)),
-        Some(Platform::CurseForge) => {
+        Platform::CurseForge => {
             is_pack(target)
                 || curseforge_loader_filtered
                 || target.loaders().iter().any(|loader| {
-                    record.loaders.contains(loader)
-                        || record
-                            .game_versions
+                    loaders.contains(loader)
+                        || game_versions
                             .iter()
                             .any(|tag| tag.eq_ignore_ascii_case(loader))
                 })
         }
-        None => false,
     }
 }
 

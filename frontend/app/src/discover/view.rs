@@ -3,24 +3,41 @@
 
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, ButtonVariants, Context, Disableable, ElementId,
-    IntoElement, Label, QuietTabs, Render, ScrollableElement, Sizable, Window, div, h_flex,
-    toolbar_surface, v_flex,
+    ActiveTheme, AnyElement, App, Button, ButtonVariants, CAPSULE_BOTTOM, CAPSULE_HEIGHT, Context,
+    Disableable, ElementId, Focusable, IntoElement, KeyDownEvent, Label, PageLayout, Render,
+    ScrollableElement, Sizable, Skeleton, Window, div, h_flex, motion, px, relative, v_flex,
 };
 
 use axlauncher_content_render::ContentImages;
 use axlauncher_core::desktop::content_catalog::{
-    LocalSuggestion, Page, ProjectSummary, Provider, SourceStatus,
+    LocalSuggestion, ProjectSummary, Provider, SourceStatus,
 };
 
 use crate::i18n::interpolate;
 
-use super::{Discover, Output, PageCursor, ProjectOutput, ProjectTab, provider_label, tr};
+use super::pagination::{Pages, SearchBatch};
+use super::presentation::ResultLayout;
+use super::preview::{PageChange, PreviewOrigin};
+use super::{Discover, Output, ProjectOutput, provider_label, tr};
 
 #[path = "view/bbsmc_download.rs"]
 mod bbsmc_download;
+#[path = "view/download_dialog.rs"]
+mod download_dialog;
+#[path = "view/drawer.rs"]
+mod drawer;
+#[path = "view/grid.rs"]
+mod grid;
+#[path = "view/loading.rs"]
+mod loading;
+#[path = "view/manual_download.rs"]
+mod manual_download;
 #[path = "view/modpacks.rs"]
 mod modpacks;
+#[path = "view/pager.rs"]
+mod pager;
+#[path = "view/profile.rs"]
+mod profile;
 #[path = "view/project.rs"]
 mod project;
 #[path = "view/project_sources.rs"]
@@ -29,65 +46,198 @@ mod project_sources;
 mod results;
 #[path = "view/versions.rs"]
 mod versions;
-use project::project_heading;
 #[cfg(test)]
 use versions::file_id;
 
+/// Space between the last result and the capsule once scrolled to the end.
+const CAPSULE_CLEARANCE: axlauncher_ui::Pixels = px(17.);
+
 impl Render for Discover {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let cart = (!self.modpack_view(cx)).then(|| self.render_cart_panel(window, cx));
-        h_flex()
+        let capsule = self.render_capsule(window, cx);
+        let reserve = capsule.is_some();
+        let pages = self.render_pager(window, cx);
+        let viewport = div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
+            .child(self.render_catalog(reserve, window, cx))
+            .children(capsule);
+        let content = v_flex()
+            .relative()
+            .size_full()
+            .child(viewport)
+            .children(pages)
+            .children(self.render_drawer(window, cx));
+        let exit = self.pending_page.map(|change| match change {
+            PageChange::Expand => motion::PageSlide::Forward,
+            PageChange::Back | PageChange::Drawer => motion::PageSlide::Back,
+        });
+        let key = ("discover-page", usize::from(self.stashed.is_some()));
+        let (content, finished) = motion::exit_page(content, key, exit, window, cx);
+        if finished {
+            cx.defer_in(window, Self::finish_page_change);
+        }
+        div()
             .id("discover")
+            .key_context("Discover")
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key_down))
+            .relative()
             .size_full()
             .min_h_0()
-            .items_start()
-            .child(self.render_catalog(window, cx))
-            .children(cart)
+            .overflow_hidden()
+            .child(content)
+            .when(exit.is_some(), |page| {
+                page.child(div().absolute().inset_0().occlude())
+            })
+            .children(self.render_checkout(window, cx))
     }
 }
 
 impl Discover {
-    /// The toolbar above the scrolling results column.
+    pub(crate) fn project_trail(
+        &self,
+        cx: &axlauncher_ui::App,
+    ) -> Option<(Option<super::InstanceId>, String)> {
+        let stash = self.stashed.as_ref()?;
+        let instance = match stash.origin {
+            super::preview::ProjectOrigin::InstanceContent(id) => Some(id),
+            _ => None,
+        };
+        let name = match (&self.output, &stash.origin) {
+            (Some(Output::Project(details)), _) => {
+                super::project_labels::primary_name(&details.project, cx).to_owned()
+            }
+            (_, super::preview::ProjectOrigin::Preview(origin)) => origin.name.clone(),
+            _ => crate::i18n::tr(cx, "navigation.project").to_owned(),
+        };
+        Some((instance, name))
+    }
+
+    pub(crate) fn back_from_project(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.stashed.is_some() && self.pending_page.is_none() && !self.checkout_open() {
+            self.change_page(PageChange::Back, window, cx);
+        }
+    }
+
+    fn change_page(&mut self, page: PageChange, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.pending_page = Some(page);
+        if cx.reduce_motion() {
+            self.finish_page_change(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn finish_page_change(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        match self.pending_page.take() {
+            Some(PageChange::Expand) => self.expand_preview(window, cx),
+            Some(PageChange::Drawer) => self.leave_full_page(true, window, cx),
+            Some(PageChange::Back) => self.leave_full_page(false, window, cx),
+            None => return,
+        }
+        cx.notify();
+    }
+
+    /// Keyboard shortcuts for the results, preview and full page. Text fields
+    /// keep their own keys; only Escape reaches past them.
+    fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let keystroke = &event.keystroke;
+        let typing = self.input.read(cx).focus_handle(cx).is_focused(window);
+        let previewing = self
+            .preview
+            .as_ref()
+            .is_some_and(|preview| !preview.closing);
+        let handled = match keystroke.key.as_str() {
+            "escape" if self.checkout_open() => {
+                self.close_checkout(cx);
+                true
+            }
+            "escape" if self.stashed.is_some() => {
+                self.change_page(PageChange::Drawer, window, cx);
+                true
+            }
+            "escape" if previewing => {
+                self.close_preview(cx);
+                window.focus(&self.focus, cx);
+                true
+            }
+            "/" if self.stashed.is_none() && !typing && !keystroke.modifiers.modified() => {
+                window.focus(&self.input.read(cx).focus_handle(cx), cx);
+                true
+            }
+            "up" | "down" if previewing && !typing => {
+                self.step_preview(keystroke.key == "down", window, cx);
+                true
+            }
+            "enter" if previewing && keystroke.modifiers.secondary(cx) => {
+                self.change_page(PageChange::Expand, window, cx);
+                true
+            }
+            _ => false,
+        };
+        if handled {
+            cx.stop_propagation();
+        }
+    }
+
+    /// The header, the results bar and the scrolling results column.
     fn render_catalog(
         &self,
+        reserve_capsule: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> impl IntoElement + use<> {
         let notices = v_flex()
-            .px_6()
             .gap_2()
-            .when(self.has_notices(), |notices| notices.py_3())
+            .when(self.has_notices(), |notices| notices.pb_3())
             .children(self.suggestion_list(cx))
-            .children(self.download.label(cx))
-            .children(self.error.as_ref().map(|error| error_label(error, cx)))
-            .when(self.request.is_some(), |view| {
-                view.child(muted(tr(cx, "discover.loading"), cx))
+            .children(self.error.as_ref().map(|error| error_label(error, cx)));
+        let full_page = self.stashed.is_some();
+        let scroll = self.catalog_scroll();
+        let body = PageLayout::new(window)
+            .body()
+            .child(notices)
+            .children(self.result_surface(window, cx));
+        let content = v_flex()
+            .id(if full_page {
+                "discover-project-scroll"
+            } else {
+                "discover-results"
+            })
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(scroll)
+            .on_click(cx.listener(|view, _, window, cx| window.focus(&view.focus, cx)))
+            .child(body)
+            .when(reserve_capsule, |column| {
+                column.child(
+                    div()
+                        .flex_shrink_0()
+                        .h(CAPSULE_HEIGHT + CAPSULE_BOTTOM + CAPSULE_CLEARANCE),
+                )
             });
-        v_flex()
-            .h_full()
-            .flex_1()
+        let page = v_flex()
+            .size_full()
             .min_w_0()
-            .child(self.render_controls(cx))
+            .when(!full_page, |page| {
+                page.child(self.render_controls(window, cx))
+            })
+            .when(full_page, |page| page.pt_4())
             .child(
                 div()
-                    .id("discover-results")
+                    .relative()
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scrollbar()
-                    .child(notices)
-                    .children(
-                        self.output
-                            .as_ref()
-                            .map(|result| self.render_output(result, window, cx)),
-                    ),
-            )
+                    .child(content)
+                    .vertical_scrollbar(scroll),
+            );
+        motion::drill_in(page, "discover-project", full_page)
     }
 
     fn has_notices(&self) -> bool {
-        !self.suggestions.is_empty()
-            || self.download.is_busy()
-            || self.error.is_some()
-            || self.request.is_some()
+        !self.suggestions.is_empty() || self.error.is_some()
     }
 
     fn suggestion_list(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
@@ -102,89 +252,80 @@ impl Discover {
     }
 
     fn suggestion_button(suggestion: &LocalSuggestion, cx: &Context<'_, Self>) -> Button {
-        let key = suggestion.project_id.clone();
-        let provider = suggestion.provider;
+        let origin = PreviewOrigin {
+            source: suggestion.provider,
+            id: suggestion.project_id.clone(),
+            name: suggestion.name.clone(),
+            summary: None,
+        };
         Button::new(ElementId::Name(
-            format!("discover-suggest-{}-{key}", provider_label(provider)).into(),
+            format!(
+                "discover-suggest-{}-{}",
+                provider_label(origin.source),
+                origin.id
+            )
+            .into(),
         ))
         .ghost()
         .small()
         .label(suggestion.name.clone())
         .on_click(cx.listener(move |view, _, window, cx| {
             view.suggestions.clear();
-            view.project(provider, key.clone(), window, cx);
+            view.open_preview(origin.clone(), window, cx);
         }))
     }
 
-    fn render_output(
+    fn render_results(
         &self,
-        result: &Output,
+        projects: &[ProjectSummary],
+        images: &ContentImages,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        match result {
-            Output::Search {
-                page,
-                sources,
-                images,
-                paged,
-                ..
-            } => self.render_search_output(page, sources, images, *paged, window, cx),
-            Output::Project(project) => div()
-                .px_6()
-                .py_4()
-                .child(self.render_project(project, cx))
-                .into_any_element(),
-            Output::Matches { provider, versions } => div()
-                .px_6()
-                .py_4()
-                .child(self.render_versions(versions, Some(*provider), cx))
-                .into_any_element(),
+        if projects.is_empty() {
+            return div().into_any_element();
+        }
+        let layout = self.presentation.layout();
+        match layout {
+            ResultLayout::Grid => self.render_grid(projects, images, window, cx),
+            ResultLayout::List => self.render_list(projects, images, window, cx),
         }
     }
 
     fn render_search_output(
         &self,
-        page: &Page<ProjectSummary>,
-        sources: &[(Provider, SourceStatus)],
+        pages: &Pages<SearchBatch>,
         images: &ContentImages,
-        paged: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
+        let projects = pages.projects();
+        let sources = pages.sources();
         let notices: Vec<_> = sources
             .iter()
             .filter_map(|(provider, status)| Self::source_notice(*provider, status, cx))
             .collect();
-        let empty = (page.items.is_empty()
+        let empty = (projects.is_empty()
             && (sources.is_empty()
                 || sources
                     .iter()
                     .any(|(_, status)| *status == SourceStatus::Ok)))
         .then(|| muted(tr(cx, "discover.no-projects"), cx));
         let notes = v_flex()
-            .px_6()
             .gap_2()
-            .when(!notices.is_empty() || page.items.is_empty(), |notes| {
-                notes.py_3()
+            .when(!notices.is_empty() || projects.is_empty(), |notes| {
+                notes.pb_3()
             })
             .children((!notices.is_empty()).then(|| self.retry_search(cx)))
             .children(notices)
             .children(empty);
-        let mut rows = Vec::with_capacity(page.items.len());
-        for (index, project) in page.items.iter().enumerate() {
-            let row = self.render_search_result(index, project, images, window, cx);
-            rows.push(row.into_any_element());
-        }
-        let pagination = self
-            .render_pagination(paged, page.next.clone(), cx)
-            .map(|pages| div().px_6().py_4().child(pages));
-        v_flex()
-            .w_full()
-            .child(notes)
-            .children(rows)
-            .children(pagination)
-            .into_any_element()
+        let results = self.render_results(projects, images, window, cx);
+        motion::slide_section(
+            v_flex().w_full().child(notes).child(results),
+            "catalog-page",
+            pages.number(),
+        )
+        .into_any_element()
     }
 
     fn source_notice(provider: Provider, status: &SourceStatus, cx: &App) -> Option<Label> {
@@ -211,138 +352,19 @@ impl Discover {
                     .outline()
                     .label(tr(cx, "discover.retry"))
                     .disabled(self.request.is_some())
-                    .on_click(cx.listener(|view, _, window, cx| view.page(None, window, cx))),
+                    .on_click(cx.listener(|view, _, window, cx| view.retry_listing(window, cx))),
             )
             .into_any_element()
     }
+}
 
-    fn render_project(&self, project: &ProjectOutput, cx: &Context<'_, Self>) -> AnyElement {
-        let tabs = ["discover.description", "discover.versions"]
-            .into_iter()
-            .fold(QuietTabs::folder("catalog-project-section"), |tabs, key| {
-                tabs.tab(None, tr(cx, key))
-            })
-            .selected_index(usize::from(self.tab == ProjectTab::Versions))
-            .on_change(cx.listener(Self::select_tab));
-        // The selected folder tab takes the page color, so the row sits on a raised band.
-        let tabs = toolbar_surface(cx)
-            .rounded_t_lg()
-            .pt_2()
-            .pb_0()
-            .px_3()
-            .child(tabs);
-        let body = match self.tab {
-            ProjectTab::Description => match &project.description {
-                Ok(Some(document)) => document.view().scrollable(false).into_any_element(),
-                Ok(None) => muted(tr(cx, "discover.no-description"), cx).into_any_element(),
-                Err(error) => error_label(error, cx).into_any_element(),
-            },
-            ProjectTab::Versions => self.render_project_versions(project, cx),
-        };
-        v_flex()
-            .gap_3()
-            .child(project_heading(&project.project, cx))
-            .child(self.render_project_sources(project, cx))
-            .children(
-                self.project_modpack_action(&project.project, cx)
-                    .or_else(|| self.cart_button(&project.project, cx)),
-            )
-            .child(tabs)
-            .child(body)
-            .into_any_element()
-    }
-
-    fn render_project_versions(
-        &self,
-        project: &ProjectOutput,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        match &project.versions {
-            Ok(page) => v_flex()
-                .gap_2()
-                .child(self.render_versions(&page.items, None, cx))
-                .children(self.render_pagination(project.paged, page.next.clone(), cx))
-                .into_any_element(),
-            Err(error) => v_flex()
-                .gap_2()
-                .items_start()
-                .child(error_label(error, cx))
-                .child(
-                    Button::new("catalog-retry-versions")
-                        .small()
-                        .outline()
-                        .label(tr(cx, "discover.retry-versions"))
-                        .disabled(self.request.is_some())
-                        .on_click(cx.listener(|view, _, window, cx| view.page(None, window, cx))),
-                )
-                .into_any_element(),
-        }
-    }
-
-    fn project_button(
-        &self,
-        namespace: &'static str,
-        provider: Provider,
-        id: &str,
-        project_id: &str,
-        cx: &Context<'_, Self>,
-    ) -> Button {
-        let key = project_id.to_owned();
-        Button::new(ElementId::Name(
-            format!("{namespace}:{}:{id}", provider_label(provider)).into(),
-        ))
-        .outline()
-        .small()
-        .flex_shrink_0()
-        .label(tr(cx, "discover.view-project"))
-        .disabled(self.request.is_some())
-        .on_click(
-            cx.listener(move |view, _, window, cx| view.project(provider, key.clone(), window, cx)),
-        )
-    }
-
-    fn render_pagination(
-        &self,
-        paged: bool,
-        next: Option<PageCursor>,
-        cx: &Context<'_, Self>,
-    ) -> Option<AnyElement> {
-        if !paged && next.is_none() {
-            return None;
-        }
-        let loading = self.request.is_some();
-        Some(
-            h_flex()
-                .gap_2()
-                .when(paged, |row| {
-                    row.child(
-                        Button::new("catalog-first-page")
-                            .outline()
-                            .small()
-                            .label(tr(cx, "discover.first-page"))
-                            .disabled(loading)
-                            .on_click(
-                                cx.listener(|view, _, window, cx| view.page(None, window, cx)),
-                            ),
-                    )
-                })
-                .when_some(next, |row, cursor| {
-                    row.child(Self::next_page_button(cursor, loading, cx))
-                })
-                .into_any_element(),
-        )
-    }
-
-    fn next_page_button(cursor: PageCursor, loading: bool, cx: &Context<'_, Self>) -> Button {
-        Button::new("catalog-next-page")
-            .outline()
-            .small()
-            .label(tr(cx, "discover.next-page"))
-            .disabled(loading)
-            .on_click(
-                cx.listener(move |view, _, window, cx| view.page(Some(cursor.clone()), window, cx)),
-            )
-    }
+fn skeleton_line(id: &'static str, width: f32, cx: &App) -> impl IntoElement + use<> {
+    div().id(id).w(relative(width)).child(
+        Skeleton::new()
+            .h_3()
+            .rounded_md()
+            .bg(cx.theme().secondary_hover),
+    )
 }
 
 // Labels derive their default accessibility ID from the caller's location.

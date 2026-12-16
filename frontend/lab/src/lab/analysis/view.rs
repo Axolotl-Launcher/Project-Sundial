@@ -11,7 +11,7 @@ use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Context, IconName, IntoElement, Label, ProgressState, QuietTabs,
-    Render, ScrollableElement, Window, div, h_flex, primary_button, quiet_progress,
+    Render, ScrollableElement, Window, div, h_flex, motion, primary_button, quiet_progress,
     secondary_button, square_icon_button, text_input, v_flex,
 };
 
@@ -225,6 +225,10 @@ impl Render for AreaPanel {
             .overflow_y_scrollbar()
             .child(self.header(cx))
             .child(self.tabs(cx))
-            .children(self.body(cx))
+            .child(motion::slide_pane(
+                v_flex().gap_3().children(self.body(cx)),
+                "area-tab-content",
+                usize::from(self.tab == AreaTab::Loot),
+            ))
     }
 }

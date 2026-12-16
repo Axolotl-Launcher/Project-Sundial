@@ -49,6 +49,9 @@ impl Palette {
         let config = Rc::new(self.configure(base));
         Theme::update(cx, |theme| {
             theme.apply_config(&config);
+            theme.motion.duration_normal = std::time::Duration::from_millis(200);
+            theme.motion.distance_short = crate::rems(0.75);
+            theme.motion.easing_enter = tokens::DECELERATE_MIN;
             theme.notification.width = tokens::TOAST_WIDTH;
         });
     }
@@ -85,47 +88,91 @@ impl Palette {
         if let Some((family, _)) = BUNDLED_UI_FONT {
             config.font_family = Some(family.into());
         }
+        config.radius = Some(8);
+        config.radius_lg = Some(14);
         let colors = self.colors();
-        config.colors.background = Some(colors.selected_tab.into());
-        config.colors.title_bar = Some(colors.chrome().into());
-        config.colors.sidebar = Some(colors.chrome().into());
-        config.colors.foreground = Some(colors.foreground.into());
-        config.colors.muted_foreground = Some(colors.muted_text.into());
-        config.colors.primary = Some(colors.primary.into());
-        config.colors.primary_foreground = Some(colors.on_primary.into());
-        config.colors.button_primary = None;
-        config.colors.button_primary_foreground = None;
-        config.colors.button_primary_hover = None;
-        config.colors.button_primary_active = None;
-        config.colors.primary_hover = None;
-        config.colors.primary_active = None;
-        config.colors.secondary = Some(colors.secondary.into());
+        let list = self.list_colors();
+        let theme = &mut config.colors;
+        theme.background = Some(colors.workspace.into());
+        theme.title_bar = Some(colors.chrome().into());
+        theme.title_bar_border = Some(colors.border.into());
+        theme.sidebar = Some(colors.chrome().into());
+        theme.sidebar_border = Some(colors.border.into());
+        theme.sidebar_foreground = solid(colors.icon_button_foreground);
+        theme.sidebar_accent = solid(colors.nav_selected);
+        theme.sidebar_accent_foreground = Some(colors.foreground.into());
+        theme.foreground = Some(colors.foreground.into());
+        theme.muted = solid(colors.card);
+        theme.muted_foreground = Some(colors.muted_text.into());
+        theme.group_box = solid(colors.card);
+        theme.group_box_foreground = Some(colors.foreground.into());
+        theme.group_box_title_foreground = Some(colors.foreground.into());
+        theme.border = Some(colors.border.into());
+        theme.input = Some(colors.control_border.into());
+        theme.ring = Some(colors.focus.into());
+        theme.selection = Some(format!("#{:06x}55", colors.accent_text).into());
+        theme.link = solid(colors.accent_text);
+        theme.primary = Some(colors.primary.into());
+        theme.primary_foreground = Some(colors.on_primary.into());
+        theme.primary_hover = Some(colors.primary_hover.into());
+        theme.primary_active = Some(colors.primary_active.into());
+        theme.button_primary = None;
+        theme.button_primary_foreground = None;
+        theme.button_primary_hover = None;
+        theme.button_primary_active = None;
         // Buttons built straight from Kit take the Quiet secondary surface.
-        config.colors.button = Some(colors.secondary.into());
-        config.colors.button_foreground = Some(colors.foreground.into());
-        config.colors.button_hover = Some(colors.secondary_hover.into());
-        config.colors.button_active = None;
-        config.colors.input = Some(colors.control_border.into());
-        config.colors.secondary_foreground = Some(colors.foreground.into());
-        config.colors.button_secondary = None;
-        config.colors.button_secondary_foreground = None;
-        config.colors.button_secondary_hover = Some(colors.secondary_hover.into());
-        config.colors.button_secondary_active = None;
-        config.colors.secondary_hover = None;
-        config.colors.secondary_active = None;
-        config.colors.ring = Some(colors.focus.into());
-        config.colors.tab_active = Some(colors.selected_tab.into());
-        config.colors.tab_active_foreground = Some(colors.foreground.into());
-        config.colors.tab_foreground = Some(colors.muted_text.into());
-        config.colors.tab_bar_segmented = Some(colors.field().into());
-        config.colors.switch = Some(colors.switch_track.into());
-        config.colors.switch_thumb = Some(tokens::SWITCH_ON_THUMB.into());
-        config.colors.popover = Some(colors.menu.into());
-        config.colors.popover_foreground = Some(colors.foreground.into());
-        config.colors.accent = Some(colors.menu_highlight.into());
-        config.colors.accent_foreground = Some(colors.foreground.into());
+        theme.button = Some(colors.secondary.into());
+        theme.button_foreground = Some(colors.foreground.into());
+        theme.button_hover = Some(colors.secondary_hover.into());
+        theme.button_active = Some(colors.secondary_active.into());
+        theme.secondary = Some(colors.secondary.into());
+        theme.secondary_foreground = Some(colors.foreground.into());
+        theme.secondary_hover = Some(colors.secondary_hover.into());
+        theme.secondary_active = Some(colors.secondary_active.into());
+        theme.button_secondary = None;
+        theme.button_secondary_foreground = None;
+        theme.button_secondary_hover = None;
+        theme.button_secondary_active = None;
+        self.configure_surfaces(&mut config, list);
         config
     }
+
+    fn configure_surfaces(&self, config: &mut ThemeConfig, list: &tokens::list::ListColors) {
+        let colors = self.colors();
+        let theme = &mut config.colors;
+        theme.tab_bar = Some(colors.chrome().into());
+        theme.tab_active = Some(colors.workspace.into());
+        theme.tab_active_foreground = Some(colors.foreground.into());
+        theme.tab_foreground = Some(colors.muted_text.into());
+        theme.tab_bar_segmented = Some(colors.field().into());
+        theme.switch = Some(colors.switch_track.into());
+        theme.switch_thumb = Some(tokens::SWITCH_ON_THUMB.into());
+        theme.popover = solid(colors.menu_bg);
+        theme.popover_foreground = Some(colors.foreground.into());
+        // Kit's deferred backdrop handles input. The shell animates Smoke below it.
+        theme.overlay = Some("#00000000".into());
+        theme.accent = solid(colors.menu_selected_bg);
+        theme.accent_foreground = Some(colors.foreground.into());
+        theme.success = solid(colors.teal);
+        theme.success_foreground = Some(colors.workspace.into());
+        theme.list = solid(list.odd);
+        theme.list_even = solid(list.even);
+        theme.list_active = solid(list.selected);
+        theme.list_head = solid(colors.card);
+        theme.list_hover = Some(colors.secondary_hover.into());
+        theme.list_active_border = Some(colors.border.into());
+        theme.table = theme.list.clone();
+        theme.table_even = theme.list_even.clone();
+        theme.table_active = theme.list_active.clone();
+        theme.table_hover = theme.list_hover.clone();
+        theme.table_head = theme.list_head.clone();
+        theme.table_active_border = theme.list_active_border.clone();
+        theme.table_row_border = Some(colors.border.into());
+    }
+}
+
+fn solid(color: u32) -> Option<crate::SharedString> {
+    Some(format!("#{color:06x}").into())
 }
 
 pub(crate) fn overlay_surface(cx: &App) -> Hsla {
@@ -133,12 +180,7 @@ pub(crate) fn overlay_surface(cx: &App) -> Hsla {
 }
 
 pub(crate) fn overlay_border(cx: &App) -> Hsla {
-    let ink = if cx.theme().is_dark() {
-        0xFFFFFF
-    } else {
-        0x000000
-    };
-    Hsla::from(rgb(ink)).opacity(0.12)
+    cx.theme().border
 }
 
 #[cfg(test)]

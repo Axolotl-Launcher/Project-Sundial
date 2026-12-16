@@ -43,10 +43,9 @@ impl GameLanguageField {
     }
 
     pub(super) fn render(&self, read_only: bool, cx: &App) -> Input {
-        Input::new(&self.0)
+        axlauncher_ui::text_input(&self.0, read_only, cx)
             .id("default-game-language")
             .aria_label(tr(cx, "settings.game-language.accessibility"))
-            .disabled(read_only)
     }
 }
 

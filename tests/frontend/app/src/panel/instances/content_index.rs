@@ -18,36 +18,41 @@ fn project_references_open_their_provider_with_the_id() {
     assert!(forge == Some((Provider::CurseForge, "42".into())));
 }
 
+#[cfg(debug_assertions)]
+fn content_startup(data: axlauncher_storage::DataDir, events: DesktopEvents) -> crate::Startup {
+    use axlauncher_core::desktop::bootstrap;
+    use axlauncher_state::profile::{self, Game};
+    use axlauncher_storage::DataPath;
+
+    let profiles = data.path(DataPath::Profiles);
+    profile::create(profiles, "Instance", Game::new("1.21.11")).unwrap();
+    let (mut loaded, _) = bootstrap::load_startup_with_events(data.clone(), &events);
+    loaded.paths = None;
+    crate::Startup {
+        palette: axlauncher_ui::Palette::Dark,
+        instances: crate::scan_instances(Some(&data), None),
+        loaded,
+        settings: None,
+        modpacks: bootstrap::modpack_client(&events),
+        content: bootstrap::content_client(&events),
+        events,
+    }
+}
+
 #[test]
 #[cfg(debug_assertions)]
-fn the_content_project_event_navigates_to_discover() {
+fn project_back_and_escape_return_to_the_same_scrolled_instance_list() {
+    use crate::panel::shell::Page;
     use axlauncher_core::desktop::events::DesktopLifecycle;
-    use axlauncher_state::profile::{self, Game};
-    use axlauncher_storage::{DataDir, DataPath};
-    use axlauncher_ui::{Palette, WindowOptions, kit};
+    use axlauncher_ui::{Palette, WindowOptions, kit, point, px};
     use gpui::TestAppContext;
 
     let root = tempfile::tempdir().unwrap();
-    let data = DataDir::isolated(root.path()).unwrap();
-    let profiles = data.path(DataPath::Profiles);
-    profile::create(profiles, "Instance", Game::new("1.21.11")).unwrap();
+    let data = axlauncher_storage::DataDir::isolated(root.path()).unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
-    let (mut loaded, _) = axlauncher_core::desktop::bootstrap::load_startup_with_events(
-        data.clone(),
-        &lifecycle.events(),
-    );
-    loaded.paths = None;
-    let startup = crate::Startup {
-        palette: Palette::Dark,
-        instances: crate::scan_instances(Some(&data), None),
-        loaded,
-        events: lifecycle.events(),
-        settings: None,
-        modpacks: axlauncher_core::desktop::bootstrap::modpack_client(&lifecycle.events()),
-        content: axlauncher_core::desktop::bootstrap::content_client(&lifecycle.events()),
-    };
+    let startup = content_startup(data, lifecycle.events());
     let app = TestAppContext::single();
-    let (_, view) = app.update(|cx| {
+    let (handle, view) = app.update(|cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
@@ -55,17 +60,61 @@ fn the_content_project_event_navigates_to_discover() {
         })
         .unwrap()
     });
-    let panel = app.update(|cx| view.read(cx).content_index.clone());
+    let mut window = gpui::VisualTestContext::from_window(handle, &app);
+    let (panel, origin) = app.read(|cx| (view.read(cx).content_index.clone(), view.read(cx).page));
+    let offset = point(px(0.), px(-480.));
     app.update(|cx| {
-        panel.update(cx, |_, cx| {
-            cx.emit(OpenContentProject(ProjectRef::new(
-                Platform::Modrinth,
-                "example",
-            )))
+        panel.update(cx, |panel, cx| {
+            panel.select_row("mods/example-8.jar", true, cx);
+            panel.page_scroll.set_offset(offset);
         })
     });
-    app.update(|cx| assert!(view.read(cx).page == crate::panel::shell::Page::Discover));
+    for escape in [false, true] {
+        app.update(|cx| cx.set_reduce_motion(!escape));
+        panel.update(&mut window, |_, cx| {
+            let project = ProjectRef::new(Platform::Modrinth, "example");
+            cx.emit(OpenContentProject(project));
+        });
+        app.read(|cx| assert_eq!(view.read(cx).page, Page::Discover));
+        let back = instance_back_button(&mut window);
+        if escape {
+            window.simulate_keystrokes("escape");
+            window.update(|window, cx| window.draw(cx).clear(cx));
+            app.read(|cx| assert_eq!(view.read(cx).page, Page::Discover));
+            app.executor()
+                .advance_clock(std::time::Duration::from_millis(120));
+            window.update(|window, cx| window.draw(cx).clear(cx));
+        } else {
+            window.simulate_click(back.center(), gpui::Modifiers::default());
+        }
+        window.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            assert_eq!(view.read(cx).page, origin);
+            assert_eq!(panel.read(cx).page_scroll.offset(), offset);
+            assert!(panel.read(cx).selected.contains("mods/example-8.jar"));
+        });
+    }
     app.quit();
+}
+
+#[cfg(debug_assertions)]
+fn instance_back_button(window: &mut gpui::VisualTestContext) -> gpui::Bounds<gpui::Pixels> {
+    window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let nodes = axlauncher_ui::accessibility_snapshots(window);
+        let find = |id: &'static str| {
+            nodes
+                .iter()
+                .find(|node| node.path().contains(&axlauncher_ui::ElementId::from(id)))
+        };
+        let button = find("discover-back-to-results").unwrap();
+        assert_eq!(
+            button.label(),
+            Some(crate::i18n::tr(cx, "discover.back-to-instance-content"))
+        );
+        assert!(find("discover-back-to-drawer").is_none() && find("catalog-source").is_none());
+        button.bounds()
+    })
 }
 
 #[test]
@@ -268,147 +317,9 @@ fn populated_table_leaves_room_for_the_toolbar_and_spans_the_header() {
     app.quit();
 }
 
-#[test]
 #[cfg(debug_assertions)]
-fn wheel_scroll_reaches_the_final_row_without_moving_the_content_page() {
-    use axlauncher_core::desktop::events::DesktopLifecycle;
-    use axlauncher_state::profile::{self, Game};
-    use axlauncher_storage::{DataDir, DataPath};
-    use axlauncher_ui::{Palette, WindowOptions, kit, px, size};
-    use gpui::{TestAppContext, VisualTestContext};
-
-    let root = tempfile::tempdir().unwrap();
-    let data = DataDir::isolated(root.path()).unwrap();
-    let profiles = data.path(DataPath::Profiles);
-    profile::create(profiles, "Fabulously Optimized", Game::new("1.21.11")).unwrap();
-    let lifecycle = DesktopLifecycle::start().unwrap();
-    let (loaded, settings) = axlauncher_core::desktop::bootstrap::load_startup_with_events(
-        data.clone(),
-        &lifecycle.events(),
-    );
-    let startup = crate::Startup {
-        palette: Palette::Dark,
-        instances: crate::scan_instances(Some(&data), loaded.settings.as_ref()),
-        loaded,
-        events: lifecycle.events(),
-        settings,
-        modpacks: axlauncher_core::desktop::bootstrap::modpack_client(&lifecycle.events()),
-        content: axlauncher_core::desktop::bootstrap::content_client(&lifecycle.events()),
-    };
-    let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
-        kit::init(cx);
-        Palette::Dark.install(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| content_with_rows(startup, window, cx))
-        })
-        .unwrap()
-    });
-    let mut window = VisualTestContext::from_window(handle, &app);
-    window.simulate_resize(size(px(1150.), px(800.)));
-    let _ = window.update(|window, cx| window.draw(cx));
-    verify_table_scrolling(&mut window);
-    verify_row_actions(&mut window);
-    use axlauncher_core::desktop::settings::LauncherLanguage;
-    for (width, language) in [
-        (1150., LauncherLanguage::SimplifiedChinese),
-        (720., LauncherLanguage::SimplifiedChinese),
-        (720., LauncherLanguage::English),
-    ] {
-        window.simulate_resize(size(px(width), px(700.)));
-        window.update(|window, cx| {
-            crate::i18n::set_language(language, cx);
-            let _ = window.draw(cx);
-        });
-        verify_toolbar_layout(&mut window);
-    }
-    app.quit();
-}
-
-#[cfg(debug_assertions)]
-fn verify_row_actions(window: &mut gpui::VisualTestContext) {
-    let trigger = window
-        .debug_bounds("content-index-row-menu:mods/example-0.jar")
-        .unwrap();
-    window.simulate_click(trigger.center(), gpui::Modifiers::default());
-    let _ = window.update(|window, cx| window.draw(cx));
-    window.simulate_keystrokes("escape");
-    let _ = window.update(|window, cx| window.draw(cx));
-}
-
-#[cfg(debug_assertions)]
-fn verify_toolbar_layout(window: &mut gpui::VisualTestContext) {
-    let toolbar = window.debug_bounds("content-index-toolbar").unwrap();
-    let management = window
-        .debug_bounds("content-index-management-toolbar")
-        .unwrap();
-    let status = window.debug_bounds("content-index-status").unwrap();
-    let header = window.debug_bounds("content-index-header").unwrap();
-    assert!(
-        toolbar.bottom() < management.top(),
-        "{toolbar:?} {management:?}"
-    );
-    assert!(
-        management.bottom() < status.top(),
-        "{management:?} {status:?}"
-    );
-    assert!(status.bottom() < header.top());
-    for (name, region) in [
-        ("content-index-refresh-button", toolbar),
-        ("content-index-revalidate-button", toolbar),
-        ("content-index-delete-selected", management),
-        ("content-index-upgrade-selected", management),
-        ("content-index-upgrade-all", management),
-        ("content-index-reveal-selected", management),
-    ] {
-        let button = window.debug_bounds(name).unwrap();
-        assert!(
-            button.top() >= region.top()
-                && button.bottom() <= region.bottom()
-                && button.left() >= region.left()
-                && button.right() <= region.right(),
-            "{name}: {button:?} outside {region:?}"
-        );
-    }
-}
-
-#[cfg(debug_assertions)]
-fn verify_table_scrolling(window: &mut gpui::VisualTestContext) {
-    use axlauncher_ui::{point, px};
-    use gpui::{Modifiers, ScrollDelta, ScrollEvent};
-
-    let table = window.debug_bounds("content-index-table").unwrap();
-    let rail = window.debug_bounds("content-index-scrollbar").unwrap();
-    let first = window
-        .debug_bounds("content-index-row:mods/example-0.jar")
-        .unwrap();
-    let header = window.debug_bounds("content-index-header").unwrap();
-    assert!(
-        window
-            .debug_bounds("content-index-row:mods/example-48.jar")
-            .is_none()
-    );
-    window.simulate_event(ScrollEvent {
-        position: first.center(),
-        delta: ScrollDelta::Lines(point(0., -500.)),
-        ..Default::default()
-    });
-    let _ = window.update(|window, cx| window.draw(cx));
-    let last = window
-        .debug_bounds("content-index-row:mods/example-48.jar")
-        .unwrap();
-    assert!(last.bottom() <= table.bottom());
-    assert_eq!(window.debug_bounds("content-index-header"), Some(header));
-    window.simulate_click(
-        point(rail.center().x, rail.top() + px(4.)),
-        Modifiers::default(),
-    );
-    let _ = window.update(|window, cx| window.draw(cx));
-    assert_eq!(
-        window.debug_bounds("content-index-row:mods/example-0.jar"),
-        Some(first)
-    );
-}
+#[path = "content_index/scrolling.rs"]
+mod scrolling;
 
 #[cfg(debug_assertions)]
 fn content_with_rows(

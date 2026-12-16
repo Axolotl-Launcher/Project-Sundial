@@ -11,7 +11,7 @@ use axlauncher_ui::{
     quiet_toast_action,
 };
 
-use crate::discover::{Discover, DiscoverEvent, LinkedPack};
+use crate::discover::LinkedPack;
 use crate::i18n::{interpolate, tr};
 use crate::modpacks::attempts::{AttemptEvent, AttemptKey, ModpackAttempts};
 
@@ -23,24 +23,6 @@ mod updates;
 pub(super) use updates::{CheckedPack, PackCheck};
 
 impl RootView {
-    pub(super) fn discover_pack_event(
-        &mut self,
-        _: &Entity<Discover>,
-        event: &DiscoverEvent,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        match event {
-            DiscoverEvent::OpenModpackInstall(project) => {
-                self.open_catalog_pack((**project).clone(), window, cx)
-            }
-            DiscoverEvent::UpgradeInstance(id) => {
-                self.show_instance_content(*id, window, cx);
-                self.check_pack_update(*id, window, cx);
-            }
-        }
-    }
-
     pub(super) fn discover_attempt_event(
         &mut self,
         source: &Entity<ModpackAttempts>,

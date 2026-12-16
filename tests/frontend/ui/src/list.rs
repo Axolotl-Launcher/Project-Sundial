@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use crate::{px, rgba};
+use crate::px;
 
 #[test]
 fn rows_alternate_tiers_and_selection_overrides_the_tier() {
@@ -17,28 +17,17 @@ fn rows_alternate_tiers_and_selection_overrides_the_tier() {
 }
 
 #[test]
-fn row_tiers_and_selection_match_the_ardot_list_rows() {
+fn rows_use_blue_gray_surfaces_and_a_distinct_selected_fill() {
     let dark = Palette::Dark.list_colors();
     assert_eq!(
         (dark.odd, dark.even, dark.selected),
-        (0x2A2C3C, 0x252635, 0x373B55)
+        (0x2B3043, 0x303649, 0x44374C)
     );
     let light = Palette::Light.list_colors();
     assert_eq!(
         (light.odd, light.even, light.selected),
-        (0xEFF1F4, 0xE8EBEF, 0xFFFFFF)
+        (0xF4F6FA, 0xE7EDF6, 0xF3DFEA)
     );
-
-    let dark_lift = dark.selected_elevation();
-    assert_eq!(dark_lift.len(), 1);
-    assert!(dark_lift[0].inset);
-    assert_eq!(dark_lift[0].color, rgba(0xFFFFFF17).into());
-
-    let light_lift = light.selected_elevation();
-    assert_eq!(light_lift.len(), 2);
-    assert!(!light_lift[0].inset);
-    assert_eq!(light_lift[0].blur_radius, px(3.));
-    assert!(light_lift[1].inset);
 }
 
 #[test]

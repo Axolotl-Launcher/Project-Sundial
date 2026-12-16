@@ -32,7 +32,7 @@ pub(super) fn open(image: Arc<RenderImage>, name: SharedString, window: &mut Win
         let viewer = viewer.clone();
         dialog
             .centered()
-            .entrance(DialogEntrance::Fade)
+            .entrance(DialogEntrance::FadeSlide)
             .close_button(false)
             .min_h_0()
             .p_0()

@@ -28,6 +28,14 @@ impl InstanceId {
 }
 
 impl InstanceKey {
+    /// Unlike the event id, this key stays stable across launcher sessions.
+    pub(in crate::desktop) fn preference_key(&self) -> String {
+        match self {
+            Self::Profile(id) => format!("profile:{id}"),
+            Self::Minecraft { root, folder } => format!("minecraft:{root}:{folder}"),
+        }
+    }
+
     pub fn id(&self) -> InstanceId {
         static KEYS: OnceLock<RandomState> = OnceLock::new();
         InstanceId(KEYS.get_or_init(RandomState::new).hash_one(self))

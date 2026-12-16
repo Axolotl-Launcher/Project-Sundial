@@ -1,16 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Ardot's grid view cards: an instance card with a body and footer band, and
+//! Grid view cards: an instance card with a body and footer band, and
 //! the card that starts a new instance. The caller fills the slots and owns
 //! every interaction.
 
 use gpui_kit::component::button::ButtonCustomVariant;
 
 use crate::{
-    ActiveTheme, App, BoxShadow, Button, ButtonVariants, Div, ElementId, Icon, IconName,
-    InteractiveElement, Palette, ParentElement, SharedString, Sizable, Size, Stateful, Styled, div,
-    h_flex, point, px, rgb, rgba,
+    ActiveTheme, App, Button, ButtonVariants, Div, ElementId, Icon, IconName, InteractiveElement,
+    Palette, ParentElement, SharedString, Sizable, Size, Stateful, Styled, div, h_flex, px, rgb,
+    rgba,
     tokens::{self, list},
     v_flex,
 };
@@ -41,21 +41,18 @@ const KIT_ICON_SCALE: f32 = 0.75;
 
 struct CardColors {
     footer: u32,
-    resting_shadow: Option<u32>,
     badge: u32,
     favorite: u32,
 }
 
 const DARK: CardColors = CardColors {
     footer: 0x00000024,
-    resting_shadow: None,
     badge: 0x14121E73,
     favorite: 0x14121E8C,
 };
 
 const LIGHT: CardColors = CardColors {
     footer: 0x00000006,
-    resting_shadow: Some(0x0000000A),
     badge: 0xFFFFFF8C,
     favorite: 0xFFFFFFBF,
 };
@@ -67,17 +64,15 @@ fn card_colors(palette: Palette) -> &'static CardColors {
     }
 }
 
-/// Builds an instance card; a `selected` card takes the selected row's lift.
+/// Builds an instance card with a distinct fill and outline when selected.
 pub fn instance_card(id: impl Into<ElementId>, selected: bool, cx: &App) -> Stateful<Div> {
     let palette = Palette::current(cx);
     let rows = palette.list_colors();
     let colors = palette.colors();
-    let (fill, elevation) = if selected {
-        (rows.selected, rows.selected_elevation())
+    let (fill, border) = if selected {
+        (rows.selected, cx.theme().primary.opacity(0.45))
     } else {
-        let mut lift = colors.highlight_elevation();
-        lift.extend(card_colors(palette).resting_shadow.map(resting_drop));
-        (rows.odd, lift)
+        (colors.card, cx.theme().border)
     };
     v_flex()
         .id(id)
@@ -85,18 +80,9 @@ pub fn instance_card(id: impl Into<ElementId>, selected: bool, cx: &App) -> Stat
         .flex_shrink_0()
         .overflow_hidden()
         .rounded(CARD_RADIUS)
+        .border_1()
+        .border_color(border)
         .bg(rgb(fill))
-        .shadow(elevation)
-}
-
-fn resting_drop(color: u32) -> BoxShadow {
-    BoxShadow {
-        color: rgba(color).into(),
-        offset: point(px(0.), px(1.)),
-        blur_radius: px(2.),
-        spread_radius: px(0.),
-        inset: false,
-    }
 }
 
 /// Builds the card body that holds the art, title and metadata.
@@ -120,7 +106,6 @@ pub fn card_art(cx: &App) -> Div {
         .overflow_hidden()
         .rounded(ART_RADIUS)
         .bg(rgb(colors.menu_picker_well))
-        .shadow(colors.list_well_elevation())
 }
 
 /// Builds the footer band whose actions align to the card's end.
@@ -133,14 +118,9 @@ pub fn card_footer(cx: &App) -> Div {
         .pt(FOOTER_TOP)
         .px(BODY_INSET)
         .pb(BODY_BOTTOM)
+        .border_t_1()
+        .border_color(cx.theme().border)
         .bg(rgba(card_colors(palette).footer))
-        .shadow(vec![BoxShadow {
-            color: rgba(palette.colors().menu_separator).into(),
-            offset: point(px(0.), px(1.)),
-            blur_radius: px(0.),
-            spread_radius: px(0.),
-            inset: true,
-        }])
 }
 
 /// Builds a gallery card's cover; the caller adds the image and the overlays.
@@ -236,7 +216,6 @@ pub fn new_instance_card(
         .justify_center()
         .rounded(ART_RADIUS)
         .bg(cx.theme().secondary)
-        .shadow(colors.list_well_elevation())
         .child(Icon::new(IconName::Plus).size(NEW_ICON).text_color(tone));
     v_flex()
         .id(id)

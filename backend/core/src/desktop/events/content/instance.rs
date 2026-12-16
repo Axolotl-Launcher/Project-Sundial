@@ -255,7 +255,10 @@ impl ContentInstance {
         }
     }
 
-    pub(super) fn files(&self, data: &DataDir) -> Result<ContentFiles, ContentFileError> {
+    pub(in crate::desktop) fn files(
+        &self,
+        data: &DataDir,
+    ) -> Result<ContentFiles, ContentFileError> {
         self.check_scope(data)?;
         match &self.owner {
             Owner::Profile(id) => profile::lock_content_files(data, &self.directory, id),

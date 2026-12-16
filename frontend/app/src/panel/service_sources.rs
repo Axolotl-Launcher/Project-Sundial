@@ -7,9 +7,9 @@ use axlauncher_core::desktop::settings::{
 use axlauncher_scheduler::UiKey;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, Disableable, Entity, GroupBox, IndexPath, IntoElement,
+    ActiveTheme, AnyElement, App, Context, DesignIcon, Disableable, Entity, IndexPath, IntoElement,
     Label, QuietSwitch, Select, SelectEvent, SelectItem, SelectState, SharedString, Window, h_flex,
-    v_flex,
+    library, v_flex,
 };
 
 use crate::i18n::tr;
@@ -316,16 +316,11 @@ impl RootView {
     ) -> AnyElement {
         let sources = &self.download_sources;
         let disabled = self.settings_readonly();
-        GroupBox::new()
+        library::settings_group(tr(cx, "settings.sources.title"), DesignIcon::Globe, cx)
             .id("service-sources")
-            .title(
-                Label::new(tr(cx, "settings.sources.title"))
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground),
-            )
             .child(
                 v_flex()
-                    .gap_1()
+                    .gap_3()
                     .child(
                         h_flex()
                             .flex_wrap()

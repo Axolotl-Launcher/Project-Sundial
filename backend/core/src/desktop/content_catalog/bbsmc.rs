@@ -50,6 +50,7 @@ pub(super) async fn search_window(
         .map_err(|_| "Invalid BBSMC search.".to_owned())?;
     let page = Catalog::public()?.search(request).await?;
     Ok(SourceWindow {
+        total: page.total_hits,
         next: page.next_offset().map(Cursor::BbsMc),
         items: page
             .into_hits()
@@ -74,6 +75,8 @@ async fn project(catalog: &Catalog, key: String) -> Result<ProjectDetails, Strin
         base_url,
     });
     Ok(ProjectDetails {
+        matching_release: Ok(None),
+        profile: super::ProjectProfile::modrinth(&project),
         counterpart: None,
         versions: versions(catalog, &project.id, 0).await,
         project: modrinth::project_summary(project, Provider::BbsMc),
@@ -104,6 +107,7 @@ async fn versions(
             loaders: version.loaders,
             files: Vec::new(),
             external_downloads,
+            dependencies: Vec::new(),
         })
         .collect::<Vec<_>>();
     let next = if items.len() > usize::from(PAGE_SIZE) {

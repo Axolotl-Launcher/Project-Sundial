@@ -3,6 +3,8 @@
 
 //! Desktop entry point for public Modrinth catalog lookups.
 
+mod batches;
+
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 

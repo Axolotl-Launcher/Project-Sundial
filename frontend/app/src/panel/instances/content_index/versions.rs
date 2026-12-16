@@ -9,9 +9,9 @@ use axlauncher_core::desktop::content::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, Button, Checkbox, Context, Disableable, ElementId, Entity, InputEvent,
-    InputState, IntoElement, Label, Render, Sizable, Task, WeakEntity, Window, WindowExt, h_flex,
-    open_quiet_dialog, text_input, v_flex,
+    ActiveTheme, App, Button, Checkbox, Context, DialogEntrance, Disableable, ElementId, Entity,
+    InputEvent, InputState, IntoElement, Label, Render, Sizable, Task, WeakEntity, Window,
+    WindowExt, h_flex, open_quiet_dialog, text_input, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -55,7 +55,10 @@ impl ContentIndexDebug {
                 tr(cx, "content-index.versions-title"),
                 &[("project", &name)],
             );
-            surface.title(title).child(dialog.clone())
+            surface
+                .entrance(DialogEntrance::FadeSlide)
+                .title(title)
+                .child(dialog.clone())
         });
     }
 

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Single-choice select control with Ardot's Quiet dropdown popup.
+//! Single-choice select control with an anchored dropdown popup.
 
 mod popup;
 mod render;
@@ -31,7 +31,7 @@ where
     Confirm(Option<<D::Item as SelectItem>::Value>),
 }
 
-/// Anchored single-choice dropdown presenting Quiet's 12px borderless menu.
+/// Anchored single-choice dropdown.
 #[derive(gpui_kit::IntoElement)]
 pub struct Select<D: SelectDelegate + 'static>
 where
@@ -46,7 +46,7 @@ where
 
 struct SelectPresentation {
     disabled: bool,
-    active: bool,
+    surface: SelectSurface,
     placeholder: Option<SharedString>,
     search_placeholder: Option<SharedString>,
     title_prefix: Option<SharedString>,
@@ -56,11 +56,18 @@ struct SelectPresentation {
     style: StyleRefinement,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum SelectSurface {
+    Field,
+    Toolbar,
+    Filtered,
+}
+
 impl Default for SelectPresentation {
     fn default() -> Self {
         Self {
             disabled: false,
-            active: false,
+            surface: SelectSurface::Field,
             placeholder: None,
             search_placeholder: None,
             title_prefix: None,
@@ -142,8 +149,8 @@ where
         self
     }
 
-    pub(crate) fn active(mut self, active: bool) -> Self {
-        self.presentation.active = active;
+    pub(super) fn surface(mut self, surface: SelectSurface) -> Self {
+        self.presentation.surface = surface;
         self
     }
 }

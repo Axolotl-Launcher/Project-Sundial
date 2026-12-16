@@ -88,6 +88,8 @@ impl ContentRenderer {
 }
 
 /// A bounded image collection that shares the renderer's transport and decoder.
+/// Clones share one collection.
+#[derive(Clone)]
 pub struct ContentImages(Entity<ImageCache>);
 
 impl ContentImages {
@@ -321,10 +323,11 @@ fn render_image(
         .when(image.is_centered(), |row| row.items_center())
         .child(picture(
             state,
-            image.width(),
-            image.height(),
+            image,
+            start,
             name.to_owned().into(),
             link,
+            window,
             cx,
         ))
 }

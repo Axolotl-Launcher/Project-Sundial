@@ -13,8 +13,9 @@ use gpui_kit::{
 };
 
 use crate::{
-    ActiveTheme, App, Disableable, ElementId, Hsla, Icon, IconName, IntoElement, Label, Palette,
-    ParentElement, RenderOnce, SharedString, Styled, Window, div, h_flex, rgb, tokens,
+    ActiveTheme, App, Disableable, ElementId, Hsla, Icon, IconName, InteractiveElement,
+    IntoElement, Label, Palette, ParentElement, RenderOnce, SharedString,
+    StatefulInteractiveElement, Styled, Window, div, h_flex, rgb, tokens,
 };
 
 pub use gpui_kit::base::CheckboxState;
@@ -29,6 +30,7 @@ pub struct QuietSwitch {
     checked: bool,
     disabled: bool,
     label_visible: bool,
+    neutral: bool,
     on_change: Option<ChangeHandler>,
 }
 
@@ -41,6 +43,7 @@ impl QuietSwitch {
             checked,
             disabled: false,
             label_visible: true,
+            neutral: false,
             on_change: None,
         }
     }
@@ -48,6 +51,11 @@ impl QuietSwitch {
     /// Keeps the label for assistive technology only, for switches inside dense rows.
     pub fn hide_label(mut self) -> Self {
         self.label_visible = false;
+        self
+    }
+
+    pub fn neutral(mut self) -> Self {
+        self.neutral = true;
         self
     }
 
@@ -86,7 +94,7 @@ impl RenderOnce for QuietSwitch {
             .h_flex()
             .flex_row_dir(cx)
             .items_center()
-            .self_start()
+            .when(self.label_visible, |switch| switch.self_start())
             .gap_2()
             .child(track)
             .children(caption)
@@ -94,15 +102,33 @@ impl RenderOnce for QuietSwitch {
 }
 
 impl QuietSwitch {
-    fn track(&self, focused: bool, window: &mut Window, cx: &mut App) -> SwitchTrack {
+    fn track_colors(&self, cx: &App) -> (Hsla, Hsla) {
         let theme = cx.theme();
         let colors = Palette::current(cx).colors();
-        let (track_color, thumb_color) = if self.checked {
+        if self.checked && self.neutral {
+            (theme.foreground.opacity(0.82), theme.background)
+        } else if self.checked {
             (theme.primary, theme.switch_thumb)
         } else {
             (theme.switch, rgb(colors.switch_off_thumb).into())
+        }
+    }
+
+    fn track(&self, focused: bool, window: &mut Window, cx: &mut App) -> SwitchTrack {
+        let theme = cx.theme();
+        let (track_color, thumb_color) = self.track_colors(cx);
+        let border = if self.checked {
+            track_color
+        } else {
+            theme.input
         };
-        let transparent = theme.transparent;
+        let (hover, pressed) = if self.checked && self.neutral {
+            (theme.foreground, theme.muted_foreground)
+        } else if self.checked {
+            (theme.primary_hover, theme.primary_active)
+        } else {
+            (theme.secondary_hover, theme.secondary_active)
+        };
         let target = if self.checked {
             tokens::SWITCH_WIDTH - tokens::SWITCH_THUMB - tokens::SWITCH_INSET * 2
         } else {
@@ -116,11 +142,6 @@ impl QuietSwitch {
             cx,
         );
         let rtl = LayoutDirection::global(cx).is_rtl();
-        let elevation = if self.checked {
-            colors.primary_elevation()
-        } else {
-            colors.recessed_elevation()
-        };
         SwitchTrack::new((self.id.clone(), "track"))
             .checked(self.checked)
             .disabled(self.disabled)
@@ -128,14 +149,18 @@ impl QuietSwitch {
             .h(tokens::SWITCH_HEIGHT)
             .rounded_full()
             .border_1()
-            .border_color(transparent)
+            .border_color(disabled_color(border, self.disabled))
             .p(tokens::SWITCH_INSET - crate::px(1.))
             .flex_shrink_0()
             .flex()
             .when(rtl, |track| track.flex_row_reverse())
             .items_center()
             .bg(disabled_color(track_color, self.disabled))
-            .when(!self.disabled, |track| track.shadow(elevation))
+            .when(!self.disabled, |track| {
+                track
+                    .hover(move |track| track.bg(hover).border_color(hover))
+                    .active(move |track| track.bg(pressed).border_color(pressed))
+            })
             .when(focused, |track| track.focus_ring_style(window, cx))
             .child(
                 SwitchThumb::new(self.checked)
@@ -217,9 +242,8 @@ fn checkbox_control(
             indicator
                 .border_1()
                 .border_color(disabled_color(theme.muted_foreground, disabled))
-                .shadow(colors.recessed_elevation())
         })
-        .when(focus.is_focused(window), |indicator| {
+        .when(!disabled && focus.is_focused(window), |indicator| {
             indicator.focus_ring_style(window, cx)
         })
         .when(state == CheckboxState::Checked, |indicator| {

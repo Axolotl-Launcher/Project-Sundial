@@ -3,7 +3,7 @@
 
 use crate::desktop::modrinth::DesktopModrinth;
 use axlauncher_spi::modrinth::{
-    CatalogError, Comparison, Facet, FacetField, HashAlgorithm, HashLookup, Project, ProjectHit,
+    CatalogError, Comparison, Facet, FacetField, Project, ProjectGalleryImage, ProjectHit,
     ProjectKey, ProjectVersions, Search, SearchResult, SearchSort as ModrinthSort, Version,
     VersionFilters,
 };
@@ -19,6 +19,8 @@ use super::{
 
 const ALIAS_CHECK_CONCURRENCY: usize = 8;
 
+mod contributors;
+
 pub(super) async fn query(
     paths: Option<&DataDir>,
     pairs: &PairMap,
@@ -27,7 +29,9 @@ pub(super) async fn query(
     paths.ok_or("Set a launcher data directory before querying Modrinth.")?;
     let service = DesktopModrinth;
     match query {
-        Query::Search { .. } => return Err("Expected a Modrinth project or file lookup.".into()),
+        Query::Search { .. } | Query::Dependencies(_) => {
+            return Err("Expected a Modrinth project or file lookup.".into());
+        }
         Query::Project { key, .. } => project(&service, pairs, key)
             .await
             .map(|item| Lookup::Project(Box::new(item))),
@@ -36,7 +40,6 @@ pub(super) async fn query(
         } => versions(&service, project_id, offset(cursor)?)
             .await
             .map(Lookup::Versions),
-        Query::Match { value, .. } => match_file(&service, value).await.map(Lookup::Matches),
     }
     .map_err(|error| error.to_string())
 }
@@ -61,6 +64,7 @@ pub(super) async fn search_window(
         return Err(CatalogError::InvalidResponse);
     };
     Ok(SourceWindow {
+        total: page.total_hits,
         next: page.next_offset().map(Cursor::Modrinth),
         items: page
             .into_hits()
@@ -121,9 +125,15 @@ pub(super) fn project_hit(hit: ProjectHit, source: Provider) -> ProjectSummary {
         name: hit.title,
         summary: hit.description,
         icon_url: hit.icon_url,
+        cover_url: hit
+            .featured_gallery
+            .filter(|url| !url.trim().is_empty())
+            .or_else(|| hit.gallery.into_iter().next()),
+        author: hit.author.filter(|author| !author.trim().is_empty()),
         name_zh: None,
         name_en: None,
         downloads: Some(hit.downloads),
+        follows: hit.follows,
         updated: hit.date_modified,
         categories: hit.display_categories,
         kinds,
@@ -218,15 +228,27 @@ pub(super) fn project_summary(project: Project, source: Provider) -> ProjectSumm
         name: project.title,
         summary: project.description,
         icon_url: project.icon_url,
+        cover_url: gallery_cover(&project.gallery),
+        author: None,
         name_zh: None,
         name_en: None,
         downloads: Some(project.downloads),
+        follows: project.followers,
         updated: project.updated,
         categories: project.categories,
         kinds: ProjectKind::from_modrinth(&project.project_type)
             .into_iter()
             .collect(),
     }
+}
+
+/// The featured gallery image, or the first one when none is featured.
+fn gallery_cover(gallery: &[ProjectGalleryImage]) -> Option<String> {
+    gallery
+        .iter()
+        .find(|image| image.featured)
+        .or_else(|| gallery.first())
+        .map(|image| image.url.clone())
 }
 
 fn hit_project_types(hit: &ProjectHit) -> &[String] {
@@ -250,11 +272,14 @@ async fn project(
     key: String,
 ) -> Result<ProjectDetails, CatalogError> {
     let project_key = ProjectKey::new(key)?;
-    let metadata = project_details(service, pairs, project_key.clone());
-    let ((project, description, counterpart), versions) = tokio::try_join!(metadata, async {
-        Ok::<_, CatalogError>(list_versions(service, project_key, 0).await)
-    })?;
+    let metadata = project_metadata(service, pairs, project_key.clone());
+    let ((project, profile, description, counterpart), versions) =
+        tokio::try_join!(metadata, async {
+            Ok::<_, CatalogError>(list_versions(service, project_key, 0).await)
+        })?;
     Ok(ProjectDetails {
+        matching_release: Ok(None),
+        profile,
         description: Ok(description),
         project,
         counterpart,
@@ -262,11 +287,19 @@ async fn project(
     })
 }
 
-async fn project_details(
+async fn project_metadata(
     service: &DesktopModrinth,
     pairs: &PairMap,
     key: ProjectKey,
-) -> Result<(ProjectSummary, Description, Option<ProjectSummary>), CatalogError> {
+) -> Result<
+    (
+        ProjectSummary,
+        super::ProjectProfile,
+        Description,
+        Option<ProjectSummary>,
+    ),
+    CatalogError,
+> {
     let project = service.get_project(key).await?;
     let mut base = Url::parse("https://modrinth.com/").expect("fixed project origin");
     base.path_segments_mut()
@@ -279,10 +312,17 @@ async fn project_details(
         format: DescriptionFormat::Markdown,
         base_url: Some(base),
     };
+    let mut profile = super::ProjectProfile::modrinth(&project);
+    let group = project.organization.clone();
     let mut project = project_summary(project, Provider::Modrinth);
     project.identify(pairs);
-    let counterpart = pairs.details(&project.source_ref(), lookup_summary).await;
-    Ok((project, description, counterpart))
+    let reference = project.source_ref();
+    let (counterpart, authors) = tokio::join!(
+        pairs.details(&reference, lookup_summary),
+        contributors::load(service, &project.id, group.as_deref()),
+    );
+    profile.contributors = authors;
+    Ok((project, profile, description, counterpart))
 }
 
 pub(super) async fn summary(id: &str) -> Result<ProjectSummary, CatalogError> {
@@ -328,23 +368,8 @@ async fn list_versions(
     })
 }
 
-async fn match_file(
-    service: &DesktopModrinth,
-    value: String,
-) -> Result<Vec<VersionSummary>, CatalogError> {
-    let hash = HashLookup {
-        algorithm: HashAlgorithm::Sha1,
-        hash: value,
-        version: None,
-    };
-    match service.version_by_hash(hash).await {
-        Ok(version) => Ok(vec![version_summary(version)]),
-        Err(CatalogError::NotFound) => Ok(Vec::new()),
-        Err(error) => Err(error),
-    }
-}
-
-fn version_summary(version: Version) -> VersionSummary {
+pub(super) fn version_summary(version: Version) -> VersionSummary {
+    let dependencies = super::model::modrinth_required(&version.dependencies);
     VersionSummary {
         id: version.id,
         project_id: version.project_id,
@@ -359,6 +384,7 @@ fn version_summary(version: Version) -> VersionSummary {
             .map(VersionFile::modrinth)
             .collect(),
         external_downloads: Vec::new(),
+        dependencies,
     }
 }
 

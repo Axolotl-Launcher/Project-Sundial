@@ -13,8 +13,8 @@ use axlauncher_core::desktop::content_catalog::Provider;
 use axlauncher_core::desktop::events::{DesktopEvents, EventScope, ScopedSubscription};
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::{
-    AnyWindowHandle, AppContext, Context, Entity, EventEmitter, SelectEvent, SelectItem,
-    SelectState, SharedString, Task, UniformListScrollHandle, Window,
+    AnyWindowHandle, AppContext, Context, Entity, EventEmitter, ScrollHandle, SelectEvent,
+    SelectItem, SelectState, SharedString, Task, Window,
 };
 
 use crate::event_subscriptions::PanelSubscriptions;
@@ -22,6 +22,7 @@ use crate::event_subscriptions::PanelSubscriptions;
 mod actions;
 mod binding;
 mod feedback;
+mod inventory;
 mod reload;
 mod selection;
 mod toggle;
@@ -112,7 +113,8 @@ pub(in crate::panel) struct ContentIndexDebug {
     selected: selection::Selection,
     working: bool,
     files_busy: bool,
-    table_scroll: UniformListScrollHandle,
+    page_scroll: ScrollHandle,
+    inventory: inventory::Inventory,
     error: Option<PanelError>,
     revision: Revision,
     auto_refresh_pending: bool,
@@ -120,6 +122,16 @@ pub(in crate::panel) struct ContentIndexDebug {
 }
 
 impl ContentIndexDebug {
+    pub(in crate::panel) fn refresh_language(
+        &self,
+        window: &mut Window,
+        cx: &mut axlauncher_ui::App,
+    ) {
+        self.inventory.input.update(cx, |input, cx| {
+            input.set_placeholder(crate::i18n::tr(cx, "library.search-content"), window, cx)
+        });
+    }
+
     fn close(&mut self) {
         self.auto_refresh_pending = false;
         self.auto_retry = None;
@@ -163,7 +175,8 @@ impl ContentIndexDebug {
             selected: selection::Selection::default(),
             working: false,
             files_busy: false,
-            table_scroll: UniformListScrollHandle::default(),
+            page_scroll: ScrollHandle::new(),
+            inventory: Self::new_inventory(window, cx),
             error: None,
             revision: Revision::default(),
             auto_refresh_pending: false,
@@ -208,6 +221,9 @@ impl ContentIndexDebug {
         self.picker.update(cx, |picker, cx| {
             sync_picker(picker, choices.clone(), selected.as_ref(), window, cx)
         });
+        if !same_data || previous != selected.as_ref().map(|c| c.directory.as_path()) {
+            self.inventory = Self::new_inventory(window, cx);
+        }
         self.choices = choices;
         self.bind(selected, same_data, cx);
     }
@@ -250,7 +266,7 @@ impl ContentIndexDebug {
         self.terminal = None;
         self.entries = Arc::default();
         self.selected.clear();
-        self.table_scroll = UniformListScrollHandle::default();
+        self.page_scroll = ScrollHandle::new();
         self.error = None;
         self.revision.reset();
         self.instance = instance;
@@ -308,13 +324,6 @@ fn sync_picker(
     picker.set_items(choices, window, cx);
     if let Some(choice) = selected {
         picker.set_selected_value(&choice.directory, window, cx);
-    }
-}
-
-impl ContentIndexDebug {
-    /// How many files the panel lists for its instance.
-    pub(in crate::panel) fn entry_count(&self) -> usize {
-        self.entries.len()
     }
 }
 

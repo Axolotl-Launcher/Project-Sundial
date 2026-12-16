@@ -17,6 +17,23 @@ use crate::desktop::instance_pipeline::{InstanceCommandError, edit_error, submit
 const DIRECTORY_READ: CallbackOptions =
     CallbackOptions::new("instance-directory-read", 0, Duration::from_secs(30));
 
+#[path = "artwork.rs"]
+mod artwork;
+pub use artwork::{load_artwork, save_artwork};
+pub use axlauncher_storage::InstanceArt;
+
+#[path = "browser.rs"]
+mod browser;
+pub use browser::{BrowseError, BrowserItem, FolderLocation};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstanceFolder {
+    Files,
+    Worlds,
+    Screenshots,
+    Logs,
+}
+
 pub fn open_folder(
     events: &DesktopEvents,
     data: DataRoot,
@@ -29,8 +46,16 @@ pub fn open_folder(
             InstanceRoot::Minecraft(root.clone())
         });
     submit(events, tree.scope(&data, events), move || {
-        instance.reveal_folder(&data).map_err(edit_error)
+        reveal_folder(&instance, &data).map_err(edit_error)
     })
+}
+
+fn reveal_folder(instance: &Instance, data: &DataRoot) -> std::io::Result<()> {
+    let directory = instance.location().directory();
+    match instance.profile_id() {
+        Some(id) => axlauncher_state::profile::open_folder(&data.0, directory, id),
+        None => axlauncher_storage::open_folder(directory),
+    }
 }
 
 #[derive(Debug, thiserror::Error)]

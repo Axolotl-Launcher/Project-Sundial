@@ -37,10 +37,7 @@ impl SidebarFixture {
 
 impl Render for SidebarFixture {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let primary = super::primary_tiles(
-            |page| self.tile(page, cx),
-            super::instance_content::idle_content_tile(cx).into_any_element(),
-        );
+        let primary = super::primary_tiles(|page| self.tile(page, cx));
         let footer = [
             Page::Settings,
             #[cfg(feature = "dev-tools")]
@@ -105,7 +102,7 @@ fn assert_rail_geometry(window: &Window) -> (Point<Pixels>, Point<Pixels>) {
         .find(|s| s.path().last() == Some(&rail_id))
         .unwrap()
         .bounds();
-    assert_eq!(rail.size.width, px(72.));
+    assert_eq!(rail.size.width, px(82.));
 
     let nav_buttons: Vec<_> = snapshots
         .iter()
@@ -113,8 +110,8 @@ fn assert_rail_geometry(window: &Window) -> (Point<Pixels>, Point<Pixels>) {
         .collect();
     assert!(nav_buttons.len() >= 6);
     for button in &nav_buttons {
-        assert_eq!(button.bounds().size.width, px(56.));
-        assert_eq!(button.bounds().size.height, px(56.));
+        assert_eq!(button.bounds().size.width, px(62.));
+        assert_eq!(button.bounds().size.height, px(54.));
     }
 
     let instances = tile_bounds(&snapshots, Page::Instances);
@@ -157,6 +154,69 @@ fn click_point(window: &mut VisualTestContext, position: Point<Pixels>) {
         click_count: 1,
         ..Default::default()
     });
+}
+
+#[test]
+fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (handle, view) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(false);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| super::RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    let header = element_bounds(&mut window, "reload-all");
+    let initial = header_alpha(&mut window, header);
+    let settings = element_bounds(&mut window, "navigate-settings");
+    let downloads = element_bounds(&mut window, "navigate-downloads");
+    click_point(&mut window, settings.center());
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    app.executor().advance_clock(Duration::from_millis(50));
+    let fading = header_alpha(&mut window, header);
+    assert!(fading > 0. && fading < initial);
+    click_point(&mut window, downloads.center());
+    app.read(|cx| assert_eq!(view.read(cx).page, Page::Home));
+    app.executor().advance_clock(Duration::from_millis(55));
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    app.read(|cx| assert_eq!(view.read(cx).page, Page::Downloads));
+
+    let start = element_bounds(&mut window, "reload-all");
+    app.executor().advance_clock(Duration::from_millis(125));
+    let middle = element_bounds(&mut window, "reload-all");
+    app.executor().advance_clock(Duration::from_millis(125));
+    let rest = element_bounds(&mut window, "reload-all");
+    assert!(start.top() > middle.top() && middle.top() > rest.top());
+    assert!(start.top() - middle.top() > middle.top() - rest.top());
+    assert_eq!(rest, header);
+    assert_eq!(element_bounds(&mut window, "navigate-downloads"), downloads);
+    app.update(|cx| cx.set_reduce_motion(true));
+    click_point(&mut window, settings.center());
+    app.read(|cx| assert_eq!(view.read(cx).page, Page::Settings));
+    assert_eq!(element_bounds(&mut window, "reload-all"), header);
+    app.quit();
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+#[path = "shell/layout.rs"]
+mod layout;
+
+fn header_alpha(window: &mut VisualTestContext, header: Bounds<Pixels>) -> f32 {
+    window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        window
+            .painted_quads()
+            .into_iter()
+            .filter(|quad| quad.bounds == header.scale(window.scale_factor()))
+            .filter_map(|quad| quad.background.as_solid())
+            .map(|color| color.a)
+            .fold(0., f32::max)
+    })
 }
 
 struct TooltipButtonFixture {
@@ -287,4 +347,48 @@ fn find_element_bounds(
             .find(|snapshot| snapshot.path().last() == Some(&id))
             .map(|snapshot| snapshot.bounds())
     })
+}
+
+#[test]
+fn settings_categories_keep_the_theme_draft_and_fit_narrow_windows() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (handle, view) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| super::RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    window.simulate_resize(size(px(720.), px(700.)));
+    let settings = element_bounds(&mut window, "navigate-settings");
+    click_point(&mut window, settings.center());
+    let light = element_bounds(&mut window, "settings.theme.light");
+    click_point(&mut window, light.center());
+    for (tab, item) in [
+        ("instance-settings.runtime", "configure-global-memory"),
+        ("settings.directories", "add-minecraft-root"),
+        ("settings.network", "save-download-limits"),
+        ("settings.general", "settings-save"),
+    ] {
+        let category = element_bounds(&mut window, tab);
+        assert!(category.right() <= px(720.));
+        click_point(&mut window, category.center());
+        let button = element_bounds(&mut window, item);
+        assert!(
+            button.top() > category.bottom() && button.right() <= px(720.),
+            "{item} {button:?}"
+        );
+    }
+    app.read(|cx| {
+        assert_eq!(
+            view.read(cx).theme,
+            axlauncher_core::desktop::settings::ThemeChoice::Light
+        )
+    });
+    app.quit();
+    Ok(())
 }

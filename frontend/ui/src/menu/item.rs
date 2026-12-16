@@ -5,16 +5,21 @@
 
 use std::rc::Rc;
 
-use crate::{App, ElementId, Icon, SharedString, Window};
+use crate::{AnyElement, App, ElementId, Icon, SharedString, Window};
 
 pub(super) type ClickHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+
+pub(super) enum Leading {
+    Icon(Box<Icon>),
+    Artwork(Box<dyn Fn(&App) -> AnyElement>),
+}
 
 /// An item in a [`super::QuietMenu`].
 pub struct QuietMenuItem {
     pub(super) id: Option<ElementId>,
     pub(super) label: SharedString,
     pub(super) subtitle: Option<SharedString>,
-    pub(super) icon: Option<Icon>,
+    pub(super) leading: Option<Leading>,
     pub(super) checked: Option<bool>,
     pub(super) danger: bool,
     pub(super) disabled: bool,
@@ -29,7 +34,7 @@ impl QuietMenuItem {
             id: None,
             label: label.into(),
             subtitle: None,
-            icon: None,
+            leading: None,
             checked: None,
             danger: false,
             disabled: false,
@@ -58,7 +63,13 @@ impl QuietMenuItem {
 
     /// Optional 16px leading icon beside the item label.
     pub fn icon(mut self, icon: impl Into<Icon>) -> Self {
-        self.icon = Some(icon.into());
+        self.leading = Some(Leading::Icon(Box::new(icon.into())));
+        self
+    }
+
+    /// Leading artwork keeps its own size and colors when the row is selected.
+    pub fn artwork(mut self, render: impl Fn(&App) -> AnyElement + 'static) -> Self {
+        self.leading = Some(Leading::Artwork(Box::new(render)));
         self
     }
 

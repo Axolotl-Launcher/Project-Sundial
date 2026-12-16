@@ -78,6 +78,18 @@ enum InstanceData {
 }
 
 impl Instance {
+    /// Total play time and the last recorded session in Unix seconds.
+    pub fn play_history(&self) -> (u64, Option<u64>) {
+        let (seconds, last) = match &self.data {
+            InstanceData::Profile(entry) => entry.profile.play_history(),
+            InstanceData::Minecraft(entry) => entry.settings().map_or((0, None), |settings| {
+                let time = settings.playtime();
+                (time.total_seconds, time.last_played_at.as_deref())
+            }),
+        };
+        (seconds, last.and_then(|value| value.parse().ok()))
+    }
+
     pub fn pack_link(&self) -> Option<&axlauncher_domain::pack::PackLink> {
         match &self.data {
             InstanceData::Profile(entry) => entry.profile.map_pack(|link| link),
@@ -119,6 +131,10 @@ impl Instance {
         }
     }
 
+    pub fn preference_key(&self) -> String {
+        self.key.preference_key()
+    }
+
     pub fn id(&self) -> InstanceId {
         self.key.id()
     }
@@ -139,17 +155,6 @@ impl Instance {
 
     pub fn profile_id(&self) -> Option<&str> {
         self.profile().map(Profile::id)
-    }
-
-    pub(in crate::desktop) fn reveal_folder(
-        &self,
-        data: &super::data::DataRoot,
-    ) -> std::io::Result<()> {
-        let directory = self.location().directory();
-        match self.profile_id() {
-            Some(id) => profile::open_folder(&data.0, directory, id),
-            None => axlauncher_storage::open_folder(directory),
-        }
     }
 
     fn profile_entry(&self) -> Option<&DiscoveredProfile> {
