@@ -9,11 +9,10 @@ use super::{
 };
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::Dimension;
-use axlauncher_ui::AppContext;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Context, DesignIcon, SurfaceLevels, Window, div, h_flex, px,
-    quiet_tooltip,
+    ActiveTheme, AnyElement, AppContext, Context, DesignIcon, Sizable, SurfaceLevels, Window, div,
+    h_flex, kit::component::spinner::Spinner, px, quiet_tooltip,
 };
 
 const MODES: [(Mode, DesignIcon, &str); 3] = [
@@ -116,6 +115,12 @@ impl Lab {
         let surfaces = SurfaceLevels::current(cx);
         let active = self.mode == mode;
         let available = self.mode_available(mode, cx);
+        let pending = active
+            && mode == Mode::Underground
+            && self
+                .underground
+                .as_ref()
+                .is_some_and(|fly| fly.read(cx).awaiting_frame());
         let button = h_flex()
             .id(("map-mode", index))
             .h_7()
@@ -125,7 +130,21 @@ impl Lab {
             .text_xs()
             .font_weight(axlauncher_ui::FontWeight::SEMIBOLD)
             .child(axlauncher_ui::Icon::new(icon).size_3p5())
-            .child(tr(cx, key));
+            .child(tr(cx, key))
+            .when(pending, |button| {
+                button.child(
+                    div()
+                        .id("underground-loading")
+                        .debug_selector(|| "underground-loading".into())
+                        .flex_shrink_0()
+                        .size_3()
+                        .child(
+                            Spinner::new()
+                                .with_size(px(12.))
+                                .color(cx.theme().primary_foreground),
+                        ),
+                )
+            });
         let button = if active {
             button
                 .bg(cx.theme().primary)

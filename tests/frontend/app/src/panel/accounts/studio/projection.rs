@@ -130,7 +130,7 @@ fn retained_player_matches_software_after_turning_and_changing_equipment() {
 fn solid_hat_keeps_each_atlas_face_visible_at_every_seam() {
     use super::super::{model::Equipment, retained::Preview, texture::Skin};
     use std::sync::Arc;
-    if !axlauncher_render::Viewport::available() {
+    if !axlauncher_render::Viewport::initialize_on_worker() {
         return;
     }
     let head = Block {

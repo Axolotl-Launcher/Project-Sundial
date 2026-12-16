@@ -5,8 +5,7 @@
 
 mod flight;
 mod fly;
-use flight::Depth;
-pub(super) use flight::Surface;
+pub(super) use flight::Depth;
 mod mesh;
 mod raster;
 mod textures;
@@ -71,7 +70,6 @@ pub(super) struct Fly {
     look: Option<Point<Pixels>>,
     image: Option<Arc<RenderImage>>,
     scene: Option<raster::Scene>,
-    accelerated: Option<raster::Scene>,
     dirty: bool,
     viewport: [usize; 2],
     focus: FocusHandle,
@@ -178,7 +176,6 @@ impl Fly {
             look: None,
             image: None,
             scene: Some(raster::Scene::default()),
-            accelerated: None,
             dirty: true,
             viewport: [0; 2],
             focus: cx.focus_handle(),
@@ -198,15 +195,11 @@ impl Fly {
             && self.viewport.iter().all(|side| *side >= 8)
     }
 
-    pub(super) fn surface(&self, window: &axlauncher_ui::Window) -> Surface {
-        let (surface, animating) = self.flight.surface(Instant::now());
-        if animating {
-            window.request_animation_frame();
-        }
-        surface
+    pub(super) fn awaiting_frame(&self) -> bool {
+        self.image.is_none() && self.failed.is_none()
     }
 
-    fn depth(&self) -> Depth {
+    pub(super) fn depth(&self) -> Depth {
         self.flight.depth()
     }
 
@@ -224,12 +217,7 @@ impl Fly {
         cx: &mut Context<'_, Self>,
     ) {
         match loaded {
-            Ok(textures) => {
-                let textures = Arc::new(textures);
-                self.textures = Some(textures.clone());
-                self.pump(cx);
-                self.prepare_scene(textures, cx);
-            }
+            Ok(textures) => self.textures = Some(Arc::new(textures)),
             Err(error) => {
                 tracing::warn!(%error, "Could not decode underground textures");
                 self.failed = Some([0, 0]);
@@ -238,30 +226,13 @@ impl Fly {
         if self.failed.is_some() {
             self.reveal_failure(cx);
         }
-        cx.notify();
-    }
-
-    fn prepare_scene(&self, textures: Arc<Textures>, cx: &mut Context<'_, Self>) {
-        let job = cx.background_spawn(async move { raster::Scene::accelerated(&textures) });
-        cx.spawn(async move |view, cx| {
-            let scene = job.await;
-            let update = view.update(cx, |fly, cx| fly.enable_gpu(scene, cx));
-            update.unwrap_or_else(|error| tracing::debug!(%error, "Underground view closed"));
-        })
-        .detach();
-    }
-
-    fn enable_gpu(&mut self, scene: Option<raster::Scene>, cx: &mut Context<'_, Self>) {
-        let Some(scene) = scene else { return };
-        self.accelerated = Some(scene);
-        self.dirty = true;
+        self.pump(cx);
         cx.notify();
     }
 
     fn reveal_failure(&mut self, cx: &mut Context<'_, Self>) {
-        if self.flight.present(self.flight.depth(), true) {
-            cx.emit(FrameChanged);
-        }
+        self.flight.present(self.flight.depth(), true);
+        cx.emit(FrameChanged);
     }
 
     fn discard(&mut self, cx: &mut axlauncher_ui::App) {
@@ -332,6 +303,7 @@ impl Fly {
     fn retry(&mut self, cx: &mut Context<'_, Self>) {
         self.failed = None;
         self.generation += 1;
+        cx.emit(FrameChanged);
         self.loading = None;
         self.pump(cx);
     }

@@ -20,18 +20,12 @@ impl Fly {
         if !self.ready {
             return;
         }
-        if self.scene.is_some()
-            && let Some(gpu) = self.accelerated.take()
-        {
-            self.scene = Some(gpu);
-        }
         let Some(scene) = self.scene.as_ref() else {
             return;
         };
         let size = scene.frame_size(
             self.viewport,
-            self.flight.active(),
-            self.moving() || self.look.is_some(),
+            self.flight.active() || self.moving() || self.look.is_some(),
         );
         let [width, height] = size;
         if width < 8 || height < 8 || (!self.dirty && scene.matches(size)) {
@@ -59,7 +53,7 @@ impl Fly {
             .collect::<Vec<_>>();
         let job = cx.background_spawn(async move {
             let pixels = scene
-                .draw(frame, &chunks)
+                .draw(frame, &chunks, &textures)
                 .unwrap_or_else(|| raster::render(frame, &chunks, &textures));
             (
                 scene,
@@ -74,7 +68,7 @@ impl Fly {
         .detach();
     }
 
-    fn present(
+    pub(super) fn present(
         &mut self,
         (scene, pixels): (raster::Scene, Option<RgbaImage>),
         depth: Depth,
@@ -84,6 +78,7 @@ impl Fly {
         if self
             .flight
             .present(depth, cx.reduce_motion() || self.failed.is_some())
+            || (self.awaiting_frame() && pixels.is_some())
         {
             cx.emit(FrameChanged);
         }

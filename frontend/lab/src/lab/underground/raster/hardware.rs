@@ -17,36 +17,31 @@ pub(in crate::lab::underground) struct Scene {
 }
 
 impl Scene {
-    pub fn accelerated(textures: &Textures) -> Option<Self> {
-        if !Viewport::initialize_on_worker() {
-            return None;
-        }
-        let world = World::new(super::super::textures::SIDE as u32, textures.atlas())?;
-        Some(Self {
-            world: Some(world),
-            ..Self::default()
-        })
-    }
-
     pub fn matches(&self, size: [usize; 2]) -> bool {
         self.last_size == size
     }
 
-    pub fn frame_size(&self, size: [usize; 2], transitioning: bool, moving: bool) -> [usize; 2] {
-        // Keep the same preview size when the GPU takes over from software mid-flight.
-        if transitioning || (moving && self.world.is_none()) {
+    pub fn frame_size(&self, size: [usize; 2], moving: bool) -> [usize; 2] {
+        if moving && self.world.is_none() {
             size.map(|v| v / 2)
         } else {
             size
         }
     }
 
-    pub fn draw(&mut self, frame: Frame, chunks: &[Arc<ChunkFaces>]) -> Option<Vec<u8>> {
+    pub fn draw(
+        &mut self,
+        frame: Frame,
+        chunks: &[Arc<ChunkFaces>],
+        textures: &Textures,
+    ) -> Option<Vec<u8>> {
         self.last_size = [frame.width, frame.height];
-        self.world.as_ref()?;
-        if !Viewport::available() {
+        if !Viewport::initialize_on_worker() {
             self.world = None;
             return None;
+        }
+        if self.world.is_none() {
+            self.world = World::new(super::super::textures::SIDE as u32, textures.atlas());
         }
         let view = View::new(frame);
         let near = (frame.distance - FOG_DEPTH).max(0.);

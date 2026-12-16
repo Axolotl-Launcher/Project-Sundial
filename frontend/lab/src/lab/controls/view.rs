@@ -137,9 +137,9 @@ impl Lab {
             })
             .bg(surfaces.card);
         let map = if let Some(fly) = &self.underground {
-            let surface = fly.read(cx).surface(window);
+            let depth = fly.read(cx).depth();
             map.child(fly.clone())
-                .children(self.surface_plane(surface, window, cx))
+                .children(self.surface_plane(depth, window, cx))
         } else {
             self.map_controls(map.child(self.stage(cx)), window, cx)
         };
@@ -167,11 +167,11 @@ impl Lab {
 
     fn surface_plane(
         &self,
-        surface: super::underground::Surface,
+        depth: super::underground::Depth,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Option<AnyElement> {
-        if surface.opacity <= 0. {
+        if depth.surface_opacity() <= 0. {
             return None;
         }
         let ground = cx.entity();
@@ -181,8 +181,8 @@ impl Lab {
                 let lab = ground.read(cx);
                 let mut camera = lab.camera;
                 camera.bounds = bounds;
-                camera.scale /= surface.magnification();
-                lab.paint_ground(camera, surface.opacity == 1., window, cx);
+                camera.scale /= depth.magnification();
+                lab.paint_ground(camera, depth.surface_opacity() == 1., window, cx);
             },
         )
         .absolute()
@@ -190,10 +190,10 @@ impl Lab {
         let mut layer = div()
             .absolute()
             .inset_0()
-            .opacity(surface.opacity)
+            .opacity(depth.surface_opacity())
             .child(plane);
-        if surface.labels() > 0. {
-            layer = layer.child(self.surface_labels(surface, window, cx));
+        if depth.labels() > 0. {
+            layer = layer.child(self.surface_labels(depth, window, cx));
         }
         Some(
             layer
@@ -204,7 +204,7 @@ impl Lab {
 
     fn surface_labels(
         &self,
-        surface: super::underground::Surface,
+        depth: super::underground::Depth,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
@@ -219,7 +219,7 @@ impl Lab {
             .id("surface-labels")
             .absolute()
             .inset_0()
-            .opacity(surface.labels())
+            .opacity(depth.labels())
             .child(marks);
         self.map_controls(labels, window, cx).into_any_element()
     }

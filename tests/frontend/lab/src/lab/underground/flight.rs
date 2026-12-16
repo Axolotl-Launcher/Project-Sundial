@@ -15,9 +15,9 @@ fn descent_and_ascent_share_the_same_camera_path() {
         pitch: 0.4,
     };
     let mut flight = Flight::new(false);
-    let mut now = flight.started;
+    let mut now = Instant::now();
     let start = flight.next(now);
-    assert_eq!(flight.surface(now).0.magnification(), 1.);
+    assert_eq!(start.magnification(), 1.);
     assert_eq!(start.surface_opacity(), 1.);
     assert_eq!(start.camera(eye).at[1], 69.);
     for descending in [true, false] {
@@ -28,7 +28,7 @@ fn descent_and_ascent_share_the_same_camera_path() {
             let next = flight.next(now);
             let before = flight.depth().camera(eye);
             let after = next.camera(eye);
-            assert!((after.at[1] - before.at[1]).abs() < 7.);
+            assert!((after.at[1] - before.at[1]).abs() < 5.);
             assert!(flight.present(next, false));
             frames += 1;
             assert!(frames < 45);
@@ -39,57 +39,6 @@ fn descent_and_ascent_share_the_same_camera_path() {
     }
     assert!(flight.at_surface());
     assert_eq!(flight.depth().camera(eye), start.camera(eye));
-}
-
-#[test]
-fn surface_moves_immediately_and_waits_for_the_first_frame_before_fading() {
-    let mut flight = Flight::new(false);
-    let (early, moving) = flight.surface(flight.started + Duration::from_millis(32));
-    assert!(moving);
-    assert!(early.magnification() > 1.);
-    assert!(early.labels() < 1.);
-    let later = flight.started + Duration::from_secs(2);
-    let (waiting, moving) = flight.surface(later);
-    assert!(!moving);
-    assert!(flight.at_surface());
-    assert_eq!(waiting.opacity, 1.);
-    let first = flight.next(later);
-    assert!(flight.present(first, false));
-    assert_eq!(
-        flight.surface(later).0.magnification(),
-        waiting.magnification()
-    );
-    let next = flight.next(later + Duration::from_millis(16));
-    assert!(next.surface_opacity() < 1.);
-    assert!(!Flight::new(true).surface(later).1);
-}
-
-#[test]
-fn zoom_keeps_moving_across_delayed_frames_and_reverses_without_jumping() {
-    let mut flight = Flight::new(false);
-    let mut now = flight.started;
-    let mut previous = 1.;
-    for index in 1..=40 {
-        now += Duration::from_millis(16);
-        let (surface, moving) = flight.surface(now);
-        assert!(moving);
-        assert!(surface.magnification() > previous);
-        previous = surface.magnification();
-        if index <= 20 {
-            assert_eq!(surface.opacity, 1.);
-        }
-        if index == 20 || index == 28 {
-            let frame = flight.next(now);
-            assert!(flight.present(frame, false));
-            assert_eq!(flight.surface(now).0.magnification(), previous);
-        }
-    }
-    assert!(flight.surface(now).0.opacity < 1.);
-    flight.aim(false, now);
-    assert_eq!(flight.surface(now).0.magnification(), previous);
-    let frame = flight.next(now + Duration::from_millis(16));
-    assert!(flight.present(frame, false));
-    assert!(flight.surface(now).0.magnification() < previous);
 }
 
 #[test]
@@ -111,12 +60,19 @@ fn mid_flight_reversal_ignores_a_late_frame_and_reduced_motion_snaps() {
 
 #[test]
 fn the_map_keeps_its_zoom_and_center_until_the_return_flight_finishes() -> gpui::Result<()> {
+    with_underground(false, check_return)
+}
+
+fn with_underground(
+    reduced: bool,
+    check: impl FnOnce(&mut VisualTestContext, gpui::Entity<Lab>, gpui::Entity<super::super::Fly>),
+) -> gpui::Result<()> {
     let directory = tempfile::tempdir()?;
     let root: DataRoot = axlauncher_storage::DataDir::isolated(directory.path())?.into();
     let app = TestAppContext::single();
     let (handle, panel) = app.update(|cx| {
         kit::init(cx);
-        cx.set_reduce_motion(false);
+        cx.set_reduce_motion(reduced);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| Lab::new(window, cx))
         })
@@ -138,6 +94,16 @@ fn the_map_keeps_its_zoom_and_center_until_the_return_flight_finishes() -> gpui:
         })
     });
     view.run_until_parked();
+    check(&mut view, panel, fly);
+    app.quit();
+    Ok(())
+}
+
+fn check_return(
+    view: &mut VisualTestContext,
+    panel: gpui::Entity<Lab>,
+    fly: gpui::Entity<super::super::Fly>,
+) {
     view.update(|window, cx| {
         fly.update(cx, |fly, cx| {
             assert!(fly.flight.at_surface());
@@ -163,12 +129,42 @@ fn the_map_keeps_its_zoom_and_center_until_the_return_flight_finishes() -> gpui:
         window.draw(cx).clear(cx);
     });
     view.run_until_parked();
-    app.read(|cx| {
+    view.update(|_, cx| {
         let lab = panel.read(cx);
         assert!(lab.underground.is_none());
         assert_eq!(lab.camera.center, [42.25, -50.75]);
         assert_eq!(lab.camera.scale, 1.25);
     });
-    app.quit();
-    Ok(())
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn underground_spinner_ends_on_first_image_even_while_streaming() -> gpui::Result<()> {
+    with_underground(false, |view, _, fly| {
+        view.update(|window, cx| window.draw(cx).clear(cx));
+        assert!(view.debug_bounds("underground-loading").is_some());
+        fly.update(view, |fly, cx| {
+            let scene = fly.scene.take().unwrap();
+            let pixels = image::RgbaImage::new(16, 16);
+            fly.present((scene, Some(pixels)), fly.depth(), cx);
+            assert!(fly.loading.is_some());
+        });
+        view.update(|window, cx| window.draw(cx).clear(cx));
+        assert!(view.debug_bounds("underground-loading").is_none());
+    })
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn underground_spinner_clears_on_failure_with_reduced_motion() -> gpui::Result<()> {
+    with_underground(true, |view, _, fly| {
+        view.update(|window, cx| window.draw(cx).clear(cx));
+        assert!(view.debug_bounds("underground-loading").is_some());
+        fly.update(view, |fly, cx| {
+            fly.failed = fly.loading.take();
+            fly.reveal_failure(cx);
+        });
+        view.update(|window, cx| window.draw(cx).clear(cx));
+        assert!(view.debug_bounds("underground-loading").is_none());
+    })
 }
