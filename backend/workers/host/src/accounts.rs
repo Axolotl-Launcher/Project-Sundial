@@ -8,6 +8,8 @@ use uuid::Uuid;
 
 pub use crate::Cancellation as SignInCommit;
 
+pub use crate::wardrobe::{Cape, SavedSkin, SkinEdit, Wardrobe};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct LauncherId(Uuid);
 
@@ -132,6 +134,7 @@ pub enum Persistence {
 
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountSnapshot {
+    wardrobe: Wardrobe,
     launchers: Vec<LauncherAccount>,
     launcher: LauncherId,
     accounts: Vec<Account>,
@@ -146,11 +149,25 @@ impl AccountSnapshot {
         selected: Option<AccountId>,
     ) -> Self {
         Self {
+            wardrobe: Wardrobe::default(),
             launchers,
             launcher,
             accounts,
             selected,
         }
+    }
+
+    pub fn with_wardrobe(mut self, wardrobe: Wardrobe) -> Self {
+        self.wardrobe = wardrobe;
+        self
+    }
+
+    pub fn saved_skins(&self) -> &[SavedSkin] {
+        &self.wardrobe.saved
+    }
+
+    pub fn offline_skin(&self) -> Option<&SavedSkin> {
+        self.wardrobe.offline.as_ref()
     }
 
     pub fn launchers(&self) -> impl ExactSizeIterator<Item = &LauncherAccount> {
@@ -283,6 +300,11 @@ pub enum Change {
         id: Option<AccountId>,
     },
     Remove(AccountKey),
+    Skin {
+        key: AccountKey,
+        edit: SkinEdit,
+        proxy: Option<ServiceHost>,
+    },
 }
 
 /// A credential-free mutation that the account worker committed.
@@ -297,6 +319,7 @@ pub enum CommittedChange {
     },
     SignedIn(AccountKey),
     Removed(AccountKey),
+    SkinChanged(AccountKey),
 }
 
 /// The selection changed by an account commit, without names or credentials.
@@ -354,6 +377,10 @@ pub enum Action {
         profile: Profile,
     },
     DiscardChoice(ChoiceId),
+    Capes {
+        key: AccountKey,
+        proxy: Option<ServiceHost>,
+    },
     Resolve {
         key: AccountKey,
         proxy: Option<ServiceHost>,
@@ -364,6 +391,7 @@ pub enum Action {
 pub enum Identity {
     Offline {
         name: String,
+        skin: Option<Vec<u8>>,
     },
     Microsoft {
         name: String,
@@ -396,6 +424,7 @@ pub enum Reply {
         choice: ChoiceId,
         profiles: Vec<Profile>,
     },
+    Capes(Vec<Cape>),
     Identity(Identity),
     Saving,
     WriteUnchanged,

@@ -20,6 +20,7 @@ axlauncher_i18n = { workspace = true }
 axlauncher_lab = { workspace = true }
 axlauncher_scheduler = { workspace = true }
 axlauncher_ui = { workspace = true }
+base64 = { workspace = true }
 futures = { workspace = true }
 image = { workspace = true }
 rust-embed = { workspace = true }

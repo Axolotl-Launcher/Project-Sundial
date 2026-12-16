@@ -21,6 +21,7 @@ use super::{
 };
 
 mod persistence;
+mod skins;
 
 const REFRESH_RETRY_DELAY: Duration = Duration::from_secs(15);
 
@@ -100,12 +101,17 @@ impl<S: CredentialStore> AccountService<S> {
                 )
             })
             .collect();
-        Ok(AccountSnapshot::new(
+        let mut snapshot = AccountSnapshot::new(
             root.summaries(),
             launcher.id(),
             accounts,
             launcher.selection(),
-        ))
+        );
+        if let Some(id) = launcher.selection() {
+            snapshot =
+                snapshot.with_wardrobe(launcher.find(id)?.wardrobe.clone().unwrap_or_default());
+        }
+        Ok(snapshot)
     }
 
     pub async fn has_volatile_session(&self) -> bool {
@@ -211,6 +217,7 @@ impl<S: CredentialStore> AccountService<S> {
         }
         let secret = verified.session.refresh.clone();
         let account = McAccount {
+            wardrobe: None,
             id,
             name: verified.profile.name,
             credential: None,
@@ -256,6 +263,7 @@ impl<S: CredentialStore> AccountService<S> {
             return Err(YggdrasilError::WrongProfile.into());
         }
         let account = McAccount {
+            wardrobe: None,
             id,
             name: verified.profile.name().to_owned(),
             credential: None,
@@ -292,14 +300,6 @@ impl<S: CredentialStore> AccountService<S> {
             selected: Some(key.id()),
         });
         Ok((key, selection))
-    }
-
-    /// Resolves a saved offline player without opening an authentication client.
-    pub fn offline_name(&self, key: AccountKey) -> Result<String, AccountError> {
-        if key.id().is_online() {
-            return Err(AccountError::Missing);
-        }
-        Ok(self.file.read()?.find(key)?.name.clone())
     }
 
     /// Resolves a saved online player and refreshes credentials when needed.

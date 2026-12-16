@@ -144,6 +144,13 @@ impl DeviceRootUser {
         self.launcher(key.launcher())?.find(key.id())
     }
 
+    pub(super) fn selected_mut(&mut self, key: AccountKey) -> Result<&mut McAccount, AccountError> {
+        if self.active().id() != key.launcher() || self.active().selection() != Some(key.id()) {
+            return Err(AccountError::SelectionChanged);
+        }
+        self.launcher_mut(key.launcher())?.selected_mut(key.id())
+    }
+
     pub(super) fn remove(
         &mut self,
         key: AccountKey,
@@ -285,6 +292,13 @@ impl LauncherAccount {
             .ok_or(AccountError::Missing)
     }
 
+    fn selected_mut(&mut self, id: AccountId) -> Result<&mut McAccount, AccountError> {
+        self.mc_accounts
+            .iter_mut()
+            .find(|entry| entry.id == id)
+            .ok_or(AccountError::Missing)
+    }
+
     pub(super) fn add_offline(&mut self, account: McAccount) -> Result<AccountId, AccountError> {
         if self.find(account.id).is_ok() {
             return Err(AccountError::Duplicate);
@@ -317,7 +331,9 @@ impl LauncherAccount {
             .iter()
             .position(|existing| existing.id == account.id)
         {
-            account.extra = self.mc_accounts.remove(index).extra;
+            let old = self.mc_accounts.remove(index);
+            account.extra = old.extra;
+            account.wardrobe = old.wardrobe;
         }
         self.selected = Some(account.id);
         self.mc_accounts.push(account);

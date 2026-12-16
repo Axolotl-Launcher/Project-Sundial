@@ -24,6 +24,8 @@ pub use sessions::{AccountService, LaunchIdentity};
 /// A saved Minecraft identity with its local credential reference.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct McAccount {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    wardrobe: Option<axlauncher_worker::accounts::Wardrobe>,
     id: AccountId,
     name: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -50,6 +52,7 @@ impl McAccount {
             None => offline_uuid(name),
         };
         Ok(Self {
+            wardrobe: None,
             id: AccountId::Offline(uuid),
             name: name.to_owned(),
             credential: None,
@@ -99,6 +102,12 @@ fn offline_uuid(name: &str) -> Uuid {
 /// Why an account document or an identity could not be used.
 #[derive(Debug, thiserror::Error)]
 pub enum AccountError {
+    #[error("The selected account changed. Select the account again.")]
+    SelectionChanged,
+    #[error("Choose a valid 64×64 or 64×32 Minecraft PNG skin.")]
+    InvalidSkin,
+    #[error("The skin library is full. Remove a saved skin and try again.")]
+    SkinLimit,
     #[error("Sign-in was cancelled.")]
     Cancelled,
     #[error("Use 1–16 letters, numbers, or underscores for the player name.")]

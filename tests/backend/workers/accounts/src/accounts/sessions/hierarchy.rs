@@ -50,10 +50,10 @@ async fn anonymous_and_named_launchers_have_independent_minecraft_lists_and_sele
     assert_ne!(first, other);
     assert!(service.remove(other).await.unwrap().0);
     assert!(matches!(
-        service.offline_name(other),
+        service.offline_player(other),
         Err(AccountError::Missing)
     ));
-    assert_eq!(service.offline_name(first).unwrap(), "Player");
+    assert_eq!(service.offline_player(first).unwrap().0, "Player");
 
     service.select_launcher(anonymous).unwrap();
     let reopened = AccountService::for_principal(data, &keyring, OWNER.to_owned());

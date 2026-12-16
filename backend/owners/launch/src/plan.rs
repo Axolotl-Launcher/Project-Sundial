@@ -37,6 +37,7 @@ pub struct Layout {
 /// Who the game will think is playing.
 #[derive(Clone)]
 pub struct Session {
+    pub(crate) offline_skin: Option<Vec<u8>>,
     player_name: String,
     uuid: String,
     access_token: String,
@@ -83,6 +84,10 @@ impl YggdrasilAgent {
 }
 
 impl Session {
+    pub fn with_offline_skin(mut self, skin: Option<Vec<u8>>) -> Self {
+        self.offline_skin = skin;
+        self
+    }
     pub fn diagnostic_identity(&self) -> (&str, &str, Option<&str>) {
         (&self.player_name, &self.uuid, self.xuid.as_deref())
     }
@@ -98,6 +103,7 @@ impl Session {
             player_name: player_name.into(),
             uuid: uuid.into(),
             access_token: "0".into(),
+            offline_skin: None,
             user_type: "legacy",
             agent: None,
             xuid: None,
@@ -116,6 +122,7 @@ impl Session {
             uuid: uuid.into(),
             access_token,
             user_type: "msa",
+            offline_skin: None,
             agent: None,
             xuid: None,
             fallen_proxy: None,
@@ -140,6 +147,7 @@ impl Session {
             access_token,
             user_type: "legacy",
             agent: Some(agent),
+            offline_skin: None,
             xuid: None,
             fallen_proxy: None,
         }

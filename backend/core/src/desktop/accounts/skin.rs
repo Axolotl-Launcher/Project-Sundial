@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Public player appearance for the selected profile. This request uses no login session.
+//! Public player textures and the selected Microsoft profile’s cape inventory.
 
 use axlauncher_network::metadata::{MetadataHttp, MetadataMethod, MetadataResponse};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -9,13 +9,34 @@ use serde_json::Value;
 use url::Url;
 use uuid::Uuid;
 
-use super::accounts::{Account, AccountId};
+use super::accounts::{Account, AccountId, AccountKey, DesktopAccounts, SignInProxy};
 use crate::desktop::DesktopRuntime;
+pub use axlauncher_worker::accounts::{SavedSkin, SkinEdit, Wardrobe};
+use futures::{StreamExt, stream};
+
+pub fn read_skin(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    axlauncher_storage::open_for_read(path)?
+        .take(1024 * 1024 + 1)
+        .read_to_end(&mut bytes)?;
+    if bytes.len() > 1024 * 1024 {
+        return Err(std::io::Error::other("Skin PNG exceeds 1 MiB"));
+    }
+    Ok(bytes)
+}
 
 pub struct PlayerTextures {
     pub skin: Option<Vec<u8>>,
     pub slim: bool,
     pub cape: Option<Vec<u8>>,
+}
+
+pub struct CapeTexture {
+    pub id: Uuid,
+    pub name: String,
+    pub active: bool,
+    pub png: Option<Vec<u8>>,
 }
 
 pub struct SkinRequest {
@@ -42,6 +63,43 @@ impl SkinRequest {
         ))
         .ok()?;
         Some(Self { profile, endpoint })
+    }
+
+    pub fn capes(
+        self,
+        runtime: &DesktopRuntime,
+        service: &DesktopAccounts,
+        key: AccountKey,
+        proxy: Option<SignInProxy>,
+    ) -> Result<Vec<CapeTexture>, String> {
+        runtime.block_on(async {
+            let capes = service.capes(key, proxy).await?;
+            let client = MetadataHttp::desktop("Axolotl Launcher").map_err(|_| "cape client")?;
+            let requests = capes
+                .into_iter()
+                .map(|cape| self.cape_texture(&client, cape));
+            Ok(stream::iter(requests).buffered(4).collect().await)
+        })
+    }
+
+    async fn cape_texture(
+        &self,
+        client: &MetadataHttp,
+        cape: axlauncher_worker::accounts::Cape,
+    ) -> CapeTexture {
+        let png = self
+            .fetch_texture(client, &cape.url)
+            .await
+            .unwrap_or_else(|error| {
+                tracing::debug!(error, "Cape preview unavailable");
+                None
+            });
+        CapeTexture {
+            id: cape.id,
+            name: cape.alias,
+            active: cape.state == "ACTIVE",
+            png,
+        }
     }
 
     pub fn load(self, runtime: &DesktopRuntime) -> Result<PlayerTextures, &'static str> {
@@ -106,6 +164,14 @@ impl SkinRequest {
         let Some(raw) = entry["url"].as_str() else {
             return Ok(None);
         };
+        self.fetch_texture(client, raw).await
+    }
+
+    async fn fetch_texture(
+        &self,
+        client: &MetadataHttp,
+        raw: &str,
+    ) -> Result<Option<Vec<u8>>, &'static str> {
         let url = self.texture_url(raw).ok_or("invalid texture URL")?;
         let data = get(client, url, "image/png").await?;
         if data.len() > 1024 * 1024 {

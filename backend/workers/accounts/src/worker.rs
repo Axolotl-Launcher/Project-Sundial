@@ -147,8 +147,26 @@ impl<Store: CredentialStore + 'static> Accounts<Store> {
                 self.choices.borrow_mut().remove(&choice);
                 Ok(())
             }
+            Action::Capes { key, proxy } => self.capes(key, proxy, reply).await,
             Action::Resolve { key, proxy } => self.resolve(key, proxy, reply, cancel).await,
         }
+    }
+
+    async fn capes(
+        &self,
+        key: AccountKey,
+        proxy: Option<ServiceHost>,
+        reply: Responder<Reply>,
+    ) -> Result<(), String> {
+        let network = self
+            .skin_network(proxy)
+            .map_err(|error| error.to_string())?;
+        let capes = self
+            .service
+            .capes(key, &network)
+            .await
+            .map_err(|error| error.to_string())?;
+        reply.send(Reply::Capes(capes))
     }
 
     async fn change(
@@ -181,6 +199,11 @@ impl<Store: CredentialStore + 'static> Accounts<Store> {
     ) -> Result<(Option<AccountCommit>, Option<&'static str>), AccountError> {
         let committed = match change {
             Change::Read => None,
+            Change::Skin { key, edit, proxy } => {
+                let network = || self.skin_network(proxy);
+                self.service.edit_skin(key, edit, network).await?;
+                Some(AccountCommit::new(CommittedChange::SkinChanged(key), None))
+            }
             Change::CreateLauncher { name } => {
                 let launcher = self.service.create_launcher(&name)?;
                 Some(AccountCommit::new(
@@ -234,6 +257,14 @@ impl<Store: CredentialStore + 'static> Accounts<Store> {
         Ok((committed, None))
     }
 
+    fn skin_network(&self, proxy: Option<ServiceHost>) -> Result<AuthHttp, AccountError> {
+        auth(self.dns.get(), proxy).map_err(|_| {
+            AccountError::Microsoft(crate::accounts::microsoft::MicrosoftError::Unavailable(
+                "Minecraft",
+            ))
+        })
+    }
+
     async fn snapshot(
         &self,
         mut send: impl FnMut(Reply) -> Result<(), String>,
@@ -269,11 +300,11 @@ impl<Store: CredentialStore + 'static> Accounts<Store> {
         if !cancel.begin_commit() {
             return Ok(Reply::Cancelled);
         }
-        let name = self
+        let (name, skin) = self
             .service
-            .offline_name(key)
+            .offline_player(key)
             .map_err(|error| error.to_string())?;
-        Ok(Reply::Identity(Identity::Offline { name }))
+        Ok(Reply::Identity(Identity::Offline { name, skin }))
     }
 
     async fn launch_reply(

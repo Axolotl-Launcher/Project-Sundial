@@ -127,6 +127,14 @@ impl DesktopAccounts {
         self.worker.discard_choice(choice);
     }
 
+    pub(super) async fn capes(
+        &self,
+        key: AccountKey,
+        proxy: Option<SignInProxy>,
+    ) -> Result<Vec<axlauncher_worker::accounts::Cape>, String> {
+        self.worker.capes(key, proxy).await
+    }
+
     pub async fn change(
         &self,
         change: Change,

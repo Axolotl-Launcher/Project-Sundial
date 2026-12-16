@@ -21,7 +21,9 @@ pub(crate) async fn prepare(
 ) -> Result<Session, String> {
     let uuid = id.uuid().simple().to_string();
     match identity {
-        Identity::Offline { name } => Ok(Session::offline_profile(name, uuid)),
+        Identity::Offline { name, skin } => {
+            Ok(Session::offline_profile(name, uuid).with_offline_skin(skin))
+        }
         Identity::Microsoft {
             name,
             access_token,
