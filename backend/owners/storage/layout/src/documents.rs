@@ -156,6 +156,12 @@ pub enum ManagedFile<'name> {
 }
 
 impl ManagedFile<'_> {
+    pub fn offline_skin_pack(directory: &Path) -> PathBuf {
+        Self::InstanceResourcePacks
+            .path(directory)
+            .join("Axolotl-Offline-Skin.zip")
+    }
+
     /// Resolves the managed location relative to its owning directory.
     pub fn relative_path(self) -> PathBuf {
         self.path(Path::new(""))

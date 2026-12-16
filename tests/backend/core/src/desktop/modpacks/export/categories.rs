@@ -58,6 +58,7 @@ fn protected_paths_cover_launcher_runtime_logs_and_credentials() {
         "a/.DS_Store-x",
         "config/accountsx/a.json",
         "launcher_profiles.json",
+        "resourcepacks/Axolotl-Offline-Skin.zip",
     ] {
         assert!(protected(path), "{path}");
     }

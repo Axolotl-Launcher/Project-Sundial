@@ -79,7 +79,7 @@ fn uses_uppercase_regions(date: &str) -> bool {
     date < LOWERCASE_REGIONS
 }
 
-fn read_options(path: &Path) -> io::Result<String> {
+pub(crate) fn read_options(path: &Path) -> io::Result<String> {
     match fs::read_to_string(path) {
         Ok(contents) if contents.contains('\0') => Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -126,13 +126,13 @@ fn configure(input: &str, preferred: &str, uppercase_region: bool) -> String {
     output
 }
 
-fn option<'a>(contents: &'a str, key: &str) -> Option<&'a str> {
+pub(crate) fn option<'a>(contents: &'a str, key: &str) -> Option<&'a str> {
     contents
         .lines()
         .find_map(|line| line.strip_prefix(key).map(str::trim))
 }
 
-fn set_option(input: &str, key: &str, value: &str) -> String {
+pub(crate) fn set_option(input: &str, key: &str, value: &str) -> String {
     let (bom, contents) = input
         .strip_prefix('\u{feff}')
         .map_or(("", input), |text| ("\u{feff}", text));
