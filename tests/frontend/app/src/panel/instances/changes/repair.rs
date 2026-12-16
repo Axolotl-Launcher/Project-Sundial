@@ -17,11 +17,13 @@ fn launching_without_an_account_opens_accounts_without_starting_the_game() {
     cx.update(|cx| cx.set_reduce_motion(true));
     let (window, view) = desktop_window(&cx, data, lifecycle.events());
     let deadline = Instant::now() + DEADLINE;
-    while cx.read(|cx| view.read(cx).accounts.read(cx).account_selection_pending()) {
-        assert!(
-            Instant::now() < deadline,
-            "account selection did not settle"
-        );
+    while cx.update(|cx| {
+        view.update(cx, |view, cx| {
+            let entry = view.instances.find(&directory).unwrap();
+            view.launch_button_disabled(entry, cx)
+        })
+    }) {
+        assert!(Instant::now() < deadline, "launch button stayed disabled");
         cx.run_until_parked();
         std::thread::sleep(Duration::from_millis(10));
     }
