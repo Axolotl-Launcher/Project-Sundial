@@ -106,7 +106,8 @@ impl<S: CredentialStore> AccountService<S> {
             launcher.id(),
             accounts,
             launcher.selection(),
-        );
+        )
+        .with_other_players(root.other_players());
         if let Some(id) = launcher.selection() {
             snapshot =
                 snapshot.with_wardrobe(launcher.find(id)?.wardrobe.clone().unwrap_or_default());
@@ -151,6 +152,13 @@ impl<S: CredentialStore> AccountService<S> {
                     launcher,
                     minecraft: root.active().selection(),
                 }))
+        })
+    }
+
+    pub fn switch_player(&self, key: AccountKey) -> Result<bool, AccountError> {
+        self.file.update(|root| {
+            let changed = root.launcher_mut(key.launcher())?.select(Some(key.id()))?;
+            Ok(root.select_launcher(key.launcher())? || changed)
         })
     }
 

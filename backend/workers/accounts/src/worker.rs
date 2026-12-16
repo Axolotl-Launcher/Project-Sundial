@@ -9,8 +9,8 @@ use axlauncher_network_spi::auth::AuthNetwork;
 use axlauncher_spi::credentials::CredentialStore;
 use axlauncher_storage::{DataDir, SystemCredentials};
 use axlauncher_worker::accounts::{
-    AccountCommit, AccountKey, Action, Change, Command, CommittedChange, Identity, Reply,
-    SelectionChange,
+    AccountCommit, AccountId, AccountKey, Action, Change, Command, CommittedChange, Identity,
+    LauncherId, Reply, SelectionChange,
 };
 use axlauncher_worker::{Cancellation, Responder, serve};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -217,6 +217,17 @@ impl<Store: CredentialStore + 'static> Accounts<Store> {
             Change::SelectLauncher(id) => self.service.select_launcher(id)?.map(|selection| {
                 AccountCommit::new(CommittedChange::LauncherSelected(id), Some(selection))
             }),
+            Change::SwitchPlayer(key) => {
+                self.service
+                    .switch_player(key)?
+                    .then_some(AccountCommit::new(
+                        CommittedChange::LauncherSelected(key.launcher()),
+                        Some(SelectionChange::Launcher {
+                            launcher: key.launcher(),
+                            minecraft: Some(key.id()),
+                        }),
+                    ))
+            }
             Change::AddOffline {
                 launcher,
                 name,
@@ -231,20 +242,7 @@ impl<Store: CredentialStore + 'static> Accounts<Store> {
                     }),
                 ))
             }
-            Change::Select { launcher, id } => {
-                self.service
-                    .select(launcher, id)?
-                    .then_some(AccountCommit::new(
-                        CommittedChange::MinecraftSelected {
-                            launcher,
-                            selected: id,
-                        },
-                        Some(SelectionChange::Minecraft {
-                            launcher,
-                            selected: id,
-                        }),
-                    ))
-            }
+            Change::Select { launcher, id } => self.select_account(launcher, id)?,
             Change::Remove(key) => {
                 let (cleared, selection) = self.service.remove(key).await?;
                 let notice = (!cleared).then_some(
@@ -255,6 +253,25 @@ impl<Store: CredentialStore + 'static> Accounts<Store> {
             }
         };
         Ok((committed, None))
+    }
+
+    fn select_account(
+        &self,
+        launcher: LauncherId,
+        id: Option<AccountId>,
+    ) -> Result<Option<AccountCommit>, AccountError> {
+        if !self.service.select(launcher, id)? {
+            return Ok(None);
+        }
+        let change = CommittedChange::MinecraftSelected {
+            launcher,
+            selected: id,
+        };
+        let selection = SelectionChange::Minecraft {
+            launcher,
+            selected: id,
+        };
+        Ok(Some(AccountCommit::new(change, Some(selection))))
     }
 
     fn skin_network(&self, proxy: Option<ServiceHost>) -> Result<AuthHttp, AccountError> {

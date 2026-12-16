@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! A stable stage and account picker shared by all three sections.
-use super::super::players::account_label;
+use super::super::players::{account_kind, account_label};
 use super::AccountsPanel;
 use crate::i18n::tr;
 use axlauncher_core::desktop::accounts::AccountKey;
@@ -176,10 +176,23 @@ impl AccountsPanel {
             return self.loading(cx);
         };
         let selected = snapshot.selected_key();
-        if snapshot.iter().len() == 0 && self.appearance.section == Section::Accounts {
+        let items = snapshot
+            .iter()
+            .map(|account| {
+                let key = AccountKey::new(snapshot.launcher(), account.id());
+                let label = account_label(account, snapshot.persistence(account.id()), cx);
+                (key, label)
+            })
+            .chain(snapshot.other_players().map(|(key, name)| {
+                let kind = account_kind(key.id(), cx);
+                (key, format!("{name} · {kind}"))
+            }))
+            .collect::<Vec<_>>();
+        let empty = items.is_empty();
+        if empty && self.appearance.section == Section::Accounts {
             return div().into_any_element();
         }
-        if snapshot.iter().len() == 0 {
+        if empty {
             return library::button("account-add", Tone::Normal, cx)
                 .icon(DesignIcon::UserPlus)
                 .label(tr(cx, "accounts.offline.add"))
@@ -203,14 +216,6 @@ impl AccountsPanel {
                     .child(div().max_w(px(156.)).truncate().child(label))
                     .child(Icon::new(DesignIcon::ChevronDown).size(px(16.))),
             );
-        let items = snapshot
-            .iter()
-            .map(|account| {
-                let key = AccountKey::new(snapshot.launcher(), account.id());
-                let label = account_label(account, snapshot.persistence(account.id()), cx);
-                (key, label)
-            })
-            .collect::<Vec<_>>();
         let panel = cx.weak_entity();
         quiet_dropdown(
             trigger,

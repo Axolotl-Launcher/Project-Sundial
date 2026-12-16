@@ -134,6 +134,7 @@ pub enum Persistence {
 
 #[derive(PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountSnapshot {
+    other_players: Vec<(AccountKey, String)>,
     wardrobe: Wardrobe,
     launchers: Vec<LauncherAccount>,
     launcher: LauncherId,
@@ -149,12 +150,24 @@ impl AccountSnapshot {
         selected: Option<AccountId>,
     ) -> Self {
         Self {
+            other_players: Vec::new(),
             wardrobe: Wardrobe::default(),
             launchers,
             launcher,
             accounts,
             selected,
         }
+    }
+
+    pub fn with_other_players(mut self, players: Vec<(AccountKey, String)>) -> Self {
+        self.other_players = players;
+        self
+    }
+
+    pub fn other_players(&self) -> impl Iterator<Item = (AccountKey, &str)> {
+        self.other_players
+            .iter()
+            .map(|(key, name)| (*key, name.as_str()))
     }
 
     pub fn with_wardrobe(mut self, wardrobe: Wardrobe) -> Self {
@@ -290,6 +303,7 @@ pub enum Change {
         name: String,
     },
     SelectLauncher(LauncherId),
+    SwitchPlayer(AccountKey),
     AddOffline {
         launcher: LauncherId,
         name: String,

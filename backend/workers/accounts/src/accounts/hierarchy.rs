@@ -83,6 +83,14 @@ impl DeviceRootUser {
             .collect()
     }
 
+    pub(super) fn other_players(&self) -> Vec<(AccountKey, String)> {
+        self.launcher_accounts
+            .iter()
+            .filter(|launcher| Some(launcher.id()) != self.selected_launcher)
+            .flat_map(LauncherAccount::players)
+            .collect()
+    }
+
     pub(super) fn active(&self) -> &LauncherAccount {
         self.launcher(
             self.selected_launcher
@@ -258,6 +266,11 @@ impl LauncherAccount {
 
     pub(super) fn accounts(&self) -> impl ExactSizeIterator<Item = &McAccount> {
         self.mc_accounts.iter()
+    }
+
+    fn players(&self) -> impl Iterator<Item = (AccountKey, String)> {
+        self.accounts()
+            .map(|account| (AccountKey::new(self.id, account.id), account.name.clone()))
     }
 
     fn credentials(&self) -> impl Iterator<Item = CredentialRef> {

@@ -131,13 +131,23 @@ impl AccountsPanel {
 
     pub(super) fn switch_player(&mut self, key: AccountKey, cx: &mut Context<'_, Self>) {
         if self.controls_disabled()
-            || !self.has_player(key)
             || self
                 .snapshot
                 .as_ref()
                 .and_then(AccountSnapshot::selected_key)
                 == Some(key)
         {
+            return;
+        }
+        if self
+            .snapshot
+            .as_ref()
+            .is_some_and(|s| s.other_players().any(|(other, _)| other == key))
+        {
+            self.change_accounts(AccountAction::SwitchPlayer(key), cx);
+            return;
+        }
+        if !self.has_player(key) {
             return;
         }
         self.change_accounts(
@@ -324,7 +334,7 @@ fn account_action_label(key: &'static str, account: &Account, cx: &App) -> Strin
     )
 }
 
-fn account_kind(id: AccountId, cx: &App) -> &'static str {
+pub(super) fn account_kind(id: AccountId, cx: &App) -> &'static str {
     match id {
         AccountId::Offline(_) => tr(cx, "accounts.kind.offline"),
         AccountId::Microsoft(_) => "Microsoft",
