@@ -171,17 +171,32 @@ pub fn navigation_tile(
     cx: &App,
 ) -> Button {
     let colors = Palette::current(cx).colors();
+    let color = if selected {
+        colors.accent_text
+    } else {
+        colors.icon_button_foreground
+    };
+    let glyph = icon
+        .into()
+        .size(tokens::NAV_ICON_SIZE)
+        .text_color(rgb(color));
+    navigation_tile_with_art(id, glyph, label, selected, cx)
+}
+
+pub fn navigation_tile_with_art(
+    id: impl Into<ElementId>,
+    icon: impl crate::IntoElement,
+    label: impl Into<SharedString>,
+    selected: bool,
+    cx: &App,
+) -> Button {
+    let colors = Palette::current(cx).colors();
     let label = label.into();
     let selected_bg = rgb(colors.nav_selected).into();
     let foreground = if selected {
         cx.theme().foreground
     } else {
         cx.theme().muted_foreground
-    };
-    let icon_color: Hsla = if selected {
-        rgb(colors.accent_text).into()
-    } else {
-        rgb(colors.icon_button_foreground).into()
     };
     let style = ButtonCustomVariant::new(cx)
         .foreground(foreground)
@@ -198,18 +213,12 @@ pub fn navigation_tile(
         .rounded(tokens::NAV_RADIUS)
         .accessibility_label(label.clone())
         .tooltip(label.clone())
-        .child(navigation_tile_content(
-            icon.into(),
-            label,
-            icon_color,
-            selected,
-        ))
+        .child(navigation_tile_content(icon, label, selected))
 }
 
 fn navigation_tile_content(
-    icon: Icon,
+    icon: impl crate::IntoElement,
     label: SharedString,
-    icon_color: Hsla,
     selected: bool,
 ) -> Div {
     v_flex()
@@ -217,7 +226,7 @@ fn navigation_tile_content(
         .items_center()
         .justify_center()
         .gap(tokens::NAV_GAP)
-        .child(icon.size(tokens::NAV_ICON_SIZE).text_color(icon_color))
+        .child(icon)
         .child(
             div()
                 .w_full()

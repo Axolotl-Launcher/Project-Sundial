@@ -6,7 +6,7 @@
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     AnyElement, Context, DesignIcon, Icon, IconName, IntoElement, div, home_account, home_dock,
-    home_dock_actions, home_version_block, home_version_loader, play_button, v_flex,
+    home_dock_actions, home_version_block, home_version_loader, img, play_button, v_flex,
 };
 
 use crate::i18n::tr;
@@ -62,7 +62,10 @@ impl RootView {
             None => tr(cx, "home.account-offline").to_owned(),
         };
         Some(home_account(
-            Icon::new(IconName::User),
+            accounts.head().map_or_else(
+                || Icon::new(IconName::User).into_any_element(),
+                |head| img(head).size_full().into_any_element(),
+            ),
             account.name().to_owned(),
             provider,
             cx,

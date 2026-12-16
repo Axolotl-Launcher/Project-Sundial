@@ -40,6 +40,7 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
         Page::Instances,
         Page::Downloads,
         Page::Lab,
+        Page::Accounts,
         Page::Settings,
     ] {
         // Render the real route without starting a network search.
@@ -49,6 +50,13 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
         });
         window.update(|w, cx| w.draw(cx).clear(cx));
         assert_root_trail(window, page);
+        if page == Page::Accounts {
+            let stage = window.debug_bounds("model-stage").unwrap();
+            let helmet = window.debug_bounds("slot-helmet").unwrap();
+            assert!(stage.size.width > px(200.) && stage.size.height > px(350.));
+            assert!(stage.right() < helmet.left());
+            assert!(window.debug_bounds("armor.helmet-diamond").unwrap().right() < px(width));
+        }
         let label = window.debug_bounds("page-title").unwrap();
         let row = window.debug_bounds("page-heading").unwrap();
         let geometry = (label.origin, label.size.height, row.right());

@@ -25,6 +25,7 @@ use axlauncher_ui::{
 mod launcher_controls;
 mod login;
 mod render;
+mod studio;
 mod third_party;
 mod view_state;
 use view_state::accept_account_snapshot;
@@ -49,6 +50,7 @@ impl Drop for SignInCancellation {
 }
 
 pub(super) struct AccountsPanel {
+    appearance: studio::Appearance,
     service: Option<Arc<DesktopAccounts>>,
     events: DesktopEvents,
     root_session: AccountRootSession,
@@ -88,7 +90,10 @@ impl AccountsPanel {
         cx.subscribe_in(&launcher_name, window, Self::launcher_form_input)
             .detach();
         let third_party = third_party::Form::new(window, cx, Self::third_party_input);
+        cx.on_release(|panel, cx| panel.appearance.discard_head(cx))
+            .detach();
         let mut panel = Self {
+            appearance: studio::Appearance::new(cx),
             service: account_service(paths, &events),
             events,
             root_session: AccountRootSession::default(),
@@ -120,6 +125,7 @@ impl AccountsPanel {
     ) {
         if same_data {
             self.update_paths(paths);
+            self.refresh_appearance(cx);
         } else {
             self.reset(paths, window, cx);
         }
@@ -134,6 +140,7 @@ impl AccountsPanel {
         self.service = account_service(paths, &self.events);
         self.pending_snapshot = None;
         self.snapshot = None;
+        self.appearance.reset(cx);
         self.error = None;
         self.working = false;
         self.add_offline = None;
@@ -258,6 +265,7 @@ impl AccountsPanel {
                 self.root_loaded && error.is_none(),
                 slot,
             );
+            self.appearance_changed(cx);
         }
         self.error = error;
         cx.notify();

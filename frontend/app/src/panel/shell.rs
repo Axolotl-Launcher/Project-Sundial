@@ -36,6 +36,7 @@ pub(super) enum Page {
     Discover,
     Downloads,
     Lab,
+    Accounts,
     Settings,
     #[cfg(feature = "dev-tools")]
     Debug,
@@ -54,6 +55,7 @@ impl Page {
             Self::Discover => tr(cx, "navigation.discover"),
             Self::Downloads => tr(cx, "navigation.downloads"),
             Self::Lab => tr(cx, "navigation.lab"),
+            Self::Accounts => tr(cx, "navigation.accounts"),
             Self::Settings => tr(cx, "navigation.settings"),
             #[cfg(feature = "dev-tools")]
             Self::Debug => tr(cx, "navigation.debug"),
@@ -72,6 +74,7 @@ impl Page {
             Self::Discover => "navigate-discover",
             Self::Downloads => "navigate-downloads",
             Self::Lab => "navigate-lab",
+            Self::Accounts => "navigate-accounts",
             Self::Settings => "navigate-settings",
             #[cfg(feature = "dev-tools")]
             Self::Debug => "navigate-debug",
@@ -90,6 +93,7 @@ impl Page {
             Self::Discover => DesignIcon::Compass.into(),
             Self::Downloads => DesignIcon::Download.into(),
             Self::Lab => IconName::Globe.into(),
+            Self::Accounts => IconName::User.into(),
             Self::Settings => IconName::Settings.into(),
             #[cfg(feature = "dev-tools")]
             Self::Debug => IconName::SquareTerminal.into(),
@@ -115,6 +119,7 @@ impl RootView {
     fn render_sidebar(&self, cx: &Context<'_, Self>) -> AnyElement {
         let primary = primary_tiles(|page| self.navigation_button(page, cx).into_any_element());
         let footer = [
+            Page::Accounts,
             Page::Settings,
             #[cfg(feature = "dev-tools")]
             Page::Debug,
@@ -126,14 +131,20 @@ impl RootView {
     }
 
     fn navigation_button(&self, page: Page, cx: &Context<'_, Self>) -> Button {
-        navigation_tile(
-            ElementId::Name(page.navigation_id().into()),
-            page.icon(),
-            page.label(cx),
-            self.selected_page() == page,
-            cx,
-        )
-        .on_click(cx.listener(move |view, _, window, cx| {
+        let id = ElementId::Name(page.navigation_id().into());
+        let selected = self.selected_page() == page;
+        let head = (page == Page::Accounts)
+            .then(|| self.accounts.read(cx).head())
+            .flatten();
+        let tile = if let Some(head) = head {
+            let art = axlauncher_ui::img(head)
+                .size(axlauncher_ui::px(22.))
+                .rounded_sm();
+            axlauncher_ui::navigation_tile_with_art(id, art, page.label(cx), selected, cx)
+        } else {
+            navigation_tile(id, page.icon(), page.label(cx), selected, cx)
+        };
+        tile.on_click(cx.listener(move |view, _, window, cx| {
             view.select_page(page, window, cx);
         }))
     }
@@ -158,6 +169,14 @@ impl RootView {
 
     fn render_header(&self, layout: PageLayout, cx: &Context<'_, Self>) -> Div {
         let tools = h_flex().justify_end();
+        if self.page == Page::Accounts {
+            let tabs = axlauncher_ui::QuietTabs::segmented("account-sections")
+                .tab(None, tr(cx, "studio.appearance"))
+                .tab(None, tr(cx, "studio.manage"))
+                .selected_index(usize::from(self.navigation.manage_accounts))
+                .on_change(cx.listener(Self::account_section));
+            return layout.header(self.page.label(cx), tools.child(tabs), cx);
+        }
         #[cfg(feature = "dev-tools")]
         if self.page == Page::ComponentPreview {
             return layout.header(self.page.label(cx), tools, cx);
@@ -252,6 +271,7 @@ impl RootView {
             Page::Discover => vec![self.discover.clone().into_any_element()],
             Page::Lab => vec![self.lab.clone().into_any_element()],
             Page::Downloads => vec![self.downloads.clone().into_any_element()],
+            Page::Accounts => vec![self.account_body(window, cx)],
             Page::Settings => vec![self.settings_page(window, cx).into_any_element()],
             #[cfg(feature = "dev-tools")]
             Page::ComponentPreview => vec![self.component_preview.clone().into_any_element()],
@@ -332,7 +352,7 @@ impl RootView {
             );
         }
         let page = page.child(self.render_header(layout, cx));
-        if self.page == Page::Settings {
+        if matches!(self.page, Page::Settings | Page::Accounts) {
             return page.children(self.page_sections(window, cx));
         }
         page.child(

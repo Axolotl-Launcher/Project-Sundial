@@ -254,6 +254,6 @@ SPDX-FileCopyrightText = ["Mojang Studios / Microsoft", "MinecraftSearch and res
 SPDX-License-Identifier = "LicenseRef-Third-Party-Assets"
 
 [[annotations]]
-path = "backend/owners/minecraft/seed_map/src/assets/**"
+path = ["backend/owners/minecraft/seed_map/src/assets/**", "frontend/app/assets/player/**"]
 SPDX-FileCopyrightText = "Mojang Studios / Microsoft"
 SPDX-License-Identifier = "LicenseRef-Minecraft-Resources"
