@@ -137,7 +137,7 @@ impl Lab {
             })
             .bg(surfaces.card);
         let map = if let Some(fly) = &self.underground {
-            let depth = fly.read(cx).depth();
+            let depth = fly.read(cx).surface_depth(window);
             map.child(fly.clone())
                 .children(self.surface_plane(depth, window, cx))
         } else {

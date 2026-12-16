@@ -23,6 +23,11 @@ impl Fly {
         if !self.ready {
             return;
         }
+        if self.scene.is_some()
+            && let Some(gpu) = self.accelerated.take()
+        {
+            self.scene = Some(gpu);
+        }
         let Some(scene) = self.scene.as_ref() else {
             return;
         };
@@ -56,7 +61,7 @@ impl Fly {
             .collect::<Vec<_>>();
         let job = cx.background_spawn(async move {
             let pixels = scene
-                .draw(frame, &chunks, &textures)
+                .draw(frame, &chunks)
                 .unwrap_or_else(|| raster::render(frame, &chunks, &textures));
             (
                 scene,

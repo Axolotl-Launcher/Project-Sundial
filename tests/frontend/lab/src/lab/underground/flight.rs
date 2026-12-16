@@ -15,7 +15,7 @@ fn descent_and_ascent_share_the_same_camera_path() {
         pitch: 0.4,
     };
     let mut flight = Flight::new(false);
-    let mut now = Instant::now();
+    let mut now = flight.started;
     let start = flight.next(now);
     assert_eq!(start.magnification(), 1.);
     assert_eq!(start.surface_opacity(), 1.);
@@ -28,7 +28,7 @@ fn descent_and_ascent_share_the_same_camera_path() {
             let next = flight.next(now);
             let before = flight.depth().camera(eye);
             let after = next.camera(eye);
-            assert!((after.at[1] - before.at[1]).abs() < 5.);
+            assert!((after.at[1] - before.at[1]).abs() < 7.);
             assert!(flight.present(next, false));
             frames += 1;
             assert!(frames < 45);
@@ -39,6 +39,26 @@ fn descent_and_ascent_share_the_same_camera_path() {
     }
     assert!(flight.at_surface());
     assert_eq!(flight.depth().camera(eye), start.camera(eye));
+}
+
+#[test]
+fn surface_moves_immediately_and_waits_for_the_first_frame_before_fading() {
+    let mut flight = Flight::new(false);
+    let (early, moving) = flight.surface(flight.started + Duration::from_millis(32));
+    assert!(moving);
+    assert!(early.magnification() > 1.);
+    assert!(early.labels() < 1.);
+    let later = flight.started + Duration::from_secs(2);
+    let (waiting, moving) = flight.surface(later);
+    assert!(!moving);
+    assert!(flight.at_surface());
+    assert_eq!(waiting.surface_opacity(), 1.);
+    let first = flight.next(later);
+    assert_eq!(first.magnification(), waiting.magnification());
+    assert!(flight.present(first, false));
+    let next = flight.next(later + Duration::from_millis(16));
+    assert!(next.surface_opacity() < 1.);
+    assert!(!Flight::new(true).surface(later).1);
 }
 
 #[test]

@@ -98,7 +98,7 @@ fn gpu_chunks_preserve_world_border_precision_and_fluid_layers() {
         return;
     }
     let textures = Textures::load().unwrap();
-    let mut scene = Scene::default();
+    let mut scene = Scene::accelerated(&textures).unwrap();
     let base = 29_999_968;
     let mut faces = Vec::new();
     for (x, y) in (0..16).flat_map(|x| (0..16).map(move |y| (x, y))) {
@@ -130,7 +130,7 @@ fn gpu_chunks_preserve_world_border_precision_and_fluid_layers() {
     let mut frame = frame(camera, 191, 113);
     for mask in [Layer::Terrain.bit(), Layer::Water.bit(), 0, 63] {
         frame.layers = mask;
-        let actual = scene.draw(frame, &chunks, &textures).unwrap();
+        let actual = scene.draw(frame, &chunks).unwrap();
         let expected = render(frame, &chunks, &textures);
         let different = actual
             .iter()

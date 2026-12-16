@@ -5,7 +5,9 @@
 use super::Camera;
 use std::time::Instant;
 
-const DESCENT_SECONDS: f32 = 0.62;
+const DESCENT_SECONDS: f32 = 0.42;
+// Keep the map opaque until the first underground frame can replace it.
+const REVEAL: f32 = 0.27;
 const ASCENT_SECONDS: f32 = 0.52;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -18,7 +20,7 @@ fn smooth(value: f32) -> f32 {
 
 impl Depth {
     pub fn surface_opacity(self) -> f32 {
-        1. - smooth((self.0 - 0.27) / 0.4)
+        1. - smooth((self.0 - REVEAL) / 0.4)
     }
 
     pub fn labels(self) -> f32 {
@@ -30,7 +32,7 @@ impl Depth {
     }
 
     pub fn magnification(self) -> f64 {
-        2.0_f64.powf(2.4 * f64::from(smooth((self.0 - 0.2) / 0.57)))
+        2.0_f64.powf(2.4 * f64::from(smooth(self.0 / 0.76)))
     }
 
     pub(super) fn camera(self, destination: Camera) -> Camera {
@@ -57,6 +59,7 @@ impl Depth {
 pub(super) struct Flight {
     depth: Depth,
     descending: bool,
+    started: Instant,
     last: Option<Instant>,
 }
 
@@ -65,6 +68,7 @@ impl Flight {
         Self {
             depth: Depth(if reduced { 1. } else { 0. }),
             descending: true,
+            started: Instant::now(),
             last: None,
         }
     }
@@ -75,6 +79,15 @@ impl Flight {
 
     pub fn depth(&self) -> Depth {
         self.depth
+    }
+
+    pub fn surface(&self, now: Instant) -> (Depth, bool) {
+        if !self.descending || self.depth.0 >= REVEAL {
+            return (self.depth, false);
+        }
+        let elapsed = now.saturating_duration_since(self.started).as_secs_f32();
+        let progress = (elapsed / DESCENT_SECONDS).min(REVEAL);
+        (Depth(self.depth.0.max(progress)), progress < REVEAL)
     }
 
     pub fn at_surface(&self) -> bool {
@@ -92,13 +105,15 @@ impl Flight {
     pub fn aim(&mut self, descending: bool, now: Instant) {
         if self.descending != descending {
             self.descending = descending;
+            self.started = now;
             self.last = Some(now);
         }
     }
 
     pub fn next(&mut self, now: Instant) -> Depth {
+        let (surface, _) = self.surface(now);
         let Some(last) = self.last.replace(now) else {
-            return self.depth;
+            return surface;
         };
         let elapsed = now.saturating_duration_since(last).as_secs_f32().min(0.065);
         let delta = if self.descending {
@@ -106,7 +121,12 @@ impl Flight {
         } else {
             -elapsed / ASCENT_SECONDS
         };
-        Depth((self.depth.0 + delta).clamp(0., 1.))
+        let next = (self.depth.0 + delta).clamp(0., 1.);
+        Depth(if self.descending {
+            next.max(surface.0)
+        } else {
+            next
+        })
     }
 
     pub fn present(&mut self, depth: Depth, reduced: bool) -> bool {

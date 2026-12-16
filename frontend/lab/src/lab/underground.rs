@@ -71,6 +71,7 @@ pub(super) struct Fly {
     explored: bool,
     image: Option<Arc<RenderImage>>,
     scene: Option<raster::Scene>,
+    accelerated: Option<raster::Scene>,
     dirty: bool,
     viewport: [usize; 2],
     focus: FocusHandle,
@@ -174,6 +175,7 @@ impl Fly {
             explored: false,
             image: None,
             scene: Some(raster::Scene::default()),
+            accelerated: None,
             dirty: true,
             viewport: [0; 2],
             focus: cx.focus_handle(),
@@ -193,7 +195,15 @@ impl Fly {
             && self.viewport.iter().all(|side| *side >= 8)
     }
 
-    pub(super) fn depth(&self) -> Depth {
+    pub(super) fn surface_depth(&self, window: &axlauncher_ui::Window) -> Depth {
+        let (depth, animating) = self.flight.surface(Instant::now());
+        if animating {
+            window.request_animation_frame();
+        }
+        depth
+    }
+
+    fn depth(&self) -> Depth {
         self.flight.depth()
     }
 
@@ -211,7 +221,12 @@ impl Fly {
         cx: &mut Context<'_, Self>,
     ) {
         match loaded {
-            Ok(textures) => self.textures = Some(Arc::new(textures)),
+            Ok(textures) => {
+                let textures = Arc::new(textures);
+                self.textures = Some(textures.clone());
+                self.pump(cx);
+                self.prepare_scene(textures, cx);
+            }
             Err(error) => {
                 tracing::warn!(%error, "Could not decode underground textures");
                 self.failed = Some([0, 0]);
@@ -220,7 +235,23 @@ impl Fly {
         if self.failed.is_some() {
             self.reveal_failure(cx);
         }
-        self.pump(cx);
+        cx.notify();
+    }
+
+    fn prepare_scene(&self, textures: Arc<Textures>, cx: &mut Context<'_, Self>) {
+        let job = cx.background_spawn(async move { raster::Scene::accelerated(&textures) });
+        cx.spawn(async move |view, cx| {
+            let scene = job.await;
+            let update = view.update(cx, |fly, cx| fly.enable_gpu(scene, cx));
+            update.unwrap_or_else(|error| tracing::debug!(%error, "Underground view closed"));
+        })
+        .detach();
+    }
+
+    fn enable_gpu(&mut self, scene: Option<raster::Scene>, cx: &mut Context<'_, Self>) {
+        let Some(scene) = scene else { return };
+        self.accelerated = Some(scene);
+        self.dirty = true;
         cx.notify();
     }
 
