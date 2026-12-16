@@ -19,6 +19,11 @@ use crate::{
 
 const MARK: &[u8] = b"Axolotl offline player appearance";
 const PACKS: &str = "resourcePacks:";
+// Minecraft 1.13 introduced file/ IDs. Format 65 introduced major/minor ranges.
+const FILE_ID_FORMAT: u32 = 4;
+const RANGE_FORMAT: u32 = 65;
+// Bound decompression of version.json from third-party client jars.
+const MAX_METADATA_BYTES: u64 = 64 * 1024;
 
 pub(crate) fn prepare(
     request: &LaunchRequest,
@@ -26,7 +31,7 @@ pub(crate) fn prepare(
     skin: Option<&[u8]>,
 ) -> io::Result<()> {
     let directory = &request.instance_directory;
-    let pack = ManagedFile::offline_skin_pack(directory);
+    let pack = ManagedFile::OfflineSkinPack.path(directory);
     if skin.is_none() && !pack.try_exists()? {
         return Ok(());
     }
@@ -37,9 +42,33 @@ pub(crate) fn prepare(
         .game_language
         .as_ref()
         .map_or(version.jar_id(), |language| language.minecraft());
-    let format = skin.and_then(|_| pack_format(&jar, base));
     let options = ManagedFile::InstanceOptions.path(directory);
-    sync(&pack, &options, skin.zip(format))
+    apply(&pack, &options, skin, &jar, base)
+}
+
+fn apply(
+    pack: &Path,
+    options: &Path,
+    skin: Option<&[u8]>,
+    jar: &Path,
+    base: &str,
+) -> io::Result<()> {
+    let Some(png) = skin else {
+        return sync(pack, options, None);
+    };
+    let Some(format) = pack_format(jar, base) else {
+        tracing::warn!(
+            version = base,
+            "Cannot determine the offline skin resource pack format"
+        );
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "Cannot apply the offline skin to {base}: unknown resource pack format. Reset the offline skin or repair the client jar."
+            ),
+        ));
+    };
+    sync(pack, options, Some((png, format)))
 }
 
 fn sync(pack: &Path, options: &Path, skin: Option<(&[u8], [u32; 2])>) -> io::Result<()> {
@@ -88,13 +117,21 @@ fn owned(path: &Path) -> bool {
         .is_some_and(|archive| archive.comment() == MARK)
 }
 
+#[axlauncher_attributes::compat_scope]
 fn configure(input: &str, name: &str, format: Option<u32>) -> io::Result<String> {
     let original = option(input.trim_start_matches('\u{feff}'), PACKS).unwrap_or("[]");
     let mut selected: Vec<String> = serde_json::from_str(original).map_err(io::Error::other)?;
     let modern = format!("file/{name}");
     selected.retain(|id| id != name && id != &modern);
     if let Some(format) = format {
-        selected.push(if format >= 4 { modern } else { name.to_owned() });
+        selected.push(match format {
+            #[compat(
+                reason = "Minecraft before 1.13 stores local resource packs by bare filename in options.txt",
+                remove_when = "Minecraft versions prior to 1.13 are dropped"
+            )]
+            old if old < FILE_ID_FORMAT => name.to_owned(),
+            _ => modern,
+        });
     }
     let next = serde_json::to_string(&selected).map_err(io::Error::other)?;
     if next == original {
@@ -105,17 +142,29 @@ fn configure(input: &str, name: &str, format: Option<u32>) -> io::Result<String>
 
 fn pack_format(jar: &Path, base: &str) -> Option<[u32; 2]> {
     let mut archive = ZipArchive::new(fs::File::open(jar).ok()?).ok()?;
-    if let Ok(entry) = archive.by_name("version.json") {
-        let metadata: Value = serde_json::from_reader(entry.take(65536)).ok()?;
-        let pack = &metadata["pack_version"];
-        let major = pack
-            .get("resource_major")
-            .or_else(|| pack.get("resource"))
-            .or_else(|| pack.as_u64().map(|_| pack));
-        if let Some(major) = major.and_then(Value::as_u64) {
-            let minor = pack["resource_minor"].as_u64().unwrap_or_default();
-            return Some([major.try_into().ok()?, minor.try_into().ok()?]);
+    let metadata: Value = match archive.by_name("version.json") {
+        Ok(entry) if entry.size() <= MAX_METADATA_BYTES => {
+            serde_json::from_reader(entry.take(MAX_METADATA_BYTES)).ok()?
         }
+        Err(zip::result::ZipError::FileNotFound) => Value::Null,
+        _ => return None,
+    };
+    let pack = &metadata["pack_version"];
+    if let Some(major) = pack.get("resource_major") {
+        let minor = pack["resource_minor"].as_u64().unwrap_or_default();
+        return Some([major.as_u64()?.try_into().ok()?, minor.try_into().ok()?]);
+    }
+    historical_format(pack, base)
+}
+
+#[axlauncher_attributes::compat(
+    reason = "Earlier client jars use pack_version.resource, a single integer pack_version, or omit version.json entirely",
+    remove_when = "All supported client jars provide pack_version.resource_major"
+)]
+fn historical_format(pack: &Value, base: &str) -> Option<[u32; 2]> {
+    if !pack.is_null() {
+        let major = pack.get("resource").unwrap_or(pack).as_u64()?;
+        return Some([major.try_into().ok()?, 0]);
     }
     let minor = base
         .strip_prefix("1.")?
@@ -141,7 +190,7 @@ fn archive(png: &[u8], format: [u32; 2]) -> io::Result<Vec<u8>> {
     zip.set_raw_comment(MARK.into())?;
     let options = SimpleFileOptions::default();
     let mut metadata = json!({"description":"Axolotl · Offline skin"});
-    if format[0] >= 65 {
+    if format[0] >= RANGE_FORMAT {
         metadata["min_format"] = json!(format);
         metadata["max_format"] = json!(format);
     } else {

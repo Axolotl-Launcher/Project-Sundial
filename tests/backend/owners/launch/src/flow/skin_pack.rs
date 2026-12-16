@@ -7,7 +7,7 @@ use super::*;
 fn changing_profiles_replaces_only_the_managed_skin_pack() {
     let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
     fs::create_dir(&root).unwrap();
-    let pack = ManagedFile::offline_skin_pack(&root);
+    let pack = ManagedFile::OfflineSkinPack.path(&root);
     let options = ManagedFile::InstanceOptions.path(&root);
     let original = "lang:zh_cn\r\nresourcePacks:[\"vanilla\",\"file/user.zip\"]\r\n";
     fs::write(&options, original).unwrap();
@@ -23,7 +23,16 @@ fn changing_profiles_replaces_only_the_managed_skin_pack() {
         .read_to_string(&mut body)
         .unwrap();
     assert_eq!(body, "second");
-    sync(&pack, &options, None).unwrap();
+    let jar = root.join("client.jar");
+    ZipWriter::new(fs::File::create(&jar).unwrap())
+        .finish()
+        .unwrap();
+    let before = fs::read(&pack).unwrap();
+    assert!(apply(&pack, &options, Some(b"third"), &jar, "snapshot").is_err());
+    assert_eq!(fs::read(&pack).unwrap(), before);
+    assert_eq!(fs::read_to_string(&options).unwrap(), selected);
+    assert_eq!(pack_format(&jar, "1.12.2"), Some([3, 0]));
+    apply(&pack, &options, None, &jar, "snapshot").unwrap();
     assert_eq!(fs::read_to_string(&options).unwrap(), original);
     assert!(!pack.exists());
     fs::write(&pack, b"user pack").unwrap();

@@ -190,17 +190,6 @@ impl Session {
         self
     }
 
-    #[compat(
-        reason = "Minecraft 1.6 and older manifests pass session credentials via ${auth_session} formatted as token:<accessToken>:<uuid>",
-        remove_when = "Minecraft versions prior to 1.7.2 are dropped"
-    )]
-    fn legacy_session(&self) -> String {
-        if self.has_online_token() {
-            return format!("token:{}:{}", self.access_token, self.uuid);
-        }
-        "-".to_owned()
-    }
-
     pub(super) fn redact_command(&self, command: &mut LaunchCommand) {
         if !self.has_online_token() || self.access_token.is_empty() {
             return;
@@ -420,10 +409,15 @@ fn with_legacy_libraries_alias(values: Values, libraries: String) -> Values {
     remove_when = "Minecraft versions prior to 1.7.2 and historical token placeholder aliases are dropped"
 )]
 fn with_legacy_account_placeholders(values: Values, session: &Session) -> Values {
+    let auth_session = if session.has_online_token() {
+        format!("token:{}:{}", session.access_token, session.uuid)
+    } else {
+        "-".to_owned()
+    };
     values
         .with("access_token", session.access_token.clone())
         .with("accessToken", session.access_token.clone())
-        .with("auth_session", session.legacy_session())
+        .with("auth_session", auth_session)
 }
 
 /// Whether `library` contributes jars the game expects on the classpath.

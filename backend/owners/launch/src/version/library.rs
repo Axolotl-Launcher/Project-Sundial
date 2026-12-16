@@ -7,13 +7,6 @@ use serde::{Deserialize, Serialize};
 
 use super::Rule;
 
-/// Mojang's repository for legacy native classifiers with no stated URL.
-#[axlauncher_attributes::compat(
-    reason = "Default Maven root for pre-1.19 native classifiers that omit a stated download URL",
-    remove_when = "Minecraft versions prior to 1.19 and loaders using legacy natives maps are dropped"
-)]
-const MOJANG_MAVEN: &str = "https://libraries.minecraft.net";
-
 #[axlauncher_attributes::compat_scope]
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct Library {
@@ -86,6 +79,7 @@ impl Library {
         remove_when = "Minecraft versions prior to 1.19 and loaders using legacy natives maps are dropped"
     )]
     pub(crate) fn classifier_artifact(&self, classifier: &str) -> Option<Artifact> {
+        const MOJANG_MAVEN: &str = "https://libraries.minecraft.net";
         let derive_path = || {
             let (coordinate, extension) = self.name.split_once('@').unwrap_or((&self.name, "jar"));
             maven_path(&format!("{coordinate}:{classifier}@{extension}"))
