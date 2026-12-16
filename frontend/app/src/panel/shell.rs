@@ -169,14 +169,7 @@ impl RootView {
 
     fn render_header(&self, layout: PageLayout, cx: &Context<'_, Self>) -> Div {
         let tools = h_flex().justify_end();
-        if self.page == Page::Accounts {
-            let tabs = axlauncher_ui::QuietTabs::segmented("account-sections")
-                .tab(None, tr(cx, "studio.appearance"))
-                .tab(None, tr(cx, "studio.manage"))
-                .selected_index(usize::from(self.navigation.manage_accounts))
-                .on_change(cx.listener(Self::account_section));
-            return layout.header(self.page.label(cx), tools.child(tabs), cx);
-        }
+
         #[cfg(feature = "dev-tools")]
         if self.page == Page::ComponentPreview {
             return layout.header(self.page.label(cx), tools, cx);
@@ -217,6 +210,7 @@ impl RootView {
         matches!(
             self.page,
             Page::Lab
+                | Page::Accounts
                 | Page::Discover
                 | Page::Instances
                 | Page::InstanceContent(_)
@@ -259,10 +253,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> Vec<AnyElement> {
         match self.page {
-            Page::Home => vec![
-                self.render_home(cx),
-                self.accounts.clone().into_any_element(),
-            ],
+            Page::Home => vec![self.render_home(cx)],
             Page::Instances => vec![self.render_instances(window, cx)],
             Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
                 vec![self.navigation.workflow_body()]
@@ -271,7 +262,7 @@ impl RootView {
             Page::Discover => vec![self.discover.clone().into_any_element()],
             Page::Lab => vec![self.lab.clone().into_any_element()],
             Page::Downloads => vec![self.downloads.clone().into_any_element()],
-            Page::Accounts => vec![self.account_body(window, cx)],
+            Page::Accounts => vec![self.accounts.clone().into_any_element()],
             Page::Settings => vec![self.settings_page(window, cx).into_any_element()],
             #[cfg(feature = "dev-tools")]
             Page::ComponentPreview => vec![self.component_preview.clone().into_any_element()],
@@ -352,7 +343,7 @@ impl RootView {
             );
         }
         let page = page.child(self.render_header(layout, cx));
-        if matches!(self.page, Page::Settings | Page::Accounts) {
+        if self.page == Page::Settings {
             return page.children(self.page_sections(window, cx));
         }
         page.child(

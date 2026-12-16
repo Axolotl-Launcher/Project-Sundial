@@ -3,17 +3,20 @@
 
 //! Orthographic textured boxes. A projected face is a parallelogram, so one
 //! inverse transform per face suffices for pixel sampling and depth testing.
+mod finish;
+mod layer;
+pub(super) use layer::draw_overlay;
+
 use image::{Rgba, RgbaImage};
 
-const WIDTH: u32 = 384;
-const HEIGHT: u32 = 512;
+const ALPHA_CUTOFF: u8 = 26;
+
 type Point = [f32; 3];
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Orbit {
     pub yaw: f32,
     pub pitch: f32,
-    pub zoom: f32,
 }
 
 impl Default for Orbit {
@@ -21,13 +24,13 @@ impl Default for Orbit {
         Self {
             yaw: -0.36,
             pitch: 0.13,
-            zoom: 1.,
         }
     }
 }
 
 pub(super) struct Surface {
-    pub pixels: RgbaImage,
+    pixels: RgbaImage,
+    edges: Option<Edges>,
     depth: Vec<f32>,
     orbit: Orbit,
 }
@@ -41,12 +44,23 @@ pub(super) struct Block {
 }
 
 impl Surface {
-    pub fn new(orbit: Orbit) -> Self {
+    pub fn new(orbit: Orbit, height: u32) -> Self {
+        let width = height * 3 / 4;
         Self {
-            pixels: RgbaImage::new(WIDTH, HEIGHT),
-            depth: vec![f32::NEG_INFINITY; (WIDTH * HEIGHT) as usize],
+            pixels: RgbaImage::new(width, height),
+            edges: None,
+            depth: vec![f32::NEG_INFINITY; (width * height) as usize],
             orbit,
         }
+    }
+
+    pub fn supersampled(orbit: Orbit) -> Self {
+        let mut surface = Self::new(orbit, 512);
+        surface.edges = Some(Edges {
+            lookup: vec![0; surface.depth.len()],
+            pixels: Vec::new(),
+        });
+        surface
     }
 
     fn project(&self, block: &Block, position: Point) -> Point {
@@ -55,10 +69,11 @@ impl Surface {
         (x, y) = rotate(x, y, block.roll);
         (x, z) = rotate(x + block.pivot[0], z + block.pivot[2], -self.orbit.yaw);
         (y, z) = rotate(y + block.pivot[1] - 16., z, -self.orbit.pitch);
-        let scale = self.orbit.zoom * HEIGHT as f32 / 38.;
+        let (width, height) = self.pixels.dimensions();
+        let scale = height as f32 / 38.;
         [
-            WIDTH as f32 / 2. + x * scale,
-            HEIGHT as f32 / 2. + y * scale,
+            width as f32 / 2. + x * scale,
+            height as f32 / 2. + y * scale,
             z * scale,
         ]
     }
@@ -84,6 +99,19 @@ impl Surface {
         self.draw_faces(corners, block.size, image, [0, 0], false);
     }
 
+    pub fn draw_wing(&mut self, block: &Block, image: &RgbaImage, mirror: bool) {
+        let corners = std::array::from_fn(|index| self.project(block, block.corner(index, 0.)));
+        self.draw_faces(corners, block.size, image, [22, 0], mirror);
+        // Minecraft renders the inside of the wing through transparent front texels.
+        face(
+            self,
+            image,
+            [corners[0], corners[1], corners[2]],
+            [36, 2, 10, 20],
+            !mirror,
+        );
+    }
+
     fn draw_faces(
         &mut self,
         corners: [Point; 8],
@@ -92,22 +120,25 @@ impl Surface {
         uv: [u32; 2],
         mirror: bool,
     ) {
-        let [width, height, depth] = size.map(|n| n as u32);
-        let [u, v] = uv;
-        let left = [u, v + depth, depth, height];
-        let right = [u + depth + width, v + depth, depth, height];
-        let faces = [
-            ([4, 5, 6], [u + depth, v + depth, width, height]),
-            ([1, 0, 3], [u + 2 * depth + width, v + depth, width, height]),
-            ([0, 4, 2], if mirror { right } else { left }),
-            ([5, 1, 7], if mirror { left } else { right }),
-            ([0, 1, 4], [u + depth, v, width, depth]),
-            ([6, 7, 2], [u + depth + width, v, width, depth]),
-        ];
-        for (indices, rect) in faces {
+        for (indices, rect) in faces(size, uv, mirror) {
             face(self, image, indices.map(|i| corners[i]), rect, mirror);
         }
     }
+}
+
+fn faces(size: Point, uv: [u32; 2], mirror: bool) -> [([usize; 3], [u32; 4]); 6] {
+    let [width, height, depth] = size.map(|n| n as u32);
+    let [u, v] = uv;
+    let left = [u, v + depth, depth, height];
+    let right = [u + depth + width, v + depth, depth, height];
+    [
+        ([4, 5, 6], [u + depth, v + depth, width, height]),
+        ([1, 0, 3], [u + 2 * depth + width, v + depth, width, height]),
+        ([0, 4, 2], if mirror { right } else { left }),
+        ([5, 1, 7], if mirror { left } else { right }),
+        ([0, 1, 4], [u + depth, v, width, depth]),
+        ([6, 7, 2], [u + depth + width, v, width, depth]),
+    ]
 }
 
 fn face(
@@ -124,38 +155,181 @@ fn face(
         return;
     }
     let shade = lighting(horizontal, vertical, det);
-    let [u, v, width, height] = rect;
+    let [_, _, width, height] = rect;
     let range = |axis: usize, end| {
         let min = origin[axis] + horizontal[axis].min(0.) + vertical[axis].min(0.);
         let max = origin[axis] + horizontal[axis].max(0.) + vertical[axis].max(0.);
         min.floor() as u32..(max.ceil() as u32).min(end)
     };
-    let columns = range(0, WIDTH);
-    for (x, y) in range(1, HEIGHT).flat_map(|y| columns.clone().map(move |x| (x, y))) {
+    let stride = surface.pixels.width();
+    let columns = range(0, stride);
+    let samples = Footprint::new(horizontal, vertical, det.recip());
+    let plane = TexturedFace {
+        texture,
+        rect,
+        mirror,
+        shade,
+        origin,
+        horizontal,
+        vertical,
+        inverse: det.recip(),
+    };
+    for (x, y) in
+        range(1, surface.pixels.height()).flat_map(|y| columns.clone().map(move |x| (x, y)))
+    {
         let dy = y as f32 + 0.5 - origin[1];
         let dx = x as f32 + 0.5 - origin[0];
-        let across = (dx * vertical[1] - dy * vertical[0]) / det;
-        let down = (dy * horizontal[0] - dx * horizontal[1]) / det;
+        let position = plane.position(dx, dy);
+        let index = (y * stride + x) as usize;
+        if samples.outside(position) {
+            continue;
+        }
+        if let Some(edges) = &mut surface.edges
+            && (edges.lookup[index] != 0 || samples.crosses_texel(position, width, height))
+        {
+            let initial = Sample {
+                depth: surface.depth[index],
+                color: *surface.pixels.get_pixel(x, y),
+            };
+            edges.paint(index, initial, &plane, position, &samples);
+            continue;
+        }
+        if position[2] <= surface.depth[index] {
+            continue;
+        }
+        if let Some(color) = plane.color(position) {
+            surface.pixels.put_pixel(x, y, color);
+            surface.depth[index] = position[2];
+        }
+    }
+}
+
+struct TexturedFace<'a> {
+    texture: &'a RgbaImage,
+    rect: [u32; 4],
+    mirror: bool,
+    shade: f32,
+    origin: Point,
+    horizontal: Point,
+    vertical: Point,
+    inverse: f32,
+}
+
+impl TexturedFace<'_> {
+    fn position(&self, dx: f32, dy: f32) -> Point {
+        let across = (dx * self.vertical[1] - dy * self.vertical[0]) * self.inverse;
+        let down = (dy * self.horizontal[0] - dx * self.horizontal[1]) * self.inverse;
+        let depth = self.origin[2] + across * self.horizontal[2] + down * self.vertical[2];
+        [across, down, depth]
+    }
+
+    fn color(&self, [across, down, _]: Point) -> Option<Rgba<u8>> {
         if !(0.0..1.0).contains(&across) || !(0.0..1.0).contains(&down) {
-            continue;
+            return None;
         }
-        let index = (y * WIDTH + x) as usize;
-        let z = origin[2] + across * horizontal[2] + down * vertical[2];
-        if z <= surface.depth[index] {
-            continue;
-        }
+        let [u, v, width, height] = self.rect;
         let column = (across * width as f32) as u32;
-        let tx = u + if mirror { width - 1 - column } else { column };
+        let tx = u + if self.mirror {
+            width - 1 - column
+        } else {
+            column
+        };
         let ty = v + (down * height as f32) as u32;
-        let [red, green, blue, alpha] = texture.get_pixel(tx, ty).0;
-        if alpha < 26 {
-            continue;
+        let [red, green, blue, alpha] = self.texture.get_pixel(tx, ty).0;
+        if alpha < ALPHA_CUTOFF {
+            return None;
         }
-        let lit = |channel| (f32::from(channel) * shade) as u8;
-        surface
-            .pixels
-            .put_pixel(x, y, Rgba([lit(red), lit(green), lit(blue), 255]));
-        surface.depth[index] = z;
+        let lit = |channel| (f32::from(channel) * self.shade) as u8;
+        Some(Rgba([lit(red), lit(green), lit(blue), 255]))
+    }
+}
+
+// Rotate the grid to cover four distinct positions along each screen axis.
+// Project these offsets into UV and depth once per face.
+struct Footprint {
+    offsets: [Point; 4],
+    du: f32,
+    dv: f32,
+}
+
+impl Footprint {
+    fn new(horizontal: Point, vertical: Point, inverse: f32) -> Self {
+        let offsets = [
+            (-0.375, 0.125),
+            (0.125, 0.375),
+            (-0.125, -0.375),
+            (0.375, -0.125),
+        ]
+        .map(|(x, y)| {
+            let u = (x * vertical[1] - y * vertical[0]) * inverse;
+            let v = (y * horizontal[0] - x * horizontal[1]) * inverse;
+            [u, v, u * horizontal[2] + v * vertical[2]]
+        });
+        let du = offsets[0][0].abs().max(offsets[1][0].abs());
+        let dv = offsets[0][1].abs().max(offsets[1][1].abs());
+        Self { offsets, du, dv }
+    }
+
+    fn outside(&self, [u, v, _]: Point) -> bool {
+        u < -self.du || u >= 1. + self.du || v < -self.dv || v >= 1. + self.dv
+    }
+
+    fn crosses_texel(&self, [u, v, _]: Point, width: u32, height: u32) -> bool {
+        let crosses = |coordinate: f32, radius: f32, count: u32| {
+            let value = coordinate * count as f32;
+            let fraction = value - value.floor();
+            fraction.min(1. - fraction) <= radius * count as f32
+        };
+        crosses(u, self.du, width) || crosses(v, self.dv, height)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Sample {
+    depth: f32,
+    color: Rgba<u8>,
+}
+
+// Only pixels straddling texels need independent depth and color samples.
+struct Edges {
+    lookup: Vec<u32>,
+    pixels: Vec<(usize, [Sample; 4])>,
+}
+
+impl Edges {
+    fn paint(
+        &mut self,
+        index: usize,
+        initial: Sample,
+        plane: &TexturedFace<'_>,
+        position: Point,
+        footprint: &Footprint,
+    ) {
+        let slot = &mut self.lookup[index];
+        if *slot == 0 {
+            self.pixels.push((index, [initial; 4]));
+            *slot = self.pixels.len() as u32;
+        }
+        let samples = &mut self.pixels[*slot as usize - 1].1;
+        for (sample, offset) in samples.iter_mut().zip(footprint.offsets) {
+            let point = [
+                position[0] + offset[0],
+                position[1] + offset[1],
+                position[2] + offset[2],
+            ];
+            sample.paint(plane, point);
+        }
+    }
+}
+
+impl Sample {
+    fn paint(&mut self, plane: &TexturedFace<'_>, position: Point) {
+        if position[2] > self.depth
+            && let Some(color) = plane.color(position)
+        {
+            self.depth = position[2];
+            self.color = color;
+        }
     }
 }
 
@@ -179,3 +353,7 @@ fn lighting(horizontal: Point, vertical: Point, nz: f32) -> f32 {
     let length = nx.hypot(ny).hypot(nz);
     0.69 + 0.37 * ((-0.34 * nx - 0.55 * ny + 0.78 * nz) / length).max(0.)
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/frontend/app/src/panel/accounts/studio/projection.rs"]
+mod tests;

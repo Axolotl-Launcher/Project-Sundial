@@ -17,8 +17,18 @@ use super::instances::{loader_kind, loader_label};
 impl RootView {
     /// Shows the selected instance and a dock that launches it.
     pub(super) fn render_home(&self, cx: &mut Context<'_, Self>) -> AnyElement {
+        let account = axlauncher_ui::library::button(
+            "home-accounts",
+            axlauncher_ui::library::Tone::Subtle,
+            cx,
+        )
+        .icon(IconName::User)
+        .label(tr(cx, "studio.manage"))
+        .on_click(cx.listener(|root, _, window, cx| {
+            root.open_accounts(window, cx);
+        }));
         let Some(instance) = self.instances.selected() else {
-            return v_flex().into_any_element();
+            return axlauncher_ui::h_flex().child(account).into_any_element();
         };
         let directory = instance.location().directory().to_path_buf();
         let version = base_version(instance, cx);
@@ -45,6 +55,9 @@ impl RootView {
                 home_dock(cx).child(div()).child(
                     home_dock_actions()
                         .children(self.render_home_account(cx))
+                        .when(self.accounts.read(cx).selected().is_none(), |row| {
+                            row.child(account)
+                        })
                         .child(play),
                 ),
             )

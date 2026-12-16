@@ -11,9 +11,9 @@ use axlauncher_core::desktop::accounts::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, AsyncWindowContext, Button, ButtonVariants, Context, Disableable,
-    ElementId, Entity, FocusHandle, Focusable, Input, InputEvent, InputState, IntoElement, Label,
-    Task, WeakEntity, Window, h_flex, v_flex,
+    ActiveTheme, AnyElement, App, AsyncWindowContext, Button, Context, Disableable, ElementId,
+    Entity, FocusHandle, Focusable, Input, InputEvent, InputState, IntoElement, Label, Task,
+    WeakEntity, Window, h_flex, library, primary_button, v_flex,
 };
 
 use crate::i18n::tr;
@@ -103,12 +103,10 @@ impl Form {
         self.request = None;
     }
 
-    fn button(&self, disabled: bool, cx: &App) -> Button {
-        Button::new("third-party-sign-in")
-            .label(tr(cx, "accounts.third-party.open"))
+    fn trigger_button(&self, button: Button, disabled: bool) -> Button {
+        button
             .track_focus(&self.trigger)
             .disabled(disabled || self.is_open())
-            .toggled(self.is_open())
     }
 
     fn render(
@@ -136,7 +134,7 @@ impl Form {
                     .child(h_flex().gap_2().flex_wrap().children(buttons))
                     .into_any_element()
             }
-            None => self.render_fields(submit, cx),
+            None => self.render_fields(cx),
         };
         v_flex()
             .track_focus(&self.focus_scope)
@@ -150,18 +148,25 @@ impl Form {
                 )
             })
             .child(
-                h_flex().child(
-                    cancel.disabled(
-                        self.request
-                            .as_ref()
-                            .is_some_and(|attempt| !attempt.cancellation.0.is_pending()),
+                h_flex()
+                    .gap_2()
+                    .justify_end()
+                    .flex_wrap()
+                    .when(self.choice.is_none(), |row| {
+                        row.child(submit.disabled(self.is_working()))
+                    })
+                    .child(
+                        cancel.disabled(
+                            self.request
+                                .as_ref()
+                                .is_some_and(|attempt| !attempt.cancellation.0.is_pending()),
+                        ),
                     ),
-                ),
             )
             .into_any_element()
     }
 
-    fn render_fields(&self, submit: Button, cx: &App) -> AnyElement {
+    fn render_fields(&self, cx: &App) -> AnyElement {
         let disabled = self.is_working();
         v_flex()
             .gap_2()
@@ -183,7 +188,6 @@ impl Form {
                 tr(cx, "accounts.third-party.password"),
                 disabled,
             ))
-            .child(h_flex().child(submit.disabled(disabled)))
             .into_any_element()
     }
 
@@ -278,22 +282,21 @@ impl AccountsPanel {
     pub(super) fn third_party_button(
         &self,
         launcher: LauncherId,
-        disabled: bool,
+        button: Button,
         cx: &Context<'_, Self>,
     ) -> Button {
-        self.third_party.button(disabled, cx).on_click(
-            cx.listener(move |view, _, window, cx| {
+        self.third_party
+            .trigger_button(button, self.controls_disabled())
+            .on_click(cx.listener(move |view, _, window, cx| {
                 view.open_third_party(launcher, None, window, cx)
-            }),
-        )
+            }))
     }
 
     pub(super) fn render_third_party(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let submit = Button::new("third-party-submit")
-            .primary()
+        let submit = primary_button("third-party-submit", false, cx)
             .label(tr(cx, "accounts.third-party.sign-in"))
             .on_click(cx.listener(|view, _, window, cx| view.submit_third_party(window, cx)));
-        let cancel = Button::new("third-party-cancel")
+        let cancel = library::button("third-party-cancel", library::Tone::Plain, cx)
             .label(tr(cx, "accounts.third-party.cancel"))
             .on_click(cx.listener(|view, _, window, cx| view.cancel_third_party(window, cx)));
         self.third_party.render(
@@ -426,6 +429,7 @@ impl AccountsPanel {
             Ok(Outcome::Profiles(choice)) => form.show_profiles(choice, window, cx),
             Ok(Outcome::Cancelled) => self.close_third_party(window, cx),
             Ok(Outcome::Saved(snapshot)) => {
+                self.adding = false;
                 self.close_third_party(window, cx);
                 self.finish_account_change(Some(snapshot), None, cx);
             }
@@ -482,7 +486,7 @@ fn field(
             Input::new(input)
                 .id(id)
                 .aria_label(name)
-                .w_80()
+                .w_full()
                 .disabled(disabled),
         )
         .into_any_element()

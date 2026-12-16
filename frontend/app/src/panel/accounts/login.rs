@@ -102,7 +102,10 @@ impl AccountsPanel {
         }
         self.login = None;
         match result {
-            Ok(snapshot) => self.finish_account_change(snapshot, None, cx),
+            Ok(snapshot) => {
+                self.adding = self.adding && snapshot.is_none();
+                self.finish_account_change(snapshot, None, cx);
+            }
             Err(error) => self.finish_account_change(None, Some(error), cx),
         }
     }

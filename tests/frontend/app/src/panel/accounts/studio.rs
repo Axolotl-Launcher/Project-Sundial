@@ -43,11 +43,14 @@ fn fitting_room_equips_and_clears_individual_pieces() -> gpui::Result<()> {
     let settings = rail(&mut window, "navigate-settings");
     assert!(account.bottom() <= settings.top());
     window.simulate_click(account.center(), Modifiers::default());
+    check_management(&mut window, &accounts);
+    check_skin_preview(&mut window, &accounts);
     try_armor(&mut window);
     app.read(|cx| {
         let model = studio.read(cx);
         assert!(model.image.is_some());
-        assert_eq!(model.preset, Some("Alex"));
+        assert_eq!(model.preview_name.as_deref(), Some("Alex"));
+        assert!(model.equipment.elytra);
         assert_eq!(model.equipment.pieces[0].inlay, "gold");
         assert_eq!(model.equipment.pieces[3].material, Some("iron"));
         assert_ne!(model.orbit.yaw, Orbit::default().yaw);
@@ -79,7 +82,7 @@ fn check_account_switch(window: &mut gpui::VisualTestContext, accounts: &Entity<
     let second = AccountId::Offline("00000000-0000-0000-0000-000000000001".parse().unwrap());
     accounts.update(window, |panel, cx| {
         for id in [first, second] {
-            let account = Account::new(id, "Local".into(), None, None);
+            let account = Account::new(id, "LongPlayerName16".into(), None, None);
             panel.snapshot = Some(AccountSnapshot::new(
                 vec![],
                 launcher,
@@ -115,21 +118,136 @@ fn rail(window: &mut gpui::VisualTestContext, id: &'static str) -> gpui::Bounds<
 }
 
 #[cfg(debug_assertions)]
+fn check_management(window: &mut gpui::VisualTestContext, accounts: &Entity<AccountsPanel>) {
+    use axlauncher_ui::{px, size};
+    let click = |window: &mut gpui::VisualTestContext, id: &'static str| {
+        window.run_until_parked();
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        let bounds = window.debug_bounds(id).unwrap_or_else(|| panic!("{id}"));
+        window.simulate_click(bounds.center(), gpui::Modifiers::default());
+    };
+    click(window, "studio.manage");
+    for width in [720., 1250.] {
+        window.simulate_resize(size(px(width), px(950.)));
+        window.run_until_parked();
+        let more = rail(
+            window,
+            "player-actions:ac623055-ddf7-4b0c-bf84-add27126654f:Offline(00000000-0000-0000-0000-000000000001)",
+        );
+        assert!(more.right() <= px(width) && more.size.width >= px(32.));
+        window.simulate_click(more.center(), gpui::Modifiers::default());
+        window.run_until_parked();
+        window.simulate_keystrokes("down enter");
+        window.run_until_parked();
+        let cancel = rail(window, "quiet-confirmation-cancel");
+        window.simulate_click(cancel.center(), gpui::Modifiers::default());
+        window.run_until_parked();
+        accounts.update(window, |panel, _| assert!(panel.selected().is_some()));
+        click(window, "toggle-add-account");
+        let browser = rail(window, "sign-in-microsoft");
+        let device = rail(window, "sign-in-device");
+        let clip = window.debug_bounds("account-methods").unwrap();
+        let offline = rail(window, "add-offline-account");
+        assert!(offline.left() - clip.left() >= px(3.));
+        assert_eq!(browser.size.height, device.size.height);
+        assert!(f32::from(browser.size.width - device.size.width).abs() <= 1.);
+        if width == 720. {
+            assert!(browser.bottom() <= device.top());
+        } else {
+            assert_eq!(browser.top(), device.top());
+            assert!(browser.right() <= device.left());
+        }
+        click(window, "add-offline-account");
+        window.simulate_keystrokes("a b c");
+        window.run_until_parked();
+        accounts.update(window, |panel, cx| {
+            assert_eq!(panel.name.read(cx).value().as_ref(), "abc")
+        });
+        click(window, "cancel-offline-account");
+        click(window, "toggle-add-account");
+    }
+    click(window, "studio.library");
+}
+
+#[cfg(debug_assertions)]
+fn check_skin_preview(window: &mut gpui::VisualTestContext, accounts: &Entity<AccountsPanel>) {
+    use axlauncher_ui::{px, size};
+    for width in [720., 1250.] {
+        window.simulate_resize(size(px(width), px(720.)));
+        window.run_until_parked();
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        let stage = window.debug_bounds("model-stage").unwrap();
+        let marker = window.debug_bounds("worn-skin").unwrap();
+        assert!(
+            window
+                .debug_bounds("skin-Ari")
+                .unwrap()
+                .contains(&marker.center())
+        );
+        click_skin_control(window, "skin-Alex");
+        click_skin_control(window, "studio.classic");
+        assert_eq!(window.debug_bounds("model-stage").unwrap(), stage);
+        assert_eq!(window.debug_bounds("worn-skin").unwrap(), marker);
+        let apply = window.debug_bounds("apply-skin").unwrap();
+        assert!(apply.right() <= px(width) && apply.bottom() <= px(720.));
+        assert!(apply.left() >= window.debug_bounds("restore-skin").unwrap().right());
+        accounts.update(window, |panel, cx| {
+            let studio = panel.appearance.studio.read(cx);
+            assert_eq!(studio.arm_model(), Some(false));
+            assert!(studio.preview_changed());
+            assert!(studio.account.slim);
+        });
+        click_skin_control(window, "default-skin");
+        let cancel = rail(window, "quiet-confirmation-cancel");
+        window.simulate_click(cancel.center(), gpui::Modifiers::default());
+        window.run_until_parked();
+        click_skin_control(window, "restore-skin");
+        accounts.update(window, |panel, cx| {
+            let studio = panel.appearance.studio.read(cx);
+            assert!(studio.preview_name.is_none());
+            assert_eq!(studio.arm_model(), Some(true));
+        });
+    }
+}
+
+#[cfg(debug_assertions)]
+fn click_skin_control(window: &mut gpui::VisualTestContext, id: &'static str) {
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let bounds = window.debug_bounds(id).unwrap_or_else(|| panic!("{id}"));
+    window.simulate_click(bounds.center(), gpui::Modifiers::default());
+    window.run_until_parked();
+    window.update(|w, cx| w.draw(cx).clear(cx));
+}
+
+#[cfg(debug_assertions)]
 fn try_armor(window: &mut gpui::VisualTestContext) {
+    window.simulate_resize(axlauncher_ui::size(
+        axlauncher_ui::px(1250.),
+        axlauncher_ui::px(950.),
+    ));
     for id in [
         "skin-Alex",
+        "studio.trims",
         "armor.helmet-diamond",
         "studio.pattern-silence",
         "studio.inlay-gold",
         "slot-boots",
         "armor.boots-iron",
-        "turn-right",
+        "elytra-toggle",
     ] {
         window.run_until_parked();
         window.update(|w, cx| w.draw(cx).clear(cx));
         let bounds = window.debug_bounds(id).unwrap_or_else(|| panic!("{id}"));
         window.simulate_click(bounds.center(), gpui::Modifiers::default());
     }
+    window.run_until_parked();
+    let start = window.debug_bounds("model-stage").unwrap().center();
+    let end = start + gpui::point(gpui::px(50.), gpui::px(5.));
+    let button = gpui::MouseButton::Left;
+    let modifiers = gpui::Modifiers::default();
+    window.simulate_mouse_down(start, button, modifiers);
+    window.simulate_mouse_move(end, button, modifiers);
+    window.simulate_mouse_up(end, button, modifiers);
     window.run_until_parked();
 }
 
@@ -190,11 +308,7 @@ fn cape_art_faces_outward_and_reads_left_to_right_from_behind() {
         cape: Some(cape),
     };
     let render = |yaw| {
-        let orbit = Orbit {
-            yaw,
-            pitch: 0.,
-            zoom: 1.,
-        };
+        let orbit = Orbit { yaw, pitch: 0. };
         model::render(&skin, &Equipment::default(), orbit, 0.)
     };
     let rear = render(std::f32::consts::PI);
@@ -238,4 +352,46 @@ fn skin_and_armor_are_visible_on_both_sides_of_the_model() {
         },
     );
     assert_ne!(armored, model::render(&skin, &equipment, front, 0.));
+}
+
+#[test]
+fn wings_use_the_cape_atlas_without_drawing_the_cape_or_replacing_the_chestplate() {
+    use image::{Rgba, RgbaImage};
+    let mut skin = Skin::preset("Steve", false);
+    let mut equipment = Equipment::default();
+    equipment.equip(
+        1,
+        Piece {
+            material: Some("diamond"),
+            ..Piece::default()
+        },
+    );
+    let rear = Orbit {
+        yaw: std::f32::consts::PI,
+        ..Orbit::default()
+    };
+    equipment.elytra = true;
+    let plain = model::render(&skin, &equipment, rear, 0.);
+    let atlas = RgbaImage::from_fn(64, 32, |x, _| {
+        if x < 22 {
+            Rgba([255, 0, 0, 255])
+        } else if x < 36 {
+            Rgba([0; 4])
+        } else {
+            Rgba([0, 255, 0, 255])
+        }
+    });
+    skin.cape = Some(atlas);
+    let wings = model::render(&skin, &equipment, rear, 0.);
+    assert_ne!(plain, wings);
+    let front = model::render(&skin, &equipment, Orbit::default(), 0.);
+    assert!(front.pixels().any(|pixel| pixel[1] > 150 && pixel[0] == 0));
+    for x in [136, 248] {
+        let pixel = wings.get_pixel(x, 220);
+        assert!(pixel[1] > 150 && pixel[0] == 0);
+    }
+    assert!(!wings.pixels().any(|pixel| pixel[0] > 150 && pixel[1] == 0));
+    equipment.elytra = false;
+    assert_eq!(equipment.pieces[1].material, Some("diamond"));
+    assert!(model::render(&skin, &equipment, rear, 0.).get_pixel(192, 220)[0] > 150);
 }

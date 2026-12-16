@@ -4,7 +4,7 @@
 use super::*;
 
 #[test]
-fn launching_without_an_account_opens_home_without_starting_the_game() {
+fn launching_without_an_account_opens_accounts_without_starting_the_game() {
     use crate::panel::shell::Page;
 
     let root = tempfile::tempdir().unwrap();
@@ -30,7 +30,7 @@ fn launching_without_an_account_opens_home_without_starting_the_game() {
             view.page = Page::Instances;
             view.select_instance(first, cx);
             view.launch(&directory, window, cx);
-            assert_eq!(view.page, Page::Home);
+            assert_eq!(view.page, Page::Accounts);
             assert!(view.instances.is_selected(&directory));
             assert!(view.launches.is_empty());
             assert!(view.launch_controls.is_empty());

@@ -52,10 +52,10 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
         assert_root_trail(window, page);
         if page == Page::Accounts {
             let stage = window.debug_bounds("model-stage").unwrap();
-            let helmet = window.debug_bounds("slot-helmet").unwrap();
+            let first = window.debug_bounds("skin-Alex").unwrap();
             assert!(stage.size.width > px(200.) && stage.size.height > px(350.));
-            assert!(stage.right() < helmet.left());
-            assert!(window.debug_bounds("armor.helmet-diamond").unwrap().right() < px(width));
+            assert!(stage.right() < first.left());
+            assert!(window.debug_bounds("skin-Zuri").unwrap().right() < px(width));
         }
         let label = window.debug_bounds("page-title").unwrap();
         let row = window.debug_bounds("page-heading").unwrap();

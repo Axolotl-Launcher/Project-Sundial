@@ -18,12 +18,12 @@ use axlauncher_core::desktop::settings::SettingsSnapshot;
 use axlauncher_core::desktop::{launching::Player, settings::fallen_proxy};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    App, AsyncApp, AsyncWindowContext, Context, Entity, FocusHandle, Focusable, InputEvent,
-    InputState, Task, WeakEntity, Window,
+    App, AsyncApp, AsyncWindowContext, Context, Entity, FocusHandle, InputEvent, InputState, Task,
+    WeakEntity, Window,
 };
 
-mod launcher_controls;
 mod login;
+mod players;
 mod render;
 mod studio;
 mod third_party;
@@ -33,12 +33,6 @@ use view_state::accept_account_snapshot;
 type AccountResult = (Option<AccountSnapshot>, Option<String>);
 type FormInput<Owner> =
     fn(&mut Owner, &Entity<InputState>, &InputEvent, &mut Window, &mut Context<'_, Owner>);
-
-#[derive(Clone, Copy)]
-enum AccountForm {
-    Offline,
-    Launcher,
-}
 
 #[derive(Default)]
 struct SignInCancellation(SignInCommit);
@@ -60,10 +54,10 @@ pub(super) struct AccountsPanel {
     snapshot: Option<AccountSnapshot>,
     error: Option<String>,
     working: bool,
+    adding: bool,
     add_offline: Option<LauncherId>,
     name: Entity<InputState>,
     uuid: Entity<InputState>,
-    launcher_name: Entity<InputState>,
     offline_scope: FocusHandle,
     offline_trigger: FocusHandle,
     login: Option<login::Attempt>,
@@ -79,18 +73,13 @@ impl AccountsPanel {
         cx: &mut Context<'_, Self>,
     ) -> Self {
         let name = cx.new(|cx| InputState::new(window, cx));
-        let uuid =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Generate from player name"));
-        let launcher_name =
-            cx.new(|cx| InputState::new(window, cx).placeholder("New local account name"));
+        let uuid = cx.new(|cx| InputState::new(window, cx));
         for input in [&name, &uuid] {
             cx.subscribe_in(input, window, Self::offline_form_input)
                 .detach();
         }
-        cx.subscribe_in(&launcher_name, window, Self::launcher_form_input)
-            .detach();
         let third_party = third_party::Form::new(window, cx, Self::third_party_input);
-        cx.on_release(|panel, cx| panel.appearance.discard_head(cx))
+        cx.on_release(|panel, cx| panel.appearance.release(cx))
             .detach();
         let mut panel = Self {
             appearance: studio::Appearance::new(cx),
@@ -103,10 +92,10 @@ impl AccountsPanel {
             snapshot: None,
             error: None,
             working: false,
+            adding: false,
             add_offline: None,
             name,
             uuid,
-            launcher_name,
             offline_scope: cx.focus_handle(),
             offline_trigger: cx.focus_handle(),
             login: None,
@@ -141,10 +130,10 @@ impl AccountsPanel {
         self.pending_snapshot = None;
         self.snapshot = None;
         self.appearance.reset(cx);
+        self.adding = false;
         self.error = None;
         self.working = false;
         self.add_offline = None;
-        self.clear_launcher_name(window, cx);
         self.login = None;
         self.third_party.reset(window, cx);
     }
@@ -178,6 +167,13 @@ impl AccountsPanel {
             .is_some_and(|service| Arc::ptr_eq(service, current))
     }
 
+    fn controls_disabled(&self) -> bool {
+        self.service.is_none()
+            || self.is_busy()
+            || self.add_offline.is_some()
+            || self.third_party.is_open()
+    }
+
     fn is_busy(&self) -> bool {
         self.working || self.login.is_some() || self.third_party.is_working()
     }
@@ -199,16 +195,10 @@ impl AccountsPanel {
         self.start_account_action(action, None, cx);
     }
 
-    fn select_launcher(&mut self, id: LauncherId, cx: &mut Context<'_, Self>) {
-        if self.add_offline.is_none() && !self.third_party.is_open() {
-            self.change_accounts(AccountAction::SelectLauncher(id), cx);
-        }
-    }
-
     fn start_account_action(
         &mut self,
         action: AccountAction,
-        form_window: Option<(&mut Window, AccountForm)>,
+        form_window: Option<&mut Window>,
         cx: &mut Context<'_, Self>,
     ) {
         let Some(service) = self.service.clone() else {
@@ -225,8 +215,8 @@ impl AccountsPanel {
         self.working = true;
         self.error = None;
         let foreground = match form_window {
-            Some((window, form)) => cx.spawn_in(window, async move |view, cx| {
-                Self::show_form_result(view, cx, service, task, form).await;
+            Some(window) => cx.spawn_in(window, async move |view, cx| {
+                Self::show_form_result(view, cx, service, task).await;
             }),
             None => cx.spawn(async move |view, cx| {
                 Self::show_account_action(view, cx, service, task).await;
@@ -247,6 +237,7 @@ impl AccountsPanel {
         }
         self.working = false;
         self.finish_account_change(snapshot, error, cx);
+        self.skin_edit_finished(cx);
     }
 
     fn finish_account_change(
@@ -289,121 +280,6 @@ impl AccountsPanel {
         self.working
     }
 
-    fn open_offline_form(
-        &mut self,
-        launcher: LauncherId,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.add_offline = Some(launcher);
-        for input in [&self.name, &self.uuid] {
-            input.update(cx, |input, cx| input.set_value("", window, cx));
-        }
-        self.name.read(cx).focus_handle(cx).focus(window, cx);
-        cx.notify();
-    }
-
-    fn close_offline_form(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.offline_scope.contains_focused(window, cx) {
-            self.offline_trigger.focus(window, cx);
-        }
-        self.add_offline = None;
-        self.error = None;
-        cx.notify();
-    }
-
-    fn submit_offline_form(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(launcher) = self.add_offline else {
-            return;
-        };
-        if self.is_busy() {
-            return;
-        }
-        let name = self.name.read(cx).value().to_string();
-        let uuid = self.uuid.read(cx).value().to_string();
-        self.start_account_action(
-            AccountAction::AddOffline {
-                launcher,
-                name,
-                uuid,
-            },
-            Some((window, AccountForm::Offline)),
-            cx,
-        );
-    }
-
-    fn offline_form_input(
-        &mut self,
-        _: &Entity<InputState>,
-        event: &InputEvent,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if self.add_offline.is_some()
-            && matches!(
-                event,
-                InputEvent::PressEnter {
-                    secondary: false,
-                    shift: false
-                }
-            )
-        {
-            self.submit_offline_form(window, cx);
-        }
-    }
-
-    fn submit_launcher_form(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.snapshot.is_none() || self.add_offline.is_some() || self.third_party.is_open() {
-            return;
-        }
-        let name = self.launcher_name.read(cx).value().to_string();
-        self.start_account_action(
-            AccountAction::CreateLauncher { name },
-            Some((window, AccountForm::Launcher)),
-            cx,
-        );
-    }
-
-    fn launcher_form_input(
-        &mut self,
-        _: &Entity<InputState>,
-        event: &InputEvent,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if matches!(
-            event,
-            InputEvent::PressEnter {
-                secondary: false,
-                shift: false
-            }
-        ) {
-            self.submit_launcher_form(window, cx);
-        }
-    }
-
-    fn finish_account_form(
-        &mut self,
-        service: &Arc<DesktopAccounts>,
-        result: AccountResult,
-        form: AccountForm,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if self.is_current(service) && result.1.is_none() {
-            match form {
-                AccountForm::Offline => self.close_offline_form(window, cx),
-                AccountForm::Launcher => self.clear_launcher_name(window, cx),
-            }
-        }
-        self.finish_account_action(service, result, cx);
-    }
-
-    fn clear_launcher_name(&self, window: &mut Window, cx: &mut App) {
-        self.launcher_name
-            .update(cx, |input, cx| input.set_value("", window, cx));
-    }
-
     async fn show_account_action(
         view: WeakEntity<Self>,
         cx: &mut AsyncApp,
@@ -416,16 +292,29 @@ impl AccountsPanel {
         });
     }
 
+    fn finish_offline_form(
+        &mut self,
+        service: &Arc<DesktopAccounts>,
+        result: AccountResult,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.is_current(service) && result.1.is_none() {
+            self.adding = false;
+            self.close_offline_form(window, cx);
+        }
+        self.finish_account_action(service, result, cx);
+    }
+
     async fn show_form_result(
         view: WeakEntity<Self>,
         cx: &mut AsyncWindowContext,
         service: Arc<DesktopAccounts>,
         task: Task<AccountResult>,
-        form: AccountForm,
     ) {
         let result = task.await;
         let _ = view.update_in(cx, |view, window, cx| {
-            view.finish_account_form(&service, result, form, window, cx)
+            view.finish_offline_form(&service, result, window, cx);
         });
     }
 }

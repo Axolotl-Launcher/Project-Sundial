@@ -1,129 +1,262 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Launcher and Minecraft account management on the home page.
+//! Minecraft account management in the account center.
 
-use axlauncher_core::desktop::accounts::{Account, AccountId, AccountKey, LauncherId, Persistence};
+use axlauncher_core::desktop::accounts::LauncherId;
+use axlauncher_ui::RenderImage;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Button, ClipboardItem, Context, Disableable, ElementId, GroupBox,
-    Input, IntoElement, Label, Render, Window, h_flex, v_flex,
+    ActiveTheme, AnyElement, App, Button, ClipboardItem, Context, DesignIcon, Disableable, Div,
+    Entity, Focusable, FontWeight, Icon, Input, InputEvent, InputState, IntoElement, Label,
+    SurfaceLevels, Window, div, h_flex, library, primary_button, px, v_flex,
 };
+use std::sync::Arc;
 
-use crate::i18n::{interpolate, tr};
+use crate::i18n::tr;
 
 use super::login::{Method, Stage};
-use super::{AccountAction, AccountSnapshot, AccountsPanel};
+use super::{AccountAction, AccountsPanel};
 
-impl Render for AccountsPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let muted = cx.theme().muted_foreground;
-        let danger = cx.theme().danger;
-        let disabled = self.service.is_none()
-            || self.is_busy()
-            || self.add_offline.is_some()
-            || self.third_party.is_open();
-        let snapshot = self.snapshot.as_ref();
-        let rows = snapshot.map_or_else(Vec::new, |snapshot| {
-            Self::account_rows(snapshot, disabled, cx)
-        });
-        GroupBox::new()
-            .id("accounts")
-            .title(
-                Label::new(tr(cx, "accounts.title"))
-                    .text_sm()
-                    .text_color(muted),
-            )
-            .child(
-                v_flex()
-                    .gap_3()
-                    .when_some(snapshot, |panel, snapshot| {
-                        panel.child(self.launcher_controls(snapshot, disabled, cx))
-                    })
-                    .when(self.working && snapshot.is_none(), |panel| {
-                        panel.child(Label::new(tr(cx, "accounts.status.loading")))
-                    })
-                    .child(Label::new(tr(cx, "accounts.minecraft.title")).text_sm())
-                    .when_some(snapshot, |panel, snapshot| {
-                        panel
-                            .child(
-                                Label::new(self.launch_label(cx))
-                                    .text_sm()
-                                    .text_color(muted),
-                            )
-                            .child(self.account_commands(snapshot.launcher(), disabled, cx))
-                    })
-                    .when(self.add_offline.is_some(), |panel| {
-                        panel.child(self.offline_form(cx))
-                    })
-                    .when(self.login.is_some(), |panel| {
-                        panel.child(self.login_status(cx))
-                    })
-                    .when(self.third_party.is_open(), |panel| {
-                        panel.child(self.render_third_party(cx))
-                    })
-                    .when_some(self.error.clone(), |panel, error| {
-                        panel.child(Label::new(error).text_sm().text_color(danger))
-                    })
-                    .children(rows),
-            )
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ManagementStep {
+    Players,
+    Methods,
+    Form,
+}
+
+impl ManagementStep {
+    pub(super) fn scroll_id(self) -> &'static str {
+        match self {
+            Self::Players => "account-list",
+            Self::Methods => "account-methods",
+            Self::Form => "account-form",
+        }
     }
 }
 
 impl AccountsPanel {
-    fn launch_label(&self, cx: &Context<'_, Self>) -> String {
-        match self.selected() {
-            Some(account) => interpolate(
-                tr(cx, "accounts.identity.selected"),
-                &[
-                    ("name", account.name()),
-                    ("provider", account_provider(account, cx)),
-                ],
-            ),
-            None => tr(cx, "accounts.identity.required").to_owned(),
+    fn open_offline_form(
+        &mut self,
+        launcher: LauncherId,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.add_offline = Some(launcher);
+        for input in [&self.name, &self.uuid] {
+            input.update(cx, |input, cx| input.set_value("", window, cx));
+        }
+        self.name.read(cx).focus_handle(cx).focus(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn close_offline_form(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.offline_scope.contains_focused(window, cx) {
+            self.offline_trigger.focus(window, cx);
+        }
+        self.add_offline = None;
+        self.error = None;
+        cx.notify();
+    }
+
+    fn submit_offline_form(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(launcher) = self.add_offline else {
+            return;
+        };
+        if self.is_busy() {
+            return;
+        }
+        let name = self.name.read(cx).value().to_string();
+        let uuid = self.uuid.read(cx).value().to_string();
+        self.start_account_action(
+            AccountAction::AddOffline {
+                launcher,
+                name,
+                uuid,
+            },
+            Some(window),
+            cx,
+        );
+    }
+
+    pub(super) fn offline_form_input(
+        &mut self,
+        _: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.add_offline.is_some()
+            && matches!(
+                event,
+                InputEvent::PressEnter {
+                    secondary: false,
+                    shift: false
+                }
+            )
+        {
+            self.submit_offline_form(window, cx);
         }
     }
 
-    fn account_commands(
-        &self,
-        launcher: LauncherId,
-        disabled: bool,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
-        h_flex()
-            .gap_2()
-            .flex_wrap()
-            .child(
-                Button::new("sign-in-microsoft")
-                    .label(tr(cx, "accounts.microsoft.sign-in"))
-                    .disabled(disabled)
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        view.sign_in(launcher, Method::Browser, None, cx)
-                    })),
-            )
-            .child(
-                Button::new("sign-in-device")
-                    .label(tr(cx, "accounts.microsoft.device"))
-                    .disabled(disabled)
-                    .on_click(cx.listener(move |view, _, _, cx| {
-                        view.sign_in(launcher, Method::Device, None, cx)
-                    })),
-            )
-            .child(
-                Button::new("add-offline-account")
-                    .label(tr(cx, "accounts.offline.open"))
-                    .track_focus(&self.offline_trigger)
-                    .disabled(disabled)
-                    .toggled(self.add_offline.is_some())
-                    .on_click(cx.listener(move |view, _, window, cx| {
-                        view.open_offline_form(launcher, window, cx)
-                    })),
-            )
-            .child(self.third_party_button(launcher, disabled, cx))
-            .into_any_element()
+    pub(super) fn management_step(&self) -> ManagementStep {
+        if self.add_offline.is_some() || self.third_party.is_open() || self.login.is_some() {
+            ManagementStep::Form
+        } else if self.adding || self.snapshot.as_ref().is_some_and(|s| s.iter().len() == 0) {
+            ManagementStep::Methods
+        } else {
+            ManagementStep::Players
+        }
     }
 
-    fn offline_form(&self, cx: &mut Context<'_, Self>) -> AnyElement {
+    pub(super) fn management(&self, head: Option<Arc<RenderImage>>, cx: &Context<'_, Self>) -> Div {
+        let Some(snapshot) = &self.snapshot else {
+            return v_flex();
+        };
+        let step = self.management_step();
+        let empty = snapshot.iter().len() == 0;
+        let heading = div()
+            .text_base()
+            .font_weight(FontWeight::SEMIBOLD)
+            .child(tr(
+                cx,
+                if step == ManagementStep::Players {
+                    "accounts.minecraft.title"
+                } else {
+                    "accounts.offline.add"
+                },
+            ));
+        let header = h_flex()
+            .justify_between()
+            .flex_wrap()
+            .gap_2()
+            .child(heading)
+            .when(!empty && step != ManagementStep::Form, |row| {
+                row.child(self.toggle_add(cx))
+            });
+        let content = match step {
+            ManagementStep::Players => self.account_rows(snapshot, head, cx),
+            ManagementStep::Methods => self.account_commands(snapshot.launcher(), cx),
+            ManagementStep::Form => self.sign_in_form(cx),
+        };
+        v_flex()
+            .w_full()
+            .gap_3()
+            .flex_shrink_0()
+            .child(header)
+            .child(content)
+    }
+
+    fn toggle_add(&self, cx: &Context<'_, Self>) -> Button {
+        let toggle = if self.adding {
+            library::button("toggle-add-account", library::Tone::Plain, cx)
+                .label(tr(cx, "accounts.offline.cancel"))
+        } else {
+            library::button("toggle-add-account", library::Tone::Normal, cx)
+                .icon(DesignIcon::Plus)
+                .label(tr(cx, "accounts.offline.add"))
+        };
+        toggle
+            .disabled(self.controls_disabled())
+            .debug_selector(|| "toggle-add-account".into())
+            .on_click(cx.listener(|view, _, _, cx| {
+                view.adding = !view.adding;
+                view.error = None;
+                cx.notify();
+            }))
+    }
+
+    fn sign_in_form(&self, cx: &Context<'_, Self>) -> Div {
+        let (title, form) = if self.add_offline.is_some() {
+            ("accounts.kind.offline", self.offline_form(cx))
+        } else if self.third_party.is_open() {
+            ("accounts.kind.third-party", self.render_third_party(cx))
+        } else {
+            ("accounts.microsoft.title", self.login_status(cx))
+        };
+        v_flex()
+            .gap_3()
+            .bg(library::surface(cx))
+            .rounded(px(14.))
+            .p_4()
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(tr(cx, title)))
+            .child(form)
+    }
+
+    fn microsoft_methods(&self, launcher: LauncherId, cx: &Context<'_, Self>) -> Div {
+        let disabled = self.controls_disabled();
+        let sign_in = |id: &'static str, label, icon: DesignIcon, method| {
+            library::button(id, library::Tone::Subtle, cx)
+                .flex_1()
+                .min_w(px(168.))
+                .h(px(48.))
+                .icon(icon)
+                .label(tr(cx, label))
+                .debug_selector(move || String::from(id))
+                .disabled(disabled)
+                .on_click(
+                    cx.listener(move |view, _, _, cx| view.sign_in(launcher, method, None, cx)),
+                )
+        };
+        let methods = h_flex()
+            .w_full()
+            .gap_2()
+            .flex_wrap()
+            .child(sign_in(
+                "sign-in-microsoft",
+                "accounts.microsoft.sign-in",
+                DesignIcon::Globe,
+                Method::Browser,
+            ))
+            .child(sign_in(
+                "sign-in-device",
+                "accounts.microsoft.device",
+                DesignIcon::Monitor,
+                Method::Device,
+            ));
+        v_flex()
+            .rounded(px(16.))
+            .p_4()
+            .gap_4()
+            .bg(library::surface(cx))
+            .child(
+                h_flex().gap_3().child(microsoft_mark()).child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(tr(cx, "accounts.microsoft.title")),
+                ),
+            )
+            .child(methods)
+    }
+
+    fn account_commands(&self, launcher: LauncherId, cx: &Context<'_, Self>) -> Div {
+        let disabled = self.controls_disabled();
+        let offline = account_method(
+            "add-offline-account",
+            "accounts.offline.open",
+            DesignIcon::UserRound,
+            cx,
+        )
+        .track_focus(&self.offline_trigger)
+        .disabled(disabled)
+        .on_click(
+            cx.listener(move |view, _, window, cx| view.open_offline_form(launcher, window, cx)),
+        );
+        let third_party = account_method(
+            "third-party-sign-in",
+            "accounts.third-party.open",
+            DesignIcon::Server,
+            cx,
+        );
+        v_flex()
+            .w_full()
+            .gap_3()
+            .child(self.microsoft_methods(launcher, cx))
+            .child(offline)
+            .child(self.third_party_button(launcher, third_party, cx))
+    }
+
+    fn offline_form(&self, cx: &Context<'_, Self>) -> AnyElement {
         v_flex()
             .track_focus(&self.offline_scope)
             .gap_2()
@@ -132,28 +265,30 @@ impl AccountsPanel {
                 Input::new(&self.name)
                     .id("saved-offline-name")
                     .aria_label(tr(cx, "accounts.offline.player-name"))
-                    .w_64(),
+                    .w_full(),
             )
             .child(Label::new(tr(cx, "accounts.offline.uuid")).text_sm())
             .child(
                 Input::new(&self.uuid)
                     .id("saved-offline-uuid")
                     .aria_label(tr(cx, "accounts.offline.uuid"))
-                    .w_80(),
+                    .w_full(),
             )
             .child(
                 h_flex()
+                    .justify_end()
+                    .flex_wrap()
                     .gap_2()
                     .child(
-                        Button::new("save-offline-account")
+                        primary_button("save-offline-account", self.is_busy(), cx)
                             .label(tr(cx, "accounts.offline.add"))
-                            .disabled(self.is_busy())
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.submit_offline_form(window, cx)
                             })),
                     )
                     .child(
-                        Button::new("cancel-offline-account")
+                        library::button("cancel-offline-account", library::Tone::Plain, cx)
+                            .debug_selector(|| "cancel-offline-account".into())
                             .label(tr(cx, "accounts.offline.cancel"))
                             .disabled(self.is_busy())
                             .on_click(cx.listener(|view, _, window, cx| {
@@ -164,7 +299,7 @@ impl AccountsPanel {
             .into_any_element()
     }
 
-    fn login_status(&self, cx: &mut Context<'_, Self>) -> AnyElement {
+    fn login_status(&self, cx: &Context<'_, Self>) -> AnyElement {
         let attempt = self.login.as_ref().expect("sign-in in progress");
         let starting = tr(cx, "accounts.microsoft.starting");
         let controls = if attempt.cancellation.0.is_saving() {
@@ -173,6 +308,7 @@ impl AccountsPanel {
             match &attempt.stage {
                 Stage::Starting => Label::new(starting).into_any_element(),
                 Stage::Browser { url } => h_flex()
+                    .flex_wrap()
                     .gap_2()
                     .child(Label::new(tr(cx, "accounts.microsoft.continue-browser")))
                     .child(Self::open_browser(url, cx))
@@ -192,136 +328,10 @@ impl AccountsPanel {
             )
             .into_any_element()
     }
-    fn account_rows(
-        snapshot: &AccountSnapshot,
-        disabled: bool,
-        cx: &Context<'_, Self>,
-    ) -> Vec<AnyElement> {
-        let selected = snapshot.selected();
-        snapshot
-            .iter()
-            .map(|account| {
-                Self::account_row(
-                    AccountKey::new(snapshot.launcher(), account.id()),
-                    account,
-                    snapshot.persistence(account.id()),
-                    selected == Some(account),
-                    disabled,
-                    cx,
-                )
-            })
-            .collect()
-    }
-
-    fn account_row(
-        key: AccountKey,
-        account: &Account,
-        persistence: Option<Persistence>,
-        selected: bool,
-        disabled: bool,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        let id = account.id();
-        let label = account_label(account, persistence, cx);
-        let details = if selected {
-            interpolate(tr(cx, "accounts.selected"), &[("account", &label)])
-        } else {
-            label
-        };
-        let reauth = id
-            .is_online()
-            .then(|| Self::reauth_button(key, account, disabled, cx));
-        h_flex()
-            .gap_3()
-            .justify_between()
-            .flex_wrap()
-            .child(
-                Label::new(details)
-                    .id(account_element("account", key))
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground),
-            )
-            .child(
-                h_flex()
-                    .gap_2()
-                    .child(
-                        Button::new(account_element("select-account", key))
-                            .label(tr(cx, "accounts.use"))
-                            .accessibility_label(account_action_label(
-                                "accounts.use-name",
-                                account,
-                                cx,
-                            ))
-                            .disabled(disabled || selected)
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                view.change_accounts(
-                                    AccountAction::Select {
-                                        launcher: key.launcher(),
-                                        id: Some(id),
-                                    },
-                                    cx,
-                                )
-                            })),
-                    )
-                    .children(reauth)
-                    .child(
-                        Button::new(account_element("remove-account", key))
-                            .label(tr(cx, "accounts.remove"))
-                            .accessibility_label(account_action_label(
-                                "accounts.remove-name",
-                                account,
-                                cx,
-                            ))
-                            .disabled(disabled)
-                            .on_click(cx.listener(move |view, _, _, cx| {
-                                view.change_accounts(AccountAction::Remove(key), cx)
-                            })),
-                    ),
-            )
-            .into_any_element()
-    }
-
-    fn reauth_button(
-        key: AccountKey,
-        account: &Account,
-        disabled: bool,
-        cx: &Context<'_, Self>,
-    ) -> Button {
-        let id = account.id();
-        let server = account.server().map(|server| (id, server.url().to_owned()));
-        Button::new(account_element("reauthenticate", key))
-            .label(tr(cx, "accounts.reauthenticate"))
-            .accessibility_label(interpolate(
-                tr(cx, "accounts.reauthenticate-name"),
-                &[("name", account.name())],
-            ))
-            .disabled(disabled)
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.reauthenticate(key, server.clone(), window, cx);
-            }))
-    }
-
-    fn reauthenticate(
-        &mut self,
-        key: AccountKey,
-        server: Option<(AccountId, String)>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        match key.id() {
-            AccountId::Microsoft(_) => {
-                self.sign_in(key.launcher(), Method::Browser, Some(key.id()), cx)
-            }
-            AccountId::Yggdrasil { .. } => {
-                self.open_third_party(key.launcher(), server, window, cx)
-            }
-            AccountId::Offline(_) => (),
-        }
-    }
-
     fn device_controls(url: &str, code: &str, cx: &Context<'_, Self>) -> AnyElement {
         let code_to_copy = code.to_owned();
         h_flex()
+            .flex_wrap()
             .gap_2()
             .child(Label::new(crate::i18n::interpolate(
                 tr(cx, "accounts.microsoft.code"),
@@ -346,45 +356,39 @@ impl AccountsPanel {
     }
 }
 
-fn account_label(
-    account: &Account,
-    persistence: Option<Persistence>,
-    cx: &axlauncher_ui::App,
-) -> String {
-    let kind = account_provider(account, cx);
-    let status = match persistence {
-        Some(Persistence::SessionOnly) => tr(cx, "accounts.persistence.session"),
-        Some(Persistence::SignInRequired) => tr(cx, "accounts.persistence.sign-in"),
-        Some(Persistence::StoreUnavailable) => tr(cx, "accounts.persistence.unavailable"),
-        _ => "",
+fn microsoft_mark() -> Div {
+    let row = |colors: [u32; 2]| {
+        h_flex()
+            .gap(px(2.))
+            .children(colors.map(|color| div().size(px(10.)).bg(axlauncher_ui::rgb(color))))
     };
-    format!("{} · {kind}{status}", account.name())
+    v_flex()
+        .gap(px(2.))
+        .child(row([0xf25022, 0x7fba00]))
+        .child(row([0x00a4ef, 0xffb900]))
 }
 
-fn account_provider<'a>(account: &'a Account, cx: &axlauncher_ui::App) -> &'a str {
-    account
-        .server()
-        .map_or_else(|| account_kind(account.id(), cx), |server| server.name())
-}
-
-fn account_action_label(key: &'static str, account: &Account, cx: &axlauncher_ui::App) -> String {
-    interpolate(
-        tr(cx, key),
-        &[
-            ("name", account.name()),
-            ("kind", account_kind(account.id(), cx)),
-        ],
-    )
-}
-
-fn account_kind(id: AccountId, cx: &axlauncher_ui::App) -> &'static str {
-    match id {
-        AccountId::Offline(_) => tr(cx, "accounts.kind.offline"),
-        AccountId::Microsoft(_) => "Microsoft",
-        AccountId::Yggdrasil { .. } => tr(cx, "accounts.kind.third-party"),
-    }
-}
-
-fn account_element(role: &str, key: AccountKey) -> ElementId {
-    ElementId::Name(format!("{role}:{}:{:?}", key.launcher(), key.id()).into())
+fn account_method(id: &'static str, label: &'static str, icon: DesignIcon, cx: &App) -> Button {
+    let content = h_flex()
+        .w_full()
+        .gap_3()
+        .child(
+            h_flex()
+                .justify_center()
+                .size(px(36.))
+                .rounded(px(10.))
+                .bg(SurfaceLevels::current(cx).raised)
+                .child(Icon::new(icon).size(px(19.))),
+        )
+        .child(div().flex_1().truncate().child(tr(cx, label)))
+        .child(Icon::new(DesignIcon::ChevronRight).text_color(cx.theme().muted_foreground));
+    library::button(id, library::Tone::Plain, cx)
+        .w_full()
+        .h(px(66.))
+        .px_4()
+        .rounded(px(14.))
+        .bg(library::surface(cx))
+        .debug_selector(move || id.into())
+        .accessibility_label(tr(cx, label))
+        .child(content)
 }

@@ -25,7 +25,6 @@ pub(super) enum SettingsSection {
 
 #[derive(Default)]
 pub(in crate::panel) struct Navigation {
-    pub(super) manage_accounts: bool,
     pub(super) settings: SettingsSection,
     workflow: Option<MountedWorkflow>,
     pending: Option<(Page, motion::PageSlide)>,
@@ -58,42 +57,6 @@ impl Page {
 }
 
 impl RootView {
-    pub(super) fn account_body(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
-        use axlauncher_ui::{PageLayout, ScrollableElement};
-        let manage = self.navigation.manage_accounts;
-        let body = v_flex().w_full().flex_1().min_h_0();
-        let panel = if manage {
-            body.child(
-                v_flex()
-                    .id("manage-accounts")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scrollbar()
-                    .child(PageLayout::new(window).body().child(self.accounts.clone())),
-            )
-        } else {
-            body.child(self.accounts.read(cx).studio())
-        };
-        motion::slide_section(panel, "account-section", usize::from(manage)).into_any_element()
-    }
-
-    pub(super) fn account_section(
-        &mut self,
-        index: &usize,
-        _: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.navigation.manage_accounts = *index == 1;
-        self.update_studio_visibility(cx);
-        cx.notify();
-    }
-
-    pub(super) fn update_studio_visibility(&self, cx: &mut Context<'_, Self>) {
-        let visible = self.page == Page::Accounts && !self.navigation.manage_accounts;
-        self.accounts
-            .update(cx, |accounts, cx| accounts.show_studio(visible, cx));
-    }
-
     pub(in crate::panel) fn enter_workflow(
         &mut self,
         workflow: Workflow,
@@ -267,7 +230,8 @@ impl RootView {
         let studio_changed = (self.page == Page::Accounts) != (page == Page::Accounts);
         self.page = page;
         if studio_changed {
-            self.update_studio_visibility(cx);
+            self.accounts
+                .update(cx, |view, cx| view.show_studio(page == Page::Accounts, cx));
         }
         self.sync_workflow(page, window, cx);
         if discover_changed && page == Page::Discover {
