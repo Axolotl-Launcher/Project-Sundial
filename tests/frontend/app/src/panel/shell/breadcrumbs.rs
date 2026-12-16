@@ -8,6 +8,12 @@ use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
 #[test]
 fn project_header_remains_navigable_during_the_first_lookup() -> gpui::Result<()> {
+    with_shell(check_project_trail)
+}
+
+fn with_shell(
+    check: impl FnOnce(&mut VisualTestContext, gpui::Entity<RootView>),
+) -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
@@ -21,7 +27,13 @@ fn project_header_remains_navigable_during_the_first_lookup() -> gpui::Result<()
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
     window.simulate_resize(size(px(720.), px(620.)));
-    let discover = view.update(&mut window, |root, cx| {
+    check(&mut window, view);
+    app.quit();
+    Ok(())
+}
+
+fn check_project_trail(window: &mut VisualTestContext, view: gpui::Entity<RootView>) {
+    let discover = view.update(window, |root, cx| {
         root.page = Page::Discover;
         cx.notify();
         root.discover.clone()
@@ -43,7 +55,45 @@ fn project_header_remains_navigable_during_the_first_lookup() -> gpui::Result<()
     window.simulate_click(back.center(), Modifiers::default());
     window.update(|window, cx| window.draw(cx).clear(cx));
     assert!(window.debug_bounds("current-page").is_some());
-    assert_eq!(app.read(|cx| view.read(cx).page), Page::Discover);
-    app.quit();
-    Ok(())
+    window.update(|_, cx| assert_eq!(view.read(cx).page, Page::Discover));
+}
+
+#[test]
+fn seed_map_trail_returns_to_the_lab_picker() -> gpui::Result<()> {
+    with_shell(check_lab_trail)
+}
+
+fn check_lab_trail(window: &mut VisualTestContext, view: gpui::Entity<RootView>) {
+    view.update(window, |root, cx| {
+        root.page = Page::Lab;
+        cx.notify();
+    });
+    let enter = window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let id = gpui::ElementId::from(("lab-enter", 0usize));
+        accessibility_snapshots(window)
+            .into_iter()
+            .find(|node| node.path().last() == Some(&id))
+            .unwrap()
+            .bounds()
+    });
+    window.simulate_click(enter.center(), Modifiers::default());
+    let back = window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let nodes = accessibility_snapshots(window);
+        assert!(nodes.iter().any(|node| node.label()
+            == Some(crate::i18n::tr(cx, "seed-map.title"))
+            && node.bounds().bottom() <= px(44.)));
+        nodes
+            .iter()
+            .find(|node| node.path().last() == Some(&gpui::ElementId::from("lab-back-to-tools")))
+            .unwrap()
+            .bounds()
+    });
+    window.simulate_click(back.center(), Modifiers::default());
+    window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        assert!(view.read(cx).lab.read(cx).tool_title(cx).is_none());
+    });
+    assert!(window.debug_bounds("current-page").is_some());
 }
