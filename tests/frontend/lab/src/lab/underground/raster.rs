@@ -13,6 +13,7 @@ fn chunk(volume: &Volume, textures: &Textures) -> Arc<ChunkFaces> {
         .map(|face| textures.texture(face.block, usize::from(face.side / 2)))
         .collect();
     Arc::new(ChunkFaces {
+        gpu: std::sync::OnceLock::new(),
         faces: mesh.faces,
         textures: ids,
         min: [0, 0, 0],
@@ -89,4 +90,56 @@ fn a_hollow_cave_renders_a_frame_quickly() {
     let elapsed = started.elapsed();
     eprintln!("rendered {} faces x9 in {elapsed:?}", chunks[0].faces.len());
     assert_eq!(pixels.len(), 640 * 360 * 4);
+}
+
+#[test]
+fn gpu_chunks_preserve_world_border_precision_and_fluid_layers() {
+    if !axlauncher_render::Viewport::initialize_on_worker() {
+        return;
+    }
+    let textures = Textures::load().unwrap();
+    let mut scene = Scene::default();
+    let base = 29_999_968;
+    let mut faces = Vec::new();
+    for (x, y) in (0..16).flat_map(|x| (0..16).map(move |y| (x, y))) {
+        for (z, layer) in [(9, Layer::Terrain), (6, Layer::Water)] {
+            faces.push(Face {
+                at: [base + x, y, base + z],
+                side: 4,
+                block: STONE,
+                layer,
+            });
+        }
+    }
+    let chunks = [Arc::new(ChunkFaces {
+        gpu: std::sync::OnceLock::new(),
+        textures: faces
+            .iter()
+            .map(|face| if face.layer == Layer::Water { 4 } else { 0 })
+            .collect(),
+        faces,
+        min: [base, 0, base],
+        max: [base + 16, 16, base + 16],
+    })];
+    let eye = f64::from(base);
+    let camera = Camera {
+        at: [eye + 8.25, 8.45, eye + 2.125],
+        yaw: 0.13,
+        pitch: 0.06,
+    };
+    let mut frame = frame(camera, 191, 113);
+    for mask in [Layer::Terrain.bit(), Layer::Water.bit(), 0, 63] {
+        frame.layers = mask;
+        let actual = scene.draw(frame, &chunks, &textures).unwrap();
+        let expected = render(frame, &chunks, &textures);
+        let different = actual
+            .iter()
+            .zip(&expected)
+            .filter(|(a, b)| a.abs_diff(**b) > 3)
+            .count();
+        assert!(
+            different < expected.len() / 100,
+            "{different} channels differ for mask {mask}"
+        );
+    }
 }

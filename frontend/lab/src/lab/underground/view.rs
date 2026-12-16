@@ -14,34 +14,27 @@ use axlauncher_ui::{
 use image::{Frame, RgbaImage};
 use std::sync::Arc;
 
-/// Frames render at this share of the view size while moving, and in full when still.
-const MOVING_SCALE: f32 = 0.5;
 /// Blocks drawn before the fog hides them.
 const VIEW_DISTANCE: f32 = 112.;
 
 impl Fly {
     /// Starts a frame off the UI thread when the view changed and no frame is in flight.
     fn schedule(&mut self, cx: &mut Context<'_, Self>) {
-        let Some(textures) = self
-            .textures
-            .clone()
-            .filter(|_| self.dirty && !self.rendering)
-        else {
+        let Some(scene) = self.scene.as_ref() else {
             return;
         };
-        let bounds = self.viewport.get();
-        let scale = if self.moving() || self.look.is_some() {
-            MOVING_SCALE
-        } else {
-            1.
-        };
-        let width = (f32::from(bounds.size.width) * scale) as usize;
-        let height = (f32::from(bounds.size.height) * scale) as usize;
-        if width < 8 || height < 8 {
+        let size = scene.frame_size(self.viewport, self.moving() || self.look.is_some());
+        let [width, height] = size;
+        if width < 8 || height < 8 || (!self.dirty && scene.matches(size)) {
             return;
         }
+        let Some(textures) = self.textures.clone() else {
+            return;
+        };
+        let Some(mut scene) = self.scene.take() else {
+            return;
+        };
         self.dirty = false;
-        self.rendering = true;
         let frame = raster::Frame {
             camera: self.camera,
             width,
@@ -55,19 +48,29 @@ impl Fly {
             .map(|chunk| chunk.faces.clone())
             .collect::<Vec<_>>();
         let job = cx.background_spawn(async move {
-            let pixels = raster::render(frame, &chunks, &textures);
-            RgbaImage::from_raw(frame.width as u32, frame.height as u32, pixels)
+            let pixels = scene
+                .draw(frame, &chunks, &textures)
+                .unwrap_or_else(|| raster::render(frame, &chunks, &textures));
+            (
+                scene,
+                RgbaImage::from_raw(frame.width as u32, frame.height as u32, pixels),
+            )
         });
         cx.spawn(async move |view, cx| {
-            let pixels = job.await;
-            let update = view.update(cx, |fly, cx| fly.present(pixels, cx));
+            let (scene, pixels) = job.await;
+            let update = view.update(cx, |fly, cx| fly.present(scene, pixels, cx));
             update.unwrap_or_else(|error| tracing::debug!(%error, "Underground view closed"));
         })
         .detach();
     }
 
-    fn present(&mut self, pixels: Option<RgbaImage>, cx: &mut Context<'_, Self>) {
-        self.rendering = false;
+    fn present(
+        &mut self,
+        scene: raster::Scene,
+        pixels: Option<RgbaImage>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.scene = Some(scene);
         if let Some(old) = self.image.take() {
             cx.drop_image(old, None);
         }
@@ -216,11 +219,13 @@ impl Fly {
             .into_any_element()
     }
 
+    fn resize(&mut self, size: &[usize; 2], _: &mut Window, cx: &mut Context<'_, Self>) {
+        self.viewport = *size;
+        cx.notify();
+    }
+
     fn stage(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let viewport = self.viewport.clone();
-        let probe = canvas(move |bounds, _, _| viewport.set(bounds), |_, (), _, _| {})
-            .absolute()
-            .size_full();
+        let probe = viewport_probe(self.viewport, cx.listener(Self::resize));
         let looking = self.look.is_some();
         div()
             .id("underground-stage")
@@ -309,4 +314,21 @@ impl Render for Fly {
             .child(self.toolbar(cx))
             .child(self.stage(cx))
     }
+}
+
+fn viewport_probe(
+    viewport: [usize; 2],
+    resize: impl FnOnce(&[usize; 2], &mut Window, &mut axlauncher_ui::App) + 'static,
+) -> impl IntoElement {
+    canvas(
+        move |bounds, window, cx| {
+            let size = [bounds.size.width, bounds.size.height].map(|v| f32::from(v) as usize);
+            if size != viewport {
+                window.defer(cx, move |window, cx| resize(&size, window, cx));
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .size_full()
 }

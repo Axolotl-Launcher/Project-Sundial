@@ -4,9 +4,11 @@
 //! A banded, multithreaded rasterizer for textured block faces with a depth buffer.
 
 mod band;
+mod hardware;
 use super::mesh::{Face, Layer};
 use super::textures::Textures;
 use band::{Band, paint_band};
+pub(super) use hardware::Scene;
 use std::sync::Arc;
 
 /// Vertical field of view, as the original walk view.
@@ -68,6 +70,7 @@ fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
 
 /// Faces of one loaded chunk and their world-space bounds for culling.
 pub(super) struct ChunkFaces {
+    pub gpu: std::sync::OnceLock<Option<axlauncher_render::voxel::Chunk>>,
     pub faces: Vec<Face>,
     pub textures: Vec<u8>,
     pub min: [i32; 3],

@@ -5,6 +5,7 @@
 mod model;
 mod pipeline;
 mod target;
+pub mod voxel;
 pub use model::{MAX_JOINTS, Model, Pose, Quad};
 use std::sync::{
     Arc, Mutex, OnceLock,

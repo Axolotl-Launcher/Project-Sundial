@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Camera controls and the player canvas.
-use super::{Orbit, Studio};
+use super::{Orbit, Studio, retained};
 use crate::i18n::{interpolate, tr};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Context, CursorStyle, Div, FontWeight, MouseButton, MouseMoveEvent, ObjectFit, StyledImage,
-    Window, div, img, library, px, v_flex,
+    AppContext, Context, CursorStyle, Div, FontWeight, MouseButton, MouseMoveEvent, ObjectFit,
+    RenderImage, StyledImage, Window, div, img, library, px, v_flex,
 };
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 impl axlauncher_ui::Render for Studio {
     fn render(
@@ -21,7 +23,7 @@ impl axlauncher_ui::Render for Studio {
 }
 
 pub(super) struct Turn {
-    start: std::time::Instant,
+    start: Instant,
     from: f32,
     angle: f32,
 }
@@ -35,12 +37,68 @@ impl super::AccountsPanel {
 }
 
 impl Studio {
+    pub(super) fn frame(&mut self, cx: &mut Context<'_, Self>) {
+        self.wake = None;
+        self.dirty = false;
+        let skin = self.skin.clone();
+        let equipment = self.equipment.clone();
+        self.advance_turn(cx.reduce_motion());
+        let orbit = self.orbit;
+        let animated = !cx.reduce_motion();
+        if animated {
+            self.time += self.clock.elapsed().as_secs_f32().min(0.1);
+        }
+        self.clock = Instant::now();
+        let time = self.time;
+        let renderer = std::mem::take(&mut self.preview_renderer);
+        let job = cx.background_spawn(async move { renderer.frame(skin, equipment, orbit, time) });
+        self.render_task = Some(cx.spawn(async move |view, cx| {
+            let frame = job.await;
+            view.update(cx, |studio, cx| studio.present(frame, animated, cx))
+                .unwrap_or_else(|error| tracing::debug!(%error, "Preview closed"));
+        }));
+    }
+
+    fn present(
+        &mut self,
+        (renderer, image): (retained::Preview, Arc<RenderImage>),
+        animated: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.discard_frame(cx);
+        self.preview_renderer = renderer;
+        self.image = Some(image);
+        self.render_task = None;
+        cx.notify();
+        if self.dirty {
+            self.frame(cx);
+            return;
+        }
+        if !animated {
+            return;
+        }
+        let interval = if self.turn.is_some() || self.drag.is_some() {
+            16
+        } else {
+            40
+        };
+        let remaining = Duration::from_millis(interval).saturating_sub(self.clock.elapsed());
+        let delay = cx
+            .background_executor()
+            .timer(remaining.max(Duration::from_millis(1)));
+        self.wake = Some(cx.spawn(async move |view, cx| {
+            delay.await;
+            view.update(cx, |studio, cx| studio.redraw(cx))
+                .unwrap_or_else(|error| tracing::debug!(%error, "Preview closed"));
+        }));
+    }
+
     fn turn_to_back(&mut self, cx: &mut Context<'_, Self>) {
         let from = self.orbit.yaw;
         let angle = std::f32::consts::PI - from.rem_euclid(std::f32::consts::TAU);
         if angle.abs() > 0.65 {
             self.turn = Some(Turn {
-                start: std::time::Instant::now(),
+                start: Instant::now(),
                 from,
                 angle,
             });

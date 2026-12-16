@@ -2,15 +2,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Keep the textured shell and close the exposed sides of its opaque texels.
-use super::{Block, Point, Surface, face, faces};
+use super::{Block, Painter, Point, faces};
 use image::RgbaImage;
 
 pub(in super::super) fn draw_overlay(
-    surface: &mut Surface,
+    surface: &mut impl Painter,
     block: &Block,
     image: &RgbaImage,
     uv: [u32; 2],
 ) {
+    if !surface.begin(block) {
+        return;
+    }
     let corners = shell(surface, block);
     for (indices, rect) in faces(block.size, uv, false) {
         let rows = occupancy(image, rect);
@@ -28,11 +31,11 @@ pub(in super::super) fn draw_overlay(
             inward: step(corners[origin], corners[origin ^ normal], block.size[axis]),
         };
         extrude(&plane, surface, image, rect, rows);
-        face(surface, image, indices.map(|i| corners[i]), rect, false);
+        surface.face(image, indices.map(|i| corners[i]), rect, false);
     }
 }
 
-fn shell(surface: &Surface, block: &Block) -> [Point; 8] {
+fn shell(surface: &impl Painter, block: &Block) -> [Point; 8] {
     let scale = match block.size {
         [_, 8., _] => [1.18; 3],
         [8., _, _] => [1.05, 1.035, 1.15],
@@ -57,7 +60,7 @@ struct Plane {
 
 fn extrude(
     plane: &Plane,
-    surface: &mut Surface,
+    surface: &mut impl Painter,
     image: &RgbaImage,
     [u, v, width, height]: [u32; 4],
     rows: [u16; 14],
@@ -83,7 +86,7 @@ fn exposed(neighbors: [u16; 4], bit: u32) -> [bool; 4] {
 impl Plane {
     fn voxel(
         &self,
-        surface: &mut Surface,
+        surface: &mut impl Painter,
         image: &RgbaImage,
         [x, y]: [u32; 2],
         texel: [u32; 4],
@@ -104,8 +107,7 @@ impl Plane {
         });
         for i in (0..4).filter(|&i| open[i]) {
             let outer = ring[i];
-            face(
-                surface,
+            surface.face(
                 image,
                 [outer, add(outer, self.inward), ring[i + 1]],
                 texel,
@@ -114,7 +116,7 @@ impl Plane {
         }
         if border {
             let back = [start, bottom, right].map(|p| add(p, self.inward));
-            face(surface, image, back, texel, false);
+            surface.face(image, back, texel, false);
         }
     }
 }

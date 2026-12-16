@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The underground X-ray fly view: chunk streaming around the camera, then a CPU-rendered frame.
+//! The underground X-ray fly view: chunk streaming around the camera, then a depth-tested frame.
 
 mod fly;
 mod mesh;
@@ -18,14 +18,11 @@ use axlauncher_core::desktop::{
     },
 };
 use axlauncher_ui::{
-    AppContext, Bounds, Context, Entity, EventEmitter, FocusHandle, Pixels, Point, RenderImage,
-    Task,
+    AppContext, Context, Entity, EventEmitter, FocusHandle, Pixels, Point, RenderImage, Task,
 };
 use raster::{Camera, ChunkFaces};
 use std::{
-    cell::Cell,
     collections::{HashMap, HashSet},
-    rc::Rc,
     sync::Arc,
     time::Instant,
 };
@@ -68,9 +65,9 @@ pub(super) struct Fly {
     look: Option<Point<Pixels>>,
     explored: bool,
     image: Option<Arc<RenderImage>>,
-    rendering: bool,
+    scene: Option<raster::Scene>,
     dirty: bool,
-    viewport: Rc<Cell<Bounds<Pixels>>>,
+    viewport: [usize; 2],
     focus: FocusHandle,
 }
 
@@ -104,6 +101,7 @@ fn prepare(volume: &Volume, world: World, textures: &Textures) -> (ChunkFaces, O
     let [x, y, z] = volume.origin;
     let height = i32::try_from(volume.height).unwrap_or(i32::MAX);
     let faces = ChunkFaces {
+        gpu: std::sync::OnceLock::new(),
         faces: built.faces,
         textures: texture_ids,
         min: [x + 1, y, z + 1],
@@ -168,9 +166,9 @@ impl Fly {
             look: None,
             explored: false,
             image: None,
-            rendering: false,
+            scene: Some(raster::Scene::default()),
             dirty: true,
-            viewport: Rc::default(),
+            viewport: [0; 2],
             focus: cx.focus_handle(),
         }
     }

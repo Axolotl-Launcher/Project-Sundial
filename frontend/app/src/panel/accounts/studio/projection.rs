@@ -4,6 +4,7 @@
 //! Orthographic textured boxes. A projected face is a parallelogram, so one
 //! inverse transform per face suffices for pixel sampling and depth testing.
 mod finish;
+pub(super) use finish::shadow;
 mod layer;
 pub(super) use layer::draw_overlay;
 
@@ -11,7 +12,7 @@ use image::{Rgba, RgbaImage};
 
 const ALPHA_CUTOFF: u8 = 26;
 
-type Point = [f32; 3];
+pub(super) type Point = [f32; 3];
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Orbit {
@@ -62,13 +63,20 @@ impl Surface {
         });
         surface
     }
+}
 
+pub(super) fn transform(block: &Block, position: Point, orbit: Orbit) -> Point {
+    let [mut x, mut y, mut z] = std::array::from_fn(|i| position[i] - block.pivot[i]);
+    (y, z) = rotate(y, z, block.tilt);
+    (x, y) = rotate(x, y, block.roll);
+    (x, z) = rotate(x + block.pivot[0], z + block.pivot[2], -orbit.yaw);
+    (y, z) = rotate(y + block.pivot[1] - 16., z, -orbit.pitch);
+    [x, y, z]
+}
+
+impl Painter for Surface {
     fn project(&self, block: &Block, position: Point) -> Point {
-        let [mut x, mut y, mut z] = std::array::from_fn(|i| position[i] - block.pivot[i]);
-        (y, z) = rotate(y, z, block.tilt);
-        (x, y) = rotate(x, y, block.roll);
-        (x, z) = rotate(x + block.pivot[0], z + block.pivot[2], -self.orbit.yaw);
-        (y, z) = rotate(y + block.pivot[1] - 16., z, -self.orbit.pitch);
+        let [x, y, z] = transform(block, position, self.orbit);
         let (width, height) = self.pixels.dimensions();
         let scale = height as f32 / 38.;
         [
@@ -78,33 +86,46 @@ impl Surface {
         ]
     }
 
-    pub fn draw(
-        &mut self,
-        block: &Block,
-        image: &RgbaImage,
-        uv: [u32; 2],
-        inflate: f32,
-        mirror: bool,
-    ) {
+    fn face(&mut self, texture: &RgbaImage, points: [Point; 3], rect: [u32; 4], mirror: bool) {
+        face(self, texture, points, rect, mirror);
+    }
+}
+
+pub(super) trait Painter: Sized {
+    fn begin(&mut self, _block: &Block) -> bool {
+        true
+    }
+    fn project(&self, block: &Block, position: Point) -> Point;
+    fn face(&mut self, texture: &RgbaImage, points: [Point; 3], rect: [u32; 4], mirror: bool);
+
+    fn draw(&mut self, block: &Block, image: &RgbaImage, uv: [u32; 2], inflate: f32, mirror: bool) {
+        if !self.begin(block) {
+            return;
+        }
         let corners: [Point; 8] =
             std::array::from_fn(|corner| self.project(block, block.corner(corner, inflate)));
         self.draw_faces(corners, block.size, image, uv, mirror);
     }
 
-    pub fn draw_cape(&mut self, block: &Block, image: &RgbaImage) {
+    fn draw_cape(&mut self, block: &Block, image: &RgbaImage) {
         // The cape's first atlas face points away from the player's back.
         // Flip local X and Z together before the shoulder tilt to keep the artwork readable.
+        if !self.begin(block) {
+            return;
+        }
         let corners =
             std::array::from_fn(|corner| self.project(block, block.corner(corner ^ 0b101, 0.)));
         self.draw_faces(corners, block.size, image, [0, 0], false);
     }
 
-    pub fn draw_wing(&mut self, block: &Block, image: &RgbaImage, mirror: bool) {
+    fn draw_wing(&mut self, block: &Block, image: &RgbaImage, mirror: bool) {
+        if !self.begin(block) {
+            return;
+        }
         let corners = std::array::from_fn(|index| self.project(block, block.corner(index, 0.)));
         self.draw_faces(corners, block.size, image, [22, 0], mirror);
         // Minecraft renders the inside of the wing through transparent front texels.
-        face(
-            self,
+        self.face(
             image,
             [corners[0], corners[1], corners[2]],
             [36, 2, 10, 20],
@@ -121,7 +142,7 @@ impl Surface {
         mirror: bool,
     ) {
         for (indices, rect) in faces(size, uv, mirror) {
-            face(self, image, indices.map(|i| corners[i]), rect, mirror);
+            self.face(image, indices.map(|i| corners[i]), rect, mirror);
         }
     }
 }

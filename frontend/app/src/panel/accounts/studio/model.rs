@@ -3,7 +3,7 @@
 
 //! Six articulated body parts share their joint transforms with the worn layers.
 use super::armor::Piece;
-use super::projection::{Block, Orbit, Surface, draw_overlay};
+use super::projection::{Block, Orbit, Painter, Surface, draw_overlay};
 use super::texture::{self, Skin};
 use axlauncher_ui::RenderImage;
 use image::RgbaImage;
@@ -61,7 +61,7 @@ pub(super) fn render(skin: &Skin, equipment: &Equipment, orbit: Orbit, time: f32
     surface.finish()
 }
 
-fn paint(surface: &mut Surface, skin: &Skin, equipment: &Equipment, time: f32) {
+pub(super) fn paint(surface: &mut impl Painter, skin: &Skin, equipment: &Equipment, time: f32) {
     let mut player = Player {
         skin,
         equipment,
@@ -74,13 +74,13 @@ fn paint(surface: &mut Surface, skin: &Skin, equipment: &Equipment, time: f32) {
     }
 }
 
-struct Player<'a> {
+struct Player<'a, T> {
     skin: &'a Skin,
     equipment: &'a Equipment,
-    surface: &'a mut Surface,
+    surface: &'a mut T,
 }
 
-impl Player<'_> {
+impl<T: Painter> Player<'_, T> {
     fn torso(&mut self, time: f32) {
         let head = Block {
             center: [0., 4., 0.],

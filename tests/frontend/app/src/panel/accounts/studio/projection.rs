@@ -76,3 +76,52 @@ fn ground_shadow_fades_out_and_disappears_from_below() {
     .finish();
     assert!(underside.pixels().all(|p| p[3] == 0));
 }
+
+#[test]
+fn retained_player_matches_software_after_turning_and_changing_equipment() {
+    use super::super::{
+        armor::Piece,
+        model::{self, Equipment},
+        texture::Skin,
+    };
+    use std::sync::Arc;
+    if !axlauncher_render::Viewport::initialize_on_worker() {
+        return;
+    }
+    let mut preview = super::super::retained::Preview::default();
+    let skin = Arc::new(Skin::preset("Alex", true));
+    let mut gear = Arc::new(Equipment::default());
+    for turn in 0..4 {
+        if turn == 2 {
+            let next = Arc::make_mut(&mut gear);
+            next.elytra = true;
+            next.equip(
+                1,
+                Piece {
+                    material: Some("diamond"),
+                    pattern: Some("silence"),
+                    inlay: "gold",
+                },
+            );
+        }
+        let time = turn as f32;
+        let orbit = Orbit {
+            yaw: time,
+            ..Orbit::default()
+        };
+        let gpu = preview.draw(&skin, &gear, orbit, time).unwrap();
+        let cpu = model::render(&skin, &gear, orbit, time);
+        let mismatch = cpu
+            .pixels()
+            .zip(gpu.pixels())
+            .filter(|(cpu, gpu)| {
+                let [red, green, blue, alpha] = cpu.0;
+                [blue, green, red, alpha]
+                    .into_iter()
+                    .zip(gpu.0)
+                    .any(|(a, b)| a.abs_diff(b) > 12)
+            })
+            .count();
+        assert!(mismatch < 4000, "{mismatch} pixels differ at turn {turn}");
+    }
+}

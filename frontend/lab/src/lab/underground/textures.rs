@@ -125,6 +125,10 @@ impl Textures {
         Ok(Self { textures, lookup })
     }
 
+    pub fn atlas(&self) -> &[u8] {
+        self.textures.as_flattened().as_flattened()
+    }
+
     pub fn get(&self, index: usize) -> &Texture {
         self.textures.get(index).unwrap_or(&FALLBACK)
     }

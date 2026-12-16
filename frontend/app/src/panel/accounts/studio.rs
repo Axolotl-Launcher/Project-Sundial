@@ -9,12 +9,13 @@ mod collection;
 mod gallery;
 mod model;
 mod projection;
+mod retained;
 mod stage;
 mod texture;
 mod view;
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use super::AccountsPanel;
 use axlauncher_core::desktop::{
@@ -203,6 +204,7 @@ struct Studio {
     orbit: Orbit,
     drag: Option<(Point<Pixels>, Orbit)>,
     image: Option<Arc<RenderImage>>,
+    preview_renderer: retained::Preview,
     render_task: Option<Task<()>>,
     wake: Option<Task<()>>,
     visible: bool,
@@ -226,6 +228,7 @@ impl Studio {
             orbit: Orbit::default(),
             drag: None,
             image: None,
+            preview_renderer: retained::Preview::default(),
             render_task: None,
             wake: None,
             visible: false,
@@ -310,6 +313,7 @@ impl Studio {
         } else {
             self.wake = None;
             self.render_task = None;
+            self.preview_renderer = retained::Preview::default();
             self.discard_frame(cx);
         }
     }
@@ -330,52 +334,6 @@ impl Studio {
             return;
         }
         self.frame(cx);
-    }
-
-    fn frame(&mut self, cx: &mut Context<'_, Self>) {
-        self.wake = None;
-        self.dirty = false;
-        let skin = self.skin.clone();
-        let equipment = self.equipment.clone();
-        self.advance_turn(cx.reduce_motion());
-        let orbit = self.orbit;
-        let animated = !cx.reduce_motion();
-        if animated {
-            self.time += self.clock.elapsed().as_secs_f32().min(0.1);
-        }
-        self.clock = Instant::now();
-        let time = self.time;
-        let job = cx.background_spawn(async move {
-            texture::display(model::render(&skin, &equipment, orbit, time))
-        });
-        self.render_task = Some(cx.spawn(async move |view, cx| {
-            let image = job.await;
-            view.update(cx, |studio, cx| studio.present(image, animated, cx))
-                .unwrap_or_else(|error| tracing::debug!(%error, "Preview closed"));
-        }));
-    }
-
-    fn present(&mut self, image: Arc<RenderImage>, animated: bool, cx: &mut Context<'_, Self>) {
-        self.discard_frame(cx);
-        self.image = Some(image);
-        self.render_task = None;
-        cx.notify();
-        if self.dirty {
-            self.frame(cx);
-            return;
-        }
-        if !animated {
-            return;
-        }
-        let remaining = Duration::from_millis(40).saturating_sub(self.clock.elapsed());
-        let delay = cx
-            .background_executor()
-            .timer(remaining.max(Duration::from_millis(8)));
-        self.wake = Some(cx.spawn(async move |view, cx| {
-            delay.await;
-            view.update(cx, |studio, cx| studio.redraw(cx))
-                .unwrap_or_else(|error| tracing::debug!(%error, "Preview closed"));
-        }));
     }
 }
 
