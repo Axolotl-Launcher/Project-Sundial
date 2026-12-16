@@ -311,7 +311,7 @@ fn one_executable_loads_accounts_and_seed_map_on_demand() {
     run(async {
         assert!(matches!(
             resolve.next().await,
-            Some(Event::Reply(Reply::Identity(Identity::Offline { name }))) if name == "Notch"
+            Some(Event::Reply(Reply::Identity(Identity::Offline { name, skin: None }))) if name == "Notch"
         ));
         finish(&mut resolve).await.unwrap();
     });

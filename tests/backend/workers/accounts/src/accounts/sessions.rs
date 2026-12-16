@@ -17,6 +17,8 @@ use crate::test_support::TempRoot;
 
 #[path = "sessions/hierarchy.rs"]
 mod hierarchy;
+#[path = "sessions/skins.rs"]
+mod skin_tests;
 
 fn path(data: &DataDir) -> std::path::PathBuf {
     data.document(Document::Accounts)

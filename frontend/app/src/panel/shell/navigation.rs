@@ -227,7 +227,12 @@ impl RootView {
         if page_changed {
             self.navigation.entrance = slide;
         }
+        let studio_changed = (self.page == Page::Accounts) != (page == Page::Accounts);
         self.page = page;
+        if studio_changed {
+            self.accounts
+                .update(cx, |view, cx| view.show_studio(page == Page::Accounts, cx));
+        }
         self.sync_workflow(page, window, cx);
         if discover_changed && page == Page::Discover {
             self.discover.update(cx, |view, cx| view.browse(window, cx));

@@ -140,6 +140,7 @@ pub enum ManagedFile<'name> {
     },
     InstanceMods,
     InstanceResourcePacks,
+    OfflineSkinPack,
     InstanceShaderPacks,
     InstanceScreenshots,
     InstanceLogs,
@@ -163,10 +164,7 @@ impl ManagedFile<'_> {
 
     pub fn path(self, directory: &Path) -> PathBuf {
         match self {
-            Self::SettingsQuarantine(0) => directory.join("settings.json.invalid"),
-            Self::SettingsQuarantine(index) => {
-                directory.join(format!("settings.json.invalid.{index}"))
-            }
+            Self::SettingsQuarantine(index) => quarantined_settings(directory, index),
             Self::InstanceContentCache => directory.join(".axlcache"),
             Self::InstanceContentStaging => directory.join(".axl-staging"),
             Self::InstancePackLock => directory.join(".axlpack"),
@@ -211,6 +209,7 @@ impl ManagedFile<'_> {
             Self::JvmFatalErrorLog { pid } => directory.join(format!("hs_err_pid{pid}.log")),
             Self::InstanceMods => directory.join("mods"),
             Self::InstanceResourcePacks => directory.join("resourcepacks"),
+            Self::OfflineSkinPack => offline_skin_pack(directory),
             Self::InstanceShaderPacks => directory.join("shaderpacks"),
             Self::InstanceScreenshots => directory.join("screenshots"),
             Self::InstanceLogs => directory.join("logs"),
@@ -223,6 +222,19 @@ impl ManagedFile<'_> {
             Self::DownloadBatchOutput(line) => directory.join(format!("{line}.bin")),
         }
     }
+}
+
+fn quarantined_settings(directory: &Path, index: usize) -> PathBuf {
+    match index {
+        0 => directory.join("settings.json.invalid"),
+        _ => directory.join(format!("settings.json.invalid.{index}")),
+    }
+}
+
+fn offline_skin_pack(directory: &Path) -> PathBuf {
+    ManagedFile::InstanceResourcePacks
+        .path(directory)
+        .join("Axolotl-Offline-Skin.zip")
 }
 
 fn packed_object(directory: &Path, name: &str) -> PathBuf {

@@ -21,6 +21,7 @@ use crate::natives::{self, NativeError};
 use crate::plan::{self, Layout, PlanError, Session};
 use crate::rules::Target;
 use crate::version::{self, Version, VersionError};
+mod skin_pack;
 
 /// The launcher name the game is told about.
 const LAUNCHER_NAME: &str = "Axolotl Launcher";
@@ -163,7 +164,7 @@ impl std::fmt::Display for FlowError {
             Self::GameOptions { path, source } => {
                 write!(
                     formatter,
-                    "cannot set the game language in {}: {source}",
+                    "cannot prepare game options in {}: {source}",
                     path.display()
                 )
             }
@@ -235,6 +236,12 @@ pub async fn launch_observed(
     let natives = unpack_natives(&request, &version, &target)?;
     let mut command = assemble(&executable, &version, &request, session, &target)?;
     prepare_game_language(&request, &version)?;
+    skin_pack::prepare(&request, &version, session.offline_skin.as_deref()).map_err(|source| {
+        FlowError::GameOptions {
+            path: request.instance_directory.clone(),
+            source,
+        }
+    })?;
 
     let run = launcher
         .launch(axlauncher_spi::game::GameLaunch {

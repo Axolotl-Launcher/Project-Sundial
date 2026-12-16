@@ -126,8 +126,8 @@ pub use palette::Palette;
 pub use shell::{
     QuietTabs, TagKind, breadcrumb, breadcrumb_item, category_chip, edge_tabs, folder_trail,
     home_account, home_dock, home_dock_actions, home_stat, home_stats, home_version_block,
-    home_version_loader, navigation_rail, navigation_tile, shell_title_bar, shell_window_options,
-    tag,
+    home_version_loader, navigation_rail, navigation_tile, navigation_tile_with_art,
+    shell_title_bar, shell_window_options, tag,
 };
 pub use surfaces::SurfaceLevels;
 

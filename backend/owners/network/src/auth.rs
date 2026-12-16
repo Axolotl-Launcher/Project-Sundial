@@ -59,6 +59,7 @@ impl AuthHttp {
             MAX_BODY_BYTES
         });
         let method = match request.method() {
+            Method::Put => reqwest::Method::PUT,
             Method::Get => reqwest::Method::GET,
             Method::Post => reqwest::Method::POST,
             Method::Delete => reqwest::Method::DELETE,
@@ -127,6 +128,16 @@ fn attach_body(
             .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
             .body(text),
         Body::Json(text) => builder.header(CONTENT_TYPE, "application/json").body(text),
+        Body::Skin { png, slim } => {
+            let file = reqwest::multipart::Part::bytes(png)
+                .file_name("skin.png")
+                .mime_str("image/png")
+                .map_err(|_| TransportError::InvalidResponse)?;
+            let form = reqwest::multipart::Form::new()
+                .text("variant", if slim { "slim" } else { "classic" })
+                .part("file", file);
+            builder.multipart(form)
+        }
         Body::GzipJson(text) => builder
             .header(CONTENT_TYPE, "application/json")
             .header("Content-Encoding", "gzip")
@@ -157,7 +168,7 @@ fn fallen_service_url(request: &Request<'_>, host: &ServiceHost) -> Option<Url> 
     }
     let mut url = Url::parse(request.url).ok()?;
     let supported = match url.path() {
-        "/launcher/login" => request.is_json_post(),
+        "/launcher/login" => request.method() == Method::Post,
         "/entitlements/license" | "/minecraft/profile" => request.method() == Method::Get,
         _ => false,
     };

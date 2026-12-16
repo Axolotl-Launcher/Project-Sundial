@@ -37,6 +37,7 @@ pub struct Layout {
 /// Who the game will think is playing.
 #[derive(Clone)]
 pub struct Session {
+    pub(crate) offline_skin: Option<Vec<u8>>,
     player_name: String,
     uuid: String,
     access_token: String,
@@ -83,6 +84,10 @@ impl YggdrasilAgent {
 }
 
 impl Session {
+    pub fn with_offline_skin(mut self, skin: Option<Vec<u8>>) -> Self {
+        self.offline_skin = skin;
+        self
+    }
     pub fn diagnostic_identity(&self) -> (&str, &str, Option<&str>) {
         (&self.player_name, &self.uuid, self.xuid.as_deref())
     }
@@ -98,6 +103,7 @@ impl Session {
             player_name: player_name.into(),
             uuid: uuid.into(),
             access_token: "0".into(),
+            offline_skin: None,
             user_type: "legacy",
             agent: None,
             xuid: None,
@@ -116,6 +122,7 @@ impl Session {
             uuid: uuid.into(),
             access_token,
             user_type: "msa",
+            offline_skin: None,
             agent: None,
             xuid: None,
             fallen_proxy: None,
@@ -140,6 +147,7 @@ impl Session {
             access_token,
             user_type: "legacy",
             agent: Some(agent),
+            offline_skin: None,
             xuid: None,
             fallen_proxy: None,
         }
@@ -180,17 +188,6 @@ impl Session {
     pub fn with_fallen_proxy(mut self, host: Option<ServiceHost>) -> Self {
         self.fallen_proxy = host.filter(|_| self.user_type == "msa");
         self
-    }
-
-    #[compat(
-        reason = "Minecraft 1.6 and older manifests pass session credentials via ${auth_session} formatted as token:<accessToken>:<uuid>",
-        remove_when = "Minecraft versions prior to 1.7.2 are dropped"
-    )]
-    fn legacy_session(&self) -> String {
-        if self.has_online_token() {
-            return format!("token:{}:{}", self.access_token, self.uuid);
-        }
-        "-".to_owned()
     }
 
     pub(super) fn redact_command(&self, command: &mut LaunchCommand) {
@@ -412,10 +409,15 @@ fn with_legacy_libraries_alias(values: Values, libraries: String) -> Values {
     remove_when = "Minecraft versions prior to 1.7.2 and historical token placeholder aliases are dropped"
 )]
 fn with_legacy_account_placeholders(values: Values, session: &Session) -> Values {
+    let auth_session = if session.has_online_token() {
+        format!("token:{}:{}", session.access_token, session.uuid)
+    } else {
+        "-".to_owned()
+    };
     values
         .with("access_token", session.access_token.clone())
         .with("accessToken", session.access_token.clone())
-        .with("auth_session", session.legacy_session())
+        .with("auth_session", auth_session)
 }
 
 /// Whether `library` contributes jars the game expects on the classpath.

@@ -13,6 +13,8 @@ mod process;
 mod protocol;
 pub mod seed_map;
 mod server;
+#[path = "accounts/wardrobe.rs"]
+mod wardrobe;
 
 pub use account_client::{DesktopAccounts, ObserveCommit};
 pub use bootstrap::{Images, WorkerShutdown};

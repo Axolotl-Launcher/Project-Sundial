@@ -264,6 +264,81 @@ fn json_request(url: &str, body: Value) -> Request<'_> {
     Request::new(url, USER_AGENT).with_body(Body::Json(body.to_string()))
 }
 
+pub(super) async fn change_skin(
+    network: &impl AuthNetwork,
+    access: &str,
+    skin: Option<(Vec<u8>, bool)>,
+) -> Result<(), MicrosoftError> {
+    let request = match skin {
+        Some((png, slim)) => Request::new(
+            "https://api.minecraftservices.com/minecraft/profile/skins",
+            USER_AGENT,
+        )
+        .with_body(Body::Skin { png, slim }),
+        None => Request::delete(
+            "https://api.minecraftservices.com/minecraft/profile/skins/active",
+            USER_AGENT,
+        ),
+    };
+    change_appearance(
+        network,
+        request.with_bearer(access),
+        "Minecraft skin service",
+    )
+    .await
+}
+
+pub(super) async fn capes(
+    network: &impl AuthNetwork,
+    access: &str,
+    id: Uuid,
+) -> Result<Vec<axlauncher_worker::accounts::Cape>, MicrosoftError> {
+    #[derive(Deserialize)]
+    struct Inventory {
+        id: Uuid,
+        capes: Vec<axlauncher_worker::accounts::Cape>,
+    }
+    let request = Request::new(PROFILE, USER_AGENT)
+        .with_bearer(access)
+        .with_minecraft_service();
+    let profile: Inventory = get_json(network, request, "Minecraft profile service").await?;
+    if profile.id != id {
+        return Err(MicrosoftError::WrongAccount);
+    }
+    Ok(profile.capes)
+}
+
+pub(super) async fn change_cape(
+    network: &impl AuthNetwork,
+    access: &str,
+    cape: Option<Uuid>,
+) -> Result<(), MicrosoftError> {
+    const URL: &str = "https://api.minecraftservices.com/minecraft/profile/capes/active";
+    let request = match cape {
+        Some(id) => Request::put_json(URL, USER_AGENT, json!({"capeId": id}).to_string()),
+        None => Request::delete(URL, USER_AGENT),
+    };
+    change_appearance(
+        network,
+        request.with_bearer(access),
+        "Minecraft cape service",
+    )
+    .await
+}
+
+async fn change_appearance(
+    network: &impl AuthNetwork,
+    request: Request<'_>,
+    service: &'static str,
+) -> Result<(), MicrosoftError> {
+    let response = send(network, request, service).await?;
+    match response.status {
+        200..=299 => Ok(()),
+        401 => Err(MicrosoftError::SignInAgain),
+        status => Err(MicrosoftError::Rejected { service, status }),
+    }
+}
+
 async fn get_json<T: DeserializeOwned>(
     network: &impl AuthNetwork,
     request: Request<'_>,

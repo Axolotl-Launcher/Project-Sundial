@@ -12,6 +12,7 @@ use std::time::Duration;
 pub enum Method {
     Get,
     Post,
+    Put,
     Delete,
 }
 
@@ -50,7 +51,7 @@ pub struct Request<'a> {
     body: Option<Body>,
     api_key: Option<&'a ApiKey>,
     minecraft_service: bool,
-    delete: bool,
+    method: Method,
     timeout: Option<Duration>,
     response_limit: Option<usize>,
 }
@@ -64,7 +65,7 @@ impl<'a> Request<'a> {
             body: None,
             api_key: None,
             minecraft_service: false,
-            delete: false,
+            method: Method::Get,
             timeout: None,
             response_limit: None,
         }
@@ -76,6 +77,9 @@ impl<'a> Request<'a> {
     }
 
     pub fn with_body(mut self, body: Body) -> Self {
+        if self.method == Method::Get {
+            self.method = Method::Post;
+        }
         self.body = Some(body);
         self
     }
@@ -90,18 +94,19 @@ impl<'a> Request<'a> {
 
     pub fn delete(url: &'a str, user_agent: &'a str) -> Self {
         Self {
-            delete: true,
+            method: Method::Delete,
+            ..Self::new(url, user_agent)
+        }
+    }
+    pub fn put_json(url: &'a str, user_agent: &'a str, json: String) -> Self {
+        Self {
+            method: Method::Put,
+            body: Some(Body::Json(json)),
             ..Self::new(url, user_agent)
         }
     }
     pub fn method(&self) -> Method {
-        if self.delete {
-            Method::Delete
-        } else if self.body.is_some() {
-            Method::Post
-        } else {
-            Method::Get
-        }
+        self.method
     }
     pub fn with_timeout(mut self, timeout: Duration) -> Self {
         self.timeout = Some(timeout);
@@ -137,11 +142,12 @@ impl<'a> Request<'a> {
     }
 
     pub fn is_minecraft_service(&self) -> bool {
-        self.minecraft_service && self.api_key.is_none() && !self.delete
-    }
-
-    pub fn is_json_post(&self) -> bool {
-        !self.delete && matches!(self.body, Some(Body::Json(_)))
+        self.minecraft_service
+            && self.api_key.is_none()
+            && matches!(
+                (self.method, &self.body),
+                (Method::Get, None) | (Method::Post, Some(Body::Json(_)))
+            )
     }
 }
 
@@ -150,6 +156,7 @@ pub enum Body {
     Form(String),
     Json(String),
     GzipJson(String),
+    Skin { png: Vec<u8>, slim: bool },
 }
 
 /// A bounded response whose body may contain credentials.

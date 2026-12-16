@@ -247,6 +247,7 @@ const PROTECTED: &[&str] = &[
     ".git",
     "PCL",
     "avatar-cache",
+    "resourcepacks/Axolotl-Offline-Skin.zip",
     "cosmetic-cache",
     "modrinth_logs",
     "launcher_logs",

@@ -83,6 +83,14 @@ impl DeviceRootUser {
             .collect()
     }
 
+    pub(super) fn other_players(&self) -> Vec<(AccountKey, String)> {
+        self.launcher_accounts
+            .iter()
+            .filter(|launcher| Some(launcher.id()) != self.selected_launcher)
+            .flat_map(LauncherAccount::players)
+            .collect()
+    }
+
     pub(super) fn active(&self) -> &LauncherAccount {
         self.launcher(
             self.selected_launcher
@@ -142,6 +150,13 @@ impl DeviceRootUser {
 
     pub(super) fn find(&self, key: AccountKey) -> Result<&McAccount, AccountError> {
         self.launcher(key.launcher())?.find(key.id())
+    }
+
+    pub(super) fn selected_mut(&mut self, key: AccountKey) -> Result<&mut McAccount, AccountError> {
+        if self.active().id() != key.launcher() || self.active().selection() != Some(key.id()) {
+            return Err(AccountError::SelectionChanged);
+        }
+        self.launcher_mut(key.launcher())?.selected_mut(key.id())
     }
 
     pub(super) fn remove(
@@ -253,6 +268,11 @@ impl LauncherAccount {
         self.mc_accounts.iter()
     }
 
+    fn players(&self) -> impl Iterator<Item = (AccountKey, String)> {
+        self.accounts()
+            .map(|account| (AccountKey::new(self.id, account.id), account.name.clone()))
+    }
+
     fn credentials(&self) -> impl Iterator<Item = CredentialRef> {
         self.accounts().filter_map(|account| account.credential)
     }
@@ -282,6 +302,13 @@ impl LauncherAccount {
         self.mc_accounts
             .iter()
             .find(|account| account.id == id)
+            .ok_or(AccountError::Missing)
+    }
+
+    fn selected_mut(&mut self, id: AccountId) -> Result<&mut McAccount, AccountError> {
+        self.mc_accounts
+            .iter_mut()
+            .find(|entry| entry.id == id)
             .ok_or(AccountError::Missing)
     }
 
@@ -317,7 +344,9 @@ impl LauncherAccount {
             .iter()
             .position(|existing| existing.id == account.id)
         {
-            account.extra = self.mc_accounts.remove(index).extra;
+            let old = self.mc_accounts.remove(index);
+            account.extra = old.extra;
+            account.wardrobe = old.wardrobe;
         }
         self.selected = Some(account.id);
         self.mc_accounts.push(account);

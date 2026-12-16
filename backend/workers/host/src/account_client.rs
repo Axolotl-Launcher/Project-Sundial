@@ -123,6 +123,20 @@ impl DesktopAccounts {
         }
     }
 
+    pub async fn capes(
+        &self,
+        key: AccountKey,
+        proxy: Option<ServiceHost>,
+    ) -> Result<Vec<crate::accounts::Cape>, String> {
+        match self
+            .exchange(Action::Capes { key, proxy }, None, None, |_| {})
+            .await?
+        {
+            Some(Reply::Capes(capes)) => Ok(capes),
+            _ => Err("The account worker sent an invalid cape list.".into()),
+        }
+    }
+
     async fn exchange(
         &self,
         action: Action,

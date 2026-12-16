@@ -25,7 +25,10 @@ pub use home::{
     home_account, home_dock, home_dock_actions, home_stat, home_stats, home_version_block,
     home_version_loader,
 };
-pub use indicators::{TagKind, category_chip, edge_tabs, navigation_rail, navigation_tile, tag};
+pub use indicators::{
+    TagKind, category_chip, edge_tabs, navigation_rail, navigation_tile, navigation_tile_with_art,
+    tag,
+};
 pub use tabs::QuietTabs;
 
 use std::sync::{Arc, LazyLock};
