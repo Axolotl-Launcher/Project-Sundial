@@ -21,6 +21,8 @@ mod entries;
 mod logs;
 mod toolbar;
 use logs::LogView;
+struct OpenSchematic(std::path::PathBuf);
+impl axlauncher_ui::EventEmitter<OpenSchematic> for Browser {}
 
 const SECTIONS: [(Option<InstanceFolder>, DesignIcon, &str); 5] = [
     (None, DesignIcon::Box, "instances.content"),
@@ -85,6 +87,16 @@ impl RootView {
         )
     }
 
+    fn browser_schematic(
+        &mut self,
+        _: &Entity<Browser>,
+        request: &OpenSchematic,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.show_schematic(request.0.clone(), window, cx);
+    }
+
     fn select_section(
         &mut self,
         location: Option<FolderLocation>,
@@ -92,8 +104,12 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) {
         let events = self.events.clone();
-        self.library.browser =
-            location.map(|location| cx.new(|cx| Browser::new(location, events, window, cx)));
+        self.library.browser = location.map(|location| {
+            let browser = cx.new(|cx| Browser::new(location, events, window, cx));
+            cx.subscribe_in(&browser, window, Self::browser_schematic)
+                .detach();
+            browser
+        });
         cx.notify();
     }
 

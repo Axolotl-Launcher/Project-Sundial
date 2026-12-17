@@ -84,7 +84,7 @@ impl LabHome {
             .bg(surfaces.raised)
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| this.enter(tool, cx)))
-            .when_some(self.cover.clone(), |cover, image| {
+            .when_some(self.covers[tool as usize].clone(), |cover, image| {
                 cover.child(img(image).size_full())
             });
         let enter = primary_button(("lab-enter", tool as usize), false, cx)
@@ -192,7 +192,10 @@ impl LabHome {
                     .bg(surfaces.floor)
                     .child(back),
             )
-            .child(div().flex_1().min_h_0().child(self.seed_map.clone()))
+            .child(div().flex_1().min_h_0().child(match self.last {
+                Tool::SeedMap => self.seed_map.clone().into_any_element(),
+                Tool::Workshop => self.workshop.clone().into_any_element(),
+            }))
             .into_any_element()
     }
 

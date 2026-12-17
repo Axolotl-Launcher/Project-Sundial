@@ -132,6 +132,12 @@ impl Browser {
             InstanceFolder::Logs => self.select_log(item, cx),
             _ => match item.enter() {
                 Some(child) => self.navigate(child, window, cx),
+                None if item.path().extension().is_some_and(|ext| {
+                    ext.eq_ignore_ascii_case("schem") || ext.eq_ignore_ascii_case("litematic")
+                }) =>
+                {
+                    cx.emit(super::OpenSchematic(item.path()))
+                }
                 None => cx.reveal_path(&item.path()),
             },
         }

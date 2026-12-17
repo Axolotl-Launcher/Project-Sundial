@@ -4,6 +4,7 @@
 //! Offscreen rendering shared by desktop views. All GPU work runs on background tasks.
 mod model;
 mod pipeline;
+pub mod structure;
 mod target;
 pub mod voxel;
 pub use model::{MAX_JOINTS, Model, Pose, Quad};

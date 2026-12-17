@@ -14,6 +14,7 @@ pub enum Document {
     Locations,
     JavaCatalog,
     SeedMap,
+    Schematics,
 }
 
 impl Document {
@@ -33,6 +34,7 @@ impl Document {
             Self::Locations => "locations",
             Self::JavaCatalog => "javas",
             Self::SeedMap => "seed-map",
+            Self::Schematics => "schematics",
         }
     }
 }

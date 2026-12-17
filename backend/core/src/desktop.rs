@@ -61,6 +61,8 @@ pub mod modpacks;
 #[path = "desktop/workspace_relocation.rs"]
 pub mod workspace_relocation;
 pub use content_catalog::images as project_images;
+#[path = "schematic/service.rs"]
+pub mod schematic;
 #[path = "seed_history.rs"]
 pub mod seed_history;
 pub mod seed_map;

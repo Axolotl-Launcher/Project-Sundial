@@ -108,6 +108,13 @@ pub(crate) struct RootView {
 }
 
 impl RootView {
+    fn show_schematic(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.lab.update(cx, |lab, cx| {
+            lab.open_schematic(path, self.paths.clone(), cx)
+        });
+        self.select_page(shell::Page::Lab, window, cx);
+    }
+
     pub(crate) fn launch(
         &mut self,
         directory: &Path,
@@ -185,13 +192,6 @@ impl RootView {
             instances::RowAction::Stop => self.stop(directory, cx),
             instances::RowAction::Launch => self.launch(directory, window, cx),
         }
-    }
-
-    fn initialize_events(&mut self, cx: &mut Context<'_, Self>) {
-        self.bind_account_events(cx);
-        self.bind_instance_events(cx);
-        self.record_loaded_selection(None);
-        self.record_data_root();
     }
 
     fn instances_page_is_open(&self) -> bool {

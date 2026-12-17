@@ -57,6 +57,33 @@ fn lab_uses_the_shell_locale_and_returns_to_the_tool_picker() -> gpui::Result<()
     Ok(())
 }
 
+#[test]
+fn workshop_is_a_creation_tool_with_a_localized_breadcrumb() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (handle, home) = app.update(|cx| {
+        kit::init(cx);
+        Palette::Dark.install(cx);
+        set_interface_locale("zh-CN", cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| LabHome::new(window, cx))
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    window.update(|window, cx| {
+        home.read(cx).category.clone().update(cx, |picker, cx| {
+            picker.set_selected_value(&Some(Category::Creation), window, cx)
+        });
+        assert_eq!(home.read(cx).visible(cx), vec![Tool::Workshop]);
+    });
+    click(&mut window, ("lab-enter", Tool::Workshop as usize));
+    app.read(|cx| assert_eq!(home.read(cx).tool_title(cx), Some("投影工坊")));
+    click(&mut window, "lab-back");
+    app.read(|cx| assert_eq!(home.read(cx).tool, None));
+    app.quit();
+    Ok(())
+}
+
 fn click(window: &mut VisualTestContext, id: impl Into<ElementId>) {
     window.run_until_parked();
     let id = id.into();
