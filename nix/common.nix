@@ -13,6 +13,7 @@ let
       ../vendor/cubiomes
       ../backend/owners/minecraft/seed_map/src/assets
       ../frontend/lab/src/lab/icons
+      ../frontend/lab/src/workshop/assets
       ../backend/workers/host/seed-map
       ../.cargo/config.toml
       # frontend/ui embeds the window icon and UI font with include_bytes!.
