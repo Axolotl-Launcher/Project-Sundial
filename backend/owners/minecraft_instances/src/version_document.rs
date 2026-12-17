@@ -55,18 +55,11 @@ fn merge_object(parent: &mut Map<String, Value>, child: Map<String, Value>) {
 fn flat_arguments(documents: [&Map<String, Value>; 2]) -> Option<String> {
     let arguments =
         documents.map(|document| document.get("minecraftArguments").and_then(Value::as_str));
-    match arguments {
-        [None, None] => None,
-        [Some(only), None] | [None, Some(only)] => Some(only.to_owned()),
-        [Some(base), Some(loader)] => Some(merge_flat_arguments(base, loader)),
-    }
-}
-
-#[axlauncher_attributes::compat(
-    reason = "Pre-1.13 vanilla and loader manifests declare game CLI options as a flat minecraftArguments string",
-    remove_when = "Minecraft versions prior to 1.13 (17w43a) are dropped"
-)]
-fn merge_flat_arguments(base: &str, loader: &str) -> String {
+    let [base, loader] = match arguments {
+        [None, None] => return None,
+        [Some(only), None] | [None, Some(only)] => return Some(only.to_owned()),
+        [Some(base), Some(loader)] => [base, loader],
+    };
     let mut seen = HashSet::new();
     let mut combined = String::new();
     for argument in [base, loader].into_iter().flat_map(legacy_arguments) {
@@ -78,7 +71,7 @@ fn merge_flat_arguments(base: &str, loader: &str) -> String {
         }
         combined.push_str(&argument);
     }
-    combined
+    Some(combined)
 }
 
 #[axlauncher_attributes::compat(
