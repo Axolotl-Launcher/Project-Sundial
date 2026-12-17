@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Reuse attachments and a single aligned staging buffer until the viewport changes.
-use super::{COLOR, DEPTH, Gpu};
+use super::{COLOR, DEPTH};
 use std::{sync::mpsc, time::Duration};
 use wgpu::*;
 
@@ -17,28 +17,48 @@ pub(super) struct Target {
     stride: u32,
 }
 
+pub(super) fn readback_layout(width: u32, height: u32, limits: &Limits) -> Option<(u32, u64)> {
+    if width.min(height) == 0 {
+        tracing::debug!(width, height, "Skipping empty 3D viewport");
+        return None;
+    }
+    if width.max(height) > limits.max_texture_dimension_2d {
+        tracing::warn!(
+            width,
+            height,
+            limit = limits.max_texture_dimension_2d,
+            "Oversized 3D viewport"
+        );
+        return None;
+    }
+    let stride = (width * 4).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
+    let bytes = u64::from(stride) * u64::from(height);
+    if bytes > limits.max_buffer_size {
+        tracing::warn!(
+            bytes,
+            limit = limits.max_buffer_size,
+            "Oversized 3D readback buffer"
+        );
+        return None;
+    }
+    Some((stride, bytes))
+}
+
 impl Target {
     pub fn matches(&self, size: [u32; 2], samples: u32) -> bool {
         [self.size.width, self.size.height] == size && self.samples == samples
     }
 
-    pub fn new(gpu: &Gpu, [width, height]: [u32; 2], samples: u32) -> Option<Self> {
-        let limits = gpu.device.limits();
-        if width.min(height) == 0 || width.max(height) > limits.max_texture_dimension_2d {
-            return None;
-        }
-        let stride = (width * 4).next_multiple_of(COPY_BYTES_PER_ROW_ALIGNMENT);
-        let bytes = u64::from(stride) * u64::from(height);
-        if bytes > limits.max_buffer_size {
-            return None;
-        }
+    pub fn new(device: &Device, [width, height]: [u32; 2], samples: u32) -> Option<Self> {
+        let limits = device.limits();
+        let (stride, bytes) = readback_layout(width, height, &limits)?;
         let size = Extent3d {
             width,
             height,
             depth_or_array_layers: 1,
         };
         let attachment = |format, sample_count, usage| {
-            gpu.device.create_texture(&TextureDescriptor {
+            device.create_texture(&TextureDescriptor {
                 label: None,
                 size,
                 mip_level_count: 1,
@@ -62,7 +82,7 @@ impl Target {
             multisample: (samples > 1).then(|| view(COLOR)),
             depth: view(DEPTH),
             stride,
-            staging: gpu.device.create_buffer(&BufferDescriptor {
+            staging: device.create_buffer(&BufferDescriptor {
                 label: Some("GPUI readback"),
                 size: bytes,
                 mapped_at_creation: false,
@@ -73,13 +93,12 @@ impl Target {
 
     pub fn render(
         &mut self,
-        gpu: &Gpu,
+        device: &Device,
+        queue: &Queue,
         clear: Color,
         draw: impl FnOnce(&mut RenderPass<'_>),
     ) -> Result<Vec<u8>, String> {
-        let mut encoder = gpu
-            .device
-            .create_command_encoder(&CommandEncoderDescriptor::default());
+        let mut encoder = device.create_command_encoder(&CommandEncoderDescriptor::default());
         {
             let mut pass = encoder.begin_render_pass(&RenderPassDescriptor {
                 color_attachments: &[Some(RenderPassColorAttachment {
@@ -115,17 +134,17 @@ impl Target {
             },
             self.size,
         );
-        let submission = gpu.queue.submit([encoder.finish()]);
-        self.read(gpu, submission)
+        let submission = queue.submit([encoder.finish()]);
+        self.read(device, submission)
     }
 
-    fn read(&self, gpu: &Gpu, submission: SubmissionIndex) -> Result<Vec<u8>, String> {
+    fn read(&self, device: &Device, submission: SubmissionIndex) -> Result<Vec<u8>, String> {
         let slice = self.staging.slice(..);
         let (sender, receiver) = mpsc::channel();
         slice.map_async(MapMode::Read, move |result| {
             drop(sender.send(result));
         });
-        gpu.device
+        device
             .poll(PollType::Wait {
                 submission_index: Some(submission),
                 timeout: Some(Duration::from_secs(3)),

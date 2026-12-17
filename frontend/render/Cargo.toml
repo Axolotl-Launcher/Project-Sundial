@@ -10,6 +10,9 @@ description = "Offscreen GPU rendering for desktop 3D views"
 repository.workspace = true
 license.workspace = true
 
+[features]
+gpu-tests = []
+
 [dependencies]
 bytemuck = { workspace = true }
 pollster = { workspace = true }

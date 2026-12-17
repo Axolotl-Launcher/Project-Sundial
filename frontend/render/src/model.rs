@@ -17,8 +17,11 @@ pub struct Quad {
     pub joint: u32,
 }
 
+pub const MAX_JOINTS: usize = 32;
+pub(super) const MODEL_SAMPLES: u32 = 4;
+
 /// Column-major transforms from model space to view space.
-pub type Pose = [[[f32; 4]; 4]; 32];
+pub type Pose = [[[f32; 4]; 4]; MAX_JOINTS];
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -34,11 +37,15 @@ pub struct Model {
 }
 
 impl Model {
+    /// Upload on a worker. Atlas alpha uses cutout coverage: values below 26 are discarded,
+    /// and surviving texels are opaque before multisample resolve.
     pub fn upload(quads: &[Quad], atlas_width: u32, rgba: &[u8]) -> Option<Self> {
         let gpu = Gpu::active()?;
-        if quads.is_empty() || quads.iter().any(|face| face.joint >= 32) {
+        if let Some(face) = quads.iter().find(|face| face.joint as usize >= MAX_JOINTS) {
+            tracing::warn!(joint = face.joint, MAX_JOINTS, "Invalid model joint");
             return None;
         }
+        let (faces, count) = gpu.vertices(quads)?;
         let layout = VertexBufferLayout {
             array_stride: size_of::<Quad>() as u64,
             step_mode: VertexStepMode::Instance,
@@ -46,16 +53,23 @@ impl Model {
         };
         static PIPELINE: std::sync::OnceLock<RenderPipeline> = std::sync::OnceLock::new();
         let pipeline = PIPELINE
-            .get_or_init(|| gpu.pipeline(include_wgsl!("shaders/model.wgsl"), layout, 4, false))
+            .get_or_init(|| {
+                gpu.pipeline(
+                    include_wgsl!("shaders/model.wgsl"),
+                    layout,
+                    MODEL_SAMPLES,
+                    false,
+                )
+            })
             .clone();
         Some(Self {
-            pipeline: Pipeline::new::<Uniforms>(gpu, pipeline, atlas_width, rgba)?,
-            faces: gpu.buffer(quads, BufferUsages::VERTEX),
-            count: quads.len() as u32,
+            pipeline: gpu.bind_atlas::<Uniforms>(pipeline, atlas_width, rgba)?,
+            faces,
+            count,
         })
     }
 
-    /// GPUI expects tightly packed BGRA with straight alpha.
+    /// Blocks for GPU readback on the rendering worker. GPUI expects tightly packed BGRA with straight alpha.
     pub fn draw(
         &mut self,
         viewport: &mut Viewport,
@@ -74,8 +88,8 @@ impl Model {
                 0.5,
             ],
         };
-        let mut pixels = viewport.render(size, 4, Color::TRANSPARENT, |pass| {
-            self.pipeline.bind(gpu, pass, &data);
+        let mut pixels = gpu.render(viewport, size, MODEL_SAMPLES, Color::TRANSPARENT, |pass| {
+            gpu.bind(&self.pipeline, pass, &data);
             pass.set_vertex_buffer(0, self.faces.slice(..));
             pass.draw(0..4, 0..self.count);
         })?;

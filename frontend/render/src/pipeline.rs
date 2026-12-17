@@ -6,21 +6,33 @@ use super::{COLOR, DEPTH, Gpu};
 use wgpu::*;
 
 pub(super) struct Pipeline {
-    pub pipeline: RenderPipeline,
+    pipeline: RenderPipeline,
     bindings: BindGroup,
     uniforms: Buffer,
+}
+
+pub(super) fn atlas_height(width: u32, bytes: usize, limit: u32) -> Option<u32> {
+    let stride = (width as usize).checked_mul(4)?;
+    if width == 0 || width > limit || bytes == 0 || !bytes.is_multiple_of(stride) {
+        return None;
+    }
+    u32::try_from(bytes / stride)
+        .ok()
+        .filter(|height| *height <= limit)
 }
 
 impl Gpu {
     fn atlas(&self, width: u32, rgba: &[u8]) -> Option<TextureView> {
         let limit = self.device.limits().max_texture_dimension_2d;
-        if width == 0 || width > limit || !rgba.len().is_multiple_of(width as usize * 4) {
+        let Some(height) = atlas_height(width, rgba.len(), limit) else {
+            tracing::warn!(
+                width,
+                bytes = rgba.len(),
+                limit,
+                "Invalid RGBA atlas dimensions"
+            );
             return None;
-        }
-        let height = u32::try_from(rgba.len() / (width as usize * 4)).ok()?;
-        if height == 0 || height > limit {
-            return None;
-        }
+        };
         let size = Extent3d {
             width,
             height,
@@ -98,23 +110,21 @@ impl Gpu {
                 cache: None,
             })
     }
-}
 
-impl Pipeline {
-    pub fn new<T: bytemuck::Pod>(
-        gpu: &Gpu,
+    pub fn bind_atlas<T: bytemuck::Pod>(
+        &self,
         pipeline: RenderPipeline,
         width: u32,
         pixels: &[u8],
-    ) -> Option<Self> {
-        let atlas = gpu.atlas(width, pixels)?;
-        let uniforms = gpu.device.create_buffer(&BufferDescriptor {
+    ) -> Option<Pipeline> {
+        let atlas = self.atlas(width, pixels)?;
+        let uniforms = self.device.create_buffer(&BufferDescriptor {
             label: None,
             size: size_of::<T>() as u64,
             usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let bindings = gpu.device.create_bind_group(&BindGroupDescriptor {
+        let bindings = self.device.create_bind_group(&BindGroupDescriptor {
             label: None,
             layout: &pipeline.get_bind_group_layout(0),
             entries: &[
@@ -128,17 +138,17 @@ impl Pipeline {
                 },
             ],
         });
-        Some(Self {
+        Some(Pipeline {
             pipeline,
             bindings,
             uniforms,
         })
     }
 
-    pub fn bind<T: bytemuck::Pod>(&self, gpu: &Gpu, pass: &mut RenderPass<'_>, data: &T) {
-        gpu.queue
-            .write_buffer(&self.uniforms, 0, bytemuck::bytes_of(data));
-        pass.set_pipeline(&self.pipeline);
-        pass.set_bind_group(0, &self.bindings, &[]);
+    pub fn bind<T: bytemuck::Pod>(&self, pipeline: &Pipeline, pass: &mut RenderPass<'_>, data: &T) {
+        self.queue
+            .write_buffer(&pipeline.uniforms, 0, bytemuck::bytes_of(data));
+        pass.set_pipeline(&pipeline.pipeline);
+        pass.set_bind_group(0, &pipeline.bindings, &[]);
     }
 }
