@@ -14,6 +14,7 @@ use nbt::*;
 
 const CHUNK_SIZE: i32 = 16;
 const CHUNK_VOLUME: usize = 16 * 16 * 16;
+const MAX_CHUNKS: usize = 32_768;
 const MAX_FILE_SIZE: u64 = 256 * 1024 * 1024;
 const MAX_DECOMPRESSED_SIZE: u64 = 512 * 1024 * 1024;
 const MAX_VOLUME: u64 = 128_000_000;
@@ -54,12 +55,7 @@ impl PreviewBlockState {
     fn is_air(&self) -> bool {
         matches!(
             self.name.as_str(),
-            "minecraft:air"
-                | "minecraft:cave_air"
-                | "minecraft:void_air"
-                | "minecraft:light"
-                | "minecraft:barrier"
-                | "minecraft:structure_void"
+            "minecraft:air" | "minecraft:cave_air" | "minecraft:void_air"
         )
     }
 }
@@ -212,18 +208,10 @@ struct SpongePreserved {
 }
 
 impl SpongePreserved {
-    /// Version 3 nests everything under `Schematic`; version 2 uses the root.
-    fn schematic(&self) -> NbtCompound {
-        self.root
-            .compound("Schematic")
-            .cloned()
-            .unwrap_or_else(|_| self.root.clone())
-    }
-
     fn schematic_metadata(&self) -> Option<&NbtCompound> {
         self.root
             .compound("Schematic")
-            .unwrap_or(&self.root)
+            .ok()?
             .compound("Metadata")
             .ok()
     }
@@ -255,6 +243,7 @@ fn check_preserved_budget(preserved: &PreservedSchematic, budget: u64) -> Result
     Ok(())
 }
 struct SessionBuilder {
+    remaining_chunks: usize,
     palette: Vec<PreviewBlockState>,
     palette_lookup: HashMap<String, u32>,
     material_counts: HashMap<u32, u64>,
@@ -375,6 +364,7 @@ use sponge::*;
 mod builder;
 use builder::palette_indices;
 pub mod files;
+mod orientation;
 mod transform;
 
 mod coordinates;

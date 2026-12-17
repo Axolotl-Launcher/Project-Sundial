@@ -9,7 +9,10 @@ pub(super) fn parse_sponge(
 
     cancellation: Option<&AtomicBool>,
 ) -> Result<PreviewSession, String> {
-    let schematic = root.compound("Schematic").unwrap_or(&root);
+    let mut root = normalize_root(root);
+    let schematic = root
+        .compound("Schematic")
+        .map_err(|_| "Missing Sponge schematic")?;
     let format_version = schematic
         .int("Version")
         .map_err(|_| "This is not a supported Sponge schematic".to_string())?;
@@ -25,13 +28,9 @@ pub(super) fn parse_sponge(
         .filter(|value| value.len() >= 3)
         .map(|value| [value[0], value[1], value[2]])
         .unwrap_or([0, 0, 0]);
-    let block_container = if format_version == 3 {
-        schematic
-            .compound("Blocks")
-            .map_err(|_| "Sponge v3 schematic has no Blocks compound".to_string())?
-    } else {
-        schematic
-    };
+    let block_container = schematic
+        .compound("Blocks")
+        .map_err(|_| "Sponge schematic has no Blocks compound")?;
     let local_palette = sponge_palette(block_container)?;
     let builder = sponge_blocks(block_container, local_palette, size, offset, cancellation)?;
     let metadata = schematic.compound("Metadata").ok();
@@ -56,33 +55,46 @@ pub(super) fn parse_sponge(
         entity_count: nbt_list_len(schematic, "Entities") as u64,
         block_entity_count: nbt_list_len(block_container, "BlockEntities") as u64,
     })?;
-    let preserved = PreservedSchematic::Sponge(Arc::new(sponge_preserved(root, format_version)));
+    let (entities, block_entities) = sponge_lists(
+        root.compound_mut("Schematic")
+            .map_err(|_| "Missing Sponge schematic")?,
+    );
+    let preserved = PreservedSchematic::Sponge(Arc::new(SpongePreserved {
+        root,
+        entities,
+        block_entities,
+    }));
     ensure_preserved_within_budget(&preserved)?;
     session.preserved = Some(preserved);
     Ok(session)
 }
 
-/// Keeps the Sponge data the preview cannot edit, normalised to the version 3
-/// entry shape (`{ Pos, Id, Data }`) so later exports can re-emit or convert
-/// it regardless of the source version.
-pub(super) fn sponge_preserved(mut root: NbtCompound, format_version: i32) -> SpongePreserved {
-    // Take the entry lists out of the tree before normalising them. Cloning
-    // them would hold two copies of every payload at peak, and the stripped
-    // originals would be dropped immediately afterwards anyway.
-    let (entities, block_entities) = if format_version == 3 {
-        let schematic = root.compound_mut("Schematic").ok();
-        schematic.map(sponge_lists).unwrap_or_default()
-    } else {
-        let entities = sponge_entity_list(take_nbt_list(&mut root, "Entities"), false);
-        let blocks = sponge_block_entity_list(take_nbt_list(&mut root, "BlockEntities"), false);
-        strip_sponge_block_data(&mut root);
-        (entities, blocks)
-    };
-    SpongePreserved {
-        root,
-        entities,
-        block_entities,
+#[axlauncher_attributes::compat(
+    reason = "Sponge v2 stores its palette, data and flat entries at the root",
+    remove_when = "The workshop drops Sponge v2 import support"
+)]
+fn normalize_root(mut root: NbtCompound) -> NbtCompound {
+    if !root.contains_key("Schematic") {
+        root = NbtCompound::from([("Schematic".to_owned(), NbtTag::Compound(root))]);
     }
+    let Ok(schematic) = root.compound_mut("Schematic") else {
+        return root;
+    };
+    if schematic.int("Version") != Ok(2) {
+        return root;
+    }
+    let mut blocks = NbtCompound::new();
+    for key in ["Palette", "PaletteMax", "BlockData", "Data"] {
+        if let Some(tag) = schematic.remove(key) {
+            blocks.put(key, tag);
+        }
+    }
+    let entities = wrap_entries(take_nbt_list(schematic, "Entities"));
+    let tiles = wrap_entries(take_nbt_list(schematic, "BlockEntities"));
+    blocks.put("BlockEntities", tiles);
+    schematic.put("Entities", entities);
+    schematic.put("Blocks", blocks);
+    root
 }
 
 pub(super) fn strip_sponge_block_data(compound: &mut NbtCompound) {
@@ -107,70 +119,24 @@ pub(super) fn take_nbt_list(compound: &mut NbtCompound, key: &str) -> Vec<NbtTag
     }
 }
 
-/// Normalises a version 2 entry list into the version 3 shape. Whether an
-/// entry still needs wrapping is decided by the source version, not by the
-/// presence of a `Data` key: a version 2 payload may carry its own `Data`
-/// compound, and reading that as the version 3 wrapper would leave the rest of
-/// the payload outside it and drop those fields on conversion.
-pub(super) fn sponge_entity_list(entries: Vec<NbtTag>, nested: bool) -> NbtList {
+fn wrap_entries(entries: NbtList) -> NbtList {
     let mut output = NbtList::new();
     for entry in entries {
-        let NbtTag::Compound(compound) = entry else {
+        let NbtTag::Compound(mut data) = entry else {
             continue;
         };
-        if nested {
-            output.push_tag(compound);
-        } else {
-            output.push_tag(wrap_sponge_entry(compound, None));
+        let mut wrapped = NbtCompound::new();
+        if let Some(pos) = data.remove("Pos") {
+            wrapped.put("Pos", pos);
         }
+        let id = data.text("Id").unwrap_or("minecraft:unknown").to_owned();
+        data.remove("Id");
+        data.put("id", id.as_str());
+        wrapped.put("Id", id.as_str());
+        wrapped.put("Data", data);
+        output.push_tag(wrapped);
     }
     output
-}
-
-pub(super) fn sponge_block_entity_list(entries: Vec<NbtTag>, nested: bool) -> NbtList {
-    let mut output = NbtList::new();
-    for entry in entries {
-        let NbtTag::Compound(compound) = entry else {
-            continue;
-        };
-        if nested {
-            output.push_tag(compound);
-            continue;
-        }
-        let position = compound
-            .ints("Pos")
-            .ok()
-            .filter(|value| value.len() >= 3)
-            .map(|value| [value[0], value[1], value[2]]);
-        output.push_tag(wrap_sponge_entry(compound, position));
-    }
-    output
-}
-
-/// Wraps a flat version 2 entry into the version 3 `{ Pos, Id, Data }` shape.
-pub(super) fn wrap_sponge_entry(
-    mut compound: NbtCompound,
-    block_position: Option<[i32; 3]>,
-) -> NbtCompound {
-    let id = compound
-        .text("Id")
-        .unwrap_or("minecraft:unknown")
-        .to_string();
-    // A version 2 entity keeps its position as a double list, which has to be
-    // read before the payload is moved into `Data`.
-    let point = compound.list("Pos").ok().cloned();
-    compound.remove("Pos");
-    compound.remove("Id");
-    compound.put("id", id.as_str());
-    let mut wrapped = NbtCompound::new();
-    if let Some(position) = block_position {
-        wrapped.put("Pos", int_array(position.to_vec()));
-    } else if let Some(point) = point {
-        wrapped.put("Pos", point);
-    }
-    wrapped.put("Id", id.as_str());
-    wrapped.put("Data", compound);
-    wrapped
 }
 
 fn sponge_palette(block_container: &NbtCompound) -> Result<Vec<PreviewBlockState>, String> {
@@ -236,15 +202,15 @@ fn sponge_blocks(
             let x = index % size[0] as usize;
             let z = (index / size[0] as usize) % size[2] as usize;
             let y = index / (size[0] as usize * size[2] as usize);
-            region.put_block(
+            builder.insert_block(
+                &mut region,
                 [
                     offset[0] + x as i32,
                     offset[1] + y as i32,
                     offset[2] + z as i32,
                 ],
                 global_index,
-            );
-            builder.record_material(global_index);
+            )?;
         }
     }
     builder.finish_region(region);
@@ -252,12 +218,12 @@ fn sponge_blocks(
     Ok(builder)
 }
 fn sponge_lists(schematic: &mut NbtCompound) -> (NbtList, NbtList) {
-    let entities = sponge_entity_list(take_nbt_list(schematic, "Entities"), true);
+    let entities = take_nbt_list(schematic, "Entities");
     strip_sponge_block_data(schematic);
     let Some(blocks) = schematic.compound_mut("Blocks").ok() else {
         return (entities, NbtList::new());
     };
-    let entries = sponge_block_entity_list(take_nbt_list(blocks, "BlockEntities"), true);
+    let entries = take_nbt_list(blocks, "BlockEntities");
     strip_sponge_block_data(blocks);
     (entities, entries)
 }

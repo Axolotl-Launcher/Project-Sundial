@@ -6,6 +6,7 @@ impl SessionBuilder {
     pub(super) fn new() -> Self {
         let air = PreviewBlockState::air();
         Self {
+            remaining_chunks: MAX_CHUNKS,
             palette: vec![air.clone()],
             palette_lookup: HashMap::from([(air.key(), 0)]),
             material_counts: HashMap::new(),
@@ -24,8 +25,15 @@ impl SessionBuilder {
         index
     }
 
-    pub(super) fn record_material(&mut self, palette_index: u32) {
+    pub(super) fn insert_block(
+        &mut self,
+        region: &mut SessionRegion,
+        position: [i32; 3],
+        palette_index: u32,
+    ) -> Result<(), String> {
+        region.set_block(position, palette_index, &mut self.remaining_chunks)?;
         *self.material_counts.entry(palette_index).or_default() += 1;
+        Ok(())
     }
 
     pub(super) fn new_region(
@@ -117,23 +125,6 @@ impl SessionBuilder {
 }
 
 impl SessionRegion {
-    pub(super) fn put_block(&mut self, position: [i32; 3], palette_index: u32) {
-        let chunk_position = position.map(|value| value.div_euclid(CHUNK_SIZE));
-        let local = position.map(|value| value.rem_euclid(CHUNK_SIZE) as usize);
-        let index = local[1] * 256 + local[2] * 16 + local[0];
-        let chunk = self
-            .chunks
-            .entry(chunk_position)
-            .or_insert_with(|| PreviewChunk {
-                blocks: Arc::new(vec![0; CHUNK_VOLUME]),
-                non_air_blocks: 0,
-            });
-        if chunk.blocks[index] == 0 {
-            chunk.non_air_blocks += 1;
-        }
-        Arc::make_mut(&mut chunk.blocks)[index] = palette_index;
-    }
-
     pub(super) fn block_at(&self, position: [i32; 3]) -> u32 {
         let chunk_position = position.map(|value| value.div_euclid(CHUNK_SIZE));
         let local = position.map(|value| value.rem_euclid(CHUNK_SIZE) as usize);
@@ -144,28 +135,39 @@ impl SessionRegion {
             .unwrap_or(0)
     }
 
-    pub(super) fn set_block(&mut self, position: [i32; 3], palette_index: u32) -> bool {
+    pub(super) fn set_block(
+        &mut self,
+        position: [i32; 3],
+        palette_index: u32,
+        remaining: &mut usize,
+    ) -> Result<(), String> {
+        use std::collections::hash_map::Entry;
         let chunk_position = position.map(|value| value.div_euclid(CHUNK_SIZE));
         let local = position.map(|value| value.rem_euclid(CHUNK_SIZE) as usize);
         let index = local[1] * 256 + local[2] * 16 + local[0];
         if palette_index == 0 {
-            return self.remove(chunk_position, index);
+            *remaining += usize::from(self.remove(chunk_position, index));
+            return Ok(());
         }
-        let chunk = self
-            .chunks
-            .entry(chunk_position)
-            .or_insert_with(|| PreviewChunk {
-                blocks: Arc::new(vec![0; CHUNK_VOLUME]),
-                non_air_blocks: 0,
-            });
-        if chunk.blocks[index] == palette_index {
-            return false;
-        }
+        let chunk = match self.chunks.entry(chunk_position) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => {
+                *remaining = remaining
+                    .checked_sub(1)
+                    .ok_or("Schematic exceeds the 512 MiB chunk limit")?;
+                entry.insert(PreviewChunk {
+                    blocks: Arc::new(vec![0; CHUNK_VOLUME]),
+                    non_air_blocks: 0,
+                })
+            }
+        };
         if chunk.blocks[index] == 0 {
             chunk.non_air_blocks += 1;
         }
-        Arc::make_mut(&mut chunk.blocks)[index] = palette_index;
-        true
+        if chunk.blocks[index] != palette_index {
+            Arc::make_mut(&mut chunk.blocks)[index] = palette_index;
+        }
+        Ok(())
     }
 }
 pub(super) fn bounds(regions: &[SessionRegion]) -> Result<([i32; 3], [i32; 3], [u32; 3]), String> {
@@ -223,8 +225,9 @@ impl SessionRegion {
         chunk.non_air_blocks -= 1;
         if chunk.non_air_blocks == 0 {
             self.chunks.remove(&position);
+            return true;
         }
-        true
+        false
     }
 }
 

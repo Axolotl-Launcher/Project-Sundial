@@ -17,6 +17,9 @@ pub(super) fn compound_vec3(compound: &NbtCompound) -> Result<[i32; 3], String> 
 }
 
 pub(super) fn validate_litematic_regions(regions: &NbtCompound) -> Result<(), String> {
+    if regions.len() > 4096 {
+        return Err("Schematic exceeds the 4096 region limit".into());
+    }
     let mut declared_volume = 0u64;
     for (region_name, tag) in regions {
         let NbtTag::Compound(region) = tag else {
@@ -135,6 +138,9 @@ pub(super) fn read_varint(bytes: &mut &[u8]) -> Result<u32, String> {
         let Some((&byte, remaining)) = bytes.split_first() else {
             return Err("Sponge block data is truncated".to_string());
         };
+        if shift == 28 && byte > 0x0f {
+            return Err("Sponge block data contains an overflowing VarInt".into());
+        }
         *bytes = remaining;
         result |= ((byte & 0x7f) as u32) << shift;
         if byte & 0x80 == 0 {

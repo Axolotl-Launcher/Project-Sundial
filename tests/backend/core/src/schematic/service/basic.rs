@@ -12,9 +12,9 @@ fn state_strings_keep_sorted_properties() {
     );
     assert!(parse_state_string(" Minecraft:Air ").is_air());
     assert!(parse_state_string("CAVE_AIR").is_air());
-    assert!(parse_state_string("minecraft:light").is_air());
-    assert!(parse_state_string("minecraft:barrier").is_air());
-    assert!(parse_state_string("minecraft:structure_void").is_air());
+    assert!(!parse_state_string("minecraft:light").is_air());
+    assert!(!parse_state_string("minecraft:barrier").is_air());
+    assert!(!parse_state_string("minecraft:structure_void").is_air());
 }
 
 #[test]
@@ -76,7 +76,9 @@ fn region_chunks_handle_negative_coordinates() {
             [-1, -1, -1],
         )
         .unwrap();
-    region.put_block([-1, -1, -1], 1);
+    region
+        .set_block([-1, -1, -1], 1, &mut { MAX_CHUNKS })
+        .unwrap();
     assert_eq!(region.chunks[&[-1, -1, -1]].blocks[4095], 1);
 }
 
@@ -92,8 +94,12 @@ fn cloned_schematic_regions_copy_only_edited_chunk_data() {
             [0, 0, 0],
         )
         .unwrap();
-    original.put_block([0, 0, 0], 1);
-    original.put_block([16, 0, 0], 1);
+    original
+        .set_block([0, 0, 0], 1, &mut { MAX_CHUNKS })
+        .unwrap();
+    original
+        .set_block([16, 0, 0], 1, &mut { MAX_CHUNKS })
+        .unwrap();
     let mut edited = original.clone();
     for position in [[0, 0, 0], [1, 0, 0]] {
         assert!(Arc::ptr_eq(
@@ -101,7 +107,7 @@ fn cloned_schematic_regions_copy_only_edited_chunk_data() {
             &edited.chunks[&position].blocks
         ));
     }
-    assert!(edited.set_block([0, 0, 0], 2));
+    edited.set_block([0, 0, 0], 2, &mut { MAX_CHUNKS }).unwrap();
     assert_eq!(original.block_at([0, 0, 0]), 1);
     assert_eq!(edited.block_at([0, 0, 0]), 2);
     assert!(!Arc::ptr_eq(
@@ -112,7 +118,9 @@ fn cloned_schematic_regions_copy_only_edited_chunk_data() {
         &original.chunks[&[1, 0, 0]].blocks,
         &edited.chunks[&[1, 0, 0]].blocks
     ));
-    assert!(edited.set_block([16, 0, 0], 0));
+    edited
+        .set_block([16, 0, 0], 0, &mut { MAX_CHUNKS })
+        .unwrap();
     assert_eq!(original.block_at([16, 0, 0]), 1);
     assert_eq!(edited.block_at([16, 0, 0]), 0);
 }
@@ -254,8 +262,12 @@ fn edits_refresh_materials_and_export_to_supported_formats() {
         None,
     )
     .unwrap();
-    assert!(session.regions[0].set_block([-4, 8, 2], 0));
-    assert!(session.regions[0].set_block([-3, 8, 2], 1));
+    session.regions[0]
+        .set_block([-4, 8, 2], 0, &mut { MAX_CHUNKS })
+        .unwrap();
+    session.regions[0]
+        .set_block([-3, 8, 2], 1, &mut { MAX_CHUNKS })
+        .unwrap();
     session.refresh_manifest();
     assert_eq!(session.manifest.block_count, 1);
     assert_eq!(session.manifest.materials[0].name, "minecraft:stone");
@@ -305,7 +317,9 @@ fn check_version(data_version: i32) {
     palette.put("minecraft:cinnabar", 1i32);
     let mut session =
         parse_sponge(fixture, "test.schem".into(), "test.schem".into(), None).unwrap();
-    session.regions[0].set_block([-3, 8, 2], 1);
+    session.regions[0]
+        .set_block([-3, 8, 2], 1, &mut { MAX_CHUNKS })
+        .unwrap();
     session.refresh_manifest();
     for (bytes, litematic) in [
         (export_sponge_v3(&session).unwrap(), false),

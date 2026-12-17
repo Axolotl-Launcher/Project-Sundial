@@ -109,8 +109,18 @@ impl PreviewSession {
             .iter()
             .map(|region| (region.manifest.name.clone(), region.manifest.size))
             .collect::<Vec<_>>();
+        for state in &mut self.manifest.palette {
+            orientation::transform_state(state, transform);
+        }
+        let mut remaining = MAX_CHUNKS;
         for region in &mut self.regions {
-            let transformed = move_region(region, transform_min, transform_max, transform)?;
+            let transformed = move_region(
+                region,
+                transform_min,
+                transform_max,
+                transform,
+                &mut remaining,
+            )?;
             *region = transformed;
         }
         (self.manifest.min, self.manifest.max, self.manifest.size) =
@@ -152,6 +162,7 @@ fn move_region(
     transform_min: [i32; 3],
     transform_max: [i32; 3],
     transform: PreviewTransform,
+    remaining: &mut usize,
 ) -> Result<SessionRegion, String> {
     let previous = region;
     let mut transformed = SessionRegion {
@@ -171,10 +182,11 @@ fn move_region(
                 chunk_position[1] * CHUNK_SIZE + (index / 256) as i32,
                 chunk_position[2] * CHUNK_SIZE + ((index / 16) % 16) as i32,
             ];
-            transformed.put_block(
+            transformed.set_block(
                 transform_position(position, transform_min, transform_max, transform)?,
                 palette_index,
-            );
+                remaining,
+            )?;
         }
     }
     let corners = region_corners(previous.manifest.min, previous.manifest.max)

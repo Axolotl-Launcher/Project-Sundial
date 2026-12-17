@@ -149,7 +149,8 @@ pub(super) fn export_sponge_v3(session: &PreviewSession) -> Result<Vec<u8>, Stri
     // A Sponge source keeps everything the preview does not edit; a Litematic
     // source has to be converted entry by entry.
     let preserved = session.sponge_preserved();
-    let mut preserved_schematic = preserved.map(SpongePreserved::schematic);
+    let mut preserved_schematic =
+        preserved.and_then(|p| p.root.compound("Schematic").ok().cloned());
     let mut blocks = preserved_schematic
         .as_ref()
         .and_then(|schematic| schematic.compound("Blocks").cloned().ok())
@@ -191,14 +192,7 @@ pub(super) fn export_sponge_v3(session: &PreviewSession) -> Result<Vec<u8>, Stri
     } else if session.litematic_root().is_some() {
         schematic.put("Entities", litematic_entities_to_sponge(session));
     }
-    // A version 3 source may carry tags next to `Schematic`, and those have to
-    // survive the round trip. A version 2 source is rebuilt from an empty root
-    // so its top level block data and `Version` cannot leak into a version 3
-    // file.
-    let mut root = preserved
-        .filter(|preserved| preserved.root.compound("Schematic").is_ok())
-        .map(|preserved| preserved.root.clone())
-        .unwrap_or_default();
+    let mut root = preserved.map(|p| p.root.clone()).unwrap_or_default();
     root.put("Schematic", schematic);
     encode_root(&root, "Schematic")
 }

@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+use std::collections::HashSet;
+
+type ChangedBlocks = HashMap<String, HashSet<[i32; 3]>>;
 impl PreviewSession {
     pub(super) fn apply_session_edits(
         &mut self,
@@ -13,6 +16,8 @@ impl PreviewSession {
             state.name = normalize_block_name(&state.name);
             state
         });
+        let mut remaining = MAX_CHUNKS - self.regions.iter().map(|r| r.chunks.len()).sum::<usize>();
+        let mut changed = ChangedBlocks::new();
         let mut replacements = HashMap::new();
         for edit in edits {
             let region = self
@@ -32,12 +37,92 @@ impl PreviewSession {
                     &mode,
                 )?),
             };
-            region.set_block(edit.position, palette_index);
+            record_change(
+                &mut changed,
+                region,
+                &self.manifest.palette,
+                index,
+                palette_index,
+                edit.position,
+            );
+            region.set_block(edit.position, palette_index, &mut remaining)?;
         }
+        self.clear_block_data(&changed);
         self.refresh_manifest();
         Ok(())
     }
 }
+impl PreviewSession {
+    fn clear_block_data(&mut self, changed: &ChangedBlocks) {
+        let Some(positions) = changed.values().next() else {
+            return;
+        };
+        let removed = match self.preserved.as_mut() {
+            Some(PreservedSchematic::Litematic(root)) => {
+                prune_litematic(Arc::make_mut(root), changed)
+            }
+            Some(PreservedSchematic::Sponge(data)) => {
+                prune(&mut Arc::make_mut(data).block_entities, positions)
+            }
+            None => return,
+        };
+        self.manifest.block_entity_count -= removed as u64;
+    }
+}
+
+fn record_change(
+    changed: &mut ChangedBlocks,
+    region: &SessionRegion,
+    palette: &[PreviewBlockState],
+    before: u32,
+    after: u32,
+    position: [i32; 3],
+) {
+    if palette[before as usize].name == palette[after as usize].name {
+        return;
+    }
+    let local = std::array::from_fn(|i| position[i] - region.manifest.min[i]);
+    changed
+        .entry(region.manifest.name.clone())
+        .or_default()
+        .insert(local);
+}
+
+fn prune_litematic(root: &mut NbtCompound, changed: &ChangedBlocks) -> usize {
+    let Ok(regions) = root.compound_mut("Regions") else {
+        return 0;
+    };
+    let mut removed = 0;
+    for (name, positions) in changed {
+        if let Ok(region) = regions.compound_mut(name) {
+            removed += prune_region(region, positions);
+        }
+    }
+    removed
+}
+
+fn prune_region(region: &mut NbtCompound, positions: &HashSet<[i32; 3]>) -> usize {
+    for key in ["PendingBlockTicks", "PendingFluidTicks"] {
+        if let Ok(entries) = region.list_mut(key) {
+            prune(entries, positions);
+        }
+    }
+    region
+        .list_mut("TileEntities")
+        .map_or(0, |list| prune(list, positions))
+}
+
+fn prune(entries: &mut NbtList, positions: &HashSet<[i32; 3]>) -> usize {
+    let before = entries.len();
+    entries.retain(|entry| {
+        let NbtTag::Compound(tag) = entry else {
+            return true;
+        };
+        preserved_entry_position(tag).is_none_or(|pos| !positions.contains(&position_as_block(pos)))
+    });
+    before - entries.len()
+}
+
 fn resolve(
     palette: &mut Vec<PreviewBlockState>,
     source: u32,

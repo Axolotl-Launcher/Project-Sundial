@@ -198,8 +198,11 @@ fn decode_region(
             let x = block_index % size[0] as usize;
             let z = (block_index / size[0] as usize) % size[2] as usize;
             let y = block_index / (size[0] as usize * size[2] as usize);
-            session_region.put_block(litematic_block_position(min, [x, y, z]), global_index);
-            builder.record_material(global_index);
+            builder.insert_block(
+                &mut session_region,
+                litematic_block_position(min, [x, y, z]),
+                global_index,
+            )?;
         }
     }
 

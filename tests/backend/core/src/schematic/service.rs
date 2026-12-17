@@ -296,6 +296,8 @@ mod fixtures;
 use fixtures::*;
 #[path = "service/basic.rs"]
 mod basic;
+#[path = "service/editing.rs"]
+mod editing;
 #[path = "service/exports.rs"]
 mod exports;
 #[path = "service/payload.rs"]
