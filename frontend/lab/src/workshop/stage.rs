@@ -13,7 +13,62 @@ pub(super) struct Drag {
     moved: bool,
     double: bool,
 }
+pub(super) struct Snapshot {
+    size: [u32; 2],
+    view: axlauncher_render::structure::View,
+    filter: Filters,
+    selection: Arc<Selection>,
+    measure: Vec<Block>,
+    cached: Option<Arc<image::RgbaImage>>,
+}
+impl Snapshot {
+    pub(super) fn capture(self, doc: &Doc) -> Result<Arc<image::RgbaImage>, String> {
+        if let Some(frame) = self.cached {
+            return Ok(frame);
+        }
+        self.draw(&mut Scene::default(), true, doc).map(Arc::new)
+    }
+    fn draw(
+        &self,
+        scene: &mut Scene,
+        rebuild: bool,
+        doc: &Doc,
+    ) -> Result<image::RgbaImage, String> {
+        let [width, height] = self.size;
+        if width == 0 || height == 0 {
+            return Err("No frame available".into());
+        }
+        if rebuild
+            && let Err(error) = scene.build(doc, &self.filter, &self.selection, &self.measure)
+        {
+            *scene = Scene::default();
+            return Err(error);
+        }
+        let pixels = scene.draw(self.size, self.view)?;
+        let mut pixels =
+            image::RgbaImage::from_raw(width, height, pixels).ok_or("Invalid frame")?;
+        straighten(&mut pixels);
+        Ok(pixels)
+    }
+}
 impl Workshop {
+    pub(super) fn snapshot(&self) -> Snapshot {
+        let [_, _, w, h] = self.stage.viewport;
+        let scale = (1600. / w.max(h)).min(1.);
+        let size = [(w * scale) as u32, (h * scale) as u32];
+        Snapshot {
+            size,
+            view: self.editor.camera.view(size),
+            filter: self.editor.filter.clone(),
+            selection: self.editor.selection.clone(),
+            measure: self.editor.measure.clone(),
+            cached: self
+                .stage
+                .pixels
+                .clone()
+                .filter(|_| !self.stage.dirty && self.stage.scene.is_some()),
+        }
+    }
     pub(super) fn schedule(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.step(window);
         let [_, _, w, h] = self.stage.viewport;
@@ -27,25 +82,12 @@ impl Workshop {
             return;
         };
         let generation = self.stage.generation.clone();
-        let scale = (1600. / w.max(h)).min(1.);
-        let size = [(w * scale) as u32, (h * scale) as u32];
-        let view = self.editor.camera.view(size);
-        let filter = self.editor.filter.clone();
-        let selection = self.editor.selection.clone();
-        let measure = self.editor.measure.clone();
+        let snapshot = self.snapshot();
         let rebuild = self.stage.rebuild;
         self.stage.dirty = false;
         self.stage.rebuild = false;
         let job = cx.background_spawn(async move {
-            let frame = render_frame(
-                &mut scene,
-                rebuild,
-                &doc,
-                &filter,
-                &selection,
-                &measure,
-                (size, view),
-            );
+            let frame = snapshot.draw(&mut scene, rebuild, &doc);
             (scene, frame)
         });
         cx.spawn(async move |view, cx| {
@@ -305,25 +347,6 @@ impl Workshop {
         cx.notify();
     }
 }
-fn render_frame(
-    scene: &mut Scene,
-    rebuild: bool,
-    doc: &Doc,
-    filter: &Filters,
-    selection: &Selection,
-    measure: &[Block],
-    (size, view): ([u32; 2], axlauncher_render::structure::View),
-) -> Result<image::RgbaImage, String> {
-    if rebuild && let Err(error) = scene.build(doc, filter, selection, measure) {
-        *scene = Scene::default();
-        return Err(error);
-    }
-    let pixels = scene.draw(size, view)?;
-    let mut pixels = image::RgbaImage::from_raw(size[0], size[1], pixels).ok_or("Invalid frame")?;
-    straighten(&mut pixels);
-    Ok(pixels)
-}
-
 fn nearest(
     hits: &[(Block, axlauncher_render::structure::Face)],
     assets: &Assets,

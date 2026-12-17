@@ -65,9 +65,16 @@ enum Panel {
     Files,
     Export,
 }
+#[derive(Clone)]
+enum DocumentAction {
+    Open(PathBuf),
+    Close,
+}
 #[derive(Default)]
 struct Editor {
     doc: Option<Arc<Doc>>,
+    saved: std::sync::Weak<Doc>,
+    pending: Option<DocumentAction>,
     path: PathBuf,
     undo: VecDeque<Arc<Doc>>,
     redo: Vec<Arc<Doc>>,
@@ -166,6 +173,15 @@ impl Workshop {
             flag.store(true, Ordering::Relaxed);
         }
         cx.notify();
+    }
+    pub(super) fn drop_frame(&mut self, cx: &mut Context<'_, Self>) {
+        for (_, image) in std::mem::take(self.swatches.get_mut()) {
+            cx.drop_image(image, None);
+        }
+
+        if let Some(old) = self.stage.image.take() {
+            cx.drop_image(old, None);
+        }
     }
     fn redraw(&mut self, cx: &mut Context<'_, Self>) {
         self.stage.dirty = true;

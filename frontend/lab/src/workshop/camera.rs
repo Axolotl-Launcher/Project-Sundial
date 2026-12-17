@@ -14,14 +14,9 @@ pub(super) fn sub(a: V, b: V) -> V {
 pub(super) fn mul(a: V, s: f32) -> V {
     a.map(|x| x * s)
 }
-pub(super) fn dot(a: V, b: V) -> f32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
+pub(super) use crate::vector::{cross, dot};
 pub(super) fn xyz(v: [f32; 4]) -> V {
     [v[0], v[1], v[2]]
-}
-pub(super) fn cross(a: V, b: V) -> V {
-    std::array::from_fn(|i| a[(i + 1) % 3] * b[(i + 2) % 3] - a[(i + 2) % 3] * b[(i + 1) % 3])
 }
 
 #[derive(Clone, Copy, Default)]

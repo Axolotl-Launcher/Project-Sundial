@@ -180,7 +180,7 @@ fn occluded(doc: &Doc, (r, p): Block, f: Face, filter: &Filters, shapes: &[Shape
                 && (filter.seamless || !doc.palette()[index].name.ends_with("glass")))
 }
 
-fn chunk_blocks(
+pub(super) fn chunk_blocks(
     r: usize,
     at: [i32; 3],
     chunk: &[u32],

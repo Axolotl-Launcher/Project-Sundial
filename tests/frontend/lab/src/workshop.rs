@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+#[path = "workshop/operations.rs"]
+mod operations;
 use axlauncher_ui::{Palette, WindowOptions, kit, set_interface_locale};
 use gpui::{TestAppContext, VisualTestContext};
 
@@ -163,17 +165,9 @@ fn workshop_box_selection_and_history_restore_the_document() -> gpui::Result<()>
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
     check_start(&mut window, &view);
-    let doc = fixture();
-    Assets::get().unwrap();
+    operations::select_box(&mut window, &view);
     window.update(|window, cx| {
-        view.update(cx, |editor, cx| {
-            editor.editor.filter = Filters::initial(&doc);
-            editor.editor.camera = Camera::fit(&doc, 0.);
-            editor.editor.doc = Some(Arc::new(doc));
-            editor.slides(cx);
-            editor.editor.tool = Tool::Box;
-            editor.pick(Some((0, [0, 0, 0])), false, cx);
-            editor.pick(Some((0, [1, 0, 0])), false, cx);
+        view.update(cx, |editor, _| {
             assert_eq!(editor.editor.selection.len(), 2);
         });
         for panel in [
@@ -192,6 +186,7 @@ fn workshop_box_selection_and_history_restore_the_document() -> gpui::Result<()>
     check_layout(&mut window);
     window.update(|_, cx| {
         view.update(cx, |editor, cx| {
+            operations::check_pending_frame(editor);
             editor.change(None, false, cx);
         });
     });
@@ -201,6 +196,7 @@ fn workshop_box_selection_and_history_restore_the_document() -> gpui::Result<()>
             let count =
                 |editor: &Workshop| editor.editor.doc.as_ref().unwrap().metadata().block_count;
             assert_eq!(count(editor), 0);
+            operations::check_discard(editor, cx);
             editor.undo(false, cx);
             assert_eq!(count(editor), 2);
             editor.undo(true, cx);

@@ -58,6 +58,52 @@ impl Workshop {
             cx.notify();
             return;
         }
+        self.request_document(DocumentAction::Open(path), cx);
+    }
+    pub(super) fn request_document(&mut self, action: DocumentAction, cx: &mut Context<'_, Self>) {
+        if let Some(doc) = &self.editor.doc
+            && !self.editor.saved.ptr_eq(&Arc::downgrade(doc))
+        {
+            self.editor.pending = Some(action);
+            cx.notify();
+        } else {
+            self.switch_document(action, cx);
+        }
+    }
+    pub(super) fn confirm_discard(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(action) = self.editor.pending.take() else {
+            return;
+        };
+        let Some(doc) = self.editor.doc.clone() else {
+            return;
+        };
+        let view = cx.entity();
+        window.defer(cx, move |window, cx| {
+            axlauncher_ui::open_quiet_confirmation(
+                window,
+                cx,
+                axlauncher_ui::ConfirmationKind::Destructive,
+                tr(cx, "workshop.discard-title"),
+                tr(cx, "workshop.discard-body"),
+                (tr(cx, "workshop.cancel"), tr(cx, "workshop.discard")),
+                move |_, cx| view.update(cx, |this, cx| this.discard(&doc, action.clone(), cx)),
+            );
+        });
+    }
+    fn discard(&mut self, doc: &Arc<Doc>, action: DocumentAction, cx: &mut Context<'_, Self>) {
+        if self
+            .editor
+            .doc
+            .as_ref()
+            .is_some_and(|current| Arc::ptr_eq(current, doc))
+        {
+            self.switch_document(action, cx);
+        }
+    }
+    fn switch_document(&mut self, action: DocumentAction, cx: &mut Context<'_, Self>) {
+        let DocumentAction::Open(path) = action else {
+            return self.unload(cx);
+        };
         self.job(
             cx,
             move |flag| {
@@ -66,11 +112,13 @@ impl Workshop {
                 Ok((path, doc))
             },
             |this, (path, doc), cx| {
+                let doc = Arc::new(doc);
                 this.editor = Editor {
+                    saved: Arc::downgrade(&doc),
                     camera: Camera::fit(&doc, 0.),
                     filter: Filters::initial(&doc),
                     path: path.clone(),
-                    doc: Some(Arc::new(doc)),
+                    doc: Some(doc),
                     ..Editor::default()
                 };
                 this.slides(cx);
@@ -96,13 +144,12 @@ impl Workshop {
             "export"
         };
         let prompt = cx.prompt_for_new_path(parent, Some(&format!("{stem}-{suffix}.{ext}")));
-        let frame = self.stage.pixels.clone();
         cx.spawn(async move |view, cx| {
             let result = prompt.await;
             let chosen = result
                 .map_err(|e| e.to_string())
                 .and_then(|r| r.map_err(|e| e.to_string()));
-            view.update(cx, |this, cx| this.save_as(chosen, doc, frame, ext, cx))
+            view.update(cx, |this, cx| this.save_as(chosen, doc, ext, cx))
                 .unwrap_or_else(|e| tracing::debug!(%e,"Workshop closed"));
         })
         .detach();
@@ -183,20 +230,10 @@ impl Workshop {
         self.collapsed = false;
         self.error = None;
     }
-    pub(super) fn drop_frame(&mut self, cx: &mut Context<'_, Self>) {
-        for (_, image) in std::mem::take(self.swatches.get_mut()) {
-            cx.drop_image(image, None);
-        }
-
-        if let Some(old) = self.stage.image.take() {
-            cx.drop_image(old, None);
-        }
-    }
     fn save_as(
         &mut self,
         result: Result<Option<PathBuf>, String>,
         doc: Arc<Doc>,
-        frame: Option<Arc<image::RgbaImage>>,
         ext: &'static str,
         cx: &mut Context<'_, Self>,
     ) {
@@ -217,10 +254,20 @@ impl Workshop {
                 return;
             }
         };
+        let saved = matches!(ext, "litematic" | "schem").then(|| Arc::downgrade(&doc));
+        let snapshot = (ext == "png").then(|| self.snapshot());
         self.job(
             cx,
-            move |flag| write_export(&doc, ext, frame, &path, flag),
-            |this, (), _| this.panel = Panel::Edit,
+            move |flag| {
+                let frame = snapshot
+                    .map(|snapshot| snapshot.capture(&doc))
+                    .transpose()?;
+                write_export(&doc, ext, frame, &path, flag)
+            },
+            move |this, (), _| {
+                this.editor.saved = saved.unwrap_or_else(|| this.editor.saved.clone());
+                this.panel = Panel::Edit;
+            },
         );
     }
 }
@@ -237,7 +284,18 @@ fn write_export(
     }
     files::save(path, &bytes)
 }
-fn csv_name(name: &str) -> String {
+pub(super) fn csv_name(name: &str) -> String {
+    let escaped;
+    let name = if name
+        .trim_start()
+        .starts_with(['=', '+', '-', '@', '＝', '＋', '－', '＠'])
+        || name.starts_with(['\t', '\n', '\r'])
+    {
+        escaped = format!("'{name}");
+        &escaped
+    } else {
+        name
+    };
     if name.contains([',', '"', '\n', '\r']) {
         format!("\"{}\"", name.replace('"', "\"\""))
     } else {

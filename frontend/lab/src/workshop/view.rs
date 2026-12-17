@@ -48,6 +48,7 @@ impl Workshop {
 }
 impl Render for Workshop {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        self.confirm_discard(window, cx);
         self.schedule(window, cx);
         let layout = PageLayout::new(window);
         let mut page = v_flex()
@@ -262,7 +263,9 @@ impl Workshop {
                     false,
                     cx,
                 )
-                .on_click(cx.listener(|this, _, _, cx| this.unload(cx))),
+                .on_click(
+                    cx.listener(|this, _, _, cx| this.request_document(DocumentAction::Close, cx)),
+                ),
             )
     }
 }

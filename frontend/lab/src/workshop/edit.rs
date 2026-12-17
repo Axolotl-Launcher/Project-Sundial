@@ -14,6 +14,14 @@ impl Workshop {
             editor.camera.center = camera::add(editor.filter.offset(doc, pos), [0.5; 3]);
             editor.camera.distance = 5.;
         }
+        if editor.tool == Tool::Box
+            && let (Some(a), Some(b)) = (editor.anchor, block)
+            && a.0 == b.0
+        {
+            let doc = doc.clone();
+            self.select_many(move || cuboid(&doc, a, b), cx);
+            return;
+        }
         select(editor, block);
         self.rebuild(cx);
     }
@@ -23,12 +31,27 @@ impl Workshop {
         };
         let first = self.editor.selection.iter().min().copied();
         let name = name.to_owned();
+        self.select_many(move || expanded(&doc, first, mode, &name), cx);
+    }
+    fn select_many(
+        &mut self,
+        collect: impl FnOnce() -> Selection + Send + 'static,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.editor.selection = Arc::default();
+        self.editor.anchor = None;
+        self.rebuild(cx);
+        let message = tr(cx, "workshop.selection-limit");
         self.job(
             cx,
-            move |_| Ok(expanded(&doc, first, mode, &name)),
+            move |_| {
+                let selection = collect();
+                (selection.len() <= LIMIT)
+                    .then_some(selection)
+                    .ok_or_else(|| message.to_owned())
+            },
             |this, selection, cx| {
                 this.editor.selection = Arc::new(selection);
-                this.editor.anchor = None;
                 this.panel = Panel::Edit;
                 this.rebuild(cx);
             },
@@ -139,10 +162,16 @@ impl Workshop {
 }
 fn cuboid(doc: &Doc, (region, a): Block, (_, b): Block) -> Selection {
     let range = |i: usize| a[i].min(b[i])..=a[i].max(b[i]);
-    range(1)
-        .flat_map(|y| range(2).flat_map(move |z| range(0).map(move |x| (region, [x, y, z]))))
-        .filter(|&(r, p)| doc.block(r, p) != 0)
-        .take(LIMIT)
+    doc.chunks(region)
+        .filter(|(at, _)| {
+            (0..3).all(|i| {
+                (range(i).start().div_euclid(16)..=range(i).end().div_euclid(16)).contains(&at[i])
+            })
+        })
+        .flat_map(|(at, chunk)| mesh::chunk_blocks(region, at, chunk))
+        .map(|(block, _)| block)
+        .filter(|(_, p)| (0..3).all(|i| range(i).contains(&p[i])))
+        .take(LIMIT + 1)
         .collect()
 }
 fn connected(doc: &Doc, (region, start): Block) -> Selection {
@@ -152,7 +181,7 @@ fn connected(doc: &Doc, (region, start): Block) -> Selection {
         if doc.block(region, pos) == 0 || !selected.insert((region, pos)) {
             continue;
         }
-        if selected.len() == LIMIT {
+        if selected.len() > LIMIT {
             break;
         }
         for (i, step) in (0..3).flat_map(|i| [-1, 1].map(move |step| (i, step))) {
@@ -185,15 +214,8 @@ fn select(editor: &mut Editor, block: Option<Block>) {
         editor.selection = Arc::default();
         return;
     };
-    if editor.tool == Tool::Box
-        && let Some(doc) = &editor.doc
-        && let Some(a) = editor.anchor.take().filter(|a| a.0 == b.0)
-    {
-        editor.selection = Arc::new(cuboid(doc, a, b));
-    } else {
-        editor.anchor = (editor.tool == Tool::Box).then_some(b);
-        editor.selection = Arc::new(Selection::from([b]));
-    }
+    editor.anchor = (editor.tool == Tool::Box).then_some(b);
+    editor.selection = Arc::new(Selection::from([b]));
 }
 impl Workshop {
     pub(super) fn replace(&mut self, state: &State, cx: &mut Context<'_, Self>) {
@@ -215,7 +237,7 @@ fn expanded(doc: &Doc, first: Option<Block>, mode: &str, name: &str) -> Selectio
                 _ => first.is_some_and(|(r, a)| *index == doc.block(r, a) as usize),
             })
             .map(|(b, _)| b)
-            .take(LIMIT)
+            .take(LIMIT + 1)
             .collect()
     }
 }

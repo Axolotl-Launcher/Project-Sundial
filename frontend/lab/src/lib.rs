@@ -4,6 +4,7 @@ mod i18n;
 mod lab;
 mod lab_home;
 mod picker;
+mod vector;
 mod workshop;
 
 pub use lab_home::LabHome;

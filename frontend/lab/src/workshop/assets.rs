@@ -144,6 +144,12 @@ impl Assets {
     }
     pub fn geometry(&self, state: &State) -> Vec<Face> {
         let id = short(&state.name);
+        if matches!(
+            state.name.as_str(),
+            "minecraft:light" | "minecraft:barrier" | "minecraft:structure_void"
+        ) {
+            return Vec::new();
+        }
         if matches!(id, "end_portal" | "end_gateway") {
             return self.portal(id);
         }
