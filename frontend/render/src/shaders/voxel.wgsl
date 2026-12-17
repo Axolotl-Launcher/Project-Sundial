@@ -49,6 +49,8 @@ struct Vertex {
     let width = f32(textureDimensions(atlas).x);
     let uv = (fract(input.uv) + vec2f(0,input.material.x)) * width;
     let texel = textureLoad(atlas,vec2i(uv),0).rgb * input.material.y;
-    let fog = clamp((1.0 / input.position.w - camera.fog.x) / camera.fog.y,0.0,1.0);
+    // Fragment position.w is reciprocal clip w, so recover linear view depth.
+    let depth = 1.0 / input.position.w;
+    let fog = clamp((depth - camera.fog.x) / camera.fog.y,0.0,1.0);
     return vec4f(mix(texel,camera.background.rgb,fog),input.material.z);
 }

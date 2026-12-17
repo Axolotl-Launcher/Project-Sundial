@@ -101,7 +101,7 @@ fn moving_frames_downsample_and_restore_the_full_viewport_at_rest() {
 
 #[cfg(feature = "gpu-tests")]
 #[test]
-fn gpu_chunks_preserve_world_border_precision_and_fluid_layers() {
+fn gpu_chunks_match_software_fog_and_fluid_layers_at_the_world_border() {
     use axlauncher_core::desktop::seed_map::underground::{LAVA, WATER};
     assert!(axlauncher_render::Viewport::initialize_for_test());
     let textures = Textures::load().unwrap();
@@ -139,14 +139,16 @@ fn gpu_chunks_preserve_world_border_precision_and_fluid_layers() {
         pitch: 0.06,
     };
     let mut frame = frame(camera, 191, 113);
-    for mask in [
-        Layer::Terrain.bit(),
-        Layer::Water.bit(),
-        Layer::Lava.bit(),
-        0,
-        63,
+    for (mask, distance) in [
+        (Layer::Terrain.bit(), 144.),
+        (Layer::Water.bit(), 144.),
+        (Layer::Lava.bit(), 144.),
+        (0, 144.),
+        (63, 144.),
+        (Layer::Terrain.bit(), 36.),
     ] {
         frame.layers = mask;
+        frame.distance = distance;
         let actual = scene.draw(frame, &chunks, &textures).unwrap();
         let expected = render(frame, &chunks, &textures);
         let different = actual
@@ -156,7 +158,7 @@ fn gpu_chunks_preserve_world_border_precision_and_fluid_layers() {
             .count();
         assert!(
             different < expected.len() / 100,
-            "{different} channels differ for mask {mask}"
+            "{different} channels differ for mask {mask} at distance {distance}"
         );
     }
 }
