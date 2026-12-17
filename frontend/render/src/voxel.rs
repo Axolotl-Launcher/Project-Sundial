@@ -65,9 +65,8 @@ fn merge(tiles: &mut Vec<Tile>, direction: usize) {
 }
 
 pub struct Chunk {
-    vertices: Option<Buffer>,
-    opaque: u32,
-    total: u32,
+    opaque: Option<(Buffer, u32)>,
+    fluids: Vec<Tile>,
 }
 
 impl Chunk {
@@ -86,31 +85,29 @@ impl Chunk {
         merge(&mut tiles, 1);
         // Opaque geometry is the suffix of the opacity-sorted instance buffer.
         let split = tiles.partition_point(|tile| tile.face.opacity < 255);
-        let (vertices, total) = if tiles.is_empty() {
-            (None, 0)
+        let opaque = if split == tiles.len() {
+            None
         } else {
-            let (vertices, count) = gpu.vertices(&tiles)?;
-            (Some(vertices), count)
+            Some(gpu.vertices(&tiles[split..])?)
         };
         Some(Self {
-            vertices,
-            opaque: u32::try_from(split).ok()?,
-            total,
+            opaque,
+            fluids: tiles[..split].to_vec(),
         })
     }
 
-    fn draw(&self, pass: &mut RenderPass<'_>, translucent: bool) {
-        let Some(buffer) = &self.vertices else {
-            return;
-        };
-        let range = if translucent {
-            0..self.opaque
-        } else {
-            self.opaque..self.total
-        };
-        if !range.is_empty() {
+    fn collect_fluids(&self, layers: u8, tiles: &mut Vec<Tile>) {
+        tiles.extend(
+            self.fluids
+                .iter()
+                .filter(|tile| tile.face.mask & layers != 0),
+        );
+    }
+
+    fn draw(&self, pass: &mut RenderPass<'_>) {
+        if let Some((buffer, count)) = &self.opaque {
             pass.set_vertex_buffer(0, buffer.slice(..));
-            pass.draw(0..4, range);
+            pass.draw(0..4, 0..*count);
         }
     }
 }
@@ -140,6 +137,17 @@ struct Uniforms {
 }
 
 impl Camera {
+    fn depth(&self, tile: &Tile) -> f32 {
+        let [across, up, normal] = tile.axes();
+        let mut center = tile.face.at.map(f64::from);
+        center[across] += f64::from(tile.extent[0]) * 0.5;
+        center[up] += f64::from(tile.extent[1]) * 0.5;
+        center[normal] += f64::from(tile.face.side % 2);
+        (0..3)
+            .map(|i| (center[i] - self.eye[i]) as f32 * self.forward[i])
+            .sum()
+    }
+
     fn uniforms(&self, size: [u32; 2]) -> Uniforms {
         let [x, y, z] = self.eye.map(|v| v.floor() as i32);
         let [dx, dy, dz] = self.eye.map(|v| (v - v.floor()) as f32);
@@ -157,9 +165,30 @@ impl Camera {
     }
 }
 
+impl Gpu {
+    fn write_fluids(&self, buffer: &mut Option<Buffer>, tiles: &[Tile]) -> Option<u32> {
+        let limit = self.device.limits().max_buffer_size;
+        let count = super::vertex_count(tiles.len(), size_of::<Tile>(), limit)?;
+        let bytes = bytemuck::cast_slice(tiles);
+        let size = bytes.len() as u64;
+        if buffer.as_ref().is_none_or(|buffer| buffer.size() < size) {
+            *buffer = Some(self.device.create_buffer(&BufferDescriptor {
+                label: Some("Sorted fluid faces"),
+                size: size.next_power_of_two().min(limit),
+                usage: BufferUsages::COPY_DST | BufferUsages::VERTEX,
+                mapped_at_creation: false,
+            }));
+        }
+        self.queue.write_buffer(buffer.as_ref()?, 0, bytes);
+        Some(count)
+    }
+}
+
 pub struct World {
     solid: Pipeline,
     fluid: Pipeline,
+    sorted: Vec<Tile>,
+    fluid_buffer: Option<Buffer>,
 }
 
 impl World {
@@ -178,10 +207,26 @@ impl World {
         Some(Self {
             solid: pipeline(false)?,
             fluid: pipeline(true)?,
+            sorted: Vec::new(),
+            fluid_buffer: None,
         })
     }
 
-    /// Submit visible chunks near to far. Fluids composite in reverse after opaque depth.
+    /// Sort the translucent pass across chunk boundaries without rebuilding opaque meshes.
+    fn prepare_fluids(&mut self, gpu: &Gpu, camera: &Camera, chunks: &[&Chunk]) -> Option<u32> {
+        self.sorted.clear();
+        for chunk in chunks {
+            chunk.collect_fluids(camera.layers, &mut self.sorted);
+        }
+        if self.sorted.is_empty() {
+            return Some(0);
+        }
+        self.sorted
+            .sort_by_cached_key(|tile| std::cmp::Reverse(camera.depth(tile).max(0.).to_bits()));
+        gpu.write_fluids(&mut self.fluid_buffer, &self.sorted)
+    }
+
+    /// Submit opaque chunks near to far, then composite translucent faces back to front.
     pub fn draw(
         &mut self,
         viewport: &mut Viewport,
@@ -190,14 +235,24 @@ impl World {
         chunks: &[&Chunk],
     ) -> Option<Vec<u8>> {
         let gpu = Gpu::active()?;
+        let count = self.prepare_fluids(gpu, camera, chunks)?;
         let data = camera.uniforms(size);
         let [r, g, b, a] = data.background.map(f64::from);
         gpu.render(viewport, size, 1, Color { r, g, b, a }, |pass| {
             gpu.bind(&self.solid, pass, &data);
-            chunks.iter().for_each(|chunk| chunk.draw(pass, false));
-            gpu.bind(&self.fluid, pass, &data);
-            chunks.iter().rev().for_each(|chunk| chunk.draw(pass, true));
+            chunks.iter().for_each(|chunk| chunk.draw(pass));
+            self.draw_fluids(gpu, pass, &data, count);
         })
+    }
+
+    fn draw_fluids(&self, gpu: &Gpu, pass: &mut RenderPass<'_>, data: &Uniforms, count: u32) {
+        if count > 0
+            && let Some(buffer) = &self.fluid_buffer
+        {
+            gpu.bind(&self.fluid, pass, data);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            pass.draw(0..4, 0..count);
+        }
     }
 }
 

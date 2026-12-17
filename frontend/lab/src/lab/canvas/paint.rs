@@ -91,7 +91,7 @@ impl Lab {
         // Retain the previous level underneath the incoming tiles during zoom.
         visible.sort_by_key(|(key, _)| {
             (
-                key.scale == self.camera.level(),
+                key.scale == camera.level(),
                 !key.preview,
                 std::cmp::Reverse(key.scale),
             )

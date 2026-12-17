@@ -12,6 +12,7 @@ license.workspace = true
 
 [features]
 dev-tools = ["axlauncher_core/dev-tools"]
+gpu-tests = ["axlauncher_render/gpu-tests"]
 
 [dependencies]
 axlauncher_content_render = { workspace = true }

@@ -10,6 +10,7 @@ pub use model::{MAX_JOINTS, Model, Pose, Quad};
 use std::sync::{
     Arc, Mutex, OnceLock,
     atomic::{AtomicBool, Ordering},
+    mpsc,
 };
 use std::time::{Duration, Instant};
 use target::Target;
@@ -26,11 +27,18 @@ struct Gpu {
 }
 
 static GPU: OnceLock<Gpu> = OnceLock::new();
-static RETRY_AFTER: Mutex<Option<Instant>> = Mutex::new(None);
+enum Startup {
+    Idle,
+    Opening,
+    RetryAfter(Instant),
+}
+
+static STARTUP: Mutex<Startup> = Mutex::new(Startup::Idle);
+const OPEN_TIMEOUT: Duration = Duration::from_secs(3);
 const OPEN_COOLDOWN: Duration = Duration::from_secs(30);
 
 impl Gpu {
-    async fn open() -> Result<Self, String> {
+    async fn open(allow_cpu: bool) -> Result<Self, String> {
         let instance = Instance::default();
         let adapter = instance
             .request_adapter(&RequestAdapterOptions::default())
@@ -39,7 +47,7 @@ impl Gpu {
         let info = adapter.get_info();
         #[cfg(test)]
         eprintln!("Adapter: {} ({:?})", info.name, info.backend);
-        if info.device_type == DeviceType::Cpu && !cfg!(all(test, feature = "gpu-tests")) {
+        if info.device_type == DeviceType::Cpu && !allow_cpu {
             return Err("No hardware adapter available".into());
         }
         let (device, queue) = adapter
@@ -108,6 +116,46 @@ fn vertex_count(len: usize, stride: usize, limit: u64) -> Option<u32> {
     count
 }
 
+fn discover_device(allow_cpu: bool) {
+    let (sender, receiver) = mpsc::channel();
+    let task = std::thread::Builder::new()
+        .name("gpu-init".into())
+        .spawn(move || {
+            finish_startup(pollster::block_on(Gpu::open(allow_cpu)));
+            if sender.send(()).is_err() {
+                tracing::debug!("GPU discovery finished after the worker stopped waiting");
+            }
+        });
+    if let Err(error) = task {
+        finish_startup(Err(error.to_string()));
+        return;
+    }
+    match receiver.recv_timeout(OPEN_TIMEOUT) {
+        Ok(()) => {}
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            tracing::warn!("GPU discovery timed out, using software rendering");
+        }
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            finish_startup(Err("GPU discovery thread stopped".into()));
+        }
+    }
+}
+
+// Keep one discovery in flight even if the requesting worker has already fallen back.
+fn finish_startup(result: Result<Gpu, String>) {
+    let mut state = STARTUP.lock().unwrap_or_else(|error| error.into_inner());
+    match result {
+        Ok(gpu) => {
+            GPU.get_or_init(|| gpu);
+            *state = Startup::Idle;
+        }
+        Err(error) => {
+            *state = Startup::RetryAfter(Instant::now() + OPEN_COOLDOWN);
+            tracing::warn!(%error, "Using software rendering for 3D views");
+        }
+    }
+}
+
 /// A retained viewport. Move it into one background job at a time and return it with the frame.
 #[derive(Default)]
 pub struct Viewport {
@@ -115,27 +163,33 @@ pub struct Viewport {
 }
 
 impl Viewport {
-    /// May block on adapter discovery. Call from a rendering worker before uploading resources.
-    /// Concurrent callers can use software rendering while another worker opens the device.
+    /// Call on a render worker. Only the first caller waits for discovery, for at most three seconds.
     pub fn initialize_on_worker() -> bool {
+        Self::initialize(false)
+    }
+
+    /// Allow a software Vulkan adapter for headless rendering tests.
+    #[cfg(feature = "gpu-tests")]
+    pub fn initialize_for_test() -> bool {
+        Self::initialize(true)
+    }
+
+    fn initialize(allow_cpu: bool) -> bool {
         if GPU.get().is_some() {
             return Self::available();
         }
-        let Ok(mut retry_after) = RETRY_AFTER.try_lock() else {
+        let Ok(mut state) = STARTUP.try_lock() else {
             return Self::available();
         };
-        if GPU.get().is_some() || retry_after.is_some_and(|deadline| Instant::now() < deadline) {
+        if GPU.get().is_some()
+            || matches!(*state, Startup::Opening)
+            || matches!(*state, Startup::RetryAfter(deadline) if Instant::now() < deadline)
+        {
             return Self::available();
         }
-        match pollster::block_on(Gpu::open()) {
-            Ok(gpu) => {
-                GPU.get_or_init(|| gpu);
-            }
-            Err(error) => {
-                *retry_after = Some(Instant::now() + OPEN_COOLDOWN);
-                tracing::warn!(%error, "Using software rendering for 3D views");
-            }
-        }
+        *state = Startup::Opening;
+        drop(state);
+        discover_device(allow_cpu);
         Self::available()
     }
 

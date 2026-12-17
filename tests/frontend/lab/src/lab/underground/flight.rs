@@ -26,6 +26,7 @@ fn descent_and_ascent_share_the_same_camera_path() {
         while flight.active() {
             now += Duration::from_millis(16);
             let next = flight.next(now);
+            assert!(next.labels() == 0. || next.magnification() == 1.);
             let before = flight.depth().camera(eye);
             let after = next.camera(eye);
             assert!((after.at[1] - before.at[1]).abs() < 5.);

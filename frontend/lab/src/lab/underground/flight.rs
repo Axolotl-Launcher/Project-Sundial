@@ -7,6 +7,8 @@ use std::time::Instant;
 
 const DESCENT_SECONDS: f32 = 0.62;
 const ASCENT_SECONDS: f32 = 0.52;
+// Finish fading the fixed map overlays before the underlying tiles start to zoom.
+const ZOOM_START: f32 = 0.2;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::lab) struct Depth(f32);
@@ -22,7 +24,7 @@ impl Depth {
     }
 
     pub fn labels(self) -> f32 {
-        1. - smooth(self.0 / 0.22)
+        1. - smooth(self.0 / ZOOM_START)
     }
 
     pub fn controls(self) -> f32 {
@@ -30,7 +32,7 @@ impl Depth {
     }
 
     pub fn magnification(self) -> f64 {
-        2.0_f64.powf(2.4 * f64::from(smooth((self.0 - 0.2) / 0.57)))
+        2.0_f64.powf(2.4 * f64::from(smooth((self.0 - ZOOM_START) / 0.57)))
     }
 
     pub(super) fn camera(self, destination: Camera) -> Camera {

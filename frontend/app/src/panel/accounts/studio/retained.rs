@@ -16,6 +16,7 @@ use std::sync::Arc;
 pub(super) struct Preview {
     viewport: Viewport,
     mesh: Option<Mesh>,
+    fallback: Option<&'static str>,
 }
 
 struct Mesh {
@@ -32,9 +33,16 @@ impl Preview {
         orbit: Orbit,
         time: f32,
     ) -> (Self, Arc<RenderImage>) {
-        let image = match self.draw(&skin, &equipment, orbit, time) {
-            Some(pixels) => Arc::new(RenderImage::new(vec![Frame::new(pixels)])),
-            None => super::texture::display(model::render(&skin, &equipment, orbit, time)),
+        let result = self.draw(&skin, &equipment, orbit, time);
+        if let Err(stage) = &result
+            && self.fallback != Some(*stage)
+        {
+            tracing::debug!(stage, "Using software player preview");
+        }
+        self.fallback = result.as_ref().err().copied();
+        let image = match result {
+            Ok(pixels) => Arc::new(RenderImage::new(vec![Frame::new(pixels)])),
+            Err(_) => super::texture::display(model::render(&skin, &equipment, orbit, time)),
         };
         (self, image)
     }
@@ -45,9 +53,9 @@ impl Preview {
         equipment: &Arc<Equipment>,
         orbit: Orbit,
         time: f32,
-    ) -> Option<RgbaImage> {
+    ) -> Result<RgbaImage, &'static str> {
         if !Viewport::initialize_on_worker() {
-            return None;
+            return Err("device initialization");
         }
         let rebuild = self.mesh.as_ref().is_none_or(|mesh| {
             !Arc::ptr_eq(&mesh.skin, skin) || !Arc::ptr_eq(&mesh.equipment, equipment)
@@ -60,20 +68,23 @@ impl Preview {
         };
         model::paint(&mut frame, skin, equipment, time);
         if frame.joints > frame.pose.len() {
-            return None;
+            return Err("joint capacity");
         }
         if let Some(geometry) = frame.geometry {
             self.mesh = Some(Mesh {
                 skin: skin.clone(),
                 equipment: equipment.clone(),
-                model: geometry.upload()?,
+                model: geometry.upload().ok_or("mesh upload")?,
             });
         }
-        let model = &mut self.mesh.as_mut()?.model;
-        let pixels = model.draw(&mut self.viewport, [384, 512], 38., &frame.pose)?;
-        let mut image = RgbaImage::from_raw(384, 512, pixels)?;
+        let model = &mut self.mesh.as_mut().ok_or("mesh lookup")?.model;
+        let pixels = model
+            .draw(&mut self.viewport, [384, 512], 38., &frame.pose)
+            .ok_or("draw or readback")?;
+        // GPUI RenderImage stores BGRA bytes in the image crate's four-channel frame.
+        let mut image = RgbaImage::from_raw(384, 512, pixels).ok_or("image conversion")?;
         shadow(&mut image, orbit.pitch, 512. / 38.);
-        Some(image)
+        Ok(image)
     }
 }
 

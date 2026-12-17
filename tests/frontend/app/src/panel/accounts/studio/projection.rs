@@ -77,6 +77,7 @@ fn ground_shadow_fades_out_and_disappears_from_below() {
     assert!(underside.pixels().all(|p| p[3] == 0));
 }
 
+#[cfg(feature = "gpu-tests")]
 #[test]
 fn retained_player_matches_software_after_turning_and_changing_equipment() {
     use super::super::{
@@ -85,9 +86,7 @@ fn retained_player_matches_software_after_turning_and_changing_equipment() {
         texture::Skin,
     };
     use std::sync::Arc;
-    if !axlauncher_render::Viewport::initialize_on_worker() {
-        return;
-    }
+    assert!(axlauncher_render::Viewport::initialize_for_test());
     let mut preview = super::super::retained::Preview::default();
     let skin = Arc::new(Skin::preset("Alex", true));
     let mut gear = Arc::new(Equipment::default());
@@ -126,13 +125,12 @@ fn retained_player_matches_software_after_turning_and_changing_equipment() {
     }
 }
 
+#[cfg(feature = "gpu-tests")]
 #[test]
 fn solid_hat_keeps_each_atlas_face_visible_at_every_seam() {
     use super::super::{model::Equipment, retained::Preview, texture::Skin};
     use std::sync::Arc;
-    if !axlauncher_render::Viewport::initialize_on_worker() {
-        return;
-    }
+    assert!(axlauncher_render::Viewport::initialize_for_test());
     let head = Block {
         center: [0., 4., 0.],
         size: [8.; 3],

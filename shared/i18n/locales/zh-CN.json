@@ -1617,7 +1617,6 @@
   "seed-map.underground-3d.limits": "仅绘制紧贴空腔的岩层，其余实心岩层隐藏。石头、深板岩和下界岩为代表性洞壁材质；地表使用石头或下界岩表示，不模拟群系地表规则和装饰。基岩层厚度为估算值，与原版随机分布不完全一致。水仅估算地形表面以上、Y=63 以下的部分，不模拟地下含水层。岩浆填充 Y={lava} 以下的空腔。流体使用静态原版贴图。矿物替换、空气暴露规则、装饰和玩家改动尚未完整模拟。",
   "seed-map.underground-3d.memory": "预览内存预算已满，移动时会释放远处区块。",
   "seed-map.underground-3d.no-air": "此位置附近未找到开放洞穴。可以穿过岩层飞行，或生成其他区域。",
-  "seed-map.underground-3d.no-target": "目标方块：256 格内未命中方块",
   "seed-map.underground-3d.ores": "矿物候选",
   "seed-map.underground-3d.position": "X {x} · Y {y} · Z {z} · {speed} 方块/秒",
   "seed-map.underground-3d.retry": "重试此区域",

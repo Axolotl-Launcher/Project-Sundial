@@ -21,8 +21,8 @@ impl Scene {
         self.last_size == size
     }
 
-    pub fn frame_size(&self, size: [usize; 2], moving: bool) -> [usize; 2] {
-        if moving && self.world.is_none() {
+    pub fn frame_size(size: [usize; 2], moving: bool) -> [usize; 2] {
+        if moving && size.iter().all(|side| *side >= 16) {
             size.map(|v| v / 2)
         } else {
             size
@@ -61,7 +61,7 @@ impl Scene {
             .iter()
             .filter(|chunk| view.sees(chunk.min, chunk.max))
         {
-            let mesh = chunk.gpu.get_or_init(|| upload(chunk)).as_ref()?;
+            let mesh = cached_mesh(chunk)?;
             let [x, _, z] = chunk.min;
             let distance = (f64::from(x) + 8. - frame.camera.at[0]).powi(2)
                 + (f64::from(z) + 8. - frame.camera.at[2]).powi(2);
@@ -77,6 +77,14 @@ impl Scene {
             .as_mut()?
             .draw(&mut self.viewport, size, &camera, &meshes)
     }
+}
+
+fn cached_mesh(chunk: &ChunkFaces) -> Option<&Chunk> {
+    if let Some(mesh) = chunk.gpu.get() {
+        return Some(mesh);
+    }
+    let mesh = upload(chunk)?;
+    Some(chunk.gpu.get_or_init(|| mesh))
 }
 
 fn upload(chunk: &ChunkFaces) -> Option<Chunk> {

@@ -93,20 +93,31 @@ fn a_hollow_cave_renders_a_frame_quickly() {
 }
 
 #[test]
+fn moving_frames_downsample_and_restore_the_full_viewport_at_rest() {
+    assert_eq!(Scene::frame_size([1920, 1080], true), [960, 540]);
+    assert_eq!(Scene::frame_size([1920, 1080], false), [1920, 1080]);
+    assert_eq!(Scene::frame_size([15, 16], true), [15, 16]);
+}
+
+#[cfg(feature = "gpu-tests")]
+#[test]
 fn gpu_chunks_preserve_world_border_precision_and_fluid_layers() {
-    if !axlauncher_render::Viewport::initialize_on_worker() {
-        return;
-    }
+    use axlauncher_core::desktop::seed_map::underground::{LAVA, WATER};
+    assert!(axlauncher_render::Viewport::initialize_for_test());
     let textures = Textures::load().unwrap();
     let mut scene = Scene::default();
     let base = 29_999_968;
     let mut faces = Vec::new();
     for (x, y) in (0..16).flat_map(|x| (0..16).map(move |y| (x, y))) {
-        for (z, layer) in [(9, Layer::Terrain), (6, Layer::Water)] {
+        for (z, layer, block) in [
+            (9, Layer::Terrain, STONE),
+            (6, Layer::Water, WATER),
+            (8, Layer::Lava, LAVA),
+        ] {
             faces.push(Face {
                 at: [base + x, y, base + z],
                 side: 4,
-                block: STONE,
+                block,
                 layer,
             });
         }
@@ -115,7 +126,7 @@ fn gpu_chunks_preserve_world_border_precision_and_fluid_layers() {
         gpu: std::sync::OnceLock::new(),
         textures: faces
             .iter()
-            .map(|face| if face.layer == Layer::Water { 4 } else { 0 })
+            .map(|face| textures.texture(face.block, 2))
             .collect(),
         faces,
         min: [base, 0, base],
@@ -128,7 +139,13 @@ fn gpu_chunks_preserve_world_border_precision_and_fluid_layers() {
         pitch: 0.06,
     };
     let mut frame = frame(camera, 191, 113);
-    for mask in [Layer::Terrain.bit(), Layer::Water.bit(), 0, 63] {
+    for mask in [
+        Layer::Terrain.bit(),
+        Layer::Water.bit(),
+        Layer::Lava.bit(),
+        0,
+        63,
+    ] {
         frame.layers = mask;
         let actual = scene.draw(frame, &chunks, &textures).unwrap();
         let expected = render(frame, &chunks, &textures);

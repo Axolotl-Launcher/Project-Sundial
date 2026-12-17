@@ -23,7 +23,7 @@ impl Fly {
         let Some(scene) = self.scene.as_ref() else {
             return;
         };
-        let size = scene.frame_size(
+        let size = raster::Scene::frame_size(
             self.viewport,
             self.flight.active() || self.moving() || self.look.is_some(),
         );
@@ -52,6 +52,7 @@ impl Fly {
             .map(|chunk| chunk.faces.clone())
             .collect::<Vec<_>>();
         let job = cx.background_spawn(async move {
+            // Both renderers supply the BGRA byte order expected by GPUI.
             let pixels = scene
                 .draw(frame, &chunks, &textures)
                 .unwrap_or_else(|| raster::render(frame, &chunks, &textures));

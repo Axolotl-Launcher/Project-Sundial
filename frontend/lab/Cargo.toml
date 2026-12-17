@@ -7,6 +7,9 @@ description = "Lab tool picker and interactive Java Edition seed map"
 repository.workspace = true
 license.workspace = true
 
+[features]
+gpu-tests = ["axlauncher_render/gpu-tests"]
+
 [dependencies]
 axlauncher_core = { workspace = true }
 axlauncher_i18n = { workspace = true }
