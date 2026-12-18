@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use axlauncher_core::desktop::content::{ContentPlan, ProjectRef, UnresolvedReason};
+use axlauncher_core::desktop::content::{ContentPlan, ProjectRef, Unresolved, UnresolvedReason};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     AnyElement, App, Context, ElementId, IntoElement, checkout_card, checkout_heading,
@@ -39,32 +39,7 @@ impl Review {
                         version.unwrap_or_default()
                     ),
                 ));
-                let name = item
-                    .project
-                    .as_ref()
-                    .map(|project| display_name(plan, project))
-                    .or(version)
-                    .unwrap_or_else(|| tr(cx, "content-cart.unknown"));
-                Some(
-                    checkout_row(
-                        id,
-                        initial_icon(name, cx),
-                        checkout_row_name(name.to_owned(), cx),
-                        v_flex()
-                            .gap_1()
-                            .child(unresolved_detail(item, key, cx))
-                            .children(self.source_line(
-                                plan,
-                                project.or(version).unwrap_or_default(),
-                                plan.sources().unresolved_by(item),
-                                false,
-                                cx,
-                            )),
-                        cx,
-                    )
-                    .child(checkout_state(false, cx).size_5())
-                    .into_any_element(),
-                )
+                Some(self.unresolved_row(plan, item, id, cx))
             })
             .collect();
         (!rows.is_empty()).then(|| {
@@ -79,6 +54,45 @@ impl Review {
                 .into_any_element()
         })
     }
+
+    fn unresolved_row(
+        &self,
+        plan: &ContentPlan,
+        item: &Unresolved,
+        id: ElementId,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let project = item.project.as_ref();
+        let version = item.version.as_ref().map(|version| version.as_str());
+        let name = project
+            .map(|project| display_name(plan, project))
+            .or(version)
+            .unwrap_or_else(|| tr(cx, "content-cart.unknown"));
+        let source_id = project
+            .map(ProjectRef::as_str)
+            .or(version)
+            .unwrap_or_default();
+        let detail = v_flex()
+            .gap_1()
+            .child(unresolved_detail(item, cx))
+            .children(self.source_line(
+                plan,
+                source_id,
+                plan.sources().unresolved_by(item),
+                false,
+                cx,
+            ))
+            .children(project.and_then(|project| self.suggested_sources(plan, project, cx)));
+        checkout_row(
+            id,
+            initial_icon(name, cx),
+            checkout_row_name(name.to_owned(), cx),
+            detail,
+            cx,
+        )
+        .child(checkout_state(false, cx).size_5())
+        .into_any_element()
+    }
 }
 
 pub(crate) fn unresolved_key(reason: UnresolvedReason) -> &'static str {
@@ -92,12 +106,8 @@ pub(crate) fn unresolved_key(reason: UnresolvedReason) -> &'static str {
     }
 }
 
-fn unresolved_detail(
-    item: &axlauncher_core::desktop::content::Unresolved,
-    key: &'static str,
-    cx: &App,
-) -> String {
-    let reason = tr(cx, key);
+fn unresolved_detail(item: &Unresolved, cx: &App) -> String {
+    let reason = tr(cx, unresolved_key(item.reason));
     let Some(platform) = item.unavailable_fallback else {
         return reason.to_owned();
     };

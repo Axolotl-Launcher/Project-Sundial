@@ -26,6 +26,7 @@ const HASH: &str = "a9993e364706816aba3e25717850c26c9cd0d89d";
 struct Catalog {
     versions: BTreeMap<String, Vec<serde_json::Value>>,
     offline: BTreeSet<String>,
+    probe_offline: BTreeSet<String>,
     deleted: BTreeSet<String>,
     forge: BTreeMap<u32, serde_json::Value>,
     forge_offline: bool,
@@ -38,7 +39,9 @@ impl ModrinthCatalog for Catalog {
         project: &mr::ProjectKey,
         filters: &mr::VersionFilters,
     ) -> Result<Vec<mr::Version>, mr::CatalogError> {
-        if self.offline.contains(project.as_str()) {
+        if self.offline.contains(project.as_str())
+            || (filters.loaders.is_empty() && self.probe_offline.contains(project.as_str()))
+        {
             return Err(mr::CatalogError::Transport);
         }
         if self.deleted.contains(project.as_str()) {
@@ -331,6 +334,15 @@ async fn a_required_project_is_not_repeated_as_an_optional_suggestion() {
         let result = plan(Some(&catalog), &catalog, input).await.unwrap();
         assert_eq!(projects(&result), ["copycats", "create", "sable"]);
         assert!(result.optional().is_empty());
+        let sources = result.into_parts().sources;
+        assert_eq!(
+            sources.required_by(&reference("create")).next(),
+            Some(&reference("copycats"))
+        );
+        assert_eq!(
+            sources.suggested_by(&reference("create")).next(),
+            Some(&reference("sable"))
+        );
     }
 }
 

@@ -10,6 +10,90 @@ fn preview(project: &str, id: &str, channel: &str) -> serde_json::Value {
 }
 
 #[tokio::test]
+async fn a_failed_mismatch_probe_requests_retry() {
+    let mut catalog = Catalog::default();
+    catalog.probe_offline.insert("probe".into());
+    let result = plan(Some(&catalog), &catalog, request(&["probe"]))
+        .await
+        .unwrap();
+    assert_eq!(result.unresolved()[0].reason, UnresolvedReason::Catalog);
+}
+
+#[tokio::test]
+async fn a_preview_update_ceiling_keeps_checkout_release_first() {
+    let mut catalog = Catalog::default();
+    catalog.versions.insert(
+        "root".into(),
+        vec![
+            version("root", "stable", vec![edge(Some("dep"), None, "required")]),
+            preview("root", "root-beta", "beta"),
+        ],
+    );
+    catalog.versions.insert(
+        "dep".into(),
+        vec![
+            version("dep", "dep-stable", Vec::new()),
+            preview("dep", "dep-alpha", "alpha"),
+        ],
+    );
+    for channel in [Channel::Beta, Channel::Alpha] {
+        let mut input = request(&["root"]);
+        input.target = Target::new(vec!["fabric".into()], GAME.into(), channel);
+        let result = plan(Some(&catalog), &catalog, input).await.unwrap();
+        assert!(result.unresolved().is_empty());
+        assert_eq!(
+            result
+                .install()
+                .iter()
+                .map(|item| item.record.reference.id())
+                .collect::<Vec<_>>(),
+            ["dep-stable", "stable"]
+        );
+        assert!(result.notes().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn enabling_a_disabled_alpha_marks_selected_projects_and_dependencies() {
+    let mut catalog = Catalog::default();
+    catalog.versions.insert(
+        "root".into(),
+        vec![version(
+            "root",
+            "stable",
+            vec![edge(Some("preview"), None, "required")],
+        )],
+    );
+    catalog.versions.insert(
+        "preview".into(),
+        vec![preview("preview", "alphafile", "alpha")],
+    );
+    for (root, enabled) in [("preview", false), ("root", false), ("root", true)] {
+        let mut input = request(&[root]);
+        input.installed.0.push(InstalledFile {
+            project: reference("preview"),
+            version: Some(VersionRef::new(Platform::Modrinth, "alphafile")),
+            sha1: HASH.parse().unwrap(),
+            path: ContentPath::new("mods/preview.jar".into()).unwrap(),
+            stamp: FileStamp {
+                size: 3,
+                mtime_ns: 0,
+            },
+            enabled,
+        });
+        let result = plan(Some(&catalog), &catalog, input).await.unwrap();
+        assert!(result.unresolved().is_empty());
+        assert_eq!(result.enable().len(), usize::from(!enabled));
+        assert_eq!(
+            result.notes().iter().any(
+                |note| note.project == reference("preview") && note.kind == PlanNoteKind::Alpha
+            ),
+            !enabled
+        );
+    }
+}
+
+#[tokio::test]
 async fn jei_resolves_beta_only_mezzconfig_the_same_as_a_direct_selection() {
     let mut catalog = Catalog::default();
     let mut beta = preview("mezzconfig", "0.7.4", "beta");

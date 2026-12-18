@@ -46,8 +46,8 @@ impl Review {
             .installs()
             .find(|(item, _, _)| requested_root(item, plan.notes()).unwrap_or(item) == project);
         let (actual, label) = match install {
-            Some((item, label, _)) => (item, install_detail(plan, item, label, cx)),
-            None => (project, tr(cx, selected_state(plan, project)).to_owned()),
+            Some((item, label, _)) => (item, label),
+            None => (project, tr(cx, selected_state(plan, project))),
         };
         let detail = self.project_detail(plan, actual, label, cx);
         (detail, plan.install_bytes(actual).map(byte_size))
@@ -57,12 +57,12 @@ impl Review {
         &self,
         plan: &ContentPlan,
         project: &ProjectRef,
-        label: String,
+        label: &str,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         v_flex()
             .gap_1()
-            .child(label)
+            .child(version_detail(plan, project, label, cx))
             .children(self.source_line(
                 plan,
                 project.as_str(),
@@ -70,7 +70,23 @@ impl Review {
                 false,
                 cx,
             ))
+            .children(self.suggested_sources(plan, project, cx))
             .into_any_element()
+    }
+
+    pub(super) fn suggested_sources(
+        &self,
+        plan: &ContentPlan,
+        project: &ProjectRef,
+        cx: &Context<'_, Self>,
+    ) -> Option<AnyElement> {
+        self.source_line(
+            plan,
+            project.as_str(),
+            plan.sources().suggested_by(project),
+            true,
+            cx,
+        )
     }
 
     pub(super) fn source_line<'a>(
@@ -134,12 +150,7 @@ impl Review {
 }
 
 /// The planned version with any note on how it was chosen.
-pub(super) fn install_detail(
-    plan: &ContentPlan,
-    project: &ProjectRef,
-    version: &str,
-    cx: &App,
-) -> String {
+fn version_detail(plan: &ContentPlan, project: &ProjectRef, version: &str, cx: &App) -> String {
     let notes = plan
         .notes()
         .iter()

@@ -193,14 +193,27 @@ impl<B> ContentPlan<B> {
                 .cloned()
         };
         remap_parents(&mut parts.sources.required, resolve);
-        remap_parents(&mut parts.sources.suggested, |project| {
-            parts
-                .optional
-                .iter()
-                .find(|item| matches(project, &item.project))
-                .map(|item| item.project.clone())
-                .or_else(|| resolve(project))
+        remap_parents(&mut parts.sources.suggested, resolve);
+        let aliases = parts.optional.iter().filter_map(|item| {
+            let project = &item.project;
+            resolve(project)
+                .filter(|actual| actual != project)
+                .map(|actual| (project, actual))
         });
+        for (project, actual) in aliases {
+            let parents = parts
+                .sources
+                .suggested
+                .get(&actual)
+                .cloned()
+                .unwrap_or_default();
+            parts
+                .sources
+                .suggested
+                .entry(project.clone())
+                .or_default()
+                .extend(parents);
+        }
     }
 
     pub(super) fn add_install(&mut self, planned: PlannedInstall) {

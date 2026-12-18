@@ -17,7 +17,6 @@ use axlauncher_ui::{
 };
 
 use super::super::rows::requested_root;
-use super::sources::install_detail;
 use super::{Review, ReviewEvent, State, display_name, initial_icon};
 use crate::i18n::{interpolate, tr};
 
@@ -155,12 +154,11 @@ impl Review {
                 !roots.contains(requested_root(project, plan.notes()).unwrap_or(project))
             })
             .map(|(project, label, _)| {
-                let detail = install_detail(plan, project, label, cx);
                 dependency_row(
                     plan,
                     project,
                     "content-cart.needs-download",
-                    self.project_detail(plan, project, detail, cx),
+                    self.project_detail(plan, project, label, cx),
                     false,
                     cx,
                 )
@@ -172,7 +170,7 @@ impl Review {
                 plan,
                 project,
                 "content-cart.needs-enable",
-                self.project_detail(plan, project, detail.to_owned(), cx),
+                self.project_detail(plan, project, detail, cx),
                 true,
                 cx,
             )
@@ -183,7 +181,7 @@ impl Review {
                 plan,
                 project,
                 "content-cart.installed",
-                self.project_detail(plan, project, detail.to_owned(), cx),
+                self.project_detail(plan, project, detail, cx),
                 true,
                 cx,
             )
@@ -270,13 +268,7 @@ impl Review {
         cx: &mut Context<'_, Self>,
     ) -> impl IntoElement + use<> {
         let project = suggestion.project.clone();
-        let sources = self.source_line(
-            plan,
-            project.as_str(),
-            plan.sources().suggested_by(&project),
-            true,
-            cx,
-        );
+        let sources = self.suggested_sources(plan, &project, cx);
         let checkbox = Checkbox::new(ElementId::from((
             ElementId::from("content-cart-optional"),
             project.as_str().to_owned(),

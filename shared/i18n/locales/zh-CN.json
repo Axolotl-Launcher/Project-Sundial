@@ -302,7 +302,7 @@
   "content-cart.source-fallback": "此项从 {source} 下载",
   "content-cart.beta": "Beta 版",
   "content-cart.alpha": "Alpha 版",
-  "content-cart.confirm-alpha": "我同意安装可能不稳定的 Alpha 版",
+  "content-cart.confirm-alpha": "我同意使用可能不稳定的 Alpha 版",
   "content-cart.wrong-game": "没有适用于当前 Minecraft 版本的文件",
   "content-cart.wrong-loader": "没有适用于当前模组加载器的文件",
   "content-cart.required-by": "{name} 需要此依赖",

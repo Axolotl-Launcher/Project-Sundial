@@ -39,6 +39,8 @@ impl<M: ModrinthCatalog, C: CurseForgeCatalog> Resolver<'_, M, C> {
         let versions = compatible_versions(self.modrinth, self.curseforge, project, &self.target)
             .await
             .map_err(|error| unresolved(catalog_reason(error)))?;
+        // The target channel is an update ceiling. Checkout prefers stable
+        // versions and widens the search when a more stable version is absent.
         [
             ChannelPolicy::Release,
             ChannelPolicy::Beta,
@@ -51,14 +53,14 @@ impl<M: ModrinthCatalog, C: CurseForgeCatalog> Resolver<'_, M, C> {
     }
 }
 
-fn catalog_reason(error: CandidateError) -> UnresolvedReason {
+pub(super) fn catalog_reason(error: CandidateError) -> UnresolvedReason {
     match error {
         CandidateError::Modrinth(mr::CatalogError::NotFound)
         | CandidateError::CurseForge(cf::CatalogError::NotFound) => {
             UnresolvedReason::ProjectUnavailable
         }
         _ => {
-            tracing::debug!(%error, "could not list compatible mod versions");
+            tracing::debug!(%error, "could not query catalog versions");
             UnresolvedReason::Catalog
         }
     }
@@ -70,9 +72,15 @@ async fn best_dependency<'a>(
     choose: impl AsyncFn(&ProjectRef) -> Result<PublishedVersion, Unresolved>,
 ) -> Result<PublishedVersion, Unresolved> {
     let mut preview: Option<PublishedVersion> = None;
+    let mut unavailable_fallback = None;
     for candidate in preferred {
-        let Ok(version) = choose(candidate).await else {
-            continue;
+        let version = match choose(candidate).await {
+            Ok(version) => version,
+            Err(error) if error.reason == UnresolvedReason::Catalog => {
+                unavailable_fallback = unavailable_fallback.or(candidate.platform());
+                continue;
+            }
+            Err(_) => continue,
         };
         if version.download.is_none() {
             continue;
@@ -88,6 +96,23 @@ async fn best_dependency<'a>(
         }
     }
     let original = choose(project).await;
+    match &original {
+        Ok(version) if version.download.is_some() && version.record.channel == Channel::Release => {
+            return original;
+        }
+        Err(error) if error.reason == UnresolvedReason::Catalog => return original,
+        _ => {}
+    }
+    // An offline source might have a release. Only fall back to a preview
+    // after the catalogs we consulted can rule out a release.
+    if unavailable_fallback.is_some() {
+        return Err(Unresolved {
+            project: Some(project.clone()),
+            version: None,
+            reason: UnresolvedReason::Catalog,
+            unavailable_fallback,
+        });
+    }
     if let Some(preview) = preview
         && original.as_ref().ok().is_none_or(|version| {
             version.download.is_none() || preview.record.channel <= version.record.channel

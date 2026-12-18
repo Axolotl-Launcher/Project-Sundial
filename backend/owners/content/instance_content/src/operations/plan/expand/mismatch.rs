@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::selection::catalog_reason;
 use super::{CurseForgeCatalog, ModrinthCatalog, Platform, ProjectRef, Resolver, UnresolvedReason};
 use crate::operations::CandidateError;
 use axlauncher_spi::{curseforge as cf, modrinth as mr};
@@ -19,10 +20,7 @@ impl<M: ModrinthCatalog, C: CurseForgeCatalog> Resolver<'_, M, C> {
             Ok(false) => UnresolvedReason::MinecraftVersion,
             Ok(true) if !crate::targets::is_pack(&self.target) => UnresolvedReason::Loader,
             Ok(true) => UnresolvedReason::NoCompatibleVersion,
-            Err(error) => {
-                tracing::debug!(%error, "could not narrow down the version mismatch");
-                UnresolvedReason::NoCompatibleVersion
-            }
+            Err(error) => catalog_reason(error),
         }
     }
 }

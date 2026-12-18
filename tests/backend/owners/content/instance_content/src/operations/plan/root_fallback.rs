@@ -53,6 +53,40 @@ async fn selected_project_with_no_compatible_version_uses_its_counterpart() {
 }
 
 #[tokio::test]
+async fn a_suggested_alternate_keeps_the_source_on_both_checkout_rows() {
+    let mut catalog = counterpart_catalog();
+    catalog.versions.insert(
+        "parent".into(),
+        vec![version(
+            "parent",
+            "stable",
+            vec![edge(Some("root"), None, "optional")],
+        )],
+    );
+    let mut input = fallback_request();
+    input.roots = vec![reference("parent")];
+    input.accepted_optionals.push(reference("root"));
+    let parts = plan(Some(&catalog), &catalog, input)
+        .await
+        .unwrap()
+        .into_parts();
+    assert!(parts.unresolved.is_empty());
+    assert!(
+        parts
+            .install
+            .iter()
+            .any(|install| install.record.project == forge())
+    );
+    assert_eq!(parts.optional[0].project, reference("root"));
+    for project in [forge(), reference("root")] {
+        assert_eq!(
+            parts.sources.suggested_by(&project).next(),
+            Some(&reference("parent"))
+        );
+    }
+}
+
+#[tokio::test]
 async fn unavailable_selected_project_uses_its_counterpart() {
     let mut catalog = counterpart_catalog();
     catalog.deleted.insert("root".into());
@@ -144,4 +178,60 @@ async fn a_preferred_alternate_beta_does_not_displace_a_curseforge_release() {
     assert_eq!(parts.install.len(), 2);
     assert_eq!(parts.install[0].record.project, forge());
     assert_eq!(parts.sources.required_by(&forge()).next(), Some(&parent));
+}
+
+#[tokio::test]
+async fn an_offline_dependency_source_blocks_previews_and_reports_a_retryable_error() {
+    for (offline, online, online_channel) in [
+        ("original", "alternate", Some("beta")),
+        ("alternate", "original", Some("alpha")),
+        ("alternate", "original", None),
+        ("alternate", "original", Some("release")),
+    ] {
+        let catalog = dependency_outage(offline, online, online_channel);
+        let mut input = request(&["root"]);
+        input
+            .equivalences
+            .push((reference("original"), reference("alternate")));
+        let result = plan(Some(&catalog), &catalog, input).await.unwrap();
+        assert_outage_result(result, online_channel == Some("release"));
+    }
+}
+
+fn dependency_outage(offline: &str, online: &str, channel: Option<&str>) -> Catalog {
+    let mut catalog = Catalog::default();
+    catalog.offline.insert(offline.into());
+    catalog.versions.insert(
+        "root".into(),
+        vec![version(
+            "root",
+            "stable",
+            vec![edge(Some("original"), None, "required")],
+        )],
+    );
+    if let Some(channel) = channel {
+        let mut published = version(online, "candidate", Vec::new());
+        published["version_type"] = json!(channel);
+        catalog.versions.insert(online.into(), vec![published]);
+    }
+    catalog
+}
+
+fn assert_outage_result(result: ContentPlan<u32>, release_available: bool) {
+    if release_available {
+        assert!(result.unresolved().is_empty());
+        assert_eq!(projects(&result), ["original", "root"]);
+        return;
+    }
+    assert_eq!(projects(&result), ["root"]);
+    let parts = result.into_parts();
+    let [error] = parts.unresolved.as_slice() else {
+        panic!("expected one unresolved dependency");
+    };
+    assert_eq!(error.reason, UnresolvedReason::Catalog);
+    assert_eq!(error.project.as_ref(), Some(&reference("original")));
+    assert_eq!(
+        parts.sources.unresolved_by(error).next(),
+        Some(&reference("root"))
+    );
 }

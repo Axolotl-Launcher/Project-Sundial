@@ -302,7 +302,7 @@
   "content-cart.source-fallback": "Using {source} for this download",
   "content-cart.beta": "Beta",
   "content-cart.alpha": "Alpha",
-  "content-cart.confirm-alpha": "I agree to install potentially unstable Alpha versions",
+  "content-cart.confirm-alpha": "I agree to use potentially unstable Alpha versions",
   "content-cart.wrong-game": "No files for this Minecraft version",
   "content-cart.wrong-loader": "No files for this mod loader",
   "content-cart.required-by": "Required by {name}",

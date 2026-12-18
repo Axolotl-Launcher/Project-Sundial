@@ -87,6 +87,7 @@ impl<B> Traversal<B> {
                 .cloned()
                 .filter_map(|edge| Need::dependency(&file.project, edge))
                 .collect();
+            self.record_preview(&file.project, version.record.channel);
             self.plan.add_installed(file);
             return next;
         }
@@ -127,17 +128,7 @@ impl<B> Traversal<B> {
             });
             return Vec::new();
         };
-        let preview = match version.record.channel {
-            Channel::Release => None,
-            Channel::Beta => Some(PlanNoteKind::Beta),
-            Channel::Alpha => Some(PlanNoteKind::Alpha),
-        };
-        if let Some(kind) = preview {
-            self.plan.add_note(PlanNote {
-                project: version.record.project.clone(),
-                kind,
-            });
-        }
+        self.record_preview(&version.record.project, version.record.channel);
         if let Some(requested) = requested.filter(|project| *project != &version.record.project) {
             self.plan.add_note(PlanNote {
                 project: version.record.project.clone(),
@@ -159,5 +150,17 @@ impl<B> Traversal<B> {
             download,
         });
         next
+    }
+
+    fn record_preview(&mut self, project: &ProjectRef, channel: Channel) {
+        let kind = match channel {
+            Channel::Release => return,
+            Channel::Beta => PlanNoteKind::Beta,
+            Channel::Alpha => PlanNoteKind::Alpha,
+        };
+        self.plan.add_note(PlanNote {
+            project: project.clone(),
+            kind,
+        });
     }
 }
