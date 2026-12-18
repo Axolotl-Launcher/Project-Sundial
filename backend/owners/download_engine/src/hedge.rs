@@ -211,7 +211,7 @@ impl<Net: Network> Transfer<'_, Net> {
             signal,
             estimate,
             size,
-            &self.resources.rates[self.plan.job.mode as usize],
+            &self.resources.rates[crate::profile::rate_group(self.plan.job.purpose)],
             || self.resources.endgame(self.lane),
         )
         .await

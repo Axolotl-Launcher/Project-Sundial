@@ -132,7 +132,7 @@ async fn download(
                 sha1: Some(&object.sha1),
                 sha1_alternatives: &[],
                 size: object.size,
-                mode: axlauncher_download_spi::DownloadMode::Batch,
+                purpose: axlauncher_download_spi::DownloadPurpose::JavaRuntime,
             },
             None,
         )

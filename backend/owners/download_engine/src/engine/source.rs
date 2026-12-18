@@ -17,7 +17,7 @@ use url::{Origin, Url};
 use super::DownloadPolicy;
 use crate::resources::Quotas;
 use crate::weighted::{FileShare, WeightedConnections};
-use axlauncher_download_spi::{DownloadFailure, DownloadMode};
+use axlauncher_download_spi::{DownloadFailure, DownloadPurpose};
 
 pub(super) struct SourceResources<'a> {
     budget: crate::transfer::Budget,
@@ -49,15 +49,8 @@ impl<'a> SourceResources<'a> {
         }
     }
     fn register(&self, job: DownloadJob<'_>) -> FileShare<'a> {
-        self.connection_shares[Lane::for_mode(job.mode) as usize]
+        self.connection_shares[Lane::for_purpose(job.purpose) as usize]
             .register(job.size, self.policy.connections_per_file.get())
-    }
-    fn protocol(&self, asset: bool) -> DownloadProtocol {
-        if asset {
-            DownloadProtocol::Automatic
-        } else {
-            self.policy.protocol
-        }
     }
     pub(super) fn requests(&self) -> &crate::retry::Requests {
         &self.budget.requests
@@ -117,7 +110,7 @@ impl<'a> Source<'a> {
         // Mirror rate limits count every request for an object, so assets
         // from a mirror keep one whole-object request.
         let whole =
-            job.mode == DownloadMode::MinecraftAsset && !job.sources.contains(&url.as_ref());
+            job.purpose == DownloadPurpose::GameAsset && !job.sources.contains(&url.as_ref());
         Self {
             url,
             origin: parsed.as_ref().map(Url::origin),
@@ -184,9 +177,10 @@ impl<'a> Source<'a> {
             self.written = 0;
         }
         let host = engine.host(host, network);
-        let asset = job.mode == DownloadMode::MinecraftAsset;
-        let lane = Lane::for_mode(job.mode);
-        let protocol = engine.protocol(asset);
+        let asset = job.purpose == DownloadPurpose::GameAsset;
+        let lane = Lane::for_purpose(job.purpose);
+        let profile = crate::profile::Profile::for_job(job.purpose, engine.policy);
+        let protocol = profile.protocol;
         let buffered = check.is_none().then(|| SmallAsset::for_job(job)).flatten();
         let share = self.file_share(engine, job, protocol, buffered.is_some());
         let plan = engine.plan(job, lane, trusted(job, check));
@@ -217,10 +211,10 @@ impl<'a> Source<'a> {
         let primary = async {
             let strategy = FileTransfer {
                 transfer: &transfer,
-                parallelism: engine.policy.connections_per_file.get(),
-                min_split: engine.policy.min_split.get(),
+                parallelism: profile.parallelism,
+                min_split: profile.min_split,
                 has_digest: trusted(job, check),
-                probe_unknown: job.mode == DownloadMode::Standalone,
+                probe_unknown: profile.probe_unknown,
                 written,
             };
             let mut staging =
@@ -243,7 +237,7 @@ impl<'a> Source<'a> {
         buffered: bool,
     ) -> Option<FileShare<'r>> {
         let ranged_asset =
-            job.mode == DownloadMode::MinecraftAsset && !matches!(self.mode, TransferMode::Whole);
+            job.purpose == DownloadPurpose::GameAsset && !matches!(self.mode, TransferMode::Whole);
         (!buffered && (protocol == DownloadProtocol::Http1 || ranged_asset))
             .then(|| engine.register(job))
     }

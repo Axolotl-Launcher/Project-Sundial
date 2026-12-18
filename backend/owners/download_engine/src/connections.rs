@@ -6,7 +6,7 @@
 use std::num::NonZeroUsize;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use axlauncher_download_spi::DownloadMode;
+use axlauncher_download_spi::DownloadPurpose;
 use tokio::sync::{Mutex as AsyncMutex, Notify};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -16,9 +16,9 @@ pub(crate) enum Lane {
 }
 
 impl Lane {
-    pub(crate) fn for_mode(mode: DownloadMode) -> Self {
-        match mode {
-            DownloadMode::ModpackFile => Self::Modpack,
+    pub(crate) fn for_purpose(purpose: DownloadPurpose) -> Self {
+        match purpose {
+            DownloadPurpose::PackFile => Self::Modpack,
             _ => Self::Regular,
         }
     }

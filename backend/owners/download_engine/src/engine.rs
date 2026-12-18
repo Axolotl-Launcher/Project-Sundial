@@ -21,10 +21,9 @@ use crate::verify::{Verification, already_verified, trusted};
 use crate::weighted::WeightedConnections;
 
 mod candidates;
-mod policy;
 mod source;
+pub use crate::profile::DownloadPolicy;
 use candidates::Candidates;
-pub use policy::DownloadPolicy;
 use source::{Source, SourcePriority, SourceResources};
 
 /// The scheduler and shared resources for full and ranged file transfers.
@@ -218,7 +217,7 @@ impl DownloadEngine {
             &self.hosts,
             &self.connection_shares,
         );
-        let lane = &self.lanes[crate::connections::Lane::for_mode(job.mode) as usize];
+        let lane = &self.lanes[crate::connections::Lane::for_purpose(job.purpose) as usize];
         candidates
             .run(&resources, network, verify, written, lane)
             .await

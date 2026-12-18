@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::num::NonZeroUsize;
 use std::path::Path;
 
-use axlauncher_download_spi::{DEFAULT_CONCURRENCY, DownloadMode};
+use axlauncher_download_spi::{DEFAULT_CONCURRENCY, DownloadPurpose};
 use axlauncher_network_spi::{DownloadBody, DownloadResponse, FetchError, RangeRequest};
 use bytes::Bytes;
 use futures::{StreamExt, stream};
@@ -54,7 +54,7 @@ impl Network for AssetNetwork {
 
 fn asset<'a>(path: &'a Path, size: u64, sha1: &'a str) -> DownloadJob<'a> {
     DownloadJob {
-        mode: DownloadMode::MinecraftAsset,
+        purpose: DownloadPurpose::GameAsset,
         sha1: Some(sha1),
         ..job(path, &[PRIMARY], size)
     }

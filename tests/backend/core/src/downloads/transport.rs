@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_download_spi::DownloadMode;
+use axlauncher_download_spi::DownloadPurpose;
 
 use super::*;
 
@@ -41,7 +41,7 @@ async fn files_sharing_a_task_signal_leave_its_final_commit_available() {
             sha1: None,
             sha1_alternatives: &[],
             size: Some(2),
-            mode: DownloadMode::Standalone,
+            purpose: DownloadPurpose::Diagnostic { batch: false },
         };
         tokio::time::timeout(
             std::time::Duration::from_secs(5),
@@ -83,7 +83,7 @@ fn a_curseforge_route_adds_its_alternate_cdns_once() {
         sha1: None,
         sha1_alternatives: &[],
         size: Some(3),
-        mode: DownloadMode::Standalone,
+        purpose: DownloadPurpose::Diagnostic { batch: false },
     };
     assert_eq!(
         Route::pack(PackOrigins::CurseForge).sources(&job),

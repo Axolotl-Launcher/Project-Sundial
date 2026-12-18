@@ -3,7 +3,7 @@
 
 //! Run explicitly with cargo bench --locked -p axlauncher_download_engine --bench download_scenarios -- s1.
 use axlauncher_download_engine::{DownloadEngine, DownloadJob};
-use axlauncher_download_spi::DownloadMode;
+use axlauncher_download_spi::DownloadPurpose;
 use axlauncher_network::{ReqwestNetwork, download_metrics};
 use axlauncher_network_spi::{
     DownloadBody, DownloadCandidate, DownloadProtocol, DownloadResponse, FetchError, Network,
@@ -177,12 +177,12 @@ impl Lab {
             .iter()
             .map(|host| format!("https://{host}/{prefix}/{i}/{size}"))
             .collect();
-        let mode = if self.content {
-            DownloadMode::ModpackFile
+        let purpose = if self.content {
+            DownloadPurpose::PackFile
         } else if size < MIB {
-            DownloadMode::MinecraftAsset
+            DownloadPurpose::GameAsset
         } else {
-            DownloadMode::Batch
+            DownloadPurpose::GameFile
         };
         engine
             .download(
@@ -193,7 +193,7 @@ impl Lab {
                     sha1: Some(sha1),
                     sha1_alternatives: &[],
                     size: Some(size as u64),
-                    mode,
+                    purpose,
                 },
             )
             .await

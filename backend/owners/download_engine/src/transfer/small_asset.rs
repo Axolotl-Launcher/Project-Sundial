@@ -39,7 +39,7 @@ impl<'a> SmallAsset<'a> {
             destination: job.destination,
             sha1: job.sha1?,
             size,
-            strict: job.mode == axlauncher_download_spi::DownloadMode::MinecraftAsset,
+            strict: job.purpose == axlauncher_download_spi::DownloadPurpose::GameAsset,
         })
     }
 

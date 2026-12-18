@@ -7,7 +7,7 @@ use std::num::NonZeroUsize;
 use std::path::Path;
 use std::time::Duration;
 
-use axlauncher_download_spi::{DownloadJob, DownloadMode};
+use axlauncher_download_spi::{DownloadJob, DownloadPurpose};
 use axlauncher_network_spi::{
     ByteRange, DownloadBody, DownloadCandidate, DownloadProtocol, DownloadResponse, FetchError,
     Network, RangeRequest, ResponseRange,
@@ -143,7 +143,7 @@ fn engine(connections: usize) -> DownloadEngine {
 
 fn streamed_asset(path: &Path, size: u64) -> DownloadJob<'_> {
     DownloadJob {
-        mode: DownloadMode::MinecraftAsset,
+        purpose: DownloadPurpose::GameAsset,
         ..job(path, &[PRIMARY], size)
     }
 }
@@ -235,7 +235,7 @@ fn a_large_asset_takes_free_connections_once_its_peers_finish() {
             engine.download(
                 &network,
                 DownloadJob {
-                    mode: DownloadMode::MinecraftAsset,
+                    purpose: DownloadPurpose::GameAsset,
                     ..job(path, sources, MIB)
                 },
             )

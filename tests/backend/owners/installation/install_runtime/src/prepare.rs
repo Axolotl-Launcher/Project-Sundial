@@ -362,7 +362,7 @@ fn a_complete_pass_reports_complete() {
 #[test]
 fn assets_start_with_the_largest_objects() {
     let asset = |name: &str, size| MissingFile {
-        mode: DownloadMode::MinecraftAsset,
+        purpose: DownloadPurpose::GameAsset,
         url: format!("https://example.com/{name}"),
         path: PathBuf::from(name),
         sha1: None,

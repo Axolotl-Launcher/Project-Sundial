@@ -26,7 +26,7 @@ fn a_probe_saves_the_http1_response_under_the_data_root() {
         &downloader,
         &url,
         &destination,
-        DownloadMode::Standalone,
+        DownloadPurpose::Diagnostic { batch: false },
     ))
     .unwrap()
     .unwrap();

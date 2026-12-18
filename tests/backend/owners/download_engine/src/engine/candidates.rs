@@ -12,7 +12,7 @@ fn resources(engine: &DownloadEngine) -> SourceResources<'_> {
     )
 }
 use crate::verify::{Verification, trusted};
-use axlauncher_download_spi::{DownloadMode, ExtraDigest};
+use axlauncher_download_spi::{DownloadPurpose, ExtraDigest};
 use axlauncher_network_spi::{Phase, Role};
 use std::num::NonZeroUsize;
 const OFFICIAL: &str = "https://official.test/artifact";
@@ -33,7 +33,7 @@ fn job() -> DownloadJob<'static> {
         sha1_alternatives: &[],
         size: None,
         destination: std::path::Path::new("file"),
-        mode: DownloadMode::ModpackFile,
+        purpose: DownloadPurpose::PackFile,
     }
 }
 fn pair(tier: Tier) -> Vec<DownloadCandidate> {
