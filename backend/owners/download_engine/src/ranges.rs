@@ -15,6 +15,7 @@ use crate::stage::Stage;
 use crate::transfer::{RangeValidator, Transfer, TransferError};
 
 mod download;
+mod persistent;
 mod schedule;
 mod segments;
 

@@ -197,7 +197,7 @@ impl<Net: Network> Transfer<'_, Net> {
             let stage = Stage::new(&mut file, progress)?;
             let connection = self.open(None, false, None).await?;
             self.whole(connection, &stage).await?;
-            verify(&mut file, job, check).await.map(|()| file)
+            verify(file.file(), job, check).await.map(|()| file)
         };
         if matches!(result, Err(TransferError::IntegrityMismatch(_))) {
             self.network

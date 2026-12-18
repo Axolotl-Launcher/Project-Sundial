@@ -308,6 +308,7 @@ async fn restart_resume() {
     let hash = digest(SIZE);
     if let Some(dir) = std::env::var_os(CHILD) {
         let engine = DownloadEngine::default();
+        engine.initialize_storage(axlauncher_storage::DataDir::isolated(&dir).unwrap());
         engine.set_speed_limit(NonZeroU64::new(32 * MIB as u64));
         let lab = Lab::new(5, false).await;
         let dest = Path::new(&dir).join("artifact");
@@ -326,6 +327,7 @@ async fn restart_resume() {
     assert_eq!(status.code(), Some(50));
     let lab = Lab::new(5, false).await;
     let engine = DownloadEngine::default();
+    engine.initialize_storage(axlauncher_storage::DataDir::isolated(dir.path()).unwrap());
     lab.file(&engine, &dir.path().join("artifact"), 0, SIZE, &hash)
         .await
         .unwrap();

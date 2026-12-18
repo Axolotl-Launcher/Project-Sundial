@@ -39,6 +39,7 @@ pub(crate) struct TransferResources {
     buffers: Quota,
     bandwidth: Bandwidth,
     bytes_received: AtomicU64,
+    resumed_bytes: AtomicU64,
     cooldowns: Cooldowns,
 }
 
@@ -64,6 +65,7 @@ impl TransferResources {
             buffers: Quota::new(NonZeroUsize::new(slots).unwrap()),
             bandwidth: Bandwidth::new(rate),
             bytes_received: AtomicU64::new(0),
+            resumed_bytes: AtomicU64::new(0),
             cooldowns: Cooldowns::default(),
         }
     }
@@ -92,6 +94,12 @@ impl TransferResources {
     }
     pub(crate) fn bytes_received(&self) -> u64 {
         self.bytes_received.load(Ordering::Relaxed)
+    }
+    pub(crate) fn resumed_bytes(&self) -> u64 {
+        self.resumed_bytes.load(Ordering::Relaxed)
+    }
+    pub(crate) fn record_resumed(&self, bytes: u64) {
+        self.resumed_bytes.fetch_add(bytes, Ordering::Relaxed);
     }
     pub(crate) fn cooldown(&self, origin: &Origin, grace: Duration) -> Option<(u16, Duration)> {
         self.cooldowns.remaining(origin, grace)

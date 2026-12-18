@@ -22,9 +22,10 @@ pub struct DownloadPolicy {
 impl Default for DownloadPolicy {
     fn default() -> Self {
         Self {
-            connections: NonZeroUsize::new(DEFAULT_CONCURRENCY).unwrap(),
+            connections: NonZeroUsize::new(DEFAULT_CONCURRENCY).unwrap_or(NonZeroUsize::MIN),
             connections_per_host: NonZeroUsize::new(64).unwrap(),
-            connections_per_file: NonZeroUsize::new(DEFAULT_FILE_CONNECTIONS).unwrap(),
+            connections_per_file: NonZeroUsize::new(DEFAULT_FILE_CONNECTIONS)
+                .unwrap_or(NonZeroUsize::MIN),
             min_split: DEFAULT_MIN_SPLIT,
             buffer_bytes: DEFAULT_BUFFER_BUDGET,
             bytes_per_second: None,

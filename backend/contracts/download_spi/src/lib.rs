@@ -63,6 +63,7 @@ pub struct TransferStats {
     pub connections_per_file: usize,
     pub protocol: DownloadProtocol,
     pub bytes_received: u64,
+    pub resumed_bytes: u64,
 }
 
 impl Default for TransferStats {
@@ -74,6 +75,7 @@ impl Default for TransferStats {
             connections_per_file: DEFAULT_FILE_CONNECTIONS,
             protocol: DownloadProtocol::default(),
             bytes_received: 0,
+            resumed_bytes: 0,
         }
     }
 }

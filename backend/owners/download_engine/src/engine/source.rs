@@ -10,112 +10,23 @@ use std::sync::{
 };
 use std::time::Duration;
 
+use crate::stage::Staged;
 use axlauncher_network_spi::{DownloadProtocol, FetchError, Network};
 use axlauncher_storage::AtomicFile;
+
 use url::{Origin, Url};
 
-use super::DownloadPolicy;
-use crate::resources::Quotas;
-use crate::weighted::{FileShare, WeightedConnections};
+use super::SourceResources;
+use crate::weighted::FileShare;
 use axlauncher_download_spi::{DownloadFailure, DownloadPurpose};
 
-pub(super) struct SourceResources<'a> {
-    budget: crate::transfer::Budget,
-    policy: &'a DownloadPolicy,
-    pub(super) resources: &'a TransferResources,
-    hosts: &'a Quotas<String>,
-    connection_shares: &'a [WeightedConnections; 3],
-}
-
-impl<'a> SourceResources<'a> {
-    pub(super) async fn preconnect(
-        &self,
-        job: DownloadJob<'_>,
-        primary: Option<String>,
-
-        network: &impl Network,
-    ) {
-        use futures::FutureExt;
-        if self.resources.limited() || self.resources.connections.usage().2 < 2 {
-            return;
-        }
-        let Some(primary) = primary else { return };
-        let Ok(url) = url::Url::parse(&primary) else {
-            return;
-        };
-        let Some(key) = url.host_str() else { return };
-        if self
-            .resources
-            .cooldown(&url.origin(), std::time::Duration::ZERO)
-            .is_some()
-        {
-            return;
-        }
-        let host = self.host(key, network);
-        let Some(_host) = host.try_lease() else {
-            return;
-        };
-        let lane = crate::connections::Lane::for_purpose(job.purpose);
-        let Some(_global) = self.resources.connections.acquire(lane).now_or_never() else {
-            return;
-        };
-        let profile = crate::profile::Profile::for_job(
-            job,
-            self.policy,
-            network.download_connection_limit(key).get(),
-        );
-        network.preconnect(&primary, profile.protocol).await;
-    }
-    fn host(&self, host: &str, network: &impl Network) -> crate::resources::Quota {
-        let limit = self
-            .policy
-            .connections_per_host
-            .min(network.download_connection_limit(host));
-        self.hosts.for_key(host.to_owned(), limit)
-    }
-    pub(super) fn host_full(&self, host: &str, network: &impl Network) -> bool {
-        self.host(host, network).full()
-    }
-    fn plan(&self, job: DownloadJob<'a>, lane: Lane, trusted: bool) -> crate::transfer::Plan<'_> {
-        crate::transfer::Plan {
-            job,
-            trusted,
-            hosts: self.hosts,
-            limit: self.policy.connections_per_host,
-            shares: &self.connection_shares[lane as usize],
-            budget: &self.budget,
-        }
-    }
-    fn register(&self, job: DownloadJob<'_>) -> FileShare<'a> {
-        self.connection_shares[Lane::for_purpose(job.purpose) as usize]
-            .register(job.size, self.policy.connections_per_file.get())
-    }
-    pub(super) fn requests(&self) -> &crate::retry::Requests {
-        &self.budget.requests
-    }
-
-    pub(super) fn new(
-        policy: &'a DownloadPolicy,
-        resources: &'a TransferResources,
-        hosts: &'a Quotas<String>,
-        connection_shares: &'a [WeightedConnections; 3],
-    ) -> Self {
-        Self {
-            budget: crate::transfer::Budget::default(),
-            policy,
-            resources,
-            hosts,
-            connection_shares,
-        }
-    }
-}
+use super::receive_file;
 use crate::DownloadJob;
 use crate::connections::Lane;
 use crate::ranges::{FileTransfer, TransferMode};
 use crate::retry::{Attempts, Delay, WaitBudget, cooldown_jitter};
-use crate::stage::Stage;
 use crate::transfer::{SmallAsset, Transfer, TransferError, TransferResources};
-use crate::verify::{Verification, trusted, verify};
+use crate::verify::{Verification, trusted};
 
 #[derive(Clone, Copy)]
 pub(super) struct SourcePriority {
@@ -135,6 +46,7 @@ pub(super) struct Source<'a> {
     mode: TransferMode,
     staging: Option<AtomicFile>,
     written: u64,
+
     integrity_retry_used: bool,
     exhausted: bool,
     done: bool,
@@ -164,6 +76,7 @@ impl<'a> Source<'a> {
             },
             staging: None,
             written: 0,
+
             integrity_retry_used: false,
             exhausted: false,
             done: false,
@@ -178,10 +91,13 @@ impl<'a> Source<'a> {
         check: Option<&Verification>,
         wait: &mut WaitBudget,
         written: &Arc<AtomicU64>,
-    ) -> Result<AtomicFile, TransferError> {
+    ) -> Result<Staged, TransferError> {
         let result = self
             .receive(engine, network, job, check, wait, written)
             .await;
+        if matches!(result, Err(TransferError::InvalidResume)) {
+            self.mode = TransferMode::Whole;
+        }
         if matches!(result, Err(TransferError::IntegrityMismatch(_))) {
             network.observe_download(
                 &self.url,
@@ -203,7 +119,7 @@ impl<'a> Source<'a> {
         check: Option<&Verification>,
         wait: &mut WaitBudget,
         written: &Arc<AtomicU64>,
-    ) -> Result<AtomicFile, TransferError> {
+    ) -> Result<Staged, TransferError> {
         let (Some(host), Some(origin)) = (self.host.as_ref(), self.origin.as_ref()) else {
             return Err(TransferError::Open(FetchError::Fatal(
                 "invalid download URL".into(),
@@ -220,25 +136,24 @@ impl<'a> Source<'a> {
             network.download_connection_limit(host).get(),
         );
         let host = engine.host(host, network);
-        let asset = job.purpose == DownloadPurpose::GameAsset;
+
         let lane = Lane::for_purpose(job.purpose);
 
-        let protocol = profile.protocol;
         let buffered = check.is_none().then(|| SmallAsset::for_job(job)).flatten();
-        let share = self.file_share(engine, job, protocol, buffered.is_some());
+        let share = self.file_share(engine, job, profile.protocol, buffered.is_some());
         let plan = engine.plan(job, lane, trusted(job, check));
         let transfer = Transfer {
             plan: &plan,
             signal: crate::watch::Signal::default(),
             resources: engine.resources,
-            protocol,
+            protocol: profile.protocol,
             network,
             source: &self.url,
             origin,
             attempts: &self.attempts,
             host: &host,
             share: share.as_ref(),
-            asset,
+            asset: job.purpose == DownloadPurpose::GameAsset,
             lane,
         };
         written.store(self.written, Ordering::Relaxed);
@@ -249,23 +164,26 @@ impl<'a> Source<'a> {
                     check,
                     written,
                 )
-                .await;
+                .await
+                .map(Staged::Temp);
         }
-        let primary = async {
-            let strategy = FileTransfer {
-                transfer: &transfer,
-                parallelism: profile.parallelism,
-                min_split: profile.min_split,
-                has_digest: trusted(job, check),
-                probe_unknown: profile.probe_unknown,
-                written,
-            };
-            let mut staging =
-                receive_to_disk(strategy, job, &mut self.staging, &mut self.mode, wait).await?;
-            verify(&mut staging, job, check).await?;
-            Ok(staging)
+        let strategy = FileTransfer {
+            transfer: &transfer,
+            parallelism: profile.parallelism,
+            min_split: profile.min_split,
+            has_digest: plan.trusted,
+            probe_unknown: profile.probe_unknown,
+            written,
         };
-        transfer.compete(Box::pin(primary), check, written).await
+        receive_file(
+            strategy,
+            engine,
+            check,
+            &mut self.staging,
+            &mut self.mode,
+            wait,
+        )
+        .await
     }
     /// Registers a file that splits its ranges by the connections other files leave free.
     ///
@@ -332,8 +250,10 @@ impl<'a> Source<'a> {
 
     pub(super) fn failed(&mut self, error: TransferError) {
         let cooling = matches!(error, TransferError::CoolingDown(_));
-        let retry_integrity = matches!(error, TransferError::IntegrityMismatch(_))
-            && !std::mem::replace(&mut self.integrity_retry_used, true);
+        let retry_integrity = matches!(
+            error,
+            TransferError::IntegrityMismatch(_) | TransferError::InvalidResume
+        ) && !std::mem::replace(&mut self.integrity_retry_used, true);
         if error.retryable() || retry_integrity || cooling {
             self.exhausted = !self.attempts.can_recover();
             self.delay = (!self.exhausted && !error.origin_throttle())
@@ -414,29 +334,6 @@ impl<'a> Source<'a> {
         };
         format!("{error} ({origin}, {requests} requests{exhausted})")
     }
-}
-
-async fn receive_to_disk(
-    transfer: FileTransfer<'_, '_, impl Network>,
-    job: DownloadJob<'_>,
-    paused: &mut Option<AtomicFile>,
-    mode: &mut TransferMode,
-    wait: &mut WaitBudget,
-) -> Result<AtomicFile, TransferError> {
-    let mut staging = match paused.take() {
-        Some(staging) => staging,
-        None => Stage::create(job.destination).await?,
-    };
-    if let Err(error) = transfer
-        .run(job.destination, job.size, &mut staging, mode, wait)
-        .await
-    {
-        if matches!(mode, TransferMode::Paused(_)) {
-            *paused = Some(staging);
-        }
-        return Err(error);
-    }
-    Ok(staging)
 }
 
 pub(super) fn source_failure(sources: &[Source<'_>], originals: &[&str]) -> DownloadFailure {

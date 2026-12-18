@@ -1,0 +1,132 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+use super::DownloadPolicy;
+use crate::{
+    DownloadJob,
+    connections::Lane,
+    resources::Quotas,
+    transfer::TransferResources,
+    weighted::{FileShare, WeightedConnections},
+};
+use axlauncher_network_spi::Network;
+pub(super) struct SourceResources<'a> {
+    resume: crate::resume::Resume,
+    budget: crate::transfer::Budget,
+    pub(super) policy: &'a DownloadPolicy,
+    pub(super) resources: &'a TransferResources,
+    hosts: &'a Quotas<String>,
+    connection_shares: &'a [WeightedConnections; 3],
+    storage: Option<&'a axlauncher_storage::DataDir>,
+}
+
+impl<'a> SourceResources<'a> {
+    pub(super) fn requests(&self) -> &crate::retry::Requests {
+        &self.budget.requests
+    }
+
+    pub(super) async fn flush(&self) -> std::io::Result<()> {
+        self.resume.flush().await
+    }
+    pub(super) async fn resume_file(
+        &self,
+        strategy: &crate::ranges::FileTransfer<'_, '_, impl Network>,
+        check: Option<&crate::verify::Verification>,
+        mode: &mut crate::ranges::TransferMode,
+        wait: &mut crate::retry::WaitBudget,
+    ) -> Result<Option<crate::stage::Staged>, crate::transfer::TransferError> {
+        use crate::ranges::TransferMode;
+        let Some(data) = self.storage else {
+            return Ok(None);
+        };
+        if matches!(mode, TransferMode::Whole | TransferMode::Paused(_)) {
+            return Ok(None);
+        }
+        strategy
+            .persistent(data, &self.resume, check, mode, wait)
+            .await
+    }
+    pub(super) async fn preconnect(
+        &self,
+        job: DownloadJob<'_>,
+        primary: Option<String>,
+        network: &impl Network,
+    ) {
+        use futures::FutureExt;
+        if self.resources.limited() || self.resources.connections.usage().2 < 2 {
+            return;
+        }
+        let Some(primary) = primary else { return };
+        let Ok(url) = url::Url::parse(&primary) else {
+            return;
+        };
+        let Some(key) = url.host_str() else { return };
+        if self
+            .resources
+            .cooldown(&url.origin(), std::time::Duration::ZERO)
+            .is_some()
+        {
+            return;
+        }
+        let host = self.host(key, network);
+        let Some(_host) = host.try_lease() else {
+            return;
+        };
+        let lane = crate::connections::Lane::for_purpose(job.purpose);
+        let Some(_global) = self.resources.connections.acquire(lane).now_or_never() else {
+            return;
+        };
+        let profile = crate::profile::Profile::for_job(
+            job,
+            self.policy,
+            network.download_connection_limit(key).get(),
+        );
+        network.preconnect(&primary, profile.protocol).await;
+    }
+    pub(super) fn host(&self, host: &str, network: &impl Network) -> crate::resources::Quota {
+        let limit = self
+            .policy
+            .connections_per_host
+            .min(network.download_connection_limit(host));
+        self.hosts.for_key(host.to_owned(), limit)
+    }
+    pub(super) fn host_full(&self, host: &str, network: &impl Network) -> bool {
+        self.host(host, network).full()
+    }
+    pub(super) fn plan(
+        &self,
+        job: DownloadJob<'a>,
+        lane: Lane,
+        trusted: bool,
+    ) -> crate::transfer::Plan<'_> {
+        crate::transfer::Plan {
+            job,
+            trusted,
+            hosts: self.hosts,
+            limit: self.policy.connections_per_host,
+            shares: &self.connection_shares[lane as usize],
+            budget: &self.budget,
+        }
+    }
+    pub(super) fn register(&self, job: DownloadJob<'_>) -> FileShare<'a> {
+        self.connection_shares[Lane::for_purpose(job.purpose) as usize]
+            .register(job.size, self.policy.connections_per_file.get())
+    }
+    pub(super) fn new(
+        policy: &'a DownloadPolicy,
+        resources: &'a TransferResources,
+        hosts: &'a Quotas<String>,
+        connection_shares: &'a [WeightedConnections; 3],
+        storage: Option<&'a axlauncher_storage::DataDir>,
+    ) -> Self {
+        Self {
+            resume: crate::resume::Resume::default(),
+            budget: crate::transfer::Budget::default(),
+            policy,
+            resources,
+            hosts,
+            connection_shares,
+            storage,
+        }
+    }
+}

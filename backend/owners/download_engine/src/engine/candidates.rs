@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Source, SourcePriority, SourceResources};
+use crate::stage::Staged;
 use crate::verify::Verification;
 use crate::{DownloadJob, retry::WaitBudget, transfer::TransferError};
 use axlauncher_download_spi::DownloadFailure;
 use axlauncher_network_spi::{
     DownloadCandidate, FetchError, Gate, Network, Tier, TransportFailure,
 };
-use axlauncher_storage::AtomicFile;
 use std::sync::{Arc, atomic::AtomicU64};
 
 pub(super) struct Candidates<'a> {
@@ -34,8 +34,8 @@ impl<'a> Candidates<'a> {
         network: &Net,
         verify: Option<&Verification>,
         written: &Arc<AtomicU64>,
-        lane: &crate::rescue::LaneFiles,
-    ) -> Result<AtomicFile, DownloadFailure> {
+        lane: &crate::engine::rescue::LaneFiles,
+    ) -> Result<Staged, DownloadFailure> {
         let active = lane.enter();
         let job = self.job;
         let ranked = network.download_candidates(job.sources, self.trusted, job.size);
@@ -64,7 +64,7 @@ impl<'a> Candidates<'a> {
         }
         result
     }
-    fn rescuable(&self, result: &Result<AtomicFile, DownloadFailure>) -> bool {
+    fn rescuable(&self, result: &Result<Staged, DownloadFailure>) -> bool {
         result.is_err()
             && !self.sources.is_empty()
             && self.sources.iter().any(|s| s.failure_rank().is_some())
@@ -76,7 +76,7 @@ impl<'a> Candidates<'a> {
         network: &impl Network,
         verify: Option<&Verification>,
         written: &Arc<AtomicU64>,
-    ) -> Result<AtomicFile, DownloadFailure> {
+    ) -> Result<Staged, DownloadFailure> {
         let job = self.job;
         let mut wait = WaitBudget::default();
         while let Some(index) = self.ready(resources, network, &mut wait).await {

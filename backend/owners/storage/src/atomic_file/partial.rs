@@ -66,6 +66,7 @@ impl PartialIdentity {
 #[derive(Serialize, Deserialize)]
 struct Journal {
     schema: u8,
+    #[serde(flatten)]
     identity: PartialIdentity,
     done: Vec<[u64; 2]>,
     updated: u64,
@@ -102,7 +103,7 @@ impl Paths {
             destination,
         })
     }
-    fn locked_file(&self) -> io::Result<Option<File>> {
+    fn locked_file(&self, create: bool) -> io::Result<Option<File>> {
         if let Ok(m) = self.part.symlink_metadata()
             && !m.is_file()
         {
@@ -111,7 +112,7 @@ impl Paths {
         let f = OpenOptions::new()
             .read(true)
             .write(true)
-            .create(true)
+            .create(create)
             .truncate(false)
             .open(&self.part)?;
         match f.try_lock() {
@@ -151,7 +152,7 @@ impl ResumableStage {
     ) -> io::Result<Option<Self>> {
         let paths = Paths::new(destination)?;
         fs::create_dir_all(paths.part.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
-        let Some(mut file) = paths.locked_file()? else {
+        let Some(mut file) = paths.locked_file(true)? else {
             return Ok(None);
         };
         let old = paths
@@ -180,6 +181,10 @@ impl ResumableStage {
     }
     pub fn file(&mut self) -> &mut File {
         &mut self.file
+    }
+    /// Opens a writer that shares this stage's lock and file position.
+    pub fn try_clone_file(&self) -> io::Result<File> {
+        self.file.try_clone()
     }
     pub fn intervals(&self) -> &[[u64; 2]] {
         &self.journal.done
@@ -285,9 +290,17 @@ fn sweep_entries(entries: &mut Vec<Entry>, policy: PartialPolicy) -> io::Result<
             entries.push(entry);
             continue;
         }
-        let Some(file) = paths.locked_file()? else {
-            entries.push(entry);
-            continue;
+        let file = match paths.locked_file(false) {
+            Ok(Some(file)) => file,
+            Ok(None) => {
+                entries.push(entry);
+                continue;
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                remove(&paths.journal)?;
+                continue;
+            }
+            Err(e) => return Err(e),
         };
         let size = file.metadata()?.len();
         paths.remove()?;

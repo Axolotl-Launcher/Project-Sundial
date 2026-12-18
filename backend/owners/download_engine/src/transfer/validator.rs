@@ -12,6 +12,13 @@ pub(crate) struct RangeValidator {
 }
 
 impl RangeValidator {
+    pub(crate) fn resumable_identity(
+        &self,
+        size: u64,
+    ) -> std::io::Result<axlauncher_storage::PartialIdentity> {
+        axlauncher_storage::PartialIdentity::validated(size, &self.resource, &self.tag)
+    }
+
     pub(super) fn tag(&self) -> &[u8] {
         &self.tag
     }

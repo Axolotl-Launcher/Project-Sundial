@@ -9,6 +9,7 @@ fn resources(engine: &DownloadEngine) -> SourceResources<'_> {
         &engine.resources,
         &engine.hosts,
         &engine.connection_shares,
+        engine.storage.get(),
     )
 }
 use crate::verify::{Verification, trusted};
@@ -143,7 +144,7 @@ async fn only_the_ready_primary_is_warmed_without_a_speed_cap() {
         let mut set = Candidates::new(job(), true);
         let r = resources(&engine);
         let w = Arc::default();
-        let lane = crate::rescue::LaneFiles::default();
+        let lane = crate::engine::rescue::LaneFiles::default();
         let mut task = Box::pin(set.run(&r, &recorder, None, &w, &lane));
         assert!(futures::poll!(&mut task).is_pending());
     }
