@@ -39,6 +39,7 @@ pub enum DataPath {
     Temp,
     JavaVersions,
     DownloadProbe,
+    PartialDownloads,
     AuthAgent,
 }
 
@@ -71,6 +72,7 @@ struct DirectoryConfig {
     game: GameDir,
     java_versions: PathBuf,
     download_debug_file: PathBuf,
+    partial_downloads: PathBuf,
     auth_agent: PathBuf,
 }
 
@@ -92,6 +94,7 @@ impl DirectoryConfig {
             java_versions: meta.join("runtimes"),
             logs: data.join("logs"),
             download_debug_file: caches.join("download-debug.bin"),
+            partial_downloads: Document::PartialDownloads.path(&caches),
             auth_agent: caches
                 .join("authlib-injector")
                 .join("authlib-injector-1.2.8.jar"),
@@ -217,6 +220,7 @@ impl DataDir {
             DataPath::Temp => &paths.temp,
             DataPath::JavaVersions => &paths.java_versions,
             DataPath::DownloadProbe => &paths.download_debug_file,
+            DataPath::PartialDownloads => &paths.partial_downloads,
             DataPath::AuthAgent => &paths.auth_agent,
         }
     }
@@ -228,12 +232,12 @@ impl DataDir {
 
     /// Resolves a launcher-owned document in its scope.
     pub fn document(&self, document: Document) -> PathBuf {
-        document.path(self.settings_directory())
+        document.path(self.document_directory(document))
     }
 
     /// Serializes document writers in the same directory as the document.
     pub fn lock_document(&self, document: Document) -> Result<fs::File, LockError> {
-        document.lock(self.settings_directory())
+        document.lock(self.document_directory(document))
     }
 
     pub fn settings_quarantine(&self, index: usize) -> PathBuf {
@@ -242,6 +246,14 @@ impl DataDir {
 
     fn settings_directory(&self) -> &Path {
         &self.config.settings
+    }
+
+    fn document_directory(&self, document: Document) -> &Path {
+        if matches!(document, Document::PartialDownloads) {
+            self.path(DataPath::Cache)
+        } else {
+            self.settings_directory()
+        }
     }
 
     /// A private scratch directory removed when the returned handle is dropped.
