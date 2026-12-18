@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use axlauncher_download_spi::DEFAULT_CONCURRENCY;
 use axlauncher_network_spi::{
-    ByteRange, DownloadBody, DownloadEtag, DownloadProtocol, DownloadRepresentation,
-    DownloadResponse, FetchError, Network, RangeRequest, ResponseRange,
+    ByteRange, DownloadBody, DownloadProtocol, DownloadResponse, FetchError, Network, RangeRequest,
+    ResponseRange,
 };
 use bytes::Bytes;
 use url::Origin;
@@ -22,6 +22,8 @@ use crate::retry::{Attempts, Cooldowns, origin_throttle};
 use crate::stage::Stage;
 use crate::weighted::{FileShare, ShareLease};
 
+mod validator;
+pub(crate) use validator::RangeValidator;
 mod segment;
 mod small_asset;
 pub(crate) use segment::{CopyResult, SegmentActivity};
@@ -354,12 +356,22 @@ impl<Net: Network> Transfer<'_, Net> {
         activity: &SegmentActivity,
         ranged: bool,
     ) -> Result<(), TransferError> {
+        let started = tokio::time::Instant::now();
         let mut position = activity.request().start;
         while !activity.reached(position)
             && let Some((chunk, buffer)) = self.read(body).await.map_err(TransferError::Body)?
         {
             self.write_chunk(stage, &mut position, chunk, activity, Arc::new(buffer))
                 .await?;
+        }
+        if !self.resources.bandwidth.is_limited() {
+            self.network.observe_download(
+                self.source,
+                axlauncher_network_spi::DownloadObservation::Throughput {
+                    bytes: position - activity.request().start,
+                    active: started.elapsed(),
+                },
+            );
         }
         if ranged {
             activity.ended(position)
@@ -411,41 +423,5 @@ impl<Net: Network> Transfer<'_, Net> {
             *position += length as u64;
         }
         Ok(())
-    }
-}
-
-pub(crate) struct RangeValidator {
-    resource: String,
-    tag: Bytes,
-    has_digest: bool,
-}
-
-impl RangeValidator {
-    fn tag(&self) -> &[u8] {
-        &self.tag
-    }
-
-    pub(crate) fn from_response(
-        response: &DownloadResponse<impl DownloadBody>,
-        has_digest: bool,
-    ) -> Option<Self> {
-        let representation = response.representation.as_ref()?;
-        let DownloadEtag::Strong(tag) = representation.etag.as_ref()? else {
-            return None;
-        };
-        Some(Self {
-            resource: representation.resource.clone(),
-            tag: tag.clone(),
-            has_digest,
-        })
-    }
-
-    fn matches(&self, actual: Option<&DownloadRepresentation>) -> bool {
-        actual.is_some_and(|actual| {
-            (self.has_digest || actual.resource == self.resource)
-                && actual.etag.as_ref().is_none_or(
-                    |etag| matches!(etag, DownloadEtag::Strong(tag) if *tag == self.tag),
-                )
-        })
     }
 }

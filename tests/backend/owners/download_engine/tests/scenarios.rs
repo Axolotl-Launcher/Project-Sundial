@@ -6,7 +6,7 @@ use axlauncher_download_engine::{DownloadEngine, DownloadJob};
 use axlauncher_download_spi::DownloadMode;
 use axlauncher_network::{ReqwestNetwork, download_metrics};
 use axlauncher_network_spi::{
-    DownloadBody, DownloadMirror, DownloadProtocol, DownloadResponse, FetchError, Network,
+    DownloadBody, DownloadCandidate, DownloadProtocol, DownloadResponse, FetchError, Network,
     RangeRequest,
 };
 use futures::{StreamExt, stream};
@@ -20,7 +20,21 @@ mod download_http;
 use download_http::{Fault, Origin};
 const MIB: usize = 1024 * 1024;
 const MIRROR: &str = "https://mirror.test";
+fn routes(scenario: u8, content: bool) -> ReqwestNetwork {
+    use axlauncher_network::{DnsResolution, MirrorPreference, MirrorSettings};
+    let mut settings = MirrorSettings::default();
+    if content {
+        settings.hosts.mcim = Some("mirror.test".parse().unwrap());
+    } else {
+        settings.hosts.bmclapi = Some("mirror.test".parse().unwrap());
+    }
+    if scenario == 6 {
+        settings.files = MirrorPreference::MirrorPreferred;
+    }
+    ReqwestNetwork::desktop_with_mirrors(settings, DnsResolution::System).unwrap()
+}
 struct Lab {
+    routes: ReqwestNetwork,
     client: ReqwestNetwork,
     paths: std::collections::HashMap<usize, [String; 2]>,
     official: Origin,
@@ -33,11 +47,19 @@ impl Network for Lab {
     async fn fetch(&self, url: &str) -> Result<Vec<u8>, FetchError> {
         self.client.fetch(url).await
     }
-    fn download_mirror(&self, url: &str, _: bool) -> Option<DownloadMirror> {
-        Some(DownloadMirror {
-            url: format!("{MIRROR}/{}", url.rsplit('/').next()?),
-            preferred: self.scenario == 6,
-        })
+    fn download_candidates(
+        &self,
+        urls: &[&str],
+        trusted: bool,
+        size: Option<u64>,
+    ) -> Vec<DownloadCandidate> {
+        self.routes.download_candidates(urls, trusted, size)
+    }
+    fn observe_download(&self, url: &str, sample: axlauncher_network_spi::DownloadObservation) {
+        self.routes.observe_download(url, sample);
+    }
+    fn download_estimate(&self, url: &str) -> axlauncher_network_spi::Estimate {
+        self.routes.download_estimate(url)
     }
     fn download_connection_limit(&self, host: &str) -> NonZeroUsize {
         if host == "mirror.test" {
@@ -52,14 +74,25 @@ impl Network for Lab {
         protocol: DownloadProtocol,
         range: Option<RangeRequest<'_>>,
     ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
-        if !url.starts_with(MIRROR) && matches!(self.scenario, 3 | 9) {
-            self.official.stats.requests.fetch_add(1, Relaxed);
-            tokio::time::sleep(Duration::from_secs(15)).await;
-            return Err(FetchError::Retryable("connect timeout".into()));
-        }
-        let size: usize = url.rsplit('/').next().unwrap().parse().unwrap();
-        let address = &self.paths[&size][usize::from(url.starts_with(MIRROR))];
-        self.client.open_download(address, protocol, range).await
+        self.routes
+            .open_tracked(url, async {
+                if !url.starts_with(MIRROR) && matches!(self.scenario, 3 | 9) {
+                    self.official.stats.requests.fetch_add(1, Relaxed);
+                    tokio::time::sleep(Duration::from_secs(15)).await;
+                    let error = FetchError::Transport {
+                        kind: axlauncher_network_spi::TransportFailure::Timeout(
+                            axlauncher_network_spi::Phase::Connect,
+                        ),
+                        detail: "connect timeout".into(),
+                    };
+
+                    return Err(error);
+                }
+                let size: usize = url.rsplit('/').next().unwrap().parse().unwrap();
+                let address = &self.paths[&size][usize::from(url.starts_with(MIRROR))];
+                self.client.open_download(address, protocol, range).await
+            })
+            .await
     }
 }
 
@@ -104,6 +137,7 @@ impl Lab {
             paths,
             official,
             mirror,
+            routes: routes(scenario, content),
             client: ReqwestNetwork::desktop().unwrap(),
             scenario,
             content,
@@ -130,7 +164,16 @@ impl Lab {
         };
         let urls: Vec<_> = hosts
             .iter()
-            .map(|host| format!("https://{host}/{i}/{size}"))
+            .map(|host| {
+                let prefix = if !self.content {
+                    "assets"
+                } else if i % 2 == 0 {
+                    "data"
+                } else {
+                    "files"
+                };
+                format!("https://{host}/{prefix}/{i}/{size}")
+            })
             .collect();
         let mode = if self.content {
             DownloadMode::ModpackFile

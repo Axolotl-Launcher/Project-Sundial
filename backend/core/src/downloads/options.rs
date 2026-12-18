@@ -33,11 +33,13 @@ impl DownloadOptions {
         metadata: SourcePreference,
         files: SourcePreference,
         maven_central: SourcePreference,
+        content_files: SourcePreference,
     ) -> Self {
         let mirrors = MirrorSettings {
             metadata: mirror_preference(metadata),
             files: mirror_preference(files),
             maven_central: mirror_preference(maven_central),
+            content_files: mirror_preference(content_files),
             hosts: MirrorHosts {
                 bmclapi: Some(service_host("bmclapi2.bangbang93.com")),
                 mcim: Some(service_host("mod.mcimirror.top")),

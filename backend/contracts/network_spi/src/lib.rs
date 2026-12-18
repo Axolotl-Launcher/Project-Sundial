@@ -9,8 +9,7 @@ mod sources;
 mod transfer;
 
 pub use sources::{
-    DownloadCandidate, DownloadMirror, DownloadObservation, Estimate, FetchKind, Gate, Role,
-    ServiceHost, Tier,
+    DownloadCandidate, DownloadObservation, Estimate, FetchKind, Gate, Role, ServiceHost, Tier,
 };
 pub use transfer::{
     ByteRange, DownloadBody, DownloadEtag, DownloadProtocol, DownloadRepresentation,
@@ -30,11 +29,6 @@ pub trait Network {
         accept: impl Fn(Result<Vec<u8>, FetchError>) -> Result<T, E>,
     ) -> impl Future<Output = Result<T, E>> {
         async move { accept(self.fetch(url).await) }
-    }
-
-    /// Supplies a mirror for a file transfer with the given integrity guarantee.
-    fn download_mirror(&self, _url: &str, _has_digest: bool) -> Option<DownloadMirror> {
-        None
     }
 
     fn download_candidates(

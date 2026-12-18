@@ -31,14 +31,31 @@ static ROUTES: Mutex<Vec<((Route, DnsResolution), ReqwestNetwork)>> = Mutex::new
 #[derive(Clone, PartialEq, Eq)]
 pub(in crate::desktop) enum Route {
     Mirrors(MirrorSettings),
-    Pack(PackOrigins),
+    Pack(PackOrigins, MirrorSettings),
 }
 
+static CONTENT: Mutex<Option<MirrorSettings>> = Mutex::new(None);
 impl Route {
+    pub(in crate::desktop) fn pack(origins: PackOrigins) -> Self {
+        let settings = CONTENT
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+            .unwrap_or_else(|| {
+                super::download_options::DownloadOptions::from_preferences(
+                    Default::default(),
+                    Default::default(),
+                    Default::default(),
+                    Default::default(),
+                )
+                .mirrors()
+            });
+        Self::Pack(origins, settings)
+    }
     fn build(&self, dns: DnsResolution) -> Result<ReqwestNetwork, String> {
         let result = match self {
             Self::Mirrors(settings) => ReqwestNetwork::desktop_with_mirrors(settings.clone(), dns),
-            Self::Pack(origins) => {
+            Self::Pack(origins, settings) => {
                 let allows: fn(&url::Url) -> bool = match origins {
                     PackOrigins::Modrinth => |url| PackOrigins::Modrinth.allows(url, true),
                     PackOrigins::CurseForge => |url| PackOrigins::CurseForge.allows(url, true),
@@ -46,7 +63,12 @@ impl Route {
                 };
                 let range_redirect_host =
                     (*origins == PackOrigins::CurseForge).then_some(PackOrigins::CURSEFORGE_EDGE);
-                ReqwestNetwork::desktop_with_download_policy(dns, allows, range_redirect_host)
+                ReqwestNetwork::desktop_with_download_policy(
+                    dns,
+                    allows,
+                    range_redirect_host,
+                    settings.clone(),
+                )
             }
         };
         result.map_err(|error| error.to_string())
@@ -77,7 +99,7 @@ impl Route {
             .iter()
             .map(|source| (*source).to_owned())
             .collect();
-        if *self != Self::Pack(PackOrigins::CurseForge) {
+        if !matches!(self, Self::Pack(PackOrigins::CurseForge, _)) {
             return sources;
         }
         let alternates: Vec<String> = sources
@@ -95,7 +117,12 @@ impl Route {
 }
 
 /// Applies the settings' connection and bandwidth limits to every transfer.
-pub(in crate::desktop) fn configure_limits(connections: NonZeroU32, speed: Option<NonZeroU64>) {
+pub(in crate::desktop) fn configure_limits(
+    connections: NonZeroU32,
+    speed: Option<NonZeroU64>,
+    settings: MirrorSettings,
+) {
+    *CONTENT.lock().unwrap_or_else(PoisonError::into_inner) = Some(settings);
     let engine = DownloadEngine::shared();
     let connections = usize::try_from(connections.get())
         .ok()

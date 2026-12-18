@@ -20,9 +20,9 @@ use crate::weighted::{FileShare, WeightedConnections};
 use axlauncher_download_spi::{DownloadFailure, DownloadMode};
 
 pub(super) struct SourceResources<'a> {
-    policy: &'a DownloadPolicy,
-    resources: &'a TransferResources,
-    hosts: &'a Quotas<String>,
+    pub(super) policy: &'a DownloadPolicy,
+    pub(super) resources: &'a TransferResources,
+    pub(super) hosts: &'a Quotas<String>,
     connection_shares: &'a [WeightedConnections; 2],
 }
 
@@ -47,7 +47,7 @@ use crate::ranges::{FileTransfer, TransferMode};
 use crate::retry::{Attempts, Delay, WaitBudget, cooldown_jitter};
 use crate::stage::Stage;
 use crate::transfer::{SmallAsset, Transfer, TransferError, TransferResources};
-use crate::verify::{Verification, has_digest, verify};
+use crate::verify::{Verification, trusted, verify};
 
 #[derive(Clone, Copy)]
 pub(super) struct SourcePriority {
@@ -57,9 +57,9 @@ pub(super) struct SourcePriority {
 }
 
 pub(super) struct Source<'a> {
-    url: Cow<'a, str>,
+    pub(super) url: Cow<'a, str>,
     origin: Option<Origin>,
-    host: Option<String>,
+    pub(super) host: Option<String>,
     attempts: Attempts,
     delay: Option<Delay>,
     cooldown_jitter: Duration,
@@ -114,6 +114,13 @@ impl<'a> Source<'a> {
         let result = self
             .receive(engine, network, job, check, wait, written)
             .await;
+        if matches!(result, Err(TransferError::IntegrityMismatch(_))) {
+            network.observe_download(
+                &self.url,
+                axlauncher_network_spi::DownloadObservation::IntegrityMismatch,
+            );
+            self.mode = TransferMode::Whole;
+        }
         if result.is_err() {
             self.settle_progress(written);
         }
@@ -168,13 +175,13 @@ impl<'a> Source<'a> {
             transfer: &transfer,
             parallelism: engine.policy.connections_per_file.get(),
             min_split: engine.policy.min_split.get(),
-            has_digest: has_digest(job, check),
+            has_digest: trusted(job, check),
             probe_unknown: job.mode == DownloadMode::Standalone,
             written,
         };
         let mut staging =
             receive_to_disk(strategy, job, &mut self.staging, &mut self.mode, wait).await?;
-        self.verify_stage(&mut staging, job, check).await?;
+        verify(&mut staging, job, check).await?;
         Ok(staging)
     }
 
@@ -205,19 +212,6 @@ impl<'a> Source<'a> {
             self.written = 0;
             written.store(0, Ordering::Relaxed);
         }
-    }
-
-    async fn verify_stage(
-        &mut self,
-        staging: &mut AtomicFile,
-        job: DownloadJob<'_>,
-        check: Option<&Verification>,
-    ) -> Result<(), TransferError> {
-        let result = verify(staging, job, check).await;
-        if matches!(result, Err(TransferError::IntegrityMismatch(_))) {
-            self.mode = TransferMode::Whole;
-        }
-        result
     }
 
     pub(super) async fn ready(

@@ -61,7 +61,7 @@ fn a_server_error_is_retryable_and_does_not_keep_its_page() {
 async fn buffered_fallback_checks_content_and_keeps_the_upstream_error_on_total_failure() {
     let calls = RefCell::new(Vec::new());
     let mirror = |preferred| {
-        Some(DownloadMirror {
+        Some(mirrors::Alternate {
             url: "mirror".into(),
             preferred,
         })

@@ -1,25 +1,20 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::collections::HashMap;
+use axlauncher_network_spi::{DownloadCandidate, FetchKind, Gate, Role, ServiceHost, Tier};
 use std::num::NonZeroUsize;
-use std::sync::Mutex;
-use std::time::{Duration, Instant};
-
-use axlauncher_network_spi::{DownloadMirror, FetchKind, ServiceHost};
 use tokio::sync::Semaphore;
 use url::Url;
 
 const BMCLAPI_CONNECTIONS: usize = 16;
 const MCIM_CONNECTIONS: usize = 4;
 const ALIYUN_CONNECTIONS: usize = 16;
-const CONNECT_COOLDOWN: Duration = Duration::from_secs(30);
 
 static BMCLAPI_BUFFERED: Semaphore = Semaphore::const_new(BMCLAPI_CONNECTIONS);
 static MCIM_BUFFERED: Semaphore = Semaphore::const_new(MCIM_CONNECTIONS);
 static ALIYUN_BUFFERED: Semaphore = Semaphore::const_new(ALIYUN_CONNECTIONS);
 
-/// The user's order for public sources. MCIM always follows its upstream.
+/// The user's order for public sources.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MirrorPreference {
     #[default]
@@ -67,29 +62,40 @@ pub struct MirrorSettings {
     pub metadata: MirrorPreference,
     pub files: MirrorPreference,
     pub maven_central: MirrorPreference,
+    #[serde(default)]
+    pub content_files: MirrorPreference,
     pub hosts: MirrorHosts,
 }
 
 #[derive(Debug, Default)]
 pub(super) struct Mirrors {
     settings: MirrorSettings,
-    unavailable: Mutex<HashMap<String, Instant>>,
+    ranking: crate::ranking::Ranking,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(super) struct Alternate {
+    pub(super) url: String,
+    pub(super) preferred: bool,
+}
 impl Mirrors {
     pub(super) fn new(settings: MirrorSettings) -> Self {
         Self {
             settings,
-            unavailable: Mutex::default(),
+            ranking: Default::default(),
         }
     }
 
-    pub(super) fn alternate(&self, original: &str, kind: FetchKind) -> Option<DownloadMirror> {
+    pub(super) fn alternate(&self, original: &str, kind: FetchKind) -> Option<Alternate> {
         let original = Url::parse(original).ok()?;
         let upstream = original.host_str()?;
         let (mirror, path) = mirror_path(&original, upstream)?;
         let host = mirror.host(&self.settings.hosts)?;
         let preference = match (mirror, kind) {
+            (Mirror::Mcim, FetchKind::File) if self.content(original.as_str()) => {
+                self.settings.content_files
+            }
+            (Mirror::Mcim, _) => return None,
             (Mirror::Aliyun, _) => self.settings.maven_central,
             (_, FetchKind::Metadata | FetchKind::UnverifiedMetadata) => self.settings.metadata,
             (_, FetchKind::File | FetchKind::UnverifiedFile) => self.settings.files,
@@ -103,43 +109,120 @@ impl Mirrors {
         {
             return None;
         }
-        let preferred = mirror != Mirror::Mcim && self.prefer_mirror(host, upstream, preference);
+        let preferred = preference == MirrorPreference::MirrorPreferred;
         let mut url = Url::parse(&format!("https://{host}{path}")).ok()?;
         url.set_query(original.query());
-        Some(DownloadMirror {
+        Some(Alternate {
             url: url.into(),
             preferred,
         })
     }
 
-    fn prefer_mirror(&self, mirror: &str, upstream: &str, preference: MirrorPreference) -> bool {
-        let now = Instant::now();
-        let mut unavailable = self.unavailable.lock().expect("mirror availability lock");
-        if unavailable.is_empty() {
-            return preference == MirrorPreference::MirrorPreferred;
-        }
-        unavailable.retain(|_, until| *until > now);
-        !unavailable.contains_key(mirror)
-            && (preference == MirrorPreference::MirrorPreferred
-                || unavailable.contains_key(upstream))
+    pub(super) fn is_mirror_host(&self, host: &str) -> bool {
+        Mirror::for_host(host, &self.settings.hosts).is_some()
     }
-
-    pub(super) fn connect_failed(&self, url: &str) {
-        let Ok(url) = Url::parse(url) else { return };
-        let Some(host) = url.host_str() else { return };
-        let mirror = Mirror::for_host(host, &self.settings.hosts)
-            .or_else(|| mirror_path(&url, host).map(|(mirror, _)| mirror));
-        if let Some(mirror) = mirror
-            && mirror != Mirror::Mcim
-            && mirror.host(&self.settings.hosts).is_some()
+    pub(super) fn is_mirror(&self, url: &str) -> bool {
+        Url::parse(url).is_ok_and(|url| url.host_str().is_some_and(|h| self.is_mirror_host(h)))
+    }
+    pub(super) fn permits_content(&self, url: &Url, allow: fn(&Url) -> bool) -> bool {
+        if url.scheme() != "https"
+            || url.port().is_some()
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.query().is_some()
+            || url.fragment().is_some()
+            || self.settings.content_files == MirrorPreference::OfficialOnly
         {
-            self.unavailable
-                .lock()
-                .expect("mirror availability lock")
-                .insert(host.to_owned(), Instant::now() + CONNECT_COOLDOWN);
+            return false;
         }
+        let Some(host) = Mirror::Mcim.host(&self.settings.hosts) else {
+            return false;
+        };
+        if url.host_str() != Some(host) {
+            return false;
+        }
+        let mut upstream = url.clone();
+        let official = if url.path().starts_with("/data/") {
+            "cdn.modrinth.com"
+        } else if url.path().starts_with("/files/") {
+            "edge.forgecdn.net"
+        } else {
+            return false;
+        };
+        upstream.set_host(Some(official)).is_ok() && allow(&upstream)
     }
-
+    fn content(&self, url: &str) -> bool {
+        Url::parse(url).is_ok_and(|url| {
+            matches!(
+                url.host_str(),
+                Some(
+                    "cdn.modrinth.com"
+                        | "edge.forgecdn.net"
+                        | "media.forgecdn.net"
+                        | "mediafilez.forgecdn.net"
+                )
+            )
+        })
+    }
+    pub(super) fn empirical(&self, url: &str) -> bool {
+        if self.content(url)
+            || self
+                .settings
+                .hosts
+                .mcim
+                .as_ref()
+                .is_some_and(|h| Url::parse(url).is_ok_and(|u| u.host_str() == Some(h.as_ref())))
+        {
+            return self.settings.content_files == MirrorPreference::MirrorPreferred;
+        }
+        self.alternate(url, FetchKind::File).is_some() || self.is_mirror(url)
+    }
+    pub(super) fn candidates(
+        &self,
+        book: &crate::health::Book,
+        originals: &[&str],
+        kind: FetchKind,
+        size: Option<u64>,
+    ) -> Vec<DownloadCandidate> {
+        let mut items = Vec::new();
+        let mut prefer = false;
+        let mut content = false;
+        for &url in originals {
+            if self.is_mirror(url) || items.iter().any(|c: &DownloadCandidate| c.url == url) {
+                continue;
+            }
+            let is_content = self.content(url);
+            content |= is_content;
+            items.push(DownloadCandidate::from(url));
+            let Some(mirror) = self.alternate(url, kind) else {
+                continue;
+            };
+            if items.iter().any(|c| c.url == mirror.url) {
+                continue;
+            }
+            prefer |= mirror.preferred;
+            let community = Url::parse(&mirror.url).is_ok_and(|u| {
+                matches!(
+                    u.host_str()
+                        .and_then(|h| Mirror::for_host(h, &self.settings.hosts)),
+                    Some(Mirror::Mcim | Mirror::Bmclapi)
+                )
+            });
+            let tier = if is_content && !mirror.preferred {
+                Tier::Fallback
+            } else {
+                Tier::Primary
+            };
+            items.push(DownloadCandidate {
+                url: mirror.url,
+                role: Role::Mirror,
+                tier,
+                community,
+                gate: Gate::Ready,
+            });
+        }
+        self.ranking.order(book, items, size, prefer, !content)
+    }
     pub(super) fn download_connection_limit(&self, host: &str) -> NonZeroUsize {
         match Mirror::for_host(host, &self.settings.hosts) {
             Some(Mirror::Bmclapi) => NonZeroUsize::new(BMCLAPI_CONNECTIONS).unwrap(),
@@ -161,7 +244,7 @@ impl Mirrors {
 
 pub(super) async fn fetch_alternate<T, E>(
     original: &str,
-    mirror: Option<DownloadMirror>,
+    mirror: Option<Alternate>,
     fetch: impl AsyncFn(&str) -> Result<T, E>,
 ) -> Result<T, E> {
     let Some(mirror) = mirror else {
@@ -204,10 +287,12 @@ fn mirror_path(url: &Url, host: &str) -> Option<(Mirror, String)> {
         return Some((Mirror::Aliyun, format!("/repository/public/{artifact}")));
     }
     let path = match host {
-        "api.modrinth.com" if path.starts_with("/v2/") => format!("/modrinth{path}"),
-        "api.curseforge.com" if path.starts_with("/v1/") => format!("/curseforge{path}"),
         "cdn.modrinth.com" if path.starts_with("/data/") && url.query().is_none() => path.into(),
-        "edge.forgecdn.net" if path.starts_with("/files/") && url.query().is_none() => path.into(),
+        "edge.forgecdn.net" | "media.forgecdn.net" | "mediafilez.forgecdn.net"
+            if path.starts_with("/files/") && url.query().is_none() =>
+        {
+            path.into()
+        }
         _ => return None,
     };
     Some((Mirror::Mcim, path))

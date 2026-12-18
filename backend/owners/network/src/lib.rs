@@ -10,7 +10,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axlauncher_network_spi::{
-    DownloadBody, DownloadMirror, DownloadProtocol, DownloadResponse, FetchError, FetchKind,
+    DownloadBody, DownloadCandidate, DownloadProtocol, DownloadResponse, FetchError, FetchKind,
     Network, RangeRequest,
 };
 use axlauncher_observability::{Metrics, metric, redact_url};
@@ -20,11 +20,14 @@ use url::Url;
 pub mod auth;
 mod dns;
 pub mod download_metrics;
+mod failure;
 mod file_pool;
 pub mod health;
 pub mod metadata;
 mod mirrors;
 pub mod project_images;
+mod ranking;
+mod redirects;
 mod transfer;
 
 pub use dns::{DnsResolution, DohConfig, DohUpstream};
@@ -57,6 +60,23 @@ pub struct ReqwestNetwork {
 }
 
 impl ReqwestNetwork {
+    /// Apply the same origin admission and feedback to an alternate file transport.
+    pub async fn open_tracked<T>(
+        &self,
+        url: &str,
+        request: impl Future<Output = Result<T, FetchError>>,
+    ) -> Result<T, FetchError> {
+        let mirror = self.mirrors.as_ref().is_some_and(|m| m.is_mirror(url));
+        let _permit = self
+            .health
+            .admit(url, mirror)
+            .ok_or_else(|| FetchError::Retryable("origin circuit unavailable".into()))?;
+        let started = Instant::now();
+        let result = request.await;
+        self.health
+            .record(url, started.elapsed(), result.as_ref().err());
+        result
+    }
     /// A provider that sends every request through `client`.
     pub fn new(client: reqwest::Client) -> Self {
         Self {
@@ -97,10 +117,13 @@ impl ReqwestNetwork {
         dns: DnsResolution,
         allow: fn(&Url) -> bool,
         range_redirect_host: Option<&'static str>,
+        mut settings: MirrorSettings,
     ) -> Result<Self, FetchError> {
+        settings.hosts.aliyun = None;
+        settings.hosts.bmclapi = None;
         Self::build(
             DohConfig::for_resolution(dns),
-            MirrorSettings::default(),
+            settings,
             Some(allow),
             range_redirect_host,
         )
@@ -112,6 +135,8 @@ impl ReqwestNetwork {
         allow: Option<fn(&Url) -> bool>,
         range_redirect_host: Option<&'static str>,
     ) -> Result<Self, FetchError> {
+        let health = health::shared();
+        let mirrors = Arc::new(mirrors::Mirrors::new(settings));
         let factory = file_pool::ClientFactory {
             resolver: Arc::new(dns::DohResolver::new(config)?),
             user_agent: format!(
@@ -119,7 +144,11 @@ impl ReqwestNetwork {
                 env!("CARGO_PKG_VERSION"),
                 std::env::consts::OS
             ),
-            allow,
+            policy: redirects::Policy {
+                allow,
+                mirrors: mirrors.clone(),
+                health: health.clone(),
+            },
         };
         let range_redirect = range_redirect_host
             .zip(allow)
@@ -133,21 +162,26 @@ impl ReqwestNetwork {
             })
             .transpose()?;
         Ok(Self {
-            health: health::shared(),
+            health,
             client: file_pool::build_client(factory.builder().timeout(METADATA_TIMEOUT))?,
             metadata_timeout: Some(METADATA_TIMEOUT),
             files: Arc::new(file_pool::FileClients::lazy(factory)),
-            mirrors: Some(Arc::new(mirrors::Mirrors::new(settings))),
+            mirrors: Some(mirrors),
             request_policy: allow,
             range_redirect,
         })
     }
 
     fn check_target(&self, url: &str) -> Result<(), FetchError> {
-        if self
-            .request_policy
-            .is_some_and(|allow| !Url::parse(url).is_ok_and(|url| allow(&url)))
-        {
+        if self.request_policy.is_some_and(|allow| {
+            !Url::parse(url).is_ok_and(|url| {
+                allow(&url)
+                    || self
+                        .mirrors
+                        .as_ref()
+                        .is_some_and(|m| m.permits_content(&url, allow))
+            })
+        }) {
             return Err(FetchError::Fatal(
                 "request target is outside the download policy".into(),
             ));
@@ -155,21 +189,8 @@ impl ReqwestNetwork {
         Ok(())
     }
 
-    fn alternate(&self, url: &str, kind: FetchKind) -> Option<DownloadMirror> {
+    fn alternate(&self, url: &str, kind: FetchKind) -> Option<mirrors::Alternate> {
         self.mirrors.as_ref()?.alternate(url, kind)
-    }
-
-    fn connect_failed(&self, url: &str) {
-        if let Some(mirrors) = &self.mirrors {
-            mirrors.connect_failed(url);
-        }
-    }
-
-    fn fetch_request_error(&self, url: &str, error: reqwest::Error) -> FetchError {
-        if error.is_connect() {
-            self.connect_failed(url);
-        }
-        transfer::request_error(error, axlauncher_network_spi::Phase::Response).into()
     }
 
     async fn fetch_exact(
@@ -210,7 +231,12 @@ impl ReqwestNetwork {
         let sent = Instant::now();
         let response = metadata::send_api_request(self.client.get(url), retry_timeout)
             .await
-            .map_err(|error| self.fetch_request_error(url, error))?;
+            .map_err(|error| {
+                FetchError::from(transfer::request_error(
+                    error,
+                    axlauncher_network_spi::Phase::Response,
+                ))
+            })?;
         download_metrics::headers(url, sent.elapsed());
         let status = response.status();
         let bytes = response
@@ -269,20 +295,40 @@ impl Network for ReqwestNetwork {
         .await
     }
 
-    fn download_mirror(&self, url: &str, has_digest: bool) -> Option<DownloadMirror> {
-        let kind = if has_digest {
+    fn download_candidates(
+        &self,
+        originals: &[&str],
+        trusted: bool,
+        size: Option<u64>,
+    ) -> Vec<DownloadCandidate> {
+        let kind = if trusted {
             FetchKind::File
         } else {
             FetchKind::UnverifiedFile
         };
-        self.alternate(url, kind)
+        let Some(mirrors) = &self.mirrors else {
+            return originals
+                .iter()
+                .map(|u| DownloadCandidate::from(*u))
+                .collect();
+        };
+        let allowed: Vec<_> = originals
+            .iter()
+            .copied()
+            .filter(|u| {
+                self.request_policy
+                    .is_none_or(|allow| Url::parse(u).is_ok_and(|url| allow(&url)))
+            })
+            .collect();
+        mirrors.candidates(&self.health, &allowed, kind, size)
     }
-
     fn observe_download(&self, url: &str, sample: axlauncher_network_spi::DownloadObservation) {
         self.health.observe(url, sample);
     }
     fn download_estimate(&self, url: &str) -> axlauncher_network_spi::Estimate {
-        self.health.snapshot(url).estimate
+        let mut estimate = self.health.snapshot(url).estimate;
+        estimate.empirical = self.mirrors.as_ref().is_some_and(|m| m.empirical(url));
+        estimate
     }
     fn download_connection_limit(&self, host: &str) -> NonZeroUsize {
         self.mirrors.as_ref().map_or(NonZeroUsize::MAX, |mirrors| {
@@ -304,14 +350,24 @@ impl Network for ReqwestNetwork {
             host = %redact_url(url),
             protocol = ?protocol
         );
-        let result = open_download_inner(self, url, protocol, range)
-            .instrument(span)
+        self.check_target(url)?;
+        let result = self
+            .open_tracked(
+                url,
+                transfer::open_download_inner(
+                    self.files.get()?,
+                    self.range_redirect.as_ref(),
+                    url,
+                    protocol,
+                    range,
+                )
+                .instrument(span),
+            )
             .await;
         metrics
             .histogram(metric::NETWORK_DURATION)
             .observe(started.elapsed());
-        self.health
-            .record(url, started.elapsed(), result.as_ref().err());
+
         if result.is_err() {
             metrics.counter(metric::NETWORK_FAILURES).inc();
         } else {
@@ -319,44 +375,6 @@ impl Network for ReqwestNetwork {
         }
         result
     }
-}
-
-async fn open_download_inner(
-    network: &ReqwestNetwork,
-    url: &str,
-    protocol: DownloadProtocol,
-    range: Option<RangeRequest<'_>>,
-) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
-    network.check_target(url)?;
-    let files = network.files.get()?;
-    let open = async |client: &reqwest::Client, version| {
-        transfer::open(
-            client,
-            url,
-            version,
-            range,
-            network.range_redirect.as_ref(),
-            || network.connect_failed(url),
-        )
-        .await
-    };
-    let response = match protocol {
-        DownloadProtocol::Automatic => {
-            files
-                .auto
-                .send(url, async |client| open(client, None).await)
-                .await
-        }
-        DownloadProtocol::Http1 => open(&files.http1, Some(reqwest::Version::HTTP_11)).await,
-        DownloadProtocol::Http2 => {
-            let version = Some(reqwest::Version::HTTP_2);
-            files
-                .http2
-                .send(url, async |client| open(client, version).await)
-                .await
-        }
-    };
-    response.map_err(FetchError::from)
 }
 
 /// The error a non-success response stands for.

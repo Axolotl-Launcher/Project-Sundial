@@ -57,12 +57,12 @@ fn blocked_verification(
     waiting: std::sync::mpsc::Receiver<()>,
 ) -> Verification {
     let signal = std::sync::Mutex::new(Some((started, waiting)));
-    Arc::new(move |_| {
+    Verification::Custom(Arc::new(move |_| {
         let (started, waiting) = signal.lock().unwrap().take().unwrap();
         started.send(()).unwrap();
         waiting.recv_timeout(Duration::from_secs(5)).unwrap();
         Ok(())
-    })
+    }))
 }
 
 #[test]

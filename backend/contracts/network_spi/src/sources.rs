@@ -12,13 +12,6 @@ pub enum FetchKind {
     UnverifiedFile,
 }
 
-/// An alternate URL that serves the same resource as the supplied URL.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DownloadMirror {
-    pub url: String,
-    pub preferred: bool,
-}
-
 /// A DNS hostname supplied for an HTTPS mirror or proxy.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(try_from = "String")]

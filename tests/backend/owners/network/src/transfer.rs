@@ -161,7 +161,6 @@ async fn open_edge_range(address: &str) -> Result<DownloadResponse<ResponseBody>
         Some(Version::HTTP_11),
         Some(range),
         Some(&redirect),
-        || {},
     )
     .await
 }

@@ -20,6 +20,7 @@ const FALLEN_PROXY: UiKey = "settings.fallen-proxy";
 const DOH: UiKey = "settings.doh";
 const DOWNLOAD_SOURCE_METADATA: UiKey = "settings.download-source.metadata";
 const DOWNLOAD_SOURCE_FILES: UiKey = "settings.download-source.files";
+const DOWNLOAD_SOURCE_CONTENT: UiKey = "settings.download-source.content-files";
 const DOWNLOAD_SOURCE_MAVEN: UiKey = "settings.download-source.maven-central";
 
 fn download_source_key(source: DownloadSource) -> UiKey {
@@ -27,6 +28,7 @@ fn download_source_key(source: DownloadSource) -> UiKey {
         DownloadSource::MinecraftMetadata => DOWNLOAD_SOURCE_METADATA,
         DownloadSource::MinecraftFiles => DOWNLOAD_SOURCE_FILES,
         DownloadSource::MavenCentral => DOWNLOAD_SOURCE_MAVEN,
+        DownloadSource::ContentFiles => DOWNLOAD_SOURCE_CONTENT,
     }
 }
 

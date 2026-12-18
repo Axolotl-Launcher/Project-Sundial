@@ -52,6 +52,14 @@ impl Quota {
         self.try_acquire().then(|| Lease(self.clone()))
     }
 
+    pub(crate) fn full(&self) -> bool {
+        let usage = self
+            .0
+            .usage
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        usage.active >= usage.limit
+    }
     fn try_acquire(&self) -> bool {
         let mut usage = self.0.usage.lock().expect("connection quota lock");
         if usage.active >= usage.limit {

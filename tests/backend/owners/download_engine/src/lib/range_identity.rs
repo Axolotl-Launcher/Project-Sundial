@@ -158,7 +158,14 @@ fn a_trusted_digest_allows_ranges_without_an_etag() {
         split_engine()
             .download_verified(
                 &network,
-                job(&destination, &[PRIMARY], SIZE),
+                crate::DownloadJob {
+                    sha1: Some(
+                        &sha1_smol::Sha1::from(vec![b'a'; SIZE as usize])
+                            .digest()
+                            .to_string(),
+                    ),
+                    ..job(&destination, &[PRIMARY], SIZE)
+                },
                 verify_pattern,
             )
             .await
@@ -275,7 +282,14 @@ fn a_whole_file_digest_allows_rotating_redirect_signatures() {
         split_engine()
             .download_verified(
                 &network,
-                job(&destination, &[PRIMARY], SIZE),
+                crate::DownloadJob {
+                    sha1: Some(
+                        &sha1_smol::Sha1::from(vec![b'a'; SIZE as usize])
+                            .digest()
+                            .to_string(),
+                    ),
+                    ..job(&destination, &[PRIMARY], SIZE)
+                },
                 verify_pattern,
             )
             .await
