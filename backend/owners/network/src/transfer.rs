@@ -5,7 +5,7 @@ use std::time::{Duration, SystemTime};
 
 use axlauncher_network_spi::{
     ByteRange, DownloadBody, DownloadEtag, DownloadRepresentation, DownloadResponse, FetchError,
-    RangeRequest, ResponseRange,
+    Phase, RangeRequest, ResponseRange, TransportFailure,
 };
 use bytes::Bytes;
 use reqwest::header::{
@@ -122,12 +122,12 @@ async fn send(
     }
     let response = tokio::time::timeout(RESPONSE_TIMEOUT, request.send())
         .await
-        .map_err(|_| TransferError::Timeout("download response timed out".into()))?
+        .map_err(|_| timeout(Phase::Response))?
         .map_err(|error| {
             if error.is_connect() {
                 connect_failed();
             }
-            request_error(error)
+            request_error(error, Phase::Response)
         })?;
     let received = response.version();
     let compatible = match version {
@@ -296,15 +296,14 @@ impl ResponseBody {
     pub(super) async fn read(&mut self) -> Result<Option<Bytes>, TransferError> {
         tokio::time::timeout(self.timeout, self.response.chunk())
             .await
-            .map_err(|_| TransferError::Timeout("download body read timed out".into()))?
-            .map_err(request_error)
+            .map_err(|_| timeout(Phase::Body))?
+            .map_err(|error| request_error(error, Phase::Body))
     }
 }
 
 pub(super) enum TransferError {
     Fetch(FetchError),
     Redirect(String),
-    Timeout(String),
 }
 
 impl From<FetchError> for TransferError {
@@ -318,30 +317,76 @@ impl From<TransferError> for FetchError {
         match error {
             TransferError::Fetch(error) => error,
             TransferError::Redirect(detail) => Self::Fatal(detail),
-            TransferError::Timeout(detail) => Self::Retryable(detail),
         }
     }
 }
 
-fn request_error(error: reqwest::Error) -> TransferError {
-    use std::error::Error as _;
-    use std::fmt::Write as _;
-
-    let error = error.without_url();
-    let mut detail = error.to_string();
-    let mut cause = error.source();
-    while let Some(error) = cause {
-        let _ = write!(detail, ": {error}");
-        cause = error.source();
+fn timeout(phase: Phase) -> FetchError {
+    FetchError::Transport {
+        kind: TransportFailure::Timeout(phase),
+        detail: format!("download {phase:?} timed out"),
     }
+}
+
+pub(super) fn request_error(error: reqwest::Error, phase: Phase) -> TransferError {
+    let error = error.without_url();
+    let detail = error.to_string();
     if error.is_redirect() {
-        TransferError::Redirect(detail)
-    } else if error.is_timeout() {
-        TransferError::Timeout(detail)
-    } else if error.is_builder() {
-        FetchError::Fatal(detail).into()
+        return TransferError::Redirect(detail);
+    }
+    if error.is_builder() {
+        return FetchError::Fatal(detail).into();
+    }
+    let kind = classify(&error, phase);
+    FetchError::Transport {
+        kind,
+        detail: format!("{kind:?}: {detail}"),
+    }
+    .into()
+}
+
+fn classify(error: &reqwest::Error, phase: Phase) -> TransportFailure {
+    use std::error::Error as _;
+    use std::io::{Error, ErrorKind};
+    if error.is_timeout() {
+        return TransportFailure::Timeout(if error.is_connect() {
+            Phase::Connect
+        } else {
+            phase
+        });
+    }
+    let mut cause = error.source();
+    while let Some(inner) = cause {
+        cause = inner.source();
+        let Some(io) = inner.downcast_ref::<Error>() else {
+            continue;
+        };
+        if let Some(nested) = io.get_ref() {
+            cause = Some(nested);
+        }
+        match io.kind() {
+            ErrorKind::NotFound | ErrorKind::HostUnreachable if error.is_connect() => {
+                return TransportFailure::Dns;
+            }
+            ErrorKind::InvalidData if error.is_connect() => return TransportFailure::Tls,
+            ErrorKind::ConnectionReset
+            | ErrorKind::ConnectionAborted
+            | ErrorKind::BrokenPipe
+            | ErrorKind::UnexpectedEof => return TransportFailure::Reset,
+            ErrorKind::TimedOut => {
+                return TransportFailure::Timeout(if error.is_connect() {
+                    Phase::Connect
+                } else {
+                    phase
+                });
+            }
+            _ => {}
+        }
+    }
+    if error.is_connect() {
+        TransportFailure::Connect
     } else {
-        FetchError::Retryable(detail).into()
+        TransportFailure::Protocol
     }
 }
 

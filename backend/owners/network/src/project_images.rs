@@ -82,8 +82,13 @@ impl From<TransferError> for ProjectImageError {
     fn from(error: TransferError) -> Self {
         match error {
             TransferError::Redirect(detail) => Self::Redirect(detail),
-            TransferError::Timeout(detail) => Self::Timeout(detail),
-            TransferError::Fetch(FetchError::Retryable(detail)) => Self::TemporaryTransport(detail),
+            TransferError::Fetch(FetchError::Transport {
+                kind: axlauncher_network_spi::TransportFailure::Timeout(_),
+                detail,
+            }) => Self::Timeout(detail),
+            TransferError::Fetch(
+                FetchError::Retryable(detail) | FetchError::Transport { detail, .. },
+            ) => Self::TemporaryTransport(detail),
             TransferError::Fetch(FetchError::HttpRetryable {
                 status,
                 retry_after,

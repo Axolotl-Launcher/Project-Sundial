@@ -1,0 +1,97 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+use super::*;
+const A: &str = "https://example.org/a";
+const B: &str = "https://example.org:443/b";
+fn fail(book: &Book, status: u16) {
+    book.record(
+        A,
+        Duration::ZERO,
+        Some(&FetchError::HttpRetryable {
+            status,
+            retry_after: None,
+        }),
+    );
+}
+#[test]
+fn circuit_tracks_origin_and_limits_probes() {
+    let book = Book::default();
+    for _ in 0..5 {
+        fail(&book, 500);
+    }
+    assert!(matches!(book.snapshot(B).gate, Gate::Open(_)));
+    assert_eq!(book.snapshot("https://example.org:444/a").gate, Gate::Ready);
+    assert!(book.admit(B, false).is_none());
+    book.probe_earliest(A);
+    let one = book.admit(A, true).unwrap();
+    assert!(book.admit(B, true).is_none());
+    drop(one);
+    let _two = [book.admit(A, false).unwrap(), book.admit(B, false).unwrap()];
+    assert!(book.admit(A, false).is_none());
+    fail(&book, 502);
+    assert!(matches!(book.snapshot(A).gate,Gate::Open(t) if t>=Duration::from_secs(23)));
+    book.probe_earliest(B);
+    book.record(A, Duration::from_millis(5), None);
+    assert_eq!(book.snapshot(A).gate, Gate::Ready);
+}
+#[test]
+fn cooldown_and_missing_files_do_not_trip_integrity_gate() {
+    let book = Book::default();
+    for _ in 0..10 {
+        fail(&book, 404);
+        fail(&book, 429);
+        book.record(
+            A,
+            Duration::ZERO,
+            Some(&FetchError::HttpRetryable {
+                status: 503,
+                retry_after: Some(Duration::ZERO),
+            }),
+        );
+    }
+    assert_eq!(book.snapshot(A).failure_rate, 0.0);
+    book.observe(A, Observation::IntegrityMismatch);
+    assert_eq!(book.snapshot(A).gate, Gate::Ready);
+    book.observe(B, Observation::IntegrityMismatch);
+    assert!(matches!(book.snapshot(A).gate,Gate::Open(t) if t.as_secs()==599));
+}
+#[test]
+fn decay_and_recovery_require_a_stable_window() {
+    let mut e = Entry::default();
+    let mut now = Instant::now();
+    for _ in 0..7 {
+        e.update(now, 1.0, Some(Duration::from_millis(200)));
+    }
+    for _ in 0..3 {
+        e.update(now, 1.0, None);
+    }
+    assert!(e.degraded);
+    now += Duration::from_secs(240);
+    for _ in 0..3 {
+        e.update(now, 1.0, Some(Duration::from_millis(200)));
+    }
+    assert!(e.degraded);
+    e.degrade(now + Duration::from_secs(30));
+    assert!(!e.degraded);
+}
+#[test]
+fn throughput_excludes_short_samples() {
+    let book = Book::default();
+    book.observe(
+        A,
+        Observation::Throughput {
+            bytes: 42,
+            active: Duration::from_millis(20),
+        },
+    );
+    assert!(book.snapshot(B).estimate.bytes_per_second.is_none());
+    book.observe(
+        A,
+        Observation::Throughput {
+            bytes: 1024,
+            active: Duration::from_secs(1),
+        },
+    );
+    assert_eq!(book.snapshot(B).estimate.bytes_per_second, Some(1024.0));
+}

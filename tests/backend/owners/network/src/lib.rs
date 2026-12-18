@@ -3,9 +3,9 @@
 
 use super::*;
 use std::cell::RefCell;
+use std::io;
 use std::sync::Mutex;
 
-use axlauncher_network_spi::ServiceHost;
 use reqwest::dns::{Name, Resolve, Resolving};
 
 use super::mirrors::fetch_alternate;
@@ -108,7 +108,7 @@ async fn a_connection_failure_reaches_the_mirror_without_retrying_the_same_host(
     network.metadata_timeout = Some(METADATA_TIMEOUT);
     network.mirrors = Some(Arc::new(mirrors::Mirrors::new(MirrorSettings {
         hosts: MirrorHosts {
-            bmclapi: ServiceHost::parse(mirror),
+            bmclapi: mirror.parse().ok(),
             ..MirrorHosts::default()
         },
         ..MirrorSettings::default()

@@ -51,7 +51,7 @@ impl Mirror {
             Self::Aliyun => &hosts.aliyun,
         }
         .as_ref()
-        .map(ServiceHost::as_str)
+        .map(AsRef::as_ref)
     }
 
     fn for_host(host: &str, hosts: &MirrorHosts) -> Option<Self> {

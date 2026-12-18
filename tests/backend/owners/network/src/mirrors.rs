@@ -10,9 +10,9 @@ const ALIYUN: &str = "aliyun.example.invalid";
 fn configured() -> MirrorSettings {
     MirrorSettings {
         hosts: MirrorHosts {
-            bmclapi: ServiceHost::parse(BMCLAPI),
-            mcim: ServiceHost::parse(MCIM),
-            aliyun: ServiceHost::parse(ALIYUN),
+            bmclapi: BMCLAPI.parse::<ServiceHost>().ok(),
+            mcim: MCIM.parse::<ServiceHost>().ok(),
+            aliyun: ALIYUN.parse::<ServiceHost>().ok(),
         },
         ..MirrorSettings::default()
     }
@@ -316,8 +316,8 @@ fn unset_mirrors_never_add_a_source_and_only_configured_hosts_have_limits() {
 
 #[test]
 fn supplied_hosts_cannot_include_credentials_or_other_url_components() {
-    let host = ServiceHost::parse("Mirror.Example.Invalid").unwrap();
-    assert_eq!(host.as_str(), "mirror.example.invalid");
+    let host = "Mirror.Example.Invalid".parse::<ServiceHost>().unwrap();
+    assert_eq!(host.as_ref(), "mirror.example.invalid");
     for value in [
         "mirror.example.invalid/",
         "mirror.example.invalid:443",
@@ -327,6 +327,6 @@ fn supplied_hosts_cannot_include_credentials_or_other_url_components() {
         "mirror..invalid",
         " mirror.example.invalid",
     ] {
-        assert!(ServiceHost::parse(value).is_none(), "{value}");
+        assert!(value.parse::<ServiceHost>().is_err(), "{value}");
     }
 }

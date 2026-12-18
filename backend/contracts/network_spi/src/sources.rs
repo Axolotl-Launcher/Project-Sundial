@@ -26,30 +26,29 @@ pub struct ServiceHost(String);
 
 impl TryFrom<String> for ServiceHost {
     type Error = &'static str;
-
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        Self::parse(&value).ok_or("invalid service hostname")
+        value.parse()
     }
 }
-
-impl ServiceHost {
-    /// Accepts a bare, qualified ASCII hostname with no URL components.
-    pub fn parse(value: &str) -> Option<Self> {
-        let (_, suffix) = value.rsplit_once('.')?;
-        if value.len() > 253 || !suffix.as_bytes().iter().any(u8::is_ascii_alphabetic) {
-            return None;
+impl std::str::FromStr for ServiceHost {
+    type Err = &'static str;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let invalid = "invalid service hostname";
+        let (_, suffix) = value.rsplit_once('.').ok_or(invalid)?;
+        if value.len() > 253
+            || !suffix.bytes().any(|b| b.is_ascii_alphabetic())
+            || !value.split('.').all(valid_label)
+        {
+            return Err(invalid);
         }
-        value
-            .split('.')
-            .all(valid_label)
-            .then(|| Self(value.to_ascii_lowercase()))
+        Ok(Self(value.to_ascii_lowercase()))
     }
-
-    pub fn as_str(&self) -> &str {
+}
+impl AsRef<str> for ServiceHost {
+    fn as_ref(&self) -> &str {
         &self.0
     }
 }
-
 fn valid_label(label: &str) -> bool {
     let bytes = label.as_bytes();
     bytes.len() <= 63
@@ -58,4 +57,56 @@ fn valid_label(label: &str) -> bool {
         && bytes
             .iter()
             .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-')
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    Original,
+    Mirror,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Tier {
+    Primary,
+    Fallback,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gate {
+    Ready,
+    Probe,
+    Open(std::time::Duration),
+}
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadCandidate {
+    pub url: String,
+    pub role: Role,
+    pub tier: Tier,
+    pub community: bool,
+    pub gate: Gate,
+}
+impl From<&str> for DownloadCandidate {
+    fn from(url: &str) -> Self {
+        Self {
+            url: url.into(),
+            role: Role::Original,
+            tier: Tier::Primary,
+            community: false,
+            gate: Gate::Ready,
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DownloadObservation {
+    Throughput {
+        bytes: u64,
+        active: std::time::Duration,
+    },
+    IntegrityMismatch,
+    LostRace,
+    RangeUnsupported,
+}
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Estimate {
+    pub ttfb: Option<std::time::Duration>,
+    pub bytes_per_second: Option<f64>,
+    pub empirical: bool,
 }

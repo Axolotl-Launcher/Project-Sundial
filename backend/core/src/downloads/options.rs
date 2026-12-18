@@ -80,7 +80,7 @@ fn mirror_preference(preference: SourcePreference) -> MirrorPreference {
 }
 
 fn service_host(host: &str) -> ServiceHost {
-    ServiceHost::parse(host).unwrap_or_else(|| {
+    host.parse().unwrap_or_else(|_| {
         axlauncher_observability::fatal("Invalid built-in download host");
         std::process::abort()
     })

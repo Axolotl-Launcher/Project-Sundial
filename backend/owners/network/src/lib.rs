@@ -3,7 +3,8 @@
 
 //! HTTP and protocol clients.
 
-use std::io::{self, Read};
+mod digest;
+pub use digest::{verify, verify_reader, verify_reader_any};
 use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -20,6 +21,7 @@ pub mod auth;
 mod dns;
 pub mod download_metrics;
 mod file_pool;
+pub mod health;
 pub mod metadata;
 mod mirrors;
 pub mod project_images;
@@ -45,6 +47,7 @@ impl Network for UnimplementedNetwork {
 /// An HTTP provider backed by a `reqwest::Client` supplied by the caller.
 #[derive(Debug, Clone)]
 pub struct ReqwestNetwork {
+    health: Arc<health::Book>,
     client: reqwest::Client,
     metadata_timeout: Option<Duration>,
     files: Arc<file_pool::FileClients>,
@@ -57,6 +60,7 @@ impl ReqwestNetwork {
     /// A provider that sends every request through `client`.
     pub fn new(client: reqwest::Client) -> Self {
         Self {
+            health: Arc::default(),
             files: Arc::new(file_pool::FileClients::ready(file_pool::FileTransports {
                 auto: file_pool::FilePool::single(client.clone()),
                 http1: client.clone(),
@@ -129,6 +133,7 @@ impl ReqwestNetwork {
             })
             .transpose()?;
         Ok(Self {
+            health: health::shared(),
             client: file_pool::build_client(factory.builder().timeout(METADATA_TIMEOUT))?,
             metadata_timeout: Some(METADATA_TIMEOUT),
             files: Arc::new(file_pool::FileClients::lazy(factory)),
@@ -164,7 +169,7 @@ impl ReqwestNetwork {
         if error.is_connect() {
             self.connect_failed(url);
         }
-        FetchError::Retryable(error.to_string())
+        transfer::request_error(error, axlauncher_network_spi::Phase::Response).into()
     }
 
     async fn fetch_exact(
@@ -211,7 +216,12 @@ impl ReqwestNetwork {
         let bytes = response
             .bytes()
             .await
-            .map_err(|error| FetchError::Retryable(error.to_string()))?
+            .map_err(|error| {
+                FetchError::from(transfer::request_error(
+                    error,
+                    axlauncher_network_spi::Phase::Body,
+                ))
+            })?
             .to_vec();
 
         if status.is_success() {
@@ -268,6 +278,12 @@ impl Network for ReqwestNetwork {
         self.alternate(url, kind)
     }
 
+    fn observe_download(&self, url: &str, sample: axlauncher_network_spi::DownloadObservation) {
+        self.health.observe(url, sample);
+    }
+    fn download_estimate(&self, url: &str) -> axlauncher_network_spi::Estimate {
+        self.health.snapshot(url).estimate
+    }
     fn download_connection_limit(&self, host: &str) -> NonZeroUsize {
         self.mirrors.as_ref().map_or(NonZeroUsize::MAX, |mirrors| {
             mirrors.download_connection_limit(host)
@@ -294,6 +310,8 @@ impl Network for ReqwestNetwork {
         metrics
             .histogram(metric::NETWORK_DURATION)
             .observe(started.elapsed());
+        self.health
+            .record(url, started.elapsed(), result.as_ref().err());
         if result.is_err() {
             metrics.counter(metric::NETWORK_FAILURES).inc();
         } else {
@@ -354,44 +372,6 @@ fn status_error(status: reqwest::StatusCode, body: Vec<u8>) -> FetchError {
         };
     }
     FetchError::Retryable(format!("HTTP {status}"))
-}
-
-/// Whether `bytes` hashes to `expected_sha1`, compared without regard to hex case.
-pub fn verify(bytes: &[u8], expected_sha1: &str) -> bool {
-    matches_sha1(sha1_smol::Sha1::from(bytes), expected_sha1)
-}
-
-/// Verifies a stream of bytes without retaining it in memory.
-pub fn verify_reader(source: impl Read, expected_sha1: &str) -> io::Result<bool> {
-    verify_reader_any(source, Some(expected_sha1), &[])
-}
-
-/// A stream matches if its digest equals any digest approved by the manifest.
-pub fn verify_reader_any(
-    mut source: impl Read,
-    primary: Option<&str>,
-    alternatives: &[String],
-) -> io::Result<bool> {
-    let mut hash = sha1_smol::Sha1::new();
-    let mut buffer = [0; 8192];
-    loop {
-        match source.read(&mut buffer) {
-            Ok(0) => {
-                let actual = hex::encode(hash.digest().bytes());
-                return Ok(primary
-                    .into_iter()
-                    .chain(alternatives.iter().map(String::as_str))
-                    .any(|expected| actual.eq_ignore_ascii_case(expected)));
-            }
-            Ok(count) => hash.update(&buffer[..count]),
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(error),
-        }
-    }
-}
-
-fn matches_sha1(hash: sha1_smol::Sha1, expected: &str) -> bool {
-    hex::encode(hash.digest().bytes()).eq_ignore_ascii_case(expected)
 }
 
 #[cfg(test)]

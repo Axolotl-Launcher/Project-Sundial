@@ -113,11 +113,7 @@ impl From<io::Error> for TransferError {
 
 impl TransferError {
     pub(crate) fn retryable(&self) -> bool {
-        matches!(
-            self,
-            Self::Open(FetchError::Retryable(_) | FetchError::HttpRetryable { .. })
-                | Self::Body(FetchError::Retryable(_))
-        )
+        matches!(self,Self::Open(error)|Self::Body(error) if error.is_retryable())
     }
 
     pub(crate) fn retry_hint(&self) -> Option<Duration> {

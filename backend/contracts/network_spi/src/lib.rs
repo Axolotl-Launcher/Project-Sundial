@@ -8,7 +8,10 @@ pub mod auth;
 mod sources;
 mod transfer;
 
-pub use sources::{DownloadMirror, FetchKind, ServiceHost};
+pub use sources::{
+    DownloadCandidate, DownloadMirror, DownloadObservation, Estimate, FetchKind, Gate, Role,
+    ServiceHost, Tier,
+};
 pub use transfer::{
     ByteRange, DownloadBody, DownloadEtag, DownloadProtocol, DownloadRepresentation,
     DownloadResponse, RangeRequest, ResponseRange,
@@ -32,6 +35,22 @@ pub trait Network {
     /// Supplies a mirror for a file transfer with the given integrity guarantee.
     fn download_mirror(&self, _url: &str, _has_digest: bool) -> Option<DownloadMirror> {
         None
+    }
+
+    fn download_candidates(
+        &self,
+        originals: &[&str],
+        _trusted: bool,
+        _size_hint: Option<u64>,
+    ) -> Vec<DownloadCandidate> {
+        originals
+            .iter()
+            .map(|url| DownloadCandidate::from(*url))
+            .collect()
+    }
+    fn observe_download(&self, _url: &str, _sample: DownloadObservation) {}
+    fn download_estimate(&self, _url: &str) -> Estimate {
+        Estimate::default()
     }
 
     /// Caps active file requests to a host, including requests using byte ranges.
@@ -58,9 +77,29 @@ pub trait Network {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Connect,
+    Response,
+    Body,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransportFailure {
+    Dns,
+    Connect,
+    Tls,
+    Reset,
+    Timeout(Phase),
+    Protocol,
+}
+
 /// Why a fetch failed, reduced to what a caller can act on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FetchError {
+    Transport {
+        kind: TransportFailure,
+        detail: String,
+    },
     /// Worth retrying: a timeout, a 5xx, a dropped connection.
     Retryable(String),
     /// A temporary HTTP failure with an optional server-supplied minimum delay.
@@ -83,10 +122,20 @@ pub enum FetchError {
     },
 }
 
+impl FetchError {
+    pub fn is_retryable(&self) -> bool {
+        matches!(
+            self,
+            Self::Transport { .. } | Self::Retryable(_) | Self::HttpRetryable { .. }
+        )
+    }
+}
 impl std::fmt::Display for FetchError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Retryable(reason) => write!(formatter, "retryable: {reason}"),
+            Self::Transport { detail: reason, .. } | Self::Retryable(reason) => {
+                write!(formatter, "retryable: {reason}")
+            }
             Self::HttpRetryable { status, .. } => write!(formatter, "HTTP {status}"),
             Self::Fatal(reason) => formatter.write_str(reason),
             Self::Rejected { status, body } if body.is_empty() => {
