@@ -121,7 +121,10 @@ fn picked_detail(project: &ProjectRef, checked: bool, plan: Option<&ContentPlan>
         })
 }
 
-fn requested_root<'a>(installed: &ProjectRef, notes: &'a [PlanNote]) -> Option<&'a ProjectRef> {
+pub(super) fn requested_root<'a>(
+    installed: &ProjectRef,
+    notes: &'a [PlanNote],
+) -> Option<&'a ProjectRef> {
     notes
         .iter()
         .filter(|note| &note.project == installed)

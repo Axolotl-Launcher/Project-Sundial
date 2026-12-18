@@ -150,7 +150,7 @@ pub fn checkout_row(
     id: impl Into<ElementId>,
     art: impl IntoElement,
     name: impl IntoElement,
-    detail: impl Into<SharedString>,
+    detail: impl IntoElement,
     cx: &App,
 ) -> crate::Stateful<Div> {
     let colors = Palette::current(cx).colors();
@@ -177,10 +177,10 @@ pub fn checkout_row(
         .child(
             v_flex().flex_1().min_w_0().gap_1().child(name).child(
                 div()
-                    .truncate()
+                    .min_w_0()
                     .text_size(ROW_DETAIL)
                     .text_color(cx.theme().muted_foreground)
-                    .child(detail.into()),
+                    .child(detail),
             ),
         )
 }

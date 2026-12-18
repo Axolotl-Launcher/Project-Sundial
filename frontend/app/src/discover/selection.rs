@@ -5,7 +5,8 @@
 //! dependencies the background plan adds, and the controls to check or
 //! remove each entry.
 
-use axlauncher_core::desktop::content::{ResourceKind, UnresolvedReason};
+use crate::content_cart::review::unresolved_key;
+use axlauncher_core::desktop::content::ResourceKind;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     AnyElement, App, AppContext, CheckboxState, Context, Div, Entity, InputState, IntoElement,
@@ -230,13 +231,4 @@ fn detail_text(detail: &RowDetail, cx: &App) -> String {
         RowDetail::Unresolved(reason) => unresolved_key(*reason),
     };
     tr(cx, key).to_owned()
-}
-
-fn unresolved_key(reason: UnresolvedReason) -> &'static str {
-    match reason {
-        UnresolvedReason::NoCompatibleVersion => "content-cart.no-compatible-version",
-        UnresolvedReason::ProjectUnavailable => "content-cart.project-unavailable",
-        UnresolvedReason::ManualOnly => "content-cart.manual-only",
-        UnresolvedReason::Catalog => "content-cart.catalog-error",
-    }
 }

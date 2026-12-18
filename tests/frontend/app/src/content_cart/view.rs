@@ -17,6 +17,8 @@ fn every_review_heading_and_reason_has_copy_in_both_languages() {
         ResourceKind::DataPack,
     ];
     let reasons = [
+        UnresolvedReason::MinecraftVersion,
+        UnresolvedReason::Loader,
         UnresolvedReason::NoCompatibleVersion,
         UnresolvedReason::ProjectUnavailable,
         UnresolvedReason::ManualOnly,

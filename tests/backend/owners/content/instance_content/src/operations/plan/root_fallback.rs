@@ -120,3 +120,28 @@ async fn fallback_catalog_error_preserves_the_original_reason_and_names_the_offl
     assert_eq!(error.reason, UnresolvedReason::ProjectUnavailable);
     assert_eq!(error.unavailable_fallback, Some(Platform::CurseForge));
 }
+
+#[tokio::test]
+async fn a_preferred_alternate_beta_does_not_displace_a_curseforge_release() {
+    let mut catalog = counterpart_catalog();
+    let mut parent = catalog.forge[&42].clone();
+    parent["modId"] = json!(43);
+    parent["id"] = json!(102);
+    parent["dependencies"] = json!([{"modId": 42, "relationType": 3}]);
+    catalog.forge.insert(43, parent);
+    let mut beta = version("root", "beta", Vec::new());
+    beta["version_type"] = json!("beta");
+    catalog.versions.insert("root".into(), vec![beta]);
+    let mut input = fallback_request();
+    let parent = ProjectRef::new(Platform::CurseForge, 43);
+    input.roots = vec![parent.clone()];
+    let parts = plan(Some(&catalog), &catalog, input)
+        .await
+        .unwrap()
+        .into_parts();
+    assert!(parts.unresolved.is_empty());
+    assert!(parts.notes.is_empty());
+    assert_eq!(parts.install.len(), 2);
+    assert_eq!(parts.install[0].record.project, forge());
+    assert_eq!(parts.sources.required_by(&forge()).next(), Some(&parent));
+}
