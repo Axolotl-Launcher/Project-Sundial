@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use axlauncher_download_spi::{DownloadJob, DownloadMode};
+use axlauncher_network::download_metrics;
 use axlauncher_network_spi::{DownloadBody, FetchError, Network};
 use axlauncher_storage::AtomicFile;
 use futures::future::{Either, select};
@@ -122,9 +123,11 @@ impl<Net: Network> Transfer<'_, Net> {
         let admission = self.admit(false, None).await.ok()?;
         // Only run a duplicate if the primary can keep its buffer.
         let buffer = self.resources.buffers.try_lease()?;
+        download_metrics::hedge_started();
         within_deadline(self.receive_asset(admission, buffer, asset, &AtomicU64::default()))
             .await
             .ok()
+            .inspect(|_| download_metrics::hedge_won())
     }
 
     async fn receive_asset(

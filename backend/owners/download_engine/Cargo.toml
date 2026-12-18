@@ -10,6 +10,10 @@ description = "Bounded concurrent downloads with digest verification and atomic 
 repository.workspace = true
 license.workspace = true
 
+[[test]]
+name = "download_scenarios"
+path = "../../../tests/backend/owners/download_engine/tests/scenarios.rs"
+
 [dependencies]
 axlauncher_download_spi = { workspace = true }
 axlauncher_network = { workspace = true }
@@ -23,6 +27,7 @@ url = { workspace = true }
 
 [dev-dependencies]
 axlauncher_worker = { workspace = true }
+sha1_smol = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 

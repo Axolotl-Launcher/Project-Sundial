@@ -18,6 +18,7 @@ use url::Url;
 
 pub mod auth;
 mod dns;
+pub mod download_metrics;
 mod file_pool;
 pub mod metadata;
 mod mirrors;
@@ -201,9 +202,11 @@ impl ReqwestNetwork {
             Some(quota) => Some(quota.acquire().await.expect("mirror quota is never closed")),
             None => None,
         };
+        let sent = Instant::now();
         let response = metadata::send_api_request(self.client.get(url), retry_timeout)
             .await
             .map_err(|error| self.fetch_request_error(url, error))?;
+        download_metrics::headers(url, sent.elapsed());
         let status = response.status();
         let bytes = response
             .bytes()
@@ -293,6 +296,8 @@ impl Network for ReqwestNetwork {
             .observe(started.elapsed());
         if result.is_err() {
             metrics.counter(metric::NETWORK_FAILURES).inc();
+        } else {
+            download_metrics::headers(url, started.elapsed());
         }
         result
     }

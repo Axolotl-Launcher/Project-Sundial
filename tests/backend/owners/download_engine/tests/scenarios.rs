@@ -1,0 +1,299 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Manually run performance scenarios. Keep these ignored until PR 3 acceptance.
+use axlauncher_download_engine::{DownloadEngine, DownloadJob};
+use axlauncher_download_spi::DownloadMode;
+use axlauncher_network::{ReqwestNetwork, download_metrics};
+use axlauncher_network_spi::{
+    DownloadBody, DownloadMirror, DownloadProtocol, DownloadResponse, FetchError, Network,
+    RangeRequest,
+};
+use futures::{StreamExt, stream};
+use std::num::{NonZeroU64, NonZeroUsize};
+use std::path::Path;
+use std::sync::atomic::Ordering::Relaxed;
+use std::time::{Duration, Instant};
+
+#[path = "../../../../support/download_http.rs"]
+mod download_http;
+use download_http::{Fault, Origin};
+const MIB: usize = 1024 * 1024;
+const MIRROR: &str = "https://mirror.test";
+struct Lab {
+    client: ReqwestNetwork,
+    paths: std::collections::HashMap<usize, [String; 2]>,
+    official: Origin,
+    mirror: Origin,
+    scenario: u8,
+    content: bool,
+}
+
+impl Network for Lab {
+    async fn fetch(&self, url: &str) -> Result<Vec<u8>, FetchError> {
+        self.client.fetch(url).await
+    }
+    fn download_mirror(&self, url: &str, _: bool) -> Option<DownloadMirror> {
+        Some(DownloadMirror {
+            url: format!("{MIRROR}/{}", url.rsplit('/').next()?),
+            preferred: self.scenario == 6,
+        })
+    }
+    fn download_connection_limit(&self, host: &str) -> NonZeroUsize {
+        if host == "mirror.test" {
+            NonZeroUsize::new(if self.content { 4 } else { 16 }).unwrap()
+        } else {
+            NonZeroUsize::MAX
+        }
+    }
+    async fn open_download(
+        &self,
+        url: &str,
+        protocol: DownloadProtocol,
+        range: Option<RangeRequest<'_>>,
+    ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
+        if !url.starts_with(MIRROR) && matches!(self.scenario, 3 | 9) {
+            self.official.stats.requests.fetch_add(1, Relaxed);
+            tokio::time::sleep(Duration::from_secs(15)).await;
+            return Err(FetchError::Retryable("connect timeout".into()));
+        }
+        let size: usize = url.rsplit('/').next().unwrap().parse().unwrap();
+        let address = &self.paths[&size][usize::from(url.starts_with(MIRROR))];
+        self.client.open_download(address, protocol, range).await
+    }
+}
+
+impl Lab {
+    async fn new(scenario: u8, content: bool) -> Self {
+        let official = Origin::start(move |i| match scenario {
+            2 => Fault {
+                latency: Duration::from_millis(300),
+                stall: if i % 50 == 0 {
+                    Duration::from_secs(10)
+                } else {
+                    Duration::ZERO
+                },
+                ..Fault::default()
+            },
+            4 => Fault {
+                rate: 20 * 1024,
+                ..Fault::default()
+            },
+            _ => Fault::default(),
+        })
+        .await;
+        let mirror = Origin::start(move |_| Fault {
+            tamper: scenario == 6,
+            ..Fault::default()
+        })
+        .await;
+        let paths = (1..=20)
+            .map(|i| i * MIB)
+            .chain([4096, 500 * MIB])
+            .map(|n| {
+                (
+                    n,
+                    [
+                        format!("{}/{n}", official.url),
+                        format!("{}/{n}", mirror.url),
+                    ],
+                )
+            })
+            .collect();
+        Self {
+            paths,
+            official,
+            mirror,
+            client: ReqwestNetwork::desktop().unwrap(),
+            scenario,
+            content,
+        }
+    }
+    async fn file(
+        &self,
+        engine: &DownloadEngine,
+        dest: &Path,
+        i: usize,
+        size: usize,
+        sha1: &str,
+    ) -> Result<(), String> {
+        let hosts: &[&str] = if !self.content {
+            &["resources.download.minecraft.net"]
+        } else if i % 2 == 0 {
+            &["cdn.modrinth.com"]
+        } else {
+            &[
+                "edge.forgecdn.net",
+                "media.forgecdn.net",
+                "mediafilez.forgecdn.net",
+            ]
+        };
+        let urls: Vec<_> = hosts
+            .iter()
+            .map(|host| format!("https://{host}/{i}/{size}"))
+            .collect();
+        let mode = if self.content {
+            DownloadMode::ModpackFile
+        } else if size < MIB {
+            DownloadMode::MinecraftAsset
+        } else {
+            DownloadMode::Batch
+        };
+        engine
+            .download(
+                self,
+                DownloadJob {
+                    sources: &urls.iter().map(String::as_str).collect::<Vec<_>>(),
+                    destination: dest,
+                    sha1: Some(sha1),
+                    sha1_alternatives: &[],
+                    size: Some(size as u64),
+                    mode,
+                },
+            )
+            .await
+    }
+    fn report(&self) {
+        for (role, origin) in [("official", &self.official), ("mirror", &self.mirror)] {
+            let stats = &origin.stats;
+            println!(
+                "{role} requests={} peak={} bytes={}",
+                stats.requests.load(Relaxed),
+                stats.peak.load(Relaxed),
+                stats.bytes.load(Relaxed)
+            );
+        }
+    }
+}
+
+fn digest(size: usize) -> String {
+    let mut sha = sha1_smol::Sha1::new();
+    let block = [0; 65536];
+    for i in (0..size).step_by(block.len()) {
+        sha.update(&block[..(size - i).min(block.len())]);
+    }
+    sha.digest().to_string()
+}
+
+async fn scenario(id: u8, content: bool) {
+    let lab = Lab::new(id, content).await;
+    let root = tempfile::tempdir().unwrap();
+    let engine = DownloadEngine::default();
+    if id == 7 {
+        engine.set_speed_limit(NonZeroU64::new(2 * MIB as u64));
+    }
+    let sizes: Vec<_> = if content {
+        vec![MIB; 300]
+    } else if matches!(id, 1..=3) {
+        std::iter::repeat_n(4096, 3000)
+            .chain((0..60).map(|i| (1 + i % 20) * MIB))
+            .collect()
+    } else {
+        vec![MIB; 32]
+    };
+    let hashes: std::collections::HashMap<_, _> = sizes
+        .iter()
+        .copied()
+        .collect::<std::collections::HashSet<_>>()
+        .into_iter()
+        .map(|n| (n, digest(n)))
+        .collect();
+    let total = sizes.len();
+    let start = Instant::now();
+    let mut jobs = stream::iter(sizes.into_iter().enumerate())
+        .map(async |(i, n)| {
+            let dest = root.path().join(i.to_string());
+            let result = lab.file(&engine, &dest, i, n, &hashes[&n]).await;
+            if id == 6 && dest.exists() {
+                assert!(
+                    axlauncher_network::verify_reader(
+                        std::fs::File::open(dest).unwrap(),
+                        &hashes[&n]
+                    )
+                    .unwrap()
+                );
+            }
+            result
+        })
+        .buffer_unordered(256)
+        .boxed_local();
+    let (mut tail, mut failed) = (start, 0);
+    for i in 1..=total {
+        failed += usize::from(jobs.next().await.unwrap().is_err());
+        if i == total * 95 / 100 {
+            tail = Instant::now();
+        }
+    }
+    download_metrics::tail(tail.elapsed());
+    println!(
+        "S{id} content={content} duration={:?} tail={:?} failed={failed} hedge/won/rescue={:?}",
+        start.elapsed(),
+        tail.elapsed(),
+        download_metrics::counts()
+    );
+    lab.report();
+}
+
+macro_rules! bench {
+    ($name:ident,$id:literal,$content:literal) => {
+        #[tokio::test]
+        #[ignore = "manual download benchmark"]
+        async fn $name() {
+            scenario($id, $content).await;
+        }
+    };
+}
+bench!(s1_many_small_objects, 1, false);
+#[tokio::test]
+#[ignore = "manual download benchmark"]
+async fn s2_latency_and_stalls() {
+    scenario(2, false).await;
+    scenario(2, true).await;
+}
+bench!(s3_official_blackhole, 3, false);
+bench!(s4_throttled_origin, 4, false);
+#[tokio::test]
+#[ignore = "manual restart benchmark"]
+async fn s5_restart_resume() {
+    restart_resume().await;
+}
+bench!(s6_corrupted_mirror, 6, false);
+bench!(s7_speed_cap, 7, false);
+bench!(s8_official_mod_sources, 8, true);
+bench!(s9_mcim_fallback, 9, true);
+
+async fn restart_resume() {
+    const SIZE: usize = 500 * MIB;
+    const CHILD: &str = "AXL_SCENARIO_RESTART_DIR";
+    let hash = digest(SIZE);
+    if let Some(dir) = std::env::var_os(CHILD) {
+        let engine = DownloadEngine::default();
+        engine.set_speed_limit(NonZeroU64::new(32 * MIB as u64));
+        let lab = Lab::new(5, false).await;
+        let dest = Path::new(&dir).join("artifact");
+        let run = lab.file(&engine, &dest, 0, SIZE, &hash);
+        tokio::select! {
+            result=run=>std::process::exit(if result.is_ok(){51}else{52}),
+            ()=async {while engine.stats().bytes_received<SIZE as u64/2 {tokio::time::sleep(Duration::from_millis(10)).await;}}=>std::process::exit(50),
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--ignored", "--exact", "s5_restart_resume"])
+        .env(CHILD, dir.path())
+        .status()
+        .unwrap();
+    assert_eq!(status.code(), Some(50));
+    let lab = Lab::new(5, false).await;
+    let engine = DownloadEngine::default();
+    lab.file(&engine, &dir.path().join("artifact"), 0, SIZE, &hash)
+        .await
+        .unwrap();
+    println!(
+        "re-downloaded bytes={}",
+        engine
+            .stats()
+            .bytes_received
+            .saturating_sub(SIZE as u64 / 2)
+    );
+}

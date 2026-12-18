@@ -9,6 +9,10 @@ use axlauncher_network_spi::{DownloadProtocol, Network};
 
 use crate::ReqwestNetwork;
 
+#[path = "../../../../support/download_http.rs"]
+mod download_http;
+#[path = "transfer/faults.rs"]
+mod faults;
 #[path = "../../../../support/http2.rs"]
 mod http2;
 
