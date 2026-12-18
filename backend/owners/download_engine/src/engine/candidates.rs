@@ -105,13 +105,10 @@ fn choose(
         let Some(priority) = source.priority(engine.resources) else {
             continue;
         };
-        let full = source.host.as_ref().is_some_and(|host| {
-            let limit = engine
-                .policy
-                .connections_per_host
-                .min(network.download_connection_limit(host));
-            engine.hosts.for_key(host.clone(), limit).full()
-        });
+        let full = source
+            .host
+            .as_ref()
+            .is_some_and(|host| engine.host_full(host, network));
         let key = (priority.delay, full, priority.used, candidate.tier);
         if best.as_ref().is_none_or(|(current, _, _)| key < *current) {
             best = Some((key, index, priority));

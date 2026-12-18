@@ -20,6 +20,7 @@ use crate::weighted::{FileShare, WeightedConnections};
 use axlauncher_download_spi::{DownloadFailure, DownloadMode};
 
 pub(super) struct SourceResources<'a> {
+    pub(super) budget: crate::transfer::Budget,
     pub(super) policy: &'a DownloadPolicy,
     pub(super) resources: &'a TransferResources,
     pub(super) hosts: &'a Quotas<String>,
@@ -27,6 +28,44 @@ pub(super) struct SourceResources<'a> {
 }
 
 impl<'a> SourceResources<'a> {
+    fn host(&self, host: &str, network: &impl Network) -> crate::resources::Quota {
+        let limit = self
+            .policy
+            .connections_per_host
+            .min(network.download_connection_limit(host));
+        self.hosts.for_key(host.to_owned(), limit)
+    }
+    pub(super) fn host_full(&self, host: &str, network: &impl Network) -> bool {
+        self.host(host, network).full()
+    }
+    fn plan(&self, job: DownloadJob<'a>, lane: Lane, trusted: bool) -> crate::transfer::Plan<'_> {
+        crate::transfer::Plan {
+            job,
+            trusted,
+            hosts: self.hosts,
+            limit: self.policy.connections_per_host,
+            shares: &self.connection_shares[lane as usize],
+            budget: &self.budget,
+        }
+    }
+    fn register(&self, job: DownloadJob<'_>) -> FileShare<'a> {
+        self.connection_shares[Lane::for_mode(job.mode) as usize]
+            .register(job.size, self.file_connections())
+    }
+    fn protocol(&self, asset: bool) -> DownloadProtocol {
+        if asset {
+            DownloadProtocol::Automatic
+        } else {
+            self.policy.protocol
+        }
+    }
+    pub(super) fn file_connections(&self) -> usize {
+        self.policy.connections_per_file.get()
+    }
+    pub(super) fn minimum_split(&self) -> u64 {
+        self.policy.min_split.get()
+    }
+
     pub(super) fn new(
         policy: &'a DownloadPolicy,
         resources: &'a TransferResources,
@@ -34,6 +73,7 @@ impl<'a> SourceResources<'a> {
         connection_shares: &'a [WeightedConnections; 2],
     ) -> Self {
         Self {
+            budget: crate::transfer::Budget::default(),
             policy,
             resources,
             hosts,
@@ -141,21 +181,16 @@ impl<'a> Source<'a> {
                 "invalid download URL".into(),
             )));
         };
-        let limit = engine
-            .policy
-            .connections_per_host
-            .min(network.download_connection_limit(host));
-        let host = engine.hosts.for_key(host.clone(), limit);
+        let host = engine.host(host, network);
         let asset = job.mode == DownloadMode::MinecraftAsset;
         let lane = Lane::for_mode(job.mode);
-        let protocol = if asset {
-            DownloadProtocol::Automatic
-        } else {
-            engine.policy.protocol
-        };
+        let protocol = engine.protocol(asset);
         let buffered = check.is_none().then(|| SmallAsset::for_job(job)).flatten();
         let share = self.file_share(engine, job, protocol, buffered.is_some());
+        let plan = engine.plan(job, lane, trusted(job, check));
         let transfer = Transfer {
+            plan: &plan,
+            signal: crate::watch::Signal::default(),
             resources: engine.resources,
             protocol,
             network,
@@ -169,22 +204,30 @@ impl<'a> Source<'a> {
         };
         written.store(self.written, Ordering::Relaxed);
         if let Some(asset) = buffered {
-            return transfer.buffered_asset(asset, written).await;
+            return transfer
+                .compete(
+                    Box::pin(transfer.buffered_asset(asset, written)),
+                    check,
+                    written,
+                )
+                .await;
         }
-        let strategy = FileTransfer {
-            transfer: &transfer,
-            parallelism: engine.policy.connections_per_file.get(),
-            min_split: engine.policy.min_split.get(),
-            has_digest: trusted(job, check),
-            probe_unknown: job.mode == DownloadMode::Standalone,
-            written,
+        let primary = async {
+            let strategy = FileTransfer {
+                transfer: &transfer,
+                parallelism: engine.file_connections(),
+                min_split: engine.minimum_split(),
+                has_digest: trusted(job, check),
+                probe_unknown: job.mode == DownloadMode::Standalone,
+                written,
+            };
+            let mut staging =
+                receive_to_disk(strategy, job, &mut self.staging, &mut self.mode, wait).await?;
+            verify(&mut staging, job, check).await?;
+            Ok(staging)
         };
-        let mut staging =
-            receive_to_disk(strategy, job, &mut self.staging, &mut self.mode, wait).await?;
-        verify(&mut staging, job, check).await?;
-        Ok(staging)
+        transfer.compete(Box::pin(primary), check, written).await
     }
-
     /// Registers a file that splits its ranges by the connections other files leave free.
     ///
     /// Ranged assets join HTTP/1.1 files, so the last large objects of a batch
@@ -199,10 +242,8 @@ impl<'a> Source<'a> {
     ) -> Option<FileShare<'r>> {
         let ranged_asset =
             job.mode == DownloadMode::MinecraftAsset && !matches!(self.mode, TransferMode::Whole);
-        (!buffered && (protocol == DownloadProtocol::Http1 || ranged_asset)).then(|| {
-            engine.connection_shares[Lane::for_mode(job.mode) as usize]
-                .register(job.size, engine.policy.connections_per_file.get())
-        })
+        (!buffered && (protocol == DownloadProtocol::Http1 || ranged_asset))
+            .then(|| engine.register(job))
     }
 
     fn settle_progress(&mut self, written: &AtomicU64) {

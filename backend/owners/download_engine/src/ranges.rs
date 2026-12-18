@@ -163,6 +163,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         {
             return Err(TransferError::RangeUnavailable);
         }
+        self.transfer.signal.ranged.store(true, Ordering::Relaxed);
         let source = RangeSource { total, validator };
         let mut progress = RangeProgress {
             source,

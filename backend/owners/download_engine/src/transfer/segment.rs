@@ -101,6 +101,25 @@ impl SegmentActivity {
         self.written.store(end, Relaxed);
     }
 
+    pub(crate) async fn write_tail(
+        &self,
+        stage: &crate::stage::Stage,
+        bytes: bytes::Bytes,
+        lease: crate::resources::Lease,
+    ) -> std::io::Result<()> {
+        let start = self.remaining().start;
+        let Some(n) = self.reserve(start, bytes.len()) else {
+            return Ok(());
+        };
+        stage
+            .write(
+                start,
+                bytes.slice(..n),
+                Arc::new(lease),
+                self.written.clone(),
+            )
+            .await
+    }
     pub(crate) fn remaining(&self) -> ByteRange {
         ByteRange {
             start: self.reserved.load(Relaxed),

@@ -29,13 +29,15 @@ mod small_asset;
 pub(crate) use segment::{CopyResult, SegmentActivity};
 pub(crate) use small_asset::SmallAsset;
 
-/// Duplicate small-asset requests that may run at once across all files.
-const HEDGE_LIMIT: usize = 32;
+/// Shared by whole files, small objects and range tails.
+const HEDGE_LIMIT: usize = 8;
 
 pub(crate) struct TransferResources {
     connections: Connections,
     asset_requests: Quota,
-    hedges: Quota,
+    pub(crate) hedges: Quota,
+    pub(crate) mirror_hedges: crate::resources::Quotas<String>,
+    pub(crate) rates: [crate::watch::Rates; 4],
     buffers: Quota,
     bandwidth: Bandwidth,
     bytes_received: AtomicU64,
@@ -54,6 +56,8 @@ impl TransferResources {
             asset_requests: Quota::new(
                 NonZeroUsize::new(DEFAULT_CONCURRENCY).unwrap_or(NonZeroUsize::MIN),
             ),
+            mirror_hedges: crate::resources::Quotas::default(),
+            rates: Default::default(),
             hedges: Quota::new(NonZeroUsize::new(HEDGE_LIMIT).unwrap_or(NonZeroUsize::MIN)),
             buffers: Quota::new(NonZeroUsize::new(slots).unwrap()),
             bandwidth: Bandwidth::new(rate),
@@ -62,6 +66,9 @@ impl TransferResources {
         }
     }
 
+    pub(crate) fn limited(&self) -> bool {
+        self.bandwidth.is_limited()
+    }
     pub(crate) fn connection_usage(&self) -> (usize, usize) {
         self.connections.usage()
     }
@@ -80,6 +87,8 @@ impl TransferResources {
 }
 
 pub(crate) struct Transfer<'a, Net> {
+    pub(crate) plan: &'a Plan<'a>,
+    pub(crate) signal: crate::watch::Signal,
     pub(crate) resources: &'a TransferResources,
     pub(crate) protocol: DownloadProtocol,
     pub(crate) network: &'a Net,
@@ -179,6 +188,9 @@ pub(crate) struct Admission<'a> {
 }
 
 impl<Net: Network> Transfer<'_, Net> {
+    pub(crate) fn hedges_allowed(&self) -> bool {
+        !self.resources.limited() && tokio::runtime::Handle::try_current().is_ok()
+    }
     pub(crate) async fn whole(
         &self,
         mut connection: Connection<'_, impl DownloadBody>,
@@ -193,7 +205,7 @@ impl<Net: Network> Transfer<'_, Net> {
             share.set_remaining(None);
         }
         let activity = SegmentActivity::whole();
-        self.copy_body(&mut connection.response.body, stage, &activity, false)
+        self.copy_body(&mut connection.response.body, stage, &activity, None)
             .await
     }
 
@@ -210,7 +222,7 @@ impl<Net: Network> Transfer<'_, Net> {
         self.whole(connection, stage).await
     }
 
-    async fn open(
+    pub(crate) async fn open(
         &self,
         range: Option<RangeRequest<'_>>,
         recovery: bool,
@@ -258,17 +270,20 @@ impl<Net: Network> Transfer<'_, Net> {
         admission: Admission<'s>,
         range: Option<RangeRequest<'_>>,
     ) -> Result<Connection<'s, impl DownloadBody>, TransferError> {
+        self.signal.sent();
         self.attempts.record_request();
-        let response = self
-            .network
-            .open_download(self.source, self.protocol, range)
-            .await
-            .map_err(|error| {
-                self.resources
-                    .cooldowns
-                    .observe(self.origin, &error, self.attempts);
-                TransferError::Open(error)
-            })?;
+        let response = Box::pin(
+            self.network
+                .open_download(self.source, self.protocol, range),
+        )
+        .await
+        .map_err(|error| {
+            self.resources
+                .cooldowns
+                .observe(self.origin, &error, self.attempts);
+            TransferError::Open(error)
+        })?;
+        self.signal.received();
         Ok(Connection {
             response,
             _admission: admission,
@@ -330,7 +345,7 @@ impl<Net: Network> Transfer<'_, Net> {
             .await
     }
 
-    async fn copy_segment(
+    pub(crate) async fn copy_segment(
         &self,
         stage: &Stage,
         expected: ResponseRange,
@@ -345,8 +360,13 @@ impl<Net: Network> Transfer<'_, Net> {
         {
             return Err(TransferError::RangeUnavailable);
         }
-        self.copy_body(&mut response.body, stage, activity, true)
-            .await
+        self.copy_body(
+            &mut response.body,
+            stage,
+            activity,
+            Some(expected.interval.start),
+        )
+        .await
     }
 
     async fn copy_body(
@@ -354,10 +374,11 @@ impl<Net: Network> Transfer<'_, Net> {
         body: &mut impl DownloadBody,
         stage: &Stage,
         activity: &SegmentActivity,
-        ranged: bool,
+        offset: Option<u64>,
     ) -> Result<(), TransferError> {
         let started = tokio::time::Instant::now();
-        let mut position = activity.request().start;
+        let start = offset.unwrap_or_default();
+        let mut position = start;
         while !activity.reached(position)
             && let Some((chunk, buffer)) = self.read(body).await.map_err(TransferError::Body)?
         {
@@ -368,12 +389,12 @@ impl<Net: Network> Transfer<'_, Net> {
             self.network.observe_download(
                 self.source,
                 axlauncher_network_spi::DownloadObservation::Throughput {
-                    bytes: position - activity.request().start,
+                    bytes: position - start,
                     active: started.elapsed(),
                 },
             );
         }
-        if ranged {
+        if offset.is_some() {
             activity.ended(position)
         } else {
             Ok(())
@@ -398,6 +419,7 @@ impl<Net: Network> Transfer<'_, Net> {
         buffer: Arc<Lease>,
     ) -> Result<(), TransferError> {
         let length = chunk.len() as u64;
+        self.signal.bytes.fetch_add(length, Ordering::Relaxed);
         self.resources
             .bytes_received
             .fetch_add(length, Ordering::Relaxed);
@@ -424,4 +446,38 @@ impl<Net: Network> Transfer<'_, Net> {
         }
         Ok(())
     }
+}
+
+impl<Net: Network> Transfer<'_, Net> {
+    pub(crate) async fn read_tail(
+        &self,
+        body: &mut impl DownloadBody,
+        len: usize,
+    ) -> Option<(Bytes, Lease)> {
+        let lease = self.resources.buffers.try_lease()?;
+        let mut bytes = Vec::with_capacity(len);
+        while let Some(chunk) = body.next_chunk().await.ok()? {
+            self.resources
+                .bytes_received
+                .fetch_add(chunk.len() as u64, Ordering::Relaxed);
+            (chunk.len() <= len - bytes.len()).then_some(())?;
+            self.resources.bandwidth.acquire(chunk.len()).await;
+            bytes.extend_from_slice(&chunk);
+        }
+        (bytes.len() == len).then(|| (bytes.into(), lease))
+    }
+}
+#[derive(Default)]
+pub(crate) struct Budget {
+    pub(crate) used: std::sync::atomic::AtomicUsize,
+    pub(crate) active: tokio::sync::Mutex<()>,
+}
+
+pub(crate) struct Plan<'a> {
+    pub(crate) job: crate::DownloadJob<'a>,
+    pub(crate) trusted: bool,
+    pub(crate) hosts: &'a crate::resources::Quotas<String>,
+    pub(crate) limit: NonZeroUsize,
+    pub(crate) shares: &'a crate::weighted::WeightedConnections,
+    pub(crate) budget: &'a Budget,
 }

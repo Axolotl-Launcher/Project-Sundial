@@ -1,0 +1,152 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Per-request clocks start at dispatch, excluding time queued for admission.
+use axlauncher_network_spi::Estimate;
+use std::collections::VecDeque;
+use std::sync::{
+    Arc, Mutex, PoisonError, Weak,
+    atomic::{AtomicU64, Ordering::Relaxed},
+};
+use std::time::Duration;
+use tokio::time::{Instant, sleep};
+
+#[derive(Default)]
+pub(crate) struct Rates(Mutex<Vec<Weak<AtomicU64>>>);
+impl Rates {
+    fn register(&self) -> Arc<AtomicU64> {
+        let rate = Arc::new(AtomicU64::new(0));
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.retain(|v| v.strong_count() != 0);
+        all.push(Arc::downgrade(&rate));
+        rate
+    }
+    fn median(&self) -> Option<f64> {
+        let mut rates: Vec<_> = self
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter_map(Weak::upgrade)
+            .map(|v| v.load(Relaxed))
+            .filter(|v| *v > 0)
+            .collect();
+        if rates.len() < 4 {
+            return None;
+        }
+        rates.sort_unstable();
+        let i = rates.len() / 2;
+        Some((rates[i] as f64 + rates[(rates.len() - 1) / 2] as f64) * 0.5)
+    }
+}
+const TICK: Duration = Duration::from_millis(500);
+const WINDOW: Duration = Duration::from_secs(3);
+#[derive(Default)]
+pub(crate) struct Signal {
+    pub(crate) ranged: std::sync::atomic::AtomicBool,
+    start: std::sync::OnceLock<Instant>,
+    headers: std::sync::OnceLock<Instant>,
+    pub(crate) bytes: AtomicU64,
+}
+impl Signal {
+    pub(crate) fn sent(&self) {
+        self.start.get_or_init(Instant::now);
+    }
+    pub(crate) fn received(&self) {
+        self.headers.get_or_init(Instant::now);
+    }
+}
+pub(crate) async fn slow(
+    signal: &Signal,
+    estimate: Estimate,
+    size: Option<u64>,
+    rates: &Rates,
+) -> bool {
+    let cold = estimate.empirical && estimate.ttfb.is_none();
+    let limit = estimate.ttfb.map_or(
+        if cold {
+            Duration::from_millis(250)
+        } else {
+            Duration::from_secs(2)
+        },
+        |t| (t * 3).clamp(Duration::from_millis(1500), Duration::from_secs(6)),
+    );
+    let mut detector = Detector::default();
+    let sample = rates.register();
+    loop {
+        sleep(if cold && signal.headers.get().is_none() {
+            limit
+        } else {
+            TICK
+        })
+        .await;
+        let Some(start) = signal.start.get() else {
+            continue;
+        };
+        if signal.headers.get().is_none() && start.elapsed() >= limit {
+            return cold;
+        }
+        let Some(headers) = signal.headers.get() else {
+            continue;
+        };
+        let ref_rate = rates
+            .median()
+            .or(estimate.bytes_per_second)
+            .unwrap_or_default();
+        if detector.slow(
+            *headers,
+            signal.bytes.load(Relaxed),
+            size,
+            ref_rate * 0.25,
+            &sample,
+        ) {
+            return false;
+        }
+    }
+}
+#[derive(Default)]
+struct Detector {
+    history: VecDeque<(Instant, u64)>,
+    progress: Option<Instant>,
+    below: Option<Instant>,
+}
+impl Detector {
+    fn slow(
+        &mut self,
+        headers: Instant,
+        bytes: u64,
+        size: Option<u64>,
+        threshold: f64,
+        sample: &AtomicU64,
+    ) -> bool {
+        let now = Instant::now();
+        if self.history.back().map_or(0, |v| v.1) != bytes {
+            self.progress = Some(now);
+        }
+        if now.duration_since(self.progress.unwrap_or(headers)) >= Duration::from_secs(4) {
+            return true;
+        }
+        self.history.push_back((now, bytes));
+        while self
+            .history
+            .get(1)
+            .is_some_and(|v| now.duration_since(v.0) >= WINDOW)
+        {
+            self.history.pop_front();
+        }
+        let (then, old) = self.history[0];
+        let rate =
+            bytes.saturating_sub(old) as f64 / now.duration_since(then).as_secs_f64().max(0.001);
+        sample.store(rate as u64, Relaxed);
+        if now.duration_since(then) < WINDOW || rate >= threshold.max(16384.) {
+            self.below = None;
+            return false;
+        }
+        now.duration_since(*self.below.get_or_insert(now)) >= WINDOW
+            && size.is_none_or(|n| n.saturating_sub(bytes) as f64 > 4. * rate)
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../tests/backend/owners/download_engine/src/watch.rs"]
+mod tests;

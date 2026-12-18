@@ -195,7 +195,15 @@ async fn run<Net: Network>(
     mut pause: watch::Receiver<Option<u16>>,
     activity: Arc<SegmentActivity>,
 ) -> (Work, CopyResult, Arc<SegmentActivity>) {
-    let copying = transfer.segment(
+    let request = Transfer {
+        signal: crate::watch::Signal::default(),
+        ..*transfer
+    };
+    if initial.is_some() {
+        request.signal.sent();
+        request.signal.received();
+    }
+    let copying = request.segment(
         stage,
         source.total,
         source.validator.as_ref(),
@@ -203,6 +211,7 @@ async fn run<Net: Network>(
         &activity,
         initial,
     );
+    let copying = request.steal(copying, stage, source.total, &activity);
     let status = tokio::select! {
         biased;
         status = pause.wait_for(Option::is_some) => status.expect("active range schedule").expect("cooldown status"),
