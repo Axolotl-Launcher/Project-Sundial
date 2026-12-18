@@ -26,6 +26,7 @@ pub mod health;
 pub mod metadata;
 mod mirrors;
 pub mod project_images;
+#[path = "transfer/race.rs"]
 mod race;
 mod ranking;
 pub use race::{cold_race, set_download_cap_active};
@@ -74,7 +75,17 @@ impl ReqwestNetwork {
             .admit(url, mirror)
             .ok_or_else(|| FetchError::Retryable("origin circuit unavailable".into()))?;
         let started = Instant::now();
-        let result = request.await;
+        let timeout = header_timeout(self.health.snapshot(url).estimate.ttfb);
+        let result = tokio::time::timeout(timeout, request)
+            .await
+            .unwrap_or_else(|_| {
+                Err(FetchError::Transport {
+                    kind: axlauncher_network_spi::TransportFailure::Timeout(
+                        axlauncher_network_spi::Phase::Response,
+                    ),
+                    detail: "download response timed out".into(),
+                })
+            });
         self.health
             .record(url, started.elapsed(), result.as_ref().err());
         result
@@ -160,7 +171,7 @@ impl ReqwestNetwork {
                         .builder()
                         .redirect(reqwest::redirect::Policy::none()),
                 )
-                .map(|client| transfer::RangeRedirect::new(host, client, allow))
+                .map(|client| transfer::RangeRedirect::new(host, client, allow, health.clone()))
             })
             .transpose()?;
         Ok(Self {
@@ -194,83 +205,7 @@ impl ReqwestNetwork {
     fn alternate(&self, url: &str, kind: FetchKind) -> Option<mirrors::Alternate> {
         self.mirrors.as_ref()?.alternate(url, kind)
     }
-
-    async fn fetch_exact(
-        &self,
-        url: &str,
-        retry_timeout: Option<Duration>,
-    ) -> Result<Vec<u8>, FetchError> {
-        let started = Instant::now();
-        let metrics = Metrics::global();
-        metrics.counter(metric::NETWORK_REQUESTS).inc();
-        let span = tracing::info_span!("network.fetch", host = %redact_url(url));
-        let result = self
-            .fetch_exact_inner(url, retry_timeout)
-            .instrument(span)
-            .await;
-        metrics
-            .histogram(metric::NETWORK_DURATION)
-            .observe(started.elapsed());
-        if result.is_err() {
-            metrics.counter(metric::NETWORK_FAILURES).inc();
-        }
-        result
-    }
-
-    async fn fetch_exact_inner(
-        &self,
-        url: &str,
-        retry_timeout: Option<Duration>,
-    ) -> Result<Vec<u8>, FetchError> {
-        self.check_target(url)?;
-        let _permit = match self.mirrors.as_ref().and_then(|mirrors| {
-            let parsed = Url::parse(url).ok()?;
-            mirrors.buffered_quota(parsed.host_str()?)
-        }) {
-            Some(quota) => Some(quota.acquire().await.expect("mirror quota is never closed")),
-            None => None,
-        };
-        let mirror = self.mirrors.as_ref().is_some_and(|m| m.is_mirror(url));
-        let _admission = self
-            .health
-            .admit(url, mirror)
-            .ok_or_else(|| FetchError::Retryable("origin circuit unavailable".into()))?;
-        let sent = Instant::now();
-        let response = metadata::send_api_request(self.client.get(url), retry_timeout)
-            .await
-            .map_err(|error| {
-                FetchError::from(transfer::request_error(
-                    error,
-                    axlauncher_network_spi::Phase::Response,
-                ))
-            })
-            .inspect_err(|error| self.health.record(url, sent.elapsed(), Some(error)))?;
-        let elapsed = sent.elapsed();
-        download_metrics::headers(url, elapsed);
-        let status = response.status();
-        let error = (!status.is_success()).then(|| FetchError::HttpRetryable {
-            status: status.as_u16(),
-            retry_after: None,
-        });
-        self.health.record(url, elapsed, error.as_ref());
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|error| {
-                FetchError::from(transfer::request_error(
-                    error,
-                    axlauncher_network_spi::Phase::Body,
-                ))
-            })?
-            .to_vec();
-
-        if status.is_success() {
-            return Ok(bytes);
-        }
-        Err(status_error(status, bytes))
-    }
 }
-
 fn redirect_policy(allow: Option<fn(&Url) -> bool>) -> reqwest::redirect::Policy {
     reqwest::redirect::Policy::custom(move |attempt| {
         if allow.is_some_and(|allow| !allow(attempt.url())) {
@@ -373,12 +308,14 @@ impl Network for ReqwestNetwork {
             protocol = ?protocol
         );
         self.check_target(url)?;
+        let permit = self.mirror_permit(url).await?;
         let result = self
             .open_tracked(
                 url,
                 transfer::open_download_inner(
                     self.files.get()?,
                     self.range_redirect.as_ref(),
+                    permit,
                     url,
                     protocol,
                     range,
@@ -417,3 +354,9 @@ fn status_error(status: reqwest::StatusCode, body: Vec<u8>) -> FetchError {
 #[cfg(test)]
 #[path = "../../../../tests/backend/owners/network/src/lib.rs"]
 mod tests;
+
+fn header_timeout(estimate: Option<Duration>) -> Duration {
+    estimate.map_or(Duration::from_secs(15), |t| {
+        (t * 4).clamp(Duration::from_secs(4), Duration::from_secs(20))
+    })
+}

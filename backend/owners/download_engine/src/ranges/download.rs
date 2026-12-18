@@ -84,13 +84,17 @@ where
     let share = transfer.share;
     let mut cooldown = None;
     let mut demand = parallelism;
+    let mut endgame = false;
     loop {
         let now = Instant::now();
-        let allowed = share.map_or(parallelism, |share| share.target().max(1));
+        let (slots, allowed) = range_capacity(transfer, parallelism, &mut segments, &mut endgame);
         if cooldown.is_none() {
             dispatch(work, &mut segments, &active, allowed, now, &start);
         }
-        let hungry = cooldown.is_none() && active.len() >= allowed && segments.can_split(now);
+        let hungry = slots > active.len()
+            && cooldown.is_none()
+            && active.len() >= allowed
+            && segments.can_split(now);
         update_demand(
             share,
             &mut demand,
@@ -223,4 +227,31 @@ async fn run<Net: Network>(
     stage.drain().await;
     let result = activity.finish(Err(TransferError::CoolingDown(status)));
     (work, result, activity)
+}
+fn range_capacity(
+    transfer: &Transfer<'_, impl Network>,
+    parallelism: usize,
+    segments: &mut Segments,
+    endgame: &mut bool,
+) -> (usize, usize) {
+    let share = transfer.share;
+    let slots = transfer
+        .plan
+        .budget
+        .requests
+        .remaining(transfer.source)
+        .saturating_sub(2);
+    let tail = transfer.resources.endgame(transfer.lane);
+    if tail != *endgame {
+        *endgame = tail;
+        segments.endgame(tail);
+        if let Some(s) = share {
+            s.set_endgame(tail);
+        }
+    }
+    let allowed = share
+        .map_or(parallelism, |share| share.target().max(1))
+        .min(slots.max(1));
+
+    (slots, allowed)
 }

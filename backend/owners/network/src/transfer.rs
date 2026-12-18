@@ -18,6 +18,7 @@ use url::Url;
 pub(super) async fn open_download_inner(
     files: &crate::file_pool::FileTransports,
     redirect: Option<&RangeRedirect>,
+    permit: Option<tokio::sync::SemaphorePermit<'static>>,
     url: &str,
     protocol: DownloadProtocol,
     range: Option<RangeRequest<'_>>,
@@ -40,7 +41,9 @@ pub(super) async fn open_download_inner(
                 .await
         }
     };
-    response.map_err(FetchError::from)
+    let mut response = response.map_err(FetchError::from)?;
+    response.body._permit = permit;
+    Ok(response)
 }
 
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -73,14 +76,21 @@ pub(super) struct RangeRedirect {
     host: &'static str,
     client: Client,
     allows: fn(&Url) -> bool,
+    health: std::sync::Arc<crate::health::Book>,
 }
 
 impl RangeRedirect {
-    pub(super) fn new(host: &'static str, client: Client, allows: fn(&Url) -> bool) -> Self {
+    pub(super) fn new(
+        host: &'static str,
+        client: Client,
+        allows: fn(&Url) -> bool,
+        health: std::sync::Arc<crate::health::Book>,
+    ) -> Self {
         Self {
             host,
             client,
             allows,
+            health,
         }
     }
 
@@ -97,7 +107,12 @@ impl RangeRedirect {
         if !is_download_redirect(probe.status()) {
             return None;
         }
-        redirect_target(&probe, self.allows)
+        redirect_target(&probe, self.allows).filter(|target| {
+            matches!(
+                self.health.snapshot(target.as_str()).gate,
+                axlauncher_network_spi::Gate::Ready
+            )
+        })
     }
 }
 
@@ -204,7 +219,11 @@ async fn describe(response: Response) -> Result<DownloadResponse<ResponseBody>, 
         length,
         range,
         representation,
-        body: ResponseBody { response, timeout },
+        body: ResponseBody {
+            response,
+            timeout,
+            _permit: None,
+        },
     })
 }
 
@@ -305,6 +324,7 @@ fn parse_range(value: &str) -> Option<ResponseRange> {
 pub(super) struct ResponseBody {
     response: Response,
     timeout: Duration,
+    _permit: Option<tokio::sync::SemaphorePermit<'static>>,
 }
 
 impl DownloadBody for ResponseBody {

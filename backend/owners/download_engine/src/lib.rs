@@ -13,6 +13,7 @@ mod connections;
 mod engine;
 mod hedge;
 mod ranges;
+mod rescue;
 mod resources;
 mod retry;
 mod stage;

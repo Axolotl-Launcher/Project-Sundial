@@ -43,10 +43,10 @@ impl Route {
             .clone()
             .unwrap_or_else(|| {
                 super::download_options::DownloadOptions::from_preferences(
-                    Default::default(),
-                    Default::default(),
-                    Default::default(),
-                    Default::default(),
+                    axlauncher_state::SourcePreference::default(),
+                    axlauncher_state::SourcePreference::default(),
+                    axlauncher_state::SourcePreference::default(),
+                    axlauncher_state::SourcePreference::default(),
                 )
                 .mirrors()
             });

@@ -87,3 +87,84 @@ async fn run(sources: &[&str], winner: &str, size: usize) {
     assert_eq!(engine.stats().active_connections, 0);
     assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
 }
+
+struct Tail {
+    calls: RefCell<Vec<(String, u64)>>,
+    total: u64,
+}
+struct Body {
+    bytes: Option<bytes::Bytes>,
+    stall: bool,
+}
+impl DownloadBody for Body {
+    async fn next_chunk(&mut self) -> Result<Option<bytes::Bytes>, FetchError> {
+        if self.bytes.is_none() && self.stall {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+        Ok(self.bytes.take())
+    }
+}
+impl Network for Tail {
+    async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
+        unreachable!()
+    }
+    async fn open_download(
+        &self,
+        url: &str,
+        _: DownloadProtocol,
+        range: Option<RangeRequest<'_>>,
+    ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
+        let interval = range.unwrap().interval;
+        let stall = url == PRIMARY;
+        self.calls
+            .borrow_mut()
+            .push((url.to_owned(), interval.start));
+        let length = interval.end - interval.start;
+        let n = if stall { 1024 } else { length };
+        Ok(DownloadResponse {
+            length: Some(length),
+            range: Some(axlauncher_network_spi::ResponseRange {
+                interval,
+                total: self.total,
+            }),
+            representation: None,
+            body: Body {
+                bytes: Some(vec![42; n as usize].into()),
+                stall,
+            },
+        })
+    }
+}
+#[test]
+fn trusted_ranges_move_only_the_unwritten_suffix() {
+    paused(async {
+        check_tail(65 * 1024).await;
+        check_tail(256 * 1024).await;
+    });
+}
+async fn check_tail(size: u64) {
+    let root = tempfile::tempdir().unwrap();
+    let dest = root.path().join("file");
+    let network = Tail {
+        total: size,
+        calls: RefCell::default(),
+    };
+    let engine = DownloadEngine::new(crate::DownloadPolicy {
+        connections_per_file: std::num::NonZeroUsize::MIN,
+        ..crate::DownloadPolicy::default()
+    });
+    let bytes = vec![42; size as usize];
+    let hash = sha1_smol::Sha1::from(&bytes).digest().to_string();
+    let mut request = job(&dest, &[PRIMARY, ALTERNATE], size);
+    request.sha1 = Some(&hash);
+    tokio::time::timeout(Duration::from_secs(10), engine.download(&network, request))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        network.calls.take(),
+        [(PRIMARY.to_owned(), 0), (ALTERNATE.to_owned(), 1024)]
+    );
+    assert_eq!(std::fs::read(dest).unwrap(), bytes);
+    assert_eq!(engine.stats().active_connections, 0);
+}

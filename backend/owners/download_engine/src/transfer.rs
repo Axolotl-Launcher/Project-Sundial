@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::fmt;
-use std::io;
 use std::num::{NonZeroU64, NonZeroUsize};
-use std::sync::Arc;
+
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -13,12 +11,12 @@ use axlauncher_network_spi::{
     ByteRange, DownloadBody, DownloadProtocol, DownloadResponse, FetchError, Network, RangeRequest,
     ResponseRange,
 };
-use bytes::Bytes;
+
 use url::Origin;
 
 use crate::connections::{ConnectionLease, Connections, Lane};
 use crate::resources::{BUFFER_BYTES, Bandwidth, Lease, Quota};
-use crate::retry::{Attempts, Cooldowns, origin_throttle};
+use crate::retry::{Attempts, Cooldowns};
 use crate::stage::Stage;
 use crate::weighted::{FileShare, ShareLease};
 
@@ -66,6 +64,9 @@ impl TransferResources {
         }
     }
 
+    pub(crate) fn endgame(&self, lane: Lane) -> bool {
+        self.connections.endgame(lane)
+    }
     pub(crate) fn limited(&self) -> bool {
         self.bandwidth.is_limited()
     }
@@ -101,78 +102,8 @@ pub(crate) struct Transfer<'a, Net> {
     pub(crate) lane: Lane,
 }
 
-#[derive(Debug)]
-pub(crate) enum TransferError {
-    Open(FetchError),
-    Body(FetchError),
-    Disk(io::Error),
-    Invalid(String),
-    IntegrityMismatch(String),
-    RangeUnavailable,
-    CoolingDown(u16),
-    RetryWaitExceeded,
-    RecoveryExhausted,
-    RangeRecoveryExhausted(Box<TransferError>),
-    RangeWaitExceeded(Box<TransferError>),
-}
-
-impl From<io::Error> for TransferError {
-    fn from(error: io::Error) -> Self {
-        Self::Disk(error)
-    }
-}
-
-impl TransferError {
-    pub(crate) fn retryable(&self) -> bool {
-        matches!(self,Self::Open(error)|Self::Body(error) if error.is_retryable())
-    }
-
-    pub(crate) fn retry_hint(&self) -> Option<Duration> {
-        match self {
-            Self::Open(FetchError::HttpRetryable { retry_after, .. }) => *retry_after,
-            _ => None,
-        }
-    }
-
-    pub(crate) fn origin_throttle(&self) -> bool {
-        self.throttle_status().is_some()
-    }
-
-    pub(crate) fn throttle_status(&self) -> Option<u16> {
-        match self {
-            Self::CoolingDown(status) => Some(*status),
-            Self::Open(error) => origin_throttle(error).map(|(status, _)| status),
-            _ => None,
-        }
-    }
-}
-
-impl fmt::Display for TransferError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            // Rejection bodies can contain credentials or signed URLs from the server.
-            Self::Open(FetchError::Rejected { status, .. }) => {
-                write!(formatter, "opening download: HTTP {status}")
-            }
-            Self::Open(error) => write!(formatter, "opening download: {error}"),
-            Self::Body(error) => write!(formatter, "reading download body: {error}"),
-            Self::Invalid(reason) | Self::IntegrityMismatch(reason) => formatter.write_str(reason),
-            Self::Disk(error) => write!(formatter, "cannot write download: {error}"),
-            Self::RangeUnavailable => formatter.write_str("source did not honor the byte range"),
-            Self::CoolingDown(status) => write!(formatter, "HTTP {status}: origin is cooling down"),
-            Self::RetryWaitExceeded => formatter.write_str("retry delay exceeds the wait budget"),
-            Self::RecoveryExhausted => formatter.write_str("retry budget exhausted"),
-            Self::RangeRecoveryExhausted(error) => {
-                write!(formatter, "retry budget exhausted: {error}")
-            }
-            Self::RangeWaitExceeded(error) => write!(
-                formatter,
-                "range recovery exceeded the wait budget: {error}"
-            ),
-        }
-    }
-}
-
+mod error;
+pub(crate) use error::TransferError;
 pub(crate) struct Connection<'a, Body> {
     pub(crate) response: DownloadResponse<Body>,
     // Closes the response body before admitting another request.
@@ -271,6 +202,9 @@ impl<Net: Network> Transfer<'_, Net> {
         range: Option<RangeRequest<'_>>,
     ) -> Result<Connection<'s, impl DownloadBody>, TransferError> {
         self.signal.sent();
+        if !self.plan.budget.requests.reserve(self.source) {
+            return Err(TransferError::RecoveryExhausted);
+        }
         self.attempts.record_request();
         let response = Box::pin(
             self.network
@@ -368,107 +302,11 @@ impl<Net: Network> Transfer<'_, Net> {
         )
         .await
     }
-
-    async fn copy_body(
-        &self,
-        body: &mut impl DownloadBody,
-        stage: &Stage,
-        activity: &SegmentActivity,
-        offset: Option<u64>,
-    ) -> Result<(), TransferError> {
-        let started = tokio::time::Instant::now();
-        let start = offset.unwrap_or_default();
-        let mut position = start;
-        while !activity.reached(position)
-            && let Some((chunk, buffer)) = self.read(body).await.map_err(TransferError::Body)?
-        {
-            self.write_chunk(stage, &mut position, chunk, activity, Arc::new(buffer))
-                .await?;
-        }
-        if !self.resources.bandwidth.is_limited() {
-            self.network.observe_download(
-                self.source,
-                axlauncher_network_spi::DownloadObservation::Throughput {
-                    bytes: position - start,
-                    active: started.elapsed(),
-                },
-            );
-        }
-        if offset.is_some() {
-            activity.ended(position)
-        } else {
-            Ok(())
-        }
-    }
-
-    async fn read(
-        &self,
-        body: &mut impl DownloadBody,
-    ) -> Result<Option<(Bytes, Lease)>, FetchError> {
-        let buffer = self.resources.buffers.acquire().await;
-        let chunk = body.next_chunk().await?;
-        Ok(chunk.map(|chunk| (chunk, buffer)))
-    }
-
-    async fn write_chunk(
-        &self,
-        stage: &Stage,
-        position: &mut u64,
-        chunk: Bytes,
-        activity: &SegmentActivity,
-        buffer: Arc<Lease>,
-    ) -> Result<(), TransferError> {
-        let length = chunk.len() as u64;
-        self.signal.bytes.fetch_add(length, Ordering::Relaxed);
-        self.resources
-            .bytes_received
-            .fetch_add(length, Ordering::Relaxed);
-        if activity.exceeds_request(*position, length) {
-            return Err(TransferError::RangeUnavailable);
-        }
-        let mut pieces = (0..chunk.len())
-            .step_by(BUFFER_BYTES)
-            .map(|start| chunk.slice(start..(start + BUFFER_BYTES).min(chunk.len())));
-        while let Some((bytes, length)) = pieces.next().and_then(|bytes| {
-            let length = activity.reserve(*position, bytes.len())?;
-            Some((bytes, length))
-        }) {
-            self.resources.bandwidth.acquire(length).await;
-            stage
-                .write(
-                    *position,
-                    bytes.slice(..length),
-                    buffer.clone(),
-                    activity.written.clone(),
-                )
-                .await?;
-            *position += length as u64;
-        }
-        Ok(())
-    }
 }
-
-impl<Net: Network> Transfer<'_, Net> {
-    pub(crate) async fn read_tail(
-        &self,
-        body: &mut impl DownloadBody,
-        len: usize,
-    ) -> Option<(Bytes, Lease)> {
-        let lease = self.resources.buffers.try_lease()?;
-        let mut bytes = Vec::with_capacity(len);
-        while let Some(chunk) = body.next_chunk().await.ok()? {
-            self.resources
-                .bytes_received
-                .fetch_add(chunk.len() as u64, Ordering::Relaxed);
-            (chunk.len() <= len - bytes.len()).then_some(())?;
-            self.resources.bandwidth.acquire(chunk.len()).await;
-            bytes.extend_from_slice(&chunk);
-        }
-        (bytes.len() == len).then(|| (bytes.into(), lease))
-    }
-}
+mod copy;
 #[derive(Default)]
 pub(crate) struct Budget {
+    pub(crate) requests: crate::retry::Requests,
     pub(crate) used: std::sync::atomic::AtomicUsize,
     pub(crate) active: tokio::sync::Mutex<()>,
 }

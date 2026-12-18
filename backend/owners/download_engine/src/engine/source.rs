@@ -20,10 +20,10 @@ use crate::weighted::{FileShare, WeightedConnections};
 use axlauncher_download_spi::{DownloadFailure, DownloadMode};
 
 pub(super) struct SourceResources<'a> {
-    pub(super) budget: crate::transfer::Budget,
-    pub(super) policy: &'a DownloadPolicy,
+    budget: crate::transfer::Budget,
+    policy: &'a DownloadPolicy,
     pub(super) resources: &'a TransferResources,
-    pub(super) hosts: &'a Quotas<String>,
+    hosts: &'a Quotas<String>,
     connection_shares: &'a [WeightedConnections; 2],
 }
 
@@ -314,6 +314,15 @@ impl<'a> Source<'a> {
         }
     }
 
+    pub(super) fn transient(&self) -> bool {
+        !self.integrity_retry_used && self.error.as_ref().is_none_or(may_rescue)
+    }
+    pub(super) fn restart(&mut self) {
+        self.attempts.reset();
+        self.delay = None;
+        self.done = false;
+        self.exhausted = false;
+    }
     pub(super) fn failure_rank(&self) -> Option<u8> {
         Some(match self.error.as_ref()? {
             TransferError::IntegrityMismatch(_) | TransferError::Invalid(_) => 4,
@@ -422,5 +431,17 @@ fn mirror_unavailable(error: Option<&TransferError>) -> bool {
         Some(TransferError::CoolingDown(_) | TransferError::RetryWaitExceeded) => true,
         Some(error) => error.retryable(),
         None => false,
+    }
+}
+
+fn may_rescue(error: &TransferError) -> bool {
+    match error {
+        TransferError::RangeRecoveryExhausted(e) | TransferError::RangeWaitExceeded(e) => {
+            may_rescue(e)
+        }
+        TransferError::CoolingDown(_)
+        | TransferError::RecoveryExhausted
+        | TransferError::RetryWaitExceeded => true,
+        _ => error.retryable(),
     }
 }

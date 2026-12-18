@@ -61,6 +61,7 @@ pub(crate) async fn slow(
     estimate: Estimate,
     size: Option<u64>,
     rates: &Rates,
+    endgame: impl Fn() -> bool,
 ) -> bool {
     let cold = estimate.empirical && estimate.ttfb.is_none();
     let limit = estimate.ttfb.map_or(
@@ -83,7 +84,13 @@ pub(crate) async fn slow(
         let Some(start) = signal.start.get() else {
             continue;
         };
-        if signal.headers.get().is_none() && start.elapsed() >= limit {
+        let tail = endgame();
+        let threshold = if tail && !cold {
+            (limit / 2).max(Duration::from_secs(1))
+        } else {
+            limit
+        };
+        if signal.headers.get().is_none() && start.elapsed() >= threshold {
             return cold;
         }
         let Some(headers) = signal.headers.get() else {
@@ -97,7 +104,7 @@ pub(crate) async fn slow(
             *headers,
             signal.bytes.load(Relaxed),
             size,
-            ref_rate * 0.25,
+            ref_rate * if tail { 0.5 } else { 0.25 },
             &sample,
         ) {
             return false;

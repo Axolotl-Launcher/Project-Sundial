@@ -159,3 +159,14 @@ async fn file_clients_are_built_on_the_first_transfer_and_shared_by_clones() {
     assert!(network.files.is_built());
     assert!(clone.files.is_built());
 }
+
+#[test]
+fn adaptive_download_deadlines_are_bounded() {
+    assert_eq!(header_timeout(None), Duration::from_secs(15));
+    for (observed, seconds) in [(1, 4), (3, 12), (30, 20)] {
+        assert_eq!(
+            header_timeout(Some(Duration::from_secs(observed))),
+            Duration::from_secs(seconds)
+        );
+    }
+}

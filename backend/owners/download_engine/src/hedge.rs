@@ -137,9 +137,9 @@ impl<Net: Network> Transfer<'_, Net> {
         }
         let mut primary = std::pin::pin!(primary);
         let cold = tokio::select! {
-        biased;
-        result=&mut primary=>return result,
-        cold=self.slow(&self.signal,self.plan.job.size)=>cold,
+            biased;
+            result = &mut primary => return result,
+            cold = self.slow(&self.signal, self.plan.job.size) => cold,
         };
         if self.signal.ranged.load(Relaxed) {
             return primary.await;
@@ -153,16 +153,30 @@ impl<Net: Network> Transfer<'_, Net> {
         let progress = Arc::new(AtomicU64::default());
         let mut backup = Box::pin(other.duplicate(check, &progress));
         let result = tokio::select! {
-        biased;
-        result=&mut primary=>match result{
-        Ok(stage)=>{self.network.observe_download(other.source,DownloadObservation::LostRace);return Ok(stage)},
-        Err(error @ TransferError::Disk(_))=>return Err(error),
-        Err(error)=>backup.await.map_err(|_|error),
-        },
-        result=&mut backup=>match result{
-        Ok(stage)=>{self.network.observe_download(self.source,DownloadObservation::LostRace);Ok(stage)},
-        Err(_)=>return primary.await,
-        },
+            biased;
+            result = &mut primary => match result {
+                Ok(stage) => {
+                    self.network.observe_download(other.source, DownloadObservation::LostRace);
+                    return Ok(stage);
+                }
+                Err(error @ TransferError::Disk(_)) => return Err(error),
+                Err(error) => match backup.await {
+                    Ok(file) => {
+                        if matches!(error, TransferError::IntegrityMismatch(_)) {
+                            self.network.observe_download(self.source, DownloadObservation::IntegrityMismatch);
+                        }
+                        Ok(file)
+                    }
+                    Err(_) => Err(error),
+                },
+            },
+            result = &mut backup => match result {
+                Ok(stage) => {
+                    self.network.observe_download(self.source, DownloadObservation::LostRace);
+                    Ok(stage)
+                }
+                Err(_) => return primary.await,
+            },
         };
         if result.is_ok() {
             download_metrics::hedge_won();
@@ -198,6 +212,7 @@ impl<Net: Network> Transfer<'_, Net> {
             estimate,
             size,
             &self.resources.rates[self.plan.job.mode as usize],
+            || self.resources.endgame(self.lane),
         )
         .await
     }

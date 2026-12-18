@@ -32,6 +32,7 @@ pub struct DownloadEngine {
     policy: DownloadPolicy,
     resources: TransferResources,
     hosts: Quotas<String>,
+    lanes: [crate::rescue::LaneFiles; 2],
     destinations: Quotas<PathBuf>,
     connection_shares: [WeightedConnections; 2],
 }
@@ -52,6 +53,7 @@ impl DownloadEngine {
                 policy.bytes_per_second,
             ),
             hosts: Quotas::default(),
+            lanes: Default::default(),
             destinations: Quotas::default(),
             connection_shares: std::array::from_fn(|_| {
                 WeightedConnections::new(policy.connections.get(), policy.min_split.get())
@@ -216,7 +218,10 @@ impl DownloadEngine {
             &self.hosts,
             &self.connection_shares,
         );
-        candidates.run(&resources, network, verify, written).await
+        let lane = &self.lanes[crate::connections::Lane::for_mode(job.mode) as usize];
+        candidates
+            .run(&resources, network, verify, written, lane)
+            .await
     }
 }
 

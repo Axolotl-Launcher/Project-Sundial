@@ -148,9 +148,12 @@ async fn open_edge_range(address: &str) -> Result<DownloadResponse<ResponseBody>
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .unwrap();
-    let redirect = RangeRedirect::new("127.0.0.1", probe, |url| {
-        url.host_str() == Some("127.0.0.1")
-    });
+    let redirect = RangeRedirect::new(
+        "127.0.0.1",
+        probe,
+        |url| url.host_str() == Some("127.0.0.1"),
+        std::sync::Arc::default(),
+    );
     let range = RangeRequest {
         interval: ByteRange { start: 2, end: 5 },
         if_range: Some(b"\"original\""),

@@ -15,7 +15,7 @@ fn cold_races_and_content_have_distinct_header_deadlines() {
                 ..Estimate::default()
             };
             assert_eq!(
-                slow(&signal, estimate, None, &Rates::default()).await,
+                slow(&signal, estimate, None, &Rates::default(), || false).await,
                 empirical
             );
             assert_eq!(start.elapsed(), Duration::from_millis(ms));
@@ -29,7 +29,31 @@ fn a_stalled_body_needs_four_seconds_without_progress() {
         signal.sent();
         signal.received();
         let start = Instant::now();
-        assert!(!slow(&signal, Estimate::default(), None, &Rates::default()).await);
+        assert!(
+            !slow(
+                &signal,
+                Estimate::default(),
+                None,
+                &Rates::default(),
+                || false
+            )
+            .await
+        );
         assert_eq!(start.elapsed(), Duration::from_secs(4));
+    });
+}
+
+#[test]
+fn endgame_halves_the_header_delay_with_a_one_second_floor() {
+    paused(async {
+        let signal = Signal::default();
+        signal.sent();
+        let start = Instant::now();
+        let estimate = Estimate {
+            ttfb: Some(Duration::from_millis(100)),
+            ..Estimate::default()
+        };
+        assert!(!slow(&signal, estimate, None, &Rates::default(), || true).await);
+        assert_eq!(start.elapsed(), Duration::from_secs(1));
     });
 }

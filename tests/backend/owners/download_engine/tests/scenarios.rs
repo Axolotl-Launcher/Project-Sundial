@@ -277,32 +277,23 @@ async fn scenario(id: u8, content: bool) {
 }
 
 macro_rules! bench {
-    ($name:ident,$id:literal,$content:literal) => {
+    ($name:ident, $($run:expr),+ ) => {
         #[tokio::test]
         #[ignore = "manual download benchmark"]
         async fn $name() {
-            scenario($id, $content).await;
+            $($run.await;)+
         }
     };
 }
-bench!(s1_many_small_objects, 1, false);
-#[tokio::test]
-#[ignore = "manual download benchmark"]
-async fn s2_latency_and_stalls() {
-    scenario(2, false).await;
-    scenario(2, true).await;
-}
-bench!(s3_official_blackhole, 3, false);
-bench!(s4_throttled_origin, 4, false);
-#[tokio::test]
-#[ignore = "manual restart benchmark"]
-async fn s5_restart_resume() {
-    restart_resume().await;
-}
-bench!(s6_corrupted_mirror, 6, false);
-bench!(s7_speed_cap, 7, false);
-bench!(s8_official_mod_sources, 8, true);
-bench!(s9_mcim_fallback, 9, true);
+bench!(s1_many_small_objects, scenario(1, false));
+bench!(s2_latency_and_stalls, scenario(2, false), scenario(2, true));
+bench!(s3_official_blackhole, scenario(3, false));
+bench!(s4_throttled_origin, scenario(4, false));
+bench!(s5_restart_resume, restart_resume());
+bench!(s6_corrupted_mirror, scenario(6, false));
+bench!(s7_speed_cap, scenario(7, false));
+bench!(s8_official_mod_sources, scenario(8, true));
+bench!(s9_mcim_fallback, scenario(9, true));
 
 async fn restart_resume() {
     const SIZE: usize = 500 * MIB;

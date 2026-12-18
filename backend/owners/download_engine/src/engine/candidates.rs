@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Source, SourcePriority, SourceResources};
+use crate::verify::Verification;
 use crate::{DownloadJob, retry::WaitBudget, transfer::TransferError};
+use axlauncher_download_spi::DownloadFailure;
 use axlauncher_network_spi::{
     DownloadCandidate, FetchError, Gate, Network, Tier, TransportFailure,
 };
+use axlauncher_storage::AtomicFile;
+use std::sync::{Arc, atomic::AtomicU64};
 
 pub(super) struct Candidates<'a> {
     sources: Vec<Source<'a>>,
@@ -26,9 +30,39 @@ impl<'a> Candidates<'a> {
         &mut self,
         resources: &SourceResources<'_>,
         network: &impl Network,
-        verify: Option<&crate::verify::Verification>,
-        written: &std::sync::Arc<std::sync::atomic::AtomicU64>,
-    ) -> Result<axlauncher_storage::AtomicFile, axlauncher_download_spi::DownloadFailure> {
+        verify: Option<&Verification>,
+        written: &Arc<AtomicU64>,
+        lane: &crate::rescue::LaneFiles,
+    ) -> Result<AtomicFile, DownloadFailure> {
+        let active = lane.enter();
+        let first = self.round(resources, network, verify, written).await;
+        if !self.rescuable(&first) {
+            return first;
+        }
+        drop(active);
+        lane.park().await;
+        let _active = lane.enter();
+        axlauncher_network::download_metrics::rescue();
+        self.sources.iter_mut().for_each(Source::restart);
+        let result = self.round(resources, network, verify, written).await;
+        if self.rescuable(&result) {
+            return result.map_err(|e| DownloadFailure::Unavailable(e.to_string()));
+        }
+        result
+    }
+    fn rescuable(&self, result: &Result<AtomicFile, DownloadFailure>) -> bool {
+        result.is_err()
+            && !self.sources.is_empty()
+            && self.sources.iter().any(|s| s.failure_rank().is_some())
+            && self.sources.iter().all(Source::transient)
+    }
+    async fn round(
+        &mut self,
+        resources: &SourceResources<'_>,
+        network: &impl Network,
+        verify: Option<&Verification>,
+        written: &Arc<AtomicU64>,
+    ) -> Result<AtomicFile, DownloadFailure> {
         let job = self.job;
         let mut wait = WaitBudget::default();
         while let Some(index) = self.ready(resources, network, &mut wait).await {
@@ -37,12 +71,17 @@ impl<'a> Candidates<'a> {
                 .await
             {
                 Ok(staging) => return Ok(staging),
-                Err(error @ TransferError::Disk(_)) => return Err(error.to_string().into()),
+                Err(error @ TransferError::Disk(_)) => return Err(self.disk_failure(index, error)),
                 Err(error) => error,
             };
             self.failed(index, error);
         }
         Err(super::source::source_failure(&self.sources, job.sources))
+    }
+    fn disk_failure(&mut self, index: usize, error: TransferError) -> DownloadFailure {
+        let message = error.to_string();
+        self.failed(index, error);
+        message.into()
     }
     fn failed(&mut self, index: usize, error: TransferError) {
         self.fallback |= transient(&error);

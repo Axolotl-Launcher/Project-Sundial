@@ -40,7 +40,7 @@ impl ClientFactory {
             .user_agent(&self.user_agent)
             .redirect(self.policy.redirects())
             .pool_idle_timeout(Duration::from_secs(15 * 60))
-            .connect_timeout(Duration::from_secs(15))
+            .connect_timeout(Duration::from_secs(8))
     }
 }
 

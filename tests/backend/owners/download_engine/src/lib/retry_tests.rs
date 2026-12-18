@@ -152,7 +152,7 @@ pub(super) fn whole_recovery_restarts_after_open_and_body_failures() {
 }
 
 #[test]
-fn initial_range_and_failed_tails_share_three_recovery_requests() {
+fn each_round_shares_three_recoveries_across_the_initial_range_and_tails() {
     paused(async {
         let root = test_tempfile::tempdir().unwrap();
         let destination = root.path().join("file");
@@ -178,7 +178,7 @@ fn initial_range_and_failed_tails_share_three_recovery_requests() {
             .download(&network, job(&destination, &[PRIMARY], SIZE))
             .await
             .unwrap_err();
-        assert_eq!(calls.into_inner(), [0, 0, 1, 2]);
+        assert_eq!(calls.into_inner(), [0, 0, 1, 2, 0, 1, 2, 3]);
         assert!(error.contains("retry budget exhausted"), "{error}");
         assert!(error.contains("reading download body"), "{error}");
         assert_eq!(engine.stats().active_connections, 0);

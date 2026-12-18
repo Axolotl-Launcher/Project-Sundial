@@ -100,12 +100,24 @@ pub(crate) fn cooldown_jitter() -> Duration {
 
 #[derive(Default)]
 pub(crate) struct Attempts {
+    progress: std::sync::atomic::AtomicU64,
     recoveries: AtomicUsize,
     requests: AtomicUsize,
 }
 
 impl Attempts {
+    pub(crate) fn reset(&self) {
+        self.requests.store(0, Ordering::Relaxed);
+        self.recoveries.store(0, Ordering::Relaxed);
+        self.progress.store(0, Ordering::Relaxed);
+    }
+    pub(crate) fn progress(&self, bytes: u64) {
+        if self.progress.fetch_add(bytes, Ordering::Relaxed) + bytes >= 1 << 20 {
+            self.recoveries.store(0, Ordering::Relaxed);
+        }
+    }
     pub(crate) fn dispatch_recovery(&self) -> bool {
+        self.progress.store(0, Ordering::Relaxed);
         self.recoveries
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
                 (used < RECOVERIES).then_some(used + 1)
@@ -159,5 +171,29 @@ impl WaitBudget {
 
     pub(crate) fn charge(&mut self, started: Instant) {
         self.0 = self.0.saturating_sub(started.elapsed());
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Requests(Mutex<HashMap<String, usize>>);
+impl Requests {
+    pub(crate) fn reserve(&self, url: &str) -> bool {
+        let mut requests = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let count = requests.entry(url.to_owned()).or_default();
+        if *count >= 12 {
+            return false;
+        }
+        *count += 1;
+        true
+    }
+    pub(crate) fn remaining(&self, url: &str) -> usize {
+        let requests = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        12 - requests.get(url).copied().unwrap_or_default()
     }
 }
