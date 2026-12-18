@@ -15,23 +15,25 @@ pub(super) struct Policy {
 impl Policy {
     pub(super) fn redirects(&self) -> reqwest::redirect::Policy {
         let policy = self.clone();
-        reqwest::redirect::Policy::custom(move |attempt| {
-            let target = attempt.url();
-            let from_mirror = attempt
-                .previous()
-                .first()
-                .and_then(Url::host_str)
-                .is_some_and(|host| policy.mirrors.is_mirror_host(host));
-            if let Some(allow) = policy.allow
-                && !(allow(target) || from_mirror && policy.mirrors.permits_content(target, allow))
-            {
-                return attempt.error("redirect target is outside the download policy");
-            }
-            if from_mirror && !matches!(policy.health.snapshot(target.as_str()).gate, Gate::Ready) {
-                return attempt.error("redirect target circuit unavailable");
-            }
-            super::redirect(attempt)
-        })
+        reqwest::redirect::Policy::custom(move |attempt| policy.follow(attempt))
+    }
+    fn follow(&self, attempt: reqwest::redirect::Attempt<'_>) -> reqwest::redirect::Action {
+        let policy = self;
+        let target = attempt.url();
+        let from_mirror = attempt
+            .previous()
+            .first()
+            .and_then(Url::host_str)
+            .is_some_and(|host| policy.mirrors.is_mirror_host(host));
+        if let Some(allow) = policy.allow
+            && !(allow(target) || from_mirror && policy.mirrors.permits_content(target, allow))
+        {
+            return attempt.error("redirect target is outside the download policy");
+        }
+        if from_mirror && !matches!(policy.health.snapshot(target.as_str()).gate, Gate::Ready) {
+            return attempt.error("redirect target circuit unavailable");
+        }
+        super::redirect(attempt)
     }
 }
 #[cfg(test)]

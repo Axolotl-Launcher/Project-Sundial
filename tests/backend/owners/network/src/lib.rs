@@ -94,7 +94,7 @@ async fn buffered_fallback_checks_content_and_keeps_the_upstream_error_on_total_
 }
 
 #[tokio::test]
-async fn a_connection_failure_reaches_the_mirror_without_retrying_the_same_host() {
+async fn each_failed_round_reaches_the_mirror_before_retrying_the_same_host() {
     let upstream = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
     let mirror = "bmclapi.example.invalid";
     let resolver = Arc::new(FailingResolver::default());
@@ -122,7 +122,12 @@ async fn a_connection_failure_reaches_the_mirror_without_retrying_the_same_host(
     assert!(network.fetch(upstream).await.is_err());
     assert_eq!(
         resolver.hosts.lock().unwrap().as_slice(),
-        ["piston-meta.mojang.com", mirror]
+        [
+            "piston-meta.mojang.com",
+            mirror,
+            "piston-meta.mojang.com",
+            mirror
+        ]
     );
 }
 

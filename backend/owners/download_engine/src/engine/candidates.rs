@@ -54,14 +54,22 @@ impl<'a> Candidates<'a> {
         network: &impl Network,
         wait: &mut WaitBudget,
     ) -> Option<usize> {
-        loop {
-            let candidates =
-                network.download_candidates(self.job.sources, self.trusted, self.job.size);
-            let (index, priority) = self.select(engine, network, candidates)?;
-            if self.sources[index].ready(priority, wait).await {
-                return Some(index);
-            }
+        let mut selected = self.next(engine, network)?;
+        while !self.sources[selected.0].ready(selected.1, wait).await {
+            selected = self.next(engine, network)?;
         }
+        Some(selected.0)
+    }
+    fn next(
+        &mut self,
+        engine: &SourceResources<'_>,
+        network: &impl Network,
+    ) -> Option<(usize, SourcePriority)> {
+        self.select(
+            engine,
+            network,
+            network.download_candidates(self.job.sources, self.trusted, self.job.size),
+        )
     }
     fn select(
         &mut self,
@@ -69,40 +77,47 @@ impl<'a> Candidates<'a> {
         network: &impl Network,
         candidates: Vec<DownloadCandidate>,
     ) -> Option<(usize, SourcePriority)> {
-        let mut best = None;
-        for candidate in candidates {
-            if matches!(candidate.gate, Gate::Open(_))
-                || candidate.tier == Tier::Fallback && !self.fallback
-            {
-                continue;
-            }
-            let index = self
-                .sources
-                .iter()
-                .position(|s| s.url == candidate.url)
-                .unwrap_or_else(|| {
-                    self.sources
-                        .push(Source::new(candidate.url.into(), self.job));
-                    self.sources.len() - 1
-                });
-            let source = &self.sources[index];
-            let Some(priority) = source.priority(engine.resources) else {
-                continue;
-            };
-            let full = source.host.as_ref().is_some_and(|host| {
-                let limit = engine
-                    .policy
-                    .connections_per_host
-                    .min(network.download_connection_limit(host));
-                engine.hosts.for_key(host.clone(), limit).full()
-            });
-            let key = (priority.delay, full, priority.used, candidate.tier);
-            if best.as_ref().is_none_or(|(current, _, _)| key < *current) {
-                best = Some((key, index, priority));
-            }
-        }
-        best.map(|(_, index, priority)| (index, priority))
+        choose(self, engine, network, candidates)
     }
+}
+fn choose(
+    set: &mut Candidates<'_>,
+    engine: &SourceResources<'_>,
+    network: &impl Network,
+    candidates: Vec<DownloadCandidate>,
+) -> Option<(usize, SourcePriority)> {
+    let mut best = None;
+    for candidate in candidates {
+        if matches!(candidate.gate, Gate::Open(_))
+            || candidate.tier == Tier::Fallback && !set.fallback
+        {
+            continue;
+        }
+        let index = set
+            .sources
+            .iter()
+            .position(|s| s.url == candidate.url)
+            .unwrap_or_else(|| {
+                set.sources.push(Source::new(candidate.url.into(), set.job));
+                set.sources.len() - 1
+            });
+        let source = &set.sources[index];
+        let Some(priority) = source.priority(engine.resources) else {
+            continue;
+        };
+        let full = source.host.as_ref().is_some_and(|host| {
+            let limit = engine
+                .policy
+                .connections_per_host
+                .min(network.download_connection_limit(host));
+            engine.hosts.for_key(host.clone(), limit).full()
+        });
+        let key = (priority.delay, full, priority.used, candidate.tier);
+        if best.as_ref().is_none_or(|(current, _, _)| key < *current) {
+            best = Some((key, index, priority));
+        }
+    }
+    best.map(|(_, index, priority)| (index, priority))
 }
 fn transient(error: &TransferError) -> bool {
     match error {

@@ -26,7 +26,9 @@ pub mod health;
 pub mod metadata;
 mod mirrors;
 pub mod project_images;
+mod race;
 mod ranking;
+pub use race::{cold_race, set_download_cap_active};
 mod redirects;
 mod transfer;
 
@@ -173,15 +175,15 @@ impl ReqwestNetwork {
     }
 
     fn check_target(&self, url: &str) -> Result<(), FetchError> {
-        if self.request_policy.is_some_and(|allow| {
-            !Url::parse(url).is_ok_and(|url| {
+        if let Some(allow) = self.request_policy
+            && !Url::parse(url).is_ok_and(|url| {
                 allow(&url)
                     || self
                         .mirrors
                         .as_ref()
                         .is_some_and(|m| m.permits_content(&url, allow))
             })
-        }) {
+        {
             return Err(FetchError::Fatal(
                 "request target is outside the download policy".into(),
             ));
@@ -228,6 +230,11 @@ impl ReqwestNetwork {
             Some(quota) => Some(quota.acquire().await.expect("mirror quota is never closed")),
             None => None,
         };
+        let mirror = self.mirrors.as_ref().is_some_and(|m| m.is_mirror(url));
+        let _admission = self
+            .health
+            .admit(url, mirror)
+            .ok_or_else(|| FetchError::Retryable("origin circuit unavailable".into()))?;
         let sent = Instant::now();
         let response = metadata::send_api_request(self.client.get(url), retry_timeout)
             .await
@@ -236,9 +243,16 @@ impl ReqwestNetwork {
                     error,
                     axlauncher_network_spi::Phase::Response,
                 ))
-            })?;
-        download_metrics::headers(url, sent.elapsed());
+            })
+            .inspect_err(|error| self.health.record(url, sent.elapsed(), Some(error)))?;
+        let elapsed = sent.elapsed();
+        download_metrics::headers(url, elapsed);
         let status = response.status();
+        let error = (!status.is_success()).then(|| FetchError::HttpRetryable {
+            status: status.as_u16(),
+            retry_after: None,
+        });
+        self.health.record(url, elapsed, error.as_ref());
         let bytes = response
             .bytes()
             .await
@@ -287,10 +301,18 @@ impl Network for ReqwestNetwork {
         kind: FetchKind,
         accept: impl Fn(Result<Vec<u8>, FetchError>) -> Result<T, E>,
     ) -> Result<T, E> {
-        let mirror = self.alternate(url, kind);
-        let retry_timeout = self.metadata_timeout.filter(|_| mirror.is_none());
+        if matches!(kind, FetchKind::Metadata | FetchKind::UnverifiedMetadata) {
+            return self.race(url, kind, accept).await;
+        }
+        let mirror = self.alternate(url, kind).filter(|m| {
+            m.preferred
+                || !self
+                    .mirrors
+                    .as_ref()
+                    .is_some_and(|mirrors| mirrors.content(url))
+        });
         mirrors::fetch_alternate(url, mirror, async |source| {
-            accept(self.fetch_exact(source, retry_timeout).await)
+            accept(self.fetch_exact(source, None).await)
         })
         .await
     }

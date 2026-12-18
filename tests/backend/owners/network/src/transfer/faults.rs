@@ -70,28 +70,32 @@ async fn delayed_connections_overlap() {
 #[tokio::test]
 async fn handshake_errors_retain_the_inner_io_kind() {
     use axlauncher_network_spi::TransportFailure::{Reset, Tls};
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
     for expected in [Tls, Reset] {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let url = format!("https://{}/private", listener.local_addr().unwrap());
-        let server = tokio::spawn(async move {
-            let (mut stream, _) = listener.accept().await.unwrap();
-            assert!(stream.read(&mut [0; 8192]).await.unwrap() > 0);
-            if expected == Tls {
-                stream.write_all(&[21, 3, 3, 0, 2, 2, 40]).await.unwrap();
-            } else {
-                stream.set_zero_linger().unwrap();
-            }
-        });
-        let client = Client::builder().no_proxy().build().unwrap();
-        let error = client.get(url).send().await.unwrap_err();
-        let failure = FetchError::from(request_error(error, Phase::Response));
-        assert!(
-            matches!(failure,FetchError::Transport{kind,..} if kind==expected),
-            "{failure:?}"
-        );
-        assert!(failure.is_retryable());
-        assert!(!failure.to_string().contains("private"));
-        server.await.unwrap();
+        handshake(expected).await;
     }
+}
+async fn handshake(expected: axlauncher_network_spi::TransportFailure) {
+    use axlauncher_network_spi::TransportFailure::Tls;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("https://{}/private", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        assert!(stream.read(&mut [0; 8192]).await.unwrap() > 0);
+        if expected == Tls {
+            stream.write_all(&[21, 3, 3, 0, 2, 2, 40]).await.unwrap();
+        } else {
+            stream.set_zero_linger().unwrap();
+        }
+    });
+    let client = Client::builder().no_proxy().build().unwrap();
+    let error = client.get(url).send().await.unwrap_err();
+    let failure = FetchError::from(request_error(error, Phase::Response));
+    assert!(
+        matches!(failure,FetchError::Transport{kind,..} if kind==expected),
+        "{failure:?}"
+    );
+    assert!(failure.is_retryable());
+    assert!(!failure.to_string().contains("private"));
+    server.await.unwrap();
 }

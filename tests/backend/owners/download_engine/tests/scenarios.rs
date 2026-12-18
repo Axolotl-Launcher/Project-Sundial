@@ -62,11 +62,7 @@ impl Network for Lab {
         self.routes.download_estimate(url)
     }
     fn download_connection_limit(&self, host: &str) -> NonZeroUsize {
-        if host == "mirror.test" {
-            NonZeroUsize::new(if self.content { 4 } else { 16 }).unwrap()
-        } else {
-            NonZeroUsize::MAX
-        }
+        self.routes.download_connection_limit(host)
     }
     async fn open_download(
         &self,
@@ -75,33 +71,38 @@ impl Network for Lab {
         range: Option<RangeRequest<'_>>,
     ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
         self.routes
-            .open_tracked(url, async {
-                if !url.starts_with(MIRROR) && matches!(self.scenario, 3 | 9) {
-                    self.official.stats.requests.fetch_add(1, Relaxed);
-                    tokio::time::sleep(Duration::from_secs(15)).await;
-                    let error = FetchError::Transport {
-                        kind: axlauncher_network_spi::TransportFailure::Timeout(
-                            axlauncher_network_spi::Phase::Connect,
-                        ),
-                        detail: "connect timeout".into(),
-                    };
-
-                    return Err(error);
-                }
-                let size: usize = url.rsplit('/').next().unwrap().parse().unwrap();
-                let address = &self.paths[&size][usize::from(url.starts_with(MIRROR))];
-                self.client.open_download(address, protocol, range).await
-            })
+            .open_tracked(url, self.dispatch(url, protocol, range))
             .await
     }
 }
-
 impl Lab {
+    async fn dispatch(
+        &self,
+        url: &str,
+        protocol: DownloadProtocol,
+        range: Option<RangeRequest<'_>>,
+    ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
+        if !url.starts_with(MIRROR) && matches!(self.scenario, 3 | 9) {
+            self.official.stats.requests.fetch_add(1, Relaxed);
+            tokio::time::sleep(Duration::from_secs(15)).await;
+            let error = FetchError::Transport {
+                kind: axlauncher_network_spi::TransportFailure::Timeout(
+                    axlauncher_network_spi::Phase::Connect,
+                ),
+                detail: "connect timeout".into(),
+            };
+
+            return Err(error);
+        }
+        let size: usize = url.rsplit('/').next().unwrap().parse().unwrap();
+        let address = &self.paths[&size][usize::from(url.starts_with(MIRROR))];
+        self.client.open_download(address, protocol, range).await
+    }
     async fn new(scenario: u8, content: bool) -> Self {
         let official = Origin::start(move |i| match scenario {
             2 => Fault {
                 latency: Duration::from_millis(300),
-                stall: if i % 50 == 0 {
+                stall: if i.is_multiple_of(50) {
                     Duration::from_secs(10)
                 } else {
                     Duration::ZERO
@@ -153,7 +154,7 @@ impl Lab {
     ) -> Result<(), String> {
         let hosts: &[&str] = if !self.content {
             &["resources.download.minecraft.net"]
-        } else if i % 2 == 0 {
+        } else if i.is_multiple_of(2) {
             &["cdn.modrinth.com"]
         } else {
             &[
@@ -162,18 +163,16 @@ impl Lab {
                 "mediafilez.forgecdn.net",
             ]
         };
+        let prefix = if !self.content {
+            "assets"
+        } else if i.is_multiple_of(2) {
+            "data"
+        } else {
+            "files"
+        };
         let urls: Vec<_> = hosts
             .iter()
-            .map(|host| {
-                let prefix = if !self.content {
-                    "assets"
-                } else if i % 2 == 0 {
-                    "data"
-                } else {
-                    "files"
-                };
-                format!("https://{host}/{prefix}/{i}/{size}")
-            })
+            .map(|host| format!("https://{host}/{prefix}/{i}/{size}"))
             .collect();
         let mode = if self.content {
             DownloadMode::ModpackFile

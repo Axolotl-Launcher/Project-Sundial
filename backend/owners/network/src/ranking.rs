@@ -31,39 +31,11 @@ impl Ranking {
         prefer: bool,
         explore: bool,
     ) -> Vec<Candidate> {
-        let mut ranked = Vec::with_capacity(items.len());
-        let mut promote = false;
-        for mut candidate in items {
-            let health = book.snapshot(&candidate.url);
-            candidate.gate = health.gate;
-            if candidate.role == Role::Original
-                && (health.degraded || matches!(health.gate, Gate::Open(_)))
-            {
-                promote = true;
-            }
-            let cost = health.cost(size)
-                * if prefer && candidate.role == Role::Mirror {
-                    0.5
-                } else {
-                    1.0
-                };
-            let origin = Url::parse(&candidate.url)
-                .map_or_else(|_| Origin::new_opaque(), |url| url.origin());
-            ranked.push(Ranked {
-                candidate,
-                cost,
-                origin,
-            });
-        }
+        let mut ranked = score(book, items, size, prefer);
         let Some(first) = ranked.first() else {
             return Vec::new();
         };
         let key = (first.origin.clone(), size.is_some_and(|s| s <= 1 << 20));
-        if promote {
-            for entry in &mut ranked {
-                entry.candidate.tier = Tier::Primary;
-            }
-        }
         ranked.sort_by(|a, b| {
             priority(a)
                 .cmp(&priority(b))
@@ -112,4 +84,36 @@ fn priority(r: &Ranked) -> (u8, Duration, Tier) {
         Gate::Open(delay) => (2, delay),
     };
     (gate, until, r.candidate.tier)
+}
+fn score(book: &Book, items: Vec<Candidate>, size: Option<u64>, prefer: bool) -> Vec<Ranked> {
+    let mut ranked = Vec::with_capacity(items.len());
+    let mut promote = false;
+    for mut candidate in items {
+        let health = book.snapshot(&candidate.url);
+        candidate.gate = health.gate;
+        if candidate.role == Role::Original
+            && (health.degraded || matches!(health.gate, Gate::Open(_)))
+        {
+            promote = true;
+        }
+        let cost = health.cost(size)
+            * if prefer && candidate.role == Role::Mirror {
+                0.5
+            } else {
+                1.0
+            };
+        let origin =
+            Url::parse(&candidate.url).map_or_else(|_| Origin::new_opaque(), |url| url.origin());
+        ranked.push(Ranked {
+            candidate,
+            cost,
+            origin,
+        });
+    }
+    if promote {
+        for entry in &mut ranked {
+            entry.candidate.tier = Tier::Primary;
+        }
+    }
+    ranked
 }

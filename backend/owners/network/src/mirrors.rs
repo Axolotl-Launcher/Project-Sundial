@@ -82,7 +82,7 @@ impl Mirrors {
     pub(super) fn new(settings: MirrorSettings) -> Self {
         Self {
             settings,
-            ranking: Default::default(),
+            ranking: crate::ranking::Ranking::default(),
         }
     }
 
@@ -151,7 +151,7 @@ impl Mirrors {
         };
         upstream.set_host(Some(official)).is_ok() && allow(&upstream)
     }
-    fn content(&self, url: &str) -> bool {
+    pub(super) fn content(&self, url: &str) -> bool {
         Url::parse(url).is_ok_and(|url| {
             matches!(
                 url.host_str(),
@@ -184,43 +184,7 @@ impl Mirrors {
         kind: FetchKind,
         size: Option<u64>,
     ) -> Vec<DownloadCandidate> {
-        let mut items = Vec::new();
-        let mut prefer = false;
-        let mut content = false;
-        for &url in originals {
-            if self.is_mirror(url) || items.iter().any(|c: &DownloadCandidate| c.url == url) {
-                continue;
-            }
-            let is_content = self.content(url);
-            content |= is_content;
-            items.push(DownloadCandidate::from(url));
-            let Some(mirror) = self.alternate(url, kind) else {
-                continue;
-            };
-            if items.iter().any(|c| c.url == mirror.url) {
-                continue;
-            }
-            prefer |= mirror.preferred;
-            let community = Url::parse(&mirror.url).is_ok_and(|u| {
-                matches!(
-                    u.host_str()
-                        .and_then(|h| Mirror::for_host(h, &self.settings.hosts)),
-                    Some(Mirror::Mcim | Mirror::Bmclapi)
-                )
-            });
-            let tier = if is_content && !mirror.preferred {
-                Tier::Fallback
-            } else {
-                Tier::Primary
-            };
-            items.push(DownloadCandidate {
-                url: mirror.url,
-                role: Role::Mirror,
-                tier,
-                community,
-                gate: Gate::Ready,
-            });
-        }
+        let (items, prefer, content) = collect(self, originals, kind);
         self.ranking.order(book, items, size, prefer, !content)
     }
     pub(super) fn download_connection_limit(&self, host: &str) -> NonZeroUsize {
@@ -263,6 +227,50 @@ pub(super) async fn fetch_alternate<T, E>(
     }
 }
 
+fn collect(
+    mirrors: &Mirrors,
+    originals: &[&str],
+    kind: FetchKind,
+) -> (Vec<DownloadCandidate>, bool, bool) {
+    let mut items = Vec::new();
+    let mut prefer = false;
+    let mut content = false;
+    for &url in originals {
+        if mirrors.is_mirror(url) || items.iter().any(|c: &DownloadCandidate| c.url == url) {
+            continue;
+        }
+        let is_content = mirrors.content(url);
+        content |= is_content;
+        items.push(DownloadCandidate::from(url));
+        let Some(mirror) = mirrors.alternate(url, kind) else {
+            continue;
+        };
+        if items.iter().any(|c| c.url == mirror.url) {
+            continue;
+        }
+        prefer |= mirror.preferred;
+        let community = Url::parse(&mirror.url).is_ok_and(|u| {
+            matches!(
+                u.host_str()
+                    .and_then(|h| Mirror::for_host(h, &mirrors.settings.hosts)),
+                Some(Mirror::Mcim | Mirror::Bmclapi)
+            )
+        });
+        let tier = if is_content && !mirror.preferred {
+            Tier::Fallback
+        } else {
+            Tier::Primary
+        };
+        items.push(DownloadCandidate {
+            url: mirror.url,
+            role: Role::Mirror,
+            tier,
+            community,
+            gate: Gate::Ready,
+        });
+    }
+    (items, prefer, content)
+}
 fn mirror_path(url: &Url, host: &str) -> Option<(Mirror, String)> {
     if !(url.scheme() == "https" || allows_legacy_http_scheme(url.scheme()))
         || url.port().is_some()

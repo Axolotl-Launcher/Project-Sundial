@@ -117,9 +117,8 @@ impl Entry {
             self.degraded = true;
             self.recovering = None;
         } else if self.degraded && fail < 0.1 && first < 1.5 {
-            if now.duration_since(*self.recovering.get_or_insert(now)) >= Duration::from_secs(30) {
-                self.degraded = false;
-            }
+            self.degraded =
+                now.duration_since(*self.recovering.get_or_insert(now)) < Duration::from_secs(30);
         } else {
             self.recovering = None;
         }
@@ -133,43 +132,55 @@ impl Entry {
         self.failures *= decay;
         self.samples += 1;
         if let Some(time) = ttfb {
-            if matches!(self.gate(now), Gate::Probe) {
-                self.until = None;
-                self.degraded = false;
-                self.failures = 0.0;
-                self.samples = 1;
-                self.rate = None;
-                self.srtt = None;
-                self.deviation = 0.0;
-            }
-            self.successes += 1.0;
-            self.good += 1;
-            self.streak = 0;
-            if self.good >= 3 && self.until.is_none() {
-                self.openings = 0;
-            }
-            let sample = time.as_secs_f64();
-            let mean = self.srtt.map_or(sample, |old| old * 0.7 + sample * 0.3);
-            self.deviation = self.deviation * 0.75 + (sample - mean).abs() * 0.25;
-            self.srtt = Some(mean);
+            self.success(now, time);
         } else {
-            self.failures += weight;
-            self.good = 0;
-            if weight >= 1.0 {
-                self.streak += 1;
-            }
-            if !matches!(self.gate(now), Gate::Open(_))
-                && (self.streak >= 5
-                    || self.until.is_some()
-                    || (self.samples >= 10 && self.ratio() >= 0.5))
-            {
-                self.openings = (self.openings + 1).min(6);
-                let base = (15u64 << (self.openings - 1)).min(300);
-                let jitter = 0.8 + 0.4 * self.jitter;
-                self.until = Some(now + Duration::from_secs_f64(base as f64 * jitter));
-            }
+            self.failure(now, weight);
         }
         self.degrade(now);
+    }
+    fn success(&mut self, now: Instant, time: Duration) {
+        if matches!(self.gate(now), Gate::Probe) {
+            self.until = None;
+            self.degraded = false;
+            self.failures = 0.0;
+            self.samples = 1;
+            self.rate = None;
+            self.srtt = None;
+            self.deviation = 0.0;
+        }
+        self.successes += 1.0;
+        self.good += 1;
+        self.streak = 0;
+        if self.good >= 3 && self.until.is_none() {
+            self.openings = 0;
+        }
+        let sample = time.as_secs_f64();
+        let mean = self.srtt.map_or(sample, |old| old * 0.7 + sample * 0.3);
+        self.deviation = self.deviation * 0.75 + (sample - mean).abs() * 0.25;
+        self.srtt = Some(mean);
+    }
+    fn failure(&mut self, now: Instant, weight: f64) {
+        self.failures += weight;
+        self.good = 0;
+        if weight >= 1.0 {
+            self.streak += 1;
+        }
+        if !matches!(self.gate(now), Gate::Open(_))
+            && (self.streak >= 5
+                || self.until.is_some()
+                || (self.samples >= 10 && self.ratio() >= 0.5))
+        {
+            self.openings = (self.openings + 1).min(6);
+            let base = (15u64 << (self.openings - 1)).min(300);
+            let jitter = 0.8 + 0.4 * self.jitter;
+            self.until = Some(now + Duration::from_secs_f64(base as f64 * jitter));
+        }
+    }
+
+    fn check_integrity(&mut self, now: Instant, limit: Duration) {
+        if self.integrity[0].is_some_and(|last| now - last <= limit) {
+            self.until = Some(now + limit);
+        }
     }
     fn observe(&mut self, now: Instant, sample: Observation) {
         match sample {
@@ -187,9 +198,7 @@ impl Entry {
             Observation::IntegrityMismatch => {
                 let limit = Duration::from_secs(600);
                 self.integrity = [self.integrity[1], Some(now)];
-                if self.integrity[0].is_some_and(|last| now - last <= limit) {
-                    self.until = Some(now + limit);
-                }
+                self.check_integrity(now, limit);
             }
         }
     }

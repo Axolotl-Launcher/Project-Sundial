@@ -129,6 +129,7 @@ pub(in crate::desktop) fn configure_limits(
         .and_then(NonZeroUsize::new)
         .unwrap_or(NonZeroUsize::MIN);
     engine.set_connection_limit(connections);
+    axlauncher_network::set_download_cap_active(speed.is_some());
     engine.set_speed_limit(speed);
 }
 

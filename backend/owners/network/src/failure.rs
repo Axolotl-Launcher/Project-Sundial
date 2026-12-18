@@ -5,12 +5,13 @@ use axlauncher_network_spi::{Phase, TransportFailure};
 pub(super) fn classify(error: &reqwest::Error, phase: Phase) -> TransportFailure {
     use std::error::Error as _;
     use std::io::{Error, ErrorKind};
+    let phase = if error.is_connect() {
+        Phase::Connect
+    } else {
+        phase
+    };
     if error.is_timeout() {
-        return TransportFailure::Timeout(if error.is_connect() {
-            Phase::Connect
-        } else {
-            phase
-        });
+        return TransportFailure::Timeout(phase);
     }
     let mut cause = error.source();
     while let Some(inner) = cause {
@@ -30,13 +31,7 @@ pub(super) fn classify(error: &reqwest::Error, phase: Phase) -> TransportFailure
             | ErrorKind::ConnectionAborted
             | ErrorKind::BrokenPipe
             | ErrorKind::UnexpectedEof => return TransportFailure::Reset,
-            ErrorKind::TimedOut => {
-                return TransportFailure::Timeout(if error.is_connect() {
-                    Phase::Connect
-                } else {
-                    phase
-                });
-            }
+            ErrorKind::TimedOut => return TransportFailure::Timeout(phase),
             _ => {}
         }
     }

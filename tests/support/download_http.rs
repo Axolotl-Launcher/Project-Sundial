@@ -57,17 +57,8 @@ impl Origin {
         let url = format!("http://{}", listener.local_addr().unwrap());
         let stats = Arc::new(Stats::default());
         let counters = stats.clone();
-        let task = tokio::spawn(async move {
-            let mut tasks = tokio::task::JoinSet::new();
-            loop {
-                while tasks.try_join_next().is_some() {}
-                let (stream, _) = listener.accept().await.unwrap();
-                let id = counters.requests.fetch_add(1, Ordering::Relaxed);
-                let active = counters.active.fetch_add(1, Ordering::Relaxed) + 1;
-                counters.peak.fetch_max(active, Ordering::Relaxed);
-                tasks.spawn(serve(stream, fault(id), Active(counters.clone())));
-            }
-        });
+        let task = tokio::spawn(listen(listener, counters, fault));
+
         Self { url, stats, task }
     }
 }
@@ -148,10 +139,10 @@ async fn send_body(
     let block = vec![if fault.tamper { 1 } else { 0 }; chunk];
     let mut sent = 0;
     while sent < len {
+        if sent == len / 2 && fault.truncate {
+            break;
+        }
         if sent == len / 2 {
-            if fault.truncate {
-                break;
-            }
             pause(fault.stall).await;
         }
         let end = if sent < len / 2 { len / 2 } else { len };
@@ -164,4 +155,15 @@ async fn send_body(
         sent += count;
     }
     Ok(())
+}
+async fn listen(listener: TcpListener, counters: Arc<Stats>, fault: impl Fn(usize) -> Fault) {
+    let mut tasks = tokio::task::JoinSet::new();
+    loop {
+        while tasks.try_join_next().is_some() {}
+        let (stream, _) = listener.accept().await.unwrap();
+        let id = counters.requests.fetch_add(1, Ordering::Relaxed);
+        let active = counters.active.fetch_add(1, Ordering::Relaxed) + 1;
+        counters.peak.fetch_max(active, Ordering::Relaxed);
+        tasks.spawn(serve(stream, fault(id), Active(counters.clone())));
+    }
 }
