@@ -31,7 +31,7 @@ pub(crate) use small_asset::SmallAsset;
 const HEDGE_LIMIT: usize = 8;
 
 pub(crate) struct TransferResources {
-    connections: Connections,
+    pub(crate) connections: Connections,
     asset_requests: Quota,
     pub(crate) hedges: Quota,
     pub(crate) mirror_hedges: crate::resources::Quotas<String>,
@@ -50,7 +50,11 @@ impl TransferResources {
     ) -> Self {
         let slots = (buffer_bytes.get() / BUFFER_BYTES).max(1);
         Self {
-            connections: Connections::new(connections),
+            connections: {
+                let slots = Connections::new(connections);
+                slots.set_rate(rate);
+                slots
+            },
             asset_requests: Quota::new(
                 NonZeroUsize::new(DEFAULT_CONCURRENCY).unwrap_or(NonZeroUsize::MIN),
             ),
@@ -67,10 +71,16 @@ impl TransferResources {
     pub(crate) fn endgame(&self, lane: Lane) -> bool {
         self.connections.endgame(lane)
     }
+    fn transport_error(&self, error: &FetchError) {
+        if matches!(error, FetchError::Transport { .. }) {
+            self.connections
+                .observe(crate::connections::Sample::Failure);
+        }
+    }
     pub(crate) fn limited(&self) -> bool {
         self.bandwidth.is_limited()
     }
-    pub(crate) fn connection_usage(&self) -> (usize, usize) {
+    pub(crate) fn connection_usage(&self) -> (usize, usize, usize) {
         self.connections.usage()
     }
     pub(crate) fn set_connection_limit(&self, limit: NonZeroUsize) {
@@ -78,6 +88,7 @@ impl TransferResources {
     }
     pub(crate) fn set_speed_limit(&self, limit: Option<NonZeroU64>) {
         self.bandwidth.set_limit(limit);
+        self.connections.set_rate(limit);
     }
     pub(crate) fn bytes_received(&self) -> u64 {
         self.bytes_received.load(Ordering::Relaxed)
@@ -149,8 +160,23 @@ impl<Net: Network> Transfer<'_, Net> {
             share.set_remaining(None);
             share.set_width(1);
         }
-        let connection = self.open(None, recovery, None).await?;
-        self.whole(connection, stage).await
+        let admission = self.admit(recovery, None).await?;
+        let attempt = async {
+            let connection = self.dispatch(admission, None).await?;
+            self.whole(connection, stage).await
+        };
+        if let Some(size) = self
+            .plan
+            .job
+            .size
+            .filter(|_| crate::profile::tiny(self.plan.job.size) && self.hedges_allowed())
+        {
+            let deadline = Duration::from_secs(size.div_ceil(32 * 1024).max(8));
+            return tokio::time::timeout(deadline, attempt)
+                .await
+                .map_err(tiny_timeout)?;
+        }
+        attempt.await
     }
 
     pub(crate) async fn open(
@@ -212,6 +238,7 @@ impl<Net: Network> Transfer<'_, Net> {
         )
         .await
         .map_err(|error| {
+            self.resources.transport_error(&error);
             self.resources
                 .cooldowns
                 .observe(self.origin, &error, self.attempts);
@@ -310,6 +337,9 @@ impl<Net: Network> Transfer<'_, Net> {
         )
         .await
     }
+}
+fn tiny_timeout(_: tokio::time::error::Elapsed) -> TransferError {
+    TransferError::Body(FetchError::Retryable("file transfer timed out".into()))
 }
 mod copy;
 #[derive(Default)]

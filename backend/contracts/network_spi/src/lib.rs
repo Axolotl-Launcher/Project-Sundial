@@ -52,6 +52,10 @@ pub trait Network {
     /// Keep this lease until the speculative request finishes.
     const TRY_COLD_RACE: fn() -> Option<Box<dyn Send>> = || Some(Box::new(()));
     const DOWNLOAD_EVENT: fn(&Self, DownloadEvent) = |_, _| {};
+    /// Warms the selected file connection pool without fetching the artifact.
+    fn preconnect(&self, _url: &str, _protocol: DownloadProtocol) -> impl Future<Output = ()> {
+        async {}
+    }
     fn download_estimate(&self, _url: &str) -> Estimate {
         Estimate::default()
     }

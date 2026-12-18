@@ -59,6 +59,7 @@ pub struct DownloadOutcome {
 pub struct TransferStats {
     pub active_connections: usize,
     pub connection_limit: usize,
+    pub window: usize,
     pub connections_per_file: usize,
     pub protocol: DownloadProtocol,
     pub bytes_received: u64,
@@ -69,6 +70,7 @@ impl Default for TransferStats {
         Self {
             active_connections: 0,
             connection_limit: DEFAULT_CONCURRENCY,
+            window: 32,
             connections_per_file: DEFAULT_FILE_CONNECTIONS,
             protocol: DownloadProtocol::default(),
             bytes_received: 0,

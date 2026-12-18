@@ -24,10 +24,48 @@ pub(super) struct SourceResources<'a> {
     policy: &'a DownloadPolicy,
     pub(super) resources: &'a TransferResources,
     hosts: &'a Quotas<String>,
-    connection_shares: &'a [WeightedConnections; 2],
+    connection_shares: &'a [WeightedConnections; 3],
 }
 
 impl<'a> SourceResources<'a> {
+    pub(super) async fn preconnect(
+        &self,
+        job: DownloadJob<'_>,
+        primary: Option<String>,
+
+        network: &impl Network,
+    ) {
+        use futures::FutureExt;
+        if self.resources.limited() || self.resources.connections.usage().2 < 2 {
+            return;
+        }
+        let Some(primary) = primary else { return };
+        let Ok(url) = url::Url::parse(&primary) else {
+            return;
+        };
+        let Some(key) = url.host_str() else { return };
+        if self
+            .resources
+            .cooldown(&url.origin(), std::time::Duration::ZERO)
+            .is_some()
+        {
+            return;
+        }
+        let host = self.host(key, network);
+        let Some(_host) = host.try_lease() else {
+            return;
+        };
+        let lane = crate::connections::Lane::for_purpose(job.purpose);
+        let Some(_global) = self.resources.connections.acquire(lane).now_or_never() else {
+            return;
+        };
+        let profile = crate::profile::Profile::for_job(
+            job,
+            self.policy,
+            network.download_connection_limit(key).get(),
+        );
+        network.preconnect(&primary, profile.protocol).await;
+    }
     fn host(&self, host: &str, network: &impl Network) -> crate::resources::Quota {
         let limit = self
             .policy
@@ -60,7 +98,7 @@ impl<'a> SourceResources<'a> {
         policy: &'a DownloadPolicy,
         resources: &'a TransferResources,
         hosts: &'a Quotas<String>,
-        connection_shares: &'a [WeightedConnections; 2],
+        connection_shares: &'a [WeightedConnections; 3],
     ) -> Self {
         Self {
             budget: crate::transfer::Budget::default(),
@@ -109,8 +147,8 @@ impl<'a> Source<'a> {
             .filter(|url| matches!(url.scheme(), "http" | "https"));
         // Mirror rate limits count every request for an object, so assets
         // from a mirror keep one whole-object request.
-        let whole =
-            job.purpose == DownloadPurpose::GameAsset && !job.sources.contains(&url.as_ref());
+        let whole = crate::profile::tiny(job.size)
+            || job.purpose == DownloadPurpose::GameAsset && !job.sources.contains(&url.as_ref());
         Self {
             url,
             origin: parsed.as_ref().map(Url::origin),
@@ -176,10 +214,15 @@ impl<'a> Source<'a> {
             self.staging = None;
             self.written = 0;
         }
+        let profile = crate::profile::Profile::for_job(
+            job,
+            engine.policy,
+            network.download_connection_limit(host).get(),
+        );
         let host = engine.host(host, network);
         let asset = job.purpose == DownloadPurpose::GameAsset;
         let lane = Lane::for_purpose(job.purpose);
-        let profile = crate::profile::Profile::for_job(job.purpose, engine.policy);
+
         let protocol = profile.protocol;
         let buffered = check.is_none().then(|| SmallAsset::for_job(job)).flatten();
         let share = self.file_share(engine, job, protocol, buffered.is_some());
@@ -238,7 +281,7 @@ impl<'a> Source<'a> {
     ) -> Option<FileShare<'r>> {
         let ranged_asset =
             job.purpose == DownloadPurpose::GameAsset && !matches!(self.mode, TransferMode::Whole);
-        (!buffered && (protocol == DownloadProtocol::Http1 || ranged_asset))
+        (!buffered && (protocol != DownloadProtocol::Http2 || ranged_asset))
             .then(|| engine.register(job))
     }
 

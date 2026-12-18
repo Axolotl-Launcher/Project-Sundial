@@ -21,8 +21,7 @@ mod segments;
 use download::RangePolicy;
 use schedule::Schedule;
 
-pub(crate) const MIN_RANGE_BYTES: u64 = 16 * 1024;
-const RANGE_THRESHOLD: u64 = 4 * 1024 * 1024;
+const RANGE_THRESHOLD: u64 = 1024 * 1024 + 1;
 const PROBE: ByteRange = ByteRange { start: 0, end: 1 };
 
 #[derive(Default)]
@@ -86,7 +85,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
                 .ranged(stage, total, mode, wait, self.is_recovery())
                 .await;
         }
-        if let Some(total) = size.filter(|&total| total >= self.range_threshold()) {
+        if let Some(total) = size.filter(|&total| total >= RANGE_THRESHOLD) {
             *mode = TransferMode::Ranged(total);
             return self
                 .ranged(stage, total, mode, wait, self.is_recovery())
@@ -118,7 +117,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             return self.transfer.whole(connection, stage).await;
         };
         if range.interval != PROBE
-            || range.total < self.range_threshold()
+            || range.total < RANGE_THRESHOLD
             || (!self.has_digest
                 && RangeValidator::from_response(&connection.response, false).is_none())
         {
@@ -206,14 +205,6 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
 
     fn is_recovery(&self) -> bool {
         self.transfer.attempts.request_count() != 0
-    }
-
-    fn range_threshold(&self) -> u64 {
-        if self.transfer.share.is_some() {
-            2 * MIN_RANGE_BYTES
-        } else {
-            RANGE_THRESHOLD
-        }
     }
 
     fn range_policy(&self) -> RangePolicy {

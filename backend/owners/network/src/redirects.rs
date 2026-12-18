@@ -6,6 +6,8 @@ use axlauncher_network_spi::Gate;
 use std::sync::Arc;
 use url::Url;
 
+tokio::task_local! {pub(super) static PRECONNECT: ();}
+
 #[derive(Clone, Debug)]
 pub(super) struct Policy {
     pub(super) allow: Option<fn(&Url) -> bool>,
@@ -18,6 +20,9 @@ impl Policy {
         reqwest::redirect::Policy::custom(move |attempt| policy.follow(attempt))
     }
     fn follow(&self, attempt: reqwest::redirect::Attempt<'_>) -> reqwest::redirect::Action {
+        if PRECONNECT.try_with(|()| ()).is_ok() {
+            return attempt.stop();
+        }
         let policy = self;
         let target = attempt.url();
         let from_mirror = attempt

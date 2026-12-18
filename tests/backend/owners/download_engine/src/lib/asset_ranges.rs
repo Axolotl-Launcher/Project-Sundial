@@ -149,7 +149,7 @@ fn streamed_asset(path: &Path, size: u64) -> DownloadJob<'_> {
 }
 
 #[test]
-fn an_asset_above_the_buffer_starts_with_one_range_over_the_object() {
+fn a_tiny_asset_above_the_buffer_uses_one_whole_request() {
     paused(async {
         let root = test_tempfile::tempdir().unwrap();
         let path = root.path().join("asset");
@@ -160,13 +160,7 @@ fn an_asset_above_the_buffer_starts_with_one_range_over_the_object() {
             .await
             .unwrap();
 
-        assert_eq!(
-            network.ranges(),
-            [Some(ByteRange {
-                start: 0,
-                end: 65537
-            })]
-        );
+        assert_eq!(network.ranges(), [None]);
         assert_eq!(fs::read(&path).unwrap(), pattern(0, network.total));
     });
 }

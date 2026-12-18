@@ -31,9 +31,9 @@ pub struct DownloadEngine {
     policy: DownloadPolicy,
     resources: TransferResources,
     hosts: Quotas<String>,
-    lanes: [crate::rescue::LaneFiles; 2],
+    lanes: [crate::rescue::LaneFiles; 3],
     destinations: Quotas<PathBuf>,
-    connection_shares: [WeightedConnections; 2],
+    connection_shares: [WeightedConnections; 3],
 }
 
 impl Default for DownloadEngine {
@@ -82,8 +82,9 @@ impl DownloadEngine {
 
     /// Takes a snapshot of active connections and received bytes.
     pub fn stats(&self) -> TransferStats {
-        let (active_connections, connection_limit) = self.resources.connection_usage();
+        let (active_connections, connection_limit, window) = self.resources.connection_usage();
         TransferStats {
+            window,
             active_connections,
             connection_limit,
             connections_per_file: self.policy.connections_per_file.get(),

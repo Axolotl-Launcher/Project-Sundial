@@ -23,7 +23,7 @@ impl Default for DownloadPolicy {
     fn default() -> Self {
         Self {
             connections: NonZeroUsize::new(DEFAULT_CONCURRENCY).unwrap(),
-            connections_per_host: NonZeroUsize::MAX,
+            connections_per_host: NonZeroUsize::new(64).unwrap(),
             connections_per_file: NonZeroUsize::new(DEFAULT_FILE_CONNECTIONS).unwrap(),
             min_split: DEFAULT_MIN_SPLIT,
             buffer_bytes: DEFAULT_BUFFER_BUDGET,
@@ -53,19 +53,44 @@ pub fn rate_group(purpose: DownloadPurpose) -> usize {
     }
 }
 
+pub const LARGE: u64 = 8 * 1024 * 1024;
+pub fn tiny(size: Option<u64>) -> bool {
+    size.is_some_and(|n| n <= 1024 * 1024)
+}
 impl Profile {
-    pub fn for_job(purpose: DownloadPurpose, policy: &DownloadPolicy) -> Self {
+    pub fn for_job(
+        job: crate::DownloadJob<'_>,
+        policy: &DownloadPolicy,
+        host_limit: usize,
+    ) -> Self {
         use DownloadPurpose::*;
+        let small = tiny(job.size);
+        let large = job.size.is_some_and(|n| n >= LARGE);
+        let mcim = host_limit == 4;
+        let width = if small {
+            1
+        } else if mcim {
+            2
+        } else if large {
+            16
+        } else {
+            4
+        };
+        let negotiated = small || !large && host_limit == 64;
         Self {
-            protocol: if purpose == GameAsset {
+            protocol: if negotiated && policy.protocol == DownloadProtocol::Http1 {
                 DownloadProtocol::Automatic
             } else {
                 policy.protocol
             },
-            parallelism: policy.connections_per_file.get(),
-            min_split: policy.min_split.get(),
+            parallelism: width.min(policy.connections_per_file.get()),
+            min_split: if mcim && large {
+                4 * 1024 * 1024
+            } else {
+                policy.min_split.get()
+            },
             probe_unknown: matches!(
-                purpose,
+                job.purpose,
                 LoaderInstaller
                     | ContentFile { batch: false }
                     | PackArchive

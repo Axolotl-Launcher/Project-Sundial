@@ -22,7 +22,7 @@ use super::*;
 pub(super) const PRIMARY: &str = "https://primary.invalid/file";
 const SAME_ORIGIN: &str = "https://primary.invalid/other";
 pub(super) const ALTERNATE: &str = "https://alternate.invalid/file";
-pub(super) const SIZE: u64 = 32 * 1024;
+pub(super) const SIZE: u64 = 2 * 1024 * 1024;
 pub(super) const OLD_TAG: &[u8] = b"\"old\"";
 
 pub(super) fn paused<T>(test: impl Future<Output = T>) -> T {

@@ -139,6 +139,9 @@ impl SegmentActivity {
         (elapsed > 0.0 && written > 0).then(|| written as f64 / elapsed)
     }
 
+    pub(crate) fn prevent_split(&self) {
+        self.closed.store(true, Relaxed);
+    }
     pub(crate) fn split(&self, cut: u64) -> Option<ByteRange> {
         let end = self
             .end

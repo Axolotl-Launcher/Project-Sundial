@@ -121,3 +121,31 @@ fn fallback_requires_transport_or_server_failure() {
         );
     }
 }
+
+struct Recorder(std::cell::RefCell<Vec<String>>);
+impl Network for Recorder {
+    async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
+        std::future::pending().await
+    }
+    fn download_candidates(&self, _: &[&str], _: bool, _: Option<u64>) -> Vec<DownloadCandidate> {
+        pair(Tier::Fallback)
+    }
+    async fn preconnect(&self, url: &str, _: crate::DownloadProtocol) {
+        self.0.borrow_mut().push(url.to_owned());
+    }
+}
+#[tokio::test]
+async fn only_the_ready_primary_is_warmed_without_a_speed_cap() {
+    let engine = DownloadEngine::default();
+    let recorder = Recorder(std::cell::RefCell::default());
+    for rate in [None, std::num::NonZeroU64::new(4096)] {
+        engine.set_speed_limit(rate);
+        let mut set = Candidates::new(job(), true);
+        let r = resources(&engine);
+        let w = Arc::default();
+        let lane = crate::rescue::LaneFiles::default();
+        let mut task = Box::pin(set.run(&r, &recorder, None, &w, &lane));
+        assert!(futures::poll!(&mut task).is_pending());
+    }
+    assert_eq!(recorder.0.take(), [OFFICIAL]);
+}

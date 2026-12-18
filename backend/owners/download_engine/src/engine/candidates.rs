@@ -16,6 +16,7 @@ pub(super) struct Candidates<'a> {
     job: DownloadJob<'a>,
     trusted: bool,
     fallback: bool,
+    initial: Option<Vec<DownloadCandidate>>,
 }
 impl<'a> Candidates<'a> {
     pub(super) fn new(job: DownloadJob<'a>, trusted: bool) -> Self {
@@ -24,6 +25,7 @@ impl<'a> Candidates<'a> {
             job,
             trusted,
             fallback: false,
+            initial: None,
         }
     }
     pub(super) async fn run<Net: Network>(
@@ -35,7 +37,18 @@ impl<'a> Candidates<'a> {
         lane: &crate::rescue::LaneFiles,
     ) -> Result<AtomicFile, DownloadFailure> {
         let active = lane.enter();
-        let first = self.round(resources, network, verify, written).await;
+        let job = self.job;
+        let ranked = network.download_candidates(job.sources, self.trusted, job.size);
+        let primary = ranked
+            .iter()
+            .find(|c| c.tier == Tier::Primary && c.gate == Gate::Ready)
+            .map(|c| c.url.clone());
+        self.initial = Some(ranked);
+        let warm = resources.preconnect(job, primary, network);
+        let mut round = Box::pin(self.round(resources, network, verify, written));
+        let first =
+            tokio::select! {biased; result=&mut round=>result, ()=warm=>round.as_mut().await};
+        drop(round);
         if !self.rescuable(&first) {
             return first;
         }
@@ -105,11 +118,10 @@ impl<'a> Candidates<'a> {
         engine: &SourceResources<'_>,
         network: &impl Network,
     ) -> Option<(usize, SourcePriority)> {
-        self.select(
-            engine,
-            network,
-            network.download_candidates(self.job.sources, self.trusted, self.job.size),
-        )
+        let items = self.initial.take().unwrap_or_else(|| {
+            network.download_candidates(self.job.sources, self.trusted, self.job.size)
+        });
+        self.select(engine, network, items)
     }
     fn select(
         &mut self,

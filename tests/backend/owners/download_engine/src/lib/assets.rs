@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::num::NonZeroUsize;
 use std::path::Path;
 
-use axlauncher_download_spi::{DEFAULT_CONCURRENCY, DownloadPurpose};
+use axlauncher_download_spi::DownloadPurpose;
 use axlauncher_network_spi::{DownloadBody, DownloadResponse, FetchError, RangeRequest};
 use bytes::Bytes;
 use futures::{StreamExt, stream};
@@ -82,11 +82,7 @@ fn a_buffered_asset_uses_one_whole_object_request() {
 
 #[test]
 fn asset_requests_respect_the_asset_global_and_host_caps() {
-    paused(check_concurrency(
-        300,
-        NonZeroUsize::MAX,
-        DEFAULT_CONCURRENCY,
-    ));
+    paused(check_concurrency(300, NonZeroUsize::MAX, 32));
     paused(check_concurrency(8, NonZeroUsize::MAX, 8));
     paused(check_concurrency(256, NonZeroUsize::new(16).unwrap(), 16));
 }

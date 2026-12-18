@@ -16,7 +16,7 @@ use futures::executor::block_on;
 use futures::{FutureExt, poll};
 
 use crate::connections::{Connections, Lane};
-use crate::ranges::MIN_RANGE_BYTES;
+
 use crate::{DownloadEngine, DownloadJob, DownloadPolicy, test_tempfile};
 
 const MIB: u64 = 1024 * 1024;
@@ -181,11 +181,12 @@ fn the_first_range_covers_the_file_and_an_interrupted_tail_resumes() {
 }
 
 #[test]
-fn a_small_http1_file_uses_parallel_ranges_without_a_tiny_tail() {
+fn a_tiny_file_uses_a_single_negotiated_request() {
     let root = test_tempfile::tempdir().unwrap();
     let destination = root.path().join("file");
     let network = RangeNetwork {
         length: Some(SMALL_FILE),
+        protocol: Some(DownloadProtocol::Automatic),
         ..RangeNetwork::default()
     };
     let job = DownloadJob {
@@ -198,23 +199,7 @@ fn a_small_http1_file_uses_parallel_ranges_without_a_tiny_tail() {
     };
 
     block_on(crate::range_identity::split_engine().download(&network, job)).unwrap();
-    let requests = network.requests.into_inner();
-    assert_eq!(
-        requests[0],
-        Some(ByteRange {
-            start: 0,
-            end: SMALL_FILE
-        })
-    );
-    let mut starts: Vec<_> = requests[1..]
-        .iter()
-        .map(|range| range.unwrap().start)
-        .collect();
-    starts.sort_unstable();
-    assert_eq!(
-        starts,
-        [MIN_RANGE_BYTES, 2 * MIN_RANGE_BYTES, 3 * MIN_RANGE_BYTES]
-    );
+    assert_eq!(network.requests.into_inner(), [None]);
     let contents = fs::read(destination).unwrap();
     assert_eq!(contents.len() as u64, SMALL_FILE);
     assert!(
@@ -445,9 +430,9 @@ fn a_connection_increase_admits_waiters_before_the_first_releases() {
         assert!(poll!(&mut second).is_pending());
         quota.set_limit(NonZeroUsize::new(2).unwrap());
         let second = second.await;
-        assert_eq!(quota.usage(), (2, 2));
+        assert_eq!(quota.usage(), (2, 2, 2));
         drop((first, second));
-        assert_eq!(quota.usage(), (0, 2));
+        assert_eq!(quota.usage(), (0, 2, 2));
     });
 }
 

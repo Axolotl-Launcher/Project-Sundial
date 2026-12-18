@@ -137,7 +137,13 @@ impl Network for Tail {
             .borrow_mut()
             .push((url.to_owned(), interval.start));
         let length = interval.end - interval.start;
-        let n = if stall { 1024 } else { length };
+        let n = if !stall {
+            length
+        } else if self.fail_primary {
+            1 << 20
+        } else {
+            1024
+        };
         Ok(DownloadResponse {
             length: Some(length),
             range: Some(axlauncher_network_spi::ResponseRange {
@@ -156,13 +162,13 @@ impl Network for Tail {
 #[test]
 fn trusted_ranges_move_only_the_unwritten_suffix() {
     paused(async {
-        check_tail(65 * 1024, false).await;
-        check_tail(256 * 1024, false).await;
+        check_tail(1024 * 1024 + 1, false).await;
+        check_tail(2 * 1024 * 1024, false).await;
     });
 }
 #[test]
 fn a_primary_reset_does_not_cancel_an_open_tail_backup() {
-    paused(check_tail(65 * 1024, true));
+    paused(check_tail((1 << 20) + 65536, true));
 }
 
 async fn check_tail(size: u64, fail_primary: bool) {
@@ -187,7 +193,13 @@ async fn check_tail(size: u64, fail_primary: bool) {
         .unwrap();
     assert_eq!(
         network.calls.take(),
-        [(PRIMARY.to_owned(), 0), (ALTERNATE.to_owned(), 1024)]
+        [
+            (PRIMARY.to_owned(), 0),
+            (
+                ALTERNATE.to_owned(),
+                if fail_primary { 1 << 20 } else { 1024 }
+            )
+        ]
     );
     assert_eq!(std::fs::read(dest).unwrap(), bytes);
     assert_eq!(engine.stats().active_connections, 0);

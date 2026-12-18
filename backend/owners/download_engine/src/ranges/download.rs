@@ -145,10 +145,19 @@ fn dispatch<F>(
     start: impl Fn(Work, Arc<SegmentActivity>) -> F,
 ) {
     for _ in active.len()..allowed {
-        let Some(item) = work.next().or_else(|| segments.split(now).map(Work::fresh)) else {
+        let Some(item) = work.next().or_else(|| {
+            work.next_delay()
+                .is_none()
+                .then(|| segments.split(now))
+                .flatten()
+                .map(Work::fresh)
+        }) else {
             break;
         };
         let activity = segments.start(item.interval(), false);
+        if item.is_recovery() {
+            activity.prevent_split();
+        }
         active.push(start(item, activity));
     }
 }
@@ -243,7 +252,23 @@ fn range_capacity(
     let share = transfer.share;
     let remaining = transfer.plan.budget.requests.remaining(transfer.source);
     let slots = remaining.saturating_sub(2);
-    let tail = transfer.resources.endgame(transfer.lane);
+    let tail = transfer
+        .plan
+        .job
+        .size
+        .is_some_and(|size| size >= crate::profile::LARGE)
+        && transfer
+            .network
+            .download_connection_limit(
+                url::Url::parse(transfer.source)
+                    .ok()
+                    .as_ref()
+                    .and_then(url::Url::host_str)
+                    .unwrap_or_default(),
+            )
+            .get()
+            != 4
+        && transfer.resources.endgame(transfer.lane);
     if tail != *endgame {
         *endgame = tail;
         segments.endgame(tail);
@@ -253,6 +278,7 @@ fn range_capacity(
     }
     let allowed = share
         .map_or(parallelism, |share| share.target().max(1))
+        .min(parallelism)
         .min(slots.max(1).min(remaining));
 
     (slots, allowed)

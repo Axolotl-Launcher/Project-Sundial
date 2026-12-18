@@ -293,6 +293,23 @@ impl Network for ReqwestNetwork {
             DownloadEvent::Rescue => download_metrics::rescue(),
         }
     };
+    async fn preconnect(&self, url: &str, protocol: DownloadProtocol) {
+        if self.check_target(url).is_err()
+            || self.health.snapshot(url).gate != axlauncher_network_spi::Gate::Ready
+        {
+            return;
+        }
+        let Ok(parsed) = Url::parse(url) else { return };
+        if parsed.scheme() != "https" {
+            return;
+        }
+        let Ok(_permit) = self.mirror_permit(url).await else {
+            return;
+        };
+        self.files
+            .preconnect(&parsed.origin().ascii_serialization(), protocol)
+            .await;
+    }
     fn download_estimate(&self, url: &str) -> axlauncher_network_spi::Estimate {
         let mut estimate = self.health.snapshot(url).estimate;
         estimate.empirical = self.mirrors.as_ref().is_some_and(|m| m.empirical(url));
@@ -302,9 +319,19 @@ impl Network for ReqwestNetwork {
         self.health.observe(url, sample);
     }
     fn download_connection_limit(&self, host: &str) -> NonZeroUsize {
-        self.mirrors.as_ref().map_or(NonZeroUsize::MAX, |mirrors| {
-            mirrors.download_connection_limit(host)
-        })
+        let limit = match host {
+            "resources.download.minecraft.net"
+            | "libraries.minecraft.net"
+            | "launchermeta.mojang.com"
+            | "piston-meta.mojang.com"
+            | "piston-data.mojang.com"
+            | "launcher.mojang.com" => 64,
+            _ => 16,
+        };
+        self.mirrors
+            .as_ref()
+            .map_or(NonZeroUsize::MAX, |m| m.download_connection_limit(host))
+            .min(NonZeroUsize::new(limit).unwrap())
     }
 
     async fn open_download(
