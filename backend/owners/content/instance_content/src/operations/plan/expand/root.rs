@@ -11,7 +11,7 @@ impl<M: ModrinthCatalog, C: CurseForgeCatalog> Resolver<'_, M, C> {
         &self,
         project: &ProjectRef,
     ) -> Result<PublishedVersion, Unresolved> {
-        let original = match self.choose(project, true).await {
+        let original = match self.choose(project).await {
             Ok(version) if version.download.is_some() => return Ok(version),
             Ok(version) => Unresolved {
                 project: Some(version.record.project),
@@ -25,7 +25,7 @@ impl<M: ModrinthCatalog, C: CurseForgeCatalog> Resolver<'_, M, C> {
         let mut counterparts: Vec<_> = self.identity.counterparts(project).collect();
         counterparts.sort_by_key(|candidate| candidate.platform() != Some(Platform::Modrinth));
         choose_counterpart(counterparts, original, async |candidate| {
-            self.choose(candidate, true).await
+            self.choose(candidate).await
         })
         .await
     }

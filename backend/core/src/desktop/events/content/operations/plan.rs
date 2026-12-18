@@ -16,7 +16,6 @@ use axlauncher_event::{
 };
 use axlauncher_instance_content::{
     file_reads::{ArchivedFile, LocalHash, read_archives},
-    operations::ChannelPolicy,
     plan::{self, InstalledFile, InstalledSet, PlanRequest, PlannedInstall},
 };
 use axlauncher_scheduler_backend::SchedulerError;
@@ -108,6 +107,9 @@ impl ContentPlan {
     }
     pub fn optional(&self) -> &[Suggestion] {
         &self.0.resolved.optional
+    }
+    pub fn sources(&self) -> &plan::DependencySources {
+        &self.0.resolved.sources
     }
     pub fn notes(&self) -> &[PlanNote] {
         &self.0.resolved.notes
@@ -215,7 +217,6 @@ async fn review(data: DataDir, request: Review) -> Result<ContentPlan, ContentEr
             roots: request.roots,
             accepted_optionals: request.accepted,
             target: target.clone(),
-            channel: channel(&target),
             basis,
             installed,
             equivalences,
@@ -234,35 +235,11 @@ async fn review(data: DataDir, request: Review) -> Result<ContentPlan, ContentEr
     })))
 }
 
-fn channel(target: &Target) -> ChannelPolicy {
-    match target.channel() {
-        axlauncher_content_index::Channel::Release => ChannelPolicy::Release,
-        axlauncher_content_index::Channel::Beta => ChannelPolicy::Beta,
-        axlauncher_content_index::Channel::Alpha => ChannelPolicy::Alpha,
-    }
-}
-
 async fn project_details(
     client: Option<&DesktopModrinth>,
     plan: &plan::PlanParts<ContentBasis>,
 ) -> BTreeMap<ProjectRef, String> {
-    let projects: BTreeSet<_> = plan
-        .install
-        .iter()
-        .map(|item| &item.record.project)
-        .chain(
-            plan.enable
-                .iter()
-                .chain(&plan.satisfied)
-                .map(|item| &item.project),
-        )
-        .chain(plan.optional.iter().map(|item| &item.project))
-        .chain(
-            plan.unresolved
-                .iter()
-                .filter_map(|item| item.project.as_ref()),
-        )
-        .collect();
+    let projects: BTreeSet<_> = plan.projects().collect();
     let modern: Vec<_> = projects
         .iter()
         .filter(|item| item.platform() == Some(Platform::Modrinth))

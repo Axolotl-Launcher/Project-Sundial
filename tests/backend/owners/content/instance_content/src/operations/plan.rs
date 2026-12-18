@@ -14,6 +14,8 @@ use serde_json::json;
 use super::*;
 use crate::ports::{ByHash, FingerprintMatches};
 
+#[path = "plan/channels.rs"]
+mod channels;
 #[path = "plan/root_fallback.rs"]
 mod root_fallback;
 
@@ -24,6 +26,7 @@ const HASH: &str = "a9993e364706816aba3e25717850c26c9cd0d89d";
 struct Catalog {
     versions: BTreeMap<String, Vec<serde_json::Value>>,
     offline: BTreeSet<String>,
+    probe_offline: BTreeSet<String>,
     deleted: BTreeSet<String>,
     forge: BTreeMap<u32, serde_json::Value>,
     forge_offline: bool,
@@ -36,7 +39,9 @@ impl ModrinthCatalog for Catalog {
         project: &mr::ProjectKey,
         filters: &mr::VersionFilters,
     ) -> Result<Vec<mr::Version>, mr::CatalogError> {
-        if self.offline.contains(project.as_str()) {
+        if self.offline.contains(project.as_str())
+            || (filters.loaders.is_empty() && self.probe_offline.contains(project.as_str()))
+        {
             return Err(mr::CatalogError::Transport);
         }
         if self.deleted.contains(project.as_str()) {
@@ -151,7 +156,6 @@ fn request(roots: &[&str]) -> PlanRequest<u32> {
         roots: roots.iter().map(|id| reference(id)).collect(),
         accepted_optionals: Vec::new(),
         target: Target::new(vec!["fabric".into()], GAME.into(), Channel::Release),
-        channel: ChannelPolicy::Release,
         basis: 17,
         installed: InstalledSet::default(),
         equivalences: Vec::new(),
@@ -193,6 +197,18 @@ async fn diamond_and_cycle_deduplicate_and_ignore_incompatible_edges() {
     assert_eq!(result.total_bytes(), 12);
     assert_eq!(*result.basis(), 17);
     assert!(result.unresolved().is_empty());
+    let sources = result.into_parts().sources;
+    assert_eq!(
+        sources
+            .required_by(&reference("shared"))
+            .cloned()
+            .collect::<Vec<_>>(),
+        [reference("left"), reference("right")]
+    );
+    assert_eq!(
+        sources.required_by(&reference("root")).next(),
+        Some(&reference("shared"))
+    );
 }
 
 #[tokio::test]
@@ -262,32 +278,25 @@ async fn resolves_disabled_quilt_substitutes_and_replans_accepted_optionals() {
         "leaf".into(),
         vec![version("leaf", "leaf-version", Vec::new())],
     );
-    let input = || {
-        let mut request = request(&["root"]);
-        request.target = Target::new(
-            vec!["quilt".into(), "fabric".into()],
-            GAME.into(),
-            Channel::Release,
-        );
-        request.installed.0.push(InstalledFile {
-            project: reference("qvIfYCYJ"),
-            version: Some(VersionRef::new(Platform::Modrinth, "quilt123")),
-            sha1: HASH.parse().unwrap(),
-            path: ContentPath::new("mods/quilt.jar.disabled".into()).unwrap(),
-            stamp: FileStamp {
-                size: 3,
-                mtime_ns: 0,
-            },
-            enabled: false,
-        });
-        request
-    };
-    let result = plan(Some(&catalog), &catalog, input()).await.unwrap();
+    let result = plan(Some(&catalog), &catalog, quilt_input()).await.unwrap();
     assert_eq!(projects(&result), ["leaf", "root"]);
     assert!(result.unresolved().is_empty());
     assert_eq!(result.enable()[0].project, reference("qvIfYCYJ"));
     assert_eq!(result.optional()[0].project, reference("extra"));
-    let mut accepted = input();
+    let sources = result.into_parts().sources;
+    assert_eq!(
+        sources.required_by(&reference("qvIfYCYJ")).next(),
+        Some(&reference("root"))
+    );
+    assert_eq!(
+        sources.required_by(&reference("leaf")).next(),
+        Some(&reference("qvIfYCYJ"))
+    );
+    assert_eq!(
+        sources.suggested_by(&reference("extra")).next(),
+        Some(&reference("root"))
+    );
+    let mut accepted = quilt_input();
     accepted.accepted_optionals.push(reference("extra"));
     let result = plan(Some(&catalog), &catalog, accepted).await.unwrap();
     assert_eq!(projects(&result), ["extra", "leaf", "root"]);
@@ -325,6 +334,15 @@ async fn a_required_project_is_not_repeated_as_an_optional_suggestion() {
         let result = plan(Some(&catalog), &catalog, input).await.unwrap();
         assert_eq!(projects(&result), ["copycats", "create", "sable"]);
         assert!(result.optional().is_empty());
+        let sources = result.into_parts().sources;
+        assert_eq!(
+            sources.required_by(&reference("create")).next(),
+            Some(&reference("copycats"))
+        );
+        assert_eq!(
+            sources.suggested_by(&reference("create")).next(),
+            Some(&reference("sable"))
+        );
     }
 }
 
@@ -339,7 +357,7 @@ async fn reports_deleted_projects_and_widens_selected_projects_to_beta() {
         .await
         .unwrap();
     assert_eq!(projects(&result), ["preview"]);
-    assert_eq!(result.notes()[0].kind, PlanNoteKind::PreRelease);
+    assert_eq!(result.notes()[0].kind, PlanNoteKind::Beta);
     assert_eq!(
         result.unresolved()[0].reason,
         UnresolvedReason::ProjectUnavailable
@@ -349,31 +367,23 @@ async fn reports_deleted_projects_and_widens_selected_projects_to_beta() {
 #[path = "plan/equivalences.rs"]
 mod equivalences;
 
-#[tokio::test]
-async fn dependency_planning_finds_a_release_after_a_page_of_prereleases() {
-    let mut catalog = Catalog::default();
-    catalog.versions.insert(
-        "root".into(),
-        vec![version(
-            "root",
-            "root-version",
-            vec![edge(Some("dep"), None, "required")],
-        )],
+fn quilt_input() -> PlanRequest<u32> {
+    let mut request = request(&["root"]);
+    request.target = Target::new(
+        vec!["quilt".into(), "fabric".into()],
+        GAME.into(),
+        Channel::Release,
     );
-    let mut versions: Vec<_> = (0..100)
-        .map(|index| {
-            let mut item = version("dep", &format!("beta-{index}"), Vec::new());
-            item["version_type"] = json!("beta");
-            item
-        })
-        .collect();
-    versions.push(version("dep", "stable", Vec::new()));
-    catalog.versions.insert("dep".into(), versions);
-
-    let result = plan(Some(&catalog), &catalog, request(&["root"]))
-        .await
-        .unwrap();
-    assert!(result.unresolved().is_empty());
-    assert_eq!(projects(&result), ["dep", "root"]);
-    assert_eq!(result.install()[0].record.reference.id(), "stable");
+    request.installed.0.push(InstalledFile {
+        project: reference("qvIfYCYJ"),
+        version: Some(VersionRef::new(Platform::Modrinth, "quilt123")),
+        sha1: HASH.parse().unwrap(),
+        path: ContentPath::new("mods/quilt.jar.disabled".into()).unwrap(),
+        stamp: FileStamp {
+            size: 3,
+            mtime_ns: 0,
+        },
+        enabled: false,
+    });
+    request
 }

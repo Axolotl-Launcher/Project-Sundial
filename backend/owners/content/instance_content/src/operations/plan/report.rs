@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use axlauncher_content_index::VersionRecord;
 use axlauncher_domain::content::{Platform, ProjectRef, VersionRef};
 
@@ -16,7 +18,8 @@ pub struct PlannedInstall {
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PlanNoteKind {
-    PreRelease,
+    Beta,
+    Alpha,
     PinnedFallback,
     SourceFallback { requested: ProjectRef },
 }
@@ -30,6 +33,8 @@ pub struct PlanNote {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnresolvedReason {
     NoCompatibleVersion,
+    MinecraftVersion,
+    Loader,
     ProjectUnavailable,
     ManualOnly,
     Catalog,
@@ -49,7 +54,38 @@ pub struct Suggestion {
     pub version: Option<VersionRef>,
 }
 
+#[derive(Default)]
+pub struct DependencySources {
+    required: BTreeMap<ProjectRef, BTreeSet<ProjectRef>>,
+    suggested: BTreeMap<ProjectRef, BTreeSet<ProjectRef>>,
+    unidentified: BTreeMap<VersionRef, BTreeSet<ProjectRef>>,
+}
+
+impl DependencySources {
+    pub fn required_by(&self, project: &ProjectRef) -> impl Iterator<Item = &ProjectRef> {
+        self.required.get(project).into_iter().flatten()
+    }
+
+    pub fn suggested_by(&self, project: &ProjectRef) -> impl Iterator<Item = &ProjectRef> {
+        self.suggested.get(project).into_iter().flatten()
+    }
+
+    pub fn unresolved_by(&self, item: &Unresolved) -> impl Iterator<Item = &ProjectRef> {
+        item.project
+            .as_ref()
+            .and_then(|project| self.required.get(project))
+            .or_else(|| {
+                item.version
+                    .as_ref()
+                    .and_then(|version| self.unidentified.get(version))
+            })
+            .into_iter()
+            .flatten()
+    }
+}
+
 pub struct PlanParts<B> {
+    pub sources: DependencySources,
     pub install: Vec<PlannedInstall>,
     pub enable: Vec<InstalledFile>,
     pub satisfied: Vec<InstalledFile>,
@@ -60,11 +96,32 @@ pub struct PlanParts<B> {
     pub basis: B,
 }
 
+impl<B> PlanParts<B> {
+    pub fn projects(&self) -> impl Iterator<Item = &ProjectRef> {
+        self.install
+            .iter()
+            .map(|item| &item.record.project)
+            .chain(
+                self.satisfied
+                    .iter()
+                    .chain(&self.enable)
+                    .map(|file| &file.project),
+            )
+            .chain(
+                self.unresolved
+                    .iter()
+                    .filter_map(|item| item.project.as_ref()),
+            )
+            .chain(self.optional.iter().map(|item| &item.project))
+    }
+}
+
 pub struct ContentPlan<B>(PlanParts<B>);
 
 impl<B> ContentPlan<B> {
     pub(super) fn new(basis: B) -> Self {
         Self(PlanParts {
+            sources: DependencySources::default(),
             install: Vec::new(),
             enable: Vec::new(),
             satisfied: Vec::new(),
@@ -104,6 +161,59 @@ impl<B> ContentPlan<B> {
     }
     pub fn basis(&self) -> &B {
         &self.0.basis
+    }
+
+    pub(super) fn add_source(&mut self, parent: ProjectRef, project: ProjectRef, optional: bool) {
+        let sources = &mut self.0.sources;
+        let parents = if optional {
+            &mut sources.suggested
+        } else {
+            &mut sources.required
+        };
+        parents.entry(project).or_default().insert(parent);
+    }
+
+    pub(super) fn add_unknown_source(&mut self, parent: ProjectRef, version: VersionRef) {
+        self.0
+            .sources
+            .unidentified
+            .entry(version)
+            .or_default()
+            .insert(parent);
+    }
+
+    /// Group incoming edges under the actual project shown in the review, including alternate sources.
+    pub(super) fn resolve_sources(&mut self, matches: impl Fn(&ProjectRef, &ProjectRef) -> bool) {
+        let parts = &mut self.0;
+        let projects: Vec<_> = parts.projects().cloned().collect();
+        let resolve = |project: &ProjectRef| {
+            projects
+                .iter()
+                .find(|other| matches(project, other))
+                .cloned()
+        };
+        remap_parents(&mut parts.sources.required, resolve);
+        remap_parents(&mut parts.sources.suggested, resolve);
+        let aliases = parts.optional.iter().filter_map(|item| {
+            let project = &item.project;
+            resolve(project)
+                .filter(|actual| actual != project)
+                .map(|actual| (project, actual))
+        });
+        for (project, actual) in aliases {
+            let parents = parts
+                .sources
+                .suggested
+                .get(&actual)
+                .cloned()
+                .unwrap_or_default();
+            parts
+                .sources
+                .suggested
+                .entry(project.clone())
+                .or_default()
+                .extend(parents);
+        }
     }
 
     pub(super) fn add_install(&mut self, planned: PlannedInstall) {
@@ -167,5 +277,15 @@ impl<B> ContentPlan<B> {
             shown.extend(show.then(|| project.clone()));
             show
         });
+    }
+}
+
+fn remap_parents(
+    group: &mut BTreeMap<ProjectRef, BTreeSet<ProjectRef>>,
+    resolve: impl Fn(&ProjectRef) -> Option<ProjectRef>,
+) {
+    for (project, parents) in std::mem::take(group) {
+        let key = resolve(&project).unwrap_or(project);
+        group.entry(key).or_default().extend(parents);
     }
 }

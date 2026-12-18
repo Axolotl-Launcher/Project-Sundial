@@ -41,4 +41,8 @@ async fn a_learned_curseforge_alias_satisfies_a_modrinth_dependency() {
     assert_eq!(result.satisfied()[0].project, curseforge);
     assert!(result.optional().is_empty());
     assert!(result.unresolved().is_empty());
+    assert_eq!(
+        result.into_parts().sources.required_by(&curseforge).next(),
+        Some(&reference("root"))
+    );
 }

@@ -35,11 +35,15 @@ impl<B> Traversal<B> {
     pub(super) fn record_unknown(
         &mut self,
         reference: Option<VersionRef>,
+        parent: Option<ProjectRef>,
         pin: Option<&Result<PublishedVersion, VersionLookupError>>,
     ) -> Result<(), PlanTooLarge> {
         let Some(reference) = reference else {
             return Ok(());
         };
+        if let Some(parent) = parent {
+            self.plan.add_unknown_source(parent, reference.clone());
+        }
         if self.unknown.contains(&reference) {
             return Ok(());
         }
@@ -81,8 +85,9 @@ impl<B> Traversal<B> {
                 .iter()
                 .filter(|edge| edge.kind == DependencyKind::Required)
                 .cloned()
-                .filter_map(Need::dependency)
+                .filter_map(|edge| Need::dependency(&file.project, edge))
                 .collect();
+            self.record_preview(&file.project, version.record.channel);
             self.plan.add_installed(file);
             return next;
         }
@@ -105,7 +110,6 @@ impl<B> Traversal<B> {
     pub(super) fn record(
         &mut self,
         choice: Result<PublishedVersion, Unresolved>,
-        selected: bool,
         requested: Option<&ProjectRef>,
     ) -> Vec<Need> {
         let version = match choice {
@@ -124,12 +128,7 @@ impl<B> Traversal<B> {
             });
             return Vec::new();
         };
-        if selected && version.record.channel != Channel::Release {
-            self.plan.add_note(PlanNote {
-                project: version.record.project.clone(),
-                kind: PlanNoteKind::PreRelease,
-            });
-        }
+        self.record_preview(&version.record.project, version.record.channel);
         if let Some(requested) = requested.filter(|project| *project != &version.record.project) {
             self.plan.add_note(PlanNote {
                 project: version.record.project.clone(),
@@ -143,7 +142,7 @@ impl<B> Traversal<B> {
             .dependencies
             .iter()
             .cloned()
-            .filter_map(Need::dependency)
+            .filter_map(|edge| Need::dependency(&version.record.project, edge))
             .collect();
         self.plan.add_install(PlannedInstall {
             record: version.record,
@@ -151,5 +150,17 @@ impl<B> Traversal<B> {
             download,
         });
         next
+    }
+
+    fn record_preview(&mut self, project: &ProjectRef, channel: Channel) {
+        let kind = match channel {
+            Channel::Release => return,
+            Channel::Beta => PlanNoteKind::Beta,
+            Channel::Alpha => PlanNoteKind::Alpha,
+        };
+        self.plan.add_note(PlanNote {
+            project: project.clone(),
+            kind,
+        });
     }
 }

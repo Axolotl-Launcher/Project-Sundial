@@ -4,10 +4,7 @@
 use axlauncher_content_index::{ContentPath, FileStamp, Sha1, Target};
 use axlauncher_domain::content::{ProjectRef, VersionRef};
 
-use crate::{
-    operations::ChannelPolicy,
-    ports::{CurseForgeCatalog, ModrinthCatalog},
-};
+use crate::ports::{CurseForgeCatalog, ModrinthCatalog};
 
 #[path = "plan/expand.rs"]
 mod expand;
@@ -19,8 +16,8 @@ mod report;
 mod substitutes;
 
 pub use report::{
-    ContentPlan, PlanNote, PlanNoteKind, PlanParts, PlannedInstall, Suggestion, Unresolved,
-    UnresolvedReason,
+    ContentPlan, DependencySources, PlanNote, PlanNoteKind, PlanParts, PlannedInstall, Suggestion,
+    Unresolved, UnresolvedReason,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,7 +37,6 @@ pub struct PlanRequest<B> {
     pub roots: Vec<ProjectRef>,
     pub accepted_optionals: Vec<ProjectRef>,
     pub target: Target,
-    pub channel: ChannelPolicy,
     pub basis: B,
     pub installed: InstalledSet,
     pub equivalences: Vec<(ProjectRef, ProjectRef)>,

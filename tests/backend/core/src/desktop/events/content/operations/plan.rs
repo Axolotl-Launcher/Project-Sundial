@@ -35,7 +35,6 @@ pub(in crate::desktop::events::content::operations) async fn fixture_for(
                 .collect(),
             accepted_optionals: Vec::new(),
             target: target.clone(),
-            channel: ChannelPolicy::Release,
             basis,
             installed: InstalledSet::default(),
             equivalences: Vec::new(),
@@ -197,7 +196,6 @@ async fn a_manually_added_archive_is_identified_before_dependency_planning() {
         PlanRequest {
             roots: vec![record.project.clone()],
             accepted_optionals: Vec::new(),
-            channel: channel(&target),
             target,
             basis,
             installed,

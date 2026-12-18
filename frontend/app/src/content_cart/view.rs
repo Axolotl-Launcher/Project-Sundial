@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use axlauncher_core::desktop::content::{ContentPlan, PlanNoteKind, ProjectRef, Suggestion};
+use axlauncher_core::desktop::content::{ContentPlan, ProjectRef, Suggestion};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, ButtonVariants, Checkbox, Context, Disableable,
@@ -16,9 +16,8 @@ use axlauncher_ui::{
     shortcut_hint, tag, v_flex,
 };
 
-use super::unresolved::unresolved_section;
+use super::super::rows::requested_root;
 use super::{Review, ReviewEvent, State, display_name, initial_icon};
-use crate::byte_size::byte_size;
 use crate::i18n::{interpolate, tr};
 
 const OPTIONAL_PAGE_SIZE: usize = 8;
@@ -104,19 +103,7 @@ impl Review {
             .or(entry.map(|entry| entry.name.as_str()))
             .unwrap_or(project.as_str())
             .to_owned();
-        let version = self
-            .plan
-            .as_ref()
-            .and_then(|plan| plan.installs().find(|(item, _, _)| *item == project))
-            .map_or_else(
-                || tr(cx, "content-cart.checking").to_owned(),
-                |(_, label, _)| label.to_owned(),
-            );
-        let size = self
-            .plan
-            .as_ref()
-            .and_then(|plan| plan.install_bytes(project))
-            .map(byte_size);
+        let (version, size) = self.selected_detail(project, cx);
         let icon = super::row_icon(entry, &self.request.images, window, cx);
         let label = interpolate(tr(cx, "content-cart.remove"), &[("name", &name)]);
         let removed = project.clone();
@@ -154,23 +141,24 @@ impl Review {
             .gap_8()
             .child(self.dependency_section(plan, cx))
             .children(self.optionals(plan, cx))
-            .children(unresolved_section(plan, cx))
+            .children(self.unresolved_section(plan, cx))
             .into_any_element()
     }
 
     /// Dependencies the plan adds, enables or finds already installed.
-    fn dependency_section(&self, plan: &ContentPlan, cx: &App) -> AnyElement {
+    fn dependency_rows(&self, plan: &ContentPlan, cx: &Context<'_, Self>) -> Vec<AnyElement> {
         let roots: BTreeSet<_> = self.request.roots.iter().collect();
         let mut rows: Vec<AnyElement> = plan
             .installs()
-            .filter(|(project, _, _)| !roots.contains(project))
+            .filter(|(project, _, _)| {
+                !roots.contains(requested_root(project, plan.notes()).unwrap_or(project))
+            })
             .map(|(project, label, _)| {
-                let detail = install_detail(plan, project, label, cx);
                 dependency_row(
                     plan,
                     project,
                     "content-cart.needs-download",
-                    &detail,
+                    self.project_detail(plan, project, label, cx),
                     false,
                     cx,
                 )
@@ -178,12 +166,31 @@ impl Review {
             .collect();
         rows.extend(plan.enables().map(|(project, _)| {
             let detail = tr(cx, "content-cart.enable-detail");
-            dependency_row(plan, project, "content-cart.needs-enable", detail, true, cx)
+            dependency_row(
+                plan,
+                project,
+                "content-cart.needs-enable",
+                self.project_detail(plan, project, detail, cx),
+                true,
+                cx,
+            )
         }));
         rows.extend(plan.satisfied().map(|(project, _)| {
             let detail = tr(cx, "content-cart.satisfied-detail");
-            dependency_row(plan, project, "content-cart.installed", detail, true, cx)
+            dependency_row(
+                plan,
+                project,
+                "content-cart.installed",
+                self.project_detail(plan, project, detail, cx),
+                true,
+                cx,
+            )
         }));
+        rows
+    }
+
+    fn dependency_section(&self, plan: &ContentPlan, cx: &Context<'_, Self>) -> AnyElement {
+        let rows = self.dependency_rows(plan, cx);
         let passed = plan.unresolved().is_empty();
         let status = h_flex()
             .gap_1p5()
@@ -261,7 +268,8 @@ impl Review {
         cx: &mut Context<'_, Self>,
     ) -> impl IntoElement + use<> {
         let project = suggestion.project.clone();
-        Checkbox::new(ElementId::from((
+        let sources = self.suggested_sources(plan, &project, cx);
+        let checkbox = Checkbox::new(ElementId::from((
             ElementId::from("content-cart-optional"),
             project.as_str().to_owned(),
         )))
@@ -270,7 +278,8 @@ impl Review {
         .disabled(self.state != State::Ready)
         .on_click(cx.listener(move |view, checked: &bool, window, cx| {
             view.change_optional(project.clone(), *checked, window, cx)
-        }))
+        }));
+        v_flex().gap_1().child(checkbox).children(sources)
     }
 }
 
@@ -278,37 +287,11 @@ pub(super) fn optional_pages(plan: &ContentPlan) -> usize {
     plan.optional().len().div_ceil(OPTIONAL_PAGE_SIZE)
 }
 
-/// The planned version with any note on how it was chosen.
-fn install_detail(plan: &ContentPlan, project: &ProjectRef, version: &str, cx: &App) -> String {
-    let notes = plan
-        .notes()
-        .iter()
-        .filter(|note| &note.project == project)
-        .map(|note| match &note.kind {
-            PlanNoteKind::PreRelease => tr(cx, "content-cart.prerelease").to_owned(),
-            PlanNoteKind::PinnedFallback => tr(cx, "content-cart.pinned-fallback").to_owned(),
-            PlanNoteKind::SourceFallback { .. } => {
-                let source = project
-                    .platform()
-                    .map(|platform| crate::project_content::provider_label(platform.into()))
-                    .unwrap_or_default();
-                interpolate(
-                    tr(cx, "content-cart.source-fallback"),
-                    &[("source", source)],
-                )
-            }
-        });
-    std::iter::once(version.to_owned())
-        .chain(notes)
-        .collect::<Vec<_>>()
-        .join(tr(cx, "discover.list-separator"))
-}
-
 fn dependency_row(
     plan: &ContentPlan,
     project: &ProjectRef,
     state: &'static str,
-    detail: &str,
+    detail: AnyElement,
     satisfied: bool,
     cx: &App,
 ) -> AnyElement {
@@ -328,7 +311,7 @@ fn dependency_row(
         id,
         initial_icon(display_name(plan, project), cx),
         name,
-        detail.to_owned(),
+        detail,
         cx,
     )
     .child(checkout_state(true, cx).size_5())

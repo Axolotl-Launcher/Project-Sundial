@@ -6,14 +6,16 @@
 
 use std::collections::BTreeSet;
 
-use axlauncher_core::desktop::content::{ContentPlan, ResourceKind};
+use axlauncher_core::desktop::content::{ContentPlan, ResourceKind, UnresolvedReason};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, Button, ButtonVariants, Context, DesignIcon, Disableable, Icon, IntoElement, Label,
-    checkout_action, checkout_card, checkout_heading, checkout_note, checkout_row,
-    checkout_summary, checkout_summary_line, checkout_target, checkout_total, h_flex, v_flex,
+    AnyElement, Button, ButtonVariants, Checkbox, Context, DesignIcon, Disableable, Icon,
+    IntoElement, Label, checkout_action, checkout_card, checkout_heading, checkout_note,
+    checkout_row, checkout_summary, checkout_summary_line, checkout_target, checkout_total, h_flex,
+    v_flex,
 };
 
+use super::super::rows::requested_root;
 use super::{Review, ReviewEvent, State};
 use crate::byte_size::byte_size;
 use crate::i18n::{interpolate, tr};
@@ -55,16 +57,21 @@ impl Review {
             .into_any_element()
     }
 
+    fn added_dependencies(&self, plan: &ContentPlan) -> usize {
+        let roots: BTreeSet<_> = self.request.roots.iter().collect();
+
+        plan.installs()
+            .filter(|(project, _, _)| {
+                !roots.contains(requested_root(project, plan.notes()).unwrap_or(project))
+            })
+            .count()
+            + plan.enables().count()
+    }
+
     /// The counts, the total size and the install action.
     fn totals(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         let plan = self.plan.as_ref();
-        let roots: BTreeSet<_> = self.request.roots.iter().collect();
-        let added = plan.map_or(0, |plan| {
-            plan.installs()
-                .filter(|(project, _, _)| !roots.contains(project))
-                .count()
-                + plan.enables().count()
-        });
+        let added = plan.map_or(0, |plan| self.added_dependencies(plan));
         let files = plan.map_or(0, |plan| plan.installs().count());
         let size = plan.map_or_else(|| "—".to_owned(), |plan| byte_size(plan.total_bytes()));
         let count = |value: usize| {
@@ -93,6 +100,9 @@ impl Review {
                 size,
                 cx,
             ))
+            .when(self.has_alpha(), |summary| {
+                summary.child(self.alpha_confirmation(cx))
+            })
             .child(
                 h_flex()
                     .w_full()
@@ -110,8 +120,27 @@ impl Review {
             .into_any_element()
     }
 
+    fn alpha_confirmation(&self, cx: &Context<'_, Self>) -> Checkbox {
+        Checkbox::new("content-cart-alpha")
+            .label(tr(cx, "content-cart.confirm-alpha"))
+            .checked(self.alpha_confirmed)
+            .disabled(self.state != State::Ready)
+            .on_click(cx.listener(|view, checked: &bool, _, cx| {
+                view.alpha_confirmed = *checked;
+                cx.notify();
+            }))
+    }
+
     fn primary_action(&self, cx: &mut Context<'_, Self>) -> Button {
-        if matches!(self.state, State::Failed(_)) {
+        let retry = self.state == State::Ready
+            && self
+                .plan
+                .iter()
+                .flat_map(ContentPlan::unresolved)
+                .any(|item| {
+                    item.reason == UnresolvedReason::Catalog || item.unavailable_fallback.is_some()
+                });
+        if retry || matches!(self.state, State::Failed(_)) {
             return checkout_action("content-cart-retry", false, cx)
                 .label(tr(cx, "content-cart.review-again"))
                 .on_click(cx.listener(|view, _, window, cx| view.reload(window, cx)));

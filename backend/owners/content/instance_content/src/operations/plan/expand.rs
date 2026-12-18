@@ -5,13 +5,12 @@ use axlauncher_domain::content::{Platform, ProjectRef, VersionRef};
 use std::collections::BTreeSet;
 
 use axlauncher_content_index::{Dependency, DependencyKind, Target};
-use axlauncher_spi::{curseforge as cf, modrinth as mr};
 use futures::{StreamExt, stream};
 
 use crate::{
     operations::{
-        CandidateError, ChannelPolicy, PublishedVersion, VersionLookup, VersionLookupError,
-        compatible_versions, lookup_versions, pick_version,
+        ChannelPolicy, PublishedVersion, VersionLookup, VersionLookupError, lookup_versions,
+        pick_version,
     },
     ports::{CurseForgeCatalog, ModrinthCatalog},
 };
@@ -21,8 +20,12 @@ use super::{
     Suggestion, Unresolved, UnresolvedReason, identity::Identity, substitutes,
 };
 
+#[path = "expand/mismatch.rs"]
+mod mismatch;
 #[path = "expand/root.rs"]
 mod root;
+#[path = "expand/selection.rs"]
+mod selection;
 #[path = "expand/traversal.rs"]
 mod traversal;
 
@@ -30,6 +33,7 @@ const MAX_PLAN_PROJECTS: usize = 256;
 const MAX_CONCURRENT: usize = 8;
 
 struct Need {
+    parent: Option<ProjectRef>,
     project: Option<ProjectRef>,
     version: Option<VersionRef>,
     optional: bool,
@@ -39,6 +43,7 @@ struct Need {
 impl Need {
     fn root(project: ProjectRef) -> Self {
         Self {
+            parent: None,
             project: Some(project),
             version: None,
             optional: false,
@@ -46,9 +51,10 @@ impl Need {
         }
     }
 
-    fn dependency(dependency: Dependency) -> Option<Self> {
+    fn dependency(parent: &ProjectRef, dependency: Dependency) -> Option<Self> {
         match dependency.kind {
             DependencyKind::Required | DependencyKind::Optional => Some(Self {
+                parent: Some(parent.clone()),
                 project: dependency.project,
                 version: dependency.version,
                 optional: dependency.kind == DependencyKind::Optional,
@@ -63,7 +69,6 @@ struct Resolver<'a, M, C> {
     modrinth: Option<&'a M>,
     curseforge: &'a C,
     target: Target,
-    channel: ChannelPolicy,
     installed: InstalledSet,
     accepted: BTreeSet<ProjectRef>,
     identity: Identity,
@@ -91,7 +96,6 @@ pub(super) async fn resolve<B>(
         modrinth,
         curseforge,
         target: request.target,
-        channel: request.channel,
         installed: request.installed,
         accepted: request.accepted_optionals.into_iter().collect(),
         identity: Identity::new(request.equivalences),
@@ -121,6 +125,9 @@ pub(super) async fn resolve<B>(
         },
         |left, right| resolver.matches(left, right),
     );
+    traversal
+        .plan
+        .resolve_sources(|left, right| resolver.matches(left, right));
     Ok(traversal.plan)
 }
 
@@ -159,13 +166,13 @@ impl<M: ModrinthCatalog, C: CurseForgeCatalog> Resolver<'_, M, C> {
                 Lookup::Project(project) if selected => Some(project.clone()),
                 _ => None,
             };
-            (self.select(choice, selected).await, selected, requested)
+            (self.select(choice, selected).await, requested)
         }))
         .buffered(MAX_CONCURRENT);
         futures::pin_mut!(choices);
         let mut next = self.enable_dependencies(state, enables).await;
-        while let Some((choice, selected, requested)) = choices.next().await {
-            next.extend(state.record(choice, selected, requested.as_ref()));
+        while let Some((choice, requested)) = choices.next().await {
+            next.extend(state.record(choice, requested.as_ref()));
         }
         Ok(next)
     }
@@ -186,9 +193,14 @@ impl<M: ModrinthCatalog, C: CurseForgeCatalog> Resolver<'_, M, C> {
             .map(|version| version.record.project.clone())
             .or_else(|| self.installed_project_for(need.version.as_ref()));
         let Some(project) = need.project.or(pinned_project) else {
-            state.record_unknown(need.version.filter(|_| !need.optional), pin)?;
+            state.record_unknown(need.version.filter(|_| !need.optional), need.parent, pin)?;
             return Ok(None);
         };
+        if let Some(parent) = need.parent {
+            state
+                .plan
+                .add_source(parent, project.clone(), need.optional);
+        }
         if need.optional {
             self.record_suggestion(state, project, need.version);
             return Ok(None);
@@ -297,72 +309,17 @@ impl<M: ModrinthCatalog, C: CurseForgeCatalog> Resolver<'_, M, C> {
             Lookup::Pinned(version) => return Ok(*version),
             Lookup::Project(project) => project,
         };
-        if selected {
-            return self.select_root(&project).await;
-        }
-        if let Some(version) = self.choose_dependency(&project).await {
-            return Ok(version);
-        }
-        self.choose(&project, false).await
-    }
-
-    async fn choose_dependency(&self, project: &ProjectRef) -> Option<PublishedVersion> {
-        let modern = self
-            .identity
-            .counterparts(project)
-            .filter(|candidate| candidate.platform() == Some(Platform::Modrinth));
-        let preferred = stream::iter(modern).filter_map(|candidate| self.downloadable(candidate));
-        futures::pin_mut!(preferred);
-        if let Some(version) = preferred.next().await {
-            return Some(version);
-        }
-        let alternative = substitutes::counterpart(&self.target, project)?;
-        self.downloadable(&alternative).await
-    }
-
-    async fn downloadable(&self, project: &ProjectRef) -> Option<PublishedVersion> {
-        self.choose(project, false)
-            .await
-            .ok()
-            .filter(|version| version.download.is_some())
-    }
-
-    async fn choose(
-        &self,
-        project: &ProjectRef,
-        selected: bool,
-    ) -> Result<PublishedVersion, Unresolved> {
-        let unresolved = |reason| Unresolved {
-            project: Some(project.clone()),
-            version: None,
-            reason,
-            unavailable_fallback: None,
-        };
-        let versions = compatible_versions(self.modrinth, self.curseforge, project, &self.target)
-            .await
-            .map_err(|error| unresolved(catalog_reason(error)))?;
-        let channels = if selected {
-            &[self.channel, ChannelPolicy::Beta, ChannelPolicy::Alpha][..]
+        let result = if selected {
+            self.select_root(&project).await
         } else {
-            std::slice::from_ref(&self.channel)
+            self.choose_dependency(&project).await
         };
-        channels
-            .iter()
-            .find_map(|channel| pick_version(&versions, &self.target, *channel))
-            .cloned()
-            .ok_or_else(|| unresolved(UnresolvedReason::NoCompatibleVersion))
-    }
-}
-
-fn catalog_reason(error: CandidateError) -> UnresolvedReason {
-    match error {
-        CandidateError::Modrinth(mr::CatalogError::NotFound)
-        | CandidateError::CurseForge(cf::CatalogError::NotFound) => {
-            UnresolvedReason::ProjectUnavailable
-        }
-        _ => {
-            tracing::debug!(%error, "could not list compatible mod versions");
-            UnresolvedReason::Catalog
+        match result {
+            Err(mut error) if error.reason == UnresolvedReason::NoCompatibleVersion => {
+                error.reason = self.mismatch(&project).await;
+                Err(error)
+            }
+            other => other,
         }
     }
 }

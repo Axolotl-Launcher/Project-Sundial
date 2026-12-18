@@ -10,7 +10,7 @@ use axlauncher_content_render::ContentImages;
 
 use axlauncher_core::desktop::content::{
     ContentError, ContentInstallReport, ContentInstance, ContentOperation, ContentOutput,
-    ContentPlan, DesktopContent, OperationError, ProjectRef, ResourceKind,
+    ContentPlan, DesktopContent, OperationError, PlanNoteKind, ProjectRef, ResourceKind,
 };
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
 use axlauncher_ui::prelude::*;
@@ -28,6 +28,8 @@ use super::{Analysis, CartEntry, destination};
 const REVIEW_KEY: UiKey = "content-cart.review";
 const INSTALL_KEY: UiKey = "content-cart.install";
 const ADMISSION_KEY: UiKey = "content-cart.install-admission";
+#[path = "sources.rs"]
+mod sources;
 #[path = "summary.rs"]
 mod summary;
 #[path = "unresolved.rs"]
@@ -36,6 +38,7 @@ mod unresolved;
 mod view;
 #[path = "world.rs"]
 mod world;
+pub(crate) use unresolved::unresolved_key;
 use view::optional_pages;
 
 type InstallFinished = Rc<dyn Fn(Result<&ContentInstallReport, OperationError>, &mut App)>;
@@ -85,6 +88,8 @@ pub(crate) struct Review {
     plan: Option<ContentPlan>,
     state: State,
     accepted: BTreeSet<ProjectRef>,
+    expanded: BTreeSet<String>,
+    alpha_confirmed: bool,
     optional_page: usize,
     worlds: Option<world::WorldPicker>,
     world: Option<String>,
@@ -105,6 +110,8 @@ impl Review {
             plan: None,
             state: State::Loading,
             accepted: BTreeSet::new(),
+            expanded: BTreeSet::new(),
+            alpha_confirmed: false,
             optional_page: 1,
             worlds: None,
             world: None,
@@ -165,6 +172,8 @@ impl Review {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.alpha_confirmed = false;
+        self.expanded.clear();
         self.state = State::Loading;
         submit_latest_window_reply(
             &self.ui,
@@ -260,9 +269,20 @@ impl Review {
         }
     }
 
+    fn has_alpha(&self) -> bool {
+        self.plan.as_ref().is_some_and(|plan| {
+            plan.notes()
+                .iter()
+                .any(|note| note.kind == PlanNoteKind::Alpha)
+        })
+    }
+
     fn ready_plan(&self) -> Option<&ContentPlan> {
         let plan = self.plan.as_ref()?;
-        (self.state == State::Ready && plan.unresolved().is_empty()).then_some(plan)
+        (self.state == State::Ready
+            && plan.unresolved().is_empty()
+            && (!self.has_alpha() || self.alpha_confirmed))
+            .then_some(plan)
     }
 }
 
