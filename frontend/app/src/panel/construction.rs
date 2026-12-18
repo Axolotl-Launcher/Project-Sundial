@@ -61,6 +61,10 @@ impl RootView {
         view.initialize_events(cx);
         view.sync_content_destinations(cx);
         view.observe_instance_window(window, cx);
+        cx.observe(&view.lab, |root, _, cx| {
+            root.refresh_trail(shell::Page::Lab, cx)
+        })
+        .detach();
         view
     }
 
@@ -151,8 +155,10 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> Entity<Discover> {
         let discover = cx.new(|cx| Discover::new(loaded.paths.clone(), events.clone(), window, cx));
-        cx.observe(&discover, |root, _, cx| root.refresh_project_trail(cx))
-            .detach();
+        cx.observe(&discover, |root, _, cx| {
+            root.refresh_trail(shell::Page::Discover, cx)
+        })
+        .detach();
         cx.subscribe_in(&discover, window, Self::discover_pack_event)
             .detach();
         cx.subscribe_in(attempts, window, Self::discover_attempt_event)

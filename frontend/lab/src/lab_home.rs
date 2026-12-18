@@ -190,7 +190,11 @@ impl LabHome {
         cx.notify();
     }
 
-    fn back(&mut self, cx: &mut Context<'_, Self>) {
+    pub fn tool_title(&self, cx: &App) -> Option<&'static str> {
+        self.tool.map(|tool| tr(cx, tool.title_key()))
+    }
+
+    pub fn back(&mut self, cx: &mut Context<'_, Self>) {
         self.tool = None;
         self.close(cx);
         cx.notify();

@@ -136,21 +136,23 @@ impl Lab {
                 map.flex_none().w_full().h(basis)
             })
             .bg(surfaces.card);
-        let map = match self.underground.clone() {
-            Some(fly) => map.child(fly),
-            None => self.map_layers(map, window, cx),
+        let map = if let Some(fly) = &self.underground {
+            let depth = fly.read(cx).depth();
+            map.child(fly.clone())
+                .children(self.surface_plane(depth, window, cx))
+        } else {
+            self.map_controls(map.child(self.stage(cx)), window, cx)
         };
         self.split_view(map, narrow, window, cx)
     }
 
-    fn map_layers(
+    fn map_controls(
         &self,
         map: axlauncher_ui::Stateful<axlauncher_ui::Div>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> axlauncher_ui::Stateful<axlauncher_ui::Div> {
-        map.child(self.stage(cx))
-            .children(self.chunk_labels())
+        map.children(self.chunk_labels())
             .children(self.structure_badges(cx))
             .children(self.custom_pins(cx))
             .children(self.coordinate_rulers(cx))
@@ -161,6 +163,65 @@ impl Lab {
             .children(self.selection_popup(window, cx))
             .children(self.settings_panel(cx))
             .child(self.bottom_toolbar(window, cx))
+    }
+
+    fn surface_plane(
+        &self,
+        depth: super::underground::Depth,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Option<AnyElement> {
+        if depth.surface_opacity() <= 0. {
+            return None;
+        }
+        let ground = cx.entity();
+        let plane = axlauncher_ui::canvas(
+            |_, _, _| {},
+            move |bounds, (), window, cx| {
+                let lab = ground.read(cx);
+                let mut camera = lab.camera;
+                camera.bounds = bounds;
+                camera.scale /= depth.magnification();
+                lab.paint_ground(camera, depth.surface_opacity() == 1., window, cx);
+            },
+        )
+        .absolute()
+        .size_full();
+        let mut layer = div()
+            .absolute()
+            .inset_0()
+            .opacity(depth.surface_opacity())
+            .child(plane);
+        if depth.labels() > 0. {
+            layer = layer.child(self.surface_labels(depth, window, cx));
+        }
+        Some(
+            layer
+                .child(div().absolute().inset_0().occlude())
+                .into_any_element(),
+        )
+    }
+
+    fn surface_labels(
+        &self,
+        depth: super::underground::Depth,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let view = cx.entity();
+        let marks = axlauncher_ui::canvas(
+            |_, _, _| {},
+            move |_, (), window, cx| view.read(cx).paint_marks(window, cx),
+        )
+        .absolute()
+        .size_full();
+        let labels = div()
+            .id("surface-labels")
+            .absolute()
+            .inset_0()
+            .opacity(depth.labels())
+            .child(marks);
+        self.map_controls(labels, window, cx).into_any_element()
     }
 
     fn split_view(

@@ -76,3 +76,97 @@ fn ground_shadow_fades_out_and_disappears_from_below() {
     .finish();
     assert!(underside.pixels().all(|p| p[3] == 0));
 }
+
+#[cfg(feature = "gpu-tests")]
+#[test]
+fn retained_player_matches_software_after_turning_and_changing_equipment() {
+    use super::super::{
+        armor::Piece,
+        model::{self, Equipment},
+        texture::Skin,
+    };
+    use std::sync::Arc;
+    assert!(axlauncher_render::Viewport::initialize_for_test());
+    let mut preview = super::super::retained::Preview::default();
+    let skin = Arc::new(Skin::preset("Alex", true));
+    let mut gear = Arc::new(Equipment::default());
+    for turn in 0..4 {
+        if turn == 2 {
+            let next = Arc::make_mut(&mut gear);
+            next.elytra = true;
+            next.equip(
+                1,
+                Piece {
+                    material: Some("diamond"),
+                    pattern: Some("silence"),
+                    inlay: "gold",
+                },
+            );
+        }
+        let time = turn as f32;
+        let orbit = Orbit {
+            yaw: time,
+            ..Orbit::default()
+        };
+        let gpu = preview.draw(&skin, &gear, orbit, time).unwrap();
+        let cpu = model::render(&skin, &gear, orbit, time);
+        let mismatch = cpu
+            .pixels()
+            .zip(gpu.pixels())
+            .filter(|(cpu, gpu)| {
+                let [red, green, blue, alpha] = cpu.0;
+                [blue, green, red, alpha]
+                    .into_iter()
+                    .zip(gpu.0)
+                    .any(|(a, b)| a.abs_diff(b) > 12)
+            })
+            .count();
+        assert!(mismatch < 4000, "{mismatch} pixels differ at turn {turn}");
+    }
+}
+
+#[cfg(feature = "gpu-tests")]
+#[test]
+fn solid_hat_keeps_each_atlas_face_visible_at_every_seam() {
+    use super::super::{model::Equipment, retained::Preview, texture::Skin};
+    use std::sync::Arc;
+    assert!(axlauncher_render::Viewport::initialize_for_test());
+    let head = Block {
+        center: [0., 4., 0.],
+        size: [8.; 3],
+        pivot: [0., 8., 0.],
+        tilt: 0.,
+        roll: 0.,
+    };
+    let mut image = RgbaImage::new(64, 64);
+    for (side, (_, [u, v, w, h])) in faces(head.size, [32, 0], false).into_iter().enumerate() {
+        let color = Rgba([20 + side as u8 * 40, 80, 160, 255]);
+        for (x, y) in (u..u + w).flat_map(|x| (v..v + h).map(move |y| (x, y))) {
+            image.put_pixel(x, y, color);
+        }
+    }
+    let mut skin = Skin::preset("Steve", false);
+    skin.pixels = image;
+    let skin = Arc::new(skin);
+    let gear = Arc::new(Equipment::default());
+    let mut preview = Preview::default();
+    for (yaw, pitch) in [-2.6, -0.6, 0.6, 2.6]
+        .into_iter()
+        .flat_map(|yaw| [-0.35, 0.35].map(|pitch| (yaw, pitch)))
+    {
+        let orbit = Orbit { yaw, pitch };
+        let hat = preview.draw(&skin, &gear, orbit, 0.).unwrap();
+        let mut expected = Surface::supersampled(orbit);
+        expected.draw(&head, &skin.pixels, [32, 0], 0.72, false);
+        let reference = expected.finish();
+        let errors = hat
+            .pixels()
+            .zip(reference.pixels())
+            .filter(|(a, b)| a[2].abs_diff(b[0]) > 12)
+            .count();
+        assert!(
+            errors < 100,
+            "{errors} seam pixels at yaw {yaw}, pitch {pitch}"
+        );
+    }
+}

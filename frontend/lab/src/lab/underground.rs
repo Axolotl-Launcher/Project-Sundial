@@ -1,15 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The underground X-ray fly view: chunk streaming around the camera, then a CPU-rendered frame.
+//! The underground X-ray fly view: chunk streaming around the camera, then a depth-tested frame.
 
+mod flight;
 mod fly;
+pub(super) use flight::Depth;
 mod mesh;
 mod raster;
 mod textures;
 mod view;
 
-use super::Lab;
 use axlauncher_core::desktop::{
     data::DataRoot,
     seed_map::{
@@ -18,14 +19,11 @@ use axlauncher_core::desktop::{
     },
 };
 use axlauncher_ui::{
-    AppContext, Bounds, Context, Entity, EventEmitter, FocusHandle, Pixels, Point, RenderImage,
-    Task,
+    AppContext, Context, Entity, EventEmitter, FocusHandle, Pixels, Point, RenderImage, Task,
 };
 use raster::{Camera, ChunkFaces};
 use std::{
-    cell::Cell,
     collections::{HashMap, HashSet},
-    rc::Rc,
     sync::Arc,
     time::Instant,
 };
@@ -39,13 +37,16 @@ const BORDER: i32 = 29_999_984;
 const START_Y: i32 = 16;
 const ALL_LAYERS: u8 = 0b11_1111;
 
-/// One loaded chunk: its faces for drawing and its blocks for aiming.
+/// Drawing and picking share the same faces.
 struct Loaded {
     faces: Arc<ChunkFaces>,
-    volume: Arc<Volume>,
+    truncated: bool,
 }
 
-struct Exit;
+pub(super) struct FrameChanged;
+impl EventEmitter<FrameChanged> for Fly {}
+
+pub(super) struct Exit;
 impl EventEmitter<Exit> for Fly {}
 
 pub(super) struct Fly {
@@ -58,6 +59,7 @@ pub(super) struct Fly {
     failed: Option<[i32; 2]>,
     generation: u64,
     camera: Camera,
+    flight: flight::Flight,
     ready: bool,
     no_air: bool,
     layers: u8,
@@ -66,11 +68,10 @@ pub(super) struct Fly {
     tick: Option<Instant>,
     ticking: bool,
     look: Option<Point<Pixels>>,
-    explored: bool,
     image: Option<Arc<RenderImage>>,
-    rendering: bool,
+    scene: Option<raster::Scene>,
     dirty: bool,
-    viewport: Rc<Cell<Bounds<Pixels>>>,
+    viewport: [usize; 2],
     focus: FocusHandle,
 }
 
@@ -104,6 +105,7 @@ fn prepare(volume: &Volume, world: World, textures: &Textures) -> (ChunkFaces, O
     let [x, y, z] = volume.origin;
     let height = i32::try_from(volume.height).unwrap_or(i32::MAX);
     let faces = ChunkFaces {
+        gpu: std::sync::OnceLock::new(),
         faces: built.faces,
         textures: texture_ids,
         min: [x + 1, y, z + 1],
@@ -112,7 +114,7 @@ fn prepare(volume: &Volume, world: World, textures: &Textures) -> (ChunkFaces, O
     (faces, built.spawn)
 }
 
-type Generated = Result<(Volume, ChunkFaces, Option<[f64; 3]>), InvalidSlice>;
+type Generated = Result<(Loaded, Option<[f64; 3]>), InvalidSlice>;
 
 async fn generate(
     root: DataRoot,
@@ -124,7 +126,11 @@ async fn generate(
         .underground_chunk(&root, world, origin)
         .await?;
     let (faces, spawn) = prepare(&volume, world, &textures);
-    Ok((volume, faces, spawn))
+    let loaded = Loaded {
+        faces: Arc::new(faces),
+        truncated: volume.truncated,
+    };
+    Ok((loaded, spawn))
 }
 
 impl Fly {
@@ -155,9 +161,11 @@ impl Fly {
             generation: 0,
             camera: Camera {
                 at: [center[0], y, center[1]],
-                yaw: 0.,
+                // North is up on the biome map, so the overhead view looks toward -Z.
+                yaw: std::f32::consts::PI,
                 pitch: 0.,
             },
+            flight: flight::Flight::new(cx.reduce_motion()),
             ready: false,
             no_air: false,
             layers: ALL_LAYERS,
@@ -166,17 +174,41 @@ impl Fly {
             tick: None,
             ticking: false,
             look: None,
-            explored: false,
             image: None,
-            rendering: false,
+            scene: Some(raster::Scene::default()),
             dirty: true,
-            viewport: Rc::default(),
+            viewport: [0; 2],
             focus: cx.focus_handle(),
         }
     }
 
-    pub(super) fn world(&self) -> World {
-        self.world
+    pub(super) fn same_world(&self, world: World) -> bool {
+        self.world.same_ores(world)
+    }
+
+    pub(super) fn returning(&self, cx: &axlauncher_ui::App) -> bool {
+        self.ready
+            && self.failed.is_none()
+            && !cx.reduce_motion()
+            && !self.flight.descending()
+            && self.flight.active()
+            && self.viewport.iter().all(|side| *side >= 8)
+    }
+
+    pub(super) fn awaiting_frame(&self) -> bool {
+        self.image.is_none() && self.failed.is_none()
+    }
+
+    pub(super) fn depth(&self) -> Depth {
+        self.flight.depth()
+    }
+
+    pub(super) fn travel(&mut self, descending: bool, cx: &mut Context<'_, Self>) {
+        self.keys.clear();
+        self.look = None;
+        self.flight.aim(descending, Instant::now());
+        self.dirty = true;
+        cx.notify();
     }
 
     fn textures_loaded(
@@ -191,8 +223,16 @@ impl Fly {
                 self.failed = Some([0, 0]);
             }
         }
+        if self.failed.is_some() {
+            self.reveal_failure(cx);
+        }
         self.pump(cx);
         cx.notify();
+    }
+
+    fn reveal_failure(&mut self, cx: &mut Context<'_, Self>) {
+        self.flight.present(self.flight.depth(), true);
+        cx.emit(FrameChanged);
     }
 
     fn discard(&mut self, cx: &mut axlauncher_ui::App) {
@@ -238,10 +278,11 @@ impl Fly {
         }
         self.loading = None;
         match generated {
-            Ok((volume, faces, spawn)) => self.insert(origin, volume, faces, spawn),
+            Ok((loaded, spawn)) => self.insert(origin, loaded, spawn),
             Err(error) => {
                 tracing::warn!(?error, "Could not generate an underground chunk");
                 self.failed = Some(origin);
+                self.reveal_failure(cx);
             }
         }
         self.pump(cx);
@@ -249,22 +290,12 @@ impl Fly {
     }
 
     /// The first chunk places the camera in the open space nearest the start height.
-    fn insert(
-        &mut self,
-        origin: [i32; 2],
-        volume: Volume,
-        faces: ChunkFaces,
-        spawn: Option<[f64; 3]>,
-    ) {
+    fn insert(&mut self, origin: [i32; 2], loaded: Loaded, spawn: Option<[f64; 3]>) {
         if !self.ready {
             self.no_air = spawn.is_none();
             self.camera.at = spawn.unwrap_or(self.camera.at);
             self.ready = true;
         }
-        let loaded = Loaded {
-            faces: Arc::new(faces),
-            volume: Arc::new(volume),
-        };
         self.chunks.insert(origin, loaded);
         self.dirty = true;
     }
@@ -272,12 +303,13 @@ impl Fly {
     fn retry(&mut self, cx: &mut Context<'_, Self>) {
         self.failed = None;
         self.generation += 1;
+        cx.emit(FrameChanged);
         self.loading = None;
         self.pump(cx);
     }
 
     fn truncated(&self) -> bool {
-        self.chunks.values().any(|chunk| chunk.volume.truncated)
+        self.chunks.values().any(|chunk| chunk.truncated)
     }
 
     fn generating(&self) -> bool {
@@ -286,35 +318,6 @@ impl Fly {
 
     fn close(&self, cx: &mut Context<'_, Self>) {
         cx.emit(Exit);
-    }
-}
-
-impl Lab {
-    /// Keeps one fly view for the current world while underground mode is shown.
-    pub(super) fn sync_underground(
-        &mut self,
-        window: &axlauncher_ui::Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let wanted = self.mode == super::Mode::Underground;
-        let Some((root, world)) = self.root.clone().zip(self.world).filter(|_| wanted) else {
-            self.underground = None;
-            return;
-        };
-        let current = self
-            .underground
-            .as_ref()
-            .is_some_and(|fly| fly.read(cx).world().same_ores(world));
-        if current {
-            return;
-        }
-        let center = self.camera.center;
-        let fly = cx.new(|cx| Fly::new(root, world, center, cx));
-        cx.subscribe_in(&fly, window, |lab, _, _, window, cx| {
-            lab.set_mode(super::Mode::Structures, window, cx)
-        })
-        .detach();
-        self.underground = Some(fly);
     }
 }
 

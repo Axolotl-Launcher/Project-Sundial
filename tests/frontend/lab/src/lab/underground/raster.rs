@@ -13,6 +13,7 @@ fn chunk(volume: &Volume, textures: &Textures) -> Arc<ChunkFaces> {
         .map(|face| textures.texture(face.block, usize::from(face.side / 2)))
         .collect();
     Arc::new(ChunkFaces {
+        gpu: std::sync::OnceLock::new(),
         faces: mesh.faces,
         textures: ids,
         min: [0, 0, 0],
@@ -89,4 +90,75 @@ fn a_hollow_cave_renders_a_frame_quickly() {
     let elapsed = started.elapsed();
     eprintln!("rendered {} faces x9 in {elapsed:?}", chunks[0].faces.len());
     assert_eq!(pixels.len(), 640 * 360 * 4);
+}
+
+#[test]
+fn moving_frames_downsample_and_restore_the_full_viewport_at_rest() {
+    assert_eq!(Scene::frame_size([1920, 1080], true), [960, 540]);
+    assert_eq!(Scene::frame_size([1920, 1080], false), [1920, 1080]);
+    assert_eq!(Scene::frame_size([15, 16], true), [15, 16]);
+}
+
+#[cfg(feature = "gpu-tests")]
+#[test]
+fn gpu_chunks_match_software_fog_and_fluid_layers_at_the_world_border() {
+    use axlauncher_core::desktop::seed_map::underground::{LAVA, WATER};
+    assert!(axlauncher_render::Viewport::initialize_for_test());
+    let textures = Textures::load().unwrap();
+    let mut scene = Scene::default();
+    let base = 29_999_968;
+    let mut faces = Vec::new();
+    for (x, y) in (0..16).flat_map(|x| (0..16).map(move |y| (x, y))) {
+        for (z, layer, block) in [
+            (9, Layer::Terrain, STONE),
+            (6, Layer::Water, WATER),
+            (8, Layer::Lava, LAVA),
+        ] {
+            faces.push(Face {
+                at: [base + x, y, base + z],
+                side: 4,
+                block,
+                layer,
+            });
+        }
+    }
+    let chunks = [Arc::new(ChunkFaces {
+        gpu: std::sync::OnceLock::new(),
+        textures: faces
+            .iter()
+            .map(|face| textures.texture(face.block, 2))
+            .collect(),
+        faces,
+        min: [base, 0, base],
+        max: [base + 16, 16, base + 16],
+    })];
+    let eye = f64::from(base);
+    let camera = Camera {
+        at: [eye + 8.25, 8.45, eye + 2.125],
+        yaw: 0.13,
+        pitch: 0.06,
+    };
+    let mut frame = frame(camera, 191, 113);
+    for (mask, distance) in [
+        (Layer::Terrain.bit(), 144.),
+        (Layer::Water.bit(), 144.),
+        (Layer::Lava.bit(), 144.),
+        (0, 144.),
+        (63, 144.),
+        (Layer::Terrain.bit(), 36.),
+    ] {
+        frame.layers = mask;
+        frame.distance = distance;
+        let actual = scene.draw(frame, &chunks, &textures).unwrap();
+        let expected = render(frame, &chunks, &textures);
+        let different = actual
+            .iter()
+            .zip(&expected)
+            .filter(|(a, b)| a.abs_diff(**b) > 3)
+            .count();
+        assert!(
+            different < expected.len() / 100,
+            "{different} channels differ for mask {mask} at distance {distance}"
+        );
+    }
 }

@@ -9,8 +9,8 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{Button, Context, DesignIcon, Div, breadcrumb, breadcrumb_item};
 
 impl RootView {
-    pub(in crate::panel) fn refresh_project_trail(&self, cx: &mut Context<'_, Self>) {
-        if self.page == Page::Discover {
+    pub(in crate::panel) fn refresh_trail(&self, page: Page, cx: &mut Context<'_, Self>) {
+        if self.page == page {
             cx.notify();
         }
     }
@@ -50,6 +50,17 @@ impl RootView {
                     breadcrumb_item("current-operation", self.page.label(cx), true, cx)
                         .flex_shrink_0(),
                 );
+            }
+            Page::Lab => {
+                let title = self.lab.read(cx).tool_title(cx)?;
+                let lab = self.lab.clone();
+                let parent = breadcrumb_item("lab-back-to-tools", self.page.label(cx), false, cx)
+                    .icon(self.page.icon())
+                    .accessibility_label(tr(cx, "lab.back"))
+                    .flex_shrink_0()
+                    .on_click(move |_, _, cx| lab.update(cx, axlauncher_lab::LabHome::back));
+                items.push(parent);
+                items.push(breadcrumb_item("current-tool", title, true, cx));
             }
             Page::Discover => {
                 let (instance, title) = self.discover.read(cx).project_trail(cx)?;

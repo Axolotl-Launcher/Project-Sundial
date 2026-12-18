@@ -3,13 +3,16 @@
 
 //! The map display mode and the strip's mode switch.
 
-use super::{Lab, Mode};
+use super::{
+    Lab, Mode,
+    underground::{Exit, Fly, FrameChanged},
+};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::Dimension;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Context, DesignIcon, SurfaceLevels, Window, div, h_flex, px,
-    quiet_tooltip,
+    ActiveTheme, AnyElement, AppContext, Context, DesignIcon, Sizable, SurfaceLevels, Window, div,
+    h_flex, kit::component::spinner::Spinner, px, quiet_tooltip,
 };
 
 const MODES: [(Mode, DesignIcon, &str); 3] = [
@@ -44,6 +47,16 @@ impl Lab {
         if mode == Mode::Ores && self.dimension == Dimension::End {
             self.select_dimension(Dimension::Overworld, window, cx);
         }
+        if mode != Mode::Underground {
+            self.surface_mode = mode;
+        }
+        if mode == Mode::Underground || self.underground_mode() {
+            self.zoom_target = None;
+            self.drag = None;
+        }
+        if let Some(fly) = &self.underground {
+            fly.update(cx, |fly, cx| fly.travel(mode == Mode::Underground, cx));
+        }
         self.mode = mode;
         self.close_analysis();
         self.pick = super::Pick::Point;
@@ -55,8 +68,12 @@ impl Lab {
 
     /// Leaves a mode that the selected release or dimension no longer supports.
     pub(super) fn fit_mode(&mut self, cx: &axlauncher_ui::App) {
+        if !self.mode_available(self.surface_mode, cx) {
+            self.surface_mode = Mode::Structures;
+        }
         if !self.mode_available(self.mode, cx) {
             self.mode = Mode::Structures;
+            self.surface_mode = Mode::Structures;
         }
     }
 
@@ -98,6 +115,12 @@ impl Lab {
         let surfaces = SurfaceLevels::current(cx);
         let active = self.mode == mode;
         let available = self.mode_available(mode, cx);
+        let pending = active
+            && mode == Mode::Underground
+            && self
+                .underground
+                .as_ref()
+                .is_some_and(|fly| fly.read(cx).awaiting_frame());
         let button = h_flex()
             .id(("map-mode", index))
             .h_7()
@@ -107,7 +130,21 @@ impl Lab {
             .text_xs()
             .font_weight(axlauncher_ui::FontWeight::SEMIBOLD)
             .child(axlauncher_ui::Icon::new(icon).size_3p5())
-            .child(tr(cx, key));
+            .child(tr(cx, key))
+            .when(pending, |button| {
+                button.child(
+                    div()
+                        .id("underground-loading")
+                        .debug_selector(|| "underground-loading".into())
+                        .flex_shrink_0()
+                        .size_3()
+                        .child(
+                            Spinner::new()
+                                .with_size(px(12.))
+                                .color(cx.theme().primary_foreground),
+                        ),
+                )
+            });
         let button = if active {
             button
                 .bg(cx.theme().primary)
@@ -127,5 +164,48 @@ impl Lab {
                 button.tooltip(move |window, cx| quiet_tooltip(text, window, cx))
             }))
             .into_any_element()
+    }
+}
+
+impl Lab {
+    /// Keeps one fly view for the current world while underground mode is shown.
+    pub(super) fn sync_underground(
+        &mut self,
+        window: &axlauncher_ui::Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some((root, world)) = self.root.clone().zip(self.world) else {
+            self.underground = None;
+            return;
+        };
+        if self.underground.as_ref().is_some_and(|fly| {
+            let fly = fly.read(cx);
+            fly.same_world(world) && (self.underground_mode() || fly.returning(cx))
+        }) {
+            return;
+        }
+        self.underground = None;
+        if !self.underground_mode() {
+            return;
+        }
+        self.mount_underground(root, world, window, cx);
+    }
+
+    fn mount_underground(
+        &mut self,
+        root: super::DataRoot,
+        world: super::World,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let center = self.camera.center;
+        let fly = cx.new(|cx| Fly::new(root, world, center, cx));
+        cx.subscribe(&fly, |_, _, _: &FrameChanged, cx| cx.notify())
+            .detach();
+        cx.subscribe_in(&fly, window, |lab, _, _: &Exit, window, cx| {
+            lab.set_mode(lab.surface_mode, window, cx)
+        })
+        .detach();
+        self.underground = Some(fly);
     }
 }

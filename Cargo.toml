@@ -179,6 +179,7 @@ axlauncher_modpack = { path = "backend/owners/modpack" }
 axlauncher_network = { path = "backend/owners/network" }
 axlauncher_network_spi = { path = "backend/contracts/network_spi" }
 axlauncher_observability = { path = "backend/owners/observability" }
+axlauncher_render = { path = "frontend/render" }
 axlauncher_scheduler = { path = "shared/scheduler" }
 axlauncher_scheduler_backend = { path = "shared/scheduler-backend" }
 axlauncher_seed_map = { path = "backend/owners/minecraft/seed_map" }

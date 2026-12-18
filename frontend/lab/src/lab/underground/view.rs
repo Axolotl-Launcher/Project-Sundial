@@ -3,7 +3,7 @@
 
 //! The fly view: toolbar, rendered frame, layer toggles and position readout.
 
-use super::{Fly, mesh::Layer, raster};
+use super::{Depth, Fly, FrameChanged, mesh::Layer, raster};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -14,40 +14,37 @@ use axlauncher_ui::{
 use image::{Frame, RgbaImage};
 use std::sync::Arc;
 
-/// Frames render at this share of the view size while moving, and in full when still.
-const MOVING_SCALE: f32 = 0.5;
-/// Blocks drawn before the fog hides them.
-const VIEW_DISTANCE: f32 = 112.;
-
 impl Fly {
     /// Starts a frame off the UI thread when the view changed and no frame is in flight.
     fn schedule(&mut self, cx: &mut Context<'_, Self>) {
-        let Some(textures) = self
-            .textures
-            .clone()
-            .filter(|_| self.dirty && !self.rendering)
-        else {
-            return;
-        };
-        let bounds = self.viewport.get();
-        let scale = if self.moving() || self.look.is_some() {
-            MOVING_SCALE
-        } else {
-            1.
-        };
-        let width = (f32::from(bounds.size.width) * scale) as usize;
-        let height = (f32::from(bounds.size.height) * scale) as usize;
-        if width < 8 || height < 8 {
+        if !self.ready {
             return;
         }
+        let Some(scene) = self.scene.as_ref() else {
+            return;
+        };
+        let size = raster::Scene::frame_size(
+            self.viewport,
+            self.flight.active() || self.moving() || self.look.is_some(),
+        );
+        let [width, height] = size;
+        if width < 8 || height < 8 || (!self.dirty && scene.matches(size)) {
+            return;
+        }
+        let Some(textures) = self.textures.clone() else {
+            return;
+        };
+        let Some(mut scene) = self.scene.take() else {
+            return;
+        };
         self.dirty = false;
-        self.rendering = true;
+        let depth = self.flight.next(std::time::Instant::now());
         let frame = raster::Frame {
-            camera: self.camera,
+            camera: depth.camera(self.camera),
             width,
             height,
             layers: self.layers,
-            distance: VIEW_DISTANCE,
+            distance: raster::VIEW_DISTANCE,
         };
         let chunks = self
             .chunks
@@ -55,19 +52,44 @@ impl Fly {
             .map(|chunk| chunk.faces.clone())
             .collect::<Vec<_>>();
         let job = cx.background_spawn(async move {
-            let pixels = raster::render(frame, &chunks, &textures);
-            RgbaImage::from_raw(frame.width as u32, frame.height as u32, pixels)
+            // Both renderers supply the BGRA byte order expected by GPUI.
+            let pixels = scene
+                .draw(frame, &chunks, &textures)
+                .unwrap_or_else(|| raster::render(frame, &chunks, &textures));
+            (
+                scene,
+                RgbaImage::from_raw(frame.width as u32, frame.height as u32, pixels),
+            )
         });
         cx.spawn(async move |view, cx| {
-            let pixels = job.await;
-            let update = view.update(cx, |fly, cx| fly.present(pixels, cx));
+            let frame = job.await;
+            let update = view.update(cx, |fly, cx| fly.present(frame, depth, cx));
             update.unwrap_or_else(|error| tracing::debug!(%error, "Underground view closed"));
         })
         .detach();
     }
 
-    fn present(&mut self, pixels: Option<RgbaImage>, cx: &mut Context<'_, Self>) {
-        self.rendering = false;
+    pub(super) fn present(
+        &mut self,
+        (scene, pixels): (raster::Scene, Option<RgbaImage>),
+        depth: Depth,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.scene = Some(scene);
+        if self
+            .flight
+            .present(depth, cx.reduce_motion() || self.failed.is_some())
+            || (self.awaiting_frame() && pixels.is_some())
+        {
+            cx.emit(FrameChanged);
+        }
+        // A frame submitted before a reversal must not move the camera in the old direction.
+        if depth != self.depth() {
+            self.dirty = true;
+            cx.notify();
+            return;
+        }
+        self.dirty |= self.flight.active();
         if let Some(old) = self.image.take() {
             cx.drop_image(old, None);
         }
@@ -196,12 +218,13 @@ impl Fly {
             .replace("{y}", &y.to_string())
             .replace("{z}", &z.to_string())
             .replace("{speed}", &format!("{}", self.speed));
-        let target = self.target().map(|[tx, ty, tz]| {
-            tr(cx, "seed-map.underground-3d.target")
-                .replace("{x}", &tx.to_string())
-                .replace("{y}", &ty.to_string())
-                .replace("{z}", &tz.to_string())
-        });
+        let target =
+            super::fly::target(self.camera, &self.chunks, self.layers).map(|[tx, ty, tz]| {
+                tr(cx, "seed-map.underground-3d.target")
+                    .replace("{x}", &tx.to_string())
+                    .replace("{y}", &ty.to_string())
+                    .replace("{z}", &tz.to_string())
+            });
         v_flex()
             .absolute()
             .top(px(8.))
@@ -216,11 +239,22 @@ impl Fly {
             .into_any_element()
     }
 
-    fn stage(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let viewport = self.viewport.clone();
-        let probe = canvas(move |bounds, _, _| viewport.set(bounds), |_, (), _, _| {})
+    fn instruments(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
+        div()
             .absolute()
-            .size_full();
+            .inset_0()
+            .opacity(self.depth().controls())
+            .child(self.readout(cx))
+            .child(self.settings(cx))
+    }
+
+    fn resize(&mut self, size: &[usize; 2], _: &mut Window, cx: &mut Context<'_, Self>) {
+        self.viewport = *size;
+        cx.notify();
+    }
+
+    fn stage(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let probe = viewport_probe(self.viewport, cx.listener(Self::resize));
         let looking = self.look.is_some();
         div()
             .id("underground-stage")
@@ -254,9 +288,7 @@ impl Fly {
                 stage.child(img(image).absolute().inset_0().size_full())
             })
             .when(looking, |stage| stage.child(crosshair()))
-            .child(self.readout(cx))
-            .child(self.settings(cx))
-            .when(!self.explored && self.ready, |stage| stage.child(hint(cx)))
+            .child(self.instruments(cx))
             .into_any_element()
     }
 }
@@ -273,29 +305,11 @@ fn crosshair() -> AnyElement {
         .into_any_element()
 }
 
-fn hint(cx: &axlauncher_ui::App) -> AnyElement {
-    div()
-        .absolute()
-        .bottom(px(48.))
-        .left_0()
-        .right_0()
-        .flex()
-        .justify_center()
-        .child(
-            div()
-                .px_3()
-                .py_2()
-                .rounded_lg()
-                .bg(SurfaceLevels::current(cx).raised)
-                .text_sm()
-                .child(tr(cx, "seed-map.underground-3d.paused")),
-        )
-        .into_any_element()
-}
-
 impl Render for Fly {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        self.step();
+        if !self.flight.active() {
+            self.step();
+        }
         if self.loading.is_none() && self.failed.is_none() {
             self.pump(cx);
         }
@@ -306,7 +320,29 @@ impl Render for Fly {
             .inset_0()
             .bg(cx.theme().background)
             .occlude()
-            .child(self.toolbar(cx))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .opacity(self.depth().controls())
+                    .child(self.toolbar(cx)),
+            )
             .child(self.stage(cx))
     }
+}
+
+fn viewport_probe(
+    viewport: [usize; 2],
+    resize: impl FnOnce(&[usize; 2], &mut Window, &mut axlauncher_ui::App) + 'static,
+) -> impl IntoElement {
+    canvas(
+        move |bounds, window, cx| {
+            let size = [bounds.size.width, bounds.size.height].map(|v| f32::from(v) as usize);
+            if size != viewport {
+                window.defer(cx, move |window, cx| resize(&size, window, cx));
+            }
+        },
+        |_, (), _, _| {},
+    )
+    .absolute()
+    .size_full()
 }

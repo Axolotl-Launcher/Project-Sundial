@@ -70,7 +70,7 @@ fn shader_pose_matches_the_rust_joint_layout() {
 #[cfg(feature = "gpu-tests")]
 #[test]
 fn offscreen_depth_alpha_and_unaligned_rows_survive_resize() {
-    assert!(Viewport::initialize_on_worker());
+    assert!(Viewport::initialize_for_test());
     assert!(Viewport::available());
     let front = Quad {
         origin: [-0.5, -0.5, 1.],

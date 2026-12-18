@@ -172,7 +172,11 @@ jobs:
 
       - name: Exercise offscreen rendering on Mesa Vulkan
         if: runner.os == 'Linux'
-        run: node scripts/desktop.ts exec cargo nextest run -p axlauncher_render --features gpu-tests --profile ci --locked --no-tests=fail offscreen_depth
+        run: >-
+          node scripts/desktop.ts exec cargo nextest run
+          -p axlauncher_render -p axlauncher_frontend -p axlauncher_lab
+          --features gpu-tests --profile ci --locked --no-tests=fail
+          offscreen_depth retained_player_matches solid_hat_keeps gpu_chunks_preserve
 
       - name: Run opt-in developer tools tests
         run: node scripts/desktop.ts exec cargo nextest run -p axlauncher_core -p axlauncher_frontend --features dev-tools --profile ci --locked --no-tests=fail

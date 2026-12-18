@@ -41,7 +41,7 @@ fn resolve_pixel(samples: [super::Sample; 4]) -> [u8; 4] {
     [color(0), color(1), color(2), ((alpha + 2) / 4) as u8]
 }
 
-fn shadow(pixels: &mut RgbaImage, pitch: f32, scale: f32) {
+pub(in crate::panel::accounts::studio) fn shadow(pixels: &mut RgbaImage, pitch: f32, scale: f32) {
     let (sin, cos) = pitch.sin_cos();
     if sin <= 0. {
         return;

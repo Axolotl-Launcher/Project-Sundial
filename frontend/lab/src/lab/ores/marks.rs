@@ -41,7 +41,7 @@ impl Lab {
     }
 
     pub(in crate::lab) fn paint_ores(&self, window: &mut Window) {
-        if self.mode != Mode::Ores || self.camera.scale > ORE_MAX_SCALE {
+        if self.surface_mode != Mode::Ores || self.camera.scale > ORE_MAX_SCALE {
             return;
         }
         let mined = self.mined();

@@ -30,13 +30,29 @@ const AREA_STROKE: u32 = 0x6B21A8;
 
 impl Lab {
     pub(super) fn paint(&self, window: &mut Window, cx: &App) {
+        self.paint_ground(self.camera, true, window, cx);
+        self.paint_marks(window, cx);
+    }
+
+    pub(super) fn paint_ground(
+        &self,
+        camera: Camera,
+        checker: bool,
+        window: &mut Window,
+        cx: &App,
+    ) {
+        if checker {
+            paint_checker(camera, window, cx);
+        }
+        self.paint_tiles(camera, window);
+    }
+
+    pub(super) fn paint_marks(&self, window: &mut Window, cx: &App) {
         let camera = self.camera;
-        paint_checker(camera, window, cx);
-        self.paint_tiles(window);
         if self.chrome.grid || self.chrome.chunk_grid {
             paint_grid(camera, window);
         }
-        if self.mode == super::Mode::Structures {
+        if self.surface_mode == super::Mode::Structures {
             self.paint_structures(window, cx);
         }
         self.paint_ores(window);
@@ -66,8 +82,7 @@ impl Lab {
         }
     }
 
-    fn paint_tiles(&self, window: &mut Window) {
-        let camera = self.camera;
+    fn paint_tiles(&self, camera: Camera, window: &mut Window) {
         let mut visible = self
             .tiles
             .iter()

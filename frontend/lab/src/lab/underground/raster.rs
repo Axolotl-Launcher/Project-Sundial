@@ -4,14 +4,17 @@
 //! A banded, multithreaded rasterizer for textured block faces with a depth buffer.
 
 mod band;
+mod hardware;
 use super::mesh::{Face, Layer};
 use super::textures::Textures;
 use band::{Band, paint_band};
+pub(super) use hardware::Scene;
 use std::sync::Arc;
 
 /// Vertical field of view, as the original walk view.
 const FOV_Y: f32 = 90. * std::f32::consts::PI / 180.;
-const NEAR: f32 = 0.05;
+pub(super) const VIEW_DISTANCE: f32 = 112.;
+pub(super) const NEAR: f32 = 0.05;
 /// Brightness per face direction, like Minecraft's flat block lighting.
 const SHADE: [f32; 6] = [0.6, 0.6, 0.5, 1.0, 0.8, 0.8];
 pub(super) const BACKGROUND: [u8; 3] = [18, 20, 24];
@@ -68,6 +71,7 @@ fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
 
 /// Faces of one loaded chunk and their world-space bounds for culling.
 pub(super) struct ChunkFaces {
+    pub gpu: std::sync::OnceLock<axlauncher_render::voxel::Chunk>,
     pub faces: Vec<Face>,
     pub textures: Vec<u8>,
     pub min: [i32; 3],
@@ -147,6 +151,13 @@ impl View {
             dot(rel, self.up),
             dot(rel, self.forward),
         ]
+    }
+
+    fn face_depth(&self, face: &Face) -> f32 {
+        let side = usize::from(face.side);
+        let mut center = [0.5; 3];
+        center[side / 2] = (side % 2) as f32;
+        self.eye(face.at)[2] + dot(center, self.forward)
     }
 
     /// Whether any part of the box can be on screen and within the view distance.
@@ -287,24 +298,28 @@ fn triangles(
     chunks: &[Arc<ChunkFaces>],
     layers: u8,
 ) -> (Vec<Triangle>, Vec<Triangle>) {
-    let seen = chunks
+    let mut opaque = Vec::new();
+    let mut fluids = Vec::new();
+    let faces = chunks
         .iter()
         .filter(|chunk| view.sees(chunk.min, chunk.max))
-        .collect::<Vec<_>>();
-    let pass = |translucent: bool| {
-        let mut out = Vec::new();
-        let faces = seen
-            .iter()
-            .flat_map(|chunk| chunk.faces.iter().zip(&chunk.textures));
-        let wanted = faces
-            .filter(|(face, _)| faces_camera(face, view.origin))
-            .filter(|(face, _)| {
-                layers & face.layer.bit() != 0 && face.layer.translucent() == translucent
-            });
-        wanted.for_each(|(face, texture)| face_triangles(view, face, *texture, &mut out));
-        out
-    };
-    (pass(false), pass(true))
+        .flat_map(|chunk| chunk.faces.iter().zip(&chunk.textures));
+    for (face, &texture) in faces {
+        if layers & face.layer.bit() == 0 || !faces_camera(face, view.origin) {
+            continue;
+        }
+        if face.layer.translucent() {
+            fluids.push((view.face_depth(face), face, texture));
+        } else {
+            face_triangles(view, face, texture, &mut opaque);
+        }
+    }
+    fluids.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
+    let mut clear = Vec::new();
+    for (_, face, texture) in fluids {
+        face_triangles(view, face, texture, &mut clear);
+    }
+    (opaque, clear)
 }
 
 /// Renders `chunks` from `frame.camera` into BGRA pixels.

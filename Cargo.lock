@@ -807,6 +807,7 @@ dependencies = [
  "axlauncher_i18n",
  "axlauncher_lab",
  "axlauncher_launch",
+ "axlauncher_render",
  "axlauncher_scheduler",
  "axlauncher_state",
  "axlauncher_storage",
@@ -944,6 +945,7 @@ version = "0.1.0"
 dependencies = [
  "axlauncher_core",
  "axlauncher_i18n",
+ "axlauncher_render",
  "axlauncher_storage",
  "axlauncher_ui",
  "fastrand",
