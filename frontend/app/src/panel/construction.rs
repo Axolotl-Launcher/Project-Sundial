@@ -61,6 +61,7 @@ impl RootView {
         view.initialize_events(cx);
         view.sync_content_destinations(cx);
         view.observe_instance_window(window, cx);
+        view.startup_schematic(window, cx);
         cx.observe(&view.lab, |root, _, cx| {
             root.refresh_trail(shell::Page::Lab, cx)
         })
@@ -68,6 +69,23 @@ impl RootView {
         view
     }
 
+    fn initialize_events(&mut self, cx: &mut Context<'_, Self>) {
+        self.bind_account_events(cx);
+        self.bind_instance_events(cx);
+        self.record_loaded_selection(None);
+        self.record_data_root();
+    }
+
+    fn startup_schematic(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(path) = std::env::args_os()
+            .skip(1)
+            .map(PathBuf::from)
+            .find(|p| p.is_absolute() && axlauncher_lab::is_schematic(p))
+        else {
+            return;
+        };
+        self.show_schematic(path, window, cx);
+    }
     fn assemble(init: RootInit, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let loaded = init.loaded;
         #[cfg(feature = "dev-tools")]

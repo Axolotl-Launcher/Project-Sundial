@@ -6,6 +6,7 @@
 mod view;
 
 use super::lab::Lab;
+use crate::cover;
 use crate::i18n::tr;
 use crate::picker::{OptionLabel, Picker};
 use axlauncher_core::desktop::data::DataRoot;
@@ -13,7 +14,6 @@ use axlauncher_ui::{
     App, AppContext, Context, Entity, IndexPath, InputEvent, InputState, RenderImage, SelectEvent,
     SelectState, Window,
 };
-use image::Frame;
 use std::{collections::BTreeSet, sync::Arc};
 
 const COVER: &[u8] = include_bytes!("lab/icons/seed-map-cover.webp");
@@ -21,10 +21,11 @@ const COVER_WIDTH: f32 = 224.;
 const COVER_HEIGHT: f32 = 112.;
 const FILTER_WIDTH: f32 = 192.;
 
-/// Tools the lab offers; only the seed map has moved to this launcher so far.
+use crate::workshop::Workshop;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Tool {
     SeedMap,
+    Workshop,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +35,7 @@ enum Category {
     World,
 }
 
-const TOOLS: [Tool; 1] = [Tool::SeedMap];
+const TOOLS: [Tool; 2] = [Tool::SeedMap, Tool::Workshop];
 const CATEGORIES: [Option<Category>; 4] = [
     None,
     Some(Category::Creation),
@@ -53,18 +54,21 @@ impl Tool {
     fn title_key(self) -> &'static str {
         match self {
             Self::SeedMap => "seed-map.title",
+            Self::Workshop => "workshop.title",
         }
     }
 
     fn description_key(self) -> &'static str {
         match self {
             Self::SeedMap => "lab.seed-map.description",
+            Self::Workshop => "workshop.description",
         }
     }
 
     fn category(self) -> Category {
         match self {
             Self::SeedMap => Category::World,
+            Self::Workshop => Category::Creation,
         }
     }
 }
@@ -81,12 +85,14 @@ fn category_key(category: Option<Category>) -> &'static str {
 pub struct LabHome {
     tool: Option<Tool>,
     seed_map: Entity<Lab>,
+    workshop: Entity<Workshop>,
+    last: Tool,
     root: Option<DataRoot>,
     search: Entity<InputState>,
     category: Picker<Option<Category>>,
     favorite_filter: Picker<FavoriteFilter>,
     favorites: BTreeSet<Tool>,
-    cover: Option<Arc<RenderImage>>,
+    covers: [Option<Arc<RenderImage>>; 2],
 }
 
 fn category_options(cx: &App) -> Vec<OptionLabel<Option<Category>>> {
@@ -121,17 +127,6 @@ fn picker<T: Clone + PartialEq + 'static>(
     state
 }
 
-fn cover() -> Option<Arc<RenderImage>> {
-    let decoded = image::load_from_memory(COVER)
-        .inspect_err(|error| tracing::warn!(%error, "Could not decode the seed map cover"))
-        .ok()?;
-    let mut pixels = decoded.into_rgba8();
-    for pixel in pixels.pixels_mut() {
-        pixel.0.swap(0, 2);
-    }
-    Some(Arc::new(RenderImage::new(vec![Frame::new(pixels)])))
-}
-
 impl LabHome {
     pub fn new(window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "lab.search")));
@@ -144,7 +139,12 @@ impl LabHome {
             category: picker(category_options(cx), window, cx),
             favorite_filter: picker(favorite_options(cx), window, cx),
             favorites: BTreeSet::new(),
-            cover: cover(),
+            covers: [
+                cover(COVER),
+                cover(include_bytes!("workshop/assets/cover.webp")),
+            ],
+            last: Tool::SeedMap,
+            workshop: cx.new(|cx| Workshop::new(window, cx)),
         }
     }
 
@@ -174,20 +174,35 @@ impl LabHome {
 
     pub fn open(&mut self, root: Option<DataRoot>, cx: &mut Context<'_, Self>) {
         self.root = root.clone();
-        if self.tool == Some(Tool::SeedMap) {
-            self.seed_map.update(cx, |lab, cx| lab.open(root, cx));
+        match self.tool {
+            Some(Tool::SeedMap) => self.seed_map.update(cx, |lab, cx| lab.open(root, cx)),
+            Some(Tool::Workshop) => self.workshop.update(cx, |view, cx| view.open(root, cx)),
+            None => {}
         }
     }
 
     pub fn close(&mut self, cx: &mut App) {
         self.seed_map.update(cx, Lab::close);
+        self.workshop.update(cx, Workshop::close);
     }
 
     fn enter(&mut self, tool: Tool, cx: &mut Context<'_, Self>) {
         self.tool = Some(tool);
-        let root = self.root.clone();
-        self.seed_map.update(cx, |lab, cx| lab.open(root, cx));
+        self.last = tool;
+        self.open(self.root.clone(), cx);
         cx.notify();
+    }
+
+    pub fn open_schematic(
+        &mut self,
+        path: std::path::PathBuf,
+        root: Option<DataRoot>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.close(cx);
+        self.root = root;
+        self.enter(Tool::Workshop, cx);
+        self.workshop.update(cx, |w, cx| w.load(path, cx));
     }
 
     pub fn tool_title(&self, cx: &App) -> Option<&'static str> {

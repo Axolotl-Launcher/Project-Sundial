@@ -17,6 +17,7 @@ axlauncher_render = { workspace = true }
 axlauncher_ui = { workspace = true }
 fastrand = { workspace = true }
 image = { workspace = true, features = ["webp"] }
+jiff = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
