@@ -235,8 +235,13 @@ impl<Net: Network> Transfer<'_, Net> {
         admission: Admission<'s>,
         range: Option<RangeRequest<'_>>,
     ) -> Result<Connection<'s, impl DownloadBody>, TransferError> {
+        if self.plan.budget.excluded(self.source) {
+            return Err(TransferError::Invalid(
+                "source rejected for this file".into(),
+            ));
+        }
         self.signal.sent();
-        if !self.plan.budget.requests.reserve(self.source) {
+        if !self.plan.budget.reserve(self.source) {
             return Err(TransferError::RecoveryExhausted);
         }
         self.attempts.record_request();
@@ -322,6 +327,15 @@ impl<Net: Network> Transfer<'_, Net> {
             .await
     }
 
+    pub(crate) fn check_total(&self, actual: u64, expected: u64) -> Result<(), TransferError> {
+        if actual != expected && self.plan.trusted {
+            self.plan.budget.exclude(self.source);
+            return Err(TransferError::Invalid(
+                "source reported a conflicting file length".into(),
+            ));
+        }
+        Ok(())
+    }
     pub(crate) async fn copy_segment(
         &self,
         stage: &Stage,
@@ -331,6 +345,9 @@ impl<Net: Network> Transfer<'_, Net> {
         mut connection: Connection<'_, impl DownloadBody>,
     ) -> Result<(), TransferError> {
         let response = &mut connection.response;
+        if let Some(range) = response.range {
+            self.check_total(range.total, expected.total)?;
+        }
         if response.range != Some(expected)
             || !validator
                 .is_none_or(|validator| validator.matches(response.representation.as_ref()))
@@ -349,13 +366,9 @@ impl<Net: Network> Transfer<'_, Net> {
 fn tiny_timeout(_: tokio::time::error::Elapsed) -> TransferError {
     TransferError::Body(FetchError::Retryable("file transfer timed out".into()))
 }
+mod budget;
 mod copy;
-#[derive(Default)]
-pub(crate) struct Budget {
-    pub(crate) requests: crate::retry::Requests,
-    pub(crate) used: std::sync::atomic::AtomicUsize,
-    pub(crate) active: tokio::sync::Mutex<()>,
-}
+pub(crate) use budget::Budget;
 
 pub(crate) struct Plan<'a> {
     pub(crate) job: crate::DownloadJob<'a>,

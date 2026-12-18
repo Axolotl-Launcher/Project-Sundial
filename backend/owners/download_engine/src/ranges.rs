@@ -15,6 +15,7 @@ use crate::stage::Stage;
 use crate::transfer::{RangeValidator, Transfer, TransferError};
 
 mod download;
+mod peers;
 mod persistent;
 mod schedule;
 mod segments;
@@ -156,6 +157,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             *mode = TransferMode::Whole;
             return self.transfer.whole(connection, stage).await;
         };
+        self.transfer.check_total(range.total, total)?;
         let validator = RangeValidator::from_response(&connection.response, self.has_digest);
         if range.interval != interval
             || range.total != total

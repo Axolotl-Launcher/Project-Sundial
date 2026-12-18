@@ -28,13 +28,13 @@ struct Target<'a> {
     _global: Lease,
     _mirror: Option<Lease>,
     _cold: Option<Box<dyn Send>>,
-    _file: tokio::sync::MutexGuard<'a, ()>,
+    _file: tokio::sync::MutexGuard<'a, usize>,
 }
 impl<Net: Network> Transfer<'_, Net> {
     fn target(&self, cold: bool, range: bool) -> Option<Target<'_>> {
         let plan = self.plan;
-        let file = plan.budget.active.try_lock().ok()?;
-        if plan.budget.used.load(Relaxed) >= 2 || self.resources.limited() {
+        let mut file = plan.budget.try_hedge()?;
+        if self.resources.limited() {
             return None;
         }
         let global = self.resources.hedges.try_lease()?;
@@ -55,7 +55,7 @@ impl<Net: Network> Transfer<'_, Net> {
         let (url, origin, host, mirror) = items
             .into_iter()
             .find_map(|c| self.available(c, cold, range))?;
-        plan.budget.used.fetch_add(1, Relaxed);
+        *file += 1;
         (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeStarted);
         Some(Target {
             url,
@@ -76,7 +76,9 @@ impl<Net: Network> Transfer<'_, Net> {
         let parsed = Url::parse(&c.url).ok()?;
         let origin = parsed.origin();
         let same = origin == *self.origin;
-        if c.gate != Gate::Ready
+        if self.plan.budget.excluded(&c.url)
+            || range && self.plan.budget.whole_only(&c.url)
+            || c.gate != Gate::Ready
             || same && (c.community || cold || range || c.role == Role::Mirror)
             || cold && c.tier == Tier::Fallback
             || range && self.asset && c.role == Role::Mirror
@@ -256,6 +258,13 @@ impl<Net: Network> Transfer<'_, Net> {
         let Ok(connection) = response else {
             return primary.await;
         };
+        if connection
+            .response
+            .range
+            .is_some_and(|range| range.total != total)
+        {
+            self.plan.budget.exclude(other.source);
+        }
         if connection.response.range != Some(expected) || activity.remaining() != interval {
             return primary.await;
         }
@@ -269,6 +278,7 @@ impl<Net: Network> Transfer<'_, Net> {
         stage.drain().await;
         self.network
             .observe_download(self.source, DownloadObservation::LostRace);
+        self.plan.budget.contributed(other.source);
         let result = other
             .copy_segment(stage, expected, None, activity, connection)
             .await;
@@ -322,6 +332,7 @@ impl<Net: Network> Transfer<'_, Net> {
         };
         drop(primary);
         stage.drain().await;
+        self.plan.budget.contributed(self.source);
         let offset = (activity.remaining().start - interval.start) as usize;
         activity
             .write_tail(stage, bytes.slice(offset..), lease)

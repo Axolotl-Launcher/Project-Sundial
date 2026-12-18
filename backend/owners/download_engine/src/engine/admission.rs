@@ -21,10 +21,21 @@ pub(super) struct SourceResources<'a> {
 }
 
 impl<'a> SourceResources<'a> {
-    pub(super) fn requests(&self) -> &crate::retry::Requests {
-        &self.budget.requests
+    pub(super) fn begin_rescue(&self) {
+        self.budget.begin_rescue();
     }
-
+    pub(super) fn remaining(&self, url: &str) -> usize {
+        self.budget.remaining(url)
+    }
+    pub(super) fn excluded(&self, url: &str) -> bool {
+        self.budget.excluded(url)
+    }
+    pub(super) fn whole_only(&self, url: &str) -> bool {
+        self.budget.whole_only(url)
+    }
+    pub(super) fn isolate(&self, url: &str) -> bool {
+        self.budget.isolate(url)
+    }
     pub(super) async fn flush(&self) -> std::io::Result<()> {
         self.resume.flush().await
     }
@@ -99,6 +110,7 @@ impl<'a> SourceResources<'a> {
         lane: Lane,
         trusted: bool,
     ) -> crate::transfer::Plan<'_> {
+        self.budget.start_attempt();
         crate::transfer::Plan {
             job,
             trusted,

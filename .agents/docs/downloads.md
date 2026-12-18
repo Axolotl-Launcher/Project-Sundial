@@ -57,6 +57,47 @@ read model of user-visible tasks. The Downloads page reads its snapshots and sen
 14. `DownloadCenter` closes before event dispatch closes. It then refuses new
     tasks and cancels running ones.
 
+## Resuming a file
+
+Core and the standalone converter give the engine the resolved storage root.
+A known or probed length of at least 8 MiB and either a trusted SHA-1 or
+SHA-512 digest or a strong ETag qualify a ranged transfer for
+[partial staging](filesystem-paths.md#partial-downloads). Smaller files,
+transfers without a stable identity and contended locks use temporary files.
+
+A file job shares one locked stage across attempts. A matching length and
+trusted digest allow a new source or session to request just the gaps. Without
+a trusted digest, probe the representation and match its strong ETag and the
+SHA-256 of its full effective URL. Send `If-Range` on subsequent requests.
+A changed validator or resource invalidates the saved intervals. Never persist
+the original URL or its signed query string.
+
+Record merged half-open intervals after the data write. Checkpoint every
+4 MiB or two seconds and flush on pause, failure and cancellation. Without a
+trusted digest, sync data before replacing the journal. Cancellation drains
+submitted disk work before the final checkpoint. Progress starts at the
+covered byte count. `TransferStats.resumed_bytes` counts reused bytes separately
+from bytes received over the network.
+
+Only full coverage, successful verification and the final commit gate allow
+atomic promotion. If reused bytes fail verification, discard the stage and
+allow one clean whole-file retry without charging the origin an integrity
+failure. Rejection at the commit gate leaves the verified stage available.
+
+## Sharing ranges between sources
+
+Only a trusted digest permits splitting a file across origins. Fresh ranges
+can use ready `Primary` candidates with available host capacity. A healthy
+content CDN keeps MCIM in `Fallback`, including during range discovery.
+[Source policy](crates.md#download-protocol-behavior) governs failover, slow
+hedges and health-based promotion. Mirror assets use whole requests.
+
+Check the exact interval and total on every response before writing. Exclude a
+source reporting a conflicting total for the rest of that file. Never send
+another origin's ETag to a peer. A failed digest on mixed bytes isolates the
+contributors for clean whole-file attempts. Attribute an integrity failure
+only when a single source supplied the failing file.
+
 ## Adding a task type
 
 1. Add a `DownloadTaskKind` variant and any new `StageKind`. The frontend

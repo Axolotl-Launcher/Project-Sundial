@@ -46,7 +46,6 @@ pub(super) struct Source<'a> {
     mode: TransferMode,
     staging: Option<AtomicFile>,
     written: u64,
-
     integrity_retry_used: bool,
     exhausted: bool,
     done: bool,
@@ -76,7 +75,6 @@ impl<'a> Source<'a> {
             },
             staging: None,
             written: 0,
-
             integrity_retry_used: false,
             exhausted: false,
             done: false,
@@ -92,18 +90,18 @@ impl<'a> Source<'a> {
         wait: &mut WaitBudget,
         written: &Arc<AtomicU64>,
     ) -> Result<Staged, TransferError> {
+        if engine.whole_only(&self.url) {
+            self.integrity_retry_used = true;
+            self.mode = TransferMode::Whole;
+        }
         let result = self
             .receive(engine, network, job, check, wait, written)
             .await;
-        if matches!(result, Err(TransferError::InvalidResume)) {
+        let mismatch = matches!(result, Err(TransferError::IntegrityMismatch(_)));
+        if mismatch || matches!(result, Err(TransferError::InvalidResume)) {
             self.mode = TransferMode::Whole;
-        }
-        if matches!(result, Err(TransferError::IntegrityMismatch(_))) {
-            network.observe_download(
-                &self.url,
-                axlauncher_network_spi::DownloadObservation::IntegrityMismatch,
-            );
-            self.mode = TransferMode::Whole;
+            let mixed = engine.isolate(&self.url);
+            report_integrity(network, &self.url, mismatch && !mixed);
         }
         if result.is_err() {
             self.settle_progress(written);
@@ -125,7 +123,7 @@ impl<'a> Source<'a> {
                 "invalid download URL".into(),
             )));
         };
-        if engine.requests().remaining(&self.url) == 1 {
+        if engine.remaining(&self.url) == 1 {
             self.mode = TransferMode::Whole;
             self.staging = None;
             self.written = 0;
@@ -379,5 +377,14 @@ fn may_rescue(error: &TransferError) -> bool {
         | TransferError::RecoveryExhausted
         | TransferError::RetryWaitExceeded => true,
         _ => error.retryable(),
+    }
+}
+
+fn report_integrity(network: &impl Network, url: &str, confirmed: bool) {
+    if confirmed {
+        network.observe_download(
+            url,
+            axlauncher_network_spi::DownloadObservation::IntegrityMismatch,
+        );
     }
 }

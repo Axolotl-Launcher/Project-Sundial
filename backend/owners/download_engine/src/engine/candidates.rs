@@ -56,7 +56,7 @@ impl<'a> Candidates<'a> {
         lane.park().await;
         let _active = lane.enter();
         (Net::DOWNLOAD_EVENT)(network, axlauncher_network_spi::DownloadEvent::Rescue);
-        resources.requests().begin_rescue();
+        resources.begin_rescue();
         self.sources.iter_mut().for_each(Source::restart);
         let result = self.round(resources, network, verify, written).await;
         if self.rescuable(&result) {
@@ -140,7 +140,8 @@ fn choose(
 ) -> Option<(usize, SourcePriority)> {
     let mut best = None;
     for candidate in candidates {
-        if engine.requests().remaining(&candidate.url) == 0
+        if engine.excluded(&candidate.url)
+            || engine.remaining(&candidate.url) == 0
             || matches!(candidate.gate, Gate::Open(_))
             || candidate.tier == Tier::Fallback && !set.fallback
         {

@@ -222,15 +222,7 @@ async fn run<Net: Network>(
         request.signal.sent();
         request.signal.received();
     }
-    let copying = request.segment(
-        stage,
-        source.total,
-        source.validator.as_ref(),
-        work.is_recovery(),
-        &activity,
-        initial,
-    );
-    let copying = request.steal(copying, stage, source.total, &activity);
+    let copying = request.copy_range(stage, source, work.is_recovery(), &activity, initial);
     let status = tokio::select! {
         biased;
         status = pause.wait_for(Option::is_some) => status.expect("active range schedule").expect("cooldown status"),
@@ -250,7 +242,7 @@ fn range_capacity(
     endgame: &mut bool,
 ) -> (usize, usize) {
     let share = transfer.share;
-    let remaining = transfer.plan.budget.requests.remaining(transfer.source);
+    let remaining = transfer.plan.budget.remaining(transfer.source);
     let slots = remaining.saturating_sub(2);
     let tail = transfer
         .plan

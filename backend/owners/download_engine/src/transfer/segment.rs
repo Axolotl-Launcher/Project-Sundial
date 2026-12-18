@@ -54,7 +54,7 @@ impl SegmentActivity {
         )
     }
 
-    pub(super) fn request(&self) -> ByteRange {
+    pub(crate) fn request(&self) -> ByteRange {
         ByteRange {
             start: self.start,
             end: *self.requested.get_or_init(|| self.end.load(Relaxed)),
