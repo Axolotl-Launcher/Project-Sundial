@@ -1,0 +1,174 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Offscreen rendering shared by desktop views. All GPU work runs on background tasks.
+mod model;
+mod pipeline;
+mod target;
+pub use model::{MAX_JOINTS, Model, Pose, Quad};
+use std::sync::{
+    Arc, Mutex, OnceLock,
+    atomic::{AtomicBool, Ordering},
+};
+use std::time::{Duration, Instant};
+use target::Target;
+use wgpu::util::DeviceExt;
+use wgpu::*;
+
+const COLOR: TextureFormat = TextureFormat::Bgra8Unorm;
+const DEPTH: TextureFormat = TextureFormat::Depth32Float;
+
+struct Gpu {
+    device: Device,
+    queue: Queue,
+    failed: Arc<AtomicBool>,
+}
+
+static GPU: OnceLock<Gpu> = OnceLock::new();
+static RETRY_AFTER: Mutex<Option<Instant>> = Mutex::new(None);
+const OPEN_COOLDOWN: Duration = Duration::from_secs(30);
+
+impl Gpu {
+    async fn open() -> Result<Self, String> {
+        let instance = Instance::default();
+        let adapter = instance
+            .request_adapter(&RequestAdapterOptions::default())
+            .await
+            .map_err(|error| error.to_string())?;
+        let info = adapter.get_info();
+        #[cfg(test)]
+        eprintln!("Adapter: {} ({:?})", info.name, info.backend);
+        if info.device_type == DeviceType::Cpu && !cfg!(all(test, feature = "gpu-tests")) {
+            return Err("No hardware adapter available".into());
+        }
+        let (device, queue) = adapter
+            .request_device(&DeviceDescriptor::default())
+            .await
+            .map_err(|error| error.to_string())?;
+        let failed = Arc::new(AtomicBool::new(false));
+        let lost = failed.clone();
+        device.set_device_lost_callback(move |reason, message| {
+            lost.store(true, Ordering::Relaxed);
+            tracing::warn!(?reason, %message, "3D device lost");
+        });
+        let invalid = failed.clone();
+        device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
+            invalid.store(true, Ordering::Relaxed);
+            tracing::error!(%error, "3D renderer failed");
+        }));
+        tracing::info!(adapter = %info.name, backend = ?info.backend, "3D renderer ready");
+        Ok(Self {
+            device,
+            queue,
+            failed,
+        })
+    }
+
+    fn active() -> Option<&'static Self> {
+        GPU.get().filter(|gpu| !gpu.failed.load(Ordering::Relaxed))
+    }
+
+    fn render(
+        &self,
+        viewport: &mut Viewport,
+        size: [u32; 2],
+        samples: u32,
+        clear: Color,
+        draw: impl FnOnce(&mut RenderPass<'_>),
+    ) -> Option<Vec<u8>> {
+        let pixels = viewport.with_target(&self.device, size, samples, |target| {
+            target.render(&self.device, &self.queue, clear, draw)
+        })?;
+        Gpu::active()?;
+        Some(pixels)
+    }
+
+    fn vertices<T: bytemuck::Pod>(&self, values: &[T]) -> Option<(Buffer, u32)> {
+        let limit = self.device.limits().max_buffer_size;
+        let count = vertex_count(values.len(), size_of::<T>(), limit)?;
+        let buffer = self.device.create_buffer_init(&util::BufferInitDescriptor {
+            label: None,
+            contents: bytemuck::cast_slice(values),
+            usage: BufferUsages::VERTEX,
+        });
+        Some((buffer, count))
+    }
+}
+
+fn vertex_count(len: usize, stride: usize, limit: u64) -> Option<u32> {
+    let count = u32::try_from(len).ok();
+    let bytes = (len as u64)
+        .checked_mul(stride as u64)
+        .and_then(|size| size.checked_next_multiple_of(COPY_BUFFER_ALIGNMENT));
+    if len == 0 || count.is_none() || bytes.is_none_or(|size| size > limit) {
+        tracing::warn!(len, stride, limit, "Invalid 3D vertex buffer size");
+        return None;
+    }
+    count
+}
+
+/// A retained viewport. Move it into one background job at a time and return it with the frame.
+#[derive(Default)]
+pub struct Viewport {
+    target: Option<Target>,
+}
+
+impl Viewport {
+    /// May block on adapter discovery. Call from a rendering worker before uploading resources.
+    /// Concurrent callers can use software rendering while another worker opens the device.
+    pub fn initialize_on_worker() -> bool {
+        if GPU.get().is_some() {
+            return Self::available();
+        }
+        let Ok(mut retry_after) = RETRY_AFTER.try_lock() else {
+            return Self::available();
+        };
+        if GPU.get().is_some() || retry_after.is_some_and(|deadline| Instant::now() < deadline) {
+            return Self::available();
+        }
+        match pollster::block_on(Gpu::open()) {
+            Ok(gpu) => {
+                GPU.get_or_init(|| gpu);
+            }
+            Err(error) => {
+                *retry_after = Some(Instant::now() + OPEN_COOLDOWN);
+                tracing::warn!(%error, "Using software rendering for 3D views");
+            }
+        }
+        Self::available()
+    }
+
+    /// Query the current device without starting or waiting for initialization.
+    pub fn available() -> bool {
+        Gpu::active().is_some()
+    }
+
+    fn with_target(
+        &mut self,
+        device: &Device,
+        size: [u32; 2],
+        samples: u32,
+        render: impl FnOnce(&mut Target) -> Result<Vec<u8>, String>,
+    ) -> Option<Vec<u8>> {
+        if self
+            .target
+            .as_ref()
+            .is_none_or(|target| !target.matches(size, samples))
+        {
+            self.target = Target::new(device, size, samples);
+        }
+        let mut target = self.target.take()?;
+        // A timed-out map may still complete. Only recycle a successfully unmapped buffer.
+        let pixels = render(&mut target)
+            .map_err(|error| {
+                tracing::warn!(%error, "Discarding 3D target after readback failure");
+            })
+            .ok()?;
+        self.target = Some(target);
+        Some(pixels)
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../tests/frontend/render/src/lib.rs"]
+mod tests;

@@ -39,6 +39,7 @@ members = [
   "frontend/app",
   "frontend/content-render",
   "frontend/lab",
+  "frontend/render",
   "frontend/ui",
   "host/entry",
   "host/linux",
@@ -68,6 +69,7 @@ atomicwrites = "0.4.4"
 axlauncher_crash_analysis = { path = "backend/owners/crash_analysis" }
 axlauncher_game_window = { path = "backend/owners/game_window" }
 axlauncher_log_share = { path = "backend/owners/log_share" }
+bytemuck = { version = "1.25.2", features = ["derive"] }
 cap-fs-ext = "4.0.3"
 cap-std = "4.0.3"
 cc = "1.11.3"
@@ -86,6 +88,7 @@ markdown = "1.0.0"
 markup5ever_rcdom = "0.40.1"
 objc2-core-foundation = { version = "0.3.2", default-features = false }
 objc2-core-graphics = { version = "0.3.2", default-features = false }
+pollster = "0.4.0"
 proc-macro2 = "1.0.107"
 regex = "1.13.2"
 rust-embed = { version = "8.14.0", features = ["debug-embed"] }
@@ -95,6 +98,7 @@ syn = "3.0.10"
 toml = { version = "1", default-features = false, features = ["parse", "serde"] }
 tracing = { version = "0.1.44", features = ["std"] }
 tracing-subscriber = { version = "0.3.20", features = ["ansi", "env-filter", "fmt", "json"] }
+wgpu = { version = "30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
 x11rb = { version = "0.13.2", default-features = false }
 
 async-lock = "3.4.2"
@@ -238,13 +242,16 @@ unused_must_use = "deny"
 [profile.dev]
 debug = 1
 
+# Optimize UI layout and rendering crates in dev so animations hold 60fps
+# without slowing down incremental workspace builds.
+[profile.dev.package.axlauncher_render]
+opt-level = 2
+
 # Unoptimized image decoding (fdeflate, image, image-webp, miniz_oxide, png)
 # made seed map artwork take seconds to appear in dev.
 [profile.dev.package.fdeflate]
 opt-level = 2
 
-# Optimize UI layout and rendering crates in dev so animations hold 60fps
-# without slowing down incremental workspace builds.
 [profile.dev.package.gpui-base]
 opt-level = 2
 

@@ -112,6 +112,7 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
         | "axlauncher_event"
         | "axlauncher_install_marker"
         | "axlauncher_ui"
+        | "axlauncher_render"
         | "axlauncher_policy_tests"
         | "axlauncher_storage_layout"
         | "axlauncher_network_spi" => false,
@@ -133,18 +134,13 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
         "axlauncher_core" => core_system(target_dir),
         "axlauncher_seed_map" => matches!(dependency, "axlauncher_storage" | "axlauncher_worker"),
         "axlauncher_content_render" => dependency == "axlauncher_ui",
-        "axlauncher_lab" => matches!(
-            dependency,
-            "axlauncher_ui" | "axlauncher_core" | "axlauncher_i18n"
-        ),
-        "axlauncher_frontend" => matches!(
-            dependency,
-            "axlauncher_ui"
-                | "axlauncher_core"
-                | "axlauncher_content_render"
-                | "axlauncher_i18n"
-                | "axlauncher_lab"
-        ),
+        "axlauncher_lab" | "axlauncher_frontend" => {
+            matches!(
+                dependency,
+                "axlauncher_ui" | "axlauncher_core" | "axlauncher_i18n" | "axlauncher_render"
+            ) || (owner == "axlauncher_frontend"
+                && matches!(dependency, "axlauncher_content_render" | "axlauncher_lab"))
+        }
         "axlauncher_modpack" => dependency == "axlauncher_domain" || provider_contract(dependency),
         "axlauncher_minecraft_instances" => minecraft_instances_edge(dependency),
         "axlauncher_mmc_convert" => event_graph::converter_edge(dependency),
@@ -224,6 +220,7 @@ fn resource_owners(dependency: &str) -> Option<&'static [&'static str]> {
         "reqwest" => Some(&["axlauncher_network"]),
         "libloading" => Some(&["axlauncher_worker"]),
         "keyring" | "sysinfo" | "windows-registry" => Some(&["axlauncher_storage"]),
+        "wgpu" => Some(&["axlauncher_render"]),
         "gpui-kit" => Some(&["axlauncher_ui"]),
         "rusqlite" => Some(&["axlauncher_content_index", "axlauncher_content_names"]),
         _ => None,
