@@ -15,7 +15,7 @@ doubles and instantiate concrete providers to verify their SPI contracts.
 | Launcher data paths, blob storage and atomic writes | `storage` resolves Installed, Portable and Isolated roots, and owns `DataDir`, `GameDir`, `RootedStorage`, `launcher_executable` and `write_atomic`. | Use the [filesystem policy](filesystem-paths.md) and the storage path APIs rather than discovering or constructing managed locations. Use `Storage` for blobs and `write_atomic` for owned documents. |
 | Launcher accounts, Minecraft accounts and system credentials | `accounts` owns the device-user hierarchy, Microsoft and Yggdrasil authentication, and session refresh. `storage` owns the device-user digest and platform credential store. | Use `core::desktop::accounts::DesktopAccounts`. The worker receives the data directory, derives its own device-user scope, and returns only that scope's launcher summaries and selected launcher's Minecraft accounts, without credential references. |
 | Settings, locations, instance manifests and local resources | `state` owns settings, `locations.json`, `.axlprofile` creation and discovery, install status, runtime selections and local resource listing. State owns the file rules for enabling, disabling, removing and replacing individual mods under a storage writer lock. State checks Axolotl profile identity and the Minecraft instances crate checks native instance identity. | Use the injected `SettingsClient` from `core::desktop::settings` for asynchronous settings commands, including workspace and Minecraft-root registration. The scheduler finalizer validates root changes inside the `locations.json` writer lock. Desktop callers use `core::desktop::instances` for creation, staged publication and removal, `core::desktop::instance_settings` for heap and name edits, and `core::desktop::java` for per-instance Java preferences. Core sequences the owning State writes and observes successful commits. Use `profile::discover` for instance discovery and `profile::scan_resources` or `profile::scan_kind` for local entries with modification times when available. Use `profile::toggle_state` for suffix-derived state and the corresponding path. Use `profile::mark_installed` or `profile::mark_failed` for install outcomes. Standalone tools can use State directly. `StateStore` serves the separate ID-based `InstanceRecord` API. |
-| File downloads | `download_engine` schedules connections and ranges, manages shared bandwidth and buffers, tries alternate sources and verifies files before promotion. | Network owns origin health, mirror selection and redirect checks. Inject `download_spi::FileDownloader`. The desktop client uses Core's download thread through the [download task control plane](downloads.md); the standalone converter explicitly injects `download_engine::Direct`. |
+| File downloads | `download_engine` schedules connections and ranges, manages shared bandwidth and buffers, tries alternate sources and verifies files before promotion. | Network owns origin health, mirror selection and redirect checks. Inject `download_spi::FileDownloader`. The desktop client uses Core's download workers through the [download task control plane](downloads.md); the standalone converter explicitly injects `download_engine::Direct`. |
 | Installation files and asset indexes | `install` plans missing files, exposes the game catalog and local readiness, and prepares the pinned third-party authentication agent. `install_runtime` performs game-file preparation, loader placement and managed Java provisioning. It acquires loader installers and Java objects through the injected `FileDownloader`. | Desktop callers use `desktop::installation`; the standalone converter injects its `Network` and `FileDownloader` directly into `install_runtime` under the storage lock. `auth_agent::prepare` remains on the host. |
 | Embedded service libraries and processes | `worker` owns native loading, process and request lifetimes, and the local wire protocol. `storage` owns the scratch layout. | Host shells embed the worker artifacts and dispatch worker mode before GPUI. Desktop clients share the same process manager and never link to the implementations. |
 | Seed map queries and world interpretation | `seed_map` owns Java seed and version rules, structure assets and loot interpretation, and Minecraft world import. The worker host runs Cubiomes in its embedded process. State owns the seed history document. | Desktop callers use `core::desktop::seed_map` for queries and `core::desktop::seed_history` for history. Both use the resolved data root. The seed map owner uses the worker and storage APIs directly. |
@@ -152,7 +152,11 @@ origin even across redirects. Headers supply latency and the body outcome
 settles success or failure. An open circuit blocks admission. If all
 candidates are open, the earliest to recover may probe. An eligible second
 metadata source can race the first after a stagger. Cold races share four
-slots across metadata and file downloads.
+slots across metadata and file downloads. For empirical routes with an
+eligible alternate, limit cold original admissions to four or half the window
+when smaller. A missed tiny-file deadline counts as a transport failure even
+when it cancels the network timer. Queued work can stay on a responsive
+mirror while the other source has yet to return headers.
 
 In automatic mode, Minecraft and loader sources can compete with approved
 mirrors for verified downloads. Files and metadata without verification
@@ -165,9 +169,12 @@ verification, redirect checks or quotas. Catalog credentials never go to
 mirrors. CurseForge edge range 404s may trigger a separate redirect lookup.
 A mirror cannot redirect through an open circuit.
 
-Slow transfers prefer a different ready primary before a fallback. A
-non-cold whole-file hedge may duplicate the original when no alternative is
-ready. Community mirrors never receive same-origin duplicates. Each file
+A body without progress for 1.25 seconds, or 750 ms in the endgame,
+can trigger a hedge. A sustained rate below 32 KiB/s with more than
+128 KiB outstanding also qualifies after one second. Known slow alternatives
+lose priority to faster peers. Slow transfers prefer a different ready primary
+before a fallback. A non-cold whole-file hedge may duplicate the original
+when no alternative is ready. Community mirrors never receive same-origin duplicates. Each file
 allows one active hedge and two in total. The engine permits eight at once,
 including at most two targeting MCIM and eight targeting BMCLAPI. Whole-file
 copies have separate progress and staging. Only a verified winner can commit.
@@ -334,7 +341,7 @@ contained processor trees and game process-tree containment in launch, and nativ
 file and function. Account workers remain live for in-flight work,
 a pending profile selection, or sessions that have no recoverable credential
 in the system store. Otherwise the last request closes the child and releases
-its scratch files. Download batches queue files at a bounded width on Core's download thread. The engine admits connections and applies shared bandwidth limits.
+its scratch files. Download batches queue files at a bounded width on Core's download workers. The engine admits connections and applies shared bandwidth limits.
 Modrinth lookups share one in-process client and one provider cooldown.
 Installation runs in process: Java registration returns the refreshed
 selection before a loader retry, and the installation's own runtime lock

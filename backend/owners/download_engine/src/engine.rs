@@ -30,10 +30,12 @@ mod admission;
 mod candidates;
 mod rescue;
 mod source;
+mod workers;
 pub use crate::profile::DownloadPolicy;
 use admission::SourceResources;
 use candidates::Candidates;
 use source::{Source, SourcePriority};
+pub use workers::DownloadWorkers;
 
 /// The scheduler and shared resources for full and ranged file transfers.
 pub struct DownloadEngine {

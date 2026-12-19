@@ -142,7 +142,7 @@ fn choose(
     candidates: Vec<DownloadCandidate>,
 ) -> Option<(usize, SourcePriority)> {
     let mut best = None;
-    let compare = !engine.resources.limited()
+    let compare = engine.can_compare()
         && candidates
             .iter()
             .filter(|c| c.tier == Tier::Primary && c.gate == Gate::Ready)
@@ -157,6 +157,11 @@ fn choose(
         {
             continue;
         }
+        let (defer, lease) = if let Some(first) = leader {
+            engine.cold_admission(network, &candidate.url, first, candidate.role)
+        } else {
+            (false, None)
+        };
         let index = set
             .sources
             .iter()
@@ -173,11 +178,6 @@ fn choose(
             .host
             .as_ref()
             .is_some_and(|host| engine.host_full(host, network));
-        let (defer, lease) = if let Some(first) = leader {
-            cold_admission(engine, network, &source.url, first, candidate.role)
-        } else {
-            (false, None)
-        };
         let key = (priority.delay, defer, full, priority.used, candidate.tier);
         if best.as_ref().is_none_or(|(current, _, _)| key < *current) {
             set.cold = lease;
@@ -185,36 +185,6 @@ fn choose(
         }
     }
     best.map(|(_, index, priority)| (index, priority))
-}
-// Bound unmeasured primary admissions before staging so a cold batch leaves room for the alternate.
-fn cold_admission(
-    engine: &SourceResources<'_>,
-    network: &impl Network,
-    url: &str,
-    first: axlauncher_network_spi::Estimate,
-    role: axlauncher_network_spi::Role,
-) -> (bool, Option<crate::resources::Lease>) {
-    let estimate = network.download_estimate(url);
-    if crate::profile::lags(estimate, first) {
-        return (true, None);
-    }
-    if !estimate.empirical
-        || estimate.ttfb.is_some()
-        || role == axlauncher_network_spi::Role::Mirror
-    {
-        return (false, None);
-    }
-    let Ok(parsed) = url::Url::parse(url) else {
-        return (true, None);
-    };
-    let window = engine.resources.connection_usage().2;
-    let width = std::num::NonZeroUsize::new((window / 2).clamp(1, 4)).unwrap();
-    let lease = engine
-        .resources
-        .cold_hosts
-        .for_key(parsed.origin().ascii_serialization(), width)
-        .try_lease();
-    (lease.is_none(), lease)
 }
 fn transient(error: &TransferError) -> bool {
     match error {

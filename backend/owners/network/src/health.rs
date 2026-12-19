@@ -10,7 +10,7 @@ use tokio::time::Instant;
 use url::{Origin, Url};
 
 mod sources;
-pub use sources::{ALIYUN, BMCLAPI, MCIM, SourceName};
+pub use sources::{ALIYUN, BMCLAPI, HostSample, MCIM, SourceName, recent_sources};
 
 pub(super) fn shared() -> Arc<Book> {
     if cfg!(test) {
@@ -71,6 +71,16 @@ impl Snapshot {
     }
 }
 impl Entry {
+    fn headers(&mut self, now: Instant, ttfb: Duration) {
+        self.active += 1;
+        self.seen = Some(now);
+        self.latency = Some(ttfb);
+    }
+    fn release(&mut self, probe: bool, streaming: bool) {
+        self.probes -= usize::from(probe);
+        self.active -= usize::from(streaming);
+    }
+
     fn expire(&mut self, now: Instant) {
         if self.until.is_some() {
             self.until = Some(now);
@@ -218,57 +228,7 @@ impl Entry {
     }
 }
 
-/// Measurements for desktop display. No candidate lookup or circuit admission occurs here.
-pub struct HostSample {
-    pub name: SourceName,
-    pub gate: Gate,
-    pub degraded: bool,
-    pub latency: Option<Duration>,
-    pub bytes_per_second: Option<u64>,
-}
-
-pub fn recent_sources() -> Vec<HostSample> {
-    shared().recent(Instant::now())
-}
-
-impl Entry {
-    fn sample(&self, origin: &Origin, now: Instant) -> Option<(Instant, HostSample)> {
-        let Origin::Tuple(_, host, _) = origin else {
-            return None;
-        };
-        let updated = self.seen?;
-        let gate = self.gate(now);
-        if self.active == 0
-            && now.saturating_duration_since(updated) > Duration::from_secs(60)
-            && !matches!(gate, Gate::Open(_))
-        {
-            return None;
-        }
-        Some((
-            updated,
-            HostSample {
-                name: sources::display_name(&host.to_string()),
-                gate,
-                degraded: self.degraded,
-                latency: self.latency,
-                bytes_per_second: self.rate.map(|rate| rate.round() as u64),
-            },
-        ))
-    }
-}
-
 impl Book {
-    fn recent(&self, now: Instant) -> Vec<HostSample> {
-        let entries = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut samples = entries
-            .iter()
-            .filter_map(|(origin, entry)| entry.sample(origin, now))
-            .collect::<Vec<_>>();
-        drop(entries);
-        samples.sort_by_key(|(updated, _)| std::cmp::Reverse(*updated));
-        samples.into_iter().map(|(_, sample)| sample).collect()
-    }
-
     fn with<T>(&self, url: &str, apply: impl FnOnce(&mut Entry, Instant) -> T) -> T {
         let Ok(url) = Url::parse(url) else {
             return apply(&mut Entry::default(), Instant::now());
@@ -342,6 +302,11 @@ pub struct Permit {
     streaming: bool,
 }
 impl Permit {
+    fn headers(&mut self, ttfb: Duration) {
+        self.streaming = true;
+        self.book
+            .with(&self.url, |entry, now| entry.headers(now, ttfb));
+    }
     fn finish(self, elapsed: Duration, error: Option<&FetchError>) {
         self.book.record(&self.url, elapsed, error);
     }
@@ -353,8 +318,7 @@ impl Drop for Permit {
             return;
         }
         self.book.with(&self.url, |entry, _| {
-            entry.probes -= usize::from(self.probe);
-            entry.active -= usize::from(self.streaming);
+            entry.release(self.probe, self.streaming)
         });
     }
 }
@@ -367,12 +331,7 @@ pub(super) struct TrackedBody<B> {
 
 impl<B> TrackedBody<B> {
     pub(super) fn new(body: B, mut permit: Permit, ttfb: Duration) -> Self {
-        permit.streaming = true;
-        permit.book.with(&permit.url, |entry, now| {
-            entry.active += 1;
-            entry.seen = Some(now);
-            entry.latency = Some(ttfb);
-        });
+        permit.headers(ttfb);
         Self {
             body,
             permit: Some(permit),

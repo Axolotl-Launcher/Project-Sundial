@@ -98,6 +98,40 @@ impl<'a> SourceResources<'a> {
             .min(network.download_host(host).limit);
         self.hosts.for_key(host.to_owned(), limit)
     }
+    pub(super) fn can_compare(&self) -> bool {
+        !self.resources.limited()
+    }
+    // Bound unmeasured primary admissions before staging so a cold batch leaves room for the alternate.
+    pub(super) fn cold_admission(
+        &self,
+        network: &impl Network,
+        url: &str,
+        first: axlauncher_network_spi::Estimate,
+        role: axlauncher_network_spi::Role,
+    ) -> (bool, Option<crate::resources::Lease>) {
+        let estimate = network.download_estimate(url);
+        if crate::profile::lags(estimate, first) {
+            return (true, None);
+        }
+        if !estimate.empirical
+            || estimate.ttfb.is_some()
+            || role == axlauncher_network_spi::Role::Mirror
+        {
+            return (false, None);
+        }
+        let Ok(parsed) = url::Url::parse(url) else {
+            return (true, None);
+        };
+        let window = self.resources.connection_usage().2;
+        let width =
+            std::num::NonZeroUsize::new((window / 2).min(4)).unwrap_or(std::num::NonZeroUsize::MIN);
+        let lease = self
+            .resources
+            .cold_hosts
+            .for_key(parsed.origin().ascii_serialization(), width)
+            .try_lease();
+        (lease.is_none(), lease)
+    }
     pub(super) fn host_full(&self, host: &str, network: &impl Network) -> bool {
         self.host(host, network).full()
     }

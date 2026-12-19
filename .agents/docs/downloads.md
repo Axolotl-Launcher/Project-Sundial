@@ -4,7 +4,7 @@
 # Download tasks and the transfer control plane
 
 Core owns desktop download tasks through `desktop::downloads::DownloadCenter`.
-The download engine runs file transfers on Core's download thread. The
+Core dispatches transfers to two download workers. The
 Downloads page projects snapshots and submits typed actions. See
 [download protocol behavior](crates.md#download-protocol-behavior) for source
 selection, admission, retries, verification and mirror limits.
@@ -43,8 +43,10 @@ selection, admission, retries, verification and mirror limits.
    Snapshots sum the in-flight bytes up to the declared size. A successful
    transfer settles them. A failed transfer drops them. Labels and reasons
    in snapshots are display text. Keep URLs out of events and logs.
-10. Core runs the engine's local futures on its download thread. Callers hand
-    it an owned request and await the reply. A transfer stops on cancellation
+10. Core submits owned requests to `DownloadWorkers` in round-robin order.
+    Each worker polls local futures on its own runtime. Both share the route
+    clients, health book, engine quotas, adaptive window and destination locks.
+    Callers await the reply. A transfer stops on cancellation
     or when its caller stops waiting.
 11. An installation holds its game and workspace locks for the whole
     in-process run, and its own runtime lock for Java runtime files, so every
@@ -82,7 +84,7 @@ book without opening a connection, reserving a probe or changing ranking.
 It keeps samples from the last minute and circuits that are still open.
 Core selects the latest observation for each `SourceName` in stable order.
 Unrecognized hosts share the generic Other row. The public row contains
-only two enums, optional smoothed response latency and optional estimated
+only two enums, optional last response latency and optional estimated
 bytes per second. Keep hostnames, URLs, error strings and credentials out
 of this contract. Missing measurements display as a dash.
 
