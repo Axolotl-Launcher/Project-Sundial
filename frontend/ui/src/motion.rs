@@ -38,7 +38,7 @@ const EASY_EASE: Easing = Easing::CubicBezier {
     x2: 0.67,
     y2: 1.,
 };
-const DECELERATE_MID: Easing = Easing::CubicBezier {
+pub(crate) const DECELERATE_MID: Easing = Easing::CubicBezier {
     x1: 0.,
     y1: 0.,
     x2: 0.,

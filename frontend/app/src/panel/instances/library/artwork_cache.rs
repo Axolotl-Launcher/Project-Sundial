@@ -9,7 +9,8 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, Div, FontWeight, Image, ImageFormat, ObjectFit, Window, div, img, library, px,
+    App, Div, FontWeight, Image, ImageFormat, Img, ObjectFit, Pixels, Window, div, img, library,
+    project_cover, px,
 };
 
 use std::{
@@ -19,6 +20,15 @@ use std::{
 
 pub(super) type Project = (Provider, String);
 pub(super) type Images = (Option<String>, Option<String>);
+
+const BANNER_RADIUS: Pixels = px(13.);
+
+fn rounded_image(image: Img, radius: Pixels) -> Img {
+    image
+        .size_full()
+        .object_fit(ObjectFit::Cover)
+        .rounded(radius)
+}
 
 pub(super) struct Artwork {
     custom: HashMap<(InstanceId, InstanceArt), CustomArt>,
@@ -145,16 +155,21 @@ impl Artwork {
         cx: &mut App,
     ) -> (Div, Div) {
         let cover = self.picture(entry, InstanceArt::Cover, window, cx);
-        let cover = div()
-            .relative()
-            .w_full()
-            .rounded(px(13.))
-            .overflow_hidden()
-            .when(cover.is_none(), |v| {
-                v.child(library::landscape(entry.name()))
-            })
-            .children(cover)
-            .when(large, |v| v.child(library::banner_shade()));
+        let fallback = cover.is_none();
+        let cover = if large {
+            div()
+                .relative()
+                .w_full()
+                .rounded(BANNER_RADIUS)
+                .overflow_hidden()
+                .children(cover.map(|image| rounded_image(image, BANNER_RADIUS)))
+        } else {
+            project_cover(cover, cx)
+        }
+        .when(fallback, |v| v.child(library::landscape(entry.name())))
+        .when(large, |v| {
+            v.child(library::banner_shade().rounded(BANNER_RADIUS))
+        });
         (cover, self.instance_badge(entry, large, window, cx))
     }
 
@@ -173,9 +188,10 @@ impl Artwork {
             .take(2)
             .collect::<String>()
             .to_uppercase();
+        let radius = px(if large { 18. } else { 16. });
         div()
             .size(px(if large { 82. } else { 56. }))
-            .rounded(px(if large { 18. } else { 13. }))
+            .rounded(radius)
             .flex_shrink_0()
             .border_2()
             .border_color(library::surface(cx))
@@ -187,7 +203,7 @@ impl Artwork {
             .font_weight(FontWeight::BOLD)
             .text_size(px(if large { 28. } else { 19. }))
             .when(icon.is_none(), |v| v.child(initials))
-            .children(icon)
+            .children(icon.map(|image| rounded_image(image, radius - px(2.))))
     }
 
     fn picture(
@@ -196,7 +212,7 @@ impl Artwork {
         kind: InstanceArt,
         window: &mut Window,
         cx: &mut App,
-    ) -> Option<AnyElement> {
+    ) -> Option<Img> {
         let custom = self
             .custom
             .get(&(entry.id(), kind))
@@ -211,12 +227,7 @@ impl Artwork {
             };
             img(self.images.load(url, window, cx)?)
         };
-        Some(
-            picture
-                .size_full()
-                .object_fit(ObjectFit::Cover)
-                .into_any_element(),
-        )
+        Some(picture)
     }
 
     pub(super) fn new(cx: &mut App) -> Self {

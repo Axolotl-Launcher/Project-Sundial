@@ -134,6 +134,7 @@ pub fn landscape(name: &str) -> Div {
         .size_full()
         .relative()
         .overflow_hidden()
+        .rounded_t(crate::discover_card::COVER_RADIUS)
         .bg(linear_gradient(
             180.,
             linear_color_stop(rgb(sky), 0.),

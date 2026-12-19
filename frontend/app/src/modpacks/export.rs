@@ -14,9 +14,9 @@ use axlauncher_core::desktop::{
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     AnyElement, App, CheckboxState, ClickEvent, Context, DesignIcon, DismissEvent, Div, Entity,
-    EventEmitter, FocusHandle, Focusable, InputState, Render, ScrollableElement, Task, Window, div,
+    EventEmitter, FocusHandle, Focusable, InputState, Render, Task, Window, div,
     library::{Tone, button},
-    motion, primary_button, v_flex, workflow,
+    motion, page_scroll, primary_button, v_flex, workflow,
 };
 
 use crate::i18n::tr;
@@ -192,15 +192,12 @@ impl ExportPage {
             (Load::Ready(snapshot), Step::Package) => self.package_step(&snapshot.clone(), cx),
             _ => self.loading_view(cx),
         };
-        v_flex()
-            .id("instance-export-body")
-            .size_full()
-            .overflow_y_scroll()
-            .track_scroll(&self.scroll)
-            .vertical_scrollbar(&self.scroll)
+        let body = v_flex()
             .gap_3()
             .children(self.output_error(cx))
-            .child(content)
+            .child(content);
+        page_scroll("instance-export-body", body)
+            .track_scroll(&self.scroll)
             .into_any_element()
     }
 

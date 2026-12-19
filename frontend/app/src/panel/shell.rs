@@ -9,8 +9,8 @@ use axlauncher_ui::GroupBox;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Button, Context, DesignIcon, Disableable, Div, ElementId, Icon,
-    IconName, IntoElement, Label, PageLayout, Render, ScrollableElement, Sizable, Window, h_flex,
-    navigation_rail, navigation_tile, shell_title_bar, v_flex,
+    IconName, IntoElement, Label, PageLayout, Render, Sizable, Window, h_flex, navigation_rail,
+    navigation_tile, page_scroll, shell_title_bar, v_flex,
 };
 
 use crate::i18n::tr;
@@ -346,21 +346,13 @@ impl RootView {
         if self.page == Page::Settings {
             return page.children(self.page_sections(window, cx));
         }
-        page.child(
-            v_flex()
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scrollbar()
-                .id(ElementId::Name(
-                    format!("page-scroll-{}", self.page.navigation_id()).into(),
-                ))
-                .child(
-                    layout
-                        .body()
-                        .gap_5()
-                        .children(self.page_sections(window, cx)),
-                ),
-        )
+        page.child(page_scroll(
+            ElementId::Name(format!("page-scroll-{}", self.page.navigation_id()).into()),
+            layout
+                .body()
+                .gap_5()
+                .children(self.page_sections(window, cx)),
+        ))
     }
 }
 

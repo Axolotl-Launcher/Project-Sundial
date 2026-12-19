@@ -9,9 +9,9 @@ use axlauncher_core::desktop::accounts::AccountKey;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, Context, DesignIcon, Div, Icon, IntoElement, PageLayout,
-    QuietMenuItem, Render, ScrollableElement, Window, div, h_flex, img,
+    QuietMenuItem, Render, Window, div, h_flex, img,
     library::{self, Tone},
-    motion, px, quiet_dropdown, v_flex,
+    motion, page_scroll, px, quiet_dropdown, v_flex,
 };
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
@@ -92,21 +92,17 @@ impl AccountsPanel {
             Section::Armor => "armor",
             Section::Accounts => self.management_step().scroll_id(),
         };
-        let scrolling = v_flex()
-            .id(scroll_id)
-            .debug_selector(move || scroll_id.into())
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scrollbar()
-            .child(
-                v_flex()
-                    .w_full()
-                    .pr(inset)
-                    .when(section == Section::Accounts, |body| body.pl_1().pt_1())
-                    .pb_4()
-                    .flex_shrink_0()
-                    .child(body),
-            );
+        let scrolling = page_scroll(
+            scroll_id,
+            v_flex()
+                .debug_selector(move || scroll_id.into())
+                .w_full()
+                .pr(inset)
+                .when(section == Section::Accounts, |body| body.pl_1().pt_1())
+                .pb_4()
+                .flex_shrink_0()
+                .child(body),
+        );
         if section == Section::Accounts {
             motion::slide_pane(
                 v_flex().flex_1().min_h_0().child(scrolling),

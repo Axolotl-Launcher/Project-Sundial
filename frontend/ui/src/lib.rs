@@ -39,6 +39,8 @@ pub mod motion;
 mod overlays;
 #[path = "shell/page.rs"]
 mod page;
+#[path = "shell/page_scroll.rs"]
+mod page_scroll;
 mod palette;
 #[path = "palette/colors.rs"]
 mod palette_colors;
@@ -122,6 +124,7 @@ pub use overlays::{
     quiet_popover_at,
 };
 pub use page::PageLayout;
+pub use page_scroll::{PageScroll, page_scroll};
 pub use palette::Palette;
 pub use shell::{
     QuietTabs, TagKind, breadcrumb, breadcrumb_item, category_chip, edge_tabs, folder_trail,

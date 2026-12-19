@@ -6,10 +6,9 @@ use super::{RootView, navigation::SettingsSection as Section};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, Context, DesignIcon, Div, IntoElement, PageLayout, ScrollableElement, Window, div,
-    h_flex,
+    AnyElement, Context, DesignIcon, Div, IntoElement, PageLayout, Window, div, h_flex,
     library::{Tone, button},
-    motion, px, v_flex,
+    motion, page_scroll, px, v_flex,
 };
 
 const TABS: [(Section, DesignIcon, &str); 4] = [
@@ -49,23 +48,18 @@ impl RootView {
             tabs = tabs.child(tab);
         }
         let index = current as usize;
-        let body = v_flex()
-            .id(("settings-scroll", index))
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .overflow_y_scrollbar()
-            .child(
-                layout.body().child(
-                    v_flex()
-                        .w_full()
-                        .max_w(px(1080.))
-                        .mx_auto()
-                        .gap_3()
-                        .flex_shrink_0()
-                        .child(self.settings_content(cx)),
-                ),
-            );
+        let body = page_scroll(
+            ("settings-scroll", index),
+            layout.body().child(
+                v_flex()
+                    .w_full()
+                    .max_w(px(1080.))
+                    .mx_auto()
+                    .gap_3()
+                    .flex_shrink_0()
+                    .child(self.settings_content(cx)),
+            ),
+        );
         v_flex()
             .flex_1()
             .min_h_0()
