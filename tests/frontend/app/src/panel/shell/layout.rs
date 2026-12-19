@@ -232,9 +232,9 @@ fn download_limits_commit_on_confirmation_and_keep_the_latest_step() -> gpui::Re
     window.update(|w, _| w.activate_window());
     app.run_until_parked();
     click_point(&mut window, connections.center());
-    window.simulate_keystrokes("ctrl-a 0 enter");
+    window.simulate_keystrokes("secondary-a 0 enter");
     element_bounds(&mut window, "download-limit-error");
-    window.simulate_keystrokes("ctrl-a 1 2");
+    window.simulate_keystrokes("secondary-a 1 2");
     assert_ne!(
         SettingsClient::load(&data)?.download_connections().get(),
         12
@@ -242,7 +242,7 @@ fn download_limits_commit_on_confirmation_and_keep_the_latest_step() -> gpui::Re
     window.simulate_keystrokes("enter");
     wait_for_limits(&app, &view, 12, 0);
     click_point(&mut window, speed.center());
-    window.simulate_keystrokes("ctrl-a 8 1 9 2");
+    window.simulate_keystrokes("secondary-a 8 1 9 2");
     window.update(|w, cx| {
         w.draw(cx).clear(cx);
         let nodes = axlauncher_ui::accessibility_snapshots(w);
@@ -332,7 +332,7 @@ pub(super) fn assert_settings_search(window: &mut VisualTestContext) {
     element_bounds(window, "download-speed-limit");
     window.simulate_keystrokes("z z");
     assert!(find_element_bounds(window, "download-speed-limit").is_none());
-    window.simulate_keystrokes("ctrl-a backspace");
+    window.simulate_keystrokes("secondary-a backspace");
     element_bounds(window, "settings-save");
     assert!(find_element_bounds(window, "settings.network").is_none());
 }

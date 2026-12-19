@@ -278,7 +278,7 @@ fn upgrade_reviews_before_applying_and_keeps_the_original_by_default() {
     );
     click(&mut window, "upgrade-version-mode");
     click(&mut window, "manual-game-version");
-    window.simulate_keystrokes("ctrl-a 1 . 2 1 . 5");
+    window.simulate_keystrokes("secondary-a 1 . 2 1 . 5");
     click(&mut window, "upgrade-check");
     click(&mut window, "upgrade-next");
     wait_for(&mut window, "upgrade-copy-name");
