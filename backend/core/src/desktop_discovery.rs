@@ -103,8 +103,6 @@ impl EventPayload for ArtworkRequest {
 pub struct PackArtwork {
     pub cover: Option<String>,
     pub icon: Option<String>,
-    pub title: String,
-    pub author: Option<String>,
 }
 
 /// Fetch only the linked pack's summary, without its version list or dependencies.
@@ -126,8 +124,6 @@ pub fn pack_artwork(
         Ok(PackArtwork {
             cover: project.cover_url,
             icon: project.icon_url,
-            title: project.name,
-            author: project.author,
         })
     })
 }

@@ -223,4 +223,4 @@ fn release(article: &Article) -> Option<&'static str> {
 
 #[cfg(test)]
 #[path = "../../../../../tests/frontend/app/src/panel/home/news.rs"]
-mod tests;
+pub(super) mod tests;

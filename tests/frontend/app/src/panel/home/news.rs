@@ -51,3 +51,24 @@ fn retry_keeps_earlier_stories_and_the_same_page_number() {
     });
     app.quit();
 }
+
+#[cfg(debug_assertions)]
+pub(in crate::panel::home) fn long_feed(view: &mut RootView) {
+    let articles = (0..18)
+        .map(|i| Article {
+            title: format!("Story {i}"),
+            url: format!("https://www.minecraft.net/en-us/article/story-{i}"),
+            image: None,
+            description: String::new(),
+            author: String::new(),
+            time: None,
+        })
+        .collect();
+    view.home.news.accept(
+        1,
+        Ok(NewsPage {
+            articles,
+            more: false,
+        }),
+    );
+}

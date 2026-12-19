@@ -76,18 +76,7 @@ impl RootView {
                     .when(compact, |v| v.pr(px(110.)))
                     .child(self.home_recent(window, cx)),
             )
-            .child(
-                v_flex()
-                    .gap_3()
-                    .when(!compact, |v| {
-                        v.child(
-                            h_flex()
-                                .justify_end()
-                                .children(self.cover_credit(instance, cx)),
-                        )
-                    })
-                    .child(self.hero_dock(instance, compact, cx)),
-            )
+            .child(self.hero_dock(instance, compact, cx))
             .opacity(leaving);
         frame.child(content)
     }

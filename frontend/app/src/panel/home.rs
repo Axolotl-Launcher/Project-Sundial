@@ -5,8 +5,8 @@
 
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Context, DesignIcon, Div, Icon, IntoElement, Pixels, ScrollHandle,
-    SurfaceLevels, Task, Window, div, h_flex, px, v_flex,
+    ActiveTheme, AnyElement, Button, ButtonVariants, Context, DesignIcon, Div, Icon, IntoElement,
+    Pixels, Placement, ScrollHandle, SurfaceLevels, Window, div, h_flex, px, v_flex,
 };
 
 use crate::i18n::tr;
@@ -71,7 +71,7 @@ pub(super) struct HomeState {
     widgets: widgets::Layout,
     stats: stats::Stats,
     scroll: ScrollHandle,
-    glide: Option<Task<()>>,
+    glide: Option<scroll::Glide>,
 }
 
 impl HomeState {
@@ -123,15 +123,14 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
         let geometry = Geometry::new(window);
+        self.advance_home_scroll(window, cx);
         let progress = self.home_progress(geometry);
         let sections = v_flex()
             .id("home-scroll")
             .size_full()
-            .overflow_y_scroll()
+            // GPUI must not apply the wheel delta before the section controller.
+            .overflow_hidden()
             .track_scroll(&self.home.scroll)
-            .on_scroll(cx.listener(move |view, event, window, cx| {
-                view.home_wheel(event, geometry, window, cx);
-            }))
             .child(self.home_hero(geometry, progress, window, cx))
             .child(self.home_info(geometry, window, cx))
             .child(self.home_news(geometry, window, cx));
@@ -139,6 +138,9 @@ impl RootView {
             .relative()
             .size_full()
             .overflow_hidden()
+            .on_scroll(cx.listener(move |view, event, window, cx| {
+                view.home_wheel(event, geometry, window, cx);
+            }))
             .child(sections)
             .children(self.home_sticky(geometry, progress, window, cx))
             .child(self.home_switcher(geometry, cx))
@@ -151,7 +153,7 @@ impl RootView {
         active: bool,
         geometry: Geometry,
         cx: &Context<'_, Self>,
-    ) -> axlauncher_ui::Stateful<Div> {
+    ) -> Button {
         let (fill, text) = if active {
             (
                 SurfaceLevels::current(cx).accent_soft,
@@ -163,21 +165,25 @@ impl RootView {
                 cx.theme().muted_foreground,
             )
         };
-        h_flex()
-            .id(section.label())
+        let label = tr(cx, section.label());
+        Button::new(section.label())
+            .ghost()
+            .px_0()
+            .py_0()
+            .tooltip(label)
+            .tooltip_placement(Placement::Left)
+            .accessibility_label(label)
+            .toggled(active)
             .debug_selector(move || section.label().into())
             .size(SWITCHER_CELL)
-            .justify_center()
             .rounded_full()
-            .cursor_pointer()
             .bg(fill)
             .text_color(text)
-            .hover(|style| style.text_color(cx.theme().foreground))
-            .child(Icon::new(section.icon()).size(px(19.)))
+            .child(Icon::new(section.icon()).size(px(19.)).text_color(text))
             .on_click(cx.listener(move |view, _, _, cx| view.home_glide_to(section, geometry, cx)))
     }
 
-    /// The floating column that names the current section and jumps between them.
+    /// Section shortcuts stay fixed while the page scrolls.
     fn home_switcher(&self, geometry: Geometry, cx: &Context<'_, Self>) -> Div {
         let current = self.home_section(geometry);
         let surfaces = SurfaceLevels::current(cx);
@@ -192,34 +198,13 @@ impl RootView {
         for section in Section::ALL {
             column = column.child(self.switcher_cell(section, section == current, geometry, cx));
         }
-        let label = div()
-            .px_3()
-            .py_1()
-            .rounded(px(9.))
-            .bg(surfaces.card)
-            .border_1()
-            .border_color(surfaces.border)
-            .text_sm()
-            .child(tr(cx, current.label()));
-        // The label sits beside the active cell, so it shares that cell's row.
-        let row = Section::ALL
-            .iter()
-            .position(|section| *section == current)
-            .unwrap_or_default();
-        let offset = (SWITCHER_CELL + px(4.)) * row as f32 + px(4.) + px(7.);
         h_flex()
             .absolute()
             .right(SWITCHER_END)
             .top_0()
             .bottom_0()
             .items_center()
-            .child(
-                h_flex()
-                    .items_start()
-                    .gap_3()
-                    .child(div().pt(offset).child(label))
-                    .child(column),
-            )
+            .child(column)
     }
 }
 

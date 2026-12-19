@@ -6,8 +6,7 @@ use super::{Instance, RootView};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, Context, DesignIcon, Div, FontWeight, IntoElement, Window, div, h_flex, library,
-    px, v_flex,
+    AnyElement, Context, DesignIcon, Div, FontWeight, Window, div, h_flex, library, px, v_flex,
 };
 
 impl RootView {
@@ -32,26 +31,6 @@ impl RootView {
         self.library.art.instance_badge(entry, large, window, cx)
     }
 
-    pub(in crate::panel) fn cover_credit(
-        &self,
-        entry: &Instance,
-        cx: &axlauncher_ui::App,
-    ) -> Option<AnyElement> {
-        let (art, url) = self.library.art.credit(entry)?;
-        let mut text = format!("{}  ·  {}", tr(cx, "home.cover"), art.title);
-        if let Some(author) = &art.author {
-            text.push_str("  ·  ");
-            text.push_str(author);
-        }
-        Some(
-            library::button("cover-credit", library::Tone::Plain, cx)
-                .label(text)
-                .max_w(px(420.))
-                .icon(DesignIcon::ArrowUpRight)
-                .on_click(move |_, _, cx| cx.open_url(&url))
-                .into_any_element(),
-        )
-    }
     pub(in crate::panel) fn instance_banner(
         &self,
         entry: &Instance,

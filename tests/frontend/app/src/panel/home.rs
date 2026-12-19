@@ -25,6 +25,7 @@ fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
     test.update(|w, cx| w.draw(cx).clear(cx));
     assert!(test.debug_bounds("account-capsule").is_none());
     let info = test.debug_bounds("home.section.info").unwrap();
+    check_hover(&mut test, &app, info);
     test.simulate_click(info.center(), gpui::Modifiers::default());
     test.run_until_parked();
     test.update(|w, cx| {
@@ -36,6 +37,132 @@ fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
             |n| n.path().last() == Some(&axlauncher_ui::ElementId::from("navigate-downloads"))
         ));
     });
+    check_upward_scroll(&mut test, &app, &view);
+    check_feed_scroll(&mut test, &app, &view);
     app.quit();
     Ok(())
+}
+
+#[cfg(debug_assertions)]
+fn check_hover(test: &mut VisualTestContext, app: &TestAppContext, info: gpui::Bounds<Pixels>) {
+    let bubble = |test: &mut VisualTestContext| {
+        let id = axlauncher_ui::ElementId::from("quiet-tooltip-bubble");
+        test.update(|w, cx| {
+            w.draw(cx).clear(cx);
+            axlauncher_ui::accessibility_snapshots(w)
+                .into_iter()
+                .find(|node| node.path().last() == Some(&id))
+                .map(|node| node.bounds())
+        })
+    };
+    assert!(bubble(test).is_none());
+    test.simulate_event(gpui::MouseMoveEvent {
+        position: info.center(),
+        ..Default::default()
+    });
+    test.run_until_parked();
+    app.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    test.run_until_parked();
+    let tip = bubble(test).expect("hovering the information shortcut shows its own tooltip");
+    assert!(tip.right() <= info.left());
+    test.simulate_event(gpui::MouseMoveEvent {
+        position: gpui::point(px(500.), px(450.)),
+        ..Default::default()
+    });
+    test.run_until_parked();
+    assert!(bubble(test).is_none());
+}
+
+#[cfg(debug_assertions)]
+fn check_upward_scroll(
+    test: &mut VisualTestContext,
+    app: &TestAppContext,
+    view: &axlauncher_ui::Entity<RootView>,
+) {
+    let offset = |test: &mut VisualTestContext| {
+        test.update(|w, cx| {
+            w.simulate_next_frame(cx);
+            w.draw(cx).clear(cx);
+            -view.read(cx).home.scroll.offset().y
+        })
+    };
+    let wheel = |test: &mut VisualTestContext, lines| {
+        test.simulate_event(gpui::ScrollEvent {
+            position: gpui::point(px(500.), px(450.)),
+            delta: gpui::ScrollDelta::Lines(gpui::point(0., lines)),
+            ..Default::default()
+        })
+    };
+    app.update(|cx| cx.set_reduce_motion(false));
+    let start = offset(test);
+    wheel(test, 3.);
+    assert_eq!(
+        offset(test),
+        start,
+        "native scrolling must not move the page before its first frame"
+    );
+    app.executor()
+        .advance_clock(std::time::Duration::from_millis(60));
+    let middle = offset(test);
+    assert!(middle < start && middle > px(0.), "{middle:?} vs {start:?}");
+    wheel(test, 3.);
+    app.executor()
+        .advance_clock(std::time::Duration::from_millis(55));
+    let next = offset(test);
+    assert!(next < middle && next > px(0.));
+    wheel(test, -3.);
+    app.executor()
+        .advance_clock(std::time::Duration::from_millis(60));
+    assert!(offset(test) > next);
+    app.executor()
+        .advance_clock(std::time::Duration::from_millis(380));
+    assert_eq!(offset(test), start);
+}
+
+#[cfg(debug_assertions)]
+fn check_feed_scroll(
+    test: &mut VisualTestContext,
+    app: &TestAppContext,
+    view: &axlauncher_ui::Entity<RootView>,
+) {
+    use std::time::Duration;
+    view.update(test, |root, cx| {
+        news::tests::long_feed(root);
+        cx.notify();
+    });
+    let frame = |test: &mut VisualTestContext, ms| {
+        app.executor().advance_clock(Duration::from_millis(ms));
+        test.update(|w, cx| {
+            w.simulate_next_frame(cx);
+            w.draw(cx).clear(cx);
+            -view.read(cx).home.scroll.offset().y
+        })
+    };
+    let wheel = |test: &mut VisualTestContext, dy| {
+        test.simulate_event(gpui::ScrollEvent {
+            position: gpui::point(px(640.), px(500.)),
+            delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(dy))),
+            ..Default::default()
+        })
+    };
+    let info = frame(test, 0);
+    let news = test.debug_bounds("home.section.news").unwrap();
+    test.simulate_click(news.center(), gpui::Modifiers::default());
+    let top = frame(test, 400);
+    assert!(top > info);
+    wheel(test, -240.);
+    let halfway = frame(test, 45);
+    assert!(halfway > top && halfway < top + px(240.));
+    let down = frame(test, 200);
+    assert_eq!(down, top + px(240.));
+    wheel(test, 300.);
+    let back = frame(test, 60);
+    assert!(back < down && back > top);
+    assert_eq!(frame(test, 180), top);
+    wheel(test, 60.);
+    let returning = frame(test, 70);
+    assert!(returning < top && returning > info);
+    wheel(test, 60.);
+    assert_eq!(frame(test, 300), info);
 }

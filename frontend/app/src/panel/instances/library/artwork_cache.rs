@@ -200,18 +200,6 @@ impl Artwork {
             .children(icon)
     }
 
-    pub(super) fn credit(&self, entry: &Instance) -> Option<(&Images, String)> {
-        if self
-            .custom
-            .get(&(entry.id(), InstanceArt::Cover))
-            .is_some_and(|a| a.image.is_some())
-        {
-            return None;
-        }
-        let project = self.projects.get(&key(entry)?)?;
-        let url = url::Url::parse(project.cover.as_deref()?).ok()?;
-        (url.scheme() == "https" && url.host_str().is_some()).then(|| (project, url.into()))
-    }
     fn picture(
         &self,
         entry: &Instance,

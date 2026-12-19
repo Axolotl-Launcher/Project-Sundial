@@ -6,7 +6,13 @@ use super::*;
 const PAGE: Pixels = px(700.);
 
 fn target(offset: f32, delta: f32, news: f32) -> Wheel {
-    wheel_target(px(offset), px(delta), PAGE, px(news), PAGE)
+    Stops {
+        info: PAGE,
+        news: px(news),
+        page: PAGE,
+        end: px(4000.),
+    }
+    .destination(px(offset), px(delta), None)
 }
 
 #[test]
@@ -23,15 +29,15 @@ fn a_one_page_information_section_glides_both_ways() {
 
 #[test]
 fn a_taller_information_section_scrolls_between_its_edges() {
-    assert_eq!(target(900., 60., 2000.), Wheel::Free);
-    assert_eq!(target(900., -60., 2000.), Wheel::Free);
+    assert_eq!(target(900., 60., 2000.), Wheel::Scroll(px(960.)));
+    assert_eq!(target(900., -60., 2000.), Wheel::Scroll(px(840.)));
     assert_eq!(target(1300., 60., 2000.), Wheel::Glide(px(2000.)));
 }
 
 #[test]
 fn the_news_scrolls_freely_and_returns_from_its_top() {
-    assert_eq!(target(1600., 60., 1400.), Wheel::Free);
-    assert_eq!(target(1600., -60., 1400.), Wheel::Free);
+    assert_eq!(target(1600., 60., 1400.), Wheel::Scroll(px(1660.)));
+    assert_eq!(target(1600., -60., 1400.), Wheel::Scroll(px(1540.)));
     assert_eq!(target(1400., -60., 1400.), Wheel::Glide(PAGE));
 }
 
@@ -40,4 +46,66 @@ fn a_glide_starts_fast_and_lands_exactly() {
     assert_eq!(ease(0.), 0.);
     assert_eq!(ease(1.), 1.);
     assert!(ease(0.5) > 0.5);
+}
+
+#[test]
+fn a_feed_glide_accumulates_forward_and_reverses_from_the_visible_offset() {
+    let stops = Stops {
+        info: PAGE,
+        page: PAGE,
+        news: PAGE * 2.,
+        end: px(4000.),
+    };
+    let glide = Glide {
+        start: px(1550.),
+        target: px(1750.),
+        began: Instant::now(),
+        duration: SCROLL,
+        snap: false,
+    };
+    let visible = glide.at(glide.began + SCROLL / 2);
+    assert!(visible > glide.start && visible < glide.target);
+    assert_eq!(
+        stops.destination(visible, px(50.), Some(glide)),
+        Wheel::Scroll(px(1800.))
+    );
+    assert_eq!(
+        stops.destination(visible, px(-50.), Some(glide)),
+        Wheel::Scroll(visible - px(50.))
+    );
+    assert_eq!(
+        stops.destination(visible, px(-600.), Some(glide)),
+        Wheel::Scroll(stops.news)
+    );
+    assert_eq!(
+        stops.destination(px(3999.), px(80.), None),
+        Wheel::Scroll(stops.end)
+    );
+}
+
+#[test]
+fn reverse_input_does_not_wait_for_the_old_snap_to_finish() {
+    let stops = Stops {
+        info: PAGE,
+        page: PAGE,
+        news: PAGE * 2.,
+        end: px(4000.),
+    };
+    let glide = Glide {
+        start: PAGE,
+        target: stops.news,
+        began: Instant::now(),
+        duration: SNAP,
+        snap: true,
+    };
+    let visible = glide.at(glide.began + SNAP / 3);
+    assert_eq!(
+        stops.destination(visible, px(60.), Some(glide)),
+        Wheel::Glide(stops.news)
+    );
+    assert_eq!(
+        stops.destination(visible, px(-60.), Some(glide)),
+        Wheel::Glide(PAGE)
+    );
+    assert_eq!(target(1510., -30., 2000.), Wheel::Glide(px(1300.)));
 }
