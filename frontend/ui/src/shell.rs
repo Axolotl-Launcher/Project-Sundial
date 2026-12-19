@@ -59,7 +59,7 @@ const BRAND_MARK_SIZE: crate::Pixels = px(28.);
 const BRAND_TEXT: crate::Pixels = px(18.);
 const BRAND_LINE: crate::Pixels = px(24.);
 
-static BRAND_MARK: LazyLock<Arc<Image>> = LazyLock::new(|| {
+pub(crate) static BRAND_MARK: LazyLock<Arc<Image>> = LazyLock::new(|| {
     Arc::new(Image::from_bytes(
         ImageFormat::Png,
         include_bytes!("../../../packaging/icons/axolotl-launcher.png").to_vec(),

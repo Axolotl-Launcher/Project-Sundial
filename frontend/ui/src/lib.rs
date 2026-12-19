@@ -39,6 +39,8 @@ pub mod motion;
 mod overlays;
 #[path = "shell/page.rs"]
 mod page;
+#[path = "shell/page_scroll.rs"]
+mod page_scroll;
 mod palette;
 #[path = "palette/colors.rs"]
 mod palette_colors;
@@ -121,7 +123,8 @@ pub use overlays::{
     ConfirmationKind, dialog_smoke, open_quiet_confirmation, open_quiet_dialog, quiet_popover,
     quiet_popover_at,
 };
-pub use page::PageLayout;
+pub use page::{PageLayout, settings_disclosure, settings_transition};
+pub use page_scroll::{PageScroll, page_scroll};
 pub use palette::Palette;
 pub use shell::{
     QuietTabs, TagKind, breadcrumb, breadcrumb_item, category_chip, edge_tabs, folder_trail,
@@ -142,7 +145,10 @@ pub use gpui_kit::component::{
     dialog::{Dialog, DialogEntrance, DialogFooter},
     group_box::{GroupBox, GroupBoxVariants},
     h_flex,
-    input::{Input, InputEvent, InputState, NumberInput, Textarea, TextareaState},
+    input::{
+        Input, InputEvent, InputState, NumberInput, NumberInputEvent, StepAction, Textarea,
+        TextareaState,
+    },
     label::Label,
     link::Link,
     notification::NotificationType,

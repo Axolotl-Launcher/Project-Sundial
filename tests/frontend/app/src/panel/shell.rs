@@ -170,7 +170,7 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
-    let header = element_bounds(&mut window, "reload-all");
+    let header = element_bounds(&mut window, "home-accounts");
     let initial = header_alpha(&mut window, header);
     let settings = element_bounds(&mut window, "navigate-settings");
     let downloads = element_bounds(&mut window, "navigate-downloads");
@@ -185,19 +185,19 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
     window.update(|window, cx| window.draw(cx).clear(cx));
     app.read(|cx| assert_eq!(view.read(cx).page, Page::Downloads));
 
-    let start = element_bounds(&mut window, "reload-all");
+    let start = element_bounds(&mut window, "downloads-empty");
     app.executor().advance_clock(Duration::from_millis(125));
-    let middle = element_bounds(&mut window, "reload-all");
+    let middle = element_bounds(&mut window, "downloads-empty");
     app.executor().advance_clock(Duration::from_millis(125));
-    let rest = element_bounds(&mut window, "reload-all");
+    let rest = element_bounds(&mut window, "downloads-empty");
     assert!(start.top() > middle.top() && middle.top() > rest.top());
     assert!(start.top() - middle.top() > middle.top() - rest.top());
-    assert_eq!(rest, header);
+    assert_eq!(rest.top(), header.top());
     assert_eq!(element_bounds(&mut window, "navigate-downloads"), downloads);
     app.update(|cx| cx.set_reduce_motion(true));
     click_point(&mut window, settings.center());
     app.read(|cx| assert_eq!(view.read(cx).page, Page::Settings));
-    assert_eq!(element_bounds(&mut window, "reload-all"), header);
+    element_bounds(&mut window, "settings-search");
     app.quit();
     Ok(())
 }
@@ -363,15 +363,15 @@ fn settings_categories_keep_the_theme_draft_and_fit_narrow_windows() -> gpui::Re
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
-    window.simulate_resize(size(px(720.), px(700.)));
+    window.simulate_resize(size(px(720.), px(560.)));
     let settings = element_bounds(&mut window, "navigate-settings");
     click_point(&mut window, settings.center());
     let light = element_bounds(&mut window, "settings.theme.light");
     click_point(&mut window, light.center());
     for (tab, item) in [
         ("instance-settings.runtime", "configure-global-memory"),
-        ("settings.directories", "add-minecraft-root"),
-        ("settings.network", "save-download-limits"),
+        ("settings.directories", "minecraft-roots-status"),
+        ("settings.network", "download-connections"),
         ("settings.general", "settings-save"),
     ] {
         let category = element_bounds(&mut window, tab);
@@ -379,10 +379,14 @@ fn settings_categories_keep_the_theme_draft_and_fit_narrow_windows() -> gpui::Re
         click_point(&mut window, category.center());
         let button = element_bounds(&mut window, item);
         assert!(
-            button.top() > category.bottom() && button.right() <= px(720.),
+            button.left() > category.right() && button.right() <= px(720.),
             "{item} {button:?}"
         );
     }
+    #[cfg(debug_assertions)]
+    layout::assert_settings_motion(&app, &mut window);
+    #[cfg(debug_assertions)]
+    layout::assert_settings_search(&mut window);
     app.read(|cx| {
         assert_eq!(
             view.read(cx).theme,

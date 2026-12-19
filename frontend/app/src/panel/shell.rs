@@ -8,9 +8,9 @@ use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_ui::GroupBox;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Button, Context, DesignIcon, Disableable, Div, ElementId, Icon,
-    IconName, IntoElement, Label, PageLayout, Render, ScrollableElement, Sizable, Window, h_flex,
-    navigation_rail, navigation_tile, shell_title_bar, v_flex,
+    ActiveTheme, AnyElement, Button, Context, DesignIcon, ElementId, Icon, IconName, IntoElement,
+    Label, PageLayout, Render, Sizable, Window, div, h_flex, navigation_rail, navigation_tile,
+    page_scroll, shell_title_bar, v_flex,
 };
 
 use crate::i18n::tr;
@@ -167,20 +167,6 @@ impl RootView {
         }
     }
 
-    fn render_header(&self, layout: PageLayout, cx: &Context<'_, Self>) -> Div {
-        let tools = h_flex().justify_end();
-
-        #[cfg(feature = "dev-tools")]
-        if self.page == Page::ComponentPreview {
-            return layout.header(self.page.label(cx), tools, cx);
-        }
-        let reload = Button::new("reload-all")
-            .label(tr(cx, "navigation.reload"))
-            .disabled(self.settings_client.is_none())
-            .on_click(cx.listener(|view, _, window, cx| view.reload(window, cx)));
-        layout.header(self.page.label(cx), tools.child(reload), cx)
-    }
-
     /// The settings notice and the latest operation result, when either exists.
     fn render_notices(&self, cx: &Context<'_, Self>) -> Option<axlauncher_ui::Div> {
         let notice = self.notice.clone().or_else(|| {
@@ -211,6 +197,7 @@ impl RootView {
             self.page,
             Page::Lab
                 | Page::Accounts
+                | Page::Settings
                 | Page::Discover
                 | Page::Instances
                 | Page::InstanceContent(_)
@@ -342,25 +329,14 @@ impl RootView {
                     .children(self.page_sections(window, cx)),
             );
         }
-        let page = page.child(self.render_header(layout, cx));
-        if self.page == Page::Settings {
-            return page.children(self.page_sections(window, cx));
-        }
-        page.child(
-            v_flex()
-                .flex_1()
-                .min_h_0()
-                .overflow_y_scrollbar()
-                .id(ElementId::Name(
-                    format!("page-scroll-{}", self.page.navigation_id()).into(),
-                ))
-                .child(
-                    layout
-                        .body()
-                        .gap_5()
-                        .children(self.page_sections(window, cx)),
-                ),
-        )
+        let page = page.child(layout.header(self.page.label(cx), div(), cx));
+        page.child(page_scroll(
+            ElementId::Name(format!("page-scroll-{}", self.page.navigation_id()).into()),
+            layout
+                .body()
+                .gap_5()
+                .children(self.page_sections(window, cx)),
+        ))
     }
 }
 

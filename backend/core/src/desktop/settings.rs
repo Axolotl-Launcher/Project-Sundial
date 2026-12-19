@@ -25,7 +25,5 @@ pub use command::{
     SettingsChangeView, SettingsCommandError, SettingsCommitted, SettingsOutcome, SettingsReply,
     SettingsRequest, SettingsRequestSettled,
 };
-pub use configuration::{
-    DataDirectorySummary, ServiceSourceOptions, SettingsOriginView, SettingsSnapshot,
-};
+pub use configuration::{ServiceSourceOptions, SettingsOriginView, SettingsSnapshot};
 pub use facade::{SettingsCancellation, SettingsClient, fallen_proxy};

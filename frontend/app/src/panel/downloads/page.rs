@@ -224,7 +224,11 @@ impl Render for DownloadsPanel {
                 page.child(self.toolbar(has_history, cx))
             })
             .when(self.tasks.is_empty(), |page| {
-                page.child(Label::new(tr(cx, "downloads.empty")).text_color(muted))
+                page.child(
+                    Label::new(tr(cx, "downloads.empty"))
+                        .id("downloads-empty")
+                        .text_color(muted),
+                )
             })
             .children(self.tasks.iter().cloned().map(|task| {
                 let speed = self

@@ -93,6 +93,7 @@ impl RootView {
         Self {
             page: shell::Page::Home,
             navigation: shell::Navigation::default(),
+            settings_search: Self::new_settings_search(window, cx),
             lab: cx.new(|cx| axlauncher_lab::LabHome::new(window, cx)),
             downloads: Self::new_downloads(&init.events, window, cx),
             discover: Self::new_discover(&loaded, &init.events, &init.modpack_attempts, window, cx),
@@ -182,14 +183,6 @@ impl RootView {
         cx.subscribe_in(attempts, window, Self::discover_attempt_event)
             .detach();
         discover
-    }
-
-    fn new_download_limits(
-        loaded: &Loaded,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> download_limits::DownloadLimits {
-        download_limits::DownloadLimits::new(loaded.settings.as_ref(), window, cx)
     }
 
     fn new_downloads(

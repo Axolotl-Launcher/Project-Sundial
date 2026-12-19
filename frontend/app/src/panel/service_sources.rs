@@ -8,7 +8,7 @@ use axlauncher_scheduler::UiKey;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DesignIcon, Disableable, Entity, IndexPath, IntoElement,
-    Label, QuietSwitch, Select, SelectEvent, SelectItem, SelectState, SharedString, Window, h_flex,
+    Label, QuietSwitch, SelectEvent, SelectItem, SelectState, SharedString, Window, compact_select,
     library, v_flex,
 };
 
@@ -287,22 +287,21 @@ impl RootView {
     }
 }
 
-pub(in crate::panel) fn source_select(
+fn source_select(
     label: &'static str,
     id: &'static str,
     select: &SourceSelect,
     disabled: bool,
-) -> impl IntoElement {
-    v_flex()
-        .gap_1()
-        .w_56()
-        .child(Label::new(label).id(format!("{id}-label")).text_sm())
-        .child(
-            Select::new(select)
-                .id(id)
-                .accessibility_label(label)
-                .disabled(disabled),
-        )
+    cx: &App,
+) -> impl IntoElement + use<> {
+    library::preference_row(
+        Label::new(label).id(format!("{id}-label")).text_sm(),
+        compact_select(select, disabled, cx)
+            .id(id)
+            .accessibility_label(label)
+            .w_48(),
+        cx,
+    )
 }
 
 #[cfg(test)]
@@ -320,29 +319,27 @@ impl RootView {
             .id("service-sources")
             .child(
                 v_flex()
-                    .gap_3()
-                    .child(
-                        h_flex()
-                            .flex_wrap()
-                            .gap_4()
-                            .child(source_select(
-                                tr(cx, "settings.sources.metadata"),
+                    .children(
+                        [
+                            (
+                                "settings.sources.metadata",
                                 "download-metadata-source",
                                 &sources.metadata,
-                                disabled,
-                            ))
-                            .child(source_select(
-                                tr(cx, "settings.sources.files"),
+                            ),
+                            (
+                                "settings.sources.files",
                                 "download-file-source",
                                 &sources.files,
-                                disabled,
-                            ))
-                            .child(source_select(
-                                tr(cx, "settings.sources.maven"),
+                            ),
+                            (
+                                "settings.sources.maven",
                                 "maven-central-source",
                                 &sources.maven_central,
-                                disabled,
-                            )),
+                            ),
+                        ]
+                        .map(|(key, id, select)| {
+                            source_select(tr(cx, key), id, select, disabled, cx)
+                        }),
                     )
                     .child(self.render_doh(cx, disabled))
                     .child(self.render_fallen_proxy(cx, disabled))
@@ -360,44 +357,50 @@ impl RootView {
 
     fn render_doh(&self, cx: &mut Context<'_, Self>, disabled: bool) -> impl IntoElement {
         let enabled = self.settings.as_ref().is_none_or(SettingsSnapshot::use_doh);
-        v_flex()
-            .gap_1()
-            .pt_2()
-            .child(
-                QuietSwitch::new("doh", tr(cx, "settings.sources.doh.label"), enabled)
-                    .disabled(disabled)
-                    .on_change(cx.listener(|view, enabled, window, cx| {
-                        view.save_doh(*enabled, window, cx);
-                    })),
-            )
-            .child(
-                Label::new(tr(cx, "settings.sources.doh.description"))
-                    .id("doh-description")
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground),
-            )
+        let label = tr(cx, "settings.sources.doh.label");
+        let switch = QuietSwitch::new("doh", label, enabled)
+            .disabled(disabled)
+            .on_change(cx.listener(|view, enabled, window, cx| {
+                view.save_doh(*enabled, window, cx);
+            }));
+        switch_row(
+            label,
+            "doh-description",
+            tr(cx, "settings.sources.doh.description"),
+            switch,
+            cx,
+        )
     }
 
     fn render_fallen_proxy(&self, cx: &mut Context<'_, Self>, disabled: bool) -> impl IntoElement {
-        v_flex()
-            .gap_1()
-            .pt_2()
-            .child(
-                QuietSwitch::new(
-                    "fallen-proxy",
-                    tr(cx, "settings.sources.fallen-proxy.label"),
-                    self.fallen_proxy().is_some(),
-                )
-                .disabled(disabled)
-                .on_change(cx.listener(|view, enabled, window, cx| {
-                    view.save_fallen_proxy(*enabled, window, cx);
-                })),
-            )
-            .child(
-                Label::new(tr(cx, "settings.sources.fallen-proxy.description"))
-                    .id("fallen-proxy-description")
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground),
-            )
+        let label = tr(cx, "settings.sources.fallen-proxy.label");
+        let switch = QuietSwitch::new("fallen-proxy", label, self.fallen_proxy().is_some())
+            .disabled(disabled)
+            .on_change(cx.listener(|view, enabled, window, cx| {
+                view.save_fallen_proxy(*enabled, window, cx);
+            }));
+        switch_row(
+            label,
+            "fallen-proxy-description",
+            tr(cx, "settings.sources.fallen-proxy.description"),
+            switch,
+            cx,
+        )
     }
+}
+
+fn switch_row(
+    label: &'static str,
+    id: &'static str,
+    description: &'static str,
+    switch: QuietSwitch,
+    cx: &App,
+) -> axlauncher_ui::Div {
+    let copy = v_flex().gap_1().child(label).child(
+        Label::new(description)
+            .id(id)
+            .text_xs()
+            .text_color(cx.theme().muted_foreground),
+    );
+    library::preference_row(copy, switch.hide_label(), cx)
 }

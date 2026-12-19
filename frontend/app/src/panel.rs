@@ -3,9 +3,8 @@
 
 //! The desktop workspace and state shared across its pages.
 
-use std::collections::HashMap;
-use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
+use std::{collections::HashMap, num::NonZeroU64};
 
 use axlauncher_core::desktop::accounts::SignInProxy;
 use axlauncher_core::desktop::bootstrap::DataRoot;
@@ -65,6 +64,7 @@ pub(crate) struct RootView {
     operation_feedback: Option<Result<String, String>>,
     library: instances::Library,
     settings: Option<SettingsSnapshot>,
+    settings_search: Entity<InputState>,
     settings_client: Option<SettingsClient>,
     last_settings_commit: Option<(EventScope, NonZeroU64)>,
     theme: ThemeChoice,

@@ -9,6 +9,9 @@ use axlauncher_storage::{DataDir, DataPath};
 use axlauncher_ui::{Palette, WindowOptions, kit, px, size};
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
+#[path = "library/tiles.rs"]
+mod tiles;
+
 fn startup(data: DataDir, lifecycle: &DesktopLifecycle) -> crate::Startup {
     let profiles = data.path(DataPath::Profiles);
     for name in ["Alpha", "Beta", "Gamma", "Delta"] {
@@ -275,7 +278,7 @@ fn upgrade_reviews_before_applying_and_keeps_the_original_by_default() {
     );
     click(&mut window, "upgrade-version-mode");
     click(&mut window, "manual-game-version");
-    window.simulate_keystrokes("ctrl-a 1 . 2 1 . 5");
+    window.simulate_keystrokes("secondary-a 1 . 2 1 . 5");
     click(&mut window, "upgrade-check");
     click(&mut window, "upgrade-next");
     wait_for(&mut window, "upgrade-copy-name");
