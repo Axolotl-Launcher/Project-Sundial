@@ -55,6 +55,7 @@ mod shell;
 
 pub(crate) struct RootView {
     page: shell::Page,
+    home: home::HomeState,
     navigation: shell::Navigation,
     events: DesktopEvents,
     ui: FrontendScheduler,
@@ -112,37 +113,6 @@ impl RootView {
             lab.open_schematic(path, self.paths.clone(), cx)
         });
         self.select_page(shell::Page::Lab, window, cx);
-    }
-
-    pub(crate) fn launch(
-        &mut self,
-        directory: &Path,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if self.instance_files_busy(directory) || self.account_selection_pending(cx) {
-            return;
-        }
-        let Some(entry) = self.instances.find(directory) else {
-            return;
-        };
-        if self.java_write_pending(entry, cx) {
-            return;
-        }
-        let Some((name, player)) = self.accounts.read(cx).player() else {
-            self.select_instance(directory.to_owned(), cx);
-            self.add_account(window, cx);
-            return;
-        };
-        let Some(job) = self.launch_job(entry, name.to_owned()) else {
-            return;
-        };
-        self.start_launch(directory, job, player, window, cx);
-    }
-
-    fn add_account(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.accounts
-            .update(cx, |view, cx| view.begin_adding(window, cx));
     }
 
     fn start_launch(
@@ -249,6 +219,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) {
         self.record_loaded_selection(previous);
+        self.refresh_home(cx);
         #[cfg(feature = "dev-tools")]
         self.invalidate_inspection();
         self.defer_content_index(cx);

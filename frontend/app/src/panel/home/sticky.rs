@@ -1,0 +1,139 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The bar the first section collapses into once the page scrolls past it.
+
+use axlauncher_core::desktop::instance_model::Instance;
+use axlauncher_ui::prelude::*;
+use axlauncher_ui::{
+    ActiveTheme, App, Context, Div, FontWeight, Pixels, Window, div, h_flex, px, v_flex,
+};
+
+use crate::i18n::{interpolate, tr};
+use crate::panel::accounts::{AccountPlacement, account_block};
+
+use super::launch::PINNED;
+use super::recent::version_text;
+use super::{Geometry, RootView};
+
+pub(super) const HEIGHT: Pixels = px(72.);
+/// Scroll progress at which the bar starts to appear.
+const REVEAL_START: f32 = 0.55;
+/// How far above its resting place the bar starts.
+const RISE: Pixels = px(14.);
+
+/// The bar's visibility for a scroll progress, eased from hidden to shown.
+pub(super) fn reveal(progress: f32) -> f32 {
+    let t = ((progress - REVEAL_START) / (1. - REVEAL_START)).clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+impl RootView {
+    pub(super) fn home_sticky(
+        &self,
+        geometry: Geometry,
+        progress: f32,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Option<Div> {
+        let shown = reveal(progress);
+        if shown <= 0. {
+            return None;
+        }
+        let Some(instance) = self.instances.selected() else {
+            return Some(
+                h_flex()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(HEIGHT)
+                    .bg(cx.theme().background)
+                    .px(geometry.inset)
+                    .justify_end()
+                    .children(account_block(&self.accounts, AccountPlacement::Pinned, cx))
+                    .occlude(),
+            );
+        };
+        let identity = self.pinned_identity(instance, window, cx);
+        let actions = h_flex()
+            .flex_shrink_0()
+            .gap_5()
+            .children(account_block(&self.accounts, AccountPlacement::Pinned, cx))
+            .child(div().w_px().h(px(28.)).bg(cx.theme().border))
+            .child(self.home_launch_button(instance, PINNED, cx));
+        Some(
+            h_flex()
+                .absolute()
+                .left_0()
+                .right_0()
+                .top(-RISE * (1. - shown))
+                .h(HEIGHT)
+                .px(geometry.inset)
+                .gap_6()
+                .bg(cx.theme().background)
+                .border_b_1()
+                .border_color(cx.theme().border)
+                .opacity(shown)
+                .occlude()
+                .child(identity)
+                .child(actions),
+        )
+    }
+}
+
+/// Loader, version, total play time and launches on one line.
+fn summary(instance: &Instance, cx: &App) -> String {
+    let hours = (instance.play_history().0 / 3600).to_string();
+    let launches = instance.play_sessions().to_string();
+    let played = interpolate(tr(cx, "home.pinned.played"), &[("hours", &hours)]);
+    let launched = interpolate(tr(cx, "home.pinned.launches"), &[("count", &launches)]);
+    format!("{}  ·  {played}  ·  {launched}", version_text(instance, cx))
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/frontend/app/src/panel/home/sticky.rs"]
+mod tests;
+
+impl RootView {
+    fn pinned_identity(
+        &self,
+        instance: &Instance,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Div {
+        let name = div()
+            .min_w_0()
+            .truncate()
+            .text_size(px(18.))
+            .font_weight(FontWeight::BOLD)
+            .text_color(cx.theme().foreground)
+            .child(instance.name().to_owned());
+        h_flex()
+            .min_w_0()
+            .flex_1()
+            .gap_3()
+            .child(
+                self.instance_icon(instance, false, window, cx)
+                    .size(px(40.)),
+            )
+            .child(
+                v_flex()
+                    .min_w_0()
+                    .flex_1()
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .child(name)
+                            .child(self.instance_picker("home-pinned-picker", cx)),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(summary(instance, cx)),
+                    ),
+            )
+    }
+}

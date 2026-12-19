@@ -73,3 +73,33 @@ pub fn mark_failed(directory: &Path) -> Result<(), ProfileUpdateError> {
     })?;
     Ok(())
 }
+
+/// Only the instance that actually ran may receive this session.
+pub fn record_playtime(
+    directory: &Path,
+    id: &str,
+    end: u64,
+    seconds: u64,
+    server: Option<&str>,
+) -> Result<(), ProfileUpdateError> {
+    super::update::edit_field(
+        directory,
+        id,
+        || true,
+        super::update::EditFinalization::None,
+        |profile, document| {
+            profile.playtime.record(end, seconds, server);
+            let fields = &profile.playtime;
+            let target = &mut document["playtime"];
+            target["total_seconds"] = fields.total_seconds.into();
+            target["last_played_at"] = fields.last_played_at.clone().into();
+            target["session_count"] = fields.session_count.into();
+            target["sessions"] = serde_json::json!(fields.sessions);
+            if server.is_some() {
+                target["server_visits"] = serde_json::json!(fields.server_visits);
+            }
+            Ok(())
+        },
+    )?;
+    Ok(())
+}

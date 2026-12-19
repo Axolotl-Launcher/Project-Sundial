@@ -18,7 +18,7 @@ use std::{
 };
 
 pub(super) type Project = (Provider, String);
-pub(super) type Images = (Option<String>, Option<String>);
+pub(super) use axlauncher_core::desktop::discovery::PackArtwork as Images;
 
 pub(super) struct Artwork {
     custom: HashMap<(InstanceId, InstanceArt), CustomArt>,
@@ -158,6 +158,16 @@ impl Artwork {
         (cover, self.instance_badge(entry, large, window, cx))
     }
 
+    /// The instance's cover, or a generated landscape when it has none.
+    pub(super) fn cover(&self, entry: &Instance, window: &mut Window, cx: &mut App) -> AnyElement {
+        self.picture(entry, InstanceArt::Cover, window, cx)
+            .unwrap_or_else(|| {
+                library::landscape(entry.name())
+                    .size_full()
+                    .into_any_element()
+            })
+    }
+
     pub(super) fn instance_badge(
         &self,
         entry: &Instance,
@@ -190,6 +200,18 @@ impl Artwork {
             .children(icon)
     }
 
+    pub(super) fn credit(&self, entry: &Instance) -> Option<(&Images, String)> {
+        if self
+            .custom
+            .get(&(entry.id(), InstanceArt::Cover))
+            .is_some_and(|a| a.image.is_some())
+        {
+            return None;
+        }
+        let project = self.projects.get(&key(entry)?)?;
+        let url = url::Url::parse(project.cover.as_deref()?).ok()?;
+        (url.scheme() == "https" && url.host_str().is_some()).then(|| (project, url.into()))
+    }
     fn picture(
         &self,
         entry: &Instance,
@@ -206,8 +228,8 @@ impl Artwork {
         } else {
             let urls = self.projects.get(&key(entry)?)?;
             let url = match kind {
-                InstanceArt::Cover => urls.0.as_deref()?,
-                InstanceArt::Icon => urls.1.as_deref()?,
+                InstanceArt::Cover => urls.cover.as_deref()?,
+                InstanceArt::Icon => urls.icon.as_deref()?,
             };
             img(self.images.load(url, window, cx)?)
         };

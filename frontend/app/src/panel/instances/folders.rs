@@ -167,7 +167,8 @@ impl RootView {
     }
 
     pub(in crate::panel) fn instance_files_busy(&self, directory: &Path) -> bool {
-        self.instance_folder_is_busy(directory)
+        self.home.installing.contains(directory)
+            || self.instance_folder_is_busy(directory)
             || self
                 .launches
                 .get(directory)

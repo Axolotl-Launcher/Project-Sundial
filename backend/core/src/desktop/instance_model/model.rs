@@ -78,16 +78,23 @@ enum InstanceData {
 }
 
 impl Instance {
-    /// Total play time and the last recorded session in Unix seconds.
+    pub fn playtime(&self) -> Option<&axlauncher_domain::playtime::Playtime> {
+        match &self.data {
+            InstanceData::Profile(entry) => Some(&entry.profile.playtime),
+            InstanceData::Minecraft(entry) => entry.settings().map(minecraft::Settings::playtime),
+        }
+    }
+
     pub fn play_history(&self) -> (u64, Option<u64>) {
-        let (seconds, last) = match &self.data {
-            InstanceData::Profile(entry) => entry.profile.play_history(),
-            InstanceData::Minecraft(entry) => entry.settings().map_or((0, None), |settings| {
-                let time = settings.playtime();
-                (time.total_seconds, time.last_played_at.as_deref())
-            }),
-        };
-        (seconds, last.and_then(|value| value.parse().ok()))
+        self.playtime().map_or((0, None), |t| {
+            (
+                t.total_seconds,
+                t.last_played_at.as_deref().and_then(|s| s.parse().ok()),
+            )
+        })
+    }
+    pub fn play_sessions(&self) -> u64 {
+        self.playtime().map_or(0, |t| t.session_count)
     }
 
     pub fn pack_link(&self) -> Option<&axlauncher_domain::pack::PackLink> {

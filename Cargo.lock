@@ -817,6 +817,7 @@ dependencies = [
  "futures",
  "gpui-pre",
  "image",
+ "jiff",
  "rust-embed",
  "serde_json",
  "tempfile",

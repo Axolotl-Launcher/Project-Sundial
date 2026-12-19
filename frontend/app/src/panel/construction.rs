@@ -59,6 +59,7 @@ impl RootView {
             cx,
         );
         view.initialize_events(cx);
+        view.refresh_home(cx);
         view.sync_content_destinations(cx);
         view.observe_instance_window(window, cx);
         view.startup_schematic(window, cx);
@@ -91,12 +92,10 @@ impl RootView {
         #[cfg(feature = "dev-tools")]
         let component_preview = cx.new(|cx| component_preview::ComponentPreview::new(window, cx));
         let downloads = Self::new_downloads(&init.events, window, cx);
-        let download_indicator = {
-            let panel = downloads.clone();
-            cx.new(|cx| downloads::DownloadIndicator::new(panel, cx))
-        };
+        let download_indicator = Self::new_download_indicator(&downloads, cx);
         Self {
             page: shell::Page::Home,
+            home: home::HomeState::new(cx),
             navigation: shell::Navigation::default(),
             lab: cx.new(|cx| axlauncher_lab::LabHome::new(window, cx)),
             downloads,
@@ -196,6 +195,14 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> download_limits::DownloadLimits {
         download_limits::DownloadLimits::new(loaded.settings.as_ref(), window, cx)
+    }
+
+    fn new_download_indicator(
+        downloads: &Entity<downloads::DownloadsPanel>,
+        cx: &mut Context<'_, Self>,
+    ) -> Entity<downloads::DownloadIndicator> {
+        let panel = downloads.clone();
+        cx.new(|cx| downloads::DownloadIndicator::new(panel, cx))
     }
 
     fn new_downloads(

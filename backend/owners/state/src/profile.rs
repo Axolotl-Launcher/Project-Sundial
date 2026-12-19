@@ -47,7 +47,7 @@ pub use discovery::{
 };
 pub use folders::{ProfileFolderName, delete_folder, open_folder};
 pub use game::{Game, Loader};
-pub use installation::{mark_failed, mark_installed, mark_installed_if_current};
+pub use installation::{mark_failed, mark_installed, mark_installed_if_current, record_playtime};
 pub use pack::{read_pack_lock, unlink_pack};
 pub use resource_directory::{ContentDestination, ContentFileError, ContentFileStamp};
 pub use resources::{
@@ -110,14 +110,7 @@ pub enum InstallStatus {
     Failed,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(default)]
-#[non_exhaustive]
-pub struct Playtime {
-    pub total_seconds: u64,
-    pub session_count: u64,
-    pub last_played_at: Option<String>,
-}
+pub use axlauncher_domain::playtime::Playtime;
 
 /// A missing marker means the directory is not an `.axlprofile` instance.
 pub fn read(directory: &Path) -> Result<Option<Profile>, DiscoveryError> {

@@ -50,6 +50,11 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
         });
         window.update(|w, cx| w.draw(cx).clear(cx));
         assert_root_trail(window, page);
+        if page == Page::Home {
+            // Home fills the page with its sections and draws no page title.
+            assert!(window.debug_bounds("home.section.instance").is_some());
+            continue;
+        }
         if page == Page::Accounts {
             let stage = window.debug_bounds("model-stage").unwrap();
             let first = window.debug_bounds("skin-Alex").unwrap();
@@ -92,4 +97,9 @@ fn assert_root_trail(window: &mut VisualTestContext, page: Page) {
             .unwrap();
         assert_eq!(crumb.label(), Some(page.label(cx)));
     });
+}
+
+pub(super) fn title_bounds(window: &mut VisualTestContext) -> gpui::Bounds<gpui::Pixels> {
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    window.debug_bounds("page-title").unwrap()
 }

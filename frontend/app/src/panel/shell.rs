@@ -26,6 +26,8 @@ pub(super) use navigation::Navigation;
 
 /// Corner where the page surface meets the title bar and navigation rail.
 const PAGE_RADIUS: axlauncher_ui::Pixels = axlauncher_ui::px(10.);
+/// Height the shell's title bar takes above every page.
+pub(super) const TITLE_BAR: axlauncher_ui::Pixels = axlauncher_ui::px(44.);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Page {
@@ -199,6 +201,7 @@ impl RootView {
         matches!(
             self.page,
             Page::Lab
+                | Page::Home
                 | Page::Downloads
                 | Page::Accounts
                 | Page::Discover
@@ -243,7 +246,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> Vec<AnyElement> {
         match self.page {
-            Page::Home => vec![self.render_home(cx)],
+            Page::Home => vec![self.render_home(window, cx)],
             Page::Instances => vec![self.render_instances(window, cx)],
             Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
                 vec![self.navigation.workflow_body()]

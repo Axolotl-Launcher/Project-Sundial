@@ -6,10 +6,10 @@
 use axlauncher_core::desktop::accounts::{Account, AccountId, AccountKey, Persistence};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Disableable, DismissEvent, Div,
-    ElementId, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Icon, IntoElement, Render,
-    SurfaceLevels, Window, div, h_flex, img, library, px, quiet_view_popover,
-    title_account_capsule, title_popup, title_popup_detail, title_popup_row, v_flex,
+    ActiveTheme, AnyElement, App, Context, DesignIcon, Disableable, DismissEvent, Div, ElementId,
+    Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Icon, IntoElement, Render,
+    SurfaceLevels, Window, div, h_flex, img, library, px, title_popup, title_popup_detail,
+    title_popup_row, v_flex,
 };
 
 use crate::i18n::tr;
@@ -27,57 +27,19 @@ pub(in crate::panel) struct OpenAccountCenter;
 
 impl EventEmitter<OpenAccountCenter> for AccountsPanel {}
 
-/// Builds the title bar's account control; `current` marks the account center page.
-pub(in crate::panel) fn account_capsule(
-    panel: &Entity<AccountsPanel>,
-    current: bool,
-    cx: &App,
-) -> Option<AnyElement> {
-    let state = panel.read(cx);
-    let snapshot = state.snapshot.as_ref()?;
-    let Some(account) = snapshot.selected() else {
-        let adding = panel.clone();
-        return Some(
-            library::button("title-add-account", library::Tone::Subtle, cx)
-                .h(px(34.))
-                .icon(DesignIcon::UserPlus)
-                .label(tr(cx, "accounts.offline.add"))
-                .on_click(move |_, window, cx| {
-                    adding.update(cx, |panel, cx| panel.begin_adding(window, cx));
-                })
-                .into_any_element(),
-        );
-    };
-    let name = account.name().to_owned();
-    let head = state.head();
-    let opened = panel.clone();
-    Some(quiet_view_popover(
-        "account-menu",
-        Anchor::TopRight,
-        move |open, cx| {
-            let avatar = head.map_or_else(
-                || Icon::new(DesignIcon::UserRound).into_any_element(),
-                |head| img(head).size_full().into_any_element(),
-            );
-            title_account_capsule(avatar, name, current || open, cx)
-                .id("account-capsule")
-                .debug_selector(|| "account-capsule".into())
-                .cursor_pointer()
-                .into_any_element()
-        },
-        move |_, cx| {
-            let panel = opened.clone();
-            cx.new(|cx| AccountMenu::new(panel, cx))
-        },
-    ))
-}
-
-struct AccountMenu {
+pub(super) struct AccountMenu {
     panel: Entity<AccountsPanel>,
     focus: FocusHandle,
 }
 
 impl EventEmitter<DismissEvent> for AccountMenu {}
+impl AccountsPanel {
+    pub(in crate::panel) fn dismiss_menu(&mut self, cx: &mut Context<'_, Self>) {
+        if let Some(menu) = self.menu.take().and_then(|weak| weak.upgrade()) {
+            menu.update(cx, |_, cx| cx.emit(DismissEvent));
+        }
+    }
+}
 
 impl Focusable for AccountMenu {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -102,9 +64,13 @@ struct Managed {
 }
 
 impl AccountMenu {
-    fn new(panel: Entity<AccountsPanel>, cx: &mut Context<'_, Self>) -> Self {
+    pub(super) fn new(panel: Entity<AccountsPanel>, cx: &mut Context<'_, Self>) -> Self {
         cx.observe(&panel, |_, _, cx| cx.notify()).detach();
-        panel.update(cx, |panel, cx| panel.load_portraits(cx));
+        let menu = cx.weak_entity();
+        panel.update(cx, |panel, cx| {
+            panel.menu = Some(menu);
+            panel.load_portraits(cx)
+        });
         Self {
             panel,
             focus: cx.focus_handle(),
@@ -150,7 +116,7 @@ impl AccountMenu {
         disabled: bool,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        library::button(("sign-in-again", row_index(key)), library::Tone::Normal, cx)
+        library::button("sign-in-again", library::Tone::Normal, cx)
             .h(px(28.))
             .rounded(px(8.))
             .label(tr(cx, "accounts.sign-in-again"))
@@ -177,9 +143,10 @@ impl AccountMenu {
 
     fn row(&self, row: Row, disabled: bool, cx: &Context<'_, Self>) -> AnyElement {
         let key = row.key;
-        let group = ElementId::Name(format!("account-row:{:?}", key.id()).into());
+        let group =
+            ElementId::Name(format!("account-row:{}:{:?}", key.launcher(), key.id()).into());
         let portrait = self.panel.read(cx).portrait(key.id());
-        let trailing = self.trailing(&row, disabled, cx);
+        let trailing = self.trailing(&row, &group, disabled, cx);
         let identity = v_flex()
             .min_w_0()
             .flex_1()
@@ -210,21 +177,25 @@ impl AccountMenu {
     }
 
     /// The row's end control: the current mark, a sign-in prompt or the remove action.
-    fn trailing(&self, row: &Row, disabled: bool, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    fn trailing(
+        &self,
+        row: &Row,
+        group: &ElementId,
+        disabled: bool,
+        cx: &Context<'_, Self>,
+    ) -> Option<AnyElement> {
         let key = row.key;
-        if row.selected {
-            let check = Icon::new(DesignIcon::Check)
-                .size(px(18.))
-                .text_color(cx.theme().primary);
-            return Some(div().pr_2().child(check).into_any_element());
-        }
         let managed = row.managed.as_ref()?;
-        if managed.sign_in_required && key.id().is_online() {
-            return Some(self.sign_in_button(key, managed.server.clone(), disabled, cx));
-        }
+        let retry = managed.sign_in_required && key.id().is_online();
+        let check = row.selected.then(|| {
+            Icon::new(DesignIcon::Check)
+                .size(px(18.))
+                .text_color(cx.theme().primary)
+        });
+        let login = retry.then(|| self.sign_in_button(key, managed.server.clone(), disabled, cx));
         let title = managed.remove_title.clone();
         let panel = self.panel.downgrade();
-        let group = ElementId::Name(format!("account-row:{:?}", key.id()).into());
+
         let remove = library::icon_button(
             "remove-account",
             DesignIcon::Trash,
@@ -238,10 +209,16 @@ impl AccountMenu {
             cx.emit(DismissEvent);
         }));
         Some(
-            div()
-                .invisible()
-                .group_hover(SharedGroup::name(&group), |style| style.visible())
-                .child(remove)
+            h_flex()
+                .gap_1()
+                .children(check)
+                .children(login)
+                .child(
+                    div()
+                        .invisible()
+                        .group_hover(SharedGroup::name(group), |style| style.visible())
+                        .child(remove),
+                )
                 .into_any_element(),
         )
     }
@@ -274,13 +251,6 @@ impl SharedGroup {
     fn name(id: &ElementId) -> axlauncher_ui::SharedString {
         format!("{id:?}").into()
     }
-}
-
-fn row_index(key: AccountKey) -> usize {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let mut hasher = DefaultHasher::new();
-    format!("{:?}", key.id()).hash(&mut hasher);
-    hasher.finish() as usize
 }
 
 fn managed(account: &Account, persistence: Option<Persistence>, cx: &App) -> Managed {

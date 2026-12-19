@@ -28,7 +28,9 @@ mod login;
 mod players;
 mod render;
 mod studio;
-pub(super) use capsule::{OpenAccountCenter, account_capsule};
+mod switcher;
+pub(super) use capsule::OpenAccountCenter;
+pub(super) use switcher::{AccountPlacement, account_block, account_capsule};
 mod third_party;
 mod view_state;
 use view_state::accept_account_snapshot;
@@ -47,6 +49,7 @@ impl Drop for SignInCancellation {
 }
 
 pub(super) struct AccountsPanel {
+    menu: Option<WeakEntity<capsule::AccountMenu>>,
     appearance: studio::Appearance,
     service: Option<Arc<DesktopAccounts>>,
     events: DesktopEvents,
@@ -90,6 +93,7 @@ impl AccountsPanel {
         })
         .detach();
         let mut panel = Self {
+            menu: None,
             appearance: studio::Appearance::new(cx),
             service: account_service(paths, &events),
             events,

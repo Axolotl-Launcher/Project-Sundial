@@ -156,6 +156,7 @@ fn click_point(window: &mut VisualTestContext, position: Point<Pixels>) {
     });
 }
 
+#[cfg(debug_assertions)]
 #[test]
 fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
@@ -170,26 +171,31 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
+    view.update(&mut window, |root, cx| {
+        root.page = Page::Settings;
+        cx.notify();
+    });
     let header = element_bounds(&mut window, "reload-all");
     let initial = header_alpha(&mut window, header);
     let settings = element_bounds(&mut window, "navigate-settings");
     let instances = element_bounds(&mut window, "navigate-instances");
-    click_point(&mut window, settings.center());
+    let discover = element_bounds(&mut window, "navigate-discover");
+    click_point(&mut window, discover.center());
     window.update(|window, cx| window.draw(cx).clear(cx));
     app.executor().advance_clock(Duration::from_millis(50));
     let fading = header_alpha(&mut window, header);
     assert!(fading > 0. && fading < initial);
     click_point(&mut window, instances.center());
-    app.read(|cx| assert_eq!(view.read(cx).page, Page::Home));
+    app.read(|cx| assert_eq!(view.read(cx).page, Page::Settings));
     app.executor().advance_clock(Duration::from_millis(55));
     window.update(|window, cx| window.draw(cx).clear(cx));
     app.read(|cx| assert_eq!(view.read(cx).page, Page::Instances));
 
-    let start = title_bounds(&mut window);
+    let start = layout::title_bounds(&mut window);
     app.executor().advance_clock(Duration::from_millis(125));
-    let middle = title_bounds(&mut window);
+    let middle = layout::title_bounds(&mut window);
     app.executor().advance_clock(Duration::from_millis(125));
-    let rest = title_bounds(&mut window);
+    let rest = layout::title_bounds(&mut window);
     assert!(start.top() > middle.top() && middle.top() > rest.top());
     assert!(start.top() - middle.top() > middle.top() - rest.top());
     assert_eq!(element_bounds(&mut window, "navigate-instances"), instances);
@@ -204,11 +210,6 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
 #[cfg(debug_assertions)]
 #[path = "shell/layout.rs"]
 mod layout;
-
-fn title_bounds(window: &mut VisualTestContext) -> Bounds<Pixels> {
-    window.update(|window, cx| window.draw(cx).clear(cx));
-    window.debug_bounds("page-title").unwrap()
-}
 
 fn header_alpha(window: &mut VisualTestContext, header: Bounds<Pixels>) -> f32 {
     window.update(|window, cx| {
