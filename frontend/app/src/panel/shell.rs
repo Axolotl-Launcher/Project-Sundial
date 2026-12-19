@@ -21,6 +21,7 @@ mod breadcrumbs;
 mod instance_content;
 mod navigation;
 mod settings;
+mod title_tools;
 pub(super) use navigation::Navigation;
 
 /// Corner where the page surface meets the title bar and navigation rail.
@@ -118,7 +119,6 @@ impl RootView {
     fn render_sidebar(&self, cx: &Context<'_, Self>) -> AnyElement {
         let primary = primary_tiles(|page| self.navigation_button(page, cx).into_any_element());
         let footer = [
-            Page::Accounts,
             Page::Settings,
             #[cfg(feature = "dev-tools")]
             Page::Debug,
@@ -132,17 +132,7 @@ impl RootView {
     fn navigation_button(&self, page: Page, cx: &Context<'_, Self>) -> Button {
         let id = ElementId::Name(page.navigation_id().into());
         let selected = self.selected_page() == page;
-        let head = (page == Page::Accounts)
-            .then(|| self.accounts.read(cx).head())
-            .flatten();
-        let tile = if let Some(head) = head {
-            let art = axlauncher_ui::img(head)
-                .size(axlauncher_ui::px(22.))
-                .rounded_sm();
-            axlauncher_ui::navigation_tile_with_art(id, art, page.label(cx), selected, cx)
-        } else {
-            navigation_tile(id, page.icon(), page.label(cx), selected, cx)
-        };
+        let tile = navigation_tile(id, page.icon(), page.label(cx), selected, cx);
         tile.on_click(cx.listener(move |view, _, window, cx| {
             view.select_page(page, window, cx);
         }))
@@ -178,27 +168,6 @@ impl RootView {
             .disabled(self.settings_client.is_none())
             .on_click(cx.listener(|view, _, window, cx| view.reload(window, cx)));
         layout.header(self.page.label(cx), tools.child(reload), cx)
-    }
-
-    pub(super) fn download_page_request(
-        &mut self,
-        _: &axlauncher_ui::Entity<super::downloads::DownloadsPanel>,
-        request: &super::downloads::PageRequest,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let page = match request {
-            super::downloads::PageRequest::Tasks => Page::Downloads,
-            super::downloads::PageRequest::Limits => {
-                self.navigation.settings = navigation::SettingsSection::Network;
-                Page::Settings
-            }
-        };
-        self.select_page(page, window, cx);
-    }
-
-    fn title_tools(&self) -> Vec<AnyElement> {
-        vec![self.download_indicator.clone().into_any_element()]
     }
 
     /// The settings notice and the latest operation result, when either exists.
@@ -326,7 +295,7 @@ impl Render for RootView {
             .child(shell_title_bar(
                 axlauncher_core::BRAND_NAME,
                 self.page_trail(cx),
-                self.title_tools(),
+                self.title_tools(cx),
                 tr(cx, "window.close"),
                 tr(cx, "window.exit-fullscreen"),
                 window,

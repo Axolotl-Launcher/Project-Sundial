@@ -131,7 +131,7 @@ impl RootView {
         }
         let Some((name, player)) = self.accounts.read(cx).player() else {
             self.select_instance(directory.to_owned(), cx);
-            self.open_accounts(window, cx);
+            self.add_account(window, cx);
             return;
         };
         let Some(job) = self.launch_job(entry, name.to_owned()) else {
@@ -140,9 +140,9 @@ impl RootView {
         self.start_launch(directory, job, player, window, cx);
     }
 
-    fn open_accounts(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.accounts.update(cx, |view, cx| view.manage(cx));
-        self.select_page(shell::Page::Accounts, window, cx);
+    fn add_account(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.accounts
+            .update(cx, |view, cx| view.begin_adding(window, cx));
     }
 
     fn start_launch(

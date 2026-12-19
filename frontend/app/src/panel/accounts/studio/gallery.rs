@@ -48,10 +48,10 @@ impl AccountsPanel {
             .gap_3()
             .w_full()
             .flex_shrink_0()
-            .when(has_saved, |v| v.child(saved))
-            .when(has_saved || self.selected().is_none(), |panel| {
-                panel.child(title("studio.defaults", cx))
+            .when(has_saved, |v| {
+                v.child(title("studio.saved", cx)).child(saved)
             })
+            .child(title("studio.defaults", cx))
             .child(presets)
     }
 
@@ -80,7 +80,7 @@ impl AccountsPanel {
         library::button(id.clone(), Tone::Subtle, cx)
             .w(width)
             .h(px(164.))
-            .rounded(px(14.))
+            .rounded(px(22.))
             .px_0()
             .py_0()
             .flex_shrink_0()
@@ -98,31 +98,18 @@ impl AccountsPanel {
             .on_click(cx.listener(move |panel, _, _, cx| panel.preview(Some(choice), None, cx)))
     }
 
-    pub(super) fn skin_header(&self, inset: Pixels, cx: &Context<'_, Self>) -> Option<Div> {
+    /// The retry line shown while the account's current skin could not be loaded.
+    pub(super) fn skin_notice(&self, inset: Pixels, cx: &Context<'_, Self>) -> Option<Div> {
         self.selected()?;
-        let heading = if self.appearance.library.tiles().len() == 0 {
-            "studio.defaults"
-        } else {
-            "studio.saved"
-        };
-        let header = h_flex()
-            .w_full()
-            .justify_between()
-            .flex_wrap()
-            .gap_2()
-            .child(title(heading, cx))
-            .child(self.toolbar(cx));
-        Some(
-            v_flex()
-                .pr(inset)
-                .pb_3()
-                .gap_2()
-                .flex_shrink_0()
-                .child(header)
-                .when(self.appearance.lookup_failed, |panel| {
-                    panel.child(self.retry_skin(cx))
-                }),
-        )
+        self.appearance
+            .lookup_failed
+            .then(|| self.retry_skin(cx).pr(inset).pb_3().flex_shrink_0())
+    }
+
+    /// Save, reset and import, offered only while an account is selected.
+    pub(super) fn skin_tools(&self, cx: &Context<'_, Self>) -> Option<Div> {
+        self.selected()?;
+        Some(self.toolbar(cx))
     }
 
     fn toolbar(&self, cx: &Context<'_, Self>) -> Div {

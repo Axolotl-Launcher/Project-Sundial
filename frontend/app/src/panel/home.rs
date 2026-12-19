@@ -23,9 +23,9 @@ impl RootView {
             cx,
         )
         .icon(IconName::User)
-        .label(tr(cx, "studio.manage"))
+        .label(tr(cx, "accounts.offline.add"))
         .on_click(cx.listener(|root, _, window, cx| {
-            root.open_accounts(window, cx);
+            root.add_account(window, cx);
         }));
         let Some(instance) = self.instances.selected() else {
             return axlauncher_ui::h_flex().child(account).into_any_element();

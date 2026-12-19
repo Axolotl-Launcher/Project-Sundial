@@ -227,6 +227,8 @@ impl RootView {
             )
         });
         cx.observe(&accounts, |_, _, cx| cx.notify()).detach();
+        cx.subscribe_in(&accounts, window, Self::open_account_center)
+            .detach();
         accounts
     }
 

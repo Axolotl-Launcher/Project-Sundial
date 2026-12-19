@@ -5,7 +5,7 @@
 # Never edit a number by hand without the matching code change.
 schema_version = 1
 counter_version = 15
-measured_at = "2e34d3adfb11a19835a841ea3e43e1f6d0531f68"
+measured_at = "9b443b4720dbc715c9b7f919c9ef74a92f9ed574"
 
 # --- ceiling: must stay <= baseline ---
 allow_expect_total = 15
@@ -25,11 +25,11 @@ workspace_lint_allows = 1
 cargo_lint_inheritance_exceptions = 0
 deny_exceptions = 1
 prod_unwrap = 16
-prod_expect = 169
+prod_expect = 168
 prod_panic = 1
 prod_todo = 0
 prod_unimplemented = 0
-panic_family_total = 186
+panic_family_total = 185
 prod_unreachable = 4
 ignored_tests = 10
 todo_markers = 0

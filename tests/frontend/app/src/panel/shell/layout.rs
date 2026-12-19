@@ -56,6 +56,8 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             assert!(stage.size.width > px(200.) && stage.size.height > px(350.));
             assert!(stage.right() < first.left());
             assert!(window.debug_bounds("skin-Zuri").unwrap().right() < px(width));
+            // The account center opens on its stage and tabs, without a page title.
+            continue;
         }
         let label = window.debug_bounds("page-title").unwrap();
         let row = window.debug_bounds("page-heading").unwrap();

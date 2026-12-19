@@ -8,6 +8,7 @@ mod center;
 mod collection;
 mod gallery;
 mod model;
+mod portraits;
 mod projection;
 mod retained;
 mod stage;
@@ -24,6 +25,7 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::{App, AppContext, Context, Entity, Pixels, Point, RenderImage, Task};
 use model::Equipment;
+pub(super) use portraits::Portraits;
 use projection::Orbit;
 use texture::Skin;
 

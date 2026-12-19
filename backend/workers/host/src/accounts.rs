@@ -263,7 +263,7 @@ impl Profile {
     }
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Method {
     Browser,
     Device,
