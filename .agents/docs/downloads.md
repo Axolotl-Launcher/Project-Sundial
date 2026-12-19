@@ -99,6 +99,12 @@ The developer panel reads `ProbeStats` while its probe or batch runs.
 `window` is current admission capacity. `hedges_active` counts leased backup
 slots. `hedges_won` and `resumed_bytes` accumulate across the shared engine's
 lifetime. The connection setting is the upper bound on the window.
+Asset admission starts at up to 64 requests. The official asset CDN can
+grow to 256 while BMCLAPI remains limited to 16. If the mirror fills,
+pending assets can move to an available official slot. The queue rechecks
+the circuit deadline even when every file is already waiting. A probe
+uses a pending file and keeps the usual digest and publication checks.
+The downloads page never schedules recovery or sends diagnostic traffic.
 Changing a source preference affects future routes. The mod and modpack
 selector controls the MCIM file route independently of Minecraft metadata,
 game files and Maven Central.

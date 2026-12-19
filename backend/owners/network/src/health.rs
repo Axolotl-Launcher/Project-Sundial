@@ -107,12 +107,12 @@ impl Entry {
                 .map(|s| Duration::from_secs_f64(s + 4.0 * self.deviation)),
             bytes_per_second: self.rate,
             empirical: false,
+            cold_loss: self.srtt.is_none() && self.recent_loss(now),
             unresponsive: self.latency.is_none()
-                && (self.failures > 0.
-                    && self.updated.is_some_and(|t| {
-                        now.saturating_duration_since(t) < Duration::from_secs(15)
-                    })
-                    || self.recent_loss(now)),
+                && self.failures > 0.
+                && self
+                    .updated
+                    .is_some_and(|t| now.saturating_duration_since(t) < Duration::from_secs(15)),
         }
     }
     fn recent_loss(&self, now: Instant) -> bool {
@@ -263,12 +263,11 @@ impl Book {
         };
         use std::hash::{BuildHasher, RandomState};
         let key = url.origin();
-        let seed = RandomState::new().hash_one(&key) as f64 / u64::MAX as f64;
         let mut entries = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         apply(
-            entries.entry(key).or_insert_with(|| Entry {
+            entries.entry(key).or_insert_with_key(|key| Entry {
                 assets: url.host_str() == Some("resources.download.minecraft.net"),
-                jitter: seed,
+                jitter: RandomState::new().hash_one(key) as f64 / u64::MAX as f64,
                 ..Entry::default()
             }),
             Instant::now(),
@@ -341,7 +340,7 @@ pub struct Permit {
     streaming: bool,
 }
 impl Permit {
-    fn headers(&mut self, ttfb: Duration) {
+    pub(crate) fn headers(&mut self, ttfb: Duration) {
         self.streaming = true;
         self.book
             .with(&self.url, |entry, now| entry.headers(now, ttfb));
@@ -365,9 +364,8 @@ impl Drop for Permit {
     }
 }
 
-mod body;
 #[cfg(test)]
-use body::TrackedBody;
+use crate::tracked::TrackedBody;
 #[cfg(test)]
 #[path = "../../../../tests/backend/owners/network/src/health.rs"]
 mod tests;

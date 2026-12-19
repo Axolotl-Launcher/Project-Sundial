@@ -36,7 +36,7 @@ pub(super) struct SourcePriority {
 }
 
 pub(super) struct Source<'a> {
-    pub(super) probing: bool,
+    probing: bool,
     pub(super) url: Cow<'a, str>,
     origin: Option<Origin>,
     pub(super) host: Option<String>,
@@ -132,7 +132,7 @@ impl<'a> Source<'a> {
         };
         let profile =
             crate::profile::Profile::for_job(job, engine.policy, network.download_host(host).kind);
-        let host = engine.host(host, network);
+        let host = engine.host(host, network, job.purpose);
 
         let lane = Lane::for_purpose(job.purpose);
 
@@ -228,7 +228,12 @@ impl<'a> Source<'a> {
         false
     }
 
-    pub(super) fn priority(&self, resources: &TransferResources) -> Option<SourcePriority> {
+    pub(super) fn prepare(
+        &mut self,
+        resources: &TransferResources,
+        probing: bool,
+    ) -> Option<SourcePriority> {
+        self.probing = probing;
         if self.done {
             return None;
         }

@@ -18,6 +18,20 @@ impl<Net: Network> Transfer<'_, Net> {
         attempt.await
     }
 
+    pub(super) async fn await_headers<T>(
+        &self,
+        request: impl Future<Output = T>,
+    ) -> Result<T, TransferError> {
+        if self.signal.probing
+            && self.hedges_allowed()
+            && self.network.download_estimate(self.source).cold_loss
+        {
+            return tokio::time::timeout(Duration::from_millis(1500), request)
+                .await
+                .map_err(|_| self.timeout("asset sample timed out"));
+        }
+        Ok(request.await)
+    }
     fn timeout(&self, message: &str) -> TransferError {
         if let Some(&generation) = self.signal.generation.get() {
             self.network.observe_download(
@@ -34,7 +48,9 @@ impl<Net: Network> Transfer<'_, Net> {
             kind: axlauncher_network_spi::TransportFailure::Timeout(phase),
             detail: message.into(),
         };
-        self.resources.transport_error(&error);
+        if self.signal.dispatched() {
+            self.transport_error(&error);
+        }
         TransferError::Body(error)
     }
 }

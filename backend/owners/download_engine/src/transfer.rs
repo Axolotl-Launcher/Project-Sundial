@@ -76,12 +76,6 @@ impl TransferResources {
     pub(crate) fn endgame(&self, lane: Lane) -> bool {
         self.connections.endgame(lane)
     }
-    fn transport_error(&self, error: &FetchError) {
-        if matches!(error, FetchError::Transport { .. }) {
-            self.connections
-                .observe(crate::connections::Sample::Failure);
-        }
-    }
     pub(crate) fn limited(&self) -> bool {
         self.bandwidth.is_limited()
     }
@@ -141,6 +135,15 @@ pub(crate) struct Admission<'a> {
 }
 
 impl<Net: Network> Transfer<'_, Net> {
+    fn transport_error(&self, error: &FetchError) {
+        if matches!(error, FetchError::Transport { .. }) {
+            self.resources
+                .connections
+                .observe(crate::connections::Sample::Failure(
+                    self.asset.then(|| self.origin.clone()),
+                ));
+        }
+    }
     pub(crate) fn hedges_allowed(&self) -> bool {
         !self.resources.limited() && tokio::runtime::Handle::try_current().is_ok()
     }
@@ -237,15 +240,14 @@ impl<Net: Network> Transfer<'_, Net> {
         }
         self.signal.sent();
         self.attempts.record_request();
-        let response = Box::pin(self.network.open_attempt(
+        let request = Box::pin(self.network.open_attempt(
             self.source,
             self.protocol,
             range,
             Some(&self.signal.generation),
-        ))
-        .await
-        .map_err(|error| {
-            self.resources.transport_error(&error);
+        ));
+        let response = self.await_headers(request).await?.map_err(|error| {
+            self.transport_error(&error);
             self.resources
                 .cooldowns
                 .observe(self.origin, &error, self.attempts);

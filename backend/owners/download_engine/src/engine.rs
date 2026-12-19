@@ -244,6 +244,9 @@ impl DownloadEngine {
         {
             return Ok(None);
         }
+        if job.purpose == axlauncher_download_spi::DownloadPurpose::GameAsset {
+            self.resources.connections.begin_assets();
+        }
         let mut candidates = Candidates::new(job, trusted(job, verify));
         let lane = &self.lanes[crate::connections::Lane::for_purpose(job.purpose) as usize];
         candidates

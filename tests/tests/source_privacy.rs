@@ -12,7 +12,7 @@ async fn desktop_source_status_never_exposes_a_download_url() {
     let network = axlauncher_network::ReqwestNetwork::desktop().unwrap();
     let url = "https://unlisted.invalid/private.jar?signature=secret";
     let result = network
-        .open_tracked::<Option<_>>(url, async {
+        .open_tracked::<Option<_>>(url, None, async {
             Err(FetchError::Transport {
                 kind: TransportFailure::Timeout(Phase::Connect),
                 detail: url.into(),

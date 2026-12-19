@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{Duration, FetchError, Permit};
+use crate::{Duration, FetchError, health::Permit};
 pub(crate) struct TrackedBody<B> {
     body: B,
     permit: Option<Permit>,

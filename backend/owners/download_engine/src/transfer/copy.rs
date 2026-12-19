@@ -55,7 +55,7 @@ impl<Net: Network> Transfer<'_, Net> {
         let chunk = body
             .next_chunk()
             .await
-            .inspect_err(|error| self.resources.transport_error(error))?;
+            .inspect_err(|error| self.transport_error(error))?;
         Ok(chunk.map(|chunk| (chunk, buffer)))
     }
 

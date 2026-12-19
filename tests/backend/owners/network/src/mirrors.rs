@@ -234,6 +234,27 @@ fn opening_an_origin_promotes_its_fallback() {
     assert_eq!(candidates()[0].role, Role::Mirror);
     assert_eq!(candidates()[0].tier, Tier::Primary);
 }
+#[test]
+fn fallback_stays_available_until_a_half_open_origin_actually_recovers() {
+    let book = std::sync::Arc::new(crate::health::Book::default());
+    let mirrors = Mirrors::new(configured());
+    let url = "https://cdn.modrinth.com/data/pack/file";
+    let candidates = || mirrors.candidates(&book, &[url], FetchKind::File, None);
+    for _ in 0..5 {
+        book.observe(
+            url,
+            axlauncher_network_spi::DownloadObservation::AttemptTimeout(0),
+        );
+    }
+    book.probe_earliest(url);
+    let probe = book.admit(url, false).unwrap();
+    let items = candidates();
+    assert_eq!(items[0].gate, Gate::Probe);
+    assert_eq!(items[1].role, Role::Mirror);
+    assert_eq!(items[1].tier, Tier::Primary);
+    probe.record(std::time::Duration::from_millis(20), None);
+    assert_eq!(candidates()[1].tier, Tier::Fallback);
+}
 #[tokio::test]
 async fn automatic_routing_keeps_unsigned_installation_sources_official_on_failure() {
     for (url, kind) in [
@@ -321,5 +342,16 @@ fn supplied_hosts_cannot_include_credentials_or_other_url_components() {
         " mirror.example.invalid",
     ] {
         assert!(value.parse::<ServiceHost>().is_err(), "{value}");
+    }
+}
+
+#[test]
+fn only_the_official_asset_host_gets_the_large_request_budget() {
+    for (host, cap) in [
+        ("resources.download.minecraft.net", 256),
+        ("libraries.minecraft.net", 64),
+        ("example.org", 16),
+    ] {
+        assert_eq!(download_host(None, host).limit.get(), cap);
     }
 }

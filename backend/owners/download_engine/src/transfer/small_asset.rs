@@ -109,7 +109,7 @@ impl<Net: Network> Transfer<'_, Net> {
         while let Some(chunk) = body
             .next_chunk()
             .await
-            .inspect_err(|error| self.resources.transport_error(error))
+            .inspect_err(|error| self.transport_error(error))
             .map_err(TransferError::Body)?
         {
             self.resources

@@ -255,7 +255,7 @@ async fn queued_assets_probe_at_expiry_and_spill_to_the_slower_origin() {
         deadline: tokio::time::Instant::now() + Duration::from_secs(3),
         recovered: std::cell::Cell::default(),
     };
-    let host = resources(&engine).host("mirror.test", &network);
+    let host = resources(&engine).host("mirror.test", &network, DownloadPurpose::GameAsset);
     let _busy: Vec<_> = (0..16).map(|_| host.try_lease().unwrap()).collect();
     let jobs = (0..1024).map(async |_| {
         let mut candidates = Candidates::new(
@@ -272,7 +272,7 @@ async fn queued_assets_probe_at_expiry_and_spill_to_the_slower_origin() {
         let source = &candidates.sources[index];
         assert_eq!(source.url, OFFICIAL);
         assert!(tokio::time::Instant::now() >= network.deadline);
-        assert_eq!(source.probing, !network.recovered.replace(true));
+        assert_eq!(candidates.cold.is_some(), !network.recovered.replace(true));
     });
     tokio::time::timeout(Duration::from_secs(4), futures::future::join_all(jobs))
         .await

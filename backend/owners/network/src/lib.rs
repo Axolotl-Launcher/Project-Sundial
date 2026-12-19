@@ -30,6 +30,7 @@ mod race;
 mod ranking;
 pub use race::set_download_cap_active;
 mod redirects;
+mod tracked;
 mod transfer;
 
 pub use dns::{DnsResolution, DohConfig, DohUpstream};

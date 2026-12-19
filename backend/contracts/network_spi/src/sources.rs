@@ -104,4 +104,5 @@ pub struct Estimate {
     pub bytes_per_second: Option<f64>,
     pub empirical: bool,
     pub unresponsive: bool,
+    pub cold_loss: bool,
 }

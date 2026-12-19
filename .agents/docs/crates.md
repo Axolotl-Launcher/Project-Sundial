@@ -103,18 +103,24 @@ the admission lane. Loader installers, pack archives and individual content
 files have priority. When both other lanes have waiters, regular downloads
 and pack files alternate. Diagnostics use the regular lane.
 
-The connection setting is a ceiling, initially 256. The adaptive window
-starts at the smaller of 32 and the ceiling. Under load the engine compares
-throughput and transport failures at most once a second. It uses completions per
-second for tiny-file workloads and bytes per second otherwise. It can grow
-the window, undo an increase that did not help or reduce it after failures.
+The default ceiling is 256 requests. The shared window starts at 32 and
+the first asset batch raises the initial window to 64 during slow start,
+subject to the ceiling. Count completed files for batches dominated by tiny
+files and bytes otherwise. Evaluate once a second, or after 250 ms and at
+least 32 tiny completions during asset slow start. Remember saturation
+between evaluations. A busy error-free window can trial more slots even
+at a steady rate. Revert gains below 5% and hold for five seconds.
+Isolated asset errors go to the origin circuit while work continues.
+Failures across origins or a loss of progress can reduce the global window.
 A speed limit freezes the window at one slot per 256 KiB/s, bounded to 4–64
 and capped by the configured ceiling. All file bodies share the bandwidth
 bucket. A cap disables preconnect, speculative requests and throughput
 learning.
 
-Network supplies host identity and capacity separately. Mojang hosts allow
-64 connections, other hosts 16, BMCLAPI and Aliyun 16 each, and MCIM four.
+Network supplies host identity and capacity separately. Only game assets on
+the official asset CDN can use up to 256 requests. Other Mojang traffic
+allows 64, other hosts 16, BMCLAPI and Aliyun 16 each, and MCIM four.
+HTTP/2 streams count separately even when they share a connection.
 The engine acquires a file share when applicable, then host, asset and global
 capacity in that order. Minecraft assets also share a 256-request quota.
 No connection slot is held during retry delays or rescue parking.
@@ -155,8 +161,26 @@ metadata source can race the first after a stagger. Cold races share four
 slots across metadata and file downloads. For empirical routes with an
 eligible alternate, limit cold original admissions to four or half the window
 when smaller. A missed tiny-file deadline counts as a transport failure even
-when it cancels the network timer. Queued work can stay on a responsive
-mirror while the other source has yet to return headers.
+when it cancels the network timer. Report the generation from the actual
+admission so late results cannot settle another circuit round.
+
+A dispatched race loser gets a temporary ranking penalty. It contributes
+no failure sample. If all cold attempts lose before a latency measurement,
+one independent asset request can wait up to 1.5 seconds for headers.
+An origin trips on five consecutive failures or at least 50% failures
+after ten samples. For a previously responsive official asset CDN, first
+restrict admission to probes and require an independent failure. Its
+initial backoff is three seconds. Other origins start at 15 seconds.
+Double the delay to a five-minute base with 20% jitter. Two integrity
+mismatches within ten minutes use a separate ten-minute interval.
+
+Only the head of the waiting asset queue watches host releases and the
+earliest circuit or cooldown expiry. Reconsider unsent jobs at admission.
+A ready slower primary can take work when a faster host fills up. A
+recovering asset source gets one whole-object probe from pending work
+without speculative competition. Keep a promoted fallback eligible until a successful probe restores normal
+selection. Keep the network maximum of two concurrent official probes
+and one per mirror across routes.
 
 In automatic mode, Minecraft and loader sources can compete with approved
 mirrors for verified downloads. Files and metadata without verification

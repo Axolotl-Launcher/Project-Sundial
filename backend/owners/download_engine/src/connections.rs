@@ -41,7 +41,7 @@ impl Lane {
 pub(crate) enum Sample {
     Bytes(u64),
     Complete(bool),
-    Failure,
+    Failure(Option<url::Origin>),
 }
 
 pub(crate) struct Connections {
@@ -71,6 +71,11 @@ impl Connections {
         }
     }
 
+    pub fn begin_assets(&self) {
+        if self.state().window.begin_assets() {
+            self.changed.notify_waiters();
+        }
+    }
     pub fn set_rate(&self, rate: Option<std::num::NonZeroU64>) {
         self.state().window.set_rate(rate);
         self.changed.notify_waiters();
@@ -80,7 +85,7 @@ impl Connections {
         match sample {
             Sample::Bytes(count) => state.window.record_bytes(count),
             Sample::Complete(tiny) => state.window.record_complete(tiny),
-            Sample::Failure => state.window.record_failure(),
+            Sample::Failure(asset) => state.window.record_failure(asset),
         }
     }
     pub(crate) fn endgame(&self, lane: Lane) -> bool {
@@ -112,10 +117,13 @@ impl Connections {
     fn try_acquire(&self, lane: Lane) -> bool {
         let mut state = self.state();
 
-        if state.active >= state.window.size
-            || lane != Lane::Interactive
-                && (state.waiting[Lane::Interactive as usize]
-                    || state.next != lane && state.waiting[state.next as usize])
+        if state.active >= state.window.size {
+            state.window.note_saturation();
+            return false;
+        }
+        if lane != Lane::Interactive
+            && (state.waiting[Lane::Interactive as usize]
+                || state.next != lane && state.waiting[state.next as usize])
         {
             return false;
         }

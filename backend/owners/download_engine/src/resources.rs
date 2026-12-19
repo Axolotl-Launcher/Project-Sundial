@@ -16,18 +16,13 @@ use tokio::time::Instant;
 pub(crate) const BUFFER_BYTES: usize = 64 * 1024;
 
 #[derive(Clone)]
-pub(crate) struct Quota(Arc<QuotaState>);
+pub(crate) struct Quota(Arc<QuotaState>, usize);
 
 struct QuotaState {
-    usage: Mutex<Usage>,
+    active: Mutex<usize>,
     queue: AsyncMutex<()>,
     changed: Notify,
     capacity: Option<Arc<Notify>>,
-}
-
-struct Usage {
-    limit: usize,
-    active: usize,
 }
 
 impl Quota {
@@ -35,15 +30,15 @@ impl Quota {
         Self::with_capacity(limit, None)
     }
     fn with_capacity(limit: NonZeroUsize, capacity: Option<Arc<Notify>>) -> Self {
-        Self(Arc::new(QuotaState {
-            capacity,
-            usage: Mutex::new(Usage {
-                limit: limit.get(),
-                active: 0,
+        Self(
+            Arc::new(QuotaState {
+                capacity,
+                active: Mutex::new(0),
+                queue: AsyncMutex::new(()),
+                changed: Notify::new(),
             }),
-            queue: AsyncMutex::new(()),
-            changed: Notify::new(),
-        }))
+            limit.get(),
+        )
     }
 
     pub(crate) async fn acquire(&self) -> Lease {
@@ -60,28 +55,25 @@ impl Quota {
         self.try_acquire().then(|| Lease(self.clone()))
     }
 
+    fn downgrade(&self) -> Weak<QuotaState> {
+        Arc::downgrade(&self.0)
+    }
     pub(crate) fn active(&self) -> usize {
-        self.0
-            .usage
+        *self
+            .0
+            .active
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .active
     }
-
     pub(crate) fn full(&self) -> bool {
-        let usage = self
-            .0
-            .usage
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        usage.active >= usage.limit
+        self.active() >= self.1
     }
     fn try_acquire(&self) -> bool {
-        let mut usage = self.0.usage.lock().expect("connection quota lock");
-        if usage.active >= usage.limit {
+        let mut active = self.0.active.lock().expect("connection quota lock");
+        if *active >= self.1 {
             return false;
         }
-        usage.active += 1;
+        *active += 1;
         true
     }
 }
@@ -119,7 +111,7 @@ pub(crate) struct Lease(Quota);
 
 impl Drop for Lease {
     fn drop(&mut self) {
-        self.0.0.usage.lock().expect("connection quota lock").active -= 1;
+        *self.0.0.active.lock().expect("connection quota lock") -= 1;
         self.0.0.changed.notify_one();
         if let Some(capacity) = &self.0.0.capacity {
             capacity.notify_waiters();
@@ -137,11 +129,14 @@ impl<Key: Eq + Hash> Quotas<Key> {
     pub(crate) fn for_key(&self, key: Key, limit: NonZeroUsize) -> Quota {
         let mut quotas = self.0.lock().expect("download quota lock");
         if let Some(quota) = quotas.get(&key).and_then(Weak::upgrade) {
-            return Quota(quota);
+            return Quota(quota, limit.get());
         }
-        quotas.retain(|_, quota| quota.strong_count() != 0);
+        // Amortize scanning the destination map across a batch of distinct assets.
+        if quotas.len().is_multiple_of(256) {
+            quotas.retain(|_, quota| quota.strong_count() != 0);
+        }
         let quota = Quota::with_capacity(limit, Some(self.1.clone()));
-        quotas.insert(key, Arc::downgrade(&quota.0));
+        quotas.insert(key, quota.downgrade());
         quota
     }
 }

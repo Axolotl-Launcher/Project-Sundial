@@ -151,3 +151,41 @@ async fn assert_truncated_file(net: &crate::ReqwestNetwork, url: &str) {
         }
     }
 }
+
+#[tokio::test]
+async fn one_http2_disconnect_needs_an_independent_asset_probe() {
+    use axlauncher_network_spi::Gate;
+    const ASSET: &str = "https://resources.download.minecraft.net/ab/item";
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}/item", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || http2::disconnect_multiplexed(listener, 8));
+    let transport = ReqwestNetwork::new(
+        Client::builder()
+            .no_proxy()
+            .http2_prior_knowledge()
+            .build()
+            .unwrap(),
+    );
+    let routes = ReqwestNetwork::desktop().unwrap();
+    let open = || {
+        routes.open_tracked(
+            ASSET,
+            None,
+            transport.open_download(&address, DownloadProtocol::Http2, None),
+        )
+    };
+    let mut warm = open().await.unwrap().body;
+    while warm.next_chunk().await.unwrap().is_some() {}
+    let requests = (0..8).map(|_| open());
+    let results = futures::future::join_all(requests).await;
+    server.join().unwrap();
+    assert!(
+        results
+            .iter()
+            .all(|r| matches!(r, Err(FetchError::Transport { .. })))
+    );
+    assert_eq!(routes.health.snapshot(ASSET).gate, Gate::Probe);
+    let probe = routes.health.admit(ASSET, false).unwrap();
+    probe.record(Duration::from_millis(40), None);
+    assert_eq!(routes.health.snapshot(ASSET).gate, Gate::Ready);
+}
