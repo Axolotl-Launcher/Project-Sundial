@@ -147,6 +147,8 @@ fn check_feed_scroll(
         })
     };
     let info = frame(test, 0);
+    wheel(test, -60.);
+    assert_eq!(frame(test, 200), info + px(60.));
     let news = test.debug_bounds("home.section.news").unwrap();
     test.simulate_click(news.center(), gpui::Modifiers::default());
     let top = frame(test, 400);
@@ -159,10 +161,11 @@ fn check_feed_scroll(
     wheel(test, 300.);
     let back = frame(test, 60);
     assert!(back < down && back > top);
-    assert_eq!(frame(test, 180), top);
+    assert_eq!(frame(test, 180), top - px(60.));
+    wheel(test, -100.);
+    assert_eq!(frame(test, 200), top + px(40.));
+    wheel(test, 40.);
+    assert_eq!(frame(test, 200), top);
     wheel(test, 60.);
-    let returning = frame(test, 70);
-    assert!(returning < top && returning > info);
-    wheel(test, 60.);
-    assert_eq!(frame(test, 300), info);
+    assert_eq!(frame(test, 200), top - px(60.));
 }

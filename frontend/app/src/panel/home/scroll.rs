@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Home owns the offset for both section snaps and continuous feed scrolling.
+//! Only the cover snaps. Widgets and news share one continuous scroll range.
 
 use std::time::{Duration, Instant};
 
@@ -16,38 +16,6 @@ const SCROLL: Duration = Duration::from_millis(155);
 enum Wheel {
     Glide(Pixels),
     Scroll(Pixels),
-}
-
-/// Cover and news have a snap boundary on either side of the widget grid.
-/// When the grid spans multiple viewports, its interior scrolls like the feed.
-fn snap_target(
-    offset: Pixels,
-    delta: Pixels,
-    info: Pixels,
-    news: Pixels,
-    page: Pixels,
-) -> Option<Pixels> {
-    let down = delta > px(0.);
-    if offset < info {
-        return Some(if down { info } else { px(0.) });
-    }
-    let info_end = (news - page).max(info);
-    if offset < news {
-        if down && offset >= info_end {
-            return Some(news);
-        }
-        if !down && offset > info_end {
-            return Some(info_end);
-        }
-        if !down && offset <= info {
-            return Some(px(0.));
-        }
-        return None;
-    }
-    if !down && offset == news {
-        return Some(info_end);
-    }
-    None
 }
 
 fn ease(progress: f32) -> f32 {
@@ -82,28 +50,25 @@ impl Glide {
 struct Stops {
     info: Pixels,
     news: Pixels,
-    page: Pixels,
     end: Pixels,
 }
 
 impl Stops {
-    /// Repeat wheel steps accumulate only inside the current free-scrolling region.
+    /// Repeat wheel steps accumulate across the widget and news sections.
     /// A reversal starts at the visible position, not at the previous destination.
     fn destination(self, offset: Pixels, delta: Pixels, glide: Option<Glide>) -> Wheel {
         let continuing = glide.filter(|motion| motion.follows(delta));
         if let Some(motion) = continuing.filter(|motion| motion.snap) {
             return Wheel::Glide(motion.target);
         }
-        if let Some(target) = snap_target(offset, delta, self.info, self.news, self.page) {
-            return Wheel::Glide(target);
+        if offset <= self.info && delta < px(0.) {
+            return Wheel::Glide(px(0.));
+        }
+        if offset < self.info {
+            return Wheel::Glide(self.info);
         }
         let pending = continuing.map_or(offset, |motion| motion.target);
-        let (min, max) = if offset >= self.news {
-            (self.news, self.end)
-        } else {
-            (self.info, (self.news - self.page).max(self.info))
-        };
-        Wheel::Scroll((pending + delta).clamp(min, max))
+        Wheel::Scroll((pending + delta).clamp(self.info, self.end))
     }
 }
 
@@ -123,12 +88,7 @@ impl RootView {
         let info = start(1, geometry.page);
         let end = scroll.max_offset().y.max(info);
         let news = start(2, info + geometry.page).clamp(info, end);
-        Stops {
-            info,
-            news,
-            page: geometry.page,
-            end,
-        }
+        Stops { info, news, end }
     }
 
     pub(super) fn home_progress(&self, geometry: Geometry) -> f32 {
@@ -166,7 +126,12 @@ impl RootView {
             Wheel::Glide(target) => (target, true),
             Wheel::Scroll(target) => (target, false),
         };
-        if delta > px(0.) && target >= stops.news && stops.end - target <= geometry.page * 1.1 {
+        let near_news = if self.home.news.initial() {
+            target + geometry.page > stops.news
+        } else {
+            stops.end - target <= geometry.page * 1.1
+        };
+        if delta > px(0.) && near_news {
             self.load_news(cx);
         }
         self.home_glide(target, snap, cx);
