@@ -3,12 +3,14 @@
 
 //! Bounded groups of project labels shared by the drawer and the full page.
 
-use crate::i18n::{interpolate, tr};
+use crate::i18n::tr;
+use axlauncher_ui::kit::base::{MotionReveal, Spring, spring};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DesignIcon, Div, ElementId, FontWeight, Sizable, Window,
     div, h_flex, library, v_flex,
 };
+use std::time::Duration;
 
 pub(super) fn wrap() -> Div {
     h_flex().w_full().flex_wrap().gap_1p5()
@@ -39,24 +41,27 @@ pub(super) fn compact_group(
     cx: &mut App,
 ) -> Div {
     const VISIBLE: usize = 6;
-    let hidden = labels.len().saturating_sub(VISIBLE);
+    const COLLAPSED_LABELS: usize = VISIBLE - 1;
+    let hidden = labels.len().saturating_sub(COLLAPSED_LABELS);
     let mut heading = heading;
-    let mut limit = VISIBLE;
     if hidden > 0 {
-        let state = window.use_keyed_state((project, id), cx, |_, _| false);
+        let state = window.use_keyed_state((project.clone(), id), cx, |_, _| false);
         let open = *state.read(cx);
+        let openness = spring(
+            (project.clone(), format!("{id}-openness")),
+            f32::from(open),
+            Spring::new(Duration::from_millis(220)),
+            window,
+            cx,
+        );
         let (label, icon) = if open {
-            limit = labels.len();
             (
                 tr(cx, "discover.profile.collapse").to_owned(),
                 DesignIcon::ChevronUp,
             )
         } else {
             (
-                interpolate(
-                    tr(cx, "discover.profile.more"),
-                    &[("count", &hidden.to_string())],
-                ),
+                tr(cx, "discover.profile.expand").to_owned(),
                 DesignIcon::ChevronDown,
             )
         };
@@ -68,15 +73,44 @@ pub(super) fn compact_group(
             .debug_selector(move || id.into())
             .on_click(move |_, _, cx| state.update(cx, toggle));
         heading = heading.child(button);
+
+        let base = wrap()
+            .children(
+                labels
+                    .iter()
+                    .take(COLLAPSED_LABELS)
+                    .cloned()
+                    .map(|name| chip(name, None, cx)),
+            )
+            .child(more_chip(id, hidden, 1. - openness, cx));
+        let expanded = wrap().children(
+            labels
+                .into_iter()
+                .skip(COLLAPSED_LABELS)
+                .map(|name| chip(name, None, cx)),
+        );
+        let tail = v_flex()
+            .w_full()
+            .child(MotionReveal::new(
+                (project, format!("{id}-expanded")),
+                openness,
+                expanded.opacity(openness).into_any_element(),
+            ))
+            .debug_selector(move || format!("{id}-tail"));
+        return v_flex().gap_1p5().child(heading).child(base).child(tail);
     }
-    let chips = labels
-        .into_iter()
-        .take(limit)
-        .map(|name| chip(name, None, cx));
+
     v_flex()
         .gap_1p5()
         .child(heading)
-        .child(wrap().children(chips))
+        .child(wrap().children(labels.into_iter().map(|name| chip(name, None, cx))))
+}
+
+fn more_chip(id: &'static str, count: usize, opacity: f32, cx: &App) -> impl IntoElement {
+    chip(format!("+{count}"), None, cx)
+        .opacity(opacity)
+        .id(format!("{id}-more"))
+        .debug_selector(move || format!("{id}-more-{count}"))
 }
 
 fn toggle(open: &mut bool, cx: &mut Context<'_, bool>) {

@@ -1754,7 +1754,7 @@
   "discover.preview.previous": "上一项",
   "discover.preview.next": "下一项",
   "discover.profile.compatibility": "兼容性",
-  "discover.profile.more": "展开其余 {count} 项",
+  "discover.profile.expand": "展开",
   "discover.profile.collapse": "收起",
   "discover.profile.java": "Minecraft：Java 版",
   "discover.profile.platform": "平台",
