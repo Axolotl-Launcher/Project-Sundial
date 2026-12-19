@@ -289,7 +289,7 @@ impl Network for Faults {
         }
     }
     fn observe_download(&self, _: &str, sample: DownloadObservation) {
-        if sample == DownloadObservation::AttemptTimeout {
+        if matches!(sample, DownloadObservation::AttemptTimeout(_)) {
             self.timeouts.set(self.timeouts.get() + 1);
         }
     }

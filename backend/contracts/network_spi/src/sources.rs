@@ -95,7 +95,7 @@ pub enum DownloadObservation {
     },
     IntegrityMismatch,
     LostRace,
-    AttemptTimeout,
+    AttemptTimeout(u64),
     RangeUnsupported,
 }
 #[derive(Debug, Default, Clone, Copy)]

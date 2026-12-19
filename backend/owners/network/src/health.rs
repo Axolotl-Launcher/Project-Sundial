@@ -24,6 +24,7 @@ pub struct Book(Mutex<HashMap<Origin, Entry>>);
 
 #[derive(Default, Debug)]
 struct Entry {
+    generation: u64,
     assets: bool,
     lost: Option<Instant>,
     srtt: Option<f64>,
@@ -170,6 +171,7 @@ impl Entry {
     }
     fn success(&mut self, now: Instant, time: Duration) {
         if matches!(self.gate(now), Gate::Probe) {
+            self.generation += 1;
             self.until = None;
             self.degraded = false;
             self.failures = 0.0;
@@ -199,22 +201,32 @@ impl Entry {
                 || self.until.is_some()
                 || (self.samples >= 10 && self.ratio() >= 0.5))
         {
-            // Correlated stream failures on a warm CDN need independent confirmation.
-            if self.assets && self.until.is_none() && self.srtt.is_some() {
-                self.degraded = true;
-                self.until = Some(now);
-                return;
-            }
-            self.openings = (self.openings + 1).min(8);
-            let initial = if self.assets { 3u64 } else { 15 };
-            let base = (initial << (self.openings - 1)).min(300);
-            let jitter = 0.8 + 0.4 * self.jitter;
-            self.until = Some(now + Duration::from_secs_f64(base as f64 * jitter));
+            self.trip(now);
         }
     }
+    fn trip(&mut self, now: Instant) {
+        self.generation += 1;
+        // Correlated stream failures on a warm CDN need independent confirmation.
+        if self.assets && self.until.is_none() && self.srtt.is_some() {
+            self.degraded = true;
+            self.until = Some(now);
+            return;
+        }
+        self.openings = (self.openings + 1).min(8);
+        let initial = if self.assets { 3u64 } else { 15 };
+        let base = (initial << (self.openings - 1)).min(300);
+        let jitter = 0.8 + 0.4 * self.jitter;
+        self.until = Some(now + Duration::from_secs_f64(base as f64 * jitter));
+    }
 
+    fn settle(&mut self, now: Instant, generation: u64, time: Option<Duration>) {
+        if generation == self.generation {
+            self.update(now, time);
+        }
+    }
     fn check_integrity(&mut self, now: Instant, limit: Duration) {
         if self.integrity[0].is_some_and(|last| now - last <= limit) {
+            self.generation += 1;
             self.until = Some(now + limit);
         }
     }
@@ -230,7 +242,9 @@ impl Entry {
                 self.degrade(now);
             }
             Observation::Throughput { .. } => {}
-            Observation::AttemptTimeout => self.update(now, None),
+            Observation::AttemptTimeout(generation) => {
+                self.settle(now, generation, None);
+            }
             Observation::LostRace => self.lost = Some(now),
             Observation::RangeUnsupported => self.unsupported = true,
             Observation::IntegrityMismatch => {
@@ -267,7 +281,7 @@ impl Book {
                 gate: entry.gate(now),
                 estimate: entry.estimate(now),
                 failure_rate: entry.ratio(),
-                race_penalty: if entry.recent_loss(now) { 2.0 } else { 1.0 },
+                race_penalty: 1.0 + f64::from(entry.recent_loss(now)),
                 degraded: entry.degraded,
                 range_unsupported: entry.unsupported,
             }
@@ -276,7 +290,11 @@ impl Book {
     pub fn observe(&self, url: &str, sample: Observation) {
         self.with(url, |e, now| e.observe(now, sample));
     }
-    pub fn record(&self, url: &str, elapsed: Duration, error: Option<&FetchError>) {
+    #[cfg(test)]
+    fn record(&self, url: &str, elapsed: Duration, error: Option<&FetchError>) {
+        self.settle(url, self.with(url, |e, _| e.generation), elapsed, error);
+    }
+    fn settle(&self, url: &str, generation: u64, elapsed: Duration, error: Option<&FetchError>) {
         let time = match error {
             None => Some(elapsed),
             Some(FetchError::HttpRetryable {
@@ -296,22 +314,27 @@ impl Book {
             ) => None,
             _ => return,
         };
-        self.with(url, |e, now| e.update(now, time));
+        self.with(url, |e, now| {
+            e.settle(now, generation, time);
+        });
     }
     pub fn probe_earliest(&self, url: &str) {
         self.with(url, Entry::expire);
     }
     pub fn admit(self: &Arc<Self>, url: &str, mirror: bool) -> Option<Permit> {
-        let probe = self.with(url, |e, now| e.reserve(now, mirror))?;
+        let (probe, generation) =
+            self.with(url, |e, now| Some((e.reserve(now, mirror)?, e.generation)))?;
         Some(Permit {
             book: self.clone(),
             url: url.to_owned(),
             probe,
+            generation,
             streaming: false,
         })
     }
 }
 pub struct Permit {
+    generation: u64,
     book: Arc<Book>,
     url: String,
     probe: bool,
@@ -323,8 +346,11 @@ impl Permit {
         self.book
             .with(&self.url, |entry, now| entry.headers(now, ttfb));
     }
-    fn finish(self, elapsed: Duration, error: Option<&FetchError>) {
-        self.book.record(&self.url, elapsed, error);
+    pub(crate) fn generation(&self) -> u64 {
+        self.generation
+    }
+    pub(crate) fn record(&self, elapsed: Duration, error: Option<&FetchError>) {
+        self.book.settle(&self.url, self.generation, elapsed, error);
     }
 }
 
@@ -339,38 +365,9 @@ impl Drop for Permit {
     }
 }
 
-pub(super) struct TrackedBody<B> {
-    body: B,
-    permit: Option<Permit>,
-    ttfb: Duration,
-}
-
-impl<B> TrackedBody<B> {
-    pub(super) fn new(body: B, mut permit: Permit, ttfb: Duration) -> Self {
-        permit.headers(ttfb);
-        Self {
-            body,
-            permit: Some(permit),
-            ttfb,
-        }
-    }
-}
-
-impl<B: axlauncher_network_spi::DownloadBody> axlauncher_network_spi::DownloadBody
-    for TrackedBody<B>
-{
-    async fn next_chunk(&mut self) -> Result<Option<bytes::Bytes>, FetchError> {
-        let result = self.body.next_chunk().await;
-        // A cancelled hedge drops its permit without recording a success.
-        if !matches!(result, Ok(Some(_)))
-            && let Some(permit) = self.permit.take()
-        {
-            permit.finish(self.ttfb, result.as_ref().err());
-        }
-        result
-    }
-}
-
+mod body;
+#[cfg(test)]
+use body::TrackedBody;
 #[cfg(test)]
 #[path = "../../../../tests/backend/owners/network/src/health.rs"]
 mod tests;

@@ -167,7 +167,7 @@ fn rate_freshness_is_independent_of_health_decay() {
 fn outer_timeouts_open_the_circuit_even_before_the_network_deadline() {
     let book = Book::default();
     for _ in 0..5 {
-        book.observe(A, Observation::AttemptTimeout);
+        book.observe(A, Observation::AttemptTimeout(0));
     }
     assert!(matches!(book.snapshot(B).gate, Gate::Open(_)));
 }
@@ -195,13 +195,35 @@ fn warm_asset_failure_burst_requires_confirmation_before_backoff() {
     let book = Book::default();
     book.record(ASSET, Duration::from_millis(10), None);
     for _ in 0..5 {
-        book.observe(ASSET, Observation::AttemptTimeout);
+        book.observe(ASSET, Observation::AttemptTimeout(0));
     }
     assert_eq!(book.snapshot(ASSET).gate, Gate::Probe);
     book.observe(ASSET, Observation::LostRace);
     assert_eq!(book.snapshot(ASSET).gate, Gate::Probe);
-    book.observe(ASSET, Observation::AttemptTimeout);
+    book.observe(ASSET, Observation::AttemptTimeout(1));
     assert!(
         matches!(book.snapshot(ASSET).gate,Gate::Open(t) if (2.3..=3.6).contains(&t.as_secs_f64()))
     );
+}
+
+#[test]
+fn a_multiplexed_reset_cannot_settle_the_next_asset_probe() {
+    let book = Arc::new(Book::default());
+    book.record(ASSET, Duration::from_millis(40), None);
+    let streams: Vec<_> = (0..12).map(|_| book.admit(ASSET, false).unwrap()).collect();
+    let reset = FetchError::Transport {
+        kind: axlauncher_network_spi::TransportFailure::Reset,
+        detail: "connection closed".into(),
+    };
+    for stream in &streams {
+        stream.record(Duration::ZERO, Some(&reset));
+    }
+    assert_eq!(book.snapshot(ASSET).gate, Gate::Probe);
+    streams[0].record(Duration::ZERO, None);
+    assert_eq!(book.snapshot(ASSET).gate, Gate::Probe);
+    let probe = book.admit(ASSET, false).unwrap();
+    probe.record(Duration::from_millis(20), None);
+    book.observe(ASSET, Observation::AttemptTimeout(probe.generation()));
+    assert_eq!(book.snapshot(ASSET).gate, Gate::Ready);
+    assert_eq!(book.snapshot(ASSET).failure_rate, 0.);
 }

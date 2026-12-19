@@ -69,14 +69,15 @@ impl Network for Lab {
     fn download_host(&self, host: &str) -> axlauncher_network_spi::DownloadHost {
         self.routes.download_host(host)
     }
-    async fn open_download(
+    async fn open_attempt(
         &self,
         url: &str,
         protocol: DownloadProtocol,
         range: Option<RangeRequest<'_>>,
+        generation: Option<&std::sync::OnceLock<u64>>,
     ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
         self.routes
-            .open_tracked(url, self.dispatch(url, protocol, range))
+            .open_tracked(url, generation, self.dispatch(url, protocol, range))
             .await
     }
 }

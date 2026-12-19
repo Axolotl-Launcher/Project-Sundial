@@ -29,6 +29,8 @@ pub(crate) use small_asset::SmallAsset;
 
 pub(crate) struct TransferResources {
     pub(crate) connections: Connections,
+    pub(crate) asset_queue: tokio::sync::Mutex<()>,
+    pub(crate) probes: crate::resources::Quotas<String>,
     asset_requests: Quota,
     pub(crate) hedges: crate::resources::Hedges,
     pub(crate) cold_hosts: crate::resources::Quotas<String>,
@@ -54,6 +56,8 @@ impl TransferResources {
                 slots.set_rate(rate);
                 slots
             },
+            asset_queue: tokio::sync::Mutex::default(),
+            probes: crate::resources::Quotas::default(),
             asset_requests: Quota::new(
                 NonZeroUsize::new(DEFAULT_CONCURRENCY).unwrap_or(NonZeroUsize::MIN),
             ),
@@ -175,38 +179,6 @@ impl<Net: Network> Transfer<'_, Net> {
         self.with_deadline(attempt, "file transfer timed out").await
     }
 
-    async fn with_deadline<T>(
-        &self,
-        attempt: impl Future<Output = Result<T, TransferError>>,
-        message: &'static str,
-    ) -> Result<T, TransferError> {
-        let size = self.plan.job.size;
-        if let Some(bytes) = size.filter(|_| crate::profile::tiny(size) && self.hedges_allowed()) {
-            let deadline = Duration::from_secs(bytes.div_ceil(32 * 1024).max(8));
-            return tokio::time::timeout(deadline, attempt)
-                .await
-                .map_err(|_| self.timeout(message))?;
-        }
-        attempt.await
-    }
-
-    fn timeout(&self, message: &str) -> TransferError {
-        self.network.observe_download(
-            self.source,
-            axlauncher_network_spi::DownloadObservation::AttemptTimeout,
-        );
-        let phase = if self.signal.has_headers() {
-            axlauncher_network_spi::Phase::Body
-        } else {
-            axlauncher_network_spi::Phase::Response
-        };
-        let error = FetchError::Transport {
-            kind: axlauncher_network_spi::TransportFailure::Timeout(phase),
-            detail: message.into(),
-        };
-        self.resources.transport_error(&error);
-        TransferError::Body(error)
-    }
     pub(crate) async fn open(
         &self,
         range: Option<RangeRequest<'_>>,
@@ -265,10 +237,12 @@ impl<Net: Network> Transfer<'_, Net> {
         }
         self.signal.sent();
         self.attempts.record_request();
-        let response = Box::pin(
-            self.network
-                .open_download(self.source, self.protocol, range),
-        )
+        let response = Box::pin(self.network.open_attempt(
+            self.source,
+            self.protocol,
+            range,
+            Some(&self.signal.generation),
+        ))
         .await
         .map_err(|error| {
             self.resources.transport_error(&error);
@@ -385,6 +359,7 @@ impl<Net: Network> Transfer<'_, Net> {
 }
 mod budget;
 mod copy;
+mod deadline;
 pub(crate) use budget::Budget;
 
 pub(crate) struct Plan<'a> {

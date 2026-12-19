@@ -15,7 +15,7 @@ pub(super) struct SourceResources<'a> {
     budget: crate::transfer::Budget,
     pub(super) policy: &'a DownloadPolicy,
     pub(super) resources: &'a TransferResources,
-    hosts: &'a Quotas<String>,
+    pub(super) hosts: &'a Quotas<String>,
     connection_shares: &'a [WeightedConnections; 3],
     storage: Option<&'a axlauncher_storage::DataDir>,
 }
@@ -104,13 +104,11 @@ impl<'a> SourceResources<'a> {
     // Bound unmeasured primary admissions before staging so a cold batch leaves room for the alternate.
     pub(super) fn cold_admission(
         &self,
-        network: &impl Network,
         url: &str,
-        first: axlauncher_network_spi::Estimate,
+        estimate: axlauncher_network_spi::Estimate,
         role: axlauncher_network_spi::Role,
     ) -> (bool, Option<crate::resources::Lease>) {
-        let estimate = network.download_estimate(url);
-        if crate::profile::lags(estimate, first) {
+        if estimate.unresponsive {
             return (true, None);
         }
         if !estimate.empirical

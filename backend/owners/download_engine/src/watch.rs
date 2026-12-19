@@ -43,14 +43,22 @@ const TICK: Duration = Duration::from_millis(250);
 const WINDOW: Duration = Duration::from_secs(3);
 #[derive(Default)]
 pub(crate) struct Signal {
+    pub(crate) probing: bool,
     pub(crate) ranged: std::sync::atomic::AtomicBool,
+    pub(crate) generation: std::sync::OnceLock<u64>,
     start: std::sync::OnceLock<Instant>,
     headers: std::sync::OnceLock<Instant>,
     pub(crate) bytes: AtomicU64,
 }
 impl Signal {
+    pub(crate) fn new(probing: bool) -> Self {
+        Self {
+            probing,
+            ..Self::default()
+        }
+    }
     pub(crate) fn dispatched(&self) -> bool {
-        self.start.get().is_some()
+        self.generation.get().is_some()
     }
     pub(crate) fn has_headers(&self) -> bool {
         self.headers.get().is_some()

@@ -22,6 +22,7 @@ struct QuotaState {
     usage: Mutex<Usage>,
     queue: AsyncMutex<()>,
     changed: Notify,
+    capacity: Option<Arc<Notify>>,
 }
 
 struct Usage {
@@ -31,7 +32,11 @@ struct Usage {
 
 impl Quota {
     pub(crate) fn new(limit: NonZeroUsize) -> Self {
+        Self::with_capacity(limit, None)
+    }
+    fn with_capacity(limit: NonZeroUsize, capacity: Option<Arc<Notify>>) -> Self {
         Self(Arc::new(QuotaState {
+            capacity,
             usage: Mutex::new(Usage {
                 limit: limit.get(),
                 active: 0,
@@ -116,20 +121,26 @@ impl Drop for Lease {
     fn drop(&mut self) {
         self.0.0.usage.lock().expect("connection quota lock").active -= 1;
         self.0.0.changed.notify_one();
+        if let Some(capacity) = &self.0.0.capacity {
+            capacity.notify_waiters();
+        }
     }
 }
 
 #[derive(Default)]
-pub(crate) struct Quotas<Key>(Mutex<HashMap<Key, Weak<QuotaState>>>);
+pub(crate) struct Quotas<Key>(Mutex<HashMap<Key, Weak<QuotaState>>>, Arc<Notify>);
 
 impl<Key: Eq + Hash> Quotas<Key> {
+    pub(crate) fn capacity_changed(&self) -> impl Future<Output = ()> + '_ {
+        self.1.notified()
+    }
     pub(crate) fn for_key(&self, key: Key, limit: NonZeroUsize) -> Quota {
         let mut quotas = self.0.lock().expect("download quota lock");
         if let Some(quota) = quotas.get(&key).and_then(Weak::upgrade) {
             return Quota(quota);
         }
         quotas.retain(|_, quota| quota.strong_count() != 0);
-        let quota = Quota::new(limit);
+        let quota = Quota::with_capacity(limit, Some(self.1.clone()));
         quotas.insert(key, Arc::downgrade(&quota.0));
         quota
     }

@@ -147,7 +147,7 @@ impl<Net: Network> Transfer<'_, Net> {
         check: Option<&Verification>,
         written: &AtomicU64,
     ) -> Result<AtomicFile, TransferError> {
-        if !self.hedges_allowed() {
+        if self.signal.probing || !self.hedges_allowed() {
             return primary.await;
         }
         let mut primary = std::pin::pin!(primary);

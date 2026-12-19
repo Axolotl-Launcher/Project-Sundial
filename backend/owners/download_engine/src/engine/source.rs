@@ -36,6 +36,7 @@ pub(super) struct SourcePriority {
 }
 
 pub(super) struct Source<'a> {
+    pub(super) probing: bool,
     pub(super) url: Cow<'a, str>,
     origin: Option<Origin>,
     pub(super) host: Option<String>,
@@ -61,6 +62,7 @@ impl<'a> Source<'a> {
         let whole = crate::profile::tiny(job.size)
             || job.purpose == DownloadPurpose::GameAsset && !job.sources.contains(&url.as_ref());
         Self {
+            probing: false,
             url,
             origin: parsed.as_ref().map(Url::origin),
             host: parsed.as_ref().and_then(Url::host_str).map(str::to_owned),
@@ -90,7 +92,7 @@ impl<'a> Source<'a> {
         wait: &mut WaitBudget,
         written: &Arc<AtomicU64>,
     ) -> Result<Staged, TransferError> {
-        if engine.remaining(&self.url) == 1 {
+        if self.probing || engine.remaining(&self.url) == 1 {
             self.mode = TransferMode::Whole;
             self.staging = None;
             self.written = 0;
@@ -139,7 +141,7 @@ impl<'a> Source<'a> {
         let plan = engine.plan(job, lane, trusted(job, check), profile.endgame);
         let transfer = Transfer {
             plan: &plan,
-            signal: crate::watch::Signal::default(),
+            signal: crate::watch::Signal::new(self.probing),
             resources: engine.resources,
             protocol: profile.protocol,
             network,

@@ -62,38 +62,6 @@ pub struct ReqwestNetwork {
 }
 
 impl ReqwestNetwork {
-    /// Apply the same origin admission and feedback to an alternate file transport.
-    pub async fn open_tracked<T: DownloadBody>(
-        &self,
-        url: &str,
-        request: impl Future<Output = Result<DownloadResponse<T>, FetchError>>,
-    ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
-        let mirror = self.mirrors.as_ref().is_some_and(|m| m.is_mirror(url));
-        let permit = self
-            .health
-            .admit(url, mirror)
-            .ok_or_else(|| FetchError::Retryable("origin circuit unavailable".into()))?;
-        let started = Instant::now();
-        let timeout = header_timeout(self.health.snapshot(url).estimate.ttfb);
-        let result = tokio::time::timeout(timeout, request)
-            .await
-            .unwrap_or_else(|_| {
-                Err(FetchError::Transport {
-                    kind: axlauncher_network_spi::TransportFailure::Timeout(
-                        axlauncher_network_spi::Phase::Response,
-                    ),
-                    detail: "download response timed out".into(),
-                })
-            });
-        let elapsed = started.elapsed();
-        let response = result.inspect_err(|error| self.health.record(url, elapsed, Some(error)))?;
-        Ok(DownloadResponse {
-            length: response.length,
-            range: response.range,
-            representation: response.representation,
-            body: health::TrackedBody::new(response.body, permit, elapsed),
-        })
-    }
     /// A provider that sends every request through `client`.
     pub fn new(client: reqwest::Client) -> Self {
         Self {
@@ -324,6 +292,15 @@ impl Network for ReqwestNetwork {
         protocol: DownloadProtocol,
         range: Option<RangeRequest<'_>>,
     ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
+        self.open_attempt(url, protocol, range, None).await
+    }
+    async fn open_attempt(
+        &self,
+        url: &str,
+        protocol: DownloadProtocol,
+        range: Option<RangeRequest<'_>>,
+        generation: Option<&std::sync::OnceLock<u64>>,
+    ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
         let started = Instant::now();
         let metrics = Metrics::global();
         metrics.counter(metric::NETWORK_REQUESTS).inc();
@@ -337,6 +314,7 @@ impl Network for ReqwestNetwork {
         let result = self
             .open_tracked(
                 url,
+                generation,
                 transfer::open_download_inner(
                     self.files.get()?,
                     self.range_redirect.as_ref(),

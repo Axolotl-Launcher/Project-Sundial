@@ -53,6 +53,14 @@ async fn immediate_success_never_dispatches_a_backup() {
     assert!(result.is_ok());
 }
 
+async fn queued(url: &str, sent: &AtomicBool) -> Result<(), ()> {
+    if url == "queued" {
+        return std::future::pending().await;
+    }
+    sent.store(true, Ordering::Relaxed);
+    sleep(Duration::from_millis(20)).await;
+    Ok::<_, ()>(())
+}
 #[tokio::test]
 async fn backup_waiting_for_quota_has_no_performance_sample() {
     let result = stagger(
@@ -60,14 +68,7 @@ async fn backup_waiting_for_quota_has_no_performance_sample() {
         Some("queued"),
         Duration::ZERO,
         false,
-        async |url, sent| {
-            if url == "queued" {
-                return std::future::pending().await;
-            }
-            sent.store(true, Ordering::Relaxed);
-            sleep(Duration::from_millis(20)).await;
-            Ok::<_, ()>(())
-        },
+        queued,
         |_| unreachable!(),
     )
     .await;

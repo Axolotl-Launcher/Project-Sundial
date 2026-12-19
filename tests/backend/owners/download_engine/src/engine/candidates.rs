@@ -203,3 +203,78 @@ async fn malformed_sources_fail_before_scheduling_ranges() {
         .unwrap_err();
     assert!(error.contains("invalid download URL"), "{error}");
 }
+
+struct Recovery {
+    deadline: tokio::time::Instant,
+    recovered: std::cell::Cell<bool>,
+}
+impl Network for Recovery {
+    async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
+        unreachable!()
+    }
+    fn download_candidates(&self, _: &[&str], _: bool, _: Option<u64>) -> Vec<DownloadCandidate> {
+        let mut items = pair(Tier::Primary);
+        if self.recovered.get() {
+            return items;
+        }
+        let left = self
+            .deadline
+            .saturating_duration_since(tokio::time::Instant::now());
+        items[1].gate = if left.is_zero() {
+            Gate::Probe
+        } else {
+            Gate::Open(left)
+        };
+        items.reverse();
+        items
+    }
+    fn download_estimate(&self, url: &str) -> axlauncher_network_spi::Estimate {
+        axlauncher_network_spi::Estimate {
+            ttfb: Some(std::time::Duration::from_millis(if url == MIRROR {
+                40
+            } else {
+                200
+            })),
+            empirical: true,
+            ..Default::default()
+        }
+    }
+    fn download_host(&self, _: &str) -> axlauncher_network_spi::DownloadHost {
+        axlauncher_network_spi::DownloadHost {
+            kind: axlauncher_network_spi::HostKind::Other,
+            limit: NonZeroUsize::new(16).unwrap(),
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn queued_assets_probe_at_expiry_and_spill_to_the_slower_origin() {
+    use std::time::Duration;
+    let engine = DownloadEngine::default();
+    let network = Recovery {
+        deadline: tokio::time::Instant::now() + Duration::from_secs(3),
+        recovered: std::cell::Cell::default(),
+    };
+    let host = resources(&engine).host("mirror.test", &network);
+    let _busy: Vec<_> = (0..16).map(|_| host.try_lease().unwrap()).collect();
+    let jobs = (0..1024).map(async |_| {
+        let mut candidates = Candidates::new(
+            DownloadJob {
+                purpose: DownloadPurpose::GameAsset,
+                ..job()
+            },
+            true,
+        );
+        let index = candidates
+            .ready(&resources(&engine), &network, &mut WaitBudget::default())
+            .await
+            .unwrap();
+        let source = &candidates.sources[index];
+        assert_eq!(source.url, OFFICIAL);
+        assert!(tokio::time::Instant::now() >= network.deadline);
+        assert_eq!(source.probing, !network.recovered.replace(true));
+    });
+    tokio::time::timeout(Duration::from_secs(4), futures::future::join_all(jobs))
+        .await
+        .unwrap();
+}

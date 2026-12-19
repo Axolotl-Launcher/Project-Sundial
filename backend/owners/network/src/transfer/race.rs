@@ -69,7 +69,7 @@ impl ReqwestNetwork {
         self.check_target(url)?;
         let _permit = self.mirror_permit(url).await?;
         let mirror = self.mirrors.as_ref().is_some_and(|m| m.is_mirror(url));
-        let _admission = self
+        let admission = self
             .health
             .admit(url, mirror)
             .ok_or_else(|| FetchError::Retryable("origin circuit unavailable".into()))?;
@@ -83,7 +83,7 @@ impl ReqwestNetwork {
                     axlauncher_network_spi::Phase::Response,
                 ))
             })
-            .inspect_err(|error| self.health.record(url, sent.elapsed(), Some(error)))?;
+            .inspect_err(|error| admission.record(sent.elapsed(), Some(error)))?;
         let elapsed = sent.elapsed();
         download_metrics::headers(url, elapsed);
         let status = response.status();
@@ -100,8 +100,7 @@ impl ReqwestNetwork {
                 axlauncher_network_spi::Phase::Body,
             ))
         });
-        self.health
-            .record(url, elapsed, bytes.as_ref().err().or(error.as_ref()));
+        admission.record(elapsed, bytes.as_ref().err().or(error.as_ref()));
         let bytes = bytes?.to_vec();
 
         if status.is_success() {
