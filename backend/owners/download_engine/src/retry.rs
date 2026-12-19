@@ -175,15 +175,29 @@ impl WaitBudget {
 }
 
 #[derive(Default)]
-pub(crate) struct Requests(Mutex<HashMap<String, usize>>);
+pub(crate) struct Requests {
+    counts: Mutex<HashMap<String, usize>>,
+    rescue: std::sync::atomic::AtomicBool,
+}
 impl Requests {
+    pub(crate) fn begin_rescue(&self) {
+        self.rescue.store(true, Ordering::Relaxed);
+    }
+    fn limit(&self) -> usize {
+        // Keep the last request for rescue, including when progress resets recoveries.
+        if self.rescue.load(Ordering::Relaxed) {
+            12
+        } else {
+            11
+        }
+    }
     pub(crate) fn reserve(&self, url: &str) -> bool {
         let mut requests = self
-            .0
+            .counts
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let count = requests.entry(url.to_owned()).or_default();
-        if *count >= 12 {
+        if *count >= self.limit() {
             return false;
         }
         *count += 1;
@@ -191,9 +205,9 @@ impl Requests {
     }
     pub(crate) fn remaining(&self, url: &str) -> usize {
         let requests = self
-            .0
+            .counts
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        12 - requests.get(url).copied().unwrap_or_default()
+        self.limit() - requests.get(url).copied().unwrap_or_default()
     }
 }

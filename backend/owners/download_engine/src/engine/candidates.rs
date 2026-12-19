@@ -26,10 +26,10 @@ impl<'a> Candidates<'a> {
             fallback: false,
         }
     }
-    pub(super) async fn run(
+    pub(super) async fn run<Net: Network>(
         &mut self,
         resources: &SourceResources<'_>,
-        network: &impl Network,
+        network: &Net,
         verify: Option<&Verification>,
         written: &Arc<AtomicU64>,
         lane: &crate::rescue::LaneFiles,
@@ -42,7 +42,8 @@ impl<'a> Candidates<'a> {
         drop(active);
         lane.park().await;
         let _active = lane.enter();
-        axlauncher_network::download_metrics::rescue();
+        (Net::DOWNLOAD_EVENT)(network, axlauncher_network_spi::DownloadEvent::Rescue);
+        resources.requests().begin_rescue();
         self.sources.iter_mut().for_each(Source::restart);
         let result = self.round(resources, network, verify, written).await;
         if self.rescuable(&result) {
@@ -127,7 +128,8 @@ fn choose(
 ) -> Option<(usize, SourcePriority)> {
     let mut best = None;
     for candidate in candidates {
-        if matches!(candidate.gate, Gate::Open(_))
+        if engine.requests().remaining(&candidate.url) == 0
+            || matches!(candidate.gate, Gate::Open(_))
             || candidate.tier == Tier::Fallback && !set.fallback
         {
             continue;

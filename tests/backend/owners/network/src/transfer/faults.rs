@@ -90,7 +90,14 @@ async fn handshake(expected: axlauncher_network_spi::TransportFailure) {
     });
     let client = Client::builder().no_proxy().build().unwrap();
     let error = client.get(url).send().await.unwrap_err();
+    use std::error::Error as _;
+    let mut root = error.source().unwrap();
+    while let Some(inner) = root.source() {
+        root = inner;
+    }
+    let cause = root.to_string();
     let failure = FetchError::from(request_error(error, Phase::Response));
+    assert!(failure.to_string().contains(&cause), "{failure}");
     assert!(
         matches!(failure,FetchError::Transport{kind,..} if kind==expected),
         "{failure:?}"
@@ -98,4 +105,49 @@ async fn handshake(expected: axlauncher_network_spi::TransportFailure) {
     assert!(failure.is_retryable());
     assert!(!failure.to_string().contains("private"));
     server.await.unwrap();
+}
+
+#[tokio::test]
+async fn repeated_truncated_bodies_trip_the_submitted_origin() {
+    check_truncation(true).await;
+    check_truncation(false).await;
+}
+
+async fn check_truncation(streaming: bool) {
+    use axlauncher_network_spi::{Gate, Network};
+    let origin = Origin::start(|_| Fault {
+        truncate: true,
+        ..Fault::default()
+    })
+    .await;
+    let url = format!("{}/16", origin.url);
+    let net = crate::ReqwestNetwork::new(Client::builder().no_proxy().build().unwrap());
+    for _ in 0..5 {
+        if streaming {
+            assert_truncated_file(&net, &url).await;
+        } else {
+            assert!(matches!(
+                net.fetch(&url).await,
+                Err(FetchError::Transport { .. })
+            ));
+        }
+        assert_eq!(net.health.snapshot(&url).failure_rate, 1.0);
+    }
+    assert!(matches!(net.health.snapshot(&url).gate, Gate::Open(_)));
+}
+
+async fn assert_truncated_file(net: &crate::ReqwestNetwork, url: &str) {
+    use axlauncher_network_spi::Network;
+    let mut body = net
+        .open_download(url, DownloadProtocol::Automatic, None)
+        .await
+        .unwrap()
+        .body;
+    loop {
+        match body.next_chunk().await {
+            Ok(Some(_)) => continue,
+            Err(FetchError::Transport { .. }) => break,
+            other => panic!("unexpected body result {other:?}"),
+        }
+    }
 }

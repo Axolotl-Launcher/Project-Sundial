@@ -63,11 +63,33 @@ async fn exhaust(recover: bool) {
 fn progress_refreshes_recoveries_without_raising_the_request_ceiling() {
     let attempts = crate::retry::Attempts::default();
     let requests = crate::retry::Requests::default();
-    for _ in 0..12 {
+    for _ in 0..11 {
         assert!(requests.reserve(PRIMARY));
         assert!(attempts.dispatch_recovery());
         attempts.progress(1 << 20);
     }
-    attempts.reset();
     assert!(!requests.reserve(PRIMARY));
+    requests.begin_rescue();
+    attempts.reset();
+    assert!(requests.reserve(PRIMARY));
+    assert!(!requests.reserve(PRIMARY));
+}
+
+#[test]
+fn a_progressing_file_can_use_the_twelfth_request_for_rescue() {
+    paused(async {
+        let root = tempfile::tempdir().unwrap();
+        let dest = root.path().join("object");
+        let count = Cell::new(0);
+        let net = Script(|_: &str, _: Option<RangeRequest<'_>>| {
+            count.set(count.get() + 1);
+            Ok(whole(vec![42; 1 << 20], count.get() < 12))
+        });
+        DownloadEngine::default()
+            .download(&net, job(&dest, &[PRIMARY], 1 << 20))
+            .await
+            .unwrap();
+        assert_eq!(count.get(), 12);
+        assert_eq!(std::fs::metadata(dest).unwrap().len(), 1 << 20);
+    });
 }

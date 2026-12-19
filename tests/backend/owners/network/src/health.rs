@@ -16,7 +16,7 @@ fn fail(book: &Book, status: u16) {
 }
 #[test]
 fn circuit_tracks_origin_and_limits_probes() {
-    let book = Book::default();
+    let book = Arc::new(Book::default());
     for _ in 0..5 {
         fail(&book, 500);
     }

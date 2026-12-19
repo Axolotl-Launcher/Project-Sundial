@@ -224,6 +224,14 @@ impl<Net: Network> Transfer<'_, Net> {
         })
     }
 
+    pub(crate) fn observe_tail_failure(&self, error: &TransferError) {
+        if let TransferError::Body(error) = error {
+            self.resources
+                .cooldowns
+                .observe(self.origin, error, self.attempts);
+        }
+    }
+
     fn check_cooldown(&self) -> Result<(), TransferError> {
         if let Some((status, _)) = self.resources.cooldown(self.origin, Duration::ZERO) {
             return Err(TransferError::CoolingDown(status));

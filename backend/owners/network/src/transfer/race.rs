@@ -91,17 +91,15 @@ impl ReqwestNetwork {
                 .get(reqwest::header::RETRY_AFTER)
                 .map(|_| Duration::ZERO),
         });
-        self.health.record(url, elapsed, error.as_ref());
-        let bytes = response
-            .bytes()
-            .await
-            .map_err(|error| {
-                FetchError::from(transfer::request_error(
-                    error,
-                    axlauncher_network_spi::Phase::Body,
-                ))
-            })?
-            .to_vec();
+        let bytes = response.bytes().await.map_err(|error| {
+            FetchError::from(transfer::request_error(
+                error,
+                axlauncher_network_spi::Phase::Body,
+            ))
+        });
+        self.health
+            .record(url, elapsed, bytes.as_ref().err().or(error.as_ref()));
+        let bytes = bytes?.to_vec();
 
         if status.is_success() {
             return Ok(bytes);

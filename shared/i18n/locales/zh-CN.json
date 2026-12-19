@@ -1124,6 +1124,8 @@
   "settings.sources.fallen-proxy.description": "通过第三方服务转发 Minecraft 登录和游戏会话请求。",
   "settings.sources.fallen-proxy.label": "使用 Fallen-Proxy 进行 Minecraft 身份验证",
   "settings.sources.files": "Minecraft 文件来源",
+  "settings.sources.content": "模组与整合包文件",
+  "settings.sources.content-auto": "自动模式优先从官方源下载模组与整合包。官方源缓慢或不可用时，可改用 MCIM 镜像。",
   "settings.sources.maven": "Maven Central 来源",
   "settings.sources.metadata": "Minecraft 元数据来源",
   "settings.sources.mirror": "信任内置镜像",

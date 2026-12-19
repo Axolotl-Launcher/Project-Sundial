@@ -10,7 +10,7 @@ use crate::{
     verify::{Verification, verify},
     watch::Signal,
 };
-use axlauncher_network::download_metrics;
+use axlauncher_network_spi::DownloadEvent;
 use axlauncher_network_spi::{DownloadObservation, Gate, Network, Role, Tier};
 use axlauncher_storage::AtomicFile;
 use std::num::NonZeroUsize;
@@ -27,7 +27,7 @@ struct Target<'a> {
     host: Quota,
     _global: Lease,
     _mirror: Option<Lease>,
-    _cold: Option<tokio::sync::SemaphorePermit<'static>>,
+    _cold: Option<Box<dyn Send>>,
     _file: tokio::sync::MutexGuard<'a, ()>,
 }
 impl<Net: Network> Transfer<'_, Net> {
@@ -39,7 +39,7 @@ impl<Net: Network> Transfer<'_, Net> {
         }
         let global = self.resources.hedges.try_lease()?;
         let permit = if cold {
-            Some(axlauncher_network::cold_race()?)
+            Some((Net::TRY_COLD_RACE)()?)
         } else {
             None
         };
@@ -56,7 +56,7 @@ impl<Net: Network> Transfer<'_, Net> {
             .into_iter()
             .find_map(|c| self.available(c, cold, range))?;
         plan.budget.used.fetch_add(1, Relaxed);
-        download_metrics::hedge_started();
+        (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeStarted);
         Some(Target {
             url,
             origin,
@@ -179,7 +179,7 @@ impl<Net: Network> Transfer<'_, Net> {
             },
         };
         if result.is_ok() {
-            download_metrics::hedge_won();
+            (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeWon);
             written.store(progress.load(Relaxed), Relaxed);
         }
         result
@@ -273,7 +273,7 @@ impl<Net: Network> Transfer<'_, Net> {
             .copy_segment(stage, expected, None, activity, connection)
             .await;
         if result.is_ok() {
-            download_metrics::hedge_won();
+            (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeWon);
         }
         result
     }
@@ -289,23 +289,44 @@ impl<Net: Network> Transfer<'_, Net> {
         loser: &str,
     ) -> Result<(), TransferError> {
         let interval = activity.remaining();
-        let result = tokio::select! {
-        biased;
-        result=&mut primary=>{self.network.observe_download(self.source,DownloadObservation::LostRace);return result},
-        result=self.read_tail(&mut connection.response.body,(interval.end-interval.start) as usize)=>result,
+        let length = (interval.end - interval.start) as usize;
+        let mut backup = std::pin::pin!(async {
+            self.resources
+                .read_tail(&mut connection.response.body, length)
+                .await
+                .inspect_err(|error| self.observe_tail_failure(error))
+        });
+        let (bytes, lease) = tokio::select! {
+            biased;
+            result = &mut primary => match result {
+                Ok(()) => {
+                    self.network.observe_download(self.source, DownloadObservation::LostRace);
+                    return Ok(());
+                }
+                Err(error @ TransferError::Disk(_)) => return Err(error),
+                Err(error) => match backup.await {
+                    Ok(Some(tail)) => tail,
+                    Ok(None) | Err(_) => return Err(error),
+                },
+            },
+            result = &mut backup => {
+                let Ok(Some(tail)) = result else {
+                    return primary.await;
+                };
+                if activity.remaining() != interval {
+                    return primary.await;
+                }
+                self.network.observe_download(loser, DownloadObservation::LostRace);
+                tail
+            },
         };
-        let Some((bytes, lease)) = result else {
-            return primary.await;
-        };
-        if activity.remaining() != interval {
-            return primary.await;
-        }
         drop(primary);
         stage.drain().await;
-        self.network
-            .observe_download(loser, DownloadObservation::LostRace);
-        activity.write_tail(stage, bytes, lease).await?;
-        download_metrics::hedge_won();
+        let offset = (activity.remaining().start - interval.start) as usize;
+        activity
+            .write_tail(stage, bytes.slice(offset..), lease)
+            .await?;
+        (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeWon);
         Ok(())
     }
 }

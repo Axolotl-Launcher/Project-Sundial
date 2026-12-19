@@ -29,7 +29,7 @@ pub mod project_images;
 #[path = "transfer/race.rs"]
 mod race;
 mod ranking;
-pub use race::{cold_race, set_download_cap_active};
+pub use race::set_download_cap_active;
 mod redirects;
 mod transfer;
 
@@ -64,13 +64,13 @@ pub struct ReqwestNetwork {
 
 impl ReqwestNetwork {
     /// Apply the same origin admission and feedback to an alternate file transport.
-    pub async fn open_tracked<T>(
+    pub async fn open_tracked<T: DownloadBody>(
         &self,
         url: &str,
-        request: impl Future<Output = Result<T, FetchError>>,
-    ) -> Result<T, FetchError> {
+        request: impl Future<Output = Result<DownloadResponse<T>, FetchError>>,
+    ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
         let mirror = self.mirrors.as_ref().is_some_and(|m| m.is_mirror(url));
-        let _permit = self
+        let permit = self
             .health
             .admit(url, mirror)
             .ok_or_else(|| FetchError::Retryable("origin circuit unavailable".into()))?;
@@ -86,9 +86,14 @@ impl ReqwestNetwork {
                     detail: "download response timed out".into(),
                 })
             });
-        self.health
-            .record(url, started.elapsed(), result.as_ref().err());
-        result
+        let elapsed = started.elapsed();
+        let response = result.inspect_err(|error| self.health.record(url, elapsed, Some(error)))?;
+        Ok(DownloadResponse {
+            length: response.length,
+            range: response.range,
+            representation: response.representation,
+            body: health::TrackedBody::new(response.body, permit, elapsed),
+        })
     }
     /// A provider that sends every request through `client`.
     pub fn new(client: reqwest::Client) -> Self {
@@ -279,13 +284,22 @@ impl Network for ReqwestNetwork {
             .collect();
         mirrors.candidates(&self.health, &allowed, kind, size)
     }
-    fn observe_download(&self, url: &str, sample: axlauncher_network_spi::DownloadObservation) {
-        self.health.observe(url, sample);
-    }
+    const TRY_COLD_RACE: fn() -> Option<Box<dyn Send>> = || Some(Box::new(race::cold_race()?));
+    const DOWNLOAD_EVENT: fn(&Self, axlauncher_network_spi::DownloadEvent) = |_, event| {
+        use axlauncher_network_spi::DownloadEvent;
+        match event {
+            DownloadEvent::HedgeStarted => download_metrics::hedge_started(),
+            DownloadEvent::HedgeWon => download_metrics::hedge_won(),
+            DownloadEvent::Rescue => download_metrics::rescue(),
+        }
+    };
     fn download_estimate(&self, url: &str) -> axlauncher_network_spi::Estimate {
         let mut estimate = self.health.snapshot(url).estimate;
         estimate.empirical = self.mirrors.as_ref().is_some_and(|m| m.empirical(url));
         estimate
+    }
+    fn observe_download(&self, url: &str, sample: axlauncher_network_spi::DownloadObservation) {
+        self.health.observe(url, sample);
     }
     fn download_connection_limit(&self, host: &str) -> NonZeroUsize {
         self.mirrors.as_ref().map_or(NonZeroUsize::MAX, |mirrors| {

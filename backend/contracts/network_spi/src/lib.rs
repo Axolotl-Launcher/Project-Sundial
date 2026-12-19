@@ -16,6 +16,13 @@ pub use transfer::{
     DownloadResponse, RangeRequest, ResponseRange,
 };
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DownloadEvent {
+    HedgeStarted,
+    HedgeWon,
+    Rescue,
+}
+
 /// Fetches bytes over the network.
 pub trait Network {
     /// Resolves a URL's body.
@@ -42,10 +49,13 @@ pub trait Network {
             .map(|url| DownloadCandidate::from(*url))
             .collect()
     }
-    fn observe_download(&self, _url: &str, _sample: DownloadObservation) {}
+    /// Keep this lease until the speculative request finishes.
+    const TRY_COLD_RACE: fn() -> Option<Box<dyn Send>> = || Some(Box::new(()));
+    const DOWNLOAD_EVENT: fn(&Self, DownloadEvent) = |_, _| {};
     fn download_estimate(&self, _url: &str) -> Estimate {
         Estimate::default()
     }
+    fn observe_download(&self, _url: &str, _sample: DownloadObservation) {}
 
     /// Caps active file requests to a host, including requests using byte ranges.
     fn download_connection_limit(&self, _host: &str) -> std::num::NonZeroUsize {

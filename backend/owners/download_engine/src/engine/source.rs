@@ -50,7 +50,7 @@ impl<'a> SourceResources<'a> {
     }
     fn register(&self, job: DownloadJob<'_>) -> FileShare<'a> {
         self.connection_shares[Lane::for_mode(job.mode) as usize]
-            .register(job.size, self.file_connections())
+            .register(job.size, self.policy.connections_per_file.get())
     }
     fn protocol(&self, asset: bool) -> DownloadProtocol {
         if asset {
@@ -59,11 +59,8 @@ impl<'a> SourceResources<'a> {
             self.policy.protocol
         }
     }
-    pub(super) fn file_connections(&self) -> usize {
-        self.policy.connections_per_file.get()
-    }
-    pub(super) fn minimum_split(&self) -> u64 {
-        self.policy.min_split.get()
+    pub(super) fn requests(&self) -> &crate::retry::Requests {
+        &self.budget.requests
     }
 
     pub(super) fn new(
@@ -181,6 +178,11 @@ impl<'a> Source<'a> {
                 "invalid download URL".into(),
             )));
         };
+        if engine.requests().remaining(&self.url) == 1 {
+            self.mode = TransferMode::Whole;
+            self.staging = None;
+            self.written = 0;
+        }
         let host = engine.host(host, network);
         let asset = job.mode == DownloadMode::MinecraftAsset;
         let lane = Lane::for_mode(job.mode);
@@ -215,8 +217,8 @@ impl<'a> Source<'a> {
         let primary = async {
             let strategy = FileTransfer {
                 transfer: &transfer,
-                parallelism: engine.file_connections(),
-                min_split: engine.minimum_split(),
+                parallelism: engine.policy.connections_per_file.get(),
+                min_split: engine.policy.min_split.get(),
                 has_digest: trusted(job, check),
                 probe_unknown: job.mode == DownloadMode::Standalone,
                 written,

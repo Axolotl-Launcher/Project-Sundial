@@ -262,23 +262,62 @@ impl Book {
     pub fn probe_earliest(&self, url: &str) {
         self.with(url, Entry::expire);
     }
-    pub fn admit(&self, url: &str, mirror: bool) -> Option<Permit<'_>> {
+    pub fn admit(self: &Arc<Self>, url: &str, mirror: bool) -> Option<Permit> {
         let probe = self.with(url, |e, now| e.reserve(now, mirror))?;
         Some(Permit {
-            book: self,
-            url: probe.then(|| url.to_owned()),
+            book: self.clone(),
+            url: url.to_owned(),
+            probe,
         })
     }
 }
-pub struct Permit<'a> {
-    book: &'a Book,
-    url: Option<String>,
+pub struct Permit {
+    book: Arc<Book>,
+    url: String,
+    probe: bool,
 }
-impl Drop for Permit<'_> {
+impl Permit {
+    fn finish(self, elapsed: Duration, error: Option<&FetchError>) {
+        self.book.record(&self.url, elapsed, error);
+    }
+}
+
+impl Drop for Permit {
     fn drop(&mut self) {
-        if let Some(url) = &self.url {
-            self.book.with(url, Entry::release);
+        if self.probe {
+            self.book.with(&self.url, Entry::release);
         }
+    }
+}
+
+pub(super) struct TrackedBody<B> {
+    body: B,
+    permit: Option<Permit>,
+    ttfb: Duration,
+}
+
+impl<B> TrackedBody<B> {
+    pub(super) fn new(body: B, permit: Permit, ttfb: Duration) -> Self {
+        Self {
+            body,
+            permit: Some(permit),
+            ttfb,
+        }
+    }
+}
+
+impl<B: axlauncher_network_spi::DownloadBody> axlauncher_network_spi::DownloadBody
+    for TrackedBody<B>
+{
+    async fn next_chunk(&mut self) -> Result<Option<bytes::Bytes>, FetchError> {
+        let result = self.body.next_chunk().await;
+        // A cancelled hedge drops its permit without recording a success.
+        if !matches!(result, Ok(Some(_)))
+            && let Some(permit) = self.permit.take()
+        {
+            permit.finish(self.ttfb, result.as_ref().err());
+        }
+        result
     }
 }
 

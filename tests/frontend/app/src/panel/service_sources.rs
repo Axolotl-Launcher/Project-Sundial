@@ -79,6 +79,16 @@ fn settings_replies_project_only_new_commits_from_the_active_scope() {
                 expected_workspace
             );
             assert!(settings.service_sources().fallen_proxy());
+            let (_, select) = view
+                .download_sources
+                .selectors()
+                .into_iter()
+                .find(|(field, _)| matches!(field, DownloadSource::ContentFiles))
+                .unwrap();
+            assert_eq!(
+                select.read(cx).selected_value(),
+                Some(&SourcePreference::Auto)
+            );
         });
     }
     app.quit();
@@ -233,6 +243,7 @@ fn preferences_are_saved_independently_and_reloaded_for_new_downloads() {
     }))
     .unwrap();
     let choices = [
+        (DownloadSource::ContentFiles, SourcePreference::OfficialOnly),
         (
             DownloadSource::MinecraftMetadata,
             SourcePreference::MirrorPreferred,

@@ -41,3 +41,18 @@ pub(super) fn classify(error: &reqwest::Error, phase: Phase) -> TransportFailure
         TransportFailure::Protocol
     }
 }
+
+pub(super) fn detail(error: &reqwest::Error) -> String {
+    use std::error::Error as _;
+    let mut detail = error.to_string();
+    let mut cause = error.source();
+    while let Some(inner) = cause {
+        cause = inner.source();
+        let message = inner.to_string();
+        if !message.contains("://") && !detail.ends_with(&message) {
+            detail.push_str(": ");
+            detail.push_str(&message);
+        }
+    }
+    detail
+}

@@ -90,22 +90,28 @@ impl<Net: Network> Transfer<'_, Net> {
     }
 }
 
-impl<Net: Network> Transfer<'_, Net> {
+impl super::TransferResources {
     pub(crate) async fn read_tail(
         &self,
         body: &mut impl DownloadBody,
         len: usize,
-    ) -> Option<(Bytes, Lease)> {
-        let lease = self.resources.buffers.try_lease()?;
+    ) -> Result<Option<(Bytes, Lease)>, TransferError> {
+        let Some(lease) = self.buffers.try_lease() else {
+            return Ok(None);
+        };
         let mut bytes = Vec::with_capacity(len);
-        while let Some(chunk) = body.next_chunk().await.ok()? {
-            self.resources
-                .bytes_received
+        while let Some(chunk) = body.next_chunk().await.map_err(TransferError::Body)? {
+            self.bytes_received
                 .fetch_add(chunk.len() as u64, Ordering::Relaxed);
-            (chunk.len() <= len - bytes.len()).then_some(())?;
-            self.resources.bandwidth.acquire(chunk.len()).await;
+            (chunk.len() <= len - bytes.len())
+                .then_some(())
+                .ok_or(TransferError::RangeUnavailable)?;
+            self.bandwidth.acquire(chunk.len()).await;
             bytes.extend_from_slice(&chunk);
         }
-        (bytes.len() == len).then(|| (bytes.into(), lease))
+        if bytes.len() != len {
+            return Err(TransferError::RangeUnavailable);
+        }
+        Ok(Some((bytes.into(), lease)))
     }
 }

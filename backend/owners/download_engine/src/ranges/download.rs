@@ -105,6 +105,12 @@ where
         {
             return Err(error);
         }
+        if active.is_empty()
+            && allowed == 0
+            && let Some(error) = work.exhausted()
+        {
+            return Err(error);
+        }
         if active.is_empty() && !work.wait_next(wait).await? {
             return Ok(());
         }
@@ -235,12 +241,8 @@ fn range_capacity(
     endgame: &mut bool,
 ) -> (usize, usize) {
     let share = transfer.share;
-    let slots = transfer
-        .plan
-        .budget
-        .requests
-        .remaining(transfer.source)
-        .saturating_sub(2);
+    let remaining = transfer.plan.budget.requests.remaining(transfer.source);
+    let slots = remaining.saturating_sub(2);
     let tail = transfer.resources.endgame(transfer.lane);
     if tail != *endgame {
         *endgame = tail;
@@ -251,7 +253,7 @@ fn range_capacity(
     }
     let allowed = share
         .map_or(parallelism, |share| share.target().max(1))
-        .min(slots.max(1));
+        .min(slots.max(1).min(remaining));
 
     (slots, allowed)
 }

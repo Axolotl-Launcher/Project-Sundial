@@ -371,7 +371,7 @@ fn timeout(phase: Phase) -> FetchError {
 
 pub(super) fn request_error(error: reqwest::Error, phase: Phase) -> TransferError {
     let error = error.without_url();
-    let detail = error.to_string();
+    let detail = crate::failure::detail(&error);
     if error.is_redirect() {
         return TransferError::Redirect(detail);
     }

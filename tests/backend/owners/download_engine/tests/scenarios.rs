@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Manually run performance scenarios. Keep these ignored until PR 3 acceptance.
+//! Run explicitly with cargo bench --locked -p axlauncher_download_engine --bench download_scenarios -- s1.
 use axlauncher_download_engine::{DownloadEngine, DownloadJob};
 use axlauncher_download_spi::DownloadMode;
 use axlauncher_network::{ReqwestNetwork, download_metrics};
@@ -55,11 +55,14 @@ impl Network for Lab {
     ) -> Vec<DownloadCandidate> {
         self.routes.download_candidates(urls, trusted, size)
     }
-    fn observe_download(&self, url: &str, sample: axlauncher_network_spi::DownloadObservation) {
-        self.routes.observe_download(url, sample);
-    }
+    const TRY_COLD_RACE: fn() -> Option<Box<dyn Send>> = ReqwestNetwork::TRY_COLD_RACE;
+    const DOWNLOAD_EVENT: fn(&Self, axlauncher_network_spi::DownloadEvent) =
+        |lab, event| (ReqwestNetwork::DOWNLOAD_EVENT)(&lab.routes, event);
     fn download_estimate(&self, url: &str) -> axlauncher_network_spi::Estimate {
         self.routes.download_estimate(url)
+    }
+    fn observe_download(&self, url: &str, sample: axlauncher_network_spi::DownloadObservation) {
+        self.routes.observe_download(url, sample);
     }
     fn download_connection_limit(&self, host: &str) -> NonZeroUsize {
         self.routes.download_connection_limit(host)
@@ -276,24 +279,28 @@ async fn scenario(id: u8, content: bool) {
     lab.report();
 }
 
-macro_rules! bench {
-    ($name:ident, $($run:expr),+ ) => {
-        #[tokio::test]
-        #[ignore = "manual download benchmark"]
-        async fn $name() {
-            $($run.await;)+
-        }
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    let Some(name) = std::env::args().skip(1).find(|arg| !arg.starts_with('-')) else {
+        eprintln!("Select a manual download benchmark (s1 through s9)");
+        return;
     };
+    match name.as_str() {
+        "s1" => scenario(1, false).await,
+        "s2" => {
+            scenario(2, false).await;
+            scenario(2, true).await;
+        }
+        "s3" => scenario(3, false).await,
+        "s4" => scenario(4, false).await,
+        "s5" => restart_resume().await,
+        "s6" => scenario(6, false).await,
+        "s7" => scenario(7, false).await,
+        "s8" => scenario(8, true).await,
+        "s9" => scenario(9, true).await,
+        _ => panic!("Unknown download scenario {name}"),
+    }
 }
-bench!(s1_many_small_objects, scenario(1, false));
-bench!(s2_latency_and_stalls, scenario(2, false), scenario(2, true));
-bench!(s3_official_blackhole, scenario(3, false));
-bench!(s4_throttled_origin, scenario(4, false));
-bench!(s5_restart_resume, restart_resume());
-bench!(s6_corrupted_mirror, scenario(6, false));
-bench!(s7_speed_cap, scenario(7, false));
-bench!(s8_official_mod_sources, scenario(8, true));
-bench!(s9_mcim_fallback, scenario(9, true));
 
 async fn restart_resume() {
     const SIZE: usize = 500 * MIB;
@@ -312,7 +319,7 @@ async fn restart_resume() {
     }
     let dir = tempfile::tempdir().unwrap();
     let status = std::process::Command::new(std::env::current_exe().unwrap())
-        .args(["--ignored", "--exact", "s5_restart_resume"])
+        .arg("s5")
         .env(CHILD, dir.path())
         .status()
         .unwrap();

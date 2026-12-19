@@ -71,6 +71,11 @@ impl Schedule {
             .map(|(index, _)| index)
     }
 
+    pub(super) fn exhausted(&mut self) -> Option<TransferError> {
+        let index = self.earliest()?;
+        Some(self.pending.swap_remove(index).work.attempts_exceeded())
+    }
+
     pub(super) fn next_delay(&self) -> Option<Duration> {
         self.earliest()
             .map(|index| self.pending[index].delay.remaining())
