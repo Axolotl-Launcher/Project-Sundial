@@ -82,7 +82,7 @@ fn a_buffered_asset_uses_one_whole_object_request() {
 
 #[test]
 fn asset_requests_respect_the_asset_global_and_host_caps() {
-    paused(check_concurrency(300, NonZeroUsize::MAX, 32));
+    paused(check_concurrency(300, NonZeroUsize::MAX, 64));
     paused(check_concurrency(8, NonZeroUsize::MAX, 8));
     paused(check_concurrency(256, NonZeroUsize::new(16).unwrap(), 16));
 }

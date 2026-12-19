@@ -21,15 +21,27 @@ pub struct DownloadPolicy {
 }
 impl Default for DownloadPolicy {
     fn default() -> Self {
+        let connections = NonZeroUsize::new(DEFAULT_CONCURRENCY).unwrap_or(NonZeroUsize::MIN);
         Self {
-            connections: NonZeroUsize::new(DEFAULT_CONCURRENCY).unwrap_or(NonZeroUsize::MIN),
-            connections_per_host: NonZeroUsize::new(64).unwrap(),
+            connections,
+            connections_per_host: connections,
             connections_per_file: NonZeroUsize::new(DEFAULT_FILE_CONNECTIONS)
                 .unwrap_or(NonZeroUsize::MIN),
             min_split: DEFAULT_MIN_SPLIT,
             buffer_bytes: DEFAULT_BUFFER_BUDGET,
             bytes_per_second: None,
             protocol: DownloadProtocol::default(),
+        }
+    }
+}
+
+impl DownloadPolicy {
+    pub(crate) fn host_limit(&self, purpose: DownloadPurpose) -> NonZeroUsize {
+        if purpose == DownloadPurpose::GameAsset {
+            self.connections_per_host
+        } else {
+            self.connections_per_host
+                .min(NonZeroUsize::new(64).unwrap())
         }
     }
 }
@@ -97,4 +109,15 @@ impl Profile {
             ),
         }
     }
+}
+
+/// Avoid paying a large measured latency penalty merely to bypass a busy host.
+pub(crate) fn lags(
+    source: axlauncher_network_spi::Estimate,
+    leader: axlauncher_network_spi::Estimate,
+) -> bool {
+    source.unresponsive
+        || source.cold_loss
+        || matches!((source.ttfb,leader.ttfb),(Some(a),Some(b)) if a>std::time::Duration::from_millis(150) && a>b.saturating_mul(4))
+        || matches!((source.bytes_per_second,leader.bytes_per_second),(Some(a),Some(b)) if a<32768. && a*2.<b)
 }

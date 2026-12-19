@@ -16,6 +16,10 @@ pub(crate) struct Window {
     completed: usize,
     tiny: usize,
     failures: usize,
+    asset_failure: Option<url::Origin>,
+    isolated_failures: usize,
+    saturated: bool,
+    assets: bool,
     bytes: u64,
 }
 
@@ -34,6 +38,10 @@ impl Window {
             completed: 0,
             tiny: 0,
             failures: 0,
+            asset_failure: None,
+            isolated_failures: 0,
+            saturated: false,
+            assets: false,
             bytes: 0,
         }
     }
@@ -61,7 +69,28 @@ impl Window {
         self.completed += 1;
         self.tiny += usize::from(tiny);
     }
-    pub fn record_failure(&mut self) {
+    pub fn begin_assets(&mut self) -> bool {
+        if self.assets || self.frozen.is_some() || !self.slow_start {
+            return false;
+        }
+        self.assets = true;
+        self.size = self.size.max(64).min(self.cap);
+        self.start = Instant::now();
+        self.previous = None;
+        self.increased_from = None;
+        true
+    }
+    pub fn note_saturation(&mut self) {
+        self.saturated = true;
+    }
+    pub fn record_failure(&mut self, origin: Option<url::Origin>) {
+        // The origin circuit absorbs an isolated CDN outage while its peer makes progress.
+        if let Some(origin) = origin
+            && self.asset_failure.get_or_insert_with(|| origin.clone()) == &origin
+        {
+            self.isolated_failures += 1;
+            return;
+        }
         self.failures += 1;
     }
     fn grow(&mut self) {
@@ -72,10 +101,17 @@ impl Window {
         };
         self.size = (self.size + step).min(self.cap);
     }
+    fn interval(&self) -> Duration {
+        if self.assets && self.slow_start && self.tiny >= 32 {
+            Duration::from_millis(250)
+        } else {
+            Duration::from_secs(1)
+        }
+    }
     pub fn evaluate(&mut self, active: usize, queued: bool) {
         let now = Instant::now();
         let elapsed = now - self.start;
-        if elapsed < Duration::from_secs(1) {
+        if elapsed < self.interval() {
             return;
         }
         let tiny = self.tiny > 0 && self.tiny * 2 >= self.completed;
@@ -85,12 +121,18 @@ impl Window {
             self.bytes as f64
         };
         let rate = work / elapsed.as_secs_f64();
-        let failures = std::mem::take(&mut self.failures);
+        let mut failures = std::mem::take(&mut self.failures);
+        let isolated = self.asset_failure.take().is_some();
+        let local = std::mem::take(&mut self.isolated_failures);
+        if work == 0. || failures > 0 {
+            failures += local;
+        }
+        let saturated = std::mem::take(&mut self.saturated);
         let completed = std::mem::take(&mut self.completed);
         self.tiny = 0;
         self.bytes = 0;
         self.start = now;
-        if !queued || self.frozen.is_some() {
+        if !(queued || saturated) || self.frozen.is_some() {
             self.previous = None;
             self.increased_from = None;
             return;
@@ -110,16 +152,16 @@ impl Window {
             return;
         };
         let growth = rate / prior;
-        self.slow_start &= failures == 0 && growth >= 1.20;
+        let busy = saturated || active * 10 >= self.size * 9;
+        self.slow_start &=
+            failures == 0 && (growth >= 1.20 || self.increased_from.is_none() && busy);
         if let Some(old) = self.increased_from.take()
             && growth < 1.05
         {
+            self.slow_start = false;
             self.size = old.min(self.cap);
             self.hold = now + Duration::from_secs(5);
-        } else if self.size < self.cap
-            && failures == 0
-            && (self.slow_start || active * 10 >= self.size * 9 && growth >= 1.05)
-        {
+        } else if self.size < self.cap && failures == 0 && !isolated && (self.slow_start || busy) {
             self.increased_from = Some(self.size);
             self.grow();
         }

@@ -25,7 +25,7 @@ mod weighted;
 
 pub use axlauncher_download_spi::{DEFAULT_CONCURRENCY, DownloadJob, TransferStats};
 pub use axlauncher_network_spi::DownloadProtocol;
-pub use engine::{DownloadEngine, DownloadPolicy};
+pub use engine::{DownloadEngine, DownloadPolicy, DownloadWorkers};
 
 // Cargo Shear scans imports inside the crate but misses the mirrored tests.
 #[cfg(test)]

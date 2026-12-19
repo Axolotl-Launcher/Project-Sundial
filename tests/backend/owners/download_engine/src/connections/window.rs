@@ -49,3 +49,33 @@ async fn tiny_work_uses_completions_and_respects_the_user_cap() {
     w.set_cap(5);
     assert_eq!(w.size, 5);
 }
+
+#[tokio::test(start_paused = true)]
+async fn steady_asset_load_trials_more_slots_and_reverts_without_a_gain() {
+    let mut w = Window::new(256);
+    assert!(w.begin_assets());
+    for (completed, expected) in [(100, 64), (100, 128), (195, 256), (196, 128)] {
+        tokio::time::advance(Duration::from_secs(1)).await;
+        (0..completed).for_each(|_| w.record_complete(true));
+        w.evaluate(w.size, true);
+        assert_eq!(w.size, expected);
+        assert!(!w.begin_assets());
+    }
+    w.set_rate(NonZeroU64::new(4 * 1024 * 1024));
+    assert!(!w.begin_assets());
+    assert_eq!(w.size, 16);
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_asset_outage_does_not_reduce_a_productive_global_window() {
+    let mut w = Window::new(256);
+    w.begin_assets();
+    let origin = url::Url::parse("https://official.test").unwrap().origin();
+    for _ in 0..8 {
+        w.record_failure(Some(origin.clone()));
+    }
+    w.record_complete(true);
+    tokio::time::advance(Duration::from_secs(1)).await;
+    w.evaluate(w.size, true);
+    assert_eq!(w.size, 64);
+}

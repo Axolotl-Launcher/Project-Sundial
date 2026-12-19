@@ -31,7 +31,18 @@ struct Target<'a> {
     _file: tokio::sync::MutexGuard<'a, usize>,
 }
 impl<Net: Network> Transfer<'_, Net> {
-    fn target(&self, cold: bool, range: bool) -> Option<Target<'_>> {
+    fn lost_race(&self) {
+        if self.signal.dispatched() {
+            self.network
+                .observe_download(self.source, DownloadObservation::LostRace);
+        }
+    }
+    fn hedge_won(&self) {
+        self.resources.hedges.record_win();
+        (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeWon);
+    }
+
+    fn target(&self, cold: bool, range: bool, previous: Option<&str>) -> Option<Target<'_>> {
         let plan = self.plan;
         let mut file = plan.budget.try_hedge()?;
         if self.resources.limited() {
@@ -54,6 +65,7 @@ impl<Net: Network> Transfer<'_, Net> {
         });
         let (url, origin, host, mirror) = items
             .into_iter()
+            .filter(|c| previous != Some(&c.url))
             .find_map(|c| self.available(c, cold, range))?;
         *file += 1;
         (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeStarted);
@@ -79,6 +91,10 @@ impl<Net: Network> Transfer<'_, Net> {
         if self.plan.budget.excluded(&c.url)
             || range && self.plan.budget.whole_only(&c.url)
             || c.gate != Gate::Ready
+            || crate::profile::lags(
+                self.network.download_estimate(&c.url),
+                self.network.download_estimate(self.source),
+            )
             || same && (c.community || cold || range || c.role == Role::Mirror)
             || cold && c.tier == Tier::Fallback
             || range && self.asset && c.role == Role::Mirror
@@ -89,7 +105,7 @@ impl<Net: Network> Transfer<'_, Net> {
         let key = parsed.host_str()?;
         let limit = self.network.download_host(key).limit.min(self.plan.limit);
         let host = self.plan.hosts.for_key(key.to_owned(), limit);
-        if host.full() {
+        if host.full() && same {
             return None;
         }
         let mirror = if c.community {
@@ -131,7 +147,7 @@ impl<Net: Network> Transfer<'_, Net> {
         check: Option<&Verification>,
         written: &AtomicU64,
     ) -> Result<AtomicFile, TransferError> {
-        if !self.hedges_allowed() {
+        if self.signal.probing || !self.hedges_allowed() {
             return primary.await;
         }
         let mut primary = std::pin::pin!(primary);
@@ -143,45 +159,60 @@ impl<Net: Network> Transfer<'_, Net> {
         if self.signal.ranged.load(Relaxed) {
             return primary.await;
         }
-        let Some(target) = self.target(cold, false) else {
-            return primary.await;
-        };
-        let attempts = Attempts::default();
-        let share = self.share.map(|_| self.plan.shares.register(None, 1));
-        let other = self.backup(&target, &attempts, share.as_ref());
-        let progress = Arc::new(AtomicU64::default());
-        let mut backup = Box::pin(other.duplicate(check, &progress));
-        let result = tokio::select! {
-            biased;
-            result = &mut primary => match result {
-                Ok(stage) => {
-                    self.network.observe_download(other.source, DownloadObservation::LostRace);
-                    return Ok(stage);
-                }
-                Err(error @ TransferError::Disk(_)) => return Err(error),
-                Err(error) => match backup.await {
-                    Ok(file) => {
-                        if matches!(error, TransferError::IntegrityMismatch(_)) {
-                            self.network.observe_download(self.source, DownloadObservation::IntegrityMismatch);
-                        }
-                        Ok(file)
+        self.race_whole(primary, check, written, cold).await
+    }
+
+    async fn race_whole(
+        &self,
+        mut primary: impl Future<Output = Result<AtomicFile, TransferError>> + Unpin,
+        check: Option<&Verification>,
+        written: &AtomicU64,
+        cold: bool,
+    ) -> Result<AtomicFile, TransferError> {
+        let mut previous = None;
+        while let Some(target) = self.target(cold, false, previous.as_deref()) {
+            let attempts = Attempts::default();
+            let share = self.share.map(|_| self.plan.shares.register(None, 1));
+            let other = self.backup(&target, &attempts, share.as_ref());
+            let progress = Arc::new(AtomicU64::default());
+            let mut backup = Box::pin(other.duplicate(check, &progress));
+            let result = tokio::select! {
+                biased;
+                result = &mut primary => match result {
+                    Ok(stage) => {
+                        other.lost_race();
+                        return Ok(stage);
                     }
-                    Err(_) => Err(error),
+                    Err(error @ TransferError::Disk(_)) => return Err(error),
+                    Err(error) => match backup.await {
+                        Ok(file) => {
+                            if matches!(error, TransferError::IntegrityMismatch(_)) {
+                                self.network.observe_download(self.source, DownloadObservation::IntegrityMismatch);
+                            }
+                            Ok(file)
+                        }
+                        Err(_) => Err(error),
+                    },
                 },
-            },
-            result = &mut backup => match result {
-                Ok(stage) => {
-                    self.network.observe_download(self.source, DownloadObservation::LostRace);
-                    Ok(stage)
+                result = &mut backup => match result {
+                    Ok(stage) => {
+                        self.network.observe_download(self.source, DownloadObservation::LostRace);
+                        Ok(stage)
+                    }
+                    Err(_) => return primary.await,
+                },
+                _ = other.slow(&other.signal, self.plan.job.size), if previous.is_none() && self.plan.job.sources.len() > 1 =>{
+                    other.lost_race();
+                    previous=Some(target.url.clone());
+                    continue;
                 }
-                Err(_) => return primary.await,
-            },
-        };
-        if result.is_ok() {
-            (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeWon);
+            };
+            let file = result?;
+            self.hedge_won();
             written.store(progress.load(Relaxed), Relaxed);
+            return Ok(file);
         }
-        result
+        primary.await
     }
     async fn duplicate(
         &self,
@@ -236,7 +267,7 @@ impl<Net: Network> Transfer<'_, Net> {
             result=&mut primary=>return result,
             cold=self.slow(&self.signal,Some(activity.unwritten()))=>cold,
         };
-        let Some(target) = self.target(cold, true) else {
+        let Some(target) = self.target(cold, true, None) else {
             return primary.await;
         };
         let attempts = Attempts::default();
@@ -249,7 +280,7 @@ impl<Net: Network> Transfer<'_, Net> {
         let expected = ResponseRange { interval, total };
         let response = tokio::select! {
             biased;
-            result=&mut primary=>{self.network.observe_download(other.source,DownloadObservation::LostRace);return result},
+            result=&mut primary=>{other.lost_race();return result},
             opened=Box::pin(other.open_for_range(interval,None,false,None))=>opened,
         };
         let Ok(connection) = response else {
@@ -280,7 +311,7 @@ impl<Net: Network> Transfer<'_, Net> {
             .copy_segment(stage, expected, None, activity, connection)
             .await;
         if result.is_ok() {
-            (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeWon);
+            self.hedge_won();
         }
         result
     }
@@ -334,7 +365,7 @@ impl<Net: Network> Transfer<'_, Net> {
         activity
             .write_tail(stage, bytes.slice(offset..), lease)
             .await?;
-        (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeWon);
+        self.hedge_won();
         Ok(())
     }
 }

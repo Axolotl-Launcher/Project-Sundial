@@ -37,6 +37,10 @@ impl<Net: Network> Transfer<'_, Net> {
         let plan = self.plan;
         if c.tier != Tier::Primary
             || c.gate != Gate::Ready
+            || crate::profile::lags(
+                self.network.download_estimate(&c.url),
+                self.network.download_estimate(self.source),
+            )
             || self.asset && c.role == Role::Mirror
             || plan.budget.excluded(&c.url)
             || plan.budget.whole_only(&c.url)

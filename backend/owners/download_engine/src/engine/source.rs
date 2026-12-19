@@ -36,6 +36,7 @@ pub(super) struct SourcePriority {
 }
 
 pub(super) struct Source<'a> {
+    probing: bool,
     pub(super) url: Cow<'a, str>,
     origin: Option<Origin>,
     pub(super) host: Option<String>,
@@ -61,6 +62,7 @@ impl<'a> Source<'a> {
         let whole = crate::profile::tiny(job.size)
             || job.purpose == DownloadPurpose::GameAsset && !job.sources.contains(&url.as_ref());
         Self {
+            probing: false,
             url,
             origin: parsed.as_ref().map(Url::origin),
             host: parsed.as_ref().and_then(Url::host_str).map(str::to_owned),
@@ -90,7 +92,7 @@ impl<'a> Source<'a> {
         wait: &mut WaitBudget,
         written: &Arc<AtomicU64>,
     ) -> Result<Staged, TransferError> {
-        if engine.remaining(&self.url) == 1 {
+        if self.probing || engine.remaining(&self.url) == 1 {
             self.mode = TransferMode::Whole;
             self.staging = None;
             self.written = 0;
@@ -130,16 +132,16 @@ impl<'a> Source<'a> {
         };
         let profile =
             crate::profile::Profile::for_job(job, engine.policy, network.download_host(host).kind);
-        let host = engine.host(host, network);
+        let host = engine.host(host, network, job.purpose);
 
         let lane = Lane::for_purpose(job.purpose);
 
         let buffered = check.is_none().then(|| SmallAsset::for_job(job)).flatten();
-        let share = self.file_share(engine, job, profile.protocol, buffered.is_some());
+        let share = self.file_share(engine, job, &profile, buffered.is_some());
         let plan = engine.plan(job, lane, trusted(job, check), profile.endgame);
         let transfer = Transfer {
             plan: &plan,
-            signal: crate::watch::Signal::default(),
+            signal: crate::watch::Signal::new(self.probing),
             resources: engine.resources,
             protocol: profile.protocol,
             network,
@@ -189,13 +191,13 @@ impl<'a> Source<'a> {
         &self,
         engine: &SourceResources<'r>,
         job: DownloadJob<'_>,
-        protocol: DownloadProtocol,
+        profile: &crate::profile::Profile,
         buffered: bool,
     ) -> Option<FileShare<'r>> {
         let ranged_asset =
             job.purpose == DownloadPurpose::GameAsset && !matches!(self.mode, TransferMode::Whole);
-        (!buffered && (protocol != DownloadProtocol::Http2 || ranged_asset))
-            .then(|| engine.register(job))
+        (!buffered && (profile.protocol != DownloadProtocol::Http2 || ranged_asset))
+            .then(|| engine.register(job, profile.parallelism))
     }
 
     fn settle_progress(&mut self, written: &AtomicU64) {
@@ -226,7 +228,12 @@ impl<'a> Source<'a> {
         false
     }
 
-    pub(super) fn priority(&self, resources: &TransferResources) -> Option<SourcePriority> {
+    pub(super) fn prepare(
+        &mut self,
+        resources: &TransferResources,
+        probing: bool,
+    ) -> Option<SourcePriority> {
+        self.probing = probing;
         if self.done {
             return None;
         }

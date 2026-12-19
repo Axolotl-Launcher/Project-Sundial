@@ -95,6 +95,7 @@ pub enum DownloadObservation {
     },
     IntegrityMismatch,
     LostRace,
+    AttemptTimeout(u64),
     RangeUnsupported,
 }
 #[derive(Debug, Default, Clone, Copy)]
@@ -102,4 +103,6 @@ pub struct Estimate {
     pub ttfb: Option<std::time::Duration>,
     pub bytes_per_second: Option<f64>,
     pub empirical: bool,
+    pub unresponsive: bool,
+    pub cold_loss: bool,
 }

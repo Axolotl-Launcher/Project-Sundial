@@ -89,8 +89,8 @@ pub(super) fn download_host(
         Some(Mirror::Bmclapi) => (HostKind::Other, BMCLAPI_CONNECTIONS),
         Some(Mirror::Aliyun) => (HostKind::Other, ALIYUN_CONNECTIONS),
         None => match host {
-            "resources.download.minecraft.net"
-            | "libraries.minecraft.net"
+            "resources.download.minecraft.net" => (HostKind::Mojang, 256),
+            "libraries.minecraft.net"
             | "launchermeta.mojang.com"
             | "piston-meta.mojang.com"
             | "piston-data.mojang.com"

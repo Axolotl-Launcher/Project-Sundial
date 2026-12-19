@@ -17,45 +17,50 @@ use super::{
 };
 use crate::desktop::{DesktopRuntime, data::DataRoot};
 
-/// Connection telemetry for the developer panel, not the transfer protocol.
+/// A point-in-time view of the shared engine for the developer panel.
 #[derive(Clone, Copy)]
-pub struct ProbeStats {
-    protocol: &'static str,
-    active_connections: usize,
-    connection_limit: usize,
-    connections_per_file: usize,
-}
+pub struct ProbeStats(axlauncher_download_spi::TransferStats);
 
 impl ProbeStats {
     pub fn protocol(self) -> &'static str {
-        self.protocol
+        match self.0.protocol {
+            DownloadProtocol::Http2 => "HTTP/2",
+            DownloadProtocol::Http1 => "HTTP/1.1",
+            DownloadProtocol::Automatic => "Automatic HTTP",
+        }
     }
 
     pub fn active_connections(self) -> usize {
-        self.active_connections
+        self.0.active_connections
     }
 
     pub fn connection_limit(self) -> usize {
-        self.connection_limit
+        self.0.connection_limit
     }
 
     pub fn connections_per_file(self) -> usize {
-        self.connections_per_file
+        self.0.connections_per_file
+    }
+
+    pub fn window(self) -> usize {
+        self.0.window
+    }
+
+    pub fn hedges_active(self) -> usize {
+        self.0.hedges_active
+    }
+
+    pub fn hedges_won(self) -> u64 {
+        self.0.hedges_won
+    }
+
+    pub fn resumed_bytes(self) -> u64 {
+        self.0.resumed_bytes
     }
 }
 
 pub fn stats() -> ProbeStats {
-    let stats = crate::desktop::download_transport::stats();
-    ProbeStats {
-        protocol: match stats.protocol {
-            DownloadProtocol::Http2 => "HTTP/2",
-            DownloadProtocol::Http1 => "HTTP/1.1",
-            DownloadProtocol::Automatic => "Automatic HTTP",
-        },
-        active_connections: stats.active_connections,
-        connection_limit: stats.connection_limit,
-        connections_per_file: stats.connections_per_file,
-    }
+    ProbeStats(crate::desktop::download_transport::stats())
 }
 
 #[derive(Debug, thiserror::Error)]

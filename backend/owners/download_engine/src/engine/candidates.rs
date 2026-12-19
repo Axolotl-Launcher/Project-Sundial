@@ -16,6 +16,10 @@ pub(super) struct Candidates<'a> {
     job: DownloadJob<'a>,
     trusted: bool,
     fallback: bool,
+    blocked: bool,
+    probe_busy: bool,
+    reopen: Option<std::time::Duration>,
+    cold: Option<crate::resources::Lease>,
     initial: Option<Vec<DownloadCandidate>>,
 }
 impl<'a> Candidates<'a> {
@@ -25,6 +29,10 @@ impl<'a> Candidates<'a> {
             job,
             trusted,
             fallback: false,
+            blocked: false,
+            probe_busy: false,
+            reopen: None,
+            cold: None,
             initial: None,
         }
     }
@@ -88,6 +96,7 @@ impl<'a> Candidates<'a> {
                 Err(error @ TransferError::Disk(_)) => return Err(self.disk_failure(index, error)),
                 Err(error) => error,
             };
+            self.cold = None;
             self.failed(index, error);
         }
         Err(super::source::source_failure(&self.sources, job.sources))
@@ -107,21 +116,12 @@ impl<'a> Candidates<'a> {
         network: &impl Network,
         wait: &mut WaitBudget,
     ) -> Option<usize> {
-        let mut selected = self.next(engine, network)?;
+        let mut selected = wait_for_capacity(self, engine, network).await?;
         while !self.sources[selected.0].ready(selected.1, wait).await {
-            selected = self.next(engine, network)?;
+            self.cold = None;
+            selected = wait_for_capacity(self, engine, network).await?;
         }
         Some(selected.0)
-    }
-    fn next(
-        &mut self,
-        engine: &SourceResources<'_>,
-        network: &impl Network,
-    ) -> Option<(usize, SourcePriority)> {
-        let items = self.initial.take().unwrap_or_else(|| {
-            network.download_candidates(self.job.sources, self.trusted, self.job.size)
-        });
-        self.select(engine, network, items)
     }
     fn select(
         &mut self,
@@ -132,6 +132,34 @@ impl<'a> Candidates<'a> {
         choose(self, engine, network, candidates)
     }
 }
+async fn wait_for_capacity(
+    set: &mut Candidates<'_>,
+    engine: &SourceResources<'_>,
+    network: &impl Network,
+) -> Option<(usize, SourcePriority)> {
+    let mut head = None;
+    loop {
+        let (changed, probe) = engine.capacity_events();
+        let items = set.initial.take().unwrap_or_else(|| {
+            network.download_candidates(set.job.sources, set.trusted, set.job.size)
+        });
+        let (index, priority) = set.select(engine, network, items)?;
+        if !set.blocked || !priority.delay.is_zero() {
+            return Some((index, priority));
+        }
+        // Only the FIFO head watches capacity and the earliest circuit deadline.
+        set.cold = None;
+        if head.is_none() {
+            head = Some(engine.queue_asset().await);
+        } else {
+            tokio::select! {
+                ()=changed=>{},
+                ()=probe, if set.probe_busy=>{},
+                ()=async {tokio::time::sleep(set.reopen.unwrap_or_default()).await}, if set.reopen.is_some()=>{}
+            }
+        }
+    }
+}
 fn choose(
     set: &mut Candidates<'_>,
     engine: &SourceResources<'_>,
@@ -139,6 +167,16 @@ fn choose(
     candidates: Vec<DownloadCandidate>,
 ) -> Option<(usize, SourcePriority)> {
     let mut best = None;
+    let assets = set.job.purpose == axlauncher_download_spi::DownloadPurpose::GameAsset
+        && candidates.len() > 1;
+    set.reopen = candidates
+        .iter()
+        .filter_map(|c| match c.gate {
+            Gate::Open(d) => Some(d),
+            _ => None,
+        })
+        .min();
+    let leader = leader(engine, network, &candidates);
     for candidate in candidates {
         if engine.excluded(&candidate.url)
             || engine.remaining(&candidate.url) == 0
@@ -147,6 +185,7 @@ fn choose(
         {
             continue;
         }
+        let preference = preference(engine, network, &candidate, leader, assets);
         let index = set
             .sources
             .iter()
@@ -155,20 +194,87 @@ fn choose(
                 set.sources.push(Source::new(candidate.url.into(), set.job));
                 set.sources.len() - 1
             });
-        let source = &set.sources[index];
-        let Some(priority) = source.priority(engine.resources) else {
+        let source = &mut set.sources[index];
+        let Some(priority) = source.prepare(engine.resources, preference.probing) else {
             continue;
         };
+        if !priority.delay.is_zero() {
+            set.reopen = Some(set.reopen.map_or(priority.delay, |d| d.min(priority.delay)));
+        }
         let full = source
             .host
             .as_ref()
-            .is_some_and(|host| engine.host_full(host, network));
-        let key = (priority.delay, full, priority.used, candidate.tier);
+            .is_some_and(|host| engine.host_full(host, network, set.job.purpose));
+        let key = (
+            priority.delay,
+            preference.restricted,
+            full,
+            preference.defer,
+            priority.used,
+            candidate.tier,
+        );
         if best.as_ref().is_none_or(|(current, _, _)| key < *current) {
+            set.probe_busy = preference.probing && preference.restricted;
+            set.blocked = assets && (full || set.probe_busy);
+            set.cold = preference.lease;
             best = Some((key, index, priority));
         }
     }
     best.map(|(_, index, priority)| (index, priority))
+}
+fn leader(
+    engine: &SourceResources<'_>,
+    network: &impl Network,
+    candidates: &[DownloadCandidate],
+) -> Option<axlauncher_network_spi::Estimate> {
+    let compare = engine.can_compare()
+        && candidates
+            .iter()
+            .filter(|c| c.tier == Tier::Primary && c.gate == Gate::Ready)
+            .count()
+            > 1;
+    compare.then(|| network.download_estimate(&candidates[0].url))
+}
+#[derive(Default)]
+struct Preference {
+    restricted: bool,
+    defer: bool,
+    probing: bool,
+    lease: Option<crate::resources::Lease>,
+}
+
+fn preference(
+    engine: &SourceResources<'_>,
+    network: &impl Network,
+    candidate: &DownloadCandidate,
+    leader: Option<axlauncher_network_spi::Estimate>,
+    assets: bool,
+) -> Preference {
+    let estimate = leader.map(|_| network.download_estimate(&candidate.url));
+    // After a cold race a single independent request distinguishes a slow handshake from a dead origin.
+    let sample = candidate.role == axlauncher_network_spi::Role::Original
+        && estimate.is_some_and(|e| e.cold_loss && !e.unresponsive);
+    if candidate.gate == Gate::Probe || assets && sample {
+        let lease = engine.reserve_probe(&candidate.url);
+        return Preference {
+            restricted: lease.is_none(),
+            probing: true,
+            lease,
+            ..Preference::default()
+        };
+    }
+    let Some((first, estimate)) = leader.zip(estimate) else {
+        return Preference::default();
+    };
+    let (cold, lease) = engine.cold_admission(&candidate.url, estimate, candidate.role);
+    let lag = crate::profile::lags(estimate, first);
+    let throttled = lag && estimate.bytes_per_second.is_some_and(|rate| rate < 32768.);
+    Preference {
+        restricted: cold || throttled || estimate.cold_loss || !assets && lag,
+        defer: lag,
+        lease,
+        probing: false,
+    }
 }
 fn transient(error: &TransferError) -> bool {
     match error {

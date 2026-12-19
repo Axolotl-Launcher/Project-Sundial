@@ -30,6 +30,7 @@ mod race;
 mod ranking;
 pub use race::set_download_cap_active;
 mod redirects;
+mod tracked;
 mod transfer;
 
 pub use dns::{DnsResolution, DohConfig, DohUpstream};
@@ -62,38 +63,6 @@ pub struct ReqwestNetwork {
 }
 
 impl ReqwestNetwork {
-    /// Apply the same origin admission and feedback to an alternate file transport.
-    pub async fn open_tracked<T: DownloadBody>(
-        &self,
-        url: &str,
-        request: impl Future<Output = Result<DownloadResponse<T>, FetchError>>,
-    ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
-        let mirror = self.mirrors.as_ref().is_some_and(|m| m.is_mirror(url));
-        let permit = self
-            .health
-            .admit(url, mirror)
-            .ok_or_else(|| FetchError::Retryable("origin circuit unavailable".into()))?;
-        let started = Instant::now();
-        let timeout = header_timeout(self.health.snapshot(url).estimate.ttfb);
-        let result = tokio::time::timeout(timeout, request)
-            .await
-            .unwrap_or_else(|_| {
-                Err(FetchError::Transport {
-                    kind: axlauncher_network_spi::TransportFailure::Timeout(
-                        axlauncher_network_spi::Phase::Response,
-                    ),
-                    detail: "download response timed out".into(),
-                })
-            });
-        let elapsed = started.elapsed();
-        let response = result.inspect_err(|error| self.health.record(url, elapsed, Some(error)))?;
-        Ok(DownloadResponse {
-            length: response.length,
-            range: response.range,
-            representation: response.representation,
-            body: health::TrackedBody::new(response.body, permit, elapsed),
-        })
-    }
     /// A provider that sends every request through `client`.
     pub fn new(client: reqwest::Client) -> Self {
         Self {
@@ -251,7 +220,10 @@ impl Network for ReqwestNetwork {
                     .is_some_and(|mirrors| mirrors.content(url))
         });
         mirrors::fetch_alternate(url, mirror, async |source| {
-            accept(self.fetch_exact(source, None).await)
+            accept(
+                self.fetch_exact(source, None, &std::sync::atomic::AtomicBool::default())
+                    .await,
+            )
         })
         .await
     }
@@ -284,14 +256,8 @@ impl Network for ReqwestNetwork {
         mirrors.candidates(&self.health, &allowed, kind, size)
     }
     const TRY_COLD_RACE: fn() -> Option<Box<dyn Send>> = || Some(Box::new(race::cold_race()?));
-    const DOWNLOAD_EVENT: fn(&Self, axlauncher_network_spi::DownloadEvent) = |_, event| {
-        use axlauncher_network_spi::DownloadEvent;
-        match event {
-            DownloadEvent::HedgeStarted => download_metrics::hedge_started(),
-            DownloadEvent::HedgeWon => download_metrics::hedge_won(),
-            DownloadEvent::Rescue => download_metrics::rescue(),
-        }
-    };
+    const DOWNLOAD_EVENT: fn(&Self, axlauncher_network_spi::DownloadEvent) =
+        |_, event| download_metrics::record(event);
     async fn preconnect(&self, url: &str, protocol: DownloadProtocol) {
         if self.check_target(url).is_err()
             || self.health.snapshot(url).gate != axlauncher_network_spi::Gate::Ready
@@ -327,6 +293,15 @@ impl Network for ReqwestNetwork {
         protocol: DownloadProtocol,
         range: Option<RangeRequest<'_>>,
     ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
+        self.open_attempt(url, protocol, range, None).await
+    }
+    async fn open_attempt(
+        &self,
+        url: &str,
+        protocol: DownloadProtocol,
+        range: Option<RangeRequest<'_>>,
+        generation: Option<&std::sync::OnceLock<u64>>,
+    ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
         let started = Instant::now();
         let metrics = Metrics::global();
         metrics.counter(metric::NETWORK_REQUESTS).inc();
@@ -340,6 +315,7 @@ impl Network for ReqwestNetwork {
         let result = self
             .open_tracked(
                 url,
+                generation,
                 transfer::open_download_inner(
                     self.files.get()?,
                     self.range_redirect.as_ref(),

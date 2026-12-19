@@ -20,6 +20,8 @@ use axlauncher_ui::{
 use crate::event_subscriptions::PanelSubscriptions;
 use crate::i18n::tr;
 
+#[path = "sources.rs"]
+mod sources;
 #[path = "task_card.rs"]
 mod task_card;
 use task_card::TaskCard;
@@ -43,6 +45,7 @@ pub(super) struct DownloadsPanel {
     center: DownloadCenter,
     revision: u64,
     tasks: Vec<TaskSnapshot>,
+    sources: Vec<downloads::SourceStatus>,
     sampler: Option<Task<()>>,
     sampled: (Instant, u64),
     speed: f64,
@@ -61,6 +64,7 @@ impl DownloadsPanel {
             center,
             revision,
             tasks,
+            sources: Vec::new(),
             sampler: None,
             sampled: (Instant::now(), 0),
             speed: 0.,
@@ -75,9 +79,7 @@ impl DownloadsPanel {
         if visible {
             self.refresh(cx);
         } else {
-            self.sampler = None;
-            self.task_speeds.clear();
-            self.speed = 0.;
+            self.stop_sampler();
         }
     }
 
@@ -89,13 +91,23 @@ impl DownloadsPanel {
 
     fn refresh(&mut self, cx: &mut Context<'_, Self>) {
         (self.revision, self.tasks) = self.center.snapshot();
-        if self.sampler.is_none() && self.running() {
+        if !self.visible || !self.running() {
+            self.stop_sampler();
+        } else if self.sampler.is_none() {
             self.start_sampler(cx);
         }
         cx.notify();
     }
 
+    fn stop_sampler(&mut self) {
+        self.sampler = None;
+        self.sources.clear();
+        self.task_speeds.clear();
+        self.speed = 0.;
+    }
+
     fn start_sampler(&mut self, cx: &mut Context<'_, Self>) {
+        self.sources = downloads::source_status();
         self.sampled = (Instant::now(), downloads::bytes_received());
         let executor = cx.background_executor().clone();
         self.sampler =
@@ -154,11 +166,13 @@ impl DownloadsPanel {
             0.
         };
         self.sampled = (now, bytes);
-        if !running {
-            self.sampler = None;
+        if running && self.visible {
+            self.sources = downloads::source_status();
+        } else {
+            self.stop_sampler();
         }
         cx.notify();
-        running
+        self.sampler.is_some()
     }
 }
 
@@ -222,6 +236,9 @@ impl Render for DownloadsPanel {
             .gap_3()
             .when(self.running() || has_history, |page| {
                 page.child(self.toolbar(has_history, cx))
+            })
+            .when(!self.sources.is_empty(), |page| {
+                page.child(sources::section(&self.sources, cx))
             })
             .when(self.tasks.is_empty(), |page| {
                 page.child(Label::new(tr(cx, "downloads.empty")).text_color(muted))
