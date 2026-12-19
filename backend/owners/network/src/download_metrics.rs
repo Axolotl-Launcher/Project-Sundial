@@ -15,15 +15,16 @@ pub(super) fn headers(url: &str, duration: Duration) {
     }
 }
 
-pub fn hedge_started() {
-    Metrics::global().counter(metric::DOWNLOAD_HEDGES).inc();
+pub(super) fn record(event: axlauncher_network_spi::DownloadEvent) {
+    use axlauncher_network_spi::DownloadEvent;
+    let counter = match event {
+        DownloadEvent::HedgeStarted => metric::DOWNLOAD_HEDGES,
+        DownloadEvent::HedgeWon => metric::DOWNLOAD_HEDGES_WON,
+        DownloadEvent::Rescue => metric::DOWNLOAD_RESCUES,
+    };
+    Metrics::global().counter(counter).inc();
 }
-pub fn hedge_won() {
-    Metrics::global().counter(metric::DOWNLOAD_HEDGES_WON).inc();
-}
-pub fn rescue() {
-    Metrics::global().counter(metric::DOWNLOAD_RESCUES).inc();
-}
+
 pub fn tail(duration: Duration) {
     Metrics::global()
         .histogram(metric::DOWNLOAD_TAIL)

@@ -6,11 +6,10 @@ use std::io::Write;
 use std::path::Path;
 
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 use axlauncher_download_spi::DownloadJob;
 
-use axlauncher_network_spi::{DownloadBody, FetchError, Network};
+use axlauncher_network_spi::{DownloadBody, Network};
 use axlauncher_storage::AtomicFile;
 
 use super::{Admission, Transfer, TransferError};
@@ -18,9 +17,6 @@ use crate::blocking::blocking;
 use crate::resources::{BUFFER_BYTES, Lease};
 
 type BufferedBytes = (Vec<u8>, Lease);
-
-/// The time an admitted attempt may take, excluding its wait for connection capacity.
-const ATTEMPT_DEADLINE: Duration = Duration::from_secs(8);
 
 pub(crate) struct SmallAsset<'a> {
     destination: &'a Path,
@@ -63,11 +59,9 @@ impl<Net: Network> Transfer<'_, Net> {
         let admission = self.admit(self.attempts.request_count() != 0, None).await?;
         let buffer = self.resources.buffers.acquire().await;
         let attempt = self.receive_asset(admission, buffer, &asset, received);
-        let (bytes, buffer) = if self.hedges_allowed() {
-            within_deadline(attempt).await?
-        } else {
-            attempt.await?
-        };
+        let (bytes, buffer) = self
+            .with_deadline(attempt, "asset transfer timed out")
+            .await?;
         received.store(bytes.len() as u64, Ordering::Relaxed);
         let destination = asset.destination.to_owned();
         blocking(move || {
@@ -141,16 +135,4 @@ impl<Net: Network> Transfer<'_, Net> {
             .observe(crate::connections::Sample::Complete(true));
         Ok(bytes)
     }
-}
-
-async fn within_deadline(
-    attempt: impl Future<Output = Result<BufferedBytes, TransferError>>,
-) -> Result<BufferedBytes, TransferError> {
-    tokio::time::timeout(ATTEMPT_DEADLINE, attempt)
-        .await
-        .unwrap_or_else(|_| {
-            Err(TransferError::Body(FetchError::Retryable(
-                "asset transfer timed out".into(),
-            )))
-        })
 }

@@ -170,16 +170,20 @@ impl<Net: Network> Transfer<'_, Net> {
             let connection = self.dispatch(admission, None).await?;
             self.whole(connection, stage).await
         };
-        if let Some(size) = self
-            .plan
-            .job
-            .size
-            .filter(|_| crate::profile::tiny(self.plan.job.size) && self.hedges_allowed())
-        {
-            let deadline = Duration::from_secs(size.div_ceil(32 * 1024).max(8));
+        self.with_deadline(attempt, "file transfer timed out").await
+    }
+
+    async fn with_deadline<T>(
+        &self,
+        attempt: impl Future<Output = Result<T, TransferError>>,
+        message: &'static str,
+    ) -> Result<T, TransferError> {
+        let size = self.plan.job.size;
+        if let Some(bytes) = size.filter(|_| crate::profile::tiny(size) && self.hedges_allowed()) {
+            let deadline = Duration::from_secs(bytes.div_ceil(32 * 1024).max(8));
             return tokio::time::timeout(deadline, attempt)
                 .await
-                .map_err(tiny_timeout)?;
+                .map_err(|_| TransferError::Body(FetchError::Retryable(message.into())))?;
         }
         attempt.await
     }
@@ -359,9 +363,6 @@ impl<Net: Network> Transfer<'_, Net> {
         )
         .await
     }
-}
-fn tiny_timeout(_: tokio::time::error::Elapsed) -> TransferError {
-    TransferError::Body(FetchError::Retryable("file transfer timed out".into()))
 }
 mod budget;
 mod copy;

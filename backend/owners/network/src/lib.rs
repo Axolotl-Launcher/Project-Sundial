@@ -284,14 +284,8 @@ impl Network for ReqwestNetwork {
         mirrors.candidates(&self.health, &allowed, kind, size)
     }
     const TRY_COLD_RACE: fn() -> Option<Box<dyn Send>> = || Some(Box::new(race::cold_race()?));
-    const DOWNLOAD_EVENT: fn(&Self, axlauncher_network_spi::DownloadEvent) = |_, event| {
-        use axlauncher_network_spi::DownloadEvent;
-        match event {
-            DownloadEvent::HedgeStarted => download_metrics::hedge_started(),
-            DownloadEvent::HedgeWon => download_metrics::hedge_won(),
-            DownloadEvent::Rescue => download_metrics::rescue(),
-        }
-    };
+    const DOWNLOAD_EVENT: fn(&Self, axlauncher_network_spi::DownloadEvent) =
+        |_, event| download_metrics::record(event);
     async fn preconnect(&self, url: &str, protocol: DownloadProtocol) {
         if self.check_target(url).is_err()
             || self.health.snapshot(url).gate != axlauncher_network_spi::Gate::Ready
