@@ -1821,5 +1821,19 @@
   "discover.download-dialog.dependency-unavailable": "No release for this version",
   "discover.download-dialog.dependency-failed": "Could not check dependencies: {error}",
   "discover.download-dialog.saved": "Saved {count} files",
-  "discover.download-dialog.partial": "{count} files were not saved: {names}"
+  "discover.download-dialog.partial": "{count} files were not saved: {names}",
+  "downloads.title": "Downloads",
+  "downloads.active-count": "{count} in progress",
+  "downloads.limits": "Download limits",
+  "downloads.none-active": "No downloads in progress",
+  "downloads.history": "View download history",
+  "downloads.details": "View details",
+  "downloads.phase.processing": "Working",
+  "downloads.phase.resolve-pack": "Reading the modpack",
+  "downloads.phase.pack-archive": "Downloading the modpack",
+  "downloads.phase.content": "Downloading content",
+  "downloads.phase.game": "Downloading Minecraft",
+  "downloads.phase.java": "Preparing Java",
+  "downloads.phase.verify": "Verifying",
+  "downloads.phase.finish": "Finishing"
 }

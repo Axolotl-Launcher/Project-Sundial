@@ -90,11 +90,17 @@ impl RootView {
         let loaded = init.loaded;
         #[cfg(feature = "dev-tools")]
         let component_preview = cx.new(|cx| component_preview::ComponentPreview::new(window, cx));
+        let downloads = Self::new_downloads(&init.events, window, cx);
+        let download_indicator = {
+            let panel = downloads.clone();
+            cx.new(|cx| downloads::DownloadIndicator::new(panel, cx))
+        };
         Self {
             page: shell::Page::Home,
             navigation: shell::Navigation::default(),
             lab: cx.new(|cx| axlauncher_lab::LabHome::new(window, cx)),
-            downloads: Self::new_downloads(&init.events, window, cx),
+            downloads,
+            download_indicator,
             discover: Self::new_discover(&loaded, &init.events, &init.modpack_attempts, window, cx),
             #[cfg(feature = "dev-tools")]
             download_debug: init.download_debug,
@@ -199,6 +205,8 @@ impl RootView {
     ) -> Entity<downloads::DownloadsPanel> {
         let panel = cx.new(|cx| downloads::DownloadsPanel::new(events, cx));
         cx.subscribe_in(&panel, window, Self::modpack_download_action)
+            .detach();
+        cx.subscribe_in(&panel, window, Self::download_page_request)
             .detach();
         panel
     }

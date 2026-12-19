@@ -20,6 +20,8 @@ pub use breadcrumb::{breadcrumb, breadcrumb_item, folder_trail};
 mod home;
 mod indicators;
 mod tabs;
+mod title_popup;
+mod title_tools;
 
 pub use home::{
     home_account, home_dock, home_dock_actions, home_stat, home_stats, home_version_block,
@@ -30,6 +32,13 @@ pub use indicators::{
     tag,
 };
 pub use tabs::QuietTabs;
+pub use title_popup::{
+    title_popup, title_popup_detail, title_popup_detail_line, title_popup_empty,
+    title_popup_footer, title_popup_header, title_popup_row, title_popup_row_name,
+};
+pub use title_tools::{
+    title_account_capsule, title_count_badge, title_download_active, title_download_idle,
+};
 
 use std::sync::{Arc, LazyLock};
 
@@ -54,6 +63,8 @@ const TRAFFIC_LIGHT_X: crate::Pixels = px(14.);
 const TRAFFIC_LIGHT_Y: crate::Pixels = px(15.);
 const CONTROL_WIDTH: crate::Pixels = px(46.);
 const CONTROL_ICON: crate::Pixels = px(16.);
+const TOOLS_GAP: crate::Pixels = px(10.);
+const TOOLS_END: crate::Pixels = px(16.);
 const BRAND_GAP: crate::Pixels = px(10.);
 const BRAND_MARK_SIZE: crate::Pixels = px(28.);
 const BRAND_TEXT: crate::Pixels = px(18.);
@@ -94,9 +105,12 @@ fn client_decorations() -> Option<crate::WindowDecorations> {
 }
 
 /// Builds the 44px title bar with the brand mark and name and the window controls.
+///
+/// `tools` sit before the window controls, in reading order.
 pub fn shell_title_bar(
     brand: impl Into<SharedString>,
     trail: Div,
+    tools: Vec<AnyElement>,
     close_label: &'static str,
     exit_fullscreen_label: &'static str,
     window: &mut Window,
@@ -139,7 +153,26 @@ pub fn shell_title_bar(
                 .min_w(px(54.))
                 .flex_1(),
         )
+        .child(title_tools(
+            tools,
+            window_controls(window, cx).is_some(),
+            cx,
+        ))
         .children(window_controls(window, cx))
+}
+
+/// The trailing tools, closed by a divider when caption buttons follow them.
+fn title_tools(tools: Vec<AnyElement>, before_controls: bool, cx: &App) -> Div {
+    let has_tools = !tools.is_empty();
+    h_flex()
+        .h_full()
+        .flex_shrink_0()
+        .gap(TOOLS_GAP)
+        .children(tools)
+        .when(has_tools, |row| row.pr(TOOLS_END))
+        .when(has_tools && before_controls, |row| {
+            row.child(div().w(px(1.)).h(px(16.)).bg(cx.theme().border))
+        })
 }
 
 fn macos_fullscreen_controls(

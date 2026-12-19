@@ -1821,5 +1821,19 @@
   "discover.download-dialog.dependency-unavailable": "没有适用于此版本的发行版",
   "discover.download-dialog.dependency-failed": "无法检查依赖：{error}",
   "discover.download-dialog.saved": "已保存 {count} 个文件",
-  "discover.download-dialog.partial": "{count} 个文件没有保存：{names}"
+  "discover.download-dialog.partial": "{count} 个文件没有保存：{names}",
+  "downloads.title": "下载管理",
+  "downloads.active-count": "{count} 项进行中",
+  "downloads.limits": "下载限制",
+  "downloads.none-active": "没有正在进行的下载",
+  "downloads.history": "查看下载历史",
+  "downloads.details": "查看详情",
+  "downloads.phase.processing": "处理中",
+  "downloads.phase.resolve-pack": "正在解析整合包",
+  "downloads.phase.pack-archive": "正在下载整合包",
+  "downloads.phase.content": "正在下载内容",
+  "downloads.phase.game": "正在下载 Minecraft",
+  "downloads.phase.java": "正在准备 Java",
+  "downloads.phase.verify": "正在验证",
+  "downloads.phase.finish": "正在完成"
 }

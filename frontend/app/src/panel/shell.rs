@@ -105,12 +105,11 @@ impl Page {
 
 // Erase each button before collecting it: a full array of styled buttons
 // exhausts the Windows main-thread stack during an unoptimized first paint.
-fn primary_tiles(tile: impl Fn(Page) -> AnyElement) -> [AnyElement; 5] {
+fn primary_tiles(tile: impl Fn(Page) -> AnyElement) -> [AnyElement; 4] {
     [
         tile(Page::Home),
         tile(Page::Discover),
         tile(Page::Instances),
-        tile(Page::Downloads),
         tile(Page::Lab),
     ]
 }
@@ -181,6 +180,27 @@ impl RootView {
         layout.header(self.page.label(cx), tools.child(reload), cx)
     }
 
+    pub(super) fn download_page_request(
+        &mut self,
+        _: &axlauncher_ui::Entity<super::downloads::DownloadsPanel>,
+        request: &super::downloads::PageRequest,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let page = match request {
+            super::downloads::PageRequest::Tasks => Page::Downloads,
+            super::downloads::PageRequest::Limits => {
+                self.navigation.settings = navigation::SettingsSection::Network;
+                Page::Settings
+            }
+        };
+        self.select_page(page, window, cx);
+    }
+
+    fn title_tools(&self) -> Vec<AnyElement> {
+        vec![self.download_indicator.clone().into_any_element()]
+    }
+
     /// The settings notice and the latest operation result, when either exists.
     fn render_notices(&self, cx: &Context<'_, Self>) -> Option<axlauncher_ui::Div> {
         let notice = self.notice.clone().or_else(|| {
@@ -210,6 +230,7 @@ impl RootView {
         matches!(
             self.page,
             Page::Lab
+                | Page::Downloads
                 | Page::Accounts
                 | Page::Discover
                 | Page::Instances
@@ -305,6 +326,7 @@ impl Render for RootView {
             .child(shell_title_bar(
                 axlauncher_core::BRAND_NAME,
                 self.page_trail(cx),
+                self.title_tools(),
                 tr(cx, "window.close"),
                 tr(cx, "window.exit-fullscreen"),
                 window,

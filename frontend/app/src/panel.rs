@@ -3,9 +3,7 @@
 
 //! The desktop workspace and state shared across its pages.
 
-use std::collections::HashMap;
-use std::num::NonZeroU64;
-use std::path::{Path, PathBuf};
+use std::{collections::HashMap, num::NonZeroU64, path::Path, path::PathBuf};
 
 use axlauncher_core::desktop::accounts::SignInProxy;
 use axlauncher_core::desktop::bootstrap::DataRoot;
@@ -81,6 +79,7 @@ pub(crate) struct RootView {
     exports: HashMap<PathBuf, instances::ExportRun>,
     pack_checks: HashMap<InstanceId, discover_modpacks::CheckedPack>,
     downloads: Entity<downloads::DownloadsPanel>,
+    download_indicator: Entity<downloads::DownloadIndicator>,
     lab: Entity<axlauncher_lab::LabHome>,
     #[cfg(feature = "dev-tools")]
     download_debug: Entity<download_debug::DownloadDebug>,

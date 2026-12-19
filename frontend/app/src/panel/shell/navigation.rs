@@ -211,10 +211,6 @@ impl RootView {
         if page_changed && matches!(page, Page::Instances | Page::InstanceContent(_)) {
             self.load_pack_artwork(cx);
         }
-        if (self.page == Page::Downloads) != (page == Page::Downloads) {
-            self.downloads
-                .update(cx, |view, cx| view.set_visible(page == Page::Downloads, cx));
-        }
         if page_changed && page == Page::Lab {
             self.lab
                 .update(cx, |lab, cx| lab.open(self.paths.clone(), cx));
