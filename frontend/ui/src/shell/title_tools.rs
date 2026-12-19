@@ -35,16 +35,17 @@ const CAPSULE_CHEVRON: Pixels = px(14.);
 
 /// The bare download glyph shown while nothing is transferring.
 pub fn title_download_idle(open: bool, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
-    let hover = crate::rgba(colors.icon_button_hover);
+    let highlight = cx.theme().primary;
     h_flex()
         .size(TOOL_HEIGHT)
         .flex_shrink_0()
         .justify_center()
-        .rounded(PILL_RADIUS)
-        .when(open, |trigger| trigger.bg(hover))
-        .hover(move |style| style.bg(hover))
-        .text_color(cx.theme().foreground)
+        .text_color(if open {
+            highlight
+        } else {
+            cx.theme().foreground
+        })
+        .hover(move |style| style.text_color(highlight))
         .child(Icon::new(DesignIcon::ArrowDownToLine).size(PILL_ICON))
 }
 

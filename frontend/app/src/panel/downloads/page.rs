@@ -14,8 +14,8 @@ use axlauncher_core::desktop::events::{DesktopEvents, EventScope, EventView};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, App, AsyncApp, BackgroundExecutor, Button, Context, DesignIcon, EventEmitter,
-    Icon, IntoElement, Label, PageLayout, Render, ScrollHandle, Sizable, TagKind, Task, WeakEntity,
-    Window, div, h_flex, library, px, tag, v_flex,
+    IntoElement, Label, PageLayout, Render, ScrollHandle, Sizable, Task, WeakEntity, Window,
+    v_flex,
 };
 
 use crate::event_subscriptions::PanelSubscriptions;
@@ -27,6 +27,8 @@ mod indicator;
 mod summary;
 #[path = "task_card.rs"]
 mod task_card;
+#[path = "toolbar.rs"]
+mod toolbar;
 pub(super) use indicator::DownloadIndicator;
 use task_card::TaskCard;
 
@@ -63,6 +65,7 @@ pub(super) struct DownloadsPanel {
     speed: f64,
     task_speeds: HashMap<TaskId, f64>,
     featured: Option<TaskId>,
+    history: bool,
     located: Option<TaskId>,
     scroll: ScrollHandle,
     _subscription: PanelSubscriptions,
@@ -83,6 +86,7 @@ impl DownloadsPanel {
             speed: 0.,
             task_speeds: HashMap::new(),
             featured: None,
+            history: false,
             located: None,
             scroll: ScrollHandle::new(),
             _subscription: subscription,
@@ -143,11 +147,10 @@ impl DownloadsPanel {
 
     /// Opens the Downloads page, scrolled to `task` when it is still listed.
     fn show_tasks(&mut self, task: Option<TaskId>, cx: &mut Context<'_, Self>) {
+        self.history = task.is_none() && self.unfinished().next().is_none();
         self.located = task;
         let index = task.and_then(|id| self.tasks.iter().position(|listed| listed.id() == id));
-        if let Some(index) = index {
-            self.scroll.scroll_to_item(index);
-        }
+        self.scroll.scroll_to_item(index.unwrap_or_default());
         cx.emit(PageRequest::Tasks);
         cx.notify();
     }
@@ -232,46 +235,6 @@ impl DownloadsPanel {
             matches!(view.update(cx, Self::sample), Ok(true))
         } {}
     }
-
-    fn header_tools(&self, cx: &Context<'_, Self>) -> axlauncher_ui::Div {
-        let active = self.unfinished().count();
-        let has_history = self.tasks.iter().any(|task| task.state().is_finished());
-        let count = interpolate(
-            tr(cx, "downloads.active-count"),
-            &[("count", &active.to_string())],
-        );
-        let speed = h_flex()
-            .gap_2()
-            .child(
-                Icon::new(DesignIcon::ArrowDownToLine)
-                    .size(px(16.))
-                    .text_color(cx.theme().success),
-            )
-            .child(
-                div()
-                    .text_base()
-                    .font_weight(axlauncher_ui::FontWeight::BOLD)
-                    .child(summary::speed_label(self.speed)),
-            );
-        let clear = library::button("clear-finished-downloads", library::Tone::Subtle, cx)
-            .icon(DesignIcon::Trash)
-            .label(tr(cx, "downloads.clear"))
-            .on_click(cx.listener(Self::clear_finished));
-        let limits = library::button("download-limits", library::Tone::Subtle, cx)
-            .icon(DesignIcon::SlidersHorizontal)
-            .label(tr(cx, "downloads.limits"))
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(PageRequest::Limits)));
-        h_flex()
-            .gap_3()
-            .flex_wrap()
-            .when(active > 0, |row| {
-                row.child(tag("downloads-active", TagKind::Snapshot, count, cx))
-            })
-            .child(div().flex_1())
-            .when(self.running(), |row| row.child(speed))
-            .when(has_history, |row| row.child(clear))
-            .child(limits)
-    }
 }
 
 impl Render for DownloadsPanel {
@@ -281,6 +244,7 @@ impl Render for DownloadsPanel {
         let cards: Vec<_> = self
             .tasks
             .iter()
+            .filter(|task| !self.history || task.state().is_finished())
             .cloned()
             .map(|task| {
                 let speed = self.task_speed(task.id());
@@ -303,7 +267,7 @@ impl Render for DownloadsPanel {
                     .gap_3()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
-                    .when(self.tasks.is_empty(), |page| {
+                    .when(cards.is_empty(), |page| {
                         page.child(Label::new(tr(cx, "downloads.empty")).text_color(muted))
                     })
                     .children(cards),

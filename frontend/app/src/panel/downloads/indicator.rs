@@ -43,7 +43,8 @@ fn trigger(panel: &Entity<DownloadsPanel>, open: bool, cx: &App) -> AnyElement {
             .cursor_pointer()
             .into_any_element();
     };
-    let speed = (panel.speed > 0.).then(|| speed_label(panel.speed).into());
+    let rate = panel.task_speed(task.id());
+    let speed = (rate > 0.).then(|| speed_label(rate).into());
     title_download_active(
         task.label().to_owned(),
         speed,
@@ -118,7 +119,7 @@ impl DownloadPopup {
             tr(cx, "downloads.cancel"),
             cx,
         )
-        .disabled(!task.cancellable())
+        .disabled(!task.cancellable() || !running)
         .on_click(cx.listener(move |view, _, _, cx| {
             cx.stop_propagation();
             view.panel.update(cx, |panel, cx| panel.cancel_task(id, cx));

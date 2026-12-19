@@ -136,7 +136,7 @@ impl TaskCard {
 }
 
 impl RenderOnce for TaskCard {
-    fn render(mut self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+    fn render(mut self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let surfaces = SurfaceLevels::current(cx);
         let border = if self.located {
             cx.theme().primary
@@ -144,6 +144,7 @@ impl RenderOnce for TaskCard {
             surfaces.border
         };
         let header = self.header(cx);
+        let narrow = window.viewport_size().width < px(980.);
         v_flex()
             .id(ElementId::Name(self.task.id().to_string().into()))
             .flex_shrink_0()
@@ -159,7 +160,7 @@ impl RenderOnce for TaskCard {
                         .stages()
                         .iter()
                         .copied()
-                        .map(|stage| render_stage(stage, cx)),
+                        .map(|stage| render_stage(stage, narrow, cx)),
                 ),
             )
     }
@@ -225,7 +226,7 @@ fn stage_cell(width: Pixels, value: Option<String>, cx: &App) -> gpui::Div {
         .children(value)
 }
 
-fn render_stage(stage: StageSnapshot, cx: &App) -> impl IntoElement + use<> {
+fn render_stage(stage: StageSnapshot, narrow: bool, cx: &App) -> impl IntoElement + use<> {
     let label = tr(cx, stage_key(stage.kind()));
     let state = stage.state();
     let (status, status_color) = stage_status(state, cx);
@@ -269,8 +270,10 @@ fn render_stage(stage: StageSnapshot, cx: &App) -> impl IntoElement + use<> {
                 .children(progress.map(|state| quiet_progress("stage-progress", label, state, cx))),
         )
         .child(stage_cell(STAGE_PERCENT_WIDTH, percent, cx))
-        .child(stage_cell(STAGE_BYTES_WIDTH, bytes, cx))
-        .child(stage_cell(STAGE_FILES_WIDTH, file_count(stage, cx), cx))
+        .when(!narrow, |row| {
+            row.child(stage_cell(STAGE_BYTES_WIDTH, bytes, cx))
+                .child(stage_cell(STAGE_FILES_WIDTH, file_count(stage, cx), cx))
+        })
         .child(
             div()
                 .w(STAGE_STATUS_WIDTH)
