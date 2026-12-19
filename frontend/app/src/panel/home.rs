@@ -17,6 +17,7 @@ mod hero;
 mod info;
 mod launch;
 mod news;
+mod picker;
 mod quick;
 mod recent;
 mod scroll;

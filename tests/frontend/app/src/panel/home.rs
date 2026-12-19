@@ -169,3 +169,74 @@ fn check_feed_scroll(
     wheel(test, 60.);
     assert_eq!(frame(test, 200), top - px(60.));
 }
+
+#[cfg(debug_assertions)]
+#[test]
+fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
+    use axlauncher_state::profile::{self, Game};
+    use axlauncher_storage::{DataDir, DataPath};
+    let root = crate::test_tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?;
+    let profiles = data.path(DataPath::Profiles);
+    let first = profile::create(profiles, "First", Game::new("1.21.1"))?;
+    let second = profile::create(profiles, "Second", Game::new("1.20.4"))?;
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (handle, view) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
+        })
+    })?;
+    let mut test = VisualTestContext::from_window(handle, &app);
+    test.simulate_resize(axlauncher_ui::size(px(1250.), px(850.)));
+    view.update(&mut test, |root, cx| {
+        root.select_instance(first.clone(), cx)
+    });
+    test.run_until_parked();
+    test.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(test.debug_bounds("home-instance-arrow").unwrap().size.width >= px(44.));
+    for (trigger, label, path) in [
+        ("home-instance-name", "Second", second),
+        ("home-instance-arrow", "First", first),
+    ] {
+        switch_via_picker(&mut test, &view, trigger, label, &path);
+    }
+    app.quit();
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+fn switch_via_picker(
+    test: &mut VisualTestContext,
+    view: &gpui::Entity<RootView>,
+    trigger: &'static str,
+    label: &str,
+    path: &std::path::Path,
+) {
+    let hit = test.debug_bounds(trigger).unwrap();
+    test.simulate_click(hit.center(), gpui::Modifiers::default());
+    test.run_until_parked();
+    let row = menu_item_bounds(test, label);
+    test.simulate_click(row.center(), gpui::Modifiers::default());
+    test.run_until_parked();
+    test.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        assert_eq!(view.read(cx).page, crate::panel::shell::Page::Home);
+        assert!(view.read(cx).instances.is_selected(path));
+    });
+}
+
+#[cfg(debug_assertions)]
+fn menu_item_bounds(test: &mut VisualTestContext, label: &str) -> gpui::Bounds<Pixels> {
+    test.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        let nodes = axlauncher_ui::accessibility_snapshots(w);
+        nodes
+            .into_iter()
+            .find(|n| n.role() == Some(axlauncher_ui::Role::MenuItem) && n.label() == Some(label))
+            .unwrap()
+            .bounds()
+    })
+}

@@ -9,7 +9,8 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, Div, FontWeight, Image, ImageFormat, ObjectFit, Window, div, img, library, px,
+    AnyElement, App, Div, FontWeight, Image, ImageFormat, ImageSource, ObjectFit, Window, div, img,
+    library, px,
 };
 
 use std::{
@@ -176,13 +177,7 @@ impl Artwork {
         cx: &mut App,
     ) -> Div {
         let icon = self.picture(entry, InstanceArt::Icon, window, cx);
-        let initials = entry
-            .name()
-            .split_whitespace()
-            .filter_map(|word| word.chars().next())
-            .take(2)
-            .collect::<String>()
-            .to_uppercase();
+        let initials = initials(entry);
         div()
             .size(px(if large { 82. } else { 56. }))
             .rounded(px(if large { 18. } else { 13. }))
@@ -200,6 +195,32 @@ impl Artwork {
             .children(icon)
     }
 
+    pub(super) fn picker_art(
+        &self,
+        entry: &Instance,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl Fn(&App) -> AnyElement + use<> {
+        let icon = self.source(entry, InstanceArt::Icon, window, cx);
+        let letters = initials(entry);
+        move |cx| {
+            let picture = icon.clone().map(picker_image);
+            div()
+                .size(px(36.))
+                .flex_shrink_0()
+                .rounded(px(9.))
+                .bg(axlauncher_ui::SurfaceLevels::current(cx).floor)
+                .flex()
+                .items_center()
+                .justify_center()
+                .font_weight(FontWeight::BOLD)
+                .text_sm()
+                .when(picture.is_none(), |well| well.child(letters.clone()))
+                .children(picture)
+                .into_any_element()
+        }
+    }
+
     fn picture(
         &self,
         entry: &Instance,
@@ -207,26 +228,35 @@ impl Artwork {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<AnyElement> {
-        let custom = self
-            .custom
-            .get(&(entry.id(), kind))
-            .and_then(|art| art.image.clone());
-        let picture = if let Some(image) = custom {
-            img(image)
-        } else {
-            let urls = self.projects.get(&key(entry)?)?;
-            let url = match kind {
-                InstanceArt::Cover => urls.cover.as_deref()?,
-                InstanceArt::Icon => urls.icon.as_deref()?,
-            };
-            img(self.images.load(url, window, cx)?)
-        };
+        let source = self.source(entry, kind, window, cx)?;
         Some(
-            picture
+            img(source)
                 .size_full()
                 .object_fit(ObjectFit::Cover)
                 .into_any_element(),
         )
+    }
+
+    fn source(
+        &self,
+        entry: &Instance,
+        kind: InstanceArt,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<ImageSource> {
+        let custom = self
+            .custom
+            .get(&(entry.id(), kind))
+            .and_then(|art| art.image.clone());
+        if let Some(image) = custom {
+            return Some(image.into());
+        }
+        let urls = self.projects.get(&key(entry)?)?;
+        let url = match kind {
+            InstanceArt::Cover => urls.cover.as_deref()?,
+            InstanceArt::Icon => urls.icon.as_deref()?,
+        };
+        self.images.load(url, window, cx).map(Into::into)
     }
 
     pub(super) fn new(cx: &mut App) -> Self {
@@ -245,4 +275,21 @@ fn key(entry: &Instance) -> Option<Project> {
         Provider::from(link.project.platform()?),
         link.project.id().to_owned(),
     ))
+}
+
+fn initials(entry: &Instance) -> String {
+    entry
+        .name()
+        .split_whitespace()
+        .filter_map(|word| word.chars().next())
+        .take(2)
+        .collect::<String>()
+        .to_uppercase()
+}
+
+fn picker_image(source: ImageSource) -> impl IntoElement {
+    img(source)
+        .size_full()
+        .rounded(px(9.))
+        .object_fit(ObjectFit::Cover)
 }

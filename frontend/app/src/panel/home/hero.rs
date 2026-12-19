@@ -6,9 +6,9 @@
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Div, FontWeight, Hsla, Icon, Pixels,
-    QuietMenuItem, TagKind, WeakEntity, Window, div, h_flex, library, linear_color_stop,
-    linear_gradient, px, quiet_dropdown, tag, v_flex,
+    ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Div, Hsla, Pixels, QuietMenuItem,
+    TagKind, WeakEntity, Window, div, h_flex, library, linear_color_stop, linear_gradient, px,
+    quiet_dropdown, tag, v_flex,
 };
 
 use crate::i18n::tr;
@@ -17,6 +17,7 @@ use crate::panel::instances::{loader_kind, loader_label};
 use crate::panel::shell::Page;
 
 use super::launch::{self, HERO};
+use super::picker::Placement;
 use super::recent::{Ago, now, stat};
 use super::{Geometry, RootView};
 
@@ -95,14 +96,6 @@ impl RootView {
             .and_then(|game| game.base().map(str::to_owned))
             .unwrap_or_else(|| tr(cx, "instances.no-version").to_owned());
 
-        let name = div()
-            .min_w_0()
-            .truncate()
-            .text_size(size)
-            .line_height(size * 1.2)
-            .font_weight(FontWeight::EXTRA_BOLD)
-            .text_color(cx.theme().foreground)
-            .child(instance.name().to_owned());
         let tags = h_flex()
             .gap_2()
             .child(tag(
@@ -130,49 +123,8 @@ impl RootView {
                 .min_w_0()
                 .gap_2()
                 .flex_1()
-                .child(
-                    h_flex()
-                        .min_w_0()
-                        .gap_2()
-                        .child(name.id("home-instance-name").cursor_pointer().on_click(
-                            cx.listener(move |view, _, window, cx| {
-                                view.show_instance_content(id, window, cx)
-                            }),
-                        ))
-                        .child(self.instance_picker("home-instance-picker", cx)),
-                )
+                .child(self.instance_picker(instance, Placement::Hero(size), cx))
                 .child(tags),
-        )
-    }
-
-    /// The arrow beside the instance name opens the same list in both placements.
-    pub(super) fn instance_picker(&self, id: &'static str, cx: &Context<'_, Self>) -> AnyElement {
-        let chevron = Icon::new(DesignIcon::ChevronDown)
-            .size(px(20.))
-            .text_color(cx.theme().muted_foreground);
-        let trigger = library::button(id, library::Tone::Plain, cx)
-            .h_auto()
-            .px_2()
-            .ml(px(-8.))
-            .max_w_full()
-            .accessibility_label(tr(cx, "home.switch-instance"))
-            .debug_selector(move || id.into())
-            .child(chevron);
-        let choices: Vec<_> = self
-            .instances
-            .entries()
-            .map(|entry| {
-                let directory = entry.location().directory().to_owned();
-                let selected = self.instances.is_selected(&directory);
-                (entry.name().to_owned(), directory, selected)
-            })
-            .collect();
-        let root = cx.weak_entity();
-        quiet_dropdown(
-            trigger,
-            Anchor::TopLeft,
-            choices.is_empty(),
-            move |menu, _, _| picker_menu(menu, &choices, &root),
         )
     }
 
@@ -287,21 +239,6 @@ fn update_root(
         .unwrap_or_else(|error| tracing::debug!(%error, "Home closed"));
 }
 
-type Choice = (String, std::path::PathBuf, bool);
-
-fn picker_menu(
-    menu: axlauncher_ui::QuietMenu,
-    choices: &[Choice],
-    root: &WeakEntity<RootView>,
-) -> axlauncher_ui::QuietMenu {
-    choices.iter().fold(
-        menu.min_w(px(260.)).scrollable(true),
-        |menu, (name, directory, selected)| {
-            menu.item(picker_item(name, directory, *selected, root.clone()))
-        },
-    )
-}
-
 fn folder_item(
     root: &WeakEntity<RootView>,
     directory: &std::path::Path,
@@ -329,21 +266,6 @@ fn settings_item(
             update_root(&root, cx, |view, cx| {
                 view.open_instance_settings(&directory, window, cx)
             });
-        })
-}
-
-fn picker_item(
-    name: &str,
-    directory: &std::path::Path,
-    selected: bool,
-    root: WeakEntity<RootView>,
-) -> QuietMenuItem {
-    let directory = directory.to_owned();
-    QuietMenuItem::new(name.to_owned())
-        .checked(selected)
-        .on_click(move |_, cx| {
-            let directory = directory.clone();
-            update_root(&root, cx, |view, cx| view.select_instance(directory, cx));
         })
 }
 

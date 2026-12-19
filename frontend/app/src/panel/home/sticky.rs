@@ -5,14 +5,13 @@
 
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{
-    ActiveTheme, App, Context, Div, FontWeight, Pixels, Window, div, h_flex, px, v_flex,
-};
+use axlauncher_ui::{ActiveTheme, App, Context, Div, Pixels, Window, div, h_flex, px, v_flex};
 
 use crate::i18n::{interpolate, tr};
 use crate::panel::accounts::{AccountPlacement, account_block};
 
 use super::launch::PINNED;
+use super::picker::Placement;
 use super::recent::version_text;
 use super::{Geometry, RootView};
 
@@ -102,13 +101,6 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
-        let name = div()
-            .min_w_0()
-            .truncate()
-            .text_size(px(18.))
-            .font_weight(FontWeight::BOLD)
-            .text_color(cx.theme().foreground)
-            .child(instance.name().to_owned());
         h_flex()
             .min_w_0()
             .flex_1()
@@ -121,12 +113,7 @@ impl RootView {
                 v_flex()
                     .min_w_0()
                     .flex_1()
-                    .child(
-                        h_flex()
-                            .gap_2()
-                            .child(name)
-                            .child(self.instance_picker("home-pinned-picker", cx)),
-                    )
+                    .child(self.instance_picker(instance, Placement::Pinned, cx))
                     .child(
                         div()
                             .truncate()
