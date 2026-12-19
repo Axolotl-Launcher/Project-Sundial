@@ -58,6 +58,10 @@ impl Connections {
         }
     }
 
+    pub(crate) fn endgame(&self, lane: Lane) -> bool {
+        let state = self.state();
+        !state.waiting[lane as usize] && state.active * 2 < state.limit
+    }
     pub(crate) fn usage(&self) -> (usize, usize) {
         let state = self.state();
         (state.active, state.limit)

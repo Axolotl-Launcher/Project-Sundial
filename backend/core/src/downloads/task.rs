@@ -220,7 +220,7 @@ impl StageHandle {
 
     pub fn pack_downloader(&self, origins: PackOrigins) -> StageDownloader {
         StageDownloader::new(
-            super::download_transport::Downloads::new(super::download_transport::Route::Pack(
+            super::download_transport::Downloads::new(super::download_transport::Route::pack(
                 origins,
             )),
             self.progress(),

@@ -4,8 +4,8 @@
 use std::time::{Duration, SystemTime};
 
 use axlauncher_network_spi::{
-    ByteRange, DownloadBody, DownloadEtag, DownloadRepresentation, DownloadResponse, FetchError,
-    RangeRequest, ResponseRange,
+    ByteRange, DownloadBody, DownloadEtag, DownloadProtocol, DownloadRepresentation,
+    DownloadResponse, FetchError, Phase, RangeRequest, ResponseRange, TransportFailure,
 };
 use bytes::Bytes;
 use reqwest::header::{
@@ -14,6 +14,37 @@ use reqwest::header::{
 };
 use reqwest::{Client, Response, StatusCode, Version};
 use url::Url;
+
+pub(super) async fn open_download_inner(
+    files: &crate::file_pool::FileTransports,
+    redirect: Option<&RangeRedirect>,
+    permit: Option<tokio::sync::SemaphorePermit<'static>>,
+    url: &str,
+    protocol: DownloadProtocol,
+    range: Option<RangeRequest<'_>>,
+) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
+    let open =
+        async |client: &reqwest::Client, version| open(client, url, version, range, redirect).await;
+    let response = match protocol {
+        DownloadProtocol::Automatic => {
+            files
+                .auto
+                .send(url, async |client| open(client, None).await)
+                .await
+        }
+        DownloadProtocol::Http1 => open(&files.http1, Some(reqwest::Version::HTTP_11)).await,
+        DownloadProtocol::Http2 => {
+            let version = Some(reqwest::Version::HTTP_2);
+            files
+                .http2
+                .send(url, async |client| open(client, version).await)
+                .await
+        }
+    };
+    let mut response = response.map_err(FetchError::from)?;
+    response.body._permit = permit;
+    Ok(response)
+}
 
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(30);
 const FILE_READ_TIMEOUT: Duration = Duration::from_secs(30);
@@ -29,13 +60,12 @@ pub(super) async fn open(
     version: Option<Version>,
     range: Option<RangeRequest<'_>>,
     range_redirect: Option<&RangeRedirect>,
-    connect_failed: impl Fn(),
 ) -> Result<DownloadResponse<ResponseBody>, TransferError> {
-    let mut response = send(client, url, version, range, &connect_failed).await?;
+    let mut response = send(client, url, version, range).await?;
     if let Some(probe) = range_redirect.filter(|_| range.is_some())
         && let Some(target) = probe.resolve(&response).await
     {
-        response = send(client, target.as_str(), version, range, &connect_failed).await?;
+        response = send(client, target.as_str(), version, range).await?;
     }
     Ok(describe(response).await?)
 }
@@ -46,14 +76,21 @@ pub(super) struct RangeRedirect {
     host: &'static str,
     client: Client,
     allows: fn(&Url) -> bool,
+    health: std::sync::Arc<crate::health::Book>,
 }
 
 impl RangeRedirect {
-    pub(super) fn new(host: &'static str, client: Client, allows: fn(&Url) -> bool) -> Self {
+    pub(super) fn new(
+        host: &'static str,
+        client: Client,
+        allows: fn(&Url) -> bool,
+        health: std::sync::Arc<crate::health::Book>,
+    ) -> Self {
         Self {
             host,
             client,
             allows,
+            health,
         }
     }
 
@@ -64,13 +101,18 @@ impl RangeRedirect {
         {
             return None;
         }
-        let probe = send(&self.client, response.url().as_str(), None, None, || {})
+        let probe = send(&self.client, response.url().as_str(), None, None)
             .await
             .ok()?;
         if !is_download_redirect(probe.status()) {
             return None;
         }
-        redirect_target(&probe, self.allows)
+        redirect_target(&probe, self.allows).filter(|target| {
+            matches!(
+                self.health.snapshot(target.as_str()).gate,
+                axlauncher_network_spi::Gate::Ready
+            )
+        })
     }
 }
 
@@ -102,7 +144,6 @@ async fn send(
     url: &str,
     version: Option<Version>,
     range: Option<RangeRequest<'_>>,
-    connect_failed: impl FnOnce(),
 ) -> Result<Response, TransferError> {
     let mut request = client.get(url).header(ACCEPT_ENCODING, "identity");
     if let Some(version) = version {
@@ -122,13 +163,8 @@ async fn send(
     }
     let response = tokio::time::timeout(RESPONSE_TIMEOUT, request.send())
         .await
-        .map_err(|_| TransferError::Timeout("download response timed out".into()))?
-        .map_err(|error| {
-            if error.is_connect() {
-                connect_failed();
-            }
-            request_error(error)
-        })?;
+        .map_err(|_| timeout(Phase::Response))?
+        .map_err(|error| request_error(error, Phase::Response))?;
     let received = response.version();
     let compatible = match version {
         #[compat(
@@ -183,7 +219,11 @@ async fn describe(response: Response) -> Result<DownloadResponse<ResponseBody>, 
         length,
         range,
         representation,
-        body: ResponseBody { response, timeout },
+        body: ResponseBody {
+            response,
+            timeout,
+            _permit: None,
+        },
     })
 }
 
@@ -284,6 +324,7 @@ fn parse_range(value: &str) -> Option<ResponseRange> {
 pub(super) struct ResponseBody {
     response: Response,
     timeout: Duration,
+    _permit: Option<tokio::sync::SemaphorePermit<'static>>,
 }
 
 impl DownloadBody for ResponseBody {
@@ -296,15 +337,14 @@ impl ResponseBody {
     pub(super) async fn read(&mut self) -> Result<Option<Bytes>, TransferError> {
         tokio::time::timeout(self.timeout, self.response.chunk())
             .await
-            .map_err(|_| TransferError::Timeout("download body read timed out".into()))?
-            .map_err(request_error)
+            .map_err(|_| timeout(Phase::Body))?
+            .map_err(|error| request_error(error, Phase::Body))
     }
 }
 
 pub(super) enum TransferError {
     Fetch(FetchError),
     Redirect(String),
-    Timeout(String),
 }
 
 impl From<FetchError> for TransferError {
@@ -318,31 +358,32 @@ impl From<TransferError> for FetchError {
         match error {
             TransferError::Fetch(error) => error,
             TransferError::Redirect(detail) => Self::Fatal(detail),
-            TransferError::Timeout(detail) => Self::Retryable(detail),
         }
     }
 }
 
-fn request_error(error: reqwest::Error) -> TransferError {
-    use std::error::Error as _;
-    use std::fmt::Write as _;
+fn timeout(phase: Phase) -> FetchError {
+    FetchError::Transport {
+        kind: TransportFailure::Timeout(phase),
+        detail: format!("download {phase:?} timed out"),
+    }
+}
 
+pub(super) fn request_error(error: reqwest::Error, phase: Phase) -> TransferError {
     let error = error.without_url();
-    let mut detail = error.to_string();
-    let mut cause = error.source();
-    while let Some(error) = cause {
-        let _ = write!(detail, ": {error}");
-        cause = error.source();
-    }
+    let detail = crate::failure::detail(&error);
     if error.is_redirect() {
-        TransferError::Redirect(detail)
-    } else if error.is_timeout() {
-        TransferError::Timeout(detail)
-    } else if error.is_builder() {
-        FetchError::Fatal(detail).into()
-    } else {
-        FetchError::Retryable(detail).into()
+        return TransferError::Redirect(detail);
     }
+    if error.is_builder() {
+        return FetchError::Fatal(detail).into();
+    }
+    let kind = crate::failure::classify(&error, phase);
+    FetchError::Transport {
+        kind,
+        detail: format!("{kind:?}: {detail}"),
+    }
+    .into()
 }
 
 #[cfg(test)]

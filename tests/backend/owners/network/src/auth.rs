@@ -10,7 +10,7 @@ use axlauncher_network_spi::auth::ApiKey;
 
 #[test]
 fn fallen_proxy_preserves_minecraft_methods_paths_and_queries() {
-    let host = ServiceHost::parse("proxy.example.invalid").unwrap();
+    let host = "proxy.example.invalid".parse::<ServiceHost>().unwrap();
     for (path, body) in [
         ("/launcher/login", Some(Body::Json("{}".into()))),
         ("/entitlements/license?requestId=test", None),
@@ -30,7 +30,7 @@ fn fallen_proxy_preserves_minecraft_methods_paths_and_queries() {
 
 #[test]
 fn fallen_proxy_only_accepts_marked_official_minecraft_service_requests() {
-    let host = ServiceHost::parse("proxy.example.invalid").unwrap();
+    let host = "proxy.example.invalid".parse::<ServiceHost>().unwrap();
     let unmarked = Request::new(
         "https://api.minecraftservices.com/minecraft/profile",
         "test",

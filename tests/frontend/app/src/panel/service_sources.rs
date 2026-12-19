@@ -47,15 +47,7 @@ fn settings_replies_project_only_new_commits_from_the_active_scope() {
         content: axlauncher_core::desktop::bootstrap::content_client(&events),
     };
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
-        kit::init(cx);
-        Palette::Dark.install(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| RootView::new(startup, window, cx))
-        })
-        .unwrap()
-    });
-    let mut window = VisualTestContext::from_window(handle, &app);
+    let (mut window, view) = settings_window(&app, startup);
     let workspace = root.path().join("workspace");
     std::fs::create_dir(&workspace).unwrap();
     let expected_workspace = canonical_game_path(&workspace).unwrap();
@@ -79,9 +71,34 @@ fn settings_replies_project_only_new_commits_from_the_active_scope() {
                 expected_workspace
             );
             assert!(settings.service_sources().fallen_proxy());
+            let (_, select) = view
+                .download_sources
+                .selectors()
+                .into_iter()
+                .find(|(field, _)| matches!(field, DownloadSource::ContentFiles))
+                .unwrap();
+            assert_eq!(
+                select.read(cx).selected_value(),
+                Some(&SourcePreference::Auto)
+            );
         });
     }
     app.quit();
+}
+
+fn settings_window(
+    app: &TestAppContext,
+    startup: Startup,
+) -> (VisualTestContext, Entity<RootView>) {
+    let (handle, view) = app.update(|cx| {
+        kit::init(cx);
+        Palette::Dark.install(cx);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| RootView::new(startup, window, cx))
+        })
+        .unwrap()
+    });
+    (VisualTestContext::from_window(handle, app), view)
 }
 
 fn installed_data(root: &std::path::Path) -> DataDir {
@@ -171,15 +188,7 @@ fn a_reload_retries_when_a_newer_settings_commit_was_already_rendered() {
     )
     .unwrap();
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
-        kit::init(cx);
-        Palette::Dark.install(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| RootView::new(Startup::from_snapshot(startup), window, cx))
-        })
-        .unwrap()
-    });
-    let mut window = VisualTestContext::from_window(handle, &app);
+    let (mut window, view) = settings_window(&app, Startup::from_snapshot(startup));
     window.update(|window, cx| {
         view.update(cx, |view, cx| {
             view.apply_settings_commit(Some(&commit), window, cx);
@@ -233,6 +242,7 @@ fn preferences_are_saved_independently_and_reloaded_for_new_downloads() {
     }))
     .unwrap();
     let choices = [
+        (DownloadSource::ContentFiles, SourcePreference::OfficialOnly),
         (
             DownloadSource::MinecraftMetadata,
             SourcePreference::MirrorPreferred,

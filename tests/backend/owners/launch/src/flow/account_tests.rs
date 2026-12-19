@@ -7,7 +7,7 @@ use axlauncher_network_spi::ServiceHost;
 #[test]
 fn fallen_proxy_jvm_arguments_apply_only_to_opted_in_microsoft_sessions() {
     let fixture = Fixture::new();
-    let proxy = ServiceHost::parse("proxy.example.invalid").unwrap();
+    let proxy = "proxy.example.invalid".parse::<ServiceHost>().unwrap();
     let java = FakeJava::found(fixture.java());
     let microsoft = Session::microsoft_preview("OnlinePlayer", "profile-uuid");
     let offline = Session::offline("OfflinePlayer");

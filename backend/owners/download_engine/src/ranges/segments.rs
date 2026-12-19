@@ -13,6 +13,7 @@ const SEGMENT_TIME: Duration = Duration::from_secs(2);
 
 pub(super) struct Segments {
     min_split: u64,
+    base: u64,
     running: Vec<Arc<SegmentActivity>>,
 }
 
@@ -20,10 +21,18 @@ impl Segments {
     pub(super) fn new(min_split: u64) -> Self {
         Self {
             min_split,
+            base: min_split,
             running: Vec::new(),
         }
     }
 
+    pub(super) fn endgame(&mut self, enabled: bool) {
+        self.min_split = if enabled {
+            self.base.min(64 * 1024)
+        } else {
+            self.base
+        };
+    }
     pub(super) fn start(&mut self, interval: ByteRange, opened: bool) -> Arc<SegmentActivity> {
         let segment = Arc::new(SegmentActivity::new(interval, opened));
         self.running.push(segment.clone());

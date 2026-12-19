@@ -15,23 +15,24 @@ use axlauncher_storage::AtomicFile;
 use crate::DownloadJob;
 use crate::blocking::{blocking, until_cancelled};
 use crate::resources::Quotas;
-use crate::retry::WaitBudget;
+
 use crate::transfer::{TransferError, TransferResources};
-use crate::verify::{Verification, already_verified, has_digest};
+use crate::verify::{Verification, already_verified, trusted};
 use crate::weighted::WeightedConnections;
 
+mod candidates;
 mod policy;
 mod source;
-mod sources;
+use candidates::Candidates;
 pub use policy::DownloadPolicy;
-use source::{Source, SourcePriority, SourceResources, source_failure};
-use sources::ordered_sources;
+use source::{Source, SourcePriority, SourceResources};
 
 /// The scheduler and shared resources for full and ranged file transfers.
 pub struct DownloadEngine {
     policy: DownloadPolicy,
     resources: TransferResources,
     hosts: Quotas<String>,
+    lanes: [crate::rescue::LaneFiles; 2],
     destinations: Quotas<PathBuf>,
     connection_shares: [WeightedConnections; 2],
 }
@@ -52,6 +53,7 @@ impl DownloadEngine {
                 policy.bytes_per_second,
             ),
             hosts: Quotas::default(),
+            lanes: Default::default(),
             destinations: Quotas::default(),
             connection_shares: std::array::from_fn(|_| {
                 WeightedConnections::new(policy.connections.get(), policy.min_split.get())
@@ -113,7 +115,7 @@ impl DownloadEngine {
         job: DownloadJob<'_>,
         verify: impl Fn(&mut File) -> io::Result<()> + Send + Sync + 'static,
     ) -> Result<(), String> {
-        let verify: Verification = Arc::new(verify);
+        let verify = Verification::Custom(Arc::new(verify));
         self.download_job(
             network,
             job,
@@ -139,7 +141,7 @@ impl DownloadEngine {
         begin_commit: impl FnOnce() -> bool,
         written: &Arc<AtomicU64>,
     ) -> Result<(), DownloadFailure> {
-        let verify = digest.map(crate::verify::extra_digest);
+        let verify = digest.map(Verification::Digest);
         self.download_job(
             network,
             job,
@@ -209,49 +211,17 @@ impl DownloadEngine {
         verify: Option<&Verification>,
         written: &Arc<AtomicU64>,
     ) -> Result<AtomicFile, DownloadFailure> {
-        let mut sources: Vec<_> = ordered_sources(network, job.sources, has_digest(job, verify))
-            .into_iter()
-            .map(|url| Source::new(url, job))
-            .collect();
+        let mut candidates = Candidates::new(job, trusted(job, verify));
         let resources = SourceResources::new(
             &self.policy,
             &self.resources,
             &self.hosts,
             &self.connection_shares,
         );
-        let mut wait = WaitBudget::default();
-        while let Some(source) = self.ready_source(&mut sources, &mut wait).await {
-            let error = match source
-                .attempt(&resources, network, job, verify, &mut wait, written)
-                .await
-            {
-                Ok(staging) => return Ok(staging),
-                Err(error @ TransferError::Disk(_)) => return Err(error.to_string().into()),
-                Err(error) => error,
-            };
-            source.failed(error);
-        }
-        Err(source_failure(&sources, job.sources))
-    }
-
-    async fn ready_source<'a, 'url>(
-        &self,
-        sources: &'a mut [Source<'url>],
-        wait: &mut WaitBudget,
-    ) -> Option<&'a mut Source<'url>> {
-        let (mut index, mut priority) = self.next_candidate(sources)?;
-        while !sources[index].ready(priority, wait).await {
-            (index, priority) = self.next_candidate(sources)?;
-        }
-        Some(&mut sources[index])
-    }
-
-    fn next_candidate(&self, sources: &[Source<'_>]) -> Option<(usize, SourcePriority)> {
-        sources
-            .iter()
-            .enumerate()
-            .filter_map(|(index, source)| Some((index, source.priority(&self.resources)?)))
-            .min_by_key(|(_, priority)| (priority.delay, priority.used))
+        let lane = &self.lanes[crate::connections::Lane::for_mode(job.mode) as usize];
+        candidates
+            .run(&resources, network, verify, written, lane)
+            .await
     }
 }
 
