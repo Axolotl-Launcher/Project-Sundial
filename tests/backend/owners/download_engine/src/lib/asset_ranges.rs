@@ -7,7 +7,7 @@ use std::num::NonZeroUsize;
 use std::path::Path;
 use std::time::Duration;
 
-use axlauncher_download_spi::{DownloadJob, DownloadMode};
+use axlauncher_download_spi::{DownloadJob, DownloadPurpose};
 use axlauncher_network_spi::{
     ByteRange, DownloadBody, DownloadCandidate, DownloadProtocol, DownloadResponse, FetchError,
     Network, RangeRequest, ResponseRange,
@@ -143,13 +143,13 @@ fn engine(connections: usize) -> DownloadEngine {
 
 fn streamed_asset(path: &Path, size: u64) -> DownloadJob<'_> {
     DownloadJob {
-        mode: DownloadMode::MinecraftAsset,
+        purpose: DownloadPurpose::GameAsset,
         ..job(path, &[PRIMARY], size)
     }
 }
 
 #[test]
-fn an_asset_above_the_buffer_starts_with_one_range_over_the_object() {
+fn a_tiny_asset_above_the_buffer_uses_one_whole_request() {
     paused(async {
         let root = test_tempfile::tempdir().unwrap();
         let path = root.path().join("asset");
@@ -160,13 +160,7 @@ fn an_asset_above_the_buffer_starts_with_one_range_over_the_object() {
             .await
             .unwrap();
 
-        assert_eq!(
-            network.ranges(),
-            [Some(ByteRange {
-                start: 0,
-                end: 65537
-            })]
-        );
+        assert_eq!(network.ranges(), [None]);
         assert_eq!(fs::read(&path).unwrap(), pattern(0, network.total));
     });
 }
@@ -235,7 +229,7 @@ fn a_large_asset_takes_free_connections_once_its_peers_finish() {
             engine.download(
                 &network,
                 DownloadJob {
-                    mode: DownloadMode::MinecraftAsset,
+                    purpose: DownloadPurpose::GameAsset,
                     ..job(path, sources, MIB)
                 },
             )

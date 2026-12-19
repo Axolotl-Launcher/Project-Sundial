@@ -5,6 +5,8 @@ use std::fs::{self, File};
 use std::io::{self, Seek};
 use std::path::Path;
 
+pub(crate) mod partial;
+
 /// A private file written alongside its destination and removed on drop.
 pub struct AtomicFile(tempfile::NamedTempFile);
 

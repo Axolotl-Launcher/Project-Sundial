@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use axlauncher_download_spi::{
-    DownloadFailure, DownloadJob, DownloadMode, ExtraDigest, FileDownloader, MissingFile,
+    DownloadFailure, DownloadJob, DownloadPurpose, ExtraDigest, FileDownloader, MissingFile,
     PackOrigins,
 };
 use axlauncher_spi::{curseforge, modrinth};
@@ -104,14 +104,14 @@ impl DownloadSource {
             sha1: self.sha1.as_deref(),
             sha1_alternatives: &[],
             size: Some(self.size),
-            mode: axlauncher_download_spi::DownloadMode::Standalone,
+            purpose: axlauncher_download_spi::DownloadPurpose::ContentFile { batch: false },
         }
     }
 
     /// Carries the catalog's integrity checks into an engine batch.
     pub fn batch_file(&self, path: PathBuf) -> MissingFile {
         MissingFile {
-            mode: DownloadMode::Batch,
+            purpose: DownloadPurpose::ContentFile { batch: true },
             url: self.url.to_string(),
             path,
             sha1: self.sha1.clone(),
@@ -126,9 +126,24 @@ impl DownloadSource {
         downloader: &impl FileDownloader,
         destination: &Path,
     ) -> Result<(), DownloadFailure> {
-        downloader
-            .download(self.job(destination, &[self.url.as_str()]), self.digest)
-            .await
+        self.download_for(
+            downloader,
+            destination,
+            DownloadPurpose::ContentFile { batch: false },
+        )
+        .await
+    }
+
+    pub async fn download_for(
+        &self,
+        downloader: &impl FileDownloader,
+        destination: &Path,
+        purpose: DownloadPurpose,
+    ) -> Result<(), DownloadFailure> {
+        let urls = [self.url.as_str()];
+        let mut job = self.job(destination, &urls);
+        job.purpose = purpose;
+        downloader.download(job, self.digest).await
     }
 }
 

@@ -22,7 +22,7 @@ use super::*;
 pub(super) const PRIMARY: &str = "https://primary.invalid/file";
 const SAME_ORIGIN: &str = "https://primary.invalid/other";
 pub(super) const ALTERNATE: &str = "https://alternate.invalid/file";
-pub(super) const SIZE: u64 = 32 * 1024;
+pub(super) const SIZE: u64 = 2 * 1024 * 1024;
 pub(super) const OLD_TAG: &[u8] = b"\"old\"";
 
 pub(super) fn paused<T>(test: impl Future<Output = T>) -> T {
@@ -60,7 +60,7 @@ pub(super) fn job<'a>(destination: &'a Path, sources: &'a [&'a str], size: u64) 
         sha1: None,
         sha1_alternatives: &[],
         size: Some(size),
-        mode: axlauncher_download_spi::DownloadMode::Batch,
+        purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
     }
 }
 
@@ -424,7 +424,7 @@ fn a_batch_reports_one_completion_after_each_file_resolves() {
         let calls = Cell::new(0);
         let network = Script(|url: &str, _: Option<RangeRequest<'_>>| batch_response(url, &calls));
         let files = [PRIMARY, ALTERNATE].map(|url| MissingFile {
-            mode: axlauncher_download_spi::DownloadMode::Batch,
+            purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
             url: url.into(),
             path: root.path().join(
                 url.trim_start_matches("https://")

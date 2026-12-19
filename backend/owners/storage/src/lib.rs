@@ -16,6 +16,9 @@ use axlauncher_spi::{Storage, StorageError};
 
 mod atomic_file;
 pub use atomic_file::AtomicFile;
+pub use atomic_file::partial::{
+    PartialIdentity, PartialPolicy, ResumableStage, sweep_partial_downloads,
+};
 mod credentials;
 pub use credentials::{CURSEFORGE_API_KEY, SystemCredentials, sanitize_child_environment};
 mod device_user;

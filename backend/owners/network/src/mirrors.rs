@@ -78,6 +78,32 @@ pub(super) struct Alternate {
     pub(super) url: String,
     pub(super) preferred: bool,
 }
+pub(super) fn download_host(
+    mirrors: Option<&Mirrors>,
+    host: &str,
+) -> axlauncher_network_spi::DownloadHost {
+    use axlauncher_network_spi::{DownloadHost, HostKind};
+    let mirror = mirrors.and_then(|m| m.mirror_for_host(host));
+    let (kind, cap) = match mirror {
+        Some(Mirror::Mcim) => (HostKind::Mcim, MCIM_CONNECTIONS),
+        Some(Mirror::Bmclapi) => (HostKind::Other, BMCLAPI_CONNECTIONS),
+        Some(Mirror::Aliyun) => (HostKind::Other, ALIYUN_CONNECTIONS),
+        None => match host {
+            "resources.download.minecraft.net"
+            | "libraries.minecraft.net"
+            | "launchermeta.mojang.com"
+            | "piston-meta.mojang.com"
+            | "piston-data.mojang.com"
+            | "launcher.mojang.com" => (HostKind::Mojang, 64),
+            _ => (HostKind::Other, 16),
+        },
+    };
+    DownloadHost {
+        kind,
+        limit: NonZeroUsize::new(cap).unwrap(),
+    }
+}
+
 impl Mirrors {
     pub(super) fn new(settings: MirrorSettings) -> Self {
         Self {
@@ -118,8 +144,12 @@ impl Mirrors {
         })
     }
 
+    fn mirror_for_host(&self, host: &str) -> Option<Mirror> {
+        Mirror::for_host(host, &self.settings.hosts)
+    }
+
     pub(super) fn is_mirror_host(&self, host: &str) -> bool {
-        Mirror::for_host(host, &self.settings.hosts).is_some()
+        self.mirror_for_host(host).is_some()
     }
     pub(super) fn is_mirror(&self, url: &str) -> bool {
         Url::parse(url).is_ok_and(|url| url.host_str().is_some_and(|h| self.is_mirror_host(h)))
@@ -187,17 +217,8 @@ impl Mirrors {
         let (items, prefer, content) = collect(self, originals, kind);
         self.ranking.order(book, items, size, prefer, !content)
     }
-    pub(super) fn download_connection_limit(&self, host: &str) -> NonZeroUsize {
-        match Mirror::for_host(host, &self.settings.hosts) {
-            Some(Mirror::Bmclapi) => NonZeroUsize::new(BMCLAPI_CONNECTIONS).unwrap(),
-            Some(Mirror::Mcim) => NonZeroUsize::new(MCIM_CONNECTIONS).unwrap(),
-            Some(Mirror::Aliyun) => NonZeroUsize::new(ALIYUN_CONNECTIONS).unwrap(),
-            None => NonZeroUsize::MAX,
-        }
-    }
-
     pub(super) fn buffered_quota(&self, host: &str) -> Option<&'static Semaphore> {
-        match Mirror::for_host(host, &self.settings.hosts) {
+        match self.mirror_for_host(host) {
             Some(Mirror::Bmclapi) => Some(&BMCLAPI_BUFFERED),
             Some(Mirror::Mcim) => Some(&MCIM_BUFFERED),
             Some(Mirror::Aliyun) => Some(&ALIYUN_BUFFERED),
@@ -251,8 +272,7 @@ fn collect(
         prefer |= mirror.preferred;
         let community = Url::parse(&mirror.url).is_ok_and(|u| {
             matches!(
-                u.host_str()
-                    .and_then(|h| Mirror::for_host(h, &mirrors.settings.hosts)),
+                u.host_str().and_then(|h| mirrors.mirror_for_host(h)),
                 Some(Mirror::Mcim | Mirror::Bmclapi)
             )
         });

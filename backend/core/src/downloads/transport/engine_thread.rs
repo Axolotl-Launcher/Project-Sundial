@@ -14,7 +14,7 @@ use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, OnceLock, mpsc as sync_mpsc};
 
 use axlauncher_download_engine::DownloadEngine;
-use axlauncher_download_spi::{DownloadFailure, DownloadJob, DownloadMode, ExtraDigest};
+use axlauncher_download_spi::{DownloadFailure, DownloadJob, DownloadPurpose, ExtraDigest};
 use axlauncher_worker::Cancellation;
 use tokio::sync::{mpsc, oneshot};
 
@@ -39,7 +39,7 @@ pub(super) struct OwnedJob {
     pub(super) sha1: Option<String>,
     pub(super) sha1_alternatives: Vec<String>,
     pub(super) size: Option<u64>,
-    pub(super) mode: DownloadMode,
+    pub(super) purpose: DownloadPurpose,
 }
 
 impl OwnedJob {
@@ -50,7 +50,7 @@ impl OwnedJob {
             sha1: job.sha1.map(str::to_owned),
             sha1_alternatives: job.sha1_alternatives.to_vec(),
             size: job.size,
-            mode: job.mode,
+            purpose: job.purpose,
         }
     }
 }
@@ -108,7 +108,7 @@ async fn run(request: Request) {
             sha1: job.sha1.as_deref(),
             sha1_alternatives: &job.sha1_alternatives,
             size: job.size,
-            mode: job.mode,
+            purpose: job.purpose,
         };
         let cancelled = async {
             tokio::select! {

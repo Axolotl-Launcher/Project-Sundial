@@ -3,7 +3,7 @@
 
 use std::{fs, path::PathBuf};
 
-use axlauncher_download_spi::{DownloadFailure, DownloadJob, DownloadMode, ExtraDigest};
+use axlauncher_download_spi::{DownloadFailure, DownloadJob, DownloadPurpose, ExtraDigest};
 use axlauncher_scheduler_backend::Cancellation;
 use axlauncher_storage::{DataPath, ManagedFile};
 use tokio::sync::Notify;
@@ -60,7 +60,7 @@ impl FileDownloader for Download {
         job: DownloadJob<'_>,
         digest: Option<ExtraDigest>,
     ) -> Result<(), DownloadFailure> {
-        assert_eq!(job.mode, DownloadMode::Batch);
+        assert_eq!(job.purpose, DownloadPurpose::ContentFile { batch: true });
         digest.unwrap().verify(&b"abc"[..]).unwrap();
         fs::write(job.destination, b"abc").unwrap();
         Ok(())

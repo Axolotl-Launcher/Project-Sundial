@@ -313,7 +313,9 @@ fn content_mirror_requires_a_trusted_digest_and_an_approved_provider() {
                 .is_empty()
         );
         let items = network.download_candidates(&[url], true, None);
-        assert_eq!(network.download_connection_limit("mcim.test").get(), 4);
+        let host = network.download_host("mcim.test");
+        assert_eq!(host.limit.get(), 4);
+        assert_eq!(host.kind, axlauncher_network_spi::HostKind::Mcim);
         match pref {
             MirrorPreference::Auto => {
                 assert_eq!(items[0].role, Role::Original);

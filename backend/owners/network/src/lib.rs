@@ -5,7 +5,6 @@
 
 mod digest;
 pub use digest::{verify, verify_reader, verify_reader_any};
-use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -293,6 +292,23 @@ impl Network for ReqwestNetwork {
             DownloadEvent::Rescue => download_metrics::rescue(),
         }
     };
+    async fn preconnect(&self, url: &str, protocol: DownloadProtocol) {
+        if self.check_target(url).is_err()
+            || self.health.snapshot(url).gate != axlauncher_network_spi::Gate::Ready
+        {
+            return;
+        }
+        let Ok(parsed) = Url::parse(url) else { return };
+        if parsed.scheme() != "https" {
+            return;
+        }
+        let Ok(_permit) = self.mirror_permit(url).await else {
+            return;
+        };
+        self.files
+            .preconnect(&parsed.origin().ascii_serialization(), protocol)
+            .await;
+    }
     fn download_estimate(&self, url: &str) -> axlauncher_network_spi::Estimate {
         let mut estimate = self.health.snapshot(url).estimate;
         estimate.empirical = self.mirrors.as_ref().is_some_and(|m| m.empirical(url));
@@ -301,10 +317,8 @@ impl Network for ReqwestNetwork {
     fn observe_download(&self, url: &str, sample: axlauncher_network_spi::DownloadObservation) {
         self.health.observe(url, sample);
     }
-    fn download_connection_limit(&self, host: &str) -> NonZeroUsize {
-        self.mirrors.as_ref().map_or(NonZeroUsize::MAX, |mirrors| {
-            mirrors.download_connection_limit(host)
-        })
+    fn download_host(&self, host: &str) -> axlauncher_network_spi::DownloadHost {
+        mirrors::download_host(self.mirrors.as_deref(), host)
     }
 
     async fn open_download(

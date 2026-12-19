@@ -12,9 +12,10 @@ mod blocking;
 mod connections;
 mod engine;
 mod hedge;
+mod profile;
 mod ranges;
-mod rescue;
 mod resources;
+mod resume;
 mod retry;
 mod stage;
 mod transfer;
@@ -75,6 +76,10 @@ mod range_recovery;
 #[cfg(test)]
 #[path = "../../../../tests/backend/owners/download_engine/src/lib/range_splitting.rs"]
 mod range_splitting;
+
+#[cfg(test)]
+#[path = "../../../../tests/backend/owners/download_engine/src/resume_scenarios.rs"]
+mod resume_scenarios;
 
 #[cfg(test)]
 #[path = "../../../../tests/backend/owners/download_engine/src/lib/assets.rs"]

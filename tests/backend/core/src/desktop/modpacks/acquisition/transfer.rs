@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_download_spi::{DownloadFailure, DownloadMode, ExtraDigest};
+use axlauncher_download_spi::{DownloadFailure, DownloadPurpose, ExtraDigest};
 
 use super::super::tests::fixture;
 use super::*;
@@ -14,7 +14,7 @@ impl FileDownloader for ModpackLane {
         job: DownloadJob<'_>,
         _: Option<ExtraDigest>,
     ) -> Result<(), DownloadFailure> {
-        assert_eq!(job.mode, DownloadMode::ModpackFile);
+        assert_eq!(job.purpose, DownloadPurpose::PackFile);
         Ok(())
     }
 }

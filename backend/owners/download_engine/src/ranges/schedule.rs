@@ -55,6 +55,22 @@ pub(super) struct Schedule {
 }
 
 impl Schedule {
+    pub(super) fn missing(total: u64, done: &[[u64; 2]]) -> Self {
+        let mut cursor = 0;
+        let pending = done
+            .iter()
+            .copied()
+            .chain([[total, total]])
+            .filter_map(|[end, next]| {
+                let start = std::mem::replace(&mut cursor, next);
+                (start < end).then(|| Pending {
+                    work: Work::fresh(ByteRange { start, end }),
+                    delay: Delay::new(Duration::ZERO),
+                })
+            })
+            .collect();
+        Self { pending }
+    }
     pub(super) fn next(&mut self) -> Option<Work> {
         let index = self
             .pending

@@ -54,7 +54,7 @@ impl SegmentActivity {
         )
     }
 
-    pub(super) fn request(&self) -> ByteRange {
+    pub(crate) fn request(&self) -> ByteRange {
         ByteRange {
             start: self.start,
             end: *self.requested.get_or_init(|| self.end.load(Relaxed)),
@@ -139,6 +139,9 @@ impl SegmentActivity {
         (elapsed > 0.0 && written > 0).then(|| written as f64 / elapsed)
     }
 
+    pub(crate) fn prevent_split(&self) {
+        self.closed.store(true, Relaxed);
+    }
     pub(crate) fn split(&self, cut: u64) -> Option<ByteRange> {
         let end = self
             .end

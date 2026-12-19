@@ -31,7 +31,7 @@ pub(crate) use small_asset::SmallAsset;
 const HEDGE_LIMIT: usize = 8;
 
 pub(crate) struct TransferResources {
-    connections: Connections,
+    pub(crate) connections: Connections,
     asset_requests: Quota,
     pub(crate) hedges: Quota,
     pub(crate) mirror_hedges: crate::resources::Quotas<String>,
@@ -39,6 +39,7 @@ pub(crate) struct TransferResources {
     buffers: Quota,
     bandwidth: Bandwidth,
     bytes_received: AtomicU64,
+    resumed_bytes: AtomicU64,
     cooldowns: Cooldowns,
 }
 
@@ -50,7 +51,11 @@ impl TransferResources {
     ) -> Self {
         let slots = (buffer_bytes.get() / BUFFER_BYTES).max(1);
         Self {
-            connections: Connections::new(connections),
+            connections: {
+                let slots = Connections::new(connections);
+                slots.set_rate(rate);
+                slots
+            },
             asset_requests: Quota::new(
                 NonZeroUsize::new(DEFAULT_CONCURRENCY).unwrap_or(NonZeroUsize::MIN),
             ),
@@ -60,6 +65,7 @@ impl TransferResources {
             buffers: Quota::new(NonZeroUsize::new(slots).unwrap()),
             bandwidth: Bandwidth::new(rate),
             bytes_received: AtomicU64::new(0),
+            resumed_bytes: AtomicU64::new(0),
             cooldowns: Cooldowns::default(),
         }
     }
@@ -67,10 +73,16 @@ impl TransferResources {
     pub(crate) fn endgame(&self, lane: Lane) -> bool {
         self.connections.endgame(lane)
     }
+    fn transport_error(&self, error: &FetchError) {
+        if matches!(error, FetchError::Transport { .. }) {
+            self.connections
+                .observe(crate::connections::Sample::Failure);
+        }
+    }
     pub(crate) fn limited(&self) -> bool {
         self.bandwidth.is_limited()
     }
-    pub(crate) fn connection_usage(&self) -> (usize, usize) {
+    pub(crate) fn connection_usage(&self) -> (usize, usize, usize) {
         self.connections.usage()
     }
     pub(crate) fn set_connection_limit(&self, limit: NonZeroUsize) {
@@ -78,9 +90,16 @@ impl TransferResources {
     }
     pub(crate) fn set_speed_limit(&self, limit: Option<NonZeroU64>) {
         self.bandwidth.set_limit(limit);
+        self.connections.set_rate(limit);
     }
     pub(crate) fn bytes_received(&self) -> u64 {
         self.bytes_received.load(Ordering::Relaxed)
+    }
+    pub(crate) fn resumed_bytes(&self) -> u64 {
+        self.resumed_bytes.load(Ordering::Relaxed)
+    }
+    pub(crate) fn record_resumed(&self, bytes: u64) {
+        self.resumed_bytes.fetch_add(bytes, Ordering::Relaxed);
     }
     pub(crate) fn cooldown(&self, origin: &Origin, grace: Duration) -> Option<(u16, Duration)> {
         self.cooldowns.remaining(origin, grace)
@@ -149,8 +168,23 @@ impl<Net: Network> Transfer<'_, Net> {
             share.set_remaining(None);
             share.set_width(1);
         }
-        let connection = self.open(None, recovery, None).await?;
-        self.whole(connection, stage).await
+        let admission = self.admit(recovery, None).await?;
+        let attempt = async {
+            let connection = self.dispatch(admission, None).await?;
+            self.whole(connection, stage).await
+        };
+        if let Some(size) = self
+            .plan
+            .job
+            .size
+            .filter(|_| crate::profile::tiny(self.plan.job.size) && self.hedges_allowed())
+        {
+            let deadline = Duration::from_secs(size.div_ceil(32 * 1024).max(8));
+            return tokio::time::timeout(deadline, attempt)
+                .await
+                .map_err(tiny_timeout)?;
+        }
+        attempt.await
     }
 
     pub(crate) async fn open(
@@ -201,8 +235,13 @@ impl<Net: Network> Transfer<'_, Net> {
         admission: Admission<'s>,
         range: Option<RangeRequest<'_>>,
     ) -> Result<Connection<'s, impl DownloadBody>, TransferError> {
+        if self.plan.budget.excluded(self.source) {
+            return Err(TransferError::Invalid(
+                "source rejected for this file".into(),
+            ));
+        }
         self.signal.sent();
-        if !self.plan.budget.requests.reserve(self.source) {
+        if !self.plan.budget.reserve(self.source) {
             return Err(TransferError::RecoveryExhausted);
         }
         self.attempts.record_request();
@@ -212,6 +251,7 @@ impl<Net: Network> Transfer<'_, Net> {
         )
         .await
         .map_err(|error| {
+            self.resources.transport_error(&error);
             self.resources
                 .cooldowns
                 .observe(self.origin, &error, self.attempts);
@@ -287,6 +327,15 @@ impl<Net: Network> Transfer<'_, Net> {
             .await
     }
 
+    pub(crate) fn check_total(&self, actual: u64, expected: u64) -> Result<(), TransferError> {
+        if actual != expected && self.plan.trusted {
+            self.plan.budget.exclude(self.source);
+            return Err(TransferError::Invalid(
+                "source reported a conflicting file length".into(),
+            ));
+        }
+        Ok(())
+    }
     pub(crate) async fn copy_segment(
         &self,
         stage: &Stage,
@@ -296,6 +345,9 @@ impl<Net: Network> Transfer<'_, Net> {
         mut connection: Connection<'_, impl DownloadBody>,
     ) -> Result<(), TransferError> {
         let response = &mut connection.response;
+        if let Some(range) = response.range {
+            self.check_total(range.total, expected.total)?;
+        }
         if response.range != Some(expected)
             || !validator
                 .is_none_or(|validator| validator.matches(response.representation.as_ref()))
@@ -311,17 +363,17 @@ impl<Net: Network> Transfer<'_, Net> {
         .await
     }
 }
-mod copy;
-#[derive(Default)]
-pub(crate) struct Budget {
-    pub(crate) requests: crate::retry::Requests,
-    pub(crate) used: std::sync::atomic::AtomicUsize,
-    pub(crate) active: tokio::sync::Mutex<()>,
+fn tiny_timeout(_: tokio::time::error::Elapsed) -> TransferError {
+    TransferError::Body(FetchError::Retryable("file transfer timed out".into()))
 }
+mod budget;
+mod copy;
+pub(crate) use budget::Budget;
 
 pub(crate) struct Plan<'a> {
     pub(crate) job: crate::DownloadJob<'a>,
     pub(crate) trusted: bool,
+    pub(crate) endgame: bool,
     pub(crate) hosts: &'a crate::resources::Quotas<String>,
     pub(crate) limit: NonZeroUsize,
     pub(crate) shares: &'a crate::weighted::WeightedConnections,
