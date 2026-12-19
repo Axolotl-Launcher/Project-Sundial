@@ -204,7 +204,56 @@ impl Entry {
     }
 }
 
+/// Measurements for desktop display. No candidate lookup or circuit admission occurs here.
+pub struct HostSample {
+    pub host: String,
+    pub gate: Gate,
+    pub degraded: bool,
+    pub latency: Option<Duration>,
+    pub bytes_per_second: Option<u64>,
+}
+
+pub fn recent_sources() -> Vec<HostSample> {
+    shared().recent(Instant::now())
+}
+
+impl Entry {
+    fn sample(&self, origin: &Origin, now: Instant) -> Option<(Instant, HostSample)> {
+        let Origin::Tuple(_, host, _) = origin else {
+            return None;
+        };
+        let updated = self.updated?;
+        let gate = self.gate(now);
+        if now.saturating_duration_since(updated) > Duration::from_secs(60)
+            && !matches!(gate, Gate::Open(_))
+        {
+            return None;
+        }
+        Some((
+            updated,
+            HostSample {
+                host: host.to_string(),
+                gate,
+                degraded: self.degraded,
+                latency: self.srtt.map(Duration::from_secs_f64),
+                bytes_per_second: self.rate.map(|rate| rate.round() as u64),
+            },
+        ))
+    }
+}
+
 impl Book {
+    fn recent(&self, now: Instant) -> Vec<HostSample> {
+        let entries = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut samples = entries
+            .iter()
+            .filter_map(|(origin, entry)| entry.sample(origin, now))
+            .collect::<Vec<_>>();
+        drop(entries);
+        samples.sort_by_key(|(updated, _)| std::cmp::Reverse(*updated));
+        samples.into_iter().map(|(_, sample)| sample).collect()
+    }
+
     fn with<T>(&self, url: &str, apply: impl FnOnce(&mut Entry, Instant) -> T) -> T {
         let now = Instant::now();
         let Ok(url) = Url::parse(url) else {

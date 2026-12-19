@@ -95,3 +95,28 @@ fn throughput_excludes_short_samples() {
     );
     assert_eq!(book.snapshot(B).estimate.bytes_per_second, Some(1024.0));
 }
+
+#[test]
+fn source_samples_skip_unobserved_and_stale_hosts_without_admitting_probes() {
+    let book = Book::default();
+    book.snapshot(A);
+    assert!(book.recent(Instant::now()).is_empty());
+    book.record(A, Duration::from_millis(35), None);
+    book.observe(
+        B,
+        Observation::Throughput {
+            bytes: 123456,
+            active: Duration::from_secs(1),
+        },
+    );
+    let now = Instant::now();
+    let samples = book.recent(now);
+    assert_eq!(samples.len(), 1);
+    assert_eq!(samples[0].latency, Some(Duration::from_millis(35)));
+    assert_eq!(samples[0].bytes_per_second, Some(123456));
+    assert!(book.recent(now + Duration::from_secs(61)).is_empty());
+    assert_eq!(
+        book.snapshot(A).estimate.ttfb,
+        Some(Duration::from_millis(35))
+    );
+}

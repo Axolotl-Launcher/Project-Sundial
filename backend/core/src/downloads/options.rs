@@ -11,6 +11,10 @@ use axlauncher_network::{
 use axlauncher_network_spi::ServiceHost;
 use axlauncher_state::SourcePreference;
 
+pub(super) const BMCLAPI: &str = "bmclapi2.bangbang93.com";
+pub(super) const MCIM: &str = "mod.mcimirror.top";
+pub(super) const ALIYUN: &str = "maven.aliyun.com";
+
 /// The provider for the current routes, reused so metadata keeps warm connections.
 ///
 /// A settings change produces a different key, so the next request rebuilds it.
@@ -41,9 +45,9 @@ impl DownloadOptions {
             maven_central: mirror_preference(maven_central),
             content_files: mirror_preference(content_files),
             hosts: MirrorHosts {
-                bmclapi: Some(service_host("bmclapi2.bangbang93.com")),
-                mcim: Some(service_host("mod.mcimirror.top")),
-                aliyun: Some(service_host("maven.aliyun.com")),
+                bmclapi: Some(service_host(BMCLAPI)),
+                mcim: Some(service_host(MCIM)),
+                aliyun: Some(service_host(ALIYUN)),
             },
         };
         Self { mirrors }

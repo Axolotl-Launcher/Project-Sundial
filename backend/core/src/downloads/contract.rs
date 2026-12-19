@@ -20,6 +20,10 @@ use axlauncher_worker::Cancellation;
 #[path = "debug.rs"]
 pub mod debug;
 
+#[path = "sources.rs"]
+mod sources;
+pub use sources::{SourceName, SourceState, SourceStatus, source_status};
+
 /// Total received bytes for the Downloads page's throughput sample.
 pub fn bytes_received() -> u64 {
     super::download_transport::stats().bytes_received
