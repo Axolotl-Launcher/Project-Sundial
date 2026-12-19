@@ -22,10 +22,15 @@ use axlauncher_ui::{
     WeakEntity, Window,
 };
 
+mod capsule;
+mod dialog;
 mod login;
 mod players;
 mod render;
 mod studio;
+mod switcher;
+pub(super) use capsule::OpenAccountCenter;
+pub(super) use switcher::{AccountPlacement, account_block, account_capsule};
 mod third_party;
 mod view_state;
 use view_state::accept_account_snapshot;
@@ -44,6 +49,7 @@ impl Drop for SignInCancellation {
 }
 
 pub(super) struct AccountsPanel {
+    menu: Option<WeakEntity<capsule::AccountMenu>>,
     appearance: studio::Appearance,
     service: Option<Arc<DesktopAccounts>>,
     events: DesktopEvents,
@@ -56,6 +62,8 @@ pub(super) struct AccountsPanel {
     working: bool,
     adding: bool,
     add_offline: Option<LauncherId>,
+    custom_uuid: bool,
+    portraits: studio::Portraits,
     name: Entity<InputState>,
     uuid: Entity<InputState>,
     offline_scope: FocusHandle,
@@ -79,9 +87,13 @@ impl AccountsPanel {
                 .detach();
         }
         let third_party = third_party::Form::new(window, cx, Self::third_party_input);
-        cx.on_release(|panel, cx| panel.appearance.release(cx))
-            .detach();
+        cx.on_release(|panel, cx| {
+            panel.appearance.release(cx);
+            panel.portraits.clear(cx);
+        })
+        .detach();
         let mut panel = Self {
+            menu: None,
             appearance: studio::Appearance::new(cx),
             service: account_service(paths, &events),
             events,
@@ -94,6 +106,8 @@ impl AccountsPanel {
             working: false,
             adding: false,
             add_offline: None,
+            custom_uuid: false,
+            portraits: studio::Portraits::default(),
             name,
             uuid,
             offline_scope: cx.focus_handle(),
@@ -130,6 +144,7 @@ impl AccountsPanel {
         self.pending_snapshot = None;
         self.snapshot = None;
         self.appearance.reset(cx);
+        self.portraits.clear(cx);
         self.adding = false;
         self.error = None;
         self.working = false;

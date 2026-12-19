@@ -204,16 +204,15 @@ impl RootView {
     ) {
         self.navigation.pending = None;
         let page_changed = self.page != page;
+        if page_changed {
+            self.accounts.update(cx, |panel, cx| panel.dismiss_menu(cx));
+        }
         if page == Page::Instances && page_changed {
             self.reset_instance_browser();
             self.check_instance_directories(cx);
         }
         if page_changed && matches!(page, Page::Instances | Page::InstanceContent(_)) {
             self.load_pack_artwork(cx);
-        }
-        if (self.page == Page::Downloads) != (page == Page::Downloads) {
-            self.downloads
-                .update(cx, |view, cx| view.set_visible(page == Page::Downloads, cx));
         }
         if page_changed && page == Page::Lab {
             self.lab
@@ -229,6 +228,10 @@ impl RootView {
         }
         let studio_changed = (self.page == Page::Accounts) != (page == Page::Accounts);
         self.page = page;
+        if page_changed && page == Page::Home {
+            self.home_reset();
+            self.refresh_home(cx);
+        }
         if studio_changed {
             self.accounts
                 .update(cx, |view, cx| view.show_studio(page == Page::Accounts, cx));

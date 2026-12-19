@@ -28,7 +28,7 @@ fn a_missing_file_defaults_but_missing_and_unknown_schemas_refuse_writes() {
         assert!(
             matches!(change(&game, &directory, SettingChange::Isolation(true)), Err(SidecarError::UnsupportedSchema { found }) if found == expected)
         );
-        assert!(record_playtime(&game, &directory, Duration::ZERO).is_err());
+        assert!(record_playtime(&game, &directory, Duration::ZERO, None).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), original);
     }
 }
@@ -52,7 +52,7 @@ fn linked_settings_keep_the_pack_lock_and_refuse_shared_isolation() {
         change(&game, &directory, SettingChange::Isolation(false)),
         Err(SidecarError::Linked)
     ));
-    record_playtime(&game, &directory, Duration::from_secs(10)).unwrap();
+    record_playtime(&game, &directory, Duration::from_secs(10), None).unwrap();
     let settings = read(&directory).unwrap();
     assert!(settings.isolated());
     assert_eq!(settings.pack(), Some(&link));
@@ -73,7 +73,12 @@ fn updating_playtime_waits_for_the_settings_writer() {
         scope.spawn(|| {
             started.send(()).unwrap();
             completed
-                .send(record_playtime(&game, &directory, Duration::from_secs(2)))
+                .send(record_playtime(
+                    &game,
+                    &directory,
+                    Duration::from_secs(2),
+                    None,
+                ))
                 .unwrap();
         });
         ready.recv().unwrap();

@@ -15,9 +15,9 @@ use std::sync::Arc;
 
 impl AccountsPanel {
     pub(super) fn gallery(&self, panel_width: Pixels, cx: &Context<'_, Self>) -> Div {
-        let available = f32::from(panel_width) - 16.;
-        let columns = ((available + 12.) / 119.).floor().max(2.);
-        let width = px(((available + 12.) / columns).floor() - 12.);
+        let available = f32::from(panel_width) - 34.;
+        let columns = ((available + 12.) / 128.).floor().clamp(2., 5.);
+        let width = px(((available + 12.) / columns).floor() - 12.).min(px(144.));
         let entries = self.appearance.library.tiles();
         let has_saved = entries.len() > 0;
         let worn = if self.selected().is_some() && self.skin_ready() {
@@ -48,10 +48,10 @@ impl AccountsPanel {
             .gap_3()
             .w_full()
             .flex_shrink_0()
-            .when(has_saved, |v| v.child(saved))
-            .when(has_saved || self.selected().is_none(), |panel| {
-                panel.child(title("studio.defaults", cx))
+            .when(has_saved, |v| {
+                v.child(title("studio.saved", cx)).child(saved)
             })
+            .child(title("studio.defaults", cx))
             .child(presets)
     }
 
@@ -79,8 +79,8 @@ impl AccountsPanel {
         let body = tile_body(name, image, equipped, cx);
         library::button(id.clone(), Tone::Subtle, cx)
             .w(width)
-            .h(px(164.))
-            .rounded(px(14.))
+            .h(width + px(28.))
+            .rounded(px(22.))
             .px_0()
             .py_0()
             .flex_shrink_0()
@@ -89,7 +89,7 @@ impl AccountsPanel {
             .when(active, |b| {
                 b.bg(levels.accent_soft).border_color(levels.accent_text)
             })
-            .disabled(self.working)
+            .disabled(self.is_busy())
             .toggled(active)
             .accessibility_label(label.clone())
             .tooltip(label)
@@ -98,31 +98,18 @@ impl AccountsPanel {
             .on_click(cx.listener(move |panel, _, _, cx| panel.preview(Some(choice), None, cx)))
     }
 
-    pub(super) fn skin_header(&self, inset: Pixels, cx: &Context<'_, Self>) -> Option<Div> {
+    /// The retry line shown while the account's current skin could not be loaded.
+    pub(super) fn skin_notice(&self, inset: Pixels, cx: &Context<'_, Self>) -> Option<Div> {
         self.selected()?;
-        let heading = if self.appearance.library.tiles().len() == 0 {
-            "studio.defaults"
-        } else {
-            "studio.saved"
-        };
-        let header = h_flex()
-            .w_full()
-            .justify_between()
-            .flex_wrap()
-            .gap_2()
-            .child(title(heading, cx))
-            .child(self.toolbar(cx));
-        Some(
-            v_flex()
-                .pr(inset)
-                .pb_3()
-                .gap_2()
-                .flex_shrink_0()
-                .child(header)
-                .when(self.appearance.lookup_failed, |panel| {
-                    panel.child(self.retry_skin(cx))
-                }),
-        )
+        self.appearance
+            .lookup_failed
+            .then(|| self.retry_skin(cx).pr(inset).pb_3().flex_shrink_0())
+    }
+
+    /// Save, reset and import, offered only while an account is selected.
+    pub(super) fn skin_tools(&self, cx: &Context<'_, Self>) -> Option<Div> {
+        self.selected()?;
+        Some(self.toolbar(cx))
     }
 
     fn toolbar(&self, cx: &Context<'_, Self>) -> Div {
@@ -357,7 +344,9 @@ fn tile_body(name: &str, image: Arc<RenderImage>, equipped: bool, cx: &axlaunche
         .child(
             img(image)
                 .w_full()
-                .h(px(120.))
+                .flex_1()
+                .min_h_0()
+                .rounded(px(20.))
                 .object_fit(ObjectFit::Contain),
         )
         .child(

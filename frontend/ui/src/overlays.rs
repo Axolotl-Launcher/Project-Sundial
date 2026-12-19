@@ -166,3 +166,19 @@ pub fn quiet_popover_at(
         .into_any_element();
     crate::menu::anchored_element_popup(id.into(), trigger, anchor, true, surface)
 }
+
+/// Anchors a view to a trigger the caller draws for the popup's open state.
+///
+/// The view is built when the popup opens, takes focus, and closes the popup by
+/// emitting `DismissEvent`.
+pub fn quiet_view_popover<V>(
+    id: impl Into<ElementId>,
+    anchor: Anchor,
+    trigger: impl FnOnce(bool, &App) -> AnyElement + 'static,
+    build: impl Fn(&mut Window, &mut App) -> crate::Entity<V> + 'static,
+) -> AnyElement
+where
+    V: crate::Render + crate::Focusable + crate::EventEmitter<crate::DismissEvent> + 'static,
+{
+    crate::menu::anchored_view_popup_for(id.into(), Box::new(trigger), anchor, true, build)
+}

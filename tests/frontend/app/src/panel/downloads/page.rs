@@ -35,7 +35,9 @@ fn opening_downloads_projects_finished_production_installs_without_restarting_th
 }
 
 fn observe_finished_task(view: &mut DownloadsPanel, cx: &mut Context<'_, DownloadsPanel>) {
-    view.set_visible(true, cx);
+    view.refresh(cx);
+    view.show_tasks(None, cx);
+    assert!(view.history);
     let task = view.tasks.first().unwrap();
     assert_eq!(task.state(), TaskState::Failed);
     assert!(!task.cancellable());
@@ -63,7 +65,7 @@ fn opening_downloads_projects_existing_tasks_and_can_cancel_a_running_task() {
     let panel = open_panel(&app, &events);
     app.update(|cx| {
         panel.update(cx, |view, cx| {
-            view.set_visible(true, cx);
+            view.refresh(cx);
             assert_eq!(view.tasks.first().unwrap().id(), id);
             view.cancel_task(id, cx);
             assert!(view.tasks.first().unwrap().cancelling());

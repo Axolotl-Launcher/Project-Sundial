@@ -120,7 +120,7 @@ impl RootView {
         })
     }
 
-    pub(super) fn library_play(
+    pub(in crate::panel) fn library_play(
         &self,
         entry: &Instance,
         large: bool,
@@ -221,7 +221,7 @@ impl RootView {
             }))
     }
 
-    pub(super) fn favorite(&self, entry: &Instance) -> bool {
+    pub(in crate::panel) fn favorite(&self, entry: &Instance) -> bool {
         self.settings
             .as_ref()
             .is_some_and(|settings| settings.is_favorite(entry))

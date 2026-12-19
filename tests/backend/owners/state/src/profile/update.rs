@@ -290,3 +290,17 @@ fn an_atomic_write_error_keeps_the_original_marker() {
     ));
     assert_eq!(fs::read(path).unwrap(), old);
 }
+
+#[test]
+fn successful_sessions_accumulate_without_changing_replaced_instances() {
+    let root = tempfile::tempdir().unwrap();
+    let (directory, id) = fixture(root.path());
+    profile::record_playtime(&directory, &id, 1000, 30, None).unwrap();
+    profile::record_playtime(&directory, &id, 2000, 60, Some("Example.org")).unwrap();
+    assert!(profile::record_playtime(&directory, "different", 3000, 30, None).is_err());
+    let saved = profile::read(&directory).unwrap().unwrap();
+    assert_eq!(saved.playtime.server_visits["example.org"], 1940);
+    assert_eq!(saved.playtime.total_seconds, 90);
+    assert_eq!(saved.playtime.session_count, 2);
+    assert_eq!(saved.playtime.sessions.back(), Some(&(1940, 60)));
+}

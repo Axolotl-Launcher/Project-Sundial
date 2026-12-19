@@ -214,6 +214,7 @@ impl RootView {
         if let Some(event) = event {
             event.applied();
         }
+        self.refresh_home(cx);
         cx.notify();
     }
 

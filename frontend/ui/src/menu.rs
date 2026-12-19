@@ -26,7 +26,7 @@ use crate::{
 
 use crate::controls::menu_search_box;
 use crate::surfaces::menu_surface;
-pub(crate) use anchored::anchored_element_popup;
+pub(crate) use anchored::{anchored_element_popup, anchored_view_popup_for};
 pub use dropdown::quiet_dropdown;
 pub use filter::{QuietFilterItem, QuietFilterMenu};
 pub use filter_view::quiet_filter_dropdown;
