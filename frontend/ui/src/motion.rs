@@ -255,7 +255,12 @@ impl RenderOnce for SlidingSection {
     }
 }
 
-fn ordered_slide(id: &'static str, index: usize, window: &mut Window, cx: &mut App) -> PageSlide {
+pub(crate) fn ordered_slide(
+    id: &'static str,
+    index: usize,
+    window: &mut Window,
+    cx: &mut App,
+) -> PageSlide {
     let state = window.use_keyed_state(id, cx, |_, _| (index, PageSlide::Still));
     let (previous, current) = *state.read(cx);
     let slide = match index.cmp(&previous) {

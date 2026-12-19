@@ -4,8 +4,8 @@
 //! Shared surfaces for the instance library and its content page.
 use crate::prelude::*;
 use crate::{
-    ActiveTheme, App, Button, ButtonVariants, Div, ElementId, Hsla, Palette, div, h_flex,
-    linear_color_stop, linear_gradient, px, rgb, rgba,
+    ActiveTheme, App, Button, ButtonVariants, DesignIcon, Div, ElementId, FontWeight, Hsla, Icon,
+    Palette, div, h_flex, linear_color_stop, linear_gradient, px, rgb, rgba, v_flex,
 };
 use gpui_kit::component::ThemeMode;
 use gpui_kit::component::{Colorize, button::ButtonCustomVariant};
@@ -185,6 +185,34 @@ fn draw_ridges(
 
 /// Shared grouping and heading for launcher and instance preferences.
 pub fn settings_group(title: &'static str, icon: crate::DesignIcon, cx: &App) -> Div {
+    settings_group_with_actions(title, icon, None::<Div>, cx)
+}
+
+pub fn settings_group_with_actions(
+    title: &'static str,
+    icon: DesignIcon,
+    actions: Option<impl crate::IntoElement>,
+    cx: &App,
+) -> Div {
+    let heading = h_flex()
+        .gap_2()
+        .text_sm()
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(
+            Icon::new(icon)
+                .size(px(17.))
+                .text_color(cx.theme().muted_foreground),
+        )
+        .child(title);
+    let heading = match actions {
+        Some(actions) => h_flex()
+            .justify_between()
+            .flex_wrap()
+            .gap_2()
+            .child(heading)
+            .child(actions),
+        None => heading,
+    };
     crate::v_flex()
         .w_full()
         .min_w_0()
@@ -193,18 +221,7 @@ pub fn settings_group(title: &'static str, icon: crate::DesignIcon, cx: &App) ->
         .rounded(px(15.))
         .p_4()
         .bg(surface(cx))
-        .child(
-            h_flex()
-                .gap_2()
-                .text_sm()
-                .font_weight(crate::FontWeight::SEMIBOLD)
-                .child(
-                    crate::Icon::new(icon)
-                        .size(px(17.))
-                        .text_color(cx.theme().muted_foreground),
-                )
-                .child(title),
-        )
+        .child(heading)
 }
 
 pub fn settings_row(label: &'static str, control: impl crate::IntoElement) -> Div {
@@ -214,5 +231,163 @@ pub fn settings_row(label: &'static str, control: impl crate::IntoElement) -> Di
         .gap_3()
         .justify_between()
         .child(div().text_sm().min_w_0().flex_1().child(label))
+        .child(control)
+}
+
+pub fn settings_version(
+    brand: &'static str,
+    version: &'static str,
+    os_version: Option<&str>,
+    cx: &App,
+) -> Div {
+    let platform = match std::env::consts::OS {
+        "windows" => "Windows",
+        "macos" => "macOS",
+        "linux" => "Linux",
+        other => other,
+    };
+    let platform = match os_version {
+        Some(version) => format!("{platform} {version}"),
+        None => platform.to_owned(),
+    };
+    let arch = match std::env::consts::ARCH {
+        "x86_64" => "x64",
+        "aarch64" => "ARM64",
+        other => other,
+    };
+    h_flex()
+        .flex_shrink_0()
+        .mx_3()
+        .py_3()
+        .gap_2()
+        .border_t_1()
+        .border_color(cx.theme().border)
+        .child(
+            crate::img(crate::shell::BRAND_MARK.clone())
+                .size_9()
+                .flex_shrink_0(),
+        )
+        .child(
+            v_flex()
+                .min_w_0()
+                .child(
+                    div()
+                        .text_sm()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(format!("{brand} {version}")),
+                )
+                .child(
+                    crate::Label::new(format!("{platform}  {arch}"))
+                        .id("settings-platform")
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground),
+                ),
+        )
+}
+
+/// The preview keeps its own palette when the surrounding window changes theme.
+pub fn theme_choice(
+    id: &'static str,
+    label: &'static str,
+    palette: Palette,
+    selected: bool,
+    cx: &App,
+) -> Button {
+    let colors = palette.colors();
+    let icon = match palette {
+        Palette::Dark => DesignIcon::Moon,
+        Palette::Light => DesignIcon::Sun,
+    };
+    let accent = rgb(colors.accent_text);
+    let muted = rgb(colors.icon_button_foreground);
+    let caption = h_flex()
+        .gap_2()
+        .px_1()
+        .h_7()
+        .text_sm()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(muted)
+        .child(Icon::new(icon).size_4())
+        .child(div().flex_1().min_w_0().child(label))
+        .when(selected, |row| {
+            row.child(
+                h_flex()
+                    .size_5()
+                    .justify_center()
+                    .rounded_full()
+                    .bg(accent)
+                    .child(
+                        Icon::new(DesignIcon::Check)
+                            .size_4()
+                            .text_color(colors.recessed()),
+                    ),
+            )
+        });
+    button(id, Tone::Plain, cx)
+        .accessibility_label(label)
+        .toggled(selected)
+        .flex_1()
+        .min_w_0()
+        .px_0()
+        .py_0()
+        .h_auto()
+        .border_2()
+        .border_color(if selected {
+            cx.theme().primary
+        } else {
+            cx.theme().border
+        })
+        .bg(colors.recessed())
+        .child(
+            v_flex()
+                .w_full()
+                .gap_1()
+                .p_2()
+                .child(theme_sample(palette))
+                .child(caption),
+        )
+}
+
+fn theme_sample(palette: Palette) -> Div {
+    let colors = palette.colors();
+    let accent = rgb(colors.accent_text);
+    let muted = rgb(colors.icon_button_foreground);
+    let title = h_flex()
+        .h_4()
+        .px_2()
+        .gap_1()
+        .rounded_t_md()
+        .bg(rgb(colors.toolbar))
+        .children([accent, muted, muted].map(|color| div().size_1().rounded_full().bg(color)));
+    let rail = v_flex()
+        .gap_1()
+        .children([accent, muted, muted, muted].map(|color| div().size_3().rounded_sm().bg(color)));
+    let art = div()
+        .flex_1()
+        .h_full()
+        .rounded_md()
+        .overflow_hidden()
+        .child(landscape("Axolotl"));
+    v_flex()
+        .rounded_md()
+        .bg(rgb(colors.card))
+        .child(title)
+        .child(h_flex().p_1p5().gap_2().h_20().child(rail).child(art))
+}
+
+pub fn preference_row(
+    label: impl crate::IntoElement,
+    control: impl crate::IntoElement,
+    cx: &App,
+) -> Div {
+    h_flex()
+        .w_full()
+        .min_w_0()
+        .min_h_12()
+        .gap_3()
+        .py_2()
+        .border_t_1()
+        .border_color(cx.theme().border)
+        .child(div().flex_1().min_w_0().text_sm().child(label))
         .child(control)
 }

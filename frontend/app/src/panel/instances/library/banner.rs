@@ -14,7 +14,7 @@ impl RootView {
         &self,
         entry: &Instance,
         compact: bool,
-        more: AnyElement,
+        more: Option<AnyElement>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
@@ -55,7 +55,12 @@ impl RootView {
             )
             .child(badge.absolute().left(px(20.)).bottom(px(21.)))
     }
-    fn detail_actions(&self, entry: &Instance, more: AnyElement, cx: &Context<'_, Self>) -> Div {
+    fn detail_actions(
+        &self,
+        entry: &Instance,
+        more: Option<AnyElement>,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let path = entry.location().directory().to_owned();
         let folder = path.clone();
         let open = library::icon_button(
@@ -82,6 +87,6 @@ impl RootView {
             .child(self.library_play(entry, true, cx))
             .child(open)
             .child(settings)
-            .child(more)
+            .children(more)
     }
 }

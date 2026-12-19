@@ -11,7 +11,7 @@ use axlauncher_state::{
     self as state, DownloadSource, LauncherLanguage, MinecraftRoot, SettingsData, SettingsError,
     SettingsOrigin, SourcePreference, ThemeChoice,
 };
-use axlauncher_storage::{DataDir, DataPath, Document};
+use axlauncher_storage::DataDir;
 
 /// Where the loaded settings came from, without the owner's private types.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -64,53 +64,6 @@ impl ServiceSourceOptions {
 
     pub const fn fallen_proxy(&self) -> bool {
         self.fallen_proxy
-    }
-}
-
-/// The resolved launcher paths shown by the settings environment panel.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DataDirectorySummary {
-    root: PathBuf,
-    workspace: PathBuf,
-    profiles: PathBuf,
-    game_root: PathBuf,
-    versions: PathBuf,
-    libraries: PathBuf,
-    assets: PathBuf,
-    settings_file: PathBuf,
-}
-
-impl DataDirectorySummary {
-    pub fn root(&self) -> &Path {
-        &self.root
-    }
-
-    pub fn workspace(&self) -> &Path {
-        &self.workspace
-    }
-
-    pub fn profiles(&self) -> &Path {
-        &self.profiles
-    }
-
-    pub fn game_root(&self) -> &Path {
-        &self.game_root
-    }
-
-    pub fn versions(&self) -> &Path {
-        &self.versions
-    }
-
-    pub fn libraries(&self) -> &Path {
-        &self.libraries
-    }
-
-    pub fn assets(&self) -> &Path {
-        &self.assets
-    }
-
-    pub fn settings_file(&self) -> &Path {
-        &self.settings_file
     }
 }
 
@@ -254,19 +207,4 @@ pub fn load(data: &DataDir) -> Result<SettingsSnapshot, SettingsError> {
         loaded.origin,
         locations,
     ))
-}
-
-/// Resolves the paths the settings environment panel displays.
-pub(crate) fn summarize(data: &DataDir) -> DataDirectorySummary {
-    let game = data.game();
-    DataDirectorySummary {
-        root: data.identity().to_owned(),
-        workspace: data.path(DataPath::Workspace).to_owned(),
-        profiles: data.path(DataPath::Profiles).to_owned(),
-        game_root: game.root().to_owned(),
-        versions: game.versions().to_owned(),
-        libraries: game.libraries().to_owned(),
-        assets: game.assets().to_owned(),
-        settings_file: data.document(Document::Settings),
-    }
 }
