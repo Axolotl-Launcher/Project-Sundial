@@ -41,13 +41,14 @@ impl ReqwestNetwork {
         &self,
         url: &str,
         retry_timeout: Option<Duration>,
+        started_request: &AtomicBool,
     ) -> Result<Vec<u8>, FetchError> {
         let started = Instant::now();
         let metrics = Metrics::global();
         metrics.counter(metric::NETWORK_REQUESTS).inc();
         let span = tracing::info_span!("network.fetch", host = %redact_url(url));
         let result = self
-            .fetch_exact_inner(url, retry_timeout)
+            .fetch_exact_inner(url, retry_timeout, started_request)
             .instrument(span)
             .await;
         metrics
@@ -63,6 +64,7 @@ impl ReqwestNetwork {
         &self,
         url: &str,
         retry_timeout: Option<Duration>,
+        started_request: &AtomicBool,
     ) -> Result<Vec<u8>, FetchError> {
         self.check_target(url)?;
         let _permit = self.mirror_permit(url).await?;
@@ -71,6 +73,7 @@ impl ReqwestNetwork {
             .health
             .admit(url, mirror)
             .ok_or_else(|| FetchError::Retryable("origin circuit unavailable".into()))?;
+        started_request.store(true, Ordering::Relaxed);
         let sent = Instant::now();
         let response = metadata::send_api_request(self.client.get(url), retry_timeout)
             .await
@@ -125,7 +128,10 @@ impl ReqwestNetwork {
         accept: impl Fn(Result<Vec<u8>, FetchError>) -> Result<T, E>,
     ) -> Result<T, E> {
         let Some(mirrors) = &self.mirrors else {
-            return accept(self.fetch_exact(url, self.metadata_timeout).await);
+            return accept(
+                self.fetch_exact(url, self.metadata_timeout, &AtomicBool::default())
+                    .await,
+            );
         };
         let retries =
             if kind == FetchKind::UnverifiedMetadata && mirrors.alternate(url, kind).is_none() {
@@ -137,7 +143,7 @@ impl ReqwestNetwork {
             &self.health,
             url,
             kind,
-            async |source| accept(self.fetch_exact(source, None).await),
+            async |source, sent| accept(self.fetch_exact(source, None, sent).await),
             mirrors,
             retries,
         );
@@ -156,7 +162,7 @@ async fn rounds<T, E>(
     health: &super::health::Book,
     url: &str,
     kind: FetchKind,
-    fetch: impl AsyncFn(&str) -> Result<T, E>,
+    fetch: impl AsyncFn(&str, &AtomicBool) -> Result<T, E>,
     mirrors: &super::mirrors::Mirrors,
     retries: u8,
 ) -> Result<T, E> {
@@ -189,18 +195,20 @@ async fn stagger<T, E>(
     second: Option<&str>,
     delay: Duration,
     cold: bool,
-    fetch: impl AsyncFn(&str) -> Result<T, E>,
+    fetch: impl AsyncFn(&str, &AtomicBool) -> Result<T, E>,
     lost: impl Fn(&str),
 ) -> Result<T, E> {
+    let sent = AtomicBool::default();
+    let alternate = AtomicBool::default();
     let Some(second) = second else {
-        return fetch(first).await;
+        return fetch(first, &sent).await;
     };
-    let mut primary = pin!(fetch(first));
+    let mut primary = pin!(fetch(first, &sent));
     tokio::select! {
         biased;
         result = &mut primary => return match result {
             Ok(value) => Ok(value),
-            Err(error) => fetch(second).await.map_err(|_| error),
+            Err(error) => fetch(second, &alternate).await.map_err(|_| error),
         },
         () = sleep(delay) => {}
     }
@@ -208,18 +216,18 @@ async fn stagger<T, E>(
     if CAPPED.load(Ordering::Relaxed) || matches!(permit, Some(None)) {
         return match primary.await {
             Ok(v) => Ok(v),
-            Err(e) => fetch(second).await.map_err(|_| e),
+            Err(e) => fetch(second, &alternate).await.map_err(|_| e),
         };
     }
-    let mut backup = pin!(fetch(second));
+    let mut backup = pin!(fetch(second, &alternate));
     tokio::select! {
         biased;
         result = &mut primary => match result {
-            Ok(value) => { lost(second); Ok(value) },
+            Ok(value) => { if alternate.load(Ordering::Relaxed) { lost(second); } Ok(value) },
             Err(error) => backup.await.map_err(|_| error),
         },
         result = &mut backup => match result {
-            Ok(value) => { lost(first); Ok(value) },
+            Ok(value) => { if sent.load(Ordering::Relaxed) { lost(first); } Ok(value) },
             Err(_) => primary.await,
         },
     }

@@ -24,6 +24,8 @@ pub struct Book(Mutex<HashMap<Origin, Entry>>);
 
 #[derive(Default, Debug)]
 struct Entry {
+    assets: bool,
+    lost: Option<Instant>,
     srtt: Option<f64>,
     deviation: f64,
     rate: Option<f64>,
@@ -51,6 +53,7 @@ pub struct Snapshot {
     pub degraded: bool,
     pub estimate: Estimate,
     pub failure_rate: f64,
+    race_penalty: f64,
     pub range_unsupported: bool,
 }
 impl Snapshot {
@@ -67,7 +70,7 @@ impl Snapshot {
                     .max(1.0)
         };
         let first = self.estimate.ttfb.unwrap_or(Duration::from_millis(250));
-        (first.as_secs_f64() + body) * (1.0 + 4.0 * self.failure_rate)
+        (first.as_secs_f64() + body) * (1.0 + 4.0 * self.failure_rate) * self.race_penalty
     }
 }
 impl Entry {
@@ -104,11 +107,16 @@ impl Entry {
             bytes_per_second: self.rate,
             empirical: false,
             unresponsive: self.latency.is_none()
-                && self.failures > 0.
-                && self
-                    .updated
-                    .is_some_and(|t| now.saturating_duration_since(t) < Duration::from_secs(15)),
+                && (self.failures > 0.
+                    && self.updated.is_some_and(|t| {
+                        now.saturating_duration_since(t) < Duration::from_secs(15)
+                    })
+                    || self.recent_loss(now)),
         }
+    }
+    fn recent_loss(&self, now: Instant) -> bool {
+        self.lost
+            .is_some_and(|t| now.saturating_duration_since(t) < Duration::from_secs(15))
     }
     fn ratio(&self) -> f64 {
         let total = self.successes + self.failures;
@@ -141,7 +149,7 @@ impl Entry {
             self.recovering = None;
         }
     }
-    fn update(&mut self, now: Instant, weight: f64, ttfb: Option<Duration>) {
+    fn update(&mut self, now: Instant, ttfb: Option<Duration>) {
         self.seen = Some(now);
         if ttfb.is_some() {
             self.latency = ttfb;
@@ -156,7 +164,7 @@ impl Entry {
         if let Some(time) = ttfb {
             self.success(now, time);
         } else {
-            self.failure(now, weight);
+            self.failure(now);
         }
         self.degrade(now);
     }
@@ -170,6 +178,7 @@ impl Entry {
             self.srtt = None;
             self.deviation = 0.0;
         }
+        self.lost = None;
         self.successes += 1.0;
         self.good += 1;
         self.streak = 0;
@@ -181,19 +190,24 @@ impl Entry {
         self.deviation = self.deviation * 0.75 + (sample - mean).abs() * 0.25;
         self.srtt = Some(mean);
     }
-    fn failure(&mut self, now: Instant, weight: f64) {
-        self.failures += weight;
+    fn failure(&mut self, now: Instant) {
+        self.failures += 1.;
         self.good = 0;
-        if weight >= 1.0 {
-            self.streak += 1;
-        }
+        self.streak += 1;
         if !matches!(self.gate(now), Gate::Open(_))
             && (self.streak >= 5
                 || self.until.is_some()
                 || (self.samples >= 10 && self.ratio() >= 0.5))
         {
-            self.openings = (self.openings + 1).min(6);
-            let base = (15u64 << (self.openings - 1)).min(300);
+            // Correlated stream failures on a warm CDN need independent confirmation.
+            if self.assets && self.until.is_none() && self.srtt.is_some() {
+                self.degraded = true;
+                self.until = Some(now);
+                return;
+            }
+            self.openings = (self.openings + 1).min(8);
+            let initial = if self.assets { 3u64 } else { 15 };
+            let base = (initial << (self.openings - 1)).min(300);
             let jitter = 0.8 + 0.4 * self.jitter;
             self.until = Some(now + Duration::from_secs_f64(base as f64 * jitter));
         }
@@ -216,8 +230,8 @@ impl Entry {
                 self.degrade(now);
             }
             Observation::Throughput { .. } => {}
-            Observation::AttemptTimeout => self.update(now, 1., None),
-            Observation::LostRace => self.update(now, 0.5, None),
+            Observation::AttemptTimeout => self.update(now, None),
+            Observation::LostRace => self.lost = Some(now),
             Observation::RangeUnsupported => self.unsupported = true,
             Observation::IntegrityMismatch => {
                 let limit = Duration::from_secs(600);
@@ -239,6 +253,7 @@ impl Book {
         let mut entries = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         apply(
             entries.entry(key).or_insert_with(|| Entry {
+                assets: url.host_str() == Some("resources.download.minecraft.net"),
                 jitter: seed,
                 ..Entry::default()
             }),
@@ -252,6 +267,7 @@ impl Book {
                 gate: entry.gate(now),
                 estimate: entry.estimate(now),
                 failure_rate: entry.ratio(),
+                race_penalty: if entry.recent_loss(now) { 2.0 } else { 1.0 },
                 degraded: entry.degraded,
                 range_unsupported: entry.unsupported,
             }
@@ -280,7 +296,7 @@ impl Book {
             ) => None,
             _ => return,
         };
-        self.with(url, |e, now| e.update(now, 1.0, time));
+        self.with(url, |e, now| e.update(now, time));
     }
     pub fn probe_earliest(&self, url: &str) {
         self.with(url, Entry::expire);

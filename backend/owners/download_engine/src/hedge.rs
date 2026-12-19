@@ -31,6 +31,12 @@ struct Target<'a> {
     _file: tokio::sync::MutexGuard<'a, usize>,
 }
 impl<Net: Network> Transfer<'_, Net> {
+    fn lost_race(&self) {
+        if self.signal.dispatched() {
+            self.network
+                .observe_download(self.source, DownloadObservation::LostRace);
+        }
+    }
     fn hedge_won(&self) {
         self.resources.hedges.record_win();
         (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeWon);
@@ -174,7 +180,7 @@ impl<Net: Network> Transfer<'_, Net> {
                 biased;
                 result = &mut primary => match result {
                     Ok(stage) => {
-                        self.network.observe_download(other.source, DownloadObservation::LostRace);
+                        other.lost_race();
                         return Ok(stage);
                     }
                     Err(error @ TransferError::Disk(_)) => return Err(error),
@@ -196,7 +202,7 @@ impl<Net: Network> Transfer<'_, Net> {
                     Err(_) => return primary.await,
                 },
                 _ = other.slow(&other.signal, self.plan.job.size), if previous.is_none() && self.plan.job.sources.len() > 1 =>{
-                    self.network.observe_download(other.source,DownloadObservation::LostRace);
+                    other.lost_race();
                     previous=Some(target.url.clone());
                     continue;
                 }
@@ -274,7 +280,7 @@ impl<Net: Network> Transfer<'_, Net> {
         let expected = ResponseRange { interval, total };
         let response = tokio::select! {
             biased;
-            result=&mut primary=>{self.network.observe_download(other.source,DownloadObservation::LostRace);return result},
+            result=&mut primary=>{other.lost_race();return result},
             opened=Box::pin(other.open_for_range(interval,None,false,None))=>opened,
         };
         let Ok(connection) = response else {

@@ -61,15 +61,15 @@ fn decay_and_recovery_require_a_stable_window() {
     let mut e = Entry::default();
     let mut now = Instant::now();
     for _ in 0..7 {
-        e.update(now, 1.0, Some(Duration::from_millis(200)));
+        e.update(now, Some(Duration::from_millis(200)));
     }
     for _ in 0..3 {
-        e.update(now, 1.0, None);
+        e.update(now, None);
     }
     assert!(e.degraded);
     now += Duration::from_secs(240);
     for _ in 0..3 {
-        e.update(now, 1.0, Some(Duration::from_millis(200)));
+        e.update(now, Some(Duration::from_millis(200)));
     }
     assert!(e.degraded);
     e.degrade(now + Duration::from_secs(30));
@@ -139,7 +139,7 @@ fn first_body_is_visible_without_settling_health_until_eof() {
 fn rate_freshness_is_independent_of_health_decay() {
     let mut entry = Entry::default();
     let now = Instant::now();
-    entry.update(now, 1., None);
+    entry.update(now, None);
     let later = now + Duration::from_secs(75);
     entry.observe(
         later,
@@ -170,4 +170,38 @@ fn outer_timeouts_open_the_circuit_even_before_the_network_deadline() {
         book.observe(A, Observation::AttemptTimeout);
     }
     assert!(matches!(book.snapshot(B).gate, Gate::Open(_)));
+}
+
+const ASSET: &str = "https://resources.download.minecraft.net/ab/hash";
+
+#[test]
+fn losing_races_changes_cost_without_counting_failures() {
+    let book = Book::default();
+    for _ in 0..3 {
+        book.record(ASSET, Duration::from_millis(200), None);
+    }
+    let cost = book.snapshot(ASSET).cost(Some(1));
+    for _ in 0..20 {
+        book.observe(ASSET, Observation::LostRace);
+    }
+    let snapshot = book.snapshot(ASSET);
+    assert_eq!(snapshot.gate, Gate::Ready);
+    assert_eq!(snapshot.failure_rate, 0.);
+    assert!(snapshot.cost(Some(1)) > cost);
+}
+
+#[test]
+fn warm_asset_failure_burst_requires_confirmation_before_backoff() {
+    let book = Book::default();
+    book.record(ASSET, Duration::from_millis(10), None);
+    for _ in 0..5 {
+        book.observe(ASSET, Observation::AttemptTimeout);
+    }
+    assert_eq!(book.snapshot(ASSET).gate, Gate::Probe);
+    book.observe(ASSET, Observation::LostRace);
+    assert_eq!(book.snapshot(ASSET).gate, Gate::Probe);
+    book.observe(ASSET, Observation::AttemptTimeout);
+    assert!(
+        matches!(book.snapshot(ASSET).gate,Gate::Open(t) if (2.3..=3.6).contains(&t.as_secs_f64()))
+    );
 }

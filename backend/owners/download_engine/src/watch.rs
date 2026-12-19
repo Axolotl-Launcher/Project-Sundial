@@ -49,6 +49,9 @@ pub(crate) struct Signal {
     pub(crate) bytes: AtomicU64,
 }
 impl Signal {
+    pub(crate) fn dispatched(&self) -> bool {
+        self.start.get().is_some()
+    }
     pub(crate) fn has_headers(&self) -> bool {
         self.headers.get().is_some()
     }

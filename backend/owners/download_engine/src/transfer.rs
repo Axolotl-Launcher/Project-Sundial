@@ -260,10 +260,10 @@ impl<Net: Network> Transfer<'_, Net> {
                 "source rejected for this file".into(),
             ));
         }
-        self.signal.sent();
         if !self.plan.budget.reserve(self.source) {
             return Err(TransferError::RecoveryExhausted);
         }
+        self.signal.sent();
         self.attempts.record_request();
         let response = Box::pin(
             self.network

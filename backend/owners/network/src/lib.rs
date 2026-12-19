@@ -251,7 +251,10 @@ impl Network for ReqwestNetwork {
                     .is_some_and(|mirrors| mirrors.content(url))
         });
         mirrors::fetch_alternate(url, mirror, async |source| {
-            accept(self.fetch_exact(source, None).await)
+            accept(
+                self.fetch_exact(source, None, &std::sync::atomic::AtomicBool::default())
+                    .await,
+            )
         })
         .await
     }

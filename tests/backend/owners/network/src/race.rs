@@ -15,7 +15,8 @@ async fn check(reject: bool) {
         Some("mirror"),
         Duration::from_millis(1),
         false,
-        async |url| {
+        async |url, sent| {
+            sent.store(true, Ordering::Relaxed);
             if url == "official" {
                 sleep(Duration::from_millis(40)).await;
                 Ok(1)
@@ -41,8 +42,30 @@ async fn immediate_success_never_dispatches_a_backup() {
         Some("mirror"),
         Duration::ZERO,
         true,
-        async |url| {
+        async |url, sent| {
+            sent.store(true, Ordering::Relaxed);
             assert_eq!(url, "official");
+            Ok::<_, ()>(())
+        },
+        |_| unreachable!(),
+    )
+    .await;
+    assert!(result.is_ok());
+}
+
+#[tokio::test]
+async fn backup_waiting_for_quota_has_no_performance_sample() {
+    let result = stagger(
+        "first",
+        Some("queued"),
+        Duration::ZERO,
+        false,
+        async |url, sent| {
+            if url == "queued" {
+                return std::future::pending().await;
+            }
+            sent.store(true, Ordering::Relaxed);
+            sleep(Duration::from_millis(20)).await;
             Ok::<_, ()>(())
         },
         |_| unreachable!(),
