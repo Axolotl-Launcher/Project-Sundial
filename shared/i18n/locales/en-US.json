@@ -1754,6 +1754,8 @@
   "discover.preview.previous": "Previous",
   "discover.preview.next": "Next",
   "discover.profile.compatibility": "Compatibility",
+  "discover.profile.more": "Show {count} more",
+  "discover.profile.collapse": "Show less",
   "discover.profile.java": "Minecraft: Java Edition",
   "discover.profile.platform": "Platforms",
   "discover.profile.environment": "Supported environments",

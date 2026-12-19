@@ -3,26 +3,29 @@
 
 use axlauncher_ui::{AnyElement, Context, IntoElement, QuietTabs, Window};
 
-use super::{Discover, Output, ProjectOutput, ProjectSummary, muted, provider_label};
+use super::{Discover, Output, ProjectOutput, ProjectSummary, Provider, muted, provider_label};
+
+pub(super) fn source_tabs(mut sources: [(Provider, String); 2], selected: Provider) -> QuietTabs {
+    sources.sort_by_key(|(provider, _)| *provider);
+    let [(first, left), (_, right)] = sources;
+    QuietTabs::segmented("catalog-project-source")
+        .tab(None, left)
+        .tab(None, right)
+        .selected_index(usize::from(selected != first))
+}
 
 impl Discover {
     pub(super) fn render_project_sources(
         &self,
         output: &ProjectOutput,
+        selected: Provider,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let Some(other) = &output.counterpart else {
             return muted(Self::source_tab_label(&output.project), cx).into_any_element();
         };
-        let current = &output.project;
-        let selected = usize::from(current.source > other.source);
-        let mut sources = [current, other];
-        sources.sort_by_key(|project| project.source);
-        let tabs = sources.into_iter().fold(
-            QuietTabs::segmented("catalog-project-source"),
-            |tabs, project| tabs.tab(None, Self::source_tab_label(project)),
-        );
-        tabs.selected_index(selected)
+        let sources = [&output.project, other].map(|p| (p.source, Self::source_tab_label(p)));
+        source_tabs(sources, selected)
             .on_change(cx.listener(Self::select_project_source))
             .into_any_element()
     }

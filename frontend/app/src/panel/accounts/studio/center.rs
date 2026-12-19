@@ -41,6 +41,7 @@ impl Render for AccountsPanel {
             .flex_1()
             .min_w_0()
             .h_full()
+            .overflow_hidden()
             .gap_3()
             .child(self.sections(layout, cx))
             .when_some(self.error.clone(), |panel, error| {

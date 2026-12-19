@@ -7,6 +7,51 @@ use axlauncher_ui::{AppContext, Entity, Palette, WindowOptions, kit, px, size};
 use gpui::{TestAppContext, VisualTestContext};
 
 #[test]
+fn account_sections_clip_returning_content_at_the_model_column() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (handle, _view) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    window.simulate_resize(size(px(1200.), px(800.)));
+    let accounts = element_bounds(&mut window, "navigate-accounts");
+    click_point(&mut window, accounts.center());
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let stage = window.debug_bounds("model-stage").unwrap();
+    let manage = window.debug_bounds("studio.manage").unwrap();
+    click_point(&mut window, manage.center());
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    app.update(|cx| cx.set_reduce_motion(false));
+    let armor = window.debug_bounds("studio.trims").unwrap();
+    click_point(&mut window, armor.center());
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let moving = window.debug_bounds("armor").unwrap();
+    assert!(moving.left() < stage.right());
+    window.update(|w, _| {
+        let scale = w.scale_factor();
+        let card = w
+            .painted_quads()
+            .into_iter()
+            .find(|q| {
+                q.bounds.origin == moving.origin.scale(scale)
+                    && q.bounds.size.width.as_f32() > 300. * scale
+            })
+            .unwrap();
+        assert!(card.content_mask.bounds.left() >= stage.scale(scale).right());
+    });
+    assert_eq!(window.debug_bounds("model-stage").unwrap(), stage);
+    app.quit();
+    Ok(())
+}
+
+#[test]
 fn primary_pages_share_title_and_catalog_geometry() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = axlauncher_storage::DataDir::isolated(root.path())?;

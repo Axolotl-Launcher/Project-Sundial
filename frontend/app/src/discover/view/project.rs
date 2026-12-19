@@ -16,28 +16,17 @@ use super::super::{Discover, ProjectOutput, ProjectTab, project_labels::primary_
 use super::{error_label, muted};
 
 impl Discover {
-    pub(super) fn render_project(
-        &self,
-        output: &ProjectOutput,
-        wide: bool,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
-        project_layout(
-            wide,
-            self.project_header(output, window, cx),
-            self.project_body(output, cx),
-            self.project_profile(output, window, cx),
-        )
-    }
-
-    fn project_header(
+    pub(super) fn project_header(
         &self,
         output: &ProjectOutput,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
-        let project = &output.project;
+        let pending = output
+            .counterpart
+            .as_ref()
+            .filter(|_| self.loading_project());
+        let project = pending.unwrap_or(&output.project);
         let image = project
             .icon_url
             .as_deref()
@@ -51,7 +40,11 @@ impl Discover {
             .justify_center()
             .bg(cx.theme().background)
             .child(project_icon_image(image, px(16.), cx));
-        let actions = self.project_actions(project, cx);
+        let actions = if pending.is_some() {
+            muted(tr(cx, "discover.loading"), cx).into_any_element()
+        } else {
+            self.project_actions(project, cx)
+        };
         header_surface(cx)
             .child(
                 h_flex()
@@ -70,7 +63,7 @@ impl Discover {
                     .gap_3()
                     .flex_wrap()
                     .justify_between()
-                    .child(self.render_project_sources(output, cx))
+                    .child(self.render_project_sources(output, project.source, cx))
                     .children(project.follows.map(|count| {
                         axlauncher_ui::card_stat(
                             DesignIcon::Heart,
@@ -98,7 +91,7 @@ impl Discover {
             .into_any_element()
     }
 
-    fn project_body(
+    pub(super) fn project_body(
         &self,
         output: &ProjectOutput,
         cx: &Context<'_, Self>,
@@ -166,13 +159,8 @@ impl Discover {
     }
 }
 
-pub(super) fn project_layout(
-    wide: bool,
-    hero: Div,
-    main: impl IntoElement,
-    profile: Div,
-) -> AnyElement {
-    let content = if wide {
+pub(super) fn project_columns(wide: bool, main: impl IntoElement, profile: Div) -> Div {
+    if wide {
         h_flex()
             .w_full()
             .gap_5()
@@ -181,14 +169,7 @@ pub(super) fn project_layout(
             .child(div().w(px(304.)).flex_shrink_0().child(profile))
     } else {
         v_flex().w_full().gap_4().child(main).child(profile)
-    };
-    v_flex()
-        .w_full()
-        .min_w_0()
-        .gap_5()
-        .child(hero)
-        .child(content)
-        .into_any_element()
+    }
 }
 
 pub(super) fn header_surface(cx: &App) -> Div {
