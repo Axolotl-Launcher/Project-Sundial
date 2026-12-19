@@ -31,6 +31,7 @@ pub(crate) struct TransferResources {
     pub(crate) connections: Connections,
     asset_requests: Quota,
     pub(crate) hedges: crate::resources::Hedges,
+    pub(crate) cold_hosts: crate::resources::Quotas<String>,
     pub(crate) mirror_hedges: crate::resources::Quotas<String>,
     pub(crate) rates: [crate::watch::Rates; 4],
     buffers: Quota,
@@ -56,6 +57,7 @@ impl TransferResources {
             asset_requests: Quota::new(
                 NonZeroUsize::new(DEFAULT_CONCURRENCY).unwrap_or(NonZeroUsize::MIN),
             ),
+            cold_hosts: crate::resources::Quotas::default(),
             mirror_hedges: crate::resources::Quotas::default(),
             rates: Default::default(),
             hedges: crate::resources::Hedges::default(),
@@ -183,11 +185,28 @@ impl<Net: Network> Transfer<'_, Net> {
             let deadline = Duration::from_secs(bytes.div_ceil(32 * 1024).max(8));
             return tokio::time::timeout(deadline, attempt)
                 .await
-                .map_err(|_| TransferError::Body(FetchError::Retryable(message.into())))?;
+                .map_err(|_| self.timeout(message))?;
         }
         attempt.await
     }
 
+    fn timeout(&self, message: &str) -> TransferError {
+        self.network.observe_download(
+            self.source,
+            axlauncher_network_spi::DownloadObservation::AttemptTimeout,
+        );
+        let phase = if self.signal.has_headers() {
+            axlauncher_network_spi::Phase::Body
+        } else {
+            axlauncher_network_spi::Phase::Response
+        };
+        let error = FetchError::Transport {
+            kind: axlauncher_network_spi::TransportFailure::Timeout(phase),
+            detail: message.into(),
+        };
+        self.resources.transport_error(&error);
+        TransferError::Body(error)
+    }
     pub(crate) async fn open(
         &self,
         range: Option<RangeRequest<'_>>,

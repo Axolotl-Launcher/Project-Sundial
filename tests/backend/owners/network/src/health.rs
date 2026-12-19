@@ -162,3 +162,12 @@ fn rate_freshness_is_independent_of_health_decay() {
         SourceName::CurseForge
     );
 }
+
+#[test]
+fn outer_timeouts_open_the_circuit_even_before_the_network_deadline() {
+    let book = Book::default();
+    for _ in 0..5 {
+        book.observe(A, Observation::AttemptTimeout);
+    }
+    assert!(matches!(book.snapshot(B).gate, Gate::Open(_)));
+}

@@ -135,7 +135,7 @@ impl<'a> Source<'a> {
         let lane = Lane::for_purpose(job.purpose);
 
         let buffered = check.is_none().then(|| SmallAsset::for_job(job)).flatten();
-        let share = self.file_share(engine, job, profile.protocol, buffered.is_some());
+        let share = self.file_share(engine, job, &profile, buffered.is_some());
         let plan = engine.plan(job, lane, trusted(job, check), profile.endgame);
         let transfer = Transfer {
             plan: &plan,
@@ -189,13 +189,13 @@ impl<'a> Source<'a> {
         &self,
         engine: &SourceResources<'r>,
         job: DownloadJob<'_>,
-        protocol: DownloadProtocol,
+        profile: &crate::profile::Profile,
         buffered: bool,
     ) -> Option<FileShare<'r>> {
         let ranged_asset =
             job.purpose == DownloadPurpose::GameAsset && !matches!(self.mode, TransferMode::Whole);
-        (!buffered && (protocol != DownloadProtocol::Http2 || ranged_asset))
-            .then(|| engine.register(job))
+        (!buffered && (profile.protocol != DownloadProtocol::Http2 || ranged_asset))
+            .then(|| engine.register(job, profile.parallelism))
     }
 
     fn settle_progress(&mut self, written: &AtomicU64) {

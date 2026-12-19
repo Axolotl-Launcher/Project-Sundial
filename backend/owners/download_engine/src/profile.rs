@@ -98,3 +98,13 @@ impl Profile {
         }
     }
 }
+
+/// Avoid paying a large measured latency penalty merely to bypass a busy host.
+pub(crate) fn lags(
+    source: axlauncher_network_spi::Estimate,
+    leader: axlauncher_network_spi::Estimate,
+) -> bool {
+    source.unresponsive
+        || matches!((source.ttfb,leader.ttfb),(Some(a),Some(b)) if a>std::time::Duration::from_millis(150) && a>b.saturating_mul(4))
+        || matches!((source.bytes_per_second,leader.bytes_per_second),(Some(a),Some(b)) if a<32768. && a*2.<b)
+}

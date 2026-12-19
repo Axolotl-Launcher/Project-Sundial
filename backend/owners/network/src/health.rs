@@ -86,16 +86,18 @@ impl Entry {
             _ => None,
         }
     }
-    fn release(&mut self, _now: Instant) {
-        self.probes -= 1;
-    }
-    fn estimate(&self) -> Estimate {
+    fn estimate(&self, now: Instant) -> Estimate {
         Estimate {
             ttfb: self
                 .srtt
                 .map(|s| Duration::from_secs_f64(s + 4.0 * self.deviation)),
             bytes_per_second: self.rate,
             empirical: false,
+            unresponsive: self.latency.is_none()
+                && self.failures > 0.
+                && self
+                    .updated
+                    .is_some_and(|t| now.saturating_duration_since(t) < Duration::from_secs(15)),
         }
     }
     fn ratio(&self) -> f64 {
@@ -114,7 +116,7 @@ impl Entry {
         }
     }
     fn degrade(&mut self, now: Instant) {
-        let first = self.estimate().ttfb.unwrap_or_default().as_secs_f64();
+        let first = self.estimate(now).ttfb.unwrap_or_default().as_secs_f64();
         let fail = self.ratio();
         if (self.samples >= 10 && fail >= 0.3)
             || first > 3.0
@@ -204,6 +206,7 @@ impl Entry {
                 self.degrade(now);
             }
             Observation::Throughput { .. } => {}
+            Observation::AttemptTimeout => self.update(now, 1., None),
             Observation::LostRace => self.update(now, 0.5, None),
             Observation::RangeUnsupported => self.unsupported = true,
             Observation::IntegrityMismatch => {
@@ -287,7 +290,7 @@ impl Book {
             entry.degrade(now);
             Snapshot {
                 gate: entry.gate(now),
-                estimate: entry.estimate(),
+                estimate: entry.estimate(now),
                 failure_rate: entry.ratio(),
                 degraded: entry.degraded,
                 range_unsupported: entry.unsupported,
@@ -346,16 +349,13 @@ impl Permit {
 
 impl Drop for Permit {
     fn drop(&mut self) {
-        if self.probe || self.streaming {
-            self.book.with(&self.url, |entry, now| {
-                if self.probe {
-                    entry.release(now);
-                }
-                if self.streaming {
-                    entry.active -= 1;
-                }
-            });
+        if !self.probe && !self.streaming {
+            return;
         }
+        self.book.with(&self.url, |entry, _| {
+            entry.probes -= usize::from(self.probe);
+            entry.active -= usize::from(self.streaming);
+        });
     }
 }
 

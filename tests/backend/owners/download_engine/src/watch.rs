@@ -23,7 +23,7 @@ fn cold_races_and_content_have_distinct_header_deadlines() {
     });
 }
 #[test]
-fn a_stalled_body_needs_four_seconds_without_progress() {
+fn a_stalled_body_is_detected_before_the_tail_budget() {
     paused(async {
         let signal = Signal::default();
         signal.sent();
@@ -39,7 +39,7 @@ fn a_stalled_body_needs_four_seconds_without_progress() {
             )
             .await
         );
-        assert_eq!(start.elapsed(), Duration::from_secs(4));
+        assert_eq!(start.elapsed(), Duration::from_millis(1250));
     });
 }
 
@@ -55,5 +55,26 @@ fn endgame_halves_the_header_delay_with_a_one_second_floor() {
         };
         assert!(!slow(&signal, estimate, None, &Rates::default(), || true).await);
         assert_eq!(start.elapsed(), Duration::from_secs(1));
+    });
+}
+
+#[test]
+fn stalled_endgame_is_detected_within_one_second() {
+    paused(async {
+        let signal = Signal::default();
+        signal.sent();
+        signal.received();
+        let start = Instant::now();
+        assert!(
+            !slow(
+                &signal,
+                Estimate::default(),
+                None,
+                &Rates::default(),
+                || true
+            )
+            .await
+        );
+        assert!(start.elapsed() <= Duration::from_secs(1));
     });
 }

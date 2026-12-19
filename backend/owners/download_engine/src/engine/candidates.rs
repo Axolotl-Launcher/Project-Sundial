@@ -16,6 +16,7 @@ pub(super) struct Candidates<'a> {
     job: DownloadJob<'a>,
     trusted: bool,
     fallback: bool,
+    cold: Option<crate::resources::Lease>,
     initial: Option<Vec<DownloadCandidate>>,
 }
 impl<'a> Candidates<'a> {
@@ -25,6 +26,7 @@ impl<'a> Candidates<'a> {
             job,
             trusted,
             fallback: false,
+            cold: None,
             initial: None,
         }
     }
@@ -88,6 +90,7 @@ impl<'a> Candidates<'a> {
                 Err(error @ TransferError::Disk(_)) => return Err(self.disk_failure(index, error)),
                 Err(error) => error,
             };
+            self.cold = None;
             self.failed(index, error);
         }
         Err(super::source::source_failure(&self.sources, job.sources))
@@ -139,6 +142,13 @@ fn choose(
     candidates: Vec<DownloadCandidate>,
 ) -> Option<(usize, SourcePriority)> {
     let mut best = None;
+    let compare = !engine.resources.limited()
+        && candidates
+            .iter()
+            .filter(|c| c.tier == Tier::Primary && c.gate == Gate::Ready)
+            .count()
+            > 1;
+    let leader = compare.then(|| network.download_estimate(&candidates[0].url));
     for candidate in candidates {
         if engine.excluded(&candidate.url)
             || engine.remaining(&candidate.url) == 0
@@ -163,12 +173,48 @@ fn choose(
             .host
             .as_ref()
             .is_some_and(|host| engine.host_full(host, network));
-        let key = (priority.delay, full, priority.used, candidate.tier);
+        let (defer, lease) = if let Some(first) = leader {
+            cold_admission(engine, network, &source.url, first, candidate.role)
+        } else {
+            (false, None)
+        };
+        let key = (priority.delay, defer, full, priority.used, candidate.tier);
         if best.as_ref().is_none_or(|(current, _, _)| key < *current) {
+            set.cold = lease;
             best = Some((key, index, priority));
         }
     }
     best.map(|(_, index, priority)| (index, priority))
+}
+// Bound unmeasured primary admissions before staging so a cold batch leaves room for the alternate.
+fn cold_admission(
+    engine: &SourceResources<'_>,
+    network: &impl Network,
+    url: &str,
+    first: axlauncher_network_spi::Estimate,
+    role: axlauncher_network_spi::Role,
+) -> (bool, Option<crate::resources::Lease>) {
+    let estimate = network.download_estimate(url);
+    if crate::profile::lags(estimate, first) {
+        return (true, None);
+    }
+    if !estimate.empirical
+        || estimate.ttfb.is_some()
+        || role == axlauncher_network_spi::Role::Mirror
+    {
+        return (false, None);
+    }
+    let Ok(parsed) = url::Url::parse(url) else {
+        return (true, None);
+    };
+    let window = engine.resources.connection_usage().2;
+    let width = std::num::NonZeroUsize::new((window / 2).clamp(1, 4)).unwrap();
+    let lease = engine
+        .resources
+        .cold_hosts
+        .for_key(parsed.origin().ascii_serialization(), width)
+        .try_lease();
+    (lease.is_none(), lease)
 }
 fn transient(error: &TransferError) -> bool {
     match error {

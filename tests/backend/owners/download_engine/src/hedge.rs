@@ -253,3 +253,132 @@ fn cancelling_a_speculative_transfer_releases_the_active_gauge_without_a_win() {
         assert_eq!(engine.stats().hedges_won, 0);
     });
 }
+
+#[derive(Default)]
+struct Faults {
+    starts: std::cell::Cell<usize>,
+    slow: bool,
+    second_stalls: bool,
+    timeouts: std::cell::Cell<usize>,
+}
+struct Drip {
+    stall: bool,
+    bytes: usize,
+}
+impl DownloadBody for Drip {
+    async fn next_chunk(&mut self) -> Result<Option<bytes::Bytes>, FetchError> {
+        if self.bytes == 0 {
+            return Ok(None);
+        }
+        if self.stall {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let count = self.bytes.min(if self.stall { 2048 } else { 65536 });
+        self.bytes -= count;
+        Ok(Some(vec![42; count].into()))
+    }
+}
+impl Network for Faults {
+    async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
+        unreachable!()
+    }
+    fn download_estimate(&self, url: &str) -> axlauncher_network_spi::Estimate {
+        axlauncher_network_spi::Estimate {
+            empirical: url == PRIMARY,
+            ..Default::default()
+        }
+    }
+    fn observe_download(&self, _: &str, sample: DownloadObservation) {
+        if sample == DownloadObservation::AttemptTimeout {
+            self.timeouts.set(self.timeouts.get() + 1);
+        }
+    }
+    async fn open_download(
+        &self,
+        url: &str,
+        _: DownloadProtocol,
+        _: Option<RangeRequest<'_>>,
+    ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
+        if url == PRIMARY {
+            self.starts.set(self.starts.get() + 1);
+        }
+        if (url == PRIMARY && !self.slow) || self.second_stalls && url == ALTERNATE {
+            return std::future::pending().await;
+        }
+        let bytes = if self.slow { 1 << 20 } else { 1024 };
+        Ok(DownloadResponse {
+            length: Some(bytes as u64),
+            range: None,
+            representation: None,
+            body: Drip {
+                stall: url == PRIMARY,
+                bytes,
+            },
+        })
+    }
+}
+
+#[tokio::test]
+async fn cold_admissions_leave_room_for_a_healthy_alternate() {
+    let root = tempfile::tempdir().unwrap();
+    let network = Faults::default();
+    let engine = DownloadEngine::default();
+    engine.set_connection_limit(std::num::NonZeroUsize::new(4).unwrap());
+    let hash = sha1_smol::Sha1::from([42; 1024]).digest().to_string();
+    let jobs = (0..24).map(async |i| {
+        let path = root.path().join(i.to_string());
+        let mut j = job(&path, &[PRIMARY, ALTERNATE], 1024);
+        j.sha1 = Some(&hash);
+        engine.download(&network, j).await.unwrap();
+    });
+    tokio::time::timeout(Duration::from_secs(4), futures::future::join_all(jobs))
+        .await
+        .unwrap();
+    assert!(network.starts.get() <= 4);
+    assert!(engine.stats().hedges_won > 0);
+}
+#[tokio::test]
+async fn sustained_twenty_kib_per_second_can_switch_before_five_seconds() {
+    let root = tempfile::tempdir().unwrap();
+    let network = Faults {
+        slow: true,
+        ..Default::default()
+    };
+    let engine = DownloadEngine::default();
+    let dest = root.path().join("slow");
+    let request = job(&dest, &[PRIMARY, ALTERNATE], 1 << 20);
+    tokio::time::timeout(Duration::from_secs(5), engine.download(&network, request))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(engine.stats().hedges_won, 1);
+}
+#[test]
+fn tiny_attempt_deadlines_report_health_before_dropping_the_open() {
+    paused(async {
+        let root = tempfile::tempdir().unwrap();
+        let network = Faults::default();
+        let engine = DownloadEngine::default();
+        let dest = root.path().join("timeout");
+        let request = job(&dest, &[PRIMARY], 1024);
+        assert!(engine.download(&network, request).await.is_err());
+        assert!(network.timeouts.get() > 0);
+    });
+}
+
+#[test]
+fn stalled_backup_releases_its_slot_before_the_second_hedge() {
+    paused(async {
+        let root = tempfile::tempdir().unwrap();
+        let network = Faults {
+            second_stalls: true,
+            ..Faults::default()
+        };
+        let engine = DownloadEngine::default();
+        let path = root.path().join("file");
+        let request = job(&path, &[PRIMARY, ALTERNATE, MIRROR], 1024);
+        engine.download(&network, request).await.unwrap();
+        assert_eq!(engine.stats().hedges_won, 1);
+        assert_eq!(engine.stats().hedges_active, 0);
+    });
+}

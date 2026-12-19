@@ -119,9 +119,8 @@ impl<'a> SourceResources<'a> {
             budget: &self.budget,
         }
     }
-    pub(super) fn register(&self, job: DownloadJob<'_>) -> FileShare<'a> {
-        self.connection_shares[Lane::for_purpose(job.purpose) as usize]
-            .register(job.size, self.policy.connections_per_file.get())
+    pub(super) fn register(&self, job: DownloadJob<'_>, width: usize) -> FileShare<'a> {
+        self.connection_shares[Lane::for_purpose(job.purpose) as usize].register(job.size, width)
     }
     pub(super) fn new(
         policy: &'a DownloadPolicy,

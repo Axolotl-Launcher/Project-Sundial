@@ -39,7 +39,7 @@ impl Rates {
         Some((rates[i] as f64 + rates[(rates.len() - 1) / 2] as f64) * 0.5)
     }
 }
-const TICK: Duration = Duration::from_millis(500);
+const TICK: Duration = Duration::from_millis(250);
 const WINDOW: Duration = Duration::from_secs(3);
 #[derive(Default)]
 pub(crate) struct Signal {
@@ -49,6 +49,9 @@ pub(crate) struct Signal {
     pub(crate) bytes: AtomicU64,
 }
 impl Signal {
+    pub(crate) fn has_headers(&self) -> bool {
+        self.headers.get().is_some()
+    }
     pub(crate) fn sent(&self) {
         self.start.get_or_init(Instant::now);
     }
@@ -106,6 +109,7 @@ pub(crate) async fn slow(
             size,
             ref_rate * if tail { 0.5 } else { 0.25 },
             &sample,
+            tail,
         ) {
             return false;
         }
@@ -125,12 +129,22 @@ impl Detector {
         size: Option<u64>,
         threshold: f64,
         sample: &AtomicU64,
+        tail: bool,
     ) -> bool {
         let now = Instant::now();
         if self.history.back().map_or(0, |v| v.1) != bytes {
             self.progress = Some(now);
         }
-        if now.duration_since(self.progress.unwrap_or(headers)) >= Duration::from_secs(4) {
+        if now.duration_since(self.progress.unwrap_or(headers))
+            >= Duration::from_millis(if tail { 750 } else { 1250 })
+        {
+            return true;
+        }
+        let elapsed = now.duration_since(headers);
+        if elapsed >= Duration::from_secs(1)
+            && bytes as f64 / elapsed.as_secs_f64() < 32768.
+            && size.is_some_and(|n| n.saturating_sub(bytes) > 128 * 1024)
+        {
             return true;
         }
         self.history.push_back((now, bytes));
