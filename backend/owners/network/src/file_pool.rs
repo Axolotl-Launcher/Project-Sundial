@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use axlauncher_network_spi::FetchError;
+use axlauncher_network_spi::{DownloadProtocol, FetchError};
 use reqwest::{Client, ClientBuilder};
 use url::Url;
 
@@ -76,7 +76,7 @@ impl FileTransports {
 pub(super) struct FileClients {
     factory: Option<ClientFactory>,
     transports: OnceLock<Result<FileTransports, String>>,
-    warmed: Mutex<std::collections::HashSet<String>>,
+    warmed: Mutex<HashMap<(String, DownloadProtocol), Arc<Warmup>>>,
 }
 
 impl FileClients {
@@ -109,24 +109,11 @@ impl FileClients {
             .map_err(|error| FetchError::Fatal(error.clone()))
     }
 
-    pub(super) async fn preconnect(
-        &self,
-        origin: &str,
-        protocol: axlauncher_network_spi::DownloadProtocol,
-    ) {
-        use axlauncher_network_spi::DownloadProtocol;
+    pub(super) async fn preconnect(&self, origin: &str, protocol: DownloadProtocol) {
         if self.factory.is_none() {
             return;
         }
         let Ok(files) = self.get() else { return };
-        if !self
-            .warmed
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(origin.to_owned())
-        {
-            return;
-        }
         // A bounded HEAD primes the actual transfer pool without copying paths or queries.
         let head = async |client: &Client| {
             client
@@ -142,7 +129,33 @@ impl FileClients {
                 DownloadProtocol::Http2 => files.http2.send(origin, head).await,
             }
         };
-        drop(crate::redirects::PRECONNECT.scope((), request).await);
+        self.warm_once(
+            origin,
+            protocol,
+            crate::redirects::PRECONNECT.scope((), request),
+        )
+        .await;
+    }
+
+    async fn warm_once<T, E>(
+        &self,
+        origin: &str,
+        protocol: DownloadProtocol,
+        request: impl Future<Output = Result<T, E>>,
+    ) {
+        let warmup = self
+            .warmed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry((origin.to_owned(), protocol))
+            .or_default()
+            .clone();
+        let Ok(_guard) = warmup.first.try_lock() else {
+            return;
+        };
+        if !warmup.ready.load(Ordering::Acquire) && request.await.is_ok() {
+            warmup.ready.store(true, Ordering::Release);
+        }
     }
     pub(super) fn is_built(&self) -> bool {
         self.transports.get().is_some()

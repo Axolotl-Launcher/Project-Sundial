@@ -385,3 +385,6 @@ async fn first_write(written: &AtomicU64) {
         tokio::task::yield_now().await;
     }
 }
+
+#[path = "resume_scenarios/recovery.rs"]
+mod recovery;

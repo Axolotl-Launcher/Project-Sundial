@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_download_spi::{DEFAULT_CONCURRENCY, DEFAULT_FILE_CONNECTIONS, DownloadPurpose};
-use axlauncher_network_spi::DownloadProtocol;
+use axlauncher_network_spi::{DownloadProtocol, HostKind};
 use std::num::{NonZeroU64, NonZeroUsize};
 
 const DEFAULT_BUFFER_BUDGET: NonZeroUsize = NonZeroUsize::new(16 * 1024 * 1024).unwrap();
@@ -39,6 +39,7 @@ pub(crate) struct Profile {
     pub parallelism: usize,
     pub min_split: u64,
     pub probe_unknown: bool,
+    pub endgame: bool,
 }
 
 pub fn rate_group(purpose: DownloadPurpose) -> usize {
@@ -59,15 +60,11 @@ pub fn tiny(size: Option<u64>) -> bool {
     size.is_some_and(|n| n <= 1024 * 1024)
 }
 impl Profile {
-    pub fn for_job(
-        job: crate::DownloadJob<'_>,
-        policy: &DownloadPolicy,
-        host_limit: usize,
-    ) -> Self {
+    pub fn for_job(job: crate::DownloadJob<'_>, policy: &DownloadPolicy, host: HostKind) -> Self {
         use DownloadPurpose::*;
         let small = tiny(job.size);
         let large = job.size.is_some_and(|n| n >= LARGE);
-        let mcim = host_limit == 4;
+        let mcim = host == HostKind::Mcim;
         let width = if small {
             1
         } else if mcim {
@@ -77,8 +74,9 @@ impl Profile {
         } else {
             4
         };
-        let negotiated = small || !large && host_limit == 64;
+        let negotiated = small || !large && host == HostKind::Mojang;
         Self {
+            endgame: large && !mcim,
             protocol: if negotiated && policy.protocol == DownloadProtocol::Http1 {
                 DownloadProtocol::Automatic
             } else {

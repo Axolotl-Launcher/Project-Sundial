@@ -244,23 +244,7 @@ fn range_capacity(
     let share = transfer.share;
     let remaining = transfer.plan.budget.remaining(transfer.source);
     let slots = remaining.saturating_sub(2);
-    let tail = transfer
-        .plan
-        .job
-        .size
-        .is_some_and(|size| size >= crate::profile::LARGE)
-        && transfer
-            .network
-            .download_connection_limit(
-                url::Url::parse(transfer.source)
-                    .ok()
-                    .as_ref()
-                    .and_then(url::Url::host_str)
-                    .unwrap_or_default(),
-            )
-            .get()
-            != 4
-        && transfer.resources.endgame(transfer.lane);
+    let tail = transfer.plan.endgame && transfer.resources.endgame(transfer.lane);
     if tail != *endgame {
         *endgame = tail;
         segments.endgame(tail);

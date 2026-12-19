@@ -5,7 +5,6 @@
 
 mod digest;
 pub use digest::{verify, verify_reader, verify_reader_any};
-use std::num::NonZeroUsize;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -318,20 +317,8 @@ impl Network for ReqwestNetwork {
     fn observe_download(&self, url: &str, sample: axlauncher_network_spi::DownloadObservation) {
         self.health.observe(url, sample);
     }
-    fn download_connection_limit(&self, host: &str) -> NonZeroUsize {
-        let limit = match host {
-            "resources.download.minecraft.net"
-            | "libraries.minecraft.net"
-            | "launchermeta.mojang.com"
-            | "piston-meta.mojang.com"
-            | "piston-data.mojang.com"
-            | "launcher.mojang.com" => 64,
-            _ => 16,
-        };
-        self.mirrors
-            .as_ref()
-            .map_or(NonZeroUsize::MAX, |m| m.download_connection_limit(host))
-            .min(NonZeroUsize::new(limit).unwrap())
+    fn download_host(&self, host: &str) -> axlauncher_network_spi::DownloadHost {
+        mirrors::download_host(self.mirrors.as_deref(), host)
     }
 
     async fn open_download(

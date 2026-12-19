@@ -10,7 +10,7 @@ use axlauncher_network_spi::{
     RangeRequest,
 };
 use futures::{StreamExt, stream};
-use std::num::{NonZeroU64, NonZeroUsize};
+use std::num::NonZeroU64;
 use std::path::Path;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
@@ -64,8 +64,8 @@ impl Network for Lab {
     fn observe_download(&self, url: &str, sample: axlauncher_network_spi::DownloadObservation) {
         self.routes.observe_download(url, sample);
     }
-    fn download_connection_limit(&self, host: &str) -> NonZeroUsize {
-        self.routes.download_connection_limit(host)
+    fn download_host(&self, host: &str) -> axlauncher_network_spi::DownloadHost {
+        self.routes.download_host(host)
     }
     async fn open_download(
         &self,

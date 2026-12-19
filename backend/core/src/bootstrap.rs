@@ -344,14 +344,13 @@ fn finish_startup(
         Some(_) => (StageStatus::Ready, StageStatus::Deferred),
     };
     lifecycle.observe(Stage::Storage, storage);
-    if let Some(paths) = &state.paths {
-        axlauncher_download_engine::DownloadEngine::shared().initialize_storage(paths.0.clone());
-        if let Err(error) = axlauncher_storage::sweep_partial_downloads(
+    if let Some(paths) = &state.paths
+        && let Err(error) = axlauncher_storage::sweep_partial_downloads(
             &paths.0,
             axlauncher_storage::PartialPolicy::default(),
-        ) {
-            tracing::warn!(%error, "could not sweep partial downloads");
-        }
+        )
+    {
+        tracing::warn!(%error, "could not sweep partial downloads");
     }
     lifecycle.observe(Stage::Identity, account);
     lifecycle.observe(Stage::Accounts, account);
@@ -379,6 +378,7 @@ fn activate_network_settings(
     };
     let root = events.root_events(paths.identity());
     events.activate_network_settings(&root, version, || {
+        axlauncher_download_engine::DownloadEngine::shared().initialize_storage(paths.0.clone());
         SettingsSnapshot::apply_network_settings(state.settings.as_ref());
     })
 }

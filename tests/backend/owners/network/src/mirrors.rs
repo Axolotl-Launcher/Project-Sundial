@@ -290,12 +290,15 @@ fn unset_mirrors_never_add_a_source_and_only_configured_hosts_have_limits() {
         ..MirrorSettings::default()
     });
     assert_eq!(mirrors.alternate(upstream, FetchKind::File), None);
-    assert_eq!(mirrors.download_connection_limit(MCIM), NonZeroUsize::MAX);
+    assert_eq!(
+        download_host(Some(&mirrors), MCIM).kind,
+        axlauncher_network_spi::HostKind::Other
+    );
     assert!(mirrors.buffered_quota(MCIM).is_none());
 
     let mirrors = Mirrors::new(configured());
     assert_eq!(
-        mirrors.download_connection_limit(MCIM).get(),
+        download_host(Some(&mirrors), MCIM).limit.get(),
         MCIM_CONNECTIONS
     );
     assert_eq!(

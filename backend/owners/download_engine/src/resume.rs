@@ -20,8 +20,8 @@ pub(crate) fn identity(size: u64, sha1: &str) -> io::Result<Option<PartialIdenti
     if size < LARGE {
         return Ok(None);
     }
-    if sha1.len() != 40 {
-        return Err(io::ErrorKind::InvalidInput.into());
+    if sha1.len() != 40 || !sha1.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Ok(None);
     }
     PartialIdentity::digest(size, "sha1", sha1).map(Some)
 }

@@ -97,3 +97,32 @@ fn sweep_evicts_oldest_and_prunes_missing_files() {
     );
     assert_eq!(entries(&data).len(), 1);
 }
+
+#[test]
+fn malformed_registry_is_rebuilt_under_the_document_lock() {
+    let root = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(root.path()).unwrap();
+    sweep_partial_downloads(&data, PartialPolicy::default()).unwrap();
+    fs::write(data.path(DataPath::PartialDownloads), b"{").unwrap();
+    let path = root.path().join("file");
+    let stage = open_stage(&data, &path);
+    assert_eq!(entries(&data)[0].path, path);
+    stage.discard().unwrap();
+    assert!(entries(&data).is_empty());
+}
+
+#[test]
+fn journal_failure_does_not_block_a_fully_written_file() {
+    let root = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(root.path()).unwrap();
+    let path = root.path().join("file");
+    let mut stage = open_stage(&data, &path);
+    let journal = Paths::new(&path).unwrap().journal;
+    fs::remove_file(&journal).unwrap();
+    fs::create_dir(&journal).unwrap();
+    stage.file().write_all(b"hello world!").unwrap();
+    stage.record(&[[0, 12]]).unwrap();
+    stage.commit(&path).unwrap();
+    assert_eq!(fs::read(path).unwrap(), b"hello world!");
+    assert!(entries(&data).is_empty());
+}

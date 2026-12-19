@@ -15,7 +15,7 @@ fn persistent_staging_requires_a_large_sha1_verified_file() {
             .unwrap()
             .is_some()
     );
-    assert!(identity(8 * 1024 * 1024, "bad").is_err());
+    assert!(identity(8 * 1024 * 1024, "bad").unwrap().is_none());
 }
 
 #[test]

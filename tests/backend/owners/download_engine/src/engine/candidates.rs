@@ -9,7 +9,7 @@ fn resources(engine: &DownloadEngine) -> SourceResources<'_> {
         &engine.resources,
         &engine.hosts,
         &engine.connection_shares,
-        engine.storage.get(),
+        None,
     )
 }
 use crate::verify::{Verification, trusted};
@@ -23,8 +23,11 @@ impl Network for NetworkFixture {
     async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
         unreachable!()
     }
-    fn download_connection_limit(&self, _: &str) -> NonZeroUsize {
-        NonZeroUsize::MIN
+    fn download_host(&self, _: &str) -> axlauncher_network_spi::DownloadHost {
+        axlauncher_network_spi::DownloadHost {
+            kind: axlauncher_network_spi::HostKind::Other,
+            limit: NonZeroUsize::MIN,
+        }
     }
 }
 fn job() -> DownloadJob<'static> {
@@ -149,4 +152,54 @@ async fn only_the_ready_primary_is_warmed_without_a_speed_cap() {
         assert!(futures::poll!(&mut task).is_pending());
     }
     assert_eq!(recorder.0.take(), [OFFICIAL]);
+}
+
+#[test]
+fn host_kind_selects_the_profile_independently_of_connection_limits() {
+    use crate::{
+        DownloadProtocol,
+        profile::{LARGE, Profile},
+    };
+    use axlauncher_network_spi::HostKind;
+    let policy = crate::DownloadPolicy::default();
+    let profile = |kind, size| {
+        Profile::for_job(
+            DownloadJob {
+                size: Some(size),
+                ..job()
+            },
+            &policy,
+            kind,
+        )
+    };
+    let mcim = profile(HostKind::Mcim, LARGE);
+    assert_eq!(mcim.parallelism, 2);
+    assert_eq!(mcim.min_split, 4 << 20);
+    assert!(!mcim.endgame);
+    assert!(profile(HostKind::Other, LARGE).endgame);
+    assert_eq!(
+        profile(HostKind::Other, LARGE - 1).protocol,
+        DownloadProtocol::Http1
+    );
+    assert_eq!(
+        profile(HostKind::Mojang, LARGE - 1).protocol,
+        DownloadProtocol::Automatic
+    );
+}
+
+#[tokio::test]
+async fn malformed_sources_fail_before_scheduling_ranges() {
+    let root = crate::test_tempfile::tempdir().unwrap();
+    let dest = root.path().join("file");
+    let request = DownloadJob {
+        sources: &["not a URL"],
+        size: Some(8 << 20),
+        destination: &dest,
+        ..job()
+    };
+    let error = DownloadEngine::default()
+        .download(&NetworkFixture, request)
+        .await
+        .unwrap_err();
+    assert!(error.contains("invalid download URL"), "{error}");
 }

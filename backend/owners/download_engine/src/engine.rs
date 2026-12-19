@@ -37,7 +37,7 @@ use source::{Source, SourcePriority};
 
 /// The scheduler and shared resources for full and ranged file transfers.
 pub struct DownloadEngine {
-    storage: std::sync::OnceLock<axlauncher_storage::DataDir>,
+    storage: std::sync::RwLock<Option<axlauncher_storage::DataDir>>,
     policy: DownloadPolicy,
     resources: TransferResources,
     hosts: Quotas<String>,
@@ -56,7 +56,7 @@ impl DownloadEngine {
     /// A policy instance whose jobs share connection, buffer and bandwidth quotas.
     pub fn new(policy: DownloadPolicy) -> Self {
         Self {
-            storage: std::sync::OnceLock::new(),
+            storage: std::sync::RwLock::default(),
             resources: TransferResources::new(
                 policy.connections,
                 policy.buffer_bytes,
@@ -80,7 +80,10 @@ impl DownloadEngine {
 
     /// Installs the launcher storage scope used by resumable file transfers.
     pub fn initialize_storage(&self, data: axlauncher_storage::DataDir) {
-        self.storage.get_or_init(|| data);
+        *self
+            .storage
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(data);
     }
 
     /// Changes global connection admission immediately for queued jobs.
@@ -179,6 +182,11 @@ impl DownloadEngine {
         begin_commit: impl FnOnce() -> bool,
         written: &Arc<AtomicU64>,
     ) -> Result<(), DownloadFailure> {
+        let storage = self
+            .storage
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
         let mut cancelled = std::pin::pin!(cancelled);
         let path = std::path::absolute(job.destination).map_err(|error| error.to_string())?;
         let exclusive = self.destinations.for_key(path, NonZeroUsize::MIN);
@@ -192,7 +200,7 @@ impl DownloadEngine {
             &self.resources,
             &self.hosts,
             &self.connection_shares,
-            self.storage.get(),
+            storage.as_ref(),
         );
         let result = until_cancelled(
             self.prepare(network, job, verify, written, &resources),

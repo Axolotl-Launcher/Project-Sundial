@@ -30,6 +30,7 @@ const PROBE: ByteRange = ByteRange { start: 0, end: 1 };
 pub(crate) enum TransferMode {
     #[default]
     Discover,
+    Probed(u64),
     Ranged(u64),
     Paused(Box<RangeProgress>),
     Whole,
@@ -82,6 +83,9 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             let result = self.continue_ranges(stage, progress, wait).await;
             return restore_mode(mode, total, result);
         }
+        if let TransferMode::Probed(total) = *mode {
+            return self.after_probe(stage, mode, wait, total).await;
+        }
         if let TransferMode::Ranged(total) = *mode {
             return self
                 .ranged(stage, total, mode, wait, self.is_recovery())
@@ -119,15 +123,28 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             return self.transfer.whole(connection, stage).await;
         };
         if range.interval != PROBE
-            || range.total < RANGE_THRESHOLD
             || (!self.has_digest
                 && RangeValidator::from_response(&connection.response, false).is_none())
         {
             return Err(TransferError::RangeUnavailable);
         }
         drop(connection);
-        *mode = TransferMode::Ranged(range.total);
-        self.ranged(stage, range.total, mode, wait, false).await
+        self.after_probe(stage, mode, wait, range.total).await
+    }
+
+    async fn after_probe(
+        &self,
+        stage: &Stage,
+        mode: &mut TransferMode,
+        wait: &mut WaitBudget,
+        total: u64,
+    ) -> Result<(), TransferError> {
+        if total < RANGE_THRESHOLD {
+            *mode = TransferMode::Whole;
+            return self.transfer.open_whole(stage, false).await;
+        }
+        *mode = TransferMode::Ranged(total);
+        self.ranged(stage, total, mode, wait, false).await
     }
 
     async fn ranged(

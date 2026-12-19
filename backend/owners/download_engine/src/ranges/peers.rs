@@ -49,7 +49,7 @@ impl<Net: Network> Transfer<'_, Net> {
             return None;
         }
         let key = parsed.host_str()?;
-        let limit = self.network.download_connection_limit(key).min(plan.limit);
+        let limit = self.network.download_host(key).limit.min(plan.limit);
         let host = plan.hosts.for_key(key.to_owned(), limit);
         if host.full() || plan.budget.split_slots(&c.url) == 0 {
             return None;

@@ -373,6 +373,7 @@ pub(crate) use budget::Budget;
 pub(crate) struct Plan<'a> {
     pub(crate) job: crate::DownloadJob<'a>,
     pub(crate) trusted: bool,
+    pub(crate) endgame: bool,
     pub(crate) hosts: &'a crate::resources::Quotas<String>,
     pub(crate) limit: NonZeroUsize,
     pub(crate) shares: &'a crate::weighted::WeightedConnections,

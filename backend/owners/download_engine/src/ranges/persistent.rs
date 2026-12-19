@@ -32,7 +32,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         mode: &mut TransferMode,
         wait: &mut WaitBudget,
     ) -> Result<Option<Staged>, TransferError> {
-        let outcome = self.resume_file(data, resume, check, wait).await;
+        let outcome = self.resume_file(data, resume, check, mode, wait).await;
         if matches!(outcome, Err(TransferError::RangeUnavailable)) {
             resume.discard().await?;
             self.written.store(0, Ordering::Relaxed);
@@ -47,13 +47,14 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         data: &DataDir,
         resume: &Resume,
         check: Option<&Verification>,
+        mode: &mut TransferMode,
         wait: &mut WaitBudget,
     ) -> Result<Option<Staged>, TransferError> {
         let Some(Identity {
             total,
             key,
             validator,
-        }) = self.identity(check).await?
+        }) = self.identity(check, mode).await?
         else {
             return Ok(None);
         };
@@ -97,6 +98,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
     async fn identity(
         &self,
         check: Option<&Verification>,
+        mode: &mut TransferMode,
     ) -> Result<Option<Identity>, TransferError> {
         let job = self.transfer.plan.job;
         if job.size.is_some_and(|total| total < LARGE)
@@ -105,9 +107,9 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             return Ok(None);
         }
         if let Some(total) = job.size
-            && let Some(key) = digest(job, total, check)?
+            && self.has_digest
         {
-            return Ok(Some(Identity {
+            return Ok(digest(job, total, check)?.map(|key| Identity {
                 total,
                 key,
                 validator: None,
@@ -125,17 +127,18 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             return Err(TransferError::RangeUnavailable);
         };
         let total = range.total;
+        *mode = TransferMode::Probed(total);
         if total < LARGE {
             return Ok(None);
         }
-        if let Some(key) = digest(job, total, check)? {
-            return Ok(Some(Identity {
+        if self.has_digest {
+            return Ok(digest(job, total, check)?.map(|key| Identity {
                 total,
                 key,
                 validator: None,
             }));
         }
-        let validator = RangeValidator::from_response(&connection.response, false)
+        let mut validator = RangeValidator::from_response(&connection.response, false)
             .ok_or(TransferError::RangeUnavailable)?;
         let key = validator
             .resumable_identity(total)

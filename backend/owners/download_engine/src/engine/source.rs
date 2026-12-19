@@ -90,6 +90,11 @@ impl<'a> Source<'a> {
         wait: &mut WaitBudget,
         written: &Arc<AtomicU64>,
     ) -> Result<Staged, TransferError> {
+        if engine.remaining(&self.url) == 1 {
+            self.mode = TransferMode::Whole;
+            self.staging = None;
+            self.written = 0;
+        }
         if engine.whole_only(&self.url) {
             self.integrity_retry_used = true;
             self.mode = TransferMode::Whole;
@@ -123,23 +128,15 @@ impl<'a> Source<'a> {
                 "invalid download URL".into(),
             )));
         };
-        if engine.remaining(&self.url) == 1 {
-            self.mode = TransferMode::Whole;
-            self.staging = None;
-            self.written = 0;
-        }
-        let profile = crate::profile::Profile::for_job(
-            job,
-            engine.policy,
-            network.download_connection_limit(host).get(),
-        );
+        let profile =
+            crate::profile::Profile::for_job(job, engine.policy, network.download_host(host).kind);
         let host = engine.host(host, network);
 
         let lane = Lane::for_purpose(job.purpose);
 
         let buffered = check.is_none().then(|| SmallAsset::for_job(job)).flatten();
         let share = self.file_share(engine, job, profile.protocol, buffered.is_some());
-        let plan = engine.plan(job, lane, trusted(job, check));
+        let plan = engine.plan(job, lane, trusted(job, check), profile.endgame);
         let transfer = Transfer {
             plan: &plan,
             signal: crate::watch::Signal::default(),

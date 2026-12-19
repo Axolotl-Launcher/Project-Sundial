@@ -150,6 +150,28 @@ impl ResumableStage {
         destination: &Path,
         identity: PartialIdentity,
     ) -> io::Result<Option<Self>> {
+        match Self::open_partial(data, destination, identity) {
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::PermissionDenied
+                        | io::ErrorKind::InvalidFilename
+                        | io::ErrorKind::IsADirectory
+                        | io::ErrorKind::NotADirectory
+                        | io::ErrorKind::ReadOnlyFilesystem
+                ) =>
+            {
+                tracing::warn!(kind = ?error.kind(), "partial staging unavailable, using temporary file");
+                Ok(None)
+            }
+            result => result,
+        }
+    }
+    fn open_partial(
+        data: &DataDir,
+        destination: &Path,
+        identity: PartialIdentity,
+    ) -> io::Result<Option<Self>> {
         let paths = Paths::new(destination)?;
         fs::create_dir_all(paths.part.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
         let Some(mut file) = paths.locked_file(true)? else {
@@ -176,8 +198,15 @@ impl ResumableStage {
             data: data.clone(),
             journal,
         };
-        s.checkpoint()?;
-        Ok(Some(s))
+        s.sync_unverified()?;
+        let Err(error) = s.checkpoint() else {
+            return Ok(Some(s));
+        };
+        tracing::warn!(kind = ?error.kind(), "could not initialize partial download metadata");
+        if let Err(cleanup) = s.paths.remove() {
+            tracing::warn!(kind = ?cleanup.kind(), "could not clean up partial download");
+        }
+        Ok(None)
     }
     pub fn file(&mut self) -> &mut File {
         &mut self.file
@@ -193,13 +222,21 @@ impl ResumableStage {
         if !intervals_valid(done, self.journal.identity.size) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
+        self.sync_unverified()?;
         self.journal.done = done.to_vec();
-        self.checkpoint()
+        // The last durable checkpoint still describes a safe subset of these intervals.
+        if let Err(error) = self.checkpoint() {
+            tracing::warn!(kind = ?error.kind(), "could not persist partial download progress");
+        }
+        Ok(())
+    }
+    fn sync_unverified(&self) -> io::Result<()> {
+        if self.journal.identity.digest.is_none() {
+            self.file.sync_data()?;
+        }
+        Ok(())
     }
     fn checkpoint(&mut self) -> io::Result<()> {
-        if self.journal.identity.digest.is_none() {
-            self.file.sync_data()?
-        }
         self.journal.updated = timestamp();
         write_atomic(&self.paths.journal, &serde_json::to_vec(&self.journal)?)?;
         registry(&self.data, |entries| {
@@ -226,18 +263,24 @@ impl ResumableStage {
         }
         self.file.sync_all()?;
         fs::rename(&self.paths.part, destination)?;
-        remove(&self.paths.journal)?;
-        registry(&self.data, |e| {
-            e.retain(|x| x.path != self.paths.destination);
-            Ok(())
-        })
+        if let Err(error) = remove(&self.paths.journal) {
+            tracing::warn!(kind = ?error.kind(), "could not remove completed download journal");
+        }
+        self.unregister();
+        Ok(())
     }
     pub fn discard(self) -> io::Result<()> {
         self.paths.remove()?;
-        registry(&self.data, |e| {
+        self.unregister();
+        Ok(())
+    }
+    fn unregister(&self) {
+        if let Err(error) = registry(&self.data, |e| {
             e.retain(|x| x.path != self.paths.destination);
             Ok(())
-        })
+        }) {
+            tracing::warn!(kind = ?error.kind(), "could not unregister partial download");
+        }
     }
 }
 #[derive(Serialize, Deserialize)]
@@ -258,7 +301,13 @@ fn registry<T>(
         Err(e) if e.kind() == io::ErrorKind::NotFound => b"[]".to_vec(),
         Err(e) => return Err(e),
     };
-    let mut entries: Vec<Entry> = serde_json::from_slice(&bytes)?;
+    let mut entries: Vec<Entry> = serde_json::from_slice(&bytes).unwrap_or_else(|error| {
+        tracing::warn!(
+            line = error.line(),
+            "rebuilding malformed partial download registry"
+        );
+        Vec::new()
+    });
     let result = update(&mut entries)?;
     write_atomic(path, &serde_json::to_vec(&entries)?)?;
     Ok(result)

@@ -87,18 +87,15 @@ impl<'a> SourceResources<'a> {
         let Some(_global) = self.resources.connections.acquire(lane).now_or_never() else {
             return;
         };
-        let profile = crate::profile::Profile::for_job(
-            job,
-            self.policy,
-            network.download_connection_limit(key).get(),
-        );
+        let profile =
+            crate::profile::Profile::for_job(job, self.policy, network.download_host(key).kind);
         network.preconnect(&primary, profile.protocol).await;
     }
     pub(super) fn host(&self, host: &str, network: &impl Network) -> crate::resources::Quota {
         let limit = self
             .policy
             .connections_per_host
-            .min(network.download_connection_limit(host));
+            .min(network.download_host(host).limit);
         self.hosts.for_key(host.to_owned(), limit)
     }
     pub(super) fn host_full(&self, host: &str, network: &impl Network) -> bool {
@@ -109,11 +106,13 @@ impl<'a> SourceResources<'a> {
         job: DownloadJob<'a>,
         lane: Lane,
         trusted: bool,
+        endgame: bool,
     ) -> crate::transfer::Plan<'_> {
         self.budget.start_attempt();
         crate::transfer::Plan {
             job,
             trusted,
+            endgame,
             hosts: self.hosts,
             limit: self.policy.connections_per_host,
             shares: &self.connection_shares[lane as usize],

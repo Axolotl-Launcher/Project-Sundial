@@ -87,10 +87,7 @@ impl<Net: Network> Transfer<'_, Net> {
             return None;
         }
         let key = parsed.host_str()?;
-        let limit = self
-            .network
-            .download_connection_limit(key)
-            .min(self.plan.limit);
+        let limit = self.network.download_host(key).limit.min(self.plan.limit);
         let host = self.plan.hosts.for_key(key.to_owned(), limit);
         if host.full() {
             return None;
