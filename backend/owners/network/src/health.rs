@@ -9,6 +9,9 @@ use std::time::Duration;
 use tokio::time::Instant;
 use url::{Origin, Url};
 
+mod sources;
+pub use sources::{ALIYUN, BMCLAPI, MCIM, SourceName};
+
 pub(super) fn shared() -> Arc<Book> {
     if cfg!(test) {
         return Arc::default();
@@ -28,6 +31,9 @@ struct Entry {
     failures: f64,
     samples: u64,
     updated: Option<Instant>,
+    seen: Option<Instant>,
+    active: usize,
+    latency: Option<Duration>,
     streak: u32,
     good: u32,
     integrity: [Option<Instant>; 2],
@@ -124,6 +130,10 @@ impl Entry {
         }
     }
     fn update(&mut self, now: Instant, weight: f64, ttfb: Option<Duration>) {
+        self.seen = Some(now);
+        if ttfb.is_some() {
+            self.latency = ttfb;
+        }
         let decay = self
             .updated
             .replace(now)
@@ -188,6 +198,7 @@ impl Entry {
                 if !active.is_zero()
                     && (bytes >= 256 * 1024 || active >= Duration::from_secs(1)) =>
             {
+                self.seen = Some(now);
                 let rate = bytes as f64 / active.as_secs_f64();
                 self.rate = Some(self.rate.map_or(rate, |old| old * 0.7 + 0.3 * rate));
                 self.degrade(now);
@@ -206,7 +217,7 @@ impl Entry {
 
 /// Measurements for desktop display. No candidate lookup or circuit admission occurs here.
 pub struct HostSample {
-    pub host: String,
+    pub name: SourceName,
     pub gate: Gate,
     pub degraded: bool,
     pub latency: Option<Duration>,
@@ -222,9 +233,10 @@ impl Entry {
         let Origin::Tuple(_, host, _) = origin else {
             return None;
         };
-        let updated = self.updated?;
+        let updated = self.seen?;
         let gate = self.gate(now);
-        if now.saturating_duration_since(updated) > Duration::from_secs(60)
+        if self.active == 0
+            && now.saturating_duration_since(updated) > Duration::from_secs(60)
             && !matches!(gate, Gate::Open(_))
         {
             return None;
@@ -232,10 +244,10 @@ impl Entry {
         Some((
             updated,
             HostSample {
-                host: host.to_string(),
+                name: sources::display_name(&host.to_string()),
                 gate,
                 degraded: self.degraded,
-                latency: self.srtt.map(Duration::from_secs_f64),
+                latency: self.latency,
                 bytes_per_second: self.rate.map(|rate| rate.round() as u64),
             },
         ))
@@ -255,9 +267,8 @@ impl Book {
     }
 
     fn with<T>(&self, url: &str, apply: impl FnOnce(&mut Entry, Instant) -> T) -> T {
-        let now = Instant::now();
         let Ok(url) = Url::parse(url) else {
-            return apply(&mut Entry::default(), now);
+            return apply(&mut Entry::default(), Instant::now());
         };
         use std::hash::{BuildHasher, RandomState};
         let key = url.origin();
@@ -268,7 +279,7 @@ impl Book {
                 jitter: seed,
                 ..Entry::default()
             }),
-            now,
+            Instant::now(),
         )
     }
     pub fn snapshot(&self, url: &str) -> Snapshot {
@@ -317,6 +328,7 @@ impl Book {
             book: self.clone(),
             url: url.to_owned(),
             probe,
+            streaming: false,
         })
     }
 }
@@ -324,6 +336,7 @@ pub struct Permit {
     book: Arc<Book>,
     url: String,
     probe: bool,
+    streaming: bool,
 }
 impl Permit {
     fn finish(self, elapsed: Duration, error: Option<&FetchError>) {
@@ -333,8 +346,15 @@ impl Permit {
 
 impl Drop for Permit {
     fn drop(&mut self) {
-        if self.probe {
-            self.book.with(&self.url, Entry::release);
+        if self.probe || self.streaming {
+            self.book.with(&self.url, |entry, now| {
+                if self.probe {
+                    entry.release(now);
+                }
+                if self.streaming {
+                    entry.active -= 1;
+                }
+            });
         }
     }
 }
@@ -346,7 +366,13 @@ pub(super) struct TrackedBody<B> {
 }
 
 impl<B> TrackedBody<B> {
-    pub(super) fn new(body: B, permit: Permit, ttfb: Duration) -> Self {
+    pub(super) fn new(body: B, mut permit: Permit, ttfb: Duration) -> Self {
+        permit.streaming = true;
+        permit.book.with(&permit.url, |entry, now| {
+            entry.active += 1;
+            entry.seen = Some(now);
+            entry.latency = Some(ttfb);
+        });
         Self {
             body,
             permit: Some(permit),

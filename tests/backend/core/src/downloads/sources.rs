@@ -3,9 +3,9 @@
 
 use super::*;
 
-fn sample(host: &str, gate: Gate, degraded: bool) -> HostSample {
+fn sample(name: SourceName, gate: Gate, degraded: bool) -> HostSample {
     HostSample {
-        host: host.into(),
+        name,
         gate,
         degraded,
         latency: Some(Duration::from_millis(84)),
@@ -16,15 +16,15 @@ fn sample(host: &str, gate: Gate, degraded: bool) -> HostSample {
 #[test]
 fn latest_sample_per_service_preserves_the_circuit_state_and_measurements() {
     let rows = project(vec![
-        sample(MCIM, Gate::Probe, true),
+        sample(SourceName::Mcim, Gate::Probe, true),
         sample(
-            "edge.forgecdn.net",
+            SourceName::CurseForge,
             Gate::Open(Duration::from_secs(4)),
             true,
         ),
-        sample("media.forgecdn.net", Gate::Ready, false),
-        sample(BMCLAPI, Gate::Ready, true),
-        sample("private.invalid", Gate::Ready, false),
+        sample(SourceName::CurseForge, Gate::Ready, false),
+        sample(SourceName::Bmclapi, Gate::Ready, true),
+        sample(SourceName::Other, Gate::Ready, false),
     ]);
     assert_eq!(
         rows.iter().map(|r| (r.name, r.state)).collect::<Vec<_>>(),

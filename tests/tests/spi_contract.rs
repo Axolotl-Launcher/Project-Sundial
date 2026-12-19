@@ -330,43 +330,15 @@ fn content_mirror_requires_a_trusted_digest_and_an_approved_provider() {
     }
 }
 
-#[tokio::test]
-async fn desktop_source_status_never_exposes_a_download_url() {
-    use axlauncher_core::desktop::downloads::{
-        SourceName, SourceState, SourceStatus, source_status,
-    };
-    use axlauncher_network_spi::{Phase, TransportFailure};
-
-    let network = axlauncher_network::ReqwestNetwork::desktop().unwrap();
-    let url = "https://unlisted.invalid/private.jar?signature=secret";
-    let result = network
-        .open_tracked::<Option<_>>(url, async {
-            Err(FetchError::Transport {
-                kind: TransportFailure::Timeout(Phase::Connect),
-                detail: url.into(),
-            })
-        })
-        .await;
-    assert!(result.is_err());
-    let rows = source_status();
-    let row = rows
-        .iter()
-        .find(|row| row.name == SourceName::Other)
-        .unwrap();
-    let SourceStatus {
-        name,
-        state,
-        latency,
-        bytes_per_second,
-    } = *row;
-    let _: (
-        SourceName,
-        SourceState,
-        Option<std::time::Duration>,
-        Option<u64>,
-    ) = (name, state, latency, bytes_per_second);
-    let display = format!("{rows:?}");
-    for part in ["https:", "unlisted", "private.jar", "secret"] {
-        assert!(!display.contains(part));
-    }
+#[test]
+fn transfer_stats_default_new_hedge_counters() {
+    use axlauncher_download_spi::TransferStats;
+    let mut snapshot = serde_json::to_value(TransferStats::default()).unwrap();
+    let fields = snapshot.as_object_mut().unwrap();
+    fields.remove("hedges_active");
+    fields.remove("hedges_won");
+    assert_eq!(
+        serde_json::from_value::<TransferStats>(snapshot).unwrap(),
+        TransferStats::default()
+    );
 }

@@ -120,3 +120,45 @@ fn source_samples_skip_unobserved_and_stale_hosts_without_admitting_probes() {
         Some(Duration::from_millis(35))
     );
 }
+
+#[test]
+fn first_body_is_visible_without_settling_health_until_eof() {
+    let book = Arc::new(Book::default());
+    let latency = Duration::from_millis(12);
+    let body = TrackedBody::new(None::<bytes::Bytes>, book.admit(A, false).unwrap(), latency);
+    let later = Instant::now() + Duration::from_secs(61);
+    let samples = book.recent(later);
+    assert_eq!(samples[0].latency, Some(latency));
+    assert_eq!(samples[0].name, SourceName::Other);
+    drop(body);
+    assert!(book.recent(later).is_empty());
+    assert!(book.snapshot(A).estimate.ttfb.is_none());
+}
+
+#[test]
+fn rate_freshness_is_independent_of_health_decay() {
+    let mut entry = Entry::default();
+    let now = Instant::now();
+    entry.update(now, 1., None);
+    let later = now + Duration::from_secs(75);
+    entry.observe(
+        later,
+        Observation::Throughput {
+            bytes: 500000,
+            active: Duration::from_secs(1),
+        },
+    );
+    assert_eq!(entry.seen, Some(later));
+    assert_eq!(entry.updated, Some(now));
+    assert_eq!(
+        entry
+            .sample(
+                &Url::parse("https://media.forgecdn.net").unwrap().origin(),
+                later
+            )
+            .unwrap()
+            .1
+            .name,
+        SourceName::CurseForge
+    );
+}

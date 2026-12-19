@@ -59,6 +59,15 @@ selection, admission, retries, verification and mirror limits.
 
 ## Reading task and source status
 
+The network owner now emits closed service identifiers at the snapshot boundary.
+A response appears at headers and remains visible until the last body closes.
+Only the body outcome settles health. Recent throughput refreshes display age
+independently of failure decay.
+
+The public metric functions `hedge_started`, `hedge_won` and `rescue` were
+removed. Transport adapters forward `DownloadEvent` through
+`Network::DOWNLOAD_EVENT` to the provider that owns the counters.
+
 The Downloads page subscribes to the latest `DownloadTasksChanged` revision.
 On entry it reads `DownloadCenter::snapshot()` even if it missed several
 notifications. Only a visible page with a `Running` task starts its single

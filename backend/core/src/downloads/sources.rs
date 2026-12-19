@@ -9,24 +9,7 @@ use std::time::Duration;
 use axlauncher_network::health::{HostSample, recent_sources};
 use axlauncher_network_spi::Gate;
 
-use crate::desktop::download_options::{ALIYUN, BMCLAPI, MCIM};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum SourceName {
-    Mojang,
-    MinecraftAssets,
-    MinecraftLibraries,
-    Modrinth,
-    CurseForge,
-    Forge,
-    NeoForge,
-    Fabric,
-    MavenCentral,
-    Bmclapi,
-    Mcim,
-    Aliyun,
-    Other,
-}
+pub use axlauncher_network::health::SourceName;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceState {
@@ -52,7 +35,7 @@ pub fn source_status() -> Vec<SourceStatus> {
 fn project(samples: Vec<HostSample>) -> Vec<SourceStatus> {
     let mut rows = BTreeMap::new();
     for sample in samples {
-        let name = display_name(&sample.host);
+        let name = sample.name;
         let state = match sample.gate {
             Gate::Ready if sample.degraded => SourceState::Degraded,
             Gate::Ready => SourceState::Ready,
@@ -67,29 +50,6 @@ fn project(samples: Vec<HostSample>) -> Vec<SourceStatus> {
         });
     }
     rows.into_values().collect()
-}
-
-fn display_name(host: &str) -> SourceName {
-    match host {
-        "piston-meta.mojang.com"
-        | "piston-data.mojang.com"
-        | "launcher.mojang.com"
-        | "launchermeta.mojang.com" => SourceName::Mojang,
-        "resources.download.minecraft.net" => SourceName::MinecraftAssets,
-        "libraries.minecraft.net" => SourceName::MinecraftLibraries,
-        "cdn.modrinth.com" => SourceName::Modrinth,
-        "edge.forgecdn.net" | "media.forgecdn.net" | "mediafilez.forgecdn.net" => {
-            SourceName::CurseForge
-        }
-        "maven.minecraftforge.net" | "files.minecraftforge.net" => SourceName::Forge,
-        "maven.neoforged.net" => SourceName::NeoForge,
-        "maven.fabricmc.net" | "meta.fabricmc.net" => SourceName::Fabric,
-        "repo.maven.apache.org" | "repo1.maven.org" => SourceName::MavenCentral,
-        BMCLAPI => SourceName::Bmclapi,
-        MCIM => SourceName::Mcim,
-        ALIYUN => SourceName::Aliyun,
-        _ => SourceName::Other,
-    }
 }
 
 #[cfg(test)]

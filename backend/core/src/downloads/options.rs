@@ -11,9 +11,7 @@ use axlauncher_network::{
 use axlauncher_network_spi::ServiceHost;
 use axlauncher_state::SourcePreference;
 
-pub(super) const BMCLAPI: &str = "bmclapi2.bangbang93.com";
-pub(super) const MCIM: &str = "mod.mcimirror.top";
-pub(super) const ALIYUN: &str = "maven.aliyun.com";
+use axlauncher_network::health::{ALIYUN, BMCLAPI, MCIM};
 
 /// The provider for the current routes, reused so metadata keeps warm connections.
 ///

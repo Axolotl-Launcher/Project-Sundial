@@ -64,7 +64,9 @@ pub struct TransferStats {
     pub protocol: DownloadProtocol,
     pub bytes_received: u64,
     pub resumed_bytes: u64,
+    #[serde(default)]
     pub hedges_active: usize,
+    #[serde(default)]
     pub hedges_won: u64,
 }
 
