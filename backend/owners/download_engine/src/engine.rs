@@ -102,8 +102,11 @@ impl DownloadEngine {
     /// Takes a snapshot of active connections and received bytes.
     pub fn stats(&self) -> TransferStats {
         let (active_connections, connection_limit, window) = self.resources.connection_usage();
+        let (hedges_active, hedges_won) = self.resources.hedges.counts();
         TransferStats {
             window,
+            hedges_active,
+            hedges_won,
             active_connections,
             connection_limit,
             connections_per_file: self.policy.connections_per_file.get(),

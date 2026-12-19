@@ -4,7 +4,10 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 use std::num::{NonZeroU64, NonZeroUsize};
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{
+    Arc, Mutex, Weak,
+    atomic::{AtomicU64, Ordering::Relaxed},
+};
 use std::time::Duration;
 
 use tokio::sync::{Mutex as AsyncMutex, Notify, watch};
@@ -52,6 +55,14 @@ impl Quota {
         self.try_acquire().then(|| Lease(self.clone()))
     }
 
+    pub(crate) fn active(&self) -> usize {
+        self.0
+            .usage
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .active
+    }
+
     pub(crate) fn full(&self) -> bool {
         let usage = self
             .0
@@ -67,6 +78,35 @@ impl Quota {
         }
         usage.active += 1;
         true
+    }
+}
+
+/// One engine-wide quota for whole files, small objects and range tails.
+pub(crate) struct Hedges {
+    slots: Quota,
+    won: AtomicU64,
+}
+
+impl Default for Hedges {
+    fn default() -> Self {
+        Self {
+            slots: Quota::new(NonZeroUsize::new(8).unwrap_or(NonZeroUsize::MIN)),
+            won: AtomicU64::new(0),
+        }
+    }
+}
+
+impl Hedges {
+    pub(crate) fn try_lease(&self) -> Option<Lease> {
+        self.slots.try_lease()
+    }
+
+    pub(crate) fn record_win(&self) {
+        self.won.fetch_add(1, Relaxed);
+    }
+
+    pub(crate) fn counts(&self) -> (usize, u64) {
+        (self.slots.active(), self.won.load(Relaxed))
     }
 }
 

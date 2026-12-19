@@ -27,13 +27,10 @@ mod small_asset;
 pub(crate) use segment::{CopyResult, SegmentActivity};
 pub(crate) use small_asset::SmallAsset;
 
-/// Shared by whole files, small objects and range tails.
-const HEDGE_LIMIT: usize = 8;
-
 pub(crate) struct TransferResources {
     pub(crate) connections: Connections,
     asset_requests: Quota,
-    pub(crate) hedges: Quota,
+    pub(crate) hedges: crate::resources::Hedges,
     pub(crate) mirror_hedges: crate::resources::Quotas<String>,
     pub(crate) rates: [crate::watch::Rates; 4],
     buffers: Quota,
@@ -61,7 +58,7 @@ impl TransferResources {
             ),
             mirror_hedges: crate::resources::Quotas::default(),
             rates: Default::default(),
-            hedges: Quota::new(NonZeroUsize::new(HEDGE_LIMIT).unwrap_or(NonZeroUsize::MIN)),
+            hedges: crate::resources::Hedges::default(),
             buffers: Quota::new(NonZeroUsize::new(slots).unwrap()),
             bandwidth: Bandwidth::new(rate),
             bytes_received: AtomicU64::new(0),

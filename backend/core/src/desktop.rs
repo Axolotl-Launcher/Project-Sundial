@@ -28,6 +28,8 @@ mod download_center;
 mod download_options;
 #[path = "downloads/progress.rs"]
 mod download_progress;
+#[path = "downloads/sources.rs"]
+mod download_sources;
 #[path = "downloads/task.rs"]
 mod download_task;
 #[path = "downloads/downloader.rs"]

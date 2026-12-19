@@ -266,3 +266,55 @@ fn preferences_are_saved_independently_and_reloaded_for_new_downloads() {
     }
     assert_eq!(saved.download_connections().get(), 24);
 }
+
+#[test]
+fn confirming_official_only_for_content_does_not_change_minecraft_files() {
+    let root = test_tempfile::tempdir().unwrap();
+    let data = installed_data(root.path());
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data.clone())).unwrap();
+    let app = TestAppContext::single();
+    let (mut window, view) = settings_window(&app, Startup::from_snapshot(snapshot));
+    let select = app.read(|cx| view.read(cx).download_sources.content_files.clone());
+    window.update(|_, cx| {
+        select.update(cx, |_, cx| {
+            cx.emit(super::SelectEvent::Confirm(Some(
+                SourcePreference::OfficialOnly,
+            )));
+        });
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        app.run_until_parked();
+        let saved = app.read(|cx| {
+            let view = view.read(cx);
+            let settings = view.settings.as_ref().unwrap();
+            settings
+                .service_sources()
+                .preference(DownloadSource::ContentFiles)
+                == SourcePreference::OfficialOnly
+                && select.read(cx).selected_value() == Some(&SourcePreference::OfficialOnly)
+        });
+        if saved {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "source preference did not settle"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let saved = SettingsClient::load(&data).unwrap();
+    assert_eq!(
+        saved
+            .service_sources()
+            .preference(DownloadSource::ContentFiles),
+        SourcePreference::OfficialOnly
+    );
+    assert_eq!(
+        saved
+            .service_sources()
+            .preference(DownloadSource::MinecraftFiles),
+        SourcePreference::Auto
+    );
+    app.quit();
+}

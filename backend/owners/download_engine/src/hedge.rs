@@ -31,6 +31,11 @@ struct Target<'a> {
     _file: tokio::sync::MutexGuard<'a, usize>,
 }
 impl<Net: Network> Transfer<'_, Net> {
+    fn hedge_won(&self) {
+        self.resources.hedges.record_win();
+        (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeWon);
+    }
+
     fn target(&self, cold: bool, range: bool) -> Option<Target<'_>> {
         let plan = self.plan;
         let mut file = plan.budget.try_hedge()?;
@@ -178,7 +183,7 @@ impl<Net: Network> Transfer<'_, Net> {
             },
         };
         if result.is_ok() {
-            (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeWon);
+            self.hedge_won();
             written.store(progress.load(Relaxed), Relaxed);
         }
         result
@@ -280,7 +285,7 @@ impl<Net: Network> Transfer<'_, Net> {
             .copy_segment(stage, expected, None, activity, connection)
             .await;
         if result.is_ok() {
-            (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeWon);
+            self.hedge_won();
         }
         result
     }
@@ -334,7 +339,7 @@ impl<Net: Network> Transfer<'_, Net> {
         activity
             .write_tail(stage, bytes.slice(offset..), lease)
             .await?;
-        (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeWon);
+        self.hedge_won();
         Ok(())
     }
 }

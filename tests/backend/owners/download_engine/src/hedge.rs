@@ -18,6 +18,7 @@ struct Routes {
     lost: RefCell<Vec<String>>,
     size: usize,
     events: RefCell<Vec<axlauncher_network_spi::DownloadEvent>>,
+    backup_started: Option<tokio::sync::Notify>,
 }
 impl Network for Routes {
     async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
@@ -60,6 +61,9 @@ impl Network for Routes {
         self.calls.borrow_mut().push(url.to_owned());
         if url == PRIMARY {
             tokio::time::sleep(Duration::from_secs(60)).await;
+        } else if let Some(started) = &self.backup_started {
+            started.notify_one();
+            return std::future::pending().await;
         }
         Ok(whole(vec![42; self.size], false))
     }
@@ -93,6 +97,8 @@ async fn run(sources: &[&str], winner: &str, size: usize) {
     );
     assert_eq!(std::fs::read(dest).unwrap(), bytes);
     assert_eq!(engine.stats().active_connections, 0);
+    assert_eq!(engine.stats().hedges_active, 0);
+    assert_eq!(engine.stats().hedges_won, 1);
     assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
 }
 
@@ -203,6 +209,8 @@ async fn check_tail(size: u64, fail_primary: bool) {
     );
     assert_eq!(std::fs::read(dest).unwrap(), bytes);
     assert_eq!(engine.stats().active_connections, 0);
+    assert_eq!(engine.stats().hedges_active, 0);
+    assert_eq!(engine.stats().hedges_won, 1);
 }
 
 #[test]
@@ -220,5 +228,28 @@ fn a_failed_tail_read_retains_its_error_and_releases_the_buffer() {
             resources.read_tail(&mut None, 2).await,
             Err(TransferError::RangeUnavailable)
         ));
+    });
+}
+
+#[test]
+fn cancelling_a_speculative_transfer_releases_the_active_gauge_without_a_win() {
+    paused(async {
+        let engine = DownloadEngine::default();
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("file");
+        let network = Routes {
+            backup_started: Some(tokio::sync::Notify::new()),
+            ..Routes::default()
+        };
+        let request = job(&path, &[PRIMARY, ALTERNATE], 1024);
+        let mut download = Box::pin(engine.download(&network, request));
+        tokio::select! {
+            () = network.backup_started.as_ref().unwrap().notified() => {}
+            result = &mut download => panic!("unexpected completion {result:?}"),
+        }
+        assert_eq!(engine.stats().hedges_active, 1);
+        drop(download);
+        assert_eq!(engine.stats().hedges_active, 0);
+        assert_eq!(engine.stats().hedges_won, 0);
     });
 }
