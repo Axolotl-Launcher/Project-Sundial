@@ -15,9 +15,9 @@ use std::sync::Arc;
 
 impl AccountsPanel {
     pub(super) fn gallery(&self, panel_width: Pixels, cx: &Context<'_, Self>) -> Div {
-        let available = f32::from(panel_width) - 16.;
-        let columns = ((available + 12.) / 119.).floor().max(2.);
-        let width = px(((available + 12.) / columns).floor() - 12.);
+        let available = f32::from(panel_width) - 34.;
+        let columns = ((available + 12.) / 128.).floor().clamp(2., 5.);
+        let width = px(((available + 12.) / columns).floor() - 12.).min(px(144.));
         let entries = self.appearance.library.tiles();
         let has_saved = entries.len() > 0;
         let worn = if self.selected().is_some() && self.skin_ready() {
@@ -79,7 +79,7 @@ impl AccountsPanel {
         let body = tile_body(name, image, equipped, cx);
         library::button(id.clone(), Tone::Subtle, cx)
             .w(width)
-            .h(px(164.))
+            .h(width + px(28.))
             .rounded(px(22.))
             .px_0()
             .py_0()
@@ -89,7 +89,7 @@ impl AccountsPanel {
             .when(active, |b| {
                 b.bg(levels.accent_soft).border_color(levels.accent_text)
             })
-            .disabled(self.working)
+            .disabled(self.is_busy())
             .toggled(active)
             .accessibility_label(label.clone())
             .tooltip(label)
@@ -344,7 +344,9 @@ fn tile_body(name: &str, image: Arc<RenderImage>, equipped: bool, cx: &axlaunche
         .child(
             img(image)
                 .w_full()
-                .h(px(120.))
+                .flex_1()
+                .min_h_0()
+                .rounded(px(20.))
                 .object_fit(ObjectFit::Contain),
         )
         .child(

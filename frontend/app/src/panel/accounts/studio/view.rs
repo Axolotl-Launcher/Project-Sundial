@@ -43,7 +43,9 @@ impl AccountsPanel {
         let mut column = v_flex()
             .absolute()
             .left(SLOT_COLUMN_START)
-            .top(px(214.))
+            .top(px(92.))
+            .bottom(px(60.))
+            .justify_center()
             .gap_3();
         for (index, slot) in SLOTS.into_iter().enumerate() {
             let material = self.appearance.equipment.pieces[index].material;
@@ -62,7 +64,11 @@ impl AccountsPanel {
         let elytra = slot_cell(
             "slot-elytra".into(),
             tr(cx, "studio.elytra"),
-            "slot/elytra.png",
+            if worn {
+                "item/elytra.png"
+            } else {
+                "slot/elytra.png"
+            },
             worn,
             cx,
         )
@@ -249,16 +255,15 @@ fn slot_cell(id: String, name: &'static str, path: &str, selected: bool, cx: &Ap
 }
 
 pub(super) fn worn_marker(cx: &App) -> Div {
-    let levels = SurfaceLevels::current(cx);
     h_flex()
         .absolute()
         .size(px(21.))
         .rounded_full()
-        .bg(levels.accent_soft)
+        .bg(cx.theme().foreground)
         .justify_center()
         .child(
             Icon::new(DesignIcon::Check)
                 .size(px(14.))
-                .text_color(levels.accent_text),
+                .text_color(cx.theme().background),
         )
 }

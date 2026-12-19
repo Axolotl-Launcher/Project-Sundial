@@ -50,9 +50,16 @@ fn render_presets(slim: bool) -> Vec<Arc<RenderImage>> {
 }
 
 pub(super) fn thumbnail(skin: &Skin) -> Arc<RenderImage> {
-    let mut surface = Surface::new(Orbit::default(), 144);
+    let mut surface = Surface::new(
+        Orbit {
+            yaw: -30_f32.to_radians(),
+            pitch: 14_f32.to_radians(),
+        },
+        256,
+    );
     paint(&mut surface, skin, &Equipment::default(), 0.);
-    super::texture::display(surface.finish())
+    let image = surface.finish();
+    super::texture::display(image::imageops::crop_imm(&image, 32, 10, 128, 128).to_image())
 }
 
 pub(super) fn render(skin: &Skin, equipment: &Equipment, orbit: Orbit, time: f32) -> RgbaImage {
