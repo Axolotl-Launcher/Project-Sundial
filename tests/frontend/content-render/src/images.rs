@@ -11,8 +11,12 @@ use image::codecs::gif::GifEncoder;
 use image::error::LimitErrorKind;
 use image::{Delay, DynamicImage, Frame, ImageError, ImageFormat, Rgba, RgbaImage};
 
+use axlauncher_ui::RenderImage;
+
 use super::{
-    MAX_DECODED_BYTES, SKELETON_HEIGHT, SKELETON_WIDTH, decode, log_target, make_skeleton,
+    BACKDROP_BRIGHTNESS, BACKDROP_GUTTER, BACKDROP_HEIGHT, BACKDROP_WIDTH, MAX_DECODED_BYTES,
+    SKELETON_HEIGHT, SKELETON_WIDTH, backdrop_gain, blur_icon_backdrop, decode, log_target,
+    make_skeleton,
 };
 
 #[test]
@@ -187,6 +191,140 @@ fn svg_ignores_embedded_and_local_image_resources() {
 }
 
 const SVG_BADGE: &str = "\u{feff}<?xml version='1.0'?><!-- badge --><svg xmlns='http://www.w3.org/2000/svg' width='3' height='2'><rect width='3' height='2' fill='#0a141e'/></svg>";
+
+/// Wraps RGBA pixels in the BGRA render image GPUI expects.
+fn backdrop_input(mut pixels: RgbaImage) -> RenderImage {
+    for pixel in pixels.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    RenderImage::new(vec![Frame::new(pixels)])
+}
+
+/// Reads one RGBA pixel from the padded raster, including its hidden gutter.
+fn padded_backdrop_pixel(image: &RenderImage, x: u32, y: u32) -> [u8; 4] {
+    let bytes = image.as_bytes(0).expect("one backdrop frame");
+    let stride = BACKDROP_WIDTH + 2 * BACKDROP_GUTTER;
+    let index = ((y * stride + x) * 4) as usize;
+    [
+        bytes[index + 2],
+        bytes[index + 1],
+        bytes[index],
+        bytes[index + 3],
+    ]
+}
+
+/// Reads one RGBA pixel from the visible interior of a generated backdrop.
+fn backdrop_pixel(image: &RenderImage, x: u32, y: u32) -> [u8; 4] {
+    padded_backdrop_pixel(image, x + BACKDROP_GUTTER, y + BACKDROP_GUTTER)
+}
+
+#[test]
+fn blurred_icon_backdrop_is_small_opaque_and_dimmed() {
+    let source = backdrop_input(RgbaImage::from_pixel(96, 64, Rgba([200, 100, 50, 255])));
+    let backdrop = blur_icon_backdrop(&source, [0, 0, 0]).expect("readable icon");
+    assert_eq!(backdrop.frame_count(), 1);
+    assert_eq!(
+        backdrop.size(0).width.0,
+        (BACKDROP_WIDTH + 2 * BACKDROP_GUTTER) as i32
+    );
+    assert_eq!(
+        backdrop.size(0).height.0,
+        (BACKDROP_HEIGHT + 2 * BACKDROP_GUTTER) as i32
+    );
+    let gain = backdrop_gain(200, 100, 50);
+    let expected = [
+        (200.0 * gain).round() as u8,
+        (100.0 * gain).round() as u8,
+        (50.0 * gain).round() as u8,
+        255,
+    ];
+    for (x, y) in [(0, 0), (BACKDROP_WIDTH / 2, BACKDROP_HEIGHT / 2), (95, 63)] {
+        let pixel = backdrop_pixel(&backdrop, x, y);
+        for (actual, expected) in pixel.into_iter().zip(expected) {
+            assert!(
+                actual.abs_diff(expected) <= 1,
+                "({x}, {y}): {pixel:?} != {expected:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn blurred_icon_backdrop_flattens_transparent_pixels_over_the_cover_base() {
+    let transparent_red = backdrop_input(RgbaImage::from_pixel(8, 8, Rgba([255, 0, 0, 0])));
+    let backdrop = blur_icon_backdrop(&transparent_red, [10, 20, 30]).expect("readable icon");
+    let pixel = backdrop_pixel(&backdrop, BACKDROP_WIDTH / 2, BACKDROP_HEIGHT / 2);
+    let gain = backdrop_gain(10, 20, 30);
+    let expected = [
+        (10.0 * gain).round() as u8,
+        (20.0 * gain).round() as u8,
+        (30.0 * gain).round() as u8,
+        255,
+    ];
+    for (actual, expected) in pixel.into_iter().zip(expected) {
+        assert!(actual.abs_diff(expected) <= 1, "{pixel:?} != {expected:?}");
+    }
+}
+
+#[test]
+fn blurred_icon_backdrop_replicates_its_edge_under_a_hidden_atlas_gutter() {
+    let source = backdrop_input(RgbaImage::from_fn(96, 64, |x, y| {
+        Rgba([(x * 2) as u8, (y * 3) as u8, 80, 255])
+    }));
+    let backdrop = blur_icon_backdrop(&source, [0, 0, 0]).expect("readable icon");
+    let padded_width = BACKDROP_WIDTH + 2 * BACKDROP_GUTTER;
+    let padded_height = BACKDROP_HEIGHT + 2 * BACKDROP_GUTTER;
+    for y in 0..padded_height {
+        let source_y = y.saturating_sub(BACKDROP_GUTTER).min(BACKDROP_HEIGHT - 1) + BACKDROP_GUTTER;
+        for x in 0..padded_width {
+            let source_x =
+                x.saturating_sub(BACKDROP_GUTTER).min(BACKDROP_WIDTH - 1) + BACKDROP_GUTTER;
+            assert_eq!(
+                padded_backdrop_pixel(&backdrop, x, y),
+                padded_backdrop_pixel(&backdrop, source_x, source_y),
+                "gutter pixel ({x}, {y}) must replicate the visible edge"
+            );
+        }
+    }
+}
+
+#[test]
+fn blurred_icon_backdrop_damps_pale_highlights_more_than_colored_or_dark_pixels() {
+    let dark = backdrop_gain(30, 30, 30);
+    let saturated = backdrop_gain(20, 210, 80);
+    let pale = backdrop_gain(230, 230, 230);
+    assert!((dark - BACKDROP_BRIGHTNESS).abs() < f32::EPSILON);
+    assert!(saturated > pale);
+    assert!(pale < BACKDROP_BRIGHTNESS * 0.55);
+}
+
+#[test]
+fn blurred_icon_backdrop_smooths_a_hard_edge_instead_of_scaling_the_icon() {
+    let split = backdrop_input(RgbaImage::from_fn(96, 64, |x, _| {
+        if x < 48 {
+            Rgba([255, 255, 255, 255])
+        } else {
+            Rgba([0, 0, 0, 255])
+        }
+    }));
+    let backdrop = blur_icon_backdrop(&split, [0, 0, 0]).expect("readable icon");
+    let row = BACKDROP_HEIGHT / 2;
+    let left = backdrop_pixel(&backdrop, 4, row)[0];
+    let middle = backdrop_pixel(&backdrop, BACKDROP_WIDTH / 2 - 1, row)[0];
+    let right = backdrop_pixel(&backdrop, BACKDROP_WIDTH - 5, row)[0];
+    assert!(left > 70, "left side should stay bright: {left}");
+    assert!(right < 10, "right side should stay dark: {right}");
+    assert!(
+        (15..85).contains(&middle),
+        "the hard edge should become a soft transition, got {middle}"
+    );
+    assert!(left > middle && middle > right);
+}
+
+#[test]
+fn blurred_icon_backdrop_rejects_empty_images() {
+    assert!(blur_icon_backdrop(&RenderImage::new(Vec::new()), [0, 0, 0]).is_none());
+}
 
 #[test]
 fn diagnostic_urls_omit_credentials_and_query_parameters() {

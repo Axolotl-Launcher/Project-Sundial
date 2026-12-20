@@ -4,14 +4,17 @@
 //! Search results as a grid of cover cards. The column count follows the
 //! measured width, so a floating drawer never reflows the grid.
 
-use axlauncher_content_render::ContentImages;
+use axlauncher_content_render::{
+    BLURRED_BACKDROP_OFFSET_X, BLURRED_BACKDROP_OFFSET_Y, BLURRED_BACKDROP_SCALE_X,
+    BLURRED_BACKDROP_SCALE_Y, ContentImages,
+};
 use axlauncher_core::desktop::content_catalog::{PAGE_SIZE, ProjectSummary};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, Context, DesignIcon, IntoElement, MouseButton, Window, canvas,
+    AnyElement, App, Context, DesignIcon, IntoElement, MouseButton, ObjectFit, Window, canvas,
     card_action_slot, card_author, card_facts, card_separator, card_stat, card_summary, card_text,
-    card_title, cover_fallback, div, img, picked_marker, project_badge, project_card,
-    project_card_skeleton, project_cover,
+    card_title, cover_fallback, cover_fallback_background, div, img, picked_marker, project_badge,
+    project_card, project_card_skeleton, project_cover, relative,
 };
 
 use super::super::Discover;
@@ -92,6 +95,14 @@ impl Discover {
             .and_then(|url| images.load(url, window, cx))
             .map(img);
         let fallback = cover.is_none();
+        let backdrop = if fallback {
+            let background = cover_fallback_background(cx);
+            icon.as_ref()
+                .and_then(|image| images.blurred_backdrop(image, background, window, cx))
+                .map(blurred_backdrop)
+        } else {
+            None
+        };
         let origin = PreviewOrigin::of(project, name.clone());
         project_card(
             result_id("catalog-project-card", project),
@@ -105,7 +116,7 @@ impl Discover {
             view.open_preview(origin.clone(), window, cx);
         }))
         .child(project_cover(cover, cx).when(fallback, |well| {
-            well.child(cover_fallback(icon.clone().map(img), cx))
+            well.child(cover_fallback(icon.clone().map(img), backdrop, cx))
         }))
         .child(project_badge(picked, icon.map(img), cx))
         .children(picked.then(|| picked_marker(tr(cx, "discover.picked"), cx)))
@@ -132,6 +143,18 @@ impl Discover {
             .collect();
         self.measured_grid(placeholders)
     }
+}
+
+/// Places the hidden replicated gutter outside the clipped fallback cover.
+fn blurred_backdrop(raster: std::sync::Arc<axlauncher_ui::RenderImage>) -> AnyElement {
+    img(raster)
+        .absolute()
+        .top(relative(BLURRED_BACKDROP_OFFSET_Y))
+        .left(relative(BLURRED_BACKDROP_OFFSET_X))
+        .w(relative(BLURRED_BACKDROP_SCALE_X))
+        .h(relative(BLURRED_BACKDROP_SCALE_Y))
+        .object_fit(ObjectFit::Fill)
+        .into_any_element()
 }
 
 /// Stores the measured results width and redraws when it changes the column count.

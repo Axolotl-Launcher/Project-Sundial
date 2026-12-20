@@ -125,7 +125,7 @@ pub use overlays::{
 };
 pub use page::{PageLayout, settings_disclosure, settings_transition};
 pub use page_scroll::{PageScroll, page_scroll};
-pub use palette::Palette;
+pub use palette::{Palette, cover_fallback_background};
 pub use shell::{
     QuietTabs, TITLE_BAR_HEIGHT, TagKind, breadcrumb, breadcrumb_item, category_chip, edge_tabs,
     folder_trail, home_account, home_dock, home_dock_actions, home_stat, home_stats,

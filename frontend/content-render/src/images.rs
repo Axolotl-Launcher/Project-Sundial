@@ -3,6 +3,7 @@
 
 //! Loads and decodes document images through the supplied transport.
 
+use std::hash::{Hash, Hasher};
 use std::io::Cursor;
 use std::sync::Arc;
 use std::time::Duration;
@@ -194,6 +195,135 @@ fn bgra_frame(mut frame: Frame) -> Frame {
         pixel.swap(0, 2);
     }
     frame
+}
+
+/// Small raster for a blurred fallback cover. Magnification at the card size
+/// turns this into a soft wash of the icon's colors without blurring full size images.
+const BACKDROP_WIDTH: u32 = 96;
+const BACKDROP_HEIGHT: u32 = 64;
+/// GPUI's DirectX texture atlas samples linearly with wrap addressing and no
+/// padding between tiles. Duplicate edge pixels into a hidden gutter so a
+/// neighbouring atlas tile cannot bleed a bright fringe into the visible cover.
+const BACKDROP_GUTTER: u32 = 4;
+/// Style multipliers that map the padded raster's visible interior onto its well.
+/// The outer gutter sits outside the clipped parent.
+pub const BLURRED_BACKDROP_OFFSET_X: f32 = -(BACKDROP_GUTTER as f32) / BACKDROP_WIDTH as f32;
+pub const BLURRED_BACKDROP_OFFSET_Y: f32 = -(BACKDROP_GUTTER as f32) / BACKDROP_HEIGHT as f32;
+pub const BLURRED_BACKDROP_SCALE_X: f32 =
+    (BACKDROP_WIDTH + 2 * BACKDROP_GUTTER) as f32 / BACKDROP_WIDTH as f32;
+pub const BLURRED_BACKDROP_SCALE_Y: f32 =
+    (BACKDROP_HEIGHT + 2 * BACKDROP_GUTTER) as f32 / BACKDROP_HEIGHT as f32;
+/// Gaussian sigma in the small raster's pixels.
+const BACKDROP_BLUR_SIGMA: f32 = 6.0;
+/// Slight dimming keeps the foreground icon prominent over bright artwork.
+const BACKDROP_BRIGHTNESS: f32 = 0.75;
+/// Pale highlights fade faster than saturated colors. Blurring the enlarged
+/// icon's white or cream outlines otherwise leaves a faint white rim next to
+/// the foreground icon. Whiteness is the smallest RGB channel, so only light,
+/// low-chroma pixels are affected while dark and saturated artwork keeps its tone.
+const BACKDROP_HIGHLIGHT_START: f32 = 40.0;
+const BACKDROP_HIGHLIGHT_END: f32 = 150.0;
+const BACKDROP_HIGHLIGHT_REDUCTION: f32 = 0.48;
+
+#[derive(Clone)]
+pub(super) struct BackdropRequest {
+    pub(super) image: Arc<RenderImage>,
+    pub(super) background: [u8; 3],
+}
+
+impl Hash for BackdropRequest {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.image.id.hash(state);
+        self.background.hash(state);
+    }
+}
+
+/// An icon-derived, dimmed Gaussian backdrop cached by the window's asset cache.
+pub(super) struct IconBackdrop;
+
+impl Asset for IconBackdrop {
+    type Source = BackdropRequest;
+    type Output = Option<Arc<RenderImage>>;
+
+    fn load(
+        request: BackdropRequest,
+        _: &mut App,
+    ) -> impl Future<Output = Self::Output> + Send + 'static {
+        load_backdrop(request)
+    }
+}
+
+async fn load_backdrop(request: BackdropRequest) -> Option<Arc<RenderImage>> {
+    blur_icon_backdrop(&request.image, request.background)
+}
+
+/// Brightness multiplier for one blurred RGB pixel. Dark and saturated colors
+/// only receive the base dimming; near-white highlights receive extra rolloff.
+fn backdrop_gain(red: u8, green: u8, blue: u8) -> f32 {
+    let whiteness = f32::from(red.min(green).min(blue));
+    let rolloff = ((whiteness - BACKDROP_HIGHLIGHT_START)
+        / (BACKDROP_HIGHLIGHT_END - BACKDROP_HIGHLIGHT_START))
+        .clamp(0.0, 1.0);
+    let smooth = rolloff * rolloff * (3.0 - 2.0 * rolloff);
+    BACKDROP_BRIGHTNESS * (1.0 - BACKDROP_HIGHLIGHT_REDUCTION * smooth)
+}
+
+/// Enlarges the icon to fill a small landscape raster over `background`, applies
+/// a Gaussian blur and dims it. Transparency is flattened over `background`
+/// first so the result is an opaque, full-bleed cover.
+fn blur_icon_backdrop(image: &RenderImage, background: [u8; 3]) -> Option<Arc<RenderImage>> {
+    let bytes = image.as_bytes(0)?;
+    let size = image.size(0);
+    let width = u32::try_from(size.width.0)
+        .ok()
+        .filter(|width| *width > 0)?;
+    let height = u32::try_from(size.height.0)
+        .ok()
+        .filter(|height| *height > 0)?;
+    if bytes.len() != width as usize * height as usize * 4 {
+        return None;
+    }
+    let source = RgbaImage::from_fn(width, height, |x, y| {
+        let index = (y as usize * width as usize + x as usize) * 4;
+        let alpha = u32::from(bytes[index + 3]);
+        let over = |channel: u8, base: u8| -> u8 {
+            ((u32::from(channel) * alpha + u32::from(base) * (255 - alpha) + 127) / 255) as u8
+        };
+        image::Rgba([
+            over(bytes[index + 2], background[0]),
+            over(bytes[index + 1], background[1]),
+            over(bytes[index], background[2]),
+            255,
+        ])
+    });
+    let resized = DynamicImage::ImageRgba8(source)
+        .resize_to_fill(
+            BACKDROP_WIDTH,
+            BACKDROP_HEIGHT,
+            image::imageops::FilterType::Triangle,
+        )
+        .into_rgba8();
+    let mut blurred = image::imageops::blur(&resized, BACKDROP_BLUR_SIGMA);
+    for pixel in blurred.pixels_mut() {
+        let gain = backdrop_gain(pixel.0[0], pixel.0[1], pixel.0[2]);
+        for channel in &mut pixel.0[..3] {
+            *channel = (f32::from(*channel) * gain).round() as u8;
+        }
+    }
+    let padded_width = BACKDROP_WIDTH + 2 * BACKDROP_GUTTER;
+    let padded_height = BACKDROP_HEIGHT + 2 * BACKDROP_GUTTER;
+    let mut padded = RgbaImage::new(padded_width, padded_height);
+    for y in 0..padded_height {
+        let source_y = y.saturating_sub(BACKDROP_GUTTER).min(BACKDROP_HEIGHT - 1);
+        for x in 0..padded_width {
+            let source_x = x.saturating_sub(BACKDROP_GUTTER).min(BACKDROP_WIDTH - 1);
+            padded.put_pixel(x, y, *blurred.get_pixel(source_x, source_y));
+        }
+    }
+    for pixel in padded.pixels_mut() {
+        pixel.0.swap(0, 2);
+    }
+    Some(Arc::new(RenderImage::new(vec![Frame::new(padded)])))
 }
 
 #[cfg(test)]

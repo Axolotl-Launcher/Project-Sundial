@@ -17,7 +17,7 @@ use super::blocks::{Block, ImageBlock, parse_block};
 use super::html::ImageLinks;
 use super::image_cache::{self, ImageCache, ImageFetchError, ImageFetcher};
 use super::image_preview;
-use super::images::ImageState;
+use super::images::{BackdropRequest, IconBackdrop, ImageState};
 use super::picture::picture;
 
 const MARKDOWN_BLOCK: &str = "markdown-html-block";
@@ -100,6 +100,25 @@ impl ContentImages {
             ImageState::Ready(image) => Some(image),
             ImageState::Loading | ImageState::Unavailable => None,
         }
+    }
+
+    /// Derives a small, dimmed Gaussian-blurred backdrop from a loaded icon.
+    /// The returned raster carries a hidden replicated gutter; callers place it
+    /// with the exported `BLURRED_BACKDROP_*` style multipliers. Returns `None`
+    /// while the backdrop is being prepared or if the icon cannot be read;
+    /// callers keep their unblurred fallback until it is ready.
+    pub fn blurred_backdrop(
+        &self,
+        image: &Arc<RenderImage>,
+        background: [u8; 3],
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Arc<RenderImage>> {
+        let request = BackdropRequest {
+            image: Arc::clone(image),
+            background,
+        };
+        window.use_asset::<IconBackdrop>(&request, cx).flatten()
     }
 }
 

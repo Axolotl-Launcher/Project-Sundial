@@ -175,6 +175,17 @@ fn solid(color: u32) -> Option<crate::SharedString> {
     Some(format!("#{color:06x}").into())
 }
 
+/// Opaque background behind missing-cover fallbacks, as RGB bytes.
+/// Blurred icon backdrops flatten transparent pixels over this color.
+pub fn cover_fallback_background(cx: &App) -> [u8; 3] {
+    let color = Palette::current(cx).colors().project_cover;
+    [
+        ((color >> 16) & 0xff) as u8,
+        ((color >> 8) & 0xff) as u8,
+        (color & 0xff) as u8,
+    ]
+}
+
 pub(crate) fn overlay_surface(cx: &App) -> Hsla {
     rgb(Palette::current(cx).colors().surface).into()
 }
