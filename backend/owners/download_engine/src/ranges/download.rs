@@ -145,10 +145,19 @@ fn dispatch<F>(
     start: impl Fn(Work, Arc<SegmentActivity>) -> F,
 ) {
     for _ in active.len()..allowed {
-        let Some(item) = work.next().or_else(|| segments.split(now).map(Work::fresh)) else {
+        let Some(item) = work.next().or_else(|| {
+            work.next_delay()
+                .is_none()
+                .then(|| segments.split(now))
+                .flatten()
+                .map(Work::fresh)
+        }) else {
             break;
         };
         let activity = segments.start(item.interval(), false);
+        if item.is_recovery() {
+            activity.prevent_split();
+        }
         active.push(start(item, activity));
     }
 }
@@ -213,15 +222,7 @@ async fn run<Net: Network>(
         request.signal.sent();
         request.signal.received();
     }
-    let copying = request.segment(
-        stage,
-        source.total,
-        source.validator.as_ref(),
-        work.is_recovery(),
-        &activity,
-        initial,
-    );
-    let copying = request.steal(copying, stage, source.total, &activity);
+    let copying = request.copy_range(stage, source, work.is_recovery(), &activity, initial);
     let status = tokio::select! {
         biased;
         status = pause.wait_for(Option::is_some) => status.expect("active range schedule").expect("cooldown status"),
@@ -241,9 +242,9 @@ fn range_capacity(
     endgame: &mut bool,
 ) -> (usize, usize) {
     let share = transfer.share;
-    let remaining = transfer.plan.budget.requests.remaining(transfer.source);
+    let remaining = transfer.plan.budget.remaining(transfer.source);
     let slots = remaining.saturating_sub(2);
-    let tail = transfer.resources.endgame(transfer.lane);
+    let tail = transfer.plan.endgame && transfer.resources.endgame(transfer.lane);
     if tail != *endgame {
         *endgame = tail;
         segments.endgame(tail);
@@ -253,6 +254,7 @@ fn range_capacity(
     }
     let allowed = share
         .map_or(parallelism, |share| share.target().max(1))
+        .min(parallelism)
         .min(slots.max(1).min(remaining));
 
     (slots, allowed)

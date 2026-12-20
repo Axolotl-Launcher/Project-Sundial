@@ -38,5 +38,5 @@ impl Drop for Active<'_> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/backend/owners/download_engine/src/rescue.rs"]
+#[path = "../../../../../tests/backend/owners/download_engine/src/engine/rescue.rs"]
 mod tests;

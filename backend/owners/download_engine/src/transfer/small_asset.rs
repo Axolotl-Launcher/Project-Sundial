@@ -39,7 +39,7 @@ impl<'a> SmallAsset<'a> {
             destination: job.destination,
             sha1: job.sha1?,
             size,
-            strict: job.mode == axlauncher_download_spi::DownloadMode::MinecraftAsset,
+            strict: job.purpose == axlauncher_download_spi::DownloadPurpose::GameAsset,
         })
     }
 
@@ -112,7 +112,12 @@ impl<Net: Network> Transfer<'_, Net> {
         received: &AtomicU64,
     ) -> Result<Vec<u8>, TransferError> {
         let mut bytes = Vec::with_capacity(asset.size);
-        while let Some(chunk) = body.next_chunk().await.map_err(TransferError::Body)? {
+        while let Some(chunk) = body
+            .next_chunk()
+            .await
+            .inspect_err(|error| self.resources.transport_error(error))
+            .map_err(TransferError::Body)?
+        {
             self.resources
                 .bytes_received
                 .fetch_add(chunk.len() as u64, Ordering::Relaxed);
@@ -131,6 +136,9 @@ impl<Net: Network> Transfer<'_, Net> {
         if !axlauncher_network::verify(&bytes, asset.sha1) {
             return Err(asset.integrity_error("SHA-1 mismatch"));
         }
+        self.resources
+            .connections
+            .observe(crate::connections::Sample::Complete(true));
         Ok(bytes)
     }
 }

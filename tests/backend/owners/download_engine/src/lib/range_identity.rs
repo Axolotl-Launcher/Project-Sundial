@@ -13,7 +13,7 @@ use bytes::Bytes;
 
 use super::retry_tests::{ALTERNATE, Body, OLD_TAG, PRIMARY, SIZE, Script, job, paused, whole};
 use super::{DownloadEngine, DownloadPolicy, test_tempfile};
-use crate::ranges::MIN_RANGE_BYTES;
+const MIN_RANGE_BYTES: u64 = 1024 * 1024;
 
 pub(super) fn split_engine() -> DownloadEngine {
     DownloadEngine::new(DownloadPolicy {

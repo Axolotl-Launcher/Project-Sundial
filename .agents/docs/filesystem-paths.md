@@ -16,6 +16,8 @@ in `state` for Java preferences.
 | Launcher configuration root | `%LOCALAPPDATA%\AXLauncher` | `DataDir::path(DataPath::Config)` |
 | Launcher documents | `settings/*.json` and matching locks | `DataDir::document()` and `DataDir::lock_document()` |
 | Workspace and registrations | `settings/locations.json` | `Document::Locations` |
+| Partial download registry | `partial-downloads.json` under the machine cache | `DataDir::path(DataPath::PartialDownloads)` and `Document::PartialDownloads` |
+| Partial file and range journal | `<destination>.axl-part` and `<destination>.axl-part.json` beside the destination | `ManagedFile::PartialDownload` and `ManagedFile::PartialDownloadJournal` |
 | Shared content metadata cache | `content.db` under the machine cache | `DataDir::path(DataPath::ContentIndex)` |
 | Managed Java runtimes | `meta/runtimes` under the workspace | `DataDir::path(DataPath::JavaVersions)` |
 | Minecraft instance content | `AXLauncher/content-cache` and `AXLauncher/content-staging` under the physical game directory | `minecraft_instances::ContentLocation` and `ManagedFile` |
@@ -77,6 +79,20 @@ device-user binding lives at `<Config>/device-users` in Installed and Isolated
 modes. Portable mode keeps the binding under the host's
 `%LOCALAPPDATA%\AXLauncher\device-users`, independent of the copied launcher.
 The account document follows the active configuration root.
+
+## Partial downloads
+
+Storage resolves both siblings and preallocates the file under an exclusive lock.
+Use `ResumableStage` for [resumable downloads](downloads.md#resuming-a-file).
+Only Storage constructs the suffixes. The document lock serializes registry
+changes across jobs and processes. Commit and discard remove the entry.
+Dropping the stage releases its lock and leaves the data available for reuse.
+
+After the Storage startup stage, Core calls `sweep_partial_downloads`. The sweep
+prunes missing entries, skips locked files, removes files older than seven days
+and evicts the oldest remaining unlocked files until at most 4 GiB remain or
+only locked files are left. Removing an abandoned modpack staging directory
+also removes its partial files. The next sweep prunes their entries.
 
 ## Layout and filesystem operations
 

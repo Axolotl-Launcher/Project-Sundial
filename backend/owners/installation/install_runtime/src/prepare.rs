@@ -10,7 +10,7 @@
 
 use std::path::Path;
 
-use axlauncher_download_spi::{DEFAULT_CONCURRENCY, DownloadMode, FileDownloader, MissingFile};
+use axlauncher_download_spi::{DEFAULT_CONCURRENCY, DownloadPurpose, FileDownloader, MissingFile};
 use axlauncher_install::{
     assets::{AssetIndexDocument, materialise_flat},
     prepare::{
@@ -116,7 +116,7 @@ pub(crate) async fn prepare_reporting(
     let total = files.len();
     let (mut assets, files): (Vec<_>, Vec<_>) = files
         .into_iter()
-        .partition(|file| file.mode == DownloadMode::MinecraftAsset);
+        .partition(|file| file.purpose == DownloadPurpose::GameAsset);
     largest_first(&mut assets);
     if total > 0 {
         report(Progress::Downloading {

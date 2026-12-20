@@ -174,7 +174,14 @@ async fn fetch_one<D: FileDownloader>(
     let Some(source) = file.source() else {
         return Fetched::Failed("No direct download is available for this file.".into());
     };
-    match source.download(&downloader(source), &destination).await {
+    match source
+        .download_for(
+            &downloader(source),
+            &destination,
+            axlauncher_download_spi::DownloadPurpose::ContentFile { batch: true },
+        )
+        .await
+    {
         Ok(()) => Fetched::Ready(destination),
         Err(DownloadFailure::Cancelled) => Fetched::Cancelled,
         Err(error) => Fetched::Failed(error.to_string()),

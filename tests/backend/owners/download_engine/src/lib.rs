@@ -35,7 +35,7 @@ async fn download_all(
 
 fn missing_file(root: &Path, name: &str, sha1: &str, size: u64) -> MissingFile {
     MissingFile {
-        mode: axlauncher_download_spi::DownloadMode::Batch,
+        purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
         url: format!("https://example.invalid/{name}"),
         path: root.join(name),
         sha1: Some(sha1.into()),
@@ -126,7 +126,7 @@ fn the_engine_tries_explicit_sources_before_a_fallback_mirror_and_deduplicates_i
             size: file.size,
             sha1: file.sha1.as_deref(),
             sha1_alternatives: &[],
-            mode: axlauncher_download_spi::DownloadMode::Batch,
+            purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
         },
     ));
     assert!(result.is_ok());
@@ -204,7 +204,7 @@ fn additional_verification_rejects_cached_and_downloaded_bytes_before_promotion(
         size: Some(3),
         sha1: Some(ABC_SHA1),
         sha1_alternatives: &[WORD_SHA1.into()],
-        mode: axlauncher_download_spi::DownloadMode::Batch,
+        purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
     };
     let engine = DownloadEngine::default();
     let check = |file: &mut fs::File| {

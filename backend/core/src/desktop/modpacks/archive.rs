@@ -72,7 +72,11 @@ fn fetch<'a>(
         let client = stage
             .pack_downloader(source.file.origins)
             .with_cancellation(signal.clone());
-        let operation = source.file.download(&client, destination);
+        let operation = source.file.download_for(
+            &client,
+            destination,
+            axlauncher_download_spi::DownloadPurpose::PackArchive,
+        );
         tokio::pin!(operation);
         let mut sampling = tokio::time::interval(Duration::from_millis(150));
         let result = loop {

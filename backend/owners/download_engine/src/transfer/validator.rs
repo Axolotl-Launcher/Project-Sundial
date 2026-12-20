@@ -8,10 +8,24 @@ use bytes::Bytes;
 pub(crate) struct RangeValidator {
     resource: String,
     tag: Bytes,
-    has_digest: bool,
+    validation: Validation,
+}
+
+enum Validation {
+    Digest,
+    Conditional,
+    Persistent,
 }
 
 impl RangeValidator {
+    pub(crate) fn resumable_identity(
+        &mut self,
+        size: u64,
+    ) -> std::io::Result<axlauncher_storage::PartialIdentity> {
+        self.validation = Validation::Persistent;
+        axlauncher_storage::PartialIdentity::validated(size, &self.resource, &self.tag)
+    }
+
     pub(super) fn tag(&self) -> &[u8] {
         &self.tag
     }
@@ -27,16 +41,22 @@ impl RangeValidator {
         Some(Self {
             resource: representation.resource.clone(),
             tag: tag.clone(),
-            has_digest,
+            validation: if has_digest {
+                Validation::Digest
+            } else {
+                Validation::Conditional
+            },
         })
     }
 
     pub(super) fn matches(&self, actual: Option<&DownloadRepresentation>) -> bool {
         actual.is_some_and(|actual| {
-            (self.has_digest || actual.resource == self.resource)
-                && actual.etag.as_ref().is_none_or(
-                    |etag| matches!(etag, DownloadEtag::Strong(tag) if *tag == self.tag),
-                )
+            (matches!(self.validation, Validation::Digest) || actual.resource == self.resource)
+                && match &actual.etag {
+                    Some(DownloadEtag::Strong(tag)) => *tag == self.tag,
+                    Some(DownloadEtag::Unusable) => false,
+                    None => !matches!(self.validation, Validation::Persistent),
+                }
         })
     }
 }

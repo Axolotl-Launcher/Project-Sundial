@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use axlauncher_download_spi::{
-    DEFAULT_CONCURRENCY, DownloadFailure, DownloadJob, DownloadMode, FileDownloader,
+    DEFAULT_CONCURRENCY, DownloadFailure, DownloadJob, DownloadPurpose, FileDownloader,
 };
 use axlauncher_network_spi::DownloadProtocol;
 use axlauncher_storage::{DataDir, DataPath, ManagedFile};
@@ -116,7 +116,7 @@ pub fn probe(
                 &downloader,
                 &url,
                 &destination,
-                DownloadMode::Standalone,
+                DownloadPurpose::Diagnostic { batch: false },
             ))
             .map_err(ProbeError::from);
         owner.finish(match result {
@@ -217,7 +217,13 @@ async fn transfer_batch(
             let path = ManagedFile::DownloadBatchOutput(line).path(directory);
             (
                 line,
-                transfer(downloader, &url, &path, DownloadMode::Batch).await,
+                transfer(
+                    downloader,
+                    &url,
+                    &path,
+                    DownloadPurpose::Diagnostic { batch: true },
+                )
+                .await,
             )
         })
         .buffer_unordered(concurrency);
@@ -244,7 +250,7 @@ async fn transfer(
     downloader: &impl FileDownloader,
     url: &str,
     destination: &Path,
-    mode: DownloadMode,
+    purpose: DownloadPurpose,
 ) -> Result<(), DownloadFailure> {
     downloader
         .download(
@@ -254,7 +260,7 @@ async fn transfer(
                 sha1: None,
                 sha1_alternatives: &[],
                 size: None,
-                mode,
+                purpose,
             },
             None,
         )

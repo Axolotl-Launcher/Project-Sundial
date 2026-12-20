@@ -2,13 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Source, SourcePriority, SourceResources};
+use crate::stage::Staged;
 use crate::verify::Verification;
 use crate::{DownloadJob, retry::WaitBudget, transfer::TransferError};
 use axlauncher_download_spi::DownloadFailure;
 use axlauncher_network_spi::{
     DownloadCandidate, FetchError, Gate, Network, Tier, TransportFailure,
 };
-use axlauncher_storage::AtomicFile;
 use std::sync::{Arc, atomic::AtomicU64};
 
 pub(super) struct Candidates<'a> {
@@ -16,6 +16,7 @@ pub(super) struct Candidates<'a> {
     job: DownloadJob<'a>,
     trusted: bool,
     fallback: bool,
+    initial: Option<Vec<DownloadCandidate>>,
 }
 impl<'a> Candidates<'a> {
     pub(super) fn new(job: DownloadJob<'a>, trusted: bool) -> Self {
@@ -24,6 +25,7 @@ impl<'a> Candidates<'a> {
             job,
             trusted,
             fallback: false,
+            initial: None,
         }
     }
     pub(super) async fn run<Net: Network>(
@@ -32,10 +34,21 @@ impl<'a> Candidates<'a> {
         network: &Net,
         verify: Option<&Verification>,
         written: &Arc<AtomicU64>,
-        lane: &crate::rescue::LaneFiles,
-    ) -> Result<AtomicFile, DownloadFailure> {
+        lane: &crate::engine::rescue::LaneFiles,
+    ) -> Result<Staged, DownloadFailure> {
         let active = lane.enter();
-        let first = self.round(resources, network, verify, written).await;
+        let job = self.job;
+        let ranked = network.download_candidates(job.sources, self.trusted, job.size);
+        let primary = ranked
+            .iter()
+            .find(|c| c.tier == Tier::Primary && c.gate == Gate::Ready)
+            .map(|c| c.url.clone());
+        self.initial = Some(ranked);
+        let warm = resources.preconnect(job, primary, network);
+        let mut round = Box::pin(self.round(resources, network, verify, written));
+        let first =
+            tokio::select! {biased; result=&mut round=>result, ()=warm=>round.as_mut().await};
+        drop(round);
         if !self.rescuable(&first) {
             return first;
         }
@@ -43,7 +56,7 @@ impl<'a> Candidates<'a> {
         lane.park().await;
         let _active = lane.enter();
         (Net::DOWNLOAD_EVENT)(network, axlauncher_network_spi::DownloadEvent::Rescue);
-        resources.requests().begin_rescue();
+        resources.begin_rescue();
         self.sources.iter_mut().for_each(Source::restart);
         let result = self.round(resources, network, verify, written).await;
         if self.rescuable(&result) {
@@ -51,7 +64,7 @@ impl<'a> Candidates<'a> {
         }
         result
     }
-    fn rescuable(&self, result: &Result<AtomicFile, DownloadFailure>) -> bool {
+    fn rescuable(&self, result: &Result<Staged, DownloadFailure>) -> bool {
         result.is_err()
             && !self.sources.is_empty()
             && self.sources.iter().any(|s| s.failure_rank().is_some())
@@ -63,7 +76,7 @@ impl<'a> Candidates<'a> {
         network: &impl Network,
         verify: Option<&Verification>,
         written: &Arc<AtomicU64>,
-    ) -> Result<AtomicFile, DownloadFailure> {
+    ) -> Result<Staged, DownloadFailure> {
         let job = self.job;
         let mut wait = WaitBudget::default();
         while let Some(index) = self.ready(resources, network, &mut wait).await {
@@ -105,11 +118,10 @@ impl<'a> Candidates<'a> {
         engine: &SourceResources<'_>,
         network: &impl Network,
     ) -> Option<(usize, SourcePriority)> {
-        self.select(
-            engine,
-            network,
-            network.download_candidates(self.job.sources, self.trusted, self.job.size),
-        )
+        let items = self.initial.take().unwrap_or_else(|| {
+            network.download_candidates(self.job.sources, self.trusted, self.job.size)
+        });
+        self.select(engine, network, items)
     }
     fn select(
         &mut self,
@@ -128,7 +140,8 @@ fn choose(
 ) -> Option<(usize, SourcePriority)> {
     let mut best = None;
     for candidate in candidates {
-        if engine.requests().remaining(&candidate.url) == 0
+        if engine.excluded(&candidate.url)
+            || engine.remaining(&candidate.url) == 0
             || matches!(candidate.gate, Gate::Open(_))
             || candidate.tier == Tier::Fallback && !set.fallback
         {

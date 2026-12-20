@@ -35,6 +35,11 @@ impl<Net: Network> Transfer<'_, Net> {
                 },
             );
         }
+        self.resources
+            .connections
+            .observe(crate::connections::Sample::Complete(crate::profile::tiny(
+                self.plan.job.size,
+            )));
         if offset.is_some() {
             activity.ended(position)
         } else {
@@ -47,7 +52,10 @@ impl<Net: Network> Transfer<'_, Net> {
         body: &mut impl DownloadBody,
     ) -> Result<Option<(Bytes, Lease)>, FetchError> {
         let buffer = self.resources.buffers.acquire().await;
-        let chunk = body.next_chunk().await?;
+        let chunk = body
+            .next_chunk()
+            .await
+            .inspect_err(|error| self.resources.transport_error(error))?;
         Ok(chunk.map(|chunk| (chunk, buffer)))
     }
 
@@ -61,6 +69,9 @@ impl<Net: Network> Transfer<'_, Net> {
     ) -> Result<(), TransferError> {
         let length = chunk.len() as u64;
         self.signal.bytes.fetch_add(length, Ordering::Relaxed);
+        self.resources
+            .connections
+            .observe(crate::connections::Sample::Bytes(length));
         self.resources
             .bytes_received
             .fetch_add(length, Ordering::Relaxed);

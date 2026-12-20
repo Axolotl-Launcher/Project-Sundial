@@ -47,7 +47,7 @@ pub(super) async fn open_download_inner(
 }
 
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(30);
-const FILE_READ_TIMEOUT: Duration = Duration::from_secs(30);
+const FILE_READ_TIMEOUT: Duration = Duration::from_secs(15);
 const RANGE_READ_TIMEOUT: Duration = Duration::from_secs(15);
 const REJECTION_TIMEOUT: Duration = Duration::from_millis(250);
 const REJECTION_BYTES: usize = 4096;

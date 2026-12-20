@@ -15,13 +15,17 @@ use url::Url;
 pub const DEFAULT_CONCURRENCY: usize = 256;
 pub const DEFAULT_FILE_CONNECTIONS: usize = 16;
 
-/// How an individual download is opened and scheduled.
+/// Why a file is being downloaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum DownloadMode {
-    Standalone,
-    Batch,
-    MinecraftAsset,
-    ModpackFile,
+pub enum DownloadPurpose {
+    GameAsset,
+    GameFile,
+    JavaRuntime,
+    LoaderInstaller,
+    ContentFile { batch: bool },
+    PackArchive,
+    PackFile,
+    Diagnostic { batch: bool },
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -31,12 +35,12 @@ pub struct DownloadJob<'a> {
     pub sha1: Option<&'a str>,
     pub sha1_alternatives: &'a [String],
     pub size: Option<u64>,
-    pub mode: DownloadMode,
+    pub purpose: DownloadPurpose,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MissingFile {
-    pub mode: DownloadMode,
+    pub purpose: DownloadPurpose,
     pub url: String,
     pub path: PathBuf,
     pub sha1: Option<String>,
@@ -55,9 +59,11 @@ pub struct DownloadOutcome {
 pub struct TransferStats {
     pub active_connections: usize,
     pub connection_limit: usize,
+    pub window: usize,
     pub connections_per_file: usize,
     pub protocol: DownloadProtocol,
     pub bytes_received: u64,
+    pub resumed_bytes: u64,
 }
 
 impl Default for TransferStats {
@@ -65,9 +71,11 @@ impl Default for TransferStats {
         Self {
             active_connections: 0,
             connection_limit: DEFAULT_CONCURRENCY,
+            window: 32,
             connections_per_file: DEFAULT_FILE_CONNECTIONS,
             protocol: DownloadProtocol::default(),
             bytes_received: 0,
+            resumed_bytes: 0,
         }
     }
 }
@@ -272,7 +280,7 @@ pub fn batch<'a>(
                         sha1: file.sha1.as_deref(),
                         sha1_alternatives: &file.sha1_alternatives,
                         size: file.size,
-                        mode: file.mode,
+                        purpose: file.purpose,
                     },
                     file.digest,
                 )

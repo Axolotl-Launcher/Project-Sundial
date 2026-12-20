@@ -35,7 +35,7 @@ pub async fn prepare(downloader: &impl FileDownloader, data: &DataDir) -> Result
                 sha1: Some(SHA1),
                 sha1_alternatives: &[],
                 size: Some(SIZE),
-                mode: axlauncher_download_spi::DownloadMode::Batch,
+                purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
             },
             None,
         )

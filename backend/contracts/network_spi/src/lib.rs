@@ -23,6 +23,19 @@ pub enum DownloadEvent {
     Rescue,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostKind {
+    Mojang,
+    Mcim,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct DownloadHost {
+    pub kind: HostKind,
+    pub limit: std::num::NonZeroUsize,
+}
+
 /// Fetches bytes over the network.
 pub trait Network {
     /// Resolves a URL's body.
@@ -52,14 +65,21 @@ pub trait Network {
     /// Keep this lease until the speculative request finishes.
     const TRY_COLD_RACE: fn() -> Option<Box<dyn Send>> = || Some(Box::new(()));
     const DOWNLOAD_EVENT: fn(&Self, DownloadEvent) = |_, _| {};
+    /// Warms the selected file connection pool without fetching the artifact.
+    fn preconnect(&self, _url: &str, _protocol: DownloadProtocol) -> impl Future<Output = ()> {
+        async {}
+    }
     fn download_estimate(&self, _url: &str) -> Estimate {
         Estimate::default()
     }
     fn observe_download(&self, _url: &str, _sample: DownloadObservation) {}
 
     /// Caps active file requests to a host, including requests using byte ranges.
-    fn download_connection_limit(&self, _host: &str) -> std::num::NonZeroUsize {
-        std::num::NonZeroUsize::MAX
+    fn download_host(&self, _host: &str) -> DownloadHost {
+        DownloadHost {
+            kind: HostKind::Other,
+            limit: std::num::NonZeroUsize::MAX,
+        }
     }
 
     /// Opens a file transfer. Providers that only fetch bodies may return a full response.

@@ -3,14 +3,14 @@
 
 //! Run explicitly with cargo bench --locked -p axlauncher_download_engine --bench download_scenarios -- s1.
 use axlauncher_download_engine::{DownloadEngine, DownloadJob};
-use axlauncher_download_spi::DownloadMode;
+use axlauncher_download_spi::DownloadPurpose;
 use axlauncher_network::{ReqwestNetwork, download_metrics};
 use axlauncher_network_spi::{
     DownloadBody, DownloadCandidate, DownloadProtocol, DownloadResponse, FetchError, Network,
     RangeRequest,
 };
 use futures::{StreamExt, stream};
-use std::num::{NonZeroU64, NonZeroUsize};
+use std::num::NonZeroU64;
 use std::path::Path;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
@@ -64,8 +64,8 @@ impl Network for Lab {
     fn observe_download(&self, url: &str, sample: axlauncher_network_spi::DownloadObservation) {
         self.routes.observe_download(url, sample);
     }
-    fn download_connection_limit(&self, host: &str) -> NonZeroUsize {
-        self.routes.download_connection_limit(host)
+    fn download_host(&self, host: &str) -> axlauncher_network_spi::DownloadHost {
+        self.routes.download_host(host)
     }
     async fn open_download(
         &self,
@@ -177,12 +177,12 @@ impl Lab {
             .iter()
             .map(|host| format!("https://{host}/{prefix}/{i}/{size}"))
             .collect();
-        let mode = if self.content {
-            DownloadMode::ModpackFile
+        let purpose = if self.content {
+            DownloadPurpose::PackFile
         } else if size < MIB {
-            DownloadMode::MinecraftAsset
+            DownloadPurpose::GameAsset
         } else {
-            DownloadMode::Batch
+            DownloadPurpose::GameFile
         };
         engine
             .download(
@@ -193,7 +193,7 @@ impl Lab {
                     sha1: Some(sha1),
                     sha1_alternatives: &[],
                     size: Some(size as u64),
-                    mode,
+                    purpose,
                 },
             )
             .await
@@ -308,6 +308,7 @@ async fn restart_resume() {
     let hash = digest(SIZE);
     if let Some(dir) = std::env::var_os(CHILD) {
         let engine = DownloadEngine::default();
+        engine.initialize_storage(axlauncher_storage::DataDir::isolated(&dir).unwrap());
         engine.set_speed_limit(NonZeroU64::new(32 * MIB as u64));
         let lab = Lab::new(5, false).await;
         let dest = Path::new(&dir).join("artifact");
@@ -326,6 +327,7 @@ async fn restart_resume() {
     assert_eq!(status.code(), Some(50));
     let lab = Lab::new(5, false).await;
     let engine = DownloadEngine::default();
+    engine.initialize_storage(axlauncher_storage::DataDir::isolated(dir.path()).unwrap());
     lab.file(&engine, &dir.path().join("artifact"), 0, SIZE, &hash)
         .await
         .unwrap();
