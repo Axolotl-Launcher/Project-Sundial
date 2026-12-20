@@ -40,69 +40,61 @@ pub(super) fn compact_group(
     window: &mut Window,
     cx: &mut App,
 ) -> Div {
-    const VISIBLE: usize = 6;
-    const COLLAPSED_LABELS: usize = VISIBLE - 1;
+    const COLLAPSED_LABELS: usize = 5;
     let hidden = labels.len().saturating_sub(COLLAPSED_LABELS);
-    let mut heading = heading;
-    if hidden > 0 {
-        let state = window.use_keyed_state((project.clone(), id), cx, |_, _| false);
-        let open = *state.read(cx);
-        let openness = spring(
-            (project.clone(), format!("{id}-openness")),
-            f32::from(open),
-            Spring::new(Duration::from_millis(220)),
-            window,
-            cx,
-        );
-        heading = heading.child(group_toggle(id, open, state, cx));
-
-        let base = wrap()
-            .children(
-                labels
-                    .iter()
-                    .take(COLLAPSED_LABELS)
-                    .cloned()
-                    .map(|name| chip(name, None, cx)),
-            )
-            .child(more_chip(id, hidden, 1. - openness, cx));
-        let expanded = wrap().children(
-            labels
-                .into_iter()
-                .skip(COLLAPSED_LABELS)
-                .map(|name| chip(name, None, cx)),
-        );
-        let tail = v_flex()
-            .w_full()
-            .child(MotionReveal::new(
-                (project, format!("{id}-expanded")),
-                openness,
-                expanded.opacity(openness).into_any_element(),
-            ))
-            .debug_selector(move || format!("{id}-tail"));
-        return v_flex().gap_1p5().child(heading).child(base).child(tail);
+    if hidden == 0 {
+        return v_flex()
+            .gap_1p5()
+            .child(heading)
+            .child(wrap().children(labels.into_iter().map(|name| chip(name, None, cx))));
     }
 
-    v_flex()
-        .gap_1p5()
-        .child(heading)
-        .child(wrap().children(labels.into_iter().map(|name| chip(name, None, cx))))
+    let state = window.use_keyed_state((project.clone(), id), cx, |_, _| false);
+    let open = *state.read(cx);
+    let openness = spring(
+        (project.clone(), format!("{id}-openness")),
+        f32::from(open),
+        Spring::new(Duration::from_millis(220)),
+        window,
+        cx,
+    );
+    let heading = heading.child(expansion_button(id, state, open, cx));
+
+    let base = wrap()
+        .children(
+            labels
+                .iter()
+                .take(COLLAPSED_LABELS)
+                .cloned()
+                .map(|name| chip(name, None, cx)),
+        )
+        .child(more_chip(id, hidden, 1. - openness, cx));
+    let expanded = wrap().children(
+        labels
+            .into_iter()
+            .skip(COLLAPSED_LABELS)
+            .map(|name| chip(name, None, cx)),
+    );
+    let tail = v_flex()
+        .w_full()
+        .child(MotionReveal::new(
+            (project, format!("{id}-expanded")),
+            openness,
+            expanded.opacity(openness).into_any_element(),
+        ))
+        .debug_selector(move || format!("{id}-tail"));
+    v_flex().gap_1p5().child(heading).child(base).child(tail)
 }
 
-fn group_toggle(id: &'static str, open: bool, state: Entity<bool>, cx: &App) -> Button {
-    let (label, icon) = if open {
-        (
-            tr(cx, "discover.profile.collapse").to_owned(),
-            DesignIcon::ChevronUp,
-        )
+fn expansion_button(id: &'static str, state: Entity<bool>, open: bool, cx: &App) -> Button {
+    let (key, icon) = if open {
+        ("discover.profile.collapse", DesignIcon::ChevronUp)
     } else {
-        (
-            tr(cx, "discover.profile.expand").to_owned(),
-            DesignIcon::ChevronDown,
-        )
+        ("discover.profile.expand", DesignIcon::ChevronDown)
     };
     library::button(id, library::Tone::Subtle, cx)
         .small()
-        .label(label)
+        .label(tr(cx, key))
         .icon(icon)
         .toggled(open)
         .debug_selector(move || id.into())

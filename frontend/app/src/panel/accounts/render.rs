@@ -1,41 +1,55 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Minecraft account management in the account center.
+//! The steps of the add-account dialog: sign-in methods and their forms.
 
 use axlauncher_core::desktop::accounts::LauncherId;
-use axlauncher_ui::RenderImage;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, ClipboardItem, Context, DesignIcon, Disableable, Div,
     Entity, Focusable, FontWeight, Icon, Input, InputEvent, InputState, IntoElement, Label,
-    SurfaceLevels, Window, div, h_flex, library, primary_button, px, v_flex,
+    QuietSwitch, SurfaceLevels, Window, div, h_flex, library, primary_button, px, v_flex,
 };
-use std::sync::Arc;
 
 use crate::i18n::tr;
 
 use super::login::{Method, Stage};
 use super::{AccountAction, AccountsPanel};
 
+/// What the add-account dialog is showing.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum ManagementStep {
-    Players,
+pub(in crate::panel) enum DialogStep {
     Methods,
-    Form,
+    Microsoft,
+    ThirdParty,
+    Offline,
 }
 
-impl ManagementStep {
-    pub(super) fn scroll_id(self) -> &'static str {
+impl DialogStep {
+    pub(super) fn title(self) -> &'static str {
         match self {
-            Self::Players => "account-list",
-            Self::Methods => "account-methods",
-            Self::Form => "account-form",
+            Self::Methods => "accounts.offline.add",
+            Self::Microsoft => "accounts.microsoft.title",
+            Self::ThirdParty => "accounts.third-party.title",
+            Self::Offline => "accounts.offline.title",
         }
     }
 }
 
 impl AccountsPanel {
+    /// The dialog's current step, or none while no sign-in surface is open.
+    pub(in crate::panel) fn dialog_step(&self) -> Option<DialogStep> {
+        if self.add_offline.is_some() {
+            Some(DialogStep::Offline)
+        } else if self.third_party.is_open() {
+            Some(DialogStep::ThirdParty)
+        } else if self.login.is_some() {
+            Some(DialogStep::Microsoft)
+        } else {
+            self.adding.then_some(DialogStep::Methods)
+        }
+    }
+
     fn open_offline_form(
         &mut self,
         launcher: LauncherId,
@@ -43,6 +57,7 @@ impl AccountsPanel {
         cx: &mut Context<'_, Self>,
     ) {
         self.add_offline = Some(launcher);
+        self.custom_uuid = false;
         for input in [&self.name, &self.uuid] {
             input.update(cx, |input, cx| input.set_value("", window, cx));
         }
@@ -67,7 +82,11 @@ impl AccountsPanel {
             return;
         }
         let name = self.name.read(cx).value().to_string();
-        let uuid = self.uuid.read(cx).value().to_string();
+        let uuid = if self.custom_uuid {
+            self.uuid.read(cx).value().to_string()
+        } else {
+            String::new()
+        };
         self.start_account_action(
             AccountAction::AddOffline {
                 launcher,
@@ -99,164 +118,62 @@ impl AccountsPanel {
         }
     }
 
-    pub(super) fn management_step(&self) -> ManagementStep {
-        if self.add_offline.is_some() || self.third_party.is_open() || self.login.is_some() {
-            ManagementStep::Form
-        } else if self.adding || self.snapshot.as_ref().is_some_and(|s| s.iter().len() == 0) {
-            ManagementStep::Methods
-        } else {
-            ManagementStep::Players
-        }
-    }
-
-    pub(super) fn management(&self, head: Option<Arc<RenderImage>>, cx: &Context<'_, Self>) -> Div {
-        let Some(snapshot) = &self.snapshot else {
-            return v_flex();
-        };
-        let step = self.management_step();
-        let empty = snapshot.iter().len() == 0;
-        let heading = div()
-            .text_base()
-            .font_weight(FontWeight::SEMIBOLD)
-            .child(tr(
-                cx,
-                if step == ManagementStep::Players {
-                    "accounts.minecraft.title"
-                } else {
-                    "accounts.offline.add"
-                },
-            ));
-        let header = h_flex()
-            .justify_between()
-            .flex_wrap()
-            .gap_2()
-            .child(heading)
-            .when(!empty && step != ManagementStep::Form, |row| {
-                row.child(self.toggle_add(cx))
-            });
-        let content = match step {
-            ManagementStep::Players => self.account_rows(snapshot, head, cx),
-            ManagementStep::Methods => self.account_commands(snapshot.launcher(), cx),
-            ManagementStep::Form => self.sign_in_form(cx),
-        };
-        v_flex()
-            .w_full()
-            .gap_3()
-            .flex_shrink_0()
-            .child(header)
-            .child(content)
-    }
-
-    fn toggle_add(&self, cx: &Context<'_, Self>) -> Button {
-        let toggle = if self.adding {
-            library::button("toggle-add-account", library::Tone::Plain, cx)
-                .label(tr(cx, "accounts.offline.cancel"))
-        } else {
-            library::button("toggle-add-account", library::Tone::Normal, cx)
-                .icon(DesignIcon::Plus)
-                .label(tr(cx, "accounts.offline.add"))
-        };
-        toggle
-            .disabled(self.controls_disabled())
-            .debug_selector(|| "toggle-add-account".into())
-            .on_click(cx.listener(|view, _, _, cx| {
-                view.adding = !view.adding;
-                view.error = None;
-                cx.notify();
-            }))
-    }
-
-    fn sign_in_form(&self, cx: &Context<'_, Self>) -> Div {
-        let (title, form) = if self.add_offline.is_some() {
-            ("accounts.kind.offline", self.offline_form(cx))
-        } else if self.third_party.is_open() {
-            ("accounts.kind.third-party", self.render_third_party(cx))
-        } else {
-            ("accounts.microsoft.title", self.login_status(cx))
-        };
-        v_flex()
-            .gap_3()
-            .bg(library::surface(cx))
-            .rounded(px(14.))
-            .p_4()
-            .child(div().font_weight(FontWeight::SEMIBOLD).child(tr(cx, title)))
-            .child(form)
-    }
-
-    fn microsoft_methods(&self, launcher: LauncherId, cx: &Context<'_, Self>) -> Div {
-        let disabled = self.controls_disabled();
-        let sign_in = |id: &'static str, label, icon: DesignIcon, method| {
-            library::button(id, library::Tone::Subtle, cx)
-                .flex_1()
-                .min_w(px(168.))
-                .h(px(48.))
-                .icon(icon)
-                .label(tr(cx, label))
-                .debug_selector(move || String::from(id))
+    pub(super) fn methods(&self, launcher: LauncherId, cx: &Context<'_, Self>) -> AnyElement {
+        let disabled = self.service.is_none() || self.is_busy();
+        let microsoft =
+            method_tile("add-microsoft-account", microsoft_mark(), cx)
+                .label_text(tr(cx, "accounts.microsoft.account"), cx)
                 .disabled(disabled)
-                .on_click(
-                    cx.listener(move |view, _, _, cx| view.sign_in(launcher, method, None, cx)),
-                )
-        };
-        let methods = h_flex()
-            .w_full()
-            .gap_2()
-            .flex_wrap()
-            .child(sign_in(
-                "sign-in-microsoft",
-                "accounts.microsoft.sign-in",
-                DesignIcon::Globe,
-                Method::Browser,
-            ))
-            .child(sign_in(
-                "sign-in-device",
-                "accounts.microsoft.device",
-                DesignIcon::Monitor,
-                Method::Device,
-            ));
-        v_flex()
-            .rounded(px(16.))
-            .p_4()
-            .gap_4()
-            .bg(library::surface(cx))
-            .child(
-                h_flex().gap_3().child(microsoft_mark()).child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(tr(cx, "accounts.microsoft.title")),
-                ),
+                .on_click(cx.listener(move |view, _, _, cx| {
+                    view.sign_in(launcher, Method::Browser, None, cx)
+                }));
+        let third_party =
+            method_tile(
+                "third-party-sign-in",
+                Icon::new(DesignIcon::Globe).size(px(24.)),
+                cx,
             )
-            .child(methods)
-    }
-
-    fn account_commands(&self, launcher: LauncherId, cx: &Context<'_, Self>) -> Div {
-        let disabled = self.controls_disabled();
-        let offline = account_method(
+            .label_text(tr(cx, "accounts.third-party.account"), cx)
+            .track_focus(&self.third_party_trigger())
+            .disabled(disabled)
+            .on_click(cx.listener(move |view, _, window, cx| {
+                view.open_third_party(launcher, None, window, cx)
+            }));
+        let offline = method_tile(
             "add-offline-account",
-            "accounts.offline.open",
-            DesignIcon::UserRound,
+            Icon::new(DesignIcon::UserRound).size(px(24.)),
             cx,
         )
+        .label_text(tr(cx, "accounts.offline.account"), cx)
         .track_focus(&self.offline_trigger)
         .disabled(disabled)
         .on_click(
             cx.listener(move |view, _, window, cx| view.open_offline_form(launcher, window, cx)),
         );
-        let third_party = account_method(
-            "third-party-sign-in",
-            "accounts.third-party.open",
-            DesignIcon::Server,
-            cx,
-        );
-        v_flex()
+        h_flex()
+            .id("account-methods")
+            .debug_selector(|| "account-methods".into())
             .w_full()
             .gap_3()
-            .child(self.microsoft_methods(launcher, cx))
+            .flex_wrap()
+            .child(microsoft)
+            .child(third_party)
             .child(offline)
-            .child(self.third_party_button(launcher, third_party, cx))
+            .into_any_element()
     }
 
-    fn offline_form(&self, cx: &Context<'_, Self>) -> AnyElement {
+    pub(super) fn offline_form(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let label = tr(cx, "accounts.offline.custom-uuid");
+        let switch = QuietSwitch::new("custom-uuid", label, self.custom_uuid)
+            .hide_label()
+            .on_change(cx.listener(|view, enabled, _, cx| {
+                view.custom_uuid = *enabled;
+                cx.notify();
+            }));
+        let toggle = h_flex()
+            .justify_between()
+            .child(Label::new(label))
+            .child(switch);
         v_flex()
             .track_focus(&self.offline_scope)
             .gap_2()
@@ -267,96 +184,148 @@ impl AccountsPanel {
                     .aria_label(tr(cx, "accounts.offline.player-name"))
                     .w_full(),
             )
-            .child(Label::new(tr(cx, "accounts.offline.uuid")).text_sm())
-            .child(
-                Input::new(&self.uuid)
-                    .id("saved-offline-uuid")
-                    .aria_label(tr(cx, "accounts.offline.uuid"))
-                    .w_full(),
-            )
+            .child(div().pt_2().child(toggle))
+            .when(self.custom_uuid, |form| {
+                form.child(Label::new(tr(cx, "accounts.offline.uuid")).text_sm())
+                    .child(
+                        Input::new(&self.uuid)
+                            .id("saved-offline-uuid")
+                            .aria_label(tr(cx, "accounts.offline.uuid"))
+                            .w_full(),
+                    )
+            })
             .child(
                 h_flex()
+                    .pt_3()
                     .justify_end()
                     .flex_wrap()
                     .gap_2()
                     .child(
-                        primary_button("save-offline-account", self.is_busy(), cx)
-                            .label(tr(cx, "accounts.offline.add"))
-                            .on_click(cx.listener(|view, _, window, cx| {
-                                view.submit_offline_form(window, cx)
-                            })),
-                    )
-                    .child(
-                        library::button("cancel-offline-account", library::Tone::Plain, cx)
+                        library::button("cancel-offline-account", library::Tone::Normal, cx)
                             .debug_selector(|| "cancel-offline-account".into())
                             .label(tr(cx, "accounts.offline.cancel"))
                             .disabled(self.is_busy())
                             .on_click(cx.listener(|view, _, window, cx| {
                                 view.close_offline_form(window, cx)
                             })),
+                    )
+                    .child(
+                        primary_button("save-offline-account", self.is_busy(), cx)
+                            .label(tr(cx, "accounts.offline.create"))
+                            .on_click(cx.listener(|view, _, window, cx| {
+                                view.submit_offline_form(window, cx)
+                            })),
                     ),
             )
             .into_any_element()
     }
 
-    fn login_status(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let attempt = self.login.as_ref().expect("sign-in in progress");
-        let starting = tr(cx, "accounts.microsoft.starting");
-        let controls = if attempt.cancellation.0.is_saving() {
-            Label::new(tr(cx, "accounts.status.saving")).into_any_element()
+    pub(super) fn microsoft_form(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let Some(attempt) = &self.login else {
+            return div().into_any_element();
+        };
+        let pending = attempt.cancellation.0.is_pending();
+        let mut methods = library::track(cx).w_full();
+        for (key, method) in [
+            ("accounts.microsoft.sign-in", Method::Browser),
+            ("accounts.microsoft.device", Method::Device),
+        ] {
+            methods = methods.child(
+                library::choice(key, attempt.method == method, cx)
+                    .flex_1()
+                    .h(px(34.))
+                    .label(tr(cx, key))
+                    .debug_selector(move || key.into())
+                    .disabled(!pending)
+                    .on_click(cx.listener(move |view, _, _, cx| view.switch_method(method, cx))),
+            );
+        }
+        let (status, url) = if attempt.cancellation.0.is_saving() {
+            (status_line("accounts.status.saving", cx), None)
         } else {
             match &attempt.stage {
-                Stage::Starting => Label::new(starting).into_any_element(),
-                Stage::Browser { url } => h_flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .child(Label::new(tr(cx, "accounts.microsoft.continue-browser")))
-                    .child(Self::open_browser(url, cx))
-                    .into_any_element(),
-                Stage::Device { url, code } => Self::device_controls(url, code, cx),
+                Stage::Starting => (status_line("accounts.microsoft.starting", cx), None),
+                Stage::Browser { url } => (
+                    status_line("accounts.microsoft.continue-browser", cx),
+                    Some(url.clone()),
+                ),
+                Stage::Device { url, code } => (device_code(code, cx), Some(url.clone())),
             }
         };
-        h_flex()
-            .gap_2()
-            .flex_wrap()
-            .child(controls)
+        let cancel = library::button("cancel-sign-in", library::Tone::Normal, cx)
+            .label(tr(cx, "accounts.microsoft.cancel"))
+            .disabled(!pending)
+            .on_click(cx.listener(|view, _, _, cx| view.cancel_sign_in(cx)));
+        v_flex()
+            .gap_4()
+            .child(methods)
+            .child(status)
             .child(
-                Button::new("cancel-sign-in")
-                    .label(tr(cx, "accounts.microsoft.cancel"))
-                    .disabled(!attempt.cancellation.0.is_pending())
-                    .on_click(cx.listener(|view, _, _, cx| view.cancel_sign_in(cx))),
+                h_flex()
+                    .justify_end()
+                    .flex_wrap()
+                    .gap_2()
+                    .child(cancel)
+                    .children(url.map(|url| open_browser(url, cx))),
             )
             .into_any_element()
-    }
-    fn device_controls(url: &str, code: &str, cx: &Context<'_, Self>) -> AnyElement {
-        let code_to_copy = code.to_owned();
-        h_flex()
-            .flex_wrap()
-            .gap_2()
-            .child(Label::new(crate::i18n::interpolate(
-                tr(cx, "accounts.microsoft.code"),
-                &[("code", code)],
-            )))
-            .child(
-                Button::new("copy-device-code")
-                    .label(tr(cx, "accounts.microsoft.copy-code"))
-                    .on_click(cx.listener(move |_, _, _, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(code_to_copy.clone()));
-                    })),
-            )
-            .child(Self::open_browser(url, cx))
-            .into_any_element()
-    }
-
-    fn open_browser(url: &str, cx: &Context<'_, Self>) -> Button {
-        let url = url.to_owned();
-        Button::new("open-sign-in-browser")
-            .label(tr(cx, "accounts.microsoft.open-browser"))
-            .on_click(cx.listener(move |_, _, _, cx| cx.open_url(&url)))
     }
 }
 
-fn microsoft_mark() -> Div {
+fn status_line(key: &'static str, cx: &App) -> Div {
+    h_flex()
+        .w_full()
+        .min_h(px(112.))
+        .justify_center()
+        .rounded(px(16.))
+        .bg(SurfaceLevels::current(cx).floor)
+        .text_color(cx.theme().muted_foreground)
+        .child(tr(cx, key))
+}
+
+fn device_code(code: &str, cx: &App) -> Div {
+    let copied = code.to_owned();
+    let copy = library::button("copy-device-code", library::Tone::Normal, cx)
+        .icon(DesignIcon::Copy)
+        .label(tr(cx, "accounts.microsoft.copy-code"))
+        .on_click(move |_, _, cx| {
+            cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
+        });
+    h_flex()
+        .w_full()
+        .min_h(px(112.))
+        .px_6()
+        .gap_3()
+        .justify_between()
+        .flex_wrap()
+        .rounded(px(16.))
+        .bg(SurfaceLevels::current(cx).floor)
+        .child(
+            v_flex()
+                .gap_1()
+                .child(
+                    Label::new(tr(cx, "accounts.microsoft.code-label"))
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground),
+                )
+                .child(
+                    div()
+                        .text_size(px(38.))
+                        .line_height(px(50.))
+                        .font_weight(FontWeight::EXTRA_BOLD)
+                        .child(code.to_owned()),
+                ),
+        )
+        .child(copy)
+}
+
+fn open_browser(url: String, cx: &App) -> Button {
+    primary_button("open-sign-in-browser", false, cx)
+        .label(tr(cx, "accounts.microsoft.open-browser"))
+        .on_click(move |_, _, cx| cx.open_url(&url))
+}
+
+pub(super) fn microsoft_mark() -> Div {
     let row = |colors: [u32; 2]| {
         h_flex()
             .gap(px(2.))
@@ -368,27 +337,41 @@ fn microsoft_mark() -> Div {
         .child(row([0x00a4ef, 0xffb900]))
 }
 
-fn account_method(id: &'static str, label: &'static str, icon: DesignIcon, cx: &App) -> Button {
-    let content = h_flex()
-        .w_full()
-        .gap_3()
-        .child(
-            h_flex()
-                .justify_center()
-                .size(px(36.))
-                .rounded(px(10.))
-                .bg(SurfaceLevels::current(cx).raised)
-                .child(Icon::new(icon).size(px(19.))),
-        )
-        .child(div().flex_1().truncate().child(tr(cx, label)))
-        .child(Icon::new(DesignIcon::ChevronRight).text_color(cx.theme().muted_foreground));
-    library::button(id, library::Tone::Plain, cx)
-        .w_full()
-        .h(px(66.))
-        .px_4()
-        .rounded(px(14.))
-        .bg(library::surface(cx))
-        .debug_selector(move || id.into())
-        .accessibility_label(tr(cx, label))
-        .child(content)
+/// A sign-in method tile: an icon well above its name.
+struct MethodTile {
+    button: Button,
+    art: AnyElement,
+}
+
+fn method_tile(id: &'static str, art: impl IntoElement, cx: &App) -> MethodTile {
+    let button = library::button(id, library::Tone::Plain, cx)
+        .flex_1()
+        .min_w(px(132.))
+        .h(px(150.))
+        .rounded(px(16.))
+        .bg(SurfaceLevels::current(cx).floor)
+        .debug_selector(move || id.into());
+    MethodTile {
+        button,
+        art: art.into_any_element(),
+    }
+}
+
+impl MethodTile {
+    fn label_text(self, label: &'static str, cx: &App) -> Button {
+        let well = h_flex()
+            .justify_center()
+            .size(px(56.))
+            .rounded(px(14.))
+            .bg(SurfaceLevels::current(cx).raised)
+            .text_color(cx.theme().foreground)
+            .child(self.art);
+        let content = v_flex().items_center().gap_4().child(well).child(
+            div()
+                .text_color(cx.theme().foreground)
+                .font_weight(FontWeight::BOLD)
+                .child(label),
+        );
+        self.button.accessibility_label(label).child(content)
+    }
 }

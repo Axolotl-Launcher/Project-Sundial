@@ -12,6 +12,7 @@ mod roots;
 
 pub use super::downloads::DownloadOptions;
 pub use super::instance_settings::GlobalHeap;
+pub use axlauncher_domain::home::{Preferences as HomePreferences, Server, Widget, WidgetKind};
 pub use axlauncher_domain::{
     memory::{MaximumHeap, MemoryAllocation},
     normalize_game_language,

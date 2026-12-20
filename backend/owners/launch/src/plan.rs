@@ -18,6 +18,9 @@ use crate::classpath;
 use crate::rules::Target;
 use crate::version::{Library, Version};
 
+pub mod quick_play;
+use quick_play::Destination;
+
 /// Where a version's files live, and the values only the launcher can supply.
 #[derive(Debug, Clone)]
 pub struct Layout {
@@ -37,6 +40,7 @@ pub struct Layout {
 /// Who the game will think is playing.
 #[derive(Clone)]
 pub struct Session {
+    quick_play: Option<Destination>,
     pub(crate) offline_skin: Option<Vec<u8>>,
     player_name: String,
     uuid: String,
@@ -84,6 +88,10 @@ impl YggdrasilAgent {
 }
 
 impl Session {
+    pub fn with_destination(mut self, target: Option<Destination>) -> Self {
+        self.quick_play = target;
+        self
+    }
     pub fn with_offline_skin(mut self, skin: Option<Vec<u8>>) -> Self {
         self.offline_skin = skin;
         self
@@ -104,6 +112,7 @@ impl Session {
             uuid: uuid.into(),
             access_token: "0".into(),
             offline_skin: None,
+            quick_play: None,
             user_type: "legacy",
             agent: None,
             xuid: None,
@@ -123,6 +132,7 @@ impl Session {
             access_token,
             user_type: "msa",
             offline_skin: None,
+            quick_play: None,
             agent: None,
             xuid: None,
             fallen_proxy: None,
@@ -148,6 +158,7 @@ impl Session {
             user_type: "legacy",
             agent: Some(agent),
             offline_skin: None,
+            quick_play: None,
             xuid: None,
             fallen_proxy: None,
         }
@@ -288,6 +299,9 @@ pub fn build(
         None => modern,
     };
     args.extend(game);
+    if let Some(target) = &session.quick_play {
+        args.extend(target.arguments().map(str::to_owned));
+    }
 
     Ok(LaunchCommand {
         program: java.display().to_string(),

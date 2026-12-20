@@ -107,12 +107,17 @@ impl EventPayload for ArtworkRequest {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
+pub struct PackArtwork {
+    pub cover: Option<String>,
+    pub icon: Option<String>,
+}
+
 /// Fetch only the linked pack's summary, without its version list or dependencies.
 pub fn pack_artwork(
     events: &DesktopEvents,
     provider: super::content_catalog::Provider,
     project: String,
-) -> Reply<(Option<String>, Option<String>), LookupError> {
+) -> Reply<PackArtwork, LookupError> {
     let event = EventEnvelope::new(
         EventScope::Installation(Uuid::new_v4()),
         EventOrigin::User,
@@ -123,6 +128,9 @@ pub fn pack_artwork(
         let project = super::content_catalog::lookup_summary(request.0, &request.1)
             .await
             .map_err(LookupError)?;
-        Ok((project.cover_url, project.icon_url))
+        Ok(PackArtwork {
+            cover: project.cover_url,
+            icon: project.icon_url,
+        })
     })
 }

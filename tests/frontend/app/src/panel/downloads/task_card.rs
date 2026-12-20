@@ -42,7 +42,7 @@ fn stage_rows_scope_the_repeated_accessibility_labels() {
         let ids: Vec<_> = stages
             .iter()
             .filter(|stage| kinds.contains(&stage.kind()))
-            .map(|&stage| render_stage(stage, cx).into_element().id())
+            .map(|&stage| render_stage(stage, false, cx).into_element().id())
             .collect();
         let expected =
             kinds.map(|kind| Some(ElementId::named_usize("download-stage", kind as usize)));

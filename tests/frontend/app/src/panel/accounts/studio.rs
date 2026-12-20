@@ -39,10 +39,10 @@ fn fitting_room_equips_and_clears_individual_pieces() -> gpui::Result<()> {
     window.run_until_parked();
     let accounts = app.read(|cx| view.read(cx).accounts.clone());
     check_account_switch(&mut window, &accounts);
-    let account = rail(&mut window, "navigate-accounts");
     let settings = rail(&mut window, "navigate-settings");
-    assert!(account.bottom() <= settings.top());
-    window.simulate_click(account.center(), Modifiers::default());
+    view.update_in(&mut window, |root, window, cx| {
+        root.select_page(crate::panel::shell::Page::Accounts, window, cx);
+    });
     check_management(&mut window, &accounts);
     check_skin_preview(&mut window, &accounts);
     try_armor(&mut window);
@@ -128,47 +128,48 @@ fn check_management(window: &mut gpui::VisualTestContext, accounts: &Entity<Acco
         let bounds = window.debug_bounds(id).unwrap_or_else(|| panic!("{id}"));
         window.simulate_click(bounds.center(), gpui::Modifiers::default());
     };
-    click(window, "studio.manage");
+    click(window, "account-capsule");
+    window.run_until_parked();
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("menu-add-account").is_some());
+    accounts.update(window, |panel, cx| panel.dismiss_menu(cx));
+    window.run_until_parked();
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("menu-add-account").is_none());
+
     for width in [720., 1250.] {
         window.simulate_resize(size(px(width), px(950.)));
+        click(window, "account-capsule");
+        click(window, "menu-add-account");
         window.run_until_parked();
-        let more = rail(
-            window,
-            "player-actions:ac623055-ddf7-4b0c-bf84-add27126654f:Offline(00000000-0000-0000-0000-000000000001)",
-        );
-        assert!(more.right() <= px(width) && more.size.width >= px(32.));
-        window.simulate_click(more.center(), gpui::Modifiers::default());
-        window.run_until_parked();
-        window.simulate_keystrokes("down enter");
-        window.run_until_parked();
-        let cancel = rail(window, "quiet-confirmation-cancel");
-        window.simulate_click(cancel.center(), gpui::Modifiers::default());
-        window.run_until_parked();
-        accounts.update(window, |panel, _| assert!(panel.selected().is_some()));
-        click(window, "toggle-add-account");
-        let browser = rail(window, "sign-in-microsoft");
-        let device = rail(window, "sign-in-device");
-        let clip = window.debug_bounds("account-methods").unwrap();
-        let offline = rail(window, "add-offline-account");
-        assert!(offline.left() - clip.left() >= px(3.));
-        assert_eq!(browser.size.height, device.size.height);
-        assert!(f32::from(browser.size.width - device.size.width).abs() <= 1.);
-        if width == 720. {
-            assert!(browser.bottom() <= device.top());
-        } else {
-            assert_eq!(browser.top(), device.top());
-            assert!(browser.right() <= device.left());
-        }
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        let methods = window.debug_bounds("account-methods").unwrap();
+        let microsoft = window.debug_bounds("add-microsoft-account").unwrap();
+        let offline = window.debug_bounds("add-offline-account").unwrap();
+        assert!(methods.left() >= px(0.) && methods.right() <= px(width));
+        assert_eq!(microsoft.size, offline.size);
+        assert_eq!(microsoft.top(), offline.top());
+        assert!(microsoft.right() <= offline.left());
         click(window, "add-offline-account");
         window.simulate_keystrokes("a b c");
         window.run_until_parked();
         accounts.update(window, |panel, cx| {
-            assert_eq!(panel.name.read(cx).value().as_ref(), "abc")
+            assert_eq!(panel.name.read(cx).value().as_ref(), "abc");
+            assert!(!panel.custom_uuid);
         });
         click(window, "cancel-offline-account");
-        click(window, "toggle-add-account");
+        accounts.update(window, |panel, _| {
+            assert!(
+                panel.dialog_step() == Some(crate::panel::accounts::render::DialogStep::Methods)
+            );
+        });
+        let close = rail(window, "account-dialog-close");
+        window.simulate_click(close.center(), gpui::Modifiers::default());
+        window.run_until_parked();
+        accounts.update(window, |panel, _| {
+            assert!(panel.dialog_step().is_none() && panel.selected().is_some());
+        });
     }
-    click(window, "studio.library");
 }
 
 #[cfg(debug_assertions)]

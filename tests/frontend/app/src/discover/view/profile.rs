@@ -4,61 +4,63 @@
 use super::game_ranges;
 
 #[cfg(debug_assertions)]
-mod compatibility_list {
-    use axlauncher_ui::prelude::*;
-    use axlauncher_ui::{ElementId, div, px};
-    use gpui::VisualTestContext;
+use axlauncher_ui::prelude::*;
+#[cfg(debug_assertions)]
+use axlauncher_ui::{ElementId, div, px};
+#[cfg(debug_assertions)]
+use gpui::VisualTestContext;
 
-    pub(super) struct Preview(pub &'static str, pub usize);
+#[cfg(debug_assertions)]
+struct Preview(&'static str, usize);
 
-    impl gpui::Render for Preview {
-        fn render(
-            &mut self,
-            w: &mut gpui::Window,
-            cx: &mut gpui::Context<'_, Self>,
-        ) -> impl gpui::IntoElement {
-            let profile = super::super::ProjectProfile {
-                games: (1..=self.1).map(|n| format!("26.4-snapshot-{n}")).collect(),
-                client: true,
-                ..Default::default()
-            };
-            div().w(px(304.)).children(super::super::compatibility(
-                &profile,
-                ElementId::from(self.0),
-                w,
-                cx,
-            ))
-        }
+#[cfg(debug_assertions)]
+impl gpui::Render for Preview {
+    fn render(
+        &mut self,
+        w: &mut gpui::Window,
+        cx: &mut gpui::Context<'_, Self>,
+    ) -> impl gpui::IntoElement {
+        let profile = super::ProjectProfile {
+            games: (1..=self.1).map(|n| format!("26.4-snapshot-{n}")).collect(),
+            client: true,
+            ..Default::default()
+        };
+        div().w(px(304.)).children(super::compatibility(
+            &profile,
+            ElementId::from(self.0),
+            w,
+            cx,
+        ))
     }
+}
 
-    pub(super) fn height(window: &mut VisualTestContext) -> f32 {
-        window.update(|w, cx| {
-            w.draw(cx).clear(cx);
-            w.painted_quads()
-                .iter()
-                .filter(|q| q.bounds.size.width.as_f32() == 304. * w.scale_factor())
-                .map(|q| q.bounds.size.height.as_f32() / w.scale_factor())
-                .fold(0., f32::max)
-        })
-    }
+#[cfg(debug_assertions)]
+fn height(window: &mut VisualTestContext) -> f32 {
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        w.painted_quads()
+            .iter()
+            .filter(|q| q.bounds.size.width.as_f32() == 304. * w.scale_factor())
+            .map(|q| q.bounds.size.height.as_f32() / w.scale_factor())
+            .fold(0., f32::max)
+    })
+}
 
-    pub(super) fn tail_height(window: &mut VisualTestContext) -> f32 {
-        window
-            .debug_bounds("project-games-tail")
-            .expect("expanded labels container")
-            .size
-            .height
-            .as_f32()
-    }
+#[cfg(debug_assertions)]
+fn tail_height(window: &mut VisualTestContext) -> f32 {
+    window
+        .debug_bounds("project-games-tail")
+        .expect("expanded labels container")
+        .size
+        .height
+        .as_f32()
 }
 
 #[cfg(debug_assertions)]
 #[test]
 fn long_compatibility_lists_expand_and_collapse_per_project() -> gpui::Result<()> {
-    use axlauncher_ui::prelude::*;
     use axlauncher_ui::{Palette, WindowOptions, kit};
-    use compatibility_list::{Preview, height, tail_height};
-    use gpui::{Modifiers, TestAppContext, VisualTestContext};
+    use gpui::{Modifiers, TestAppContext};
     use std::time::Duration;
 
     let app = TestAppContext::single();
