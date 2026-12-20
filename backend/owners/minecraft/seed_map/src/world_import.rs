@@ -111,7 +111,11 @@ fn decompress(raw: &[u8], limit: u64) -> io::Result<Vec<u8>> {
 }
 
 fn read_nbt<T: DeserializeOwned>(path: &Path) -> io::Result<T> {
-    let raw = read_metadata(File::open(path)?, MAX_METADATA_BYTES)?;
+    decode_metadata(File::open(path)?)
+}
+
+fn decode_metadata<T: DeserializeOwned>(file: File) -> io::Result<T> {
+    let raw = read_metadata(file, MAX_METADATA_BYTES)?;
     let bytes = decompress(&raw, MAX_METADATA_BYTES)?;
     fastnbt::from_bytes(&bytes).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
@@ -178,3 +182,40 @@ pub fn read_world(folder: &Path) -> io::Result<ImportedWorld> {
 #[cfg(test)]
 #[path = "../../../../../tests/backend/owners/minecraft/seed_map/src/world_import.rs"]
 mod tests;
+
+#[derive(Deserialize)]
+struct Save {
+    #[serde(rename = "Data")]
+    data: WorldSummary,
+}
+
+#[derive(Deserialize, Debug)]
+pub struct WorldSummary {
+    #[serde(rename = "LevelName", default)]
+    pub name: String,
+    #[serde(rename = "GameType")]
+    pub mode: Option<i32>,
+    #[serde(rename = "LastPlayed")]
+    pub last_played: Option<i64>,
+    #[serde(rename = "DayTime")]
+    pub ticks: Option<i64>,
+    #[serde(default)]
+    pub hardcore: bool,
+}
+
+pub fn summary(file: File) -> io::Result<WorldSummary> {
+    Ok(decode_metadata::<Save>(file)?.data)
+}
+
+#[derive(Deserialize)]
+struct ServerList {
+    servers: Vec<SavedServer>,
+}
+#[derive(Deserialize)]
+pub struct SavedServer {
+    pub name: String,
+    pub ip: String,
+}
+pub fn saved_servers(file: File) -> io::Result<Vec<SavedServer>> {
+    Ok(decode_metadata::<ServerList>(file)?.servers)
+}

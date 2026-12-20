@@ -11,9 +11,9 @@ use axlauncher_core::desktop::accounts::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, AsyncWindowContext, Button, Context, Disableable, ElementId,
-    Entity, FocusHandle, Focusable, Input, InputEvent, InputState, IntoElement, Label, Task,
-    WeakEntity, Window, h_flex, library, primary_button, v_flex,
+    ActiveTheme, AnyElement, App, AsyncWindowContext, Button, Context, DesignIcon, Disableable,
+    ElementId, Entity, FocusHandle, Focusable, Input, InputEvent, InputState, IntoElement, Label,
+    Task, WeakEntity, Window, h_flex, library, primary_button, px, v_flex,
 };
 
 use crate::i18n::tr;
@@ -103,12 +103,6 @@ impl Form {
         self.request = None;
     }
 
-    fn trigger_button(&self, button: Button, disabled: bool) -> Button {
-        button
-            .track_focus(&self.trigger)
-            .disabled(disabled || self.is_open())
-    }
-
     fn render(
         &self,
         submit: Button,
@@ -130,8 +124,8 @@ impl Form {
                 let buttons = choice.profiles.iter().cloned().map(choose);
                 v_flex()
                     .gap_2()
-                    .child(Label::new(tr(cx, "accounts.third-party.choose-profile")))
-                    .child(h_flex().gap_2().flex_wrap().children(buttons))
+                    .child(Label::new(tr(cx, "accounts.third-party.choose-profile")).text_sm())
+                    .children(buttons)
                     .into_any_element()
             }
             None => self.render_fields(cx),
@@ -152,16 +146,16 @@ impl Form {
                     .gap_2()
                     .justify_end()
                     .flex_wrap()
-                    .when(self.choice.is_none(), |row| {
-                        row.child(submit.disabled(self.is_working()))
-                    })
                     .child(
                         cancel.disabled(
                             self.request
                                 .as_ref()
                                 .is_some_and(|attempt| !attempt.cancellation.0.is_pending()),
                         ),
-                    ),
+                    )
+                    .when(self.choice.is_none(), |row| {
+                        row.child(submit.disabled(self.is_working()))
+                    }),
             )
             .into_any_element()
     }
@@ -279,24 +273,16 @@ impl Form {
 }
 
 impl AccountsPanel {
-    pub(super) fn third_party_button(
-        &self,
-        launcher: LauncherId,
-        button: Button,
-        cx: &Context<'_, Self>,
-    ) -> Button {
-        self.third_party
-            .trigger_button(button, self.controls_disabled())
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.open_third_party(launcher, None, window, cx)
-            }))
+    /// The handle that regains focus when the third-party form closes.
+    pub(super) fn third_party_trigger(&self) -> FocusHandle {
+        self.third_party.trigger.clone()
     }
 
     pub(super) fn render_third_party(&self, cx: &Context<'_, Self>) -> AnyElement {
         let submit = primary_button("third-party-submit", false, cx)
             .label(tr(cx, "accounts.third-party.sign-in"))
             .on_click(cx.listener(|view, _, window, cx| view.submit_third_party(window, cx)));
-        let cancel = library::button("third-party-cancel", library::Tone::Plain, cx)
+        let cancel = library::button("third-party-cancel", library::Tone::Normal, cx)
             .label(tr(cx, "accounts.third-party.cancel"))
             .on_click(cx.listener(|view, _, window, cx| view.cancel_third_party(window, cx)));
         self.third_party.render(
@@ -309,7 +295,11 @@ impl AccountsPanel {
 
     fn profile_button(profile: Profile, disabled: bool, cx: &Context<'_, Self>) -> Button {
         let id = ElementId::Name(format!("third-party-profile:{}", profile.id()).into());
-        Button::new(id)
+        library::button(id, library::Tone::Subtle, cx)
+            .w_full()
+            .h(px(58.))
+            .rounded(px(14.))
+            .icon(DesignIcon::UserRound)
             .label(profile.name().to_owned())
             .disabled(disabled)
             .on_click(cx.listener(move |view, _, window, cx| {
@@ -333,13 +323,13 @@ impl AccountsPanel {
         cx.notify();
     }
 
-    fn close_third_party(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(super) fn close_third_party(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.third_party.close(self.service.as_deref(), window, cx);
         self.error = None;
         cx.notify();
     }
 
-    fn cancel_third_party(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    pub(super) fn cancel_third_party(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if !self.third_party.cancel_attempt() {
             self.close_third_party(window, cx);
             return;

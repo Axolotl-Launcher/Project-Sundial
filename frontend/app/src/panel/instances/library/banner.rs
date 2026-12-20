@@ -10,6 +10,36 @@ use axlauncher_ui::{
 };
 
 impl RootView {
+    /// The instance's cover filling its container.
+    pub(in crate::panel) fn instance_cover(
+        &self,
+        entry: &Instance,
+        window: &mut Window,
+        cx: &mut axlauncher_ui::App,
+    ) -> AnyElement {
+        self.library.art.cover(entry, window, cx)
+    }
+
+    /// The instance's icon tile, or its initials when it has no icon.
+    pub(in crate::panel) fn instance_icon(
+        &self,
+        entry: &Instance,
+        large: bool,
+        window: &mut Window,
+        cx: &mut axlauncher_ui::App,
+    ) -> Div {
+        self.library.art.instance_badge(entry, large, window, cx)
+    }
+
+    pub(in crate::panel) fn instance_picker_art(
+        &self,
+        entry: &Instance,
+        window: &mut Window,
+        cx: &mut axlauncher_ui::App,
+    ) -> impl Fn(&axlauncher_ui::App) -> AnyElement + use<> {
+        self.library.art.picker_art(entry, window, cx)
+    }
+
     pub(in crate::panel) fn instance_banner(
         &self,
         entry: &Instance,

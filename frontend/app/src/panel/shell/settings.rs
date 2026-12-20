@@ -88,6 +88,24 @@ impl RootView {
         search
     }
 
+    pub(super) fn reveal_setting(
+        &mut self,
+        section: Section,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.settings_search
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        let nav = &mut self.navigation.settings;
+        nav.current = section;
+        if let Some(index) = GROUPS
+            .iter()
+            .position(|(_, sections)| sections.contains(&section))
+        {
+            nav.collapsed[index] = false;
+        }
+    }
+
     fn settings_search_changed(
         &mut self,
         _: Entity<InputState>,

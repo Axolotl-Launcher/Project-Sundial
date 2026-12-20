@@ -4,9 +4,11 @@
 //! Domain types shared by every system.
 
 pub mod content;
+pub mod home;
 pub mod maven;
 pub mod memory;
 pub mod pack;
+pub mod playtime;
 
 /// The kind of local Minecraft resource represented by an inventory entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

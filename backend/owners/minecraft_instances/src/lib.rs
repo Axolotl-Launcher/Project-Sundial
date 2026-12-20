@@ -16,7 +16,7 @@ mod version_document;
 pub use content::ContentLocation;
 pub use discovery::{Discovery, Instance, SettingsState, discover};
 pub use identification::{Game, Loader, LoaderKind};
-pub use mutations::{FolderEdits, record_playtime};
+pub use mutations::{FolderEdits, record_playtime, record_session};
 pub use publication::{StagedInstance, check_writable_tree};
 pub use root::{validate_root, validate_workspace};
 pub use sidecar::{Playtime, SettingChange, Settings, SidecarError};

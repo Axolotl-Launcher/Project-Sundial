@@ -12,7 +12,7 @@ fn account_sections_clip_returning_content_at_the_model_column() -> gpui::Result
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, _view) = app.update(|cx| {
+    let (handle, view) = app.update(|cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
@@ -21,28 +21,26 @@ fn account_sections_clip_returning_content_at_the_model_column() -> gpui::Result
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
     window.simulate_resize(size(px(1200.), px(800.)));
-    let accounts = element_bounds(&mut window, "navigate-accounts");
-    click_point(&mut window, accounts.center());
+    view.update_in(&mut window, |root, window, cx| {
+        root.select_page(Page::Accounts, window, cx)
+    });
     window.update(|w, cx| w.draw(cx).clear(cx));
     let stage = window.debug_bounds("model-stage").unwrap();
-    let manage = window.debug_bounds("studio.manage").unwrap();
-    click_point(&mut window, manage.center());
-    window.update(|w, cx| w.draw(cx).clear(cx));
-    app.update(|cx| cx.set_reduce_motion(false));
     let armor = window.debug_bounds("studio.trims").unwrap();
     click_point(&mut window, armor.center());
     window.update(|w, cx| w.draw(cx).clear(cx));
-    let moving = window.debug_bounds("armor").unwrap();
+    app.update(|cx| cx.set_reduce_motion(false));
+    let library = window.debug_bounds("studio.library").unwrap();
+    click_point(&mut window, library.center());
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let moving = window.debug_bounds("skin-Alex").unwrap();
     assert!(moving.left() < stage.right());
     window.update(|w, _| {
         let scale = w.scale_factor();
         let card = w
             .painted_quads()
             .into_iter()
-            .find(|q| {
-                q.bounds.origin == moving.origin.scale(scale)
-                    && q.bounds.size.width.as_f32() > 300. * scale
-            })
+            .find(|q| q.bounds == moving.scale(scale))
             .unwrap();
         assert!(card.content_mask.bounds.left() >= stage.scale(scale).right());
     });
@@ -97,19 +95,12 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
         assert_root_trail(window, page);
         assert!(find_element_bounds(window, "reload-all").is_none());
         if page == Page::Settings {
-            assert_settings_platform(window);
-            let nav = window.debug_bounds("settings-sidebar").unwrap();
-            let heading = window.debug_bounds("settings-heading").unwrap();
-            assert_eq!(nav.left() - sidebar.right(), px(width) - heading.right());
-            assert_eq!(nav.top(), heading.top());
-            assert!(nav.right() < heading.left());
-            let total = nav.size.width + heading.size.width;
-            assert!((nav.size.width - total * 0.3).abs() <= px(1.));
-            let dark = element_bounds(window, "settings.theme.dark");
-            let light = element_bounds(window, "settings.theme.light");
-            assert_eq!(dark.top(), light.top());
-            assert!(dark.right() < light.left() && light.right() < heading.right());
-            assert!(light.size.height > px(100.));
+            assert_settings_layout(window, sidebar.right(), px(width));
+            continue;
+        }
+        if page == Page::Home {
+            // Home fills the page with its sections and draws no page title.
+            assert!(window.debug_bounds("home.section.instance").is_some());
             continue;
         }
         if page == Page::Accounts {
@@ -118,6 +109,8 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             assert!(stage.size.width > px(200.) && stage.size.height > px(350.));
             assert!(stage.right() < first.left());
             assert!(window.debug_bounds("skin-Zuri").unwrap().right() < px(width));
+            // The account center opens on its stage and tabs, without a page title.
+            continue;
         }
         let label = window.debug_bounds("page-title").unwrap();
         let row = window.debug_bounds("page-heading").unwrap();
@@ -134,6 +127,22 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             assert_eq!(top, *results.get_or_insert(top));
         }
     }
+}
+
+fn assert_settings_layout(window: &mut VisualTestContext, left: gpui::Pixels, right: gpui::Pixels) {
+    assert_settings_platform(window);
+    let nav = window.debug_bounds("settings-sidebar").unwrap();
+    let heading = window.debug_bounds("settings-heading").unwrap();
+    assert_eq!(nav.left() - left, right - heading.right());
+    assert_eq!(nav.top(), heading.top());
+    assert!(nav.right() < heading.left());
+    let total = nav.size.width + heading.size.width;
+    assert!((nav.size.width - total * 0.3).abs() <= px(1.));
+    let dark = element_bounds(window, "settings.theme.dark");
+    let light = element_bounds(window, "settings.theme.light");
+    assert_eq!(dark.top(), light.top());
+    assert!(dark.right() < light.left() && light.right() < heading.right());
+    assert!(light.size.height > px(100.));
 }
 
 fn assert_settings_platform(window: &mut VisualTestContext) {
@@ -321,7 +330,7 @@ pub(super) fn assert_settings_motion(app: &TestAppContext, window: &mut VisualTe
     app.update(|cx| cx.set_reduce_motion(true));
 }
 
-pub(super) fn assert_settings_search(window: &mut VisualTestContext) {
+pub(super) fn assert_settings_search(window: &mut VisualTestContext, view: &Entity<RootView>) {
     let game = element_bounds(window, "settings.game");
     click_point(window, game.center());
     assert!(find_element_bounds(window, "settings.network").is_none());
@@ -335,6 +344,17 @@ pub(super) fn assert_settings_search(window: &mut VisualTestContext) {
     window.simulate_keystrokes("secondary-a backspace");
     element_bounds(window, "settings-save");
     assert!(find_element_bounds(window, "settings.network").is_none());
+
+    window.simulate_keystrokes("z z");
+    assert!(find_element_bounds(window, "settings-save").is_none());
+    view.update_in(window, |root, w, cx| {
+        root.select_page(Page::Downloads, w, cx)
+    });
+    element_bounds(window, "downloads-empty");
+    let limits = element_bounds(window, "download-limits");
+    click_point(window, limits.center());
+    element_bounds(window, "settings.network");
+    element_bounds(window, "download-speed-limit");
 }
 
 fn assert_root_trail(window: &mut VisualTestContext, page: Page) {
@@ -353,4 +373,25 @@ fn assert_root_trail(window: &mut VisualTestContext, page: Page) {
             .unwrap();
         assert_eq!(crumb.label(), Some(page.label(cx)));
     });
+}
+
+pub(super) fn background_alpha(
+    window: &mut VisualTestContext,
+    bounds: gpui::Bounds<gpui::Pixels>,
+) -> f32 {
+    window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        window
+            .painted_quads()
+            .into_iter()
+            .filter(|quad| quad.bounds == bounds.scale(window.scale_factor()))
+            .filter_map(|quad| quad.background.as_solid())
+            .map(|color| color.a)
+            .fold(0., f32::max)
+    })
+}
+
+pub(super) fn title_bounds(window: &mut VisualTestContext) -> gpui::Bounds<gpui::Pixels> {
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    window.debug_bounds("page-title").unwrap()
 }

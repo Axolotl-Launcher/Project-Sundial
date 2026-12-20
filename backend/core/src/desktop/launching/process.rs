@@ -27,15 +27,33 @@ impl LaunchJob {
     }
 
     pub(super) fn record_playtime(&self, started: &OnceLock<Instant>) {
-        if matches!(self.preference, JavaPreference::Minecraft(_))
-            && let Some(started) = started.get()
-            && let Err(error) = axlauncher_minecraft_instances::record_playtime(
+        let Some(started) = started.get() else {
+            return;
+        };
+        let elapsed = started.elapsed();
+        let server = self
+            .destination
+            .as_ref()
+            .and_then(|target| target.address());
+        let result = match &self.preference {
+            JavaPreference::Minecraft(_) => axlauncher_minecraft_instances::record_session(
                 &self.request.game_root,
                 self.version_id(),
-                started.elapsed(),
+                elapsed,
+                server,
             )
-        {
-            tracing::warn!(%error, "could not record Minecraft playtime");
+            .map_err(|e| e.to_string()),
+            JavaPreference::Profile(id) => axlauncher_state::profile::record_playtime(
+                self.instance_folder(),
+                id,
+                jiff::Timestamp::now().as_second().max(0) as u64,
+                elapsed.as_secs(),
+                server,
+            )
+            .map_err(|e| e.to_string()),
+        };
+        if let Err(error) = result {
+            tracing::warn!(%error,"could not record playtime");
         }
     }
 }

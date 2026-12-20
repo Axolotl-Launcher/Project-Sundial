@@ -82,11 +82,19 @@ impl<'a> FolderEdits<'a> {
 
 /// The session total is updated without holding the whole tree's install lock.
 pub fn record_playtime(game: &GameDir, folder: &str, duration: Duration) -> io::Result<()> {
+    record_session(game, folder, duration, None)
+}
+pub fn record_session(
+    game: &GameDir,
+    folder: &str,
+    duration: Duration,
+    server: Option<&str>,
+) -> io::Result<()> {
     check_writable_tree(game)?;
     let directory = version_directory(game, folder)?;
     let _writer =
         ContentWriterLock::for_minecraft(game.root(), &directory).map_err(io::Error::other)?;
-    sidecar::record_playtime(game, &directory, duration).map_err(io::Error::from)
+    sidecar::record_playtime(game, &directory, duration, server).map_err(io::Error::from)
 }
 
 fn check_folder(folder: &str) -> io::Result<()> {

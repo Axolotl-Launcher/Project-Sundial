@@ -108,7 +108,7 @@ fn assert_rail_geometry(window: &Window) -> (Point<Pixels>, Point<Pixels>) {
         .iter()
         .filter(|s| s.role() == Some(Role::Button))
         .collect();
-    assert!(nav_buttons.len() >= 6);
+    assert!(nav_buttons.len() >= 5);
     for button in &nav_buttons {
         assert_eq!(button.bounds().size.width, px(62.));
         assert_eq!(button.bounds().size.height, px(54.));
@@ -156,6 +156,7 @@ fn click_point(window: &mut VisualTestContext, position: Point<Pixels>) {
     });
 }
 
+#[cfg(debug_assertions)]
 #[test]
 fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
@@ -170,34 +171,40 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
-    let header = element_bounds(&mut window, "home-accounts");
-    let initial = header_alpha(&mut window, header);
+    view.update(&mut window, |root, cx| {
+        root.page = Page::Settings;
+        cx.notify();
+    });
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let sidebar = window.debug_bounds("settings-sidebar").unwrap();
+    let initial = layout::background_alpha(&mut window, sidebar);
     let settings = element_bounds(&mut window, "navigate-settings");
-    let downloads = element_bounds(&mut window, "navigate-downloads");
-    click_point(&mut window, settings.center());
+    let instances = element_bounds(&mut window, "navigate-instances");
+    let discover = element_bounds(&mut window, "navigate-discover");
+    click_point(&mut window, discover.center());
     window.update(|window, cx| window.draw(cx).clear(cx));
     app.executor().advance_clock(Duration::from_millis(50));
-    let fading = header_alpha(&mut window, header);
+    let fading = layout::background_alpha(&mut window, sidebar);
     assert!(fading > 0. && fading < initial);
-    click_point(&mut window, downloads.center());
-    app.read(|cx| assert_eq!(view.read(cx).page, Page::Home));
+    click_point(&mut window, instances.center());
+    app.read(|cx| assert_eq!(view.read(cx).page, Page::Settings));
     app.executor().advance_clock(Duration::from_millis(55));
     window.update(|window, cx| window.draw(cx).clear(cx));
-    app.read(|cx| assert_eq!(view.read(cx).page, Page::Downloads));
+    app.read(|cx| assert_eq!(view.read(cx).page, Page::Instances));
 
-    let start = element_bounds(&mut window, "downloads-empty");
+    let start = layout::title_bounds(&mut window);
     app.executor().advance_clock(Duration::from_millis(125));
-    let middle = element_bounds(&mut window, "downloads-empty");
+    let middle = layout::title_bounds(&mut window);
     app.executor().advance_clock(Duration::from_millis(125));
-    let rest = element_bounds(&mut window, "downloads-empty");
+    let rest = layout::title_bounds(&mut window);
     assert!(start.top() > middle.top() && middle.top() > rest.top());
     assert!(start.top() - middle.top() > middle.top() - rest.top());
-    assert_eq!(rest.top(), header.top());
-    assert_eq!(element_bounds(&mut window, "navigate-downloads"), downloads);
+    assert_eq!(element_bounds(&mut window, "navigate-instances"), instances);
     app.update(|cx| cx.set_reduce_motion(true));
     click_point(&mut window, settings.center());
     app.read(|cx| assert_eq!(view.read(cx).page, Page::Settings));
     element_bounds(&mut window, "settings-search");
+    assert_eq!(window.debug_bounds("settings-sidebar"), Some(sidebar));
     app.quit();
     Ok(())
 }
@@ -205,19 +212,6 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
 #[cfg(debug_assertions)]
 #[path = "shell/layout.rs"]
 mod layout;
-
-fn header_alpha(window: &mut VisualTestContext, header: Bounds<Pixels>) -> f32 {
-    window.update(|window, cx| {
-        window.draw(cx).clear(cx);
-        window
-            .painted_quads()
-            .into_iter()
-            .filter(|quad| quad.bounds == header.scale(window.scale_factor()))
-            .filter_map(|quad| quad.background.as_solid())
-            .map(|color| color.a)
-            .fold(0., f32::max)
-    })
-}
 
 struct TooltipButtonFixture {
     hover_tooltip: bool,
@@ -386,7 +380,7 @@ fn settings_categories_keep_the_theme_draft_and_fit_narrow_windows() -> gpui::Re
     #[cfg(debug_assertions)]
     layout::assert_settings_motion(&app, &mut window);
     #[cfg(debug_assertions)]
-    layout::assert_settings_search(&mut window);
+    layout::assert_settings_search(&mut window, &view);
     app.read(|cx| {
         assert_eq!(
             view.read(cx).theme,
