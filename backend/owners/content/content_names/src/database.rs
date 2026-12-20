@@ -65,7 +65,7 @@ impl NameIndex {
             return Err(NameIndexError::Schema(version));
         }
         let mut index = Self::default();
-        load_rows(connection, &mut index)?;
+        index.load_rows(connection)?;
         let mut pairs = connection
             .prepare("SELECT modrinth_ref, curseforge_ref FROM project_pair ORDER BY 1")?;
         let rows = pairs.query_map([], |row| {
@@ -79,35 +79,37 @@ impl NameIndex {
         }
         Ok(index)
     }
-}
 
-fn load_rows(connection: &Connection, index: &mut NameIndex) -> Result<(), NameIndexError> {
-    let mut names = connection.prepare(
-        "SELECT project.reference, name.id, name.zh, name.en, name.abbreviations,
-         COALESCE((SELECT group_concat(tag.value, '|') FROM tag WHERE tag.name_id = name.id), '')
-         FROM project JOIN name ON name.id = project.name_id ORDER BY project.reference",
-    )?;
-    let mut by_id = HashMap::new();
-    let mut rows = names.query([])?;
-    while let Some(row) = rows.next()? {
-        let reference = row.get::<_, String>(0)?;
-        let project = ProjectRef::parse(&reference).ok_or(NameIndexError::InvalidData)?;
-        let name = match by_id.entry(row.get::<_, i64>(1)?) {
-            Entry::Occupied(entry) => entry.into_mut(),
-            Entry::Vacant(entry) => {
-                let name = Row::new(
-                    row.get(2)?,
-                    row.get(3)?,
-                    &row.get::<_, String>(4)?,
-                    &row.get::<_, String>(5)?,
-                );
-                index.terms.extend(name.terms().cloned());
-                entry.insert(Arc::new(name))
-            }
-        };
-        index.add_row(project, Arc::clone(name));
+    fn load_rows(&mut self, connection: &Connection) -> Result<(), NameIndexError> {
+        let mut names = connection.prepare(
+            "SELECT project.reference, name.id, name.zh, name.en, name.abbreviations,
+             COALESCE((SELECT group_concat(tag.value, '|') FROM tag WHERE tag.name_id = name.id), '')
+             FROM project JOIN name ON name.id = project.name_id ORDER BY project.reference",
+        )?;
+        let mut by_id = HashMap::new();
+        let mut rows = names.query([])?;
+        while let Some(row) = rows.next()? {
+            let reference = row.get::<_, String>(0)?;
+            let project = ProjectRef::parse(&reference).ok_or(NameIndexError::InvalidData)?;
+            let name = match by_id.entry(row.get::<_, i64>(1)?) {
+                Entry::Occupied(entry) => entry.into_mut(),
+                Entry::Vacant(entry) => entry.insert(self.read_name(row)?),
+            };
+            self.add_row(project, Arc::clone(name));
+        }
+        Ok(())
     }
-    Ok(())
+
+    fn read_name(&mut self, row: &rusqlite::Row<'_>) -> Result<Arc<Row>, NameIndexError> {
+        let name = Row::new(
+            row.get(2)?,
+            row.get(3)?,
+            &row.get::<_, String>(4)?,
+            &row.get::<_, String>(5)?,
+        );
+        self.terms.extend(name.terms().cloned());
+        Ok(Arc::new(name))
+    }
 }
 
 /// Reads the bundled SQLite image directly into a read-only in-memory connection.

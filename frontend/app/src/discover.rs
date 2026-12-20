@@ -9,7 +9,7 @@ use axlauncher_core::desktop::content_catalog::{
     LocalSuggestion, ProjectKind, ProjectSummary, Provider, Query, SearchOrder, SearchScope,
     VersionSummary,
 };
-use axlauncher_core::desktop::discovery::suggest;
+use axlauncher_core::desktop::discovery::{release_unused_names, suggest};
 use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
@@ -196,6 +196,20 @@ impl Discover {
         self.order = order;
         self.clear_results(cx);
         self.submit(window, cx);
+    }
+
+    fn release_idle_cache(&mut self, cx: &mut Context<'_, Self>) {
+        cx.background_spawn(async { release_unused_names() })
+            .detach();
+        self.images = self.renderer.images(cx);
+        let results = self
+            .stashed
+            .as_mut()
+            .and_then(|stash| stash.output.as_mut())
+            .or(self.output.as_mut());
+        if let Some(Output::Search { images, .. }) = results {
+            *images = self.renderer.images(cx);
+        }
     }
 
     fn clear_results(&mut self, cx: &mut Context<'_, Self>) {
