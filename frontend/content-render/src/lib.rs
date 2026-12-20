@@ -17,6 +17,6 @@ mod preview;
 pub use image_cache::ImageFetchError;
 pub use images::{
     BLURRED_BACKDROP_OFFSET_X, BLURRED_BACKDROP_OFFSET_Y, BLURRED_BACKDROP_SCALE_X,
-    BLURRED_BACKDROP_SCALE_Y,
+    BLURRED_BACKDROP_SCALE_Y, ImageState,
 };
 pub use preview::{ContentDocument, ContentImages, ContentRenderer, ContentType};

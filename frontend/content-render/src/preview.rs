@@ -100,11 +100,18 @@ impl ContentImages {
 
     /// The current view redraws when the image finishes loading.
     pub fn load(&self, url: &str, window: &mut Window, cx: &mut App) -> Option<Arc<RenderImage>> {
-        let uri = image_uri(web_url(url.trim(), None)?);
-        match ImageCache::state(&self.0, uri, window, cx) {
+        match self.load_state(Some(url), window, cx) {
             ImageState::Ready(image) => Some(image),
             ImageState::Loading | ImageState::Unavailable => None,
         }
+    }
+
+    /// Distinguishes pending images from missing or failed ones before building a fallback.
+    pub fn load_state(&self, url: Option<&str>, window: &mut Window, cx: &mut App) -> ImageState {
+        let Some(url) = url.and_then(|url| web_url(url.trim(), None)) else {
+            return ImageState::Unavailable;
+        };
+        ImageCache::state(&self.0, image_uri(url), window, cx)
     }
 
     /// Derives a small, dimmed Gaussian-blurred backdrop from a loaded icon.

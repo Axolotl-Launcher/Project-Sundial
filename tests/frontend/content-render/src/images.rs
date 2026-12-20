@@ -15,8 +15,8 @@ use axlauncher_ui::RenderImage;
 
 use super::{
     BACKDROP_BRIGHTNESS, BACKDROP_GUTTER, BACKDROP_HEIGHT, BACKDROP_WIDTH, MAX_DECODED_BYTES,
-    SKELETON_HEIGHT, SKELETON_WIDTH, backdrop_gain, blur_icon_backdrop, decode, log_target,
-    make_skeleton,
+    SKELETON_HEIGHT, SKELETON_WIDTH, backdrop_gain, backdrop_raster, blur_icon_backdrop, decode,
+    log_target, make_skeleton,
 };
 
 #[test]
@@ -216,6 +216,47 @@ fn padded_backdrop_pixel(image: &RenderImage, x: u32, y: u32) -> [u8; 4] {
 /// Reads one RGBA pixel from the visible interior of a generated backdrop.
 fn backdrop_pixel(image: &RenderImage, x: u32, y: u32) -> [u8; 4] {
     padded_backdrop_pixel(image, x + BACKDROP_GUTTER, y + BACKDROP_GUTTER)
+}
+
+#[test]
+fn backdrop_crops_thin_strips_to_their_center_before_scaling() {
+    let strip = |x, y| {
+        if (2047..=2048).contains(&(x + y)) {
+            Rgba([20, 80, 180, 255])
+        } else {
+            Rgba([255, 0, 0, 255])
+        }
+    };
+    for (width, height) in [(1, 4096), (4096, 1)] {
+        let source = backdrop_input(RgbaImage::from_fn(width, height, strip));
+        let raster = backdrop_raster(&source, [0; 3]).unwrap();
+        assert_eq!(raster.dimensions(), (96, 64));
+        assert!(raster.pixels().all(|pixel| pixel.0 == [20, 80, 180, 255]));
+    }
+}
+
+#[test]
+fn backdrop_composites_translucent_svg_once() {
+    let svg = SVG_BADGE.replace("fill='#0a141e'", "fill='#ff0000' fill-opacity='0.5'");
+    let mut budget = MAX_DECODED_BYTES;
+    let icon = decode(svg.as_bytes(), &mut budget).unwrap();
+    let raster = backdrop_raster(&icon, [0, 0, 255]).unwrap();
+    let [red, green, blue, alpha] = raster.get_pixel(48, 32).0;
+    assert!(red.abs_diff(128) <= 1 && blue.abs_diff(128) <= 1);
+    assert_eq!([green, alpha], [0, 255]);
+}
+
+#[test]
+fn backdrop_downsampling_ignores_hidden_rgb() {
+    let source = backdrop_input(RgbaImage::from_fn(192, 128, |x, _| {
+        if x % 2 == 0 {
+            Rgba([255, 0, 0, 0])
+        } else {
+            Rgba([0, 0, 200, 255])
+        }
+    }));
+    let raster = backdrop_raster(&source, [0, 100, 0]).unwrap();
+    assert!(raster.pixels().all(|pixel| pixel.0 == [0, 50, 100, 255]));
 }
 
 #[test]

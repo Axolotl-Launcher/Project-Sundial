@@ -186,6 +186,8 @@ fn releasing_a_document_evicts_only_its_generated_icon_backdrops() {
     cx.update(|cx| {
         assert!(!cx.has_asset::<IconBackdrop>(&request));
         assert!(cx.has_asset::<IconBackdrop>(&other_request));
+        other.update(cx, |cache, cx| cache.clear(cx));
+        assert!(!cx.has_asset::<IconBackdrop>(&other_request));
     });
     drop(other);
     cx.quit();

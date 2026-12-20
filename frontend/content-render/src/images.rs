@@ -13,8 +13,8 @@ use axlauncher_ui::{ActiveTheme, App, Asset, RenderImage, Rgba, Window, bounce, 
 use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
 use image::error::{DecodingError, LimitError, LimitErrorKind};
 use image::{
-    AnimationDecoder, Delay, DynamicImage, Frame, ImageDecoder, ImageError, ImageFormat,
-    ImageReader, Limits, RgbaImage,
+    AnimationDecoder, Delay, DynamicImage, Frame, GenericImageView, ImageDecoder, ImageError,
+    ImageFormat, ImageReader, Limits, RgbaImage, imageops,
 };
 use url::Url;
 
@@ -28,7 +28,8 @@ pub(super) const SKELETON_HEIGHT: u32 = 90;
 const SKELETON_CYCLE_MS: u32 = 2_000;
 const SKELETON_FRAME_MS: u32 = 50;
 
-pub(super) enum ImageState {
+/// A document image can be unavailable because of a missing URL, decode limit or load error.
+pub enum ImageState {
     Loading,
     Ready(Arc<RenderImage>),
     Unavailable,
@@ -225,11 +226,8 @@ const BACKDROP_BRIGHTNESS: f32 = 0.75;
 const BACKDROP_HIGHLIGHT_START: f32 = 40.0;
 const BACKDROP_HIGHLIGHT_END: f32 = 150.0;
 const BACKDROP_HIGHLIGHT_REDUCTION: f32 = 0.48;
-/// Backdrop generation temporarily mirrors a decoded icon at full resolution.
-/// Serialize that CPU-bound work so a grid of large icons cannot multiply the
-/// temporary buffer by the number of visible cards.
-const MAX_BACKDROP_JOBS: usize = 1;
-static BACKDROP_JOBS: Semaphore = Semaphore::new(MAX_BACKDROP_JOBS);
+// Leave background workers available for downloads and real covers during a grid refresh.
+static BACKDROP_JOBS: Semaphore = Semaphore::new(1);
 
 #[derive(Clone)]
 pub(super) struct BackdropRequest {
@@ -245,6 +243,11 @@ impl Hash for BackdropRequest {
 }
 
 impl BackdropRequest {
+    async fn render(self) -> Option<Arc<RenderImage>> {
+        let _permit = BACKDROP_JOBS.acquire().await;
+        blur_icon_backdrop(&self.image, self.background)
+    }
+
     /// Drops a rendered backdrop from the atlas and asset cache on document release.
     pub(super) fn release(&self, cx: &mut App) {
         if let Some(Some(image)) = cx.fetch_asset::<IconBackdrop>(self) {
@@ -265,15 +268,8 @@ impl Asset for IconBackdrop {
         request: BackdropRequest,
         _: &mut App,
     ) -> impl Future<Output = Self::Output> + Send + 'static {
-        load_backdrop(request)
+        request.render()
     }
-}
-
-/// Runs on GPUI's background executor. The permit bounds both concurrent CPU
-/// work and the extra full-resolution composition buffers it allocates.
-async fn load_backdrop(request: BackdropRequest) -> Option<Arc<RenderImage>> {
-    let _permit = BACKDROP_JOBS.acquire().await;
-    blur_icon_backdrop(&request.image, request.background)
 }
 
 /// Brightness multiplier for one blurred RGB pixel. Dark and saturated colors
@@ -287,42 +283,81 @@ fn backdrop_gain(red: u8, green: u8, blue: u8) -> f32 {
     BACKDROP_BRIGHTNESS * (1.0 - BACKDROP_HIGHLIGHT_REDUCTION * smooth)
 }
 
-/// Enlarges the icon to fill a small landscape raster over `background`, applies
-/// a Gaussian blur and dims it. Transparency is flattened over `background`
-/// first so the result is an opaque, full-bleed cover.
-fn blur_icon_backdrop(image: &RenderImage, background: [u8; 3]) -> Option<Arc<RenderImage>> {
-    let bytes = image.as_bytes(0)?;
-    let size = image.size(0);
-    let width = u32::try_from(size.width.0)
-        .ok()
-        .filter(|width| *width > 0)?;
-    let height = u32::try_from(size.height.0)
-        .ok()
-        .filter(|height| *height > 0)?;
-    if bytes.len() != width as usize * height as usize * 4 {
-        return None;
+/// Composite straight-alpha BGRA pixels as the resampler reads them. This avoids
+/// copying the full frame and keeps invisible RGB out of the filtered result.
+struct IconPixels<'a> {
+    pixels: &'a [[u8; 4]],
+    width: u32,
+    height: u32,
+    background: [u8; 3],
+}
+
+impl GenericImageView for IconPixels<'_> {
+    type Pixel = image::Rgba<u8>;
+
+    fn dimensions(&self) -> (u32, u32) {
+        (self.width, self.height)
     }
-    let source = RgbaImage::from_fn(width, height, |x, y| {
-        let index = (y as usize * width as usize + x as usize) * 4;
-        let alpha = u32::from(bytes[index + 3]);
+
+    fn get_pixel(&self, x: u32, y: u32) -> Self::Pixel {
+        let [blue, green, red, alpha] = self.pixels[(y * self.width + x) as usize];
+        let alpha = u32::from(alpha);
         let over = |channel: u8, base: u8| -> u8 {
             ((u32::from(channel) * alpha + u32::from(base) * (255 - alpha) + 127) / 255) as u8
         };
         image::Rgba([
-            over(bytes[index + 2], background[0]),
-            over(bytes[index + 1], background[1]),
-            over(bytes[index], background[2]),
+            over(red, self.background[0]),
+            over(green, self.background[1]),
+            over(blue, self.background[2]),
             255,
         ])
-    });
-    let resized = DynamicImage::ImageRgba8(source)
-        .resize_to_fill(
+    }
+}
+
+fn backdrop_raster(image: &RenderImage, background: [u8; 3]) -> Option<RgbaImage> {
+    let bytes = image.as_bytes(0).unwrap_or_default();
+    let size = image.size(0);
+    let (width, height) = (size.width.0, size.height.0);
+    let valid = 1..=MAX_IMAGE_EDGE as i32;
+    if !valid.contains(&width)
+        || !valid.contains(&height)
+        || bytes.len() != (width * height * 4) as usize
+    {
+        if cfg!(debug_assertions) {
+            eprintln!(
+                "[content-render] Invalid backdrop frame: {width}x{height}, {} bytes",
+                bytes.len()
+            );
+        }
+        return None;
+    }
+    let (width, height) = (width as u32, height as u32);
+    let source = IconPixels {
+        pixels: bytes.as_chunks().0,
+        width,
+        height,
+        background,
+    };
+    // Crop the borrowed view first. Scaling a tall strip to fill before cropping
+    // would allocate a raster many times larger than either the input or output.
+    let w = width.min((height * BACKDROP_WIDTH + BACKDROP_HEIGHT / 2) / BACKDROP_HEIGHT);
+    let h = height.min((width * BACKDROP_HEIGHT + BACKDROP_WIDTH / 2) / BACKDROP_WIDTH);
+    let crop = source.view((width - w) / 2, (height - h) / 2, w, h);
+    Some(if w >= BACKDROP_WIDTH && h >= BACKDROP_HEIGHT {
+        imageops::thumbnail(&*crop, BACKDROP_WIDTH, BACKDROP_HEIGHT)
+    } else {
+        imageops::resize(
+            &*crop,
             BACKDROP_WIDTH,
             BACKDROP_HEIGHT,
-            image::imageops::FilterType::Triangle,
+            imageops::FilterType::Triangle,
         )
-        .into_rgba8();
-    let mut blurred = image::imageops::blur(&resized, BACKDROP_BLUR_SIGMA);
+    })
+}
+
+fn blur_icon_backdrop(image: &RenderImage, background: [u8; 3]) -> Option<Arc<RenderImage>> {
+    let resized = backdrop_raster(image, background)?;
+    let mut blurred = imageops::blur(&resized, BACKDROP_BLUR_SIGMA);
     for pixel in blurred.pixels_mut() {
         let gain = backdrop_gain(pixel.0[0], pixel.0[1], pixel.0[2]);
         for channel in &mut pixel.0[..3] {
