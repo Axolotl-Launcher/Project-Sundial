@@ -184,6 +184,12 @@ impl Discover {
             self.restore_catalog(cx);
         }
         self.open_catalog(cx);
+        let delay = cx.background_executor().timer(super::CACHE_GRACE);
+        self.idle_release = Some(cx.spawn(async move |view, cx| {
+            delay.await;
+            view.update(cx, Self::release_idle_cache)
+                .unwrap_or_else(|error| tracing::debug!(%error, "Discover closed"));
+        }));
     }
 
     /// Refresh installed files when the user returns from another application.
@@ -194,6 +200,7 @@ impl Discover {
     /// Opens unbound browsing; with nothing shown yet, an empty query lists
     /// popular projects.
     pub(crate) fn browse(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        self.idle_release = None;
         self.open_catalog(cx);
         if self.stashed.is_none() && self.output.is_none() && self.request.is_none() {
             self.submit(window, cx);

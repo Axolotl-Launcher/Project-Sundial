@@ -6,7 +6,8 @@
 use axlauncher_core::desktop::content_catalog::{
     Lookup, Page, PageCursor, ProjectDetails, Query, VersionSummary,
 };
-use axlauncher_core::desktop::discovery::LookupError;
+use axlauncher_core::desktop::discovery::{LookupError, release_unused_names};
+use axlauncher_ui::prelude::*;
 use axlauncher_ui::{Context, Window};
 
 use super::pagination::{PageTurn, Pages, SearchBatch};
@@ -15,6 +16,20 @@ use super::{
 };
 
 impl Discover {
+    pub(super) fn release_idle_cache(&mut self, cx: &mut Context<'_, Self>) {
+        cx.background_spawn(async { release_unused_names() })
+            .detach();
+        self.images = self.renderer.images(cx);
+        let results = self
+            .stashed
+            .as_mut()
+            .and_then(|stash| stash.output.as_mut())
+            .or(self.output.as_mut());
+        if let Some(Output::Search { images, .. }) = results {
+            *images = self.renderer.images(cx);
+        }
+    }
+
     pub(super) fn finish(
         &mut self,
         response: Result<Lookup, LookupError>,

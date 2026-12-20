@@ -14,7 +14,9 @@ use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{Context, Entity, FocusHandle, InputEvent, InputState, ScrollHandle, Window};
+use axlauncher_ui::{
+    Context, Entity, FocusHandle, InputEvent, InputState, ScrollHandle, Task, Window,
+};
 use futures::channel::oneshot;
 
 use crate::i18n::tr;
@@ -45,6 +47,7 @@ mod view;
 
 const LOOKUP: UiKey = "discover.lookup";
 const SUGGESTIONS: UiKey = "discover.suggestions";
+const CACHE_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ProjectTab {
@@ -70,6 +73,7 @@ pub(super) struct Discover {
     /// Icons and covers for the preview and the pending list, kept across frames
     /// so their loads can finish.
     images: ContentImages,
+    idle_release: Option<Task<()>>,
     request: Option<PendingLookup>,
     page_turn: pagination::PageTurn,
     scheduler: FrontendScheduler,
@@ -138,6 +142,7 @@ impl Discover {
             input,
             renderer,
             images,
+            idle_release: None,
             request: None,
             page_turn: pagination::PageTurn::Idle,
             scheduler: ui_scheduler(cx),

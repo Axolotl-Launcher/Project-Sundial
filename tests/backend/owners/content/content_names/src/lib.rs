@@ -42,13 +42,21 @@ fn mixed_terms_and_rewrites_use_the_same_index() {
     let hits = index.search("机械动力 附属", Some(Platform::Modrinth));
     assert_eq!(hits.first().unwrap().project().id(), "Addon");
     assert_eq!(index.rewrite("CR 自动化"), "Create 自动化");
+    assert_eq!(index.rewrite("ＣＲ 自动化"), "Create 自动化");
 }
 
 #[test]
-fn the_verified_bundled_index_is_reused_in_memory() {
+fn the_verified_bundled_index_is_reused_until_idle() {
     let first = embedded().unwrap();
+    let cached = Arc::downgrade(&first);
+    release_unused_index().unwrap();
     let repeated = embedded().unwrap();
-    assert!(std::sync::Arc::ptr_eq(&first, &repeated));
+    assert!(Arc::ptr_eq(&first, &repeated));
+    drop((first, repeated));
+    assert!(cached.upgrade().is_some());
+    release_unused_index().unwrap();
+    assert!(cached.upgrade().is_none());
+    assert!(embedded().unwrap().pairs().next().is_some());
 }
 
 #[test]
