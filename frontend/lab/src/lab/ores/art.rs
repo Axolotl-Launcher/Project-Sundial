@@ -128,6 +128,7 @@ impl Lab {
                 self.items
                     .update(cx, |catalog, _| *catalog = Arc::new(items));
                 self.ore_art = art;
+                self.refresh_ores(cx);
             }
             Err(error) => self.error = Some(InvalidSlice::Engine(error.to_string())),
         }

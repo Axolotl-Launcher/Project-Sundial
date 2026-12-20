@@ -87,7 +87,10 @@ pub struct NameIndex {
 impl NameIndex {
     fn add_row(&mut self, project: ProjectRef, row: Row) {
         self.terms.extend(row.terms().cloned());
-        self.rows.entry(project).or_default().push(row);
+        self.rows
+            .entry(project)
+            .or_insert_with(|| Vec::with_capacity(1))
+            .push(row);
     }
 
     fn add_pair(&mut self, modern: ProjectRef, forge: ProjectRef) -> Result<(), NameIndexError> {

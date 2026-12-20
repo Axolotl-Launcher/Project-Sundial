@@ -75,7 +75,11 @@ fn monitor_device(device: &Device) -> Arc<AtomicBool> {
 
 impl Gpu {
     async fn open(allow_cpu: bool) -> Result<Self, String> {
-        let instance = Instance::default();
+        let mut descriptor = InstanceDescriptor::new_without_display_handle();
+        // GL and browser backends are not used by the offscreen desktop renderer.
+        // Leaving them out avoids loading their driver stacks on desktop systems.
+        descriptor.backends = Backends::VULKAN | Backends::METAL | Backends::DX12;
+        let instance = Instance::new(descriptor);
         let adapter = instance
             .request_adapter(&RequestAdapterOptions::default())
             .await

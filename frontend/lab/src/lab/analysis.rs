@@ -177,6 +177,7 @@ impl Lab {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.load_items(cx);
         let Some(scope) = self.analysis_scope(cx) else {
             return;
         };

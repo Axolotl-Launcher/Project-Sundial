@@ -98,6 +98,7 @@ impl Lab {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.load_items(cx);
         self.pin = Some(marker.at);
         self.details = None;
         self.drafting = false;

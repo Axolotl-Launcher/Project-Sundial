@@ -275,7 +275,6 @@ impl Lab {
         self.hold_workers();
         self.load_history(cx);
         self.load_icons(cx);
-        self.load_items(cx);
         if self.world.is_none() || self.error.is_some() {
             self.generate(cx);
         } else {
