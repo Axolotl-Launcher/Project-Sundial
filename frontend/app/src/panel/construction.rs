@@ -59,6 +59,7 @@ impl RootView {
             cx,
         );
         view.initialize_events(cx);
+        view.refresh_home(cx);
         view.sync_content_destinations(cx);
         view.observe_instance_window(window, cx);
         view.startup_schematic(window, cx);
@@ -90,11 +91,15 @@ impl RootView {
         let loaded = init.loaded;
         #[cfg(feature = "dev-tools")]
         let component_preview = cx.new(|cx| component_preview::ComponentPreview::new(window, cx));
+        let downloads = Self::new_downloads(&init.events, window, cx);
+        let download_indicator = Self::new_download_indicator(&downloads, cx);
         Self {
             page: shell::Page::Home,
+            home: home::HomeState::new(cx),
             navigation: shell::Navigation::default(),
             lab: cx.new(|cx| axlauncher_lab::LabHome::new(window, cx)),
-            downloads: Self::new_downloads(&init.events, window, cx),
+            downloads,
+            download_indicator,
             discover: Self::new_discover(&loaded, &init.events, &init.modpack_attempts, window, cx),
             #[cfg(feature = "dev-tools")]
             download_debug: init.download_debug,
@@ -192,6 +197,14 @@ impl RootView {
         download_limits::DownloadLimits::new(loaded.settings.as_ref(), window, cx)
     }
 
+    fn new_download_indicator(
+        downloads: &Entity<downloads::DownloadsPanel>,
+        cx: &mut Context<'_, Self>,
+    ) -> Entity<downloads::DownloadIndicator> {
+        let panel = downloads.clone();
+        cx.new(|cx| downloads::DownloadIndicator::new(panel, cx))
+    }
+
     fn new_downloads(
         events: &DesktopEvents,
         window: &mut Window,
@@ -199,6 +212,8 @@ impl RootView {
     ) -> Entity<downloads::DownloadsPanel> {
         let panel = cx.new(|cx| downloads::DownloadsPanel::new(events, cx));
         cx.subscribe_in(&panel, window, Self::modpack_download_action)
+            .detach();
+        cx.subscribe_in(&panel, window, Self::download_page_request)
             .detach();
         panel
     }
@@ -219,6 +234,11 @@ impl RootView {
             )
         });
         cx.observe(&accounts, |_, _, cx| cx.notify()).detach();
+        window
+            .subscribe(&accounts, cx, accounts::show_dialog)
+            .detach();
+        cx.subscribe_in(&accounts, window, Self::open_account_center)
+            .detach();
         accounts
     }
 

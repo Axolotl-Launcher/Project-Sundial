@@ -5,3 +5,4 @@
 pub mod bbsmc;
 pub mod curseforge;
 pub mod modrinth;
+pub mod news;

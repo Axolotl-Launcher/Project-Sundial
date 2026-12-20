@@ -3,9 +3,7 @@
 
 //! The desktop workspace and state shared across its pages.
 
-use std::collections::HashMap;
-use std::num::NonZeroU64;
-use std::path::{Path, PathBuf};
+use std::{collections::HashMap, num::NonZeroU64, path::Path, path::PathBuf};
 
 use axlauncher_core::desktop::accounts::SignInProxy;
 use axlauncher_core::desktop::bootstrap::DataRoot;
@@ -57,6 +55,7 @@ mod shell;
 
 pub(crate) struct RootView {
     page: shell::Page,
+    home: home::HomeState,
     navigation: shell::Navigation,
     events: DesktopEvents,
     ui: FrontendScheduler,
@@ -81,6 +80,7 @@ pub(crate) struct RootView {
     exports: HashMap<PathBuf, instances::ExportRun>,
     pack_checks: HashMap<InstanceId, discover_modpacks::CheckedPack>,
     downloads: Entity<downloads::DownloadsPanel>,
+    download_indicator: Entity<downloads::DownloadIndicator>,
     lab: Entity<axlauncher_lab::LabHome>,
     #[cfg(feature = "dev-tools")]
     download_debug: Entity<download_debug::DownloadDebug>,
@@ -113,37 +113,6 @@ impl RootView {
             lab.open_schematic(path, self.paths.clone(), cx)
         });
         self.select_page(shell::Page::Lab, window, cx);
-    }
-
-    pub(crate) fn launch(
-        &mut self,
-        directory: &Path,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if self.instance_files_busy(directory) || self.account_selection_pending(cx) {
-            return;
-        }
-        let Some(entry) = self.instances.find(directory) else {
-            return;
-        };
-        if self.java_write_pending(entry, cx) {
-            return;
-        }
-        let Some((name, player)) = self.accounts.read(cx).player() else {
-            self.select_instance(directory.to_owned(), cx);
-            self.open_accounts(window, cx);
-            return;
-        };
-        let Some(job) = self.launch_job(entry, name.to_owned()) else {
-            return;
-        };
-        self.start_launch(directory, job, player, window, cx);
-    }
-
-    fn open_accounts(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.accounts.update(cx, |view, cx| view.manage(cx));
-        self.select_page(shell::Page::Accounts, window, cx);
     }
 
     fn start_launch(
@@ -192,6 +161,18 @@ impl RootView {
             instances::RowAction::Stop => self.stop(directory, cx),
             instances::RowAction::Launch => self.launch(directory, window, cx),
         }
+    }
+
+    fn home_page_is_open(&self) -> bool {
+        self.page == shell::Page::Home
+    }
+
+    fn show_instances(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.select_page(shell::Page::Instances, window, cx);
+    }
+
+    fn show_discover(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.select_page(shell::Page::Discover, window, cx);
     }
 
     fn instances_page_is_open(&self) -> bool {
@@ -254,6 +235,11 @@ impl RootView {
         self.invalidate_inspection();
         self.defer_content_index(cx);
         self.sync_content_destinations(cx);
+        self.instance_selection_changed(cx);
+    }
+
+    fn instance_selection_changed(&mut self, cx: &mut Context<'_, Self>) {
+        self.refresh_home(cx);
         cx.notify();
     }
 

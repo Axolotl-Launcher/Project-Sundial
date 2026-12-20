@@ -20,6 +20,7 @@ pub mod auth;
 mod dns;
 mod file_pool;
 pub mod metadata;
+pub mod minecraft_status;
 mod mirrors;
 pub mod project_images;
 mod transfer;

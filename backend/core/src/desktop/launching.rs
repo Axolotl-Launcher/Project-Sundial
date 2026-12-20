@@ -32,6 +32,7 @@ mod player;
 mod preflight;
 mod process;
 mod processor_check;
+pub mod quick;
 use player::resolve_session;
 use preflight::{heap_policy, preferred_game_language};
 
@@ -70,6 +71,7 @@ pub struct LaunchJob {
     processors: Option<processor_check::ProcessorCheck>,
     instance: Instance,
     unresolved_version: bool,
+    destination: Option<quick::Destination>,
 }
 
 enum JavaPreference {
@@ -136,6 +138,7 @@ impl LaunchJob {
             processors: minecraft_root.and_then(|_| processor_check::ProcessorCheck::new(&game)),
             instance: instance.clone(),
             unresolved_version: game.version().is_none(),
+            destination: None,
         })
     }
 
@@ -287,6 +290,10 @@ impl LaunchAttempt {
         if self.control.is_requested() {
             return self.fail(LaunchFailure::Canceled).await;
         }
+        if let Err(error) = self.job.validate_destination() {
+            return self.fail(error).await;
+        }
+        let session = session.with_destination(self.job.destination.clone());
         self.start_game(&session, game, workspace).await
     }
 
@@ -326,7 +333,9 @@ impl LaunchAttempt {
             self.control.stop_signal(),
         )
         .await;
-        self.job.record_playtime(&started);
+        if result.as_ref().is_ok_and(|outcome| outcome.run.ready) {
+            self.job.record_playtime(&started);
+        }
         match result {
             Ok(outcome) => self.complete_run(outcome, session).await,
             Err(error) => self.fail(launch_error(error)).await,

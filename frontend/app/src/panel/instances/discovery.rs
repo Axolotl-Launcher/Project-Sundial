@@ -210,7 +210,7 @@ impl InstancesState {
         self.find(self.selected.as_deref()?)
     }
 
-    pub(super) fn is_selected(&self, directory: &Path) -> bool {
+    pub(in crate::panel) fn is_selected(&self, directory: &Path) -> bool {
         self.selected.as_deref() == Some(directory)
     }
 

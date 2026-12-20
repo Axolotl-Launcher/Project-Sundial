@@ -21,6 +21,7 @@ mod breadcrumbs;
 mod instance_content;
 mod navigation;
 mod settings;
+mod title_tools;
 pub(super) use navigation::Navigation;
 
 /// Corner where the page surface meets the title bar and navigation rail.
@@ -105,12 +106,11 @@ impl Page {
 
 // Erase each button before collecting it: a full array of styled buttons
 // exhausts the Windows main-thread stack during an unoptimized first paint.
-fn primary_tiles(tile: impl Fn(Page) -> AnyElement) -> [AnyElement; 5] {
+fn primary_tiles(tile: impl Fn(Page) -> AnyElement) -> [AnyElement; 4] {
     [
         tile(Page::Home),
         tile(Page::Discover),
         tile(Page::Instances),
-        tile(Page::Downloads),
         tile(Page::Lab),
     ]
 }
@@ -119,7 +119,6 @@ impl RootView {
     fn render_sidebar(&self, cx: &Context<'_, Self>) -> AnyElement {
         let primary = primary_tiles(|page| self.navigation_button(page, cx).into_any_element());
         let footer = [
-            Page::Accounts,
             Page::Settings,
             #[cfg(feature = "dev-tools")]
             Page::Debug,
@@ -133,17 +132,7 @@ impl RootView {
     fn navigation_button(&self, page: Page, cx: &Context<'_, Self>) -> Button {
         let id = ElementId::Name(page.navigation_id().into());
         let selected = self.selected_page() == page;
-        let head = (page == Page::Accounts)
-            .then(|| self.accounts.read(cx).head())
-            .flatten();
-        let tile = if let Some(head) = head {
-            let art = axlauncher_ui::img(head)
-                .size(axlauncher_ui::px(22.))
-                .rounded_sm();
-            axlauncher_ui::navigation_tile_with_art(id, art, page.label(cx), selected, cx)
-        } else {
-            navigation_tile(id, page.icon(), page.label(cx), selected, cx)
-        };
+        let tile = navigation_tile(id, page.icon(), page.label(cx), selected, cx);
         tile.on_click(cx.listener(move |view, _, window, cx| {
             view.select_page(page, window, cx);
         }))
@@ -210,6 +199,8 @@ impl RootView {
         matches!(
             self.page,
             Page::Lab
+                | Page::Home
+                | Page::Downloads
                 | Page::Accounts
                 | Page::Discover
                 | Page::Instances
@@ -253,7 +244,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> Vec<AnyElement> {
         match self.page {
-            Page::Home => vec![self.render_home(cx)],
+            Page::Home => vec![self.render_home(window, cx)],
             Page::Instances => vec![self.render_instances(window, cx)],
             Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
                 vec![self.navigation.workflow_body()]
@@ -305,6 +296,7 @@ impl Render for RootView {
             .child(shell_title_bar(
                 axlauncher_core::BRAND_NAME,
                 self.page_trail(cx),
+                self.title_tools(cx),
                 tr(cx, "window.close"),
                 tr(cx, "window.exit-fullscreen"),
                 window,

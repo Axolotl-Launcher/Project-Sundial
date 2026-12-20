@@ -475,7 +475,8 @@ a request-private result reaches its caller only after the reserved settling
 event. Reaching past that path for event-covered state is a boundary violation.
 
 The Downloads panel subscribes to `EventScope::Downloads` and rereads the
-revisioned task snapshot. It samples transfer counters while visible and active.
+revisioned task snapshot for the title bar and the page. It samples transfer
+counters while a task runs.
 
 Repeating progress and snapshot notifications use a latest-value mailbox.
 The dispatch post-hook replaces the newest sample instead of growing a queue,

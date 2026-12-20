@@ -61,7 +61,15 @@ impl crate::Render for FullscreenFixture {
         cx: &mut crate::Context<'_, Self>,
     ) -> impl IntoElement {
         let trail = breadcrumb([breadcrumb_item("current-page", "Home", true, cx)], cx);
-        shell_title_bar("Axolotl", trail, CLOSE_WINDOW, EXIT_FULL_SCREEN, window, cx)
+        shell_title_bar(
+            "Axolotl",
+            trail,
+            Vec::new(),
+            CLOSE_WINDOW,
+            EXIT_FULL_SCREEN,
+            window,
+            cx,
+        )
     }
 }
 
