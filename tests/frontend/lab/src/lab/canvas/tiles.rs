@@ -8,6 +8,15 @@ use axlauncher_ui::AppContext;
 use axlauncher_ui::{WindowOptions, kit, point, px};
 use gpui::{TestAppContext, VisualTestContext};
 
+fn origin_tile() -> Region {
+    Region {
+        x: 0,
+        z: 0,
+        scale: 4,
+        preview: false,
+    }
+}
+
 #[test]
 fn atlas_gutter_replicates_edges_without_shifting_the_image() {
     let pixels = RgbaImage::from_fn(3, 3, |x, y| Rgba([x as u8, y as u8, 0, 255]));
@@ -28,12 +37,7 @@ fn clearing_in_flight_tiles_allows_the_same_region_to_be_requested_again() -> gp
     let dir = tempfile::tempdir()?;
     let root: DataRoot = axlauncher_storage::DataDir::isolated(dir.path())?.into();
     let world = World::new("1", "1.21.3", crate::lab::Dimension::Overworld, 64).unwrap();
-    let key = Region {
-        x: 0,
-        z: 0,
-        scale: 4,
-        preview: false,
-    };
+    let key = origin_tile();
     let app = TestAppContext::single();
     let mut tiles = Tiles::default();
     tiles.schedule(world, key);
@@ -59,12 +63,7 @@ fn toggling_layers_keeps_the_raster_and_marker_hits_follow_the_camera() -> gpui:
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
     window.run_until_parked();
-    let key = Region {
-        x: 0,
-        z: 0,
-        scale: 4,
-        preview: false,
-    };
+    let key = origin_tile();
     let village = Marker {
         kind: Feature::Village,
         at: [40, 40],
@@ -99,15 +98,19 @@ fn toggling_layers_keeps_the_raster_and_marker_hits_follow_the_camera() -> gpui:
         })
     });
     window.run_until_parked();
-    window.update(|window, cx| window.draw(cx).clear(cx));
-    window.update(|_, cx| {
+    let image = window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let image = panel.read(cx).tiles.cache[&key].image.clone();
+        assert!(window.has_image_atlas_entry(&image));
         panel.update(cx, |lab, cx| {
             let center = lab.camera.center;
             lab.close(cx);
             assert!(lab.tiles.get(&key).is_none());
             assert_eq!(lab.camera.center, center);
-        })
+        });
+        image
     });
+    window.update(|window, _| assert!(!window.has_image_atlas_entry(&image)));
     app.quit();
     Ok(())
 }

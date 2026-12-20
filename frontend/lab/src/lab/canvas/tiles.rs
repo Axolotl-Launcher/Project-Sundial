@@ -8,7 +8,7 @@ use axlauncher_core::desktop::{
     data::DataRoot,
     seed_map::{InvalidSlice, LANES, Marker, Region, Renderer, Tile, World},
 };
-use axlauncher_ui::{App, RenderImage};
+use axlauncher_ui::{App, RenderImage, defer_drop_image};
 use image::{Frame, Rgba, RgbaImage};
 use std::{
     collections::{HashMap, VecDeque},
@@ -128,7 +128,7 @@ impl Tiles {
         });
         self.bytes = 0;
         for (_, tile) in self.cache.drain() {
-            cx.drop_image(tile.image, None);
+            defer_drop_image(tile.image, cx);
         }
     }
 
@@ -138,7 +138,7 @@ impl Tiles {
         }
         self.tint = tint;
         for tile in self.cache.values_mut() {
-            cx.drop_image(tile.retint(tint), None);
+            defer_drop_image(tile.retint(tint), cx);
         }
     }
 
@@ -216,7 +216,7 @@ impl Tiles {
     fn remove(&mut self, key: Region, cx: &mut App) {
         if let Some(tile) = self.cache.remove(&key) {
             self.bytes -= tile.bytes();
-            cx.drop_image(tile.image, None);
+            defer_drop_image(tile.image, cx);
         }
     }
 
