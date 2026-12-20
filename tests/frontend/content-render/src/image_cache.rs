@@ -5,15 +5,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{future::pending, time::Duration};
 
+use crate::images::IconBackdrop;
 use async_lock::Semaphore;
-use axlauncher_ui::{App, Entity};
+use axlauncher_ui::{App, Entity, RenderImage};
 use gpui::TestAppContext;
 use image::codecs::gif::GifEncoder;
-use image::{Frame, RgbaImage};
+use image::{Frame, Rgba, RgbaImage};
 
 use super::{
-    DocumentImage, ImageCache, ImageFailure, ImageFetchError, ImageFetcher, ImageRequest,
-    MAX_DECODED_BYTES, MAX_ENCODED_IMAGE_BYTES,
+    BackdropRequest, DocumentImage, ImageCache, ImageFailure, ImageFetchError, ImageFetcher,
+    ImageRequest, MAX_DECODED_BYTES, MAX_ENCODED_IMAGE_BYTES,
 };
 
 #[test]
@@ -131,6 +132,60 @@ fn releasing_one_document_evicts_only_its_image_assets() {
     cx.update(|cx| {
         assert!(!cx.has_asset::<DocumentImage>(&request));
         assert!(cx.has_asset::<DocumentImage>(&other_request));
+    });
+    drop(other);
+    cx.quit();
+}
+
+#[test]
+fn releasing_a_document_evicts_only_its_generated_icon_backdrops() {
+    let cx = TestAppContext::single();
+    let fetch: ImageFetcher = Arc::new(|_| Box::pin(async { Ok(Vec::new()) }));
+    let (document, other, request, other_request) = cx.update(|cx| {
+        let document = ImageCache::new(fetch.clone(), cx);
+        let other = ImageCache::new(fetch, cx);
+        let icon = Arc::new(RenderImage::new(vec![Frame::new(RgbaImage::from_pixel(
+            8,
+            8,
+            Rgba([200, 100, 50, 255]),
+        ))]));
+        let other_icon = Arc::new(RenderImage::new(vec![Frame::new(RgbaImage::from_pixel(
+            8,
+            8,
+            Rgba([100, 50, 200, 255]),
+        ))]));
+        let request = BackdropRequest {
+            image: icon,
+            background: [1, 2, 3],
+        };
+        let other_request = BackdropRequest {
+            image: other_icon,
+            background: [1, 2, 3],
+        };
+        document.update(cx, |cache, _| cache.track_backdrop(request.clone()));
+        other.update(cx, |cache, _| {
+            cache.track_backdrop(other_request.clone());
+        });
+        assert!(cx.fetch_asset::<IconBackdrop>(&request).is_none());
+        assert!(cx.fetch_asset::<IconBackdrop>(&other_request).is_none());
+        (document, other, request, other_request)
+    });
+    cx.run_until_parked();
+    cx.update(|cx| {
+        assert!(matches!(
+            cx.fetch_asset::<IconBackdrop>(&request),
+            Some(Some(_))
+        ));
+        assert!(matches!(
+            cx.fetch_asset::<IconBackdrop>(&other_request),
+            Some(Some(_))
+        ));
+    });
+    drop(document);
+    cx.update(|_| {});
+    cx.update(|cx| {
+        assert!(!cx.has_asset::<IconBackdrop>(&request));
+        assert!(cx.has_asset::<IconBackdrop>(&other_request));
     });
     drop(other);
     cx.quit();

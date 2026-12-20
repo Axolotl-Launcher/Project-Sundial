@@ -118,6 +118,8 @@ impl ContentImages {
             image: Arc::clone(image),
             background,
         };
+        self.0
+            .update(cx, |cache, _| cache.track_backdrop(request.clone()));
         window.use_asset::<IconBackdrop>(&request, cx).flatten()
     }
 }

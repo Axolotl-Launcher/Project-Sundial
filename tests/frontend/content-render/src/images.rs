@@ -231,13 +231,9 @@ fn blurred_icon_backdrop_is_small_opaque_and_dimmed() {
         backdrop.size(0).height.0,
         (BACKDROP_HEIGHT + 2 * BACKDROP_GUTTER) as i32
     );
-    let gain = backdrop_gain(200, 100, 50);
-    let expected = [
-        (200.0 * gain).round() as u8,
-        (100.0 * gain).round() as u8,
-        (50.0 * gain).round() as u8,
-        255,
-    ];
+    // Fixed values, not derived from the gain implementation: an accidental
+    // change to the requested dimming must fail this test.
+    let expected = [148, 74, 37, 255];
     for (x, y) in [(0, 0), (BACKDROP_WIDTH / 2, BACKDROP_HEIGHT / 2), (95, 63)] {
         let pixel = backdrop_pixel(&backdrop, x, y);
         for (actual, expected) in pixel.into_iter().zip(expected) {
@@ -254,13 +250,7 @@ fn blurred_icon_backdrop_flattens_transparent_pixels_over_the_cover_base() {
     let transparent_red = backdrop_input(RgbaImage::from_pixel(8, 8, Rgba([255, 0, 0, 0])));
     let backdrop = blur_icon_backdrop(&transparent_red, [10, 20, 30]).expect("readable icon");
     let pixel = backdrop_pixel(&backdrop, BACKDROP_WIDTH / 2, BACKDROP_HEIGHT / 2);
-    let gain = backdrop_gain(10, 20, 30);
-    let expected = [
-        (10.0 * gain).round() as u8,
-        (20.0 * gain).round() as u8,
-        (30.0 * gain).round() as u8,
-        255,
-    ];
+    let expected = [8, 15, 23, 255];
     for (actual, expected) in pixel.into_iter().zip(expected) {
         assert!(actual.abs_diff(expected) <= 1, "{pixel:?} != {expected:?}");
     }

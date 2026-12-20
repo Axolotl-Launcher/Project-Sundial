@@ -8,6 +8,7 @@ use std::io::Cursor;
 use std::sync::Arc;
 use std::time::Duration;
 
+use async_lock::Semaphore;
 use axlauncher_ui::{ActiveTheme, App, Asset, RenderImage, Rgba, Window, bounce, ease_in_out};
 use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
 use image::error::{DecodingError, LimitError, LimitErrorKind};
@@ -224,6 +225,11 @@ const BACKDROP_BRIGHTNESS: f32 = 0.75;
 const BACKDROP_HIGHLIGHT_START: f32 = 40.0;
 const BACKDROP_HIGHLIGHT_END: f32 = 150.0;
 const BACKDROP_HIGHLIGHT_REDUCTION: f32 = 0.48;
+/// Backdrop generation temporarily mirrors a decoded icon at full resolution.
+/// Serialize that CPU-bound work so a grid of large icons cannot multiply the
+/// temporary buffer by the number of visible cards.
+const MAX_BACKDROP_JOBS: usize = 1;
+static BACKDROP_JOBS: Semaphore = Semaphore::new(MAX_BACKDROP_JOBS);
 
 #[derive(Clone)]
 pub(super) struct BackdropRequest {
@@ -235,6 +241,16 @@ impl Hash for BackdropRequest {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.image.id.hash(state);
         self.background.hash(state);
+    }
+}
+
+impl BackdropRequest {
+    /// Drops a rendered backdrop from the atlas and asset cache on document release.
+    pub(super) fn release(&self, cx: &mut App) {
+        if let Some(Some(image)) = cx.fetch_asset::<IconBackdrop>(self) {
+            cx.drop_image(image, None);
+        }
+        cx.remove_asset::<IconBackdrop>(self);
     }
 }
 
@@ -253,7 +269,10 @@ impl Asset for IconBackdrop {
     }
 }
 
+/// Runs on GPUI's background executor. The permit bounds both concurrent CPU
+/// work and the extra full-resolution composition buffers it allocates.
 async fn load_backdrop(request: BackdropRequest) -> Option<Arc<RenderImage>> {
+    let _permit = BACKDROP_JOBS.acquire().await;
     blur_icon_backdrop(&request.image, request.background)
 }
 
