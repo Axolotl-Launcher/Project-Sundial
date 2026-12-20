@@ -209,11 +209,6 @@ impl Workshop {
             );
         }
         col.child(div().text_xs().child(m.source_path.to_owned()))
-            .child(
-                action("workshop.reload", false, cx).on_click(
-                    cx.listener(|this, _, _, cx| this.load(this.editor.path.clone(), cx)),
-                ),
-            )
     }
     fn regions(&self, doc: &Doc, cx: &Context<'_, Self>) -> Div {
         let mut col = section("workshop.regions", cx);

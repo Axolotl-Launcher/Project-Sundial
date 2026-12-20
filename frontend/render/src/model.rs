@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! A retained articulated mesh. Only joint matrices change between frames.
-use super::{Gpu, Viewport, pipeline::Pipeline};
+use super::{Gpu, Viewport, active_gpu, pipeline::Pipeline};
 use bytemuck::{Pod, Zeroable};
+use std::sync::Arc;
 use wgpu::*;
 
 #[repr(C)]
@@ -18,8 +19,6 @@ pub struct Quad {
 }
 
 pub const MAX_JOINTS: usize = 32;
-pub(super) const MODEL_SAMPLES: u32 = 4;
-
 /// Column-major transforms from model space to view space.
 pub type Pose = [[[f32; 4]; 4]; MAX_JOINTS];
 
@@ -34,13 +33,14 @@ pub struct Model {
     pipeline: Pipeline,
     faces: Buffer,
     count: u32,
+    _gpu: Arc<Gpu>,
 }
 
 impl Model {
     /// Upload on a worker. Atlas alpha uses cutout coverage: values below 26 are discarded,
     /// and surviving texels are opaque before multisample resolve.
     pub fn upload(quads: &[Quad], atlas_width: u32, rgba: &[u8]) -> Option<Self> {
-        let gpu = Gpu::active()?;
+        let gpu = active_gpu()?;
         if let Some(face) = quads.iter().find(|face| face.joint as usize >= MAX_JOINTS) {
             tracing::warn!(joint = face.joint, MAX_JOINTS, "Invalid model joint");
             return None;
@@ -51,21 +51,12 @@ impl Model {
             step_mode: VertexStepMode::Instance,
             attributes: &vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x3,3=>Float32x4,4=>Uint32],
         };
-        static PIPELINE: std::sync::OnceLock<RenderPipeline> = std::sync::OnceLock::new();
-        let pipeline = PIPELINE
-            .get_or_init(|| {
-                gpu.pipeline(
-                    include_wgsl!("shaders/model.wgsl"),
-                    layout,
-                    MODEL_SAMPLES,
-                    false,
-                )
-            })
-            .clone();
+        let pipeline = gpu.model_pipeline(layout);
         Some(Self {
             pipeline: gpu.bind_atlas::<Uniforms>(pipeline, atlas_width, rgba)?,
             faces,
             count,
+            _gpu: gpu,
         })
     }
 
@@ -77,7 +68,7 @@ impl Model {
         height: f32,
         pose: &Pose,
     ) -> Option<Vec<u8>> {
-        let gpu = Gpu::active()?;
+        let gpu = active_gpu()?;
         let scale = 2. / height;
         let data = Uniforms {
             pose: *pose,
@@ -88,11 +79,17 @@ impl Model {
                 0.5,
             ],
         };
-        let mut pixels = gpu.render(viewport, size, MODEL_SAMPLES, Color::TRANSPARENT, |pass| {
-            gpu.bind(&self.pipeline, pass, &data);
-            pass.set_vertex_buffer(0, self.faces.slice(..));
-            pass.draw(0..4, 0..self.count);
-        })?;
+        let mut pixels = viewport.render(
+            &gpu,
+            size,
+            super::MODEL_SAMPLES,
+            Color::TRANSPARENT,
+            |pass| {
+                gpu.bind(&self.pipeline, pass, &data);
+                pass.set_vertex_buffer(0, self.faces.slice(..));
+                pass.draw(0..4, 0..self.count);
+            },
+        )?;
         straighten_alpha(&mut pixels);
         Some(pixels)
     }

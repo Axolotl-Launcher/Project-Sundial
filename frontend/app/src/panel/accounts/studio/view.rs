@@ -31,26 +31,52 @@ static ICONS: LazyLock<HashMap<String, Arc<RenderImage>>> = LazyLock::new(|| {
 });
 
 impl AccountsPanel {
+    /// Selects the piece to edit and brings its options into view.
     fn choose_slot(&mut self, index: usize, cx: &mut Context<'_, Self>) {
         self.appearance.slot = index;
-        cx.notify();
+        self.section(super::Section::Armor, cx);
     }
-    pub(super) fn armor_options(&self, cx: &Context<'_, Self>) -> Div {
-        let piece = self.appearance.equipment.pieces[self.appearance.slot];
-        let mut slots = choices();
+
+    /// The equipment slots beside the model: four pieces and the elytra.
+    pub(super) fn slot_column(&self, cx: &Context<'_, Self>) -> Div {
+        let editing = self.appearance.section == super::Section::Armor;
+        let mut column = v_flex()
+            .absolute()
+            .left(SLOT_COLUMN_START)
+            .top(px(92.))
+            .bottom(px(60.))
+            .justify_center()
+            .gap_3();
         for (index, slot) in SLOTS.into_iter().enumerate() {
             let material = self.appearance.equipment.pieces[index].material;
-            slots = slots.child(
-                option(
+            column = column.child(
+                slot_cell(
                     format!("slot-{slot}"),
                     tr(cx, armor::label(slot)),
                     &armor::item(slot, material),
-                    index == self.appearance.slot,
+                    editing && index == self.appearance.slot,
                     cx,
                 )
                 .on_click(cx.listener(move |studio, _, _, cx| studio.choose_slot(index, cx))),
             );
         }
+        let worn = self.appearance.equipment.elytra;
+        let elytra = slot_cell(
+            "slot-elytra".into(),
+            tr(cx, "studio.elytra"),
+            if worn {
+                "item/elytra.png"
+            } else {
+                "slot/elytra.png"
+            },
+            worn,
+            cx,
+        )
+        .on_click(cx.listener(move |studio, _, _, cx| studio.set_elytra(!worn, cx)));
+        column.child(div().pt_5().child(elytra))
+    }
+    pub(super) fn armor_options(&self, cx: &Context<'_, Self>) -> Div {
+        let piece = self.appearance.equipment.pieces[self.appearance.slot];
         let clear = library::button("clear-armor", Tone::Subtle, cx)
             .debug_selector(|| "clear-armor".into())
             .label(tr(cx, "studio.clear"))
@@ -68,20 +94,12 @@ impl AccountsPanel {
         card(cx)
             .child(
                 h_flex()
-                    .justify_between()
-                    .gap_2()
+                    .gap_4()
                     .flex_wrap()
                     .min_h(px(36.))
-                    .child(title("studio.armor", cx))
+                    .child(title("studio.armor", cx).flex_1())
+                    .child(self.elytra_toggle(cx))
                     .when(equipped, |row| row.child(clear)),
-            )
-            .child(
-                h_flex()
-                    .flex_wrap()
-                    .justify_between()
-                    .gap_2()
-                    .child(slots.flex_1().min_w(px(180.)))
-                    .child(self.elytra_toggle(cx)),
             )
             .child(self.group(Group::Material, cx))
             .when(piece.material.is_some(), |panel| {
@@ -159,6 +177,9 @@ impl AccountsPanel {
     }
 }
 
+/// Where the slot column starts inside the stage card.
+const SLOT_COLUMN_START: axlauncher_ui::Pixels = px(24.);
+
 #[derive(Clone, Copy)]
 enum Group {
     Material,
@@ -167,7 +188,7 @@ enum Group {
 }
 
 fn choices() -> Div {
-    h_flex().w_full().flex_wrap().gap(px(6.))
+    h_flex().w_full().flex_wrap().gap(px(10.))
 }
 
 pub(super) fn card(cx: &App) -> Div {
@@ -188,13 +209,25 @@ pub(super) fn title(key: &'static str, cx: &App) -> Div {
 }
 
 fn option(id: String, name: &'static str, path: &str, selected: bool, cx: &App) -> Button {
+    option_sized(id, name, path, selected, px(32.), cx)
+}
+
+fn option_sized(
+    id: String,
+    name: &'static str,
+    path: &str,
+    selected: bool,
+    art: axlauncher_ui::Pixels,
+    cx: &App,
+) -> Button {
     let levels = SurfaceLevels::current(cx);
     let art = match ICONS.get(path) {
-        Some(image) => img(image.clone()).size(px(26.)).into_any_element(),
+        Some(image) => img(image.clone()).size(art).into_any_element(),
         None => Icon::new(DesignIcon::Ban).into_any_element(),
     };
     library::button(id.clone(), Tone::Subtle, cx)
-        .size(px(40.))
+        .size(px(52.))
+        .rounded(px(14.))
         .px_0()
         .py_0()
         .flex_shrink_0()
@@ -212,17 +245,23 @@ fn option(id: String, name: &'static str, path: &str, selected: bool, cx: &App) 
         .child(art)
 }
 
+fn slot_cell(id: String, name: &'static str, path: &str, selected: bool, cx: &App) -> Button {
+    option_sized(id, name, path, selected, px(36.), cx)
+        .size(px(64.))
+        .rounded(px(16.))
+        .when(!selected, |cell| cell.bg(SurfaceLevels::current(cx).raised))
+}
+
 pub(super) fn worn_marker(cx: &App) -> Div {
-    let levels = SurfaceLevels::current(cx);
     h_flex()
         .absolute()
         .size(px(21.))
         .rounded_full()
-        .bg(levels.accent_soft)
+        .bg(cx.theme().foreground)
         .justify_center()
         .child(
             Icon::new(DesignIcon::Check)
                 .size(px(14.))
-                .text_color(levels.accent_text),
+                .text_color(cx.theme().background),
         )
 }

@@ -47,6 +47,7 @@ pub enum DownloadSource {
 /// A single preference change that leaves other settings untouched.
 #[derive(Debug, Clone)]
 pub enum SettingsChange {
+    Home(axlauncher_domain::home::Preferences),
     InstanceFavorite(String, bool),
     Theme(ThemeChoice),
     LauncherLanguage(LauncherLanguage),
@@ -66,6 +67,8 @@ pub struct SettingsData {
     theme: ThemeChoice,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     favorite_instances: BTreeSet<String>,
+    #[serde(default, deserialize_with = "document::read_preference")]
+    home: axlauncher_domain::home::Preferences,
     /// The language of the launcher interface.
     #[serde(default)]
     launcher_language: LauncherLanguagePreference,
@@ -158,6 +161,14 @@ impl SettingsData {
         true
     }
 
+    pub fn home(&self) -> axlauncher_domain::home::Preferences {
+        self.home.clone()
+    }
+
+    pub fn pinned_servers(&self, key: &str) -> &[axlauncher_domain::home::Server] {
+        self.home.servers.get(key).map_or(&[], Vec::as_slice)
+    }
+
     pub fn is_favorite(&self, key: &str) -> bool {
         self.favorite_instances.contains(key)
     }
@@ -199,6 +210,7 @@ impl SettingsData {
             SettingsChange::InstanceFavorite(key, false) => {
                 self.favorite_instances.remove(&key);
             }
+            SettingsChange::Home(value) => self.home = value,
             SettingsChange::Theme(theme) => self.theme = theme,
             SettingsChange::LauncherLanguage(language) => {
                 self.launcher_language = LauncherLanguagePreference::Known(language);
@@ -257,6 +269,7 @@ impl Default for SettingsData {
             use_fallen_proxy: false,
             use_doh: default_use_doh(),
             favorite_instances: BTreeSet::new(),
+            home: axlauncher_domain::home::Preferences::default(),
             extra: BTreeMap::new(),
         }
     }

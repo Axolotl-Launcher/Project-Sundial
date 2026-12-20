@@ -83,6 +83,11 @@ impl RootView {
             self.set_launch(directory, version, latest, cx);
         }
         self.launch_controls.remove(directory);
+        if let Some(entry) = self.instances.find(directory) {
+            let root = self.root_for(entry);
+            self.instances.invalidate_root(&root);
+            self.check_instance_directories(cx);
+        }
         if terminal.payload().has_report() {
             self.crash_reports
                 .insert(directory.to_path_buf(), terminal.payload().attempt());

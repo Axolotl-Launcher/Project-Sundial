@@ -60,6 +60,23 @@ impl Profile {
         true
     }
 
+    fn record_session(
+        &mut self,
+        target: &mut serde_json::Value,
+        end: u64,
+        seconds: u64,
+        server: Option<&str>,
+    ) {
+        self.playtime.record(end, seconds, server);
+        target["total_seconds"] = self.playtime.total_seconds.into();
+        target["last_played_at"] = self.playtime.last_played_at.clone().into();
+        target["session_count"] = self.playtime.session_count.into();
+        target["sessions"] = serde_json::json!(self.playtime.sessions);
+        if server.is_some() {
+            target["server_visits"] = serde_json::json!(self.playtime.server_visits);
+        }
+    }
+
     fn set_failed(&mut self) {
         self.install.status = InstallStatus::Failed;
     }
@@ -71,5 +88,26 @@ pub fn mark_failed(directory: &Path) -> Result<(), ProfileUpdateError> {
         profile.set_failed();
         Ok(())
     })?;
+    Ok(())
+}
+
+/// Only the instance that actually ran may receive this session.
+pub fn record_playtime(
+    directory: &Path,
+    id: &str,
+    end: u64,
+    seconds: u64,
+    server: Option<&str>,
+) -> Result<(), ProfileUpdateError> {
+    super::update::edit_field(
+        directory,
+        id,
+        || true,
+        super::update::EditFinalization::None,
+        |profile, document| {
+            profile.record_session(&mut document["playtime"], end, seconds, server);
+            Ok(())
+        },
+    )?;
     Ok(())
 }

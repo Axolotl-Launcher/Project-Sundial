@@ -11,9 +11,9 @@ use axlauncher_core::desktop::installation::InstanceUpgradeProgress;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, App, Button, Context, DesignIcon, DismissEvent, Div, FontWeight, Icon,
-    IntoElement, ProgressState, Render, ScrollableElement, Sizable, Window, div, h_flex,
+    IntoElement, ProgressState, Render, Sizable, Window, div, h_flex,
     library::{self, Tone, button},
-    motion, primary_button, px, quiet_progress, v_flex, workflow,
+    motion, page_scroll, primary_button, px, quiet_progress, v_flex, workflow,
 };
 
 impl Phase {
@@ -164,11 +164,8 @@ impl UpgradeEditor {
             );
         let invalid =
             self.form.read(cx).game_selection(cx).is_some() && self.selected_game(cx).is_none();
-        v_flex()
-            .id("upgrade-choose")
-            .size_full()
+        let body = v_flex()
             .gap_3()
-            .overflow_y_scrollbar()
             .child(current)
             .child(self.form.clone())
             .children(error.map(|message| notice(message.to_owned(), true, cx)))
@@ -180,7 +177,8 @@ impl UpgradeEditor {
                         .text_color(cx.theme().muted_foreground)
                         .child(tr(cx, "upgrade.choose-different")),
                 )
-            })
+            });
+        page_scroll("upgrade-choose", body)
     }
 
     fn footer(&self, cx: &Context<'_, Self>) -> Div {
@@ -279,18 +277,13 @@ fn progress(stage: InstanceUpgradeProgress, cx: &App) -> impl IntoElement + use<
     for (index, item) in phases.into_iter().enumerate() {
         steps = steps.child(progress_row(index, active, tr(cx, progress_key(item)), cx));
     }
-    v_flex()
-        .id("upgrade-running")
-        .flex_1()
-        .min_h_0()
-        .overflow_y_scrollbar()
-        .items_center()
-        .child(steps.child(quiet_progress(
-            "upgrade-progress",
-            tr(cx, progress_key(stage)),
-            ProgressState::Indeterminate,
-            cx,
-        )))
+    let body = v_flex().items_center().child(steps.child(quiet_progress(
+        "upgrade-progress",
+        tr(cx, progress_key(stage)),
+        ProgressState::Indeterminate,
+        cx,
+    )));
+    page_scroll("upgrade-running", body)
 }
 
 fn progress_row(index: usize, active: usize, label: &'static str, cx: &App) -> Div {

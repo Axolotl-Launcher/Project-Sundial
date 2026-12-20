@@ -24,6 +24,7 @@ mod failure;
 mod file_pool;
 pub mod health;
 pub mod metadata;
+pub mod minecraft_status;
 mod mirrors;
 pub mod project_images;
 #[path = "transfer/race.rs"]

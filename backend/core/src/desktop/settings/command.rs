@@ -116,6 +116,7 @@ impl From<axlauncher_state::SettingsError> for SettingsCommandError {
 /// The kind of change carried by a committed settings event.
 #[derive(Debug, Clone)]
 pub enum SettingsChangeView {
+    Home,
     InstanceFavorites,
     Workspace,
     MinecraftRoots,
@@ -139,6 +140,7 @@ pub enum SettingsChangeView {
 /// One settings mutation submitted through the backend scheduler.
 #[derive(Debug, Clone)]
 pub enum SettingsRequest {
+    Home(super::HomePreferences),
     InstanceFavorite(String, bool),
     Workspace(Option<PathBuf>),
     CancelWorkspaceChange,
@@ -272,6 +274,10 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
             SettingsChangeView::MinecraftRoots,
             RootChange::Remove(*id),
         )),
+        SettingsRequest::Home(value) => Ok(single(
+            SettingsChangeView::Home,
+            SettingsChange::Home(value.clone()),
+        )),
         SettingsRequest::InstanceFavorite(key, enabled) => Ok(single(
             SettingsChangeView::InstanceFavorites,
             SettingsChange::InstanceFavorite(key.clone(), *enabled),
@@ -284,14 +290,7 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
             SettingsChangeView::LauncherLanguage(*language),
             SettingsChange::LauncherLanguage(*language),
         )),
-        SettingsRequest::DefaultGameLanguage(raw) => {
-            let language =
-                normalize_game_language(raw).ok_or(SettingsCommandError::InvalidGameLanguage)?;
-            Ok(single(
-                SettingsChangeView::DefaultGameLanguage(language.clone()),
-                SettingsChange::DefaultGameLanguage(language),
-            ))
-        }
+        SettingsRequest::DefaultGameLanguage(raw) => game_language(raw),
         SettingsRequest::DownloadLimits {
             connections,
             bytes_per_second,
@@ -367,4 +366,12 @@ fn environment(
         },
         mutation: SettingsMutation::Changes(changes),
     })
+}
+
+fn game_language(raw: &str) -> Result<PreparedSettings, SettingsCommandError> {
+    let language = normalize_game_language(raw).ok_or(SettingsCommandError::InvalidGameLanguage)?;
+    Ok(single(
+        SettingsChangeView::DefaultGameLanguage(language.clone()),
+        SettingsChange::DefaultGameLanguage(language),
+    ))
 }

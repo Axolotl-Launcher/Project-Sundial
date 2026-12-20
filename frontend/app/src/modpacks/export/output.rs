@@ -9,10 +9,9 @@ use axlauncher_core::desktop::modpacks::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Context, DesignIcon, Div, Icon, IntoElement, ProgressState,
-    ScrollableElement, div,
+    ActiveTheme, AnyElement, Context, DesignIcon, Div, Icon, IntoElement, ProgressState, div,
     library::{Tone, button},
-    px, quiet_progress, v_flex, workflow,
+    page_scroll, px, quiet_progress, v_flex, workflow,
 };
 use axlauncher_ui::{App, Button, primary_button};
 use std::path::PathBuf;
@@ -218,11 +217,8 @@ fn running(sample: ModpackExportProgressEvent, cx: &axlauncher_ui::App) -> Div {
 }
 
 fn complete(result: &ModpackExportResult, cx: &axlauncher_ui::App) -> AnyElement {
-    v_flex()
-        .id("export-result")
+    let body = v_flex()
         .debug_selector(|| "export-result".into())
-        .size_full()
-        .overflow_y_scrollbar()
         .gap_3()
         .items_center()
         .pt_6()
@@ -244,8 +240,8 @@ fn complete(result: &ModpackExportResult, cx: &axlauncher_ui::App) -> AnyElement
                 .text_sm()
                 .text_color(cx.theme().warning)
                 .child(warning.clone())
-        }))
-        .into_any_element()
+        }));
+    page_scroll("export-result", body).into_any_element()
 }
 
 pub(crate) fn stage_key(stage: ModpackExportStage) -> &'static str {

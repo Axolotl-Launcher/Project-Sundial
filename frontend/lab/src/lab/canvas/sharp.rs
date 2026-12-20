@@ -55,7 +55,7 @@ impl Sharp {
             .copied()
             .collect::<Vec<_>>();
         let removed = stale.into_iter().filter_map(|key| self.copies.remove(&key));
-        removed.for_each(|copy| cx.drop_image(copy.image, None));
+        removed.for_each(|copy| axlauncher_ui::defer_drop_image(copy.image, cx));
     }
 }
 

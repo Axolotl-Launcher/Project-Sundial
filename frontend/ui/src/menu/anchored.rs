@@ -21,6 +21,8 @@ use crate::{
     Render, RenderOnce, Styled, WeakEntity, Window, div, surfaces::anchored_menu,
 };
 
+/// Draws the trigger for the popup's current open state.
+pub(crate) type Trigger = Box<dyn FnOnce(bool, &App) -> AnyElement>;
 type ViewFactory = Rc<dyn Fn(&Entity<AnchoredHost>, &mut Window, &mut App) -> OpenView>;
 
 struct OpenView {
@@ -155,6 +157,24 @@ pub(crate) fn anchored_view_popup<V>(
 where
     V: Render + Focusable + EventEmitter<DismissEvent> + 'static,
 {
+    anchored_view_popup_for(id, button_trigger(trigger), anchor, overlay_closable, build)
+}
+
+fn button_trigger(trigger: Button) -> Trigger {
+    Box::new(move |open, _| trigger.open(open).into_any_element())
+}
+
+/// Anchors a lazily constructed view entity to a trigger drawn for its open state.
+pub(crate) fn anchored_view_popup_for<V>(
+    id: ElementId,
+    trigger: Trigger,
+    anchor: Anchor,
+    overlay_closable: bool,
+    build: impl Fn(&mut Window, &mut App) -> Entity<V> + 'static,
+) -> AnyElement
+where
+    V: Render + Focusable + EventEmitter<DismissEvent> + 'static,
+{
     let build = Rc::new(build);
     let factory: ViewFactory = Rc::new(move |host, window, cx| {
         let view = build(window, cx);
@@ -191,7 +211,7 @@ pub(crate) fn anchored_element_popup(
 ) -> AnyElement {
     AnchoredPopup {
         id,
-        trigger,
+        trigger: button_trigger(trigger),
         anchor,
         overlay_closable,
         factory: None,
@@ -203,7 +223,7 @@ pub(crate) fn anchored_element_popup(
 #[derive(gpui_kit::IntoElement)]
 struct AnchoredPopup {
     id: ElementId,
-    trigger: Button,
+    trigger: Trigger,
     anchor: Anchor,
     overlay_closable: bool,
     factory: Option<ViewFactory>,
@@ -221,7 +241,7 @@ impl RenderOnce for AnchoredPopup {
 
         let trigger = wrap_trigger(
             self.id.clone(),
-            self.trigger,
+            (self.trigger)(open, cx),
             open,
             &host,
             self.factory.as_ref(),
@@ -248,7 +268,7 @@ impl RenderOnce for AnchoredPopup {
 
 fn wrap_trigger(
     id: ElementId,
-    trigger: Button,
+    trigger: AnyElement,
     was_open: bool,
     host: &Entity<AnchoredHost>,
     factory: Option<&ViewFactory>,
@@ -275,7 +295,7 @@ fn wrap_trigger(
                 host.toggle_by_click(was_open, click_factory.as_ref(), window, cx);
             });
         })
-        .child(trigger.open(was_open))
+        .child(trigger)
         .into_any_element()
 }
 

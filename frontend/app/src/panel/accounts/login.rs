@@ -20,6 +20,11 @@ pub(super) use axlauncher_core::desktop::accounts::Method;
 pub(super) struct Attempt {
     pub(super) stage: Stage,
     pub(super) cancellation: SignInCancellation,
+    pub(super) method: Method,
+    launcher: LauncherId,
+    expected: Option<AccountId>,
+    /// The method to restart with once this attempt has been cancelled.
+    restart: Option<Method>,
 }
 
 pub(super) enum Stage {
@@ -61,6 +66,10 @@ impl AccountsPanel {
         self.login = Some(Attempt {
             stage: Stage::Starting,
             cancellation,
+            method,
+            launcher,
+            expected,
+            restart: None,
         });
         self.error = None;
         cx.spawn(async move |view, cx| {
@@ -100,18 +109,46 @@ impl AccountsPanel {
         if !self.is_current(service) {
             return;
         }
-        self.login = None;
+        let finished = self.login.take();
         match result {
             Ok(snapshot) => {
                 self.adding = self.adding && snapshot.is_none();
+                let cancelled = snapshot.is_none();
                 self.finish_account_change(snapshot, None, cx);
+                self.restart_sign_in(finished.filter(|_| cancelled), cx);
             }
             Err(error) => self.finish_account_change(None, Some(error), cx),
         }
     }
 
+    /// Starts the method the user switched to while `cancelled` was running.
+    fn restart_sign_in(&mut self, cancelled: Option<Attempt>, cx: &mut Context<'_, Self>) {
+        let Some(attempt) = cancelled else {
+            return;
+        };
+        if let Some(method) = attempt.restart {
+            self.sign_in(attempt.launcher, method, attempt.expected, cx);
+        }
+    }
+
+    /// Cancels the running attempt and starts again with `method`.
+    pub(super) fn switch_method(&mut self, method: Method, cx: &mut Context<'_, Self>) {
+        let Some(attempt) = &mut self.login else {
+            return;
+        };
+        if attempt.method == method || !attempt.cancellation.0.is_pending() {
+            return;
+        }
+        attempt.method = method;
+        attempt.stage = Stage::Starting;
+        attempt.restart = Some(method);
+        attempt.cancellation.0.cancel();
+        cx.notify();
+    }
+
     pub(super) fn cancel_sign_in(&mut self, cx: &mut Context<'_, Self>) {
-        if let Some(attempt) = &self.login {
+        if let Some(attempt) = &mut self.login {
+            attempt.restart = None;
             attempt.cancellation.0.cancel();
         }
         cx.notify();

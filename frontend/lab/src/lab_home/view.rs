@@ -8,7 +8,7 @@ use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Context, Div, IconName, IntoElement, Label, PageLayout, Render,
-    ScrollableElement, SurfaceLevels, TagKind, Window, compact_select, div, h_flex, img, motion,
+    SurfaceLevels, TagKind, Window, compact_select, div, h_flex, img, motion, page_scroll,
     primary_button, px, search_input, secondary_button, square_icon_button, tag, v_flex,
 };
 
@@ -207,14 +207,7 @@ impl LabHome {
             .min_h_0()
             .bg(SurfaceLevels::current(cx).floor)
             .child(self.header(layout, cx))
-            .child(
-                v_flex()
-                    .id("lab-tools")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scrollbar()
-                    .child(layout.body().child(self.list(cx))),
-            )
+            .child(page_scroll("lab-tools", layout.body().child(self.list(cx))))
             .into_any_element()
     }
 }
