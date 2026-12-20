@@ -8,6 +8,12 @@ use std::num::{NonZeroU64, NonZeroUsize};
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, atomic::AtomicU64};
 
+use crate::stage::{Stage, Staged};
+use crate::{
+    ranges::{FileTransfer, TransferMode},
+    retry::WaitBudget,
+    verify::verify,
+};
 use axlauncher_download_spi::{DownloadFailure, ExtraDigest, TransferStats};
 use axlauncher_network_spi::Network;
 use axlauncher_storage::AtomicFile;
@@ -15,25 +21,31 @@ use axlauncher_storage::AtomicFile;
 use crate::DownloadJob;
 use crate::blocking::{blocking, until_cancelled};
 use crate::resources::Quotas;
-use crate::retry::WaitBudget;
+
 use crate::transfer::{TransferError, TransferResources};
-use crate::verify::{Verification, already_verified, has_digest};
+use crate::verify::{Verification, already_verified, trusted};
 use crate::weighted::WeightedConnections;
 
-mod policy;
+mod admission;
+mod candidates;
+mod rescue;
 mod source;
-mod sources;
-pub use policy::DownloadPolicy;
-use source::{Source, SourcePriority, SourceResources, source_failure};
-use sources::ordered_sources;
+mod workers;
+pub use crate::profile::DownloadPolicy;
+use admission::SourceResources;
+use candidates::Candidates;
+use source::{Source, SourcePriority};
+pub use workers::DownloadWorkers;
 
 /// The scheduler and shared resources for full and ranged file transfers.
 pub struct DownloadEngine {
+    storage: std::sync::RwLock<Option<axlauncher_storage::DataDir>>,
     policy: DownloadPolicy,
     resources: TransferResources,
     hosts: Quotas<String>,
+    lanes: [rescue::LaneFiles; 3],
     destinations: Quotas<PathBuf>,
-    connection_shares: [WeightedConnections; 2],
+    connection_shares: [WeightedConnections; 3],
 }
 
 impl Default for DownloadEngine {
@@ -46,12 +58,14 @@ impl DownloadEngine {
     /// A policy instance whose jobs share connection, buffer and bandwidth quotas.
     pub fn new(policy: DownloadPolicy) -> Self {
         Self {
+            storage: std::sync::RwLock::default(),
             resources: TransferResources::new(
                 policy.connections,
                 policy.buffer_bytes,
                 policy.bytes_per_second,
             ),
             hosts: Quotas::default(),
+            lanes: Default::default(),
             destinations: Quotas::default(),
             connection_shares: std::array::from_fn(|_| {
                 WeightedConnections::new(policy.connections.get(), policy.min_split.get())
@@ -64,6 +78,14 @@ impl DownloadEngine {
     pub fn shared() -> &'static Self {
         static SHARED_ENGINE: LazyLock<DownloadEngine> = LazyLock::new(DownloadEngine::default);
         &SHARED_ENGINE
+    }
+
+    /// Installs the launcher storage scope used by resumable file transfers.
+    pub fn initialize_storage(&self, data: axlauncher_storage::DataDir) {
+        *self
+            .storage
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(data);
     }
 
     /// Changes global connection admission immediately for queued jobs.
@@ -81,13 +103,18 @@ impl DownloadEngine {
 
     /// Takes a snapshot of active connections and received bytes.
     pub fn stats(&self) -> TransferStats {
-        let (active_connections, connection_limit) = self.resources.connection_usage();
+        let (active_connections, connection_limit, window) = self.resources.connection_usage();
+        let (hedges_active, hedges_won) = self.resources.hedges.counts();
         TransferStats {
+            window,
+            hedges_active,
+            hedges_won,
             active_connections,
             connection_limit,
             connections_per_file: self.policy.connections_per_file.get(),
             protocol: self.policy.protocol,
             bytes_received: self.resources.bytes_received(),
+            resumed_bytes: self.resources.resumed_bytes(),
         }
     }
 
@@ -113,7 +140,7 @@ impl DownloadEngine {
         job: DownloadJob<'_>,
         verify: impl Fn(&mut File) -> io::Result<()> + Send + Sync + 'static,
     ) -> Result<(), String> {
-        let verify: Verification = Arc::new(verify);
+        let verify = Verification::Custom(Arc::new(verify));
         self.download_job(
             network,
             job,
@@ -139,7 +166,7 @@ impl DownloadEngine {
         begin_commit: impl FnOnce() -> bool,
         written: &Arc<AtomicU64>,
     ) -> Result<(), DownloadFailure> {
-        let verify = digest.map(crate::verify::extra_digest);
+        let verify = digest.map(Verification::Digest);
         self.download_job(
             network,
             job,
@@ -160,6 +187,11 @@ impl DownloadEngine {
         begin_commit: impl FnOnce() -> bool,
         written: &Arc<AtomicU64>,
     ) -> Result<(), DownloadFailure> {
+        let storage = self
+            .storage
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
         let mut cancelled = std::pin::pin!(cancelled);
         let path = std::path::absolute(job.destination).map_err(|error| error.to_string())?;
         let exclusive = self.destinations.for_key(path, NonZeroUsize::MIN);
@@ -168,9 +200,23 @@ impl DownloadEngine {
             () = &mut cancelled => return Err(cancelled_error()),
             lease = exclusive.acquire() => lease,
         };
-        let staged = until_cancelled(self.prepare(network, job, verify, written), cancelled)
+        let resources = SourceResources::new(
+            &self.policy,
+            &self.resources,
+            &self.hosts,
+            &self.connection_shares,
+            storage.as_ref(),
+        );
+        let result = until_cancelled(
+            self.prepare(network, job, verify, written, &resources),
+            cancelled,
+        )
+        .await;
+        resources
+            .flush()
             .await
-            .ok_or_else(cancelled_error)??;
+            .map_err(|e| TransferError::Disk(e).to_string())?;
+        let staged = result.ok_or_else(cancelled_error)??;
         if !begin_commit() {
             return Err(cancelled_error());
         }
@@ -190,69 +236,72 @@ impl DownloadEngine {
         job: DownloadJob<'_>,
         verify: Option<&Verification>,
         written: &Arc<AtomicU64>,
-    ) -> Result<Option<AtomicFile>, DownloadFailure> {
+        resources: &SourceResources<'_>,
+    ) -> Result<Option<Staged>, DownloadFailure> {
         if already_verified(job, verify)
             .await
             .map_err(|error| error.to_string())?
         {
             return Ok(None);
         }
-        self.try_sources(network, job, verify, written)
+        if job.purpose == axlauncher_download_spi::DownloadPurpose::GameAsset {
+            self.resources.connections.begin_assets();
+        }
+        let mut candidates = Candidates::new(job, trusted(job, verify));
+        let lane = &self.lanes[crate::connections::Lane::for_purpose(job.purpose) as usize];
+        candidates
+            .run(resources, network, verify, written, lane)
             .await
             .map(Some)
     }
+}
 
-    async fn try_sources(
-        &self,
-        network: &impl Network,
-        job: DownloadJob<'_>,
-        verify: Option<&Verification>,
-        written: &Arc<AtomicU64>,
-    ) -> Result<AtomicFile, DownloadFailure> {
-        let mut sources: Vec<_> = ordered_sources(network, job.sources, has_digest(job, verify))
-            .into_iter()
-            .map(|url| Source::new(url, job))
-            .collect();
-        let resources = SourceResources::new(
-            &self.policy,
-            &self.resources,
-            &self.hosts,
-            &self.connection_shares,
-        );
-        let mut wait = WaitBudget::default();
-        while let Some(source) = self.ready_source(&mut sources, &mut wait).await {
-            let error = match source
-                .attempt(&resources, network, job, verify, &mut wait, written)
-                .await
-            {
-                Ok(staging) => return Ok(staging),
-                Err(error @ TransferError::Disk(_)) => return Err(error.to_string().into()),
-                Err(error) => error,
-            };
-            source.failed(error);
+async fn receive_file(
+    strategy: FileTransfer<'_, '_, impl Network>,
+    engine: &SourceResources<'_>,
+    check: Option<&Verification>,
+    paused: &mut Option<AtomicFile>,
+    mode: &mut TransferMode,
+    wait: &mut WaitBudget,
+) -> Result<Staged, TransferError> {
+    let transfer = strategy.transfer;
+    let job = transfer.plan.job;
+    let written = strategy.written;
+    if let Some(result) = engine.resume_file(&strategy, check, mode, wait).await? {
+        return Ok(result);
+    }
+    let primary = async {
+        let mut staging = receive_to_disk(strategy, job, paused, mode, wait).await?;
+        verify(staging.file(), job, check).await?;
+        Ok(staging)
+    };
+    transfer
+        .compete(Box::pin(primary), check, written)
+        .await
+        .map(Staged::Temp)
+}
+
+async fn receive_to_disk(
+    transfer: FileTransfer<'_, '_, impl Network>,
+    job: DownloadJob<'_>,
+    paused: &mut Option<AtomicFile>,
+    mode: &mut TransferMode,
+    wait: &mut WaitBudget,
+) -> Result<AtomicFile, TransferError> {
+    let mut staging = match paused.take() {
+        Some(staging) => staging,
+        None => Stage::create(job.destination).await?,
+    };
+    if let Err(error) = transfer
+        .run(job.destination, job.size, &mut staging, mode, wait)
+        .await
+    {
+        if matches!(mode, TransferMode::Paused(_)) {
+            *paused = Some(staging);
         }
-        Err(source_failure(&sources, job.sources))
+        return Err(error);
     }
-
-    async fn ready_source<'a, 'url>(
-        &self,
-        sources: &'a mut [Source<'url>],
-        wait: &mut WaitBudget,
-    ) -> Option<&'a mut Source<'url>> {
-        let (mut index, mut priority) = self.next_candidate(sources)?;
-        while !sources[index].ready(priority, wait).await {
-            (index, priority) = self.next_candidate(sources)?;
-        }
-        Some(&mut sources[index])
-    }
-
-    fn next_candidate(&self, sources: &[Source<'_>]) -> Option<(usize, SourcePriority)> {
-        sources
-            .iter()
-            .enumerate()
-            .filter_map(|(index, source)| Some((index, source.priority(&self.resources)?)))
-            .min_by_key(|(_, priority)| (priority.delay, priority.used))
-    }
+    Ok(staging)
 }
 
 fn cancelled_error() -> DownloadFailure {

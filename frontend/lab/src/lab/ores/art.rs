@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Ore toggle images and pixel-art map textures, derived once from the bundled artwork.
+//! Ore toggle images and pixel-art map textures derived from the bundled artwork.
 
 use super::ores::{Art, ORES, OreDef};
 use crate::lab::{InvalidSlice, Lab, icons::render_image, items::Items};
 use axlauncher_core::desktop::seed_map::ores::OreKind;
-use axlauncher_ui::{AppContext, Context, RenderImage};
+use axlauncher_ui::{App, AppContext, Context, RenderImage};
 use image::{RgbaImage, imageops};
 use std::{collections::HashMap, sync::Arc};
 
@@ -58,6 +58,15 @@ fn texture(source: &RgbaImage, alpha: f32) -> Arc<RenderImage> {
 }
 
 impl OreArt {
+    fn release(&mut self, cx: &mut App) {
+        for (_, image) in self.buttons.drain() {
+            cx.drop_image(image, None);
+        }
+        for (_, image) in self.textures.drain() {
+            cx.drop_image(image, None);
+        }
+    }
+
     pub fn build(items: &Items) -> Self {
         let mut art = Self::default();
         for ore in &ORES {
@@ -98,23 +107,33 @@ impl OreArt {
 }
 
 impl Lab {
-    /// Decodes the item atlas and the ore artwork off the UI thread once.
-    pub(in crate::lab) fn load_items(&mut self, cx: &mut Context<'_, Self>) {
-        if self.items.read(cx).is_loaded() || self.items_loading {
+    pub(in crate::lab) fn release_items(&mut self, cx: &mut Context<'_, Self>) {
+        self.items_loading = None;
+        self.ore_art.release(cx);
+        if !self.items.read(cx).is_loaded() {
             return;
         }
-        self.items_loading = true;
+        self.items.update(cx, |catalog, cx| {
+            catalog.release_images(cx);
+            *catalog = Arc::default();
+        });
+    }
+
+    /// Decodes the item atlas and the ore artwork off the UI thread.
+    pub(in crate::lab) fn load_items(&mut self, cx: &mut Context<'_, Self>) {
+        if self.root.is_none() || self.items.read(cx).is_loaded() || self.items_loading.is_some() {
+            return;
+        }
         let job = cx.background_spawn(async move {
             let items = Items::load()?;
             let art = OreArt::build(&items);
             Ok::<_, crate::lab::items::ItemsError>((items, art))
         });
-        cx.spawn(async move |view, cx| {
+        self.items_loading = Some(cx.spawn(async move |view, cx| {
             let loaded = job.await;
             let update = view.update(cx, |lab, cx| lab.items_loaded(loaded, cx));
             update.unwrap_or_else(|error| tracing::debug!(%error, "Seed map closed"));
-        })
-        .detach();
+        }));
     }
 
     fn items_loaded(
@@ -122,12 +141,13 @@ impl Lab {
         loaded: Result<(Items, OreArt), crate::lab::items::ItemsError>,
         cx: &mut Context<'_, Self>,
     ) {
-        self.items_loading = false;
+        self.items_loading = None;
         match loaded {
             Ok((items, art)) => {
                 self.items
                     .update(cx, |catalog, _| *catalog = Arc::new(items));
                 self.ore_art = art;
+                self.refresh_ores(cx);
             }
             Err(error) => self.error = Some(InvalidSlice::Engine(error.to_string())),
         }

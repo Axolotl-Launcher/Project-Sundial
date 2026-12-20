@@ -12,12 +12,13 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use axlauncher_network_spi::FetchError;
+use axlauncher_network_spi::{DownloadProtocol, FetchError};
 use reqwest::{Client, ClientBuilder};
 use url::Url;
 
 /// Connection pools per multiplexed file client.
 const SHARDS: usize = 8;
+
 /// Large enough for about 100 MiB/s per connection at a 150 ms round trip.
 const CONNECTION_WINDOW: u32 = 16 * 1024 * 1024;
 const STREAM_WINDOW: u32 = 4 * 1024 * 1024;
@@ -30,7 +31,7 @@ const KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(5);
 pub(super) struct ClientFactory {
     pub(super) resolver: Arc<super::dns::DohResolver>,
     pub(super) user_agent: String,
-    pub(super) allow: Option<fn(&Url) -> bool>,
+    pub(super) policy: super::redirects::Policy,
 }
 
 impl ClientFactory {
@@ -38,9 +39,9 @@ impl ClientFactory {
         Client::builder()
             .dns_resolver(self.resolver.clone())
             .user_agent(&self.user_agent)
-            .redirect(super::redirect_policy(self.allow))
+            .redirect(self.policy.redirects())
             .pool_idle_timeout(Duration::from_secs(15 * 60))
-            .connect_timeout(Duration::from_secs(15))
+            .connect_timeout(Duration::from_secs(8))
     }
 }
 
@@ -75,11 +76,13 @@ impl FileTransports {
 pub(super) struct FileClients {
     factory: Option<ClientFactory>,
     transports: OnceLock<Result<FileTransports, String>>,
+    warmed: Mutex<HashMap<(String, DownloadProtocol), Arc<Warmup>>>,
 }
 
 impl FileClients {
     pub(super) fn ready(transports: FileTransports) -> Self {
         Self {
+            warmed: Mutex::default(),
             factory: None,
             transports: OnceLock::from(Ok(transports)),
         }
@@ -87,6 +90,7 @@ impl FileClients {
 
     pub(super) fn lazy(factory: ClientFactory) -> Self {
         Self {
+            warmed: Mutex::default(),
             factory: Some(factory),
             transports: OnceLock::new(),
         }
@@ -105,6 +109,54 @@ impl FileClients {
             .map_err(|error| FetchError::Fatal(error.clone()))
     }
 
+    pub(super) async fn preconnect(&self, origin: &str, protocol: DownloadProtocol) {
+        if self.factory.is_none() {
+            return;
+        }
+        let Ok(files) = self.get() else { return };
+        // A bounded HEAD primes the actual transfer pool without copying paths or queries.
+        let head = async |client: &Client| {
+            client
+                .head(origin)
+                .timeout(Duration::from_secs(2))
+                .send()
+                .await
+        };
+        let request = async {
+            match protocol {
+                DownloadProtocol::Http1 => head(&files.http1).await,
+                DownloadProtocol::Automatic => files.auto.send(origin, head).await,
+                DownloadProtocol::Http2 => files.http2.send(origin, head).await,
+            }
+        };
+        self.warm_once(
+            origin,
+            protocol,
+            crate::redirects::PRECONNECT.scope((), request),
+        )
+        .await;
+    }
+
+    async fn warm_once<T, E>(
+        &self,
+        origin: &str,
+        protocol: DownloadProtocol,
+        request: impl Future<Output = Result<T, E>>,
+    ) {
+        let warmup = self
+            .warmed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry((origin.to_owned(), protocol))
+            .or_default()
+            .clone();
+        let Ok(_guard) = warmup.first.try_lock() else {
+            return;
+        };
+        if !warmup.ready.load(Ordering::Acquire) && request.await.is_ok() {
+            warmup.ready.store(true, Ordering::Release);
+        }
+    }
     pub(super) fn is_built(&self) -> bool {
         self.transports.get().is_some()
     }

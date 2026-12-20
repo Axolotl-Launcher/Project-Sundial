@@ -16,7 +16,7 @@ use tokio::time::Instant;
 use super::range_identity::{representation, split_engine};
 use super::retry_tests::{ALTERNATE, Body, OLD_TAG, PRIMARY, Script, job, paused, whole};
 use super::{DownloadEngine, DownloadPolicy, test_tempfile};
-use crate::ranges::MIN_RANGE_BYTES;
+const MIN_RANGE_BYTES: u64 = 1024 * 1024;
 
 #[test]
 fn four_adjacent_failed_ranges_share_a_single_recovery() {
@@ -41,11 +41,12 @@ async fn check_simultaneous_failures(width: usize, disjoint: bool) {
         if url == ALTERNATE {
             return Ok(whole(vec![b'a'; total as usize], false));
         }
-        let failed =
-            initial && (!disjoint || (range.interval.start / MIN_RANGE_BYTES).is_multiple_of(2));
+        let failed = !disjoint && initial
+            || disjoint && (range.interval.start / MIN_RANGE_BYTES).is_multiple_of(2);
         Ok(partial(range, total, failed))
     });
     let engine = DownloadEngine::new(DownloadPolicy {
+        connections: NonZeroUsize::new(width).unwrap(),
         connections_per_file: NonZeroUsize::new(width).unwrap(),
         min_split: NonZeroU64::new(MIN_RANGE_BYTES).unwrap(),
         ..DownloadPolicy::default()
@@ -132,7 +133,10 @@ async fn check_throttled_range(use_alternate: bool) {
     if use_alternate {
         assert_eq!(calls[2], (false, 0, calls[1].2));
     } else {
-        assert_eq!((calls[2].0, calls[2].1), (true, MIN_RANGE_BYTES));
+        assert_eq!(
+            (calls[2].0, calls[2].1),
+            (true, crate::resources::BUFFER_BYTES as u64)
+        );
         assert!(calls[2].2 >= calls[1].2 + Duration::from_secs(5));
     }
     assert_eq!(fs::read(destination).unwrap(), vec![b'a'; total as usize]);

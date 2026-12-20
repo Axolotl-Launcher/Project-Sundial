@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use axlauncher_download_spi::{DownloadOutcome, MissingFile};
-use axlauncher_network_spi::{DownloadMirror, FetchError};
+use axlauncher_network_spi::{DownloadCandidate, FetchError};
 use futures::StreamExt;
 use futures::executor::block_on;
 
@@ -35,7 +35,7 @@ async fn download_all(
 
 fn missing_file(root: &Path, name: &str, sha1: &str, size: u64) -> MissingFile {
     MissingFile {
-        mode: axlauncher_download_spi::DownloadMode::Batch,
+        purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
         url: format!("https://example.invalid/{name}"),
         path: root.join(name),
         sha1: Some(sha1.into()),
@@ -126,7 +126,7 @@ fn the_engine_tries_explicit_sources_before_a_fallback_mirror_and_deduplicates_i
             size: file.size,
             sha1: file.sha1.as_deref(),
             sha1_alternatives: &[],
-            mode: axlauncher_download_spi::DownloadMode::Batch,
+            purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
         },
     ));
     assert!(result.is_ok());
@@ -168,11 +168,22 @@ impl Network for UnavailableMirror {
         }
     }
 
-    fn download_mirror(&self, url: &str, _: bool) -> Option<DownloadMirror> {
-        (url == ABSENT_ORIGIN).then(|| DownloadMirror {
-            url: TIMING_OUT_SOURCE.into(),
-            preferred: true,
-        })
+    fn download_candidates(
+        &self,
+        urls: &[&str],
+        _trusted: bool,
+        _: Option<u64>,
+    ) -> Vec<DownloadCandidate> {
+        let mut result: Vec<_> = urls
+            .iter()
+            .map(|&url| DownloadCandidate::from(url))
+            .collect();
+        if urls.contains(&ABSENT_ORIGIN) {
+            let mut item = DownloadCandidate::from(TIMING_OUT_SOURCE);
+            item.role = axlauncher_network_spi::Role::Mirror;
+            result.insert(0, item);
+        }
+        result
     }
 }
 
@@ -193,7 +204,7 @@ fn additional_verification_rejects_cached_and_downloaded_bytes_before_promotion(
         size: Some(3),
         sha1: Some(ABC_SHA1),
         sha1_alternatives: &[WORD_SHA1.into()],
-        mode: axlauncher_download_spi::DownloadMode::Batch,
+        purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
     };
     let engine = DownloadEngine::default();
     let check = |file: &mut fs::File| {
@@ -230,12 +241,21 @@ impl Network for MirroredNetwork {
         .to_vec())
     }
 
-    fn download_mirror(&self, _url: &str, has_digest: bool) -> Option<DownloadMirror> {
-        assert!(has_digest);
-        Some(DownloadMirror {
-            url: "https://mirror.invalid/file".into(),
-            preferred: self.preferred,
-        })
+    fn download_candidates(
+        &self,
+        urls: &[&str],
+        trusted: bool,
+        _: Option<u64>,
+    ) -> Vec<DownloadCandidate> {
+        let mut result: Vec<_> = urls
+            .iter()
+            .map(|&url| DownloadCandidate::from(url))
+            .collect();
+        assert!(trusted);
+        let mut item = DownloadCandidate::from("https://mirror.invalid/file");
+        item.role = axlauncher_network_spi::Role::Mirror;
+        result.insert(if self.preferred { 0 } else { result.len() }, item);
+        result
     }
 }
 

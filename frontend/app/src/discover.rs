@@ -9,12 +9,14 @@ use axlauncher_core::desktop::content_catalog::{
     LocalSuggestion, ProjectKind, ProjectSummary, Provider, Query, SearchOrder, SearchScope,
     VersionSummary,
 };
-use axlauncher_core::desktop::discovery::suggest;
+use axlauncher_core::desktop::discovery::{release_unused_names, suggest};
 use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{Context, Entity, FocusHandle, InputEvent, InputState, ScrollHandle, Window};
+use axlauncher_ui::{
+    Context, Entity, FocusHandle, InputEvent, InputState, ScrollHandle, Task, Window,
+};
 use futures::channel::oneshot;
 
 use crate::i18n::tr;
@@ -45,6 +47,7 @@ mod view;
 
 const LOOKUP: UiKey = "discover.lookup";
 const SUGGESTIONS: UiKey = "discover.suggestions";
+const CACHE_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ProjectTab {
@@ -70,6 +73,7 @@ pub(super) struct Discover {
     /// Icons and covers for the preview and the pending list, kept across frames
     /// so their loads can finish.
     images: ContentImages,
+    idle_release: Option<Task<()>>,
     request: Option<PendingLookup>,
     page_turn: pagination::PageTurn,
     scheduler: FrontendScheduler,
@@ -138,6 +142,7 @@ impl Discover {
             input,
             renderer,
             images,
+            idle_release: None,
             request: None,
             page_turn: pagination::PageTurn::Idle,
             scheduler: ui_scheduler(cx),
@@ -191,6 +196,20 @@ impl Discover {
         self.order = order;
         self.clear_results(cx);
         self.submit(window, cx);
+    }
+
+    fn release_idle_cache(&mut self, cx: &mut Context<'_, Self>) {
+        cx.background_spawn(async { release_unused_names() })
+            .detach();
+        self.images.clear(cx);
+        let results = self
+            .stashed
+            .as_ref()
+            .and_then(|stash| stash.output.as_ref())
+            .or(self.output.as_ref());
+        if let Some(Output::Search { images, .. }) = results {
+            images.clear(cx);
+        }
     }
 
     fn clear_results(&mut self, cx: &mut Context<'_, Self>) {
@@ -340,6 +359,7 @@ impl Discover {
     ) {
         use preview::ProjectOrigin;
 
+        self.idle_release = None;
         self.open_catalog(cx);
         let origin = instance.map_or(ProjectOrigin::Catalog, ProjectOrigin::InstanceContent);
         self.enter_full_page(origin, cx);

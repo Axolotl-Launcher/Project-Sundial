@@ -82,8 +82,13 @@ impl From<TransferError> for ProjectImageError {
     fn from(error: TransferError) -> Self {
         match error {
             TransferError::Redirect(detail) => Self::Redirect(detail),
-            TransferError::Timeout(detail) => Self::Timeout(detail),
-            TransferError::Fetch(FetchError::Retryable(detail)) => Self::TemporaryTransport(detail),
+            TransferError::Fetch(FetchError::Transport {
+                kind: axlauncher_network_spi::TransportFailure::Timeout(_),
+                detail,
+            }) => Self::Timeout(detail),
+            TransferError::Fetch(
+                FetchError::Retryable(detail) | FetchError::Transport { detail, .. },
+            ) => Self::TemporaryTransport(detail),
             TransferError::Fetch(FetchError::HttpRetryable {
                 status,
                 retry_after,
@@ -112,7 +117,7 @@ pub async fn project_image(url: &str) -> Result<Vec<u8>, ProjectImageError> {
         .get_or_init(image_client)
         .as_ref()
         .map_err(Clone::clone)?;
-    let response = transfer::open(client, url, None, None, None, || {}).await?;
+    let response = transfer::open(client, url, None, None, None).await?;
     if response
         .length
         .is_some_and(|size| size > MAX_IMAGE_BYTES as u64)

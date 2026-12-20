@@ -11,6 +11,8 @@ use axlauncher_network::{
 use axlauncher_network_spi::ServiceHost;
 use axlauncher_state::SourcePreference;
 
+use axlauncher_network::health::{ALIYUN, BMCLAPI, MCIM};
+
 /// The provider for the current routes, reused so metadata keeps warm connections.
 ///
 /// A settings change produces a different key, so the next request rebuilds it.
@@ -33,15 +35,17 @@ impl DownloadOptions {
         metadata: SourcePreference,
         files: SourcePreference,
         maven_central: SourcePreference,
+        content_files: SourcePreference,
     ) -> Self {
         let mirrors = MirrorSettings {
             metadata: mirror_preference(metadata),
             files: mirror_preference(files),
             maven_central: mirror_preference(maven_central),
+            content_files: mirror_preference(content_files),
             hosts: MirrorHosts {
-                bmclapi: Some(service_host("bmclapi2.bangbang93.com")),
-                mcim: Some(service_host("mod.mcimirror.top")),
-                aliyun: Some(service_host("maven.aliyun.com")),
+                bmclapi: Some(service_host(BMCLAPI)),
+                mcim: Some(service_host(MCIM)),
+                aliyun: Some(service_host(ALIYUN)),
             },
         };
         Self { mirrors }
@@ -80,7 +84,7 @@ fn mirror_preference(preference: SourcePreference) -> MirrorPreference {
 }
 
 fn service_host(host: &str) -> ServiceHost {
-    ServiceHost::parse(host).unwrap_or_else(|| {
+    host.parse().unwrap_or_else(|_| {
         axlauncher_observability::fatal("Invalid built-in download host");
         std::process::abort()
     })

@@ -335,7 +335,7 @@ impl Studio {
 
     fn discard_frame(&mut self, cx: &mut App) {
         if let Some(frame) = self.image.take() {
-            cx.drop_image(frame, None);
+            axlauncher_ui::defer_drop_image(frame, cx);
         }
     }
 

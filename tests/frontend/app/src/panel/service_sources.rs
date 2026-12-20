@@ -46,15 +46,7 @@ fn settings_replies_project_only_new_commits_from_the_active_scope() {
         content: axlauncher_core::desktop::bootstrap::content_client(&events),
     };
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
-        kit::init(cx);
-        Palette::Dark.install(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| RootView::new(startup, window, cx))
-        })
-        .unwrap()
-    });
-    let mut window = VisualTestContext::from_window(handle, &app);
+    let (mut window, view) = settings_window(&app, startup);
     let workspace = root.path().join("workspace");
     std::fs::create_dir(&workspace).unwrap();
     let expected_workspace = canonical_game_path(&workspace).unwrap();
@@ -78,9 +70,34 @@ fn settings_replies_project_only_new_commits_from_the_active_scope() {
                 expected_workspace
             );
             assert!(settings.service_sources().fallen_proxy());
+            let (_, select) = view
+                .download_sources
+                .selectors()
+                .into_iter()
+                .find(|(field, _)| matches!(field, DownloadSource::ContentFiles))
+                .unwrap();
+            assert_eq!(
+                select.read(cx).selected_value(),
+                Some(&SourcePreference::Auto)
+            );
         });
     }
     app.quit();
+}
+
+fn settings_window(
+    app: &TestAppContext,
+    startup: Startup,
+) -> (VisualTestContext, Entity<RootView>) {
+    let (handle, view) = app.update(|cx| {
+        kit::init(cx);
+        Palette::Dark.install(cx);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| RootView::new(startup, window, cx))
+        })
+        .unwrap()
+    });
+    (VisualTestContext::from_window(handle, app), view)
 }
 
 fn installed_data(root: &std::path::Path) -> DataDir {
@@ -159,6 +176,7 @@ fn preferences_are_saved_independently_and_reloaded_for_new_downloads() {
     }))
     .unwrap();
     let choices = [
+        (DownloadSource::ContentFiles, SourcePreference::OfficialOnly),
         (
             DownloadSource::MinecraftMetadata,
             SourcePreference::MirrorPreferred,
@@ -181,4 +199,56 @@ fn preferences_are_saved_independently_and_reloaded_for_new_downloads() {
         assert_eq!(saved.service_sources().preference(source), preference);
     }
     assert_eq!(saved.download_connections().get(), 24);
+}
+
+#[test]
+fn confirming_official_only_for_content_does_not_change_minecraft_files() {
+    let root = test_tempfile::tempdir().unwrap();
+    let data = installed_data(root.path());
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data.clone())).unwrap();
+    let app = TestAppContext::single();
+    let (mut window, view) = settings_window(&app, Startup::from_snapshot(snapshot));
+    let select = app.read(|cx| view.read(cx).download_sources.content_files.clone());
+    window.update(|_, cx| {
+        select.update(cx, |_, cx| {
+            cx.emit(super::SelectEvent::Confirm(Some(
+                SourcePreference::OfficialOnly,
+            )));
+        });
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        app.run_until_parked();
+        let saved = app.read(|cx| {
+            let view = view.read(cx);
+            let settings = view.settings.as_ref().unwrap();
+            settings
+                .service_sources()
+                .preference(DownloadSource::ContentFiles)
+                == SourcePreference::OfficialOnly
+                && select.read(cx).selected_value() == Some(&SourcePreference::OfficialOnly)
+        });
+        if saved {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "source preference did not settle"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let saved = SettingsClient::load(&data).unwrap();
+    assert_eq!(
+        saved
+            .service_sources()
+            .preference(DownloadSource::ContentFiles),
+        SourcePreference::OfficialOnly
+    );
+    assert_eq!(
+        saved
+            .service_sources()
+            .preference(DownloadSource::MinecraftFiles),
+        SourcePreference::Auto
+    );
+    app.quit();
 }

@@ -1,26 +1,21 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The thread that runs every desktop file transfer.
-//!
-//! Engine transfer futures borrow network bodies that are not `Send`, so they
-//! run concurrently on one single-threaded executor. Callers on any thread
-//! hand it an owned request and await a `Send` reply; the route networks and
-//! their pooled connections stay on this thread for the process lifetime.
+//! Hand owned requests to local executors. Both use the process-wide engine and shared route providers.
 
 use std::convert::Infallible;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, OnceLock, mpsc as sync_mpsc};
 
-use axlauncher_download_engine::DownloadEngine;
-use axlauncher_download_spi::{DownloadFailure, DownloadJob, DownloadMode, ExtraDigest};
+use axlauncher_download_engine::{DownloadEngine, DownloadWorkers};
+use axlauncher_download_spi::{DownloadFailure, DownloadJob, DownloadPurpose, ExtraDigest};
 use axlauncher_worker::Cancellation;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::oneshot;
 
 use super::Route;
 
-static SENDER: OnceLock<Result<mpsc::UnboundedSender<Request>, String>> = OnceLock::new();
+static WORKERS: OnceLock<Result<DownloadWorkers<Request>, String>> = OnceLock::new();
 
 /// One transfer with everything it needs, independent of the caller's borrows.
 pub(super) struct Request {
@@ -39,7 +34,7 @@ pub(super) struct OwnedJob {
     pub(super) sha1: Option<String>,
     pub(super) sha1_alternatives: Vec<String>,
     pub(super) size: Option<u64>,
-    pub(super) mode: DownloadMode,
+    pub(super) purpose: DownloadPurpose,
 }
 
 impl OwnedJob {
@@ -50,42 +45,17 @@ impl OwnedJob {
             sha1: job.sha1.map(str::to_owned),
             sha1_alternatives: job.sha1_alternatives.to_vec(),
             size: job.size,
-            mode: job.mode,
+            purpose: job.purpose,
         }
     }
 }
 
-/// Queues `request` on the transfer thread, starting it on first use.
 pub(super) fn submit(request: Request) -> Result<(), DownloadFailure> {
-    let sender = SENDER
-        .get_or_init(start)
+    WORKERS
+        .get_or_init(|| DownloadWorkers::start(run))
         .as_ref()
-        .map_err(|error| DownloadFailure::Other(error.clone()))?;
-    sender
-        .send(request)
-        .map_err(|_| DownloadFailure::Other("The download thread has stopped.".into()))
-}
-
-fn start() -> Result<mpsc::UnboundedSender<Request>, String> {
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|error| format!("Could not start the download runtime: {error}"))?;
-    let (sender, receiver) = mpsc::unbounded_channel();
-    std::thread::Builder::new()
-        .name("axlauncher-downloads".into())
-        .spawn(move || serve(&runtime, receiver))
-        .map_err(|error| format!("Could not start the download thread: {error}"))?;
-    Ok(sender)
-}
-
-fn serve(runtime: &tokio::runtime::Runtime, mut requests: mpsc::UnboundedReceiver<Request>) {
-    let local = tokio::task::LocalSet::new();
-    local.block_on(runtime, async move {
-        while let Some(request) = requests.recv().await {
-            drop(tokio::task::spawn_local(run(request)));
-        }
-    });
+        .map_err(|error| DownloadFailure::Other(error.clone()))?
+        .submit(request)
 }
 
 /// Runs one transfer until it settles, its caller cancels or the caller leaves.
@@ -108,7 +78,7 @@ async fn run(request: Request) {
             sha1: job.sha1.as_deref(),
             sha1_alternatives: &job.sha1_alternatives,
             size: job.size,
-            mode: job.mode,
+            purpose: job.purpose,
         };
         let cancelled = async {
             tokio::select! {

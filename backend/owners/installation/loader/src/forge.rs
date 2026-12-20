@@ -216,10 +216,9 @@ async fn locate_historical_alternate(
     match maven_metadata::locate(network, target, alternate).await {
         Ok(alternate) if alternate.sha1.is_some() => Ok((alternate, Some(primary))),
         Ok(alternate) => Ok((primary, Some(alternate))),
-        Err(LoaderError::Unavailable {
-            source: FetchError::Retryable(_) | FetchError::HttpRetryable { .. },
-            ..
-        }) => Ok((primary, None)),
+        Err(LoaderError::Unavailable { source, .. }) if source.is_retryable() => {
+            Ok((primary, None))
+        }
         Err(error) => Err(error),
     }
 }

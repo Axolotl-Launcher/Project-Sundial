@@ -11,17 +11,21 @@ use axlauncher_network_spi::Network;
 mod blocking;
 mod connections;
 mod engine;
+mod hedge;
+mod profile;
 mod ranges;
 mod resources;
+mod resume;
 mod retry;
 mod stage;
 mod transfer;
 mod verify;
+mod watch;
 mod weighted;
 
 pub use axlauncher_download_spi::{DEFAULT_CONCURRENCY, DownloadJob, TransferStats};
 pub use axlauncher_network_spi::DownloadProtocol;
-pub use engine::{DownloadEngine, DownloadPolicy};
+pub use engine::{DownloadEngine, DownloadPolicy, DownloadWorkers};
 
 // Cargo Shear scans imports inside the crate but misses the mirrored tests.
 #[cfg(test)]
@@ -72,6 +76,10 @@ mod range_recovery;
 #[cfg(test)]
 #[path = "../../../../tests/backend/owners/download_engine/src/lib/range_splitting.rs"]
 mod range_splitting;
+
+#[cfg(test)]
+#[path = "../../../../tests/backend/owners/download_engine/src/resume_scenarios.rs"]
+mod resume_scenarios;
 
 #[cfg(test)]
 #[path = "../../../../tests/backend/owners/download_engine/src/lib/assets.rs"]

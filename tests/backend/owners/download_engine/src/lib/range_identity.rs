@@ -13,7 +13,7 @@ use bytes::Bytes;
 
 use super::retry_tests::{ALTERNATE, Body, OLD_TAG, PRIMARY, SIZE, Script, job, paused, whole};
 use super::{DownloadEngine, DownloadPolicy, test_tempfile};
-use crate::ranges::MIN_RANGE_BYTES;
+const MIN_RANGE_BYTES: u64 = 1024 * 1024;
 
 pub(super) fn split_engine() -> DownloadEngine {
     DownloadEngine::new(DownloadPolicy {
@@ -158,7 +158,14 @@ fn a_trusted_digest_allows_ranges_without_an_etag() {
         split_engine()
             .download_verified(
                 &network,
-                job(&destination, &[PRIMARY], SIZE),
+                crate::DownloadJob {
+                    sha1: Some(
+                        &sha1_smol::Sha1::from(vec![b'a'; SIZE as usize])
+                            .digest()
+                            .to_string(),
+                    ),
+                    ..job(&destination, &[PRIMARY], SIZE)
+                },
                 verify_pattern,
             )
             .await
@@ -275,7 +282,14 @@ fn a_whole_file_digest_allows_rotating_redirect_signatures() {
         split_engine()
             .download_verified(
                 &network,
-                job(&destination, &[PRIMARY], SIZE),
+                crate::DownloadJob {
+                    sha1: Some(
+                        &sha1_smol::Sha1::from(vec![b'a'; SIZE as usize])
+                            .digest()
+                            .to_string(),
+                    ),
+                    ..job(&destination, &[PRIMARY], SIZE)
+                },
                 verify_pattern,
             )
             .await

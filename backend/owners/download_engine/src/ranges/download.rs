@@ -84,13 +84,17 @@ where
     let share = transfer.share;
     let mut cooldown = None;
     let mut demand = parallelism;
+    let mut endgame = false;
     loop {
         let now = Instant::now();
-        let allowed = share.map_or(parallelism, |share| share.target().max(1));
+        let (slots, allowed) = range_capacity(transfer, parallelism, &mut segments, &mut endgame);
         if cooldown.is_none() {
             dispatch(work, &mut segments, &active, allowed, now, &start);
         }
-        let hungry = cooldown.is_none() && active.len() >= allowed && segments.can_split(now);
+        let hungry = parallelism.min(slots) > active.len()
+            && cooldown.is_none()
+            && active.len() >= allowed
+            && segments.can_split(now);
         update_demand(
             share,
             &mut demand,
@@ -98,6 +102,12 @@ where
         );
         if active.is_empty()
             && let Some(error) = cooldown
+        {
+            return Err(error);
+        }
+        if active.is_empty()
+            && allowed == 0
+            && let Some(error) = work.exhausted()
         {
             return Err(error);
         }
@@ -135,10 +145,19 @@ fn dispatch<F>(
     start: impl Fn(Work, Arc<SegmentActivity>) -> F,
 ) {
     for _ in active.len()..allowed {
-        let Some(item) = work.next().or_else(|| segments.split(now).map(Work::fresh)) else {
+        let Some(item) = work.next().or_else(|| {
+            work.next_delay()
+                .is_none()
+                .then(|| segments.split(now))
+                .flatten()
+                .map(Work::fresh)
+        }) else {
             break;
         };
         let activity = segments.start(item.interval(), false);
+        if item.is_recovery() {
+            activity.prevent_split();
+        }
         active.push(start(item, activity));
     }
 }
@@ -195,14 +214,15 @@ async fn run<Net: Network>(
     mut pause: watch::Receiver<Option<u16>>,
     activity: Arc<SegmentActivity>,
 ) -> (Work, CopyResult, Arc<SegmentActivity>) {
-    let copying = transfer.segment(
-        stage,
-        source.total,
-        source.validator.as_ref(),
-        work.is_recovery(),
-        &activity,
-        initial,
-    );
+    let request = Transfer {
+        signal: crate::watch::Signal::default(),
+        ..*transfer
+    };
+    if initial.is_some() {
+        request.signal.sent();
+        request.signal.received();
+    }
+    let copying = request.copy_range(stage, source, work.is_recovery(), &activity, initial);
     let status = tokio::select! {
         biased;
         status = pause.wait_for(Option::is_some) => status.expect("active range schedule").expect("cooldown status"),
@@ -214,4 +234,28 @@ async fn run<Net: Network>(
     stage.drain().await;
     let result = activity.finish(Err(TransferError::CoolingDown(status)));
     (work, result, activity)
+}
+fn range_capacity(
+    transfer: &Transfer<'_, impl Network>,
+    parallelism: usize,
+    segments: &mut Segments,
+    endgame: &mut bool,
+) -> (usize, usize) {
+    let share = transfer.share;
+    let remaining = transfer.plan.budget.remaining(transfer.source);
+    let slots = remaining.saturating_sub(2);
+    let tail = transfer.plan.endgame && transfer.resources.endgame(transfer.lane);
+    if tail != *endgame {
+        *endgame = tail;
+        segments.endgame(tail);
+        if let Some(s) = share {
+            s.set_endgame(tail);
+        }
+    }
+    let allowed = share
+        .map_or(parallelism, |share| share.target().max(1))
+        .min(parallelism)
+        .min(slots.max(1).min(remaining));
+
+    (slots, allowed)
 }

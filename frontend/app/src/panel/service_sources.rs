@@ -20,6 +20,7 @@ const FALLEN_PROXY: UiKey = "settings.fallen-proxy";
 const DOH: UiKey = "settings.doh";
 const DOWNLOAD_SOURCE_METADATA: UiKey = "settings.download-source.metadata";
 const DOWNLOAD_SOURCE_FILES: UiKey = "settings.download-source.files";
+const DOWNLOAD_SOURCE_CONTENT: UiKey = "settings.download-source.content-files";
 const DOWNLOAD_SOURCE_MAVEN: UiKey = "settings.download-source.maven-central";
 
 fn download_source_key(source: DownloadSource) -> UiKey {
@@ -27,6 +28,7 @@ fn download_source_key(source: DownloadSource) -> UiKey {
         DownloadSource::MinecraftMetadata => DOWNLOAD_SOURCE_METADATA,
         DownloadSource::MinecraftFiles => DOWNLOAD_SOURCE_FILES,
         DownloadSource::MavenCentral => DOWNLOAD_SOURCE_MAVEN,
+        DownloadSource::ContentFiles => DOWNLOAD_SOURCE_CONTENT,
     }
 }
 
@@ -82,6 +84,7 @@ fn new_source_select(
 pub(in crate::panel) struct DownloadSources {
     pub(in crate::panel) metadata: SourceSelect,
     pub(in crate::panel) files: SourceSelect,
+    pub(in crate::panel) content_files: SourceSelect,
     pub(in crate::panel) maven_central: SourceSelect,
     pub(in crate::panel) error: Option<String>,
 }
@@ -91,6 +94,7 @@ impl DownloadSources {
         Self {
             metadata: new_source_select(DownloadSource::MinecraftMetadata, settings, window, cx),
             files: new_source_select(DownloadSource::MinecraftFiles, settings, window, cx),
+            content_files: new_source_select(DownloadSource::ContentFiles, settings, window, cx),
             maven_central: new_source_select(DownloadSource::MavenCentral, settings, window, cx),
             error: None,
         }
@@ -115,11 +119,12 @@ impl DownloadSources {
         self.error = error;
     }
 
-    fn selectors(&self) -> [(DownloadSource, &SourceSelect); 3] {
+    fn selectors(&self) -> [(DownloadSource, &SourceSelect); 4] {
         [
             (DownloadSource::MinecraftMetadata, &self.metadata),
             (DownloadSource::MinecraftFiles, &self.files),
             (DownloadSource::MavenCentral, &self.maven_central),
+            (DownloadSource::ContentFiles, &self.content_files),
         ]
     }
 }
@@ -336,10 +341,20 @@ impl RootView {
                                 "maven-central-source",
                                 &sources.maven_central,
                             ),
+                            (
+                                "settings.sources.content",
+                                "download-content-source",
+                                &sources.content_files,
+                            ),
                         ]
                         .map(|(key, id, select)| {
                             source_select(tr(cx, key), id, select, disabled, cx)
                         }),
+                    )
+                    .child(
+                        Label::new(tr(cx, "settings.sources.content-auto"))
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground),
                     )
                     .child(self.render_doh(cx, disabled))
                     .child(self.render_fallen_proxy(cx, disabled))

@@ -1,0 +1,139 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Assign disjoint ranges to ready primary origins. Each peer owns its request leases.
+use super::RangeSource;
+use crate::{
+    resources::Quota,
+    retry::Attempts,
+    stage::Stage,
+    transfer::{Connection, SegmentActivity, Transfer, TransferError},
+    watch::Signal,
+};
+use axlauncher_network_spi::{DownloadBody, Gate, Network, ResponseRange, Role, Tier};
+use std::time::Duration;
+use url::{Origin, Url};
+
+struct Peer {
+    url: String,
+    origin: Origin,
+    host: Quota,
+}
+
+impl<Net: Network> Transfer<'_, Net> {
+    fn peer(&self, total: u64, index: usize) -> Option<Peer> {
+        let plan = self.plan;
+        let candidates = self
+            .network
+            .download_candidates(plan.job.sources, true, Some(total));
+        let ready: Vec<_> = candidates
+            .into_iter()
+            .filter_map(|c| self.ready_peer(c))
+            .collect();
+        let slot = index % (ready.len() + 1);
+        ready.into_iter().nth(slot.checked_sub(1)?)
+    }
+    fn ready_peer(&self, c: axlauncher_network_spi::DownloadCandidate) -> Option<Peer> {
+        let plan = self.plan;
+        if c.tier != Tier::Primary
+            || c.gate != Gate::Ready
+            || crate::profile::lags(
+                self.network.download_estimate(&c.url),
+                self.network.download_estimate(self.source),
+            )
+            || self.asset && c.role == Role::Mirror
+            || plan.budget.excluded(&c.url)
+            || plan.budget.whole_only(&c.url)
+        {
+            return None;
+        }
+        let parsed = Url::parse(&c.url).ok()?;
+        let origin = parsed.origin();
+        if origin == *self.origin || self.resources.cooldown(&origin, Duration::ZERO).is_some() {
+            return None;
+        }
+        let key = parsed.host_str()?;
+        let limit = self.network.download_host(key).limit.min(plan.limit);
+        let host = plan.hosts.for_key(key.to_owned(), limit);
+        if host.full() || plan.budget.split_slots(&c.url) == 0 {
+            return None;
+        }
+        Some(Peer {
+            url: c.url,
+            origin,
+            host,
+        })
+    }
+    pub(super) async fn copy_range(
+        &self,
+        stage: &Stage,
+        source: &RangeSource,
+        recovery: bool,
+        activity: &SegmentActivity,
+        initial: Option<Connection<'_, impl DownloadBody>>,
+    ) -> Result<(), TransferError> {
+        let index = self.plan.budget.next_range();
+        if self.plan.trusted
+            && index != 0
+            && !recovery
+            && initial.is_none()
+            && let Some(peer) = self.peer(source.total, index)
+            && let Some(result) = self.try_peer(&peer, stage, source.total, activity).await
+        {
+            return result;
+        }
+        let copying = self.segment(
+            stage,
+            source.total,
+            source.validator.as_ref(),
+            recovery,
+            activity,
+            initial,
+        );
+        self.steal(copying, stage, source.total, activity).await
+    }
+    async fn try_peer(
+        &self,
+        peer: &Peer,
+        stage: &Stage,
+        total: u64,
+        activity: &SegmentActivity,
+    ) -> Option<Result<(), TransferError>> {
+        let attempts = Attempts::default();
+        let other = Transfer {
+            source: &peer.url,
+            origin: &peer.origin,
+            host: &peer.host,
+            attempts: &attempts,
+            signal: Signal::default(),
+            ..*self
+        };
+        let interval = activity.request();
+        let expected = ResponseRange { interval, total };
+        let admission = other.admit(false, Some(activity)).await.ok()?;
+        if self.plan.budget.excluded(&peer.url) {
+            return None;
+        }
+        let opened = other
+            .dispatch(
+                admission,
+                Some(axlauncher_network_spi::RangeRequest {
+                    interval,
+                    if_range: None,
+                }),
+            )
+            .await;
+        let connection = opened.ok()?;
+        if connection.response.range != Some(expected) {
+            self.plan.budget.exclude(&peer.url);
+            return None;
+        }
+        self.plan.budget.contributed(&peer.url);
+        let copy = other.copy_segment(stage, expected, None, activity, connection);
+        Some(other.steal(copy, stage, total, activity).await)
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/download_engine/src/ranges/peers.rs"]
+mod tests;

@@ -21,8 +21,9 @@ fn desktop_downloads_can_route_to_each_built_in_mirror() {
             "https://maven.aliyun.com/repository/public/test/artifact.jar",
         ),
     ] {
-        let mirror = network.download_mirror(official, true).unwrap();
+        let candidates = network.download_candidates(&[official], true, None);
+        let mirror = &candidates[1];
         assert_eq!(mirror.url, expected);
-        assert!(!mirror.preferred);
+        assert_eq!(mirror.role, axlauncher_network_spi::Role::Mirror);
     }
 }

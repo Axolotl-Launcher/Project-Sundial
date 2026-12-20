@@ -64,6 +64,7 @@ impl Section {
                 "settings.sources.metadata",
                 "settings.sources.files",
                 "settings.sources.maven",
+                "settings.sources.content",
                 "settings.sources.doh.label",
                 "settings.sources.fallen-proxy.label",
                 "settings.sources.mirror",

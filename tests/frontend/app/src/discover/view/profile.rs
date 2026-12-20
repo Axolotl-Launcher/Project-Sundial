@@ -100,24 +100,19 @@ fn long_compatibility_lists_expand_and_collapse_per_project() -> gpui::Result<()
     window.simulate_click(toggle.center(), Modifiers::default());
     clock.advance_clock(Duration::from_millis(300));
     assert!(height(&mut window) > compact);
-    view.update(&mut window, |preview, cx| {
-        preview.0 = "second";
-        cx.notify();
-    });
+    let switch = |window: &mut VisualTestContext, project, count| {
+        view.update(window, |preview, cx| {
+            *preview = Preview(project, count);
+            cx.notify();
+        });
+    };
+    switch(&mut window, "second", 48);
     assert_eq!(height(&mut window), compact);
-    view.update(&mut window, |preview, cx| {
-        preview.0 = "six";
-        preview.1 = 6;
-        cx.notify();
-    });
+    switch(&mut window, "six", 6);
     assert!(window.debug_bounds("project-games-more-1").is_some());
     assert!(window.debug_bounds("project-games").is_some());
 
-    view.update(&mut window, |preview, cx| {
-        preview.0 = "five";
-        preview.1 = 5;
-        cx.notify();
-    });
+    switch(&mut window, "five", 5);
     assert!(window.debug_bounds("project-games").is_none());
     app.quit();
     Ok(())

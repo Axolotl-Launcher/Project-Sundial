@@ -8,19 +8,23 @@ use std::sync::Arc;
 
 use axlauncher_download_spi::ExtraDigest;
 use axlauncher_network::verify_reader_any;
-use axlauncher_storage::AtomicFile;
 
 use crate::DownloadJob;
 use crate::blocking::blocking;
 use crate::transfer::TransferError;
 
-pub(crate) type Verification = Arc<dyn Fn(&mut File) -> io::Result<()> + Send + Sync>;
-
-pub(crate) fn extra_digest(digest: ExtraDigest) -> Verification {
-    Arc::new(move |file| digest.verify(file))
+type Check = Arc<dyn Fn(&mut File) -> io::Result<()> + Send + Sync>;
+#[derive(Clone)]
+pub(crate) enum Verification {
+    Digest(ExtraDigest),
+    Custom(Check),
 }
-
-pub(crate) fn has_digest(job: DownloadJob<'_>, verify: Option<&Verification>) -> bool {
+pub(crate) fn trusted(job: DownloadJob<'_>, verify: Option<&Verification>) -> bool {
+    job.sha1.is_some()
+        || !job.sha1_alternatives.is_empty()
+        || matches!(verify, Some(Verification::Digest(ExtraDigest::Sha512(..))))
+}
+fn has_digest(job: DownloadJob<'_>, verify: Option<&Verification>) -> bool {
     job.sha1.is_some() || !job.sha1_alternatives.is_empty() || verify.is_some()
 }
 
@@ -50,18 +54,19 @@ pub(crate) async fn already_verified(
 }
 
 pub(crate) async fn verify(
-    staging: &mut AtomicFile,
+    staging: &mut File,
     job: DownloadJob<'_>,
     check: Option<&Verification>,
 ) -> Result<(), TransferError> {
     if has_digest(job, check) {
-        let file = staging.rewind()?.try_clone()?;
+        staging.rewind()?;
+        let file = staging.try_clone()?;
         let check = file_check(job, check);
         return blocking(move || check(file))
             .await
             .map_err(|error| verification_error(error, job.destination));
     }
-    let length = staging.file().metadata()?.len();
+    let length = staging.metadata()?.len();
     if job.size.is_some_and(|expected| expected != length) {
         return Err(TransferError::IntegrityMismatch(format!(
             "size mismatch for {}",
@@ -101,7 +106,10 @@ fn check_file(
     }
     if let Some(check) = check {
         file.rewind()?;
-        check(&mut file)?;
+        match check {
+            Verification::Digest(digest) => digest.verify(&mut file)?,
+            Verification::Custom(check) => check(&mut file)?,
+        }
     }
     Ok(())
 }

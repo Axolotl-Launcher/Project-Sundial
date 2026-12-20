@@ -65,6 +65,11 @@ pub const NETWORK_FAILURES: &str = "network.failures";
 pub const NETWORK_RETRIES: &str = "network.retries";
 pub const NETWORK_DURATION: &str = "network.duration";
 
+pub const DOWNLOAD_TTFB: &str = "download.ttfb";
+pub const DOWNLOAD_HEDGES: &str = "download.hedges";
+pub const DOWNLOAD_HEDGES_WON: &str = "download.hedges_won";
+pub const DOWNLOAD_RESCUES: &str = "download.rescues";
+pub const DOWNLOAD_TAIL: &str = "download.tail";
 pub const DOWNLOAD_FILES: &str = "download.files";
 pub const DOWNLOAD_FAILURES: &str = "download.failures";
 pub const DOWNLOAD_BYTES: &str = "download.bytes";

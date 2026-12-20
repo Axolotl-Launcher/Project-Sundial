@@ -10,9 +10,9 @@ const ALIYUN: &str = "aliyun.example.invalid";
 fn configured() -> MirrorSettings {
     MirrorSettings {
         hosts: MirrorHosts {
-            bmclapi: ServiceHost::parse(BMCLAPI),
-            mcim: ServiceHost::parse(MCIM),
-            aliyun: ServiceHost::parse(ALIYUN),
+            bmclapi: BMCLAPI.parse::<ServiceHost>().ok(),
+            mcim: MCIM.parse::<ServiceHost>().ok(),
+            aliyun: ALIYUN.parse::<ServiceHost>().ok(),
         },
         ..MirrorSettings::default()
     }
@@ -26,7 +26,7 @@ fn aliyun_maps_both_maven_central_origins_and_uses_its_own_preference() {
         let expected = format!("https://{ALIYUN}/repository/public/{path}");
         assert_eq!(
             Mirrors::new(configured()).alternate(&original, FetchKind::File),
-            Some(DownloadMirror {
+            Some(Alternate {
                 url: expected.clone(),
                 preferred: false
             }),
@@ -37,7 +37,7 @@ fn aliyun_maps_both_maven_central_origins_and_uses_its_own_preference() {
             maven_central: MirrorPreference::MirrorPreferred,
             ..configured()
         });
-        let preferred = Some(DownloadMirror {
+        let preferred = Some(Alternate {
             url: expected,
             preferred: true,
         });
@@ -156,16 +156,8 @@ fn assert_bmclapi_routes(routes: &[(&str, &str)]) {
 }
 
 #[test]
-fn mcim_preserves_api_queries_and_escaped_file_paths() {
+fn mcim_preserves_escaped_file_paths() {
     let routes = [
-        (
-            "api.modrinth.com/v2/project/example/version?loaders=%5B%22fabric%22%5D",
-            "/modrinth/v2/project/example/version?loaders=%5B%22fabric%22%5D",
-        ),
-        (
-            "api.curseforge.com/v1/mods/238222/files?pageSize=20",
-            "/curseforge/v1/mods/238222/files?pageSize=20",
-        ),
         (
             "cdn.modrinth.com/data/project/versions/id/name%20with%20spaces.jar",
             "/data/project/versions/id/name%20with%20spaces.jar",
@@ -190,7 +182,7 @@ fn mcim_preserves_api_queries_and_escaped_file_paths() {
 fn unmatched_or_credential_bearing_file_urls_remain_direct() {
     let mirrors = Mirrors::new(configured());
     for url in [
-        "https://mediafilez.forgecdn.net/files/1/2/mod.jar",
+        "https://api.curseforge.com/v1/mods/238222/files",
         "https://api.modrinth.com/v3/project/a",
         "https://api.curseforge.com/v10/mods/1",
         "https://cdn.modrinth.com/data/a/b.jar?signature=secret",
@@ -211,6 +203,7 @@ fn metadata_and_files_use_independent_preferences() {
     let mirrors = Mirrors::new(MirrorSettings {
         metadata: MirrorPreference::MirrorPreferred,
         files: MirrorPreference::OfficialOnly,
+        content_files: MirrorPreference::OfficialOnly,
         ..configured()
     });
     let url = "https://maven.minecraftforge.net/net/minecraftforge/forge/example.jar";
@@ -226,24 +219,42 @@ fn metadata_and_files_use_independent_preferences() {
 }
 
 #[test]
-fn connect_failure_changes_only_matching_bmclapi_routes_until_the_cooldown_expires() {
-    let mirrors = Mirrors::new(configured());
-    let asset = "https://resources.download.minecraft.net/ab/abcdef";
-    let jar = "https://libraries.minecraft.net/org/example/one.jar";
-    mirrors.connect_failed(asset);
-    let route = mirrors.alternate(asset, FetchKind::File).unwrap();
-    assert!(route.preferred);
-    assert!(!mirrors.alternate(jar, FetchKind::File).unwrap().preferred);
-    mirrors.connect_failed(&route.url);
-    assert!(!mirrors.alternate(asset, FetchKind::File).unwrap().preferred);
-
-    let mut unavailable = mirrors.unavailable.lock().unwrap();
-    let elapsed = Instant::now() - CONNECT_COOLDOWN;
-    unavailable.values_mut().for_each(|until| *until = elapsed);
-    drop(unavailable);
-    assert!(!mirrors.alternate(asset, FetchKind::File).unwrap().preferred);
+fn opening_an_origin_promotes_its_fallback() {
+    let book = crate::health::Book::default();
+    let m = Mirrors::new(configured());
+    let url = "https://cdn.modrinth.com/data/pack/file";
+    let candidates = || m.candidates(&book, &[url], FetchKind::File, None);
+    assert_eq!(candidates()[1].tier, Tier::Fallback);
+    for _ in 0..2 {
+        book.observe(
+            url,
+            axlauncher_network_spi::DownloadObservation::IntegrityMismatch,
+        );
+    }
+    assert_eq!(candidates()[0].role, Role::Mirror);
+    assert_eq!(candidates()[0].tier, Tier::Primary);
 }
-
+#[test]
+fn fallback_stays_available_until_a_half_open_origin_actually_recovers() {
+    let book = std::sync::Arc::new(crate::health::Book::default());
+    let mirrors = Mirrors::new(configured());
+    let url = "https://cdn.modrinth.com/data/pack/file";
+    let candidates = || mirrors.candidates(&book, &[url], FetchKind::File, None);
+    for _ in 0..5 {
+        book.observe(
+            url,
+            axlauncher_network_spi::DownloadObservation::AttemptTimeout(0),
+        );
+    }
+    book.probe_earliest(url);
+    let probe = book.admit(url, false).unwrap();
+    let items = candidates();
+    assert_eq!(items[0].gate, Gate::Probe);
+    assert_eq!(items[1].role, Role::Mirror);
+    assert_eq!(items[1].tier, Tier::Primary);
+    probe.record(std::time::Duration::from_millis(20), None);
+    assert_eq!(candidates()[1].tier, Tier::Fallback);
+}
 #[tokio::test]
 async fn automatic_routing_keeps_unsigned_installation_sources_official_on_failure() {
     for (url, kind) in [
@@ -282,7 +293,7 @@ async fn automatic_routing_keeps_unsigned_installation_sources_official_on_failu
 
 async fn assert_no_automatic_fallback(url: &str, kind: FetchKind) {
     let auto = Mirrors::new(configured());
-    auto.connect_failed(url);
+
     let alternate = auto.alternate(url, kind);
     let result = fetch_alternate(url, alternate, async |source| {
         assert_eq!(source, url, "unexpected fallback for {url}");
@@ -300,12 +311,15 @@ fn unset_mirrors_never_add_a_source_and_only_configured_hosts_have_limits() {
         ..MirrorSettings::default()
     });
     assert_eq!(mirrors.alternate(upstream, FetchKind::File), None);
-    assert_eq!(mirrors.download_connection_limit(MCIM), NonZeroUsize::MAX);
+    assert_eq!(
+        download_host(Some(&mirrors), MCIM).kind,
+        axlauncher_network_spi::HostKind::Other
+    );
     assert!(mirrors.buffered_quota(MCIM).is_none());
 
     let mirrors = Mirrors::new(configured());
     assert_eq!(
-        mirrors.download_connection_limit(MCIM).get(),
+        download_host(Some(&mirrors), MCIM).limit.get(),
         MCIM_CONNECTIONS
     );
     assert_eq!(
@@ -316,8 +330,8 @@ fn unset_mirrors_never_add_a_source_and_only_configured_hosts_have_limits() {
 
 #[test]
 fn supplied_hosts_cannot_include_credentials_or_other_url_components() {
-    let host = ServiceHost::parse("Mirror.Example.Invalid").unwrap();
-    assert_eq!(host.as_str(), "mirror.example.invalid");
+    let host = "Mirror.Example.Invalid".parse::<ServiceHost>().unwrap();
+    assert_eq!(host.as_ref(), "mirror.example.invalid");
     for value in [
         "mirror.example.invalid/",
         "mirror.example.invalid:443",
@@ -327,6 +341,17 @@ fn supplied_hosts_cannot_include_credentials_or_other_url_components() {
         "mirror..invalid",
         " mirror.example.invalid",
     ] {
-        assert!(ServiceHost::parse(value).is_none(), "{value}");
+        assert!(value.parse::<ServiceHost>().is_err(), "{value}");
+    }
+}
+
+#[test]
+fn only_the_official_asset_host_gets_the_large_request_budget() {
+    for (host, cap) in [
+        ("resources.download.minecraft.net", 256),
+        ("libraries.minecraft.net", 64),
+        ("example.org", 16),
+    ] {
+        assert_eq!(download_host(None, host).limit.get(), cap);
     }
 }

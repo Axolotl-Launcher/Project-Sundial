@@ -173,6 +173,12 @@ pub use gpui_kit::component::{
 };
 pub use gpui_kit::{self as kit, *};
 
+/// GPUI temporarily removes the window being updated from the app's window list.
+/// Wait until it is back so its atlas also releases the image.
+pub fn defer_drop_image(image: std::sync::Arc<RenderImage>, cx: &mut App) {
+    cx.defer(move |cx| cx.drop_image(image, None));
+}
+
 /// Decodes the embedded application icon for the X11 window backend.
 #[cfg(target_os = "linux")]
 pub fn application_icon() -> std::sync::Arc<image::RgbaImage> {
