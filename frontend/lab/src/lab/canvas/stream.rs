@@ -26,8 +26,10 @@ impl Lab {
         result: Result<Update, InvalidSlice>,
         cx: &mut Context<'_, Self>,
     ) -> Option<Work> {
-        let (world, key) = self.tiles.finish(lane)?;
-        if self.world == Some(world) && self.root.is_some() {
+        if let Some((world, key)) = self.tiles.finish(lane)
+            && self.world == Some(world)
+            && self.root.is_some()
+        {
             self.accept(key, result, cx);
         }
         self.next(lane)

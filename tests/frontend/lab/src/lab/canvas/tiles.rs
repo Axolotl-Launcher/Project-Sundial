@@ -24,6 +24,31 @@ fn atlas_gutter_replicates_edges_without_shifting_the_image() {
 }
 
 #[test]
+fn clearing_in_flight_tiles_allows_the_same_region_to_be_requested_again() -> gpui::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root: DataRoot = axlauncher_storage::DataDir::isolated(dir.path())?.into();
+    let world = World::new("1", "1.21.3", crate::lab::Dimension::Overworld, 64).unwrap();
+    let key = Region {
+        x: 0,
+        z: 0,
+        scale: 4,
+        preview: false,
+    };
+    let app = TestAppContext::single();
+    let mut tiles = Tiles::default();
+    tiles.schedule(world, key);
+    assert!(tiles.next(0, root.clone(), world).is_some());
+    app.update(|cx| tiles.clear(cx));
+    tiles.schedule(world, key);
+    assert!(tiles.next(0, root.clone(), world).is_none());
+    assert_eq!(tiles.finish(0), None);
+    assert!(tiles.next(0, root, world).is_some());
+    assert_eq!(tiles.finish(0), Some((world, key)));
+    app.quit();
+    Ok(())
+}
+
+#[test]
 fn toggling_layers_keeps_the_raster_and_marker_hits_follow_the_camera() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let (handle, panel) = app.update(|cx| {

@@ -3,10 +3,13 @@
 
 //! Vanilla item artwork and names from the bundled 26.3 texture atlas and language files.
 
-use axlauncher_ui::RenderImage;
+use axlauncher_ui::{App, RenderImage};
 use image::{RgbaImage, imageops};
 use serde::Deserialize;
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::{Arc, OnceLock},
+};
 
 const ATLAS: &[u8] = include_bytes!("icons/items/texture-atlas.webp");
 const LAYOUT: &[u8] = include_bytes!("icons/items/texture-atlas.json");
@@ -31,11 +34,15 @@ struct Names {
     zh_cn: HashMap<String, String>,
 }
 
+struct Icon {
+    pixels: RgbaImage,
+    display: OnceLock<Arc<RenderImage>>,
+}
+
 /// Decoded item icons keyed by `minecraft:` id, plus their localized names.
 #[derive(Default)]
 pub(super) struct Items {
-    art: HashMap<String, Arc<RenderImage>>,
-    pixels: HashMap<String, RgbaImage>,
+    art: HashMap<String, Icon>,
     readable: HashMap<String, String>,
     names: Option<Names>,
 }
@@ -87,9 +94,13 @@ impl Items {
 
     fn add(&mut self, item: ManifestItem, pixels: Option<RgbaImage>) {
         if let Some(pixels) = pixels {
-            let art = super::icons::render_image(pixels.clone());
-            self.art.insert(item.id.clone(), art);
-            self.pixels.insert(item.id.clone(), pixels);
+            self.art.insert(
+                item.id.clone(),
+                Icon {
+                    pixels,
+                    display: OnceLock::new(),
+                },
+            );
         }
         self.readable.insert(item.id, item.readable);
     }
@@ -99,12 +110,22 @@ impl Items {
     }
 
     pub fn icon(&self, id: &str) -> Option<Arc<RenderImage>> {
-        self.art.get(&namespaced(id)).cloned()
+        let icon = self.art.get(&namespaced(id))?;
+        let display = icon
+            .display
+            .get_or_init(|| super::icons::render_image(icon.pixels.clone()));
+        Some(display.clone())
+    }
+
+    pub fn release_images(&self, cx: &mut App) {
+        for image in self.art.values().filter_map(|icon| icon.display.get()) {
+            cx.drop_image(image.clone(), None);
+        }
     }
 
     /// The raw 32 px icon pixels, for callers that derive their own artwork.
     pub fn pixels(&self, id: &str) -> Option<&RgbaImage> {
-        self.pixels.get(&namespaced(id))
+        self.art.get(&namespaced(id)).map(|icon| &icon.pixels)
     }
 
     /// The vanilla translation, falling back to English, the manifest name, then the id.

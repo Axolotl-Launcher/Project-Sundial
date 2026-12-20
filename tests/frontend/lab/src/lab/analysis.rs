@@ -7,6 +7,49 @@ use gpui::{TestAppContext, VisualTestContext};
 use super::*;
 
 #[test]
+fn map_loads_items_only_for_open_panels_and_discards_pending_work_on_close() -> gpui::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let app = TestAppContext::single();
+    let (handle, lab) = app.update(|cx| {
+        kit::init(cx);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| Lab::new(window, cx))
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    let world = World::new("1", "1.21.3", Dimension::Overworld, 64).unwrap();
+    let root = DataDir::isolated(dir.path())?.into();
+    window.update(|window, cx| {
+        lab.update(cx, |lab, cx| {
+            lab.root = Some(root);
+            lab.open_analysis([[0, 0], [31, 31]], window, cx);
+            assert!(lab.items_loading.is_none());
+            lab.world = Some(world);
+            let spawn = crate::lab::Marker {
+                kind: Feature::Spawn,
+                at: [0, 0],
+                ship: None,
+            };
+            lab.select_marker(spawn, window, cx);
+            assert!(lab.items_loading.is_none());
+            lab.mode = Mode::Ores;
+            lab.load_items(cx);
+            assert!(lab.items_loading.is_some());
+            lab.close(cx);
+        });
+    });
+    app.run_until_parked();
+    app.read(|cx| {
+        let lab = lab.read(cx);
+        assert!(lab.items_loading.is_none());
+        assert!(!lab.items.read(cx).is_loaded());
+        assert!(lab.ores.progress().is_none());
+    });
+    app.quit();
+    Ok(())
+}
+
+#[test]
 fn leaving_lab_cancels_area_work_and_keeps_partial_results() -> gpui::Result<()> {
     let directory = tempfile::tempdir()?;
     let root: DataRoot = DataDir::isolated(directory.path())?.into();
@@ -38,6 +81,15 @@ fn leaving_lab_cancels_area_work_and_keeps_partial_results() -> gpui::Result<()>
     });
     app.run_until_parked();
     assert_eq!(Rc::strong_count(&running), 2);
+    let icon = app.read(|cx| {
+        let items = lab.read(cx).items.read(cx);
+        let icon = items.icon("dirt").unwrap();
+        assert!(std::sync::Arc::ptr_eq(
+            &icon,
+            &items.icon("minecraft:dirt").unwrap()
+        ));
+        std::sync::Arc::downgrade(&icon)
+    });
 
     app.update(|cx| lab.update(cx, Lab::close));
     app.run_until_parked();
@@ -48,6 +100,7 @@ fn leaving_lab_cancels_area_work_and_keeps_partial_results() -> gpui::Result<()>
         assert_eq!(lab.read(cx).area.selected, Some(rect));
     });
     assert_eq!(Rc::strong_count(&running), 1);
+    assert!(icon.upgrade().is_none());
     app.quit();
     Ok(())
 }

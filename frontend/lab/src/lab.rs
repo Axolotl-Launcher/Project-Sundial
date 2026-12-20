@@ -77,7 +77,7 @@ use axlauncher_core::desktop::seed_map::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    App, Context, Entity, FocusHandle, InputState, Pixels, Point, SelectState, Window,
+    App, Context, Entity, FocusHandle, InputState, Pixels, Point, SelectState, Task, Window,
 };
 use camera::Camera;
 use pickers::Edition;
@@ -151,7 +151,7 @@ pub(super) struct Lab {
     ore_sliders: Option<ore_picker::RangeSliders>,
     ore_art: ore_art::OreArt,
     items: Entity<std::sync::Arc<items::Items>>,
-    items_loading: bool,
+    items_loading: Option<Task<()>>,
     focus: FocusHandle,
 }
 
@@ -265,7 +265,7 @@ impl Lab {
             ore_sliders: None,
             ore_art: ore_art::OreArt::default(),
             items: cx.new(|_| std::sync::Arc::default()),
-            items_loading: false,
+            items_loading: None,
             focus: cx.focus_handle(),
         }
     }
@@ -275,6 +275,9 @@ impl Lab {
         self.hold_workers();
         self.load_history(cx);
         self.load_icons(cx);
+        if self.surface_mode == Mode::Ores || self.side_open() {
+            self.load_items(cx);
+        }
         if self.world.is_none() || self.error.is_some() {
             self.generate(cx);
         } else {
@@ -290,7 +293,8 @@ impl Lab {
         self.leases.clear();
         self.tiles.clear(cx);
         self.request_sharp(cx);
-        self.ores.stop();
+        self.ores.release();
+        self.release_items(cx);
         self.drag = None;
         self.pointer = None;
         self.zoom_target = None;

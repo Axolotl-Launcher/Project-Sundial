@@ -71,11 +71,19 @@ pub(super) fn pad_edges(pixels: &RgbaImage) -> RgbaImage {
     })
 }
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum Lane {
+    #[default]
+    Idle,
+    Rendering(World, Region),
+    Draining,
+}
+
 #[derive(Default)]
 pub(super) struct Tiles {
     cache: HashMap<Region, Raster>,
     queue: VecDeque<Region>,
-    active: [Option<(World, Region)>; LANES],
+    active: [Lane; LANES],
     epoch: u64,
     visible: Vec<Region>,
     bytes: usize,
@@ -91,11 +99,11 @@ impl Tiles {
     }
 
     pub fn next(&mut self, lane: usize, root: DataRoot, world: World) -> Option<Work> {
-        if self.active[lane].is_some() {
+        if self.active[lane] != Lane::Idle {
             return None;
         }
         let key = self.queue.pop_front()?;
-        self.active[lane] = Some((world, key));
+        self.active[lane] = Lane::Rendering(world, key);
         Some(Work {
             root,
             world,
@@ -105,12 +113,19 @@ impl Tiles {
     }
 
     pub fn finish(&mut self, lane: usize) -> Option<(World, Region)> {
-        self.active[lane].take()
+        match std::mem::take(&mut self.active[lane]) {
+            Lane::Rendering(world, key) => Some((world, key)),
+            Lane::Idle | Lane::Draining => None,
+        }
     }
 
     pub fn clear(&mut self, cx: &mut App) {
-        self.queue.clear();
-        self.visible.clear();
+        self.stop();
+        // Keep each worker reserved until its old result arrives, even on a same-world reopen.
+        self.active = self.active.map(|lane| match lane {
+            Lane::Idle => Lane::Idle,
+            Lane::Rendering(..) | Lane::Draining => Lane::Draining,
+        });
         self.bytes = 0;
         for (_, tile) in self.cache.drain() {
             cx.drop_image(tile.image, None);
@@ -193,7 +208,7 @@ impl Tiles {
             tile.used = self.epoch;
             return;
         }
-        if !self.active.contains(&Some((world, key))) {
+        if !self.active.contains(&Lane::Rendering(world, key)) {
             self.queue.push_back(key);
         }
     }
@@ -254,8 +269,7 @@ impl Tiles {
                 !self
                     .active
                     .iter()
-                    .flatten()
-                    .any(|(_, active)| active == *key)
+                    .any(|lane| matches!(lane, Lane::Rendering(_, active) if active == *key))
                     && !self.visible.contains(&Region {
                         preview: false,
                         ..**key

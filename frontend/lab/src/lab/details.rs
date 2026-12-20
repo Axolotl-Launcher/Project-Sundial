@@ -98,7 +98,6 @@ impl Lab {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.load_items(cx);
         self.pin = Some(marker.at);
         self.details = None;
         self.drafting = false;
@@ -111,6 +110,7 @@ impl Lab {
         let (Some(root), Some(world)) = (self.root.clone(), self.world) else {
             return;
         };
+        self.load_items(cx);
         let inputs = self.inspector_inputs(marker, cx);
         let panel = cx.new(|cx| Inspector::new(inputs, marker, root, world, cx));
         self.bind_inspector(panel, window, cx);
