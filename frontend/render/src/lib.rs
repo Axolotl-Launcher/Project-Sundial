@@ -76,10 +76,22 @@ fn monitor_device(device: &Device) -> Arc<AtomicBool> {
 
 impl Gpu {
     async fn open(allow_cpu: bool) -> Result<Self, String> {
+        let mut backends = Instance::enabled_backend_features()
+            & (Backends::VULKAN | Backends::METAL | Backends::DX12 | Backends::GL);
+        // Avoid loading both Windows driver stacks when Vulkan can render the scene.
+        if backends.contains(Backends::VULKAN | Backends::DX12) {
+            match Self::open_with(Backends::VULKAN, allow_cpu).await {
+                Ok(gpu) => return Ok(gpu),
+                Err(error) => tracing::debug!(%error, "Trying remaining 3D backends"),
+            }
+            backends.remove(Backends::VULKAN);
+        }
+        Self::open_with(backends, allow_cpu).await
+    }
+
+    async fn open_with(backends: Backends, allow_cpu: bool) -> Result<Self, String> {
         let mut descriptor = InstanceDescriptor::new_without_display_handle();
-        // GL and browser backends are not used by the offscreen desktop renderer.
-        // Leaving them out avoids loading their driver stacks on desktop systems.
-        descriptor.backends = Backends::VULKAN | Backends::METAL | Backends::DX12;
+        descriptor.backends = backends;
         let instance = Instance::new(descriptor);
         let adapter = instance
             .request_adapter(&RequestAdapterOptions::default())
@@ -116,8 +128,17 @@ impl Gpu {
         Some((buffer, count))
     }
 
-    fn with_device<T>(&self, operation: impl FnOnce(&Device, &Queue) -> T) -> T {
-        operation(&self.device, &self.queue)
+    fn create_target(&self, size: [u32; 2], samples: u32) -> Option<Target> {
+        Target::new(&self.device, size, samples)
+    }
+
+    fn render_target(
+        &self,
+        target: &mut Target,
+        clear: Color,
+        draw: impl FnOnce(&mut RenderPass<'_>),
+    ) -> Result<Vec<u8>, String> {
+        target.render(&self.device, &self.queue, clear, draw)
     }
 }
 
@@ -250,7 +271,7 @@ impl Viewport {
             .as_ref()
             .is_none_or(|target| !target.matches(size, samples))
         {
-            self.target = gpu.with_device(|device, _| Target::new(device, size, samples));
+            self.target = gpu.create_target(size, samples);
             self.gpu = self.target.as_ref().map(|_| gpu.clone());
         }
         let mut target = self.target.take()?;
@@ -274,7 +295,7 @@ impl Viewport {
         draw: impl FnOnce(&mut RenderPass<'_>),
     ) -> Option<Vec<u8>> {
         let pixels = self.with_target(gpu, size, samples, |target| {
-            gpu.with_device(|device, queue| target.render(device, queue, clear, draw))
+            gpu.render_target(target, clear, draw)
         })?;
         (!gpu.failed.load(Ordering::Relaxed)).then_some(pixels)
     }
