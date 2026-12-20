@@ -8,7 +8,7 @@ use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, Div, Entity, InputEvent, InputState, IntoElement, Label,
-    PageLayout, ScrollableElement, Window, div, motion, v_flex,
+    PageLayout, Window, div, motion, page_scroll, v_flex,
 };
 use std::collections::BTreeMap;
 
@@ -178,14 +178,7 @@ impl RootView {
             }))
             .child(self.library_header(count, window, cx))
             .child(
-                v_flex()
-                    .id("instance-library-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.library.scroll)
-                    .vertical_scrollbar(&self.library.scroll)
-                    .child(content),
+                page_scroll("instance-library-scroll", content).track_scroll(&self.library.scroll),
             )
             .into_any_element()
     }

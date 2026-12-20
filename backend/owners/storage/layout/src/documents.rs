@@ -151,6 +151,8 @@ pub enum ManagedFile<'name> {
     InstanceScreenshots,
     InstanceLogs,
     InstanceSaves,
+    InstanceServers,
+    WorldSession,
     WorldDataPacks,
     WorldMarker,
     WorldIcon,
@@ -185,12 +187,8 @@ impl ManagedFile<'_> {
             Self::MinecraftLocks => minecraft::locks(directory),
             Self::MinecraftStaging => minecraft::staging(directory),
             Self::MinecraftStagedFolder(name) => minecraft::staged_folder(directory, name),
-            Self::MinecraftStagedVersion(name) => {
-                minecraft::staged_folder(directory, name).join(format!("{name}.json"))
-            }
-            Self::MinecraftStagedClient(name) => {
-                minecraft::staged_folder(directory, name).join(format!("{name}.jar"))
-            }
+            Self::MinecraftStagedVersion(name) => minecraft::staged_file(directory, name, "json"),
+            Self::MinecraftStagedClient(name) => minecraft::staged_file(directory, name, "jar"),
             Self::MinecraftStagedInputs => minecraft::inputs(directory),
             Self::MinecraftUpgradePayload => directory.join("pack-payload"),
             Self::MinecraftVanillaInput => minecraft::inputs(directory).join("vanilla.json"),
@@ -221,6 +219,8 @@ impl ManagedFile<'_> {
             Self::InstanceShaderPacks => directory.join("shaderpacks"),
             Self::InstanceScreenshots => directory.join("screenshots"),
             Self::InstanceLogs => directory.join("logs"),
+            Self::InstanceServers => directory.join("servers.dat"),
+            Self::WorldSession => directory.join("session.lock"),
             Self::InstanceSaves => directory.join("saves"),
             Self::WorldDataPacks => directory.join("datapacks"),
             Self::ContentNamesSource => directory.join("data/names.sqlite3"),

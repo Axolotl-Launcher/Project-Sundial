@@ -11,19 +11,40 @@ use std::sync::{
 use std::time::Duration;
 use tokio::time::{Instant, sleep};
 
+const MIN_SAMPLES: usize = 4;
+
 #[derive(Default)]
-pub(crate) struct Rates(Mutex<Vec<Weak<AtomicU64>>>);
+pub(crate) struct Rates {
+    active: Mutex<Vec<Weak<AtomicU64>>>,
+    completed: Mutex<VecDeque<(Instant, u64)>>,
+}
 impl Rates {
     fn register(&self) -> Arc<AtomicU64> {
         let rate = Arc::new(AtomicU64::new(0));
-        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut all = self.active.lock().unwrap_or_else(PoisonError::into_inner);
         all.retain(|v| v.strong_count() != 0);
         all.push(Arc::downgrade(&rate));
         rate
     }
+
+    pub(crate) fn completed(&self, bytes: u64, active: Duration) {
+        if bytes < 256 * 1024 || active.is_zero() {
+            return;
+        }
+        // Fast peers can finish before the first live rate sample.
+        let mut recent = self
+            .completed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if recent.len() == MIN_SAMPLES {
+            recent.pop_front();
+        }
+        recent.push_back((Instant::now(), (bytes as f64 / active.as_secs_f64()) as u64));
+    }
+
     fn median(&self) -> Option<f64> {
         let mut rates: Vec<_> = self
-            .0
+            .active
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .iter()
@@ -31,9 +52,20 @@ impl Rates {
             .map(|v| v.load(Relaxed))
             .filter(|v| *v > 0)
             .collect();
-        if rates.len() < 4 {
+        if rates.len() < MIN_SAMPLES {
             return None;
         }
+        let recent = self
+            .completed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        rates.extend(
+            recent
+                .iter()
+                .filter(|(at, _)| at.elapsed() < WINDOW)
+                .map(|&(_, rate)| rate),
+        );
+        drop(recent);
         rates.sort_unstable();
         let i = rates.len() / 2;
         Some((rates[i] as f64 + rates[(rates.len() - 1) / 2] as f64) * 0.5)
@@ -41,6 +73,30 @@ impl Rates {
 }
 const TICK: Duration = Duration::from_millis(250);
 const WINDOW: Duration = Duration::from_secs(3);
+
+struct RateThresholds {
+    early: f64,
+    sustained: f64,
+}
+
+impl RateThresholds {
+    fn new(median: Option<f64>, estimate: Estimate, tail: bool) -> Self {
+        let fraction = if tail { 0.5 } else { 0.25 };
+        // A busy link can give every transfer less than the standalone thresholds.
+        match median {
+            Some(rate) => Self {
+                early: (rate * fraction).min(32. * 1024.),
+                sustained: rate * fraction,
+            },
+            None => Self {
+                early: 32. * 1024.,
+                sustained: (estimate.bytes_per_second.unwrap_or_default() * fraction)
+                    .max(16. * 1024.),
+            },
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct Signal {
     pub(crate) probing: bool,
@@ -110,15 +166,11 @@ pub(crate) async fn slow(
         let Some(headers) = signal.headers.get() else {
             continue;
         };
-        let ref_rate = rates
-            .median()
-            .or(estimate.bytes_per_second)
-            .unwrap_or_default();
         if detector.slow(
             *headers,
             signal.bytes.load(Relaxed),
             size,
-            ref_rate * if tail { 0.5 } else { 0.25 },
+            RateThresholds::new(rates.median(), estimate, tail),
             &sample,
             tail,
         ) {
@@ -138,7 +190,7 @@ impl Detector {
         headers: Instant,
         bytes: u64,
         size: Option<u64>,
-        threshold: f64,
+        thresholds: RateThresholds,
         sample: &AtomicU64,
         tail: bool,
     ) -> bool {
@@ -153,7 +205,7 @@ impl Detector {
         }
         let elapsed = now.duration_since(headers);
         if elapsed >= Duration::from_secs(1)
-            && bytes as f64 / elapsed.as_secs_f64() < 32768.
+            && bytes as f64 / elapsed.as_secs_f64() < thresholds.early
             && size.is_some_and(|n| n.saturating_sub(bytes) > 128 * 1024)
         {
             return true;
@@ -170,7 +222,7 @@ impl Detector {
         let rate =
             bytes.saturating_sub(old) as f64 / now.duration_since(then).as_secs_f64().max(0.001);
         sample.store(rate as u64, Relaxed);
-        if now.duration_since(then) < WINDOW || rate >= threshold.max(16384.) {
+        if now.duration_since(then) < WINDOW || rate >= thresholds.sustained {
             self.below = None;
             return false;
         }

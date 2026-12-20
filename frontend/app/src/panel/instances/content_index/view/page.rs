@@ -14,7 +14,7 @@ use axlauncher_ui::{
     ActiveTheme, Context, DesignIcon, Disableable, IntoElement, Scrollbar, ScrollbarMode, Window,
     div, h_flex,
     library::{Tone, button},
-    px, v_flex,
+    page_scroll, px, v_flex,
 };
 use axlauncher_ui::{AvailableSpace, ListRowKind, canvas, point, size};
 use std::{rc::Rc, sync::Arc};
@@ -48,8 +48,6 @@ impl ContentIndexDebug {
                 )
             });
         let content = v_flex()
-            .id("instance-content-scroll")
-            .size_full()
             .gap_2()
             .px(if window.viewport_size().width < px(920.) {
                 px(16.)
@@ -57,8 +55,6 @@ impl ContentIndexDebug {
                 px(28.)
             })
             .py_2()
-            .overflow_y_scroll()
-            .track_scroll(&self.page_scroll)
             .on_key_down(cx.listener(|panel, event, window, cx| {
                 filters::shortcut(event, &panel.inventory.input, window, cx)
             }))
@@ -80,7 +76,11 @@ impl ContentIndexDebug {
             .when(count > 0, |v| {
                 v.child(self.page_footer(page, pages, count, cx))
             });
-        self.scrollable(content)
+        self.scrollable(
+            page_scroll("instance-content-scroll", content)
+                .track_scroll(&self.page_scroll)
+                .without_scrollbar(),
+        )
     }
     fn scrollable(&self, content: impl IntoElement) -> axlauncher_ui::Div {
         div()

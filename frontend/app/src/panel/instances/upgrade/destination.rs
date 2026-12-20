@@ -10,10 +10,9 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, Context, DesignIcon, Div, FontWeight, Icon, IntoElement, ScrollableElement,
-    div, h_flex,
+    ActiveTheme, App, Context, DesignIcon, Div, FontWeight, Icon, IntoElement, div, h_flex,
     library::{self, Tone, button},
-    px, text_input, v_flex,
+    page_scroll, px, text_input, v_flex,
 };
 
 impl UpgradeEditor {
@@ -73,14 +72,12 @@ impl UpgradeEditor {
                 "upgrade-mode",
                 usize::from(self.in_place),
             ));
-        v_flex()
-            .id("upgrade-destination")
-            .size_full()
-            .overflow_y_scrollbar()
+        let body = v_flex()
             .gap_3()
             .child(self.versions(target, cx))
             .child(details)
-            .child(summary(plan, cx))
+            .child(summary(plan, cx));
+        page_scroll("upgrade-destination", body)
     }
 
     fn select_mode(

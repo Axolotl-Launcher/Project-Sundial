@@ -14,18 +14,44 @@ use axlauncher_ui::{
     WindowExt,
 };
 
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum SettingsSection {
-    #[default]
     General,
-    Runtime,
     Directories,
+    Runtime,
     Network,
+}
+
+pub(super) const GROUPS: [(&str, [SettingsSection; 2]); 2] = [
+    (
+        "settings.launcher",
+        [SettingsSection::General, SettingsSection::Directories],
+    ),
+    (
+        "settings.game",
+        [SettingsSection::Runtime, SettingsSection::Network],
+    ),
+];
+
+pub(super) struct SettingsNavigation {
+    pub(super) current: SettingsSection,
+    pub(super) os_version: Option<String>,
+    pub(super) collapsed: [bool; GROUPS.len()],
+}
+
+impl Default for SettingsNavigation {
+    fn default() -> Self {
+        Self {
+            current: SettingsSection::General,
+            os_version: axlauncher_core::desktop::settings::SettingsClient::os_version(),
+            collapsed: [false; GROUPS.len()],
+        }
+    }
 }
 
 #[derive(Default)]
 pub(in crate::panel) struct Navigation {
-    pub(super) settings: SettingsSection,
+    pub(super) settings: SettingsNavigation,
     workflow: Option<MountedWorkflow>,
     pending: Option<(Page, motion::PageSlide)>,
     entrance: motion::PageSlide,
@@ -204,6 +230,9 @@ impl RootView {
     ) {
         self.navigation.pending = None;
         let page_changed = self.page != page;
+        if page_changed {
+            self.accounts.update(cx, |panel, cx| panel.dismiss_menu(cx));
+        }
         if page == Page::Instances && page_changed {
             self.reset_instance_browser();
             self.check_instance_directories(cx);
@@ -229,6 +258,10 @@ impl RootView {
         }
         let studio_changed = (self.page == Page::Accounts) != (page == Page::Accounts);
         self.page = page;
+        if page_changed && page == Page::Home {
+            self.home.reset_scroll();
+            self.refresh_home(cx);
+        }
         if studio_changed {
             self.accounts
                 .update(cx, |view, cx| view.show_studio(page == Page::Accounts, cx));

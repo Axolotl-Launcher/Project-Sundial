@@ -38,6 +38,8 @@ fn observe_finished_task(view: &mut DownloadsPanel, cx: &mut Context<'_, Downloa
     view.set_visible(true, cx);
     assert!(view.sampler.is_none());
     assert!(view.sources.is_empty());
+    view.show_tasks(None, cx);
+    assert!(view.history);
     let task = view.tasks.first().unwrap();
     assert_eq!(task.state(), TaskState::Failed);
     assert!(!task.cancellable());
@@ -65,20 +67,27 @@ fn opening_downloads_projects_existing_tasks_and_can_cancel_a_running_task() {
     let panel = open_panel(&app, &events);
     app.update(|cx| {
         panel.update(cx, |view, cx| {
-            assert!(view.sampler.is_none());
-            view.set_visible(true, cx);
             assert!(view.sampler.is_some());
+            assert!(view.sources.is_empty());
+            view.set_visible(true, cx);
             assert!(view.sample(cx));
-            view.sources.push(downloads::SourceStatus {
+            let sample = downloads::SourceStatus {
                 name: downloads::SourceName::Mcim,
                 state: downloads::SourceState::Ready,
                 latency: None,
                 bytes_per_second: None,
-            });
+            };
+            view.sources.push(sample);
             view.set_visible(false, cx);
-            assert!(view.sampler.is_none());
             assert!(view.sources.is_empty());
+            assert!(view.sample(cx));
+            assert!(view.sources.is_empty());
+            view.show_tasks(Some(id), cx);
             view.set_visible(true, cx);
+            view.sources.push(sample);
+            view.toggle_history(cx);
+            assert!(view.sources.is_empty());
+            view.toggle_history(cx);
             assert_eq!(view.tasks.first().unwrap().id(), id);
             view.cancel_task(id, cx);
             assert!(view.tasks.first().unwrap().cancelling());

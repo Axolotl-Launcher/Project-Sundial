@@ -15,9 +15,8 @@ use axlauncher_scheduler_backend::{Cancellation, Pipeline};
 use axlauncher_storage::DataDir;
 
 use super::super::events::DesktopEvents;
-use super::configuration::{self, summarize};
+use super::configuration;
 
-use super::DataDirectorySummary;
 use super::GlobalHeap;
 use super::SettingsSnapshot;
 use super::command::{
@@ -67,11 +66,11 @@ impl SettingsClient {
         configuration::load(data)
     }
 
-    pub fn data_directory_summary(data: &super::super::data::DataRoot) -> DataDirectorySummary {
-        summarize(&data.0)
+    pub fn os_version() -> Option<String> {
+        axlauncher_storage::os_version()
     }
 
-    /// The data roots used when reloading settings or retrying startup.
+    /// The data root bound to this settings client.
     pub fn data_root(&self) -> super::super::data::DataRoot {
         self.data.clone().into()
     }

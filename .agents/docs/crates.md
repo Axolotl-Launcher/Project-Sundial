@@ -194,8 +194,13 @@ mirrors. CurseForge edge range 404s may trigger a separate redirect lookup.
 A mirror cannot redirect through an open circuit.
 
 A body without progress for 1.25 seconds, or 750 ms in the endgame,
-can trigger a hedge. A sustained rate below 32 KiB/s with more than
-128 KiB outstanding also qualifies after one second. Known slow alternatives
+can trigger a hedge. After one second, a rate below 32 KiB/s with more than
+128 KiB outstanding can also qualify. With at least four live rate samples
+in the same group, require the transfer to fall below a quarter of the
+median rate, or half in the endgame. The median includes up to four bodies
+of at least 256 KiB completed in the last three seconds so that fast peers
+remain visible after they finish. This relative threshold also replaces
+the 16 KiB/s floor for sustained slowdowns. Known slow alternatives
 lose priority to faster peers. Slow transfers prefer a different ready primary
 before a fallback. A non-cold whole-file hedge may duplicate the original
 when no alternative is ready. Community mirrors never receive same-origin duplicates. Each file
@@ -535,7 +540,8 @@ a request-private result reaches its caller only after the reserved settling
 event. Reaching past that path for event-covered state is a boundary violation.
 
 The Downloads panel subscribes to `EventScope::Downloads` and rereads the
-revisioned task snapshot. It samples transfer counters while visible and active.
+revisioned task snapshot for the title bar and the page. It samples transfer
+counters while a task runs.
 
 Repeating progress and snapshot notifications use a latest-value mailbox.
 The dispatch post-hook replaces the newest sample instead of growing a queue,

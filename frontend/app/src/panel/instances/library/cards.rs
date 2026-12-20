@@ -57,7 +57,7 @@ impl RootView {
             .relative()
             .w_full()
             .min_w_0()
-            .rounded(px(17.))
+            .rounded(px(19.))
             .p(px(5.))
             .pb(px(15.))
             .bg(library::surface(cx))
@@ -120,7 +120,7 @@ impl RootView {
         })
     }
 
-    pub(super) fn library_play(
+    pub(in crate::panel) fn library_play(
         &self,
         entry: &Instance,
         large: bool,
@@ -201,7 +201,7 @@ impl RootView {
             .child(list_meta(Some(DesignIcon::RotateCcw.into()), last, cx))
     }
 
-    fn tile_handler(
+    pub(in crate::panel) fn tile_handler(
         root: axlauncher_ui::WeakEntity<Self>,
         apply: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
     ) -> impl Fn(&mut Window, &mut App) {
@@ -221,7 +221,7 @@ impl RootView {
             }))
     }
 
-    pub(super) fn favorite(&self, entry: &Instance) -> bool {
+    pub(in crate::panel) fn favorite(&self, entry: &Instance) -> bool {
         self.settings
             .as_ref()
             .is_some_and(|settings| settings.is_favorite(entry))
@@ -263,7 +263,7 @@ impl RootView {
         cx.notify();
     }
 
-    fn folder_item(
+    pub(in crate::panel) fn folder_item(
         root: axlauncher_ui::WeakEntity<RootView>,
         path: std::path::PathBuf,
         cx: &App,

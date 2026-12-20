@@ -147,8 +147,13 @@ impl ImageCache {
         Some(request)
     }
 
+    pub(super) fn clear(&mut self, cx: &mut App) {
+        self.release(cx);
+        self.remaining_bytes = Arc::new(Mutex::new(MAX_DECODED_BYTES));
+    }
+
     fn release(&mut self, cx: &mut App) {
-        for request in self.requests.values() {
+        for (_, request) in self.requests.drain() {
             request.release(cx);
         }
     }

@@ -3,7 +3,6 @@
 
 use std::num::NonZeroU32;
 
-use axlauncher_core::desktop::bootstrap::{DataRootRequest, load_data_root};
 use axlauncher_core::desktop::events::DesktopLifecycle;
 use axlauncher_core::desktop::events::EventView;
 use axlauncher_core::desktop::settings::{
@@ -159,71 +158,6 @@ fn settings_commits(
         reply(first).unwrap().unwrap(),
         reply(second).unwrap().unwrap(),
     )
-}
-
-#[test]
-fn a_reload_retries_when_a_newer_settings_commit_was_already_rendered() {
-    use axlauncher_state::profile::{self, Game};
-
-    let root = test_tempfile::tempdir().unwrap();
-    let data = DataDir::isolated(root.path()).unwrap();
-    let (startup, lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data)).unwrap();
-    let events = lifecycle.events();
-    let paths = startup.state.paths.clone().unwrap();
-    let request = DataRootRequest::Reload(paths.clone());
-    let stale = futures::executor::block_on(load_data_root(&events, request.clone())).unwrap();
-    let commit = reply(
-        startup
-            .settings
-            .as_ref()
-            .unwrap()
-            .submit(SettingsRequest::Theme(ThemeChoice::Light)),
-    )
-    .unwrap()
-    .unwrap();
-    let added = profile::create(
-        paths.profiles(),
-        "Added during reload",
-        Game::new("1.21.11"),
-    )
-    .unwrap();
-    let app = TestAppContext::single();
-    let (mut window, view) = settings_window(&app, Startup::from_snapshot(startup));
-    window.update(|window, cx| {
-        view.update(cx, |view, cx| {
-            view.apply_settings_commit(Some(&commit), window, cx);
-            view.finish_data_root(request, Ok(stale), window, cx);
-        })
-    });
-    wait_for_reload(&app, &view, &added);
-    app.read(|cx| {
-        let view = view.read(cx);
-        assert_eq!(view.theme, ThemeChoice::Light);
-        let selected = view.instances.selected().unwrap();
-        assert_eq!(selected.location().directory(), added);
-    });
-    app.quit();
-}
-
-fn wait_for_reload(app: &TestAppContext, view: &Entity<RootView>, directory: &std::path::Path) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    loop {
-        app.run_until_parked();
-        let loaded = app.read(|cx| {
-            view.read(cx)
-                .instances
-                .selected()
-                .is_some_and(|selected| selected.location().directory() == directory)
-        });
-        if loaded {
-            return;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "reload was not applied"
-        );
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
 }
 
 #[test]

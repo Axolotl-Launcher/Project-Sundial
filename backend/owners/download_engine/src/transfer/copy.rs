@@ -27,12 +27,13 @@ impl<Net: Network> Transfer<'_, Net> {
                 .await?;
         }
         if !self.resources.bandwidth.is_limited() {
+            let bytes = position - start;
+            let active = started.elapsed();
+            self.resources.rates[crate::profile::rate_group(self.plan.job.purpose)]
+                .completed(bytes, active);
             self.network.observe_download(
                 self.source,
-                axlauncher_network_spi::DownloadObservation::Throughput {
-                    bytes: position - start,
-                    active: started.elapsed(),
-                },
+                axlauncher_network_spi::DownloadObservation::Throughput { bytes, active },
             );
         }
         self.resources

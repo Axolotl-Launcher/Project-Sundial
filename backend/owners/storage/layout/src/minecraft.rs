@@ -17,6 +17,10 @@ pub(super) fn staged_folder(staging: &Path, name: &str) -> PathBuf {
     staging.join(STAGED_INSTANCE).join(name)
 }
 
+pub(super) fn staged_file(staging: &Path, name: &str, extension: &str) -> PathBuf {
+    staged_folder(staging, name).join(format!("{name}.{extension}"))
+}
+
 pub(super) fn inputs(staging: &Path) -> PathBuf {
     staging.join("inputs")
 }

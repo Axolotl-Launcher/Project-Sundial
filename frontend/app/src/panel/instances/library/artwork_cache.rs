@@ -9,7 +9,8 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, Div, FontWeight, Image, ImageFormat, ObjectFit, Window, div, img, library, px,
+    AnyElement, App, Div, FontWeight, Image, ImageFormat, ImageSource, Img, ObjectFit, Pixels,
+    Window, div, img, library, project_cover, px,
 };
 
 use std::{
@@ -18,7 +19,16 @@ use std::{
 };
 
 pub(super) type Project = (Provider, String);
-pub(super) type Images = (Option<String>, Option<String>);
+pub(super) use axlauncher_core::desktop::discovery::PackArtwork as Images;
+
+const BANNER_RADIUS: Pixels = px(13.);
+
+fn rounded_image(image: Img, radius: Pixels) -> Img {
+    image
+        .size_full()
+        .object_fit(ObjectFit::Cover)
+        .rounded(radius)
+}
 
 pub(super) struct Artwork {
     custom: HashMap<(InstanceId, InstanceArt), CustomArt>,
@@ -145,17 +155,38 @@ impl Artwork {
         cx: &mut App,
     ) -> (Div, Div) {
         let cover = self.picture(entry, InstanceArt::Cover, window, cx);
-        let cover = div()
-            .relative()
-            .w_full()
-            .rounded(px(13.))
-            .overflow_hidden()
-            .when(cover.is_none(), |v| {
-                v.child(library::landscape(entry.name()))
-            })
-            .children(cover)
-            .when(large, |v| v.child(library::banner_shade()));
+        let fallback = cover.is_none();
+        let cover = if large {
+            div()
+                .relative()
+                .w_full()
+                .rounded(BANNER_RADIUS)
+                .overflow_hidden()
+                .children(cover.map(|image| rounded_image(image, BANNER_RADIUS)))
+        } else {
+            project_cover(cover, cx)
+        }
+        .when(fallback, |v| v.child(library::landscape(entry.name())))
+        .when(large, |v| {
+            v.child(library::banner_shade().rounded(BANNER_RADIUS))
+        });
         (cover, self.instance_badge(entry, large, window, cx))
+    }
+
+    /// The instance's cover, or a generated landscape when it has none.
+    pub(super) fn cover(&self, entry: &Instance, window: &mut Window, cx: &mut App) -> AnyElement {
+        self.picture(entry, InstanceArt::Cover, window, cx)
+            .map(|image| {
+                image
+                    .size_full()
+                    .object_fit(ObjectFit::Cover)
+                    .into_any_element()
+            })
+            .unwrap_or_else(|| {
+                library::landscape(entry.name())
+                    .size_full()
+                    .into_any_element()
+            })
     }
 
     pub(super) fn instance_badge(
@@ -166,16 +197,11 @@ impl Artwork {
         cx: &mut App,
     ) -> Div {
         let icon = self.picture(entry, InstanceArt::Icon, window, cx);
-        let initials = entry
-            .name()
-            .split_whitespace()
-            .filter_map(|word| word.chars().next())
-            .take(2)
-            .collect::<String>()
-            .to_uppercase();
+        let initials = initials(entry);
+        let radius = px(if large { 18. } else { 16. });
         div()
             .size(px(if large { 82. } else { 56. }))
-            .rounded(px(if large { 18. } else { 13. }))
+            .rounded(radius)
             .flex_shrink_0()
             .border_2()
             .border_color(library::surface(cx))
@@ -187,7 +213,33 @@ impl Artwork {
             .font_weight(FontWeight::BOLD)
             .text_size(px(if large { 28. } else { 19. }))
             .when(icon.is_none(), |v| v.child(initials))
-            .children(icon)
+            .children(icon.map(|image| rounded_image(image, radius - px(2.))))
+    }
+
+    pub(super) fn picker_art(
+        &self,
+        entry: &Instance,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> impl Fn(&App) -> AnyElement + use<> {
+        let icon = self.source(entry, InstanceArt::Icon, window, cx);
+        let letters = initials(entry);
+        move |cx| {
+            let picture = icon.clone().map(|image| rounded_image(img(image), px(9.)));
+            div()
+                .size(px(36.))
+                .flex_shrink_0()
+                .rounded(px(9.))
+                .bg(axlauncher_ui::SurfaceLevels::current(cx).floor)
+                .flex()
+                .items_center()
+                .justify_center()
+                .font_weight(FontWeight::BOLD)
+                .text_sm()
+                .when(picture.is_none(), |well| well.child(letters.clone()))
+                .children(picture)
+                .into_any_element()
+        }
     }
 
     fn picture(
@@ -196,27 +248,30 @@ impl Artwork {
         kind: InstanceArt,
         window: &mut Window,
         cx: &mut App,
-    ) -> Option<AnyElement> {
+    ) -> Option<Img> {
+        self.source(entry, kind, window, cx).map(img)
+    }
+
+    fn source(
+        &self,
+        entry: &Instance,
+        kind: InstanceArt,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<ImageSource> {
         let custom = self
             .custom
             .get(&(entry.id(), kind))
             .and_then(|art| art.image.clone());
-        let picture = if let Some(image) = custom {
-            img(image)
-        } else {
-            let urls = self.projects.get(&key(entry)?)?;
-            let url = match kind {
-                InstanceArt::Cover => urls.0.as_deref()?,
-                InstanceArt::Icon => urls.1.as_deref()?,
-            };
-            img(self.images.load(url, window, cx)?)
+        if let Some(image) = custom {
+            return Some(image.into());
+        }
+        let urls = self.projects.get(&key(entry)?)?;
+        let url = match kind {
+            InstanceArt::Cover => urls.cover.as_deref()?,
+            InstanceArt::Icon => urls.icon.as_deref()?,
         };
-        Some(
-            picture
-                .size_full()
-                .object_fit(ObjectFit::Cover)
-                .into_any_element(),
-        )
+        self.images.load(url, window, cx).map(Into::into)
     }
 
     pub(super) fn new(cx: &mut App) -> Self {
@@ -235,4 +290,14 @@ fn key(entry: &Instance) -> Option<Project> {
         Provider::from(link.project.platform()?),
         link.project.id().to_owned(),
     ))
+}
+
+fn initials(entry: &Instance) -> String {
+    entry
+        .name()
+        .split_whitespace()
+        .filter_map(|word| word.chars().next())
+        .take(2)
+        .collect::<String>()
+        .to_uppercase()
 }

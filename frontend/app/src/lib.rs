@@ -231,22 +231,6 @@ pub(crate) fn settings_notice(origin: &SettingsOriginView, cx: &kit::App) -> Opt
     }
 }
 
-/// A short description of where the loaded settings came from.
-pub(crate) fn describe_origin(origin: &SettingsOriginView, cx: &kit::App) -> String {
-    match origin {
-        SettingsOriginView::Created => tr(cx, "settings.origin.created").to_string(),
-        SettingsOriginView::Stored => tr(cx, "settings.origin.stored").to_string(),
-        SettingsOriginView::Quarantined { path } => i18n::interpolate(
-            tr(cx, "settings.origin.quarantined"),
-            &[("path", &path.display().to_string())],
-        ),
-        SettingsOriginView::ReadOnlyOtherSchema { found } => i18n::interpolate(
-            tr(cx, "settings.origin.read-only"),
-            &[("schema", &found.to_string())],
-        ),
-    }
-}
-
 #[cfg(test)]
 #[path = "../../../tests/frontend/app/src/lib.rs"]
 mod tests;

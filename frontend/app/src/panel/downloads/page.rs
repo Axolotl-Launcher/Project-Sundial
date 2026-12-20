@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Projects the desktop download center into the Downloads page.
+//! Projects the desktop download center into the title bar and the Downloads page.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -13,17 +13,25 @@ use axlauncher_core::desktop::downloads::{
 use axlauncher_core::desktop::events::{DesktopEvents, EventScope, EventView};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, AsyncApp, BackgroundExecutor, Button, Context, EventEmitter, Label, Render,
-    Sizable, Task, WeakEntity, Window, h_flex, v_flex,
+    ActiveTheme, App, AsyncApp, BackgroundExecutor, Button, Context, DesignIcon, EventEmitter,
+    IntoElement, Label, PageLayout, Render, ScrollHandle, Sizable, Task, WeakEntity, Window,
+    v_flex,
 };
 
 use crate::event_subscriptions::PanelSubscriptions;
-use crate::i18n::tr;
+use crate::i18n::{interpolate, tr};
 
+#[path = "indicator.rs"]
+mod indicator;
 #[path = "sources.rs"]
 mod sources;
+#[path = "summary.rs"]
+mod summary;
 #[path = "task_card.rs"]
 mod task_card;
+#[path = "toolbar.rs"]
+mod toolbar;
+pub(super) use indicator::DownloadIndicator;
 use task_card::TaskCard;
 
 const SAMPLE_INTERVAL: Duration = Duration::from_millis(300);
@@ -41,16 +49,29 @@ pub(super) enum ManualAction {
 
 impl EventEmitter<ManualAction> for DownloadsPanel {}
 
+/// A destination the download center asks the shell to show.
+#[derive(Clone, Copy)]
+pub(super) enum PageRequest {
+    Tasks,
+    Limits,
+}
+
+impl EventEmitter<PageRequest> for DownloadsPanel {}
+
 pub(super) struct DownloadsPanel {
     center: DownloadCenter,
     revision: u64,
     tasks: Vec<TaskSnapshot>,
+    visible: bool,
     sources: Vec<downloads::SourceStatus>,
     sampler: Option<Task<()>>,
     sampled: (Instant, u64),
     speed: f64,
     task_speeds: HashMap<TaskId, f64>,
-    visible: bool,
+    featured: Option<TaskId>,
+    history: bool,
+    located: Option<TaskId>,
+    scroll: ScrollHandle,
     _subscription: PanelSubscriptions,
 }
 
@@ -60,54 +81,73 @@ impl DownloadsPanel {
         subscription.subscribe_latest(events, "downloads", Self::changed, cx);
         let center = events.download_center();
         let (revision, tasks) = center.snapshot();
-        Self {
+        let mut panel = Self {
             center,
             revision,
             tasks,
+            visible: false,
             sources: Vec::new(),
             sampler: None,
             sampled: (Instant::now(), 0),
             speed: 0.,
             task_speeds: HashMap::new(),
-            visible: false,
+            featured: None,
+            history: false,
+            located: None,
+            scroll: ScrollHandle::new(),
             _subscription: subscription,
+        };
+        panel.featured = summary::featured(&panel.tasks, None);
+        if panel.running() {
+            panel.start_sampler(cx);
         }
+        panel
     }
 
     pub(super) fn set_visible(&mut self, visible: bool, cx: &mut Context<'_, Self>) {
         self.visible = visible;
         if visible {
             self.refresh(cx);
+            self.scroll_to_task();
         } else {
-            self.stop_sampler();
+            self.sources.clear();
         }
     }
 
     fn changed(&mut self, event: &EventView<DownloadTasksChanged>, cx: &mut Context<'_, Self>) {
-        if self.visible && event.payload().revision() > self.revision {
+        if event.payload().revision() > self.revision {
             self.refresh(cx);
         }
     }
 
     fn refresh(&mut self, cx: &mut Context<'_, Self>) {
-        (self.revision, self.tasks) = self.center.snapshot();
-        if !self.visible || !self.running() {
-            self.stop_sampler();
+        let (revision, tasks) = self.center.snapshot();
+        self.apply(revision, tasks, cx);
+    }
+
+    fn apply(&mut self, revision: u64, tasks: Vec<TaskSnapshot>, cx: &mut Context<'_, Self>) {
+        (self.revision, self.tasks) = (revision, tasks);
+        self.featured = summary::featured(&self.tasks, self.featured);
+        if !self.running() {
+            self.sampler = None;
+            self.task_speeds.clear();
+            self.speed = 0.;
         } else if self.sampler.is_none() {
             self.start_sampler(cx);
         }
+        self.refresh_sources();
         cx.notify();
     }
 
-    fn stop_sampler(&mut self) {
-        self.sampler = None;
-        self.sources.clear();
-        self.task_speeds.clear();
-        self.speed = 0.;
+    fn refresh_sources(&mut self) {
+        if self.visible && !self.history && self.sampler.is_some() {
+            self.sources = downloads::source_status();
+        } else {
+            self.sources.clear();
+        }
     }
 
     fn start_sampler(&mut self, cx: &mut Context<'_, Self>) {
-        self.sources = downloads::source_status();
         self.sampled = (Instant::now(), downloads::bytes_received());
         let executor = cx.background_executor().clone();
         self.sampler =
@@ -118,6 +158,40 @@ impl DownloadsPanel {
         self.tasks
             .iter()
             .any(|task| task.state() == TaskState::Running)
+    }
+
+    /// Tasks that have not reached a terminal state, newest first.
+    fn unfinished(&self) -> impl Iterator<Item = &TaskSnapshot> {
+        self.tasks.iter().filter(|task| !task.state().is_finished())
+    }
+
+    fn featured_task(&self) -> Option<&TaskSnapshot> {
+        let id = self.featured?;
+        self.tasks.iter().find(|task| task.id() == id)
+    }
+
+    fn task_speed(&self, id: TaskId) -> f64 {
+        self.task_speeds.get(&id).copied().unwrap_or_default()
+    }
+
+    /// Opens the Downloads page, scrolled to `task` when it is still listed.
+    fn show_tasks(&mut self, task: Option<TaskId>, cx: &mut Context<'_, Self>) {
+        self.history = task.is_none() && self.unfinished().next().is_none();
+        self.located = task;
+        if self.visible {
+            self.refresh_sources();
+            self.scroll_to_task();
+        }
+        cx.emit(PageRequest::Tasks);
+        cx.notify();
+    }
+
+    fn scroll_to_task(&self) {
+        let index = self
+            .located
+            .and_then(|id| self.tasks.iter().position(|task| task.id() == id));
+        let offset = usize::from(!self.sources.is_empty());
+        self.scroll.scroll_to_item(index.map_or(0, |i| i + offset));
     }
 
     fn cancel_task(&mut self, id: TaskId, cx: &mut Context<'_, Self>) {
@@ -158,20 +232,9 @@ impl DownloadsPanel {
         let elapsed = now.duration_since(self.sampled.0).as_secs_f64();
         let (revision, tasks) = self.center.snapshot();
         self.measure_tasks(&tasks, elapsed);
-        (self.revision, self.tasks) = (revision, tasks);
-        let running = self.running();
-        self.speed = if running && elapsed > 0. {
-            bytes.saturating_sub(self.sampled.1) as f64 / elapsed
-        } else {
-            0.
-        };
+        self.speed = rate(self.sampled.1, bytes, elapsed);
         self.sampled = (now, bytes);
-        if running && self.visible {
-            self.sources = downloads::source_status();
-        } else {
-            self.stop_sampler();
-        }
-        cx.notify();
+        self.apply(revision, tasks, cx);
         self.sampler.is_some()
     }
 }
@@ -201,57 +264,50 @@ impl DownloadsPanel {
             matches!(view.update(cx, Self::sample), Ok(true))
         } {}
     }
-
-    fn toolbar(
-        &self,
-        has_history: bool,
-        cx: &Context<'_, Self>,
-    ) -> impl axlauncher_ui::IntoElement + use<> {
-        h_flex()
-            .justify_between()
-            .gap_3()
-            .flex_wrap()
-            .when(self.running(), |row| {
-                row.child(
-                    Label::new(format!("{:.2} MiB/s", self.speed / MIB))
-                        .text_color(cx.theme().muted_foreground),
-                )
-            })
-            .when(has_history, |row| {
-                row.child(
-                    Button::new("clear-finished-downloads")
-                        .small()
-                        .label(tr(cx, "downloads.clear"))
-                        .on_click(cx.listener(Self::clear_finished)),
-                )
-            })
-    }
 }
 
 impl Render for DownloadsPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let has_history = self.tasks.iter().any(|task| task.state().is_finished());
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let layout = PageLayout::new(window);
         let muted = cx.theme().muted_foreground;
-        v_flex()
-            .gap_3()
-            .when(self.running() || has_history, |page| {
-                page.child(self.toolbar(has_history, cx))
-            })
-            .when(!self.sources.is_empty(), |page| {
-                page.child(sources::section(&self.sources, cx))
-            })
-            .when(self.tasks.is_empty(), |page| {
-                page.child(Label::new(tr(cx, "downloads.empty")).text_color(muted))
-            })
-            .children(self.tasks.iter().cloned().map(|task| {
-                let speed = self
-                    .task_speeds
-                    .get(&task.id())
-                    .copied()
-                    .unwrap_or_default();
+        let cards: Vec<_> = self
+            .tasks
+            .iter()
+            .filter(|task| !self.history || task.state().is_finished())
+            .cloned()
+            .map(|task| {
+                let speed = self.task_speed(task.id());
+                let located = self.located == Some(task.id());
                 let actions = self.actions(&task, cx);
-                TaskCard::new(task, speed, actions)
-            }))
+                TaskCard::new(task, speed, located, actions)
+            })
+            .collect();
+        v_flex()
+            .size_full()
+            .min_h_0()
+            .child(layout.header(tr(cx, "downloads.title"), self.header_tools(cx), cx))
+            .child(
+                v_flex()
+                    .id("downloads-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .px(layout.inset())
+                    .pb_4()
+                    .gap_3()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .when(!self.sources.is_empty(), |page| {
+                        page.child(sources::section(&self.sources, cx))
+                    })
+                    .when(cards.is_empty(), |page| {
+                        page.child(
+                            Label::new(tr(cx, "downloads.empty"))
+                                .id("downloads-empty")
+                                .text_color(muted),
+                        )
+                    })
+                    .children(cards),
+            )
     }
 }
 
@@ -320,6 +376,7 @@ fn manual_button(
 fn cancel_button(id: TaskId, panel: WeakEntity<DownloadsPanel>, cx: &App) -> Button {
     Button::new("cancel")
         .small()
+        .icon(DesignIcon::X)
         .label(tr(cx, "downloads.cancel"))
         .on_click(move |_, _, cx| {
             if let Some(panel) = panel.upgrade() {

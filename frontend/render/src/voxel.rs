@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Compact world-space block surfaces with a tiled atlas and camera-relative projection.
-use super::{Gpu, Viewport, pipeline::Pipeline};
+use super::{Gpu, Viewport, active_gpu, pipeline::Pipeline};
 use bytemuck::{Pod, Zeroable};
+use std::sync::Arc;
 use wgpu::*;
 
 /// Face order is -X, +X, -Y, +Y, -Z, +Z. The mask controls layer visibility.
@@ -67,11 +68,12 @@ fn merge(tiles: &mut Vec<Tile>, direction: usize) {
 pub struct Chunk {
     opaque: Option<(Buffer, u32)>,
     fluids: Vec<Tile>,
+    _gpu: std::sync::Arc<Gpu>,
 }
 
 impl Chunk {
     pub fn upload(faces: impl Iterator<Item = BlockFace>) -> Option<Self> {
-        let gpu = Gpu::active()?;
+        let gpu = active_gpu()?;
         let mut tiles: Vec<_> = faces
             .map(|face| Tile {
                 face,
@@ -93,6 +95,7 @@ impl Chunk {
         Some(Self {
             opaque,
             fluids: tiles[..split].to_vec(),
+            _gpu: gpu,
         })
     }
 
@@ -189,12 +192,13 @@ pub struct World {
     fluid: Pipeline,
     sorted: Vec<Tile>,
     fluid_buffer: Option<Buffer>,
+    _gpu: Arc<Gpu>,
 }
 
 impl World {
     /// A vertical strip of square RGBA tiles ordered by texture index.
     pub fn new(side: u32, atlas: &[u8]) -> Option<Self> {
-        let gpu = Gpu::active()?;
+        let gpu = active_gpu()?;
         let pipeline = |transparent| {
             let layout = VertexBufferLayout {
                 array_stride: size_of::<Tile>() as u64,
@@ -209,6 +213,7 @@ impl World {
             fluid: pipeline(true)?,
             sorted: Vec::new(),
             fluid_buffer: None,
+            _gpu: gpu,
         })
     }
 
@@ -234,14 +239,14 @@ impl World {
         camera: &Camera,
         chunks: &[&Chunk],
     ) -> Option<Vec<u8>> {
-        let gpu = Gpu::active()?;
-        let count = self.prepare_fluids(gpu, camera, chunks)?;
+        let gpu = active_gpu()?;
+        let count = self.prepare_fluids(&gpu, camera, chunks)?;
         let data = camera.uniforms(size);
         let [r, g, b, a] = data.background.map(f64::from);
-        gpu.render(viewport, size, 1, Color { r, g, b, a }, |pass| {
+        viewport.render(&gpu, size, 1, Color { r, g, b, a }, |pass| {
             gpu.bind(&self.solid, pass, &data);
             chunks.iter().for_each(|chunk| chunk.draw(pass));
-            self.draw_fluids(gpu, pass, &data, count);
+            self.draw_fluids(&gpu, pass, &data, count);
         })
     }
 

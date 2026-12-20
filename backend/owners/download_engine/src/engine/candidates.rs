@@ -47,10 +47,7 @@ impl<'a> Candidates<'a> {
         let active = lane.enter();
         let job = self.job;
         let ranked = network.download_candidates(job.sources, self.trusted, job.size);
-        let primary = ranked
-            .iter()
-            .find(|c| c.tier == Tier::Primary && c.gate == Gate::Ready)
-            .map(|c| c.url.clone());
+        let primary = ready_primaries(&ranked).next().map(|c| c.url.clone());
         self.initial = Some(ranked);
         let warm = resources.preconnect(job, primary, network);
         let mut round = Box::pin(self.round(resources, network, verify, written));
@@ -222,18 +219,23 @@ fn choose(
     }
     best.map(|(_, index, priority)| (index, priority))
 }
+fn ready_primaries(candidates: &[DownloadCandidate]) -> impl Iterator<Item = &DownloadCandidate> {
+    candidates
+        .iter()
+        .filter(|c| c.tier == Tier::Primary && c.gate == Gate::Ready)
+}
 fn leader(
     engine: &SourceResources<'_>,
     network: &impl Network,
     candidates: &[DownloadCandidate],
 ) -> Option<axlauncher_network_spi::Estimate> {
-    let compare = engine.can_compare()
-        && candidates
-            .iter()
-            .filter(|c| c.tier == Tier::Primary && c.gate == Gate::Ready)
-            .count()
-            > 1;
-    compare.then(|| network.download_estimate(&candidates[0].url))
+    if !engine.can_compare() {
+        return None;
+    }
+    let mut ready = ready_primaries(candidates);
+    let first = ready.next()?;
+    ready.next()?;
+    Some(network.download_estimate(&first.url))
 }
 #[derive(Default)]
 struct Preference {

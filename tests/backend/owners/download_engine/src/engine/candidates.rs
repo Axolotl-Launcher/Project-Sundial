@@ -247,6 +247,30 @@ impl Network for Recovery {
     }
 }
 
+#[test]
+fn comparisons_use_the_first_ready_primary_only_when_it_has_a_peer() {
+    let engine = DownloadEngine::default();
+    let network = Recovery {
+        deadline: tokio::time::Instant::now(),
+        recovered: std::cell::Cell::default(),
+    };
+    let ranked = pair(Tier::Primary);
+    let compare = |items: &[DownloadCandidate]| {
+        leader(&resources(&engine), &network, items).and_then(|estimate| estimate.ttfb)
+    };
+    for (tier, gate) in [(Tier::Primary, Gate::Probe), (Tier::Fallback, Gate::Ready)] {
+        let mut first = DownloadCandidate::from("https://other.test/artifact");
+        first.tier = tier;
+        first.gate = gate;
+        let mut items = vec![first];
+        items.extend_from_slice(&ranked);
+        assert_eq!(compare(&items), network.download_estimate(MIRROR).ttfb);
+        assert_eq!(compare(&items[..2]), None);
+    }
+    engine.set_speed_limit(std::num::NonZeroU64::new(4096));
+    assert_eq!(compare(&ranked), None);
+}
+
 #[tokio::test(start_paused = true)]
 async fn queued_assets_probe_at_expiry_and_spill_to_the_slower_origin() {
     use std::time::Duration;

@@ -70,13 +70,12 @@ The public metric functions `hedge_started`, `hedge_won` and `rescue` were
 removed. Transport adapters forward `DownloadEvent` through
 `Network::DOWNLOAD_EVENT` to the provider that owns the counters.
 
-The Downloads page subscribes to the latest `DownloadTasksChanged` revision.
-On entry it reads `DownloadCenter::snapshot()` even if it missed several
-notifications. Only a visible page with a `Running` task starts its single
-300 ms sampler. The sampler measures byte deltas and reads
-`desktop::downloads::source_status()`. Leaving the page or losing the last
-running task drops the timer and clears the sampled rows. Tasks awaiting
-a user decision do not keep the sampler alive.
+The download center subscribes to the latest `DownloadTasksChanged` revision.
+While a task is running, a single 300 ms sampler measures byte deltas for
+the title bar and Downloads page. Opening the page refreshes the task
+snapshot. Only the visible task list reads `desktop::downloads::source_status()`.
+Switching to history or leaving the page clears the source rows. The timer
+stops when the last running task finishes or pauses for a user decision.
 
 Source rows summarize recent network observations across the desktop.
 Network reads the shared origin health

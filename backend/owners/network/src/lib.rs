@@ -23,6 +23,7 @@ mod failure;
 mod file_pool;
 pub mod health;
 pub mod metadata;
+pub mod minecraft_status;
 mod mirrors;
 pub mod project_images;
 #[path = "transfer/race.rs"]
@@ -30,6 +31,7 @@ mod race;
 mod ranking;
 pub use race::set_download_cap_active;
 mod redirects;
+#[path = "transfer/tracked.rs"]
 mod tracked;
 mod transfer;
 

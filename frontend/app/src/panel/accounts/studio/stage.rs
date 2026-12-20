@@ -12,6 +12,9 @@ use axlauncher_ui::{
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Room the stage leaves at its start for the slot column.
+const SLOT_COLUMN_SPACE: axlauncher_ui::Pixels = px(96.);
+
 impl axlauncher_ui::Render for Studio {
     fn render(
         &mut self,
@@ -131,7 +134,7 @@ impl Studio {
             .debug_selector(|| "model-stage".into())
             .flex_1()
             .min_h_0()
-            .w_full()
+            .ml(SLOT_COLUMN_SPACE)
             .relative()
             .overflow_hidden()
             .cursor(if self.drag.is_some() {
@@ -154,18 +157,19 @@ impl Studio {
             });
         v_flex()
             .size_full()
-            .rounded(px(18.))
+            .rounded(px(24.))
             .bg(library::surface(cx))
-            .items_center()
-            .pt_5()
+            .pt_8()
             .pb_3()
             .gap_2()
             .child(
                 div()
                     .max_w_full()
-                    .px_4()
+                    .px_10()
                     .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(px(30.))
+                    .line_height(px(40.))
+                    .font_weight(FontWeight::EXTRA_BOLD)
                     .child(name),
             )
             .child(stage)

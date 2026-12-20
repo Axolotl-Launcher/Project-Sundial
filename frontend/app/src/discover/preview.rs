@@ -84,7 +84,7 @@ pub(super) enum ProjectOrigin {
 
 /// Keep the catalog state independent of where the project was opened.
 pub(super) struct Stash {
-    output: Option<Output>,
+    pub(super) output: Option<Output>,
     error: Option<String>,
     pub(super) origin: ProjectOrigin,
 }
