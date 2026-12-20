@@ -39,8 +39,8 @@ fn staging_limits_apply_after_row_padding() {
 fn model_samples_are_guaranteed_for_both_attachments() {
     let color = COLOR.guaranteed_format_features(Features::empty()).flags;
     let depth = DEPTH.guaranteed_format_features(Features::empty()).flags;
-    assert!(color.sample_count_supported(model::MODEL_SAMPLES));
-    assert!(depth.sample_count_supported(model::MODEL_SAMPLES));
+    assert!(color.sample_count_supported(MODEL_SAMPLES));
+    assert!(depth.sample_count_supported(MODEL_SAMPLES));
     assert!(color.contains(TextureFormatFeatureFlags::MULTISAMPLE_RESOLVE));
 }
 
@@ -100,8 +100,8 @@ fn offscreen_depth_alpha_and_unaligned_rows_survive_resize() {
         assert!(red > 230);
         assert!(samples.iter().any(|pixel| (1..255).contains(&pixel[3])));
     }
-    let gpu = Gpu::active().unwrap();
-    let timed_out = viewport.with_target(&gpu, [127, 63], model::MODEL_SAMPLES, |_| {
+    let gpu = active_gpu().unwrap();
+    let timed_out = viewport.with_target(&gpu, [127, 63], MODEL_SAMPLES, |_| {
         Err(PollError::Timeout.to_string())
     });
     assert!(timed_out.is_none());

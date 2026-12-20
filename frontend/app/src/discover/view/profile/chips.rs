@@ -32,6 +32,11 @@ pub(super) fn chip(label: String, mark: Option<AnyElement>, cx: &App) -> Div {
         .child(div().min_w_0().truncate().child(label))
 }
 
+// The collapsed and animated expanded layouts share one state transition.
+#[allow(
+    clippy::too_many_lines,
+    reason = "The collapsed and animated expanded layouts share one state transition"
+)]
 pub(super) fn compact_group(
     project: ElementId,
     id: &'static str,

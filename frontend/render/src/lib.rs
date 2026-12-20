@@ -20,6 +20,7 @@ use wgpu::*;
 
 const COLOR: TextureFormat = TextureFormat::Bgra8Unorm;
 const DEPTH: TextureFormat = TextureFormat::Depth32Float;
+const MODEL_SAMPLES: u32 = 4;
 
 struct Gpu {
     device: Device,
@@ -104,26 +105,6 @@ impl Gpu {
         })
     }
 
-    fn active() -> Option<Arc<Self>> {
-        GPU.lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .active()
-    }
-
-    fn render(
-        self: &Arc<Self>,
-        viewport: &mut Viewport,
-        size: [u32; 2],
-        samples: u32,
-        clear: Color,
-        draw: impl FnOnce(&mut RenderPass<'_>),
-    ) -> Option<Vec<u8>> {
-        let pixels = viewport.with_target(self, size, samples, |target| {
-            target.render(&self.device, &self.queue, clear, draw)
-        })?;
-        (!self.failed.load(Ordering::Relaxed)).then_some(pixels)
-    }
-
     fn vertices<T: bytemuck::Pod>(&self, values: &[T]) -> Option<(Buffer, u32)> {
         let limit = self.device.limits().max_buffer_size;
         let count = vertex_count(values.len(), size_of::<T>(), limit)?;
@@ -134,6 +115,12 @@ impl Gpu {
         });
         Some((buffer, count))
     }
+}
+
+fn active_gpu() -> Option<Arc<Gpu>> {
+    GPU.lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .active()
 }
 
 fn vertex_count(len: usize, stride: usize, limit: u64) -> Option<u32> {
@@ -213,6 +200,7 @@ fn release_when_idle() {
 #[derive(Default)]
 pub struct Viewport {
     target: Option<Target>,
+    gpu: Option<Arc<Gpu>>,
 }
 
 impl Viewport {
@@ -258,7 +246,8 @@ impl Viewport {
             .as_ref()
             .is_none_or(|target| !target.matches(size, samples))
         {
-            self.target = Target::new(gpu, size, samples);
+            self.target = Target::new(&gpu.device, size, samples);
+            self.gpu = self.target.as_ref().map(|_| gpu.clone());
         }
         let mut target = self.target.take()?;
         // A timed-out map may still complete. Only recycle a successfully unmapped buffer.
@@ -266,9 +255,24 @@ impl Viewport {
             .map_err(|error| {
                 tracing::warn!(%error, "Discarding 3D target after readback failure");
             })
+            .inspect_err(|_| self.gpu = None)
             .ok()?;
         self.target = Some(target);
         Some(pixels)
+    }
+
+    fn render(
+        &mut self,
+        gpu: &Arc<Gpu>,
+        size: [u32; 2],
+        samples: u32,
+        clear: Color,
+        draw: impl FnOnce(&mut RenderPass<'_>),
+    ) -> Option<Vec<u8>> {
+        let pixels = self.with_target(gpu, size, samples, |target| {
+            target.render(&gpu.device, &gpu.queue, clear, draw)
+        })?;
+        (!gpu.failed.load(Ordering::Relaxed)).then_some(pixels)
     }
 }
 

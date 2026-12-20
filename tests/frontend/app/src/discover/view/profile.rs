@@ -5,6 +5,11 @@ use super::game_ranges;
 
 #[cfg(debug_assertions)]
 #[test]
+// This test covers the complete expand, collapse and project-switch lifecycle.
+#[allow(
+    clippy::too_many_lines,
+    reason = "This test covers the complete expand, collapse and project-switch lifecycle"
+)]
 fn long_compatibility_lists_expand_and_collapse_per_project() -> gpui::Result<()> {
     use axlauncher_ui::prelude::*;
     use axlauncher_ui::{ElementId, Palette, WindowOptions, div, kit, px};
