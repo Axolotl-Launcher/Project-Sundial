@@ -115,6 +115,10 @@ impl Gpu {
         });
         Some((buffer, count))
     }
+
+    fn with_device<T>(&self, operation: impl FnOnce(&Device, &Queue) -> T) -> T {
+        operation(&self.device, &self.queue)
+    }
 }
 
 fn active_gpu() -> Option<Arc<Gpu>> {
@@ -246,7 +250,7 @@ impl Viewport {
             .as_ref()
             .is_none_or(|target| !target.matches(size, samples))
         {
-            self.target = Target::new(&gpu.device, size, samples);
+            self.target = gpu.with_device(|device, _| Target::new(device, size, samples));
             self.gpu = self.target.as_ref().map(|_| gpu.clone());
         }
         let mut target = self.target.take()?;
@@ -270,7 +274,7 @@ impl Viewport {
         draw: impl FnOnce(&mut RenderPass<'_>),
     ) -> Option<Vec<u8>> {
         let pixels = self.with_target(gpu, size, samples, |target| {
-            target.render(&gpu.device, &gpu.queue, clear, draw)
+            gpu.with_device(|device, queue| target.render(device, queue, clear, draw))
         })?;
         (!gpu.failed.load(Ordering::Relaxed)).then_some(pixels)
     }
