@@ -8,15 +8,6 @@ use axlauncher_ui::{AnyElement, Context, IntoElement, Window};
 use super::{Page, RootView};
 
 impl RootView {
-    pub(in crate::panel) fn add_account(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.accounts
-            .update(cx, |view, cx| view.begin_adding(window, cx));
-    }
-
     pub(in crate::panel) fn download_page_request(
         &mut self,
         _: &axlauncher_ui::Entity<crate::panel::downloads::DownloadsPanel>,

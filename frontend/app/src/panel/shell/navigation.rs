@@ -229,7 +229,7 @@ impl RootView {
         let studio_changed = (self.page == Page::Accounts) != (page == Page::Accounts);
         self.page = page;
         if page_changed && page == Page::Home {
-            self.home_reset();
+            self.home.reset_scroll();
             self.refresh_home(cx);
         }
         if studio_changed {

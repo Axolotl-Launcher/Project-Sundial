@@ -18,6 +18,9 @@ use crate::classpath;
 use crate::rules::Target;
 use crate::version::{Library, Version};
 
+pub mod quick_play;
+use quick_play::Destination;
+
 /// Where a version's files live, and the values only the launcher can supply.
 #[derive(Debug, Clone)]
 pub struct Layout {
@@ -37,7 +40,7 @@ pub struct Layout {
 /// Who the game will think is playing.
 #[derive(Clone)]
 pub struct Session {
-    quick_play: Option<axlauncher_domain::home::Destination>,
+    quick_play: Option<Destination>,
     pub(crate) offline_skin: Option<Vec<u8>>,
     player_name: String,
     uuid: String,
@@ -85,10 +88,7 @@ impl YggdrasilAgent {
 }
 
 impl Session {
-    pub fn with_destination(
-        mut self,
-        target: Option<axlauncher_domain::home::Destination>,
-    ) -> Self {
+    pub fn with_destination(mut self, target: Option<Destination>) -> Self {
         self.quick_play = target;
         self
     }

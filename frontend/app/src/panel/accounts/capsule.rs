@@ -33,11 +33,13 @@ pub(super) struct AccountMenu {
 }
 
 impl EventEmitter<DismissEvent> for AccountMenu {}
+
+struct DismissMenu;
+impl EventEmitter<DismissMenu> for AccountsPanel {}
+
 impl AccountsPanel {
     pub(in crate::panel) fn dismiss_menu(&mut self, cx: &mut Context<'_, Self>) {
-        if let Some(menu) = self.menu.take().and_then(|weak| weak.upgrade()) {
-            menu.update(cx, |_, cx| cx.emit(DismissEvent));
-        }
+        cx.emit(DismissMenu);
     }
 }
 
@@ -66,19 +68,19 @@ struct Managed {
 impl AccountMenu {
     pub(super) fn new(panel: Entity<AccountsPanel>, cx: &mut Context<'_, Self>) -> Self {
         cx.observe(&panel, |_, _, cx| cx.notify()).detach();
-        let menu = cx.weak_entity();
-        panel.update(cx, |panel, cx| {
-            panel.menu = Some(menu);
-            panel.load_portraits(cx)
-        });
+        cx.subscribe(&panel, |_, _, _: &DismissMenu, cx| cx.emit(DismissEvent))
+            .detach();
+        panel.update(cx, |panel, cx| panel.load_portraits(cx));
         Self {
             panel,
             focus: cx.focus_handle(),
         }
     }
+}
 
-    fn rows(&self, cx: &App) -> Vec<Row> {
-        let Some(snapshot) = &self.panel.read(cx).snapshot else {
+impl AccountsPanel {
+    fn menu_rows(&self, cx: &App) -> Vec<Row> {
+        let Some(snapshot) = &self.snapshot else {
             return Vec::new();
         };
         let selected = snapshot.selected_key();
@@ -102,7 +104,9 @@ impl AccountMenu {
         });
         saved.chain(others).collect()
     }
+}
 
+impl AccountMenu {
     fn switch(&mut self, key: AccountKey, cx: &mut Context<'_, Self>) {
         self.panel
             .update(cx, |panel, cx| panel.switch_player(key, cx));
@@ -323,7 +327,9 @@ impl Render for AccountMenu {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let disabled = self.panel.read(cx).controls_disabled();
         let rows: Vec<_> = self
-            .rows(cx)
+            .panel
+            .read(cx)
+            .menu_rows(cx)
             .into_iter()
             .map(|row| self.row(row, disabled, cx))
             .collect();
@@ -334,9 +340,8 @@ impl Render for AccountMenu {
                 "accounts.offline.add",
                 cx,
             )
-            .on_click(cx.listener(|view, _, window, cx| {
-                view.panel
-                    .update(cx, |panel, cx| panel.begin_adding(window, cx));
+            .on_click(cx.listener(|view, _, _, cx| {
+                view.panel.update(cx, |panel, cx| panel.begin_adding(cx));
                 cx.emit(DismissEvent);
             }));
         let center = self

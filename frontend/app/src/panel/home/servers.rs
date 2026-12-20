@@ -15,41 +15,6 @@ use axlauncher_ui::{
 };
 
 impl RootView {
-    pub(super) fn home_servers(&self) -> Vec<&Server> {
-        let mut items = Vec::new();
-        let Some(instance) = self.instances.selected() else {
-            return items;
-        };
-        if let Some(pins) = self
-            .settings
-            .as_ref()
-            .and_then(|s| s.home().servers.get(&instance.preference_key()))
-        {
-            items.extend(pins);
-        }
-        items.extend(&self.home.quick.inventory.servers);
-        let mut seen = std::collections::HashSet::new();
-        items.retain(|s| seen.insert(s.address.to_ascii_lowercase()));
-        items
-    }
-    pub(super) fn server_detail(&self, server: &Server, cx: &App) -> String {
-        let address = &server.address;
-        let label = match self.home.quick.statuses.get(address) {
-            None => String::new(),
-            Some(None) => tr(cx, "server.offline").into(),
-            Some(Some((online, max))) => format!("{online}/{max} {}", tr(cx, "server.online")),
-        };
-        let local = matches!(address.split(':').next(), Some("localhost" | "127.0.0.1"))
-            || address.starts_with("[::1]");
-        let mut parts = vec![address.as_str()];
-        if local {
-            parts.push(tr(cx, "server.local"));
-        }
-        if !label.is_empty() {
-            parts.push(&label);
-        }
-        parts.join(tr(cx, "modpack-install.detail-separator"))
-    }
     fn refresh_servers(&mut self, cx: &mut Context<'_, Self>) {
         let addresses = self
             .home_servers()
@@ -138,8 +103,7 @@ impl RootView {
         let pinned = self
             .settings
             .as_ref()
-            .and_then(|s| s.home().servers.get(&key))
-            .is_some_and(|v| v.contains(server));
+            .is_some_and(|s| s.pinned_servers(&key).contains(server));
         let remove =
             library::icon_button("server-unpin", DesignIcon::X, tr(cx, "server.remove"), cx)
                 .disabled(self.home.widgets.saving)
@@ -170,55 +134,59 @@ impl RootView {
         let name = cx.new(|cx| InputState::new(window, cx));
         let address = cx.new(|cx| InputState::new(window, cx).placeholder("localhost:25565"));
         let view = cx.entity();
-        let name_watch = cx.observe(&name, |_, _, cx| cx.notify());
-        let address_watch = cx.observe(&address, |_, _, cx| cx.notify());
+        let form = ServerForm { key, name, address };
+        let name_watch = cx.observe(&form.name, |_, _, cx| cx.notify());
+        let address_watch = cx.observe(&form.address, |_, _, cx| cx.notify());
         open_quiet_dialog(window, cx, move |dialog, _, cx| {
             let _subscriptions = (&name_watch, &address_watch);
-            let action = save_button(&view, key.clone(), name.clone(), address.clone(), cx);
+            let action = Self::save_button(view.clone(), form.clone(), cx);
             dialog
                 .title(tr(cx, "server.add"))
                 .child(tr(cx, "server.name"))
-                .child(Input::new(&name).w_full())
+                .child(Input::new(&form.name).w_full())
                 .child(tr(cx, "server.address"))
-                .child(Input::new(&address).w_full())
+                .child(Input::new(&form.address).w_full())
                 .child(action)
+        });
+    }
+
+    fn save_button(root: Entity<Self>, form: ServerForm, cx: &App) -> axlauncher_ui::Button {
+        primary_button("pin-server", form.server(cx).is_none(), cx)
+            .h(px(40.))
+            .label(tr(cx, "server.add"))
+            .on_click(move |_, window, cx| Self::pin_server(&root, &form, window, cx))
+    }
+
+    fn pin_server(root: &Entity<Self>, form: &ServerForm, window: &mut Window, cx: &mut App) {
+        let Some(server) = form.server(cx) else {
+            return;
+        };
+        root.update(cx, |view, cx| {
+            let mut prefs = view.home_preferences();
+            let entries = prefs.servers.entry(form.key.clone()).or_default();
+            entries.retain(|s| !s.address.eq_ignore_ascii_case(&server.address));
+            entries.insert(0, server);
+            view.save_home(prefs, window, cx);
+            window.close_dialog(cx);
         });
     }
 }
 
-fn save_button(
-    view: &Entity<RootView>,
+#[derive(Clone)]
+struct ServerForm {
     key: String,
     name: Entity<InputState>,
     address: Entity<InputState>,
-    cx: &App,
-) -> axlauncher_ui::Button {
-    let invalid = Destination::server(&address.read(cx).value()).is_none()
-        || name.read(cx).value().trim().is_empty()
-        || name.read(cx).value().trim().len() > 128;
-    let root = view.clone();
-    primary_button("pin-server", invalid, cx)
-        .h(px(40.))
-        .label(tr(cx, "server.add"))
-        .on_click(move |_, window, cx| {
-            let address = address.read(cx).value().trim().to_owned();
-            let name = name.read(cx).value().trim().to_owned();
-            if Destination::server(&address).is_none() || name.is_empty() || name.len() > 128 {
-                return;
-            }
-            root.update(cx, |view, cx| {
-                let mut prefs = view.home_preferences();
-                let entries = prefs.servers.entry(key.clone()).or_default();
-                entries.retain(|s| !s.address.eq_ignore_ascii_case(&address));
-                entries.insert(
-                    0,
-                    Server {
-                        name: name.clone(),
-                        address: address.clone(),
-                    },
-                );
-                view.save_home(prefs, window, cx);
-                window.close_dialog(cx);
-            });
-        })
+}
+
+impl ServerForm {
+    fn server(&self, cx: &App) -> Option<Server> {
+        let address = self.address.read(cx).value().trim().to_owned();
+        Destination::server(&address)?;
+        let name = self.name.read(cx).value().trim().to_owned();
+        if name.is_empty() || name.len() > 128 {
+            return None;
+        }
+        Some(Server { name, address })
+    }
 }

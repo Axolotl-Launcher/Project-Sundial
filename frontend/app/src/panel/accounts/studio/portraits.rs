@@ -25,6 +25,11 @@ impl Portraits {
         }
     }
 
+    fn track(&mut self, lookup: Task<()>) {
+        self.lookups.retain(|task| !task.is_ready());
+        self.lookups.push(lookup);
+    }
+
     fn get(&self, id: AccountId) -> Option<Arc<RenderImage>> {
         self.heads
             .iter()
@@ -61,7 +66,6 @@ impl AccountsPanel {
             .filter(|account| self.portraits.get(account.id()).is_none())
             .map(|account| (account.id(), SkinRequest::for_account(account)))
             .collect();
-        self.portraits.lookups.retain(|lookup| !lookup.is_ready());
         for (id, request) in missing {
             self.look_up_portrait(id, request, cx);
         }
@@ -84,7 +88,7 @@ impl AccountsPanel {
             view.update(cx, |panel, cx| panel.show_portrait(id, skin.as_ref(), cx))
                 .unwrap_or_else(|error| tracing::debug!(%error, "Account view closed"));
         });
-        self.portraits.lookups.push(lookup);
+        self.portraits.track(lookup);
     }
 
     /// Replaces the default head once the account's own skin arrives.

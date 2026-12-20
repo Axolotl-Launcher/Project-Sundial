@@ -54,7 +54,7 @@ use crate::{
     WindowOptions, div, h_flex, img, point, px,
 };
 
-const TITLE_BAR_HEIGHT: crate::Pixels = px(44.);
+pub const TITLE_BAR_HEIGHT: crate::Pixels = px(44.);
 const TITLE_BAR_START: crate::Pixels = px(18.);
 /// Room the macOS traffic lights take at the start of the bar.
 const TRAFFIC_LIGHT_INSET: crate::Pixels = px(80.);

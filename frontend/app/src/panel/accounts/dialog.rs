@@ -58,36 +58,39 @@ fn dismiss(panel: &WeakEntity<AccountsPanel>, window: &mut Window, cx: &mut App)
         .unwrap_or_else(|error| tracing::debug!(%error, "Account center closed"));
 }
 
+pub(in crate::panel) struct ShowDialog;
+
+impl axlauncher_ui::EventEmitter<ShowDialog> for AccountsPanel {}
+
+pub(in crate::panel) fn show_dialog(
+    panel: Entity<AccountsPanel>,
+    _: &ShowDialog,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let weak = panel.downgrade();
+    let view = cx.new(|cx| AccountDialog::new(panel, window, cx));
+    open_quiet_dialog(window, cx, move |dialog, _, _| {
+        let dismissed = weak.clone();
+        dialog
+            .width(DIALOG_WIDTH)
+            .rounded(DIALOG_RADIUS)
+            .close_button(false)
+            .child(view.clone())
+            .on_close(move |_, window, cx| dismiss(&dismissed, window, cx))
+    });
+}
+
 impl AccountsPanel {
     /// Opens the dialog on the sign-in method choice.
-    pub(in crate::panel) fn begin_adding(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    pub(in crate::panel) fn begin_adding(&mut self, cx: &mut Context<'_, Self>) {
         if self.service.is_none() || self.dialog_step().is_some() {
             return;
         }
         self.adding = true;
         self.error = None;
-        self.show_dialog(window, cx);
+        cx.emit(ShowDialog);
         cx.notify();
-    }
-
-    /// Shows the dialog for a sign-in step that has just been opened.
-    pub(super) fn show_dialog(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let panel = cx.entity();
-        let view = cx.new(|cx| AccountDialog::new(panel, window, cx));
-        let weak = cx.weak_entity();
-        open_quiet_dialog(window, cx, move |dialog, _, _| {
-            let dismissed = weak.clone();
-            dialog
-                .width(DIALOG_WIDTH)
-                .rounded(DIALOG_RADIUS)
-                .close_button(false)
-                .child(view.clone())
-                .on_close(move |_, window, cx| dismiss(&dismissed, window, cx))
-        });
     }
 
     /// Abandons every open sign-in step so the dialog can close.

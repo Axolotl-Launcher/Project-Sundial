@@ -93,7 +93,7 @@ impl AccountsPanel {
             AccountId::Offline(_) => return,
         }
         if self.dialog_step().is_some() {
-            self.show_dialog(window, cx);
+            cx.emit(super::dialog::ShowDialog);
         }
     }
 }

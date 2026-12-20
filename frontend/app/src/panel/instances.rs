@@ -70,7 +70,8 @@ struct InstanceMemoryEdit {
 pub(super) type InstanceBindings = HashMap<EventScope, changes::InstanceSubscriptions>;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum InstanceOperation {
+pub(super) enum InstanceOperation {
+    Install,
     Delete,
     Rename,
     Isolation,
@@ -80,15 +81,15 @@ enum InstanceOperation {
 pub(super) struct InstanceOperations(HashMap<PathBuf, InstanceOperation>);
 
 impl InstanceOperations {
-    fn is(&self, directory: &Path, operation: InstanceOperation) -> bool {
+    pub(super) fn is(&self, directory: &Path, operation: InstanceOperation) -> bool {
         self.0.get(directory).copied() == Some(operation)
     }
 
-    fn begin(&mut self, directory: PathBuf, operation: InstanceOperation) {
+    pub(super) fn begin(&mut self, directory: PathBuf, operation: InstanceOperation) {
         self.0.insert(directory, operation);
     }
 
-    fn finish(&mut self, directory: &Path, operation: InstanceOperation) {
+    pub(super) fn finish(&mut self, directory: &Path, operation: InstanceOperation) {
         if self.is(directory, operation) {
             self.0.remove(directory);
         }
@@ -214,8 +215,7 @@ impl RootView {
         if let Some(event) = event {
             event.applied();
         }
-        self.refresh_home(cx);
-        cx.notify();
+        self.instance_selection_changed(cx);
     }
 
     pub(in crate::panel) fn launch_job(

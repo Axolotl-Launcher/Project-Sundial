@@ -7,18 +7,16 @@ use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Div, Hsla, Pixels, QuietMenuItem,
-    TagKind, WeakEntity, Window, div, h_flex, library, linear_color_stop, linear_gradient, px,
-    quiet_dropdown, tag, v_flex,
+    TagKind, Window, div, h_flex, library, linear_color_stop, linear_gradient, px, quiet_dropdown,
+    tag, v_flex,
 };
 
 use crate::i18n::tr;
 use crate::panel::accounts::{AccountPlacement, account_block};
 use crate::panel::instances::{loader_kind, loader_label};
-use crate::panel::shell::Page;
 
 use super::launch::{self, HERO};
 use super::picker::Placement;
-use super::recent::{Ago, now, stat};
 use super::{Geometry, RootView};
 
 const FADE_HEIGHT: Pixels = px(300.);
@@ -48,15 +46,7 @@ impl RootView {
         let Some(instance) = instance else {
             return frame.child(self.home_empty(geometry, cx).opacity(leaving));
         };
-        let frame = frame
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .child(self.instance_cover(instance, window, cx)),
-            )
-            .child(cover_shade(cx))
-            .child(page_fade(cx));
+        let frame = cover(frame, self.instance_cover(instance, window, cx), cx);
         if leaving == 0. {
             return frame;
         }
@@ -130,26 +120,7 @@ impl RootView {
 
     /// The account, the play statistics and the launch actions along the bottom edge.
     fn hero_dock(&self, instance: &Instance, compact: bool, cx: &Context<'_, Self>) -> Div {
-        let (seconds, last) = instance.play_history();
-        let (ago, unit) = Ago::since(last, now()).figure(cx);
-        let stats = h_flex()
-            .gap_10()
-            .pl_8()
-            .border_l_1()
-            .border_color(cx.theme().border)
-            .child(stat(
-                (seconds / 3600).to_string(),
-                "h",
-                tr(cx, "home.stat.played"),
-                cx,
-            ))
-            .child(stat(
-                instance.play_sessions().to_string(),
-                "",
-                tr(cx, "home.stat.launches"),
-                cx,
-            ))
-            .child(stat(ago, unit, tr(cx, "home.stat.last"), cx));
+        let stats = super::recent::play_stats(instance, cx);
         let id = instance.id();
         let content = library::button("home-instance-content", library::Tone::Normal, cx)
             .h(HERO.height)
@@ -188,31 +159,43 @@ impl RootView {
         let directory = instance.location().directory().to_owned();
         let root = cx.weak_entity();
         quiet_dropdown(trigger, Anchor::BottomRight, false, move |menu, _, cx| {
-            menu.item(folder_item(&root, &directory, cx))
-                .item(settings_item(&root, &directory, cx))
+            menu.item(Self::folder_item(root.clone(), directory.clone(), cx))
+                .item(Self::home_settings_item(
+                    root.clone(),
+                    directory.clone(),
+                    cx,
+                ))
         })
+    }
+
+    fn home_settings_item(
+        root: axlauncher_ui::WeakEntity<Self>,
+        path: std::path::PathBuf,
+        cx: &App,
+    ) -> QuietMenuItem {
+        QuietMenuItem::new(tr(cx, "navigation.settings"))
+            .icon(DesignIcon::Settings)
+            .on_click(Self::tile_handler(root, move |view, window, cx| {
+                view.open_instance_settings(&path, window, cx)
+            }))
     }
 
     /// The first section when there is no instance to show.
     fn home_empty(&self, geometry: Geometry, cx: &Context<'_, Self>) -> Div {
         let none = self.instances.entries().next().is_none();
-        let (title, primary, target) = if none {
-            ("home.empty.none", "home.empty.create", Page::Instances)
+        let (title, primary) = if none {
+            ("home.empty.none", "home.empty.create")
         } else {
-            (
-                "home.empty.unselected",
-                "home.empty.choose",
-                Page::Instances,
-            )
+            ("home.empty.unselected", "home.empty.choose")
         };
         let action = launch::empty_action("home-empty-primary", primary, HERO, cx)
-            .on_click(cx.listener(move |view, _, window, cx| view.select_page(target, window, cx)));
+            .on_click(cx.listener(|view, _, window, cx| view.show_instances(window, cx)));
         let browse = library::button("home-empty-browse", library::Tone::Normal, cx)
             .h(HERO.height)
             .rounded(px(13.))
             .label(tr(cx, "home.empty.browse"))
             .on_click(cx.listener(|view, _, window, cx| {
-                view.select_page(Page::Discover, window, cx);
+                view.show_discover(window, cx);
             }));
         v_flex()
             .size_full()
@@ -230,43 +213,11 @@ impl RootView {
     }
 }
 
-fn update_root(
-    root: &WeakEntity<RootView>,
-    cx: &mut App,
-    apply: impl FnOnce(&mut RootView, &mut Context<'_, RootView>),
-) {
-    root.update(cx, apply)
-        .unwrap_or_else(|error| tracing::debug!(%error, "Home closed"));
-}
-
-fn folder_item(
-    root: &WeakEntity<RootView>,
-    directory: &std::path::Path,
-    cx: &App,
-) -> QuietMenuItem {
-    let (root, directory) = (root.clone(), directory.to_owned());
-    QuietMenuItem::new(tr(cx, "library.folder"))
-        .icon(DesignIcon::Folder)
-        .on_click(move |window, cx| {
-            update_root(&root, cx, |view, cx| {
-                view.open_instance_folder(&directory, window, cx)
-            });
-        })
-}
-
-fn settings_item(
-    root: &WeakEntity<RootView>,
-    directory: &std::path::Path,
-    cx: &App,
-) -> QuietMenuItem {
-    let (root, directory) = (root.clone(), directory.to_owned());
-    QuietMenuItem::new(tr(cx, "navigation.settings"))
-        .icon(DesignIcon::Settings)
-        .on_click(move |window, cx| {
-            update_root(&root, cx, |view, cx| {
-                view.open_instance_settings(&directory, window, cx)
-            });
-        })
+fn cover(frame: Div, artwork: AnyElement, cx: &App) -> Div {
+    frame
+        .child(div().absolute().inset_0().child(artwork))
+        .child(cover_shade(cx))
+        .child(page_fade(cx))
 }
 
 /// Darkens the cover toward the start edge, where the text sits.

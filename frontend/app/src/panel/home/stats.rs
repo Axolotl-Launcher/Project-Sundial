@@ -31,7 +31,7 @@ impl Stats {
             return;
         };
         let mut days = BTreeMap::new();
-        for &(start, seconds) in &time.sessions {
+        for &(start, seconds) in time.sessions {
             split(&mut days, zone, start, seconds);
         }
         for (&date, &secs) in &days {
@@ -116,56 +116,18 @@ impl RootView {
                 month.strftime(tr(cx, "home.month")).to_string(),
                 cx,
             ))
-            .child(month_button(month, -1, cx))
-            .child(month_button(month, 1, cx).disabled(month >= today.first_of_month()));
+            .child(Self::month_button(month, -1, cx))
+            .child(Self::month_button(month, 1, cx).disabled(month >= today.first_of_month()));
         let heading = info::card_heading(
             DesignIcon::Calendar,
             tr(cx, "home.calendar"),
             controls.into_any_element(),
             cx,
         );
-        let days = &self.home.stats.days;
-        let played = days.range(month..=month.last_of_month());
-        let best = played.clone().max_by_key(|(_, secs)| *secs);
-        let total = played.clone().map(|(_, v)| v).sum();
-        let count = played.count();
-        let longest = best.map_or_else(
-            || "—".into(),
-            |(d, v)| format!("{} · {}", d.day(), duration(*v)),
-        );
-        let facts = v_flex()
-            .gap_1()
-            .child(figure(duration(total)))
-            .child(caption(tr(cx, "home.month-time"), cx))
-            .child(figure(count.to_string()))
-            .child(caption(tr(cx, "home.days"), cx))
-            .child(figure(longest))
-            .child(caption(tr(cx, "home.best"), cx));
-        let cell = ((width - px(192.)) / 7.).clamp(px(20.), px(31.)).floor();
-        let grid = calendar_grid(&self.home.stats, month, today, cell, cx);
-        info::card(cx).child(heading).child(
-            h_flex()
-                .items_start()
-                .gap_4()
-                .flex_wrap()
-                .child(grid)
-                .child(facts),
-        )
+        self.home.stats.calendar(heading, month, today, width, cx)
     }
+
     pub(super) fn insights(&self, today: Date, cx: &Context<'_, Self>) -> Div {
-        let stats = &self.home.stats;
-        let monday = today.saturating_sub(today.weekday().to_monday_zero_offset().days());
-        let pairs: [(u64, u64); 7] = std::array::from_fn(|i| {
-            let d = monday.saturating_add((i as i32).days());
-            (stats.at(d.saturating_sub(7.days())), stats.at(d))
-        });
-        let total = pairs.iter().map(|(_, v)| v).sum::<u64>();
-        let last = pairs.iter().map(|(v, _)| v).sum::<u64>();
-        let change = if last > 0 {
-            format!("{:+.0}%", 100. * (total as f64 / last as f64 - 1.))
-        } else {
-            "—".into()
-        };
         let table = self.home.widgets.table;
         let toggle = library::icon_button(
             "weekly-table",
@@ -184,6 +146,66 @@ impl RootView {
             toggle.into_any_element(),
             cx,
         );
+        self.home.stats.insights(heading, today, table, cx)
+    }
+    fn month_button(month: Date, step: i32, cx: &Context<'_, Self>) -> axlauncher_ui::Button {
+        let (id, icon) = if step < 0 {
+            ("home.prev-month", DesignIcon::ChevronLeft)
+        } else {
+            ("home.next-month", DesignIcon::ChevronRight)
+        };
+        library::icon_button(id, icon, tr(cx, id), cx)
+            .size(px(24.))
+            .px_0()
+            .on_click(cx.listener(move |root, _, _, cx| {
+                root.home.widgets.month = Some(month.saturating_add(step.months()));
+                cx.notify();
+            }))
+    }
+}
+
+impl Stats {
+    fn calendar(&self, heading: Div, month: Date, today: Date, width: Pixels, cx: &App) -> Div {
+        let played = self.days.range(month..=month.last_of_month());
+        let best = played.clone().max_by_key(|(_, secs)| *secs);
+        let total = played.clone().map(|(_, v)| v).sum();
+        let count = played.count();
+        let longest = best.map_or_else(
+            || "—".into(),
+            |(d, v)| format!("{} · {}", d.day(), duration(*v)),
+        );
+        let facts = v_flex()
+            .gap_1()
+            .child(figure(duration(total)))
+            .child(caption(tr(cx, "home.month-time"), cx))
+            .child(figure(count.to_string()))
+            .child(caption(tr(cx, "home.days"), cx))
+            .child(figure(longest))
+            .child(caption(tr(cx, "home.best"), cx));
+        let cell = ((width - px(192.)) / 7.).clamp(px(20.), px(31.)).floor();
+        let grid = calendar_grid(self, month, today, cell, cx);
+        info::card(cx).child(heading).child(
+            h_flex()
+                .items_start()
+                .gap_4()
+                .flex_wrap()
+                .child(grid)
+                .child(facts),
+        )
+    }
+    fn insights(&self, heading: Div, today: Date, table: bool, cx: &App) -> Div {
+        let monday = today.saturating_sub(today.weekday().to_monday_zero_offset().days());
+        let pairs: [(u64, u64); 7] = std::array::from_fn(|i| {
+            let d = monday.saturating_add((i as i32).days());
+            (self.at(d.saturating_sub(7.days())), self.at(d))
+        });
+        let total = pairs.iter().map(|(_, v)| v).sum::<u64>();
+        let last = pairs.iter().map(|(v, _)| v).sum::<u64>();
+        let change = if last > 0 {
+            format!("{:+.0}%", 100. * (total as f64 / last as f64 - 1.))
+        } else {
+            "—".into()
+        };
         let overview = h_flex()
             .gap_3()
             .child(figure(duration(total)))
@@ -194,7 +216,7 @@ impl RootView {
             weekly_plot(&pairs, cx)
         };
         let avg = duration(total / today.weekday().to_monday_one_offset() as u64);
-        let most = stats.favorite(monday, today).unwrap_or("—");
+        let most = self.favorite(monday, today).unwrap_or("—");
         let footer = format!(
             "{} {avg}  ·  {} {most}",
             tr(cx, "home.average"),
@@ -206,21 +228,6 @@ impl RootView {
             .child(chart)
             .child(caption(footer, cx).truncate())
     }
-}
-
-fn month_button(month: Date, step: i32, cx: &Context<'_, RootView>) -> axlauncher_ui::Button {
-    let (id, icon) = if step < 0 {
-        ("home.prev-month", DesignIcon::ChevronLeft)
-    } else {
-        ("home.next-month", DesignIcon::ChevronRight)
-    };
-    library::icon_button(id, icon, tr(cx, id), cx)
-        .size(px(24.))
-        .px_0()
-        .on_click(cx.listener(move |root, _, _, cx| {
-            root.home.widgets.month = Some(month.saturating_add(step.months()));
-            cx.notify();
-        }))
 }
 
 fn calendar_grid(stats: &Stats, month: Date, today: Date, size: Pixels, cx: &App) -> Div {

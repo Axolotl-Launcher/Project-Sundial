@@ -133,8 +133,12 @@ impl SettingsSnapshot {
         )
     }
 
-    pub fn home(&self) -> &super::HomePreferences {
-        &self.data.home
+    pub fn home(&self) -> super::HomePreferences {
+        self.data.home()
+    }
+
+    pub fn pinned_servers(&self, key: &str) -> &[super::Server] {
+        self.data.pinned_servers(key)
     }
 
     pub fn is_favorite(&self, entry: &super::super::instance_model::Instance) -> bool {

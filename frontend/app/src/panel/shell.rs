@@ -26,8 +26,6 @@ pub(super) use navigation::Navigation;
 
 /// Corner where the page surface meets the title bar and navigation rail.
 const PAGE_RADIUS: axlauncher_ui::Pixels = axlauncher_ui::px(10.);
-/// Height the shell's title bar takes above every page.
-pub(super) const TITLE_BAR: axlauncher_ui::Pixels = axlauncher_ui::px(44.);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Page {

@@ -126,6 +126,15 @@ fn check_management(window: &mut gpui::VisualTestContext, accounts: &Entity<Acco
         let bounds = window.debug_bounds(id).unwrap_or_else(|| panic!("{id}"));
         window.simulate_click(bounds.center(), gpui::Modifiers::default());
     };
+    click(window, "account-capsule");
+    window.run_until_parked();
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("menu-add-account").is_some());
+    accounts.update(window, |panel, cx| panel.dismiss_menu(cx));
+    window.run_until_parked();
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("menu-add-account").is_none());
+
     for width in [720., 1250.] {
         window.simulate_resize(size(px(width), px(950.)));
         click(window, "account-capsule");

@@ -12,6 +12,9 @@ use axlauncher_ui::{
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Room the stage leaves at its start for the slot column.
+const SLOT_COLUMN_SPACE: axlauncher_ui::Pixels = px(96.);
+
 impl axlauncher_ui::Render for Studio {
     fn render(
         &mut self,
@@ -131,7 +134,7 @@ impl Studio {
             .debug_selector(|| "model-stage".into())
             .flex_1()
             .min_h_0()
-            .ml(super::view::SLOT_COLUMN_SPACE)
+            .ml(SLOT_COLUMN_SPACE)
             .relative()
             .overflow_hidden()
             .cursor(if self.drag.is_some() {

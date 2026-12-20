@@ -78,20 +78,18 @@ enum InstanceData {
 }
 
 impl Instance {
-    pub fn playtime(&self) -> Option<&axlauncher_domain::playtime::Playtime> {
+    pub fn playtime(&self) -> Option<axlauncher_domain::playtime::History<'_>> {
         match &self.data {
-            InstanceData::Profile(entry) => Some(&entry.profile.playtime),
-            InstanceData::Minecraft(entry) => entry.settings().map(minecraft::Settings::playtime),
+            InstanceData::Profile(entry) => Some(entry.profile.playtime()),
+            InstanceData::Minecraft(entry) => {
+                entry.settings().map(|settings| settings.playtime().into())
+            }
         }
     }
 
     pub fn play_history(&self) -> (u64, Option<u64>) {
-        self.playtime().map_or((0, None), |t| {
-            (
-                t.total_seconds,
-                t.last_played_at.as_deref().and_then(|s| s.parse().ok()),
-            )
-        })
+        self.playtime()
+            .map_or((0, None), |t| (t.total_seconds, t.last_played_at))
     }
     pub fn play_sessions(&self) -> u64 {
         self.playtime().map_or(0, |t| t.session_count)

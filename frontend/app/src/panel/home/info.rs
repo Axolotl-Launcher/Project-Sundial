@@ -11,10 +11,9 @@ use axlauncher_ui::{
 };
 
 use crate::i18n::tr;
-use crate::panel::shell::Page;
 
 use super::RootView;
-use super::recent::{Ago, now, version_text};
+use super::recent::{elapsed, now, version_text};
 
 const CARD_RADIUS: Pixels = px(18.);
 const TILE_WIDTH: Pixels = px(174.);
@@ -31,7 +30,7 @@ impl RootView {
         let manage = library::button("home-pinned-manage", library::Tone::Plain, cx)
             .label(tr(cx, "home.pinned.manage"))
             .on_click(cx.listener(|view, _, window, cx| {
-                view.select_page(Page::Instances, window, cx);
+                view.show_instances(window, cx);
             }));
         let time = now();
         let tiles: Vec<_> = pinned
@@ -126,7 +125,7 @@ fn tile_caption(instance: &Instance, time: u64, cx: &App) -> Div {
         .child(
             div()
                 .text_xs()
-                .child(Ago::since(instance.play_history().1, time).text(cx)),
+                .child(elapsed(instance.play_history().1, time, cx)),
         )
 }
 

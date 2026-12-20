@@ -2,24 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The information grid uses persisted ordering and widths, not mock dashboard data.
-use super::{Geometry, RootView, info, sticky};
+use super::{Geometry, RootView, info};
 use crate::i18n::tr;
-use axlauncher_core::desktop::settings::{
-    HomePreferences, SettingsRequest, Widget, WidgetKind as Kind,
-};
+use axlauncher_core::desktop::settings::{HomePreferences, Widget, WidgetKind as Kind};
 use axlauncher_ui::{
-    ActiveTheme, Context, DesignIcon, Disableable, Div, FontWeight, IntoElement, PageLayout,
-    Pixels, Window, div, h_flex, library, prelude::*, px, v_flex,
+    ActiveTheme, Context, DesignIcon, Disableable, Div, FontWeight, IntoElement, Pixels, Window,
+    div, h_flex, library, prelude::*, px, v_flex,
 };
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
-
-#[derive(Default)]
-pub(super) struct Layout {
-    pub(super) saving: bool,
-    editing: bool,
-    pub(super) month: Option<Date>,
-    pub(super) table: bool,
-}
 
 fn title(kind: Kind) -> &'static str {
     match kind {
@@ -32,54 +22,13 @@ fn title(kind: Kind) -> &'static str {
 }
 
 impl RootView {
-    pub(super) fn home_preferences(&self) -> HomePreferences {
-        self.settings
-            .as_ref()
-            .map(|s| s.home().clone())
-            .unwrap_or_default()
-    }
-    pub(super) fn save_home(
-        &mut self,
-        value: HomePreferences,
-        window: &Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(service) = self.settings_client.as_ref() else {
-            return;
-        };
-        if self.home.widgets.saving || self.settings_readonly() {
-            return;
-        }
-        self.home.widgets.saving = true;
-        self.submit_settings(
-            "home-preferences",
-            service.submit(SettingsRequest::Home(value)),
-            Self::saved_home,
-            window,
-            cx,
-        );
-        cx.notify();
-    }
-    fn saved_home(
-        &mut self,
-        result: Result<(), axlauncher_core::desktop::settings::SettingsCommandError>,
-        _: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.home.widgets.saving = false;
-        if let Err(error) = result {
-            self.show_operation_error(error.to_string());
-        }
-        cx.notify();
-    }
     pub(super) fn home_info(
         &self,
         g: Geometry,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
-        let layout = PageLayout::new(window);
-        let width = layout.content_width() + layout.inset() * 2. - g.inset * 2. - px(68.);
+        let (section, width) = g.section(window);
         let today = TimeZone::system().to_datetime(Timestamp::now()).date();
         let prefs = self.home_preferences();
         let mut grid = h_flex().items_start().w_full().gap(px(20.)).flex_wrap();
@@ -110,14 +59,7 @@ impl RootView {
             grid = grid.child(self.add_slot(width, cx));
         }
         let header = self.info_header(today, cx);
-        v_flex()
-            .w_full()
-            .min_h(g.page)
-            .flex_shrink_0()
-            .pt(sticky::HEIGHT + px(36.))
-            .pl(g.inset)
-            .pr(g.inset + px(68.))
-            .pb_8()
+        section
             .gap_5()
             .child(header)
             .when(self.home.widgets.editing, |v| {

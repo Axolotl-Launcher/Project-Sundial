@@ -105,6 +105,31 @@ impl Who {
     }
 }
 
+enum Trigger {
+    Add,
+    Choose(Who),
+}
+
+impl AccountsPanel {
+    fn account_trigger(&self, cx: &App) -> Option<Trigger> {
+        let snapshot = self.snapshot.as_ref()?;
+        if snapshot.iter().len() == 0 && snapshot.other_players().next().is_none() {
+            return Some(Trigger::Add);
+        }
+        let account = snapshot.selected();
+        let who = Who {
+            name: account
+                .map_or(tr(cx, "accounts.choose"), |a| a.name())
+                .to_owned(),
+            detail: account
+                .map(|a| account_detail(a, snapshot.persistence(a.id()), cx))
+                .unwrap_or_default(),
+            head: self.head(),
+        };
+        Some(Trigger::Choose(who))
+    }
+}
+
 /// Anchors the account menu to `draw`'s trigger, or offers to add the first account.
 fn account_control(
     panel: &Entity<AccountsPanel>,
@@ -113,30 +138,18 @@ fn account_control(
     cx: &App,
     draw: impl FnOnce(Who, bool, &App) -> AnyElement + 'static,
 ) -> Option<AnyElement> {
-    let state = panel.read(cx);
-    let snapshot = state.snapshot.as_ref()?;
-    if snapshot.iter().len() == 0 && snapshot.other_players().next().is_none() {
+    let Trigger::Choose(who) = panel.read(cx).account_trigger(cx)? else {
         let adding = panel.clone();
         return Some(
             library::button((id, 0usize), library::Tone::Subtle, cx)
                 .h(px(34.))
                 .icon(DesignIcon::UserPlus)
                 .label(tr(cx, "accounts.offline.add"))
-                .on_click(move |_, window, cx| {
-                    adding.update(cx, |panel, cx| panel.begin_adding(window, cx));
+                .on_click(move |_, _, cx| {
+                    adding.update(cx, |panel, cx| panel.begin_adding(cx));
                 })
                 .into_any_element(),
         );
-    };
-    let account = snapshot.selected();
-    let who = Who {
-        name: account
-            .map_or(tr(cx, "accounts.choose"), |a| a.name())
-            .to_owned(),
-        detail: account
-            .map(|a| account_detail(a, snapshot.persistence(a.id()), cx))
-            .unwrap_or_default(),
-        head: state.head(),
     };
     let opened = panel.clone();
     Some(quiet_view_popover(

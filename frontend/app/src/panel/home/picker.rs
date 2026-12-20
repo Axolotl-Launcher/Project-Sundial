@@ -18,7 +18,7 @@ pub(super) enum Placement {
 }
 
 impl Placement {
-    fn trigger(self, instance: &Instance, cx: &Context<'_, RootView>) -> Button {
+    fn trigger(self, instance: &Instance, cx: &axlauncher_ui::App) -> Button {
         let (id, size, weight, side, glyph, gap) = match self {
             Self::Hero(size) => (
                 "home-instance-picker",
@@ -87,9 +87,26 @@ impl RootView {
         let trigger = placement.trigger(instance, cx);
         let root = cx.weak_entity();
         let dropdown = quiet_dropdown(trigger, Anchor::TopLeft, false, move |menu, window, cx| {
-            open_menu(&root, menu, window, cx)
+            Self::open_picker(&root, menu, window, cx)
         });
         h_flex().min_w_0().child(dropdown).into_any_element()
+    }
+
+    fn open_picker(
+        root: &axlauncher_ui::WeakEntity<Self>,
+        menu: QuietMenu,
+        window: &mut Window,
+        cx: &mut Context<'_, QuietMenu>,
+    ) -> QuietMenu {
+        let Some(view) = root.upgrade() else {
+            return menu;
+        };
+        let menu = if view.read(cx).instances.entries().count() > 6 {
+            menu.searchable(tr(cx, "library.search"), window, cx)
+        } else {
+            menu
+        };
+        view.update(cx, |panel, cx| panel.picker_menu(menu, window, cx))
     }
 
     fn picker_menu(
@@ -106,45 +123,28 @@ impl RootView {
             .max_h(height)
             .scrollable(true);
         for entry in self.instances.entries() {
-            let path = entry.location().directory().to_owned();
-            let owner = cx.weak_entity();
-            let item = QuietMenuItem::new(entry.name().to_owned())
-                .id(ElementId::Name(
-                    format!("home-choice:{}", path.display()).into(),
-                ))
-                .artwork(self.instance_picker_art(entry, window, cx))
-                .subtitle(version_text(entry, cx))
-                .checked(self.instances.is_selected(&path))
-                .on_click(move |_, cx| select(&owner, &path, cx));
-            menu = menu.item(item);
+            menu = menu.item(self.picker_item(entry, window, cx));
         }
         menu
     }
-}
 
-fn select(
-    root: &axlauncher_ui::WeakEntity<RootView>,
-    path: &std::path::Path,
-    cx: &mut axlauncher_ui::App,
-) {
-    if let Some(view) = root.upgrade() {
-        view.update(cx, |view, cx| view.select_instance(path.to_owned(), cx));
+    fn picker_item(
+        &self,
+        entry: &Instance,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> QuietMenuItem {
+        let path = entry.location().directory().to_owned();
+        let owner = cx.weak_entity();
+        QuietMenuItem::new(entry.name().to_owned())
+            .id(ElementId::Name(
+                format!("home-choice:{}", path.display()).into(),
+            ))
+            .artwork(self.instance_picker_art(entry, window, cx))
+            .subtitle(version_text(entry, cx))
+            .checked(self.instances.is_selected(&path))
+            .on_click(Self::tile_handler(owner, move |view, _, cx| {
+                view.select_instance(path.clone(), cx)
+            }))
     }
-}
-
-fn open_menu(
-    root: &axlauncher_ui::WeakEntity<RootView>,
-    menu: QuietMenu,
-    window: &mut Window,
-    cx: &mut Context<'_, QuietMenu>,
-) -> QuietMenu {
-    let Some(view) = root.upgrade() else {
-        return menu;
-    };
-    let menu = if view.read(cx).instances.entries().count() > 6 {
-        menu.searchable(tr(cx, "library.search"), window, cx)
-    } else {
-        menu
-    };
-    view.update(cx, |panel, cx| panel.picker_menu(menu, window, cx))
 }

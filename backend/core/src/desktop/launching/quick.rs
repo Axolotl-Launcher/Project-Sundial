@@ -3,8 +3,8 @@
 
 //! A read-only inventory for the selected instance. World names are not paths.
 use super::{Instance, LaunchFailure, LaunchJob};
-pub use axlauncher_domain::home::Destination;
 use axlauncher_domain::home::Server;
+pub use axlauncher_launch::plan::quick_play::Destination;
 use axlauncher_seed_map::world_import;
 use axlauncher_storage::{DiagnosticDirectory, ManagedFile};
 use std::{io, path::Path};
@@ -190,7 +190,7 @@ pub fn server_status(
     )
 }
 async fn players(address: &str) -> Option<(u32, u32)> {
-    let (host, port) = axlauncher_domain::home::server_endpoint(address)?;
+    let (host, port) = axlauncher_launch::plan::quick_play::server_endpoint(address)?;
     let reply = axlauncher_network::minecraft_status::status(host, port)
         .await
         .ok()?;

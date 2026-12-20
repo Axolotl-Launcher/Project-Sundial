@@ -2,20 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! A stable stage beside the skin library and the armor editor.
-use super::AccountsPanel;
+use super::{AccountsPanel, Section};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Context, Div, FontWeight, IntoElement, PageLayout, Render,
     ScrollableElement, Window, div, h_flex, motion, px, v_flex,
 };
-
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Section {
-    #[default]
-    Skins,
-    Armor,
-}
 
 const TAB_TEXT: axlauncher_ui::Pixels = px(22.);
 const TAB_LINE: axlauncher_ui::Pixels = px(34.);
@@ -112,14 +105,6 @@ impl AccountsPanel {
                     .child(body),
             )
             .into_any_element()
-    }
-
-    pub(super) fn section(&mut self, section: Section, cx: &mut Context<'_, Self>) {
-        self.appearance.section = section;
-        if section == Section::Skins {
-            self.load_capes(cx);
-        }
-        cx.notify();
     }
 
     fn player_column(&self, layout: PageLayout, cx: &Context<'_, Self>) -> Div {

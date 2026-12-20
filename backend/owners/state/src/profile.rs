@@ -80,7 +80,7 @@ pub struct Profile {
     #[serde(default)]
     pub install: Install,
     #[serde(default)]
-    pub playtime: Playtime,
+    playtime: Playtime,
     pack: Option<Box<PackLink>>,
 }
 
@@ -262,6 +262,10 @@ impl Profile {
 
     pub fn id(&self) -> &str {
         &self.id
+    }
+
+    pub fn playtime(&self) -> axlauncher_domain::playtime::History<'_> {
+        axlauncher_domain::playtime::History::from(&self.playtime)
     }
 
     pub fn play_history(&self) -> (u64, Option<&str>) {

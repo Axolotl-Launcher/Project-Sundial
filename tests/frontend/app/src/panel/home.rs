@@ -31,7 +31,7 @@ fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
     test.update(|w, cx| {
         w.draw(cx).clear(cx);
         let g = Geometry::new(w);
-        assert_eq!(view.read(cx).home_section(g), Section::Info);
+        assert_eq!(view.read(cx).home.scroll.section(g), Section::Info);
         let nodes = axlauncher_ui::accessibility_snapshots(w);
         assert!(!nodes.iter().any(
             |n| n.path().last() == Some(&axlauncher_ui::ElementId::from("navigate-downloads"))
@@ -84,7 +84,7 @@ fn check_upward_scroll(
         test.update(|w, cx| {
             w.simulate_next_frame(cx);
             w.draw(cx).clear(cx);
-            -view.read(cx).home.scroll.offset().y
+            view.read(cx).home.scroll.offset()
         })
     };
     let wheel = |test: &mut VisualTestContext, lines| {
@@ -136,7 +136,7 @@ fn check_feed_scroll(
         test.update(|w, cx| {
             w.simulate_next_frame(cx);
             w.draw(cx).clear(cx);
-            -view.read(cx).home.scroll.offset().y
+            view.read(cx).home.scroll.offset()
         })
     };
     let wheel = |test: &mut VisualTestContext, dy| {
@@ -192,7 +192,17 @@ fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(axlauncher_ui::size(px(1250.), px(850.)));
     view.update(&mut test, |root, cx| {
-        root.select_instance(first.clone(), cx)
+        use crate::panel::instances::InstanceOperation;
+        root.select_instance(first.clone(), cx);
+        root.instance_operations
+            .begin(first.clone(), InstanceOperation::Install);
+        let selected = root.instances.selected().unwrap();
+        assert_eq!(root.home_phase(selected, cx), launch::Phase::Installing);
+        assert!(root.instance_files_busy(&first));
+        assert!(!root.instance_files_busy(&second));
+        root.instance_operations
+            .finish(&first, InstanceOperation::Install);
+        assert!(!root.instance_files_busy(&first));
     });
     test.run_until_parked();
     test.update(|w, cx| w.draw(cx).clear(cx));

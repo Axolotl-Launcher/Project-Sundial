@@ -2,20 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Quick Play reads one inventory per selection, never while drawing a row.
-use super::{
-    RootView,
-    recent::{self, Ago},
-};
+use super::recent::QuickTarget;
+use super::{RootView, recent};
 use crate::i18n::{interpolate, tr};
 use axlauncher_core::desktop::{
     instance_model::Instance,
-    launching::quick::{self, Destination, Inventory, World},
+    launching::quick::{self, Inventory, World},
     settings::Server,
 };
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, DesignIcon, Disableable, Div, FontWeight, Icon,
-    IntoElement, ScrollableElement, SurfaceLevels, TagKind, Task, Window, div, h_flex, img,
-    library, open_quiet_dialog, prelude::*, px, tag, v_flex,
+    ActiveTheme, AnyElement, App, Context, DesignIcon, Div, IntoElement, ScrollableElement, Task,
+    Window, div, h_flex, library, open_quiet_dialog, prelude::*, px, v_flex,
 };
 use std::path::PathBuf;
 
@@ -30,7 +27,7 @@ enum Tab {
 #[derive(Default)]
 pub(super) struct Quick {
     tab: Tab,
-    pub(super) inventory: Inventory,
+    inventory: Inventory,
     task: Option<Task<()>>,
     pub(super) statuses: std::collections::HashMap<String, Option<(u32, u32)>>,
     pub(super) checking: Option<Task<()>>,
@@ -55,7 +52,7 @@ impl RootView {
     pub(in crate::panel) fn refresh_home(&mut self, cx: &mut Context<'_, Self>) {
         self.home.stats = super::stats::Stats::collect(self.instances.entries());
         self.home.quick = Quick::default();
-        if self.page != crate::panel::shell::Page::Home {
+        if !self.home_page_is_open() {
             return;
         }
         self.load_pack_artwork(cx);
@@ -99,6 +96,37 @@ impl RootView {
             ));
         }
         Some(div().text_sm().min_w_0().truncate().child(summary))
+    }
+    pub(super) fn home_servers(&self) -> Vec<&Server> {
+        let mut items = Vec::new();
+        let Some(instance) = self.instances.selected() else {
+            return items;
+        };
+        if let Some(settings) = &self.settings {
+            items.extend(settings.pinned_servers(&instance.preference_key()));
+        }
+        items.extend(&self.home.quick.inventory.servers);
+        let mut seen = std::collections::HashSet::new();
+        items.retain(|s| seen.insert(s.address.to_ascii_lowercase()));
+        items
+    }
+    pub(super) fn server_detail(&self, server: &Server, cx: &App) -> String {
+        let address = &server.address;
+        let label = match self.home.quick.statuses.get(address) {
+            None => String::new(),
+            Some(None) => tr(cx, "server.offline").into(),
+            Some(Some((online, max))) => format!("{online}/{max} {}", tr(cx, "server.online")),
+        };
+        let local = matches!(address.split(':').next(), Some("localhost" | "127.0.0.1"))
+            || address.starts_with("[::1]");
+        let mut parts = vec![address.as_str()];
+        if local {
+            parts.push(tr(cx, "server.local"));
+        }
+        if !label.is_empty() {
+            parts.push(&label);
+        }
+        parts.join(tr(cx, "modpack-install.detail-separator"))
     }
     fn server_entry<'a>(&self, server: &'a Server) -> Entry<'a> {
         let history = self.instances.selected().and_then(Instance::playtime);
@@ -145,7 +173,7 @@ impl RootView {
         let all = library::button("recent-all", library::Tone::Plain, cx)
             .label(tr(cx, "home.recent.all"))
             .icon(DesignIcon::ChevronRight)
-            .on_click(cx.listener(|_, _, window, cx| open_all(window, cx)));
+            .on_click(cx.listener(|_, _, window, cx| Self::open_all(window, cx)));
         let rows = self.quick_rows(recent::RECENT_LIMIT, window, cx);
         v_flex()
             .w_full()
@@ -217,176 +245,33 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        let last = item
-            .last()
-            .map(|last| Ago::since(Some(last), time).text(cx));
-        let (name, detail, kind, art, destination, busy) = match item {
+        let target = match item {
             Entry::Instance(i) => {
                 return self.home_recent_row(i, time, window, cx).into_any_element();
             }
-            Entry::World(w) => (
-                &w.name,
-                mode(w, cx),
-                "home.world",
-                world_icon(w),
-                Destination::world(&w.folder),
-                w.busy,
-            ),
-            Entry::Server(s, _) => (
-                &s.name,
-                self.server_detail(s, cx),
-                "home.server",
-                Icon::new(DesignIcon::Server)
-                    .size(px(22.))
-                    .into_any_element(),
-                Destination::server(&s.address),
-                false,
-            ),
+            Entry::World(w) => QuickTarget::World(w),
+            Entry::Server(s, last) => QuickTarget::Server(s, last, self.server_detail(s, cx)),
         };
-        let Some(target) = destination else {
-            return div().child(name.clone()).into_any_element();
-        };
-        let id = format!("recent-{:?}", target.arguments());
-        let group: axlauncher_ui::SharedString = id.clone().into();
-        let play = self.quick_button(target, busy, cx);
-        let identity = identity(name, kind, detail, cx);
-        h_flex()
-            .id(axlauncher_ui::ElementId::Name(id.into()))
-            .group(group.clone())
-            .gap_4()
-            .px_3()
-            .h(px(70.))
-            .flex_shrink_0()
-            .rounded(px(16.))
-            .hover(|s| s.bg(SurfaceLevels::current(cx).raised.opacity(0.8)))
-            .child(
-                h_flex()
-                    .size(px(48.))
-                    .justify_center()
-                    .bg(SurfaceLevels::current(cx).card)
-                    .rounded(px(10.))
-                    .overflow_hidden()
-                    .child(art),
-            )
-            .child(identity)
-            .children(last.map(|text| div().text_sm().child(text)))
-            .child(
-                div()
-                    .invisible()
-                    .group_hover(group, |s| s.visible())
-                    .child(play),
-            )
-            .into_any_element()
+        target.row(time, cx, |destination, busy| {
+            self.quick_button(destination, busy, cx)
+        })
     }
-    pub(super) fn quick_button(
-        &self,
-        target: Destination,
-        busy: bool,
-        cx: &Context<'_, Self>,
-    ) -> axlauncher_ui::Button {
-        let instance = self.instances.selected();
-        let path = instance.map(|i| i.location().directory().to_owned());
-        let reason = if busy {
-            Some("home.world-busy")
-        } else if !instance.is_some_and(quick::supported) {
-            Some("home.old-game")
-        } else if instance.is_some_and(|i| self.launch_button_disabled(i, cx)) {
-            Some("home.game-busy")
-        } else {
-            None
-        };
-        let action = if target.folder().is_some() {
-            "home.enter"
-        } else {
-            "home.join"
-        };
-        library::button("quick-play", library::Tone::Strong, cx)
-            .icon(DesignIcon::Play)
-            .label(tr(cx, action))
-            .tooltip(tr(cx, reason.unwrap_or(action)))
-            .disabled(reason.is_some())
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.start_quick(path.as_deref(), target.clone(), window, cx);
-            }))
-    }
-    fn start_quick(
-        &mut self,
-        path: Option<&std::path::Path>,
-        target: Destination,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(path) = path.filter(|p| self.instances.is_selected(p)) else {
-            return;
-        };
-        if axlauncher_ui::WindowExt::has_active_dialog(window, cx) {
-            axlauncher_ui::WindowExt::close_dialog(window, cx);
-        }
-        self.launch_to(path, Some(target), window, cx);
-    }
-}
 
-fn open_all(window: &mut Window, cx: &mut Context<'_, RootView>) {
-    let view = cx.entity();
-    let label = tr(cx, "home.recent.title");
-    open_quiet_dialog(window, cx, move |dialog, window, cx| {
-        let rows = view.update(cx, |root, cx| root.quick_rows(usize::MAX, window, cx));
-        dialog
-            .title(label)
-            .width(px(660.).min(window.viewport_size().width - px(48.)))
-            .child(
-                v_flex()
-                    .id("all-recent")
-                    .max_h(window.viewport_size().height * 0.65)
-                    .overflow_y_scrollbar()
-                    .child(rows),
-            )
-    });
-}
-fn world_icon(world: &World) -> AnyElement {
-    match &world.icon {
-        Some(path) => img(path.clone()).size_full().into_any_element(),
-        None => Icon::new(DesignIcon::Globe)
-            .size(px(22.))
-            .into_any_element(),
+    fn open_all(window: &mut Window, cx: &mut Context<'_, Self>) {
+        let view = cx.entity();
+        let label = tr(cx, "home.recent.title");
+        open_quiet_dialog(window, cx, move |dialog, window, cx| {
+            let rows = view.update(cx, |root, cx| root.quick_rows(usize::MAX, window, cx));
+            dialog
+                .title(label)
+                .width(px(660.).min(window.viewport_size().width - px(48.)))
+                .child(
+                    v_flex()
+                        .id("all-recent")
+                        .max_h(window.viewport_size().height * 0.65)
+                        .overflow_y_scrollbar()
+                        .child(rows),
+                )
+        });
     }
-}
-fn mode(world: &World, cx: &App) -> String {
-    let key = match world.mode {
-        _ if world.hardcore => "home.hardcore",
-        Some(0) => "home.survival",
-        Some(1) => "home.creative",
-        Some(2) => "home.adventure",
-        Some(3) => "home.spectator",
-        _ => "home.world",
-    };
-    let mut text = tr(cx, key).to_owned();
-    if let Some(day) = world.day {
-        text.push_str("  ·  ");
-        text.push_str(&interpolate(
-            tr(cx, "home.day"),
-            &[("day", &day.to_string())],
-        ));
-    }
-    text
-}
-
-fn identity(name: &str, kind: &'static str, detail: String, cx: &App) -> Div {
-    let title = h_flex()
-        .gap_2()
-        .child(
-            div()
-                .truncate()
-                .min_w_0()
-                .font_weight(FontWeight::BOLD)
-                .child(name.to_owned()),
-        )
-        .child(tag("kind", TagKind::Neutral, tr(cx, kind), cx));
-    v_flex().flex_1().min_w_0().child(title).child(
-        div()
-            .truncate()
-            .text_sm()
-            .text_color(cx.theme().muted_foreground)
-            .child(detail),
-    )
 }

@@ -283,14 +283,14 @@ fn status_line(key: &'static str, cx: &App) -> Div {
         .child(tr(cx, key))
 }
 
-fn device_code(code: &str, cx: &Context<'_, AccountsPanel>) -> Div {
+fn device_code(code: &str, cx: &App) -> Div {
     let copied = code.to_owned();
     let copy = library::button("copy-device-code", library::Tone::Normal, cx)
         .icon(DesignIcon::Copy)
         .label(tr(cx, "accounts.microsoft.copy-code"))
-        .on_click(cx.listener(move |_, _, _, cx| {
+        .on_click(move |_, _, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(copied.clone()));
-        }));
+        });
     h_flex()
         .w_full()
         .min_h(px(112.))
@@ -319,10 +319,10 @@ fn device_code(code: &str, cx: &Context<'_, AccountsPanel>) -> Div {
         .child(copy)
 }
 
-fn open_browser(url: String, cx: &Context<'_, AccountsPanel>) -> Button {
+fn open_browser(url: String, cx: &App) -> Button {
     primary_button("open-sign-in-browser", false, cx)
         .label(tr(cx, "accounts.microsoft.open-browser"))
-        .on_click(cx.listener(move |_, _, _, cx| cx.open_url(&url)))
+        .on_click(move |_, _, cx| cx.open_url(&url))
 }
 
 pub(super) fn microsoft_mark() -> Div {

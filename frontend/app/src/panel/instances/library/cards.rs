@@ -201,7 +201,7 @@ impl RootView {
             .child(list_meta(Some(DesignIcon::RotateCcw.into()), last, cx))
     }
 
-    fn tile_handler(
+    pub(in crate::panel) fn tile_handler(
         root: axlauncher_ui::WeakEntity<Self>,
         apply: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
     ) -> impl Fn(&mut Window, &mut App) {
@@ -263,7 +263,7 @@ impl RootView {
         cx.notify();
     }
 
-    fn folder_item(
+    pub(in crate::panel) fn folder_item(
         root: axlauncher_ui::WeakEntity<RootView>,
         path: std::path::PathBuf,
         cx: &App,

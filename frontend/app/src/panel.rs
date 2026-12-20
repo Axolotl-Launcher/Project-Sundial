@@ -163,6 +163,18 @@ impl RootView {
         }
     }
 
+    fn home_page_is_open(&self) -> bool {
+        self.page == shell::Page::Home
+    }
+
+    fn show_instances(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.select_page(shell::Page::Instances, window, cx);
+    }
+
+    fn show_discover(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.select_page(shell::Page::Discover, window, cx);
+    }
+
     fn instances_page_is_open(&self) -> bool {
         self.page == shell::Page::Instances
     }
@@ -219,11 +231,15 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) {
         self.record_loaded_selection(previous);
-        self.refresh_home(cx);
         #[cfg(feature = "dev-tools")]
         self.invalidate_inspection();
         self.defer_content_index(cx);
         self.sync_content_destinations(cx);
+        self.instance_selection_changed(cx);
+    }
+
+    fn instance_selection_changed(&mut self, cx: &mut Context<'_, Self>) {
+        self.refresh_home(cx);
         cx.notify();
     }
 

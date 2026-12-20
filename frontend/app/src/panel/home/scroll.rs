@@ -5,7 +5,10 @@
 
 use std::time::{Duration, Instant};
 
-use axlauncher_ui::{Context, Pixels, ScrollEvent, Window, point, px};
+use axlauncher_ui::prelude::*;
+use axlauncher_ui::{
+    App, Context, Div, Pixels, ScrollEvent, ScrollHandle, Stateful, Window, point, px, v_flex,
+};
 
 use super::{Geometry, RootView, Section, sticky};
 
@@ -23,7 +26,7 @@ fn ease(progress: f32) -> f32 {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Glide {
+struct Glide {
     start: Pixels,
     target: Pixels,
     began: Instant,
@@ -72,13 +75,46 @@ impl Stops {
     }
 }
 
-impl RootView {
-    fn home_offset(&self) -> Pixels {
-        -self.home.scroll.offset().y
+#[derive(Default)]
+pub(super) struct Scroll {
+    handle: ScrollHandle,
+    glide: Option<Glide>,
+}
+
+pub(super) struct Frame {
+    pub(super) geometry: Geometry,
+    pub(super) progress: f32,
+    pub(super) current: Section,
+    pub(super) sections: Stateful<Div>,
+}
+
+impl Scroll {
+    pub(super) fn frame(&mut self, window: &Window, cx: &App) -> Frame {
+        let geometry = Geometry::new(window);
+        self.advance(window, cx);
+        Frame {
+            geometry,
+            progress: self.progress(geometry),
+            current: self.section(geometry),
+            sections: self.sections(),
+        }
+    }
+
+    fn sections(&self) -> Stateful<Div> {
+        v_flex()
+            .id("home-scroll")
+            .size_full()
+            // GPUI must not apply the wheel delta before the section controller.
+            .overflow_hidden()
+            .track_scroll(&self.handle)
+    }
+
+    pub(super) fn offset(&self) -> Pixels {
+        -self.handle.offset().y
     }
 
     fn stops(&self, geometry: Geometry) -> Stops {
-        let scroll = &self.home.scroll;
+        let scroll = &self.handle;
         let top = scroll.bounds_for_item(0).map_or(px(0.), |b| b.top());
         let start = |index, fallback| {
             scroll
@@ -91,13 +127,13 @@ impl RootView {
         Stops { info, news, end }
     }
 
-    pub(super) fn home_progress(&self, geometry: Geometry) -> f32 {
-        (self.home_offset() / (geometry.page - sticky::HEIGHT)).clamp(0., 1.)
+    fn progress(&self, geometry: Geometry) -> f32 {
+        (self.offset() / (geometry.page - sticky::HEIGHT)).clamp(0., 1.)
     }
 
-    pub(super) fn home_section(&self, geometry: Geometry) -> Section {
+    pub(super) fn section(&self, geometry: Geometry) -> Section {
         let stops = self.stops(geometry);
-        let middle = self.home_offset() + geometry.page / 2.;
+        let middle = self.offset() + geometry.page / 2.;
         if middle < stops.info {
             Section::Instance
         } else if middle < stops.news {
@@ -107,6 +143,74 @@ impl RootView {
         }
     }
 
+    fn wheel(&self, delta: Pixels, geometry: Geometry, initial: bool) -> (Wheel, bool) {
+        let stops = self.stops(geometry);
+        let movement = stops.destination(self.offset(), delta, self.glide);
+        let (Wheel::Glide(target) | Wheel::Scroll(target)) = movement;
+        let near_news = if initial {
+            target + geometry.page > stops.news
+        } else {
+            stops.end - target <= geometry.page * 1.1
+        };
+        (movement, delta > px(0.) && near_news)
+    }
+
+    fn target(&self, section: Section, geometry: Geometry) -> Pixels {
+        let stops = self.stops(geometry);
+        match section {
+            Section::Instance => px(0.),
+            Section::Info => stops.info,
+            Section::News => stops.news,
+        }
+    }
+
+    pub(super) fn reset(&mut self) {
+        self.glide = None;
+        self.handle.set_offset(point(px(0.), px(0.)));
+    }
+
+    fn glide(&mut self, movement: Wheel, cx: &App) -> bool {
+        let (target, snap) = match movement {
+            Wheel::Glide(target) => (target, true),
+            Wheel::Scroll(target) => (target, false),
+        };
+        if self.glide.is_some_and(|motion| motion.target == target) {
+            return false;
+        }
+        let start = self.offset();
+        let duration = if snap { SNAP } else { SCROLL };
+        if cx.reduce_motion() || (target - start).abs() < px(1.) {
+            self.glide = None;
+            self.handle.set_offset(point(px(0.), -target));
+        } else {
+            self.glide = Some(Glide {
+                start,
+                target,
+                snap,
+                began: cx.background_executor().now(),
+                duration,
+            });
+        }
+        true
+    }
+
+    /// Sample before drawing the header and the content so they never differ by a frame.
+    fn advance(&mut self, window: &Window, cx: &App) {
+        let Some(motion) = self.glide else {
+            return;
+        };
+        let offset = motion.at(cx.background_executor().now());
+        if offset == motion.target || cx.reduce_motion() {
+            self.glide = None;
+            self.handle.set_offset(point(px(0.), -motion.target));
+        } else {
+            self.handle.set_offset(point(px(0.), -offset));
+            window.request_animation_frame();
+        }
+    }
+}
+
+impl RootView {
     pub(super) fn home_wheel(
         &mut self,
         event: &ScrollEvent,
@@ -119,22 +223,14 @@ impl RootView {
             return;
         }
         cx.stop_propagation();
-        let stops = self.stops(geometry);
-        let offset = self.home_offset();
-        let step = stops.destination(offset, delta, self.home.glide);
-        let (target, snap) = match step {
-            Wheel::Glide(target) => (target, true),
-            Wheel::Scroll(target) => (target, false),
-        };
-        let near_news = if self.home.news.initial() {
-            target + geometry.page > stops.news
-        } else {
-            stops.end - target <= geometry.page * 1.1
-        };
-        if delta > px(0.) && near_news {
+        let (movement, load_news) =
+            self.home
+                .scroll
+                .wheel(delta, geometry, self.home.news.initial());
+        if load_news {
             self.load_news(cx);
         }
-        self.home_glide(target, snap, cx);
+        self.home_glide(movement, cx);
     }
 
     pub(super) fn home_glide_to(
@@ -143,61 +239,17 @@ impl RootView {
         geometry: Geometry,
         cx: &mut Context<'_, Self>,
     ) {
-        let stops = self.stops(geometry);
         if section == Section::News && self.home.news.initial() {
             self.load_news(cx);
         }
-        let target = match section {
-            Section::Instance => px(0.),
-            Section::Info => stops.info,
-            Section::News => stops.news,
-        };
-        self.home_glide(target, true, cx);
+        let target = self.home.scroll.target(section, geometry);
+        self.home_glide(Wheel::Glide(target), cx);
     }
 
-    pub(in crate::panel) fn home_reset(&mut self) {
-        self.home.glide = None;
-        self.home.scroll.set_offset(point(px(0.), px(0.)));
-    }
-
-    fn home_glide(&mut self, target: Pixels, snap: bool, cx: &mut Context<'_, Self>) {
+    fn home_glide(&mut self, movement: Wheel, cx: &mut Context<'_, Self>) {
         self.accounts.update(cx, |panel, cx| panel.dismiss_menu(cx));
-        if self
-            .home
-            .glide
-            .is_some_and(|motion| motion.target == target)
-        {
-            return;
-        }
-        let start = self.home_offset();
-        let duration = if snap { SNAP } else { SCROLL };
-        if cx.reduce_motion() || (target - start).abs() < px(1.) {
-            self.home.glide = None;
-            self.home.scroll.set_offset(point(px(0.), -target));
-        } else {
-            self.home.glide = Some(Glide {
-                start,
-                target,
-                snap,
-                began: cx.background_executor().now(),
-                duration,
-            });
-        }
-        cx.notify();
-    }
-
-    /// Sample before drawing the header and the content so they never differ by a frame.
-    pub(super) fn advance_home_scroll(&mut self, window: &Window, cx: &Context<'_, Self>) {
-        let Some(motion) = self.home.glide else {
-            return;
-        };
-        let offset = motion.at(cx.background_executor().now());
-        if offset == motion.target || cx.reduce_motion() {
-            self.home.glide = None;
-            self.home.scroll.set_offset(point(px(0.), -motion.target));
-        } else {
-            self.home.scroll.set_offset(point(px(0.), -offset));
-            window.request_animation_frame();
+        if self.home.scroll.glide(movement, cx) {
+            cx.notify();
         }
     }
 }

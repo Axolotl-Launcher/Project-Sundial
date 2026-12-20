@@ -67,7 +67,7 @@ pub struct SettingsData {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     favorite_instances: BTreeSet<String>,
     #[serde(default, deserialize_with = "document::read_preference")]
-    pub home: axlauncher_domain::home::Preferences,
+    home: axlauncher_domain::home::Preferences,
     /// The language of the launcher interface.
     #[serde(default)]
     launcher_language: LauncherLanguagePreference,
@@ -156,6 +156,14 @@ impl SettingsData {
         }
         self.memory = memory;
         true
+    }
+
+    pub fn home(&self) -> axlauncher_domain::home::Preferences {
+        self.home.clone()
+    }
+
+    pub fn pinned_servers(&self, key: &str) -> &[axlauncher_domain::home::Server] {
+        self.home.servers.get(key).map_or(&[], Vec::as_slice)
     }
 
     pub fn is_favorite(&self, key: &str) -> bool {

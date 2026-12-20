@@ -44,10 +44,15 @@ fn retry_keeps_earlier_stories_and_the_same_page_number() {
                 more: true,
             }),
         );
+        assert_eq!(feed.begin_load(), Some(2));
+        assert_eq!(feed.begin_load(), None);
         feed.accept(2, Err(NewsError::Unavailable));
         assert_eq!(feed.next, Some(2));
         assert_eq!(feed.stories.len(), 1);
         assert!(!feed.loading);
+        assert_eq!(feed.begin_load(), None);
+        feed.retry();
+        assert_eq!(feed.begin_load(), Some(2));
     });
     app.quit();
 }

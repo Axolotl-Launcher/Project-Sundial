@@ -111,7 +111,12 @@ impl Feed {
             .child(body)
     }
 
-    pub(super) fn logs(&self, width: Pixels, cx: &Context<'_, RootView>) -> Div {
+    pub(super) fn logs(
+        &self,
+        width: Pixels,
+        cx: &App,
+        toggle: impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Div {
         let count = self.releases.len();
         let heading = h_flex()
             .gap_2()
@@ -146,10 +151,7 @@ impl Feed {
         card = card.child(
             library::button("news-toggle", library::Tone::Plain, cx)
                 .label(tr(cx, label))
-                .on_click(cx.listener(|view, _, _, cx| {
-                    view.home.news.expanded = !view.home.news.expanded;
-                    cx.notify();
-                })),
+                .on_click(toggle),
         );
         card
     }

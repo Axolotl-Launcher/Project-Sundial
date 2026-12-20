@@ -37,7 +37,7 @@ impl RootView {
         }
         let Some((name, player)) = self.accounts.read(cx).player() else {
             self.select_instance(directory.to_owned(), cx);
-            self.add_account(window, cx);
+            self.accounts.update(cx, |panel, cx| panel.begin_adding(cx));
             return;
         };
         let Some(job) = self.launch_job(entry, name.to_owned()) else {

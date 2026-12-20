@@ -299,8 +299,10 @@ fn successful_sessions_accumulate_without_changing_replaced_instances() {
     profile::record_playtime(&directory, &id, 2000, 60, Some("Example.org")).unwrap();
     assert!(profile::record_playtime(&directory, "different", 3000, 30, None).is_err());
     let saved = profile::read(&directory).unwrap().unwrap();
-    assert_eq!(saved.playtime.server_visits["example.org"], 1940);
-    assert_eq!(saved.playtime.total_seconds, 90);
-    assert_eq!(saved.playtime.session_count, 2);
-    assert_eq!(saved.playtime.sessions.back(), Some(&(1940, 60)));
+    let history = saved.playtime();
+    assert_eq!(history.last_played_at, Some(1940));
+    assert_eq!(history.server_visits["example.org"], 1940);
+    assert_eq!(history.total_seconds, 90);
+    assert_eq!(history.session_count, 2);
+    assert_eq!(history.sessions.back(), Some(&(1940, 60)));
 }

@@ -29,12 +29,19 @@ pub(super) use portraits::Portraits;
 use projection::Orbit;
 use texture::Skin;
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum Section {
+    #[default]
+    Skins,
+    Armor,
+}
+
 pub(super) struct Appearance {
     capes: capes::Capes,
     slot: usize,
     equipment: Arc<Equipment>,
     library: collection::Library,
-    section: center::Section,
+    section: Section,
     key: Option<AccountKey>,
     head: Option<Arc<RenderImage>>,
     lookup: Option<Task<()>>,
@@ -49,7 +56,7 @@ impl Appearance {
             slot: 0,
             equipment: Arc::default(),
             library: collection::Library::default(),
-            section: center::Section::default(),
+            section: Section::default(),
             key: None,
             head: None,
             lookup: None,
@@ -86,6 +93,14 @@ impl Appearance {
 }
 
 impl AccountsPanel {
+    fn section(&mut self, section: Section, cx: &mut Context<'_, Self>) {
+        self.appearance.section = section;
+        if section == Section::Skins {
+            self.load_capes(cx);
+        }
+        cx.notify();
+    }
+
     fn sync_armor(&self, cx: &mut Context<'_, Self>) {
         self.appearance.studio.update(cx, |studio, cx| {
             studio.wear(self.appearance.equipment.clone(), cx);
@@ -98,7 +113,7 @@ impl AccountsPanel {
     }
 
     pub(in crate::panel) fn show_studio(&mut self, visible: bool, cx: &mut Context<'_, Self>) {
-        if visible && self.appearance.section == center::Section::Skins {
+        if visible && self.appearance.section == Section::Skins {
             self.load_capes(cx);
         }
         self.appearance
@@ -123,9 +138,7 @@ impl AccountsPanel {
         self.appearance.lookup_failed = false;
         self.install_skin(self.local_skin(key), true, cx);
         self.refresh_appearance(cx);
-        if self.appearance.section == center::Section::Skins
-            && self.appearance.studio.read(cx).visible
-        {
+        if self.appearance.section == Section::Skins && self.appearance.studio.read(cx).visible {
             self.load_capes(cx);
         }
     }

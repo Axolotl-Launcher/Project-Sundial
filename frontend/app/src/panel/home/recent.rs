@@ -5,11 +5,15 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use axlauncher_core::desktop::instance_model::Instance;
+use axlauncher_core::desktop::{
+    instance_model::Instance,
+    launching::quick::{Destination, World},
+    settings::Server,
+};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, Context, Div, ElementId, FontWeight, SurfaceLevels, TagKind, Window, div,
-    h_flex, px, tag, v_flex,
+    ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Div, ElementId, FontWeight, Icon,
+    IntoElement, SurfaceLevels, TagKind, Window, div, h_flex, img, px, tag, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -60,9 +64,7 @@ impl Ago {
             Self::Days(days) => interpolate(tr(cx, "library.days"), &[("days", &days.to_string())]),
         }
     }
-}
 
-impl Ago {
     /// The same span as a large figure and the unit that follows it.
     pub(super) fn figure(self, cx: &App) -> (String, &'static str) {
         match self {
@@ -74,6 +76,10 @@ impl Ago {
             Self::Days(count) => (count.to_string(), tr(cx, "home.ago.unit.days")),
         }
     }
+}
+
+pub(super) fn elapsed(last: Option<u64>, time: u64, cx: &App) -> String {
+    Ago::since(last, time).text(cx)
 }
 
 pub(super) fn now() -> u64 {
@@ -113,7 +119,7 @@ impl RootView {
         let raised = SurfaceLevels::current(cx).raised.opacity(0.72);
         let play = self.library_play(instance, false, cx);
         let identity = row_identity(instance, cx);
-        let ago = Ago::since(instance.play_history().1, time).text(cx);
+        let ago = elapsed(instance.play_history().1, time, cx);
         let chosen = directory;
         h_flex()
             .id(ElementId::Name(group.clone()))
@@ -173,11 +179,30 @@ fn row_identity(instance: &Instance, cx: &App) -> Div {
         )
 }
 
-#[cfg(test)]
-#[path = "../../../../../tests/frontend/app/src/panel/home/recent.rs"]
-mod tests;
+pub(super) fn play_stats(instance: &Instance, cx: &App) -> Div {
+    let (seconds, last) = instance.play_history();
+    let (ago, unit) = Ago::since(last, now()).figure(cx);
+    h_flex()
+        .gap_10()
+        .pl_8()
+        .border_l_1()
+        .border_color(cx.theme().border)
+        .child(stat(
+            (seconds / 3600).to_string(),
+            "h",
+            tr(cx, "home.stat.played"),
+            cx,
+        ))
+        .child(stat(
+            instance.play_sessions().to_string(),
+            "",
+            tr(cx, "home.stat.launches"),
+            cx,
+        ))
+        .child(stat(ago, unit, tr(cx, "home.stat.last"), cx))
+}
 
-pub(super) fn stat(value: String, unit: &'static str, caption: &'static str, cx: &App) -> Div {
+fn stat(value: String, unit: &'static str, caption: &'static str, cx: &App) -> Div {
     v_flex()
         .child(
             h_flex()
@@ -205,3 +230,128 @@ pub(super) fn stat(value: String, unit: &'static str, caption: &'static str, cx:
                 .child(caption),
         )
 }
+
+pub(super) enum QuickTarget<'a> {
+    World(&'a World),
+    Server(&'a Server, Option<u64>, String),
+}
+
+impl QuickTarget<'_> {
+    pub(super) fn row(
+        self,
+        time: u64,
+        cx: &App,
+        button: impl FnOnce(Destination, bool) -> Button,
+    ) -> AnyElement {
+        let (name, detail, kind, art, destination, busy, last) = match self {
+            Self::World(w) => (
+                &w.name,
+                mode(w, cx),
+                "home.world",
+                world_icon(w),
+                Destination::world(&w.folder),
+                w.busy,
+                w.last,
+            ),
+            Self::Server(s, last, detail) => (
+                &s.name,
+                detail,
+                "home.server",
+                Icon::new(DesignIcon::Server)
+                    .size(px(22.))
+                    .into_any_element(),
+                Destination::server(&s.address),
+                false,
+                last,
+            ),
+        };
+        let Some(target) = destination else {
+            return div().child(name.clone()).into_any_element();
+        };
+        let id = format!("recent-{:?}", target.arguments());
+        let play = button(target, busy);
+        let identity = identity(name, kind, detail, cx);
+        let last = last.map(|last| elapsed(Some(last), time, cx));
+        let group: axlauncher_ui::SharedString = id.clone().into();
+        h_flex()
+            .id(axlauncher_ui::ElementId::Name(id.into()))
+            .group(group.clone())
+            .gap_4()
+            .px_3()
+            .h(px(70.))
+            .flex_shrink_0()
+            .rounded(px(16.))
+            .hover(|s| s.bg(SurfaceLevels::current(cx).raised.opacity(0.8)))
+            .child(
+                h_flex()
+                    .size(px(48.))
+                    .justify_center()
+                    .bg(SurfaceLevels::current(cx).card)
+                    .rounded(px(10.))
+                    .overflow_hidden()
+                    .child(art),
+            )
+            .child(identity)
+            .children(last.map(|text| div().text_sm().child(text)))
+            .child(
+                div()
+                    .invisible()
+                    .group_hover(group, |s| s.visible())
+                    .child(play),
+            )
+            .into_any_element()
+    }
+}
+
+fn world_icon(world: &World) -> AnyElement {
+    match &world.icon {
+        Some(path) => img(path.clone()).size_full().into_any_element(),
+        None => Icon::new(DesignIcon::Globe)
+            .size(px(22.))
+            .into_any_element(),
+    }
+}
+
+fn mode(world: &World, cx: &App) -> String {
+    let key = match world.mode {
+        _ if world.hardcore => "home.hardcore",
+        Some(0) => "home.survival",
+        Some(1) => "home.creative",
+        Some(2) => "home.adventure",
+        Some(3) => "home.spectator",
+        _ => "home.world",
+    };
+    let mut text = tr(cx, key).to_owned();
+    if let Some(day) = world.day {
+        text.push_str("  ·  ");
+        text.push_str(&interpolate(
+            tr(cx, "home.day"),
+            &[("day", &day.to_string())],
+        ));
+    }
+    text
+}
+
+fn identity(name: &str, kind: &'static str, detail: String, cx: &App) -> Div {
+    let title = h_flex()
+        .gap_2()
+        .child(
+            div()
+                .truncate()
+                .min_w_0()
+                .font_weight(FontWeight::BOLD)
+                .child(name.to_owned()),
+        )
+        .child(tag("kind", TagKind::Neutral, tr(cx, kind), cx));
+    v_flex().flex_1().min_w_0().child(title).child(
+        div()
+            .truncate()
+            .text_sm()
+            .text_color(cx.theme().muted_foreground)
+            .child(detail),
+    )
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/frontend/app/src/panel/home/recent.rs"]
+mod tests;

@@ -6,6 +6,7 @@
 use crate::event_subscriptions::subscribe_event;
 use axlauncher_core::desktop::{
     installation::{InstallOutcome, InstallRequest, InstallTarget, InstallTerminal},
+    launching::quick::{self, Destination},
     settings::SettingsSnapshot,
 };
 use std::path::{Path, PathBuf};
@@ -13,12 +14,13 @@ use std::path::{Path, PathBuf};
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable, Pixels,
-    primary_button, px,
+    AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable, Pixels, Window,
+    library, primary_button, px,
 };
 
 use crate::i18n::tr;
 use crate::launches::Launch;
+use crate::panel::instances::InstanceOperation;
 
 use super::RootView;
 
@@ -54,7 +56,29 @@ impl Phase {
         }
     }
 
-    pub(super) fn label(self) -> &'static str {
+    fn button(self, shape: Shape, cx: &App) -> Button {
+        let button = match self {
+            Self::Running | Self::Stopping => Button::new(shape.id).danger(),
+            _ => primary_button(shape.id, false, cx),
+        };
+        let icon = match self {
+            Self::Running | Self::Stopping => DesignIcon::Square,
+            Self::Retry | Self::RetryInstall => DesignIcon::RotateCcw,
+            Self::Install => DesignIcon::Download,
+            _ => DesignIcon::Play,
+        };
+        button
+            .h(shape.height)
+            .min_w(shape.width)
+            .rounded(px(13.))
+            .debug_selector(move || shape.id.into())
+            .icon(icon)
+            .label(tr(cx, self.label()))
+            .loading(self.waiting())
+            .disabled(self.waiting())
+    }
+
+    fn label(self) -> &'static str {
         match self {
             Self::Install => "home.install",
             Self::RetryInstall => "home.launch.retry",
@@ -101,13 +125,14 @@ impl RootView {
         let directory = instance.location().directory();
         let launch = self.launches.get(directory).map(|(_, launch)| launch);
         let active = launch.is_some_and(Launch::is_active);
-        if self.home.installing.contains(directory) {
+        if self
+            .instance_operations
+            .is(directory, InstanceOperation::Install)
+        {
             return Phase::Installing;
         }
         let phase = Phase::of(launch, !active && self.launch_button_disabled(instance, cx));
-        if phase != Phase::Ready
-            || !axlauncher_core::desktop::launching::quick::needs_install(instance)
-        {
+        if phase != Phase::Ready || !quick::needs_install(instance) {
             return phase;
         }
         if self.home.failed_installs.contains(directory) {
@@ -126,25 +151,8 @@ impl RootView {
     ) -> AnyElement {
         let phase = self.home_phase(instance, cx);
         let directory: PathBuf = instance.location().directory().to_owned();
-        let button = match phase {
-            Phase::Running | Phase::Stopping => Button::new(shape.id).danger(),
-            _ => primary_button(shape.id, false, cx),
-        };
-        let icon = match phase {
-            Phase::Running | Phase::Stopping => DesignIcon::Square,
-            Phase::Retry | Phase::RetryInstall => DesignIcon::RotateCcw,
-            Phase::Install => DesignIcon::Download,
-            _ => DesignIcon::Play,
-        };
-        button
-            .h(shape.height)
-            .min_w(shape.width)
-            .rounded(px(13.))
-            .debug_selector(move || shape.id.into())
-            .icon(icon)
-            .label(tr(cx, phase.label()))
-            .loading(phase.waiting())
-            .disabled(phase.waiting())
+        phase
+            .button(shape, cx)
             .on_click(cx.listener(move |view, _, window, cx| match phase {
                 Phase::Install | Phase::RetryInstall => view.install_home(&directory, cx),
                 Phase::Running => view.stop(&directory, cx),
@@ -170,6 +178,53 @@ pub(super) fn empty_action(
 }
 
 impl RootView {
+    pub(super) fn quick_button(
+        &self,
+        target: Destination,
+        busy: bool,
+        cx: &Context<'_, Self>,
+    ) -> axlauncher_ui::Button {
+        let instance = self.instances.selected();
+        let path = instance.map(|i| i.location().directory().to_owned());
+        let reason = if busy {
+            Some("home.world-busy")
+        } else if !instance.is_some_and(quick::supported) {
+            Some("home.old-game")
+        } else if instance.is_some_and(|i| self.launch_button_disabled(i, cx)) {
+            Some("home.game-busy")
+        } else {
+            None
+        };
+        let action = if target.folder().is_some() {
+            "home.enter"
+        } else {
+            "home.join"
+        };
+        library::button("quick-play", library::Tone::Strong, cx)
+            .icon(DesignIcon::Play)
+            .label(tr(cx, action))
+            .tooltip(tr(cx, reason.unwrap_or(action)))
+            .disabled(reason.is_some())
+            .on_click(cx.listener(move |view, _, window, cx| {
+                view.start_quick(path.as_deref(), target.clone(), window, cx);
+            }))
+    }
+    fn start_quick(
+        &mut self,
+        path: Option<&std::path::Path>,
+        target: Destination,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(path) = path.filter(|p| self.instances.is_selected(p)) else {
+            return;
+        };
+        if axlauncher_ui::WindowExt::has_active_dialog(window, cx) {
+            axlauncher_ui::WindowExt::close_dialog(window, cx);
+        }
+        self.launch_to(path, Some(target), window, cx);
+    }
+
     fn install_home(&mut self, path: &Path, cx: &mut Context<'_, Self>) {
         if !self.instances.is_selected(path) || self.instance_files_busy(path) {
             return;
@@ -197,7 +252,8 @@ impl RootView {
         };
         let (watch, mut terminal) =
             subscribe_event::<InstallTerminal>(&self.events, request.terminal_id(), "home-install");
-        self.home.installing.insert(path.to_owned());
+        self.instance_operations
+            .begin(path.to_owned(), InstanceOperation::Install);
         let path = path.to_owned();
         let worker = cx.background_spawn(async move { request.install_profile(&instance) });
         cx.spawn(async move |view, cx| {
@@ -218,7 +274,8 @@ impl RootView {
         result: Result<String, String>,
         cx: &mut Context<'_, Self>,
     ) {
-        self.home.installing.remove(&path);
+        self.instance_operations
+            .finish(&path, InstanceOperation::Install);
         if ready {
             self.home.failed_installs.remove(&path);
         } else {
