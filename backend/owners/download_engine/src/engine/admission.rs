@@ -79,7 +79,7 @@ impl<'a> SourceResources<'a> {
         {
             return;
         }
-        let host = self.host(key, network);
+        let host = self.host(key, network, job.purpose);
         let Some(_host) = host.try_lease() else {
             return;
         };
@@ -91,15 +91,75 @@ impl<'a> SourceResources<'a> {
             crate::profile::Profile::for_job(job, self.policy, network.download_host(key).kind);
         network.preconnect(&primary, profile.protocol).await;
     }
-    pub(super) fn host(&self, host: &str, network: &impl Network) -> crate::resources::Quota {
+    pub(super) fn host(
+        &self,
+        host: &str,
+        network: &impl Network,
+        purpose: axlauncher_download_spi::DownloadPurpose,
+    ) -> crate::resources::Quota {
         let limit = self
             .policy
-            .connections_per_host
+            .host_limit(purpose)
             .min(network.download_host(host).limit);
         self.hosts.for_key(host.to_owned(), limit)
     }
-    pub(super) fn host_full(&self, host: &str, network: &impl Network) -> bool {
-        self.host(host, network).full()
+    pub(super) fn capacity_events(
+        &self,
+    ) -> (impl Future<Output = ()> + '_, impl Future<Output = ()> + '_) {
+        (
+            self.hosts.capacity_changed(),
+            self.resources.probes.capacity_changed(),
+        )
+    }
+    pub(super) async fn queue_asset(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.resources.asset_queue.lock().await
+    }
+    pub(super) fn reserve_probe(&self, url: &str) -> Option<crate::resources::Lease> {
+        let origin = url::Url::parse(url).ok()?.origin().ascii_serialization();
+        self.resources
+            .probes
+            .for_key(origin, std::num::NonZeroUsize::MIN)
+            .try_lease()
+    }
+    pub(super) fn can_compare(&self) -> bool {
+        !self.resources.limited()
+    }
+    // Bound unmeasured primary admissions before staging so a cold batch leaves room for the alternate.
+    pub(super) fn cold_admission(
+        &self,
+        url: &str,
+        estimate: axlauncher_network_spi::Estimate,
+        role: axlauncher_network_spi::Role,
+    ) -> (bool, Option<crate::resources::Lease>) {
+        if estimate.unresponsive {
+            return (true, None);
+        }
+        if !estimate.empirical
+            || estimate.ttfb.is_some()
+            || role == axlauncher_network_spi::Role::Mirror
+        {
+            return (false, None);
+        }
+        let Ok(parsed) = url::Url::parse(url) else {
+            return (true, None);
+        };
+        let window = self.resources.connection_usage().2;
+        let width =
+            std::num::NonZeroUsize::new((window / 2).min(4)).unwrap_or(std::num::NonZeroUsize::MIN);
+        let lease = self
+            .resources
+            .cold_hosts
+            .for_key(parsed.origin().ascii_serialization(), width)
+            .try_lease();
+        (lease.is_none(), lease)
+    }
+    pub(super) fn host_full(
+        &self,
+        host: &str,
+        network: &impl Network,
+        purpose: axlauncher_download_spi::DownloadPurpose,
+    ) -> bool {
+        self.host(host, network, purpose).full()
     }
     pub(super) fn plan(
         &self,
@@ -114,14 +174,13 @@ impl<'a> SourceResources<'a> {
             trusted,
             endgame,
             hosts: self.hosts,
-            limit: self.policy.connections_per_host,
+            limit: self.policy.host_limit(job.purpose),
             shares: &self.connection_shares[lane as usize],
             budget: &self.budget,
         }
     }
-    pub(super) fn register(&self, job: DownloadJob<'_>) -> FileShare<'a> {
-        self.connection_shares[Lane::for_purpose(job.purpose) as usize]
-            .register(job.size, self.policy.connections_per_file.get())
+    pub(super) fn register(&self, job: DownloadJob<'_>, width: usize) -> FileShare<'a> {
+        self.connection_shares[Lane::for_purpose(job.purpose) as usize].register(job.size, width)
     }
     pub(super) fn new(
         policy: &'a DownloadPolicy,

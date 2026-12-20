@@ -91,7 +91,7 @@ where
         if cooldown.is_none() {
             dispatch(work, &mut segments, &active, allowed, now, &start);
         }
-        let hungry = slots > active.len()
+        let hungry = parallelism.min(slots) > active.len()
             && cooldown.is_none()
             && active.len() >= allowed
             && segments.can_split(now);

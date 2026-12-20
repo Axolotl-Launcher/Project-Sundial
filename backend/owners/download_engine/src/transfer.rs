@@ -27,13 +27,13 @@ mod small_asset;
 pub(crate) use segment::{CopyResult, SegmentActivity};
 pub(crate) use small_asset::SmallAsset;
 
-/// Shared by whole files, small objects and range tails.
-const HEDGE_LIMIT: usize = 8;
-
 pub(crate) struct TransferResources {
     pub(crate) connections: Connections,
+    pub(crate) asset_queue: tokio::sync::Mutex<()>,
+    pub(crate) probes: crate::resources::Quotas<String>,
     asset_requests: Quota,
-    pub(crate) hedges: Quota,
+    pub(crate) hedges: crate::resources::Hedges,
+    pub(crate) cold_hosts: crate::resources::Quotas<String>,
     pub(crate) mirror_hedges: crate::resources::Quotas<String>,
     pub(crate) rates: [crate::watch::Rates; 4],
     buffers: Quota,
@@ -56,12 +56,15 @@ impl TransferResources {
                 slots.set_rate(rate);
                 slots
             },
+            asset_queue: tokio::sync::Mutex::default(),
+            probes: crate::resources::Quotas::default(),
             asset_requests: Quota::new(
                 NonZeroUsize::new(DEFAULT_CONCURRENCY).unwrap_or(NonZeroUsize::MIN),
             ),
+            cold_hosts: crate::resources::Quotas::default(),
             mirror_hedges: crate::resources::Quotas::default(),
             rates: Default::default(),
-            hedges: Quota::new(NonZeroUsize::new(HEDGE_LIMIT).unwrap_or(NonZeroUsize::MIN)),
+            hedges: crate::resources::Hedges::default(),
             buffers: Quota::new(NonZeroUsize::new(slots).unwrap()),
             bandwidth: Bandwidth::new(rate),
             bytes_received: AtomicU64::new(0),
@@ -72,12 +75,6 @@ impl TransferResources {
 
     pub(crate) fn endgame(&self, lane: Lane) -> bool {
         self.connections.endgame(lane)
-    }
-    fn transport_error(&self, error: &FetchError) {
-        if matches!(error, FetchError::Transport { .. }) {
-            self.connections
-                .observe(crate::connections::Sample::Failure);
-        }
     }
     pub(crate) fn limited(&self) -> bool {
         self.bandwidth.is_limited()
@@ -138,6 +135,15 @@ pub(crate) struct Admission<'a> {
 }
 
 impl<Net: Network> Transfer<'_, Net> {
+    fn transport_error(&self, error: &FetchError) {
+        if matches!(error, FetchError::Transport { .. }) {
+            self.resources
+                .connections
+                .observe(crate::connections::Sample::Failure(
+                    self.asset.then(|| self.origin.clone()),
+                ));
+        }
+    }
     pub(crate) fn hedges_allowed(&self) -> bool {
         !self.resources.limited() && tokio::runtime::Handle::try_current().is_ok()
     }
@@ -173,18 +179,7 @@ impl<Net: Network> Transfer<'_, Net> {
             let connection = self.dispatch(admission, None).await?;
             self.whole(connection, stage).await
         };
-        if let Some(size) = self
-            .plan
-            .job
-            .size
-            .filter(|_| crate::profile::tiny(self.plan.job.size) && self.hedges_allowed())
-        {
-            let deadline = Duration::from_secs(size.div_ceil(32 * 1024).max(8));
-            return tokio::time::timeout(deadline, attempt)
-                .await
-                .map_err(tiny_timeout)?;
-        }
-        attempt.await
+        self.with_deadline(attempt, "file transfer timed out").await
     }
 
     pub(crate) async fn open(
@@ -240,18 +235,19 @@ impl<Net: Network> Transfer<'_, Net> {
                 "source rejected for this file".into(),
             ));
         }
-        self.signal.sent();
         if !self.plan.budget.reserve(self.source) {
             return Err(TransferError::RecoveryExhausted);
         }
+        self.signal.sent();
         self.attempts.record_request();
-        let response = Box::pin(
-            self.network
-                .open_download(self.source, self.protocol, range),
-        )
-        .await
-        .map_err(|error| {
-            self.resources.transport_error(&error);
+        let request = Box::pin(self.network.open_attempt(
+            self.source,
+            self.protocol,
+            range,
+            Some(&self.signal.generation),
+        ));
+        let response = self.await_headers(request).await?.map_err(|error| {
+            self.transport_error(&error);
             self.resources
                 .cooldowns
                 .observe(self.origin, &error, self.attempts);
@@ -363,11 +359,9 @@ impl<Net: Network> Transfer<'_, Net> {
         .await
     }
 }
-fn tiny_timeout(_: tokio::time::error::Elapsed) -> TransferError {
-    TransferError::Body(FetchError::Retryable("file transfer timed out".into()))
-}
 mod budget;
 mod copy;
+mod deadline;
 pub(crate) use budget::Budget;
 
 pub(crate) struct Plan<'a> {

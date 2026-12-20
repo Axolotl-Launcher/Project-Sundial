@@ -22,8 +22,65 @@ fn cold_races_and_content_have_distinct_header_deadlines() {
         }
     });
 }
+
 #[test]
-fn a_stalled_body_needs_four_seconds_without_progress() {
+fn equally_busy_transfers_do_not_race_each_other() {
+    paused(async {
+        let rates = Rates::default();
+        assert_eq!(first_slow_transfer(&rates, [12; 8]).await, None);
+        assert_eq!(first_slow_transfer(&rates, [20; 8]).await, None);
+        assert_eq!(
+            first_slow_transfer(&rates, [20, 20, 4, 20, 20, 20, 20, 20]).await,
+            Some(2)
+        );
+    });
+}
+
+#[test]
+fn fast_completions_distinguish_a_throttled_source_until_the_window_expires() {
+    paused(async {
+        let rates = Rates::default();
+        for _ in 0..4 {
+            rates.completed(1 << 20, Duration::from_millis(50));
+        }
+        assert!(first_slow_transfer(&rates, [20; 4]).await.is_some());
+        tokio::time::advance(WINDOW).await;
+        assert_eq!(first_slow_transfer(&rates, [20; 4]).await, None);
+    });
+}
+
+async fn first_slow_transfer<const N: usize>(
+    rates: &Rates,
+    kib_per_second: [u64; N],
+) -> Option<usize> {
+    let signals: [Signal; N] = std::array::from_fn(|_| Signal::default());
+    let detectors = signals.iter().map(|signal| {
+        signal.sent();
+        signal.received();
+        Box::pin(slow(
+            signal,
+            Estimate::default(),
+            Some(1 << 20),
+            rates,
+            || false,
+        ))
+    });
+    let mut first = std::pin::pin!(futures::future::select_all(detectors));
+    assert!(futures::poll!(&mut first).is_pending());
+    for _ in 0..32 {
+        for (signal, speed) in signals.iter().zip(kib_per_second) {
+            signal.bytes.fetch_add(speed * 1024 / 4, Relaxed);
+        }
+        tokio::time::advance(TICK).await;
+        if let std::task::Poll::Ready((_, index, _)) = futures::poll!(&mut first) {
+            return Some(index);
+        }
+    }
+    None
+}
+
+#[test]
+fn a_stalled_body_is_detected_before_the_tail_budget() {
     paused(async {
         let signal = Signal::default();
         signal.sent();
@@ -39,7 +96,7 @@ fn a_stalled_body_needs_four_seconds_without_progress() {
             )
             .await
         );
-        assert_eq!(start.elapsed(), Duration::from_secs(4));
+        assert_eq!(start.elapsed(), Duration::from_millis(1250));
     });
 }
 
@@ -55,5 +112,26 @@ fn endgame_halves_the_header_delay_with_a_one_second_floor() {
         };
         assert!(!slow(&signal, estimate, None, &Rates::default(), || true).await);
         assert_eq!(start.elapsed(), Duration::from_secs(1));
+    });
+}
+
+#[test]
+fn stalled_endgame_is_detected_within_one_second() {
+    paused(async {
+        let signal = Signal::default();
+        signal.sent();
+        signal.received();
+        let start = Instant::now();
+        assert!(
+            !slow(
+                &signal,
+                Estimate::default(),
+                None,
+                &Rates::default(),
+                || true
+            )
+            .await
+        );
+        assert!(start.elapsed() <= Duration::from_secs(1));
     });
 }

@@ -82,6 +82,20 @@ pub trait Network {
         }
     }
 
+    /// Publish the circuit generation only once the request is admitted.
+    fn open_attempt(
+        &self,
+        url: &str,
+        protocol: DownloadProtocol,
+        range: Option<RangeRequest<'_>>,
+        generation: Option<&std::sync::OnceLock<u64>>,
+    ) -> impl Future<Output = Result<DownloadResponse<impl DownloadBody>, FetchError>> {
+        if let Some(sent) = generation {
+            sent.get_or_init(|| 0);
+        }
+        self.open_download(url, protocol, range)
+    }
+
     /// Opens a file transfer. Providers that only fetch bodies may return a full response.
     fn open_download(
         &self,

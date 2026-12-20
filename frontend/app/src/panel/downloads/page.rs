@@ -23,6 +23,8 @@ use crate::i18n::{interpolate, tr};
 
 #[path = "indicator.rs"]
 mod indicator;
+#[path = "sources.rs"]
+mod sources;
 #[path = "summary.rs"]
 mod summary;
 #[path = "task_card.rs"]
@@ -60,6 +62,8 @@ pub(super) struct DownloadsPanel {
     center: DownloadCenter,
     revision: u64,
     tasks: Vec<TaskSnapshot>,
+    visible: bool,
+    sources: Vec<downloads::SourceStatus>,
     sampler: Option<Task<()>>,
     sampled: (Instant, u64),
     speed: f64,
@@ -81,6 +85,8 @@ impl DownloadsPanel {
             center,
             revision,
             tasks,
+            visible: false,
+            sources: Vec::new(),
             sampler: None,
             sampled: (Instant::now(), 0),
             speed: 0.,
@@ -98,24 +104,47 @@ impl DownloadsPanel {
         panel
     }
 
+    pub(super) fn set_visible(&mut self, visible: bool, cx: &mut Context<'_, Self>) {
+        self.visible = visible;
+        if visible {
+            self.refresh(cx);
+            self.scroll_to_task();
+        } else {
+            self.sources.clear();
+        }
+    }
+
     fn changed(&mut self, event: &EventView<DownloadTasksChanged>, cx: &mut Context<'_, Self>) {
         if event.payload().revision() > self.revision {
             self.refresh(cx);
         }
     }
 
-    fn apply(&mut self, revision: u64, tasks: Vec<TaskSnapshot>) {
-        (self.revision, self.tasks) = (revision, tasks);
-        self.featured = summary::featured(&self.tasks, self.featured);
-    }
-
     fn refresh(&mut self, cx: &mut Context<'_, Self>) {
         let (revision, tasks) = self.center.snapshot();
-        self.apply(revision, tasks);
-        if self.sampler.is_none() && self.running() {
+        self.apply(revision, tasks, cx);
+    }
+
+    fn apply(&mut self, revision: u64, tasks: Vec<TaskSnapshot>, cx: &mut Context<'_, Self>) {
+        (self.revision, self.tasks) = (revision, tasks);
+        self.featured = summary::featured(&self.tasks, self.featured);
+        if !self.running() {
+            self.sampler = None;
+            self.task_speeds.clear();
+            self.speed = 0.;
+        } else if self.sampler.is_none() {
             self.start_sampler(cx);
         }
+        self.refresh_sources();
         cx.notify();
+    }
+
+    fn refresh_sources(&mut self) {
+        if self.visible && !self.history && self.sampler.is_some() {
+            self.sources = downloads::source_status();
+        } else {
+            self.sources.clear();
+        }
     }
 
     fn start_sampler(&mut self, cx: &mut Context<'_, Self>) {
@@ -149,10 +178,20 @@ impl DownloadsPanel {
     fn show_tasks(&mut self, task: Option<TaskId>, cx: &mut Context<'_, Self>) {
         self.history = task.is_none() && self.unfinished().next().is_none();
         self.located = task;
-        let index = task.and_then(|id| self.tasks.iter().position(|listed| listed.id() == id));
-        self.scroll.scroll_to_item(index.unwrap_or_default());
+        if self.visible {
+            self.refresh_sources();
+            self.scroll_to_task();
+        }
         cx.emit(PageRequest::Tasks);
         cx.notify();
+    }
+
+    fn scroll_to_task(&self) {
+        let index = self
+            .located
+            .and_then(|id| self.tasks.iter().position(|task| task.id() == id));
+        let offset = usize::from(!self.sources.is_empty());
+        self.scroll.scroll_to_item(index.map_or(0, |i| i + offset));
     }
 
     fn cancel_task(&mut self, id: TaskId, cx: &mut Context<'_, Self>) {
@@ -193,20 +232,10 @@ impl DownloadsPanel {
         let elapsed = now.duration_since(self.sampled.0).as_secs_f64();
         let (revision, tasks) = self.center.snapshot();
         self.measure_tasks(&tasks, elapsed);
-        self.apply(revision, tasks);
-        let running = self.running();
-        self.speed = if running && elapsed > 0. {
-            bytes.saturating_sub(self.sampled.1) as f64 / elapsed
-        } else {
-            0.
-        };
+        self.speed = rate(self.sampled.1, bytes, elapsed);
         self.sampled = (now, bytes);
-        if !running {
-            self.sampler = None;
-            self.task_speeds.clear();
-        }
-        cx.notify();
-        running
+        self.apply(revision, tasks, cx);
+        self.sampler.is_some()
     }
 }
 
@@ -267,6 +296,9 @@ impl Render for DownloadsPanel {
                     .gap_3()
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
+                    .when(!self.sources.is_empty(), |page| {
+                        page.child(sources::section(&self.sources, cx))
+                    })
                     .when(cards.is_empty(), |page| {
                         page.child(
                             Label::new(tr(cx, "downloads.empty"))

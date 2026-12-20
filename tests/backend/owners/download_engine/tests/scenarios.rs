@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Run explicitly with cargo bench --locked -p axlauncher_download_engine --bench download_scenarios -- s1.
-use axlauncher_download_engine::{DownloadEngine, DownloadJob};
+use axlauncher_download_engine::{DownloadEngine, DownloadJob, DownloadWorkers};
 use axlauncher_download_spi::DownloadPurpose;
 use axlauncher_network::{ReqwestNetwork, download_metrics};
 use axlauncher_network_spi::{
@@ -12,9 +12,12 @@ use axlauncher_network_spi::{
 use futures::{StreamExt, stream};
 use std::num::NonZeroU64;
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
+#[path = "scenarios/assets.rs"]
+mod assets;
 #[path = "../../../../support/download_http.rs"]
 mod download_http;
 use download_http::{Fault, Origin};
@@ -28,12 +31,18 @@ fn routes(scenario: u8, content: bool) -> ReqwestNetwork {
     } else {
         settings.hosts.bmclapi = Some("mirror.test".parse().unwrap());
     }
+    if scenario == 15 {
+        settings.files = MirrorPreference::OfficialOnly;
+    }
     if scenario == 6 {
         settings.files = MirrorPreference::MirrorPreferred;
     }
     ReqwestNetwork::desktop_with_mirrors(settings, DnsResolution::System).unwrap()
 }
 struct Lab {
+    start: Instant,
+    measurements: assets::Measurements,
+    engine: DownloadEngine,
     routes: ReqwestNetwork,
     client: ReqwestNetwork,
     paths: std::collections::HashMap<usize, [String; 2]>,
@@ -53,11 +62,22 @@ impl Network for Lab {
         trusted: bool,
         size: Option<u64>,
     ) -> Vec<DownloadCandidate> {
-        self.routes.download_candidates(urls, trusted, size)
+        let mut items = self.routes.download_candidates(urls, trusted, size);
+        if self.scenario == 0 {
+            items.retain(|c| c.url.starts_with(MIRROR));
+        }
+        self.gates(&items);
+        items
     }
     const TRY_COLD_RACE: fn() -> Option<Box<dyn Send>> = ReqwestNetwork::TRY_COLD_RACE;
-    const DOWNLOAD_EVENT: fn(&Self, axlauncher_network_spi::DownloadEvent) =
-        |lab, event| (ReqwestNetwork::DOWNLOAD_EVENT)(&lab.routes, event);
+    const DOWNLOAD_EVENT: fn(&Self, axlauncher_network_spi::DownloadEvent) = |lab, event| {
+        if event == axlauncher_network_spi::DownloadEvent::HedgeStarted {
+            lab.measurements
+                .hedges
+                .fetch_max(lab.engine.stats().hedges_active, Relaxed);
+        }
+        (ReqwestNetwork::DOWNLOAD_EVENT)(&lab.routes, event)
+    };
     fn download_estimate(&self, url: &str) -> axlauncher_network_spi::Estimate {
         self.routes.download_estimate(url)
     }
@@ -67,14 +87,15 @@ impl Network for Lab {
     fn download_host(&self, host: &str) -> axlauncher_network_spi::DownloadHost {
         self.routes.download_host(host)
     }
-    async fn open_download(
+    async fn open_attempt(
         &self,
         url: &str,
         protocol: DownloadProtocol,
         range: Option<RangeRequest<'_>>,
+        generation: Option<&std::sync::OnceLock<u64>>,
     ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
         self.routes
-            .open_tracked(url, self.dispatch(url, protocol, range))
+            .open_tracked(url, generation, self.dispatch(url, protocol, range))
             .await
     }
 }
@@ -97,55 +118,8 @@ impl Lab {
 
             return Err(error);
         }
-        let size: usize = url.rsplit('/').next().unwrap().parse().unwrap();
-        let address = &self.paths[&size][usize::from(url.starts_with(MIRROR))];
-        self.client.open_download(address, protocol, range).await
-    }
-    async fn new(scenario: u8, content: bool) -> Self {
-        let official = Origin::start(move |i| match scenario {
-            2 => Fault {
-                latency: Duration::from_millis(300),
-                stall: if i.is_multiple_of(50) {
-                    Duration::from_secs(10)
-                } else {
-                    Duration::ZERO
-                },
-                ..Fault::default()
-            },
-            4 => Fault {
-                rate: 20 * 1024,
-                ..Fault::default()
-            },
-            _ => Fault::default(),
-        })
-        .await;
-        let mirror = Origin::start(move |_| Fault {
-            tamper: scenario == 6,
-            ..Fault::default()
-        })
-        .await;
-        let paths = (1..=20)
-            .map(|i| i * MIB)
-            .chain([4096, 500 * MIB])
-            .map(|n| {
-                (
-                    n,
-                    [
-                        format!("{}/{n}", official.url),
-                        format!("{}/{n}", mirror.url),
-                    ],
-                )
-            })
-            .collect();
-        Self {
-            paths,
-            official,
-            mirror,
-            routes: routes(scenario, content),
-            client: ReqwestNetwork::desktop().unwrap(),
-            scenario,
-            content,
-        }
+        self.inject(url).await?;
+        self.measured(url, protocol, range).await
     }
     async fn file(
         &self,
@@ -199,6 +173,7 @@ impl Lab {
             .await
     }
     fn report(&self) {
+        self.report_assets();
         for (role, origin) in [("official", &self.official), ("mirror", &self.mirror)] {
             let stats = &origin.stats;
             println!(
@@ -220,35 +195,93 @@ fn digest(size: usize) -> String {
     sha.digest().to_string()
 }
 
-async fn scenario(id: u8, content: bool) {
-    let lab = Lab::new(id, content).await;
-    let root = tempfile::tempdir().unwrap();
-    let engine = DownloadEngine::default();
-    if id == 7 {
-        engine.set_speed_limit(NonZeroU64::new(2 * MIB as u64));
+struct Request {
+    lab: Arc<Lab>,
+    dest: std::path::PathBuf,
+    i: usize,
+    size: usize,
+    hash: String,
+    reply: tokio::sync::oneshot::Sender<Result<(), String>>,
+}
+
+impl Lab {
+    async fn run(request: Request) {
+        let lab = &request.lab;
+        let result = lab
+            .file(
+                &lab.engine,
+                &request.dest,
+                request.i,
+                request.size,
+                &request.hash,
+            )
+            .await;
+        request.reply.send(result).unwrap();
     }
-    let sizes: Vec<_> = if content {
+}
+fn workload(id: u8, content: bool) -> Vec<usize> {
+    if content {
         vec![MIB; 300]
-    } else if matches!(id, 1..=3) {
+    } else if id == 15 {
+        [65536, 16384, 4096]
+            .into_iter()
+            .cycle()
+            .take(10000)
+            .collect()
+    } else if id >= 10 {
+        vec![
+            4096;
+            match id {
+                11 => 4096,
+                14 => 1024,
+                _ => 2048,
+            }
+        ]
+    } else if matches!(id, 0..=3) {
         std::iter::repeat_n(4096, 3000)
             .chain((0..60).map(|i| (1 + i % 20) * MIB))
             .collect()
     } else {
         vec![MIB; 32]
-    };
-    let hashes: std::collections::HashMap<_, _> = sizes
+    }
+}
+
+fn digests(sizes: &[usize]) -> std::collections::HashMap<usize, String> {
+    sizes
         .iter()
         .copied()
         .collect::<std::collections::HashSet<_>>()
         .into_iter()
         .map(|n| (n, digest(n)))
-        .collect();
+        .collect()
+}
+
+async fn scenario(id: u8, content: bool) {
+    let lab = Arc::new(Lab::new(id, content).await);
+    let root = tempfile::tempdir().unwrap();
+    let sizes = workload(id, content);
+    let hashes = digests(&sizes);
+    let before = download_metrics::counts();
     let total = sizes.len();
     let start = Instant::now();
+    let paced = id == 4 && std::env::args().any(|a| a == "s4-paced");
+    let workers = DownloadWorkers::start(Lab::run).unwrap();
     let mut jobs = stream::iter(sizes.into_iter().enumerate())
         .map(async |(i, n)| {
+            assets::pace(paced, i).await;
             let dest = root.path().join(i.to_string());
-            let result = lab.file(&engine, &dest, i, n, &hashes[&n]).await;
+            let (reply, result) = tokio::sync::oneshot::channel();
+            workers
+                .submit(Request {
+                    lab: lab.clone(),
+                    dest: dest.clone(),
+                    i,
+                    size: n,
+                    hash: hashes[&n].clone(),
+                    reply,
+                })
+                .unwrap();
+            let result = result.await.unwrap();
             if id == 6 && dest.exists() {
                 assert!(
                     axlauncher_network::verify_reader(
@@ -260,39 +293,48 @@ async fn scenario(id: u8, content: bool) {
             }
             result
         })
-        .buffer_unordered(256)
+        .buffer_unordered(if id >= 10 { 1024 } else { 256 })
         .boxed_local();
     let (mut tail, mut failed) = (start, 0);
     for i in 1..=total {
-        failed += usize::from(jobs.next().await.unwrap().is_err());
+        if let Err(error) = jobs.next().await.unwrap() {
+            failed += 1;
+            eprintln!("S{id} failed: {error}");
+        }
         if i == total * 95 / 100 {
             tail = Instant::now();
         }
     }
     download_metrics::tail(tail.elapsed());
+    let after = download_metrics::counts();
     println!(
         "S{id} content={content} duration={:?} tail={:?} failed={failed} hedge/won/rescue={:?}",
         start.elapsed(),
         tail.elapsed(),
-        download_metrics::counts()
+        (after.0 - before.0, after.1 - before.1, after.2 - before.2)
     );
     lab.report();
+    assert_eq!(failed, 0);
 }
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     let Some(name) = std::env::args().skip(1).find(|arg| !arg.starts_with('-')) else {
-        eprintln!("Select a manual download benchmark (s1 through s9)");
+        eprintln!("Select a manual download benchmark (s1 through s15)");
         return;
     };
     match name.as_str() {
+        "mirror" => scenario(0, false).await,
+        "s10" | "s11" | "s12" | "s13" | "s14" | "s15" => {
+            scenario(name[1..].parse().unwrap(), false).await
+        }
         "s1" => scenario(1, false).await,
         "s2" => {
             scenario(2, false).await;
             scenario(2, true).await;
         }
         "s3" => scenario(3, false).await,
-        "s4" => scenario(4, false).await,
+        "s4" | "s4-paced" => scenario(4, false).await,
         "s5" => restart_resume().await,
         "s6" => scenario(6, false).await,
         "s7" => scenario(7, false).await,
@@ -331,6 +373,14 @@ async fn restart_resume() {
     lab.file(&engine, &dir.path().join("artifact"), 0, SIZE, &hash)
         .await
         .unwrap();
+    assert!(
+        axlauncher_network::verify_reader(
+            std::fs::File::open(dir.path().join("artifact")).unwrap(),
+            &hash
+        )
+        .unwrap()
+    );
+    lab.report();
     println!(
         "re-downloaded bytes={}",
         engine

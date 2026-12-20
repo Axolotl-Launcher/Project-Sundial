@@ -329,3 +329,16 @@ fn content_mirror_requires_a_trusted_digest_and_an_approved_provider() {
         }
     }
 }
+
+#[test]
+fn transfer_stats_default_new_hedge_counters() {
+    use axlauncher_download_spi::TransferStats;
+    let mut snapshot = serde_json::to_value(TransferStats::default()).unwrap();
+    let fields = snapshot.as_object_mut().unwrap();
+    fields.remove("hedges_active");
+    fields.remove("hedges_won");
+    assert_eq!(
+        serde_json::from_value::<TransferStats>(snapshot).unwrap(),
+        TransferStats::default()
+    );
+}

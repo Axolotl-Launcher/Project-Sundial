@@ -64,6 +64,10 @@ pub struct TransferStats {
     pub protocol: DownloadProtocol,
     pub bytes_received: u64,
     pub resumed_bytes: u64,
+    #[serde(default)]
+    pub hedges_active: usize,
+    #[serde(default)]
+    pub hedges_won: u64,
 }
 
 impl Default for TransferStats {
@@ -76,6 +80,8 @@ impl Default for TransferStats {
             protocol: DownloadProtocol::default(),
             bytes_received: 0,
             resumed_bytes: 0,
+            hedges_active: 0,
+            hedges_won: 0,
         }
     }
 }

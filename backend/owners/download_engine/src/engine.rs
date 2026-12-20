@@ -30,10 +30,12 @@ mod admission;
 mod candidates;
 mod rescue;
 mod source;
+mod workers;
 pub use crate::profile::DownloadPolicy;
 use admission::SourceResources;
 use candidates::Candidates;
 use source::{Source, SourcePriority};
+pub use workers::DownloadWorkers;
 
 /// The scheduler and shared resources for full and ranged file transfers.
 pub struct DownloadEngine {
@@ -102,8 +104,11 @@ impl DownloadEngine {
     /// Takes a snapshot of active connections and received bytes.
     pub fn stats(&self) -> TransferStats {
         let (active_connections, connection_limit, window) = self.resources.connection_usage();
+        let (hedges_active, hedges_won) = self.resources.hedges.counts();
         TransferStats {
             window,
+            hedges_active,
+            hedges_won,
             active_connections,
             connection_limit,
             connections_per_file: self.policy.connections_per_file.get(),
@@ -238,6 +243,9 @@ impl DownloadEngine {
             .map_err(|error| error.to_string())?
         {
             return Ok(None);
+        }
+        if job.purpose == axlauncher_download_spi::DownloadPurpose::GameAsset {
+            self.resources.connections.begin_assets();
         }
         let mut candidates = Candidates::new(job, trusted(job, verify));
         let lane = &self.lanes[crate::connections::Lane::for_purpose(job.purpose) as usize];
