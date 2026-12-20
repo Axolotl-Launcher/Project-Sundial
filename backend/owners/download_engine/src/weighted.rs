@@ -18,6 +18,7 @@ struct State {
 }
 
 struct FileDemand {
+    endgame: bool,
     remaining: Option<u64>,
     width: usize,
     active: usize,
@@ -49,6 +50,7 @@ impl WeightedConnections {
             state.files.insert(
                 id,
                 FileDemand {
+                    endgame: false,
                     remaining,
                     width,
                     active: 0,
@@ -116,6 +118,11 @@ impl FileDemand {
         if self.width == 0 {
             return 0;
         }
+        let min_split = if self.endgame {
+            min_split.min(64 * 1024)
+        } else {
+            min_split
+        };
         self.remaining.map_or(1, |remaining| {
             usize::try_from(remaining / min_split)
                 .unwrap_or(usize::MAX)
@@ -140,6 +147,15 @@ pub(crate) struct FileShare<'a> {
 }
 
 impl FileShare<'_> {
+    pub(crate) fn set_endgame(&self, enabled: bool) {
+        self.pool.rebalance(|state| {
+            state
+                .files
+                .get_mut(&self.id)
+                .expect("registered file")
+                .endgame = enabled;
+        });
+    }
     pub(crate) fn set_remaining(&self, remaining: Option<u64>) {
         self.pool.rebalance(|state| {
             state

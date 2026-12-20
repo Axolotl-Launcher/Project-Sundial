@@ -86,7 +86,7 @@ fn a_curseforge_route_adds_its_alternate_cdns_once() {
         mode: DownloadMode::Standalone,
     };
     assert_eq!(
-        Route::Pack(PackOrigins::CurseForge).sources(&job),
+        Route::pack(PackOrigins::CurseForge).sources(&job),
         [edge, media, mediafilez]
     );
     assert_eq!(
@@ -97,7 +97,7 @@ fn a_curseforge_route_adds_its_alternate_cdns_once() {
 
 #[test]
 fn routes_reuse_one_network_per_policy() {
-    let route = Route::Pack(PackOrigins::Modrinth);
+    let route = Route::pack(PackOrigins::Modrinth);
     route.network().unwrap();
     route.network().unwrap();
     let cached = ROUTES

@@ -118,7 +118,7 @@ pub fn fallen_proxy(settings: Option<&SettingsSnapshot>) -> Option<ServiceHost> 
 }
 
 fn service_host(host: &str) -> ServiceHost {
-    ServiceHost::parse(host).expect("a built-in service hostname")
+    host.parse().expect("a built-in service hostname")
 }
 
 #[cfg(test)]

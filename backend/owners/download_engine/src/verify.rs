@@ -14,13 +14,18 @@ use crate::DownloadJob;
 use crate::blocking::blocking;
 use crate::transfer::TransferError;
 
-pub(crate) type Verification = Arc<dyn Fn(&mut File) -> io::Result<()> + Send + Sync>;
-
-pub(crate) fn extra_digest(digest: ExtraDigest) -> Verification {
-    Arc::new(move |file| digest.verify(file))
+type Check = Arc<dyn Fn(&mut File) -> io::Result<()> + Send + Sync>;
+#[derive(Clone)]
+pub(crate) enum Verification {
+    Digest(ExtraDigest),
+    Custom(Check),
 }
-
-pub(crate) fn has_digest(job: DownloadJob<'_>, verify: Option<&Verification>) -> bool {
+pub(crate) fn trusted(job: DownloadJob<'_>, verify: Option<&Verification>) -> bool {
+    job.sha1.is_some()
+        || !job.sha1_alternatives.is_empty()
+        || matches!(verify, Some(Verification::Digest(ExtraDigest::Sha512(..))))
+}
+fn has_digest(job: DownloadJob<'_>, verify: Option<&Verification>) -> bool {
     job.sha1.is_some() || !job.sha1_alternatives.is_empty() || verify.is_some()
 }
 
@@ -101,7 +106,10 @@ fn check_file(
     }
     if let Some(check) = check {
         file.rewind()?;
-        check(&mut file)?;
+        match check {
+            Verification::Digest(digest) => digest.verify(&mut file)?,
+            Verification::Custom(check) => check(&mut file)?,
+        }
     }
     Ok(())
 }

@@ -1,39 +1,41 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::fmt;
-use std::io;
 use std::num::{NonZeroU64, NonZeroUsize};
-use std::sync::Arc;
+
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use axlauncher_download_spi::DEFAULT_CONCURRENCY;
 use axlauncher_network_spi::{
-    ByteRange, DownloadBody, DownloadEtag, DownloadProtocol, DownloadRepresentation,
-    DownloadResponse, FetchError, Network, RangeRequest, ResponseRange,
+    ByteRange, DownloadBody, DownloadProtocol, DownloadResponse, FetchError, Network, RangeRequest,
+    ResponseRange,
 };
-use bytes::Bytes;
+
 use url::Origin;
 
 use crate::connections::{ConnectionLease, Connections, Lane};
 use crate::resources::{BUFFER_BYTES, Bandwidth, Lease, Quota};
-use crate::retry::{Attempts, Cooldowns, origin_throttle};
+use crate::retry::{Attempts, Cooldowns};
 use crate::stage::Stage;
 use crate::weighted::{FileShare, ShareLease};
 
+mod validator;
+pub(crate) use validator::RangeValidator;
 mod segment;
 mod small_asset;
 pub(crate) use segment::{CopyResult, SegmentActivity};
 pub(crate) use small_asset::SmallAsset;
 
-/// Duplicate small-asset requests that may run at once across all files.
-const HEDGE_LIMIT: usize = 32;
+/// Shared by whole files, small objects and range tails.
+const HEDGE_LIMIT: usize = 8;
 
 pub(crate) struct TransferResources {
     connections: Connections,
     asset_requests: Quota,
-    hedges: Quota,
+    pub(crate) hedges: Quota,
+    pub(crate) mirror_hedges: crate::resources::Quotas<String>,
+    pub(crate) rates: [crate::watch::Rates; 4],
     buffers: Quota,
     bandwidth: Bandwidth,
     bytes_received: AtomicU64,
@@ -52,6 +54,8 @@ impl TransferResources {
             asset_requests: Quota::new(
                 NonZeroUsize::new(DEFAULT_CONCURRENCY).unwrap_or(NonZeroUsize::MIN),
             ),
+            mirror_hedges: crate::resources::Quotas::default(),
+            rates: Default::default(),
             hedges: Quota::new(NonZeroUsize::new(HEDGE_LIMIT).unwrap_or(NonZeroUsize::MIN)),
             buffers: Quota::new(NonZeroUsize::new(slots).unwrap()),
             bandwidth: Bandwidth::new(rate),
@@ -60,6 +64,12 @@ impl TransferResources {
         }
     }
 
+    pub(crate) fn endgame(&self, lane: Lane) -> bool {
+        self.connections.endgame(lane)
+    }
+    pub(crate) fn limited(&self) -> bool {
+        self.bandwidth.is_limited()
+    }
     pub(crate) fn connection_usage(&self) -> (usize, usize) {
         self.connections.usage()
     }
@@ -78,6 +88,8 @@ impl TransferResources {
 }
 
 pub(crate) struct Transfer<'a, Net> {
+    pub(crate) plan: &'a Plan<'a>,
+    pub(crate) signal: crate::watch::Signal,
     pub(crate) resources: &'a TransferResources,
     pub(crate) protocol: DownloadProtocol,
     pub(crate) network: &'a Net,
@@ -90,82 +102,8 @@ pub(crate) struct Transfer<'a, Net> {
     pub(crate) lane: Lane,
 }
 
-#[derive(Debug)]
-pub(crate) enum TransferError {
-    Open(FetchError),
-    Body(FetchError),
-    Disk(io::Error),
-    Invalid(String),
-    IntegrityMismatch(String),
-    RangeUnavailable,
-    CoolingDown(u16),
-    RetryWaitExceeded,
-    RecoveryExhausted,
-    RangeRecoveryExhausted(Box<TransferError>),
-    RangeWaitExceeded(Box<TransferError>),
-}
-
-impl From<io::Error> for TransferError {
-    fn from(error: io::Error) -> Self {
-        Self::Disk(error)
-    }
-}
-
-impl TransferError {
-    pub(crate) fn retryable(&self) -> bool {
-        matches!(
-            self,
-            Self::Open(FetchError::Retryable(_) | FetchError::HttpRetryable { .. })
-                | Self::Body(FetchError::Retryable(_))
-        )
-    }
-
-    pub(crate) fn retry_hint(&self) -> Option<Duration> {
-        match self {
-            Self::Open(FetchError::HttpRetryable { retry_after, .. }) => *retry_after,
-            _ => None,
-        }
-    }
-
-    pub(crate) fn origin_throttle(&self) -> bool {
-        self.throttle_status().is_some()
-    }
-
-    pub(crate) fn throttle_status(&self) -> Option<u16> {
-        match self {
-            Self::CoolingDown(status) => Some(*status),
-            Self::Open(error) => origin_throttle(error).map(|(status, _)| status),
-            _ => None,
-        }
-    }
-}
-
-impl fmt::Display for TransferError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            // Rejection bodies can contain credentials or signed URLs from the server.
-            Self::Open(FetchError::Rejected { status, .. }) => {
-                write!(formatter, "opening download: HTTP {status}")
-            }
-            Self::Open(error) => write!(formatter, "opening download: {error}"),
-            Self::Body(error) => write!(formatter, "reading download body: {error}"),
-            Self::Invalid(reason) | Self::IntegrityMismatch(reason) => formatter.write_str(reason),
-            Self::Disk(error) => write!(formatter, "cannot write download: {error}"),
-            Self::RangeUnavailable => formatter.write_str("source did not honor the byte range"),
-            Self::CoolingDown(status) => write!(formatter, "HTTP {status}: origin is cooling down"),
-            Self::RetryWaitExceeded => formatter.write_str("retry delay exceeds the wait budget"),
-            Self::RecoveryExhausted => formatter.write_str("retry budget exhausted"),
-            Self::RangeRecoveryExhausted(error) => {
-                write!(formatter, "retry budget exhausted: {error}")
-            }
-            Self::RangeWaitExceeded(error) => write!(
-                formatter,
-                "range recovery exceeded the wait budget: {error}"
-            ),
-        }
-    }
-}
-
+mod error;
+pub(crate) use error::TransferError;
 pub(crate) struct Connection<'a, Body> {
     pub(crate) response: DownloadResponse<Body>,
     // Closes the response body before admitting another request.
@@ -181,6 +119,9 @@ pub(crate) struct Admission<'a> {
 }
 
 impl<Net: Network> Transfer<'_, Net> {
+    pub(crate) fn hedges_allowed(&self) -> bool {
+        !self.resources.limited() && tokio::runtime::Handle::try_current().is_ok()
+    }
     pub(crate) async fn whole(
         &self,
         mut connection: Connection<'_, impl DownloadBody>,
@@ -195,7 +136,7 @@ impl<Net: Network> Transfer<'_, Net> {
             share.set_remaining(None);
         }
         let activity = SegmentActivity::whole();
-        self.copy_body(&mut connection.response.body, stage, &activity, false)
+        self.copy_body(&mut connection.response.body, stage, &activity, None)
             .await
     }
 
@@ -212,7 +153,7 @@ impl<Net: Network> Transfer<'_, Net> {
         self.whole(connection, stage).await
     }
 
-    async fn open(
+    pub(crate) async fn open(
         &self,
         range: Option<RangeRequest<'_>>,
         recovery: bool,
@@ -260,21 +201,35 @@ impl<Net: Network> Transfer<'_, Net> {
         admission: Admission<'s>,
         range: Option<RangeRequest<'_>>,
     ) -> Result<Connection<'s, impl DownloadBody>, TransferError> {
+        self.signal.sent();
+        if !self.plan.budget.requests.reserve(self.source) {
+            return Err(TransferError::RecoveryExhausted);
+        }
         self.attempts.record_request();
-        let response = self
-            .network
-            .open_download(self.source, self.protocol, range)
-            .await
-            .map_err(|error| {
-                self.resources
-                    .cooldowns
-                    .observe(self.origin, &error, self.attempts);
-                TransferError::Open(error)
-            })?;
+        let response = Box::pin(
+            self.network
+                .open_download(self.source, self.protocol, range),
+        )
+        .await
+        .map_err(|error| {
+            self.resources
+                .cooldowns
+                .observe(self.origin, &error, self.attempts);
+            TransferError::Open(error)
+        })?;
+        self.signal.received();
         Ok(Connection {
             response,
             _admission: admission,
         })
+    }
+
+    pub(crate) fn observe_tail_failure(&self, error: &TransferError) {
+        if let TransferError::Body(error) = error {
+            self.resources
+                .cooldowns
+                .observe(self.origin, error, self.attempts);
+        }
     }
 
     fn check_cooldown(&self) -> Result<(), TransferError> {
@@ -332,7 +287,7 @@ impl<Net: Network> Transfer<'_, Net> {
             .await
     }
 
-    async fn copy_segment(
+    pub(crate) async fn copy_segment(
         &self,
         stage: &Stage,
         expected: ResponseRange,
@@ -347,109 +302,28 @@ impl<Net: Network> Transfer<'_, Net> {
         {
             return Err(TransferError::RangeUnavailable);
         }
-        self.copy_body(&mut response.body, stage, activity, true)
-            .await
-    }
-
-    async fn copy_body(
-        &self,
-        body: &mut impl DownloadBody,
-        stage: &Stage,
-        activity: &SegmentActivity,
-        ranged: bool,
-    ) -> Result<(), TransferError> {
-        let mut position = activity.request().start;
-        while !activity.reached(position)
-            && let Some((chunk, buffer)) = self.read(body).await.map_err(TransferError::Body)?
-        {
-            self.write_chunk(stage, &mut position, chunk, activity, Arc::new(buffer))
-                .await?;
-        }
-        if ranged {
-            activity.ended(position)
-        } else {
-            Ok(())
-        }
-    }
-
-    async fn read(
-        &self,
-        body: &mut impl DownloadBody,
-    ) -> Result<Option<(Bytes, Lease)>, FetchError> {
-        let buffer = self.resources.buffers.acquire().await;
-        let chunk = body.next_chunk().await?;
-        Ok(chunk.map(|chunk| (chunk, buffer)))
-    }
-
-    async fn write_chunk(
-        &self,
-        stage: &Stage,
-        position: &mut u64,
-        chunk: Bytes,
-        activity: &SegmentActivity,
-        buffer: Arc<Lease>,
-    ) -> Result<(), TransferError> {
-        let length = chunk.len() as u64;
-        self.resources
-            .bytes_received
-            .fetch_add(length, Ordering::Relaxed);
-        if activity.exceeds_request(*position, length) {
-            return Err(TransferError::RangeUnavailable);
-        }
-        let mut pieces = (0..chunk.len())
-            .step_by(BUFFER_BYTES)
-            .map(|start| chunk.slice(start..(start + BUFFER_BYTES).min(chunk.len())));
-        while let Some((bytes, length)) = pieces.next().and_then(|bytes| {
-            let length = activity.reserve(*position, bytes.len())?;
-            Some((bytes, length))
-        }) {
-            self.resources.bandwidth.acquire(length).await;
-            stage
-                .write(
-                    *position,
-                    bytes.slice(..length),
-                    buffer.clone(),
-                    activity.written.clone(),
-                )
-                .await?;
-            *position += length as u64;
-        }
-        Ok(())
+        self.copy_body(
+            &mut response.body,
+            stage,
+            activity,
+            Some(expected.interval.start),
+        )
+        .await
     }
 }
-
-pub(crate) struct RangeValidator {
-    resource: String,
-    tag: Bytes,
-    has_digest: bool,
+mod copy;
+#[derive(Default)]
+pub(crate) struct Budget {
+    pub(crate) requests: crate::retry::Requests,
+    pub(crate) used: std::sync::atomic::AtomicUsize,
+    pub(crate) active: tokio::sync::Mutex<()>,
 }
 
-impl RangeValidator {
-    fn tag(&self) -> &[u8] {
-        &self.tag
-    }
-
-    pub(crate) fn from_response(
-        response: &DownloadResponse<impl DownloadBody>,
-        has_digest: bool,
-    ) -> Option<Self> {
-        let representation = response.representation.as_ref()?;
-        let DownloadEtag::Strong(tag) = representation.etag.as_ref()? else {
-            return None;
-        };
-        Some(Self {
-            resource: representation.resource.clone(),
-            tag: tag.clone(),
-            has_digest,
-        })
-    }
-
-    fn matches(&self, actual: Option<&DownloadRepresentation>) -> bool {
-        actual.is_some_and(|actual| {
-            (self.has_digest || actual.resource == self.resource)
-                && actual.etag.as_ref().is_none_or(
-                    |etag| matches!(etag, DownloadEtag::Strong(tag) if *tag == self.tag),
-                )
-        })
-    }
+pub(crate) struct Plan<'a> {
+    pub(crate) job: crate::DownloadJob<'a>,
+    pub(crate) trusted: bool,
+    pub(crate) hosts: &'a crate::resources::Quotas<String>,
+    pub(crate) limit: NonZeroUsize,
+    pub(crate) shares: &'a crate::weighted::WeightedConnections,
+    pub(crate) budget: &'a Budget,
 }

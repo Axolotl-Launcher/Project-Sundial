@@ -1103,6 +1103,8 @@
   "settings.sources.fallen-proxy.description": "Forwards Minecraft sign-in and in-game session requests through a third-party service.",
   "settings.sources.fallen-proxy.label": "Use Fallen-Proxy for Minecraft authentication",
   "settings.sources.files": "Minecraft file source",
+  "settings.sources.content": "Mod and modpack files",
+  "settings.sources.content-auto": "Automatic tries the official source first for mods and modpacks. It can use MCIM if the source is slow or unavailable.",
   "settings.sources.maven": "Maven Central source",
   "settings.sources.metadata": "Minecraft metadata source",
   "settings.sources.mirror": "Trust built-in mirror",

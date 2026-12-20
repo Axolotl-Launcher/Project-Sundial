@@ -20,13 +20,49 @@ use crate::weighted::{FileShare, WeightedConnections};
 use axlauncher_download_spi::{DownloadFailure, DownloadMode};
 
 pub(super) struct SourceResources<'a> {
+    budget: crate::transfer::Budget,
     policy: &'a DownloadPolicy,
-    resources: &'a TransferResources,
+    pub(super) resources: &'a TransferResources,
     hosts: &'a Quotas<String>,
     connection_shares: &'a [WeightedConnections; 2],
 }
 
 impl<'a> SourceResources<'a> {
+    fn host(&self, host: &str, network: &impl Network) -> crate::resources::Quota {
+        let limit = self
+            .policy
+            .connections_per_host
+            .min(network.download_connection_limit(host));
+        self.hosts.for_key(host.to_owned(), limit)
+    }
+    pub(super) fn host_full(&self, host: &str, network: &impl Network) -> bool {
+        self.host(host, network).full()
+    }
+    fn plan(&self, job: DownloadJob<'a>, lane: Lane, trusted: bool) -> crate::transfer::Plan<'_> {
+        crate::transfer::Plan {
+            job,
+            trusted,
+            hosts: self.hosts,
+            limit: self.policy.connections_per_host,
+            shares: &self.connection_shares[lane as usize],
+            budget: &self.budget,
+        }
+    }
+    fn register(&self, job: DownloadJob<'_>) -> FileShare<'a> {
+        self.connection_shares[Lane::for_mode(job.mode) as usize]
+            .register(job.size, self.policy.connections_per_file.get())
+    }
+    fn protocol(&self, asset: bool) -> DownloadProtocol {
+        if asset {
+            DownloadProtocol::Automatic
+        } else {
+            self.policy.protocol
+        }
+    }
+    pub(super) fn requests(&self) -> &crate::retry::Requests {
+        &self.budget.requests
+    }
+
     pub(super) fn new(
         policy: &'a DownloadPolicy,
         resources: &'a TransferResources,
@@ -34,6 +70,7 @@ impl<'a> SourceResources<'a> {
         connection_shares: &'a [WeightedConnections; 2],
     ) -> Self {
         Self {
+            budget: crate::transfer::Budget::default(),
             policy,
             resources,
             hosts,
@@ -47,7 +84,7 @@ use crate::ranges::{FileTransfer, TransferMode};
 use crate::retry::{Attempts, Delay, WaitBudget, cooldown_jitter};
 use crate::stage::Stage;
 use crate::transfer::{SmallAsset, Transfer, TransferError, TransferResources};
-use crate::verify::{Verification, has_digest, verify};
+use crate::verify::{Verification, trusted, verify};
 
 #[derive(Clone, Copy)]
 pub(super) struct SourcePriority {
@@ -57,9 +94,9 @@ pub(super) struct SourcePriority {
 }
 
 pub(super) struct Source<'a> {
-    url: Cow<'a, str>,
+    pub(super) url: Cow<'a, str>,
     origin: Option<Origin>,
-    host: Option<String>,
+    pub(super) host: Option<String>,
     attempts: Attempts,
     delay: Option<Delay>,
     cooldown_jitter: Duration,
@@ -114,6 +151,13 @@ impl<'a> Source<'a> {
         let result = self
             .receive(engine, network, job, check, wait, written)
             .await;
+        if matches!(result, Err(TransferError::IntegrityMismatch(_))) {
+            network.observe_download(
+                &self.url,
+                axlauncher_network_spi::DownloadObservation::IntegrityMismatch,
+            );
+            self.mode = TransferMode::Whole;
+        }
         if result.is_err() {
             self.settle_progress(written);
         }
@@ -134,21 +178,21 @@ impl<'a> Source<'a> {
                 "invalid download URL".into(),
             )));
         };
-        let limit = engine
-            .policy
-            .connections_per_host
-            .min(network.download_connection_limit(host));
-        let host = engine.hosts.for_key(host.clone(), limit);
+        if engine.requests().remaining(&self.url) == 1 {
+            self.mode = TransferMode::Whole;
+            self.staging = None;
+            self.written = 0;
+        }
+        let host = engine.host(host, network);
         let asset = job.mode == DownloadMode::MinecraftAsset;
         let lane = Lane::for_mode(job.mode);
-        let protocol = if asset {
-            DownloadProtocol::Automatic
-        } else {
-            engine.policy.protocol
-        };
+        let protocol = engine.protocol(asset);
         let buffered = check.is_none().then(|| SmallAsset::for_job(job)).flatten();
         let share = self.file_share(engine, job, protocol, buffered.is_some());
+        let plan = engine.plan(job, lane, trusted(job, check));
         let transfer = Transfer {
+            plan: &plan,
+            signal: crate::watch::Signal::default(),
             resources: engine.resources,
             protocol,
             network,
@@ -162,22 +206,30 @@ impl<'a> Source<'a> {
         };
         written.store(self.written, Ordering::Relaxed);
         if let Some(asset) = buffered {
-            return transfer.buffered_asset(asset, written).await;
+            return transfer
+                .compete(
+                    Box::pin(transfer.buffered_asset(asset, written)),
+                    check,
+                    written,
+                )
+                .await;
         }
-        let strategy = FileTransfer {
-            transfer: &transfer,
-            parallelism: engine.policy.connections_per_file.get(),
-            min_split: engine.policy.min_split.get(),
-            has_digest: has_digest(job, check),
-            probe_unknown: job.mode == DownloadMode::Standalone,
-            written,
+        let primary = async {
+            let strategy = FileTransfer {
+                transfer: &transfer,
+                parallelism: engine.policy.connections_per_file.get(),
+                min_split: engine.policy.min_split.get(),
+                has_digest: trusted(job, check),
+                probe_unknown: job.mode == DownloadMode::Standalone,
+                written,
+            };
+            let mut staging =
+                receive_to_disk(strategy, job, &mut self.staging, &mut self.mode, wait).await?;
+            verify(&mut staging, job, check).await?;
+            Ok(staging)
         };
-        let mut staging =
-            receive_to_disk(strategy, job, &mut self.staging, &mut self.mode, wait).await?;
-        self.verify_stage(&mut staging, job, check).await?;
-        Ok(staging)
+        transfer.compete(Box::pin(primary), check, written).await
     }
-
     /// Registers a file that splits its ranges by the connections other files leave free.
     ///
     /// Ranged assets join HTTP/1.1 files, so the last large objects of a batch
@@ -192,10 +244,8 @@ impl<'a> Source<'a> {
     ) -> Option<FileShare<'r>> {
         let ranged_asset =
             job.mode == DownloadMode::MinecraftAsset && !matches!(self.mode, TransferMode::Whole);
-        (!buffered && (protocol == DownloadProtocol::Http1 || ranged_asset)).then(|| {
-            engine.connection_shares[Lane::for_mode(job.mode) as usize]
-                .register(job.size, engine.policy.connections_per_file.get())
-        })
+        (!buffered && (protocol == DownloadProtocol::Http1 || ranged_asset))
+            .then(|| engine.register(job))
     }
 
     fn settle_progress(&mut self, written: &AtomicU64) {
@@ -205,19 +255,6 @@ impl<'a> Source<'a> {
             self.written = 0;
             written.store(0, Ordering::Relaxed);
         }
-    }
-
-    async fn verify_stage(
-        &mut self,
-        staging: &mut AtomicFile,
-        job: DownloadJob<'_>,
-        check: Option<&Verification>,
-    ) -> Result<(), TransferError> {
-        let result = verify(staging, job, check).await;
-        if matches!(result, Err(TransferError::IntegrityMismatch(_))) {
-            self.mode = TransferMode::Whole;
-        }
-        result
     }
 
     pub(super) async fn ready(
@@ -279,6 +316,15 @@ impl<'a> Source<'a> {
         }
     }
 
+    pub(super) fn transient(&self) -> bool {
+        !self.integrity_retry_used && self.error.as_ref().is_none_or(may_rescue)
+    }
+    pub(super) fn restart(&mut self) {
+        self.attempts.reset();
+        self.delay = None;
+        self.done = false;
+        self.exhausted = false;
+    }
     pub(super) fn failure_rank(&self) -> Option<u8> {
         Some(match self.error.as_ref()? {
             TransferError::IntegrityMismatch(_) | TransferError::Invalid(_) => 4,
@@ -387,5 +433,17 @@ fn mirror_unavailable(error: Option<&TransferError>) -> bool {
         Some(TransferError::CoolingDown(_) | TransferError::RetryWaitExceeded) => true,
         Some(error) => error.retryable(),
         None => false,
+    }
+}
+
+fn may_rescue(error: &TransferError) -> bool {
+    match error {
+        TransferError::RangeRecoveryExhausted(e) | TransferError::RangeWaitExceeded(e) => {
+            may_rescue(e)
+        }
+        TransferError::CoolingDown(_)
+        | TransferError::RecoveryExhausted
+        | TransferError::RetryWaitExceeded => true,
+        _ => error.retryable(),
     }
 }

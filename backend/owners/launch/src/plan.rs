@@ -278,7 +278,7 @@ pub fn build(
     }
     args.extend(session.agent.iter().flat_map(YggdrasilAgent::arguments));
     if let Some(host) = &session.fallen_proxy {
-        append_fallen_proxy_arguments(&mut args, host.as_str());
+        append_fallen_proxy_arguments(&mut args, host.as_ref());
     }
     args.extend(version.logging_argument(&layout.game_root));
     args.extend(layout.game_marker.clone());

@@ -110,6 +110,10 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             .open_for_range(PROBE, None, self.is_recovery(), None)
             .await?;
         let Some(range) = connection.response.range else {
+            self.transfer.network.observe_download(
+                self.transfer.source,
+                axlauncher_network_spi::DownloadObservation::RangeUnsupported,
+            );
             *mode = TransferMode::Whole;
             return self.transfer.whole(connection, stage).await;
         };
@@ -145,6 +149,10 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             .open_for_range(interval, None, recovery, None)
             .await?;
         let Some(range) = connection.response.range else {
+            self.transfer.network.observe_download(
+                self.transfer.source,
+                axlauncher_network_spi::DownloadObservation::RangeUnsupported,
+            );
             *mode = TransferMode::Whole;
             return self.transfer.whole(connection, stage).await;
         };
@@ -155,6 +163,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         {
             return Err(TransferError::RangeUnavailable);
         }
+        self.transfer.signal.ranged.store(true, Ordering::Relaxed);
         let source = RangeSource { total, validator };
         let mut progress = RangeProgress {
             source,

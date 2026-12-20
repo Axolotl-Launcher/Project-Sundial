@@ -1,0 +1,212 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+use crate::{
+    DownloadEngine, DownloadProtocol,
+    retry_tests::{ALTERNATE, PRIMARY, job, paused, whole},
+};
+use axlauncher_network_spi::{
+    DownloadBody, DownloadCandidate, DownloadObservation, DownloadResponse, FetchError, Network,
+    RangeRequest, Role, Tier,
+};
+use std::cell::RefCell;
+use std::time::Duration;
+const MIRROR: &str = "https://community.invalid/file";
+#[derive(Default)]
+struct Routes {
+    calls: RefCell<Vec<String>>,
+    lost: RefCell<Vec<String>>,
+    size: usize,
+    events: RefCell<Vec<axlauncher_network_spi::DownloadEvent>>,
+}
+impl Network for Routes {
+    async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
+        unreachable!()
+    }
+    fn download_candidates(
+        &self,
+        sources: &[&str],
+        trusted: bool,
+        _: Option<u64>,
+    ) -> Vec<DownloadCandidate> {
+        let mut items: Vec<_> = sources
+            .iter()
+            .copied()
+            .map(DownloadCandidate::from)
+            .collect();
+        if trusted {
+            items.push(DownloadCandidate {
+                tier: Tier::Fallback,
+                role: Role::Mirror,
+                community: true,
+                ..DownloadCandidate::from(MIRROR)
+            });
+        }
+        items
+    }
+    const DOWNLOAD_EVENT: fn(&Self, axlauncher_network_spi::DownloadEvent) =
+        |routes, event| routes.events.borrow_mut().push(event);
+    fn observe_download(&self, url: &str, sample: DownloadObservation) {
+        if matches!(sample, DownloadObservation::LostRace) {
+            self.lost.borrow_mut().push(url.to_owned());
+        }
+    }
+    async fn open_download(
+        &self,
+        url: &str,
+        _: DownloadProtocol,
+        _: Option<RangeRequest<'_>>,
+    ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
+        self.calls.borrow_mut().push(url.to_owned());
+        if url == PRIMARY {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+        Ok(whole(vec![42; self.size], false))
+    }
+}
+#[test]
+fn a_slow_primary_uses_another_primary_before_a_community_mirror() {
+    paused(async {
+        run(&[PRIMARY, ALTERNATE], ALTERNATE, 1024).await;
+        run(&[PRIMARY], MIRROR, 128 * 1024).await;
+    });
+}
+async fn run(sources: &[&str], winner: &str, size: usize) {
+    let root = tempfile::tempdir().unwrap();
+    let dest = root.path().join("file");
+    let network = Routes {
+        size,
+        ..Routes::default()
+    };
+    let engine = DownloadEngine::default();
+    let bytes = vec![42; size];
+    let hash = sha1_smol::Sha1::from(&bytes).digest().to_string();
+    let mut request = job(&dest, sources, size as u64);
+    request.sha1 = Some(&hash);
+    engine.download(&network, request).await.unwrap();
+    assert_eq!(network.calls.take(), [PRIMARY, winner]);
+    assert_eq!(network.lost.take(), [PRIMARY]);
+    use axlauncher_network_spi::DownloadEvent;
+    assert_eq!(
+        network.events.take(),
+        [DownloadEvent::HedgeStarted, DownloadEvent::HedgeWon]
+    );
+    assert_eq!(std::fs::read(dest).unwrap(), bytes);
+    assert_eq!(engine.stats().active_connections, 0);
+    assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
+}
+
+struct Tail {
+    calls: RefCell<Vec<(String, u64)>>,
+    total: u64,
+    fail_primary: bool,
+}
+struct Body {
+    bytes: Option<bytes::Bytes>,
+    stall: bool,
+    fail_primary: bool,
+}
+impl DownloadBody for Body {
+    async fn next_chunk(&mut self) -> Result<Option<bytes::Bytes>, FetchError> {
+        if self.fail_primary && self.stall && self.bytes.is_none() {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            return Err(FetchError::Retryable("primary reset".into()));
+        }
+        if self.fail_primary && !self.stall && self.bytes.is_some() {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+        if self.bytes.is_none() && self.stall {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+        Ok(self.bytes.take())
+    }
+}
+impl Network for Tail {
+    async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
+        unreachable!()
+    }
+    async fn open_download(
+        &self,
+        url: &str,
+        _: DownloadProtocol,
+        range: Option<RangeRequest<'_>>,
+    ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
+        let interval = range.unwrap().interval;
+        let stall = url == PRIMARY;
+        self.calls
+            .borrow_mut()
+            .push((url.to_owned(), interval.start));
+        let length = interval.end - interval.start;
+        let n = if stall { 1024 } else { length };
+        Ok(DownloadResponse {
+            length: Some(length),
+            range: Some(axlauncher_network_spi::ResponseRange {
+                interval,
+                total: self.total,
+            }),
+            representation: None,
+            body: Body {
+                bytes: Some(vec![42; n as usize].into()),
+                stall,
+                fail_primary: self.fail_primary,
+            },
+        })
+    }
+}
+#[test]
+fn trusted_ranges_move_only_the_unwritten_suffix() {
+    paused(async {
+        check_tail(65 * 1024, false).await;
+        check_tail(256 * 1024, false).await;
+    });
+}
+#[test]
+fn a_primary_reset_does_not_cancel_an_open_tail_backup() {
+    paused(check_tail(65 * 1024, true));
+}
+
+async fn check_tail(size: u64, fail_primary: bool) {
+    let root = tempfile::tempdir().unwrap();
+    let dest = root.path().join("file");
+    let network = Tail {
+        total: size,
+        fail_primary,
+        calls: RefCell::default(),
+    };
+    let engine = DownloadEngine::new(crate::DownloadPolicy {
+        connections_per_file: std::num::NonZeroUsize::MIN,
+        ..crate::DownloadPolicy::default()
+    });
+    let bytes = vec![42; size as usize];
+    let hash = sha1_smol::Sha1::from(&bytes).digest().to_string();
+    let mut request = job(&dest, &[PRIMARY, ALTERNATE], size);
+    request.sha1 = Some(&hash);
+    tokio::time::timeout(Duration::from_secs(10), engine.download(&network, request))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        network.calls.take(),
+        [(PRIMARY.to_owned(), 0), (ALTERNATE.to_owned(), 1024)]
+    );
+    assert_eq!(std::fs::read(dest).unwrap(), bytes);
+    assert_eq!(engine.stats().active_connections, 0);
+}
+
+#[test]
+fn a_failed_tail_read_retains_its_error_and_releases_the_buffer() {
+    use crate::transfer::{TransferError, TransferResources};
+    use std::num::NonZeroUsize;
+    paused(async {
+        let resources = TransferResources::new(NonZeroUsize::MIN, NonZeroUsize::MIN, None);
+        let mut body = whole(vec![0], true).body;
+        assert!(matches!(
+            resources.read_tail(&mut body, 2).await,
+            Err(TransferError::Body(FetchError::Retryable(reason))) if reason == "connection interrupted"
+        ));
+        assert!(matches!(
+            resources.read_tail(&mut None, 2).await,
+            Err(TransferError::RangeUnavailable)
+        ));
+    });
+}

@@ -181,7 +181,7 @@ fn fallen_service_url(request: &Request<'_>, host: &ServiceHost) -> Option<Url> 
     {
         return None;
     }
-    url.set_host(Some(&format!("services.{}", host.as_str())))
+    url.set_host(Some(&format!("services.{}", host.as_ref())))
         .ok()?;
     Some(url)
 }

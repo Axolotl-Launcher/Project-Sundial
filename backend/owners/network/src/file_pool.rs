@@ -30,7 +30,7 @@ const KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(5);
 pub(super) struct ClientFactory {
     pub(super) resolver: Arc<super::dns::DohResolver>,
     pub(super) user_agent: String,
-    pub(super) allow: Option<fn(&Url) -> bool>,
+    pub(super) policy: super::redirects::Policy,
 }
 
 impl ClientFactory {
@@ -38,9 +38,9 @@ impl ClientFactory {
         Client::builder()
             .dns_resolver(self.resolver.clone())
             .user_agent(&self.user_agent)
-            .redirect(super::redirect_policy(self.allow))
+            .redirect(self.policy.redirects())
             .pool_idle_timeout(Duration::from_secs(15 * 60))
-            .connect_timeout(Duration::from_secs(15))
+            .connect_timeout(Duration::from_secs(8))
     }
 }
 

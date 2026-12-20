@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use axlauncher_download_spi::{DownloadJob, DownloadMode};
 use axlauncher_network_spi::{
-    ByteRange, DownloadBody, DownloadMirror, DownloadProtocol, DownloadResponse, FetchError,
+    ByteRange, DownloadBody, DownloadCandidate, DownloadProtocol, DownloadResponse, FetchError,
     Network, RangeRequest, ResponseRange,
 };
 use bytes::Bytes;
@@ -70,11 +70,22 @@ impl Network for ObjectNetwork {
         panic!("assets use file transfers")
     }
 
-    fn download_mirror(&self, _: &str, _: bool) -> Option<DownloadMirror> {
-        self.mirror.then(|| DownloadMirror {
-            url: MIRROR.into(),
-            preferred: true,
-        })
+    fn download_candidates(
+        &self,
+        urls: &[&str],
+        _trusted: bool,
+        _: Option<u64>,
+    ) -> Vec<DownloadCandidate> {
+        let mut result: Vec<_> = urls
+            .iter()
+            .map(|&url| DownloadCandidate::from(url))
+            .collect();
+        if self.mirror {
+            let mut item = DownloadCandidate::from(MIRROR);
+            item.role = axlauncher_network_spi::Role::Mirror;
+            result.insert(0, item);
+        }
+        result
     }
 
     async fn open_download(

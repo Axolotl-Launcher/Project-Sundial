@@ -339,6 +339,8 @@ pub(super) fn assert_settings_search(window: &mut VisualTestContext, view: &Enti
     window.simulate_keystrokes("m a v e n");
     assert!(find_element_bounds(window, "settings.general").is_none());
     element_bounds(window, "download-speed-limit");
+    window.simulate_keystrokes("secondary-a m o d p a c k");
+    element_bounds(window, "download-content-source");
     window.simulate_keystrokes("z z");
     assert!(find_element_bounds(window, "download-speed-limit").is_none());
     window.simulate_keystrokes("secondary-a backspace");

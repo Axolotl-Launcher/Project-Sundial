@@ -41,6 +41,7 @@ pub enum DownloadSource {
     MinecraftMetadata,
     MinecraftFiles,
     MavenCentral,
+    ContentFiles,
 }
 
 /// A single preference change that leaves other settings untouched.
@@ -98,6 +99,8 @@ pub struct SettingsData {
     /// Where artifacts and metadata from Maven Central come from.
     #[serde(default)]
     maven_central_source: SourcePreference,
+    #[serde(default)]
+    content_file_source: SourcePreference,
     /// Whether to forward Microsoft-account Minecraft services through Fallen-Proxy.
     #[serde(default)]
     use_fallen_proxy: bool,
@@ -186,6 +189,7 @@ impl SettingsData {
             DownloadSource::MinecraftMetadata => self.minecraft_metadata_source,
             DownloadSource::MinecraftFiles => self.minecraft_file_source,
             DownloadSource::MavenCentral => self.maven_central_source,
+            DownloadSource::ContentFiles => self.content_file_source,
         }
     }
 
@@ -228,6 +232,7 @@ impl SettingsData {
             DownloadSource::MinecraftMetadata => self.minecraft_metadata_source = preference,
             DownloadSource::MinecraftFiles => self.minecraft_file_source = preference,
             DownloadSource::MavenCentral => self.maven_central_source = preference,
+            DownloadSource::ContentFiles => self.content_file_source = preference,
         }
     }
 }
@@ -260,6 +265,7 @@ impl Default for SettingsData {
             minecraft_metadata_source: SourcePreference::default(),
             minecraft_file_source: SourcePreference::default(),
             maven_central_source: SourcePreference::default(),
+            content_file_source: SourcePreference::default(),
             use_fallen_proxy: false,
             use_doh: default_use_doh(),
             favorite_instances: BTreeSet::new(),

@@ -271,3 +271,59 @@ fn a_loader_kind_is_read_back_from_its_stored_spelling() {
         Some(axlauncher_spi::LoaderKind::Quilt)
     );
 }
+
+#[test]
+fn content_mirror_requires_a_trusted_digest_and_an_approved_provider() {
+    use axlauncher_network::{DnsResolution, MirrorPreference, MirrorSettings, ReqwestNetwork};
+    use axlauncher_network_spi::{Role, Tier};
+    let url = "https://cdn.modrinth.com/data/pack/artifact.jar";
+    let plain = EchoNetwork.download_candidates(&[url], true, None);
+    assert_eq!(plain.len(), 1);
+    assert_eq!(plain[0].tier, Tier::Primary);
+    for pref in [
+        MirrorPreference::Auto,
+        MirrorPreference::MirrorPreferred,
+        MirrorPreference::OfficialOnly,
+    ] {
+        let mut settings = MirrorSettings {
+            content_files: pref,
+            ..Default::default()
+        };
+        settings.hosts.mcim = Some("mcim.test".parse().unwrap());
+        let network = ReqwestNetwork::desktop_with_download_policy(
+            DnsResolution::System,
+            |url| axlauncher_download_spi::PackOrigins::Modrinth.allows(url, true),
+            None,
+            settings,
+        )
+        .unwrap();
+        assert_eq!(network.download_candidates(&[url], false, None), plain);
+        assert!(
+            network
+                .download_candidates(
+                    &["https://edge.forgecdn.net/files/1/2/test.jar"],
+                    true,
+                    None
+                )
+                .is_empty()
+        );
+        assert!(
+            network
+                .download_candidates(&["https://mcim.test/data/unsafe"], false, None)
+                .is_empty()
+        );
+        let items = network.download_candidates(&[url], true, None);
+        assert_eq!(network.download_connection_limit("mcim.test").get(), 4);
+        match pref {
+            MirrorPreference::Auto => {
+                assert_eq!(items[0].role, Role::Original);
+                assert_eq!(items[1].tier, Tier::Fallback);
+            }
+            MirrorPreference::MirrorPreferred => {
+                assert_eq!(items[0].role, Role::Mirror);
+                assert_eq!(items[0].tier, Tier::Primary);
+            }
+            MirrorPreference::OfficialOnly => assert_eq!(items, plain),
+        }
+    }
+}

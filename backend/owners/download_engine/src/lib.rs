@@ -11,12 +11,15 @@ use axlauncher_network_spi::Network;
 mod blocking;
 mod connections;
 mod engine;
+mod hedge;
 mod ranges;
+mod rescue;
 mod resources;
 mod retry;
 mod stage;
 mod transfer;
 mod verify;
+mod watch;
 mod weighted;
 
 pub use axlauncher_download_spi::{DEFAULT_CONCURRENCY, DownloadJob, TransferStats};

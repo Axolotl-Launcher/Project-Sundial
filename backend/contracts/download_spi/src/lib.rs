@@ -205,6 +205,7 @@ impl PackOrigins {
 pub enum DownloadFailure {
     Cancelled,
     NotFound(String),
+    Unavailable(String),
     Other(String),
 }
 
@@ -224,7 +225,9 @@ impl fmt::Display for DownloadFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Cancelled => formatter.write_str("Download cancelled."),
-            Self::NotFound(message) | Self::Other(message) => formatter.write_str(message),
+            Self::NotFound(message) | Self::Unavailable(message) | Self::Other(message) => {
+                formatter.write_str(message)
+            }
         }
     }
 }
