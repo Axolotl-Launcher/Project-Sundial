@@ -93,6 +93,11 @@ impl ContentRenderer {
 pub struct ContentImages(Entity<ImageCache>);
 
 impl ContentImages {
+    /// Evict decoded images and pending loads for every handle sharing this collection.
+    pub fn clear(&self, cx: &mut App) {
+        self.0.update(cx, |cache, cx| cache.clear(cx));
+    }
+
     /// The current view redraws when the image finishes loading.
     pub fn load(&self, url: &str, window: &mut Window, cx: &mut App) -> Option<Arc<RenderImage>> {
         let uri = image_uri(web_url(url.trim(), None)?);

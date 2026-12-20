@@ -151,6 +151,7 @@ impl Discover {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.idle_release = None;
         self.clear_results(cx);
         let scope = match self.scope {
             super::SearchScope::Only(super::Provider::BbsMc) => super::SearchScope::All,

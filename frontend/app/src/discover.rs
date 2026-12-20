@@ -201,14 +201,14 @@ impl Discover {
     fn release_idle_cache(&mut self, cx: &mut Context<'_, Self>) {
         cx.background_spawn(async { release_unused_names() })
             .detach();
-        self.images = self.renderer.images(cx);
+        self.images.clear(cx);
         let results = self
             .stashed
-            .as_mut()
-            .and_then(|stash| stash.output.as_mut())
-            .or(self.output.as_mut());
+            .as_ref()
+            .and_then(|stash| stash.output.as_ref())
+            .or(self.output.as_ref());
         if let Some(Output::Search { images, .. }) = results {
-            *images = self.renderer.images(cx);
+            images.clear(cx);
         }
     }
 
@@ -359,6 +359,7 @@ impl Discover {
     ) {
         use preview::ProjectOrigin;
 
+        self.idle_release = None;
         self.open_catalog(cx);
         let origin = instance.map_or(ProjectOrigin::Catalog, ProjectOrigin::InstanceContent);
         self.enter_full_page(origin, cx);

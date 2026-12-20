@@ -32,9 +32,10 @@ fn map_loads_items_only_for_open_panels_and_discards_pending_work_on_close() -> 
             };
             lab.select_marker(spawn, window, cx);
             assert!(lab.items_loading.is_none());
-            lab.mode = Mode::Ores;
-            lab.load_items(cx);
+            lab.open_analysis([[0, 0], [31, 31]], window, cx);
+            assert!(lab.area.panel.is_some());
             assert!(lab.items_loading.is_some());
+            lab.mode = Mode::Ores;
             lab.close(cx);
         });
     });

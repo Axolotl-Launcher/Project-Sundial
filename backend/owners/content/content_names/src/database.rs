@@ -5,7 +5,7 @@ use std::{
     collections::{HashMap, hash_map::Entry},
     io::{self, Read},
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
 };
 
 use axlauncher_domain::content::ProjectRef;
@@ -15,7 +15,15 @@ use xz2::read::XzDecoder;
 
 use super::{NameIndex, Row};
 
-static INDEX: Mutex<Option<Arc<NameIndex>>> = Mutex::new(None);
+struct IndexCache {
+    live: Weak<NameIndex>,
+    retained: Option<Arc<NameIndex>>,
+}
+
+static INDEX: Mutex<IndexCache> = Mutex::new(IndexCache {
+    live: Weak::new(),
+    retained: None,
+});
 
 #[derive(Debug, thiserror::Error)]
 pub enum NameIndexError {
@@ -33,22 +41,28 @@ pub enum NameIndexError {
 
 /// The bundled index is decoded on the first lookup and shared by all data roots.
 pub fn embedded() -> Result<Arc<NameIndex>, NameIndexError> {
-    let mut index = INDEX.lock().map_err(|_| NameIndexError::Lock)?;
-    if let Some(index) = index.as_ref() {
-        return Ok(Arc::clone(index));
-    }
-    let loaded = Arc::new(load_embedded()?);
-    *index = Some(Arc::clone(&loaded));
-    Ok(loaded)
+    let mut cache = INDEX.lock().map_err(|_| NameIndexError::Lock)?;
+    let index = match cache.live.upgrade() {
+        Some(index) => index,
+        None => {
+            let index = Arc::new(load_embedded()?);
+            cache.live = Arc::downgrade(&index);
+            index
+        }
+    };
+    cache.retained = Some(Arc::clone(&index));
+    Ok(index)
 }
 
-/// Evict the bundled index only when no catalog or suggestion request is using it.
+/// Active requests keep their index until the last reader finishes. A new lookup
+/// can still share that index while it is alive.
 pub fn release_unused_index() -> Result<(), NameIndexError> {
-    let unused = INDEX
+    let retained = INDEX
         .lock()
         .map_err(|_| NameIndexError::Lock)?
-        .take_if(|index| Arc::strong_count(index) == 1);
-    drop(unused);
+        .retained
+        .take();
+    drop(retained);
     Ok(())
 }
 

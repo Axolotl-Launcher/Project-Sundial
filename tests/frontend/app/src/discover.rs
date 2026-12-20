@@ -164,7 +164,34 @@ fn populate_icons(view: &mut Discover, cx: &mut Context<'_, Discover>) {
         Ok(include_bytes!("../../../../frontend/ui/assets/loaders/fabric.png").to_vec())
     });
     view.images = view.renderer.images(cx);
-    view.output = Some(empty_results(view, cx));
+    let mut output = empty_results(view, cx);
+    if let Output::Search { term, pages, .. } = &mut output {
+        *term = "sodium".into();
+        pages.append(
+            pagination::SearchBatch {
+                items: Vec::new(),
+                sources: vec![(
+                    Provider::Modrinth,
+                    axlauncher_core::desktop::content_catalog::SourceStatus::Ok,
+                )],
+                total: 37,
+                offset: 16,
+            },
+            None,
+        );
+    }
+    view.output = Some(output);
+}
+
+fn verify_restored_search(view: &mut Discover, cx: &mut Context<'_, Discover>) {
+    view.restore_catalog(cx);
+    let Some(Output::Search { term, pages, .. }) = &view.output else {
+        panic!("expected the stashed search");
+    };
+    assert_eq!(term, "sodium");
+    assert_eq!(pages.number(), 2);
+    assert_eq!(pages.result_count(), (16..16, 37));
+    assert_eq!(pages.sources()[0].0, Provider::Modrinth);
 }
 
 #[test]
@@ -192,6 +219,7 @@ fn idle_discover_drops_images_but_keeps_the_search_behind_a_project() -> gpui::R
         (probe.discover.clone(), probe.loaded.clone())
     });
     assert_eq!(icons.len(), 2);
+    let checkout_images = app.read(|cx| discover.read(cx).images.clone());
     app.update(|cx| discover.update(cx, Discover::leave_discover));
     app.executor().advance_clock(CACHE_GRACE / 2);
     window.update(|window, cx| discover.update(cx, |view, cx| view.browse(window, cx)));
@@ -204,15 +232,16 @@ fn idle_discover_drops_images_but_keeps_the_search_behind_a_project() -> gpui::R
             view.leave_discover(cx);
         });
     });
-    app.executor().advance_clock(CACHE_GRACE);
+    app.executor().advance_clock(CACHE_GRACE / 2);
+    app.update(|cx| discover.update(cx, Discover::leave_discover));
+    app.executor().advance_clock(CACHE_GRACE / 2);
+    app.run_until_parked();
+    assert!(icons.iter().all(|icon| icon.upgrade().is_some()));
+    app.executor().advance_clock(CACHE_GRACE / 2);
     app.run_until_parked();
     assert!(icons.iter().all(|icon| icon.upgrade().is_none()));
-    app.update(|cx| {
-        discover.update(cx, |view, cx| {
-            view.restore_catalog(cx);
-            assert!(matches!(view.output, Some(Output::Search { .. })));
-        });
-    });
+    drop(checkout_images);
+    app.update(|cx| discover.update(cx, verify_restored_search));
     app.quit();
     Ok(())
 }

@@ -56,7 +56,12 @@ fn the_verified_bundled_index_is_reused_until_idle() {
     assert!(cached.upgrade().is_some());
     release_unused_index().unwrap();
     assert!(cached.upgrade().is_none());
-    assert!(embedded().unwrap().pairs().next().is_some());
+    let active = embedded().unwrap();
+    let pending = Arc::downgrade(&active);
+    release_unused_index().unwrap();
+    assert!(active.pairs().next().is_some());
+    drop(active);
+    assert!(pending.upgrade().is_none());
 }
 
 #[test]
