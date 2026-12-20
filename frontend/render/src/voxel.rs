@@ -67,6 +67,7 @@ fn merge(tiles: &mut Vec<Tile>, direction: usize) {
 pub struct Chunk {
     opaque: Option<(Buffer, u32)>,
     fluids: Vec<Tile>,
+    _gpu: std::sync::Arc<Gpu>,
 }
 
 impl Chunk {
@@ -93,6 +94,7 @@ impl Chunk {
         Some(Self {
             opaque,
             fluids: tiles[..split].to_vec(),
+            _gpu: gpu,
         })
     }
 
@@ -235,13 +237,13 @@ impl World {
         chunks: &[&Chunk],
     ) -> Option<Vec<u8>> {
         let gpu = Gpu::active()?;
-        let count = self.prepare_fluids(gpu, camera, chunks)?;
+        let count = self.prepare_fluids(&gpu, camera, chunks)?;
         let data = camera.uniforms(size);
         let [r, g, b, a] = data.background.map(f64::from);
         gpu.render(viewport, size, 1, Color { r, g, b, a }, |pass| {
             gpu.bind(&self.solid, pass, &data);
             chunks.iter().for_each(|chunk| chunk.draw(pass));
-            self.draw_fluids(gpu, pass, &data, count);
+            self.draw_fluids(&gpu, pass, &data, count);
         })
     }
 

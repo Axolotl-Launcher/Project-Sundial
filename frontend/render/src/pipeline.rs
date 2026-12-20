@@ -3,12 +3,14 @@
 
 //! Both scene types use one atlas and one per-frame uniform buffer.
 use super::{COLOR, DEPTH, Gpu};
+use std::sync::Arc;
 use wgpu::*;
 
 pub(super) struct Pipeline {
     pipeline: RenderPipeline,
     bindings: BindGroup,
     uniforms: Buffer,
+    _gpu: Arc<Gpu>,
 }
 
 pub(super) fn atlas_height(width: u32, bytes: usize, limit: u32) -> Option<u32> {
@@ -112,7 +114,7 @@ impl Gpu {
     }
 
     pub fn bind_atlas<T: bytemuck::Pod>(
-        &self,
+        self: &Arc<Self>,
         pipeline: RenderPipeline,
         width: u32,
         pixels: &[u8],
@@ -139,6 +141,7 @@ impl Gpu {
             ],
         });
         Some(Pipeline {
+            _gpu: self.clone(),
             pipeline,
             bindings,
             uniforms,

@@ -289,7 +289,8 @@ impl Lab {
         self.underground = None;
         self.layouts = layouts::MapLayouts::default();
         self.leases.clear();
-        self.tiles.stop();
+        self.tiles.clear(cx);
+        self.request_sharp(cx);
         self.ores.stop();
         self.drag = None;
         self.pointer = None;

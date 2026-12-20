@@ -217,15 +217,10 @@ impl Workshop {
         }
     }
     pub(super) fn unload(&mut self, cx: &mut Context<'_, Self>) {
-        self.close(cx);
-        self.drop_frame(cx);
         self.editor = Editor::default();
+        self.close(cx);
         self.sliders = None;
         self.replacement = None;
-        self.stage = Stage {
-            scene: Some(Scene::default()),
-            ..Stage::default()
-        };
         self.panel = Panel::Edit;
         self.collapsed = false;
         self.error = None;

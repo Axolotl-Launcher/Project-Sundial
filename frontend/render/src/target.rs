@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Reuse attachments and a single aligned staging buffer until the viewport changes.
-use super::{COLOR, DEPTH};
-use std::{sync::mpsc, time::Duration};
+use super::{COLOR, DEPTH, Gpu};
+use std::{
+    sync::{Arc, mpsc},
+    time::Duration,
+};
 use wgpu::*;
 
 pub(super) struct Target {
@@ -15,6 +18,7 @@ pub(super) struct Target {
     depth: TextureView,
     staging: Buffer,
     stride: u32,
+    _gpu: Arc<Gpu>,
 }
 
 pub(super) fn readback_layout(width: u32, height: u32, limits: &Limits) -> Option<(u32, u64)> {
@@ -49,7 +53,8 @@ impl Target {
         [self.size.width, self.size.height] == size && self.samples == samples
     }
 
-    pub fn new(device: &Device, [width, height]: [u32; 2], samples: u32) -> Option<Self> {
+    pub fn new(gpu: &Arc<Gpu>, [width, height]: [u32; 2], samples: u32) -> Option<Self> {
+        let device = &gpu.device;
         let limits = device.limits();
         let (stride, bytes) = readback_layout(width, height, &limits)?;
         let size = Extent3d {
@@ -75,6 +80,7 @@ impl Target {
                 .create_view(&TextureViewDescriptor::default())
         };
         Some(Self {
+            _gpu: gpu.clone(),
             size,
             samples,
             output: color.create_view(&TextureViewDescriptor::default()),

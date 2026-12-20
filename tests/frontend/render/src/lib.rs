@@ -101,7 +101,7 @@ fn offscreen_depth_alpha_and_unaligned_rows_survive_resize() {
         assert!(samples.iter().any(|pixel| (1..255).contains(&pixel[3])));
     }
     let gpu = Gpu::active().unwrap();
-    let timed_out = viewport.with_target(&gpu.device, [127, 63], model::MODEL_SAMPLES, |_| {
+    let timed_out = viewport.with_target(&gpu, [127, 63], model::MODEL_SAMPLES, |_| {
         Err(PollError::Timeout.to_string())
     });
     assert!(timed_out.is_none());
@@ -115,4 +115,17 @@ fn offscreen_depth_alpha_and_unaligned_rows_survive_resize() {
     let center = pixels.as_chunks::<4>().0[61 * 63 / 2];
     assert_eq!(center[2], 0);
     assert!(center[1] > 230);
+
+    let chunk = voxel::Chunk::upload(std::iter::empty()).unwrap();
+    drop((gpu, model));
+    let state = GPU.lock().unwrap();
+    let expired = Instant::now() + IDLE_TIMEOUT;
+    assert!(!state.is_idle(expired));
+    drop(chunk);
+    assert!(!state.is_idle(expired));
+    drop(transparent);
+    assert!(!state.is_idle(expired));
+    drop(viewport);
+    assert!(!state.is_idle(Instant::now()));
+    assert!(state.is_idle(expired));
 }

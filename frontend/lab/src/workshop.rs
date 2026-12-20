@@ -164,8 +164,13 @@ impl Workshop {
         self.history(None, cx);
     }
     pub fn close(&mut self, cx: &mut Context<'_, Self>) {
-        self.stage.keys.clear();
-        self.stage.drag = None;
+        self.drop_frame(cx);
+        self.stage = Stage {
+            scene: Some(Scene::default()),
+            dirty: self.editor.doc.is_some(),
+            rebuild: self.editor.doc.is_some(),
+            ..Stage::default()
+        };
         self.cancel(cx);
     }
     fn cancel(&mut self, cx: &mut Context<'_, Self>) {

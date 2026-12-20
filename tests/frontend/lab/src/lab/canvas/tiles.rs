@@ -75,6 +75,14 @@ fn toggling_layers_keeps_the_raster_and_marker_hits_follow_the_camera() -> gpui:
     });
     window.run_until_parked();
     window.update(|window, cx| window.draw(cx).clear(cx));
+    window.update(|_, cx| {
+        panel.update(cx, |lab, cx| {
+            let center = lab.camera.center;
+            lab.close(cx);
+            assert!(lab.tiles.get(&key).is_none());
+            assert_eq!(lab.camera.center, center);
+        })
+    });
     app.quit();
     Ok(())
 }

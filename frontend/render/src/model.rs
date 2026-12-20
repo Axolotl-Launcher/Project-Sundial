@@ -51,8 +51,8 @@ impl Model {
             step_mode: VertexStepMode::Instance,
             attributes: &vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x3,3=>Float32x4,4=>Uint32],
         };
-        static PIPELINE: std::sync::OnceLock<RenderPipeline> = std::sync::OnceLock::new();
-        let pipeline = PIPELINE
+        let pipeline = gpu
+            .model_pipeline
             .get_or_init(|| {
                 gpu.pipeline(
                     include_wgsl!("shaders/model.wgsl"),
