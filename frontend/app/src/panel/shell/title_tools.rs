@@ -18,7 +18,7 @@ impl RootView {
         let page = match request {
             crate::panel::downloads::PageRequest::Tasks => Page::Downloads,
             crate::panel::downloads::PageRequest::Limits => {
-                self.navigation.settings = super::navigation::SettingsSection::Network;
+                self.reveal_setting(super::navigation::SettingsSection::Network, window, cx);
                 Page::Settings
             }
         };

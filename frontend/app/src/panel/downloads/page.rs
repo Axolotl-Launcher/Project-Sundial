@@ -268,7 +268,11 @@ impl Render for DownloadsPanel {
                     .overflow_y_scroll()
                     .track_scroll(&self.scroll)
                     .when(cards.is_empty(), |page| {
-                        page.child(Label::new(tr(cx, "downloads.empty")).text_color(muted))
+                        page.child(
+                            Label::new(tr(cx, "downloads.empty"))
+                                .id("downloads-empty")
+                                .text_color(muted),
+                        )
                     })
                     .children(cards),
             )

@@ -64,6 +64,7 @@ pub(crate) struct RootView {
     operation_feedback: Option<Result<String, String>>,
     library: instances::Library,
     settings: Option<SettingsSnapshot>,
+    settings_search: Entity<InputState>,
     settings_client: Option<SettingsClient>,
     last_settings_commit: Option<(EventScope, NonZeroU64)>,
     theme: ThemeChoice,

@@ -57,7 +57,7 @@ impl RootView {
             .relative()
             .w_full()
             .min_w_0()
-            .rounded(px(17.))
+            .rounded(px(19.))
             .p(px(5.))
             .pb(px(15.))
             .bg(library::surface(cx))

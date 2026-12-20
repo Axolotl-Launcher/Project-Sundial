@@ -4,8 +4,8 @@
 use super::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, DesignIcon, Div, FontWeight, Icon, IconName, PageLayout,
-    ScrollableElement, SurfaceLevels, div, h_flex, img, library, prelude::*, px,
-    square_icon_button, v_flex,
+    SurfaceLevels, div, h_flex, img, library, page_scroll, prelude::*, px, square_icon_button,
+    v_flex,
 };
 impl Workshop {
     pub(super) fn start(&self, layout: PageLayout, cx: &mut Context<'_, Self>) -> AnyElement {
@@ -18,13 +18,7 @@ impl Workshop {
         if self.panel != Panel::Files && !self.recent.is_empty() {
             body = body.child(self.recent_list(cx));
         }
-        v_flex()
-            .id("workshop-recent")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scrollbar()
-            .child(body)
-            .into_any_element()
+        page_scroll("workshop-recent", body).into_any_element()
     }
     fn drop_target(&self, layout: PageLayout, cx: &Context<'_, Self>) -> Div {
         let compact = layout.content_width() < px(650.);

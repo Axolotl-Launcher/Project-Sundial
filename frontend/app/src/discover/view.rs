@@ -5,7 +5,7 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, ButtonVariants, CAPSULE_BOTTOM, CAPSULE_HEIGHT, Context,
     Disableable, ElementId, Focusable, IntoElement, KeyDownEvent, Label, PageLayout, Render,
-    ScrollableElement, Sizable, Skeleton, Window, div, h_flex, motion, px, relative, v_flex,
+    Sizable, Skeleton, Window, div, h_flex, motion, page_scroll, px, relative, v_flex,
 };
 
 use axlauncher_content_render::ContentImages;
@@ -200,24 +200,18 @@ impl Discover {
             .body()
             .child(notices)
             .children(self.result_surface(window, cx));
-        let content = v_flex()
-            .id(if full_page {
-                "discover-project-scroll"
-            } else {
-                "discover-results"
-            })
-            .size_full()
-            .overflow_y_scroll()
-            .track_scroll(scroll)
-            .on_click(cx.listener(|view, _, window, cx| window.focus(&view.focus, cx)))
-            .child(body)
-            .when(reserve_capsule, |column| {
-                column.child(
-                    div()
-                        .flex_shrink_0()
-                        .h(CAPSULE_HEIGHT + CAPSULE_BOTTOM + CAPSULE_CLEARANCE),
-                )
-            });
+        let scroll_id = if full_page {
+            "discover-project-scroll"
+        } else {
+            "discover-results"
+        };
+        let content = v_flex().child(body).when(reserve_capsule, |column| {
+            column.child(
+                div()
+                    .flex_shrink_0()
+                    .h(CAPSULE_HEIGHT + CAPSULE_BOTTOM + CAPSULE_CLEARANCE),
+            )
+        });
         let page = v_flex()
             .size_full()
             .min_w_0()
@@ -227,11 +221,11 @@ impl Discover {
             .when(full_page, |page| page.pt_4())
             .child(
                 div()
-                    .relative()
+                    .id("discover-catalog")
                     .flex_1()
                     .min_h_0()
-                    .child(content)
-                    .vertical_scrollbar(scroll),
+                    .on_click(cx.listener(|view, _, window, cx| window.focus(&view.focus, cx)))
+                    .child(page_scroll(scroll_id, content).track_scroll(scroll)),
             );
         motion::drill_in(page, "discover-project", full_page)
     }
