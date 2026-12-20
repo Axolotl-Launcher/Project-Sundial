@@ -69,14 +69,7 @@ impl Settings {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(default)]
-pub struct Playtime {
-    pub total_seconds: u64,
-    pub session_count: u64,
-    /// Decimal Unix timestamp in seconds.
-    pub last_played_at: Option<String>,
-}
+pub use axlauncher_domain::playtime::Playtime;
 
 /// Why the launcher could not read or update native instance settings.
 #[derive(Debug)]
@@ -215,16 +208,16 @@ pub(super) fn record_playtime(
     game: &GameDir,
     directory: &Path,
     duration: Duration,
+    server: Option<&str>,
 ) -> Result<(), SidecarError> {
     let _writer = lock_settings(game, directory)?;
     let mut settings = read(directory)?;
-    let playtime = &mut settings.playtime;
-    playtime.total_seconds = playtime.total_seconds.saturating_add(duration.as_secs());
-    playtime.session_count = playtime.session_count.saturating_add(1);
     let elapsed = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(io::Error::other)?;
-    playtime.last_played_at = Some(elapsed.as_secs().to_string());
+    settings
+        .playtime
+        .record(elapsed.as_secs(), duration.as_secs(), server);
     write(directory, &settings)
 }
 

@@ -1,98 +1,276 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The Home page's current instance block and launch dock.
+//! Home scrolls through three sections: the instance, its information and the news.
 
+use axlauncher_core::desktop::settings::{HomePreferences, SettingsRequest};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, Context, DesignIcon, Icon, IconName, IntoElement, div, home_account, home_dock,
-    home_dock_actions, home_version_block, home_version_loader, img, play_button, v_flex,
+    ActiveTheme, AnyElement, Button, ButtonVariants, Context, DesignIcon, Div, Icon, IntoElement,
+    Pixels, Placement, SurfaceLevels, Window, div, h_flex, px, v_flex,
 };
 
 use crate::i18n::tr;
 
 use super::RootView;
-use super::instances::{loader_kind, loader_label};
+
+mod hero;
+mod info;
+mod launch;
+mod news;
+mod picker;
+mod quick;
+mod recent;
+mod scroll;
+mod servers;
+mod stats;
+mod sticky;
+mod widgets;
+
+/// The page's content inset on either side.
+const INSET: Pixels = px(72.);
+const INSET_COMPACT: Pixels = px(28.);
+const COMPACT_WIDTH: Pixels = px(1000.);
+const SWITCHER_END: Pixels = px(14.);
+const NAME_TEXT_MIN: Pixels = px(30.);
+const NAME_TEXT_MAX: Pixels = px(56.);
+const SWITCHER_CELL: Pixels = px(42.);
+
+/// One of Home's three stacked sections, in scrolling order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Section {
+    Instance,
+    Info,
+    News,
+}
+
+impl Section {
+    const ALL: [Self; 3] = [Self::Instance, Self::Info, Self::News];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Instance => "home.section.instance",
+            Self::Info => "home.section.info",
+            Self::News => "home.section.news",
+        }
+    }
+
+    fn button(self, active: bool, cx: &axlauncher_ui::App) -> Button {
+        let (fill, text) = if active {
+            (
+                SurfaceLevels::current(cx).accent_soft,
+                cx.theme().foreground,
+            )
+        } else {
+            (
+                axlauncher_ui::transparent_black(),
+                cx.theme().muted_foreground,
+            )
+        };
+        let label = tr(cx, self.label());
+        Button::new(self.label())
+            .ghost()
+            .px_0()
+            .py_0()
+            .tooltip(label)
+            .tooltip_placement(Placement::Left)
+            .accessibility_label(label)
+            .toggled(active)
+            .debug_selector(move || self.label().into())
+            .size(SWITCHER_CELL)
+            .rounded_full()
+            .bg(fill)
+            .text_color(text)
+            .child(Icon::new(self.icon()).size(px(19.)).text_color(text))
+    }
+
+    fn icon(self) -> DesignIcon {
+        match self {
+            Self::Instance => DesignIcon::Boxes,
+            Self::Info => DesignIcon::LayoutGrid,
+            Self::News => DesignIcon::Newspaper,
+        }
+    }
+}
+
+#[derive(Default)]
+struct WidgetLayout {
+    saving: bool,
+    editing: bool,
+    month: Option<jiff::civil::Date>,
+    table: bool,
+}
+
+/// The current instance's Quick Play data, page content and scroll position.
+pub(super) struct HomeState {
+    news: news::Feed,
+    failed_installs: std::collections::HashSet<std::path::PathBuf>,
+    quick: quick::Quick,
+    widgets: WidgetLayout,
+    stats: stats::Stats,
+    scroll: scroll::Scroll,
+}
+
+impl HomeState {
+    pub(super) fn reset_scroll(&mut self) {
+        self.scroll.reset();
+    }
+
+    pub(super) fn new(cx: &mut axlauncher_ui::App) -> Self {
+        Self {
+            news: news::Feed::new(cx),
+            failed_installs: std::collections::HashSet::new(),
+            quick: quick::Quick::default(),
+            widgets: WidgetLayout::default(),
+            stats: stats::Stats::default(),
+            scroll: scroll::Scroll::default(),
+        }
+    }
+}
+
+/// Where the sections sit for the current window size.
+#[derive(Clone, Copy)]
+struct Geometry {
+    /// Height of the page area, which is also the height of the first section.
+    page: Pixels,
+    inset: Pixels,
+    /// Size of the instance name, which shrinks with the window.
+    name: Pixels,
+}
+
+impl Geometry {
+    fn section(self, window: &Window) -> (Div, Pixels) {
+        let layout = axlauncher_ui::PageLayout::new(window);
+        let right = self.inset + px(68.);
+        let width = layout.content_width() + layout.inset() * 2. - self.inset - right;
+        let section = v_flex()
+            .w_full()
+            .min_h(self.page)
+            .flex_shrink_0()
+            .pt(sticky::HEIGHT + px(36.))
+            .pl(self.inset)
+            .pr(right)
+            .pb_8();
+        (section, width)
+    }
+
+    fn new(window: &Window) -> Self {
+        let size = window.viewport_size();
+        let inset = if size.width < COMPACT_WIDTH {
+            INSET_COMPACT
+        } else {
+            INSET
+        };
+        Self {
+            page: (size.height - axlauncher_ui::TITLE_BAR_HEIGHT).max(px(480.)),
+            inset,
+            name: (size.width * 0.037).clamp(NAME_TEXT_MIN, NAME_TEXT_MAX),
+        }
+    }
+}
 
 impl RootView {
-    /// Shows the selected instance and a dock that launches it.
-    pub(super) fn render_home(&self, cx: &mut Context<'_, Self>) -> AnyElement {
-        let account = axlauncher_ui::library::button(
-            "home-accounts",
-            axlauncher_ui::library::Tone::Subtle,
-            cx,
-        )
-        .icon(IconName::User)
-        .label(tr(cx, "studio.manage"))
-        .on_click(cx.listener(|root, _, window, cx| {
-            root.open_accounts(window, cx);
-        }));
-        let Some(instance) = self.instances.selected() else {
-            return axlauncher_ui::h_flex().child(account).into_any_element();
+    fn home_preferences(&self) -> HomePreferences {
+        self.settings.as_ref().map(|s| s.home()).unwrap_or_default()
+    }
+
+    fn save_home(&mut self, value: HomePreferences, window: &Window, cx: &mut Context<'_, Self>) {
+        let Some(service) = self.settings_client.as_ref() else {
+            return;
         };
-        let directory = instance.location().directory().to_path_buf();
-        let version = base_version(instance, cx);
-        let kind = loader_kind(instance);
-        let loader = home_version_loader(kind, loader_label(kind), cx);
-        let disabled = self.accounts.read(cx).selected().is_none()
-            || self.launch_button_disabled(instance, cx);
-        let play = play_button("home-play", disabled, cx)
-            .label(self.launch_button_label(&directory, "home.play", cx))
-            .on_click(cx.listener(move |view, _, window, cx| view.launch(&directory, window, cx)));
-        v_flex()
-            .gap_6()
-            .child(
-                home_version_block(
-                    DesignIcon::Box,
-                    instance.name().to_owned(),
-                    tr(cx, "home.current-instance"),
-                    version,
-                    cx,
-                )
-                .child(loader),
-            )
-            .child(
-                home_dock(cx).child(div()).child(
-                    home_dock_actions()
-                        .children(self.render_home_account(cx))
-                        .when(self.accounts.read(cx).selected().is_none(), |row| {
-                            row.child(account)
-                        })
-                        .child(play),
-                ),
-            )
+        if self.home.widgets.saving || self.settings_readonly() {
+            return;
+        }
+        self.home.widgets.saving = true;
+        self.submit_settings(
+            "home-preferences",
+            service.submit(SettingsRequest::Home(value)),
+            Self::saved_home,
+            window,
+            cx,
+        );
+        cx.notify();
+    }
+
+    fn saved_home(
+        &mut self,
+        result: Result<(), axlauncher_core::desktop::settings::SettingsCommandError>,
+        _: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.home.widgets.saving = false;
+        if let Err(error) = result {
+            self.show_operation_error(error.to_string());
+        }
+        cx.notify();
+    }
+
+    /// Lays the three sections out in one scroll area under the pinned bar and switcher.
+    pub(super) fn render_home(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let scroll::Frame {
+            geometry,
+            progress,
+            current,
+            sections,
+        } = self.home.scroll.frame(window, cx);
+        let sections = sections
+            .child(self.home_hero(geometry, progress, window, cx))
+            .child(self.home_info(geometry, window, cx))
+            .child(self.home_news(geometry, window, cx));
+        div()
+            .relative()
+            .size_full()
+            .overflow_hidden()
+            .on_scroll(cx.listener(move |view, event, window, cx| {
+                view.home_wheel(event, geometry, window, cx);
+            }))
+            .child(sections)
+            .children(self.home_sticky(geometry, progress, window, cx))
+            .child(self.home_switcher(geometry, current, cx))
             .into_any_element()
     }
-}
 
-impl RootView {
-    fn render_home_account(&self, cx: &mut Context<'_, Self>) -> Option<impl IntoElement + use<>> {
-        let accounts = self.accounts.read(cx);
-        let account = accounts.selected()?;
-        let provider = match account.server() {
-            Some(server) => server.name().to_owned(),
-            None if account.id().is_online() => tr(cx, "home.account-microsoft").to_owned(),
-            None => tr(cx, "home.account-offline").to_owned(),
-        };
-        Some(home_account(
-            accounts.head().map_or_else(
-                || Icon::new(IconName::User).into_any_element(),
-                |head| img(head).size_full().into_any_element(),
-            ),
-            account.name().to_owned(),
-            provider,
-            cx,
-        ))
+    /// Section shortcuts stay fixed while the page scrolls.
+    fn home_switcher(&self, geometry: Geometry, current: Section, cx: &Context<'_, Self>) -> Div {
+        let surfaces = SurfaceLevels::current(cx);
+        let mut column = v_flex()
+            .p_1()
+            .gap_1()
+            .rounded_full()
+            .bg(surfaces.card)
+            .border_1()
+            .border_color(surfaces.border)
+            .shadow(surfaces.float_shadow(cx));
+        for section in Section::ALL {
+            let button = section.button(section == current, cx);
+            column = column.child(button.on_click(
+                cx.listener(move |view, _, _, cx| view.home_glide_to(section, geometry, cx)),
+            ));
+        }
+        h_flex()
+            .absolute()
+            .right(SWITCHER_END)
+            .top_0()
+            .bottom_0()
+            .items_center()
+            .child(column)
     }
 }
 
-/// The base game version shown as Home's large version.
-fn base_version(
-    instance: &axlauncher_core::desktop::instance_model::Instance,
-    cx: &axlauncher_ui::App,
-) -> String {
-    instance
-        .game()
-        .and_then(|game| game.base().map(str::to_owned))
-        .unwrap_or_else(|| tr(cx, "instances.no-version").to_owned())
+/// A section's large heading.
+fn section_title(title: &'static str, cx: &axlauncher_ui::App) -> Div {
+    div()
+        .text_size(px(30.))
+        .line_height(px(40.))
+        .font_weight(axlauncher_ui::FontWeight::EXTRA_BOLD)
+        .text_color(cx.theme().foreground)
+        .child(title)
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/frontend/app/src/panel/home.rs"]
+mod tests;

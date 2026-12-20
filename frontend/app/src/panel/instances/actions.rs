@@ -3,29 +3,51 @@
 
 //! Launch button state shared by the desktop's instance views.
 
-use std::path::Path;
-
 use axlauncher_core::desktop::instance_model::Instance;
-use axlauncher_ui::{App, Context};
-
-use crate::i18n::tr;
-use crate::launches::Launch;
+use axlauncher_ui::Context;
 
 use super::RootView;
+use axlauncher_ui::Window;
+use std::path::Path;
 
 impl RootView {
-    pub(in crate::panel) fn launch_button_label(
-        &self,
+    pub(crate) fn launch(
+        &mut self,
         directory: &Path,
-        idle: &'static str,
-        cx: &App,
-    ) -> &'static str {
-        let label = match self.launches.get(directory).map(|(_, status)| status) {
-            Some(Launch::Installing) => "launch.installing",
-            Some(Launch::Starting) => "launch.starting",
-            _ => idle,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.launch_to(directory, None, window, cx);
+    }
+    pub(in crate::panel) fn launch_to(
+        &mut self,
+        directory: &Path,
+        destination: Option<axlauncher_core::desktop::launching::quick::Destination>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.instance_files_busy(directory) || self.account_selection_pending(cx) {
+            return;
+        }
+        let Some(entry) = self.instances.find(directory) else {
+            return;
         };
-        tr(cx, label)
+        if self.java_write_pending(entry, cx) {
+            return;
+        }
+        let Some((name, player)) = self.accounts.read(cx).player() else {
+            self.select_instance(directory.to_owned(), cx);
+            self.accounts.update(cx, |panel, cx| panel.begin_adding(cx));
+            return;
+        };
+        let Some(job) = self.launch_job(entry, name.to_owned()) else {
+            return;
+        };
+        let job = match destination {
+            Some(target) => job.with_destination(target),
+            None => job,
+        };
+        self.start_launch(directory, job, player, window, cx);
     }
 
     pub(in crate::panel) fn launch_button_disabled(

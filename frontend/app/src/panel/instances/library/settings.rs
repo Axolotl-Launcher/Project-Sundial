@@ -18,7 +18,7 @@ use axlauncher_ui::{
 use std::path::Path;
 
 impl RootView {
-    pub(super) fn open_instance_settings(
+    pub(in crate::panel) fn open_instance_settings(
         &self,
         path: &Path,
         window: &mut Window,

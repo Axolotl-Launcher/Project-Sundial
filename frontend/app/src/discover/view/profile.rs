@@ -7,9 +7,9 @@ use axlauncher_core::desktop::content_catalog::{Contributor, ProjectLink, Projec
 use axlauncher_ui::kit::base::Link;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, DesignIcon, Div, ElementId, FontWeight, Icon, IntoElement,
-    LoaderMark, ObjectFit, Skeleton, StyledImage, Window, div, drawer_section, h_flex, img,
-    loader_mark, px, v_flex,
+    ActiveTheme, App, DesignIcon, Div, ElementId, FontWeight, Icon, IntoElement, LoaderMark,
+    ObjectFit, Skeleton, StyledImage, Window, div, drawer_section, h_flex, img, loader_mark, px,
+    v_flex,
 };
 
 use super::super::{
@@ -17,6 +17,10 @@ use super::super::{
 };
 use super::skeleton_line;
 use crate::i18n::{interpolate, tr};
+
+#[path = "profile/chips.rs"]
+mod chips;
+use chips::{chip, compact_group, wrap};
 
 impl Discover {
     pub(super) fn project_profile(
@@ -31,14 +35,16 @@ impl Discover {
             .iter()
             .map(|author| self.contributor(author, window, cx))
             .collect::<Vec<_>>();
-        let tags = all_category_labels(&output.project.categories, cx)
-            .map(|name| chip(name, None, cx))
-            .collect::<Vec<_>>();
+        let tags = all_category_labels(&output.project.categories, cx).collect::<Vec<_>>();
+        let key = ElementId::from(format!(
+            "profile:{:?}:{}",
+            output.project.source, output.project.id
+        ));
         v_flex()
             .w_full()
             .min_w_0()
             .gap_3()
-            .children(compatibility(profile, cx))
+            .children(compatibility(profile, key.clone(), window, cx))
             .when(!profile.links.is_empty(), |column| {
                 let links = profile
                     .links
@@ -50,7 +56,9 @@ impl Discover {
                 )
             })
             .when(!tags.is_empty(), |column| {
-                column.child(section("discover.profile.tags", cx).child(wrap().children(tags)))
+                let title = drawer_section(tr(cx, "discover.profile.tags"), None, cx);
+                let group = compact_group(key, "project-tags", title, tags, window, cx);
+                column.child(section_surface(cx).child(group))
             })
             .when(
                 !authors.is_empty() || output.project.author.is_some(),
@@ -163,37 +171,27 @@ pub(super) fn profile_placeholder(cx: &App) -> Div {
     v_flex().w_full().gap_3().child(compatibility).child(links)
 }
 
-fn wrap() -> Div {
-    h_flex().w_full().flex_wrap().gap_1p5()
-}
-
-fn chip(label: String, mark: Option<AnyElement>, cx: &App) -> Div {
-    h_flex()
-        .gap_1p5()
-        .px_2()
-        .h_6()
-        .rounded_full()
-        .max_w_full()
-        .border_1()
-        .border_color(cx.theme().input)
-        .bg(cx.theme().background)
-        .text_xs()
-        .font_weight(FontWeight::MEDIUM)
-        .children(mark)
-        .child(div().min_w_0().truncate().child(label))
-}
-
-fn compatibility(profile: &ProjectProfile, cx: &App) -> Option<Div> {
+fn compatibility(
+    profile: &ProjectProfile,
+    key: ElementId,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Div> {
     if profile.games.is_empty() && profile.loaders.is_empty() && !profile.client && !profile.server
     {
         return None;
     }
     let mut block = section("discover.profile.compatibility", cx);
     if !profile.games.is_empty() {
-        let games = game_ranges(&profile.games)
-            .into_iter()
-            .map(|name| chip(name, None, cx));
-        block = block.child(group("discover.profile.java", wrap().children(games), cx));
+        let title = group_heading("discover.profile.java", cx);
+        block = block.child(compact_group(
+            key,
+            "project-games",
+            title,
+            game_ranges(&profile.games),
+            window,
+            cx,
+        ));
     }
     if !profile.loaders.is_empty() {
         let loaders = profile.loaders.iter().map(|loader| {
@@ -239,15 +237,21 @@ fn compatibility(profile: &ProjectProfile, cx: &App) -> Option<Div> {
     Some(block)
 }
 
+fn group_heading(key: &'static str, cx: &App) -> Div {
+    h_flex()
+        .w_full()
+        .justify_between()
+        .gap_2()
+        .flex_wrap()
+        .text_sm()
+        .text_color(cx.theme().muted_foreground)
+        .child(tr(cx, key))
+}
+
 fn group(key: &'static str, items: Div, cx: &App) -> Div {
     v_flex()
         .gap_1p5()
-        .child(
-            div()
-                .text_sm()
-                .text_color(cx.theme().muted_foreground)
-                .child(tr(cx, key)),
-        )
+        .child(group_heading(key, cx))
         .child(items)
 }
 

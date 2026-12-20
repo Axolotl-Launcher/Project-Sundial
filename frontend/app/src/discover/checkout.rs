@@ -6,7 +6,9 @@
 
 use axlauncher_core::desktop::content::ProjectRef;
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{AnyElement, Context, Entity, IntoElement, Subscription, Window, div, motion};
+use axlauncher_ui::{
+    AnyElement, Context, Entity, IntoElement, Subscription, Window, div, motion, page_scroll,
+};
 
 use crate::content_cart::review::{Review, ReviewEvent};
 
@@ -123,12 +125,10 @@ impl Discover {
         // Keep the review hidden while its container is still narrow.
         const REVEAL_AT: f32 = 0.8;
         let content = (!checkout.closing).then(|| {
-            div()
-                .id("content-cart-checkout-scroll")
-                .size_full()
-                .overflow_y_scroll()
+            let review = div()
                 .opacity(((progress - REVEAL_AT) / (1. - REVEAL_AT)).clamp(0., 1.))
-                .child(checkout.review.clone())
+                .child(checkout.review.clone());
+            page_scroll("content-cart-checkout-scroll", review).without_scrollbar()
         });
         let surface = div()
             .id("content-cart-checkout")

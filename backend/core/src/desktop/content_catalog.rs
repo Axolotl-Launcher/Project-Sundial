@@ -18,6 +18,13 @@ mod download;
 pub(in crate::desktop) mod equivalences;
 mod identity;
 pub mod images;
+pub use axlauncher_content_catalog::news::{
+    Article as NewsArticle, Error as NewsError, Page as NewsPage,
+};
+
+pub fn minecraft_news(runtime: &super::DesktopRuntime, number: u32) -> Result<NewsPage, NewsError> {
+    runtime.block_on(axlauncher_content_catalog::news::page(number))
+}
 mod model;
 mod modrinth;
 pub mod modrinth_service;

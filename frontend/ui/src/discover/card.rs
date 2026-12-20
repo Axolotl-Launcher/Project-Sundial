@@ -16,7 +16,7 @@ use crate::{
 const CARD_RADIUS: crate::Pixels = px(19.);
 const CARD_INSET: crate::Pixels = px(6.);
 const COVER_HEIGHT: crate::Pixels = px(158.);
-const COVER_RADIUS: crate::Pixels = px(14.);
+pub(crate) const COVER_RADIUS: crate::Pixels = px(14.);
 const BADGE_SIZE: crate::Pixels = px(60.);
 const BADGE_RADIUS: crate::Pixels = px(16.);
 const BADGE_RING: crate::Pixels = px(3.);

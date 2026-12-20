@@ -9,7 +9,7 @@ use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DRAWER_INSET, DesignIcon, Disableable, ElementId,
     IconName, IntoElement, TagKind, Window, div, drawer_body, drawer_cover, drawer_header,
     drawer_header_rule, drawer_icon, drawer_icon_button, drawer_name, drawer_rule, drawer_summary,
-    h_flex, img, motion, preview_drawer, secondary_button, tag, v_flex,
+    h_flex, img, motion, page_scroll, preview_drawer, secondary_button, tag, v_flex,
 };
 
 use super::super::preview::{PageChange, Preview, PreviewDetails};
@@ -44,11 +44,11 @@ impl Discover {
             provider_label(preview.origin.source),
             preview.origin.id
         );
-        let scroll = v_flex()
-            .id((ElementId::from("discover-drawer-scroll"), content_key))
-            .size_full()
-            .overflow_y_scroll()
-            .child(self.drawer_content(preview, project, window, cx));
+        let scroll = page_scroll(
+            (ElementId::from("discover-drawer-scroll"), content_key),
+            self.drawer_content(preview, project, window, cx),
+        )
+        .without_scrollbar();
         let body = div()
             .size_full()
             .child(scroll)

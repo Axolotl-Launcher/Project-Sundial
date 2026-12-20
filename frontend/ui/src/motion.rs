@@ -38,7 +38,7 @@ const EASY_EASE: Easing = Easing::CubicBezier {
     x2: 0.67,
     y2: 1.,
 };
-const DECELERATE_MID: Easing = Easing::CubicBezier {
+pub(crate) const DECELERATE_MID: Easing = Easing::CubicBezier {
     x1: 0.,
     y1: 0.,
     x2: 0.,
@@ -255,7 +255,12 @@ impl RenderOnce for SlidingSection {
     }
 }
 
-fn ordered_slide(id: &'static str, index: usize, window: &mut Window, cx: &mut App) -> PageSlide {
+pub(crate) fn ordered_slide(
+    id: &'static str,
+    index: usize,
+    window: &mut Window,
+    cx: &mut App,
+) -> PageSlide {
     let state = window.use_keyed_state(id, cx, |_, _| (index, PageSlide::Still));
     let (previous, current) = *state.read(cx);
     let slide = match index.cmp(&previous) {

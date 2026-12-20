@@ -180,6 +180,7 @@ impl Lab {
         let Some(scope) = self.analysis_scope(cx) else {
             return;
         };
+        self.load_items(cx);
         let panel = cx.new(|cx| AreaPanel::new(self.items.clone(), rect, scope, window, cx));
         cx.subscribe_in(&panel, window, Self::analysis_action)
             .detach();

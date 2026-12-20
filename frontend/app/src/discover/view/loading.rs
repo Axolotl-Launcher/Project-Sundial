@@ -57,16 +57,59 @@ impl Discover {
         cx: &mut Context<'_, Self>,
     ) -> Option<AnyElement> {
         let wide = window.viewport_size().width >= px(1040.);
-        let content = match &self.output {
-            _ if self.loading_project() => None,
-            Some(Output::Project(project)) => Some(self.render_project(project, wide, window, cx)),
+        let loading = self.loading_project();
+        let output = match &self.output {
+            Some(Output::Project(output)) => Some(output),
+            _ if loading => None,
             _ => return None,
         };
+        // Keep the source tabs mounted so their indicator follows the pending selection.
+        let header = match output {
+            Some(output) => self.project_header(output, window, cx),
+            None => header_placeholder(cx),
+        };
+        let content = output.filter(|_| !loading).map(|output| {
+            project::project_columns(
+                wide,
+                self.project_body(output, cx),
+                self.project_profile(output, window, cx),
+            )
+            .into_any_element()
+        });
         let body = motion::loading_swap("catalog-project-load", content, window, cx, |cx| {
             project_placeholder(wide, cx)
         });
-        Some(div().pt_4().child(body).into_any_element())
+        let body = match output {
+            Some(output) => source_content(output.project.source, body),
+            None => body,
+        };
+        Some(
+            v_flex()
+                .pt_4()
+                .w_full()
+                .min_w_0()
+                .gap_5()
+                .child(header)
+                .child(body)
+                .into_any_element(),
+        )
     }
+}
+
+fn source_content(source: super::Provider, body: AnyElement) -> AnyElement {
+    let columns = div()
+        .w_full()
+        .debug_selector(|| "project-source-content".into())
+        .child(body);
+    div()
+        .w_full()
+        .overflow_hidden()
+        .child(motion::slide_section(
+            columns,
+            "catalog-project-provider",
+            source as usize,
+        ))
+        .into_any_element()
 }
 
 fn project_placeholder(wide: bool, cx: &App) -> AnyElement {
@@ -91,7 +134,7 @@ fn project_placeholder(wide: bool, cx: &App) -> AnyElement {
         .child(skeleton_line("third", 0.61, cx))
         .child(Skeleton::new().h_32().rounded_xl().bg(cx.theme().secondary))
         .child(skeleton_line("last", 0.78, cx));
-    project::project_layout(wide, header_placeholder(cx), main, profile_placeholder(cx))
+    project::project_columns(wide, main, profile_placeholder(cx)).into_any_element()
 }
 
 fn header_placeholder(cx: &App) -> Div {

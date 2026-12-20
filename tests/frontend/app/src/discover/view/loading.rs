@@ -11,6 +11,98 @@ use crate::discover::tests::{pending_lookup, test_discover};
 use crate::i18n::tr;
 use axlauncher_ui::PageLayout;
 
+#[cfg(debug_assertions)]
+struct SourceSwap {
+    selected: Provider,
+    loaded: Provider,
+}
+
+#[cfg(debug_assertions)]
+impl gpui::Render for SourceSwap {
+    fn render(
+        &mut self,
+        _: &mut gpui::Window,
+        _: &mut gpui::Context<'_, Self>,
+    ) -> impl gpui::IntoElement {
+        use axlauncher_ui::{IntoElement, ParentElement, Styled, div, v_flex};
+        let tabs = super::super::project_sources::source_tabs(
+            [
+                (Provider::CurseForge, "CurseForge".into()),
+                (Provider::Modrinth, "Modrinth".into()),
+            ],
+            self.selected,
+        );
+        v_flex().child(tabs).child(super::source_content(
+            self.loaded,
+            div().h_12().into_any_element(),
+        ))
+    }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn source_indicator_moves_before_the_new_content_slides_in() -> gpui::Result<()> {
+    use gpui::AppContext;
+    let app = TestAppContext::single();
+    let (handle, view) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(false);
+        kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            cx.new(|_| SourceSwap {
+                selected: Provider::Modrinth,
+                loaded: Provider::Modrinth,
+            })
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    let frame = |window: &mut VisualTestContext, ms| {
+        app.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        let indicator = window.update(|w, cx| {
+            w.draw(cx).clear(cx);
+            let color = axlauncher_ui::ActiveTheme::theme(cx).button_secondary_hover;
+            w.painted_quads()
+                .into_iter()
+                .find(|q| q.background.as_solid() == Some(color))
+                .unwrap()
+                .bounds
+                .left()
+        });
+        (
+            indicator,
+            window
+                .debug_bounds("project-source-content")
+                .unwrap()
+                .left(),
+        )
+    };
+    let (start, rest) = frame(&mut window, 0);
+    view.update(&mut window, |v, cx| {
+        v.selected = Provider::CurseForge;
+        cx.notify()
+    });
+    frame(&mut window, 0);
+    let (mid, pending) = frame(&mut window, 40);
+    let (end, _) = frame(&mut window, 200);
+    assert!(start < mid && mid < end);
+    assert_eq!(pending, rest);
+    view.update(&mut window, |v, cx| {
+        v.loaded = Provider::CurseForge;
+        cx.notify()
+    });
+    frame(&mut window, 0);
+    assert!(frame(&mut window, 30).1 > rest);
+    assert_eq!(frame(&mut window, 300).1, rest);
+    view.update(&mut window, |v, cx| {
+        v.loaded = Provider::Modrinth;
+        cx.notify()
+    });
+    frame(&mut window, 0);
+    assert!(frame(&mut window, 30).1 < rest);
+    app.quit();
+    Ok(())
+}
+
 #[test]
 fn project_loading_follows_the_detail_columns_and_ends_on_error() -> gpui::Result<()> {
     let lifecycle = DesktopLifecycle::start()?;

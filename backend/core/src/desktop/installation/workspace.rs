@@ -13,7 +13,7 @@ use super::{DataPath, InstallPurpose, InstallRequest, Instance, InstanceId, begi
 
 impl InstallRequest {
     /// Installs the game selected by a discovered workspace profile.
-    pub(in crate::desktop) fn install_profile(self, instance: &Instance) -> Result<String, String> {
+    pub fn install_profile(self, instance: &Instance) -> Result<String, String> {
         let profile = instance.profile().ok_or("Expected a workspace profile.")?;
         let directory = instance.location().directory();
         let data = self.data.clone();

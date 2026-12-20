@@ -13,6 +13,13 @@ use super::content_catalog::{
 use super::data::DataRoot;
 use super::events::DesktopEvents;
 
+/// The bundled names can be rebuilt on the next lookup after Discover goes idle.
+pub fn release_unused_names() {
+    if let Err(error) = axlauncher_content_names::release_unused_index() {
+        tracing::warn!(%error, "could not release catalog names");
+    }
+}
+
 /// Catalog requests release their work when the view cancels.
 pub fn lookup(
     events: &DesktopEvents,
@@ -100,12 +107,17 @@ impl EventPayload for ArtworkRequest {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
+pub struct PackArtwork {
+    pub cover: Option<String>,
+    pub icon: Option<String>,
+}
+
 /// Fetch only the linked pack's summary, without its version list or dependencies.
 pub fn pack_artwork(
     events: &DesktopEvents,
     provider: super::content_catalog::Provider,
     project: String,
-) -> Reply<(Option<String>, Option<String>), LookupError> {
+) -> Reply<PackArtwork, LookupError> {
     let event = EventEnvelope::new(
         EventScope::Installation(Uuid::new_v4()),
         EventOrigin::User,
@@ -116,6 +128,9 @@ pub fn pack_artwork(
         let project = super::content_catalog::lookup_summary(request.0, &request.1)
             .await
             .map_err(LookupError)?;
-        Ok((project.cover_url, project.icon_url))
+        Ok(PackArtwork {
+            cover: project.cover_url,
+            icon: project.icon_url,
+        })
     })
 }

@@ -270,27 +270,25 @@ impl Render for JavaPanel {
             Some(rows) if rows.is_empty() => Some(tr(cx, "settings.java.none")),
             _ => None,
         };
-        library::settings_group(tr(cx, "settings.java.title"), DesignIcon::Coffee, cx)
-            .id("java")
-            .child(
-                v_flex()
-                    .gap_3()
-                    .child(java_toolbar(disabled, cx))
-                    .children(java_feedback(self, None, cx))
-                    .when_some(status, |column, status| {
-                        column.child(
-                            Label::new(status)
-                                .text_sm()
-                                .text_color(cx.theme().muted_foreground),
-                        )
-                    })
-                    .when_some(rows, |column, rows| {
-                        column.children(
-                            rows.into_iter()
-                                .map(|(path, row)| java_row(path, row, disabled, cx)),
-                        )
-                    }),
-            )
+        library::settings_group_with_actions(
+            tr(cx, "settings.java.title"),
+            DesignIcon::Coffee,
+            Some(java_toolbar(disabled, cx)),
+            cx,
+        )
+        .id("java")
+        .gap_3()
+        .children(java_feedback(self, None, cx))
+        .children(status.map(|message| {
+            Label::new(message)
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+        }))
+        .children(
+            rows.into_iter()
+                .flatten()
+                .map(|(path, row)| java_row(path, row, disabled, cx)),
+        )
     }
 }
 
@@ -313,6 +311,8 @@ fn java_feedback(panel: &JavaPanel, profile: Option<&str>, cx: &App) -> Option<L
 
 fn java_toolbar(disabled: bool, cx: &mut Context<'_, JavaPanel>) -> impl IntoElement + use<> {
     h_flex()
+        .justify_end()
+        .flex_wrap()
         .gap_2()
         .child(
             library::button("java-add", library::Tone::Normal, cx)
@@ -374,6 +374,9 @@ fn java_row(
     h_flex()
         .items_start()
         .gap_3()
+        .pt_3()
+        .border_t_1()
+        .border_color(cx.theme().border)
         .child(
             v_flex()
                 .flex_1()

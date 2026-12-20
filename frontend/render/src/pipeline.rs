@@ -22,6 +22,19 @@ pub(super) fn atlas_height(width: u32, bytes: usize, limit: u32) -> Option<u32> 
 }
 
 impl Gpu {
+    pub(super) fn model_pipeline(&self, layout: VertexBufferLayout<'_>) -> RenderPipeline {
+        self.model_pipeline
+            .get_or_init(|| {
+                self.pipeline(
+                    include_wgsl!("shaders/model.wgsl"),
+                    layout,
+                    super::MODEL_SAMPLES,
+                    false,
+                )
+            })
+            .clone()
+    }
+
     fn atlas(&self, width: u32, rgba: &[u8]) -> Option<TextureView> {
         let limit = self.device.limits().max_texture_dimension_2d;
         let Some(height) = atlas_height(width, rgba.len(), limit) else {
