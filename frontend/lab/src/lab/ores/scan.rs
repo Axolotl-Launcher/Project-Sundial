@@ -130,6 +130,14 @@ impl OreScan {
         self.scanning = false;
     }
 
+    pub fn release(&mut self) {
+        self.stop();
+        *self = Self {
+            generation: self.generation,
+            ..Self::default()
+        };
+    }
+
     fn prune(&mut self, center: [i32; 2]) {
         if self.cache.len() <= CACHE_LIMIT {
             return;

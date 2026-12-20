@@ -55,10 +55,12 @@ fn fitting_room_equips_and_clears_individual_pieces() -> gpui::Result<()> {
         assert_eq!(model.equipment.pieces[3].material, Some("iron"));
         assert_ne!(model.orbit.yaw, Orbit::default().yaw);
     });
-    let clear = window.debug_bounds("clear-armor").unwrap();
-    window.simulate_click(clear.center(), Modifiers::default());
+    click_skin_control(&mut window, "clear-armor");
+    let frame = app.read(|cx| studio.read(cx).image.clone().unwrap());
+    window.update(|window, _| assert!(window.has_image_atlas_entry(&frame)));
     window.simulate_click(settings.center(), Modifiers::default());
     window.run_until_parked();
+    window.update(|window, _| assert!(!window.has_image_atlas_entry(&frame)));
     app.read(|cx| {
         let model = studio.read(cx);
         assert!(
@@ -223,10 +225,9 @@ fn click_skin_control(window: &mut gpui::VisualTestContext, id: &'static str) {
 
 #[cfg(debug_assertions)]
 fn try_armor(window: &mut gpui::VisualTestContext) {
-    window.simulate_resize(axlauncher_ui::size(
-        axlauncher_ui::px(1250.),
-        axlauncher_ui::px(950.),
-    ));
+    use axlauncher_ui::{px, size};
+    window.simulate_resize(size(px(1250.), px(950.)));
+    window.run_until_parked();
     for id in [
         "skin-Alex",
         "studio.trims",
@@ -237,12 +238,8 @@ fn try_armor(window: &mut gpui::VisualTestContext) {
         "armor.boots-iron",
         "elytra-toggle",
     ] {
-        window.run_until_parked();
-        window.update(|w, cx| w.draw(cx).clear(cx));
-        let bounds = window.debug_bounds(id).unwrap_or_else(|| panic!("{id}"));
-        window.simulate_click(bounds.center(), gpui::Modifiers::default());
+        click_skin_control(window, id);
     }
-    window.run_until_parked();
     let start = window.debug_bounds("model-stage").unwrap().center();
     let end = start + gpui::point(gpui::px(50.), gpui::px(5.));
     let button = gpui::MouseButton::Left;

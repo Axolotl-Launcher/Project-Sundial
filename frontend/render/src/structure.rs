@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Retained, atlas-textured block models for orbit and first-person views.
-use super::{Gpu, Viewport, pipeline::Pipeline};
+use super::{Gpu, Viewport, active_gpu, pipeline::Pipeline};
 use bytemuck::{Pod, Zeroable};
+use std::sync::Arc;
 use wgpu::*;
 
 #[repr(C)]
@@ -33,11 +34,12 @@ pub struct Structure {
     solid: Pipeline,
     blend: Pipeline,
     opaque: Vec<(Buffer, u32)>,
+    _gpu: Arc<Gpu>,
 }
 
 impl Structure {
     pub fn new(width: u32, atlas: &[u8]) -> Option<Self> {
-        let gpu = Gpu::active()?;
+        let gpu = active_gpu()?;
         let bind = |blend| {
             let layout = VertexBufferLayout {
                 array_stride: size_of::<Face>() as u64,
@@ -51,10 +53,11 @@ impl Structure {
             solid: bind(false)?,
             blend: bind(true)?,
             opaque: Vec::new(),
+            _gpu: gpu,
         })
     }
     pub fn update(&mut self, faces: &[Face]) -> Option<()> {
-        let gpu = Gpu::active()?;
+        let gpu = active_gpu()?;
         self.opaque = faces
             .chunks(262144)
             .map(|batch| gpu.vertices(batch))
@@ -68,12 +71,12 @@ impl Structure {
         view: &View,
         transparent: &[Face],
     ) -> Option<Vec<u8>> {
-        let gpu = Gpu::active()?;
+        let gpu = active_gpu()?;
         let blended = transparent
             .chunks(262144)
             .map(|batch| gpu.vertices(batch))
             .collect::<Option<Vec<_>>>()?;
-        gpu.render(viewport, size, 4, Color::TRANSPARENT, |pass| {
+        viewport.render(&gpu, size, 4, Color::TRANSPARENT, |pass| {
             gpu.bind(&self.solid, pass, view);
             draw_batches(pass, &self.opaque);
             gpu.bind(&self.blend, pass, view);

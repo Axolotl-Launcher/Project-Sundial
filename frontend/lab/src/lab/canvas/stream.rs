@@ -23,13 +23,22 @@ impl Lab {
     fn complete(
         &mut self,
         lane: usize,
-        result: Result<Update, InvalidSlice>,
+        result: Result<(Renderer, Update), InvalidSlice>,
+        renderer: &mut Option<Renderer>,
         cx: &mut Context<'_, Self>,
     ) -> Option<Work> {
-        let (world, key) = self.tiles.finish(lane)?;
-        if self.world == Some(world) && self.root.is_some() {
-            self.accept(key, result, cx);
-        }
+        let Some((_, key)) = self
+            .tiles
+            .finish(lane)
+            .filter(|(world, _)| self.world == Some(*world) && self.root.is_some())
+        else {
+            return self.next(lane);
+        };
+        let raster = result.map(|(ready, tile)| {
+            *renderer = Some(ready);
+            tile
+        });
+        self.accept(key, raster, cx);
         self.next(lane)
     }
 
@@ -70,19 +79,10 @@ impl Lab {
         let mut next = Some(work);
         while let Some(job) = next {
             let result = cx.background_spawn(job.run(lane, renderer.take())).await;
-            let raster = Self::retain_renderer(result, &mut renderer);
             next = view
-                .update(cx, |lab, cx| lab.complete(lane, raster, cx))
+                .update(cx, |lab, cx| lab.complete(lane, result, &mut renderer, cx))
                 .ok()
                 .flatten();
         }
-    }
-    fn retain_renderer(
-        result: Result<(Renderer, Update), InvalidSlice>,
-        slot: &mut Option<Renderer>,
-    ) -> Result<Update, InvalidSlice> {
-        let (renderer, tile) = result?;
-        *slot = Some(renderer);
-        Ok(tile)
     }
 }

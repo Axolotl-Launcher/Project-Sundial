@@ -197,6 +197,11 @@ fn workshop_box_selection_and_history_restore_the_document() -> gpui::Result<()>
                 |editor: &Workshop| editor.editor.doc.as_ref().unwrap().metadata().block_count;
             assert_eq!(count(editor), 0);
             operations::check_discard(editor, cx);
+            let generation = editor.stage.generation.clone();
+            editor.close(cx);
+            assert!(!Arc::ptr_eq(&generation, &editor.stage.generation));
+            assert!(editor.stage.image.is_none() && editor.stage.pixels.is_none());
+            assert!(editor.stage.rebuild && editor.stage.dirty);
             editor.undo(false, cx);
             assert_eq!(count(editor), 2);
             editor.undo(true, cx);
