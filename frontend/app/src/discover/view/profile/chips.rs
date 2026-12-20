@@ -7,8 +7,8 @@ use crate::i18n::tr;
 use axlauncher_ui::kit::base::{MotionReveal, Spring, spring};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, DesignIcon, Div, ElementId, FontWeight, Sizable, Window,
-    div, h_flex, library, v_flex,
+    ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Div, ElementId, Entity, FontWeight,
+    Sizable, Window, div, h_flex, library, v_flex,
 };
 use std::time::Duration;
 
@@ -32,11 +32,6 @@ pub(super) fn chip(label: String, mark: Option<AnyElement>, cx: &App) -> Div {
         .child(div().min_w_0().truncate().child(label))
 }
 
-// The collapsed and animated expanded layouts share one state transition.
-#[allow(
-    clippy::too_many_lines,
-    reason = "The collapsed and animated expanded layouts share one state transition"
-)]
 pub(super) fn compact_group(
     project: ElementId,
     id: &'static str,
@@ -59,25 +54,7 @@ pub(super) fn compact_group(
             window,
             cx,
         );
-        let (label, icon) = if open {
-            (
-                tr(cx, "discover.profile.collapse").to_owned(),
-                DesignIcon::ChevronUp,
-            )
-        } else {
-            (
-                tr(cx, "discover.profile.expand").to_owned(),
-                DesignIcon::ChevronDown,
-            )
-        };
-        let button = library::button(id, library::Tone::Subtle, cx)
-            .small()
-            .label(label)
-            .icon(icon)
-            .toggled(open)
-            .debug_selector(move || id.into())
-            .on_click(move |_, _, cx| state.update(cx, toggle));
-        heading = heading.child(button);
+        heading = heading.child(group_toggle(id, open, state, cx));
 
         let base = wrap()
             .children(
@@ -109,6 +86,27 @@ pub(super) fn compact_group(
         .gap_1p5()
         .child(heading)
         .child(wrap().children(labels.into_iter().map(|name| chip(name, None, cx))))
+}
+
+fn group_toggle(id: &'static str, open: bool, state: Entity<bool>, cx: &App) -> Button {
+    let (label, icon) = if open {
+        (
+            tr(cx, "discover.profile.collapse").to_owned(),
+            DesignIcon::ChevronUp,
+        )
+    } else {
+        (
+            tr(cx, "discover.profile.expand").to_owned(),
+            DesignIcon::ChevronDown,
+        )
+    };
+    library::button(id, library::Tone::Subtle, cx)
+        .small()
+        .label(label)
+        .icon(icon)
+        .toggled(open)
+        .debug_selector(move || id.into())
+        .on_click(move |_, _, cx| state.update(cx, toggle))
 }
 
 fn more_chip(id: &'static str, count: usize, opacity: f32, cx: &App) -> impl IntoElement {

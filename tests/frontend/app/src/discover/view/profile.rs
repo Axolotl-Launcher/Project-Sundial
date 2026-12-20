@@ -4,30 +4,25 @@
 use super::game_ranges;
 
 #[cfg(debug_assertions)]
-#[test]
-// This test covers the complete expand, collapse and project-switch lifecycle.
-#[allow(
-    clippy::too_many_lines,
-    reason = "This test covers the complete expand, collapse and project-switch lifecycle"
-)]
-fn long_compatibility_lists_expand_and_collapse_per_project() -> gpui::Result<()> {
+mod compatibility_list {
     use axlauncher_ui::prelude::*;
-    use axlauncher_ui::{ElementId, Palette, WindowOptions, div, kit, px};
-    use gpui::{Modifiers, TestAppContext, VisualTestContext};
-    use std::time::Duration;
-    struct Preview(&'static str, usize);
+    use axlauncher_ui::{ElementId, div, px};
+    use gpui::VisualTestContext;
+
+    pub(super) struct Preview(pub &'static str, pub usize);
+
     impl gpui::Render for Preview {
         fn render(
             &mut self,
             w: &mut gpui::Window,
             cx: &mut gpui::Context<'_, Self>,
         ) -> impl gpui::IntoElement {
-            let profile = super::ProjectProfile {
+            let profile = super::super::ProjectProfile {
                 games: (1..=self.1).map(|n| format!("26.4-snapshot-{n}")).collect(),
                 client: true,
                 ..Default::default()
             };
-            div().w(px(304.)).children(super::compatibility(
+            div().w(px(304.)).children(super::super::compatibility(
                 &profile,
                 ElementId::from(self.0),
                 w,
@@ -35,6 +30,37 @@ fn long_compatibility_lists_expand_and_collapse_per_project() -> gpui::Result<()
             ))
         }
     }
+
+    pub(super) fn height(window: &mut VisualTestContext) -> f32 {
+        window.update(|w, cx| {
+            w.draw(cx).clear(cx);
+            w.painted_quads()
+                .iter()
+                .filter(|q| q.bounds.size.width.as_f32() == 304. * w.scale_factor())
+                .map(|q| q.bounds.size.height.as_f32() / w.scale_factor())
+                .fold(0., f32::max)
+        })
+    }
+
+    pub(super) fn tail_height(window: &mut VisualTestContext) -> f32 {
+        window
+            .debug_bounds("project-games-tail")
+            .expect("expanded labels container")
+            .size
+            .height
+            .as_f32()
+    }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn long_compatibility_lists_expand_and_collapse_per_project() -> gpui::Result<()> {
+    use axlauncher_ui::prelude::*;
+    use axlauncher_ui::{Palette, WindowOptions, kit};
+    use compatibility_list::{Preview, height, tail_height};
+    use gpui::{Modifiers, TestAppContext, VisualTestContext};
+    use std::time::Duration;
+
     let app = TestAppContext::single();
     let (handle, view) = app.update(|cx| {
         Palette::Dark.install(cx);
@@ -45,24 +71,6 @@ fn long_compatibility_lists_expand_and_collapse_per_project() -> gpui::Result<()
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
     let clock = app.executor();
-    let height = |window: &mut VisualTestContext| {
-        window.update(|w, cx| {
-            w.draw(cx).clear(cx);
-            w.painted_quads()
-                .iter()
-                .filter(|q| q.bounds.size.width.as_f32() == 304. * w.scale_factor())
-                .map(|q| q.bounds.size.height.as_f32() / w.scale_factor())
-                .fold(0., f32::max)
-        })
-    };
-    let tail_height = |window: &mut VisualTestContext| {
-        window
-            .debug_bounds("project-games-tail")
-            .expect("expanded labels container")
-            .size
-            .height
-            .as_f32()
-    };
     let compact = height(&mut window);
     assert!(compact > 0. && compact < 400.);
     assert!(window.debug_bounds("project-games-more-43").is_some());
@@ -90,24 +98,19 @@ fn long_compatibility_lists_expand_and_collapse_per_project() -> gpui::Result<()
     window.simulate_click(toggle.center(), Modifiers::default());
     clock.advance_clock(Duration::from_millis(300));
     assert!(height(&mut window) > compact);
-    view.update(&mut window, |preview, cx| {
-        preview.0 = "second";
-        cx.notify();
-    });
+    let switch = |window: &mut VisualTestContext, project, count| {
+        view.update(window, |preview, cx| {
+            *preview = Preview(project, count);
+            cx.notify();
+        });
+    };
+    switch(&mut window, "second", 48);
     assert_eq!(height(&mut window), compact);
-    view.update(&mut window, |preview, cx| {
-        preview.0 = "six";
-        preview.1 = 6;
-        cx.notify();
-    });
+    switch(&mut window, "six", 6);
     assert!(window.debug_bounds("project-games-more-1").is_some());
     assert!(window.debug_bounds("project-games").is_some());
 
-    view.update(&mut window, |preview, cx| {
-        preview.0 = "five";
-        preview.1 = 5;
-        cx.notify();
-    });
+    switch(&mut window, "five", 5);
     assert!(window.debug_bounds("project-games").is_none());
     app.quit();
     Ok(())
