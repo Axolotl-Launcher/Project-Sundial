@@ -59,7 +59,7 @@ in
   meta = {
     description = "Axolotl Launcher, a Minecraft launcher";
     homepage = manifest.workspace.package.repository;
-    license = lib.licenses.gpl3Only;
+    license = with lib.licenses; [ gpl3Only ofl ];
     mainProgram = "axlauncher";
     platforms = builtins.attrNames (import ./platforms.nix);
   };
@@ -114,6 +114,8 @@ in
     install -Dm755 target/release/axlauncher "$out/bin/axlauncher"
     install -Dm644 frontend/ui/assets/NotoSansSC-OFL.txt \
       "$out/share/doc/axlauncher/NotoSansSC-OFL.txt"
+    install -Dm644 frontend/ui/assets/Onest-OFL.txt \
+      "$out/share/doc/axlauncher/Onest-OFL.txt"
 
     runHook postInstall
   '';

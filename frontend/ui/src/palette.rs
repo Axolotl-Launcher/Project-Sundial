@@ -6,12 +6,18 @@ use std::{borrow::Cow, rc::Rc};
 use crate::{ActiveTheme, App, Hsla, kit, palette_colors, rgb, tokens};
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode, ThemeRegistry};
 
-// Linux installations may have no CJK fonts available to the text system.
-#[cfg(target_os = "linux")]
-const BUNDLED_UI_FONT: Option<(&str, &[u8])> =
-    Some(("Noto Sans SC", include_bytes!("../assets/NotoSansSC.ttf")));
-#[cfg(not(target_os = "linux"))]
-const BUNDLED_UI_FONT: Option<(&str, &[u8])> = None;
+/// Latin and other non-CJK UI text uses Onest on every platform.
+const PRIMARY_UI_FONT: &str = "Onest";
+
+/// CJK glyphs missing from Onest fall back to the bundled Noto Sans SC.
+const CJK_UI_FONT: &str = "Noto Sans SC";
+
+/// Both families ship with every desktop build so the typography does not
+/// depend on fonts installed on the host.
+const BUNDLED_UI_FONTS: [(&str, &[u8]); 2] = [
+    (PRIMARY_UI_FONT, include_bytes!("../assets/Onest.ttf")),
+    (CJK_UI_FONT, include_bytes!("../assets/NotoSansSC.ttf")),
+];
 
 /// Axolotl's desktop appearance modes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,10 +37,8 @@ impl Palette {
     /// Initialises every kit layer and installs this palette before rendering.
     pub fn install(self, cx: &mut App) {
         kit::init(cx);
-        if let Some((_, bytes)) = BUNDLED_UI_FONT
-            && let Err(error) = cx.text_system().add_fonts(vec![Cow::Borrowed(bytes)])
-        {
-            tracing::warn!(%error, "failed to register the bundled UI font");
+        for (family, bytes) in BUNDLED_UI_FONTS {
+            register_ui_font(cx, family, bytes);
         }
         self.apply(cx);
     }
@@ -85,9 +89,7 @@ impl Palette {
             Self::Light => "Axolotl Light",
         }
         .into();
-        if let Some((family, _)) = BUNDLED_UI_FONT {
-            config.font_family = Some(family.into());
-        }
+        config.font_family = Some(PRIMARY_UI_FONT.into());
         config.radius = Some(8);
         config.radius_lg = Some(14);
         let colors = self.colors();
@@ -173,6 +175,33 @@ impl Palette {
 
 fn solid(color: u32) -> Option<crate::SharedString> {
     Some(format!("#{color:06x}").into())
+}
+
+fn register_ui_font(cx: &mut App, family: &str, bytes: &'static [u8]) {
+    if let Err(error) = cx.text_system().add_fonts(vec![Cow::Borrowed(bytes)]) {
+        tracing::warn!(%error, font = family, "failed to register the bundled UI font");
+    }
+}
+
+/// Builds the shared UI font stack: Onest first, Noto Sans SC for CJK.
+pub(crate) fn ui_font() -> crate::Font {
+    crate::Font {
+        family: PRIMARY_UI_FONT.into(),
+        fallbacks: Some(crate::FontFallbacks::from_fonts(vec![CJK_UI_FONT.into()])),
+        ..Default::default()
+    }
+}
+
+/// Applies the UI font stack to the window surface for descendants that
+/// inherit its text style. Detached popup roots apply [`ui_font`] themselves.
+pub fn apply_root_font_stack(window: &mut crate::Window, cx: &mut App) {
+    crate::kit::base::Root::update(window, cx, |root, _, _| {
+        use crate::kit::Styled as _;
+        let font = ui_font();
+        let style = root.style();
+        style.text.font_family = Some(font.family);
+        style.text.font_fallbacks = font.fallbacks;
+    });
 }
 
 pub(crate) fn overlay_surface(cx: &App) -> Hsla {

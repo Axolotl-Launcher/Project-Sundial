@@ -14,6 +14,8 @@ Axolotl Launcher.app/
     Info.plist
     MacOS/axlauncher        <- node scripts/desktop.ts build
     Resources/AppIcon.icns
+    Resources/licenses/NotoSansSC-OFL.txt
+    Resources/licenses/Onest-OFL.txt
 ```
 
 ## Info.plist
@@ -43,10 +45,11 @@ Axolotl Launcher.app/
 
 ```bash
 node scripts/desktop.ts build
-mkdir -p "Axolotl Launcher.app/Contents/MacOS" "Axolotl Launcher.app/Contents/Resources"
+mkdir -p "Axolotl Launcher.app/Contents/MacOS" "Axolotl Launcher.app/Contents/Resources/licenses"
 cp target/release/axlauncher "Axolotl Launcher.app/Contents/MacOS/"
 cp packaging/macos/Info.plist "Axolotl Launcher.app/Contents/"
 cp packaging/icons/axolotl-launcher.icns "Axolotl Launcher.app/Contents/Resources/AppIcon.icns"
+cp frontend/ui/assets/NotoSansSC-OFL.txt frontend/ui/assets/Onest-OFL.txt "Axolotl Launcher.app/Contents/Resources/licenses/"
 ```
 
 ## Signing and notarising

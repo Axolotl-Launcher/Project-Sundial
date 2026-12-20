@@ -18,7 +18,14 @@ function packagePortable(executable: string, outputDirectory: string): void {
     copyFileSync(source, join(staging, basename(source)));
     mkdirSync(join(staging, ".axolotl"));
     writeFileSync(join(staging, ".axolotl", ".keep"), "");
-    const result = spawnSync("tar.exe", ["-a", "-cf", archive, "-C", staging, basename(source), ".axolotl"], {
+    mkdirSync(join(staging, "licenses"));
+    for (const fontLicense of ["NotoSansSC-OFL.txt", "Onest-OFL.txt"]) {
+      copyFileSync(
+        join(import.meta.dirname, "../../frontend/ui/assets", fontLicense),
+        join(staging, "licenses", fontLicense),
+      );
+    }
+    const result = spawnSync("tar.exe", ["-a", "-cf", archive, "-C", staging, basename(source), ".axolotl", "licenses"], {
       stdio: "inherit",
       windowsHide: true,
     });

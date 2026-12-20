@@ -49,9 +49,18 @@ pub(super) fn open(
             cx.new(|cx| RelocationView::new(client, events, lifecycle, flush_logs, window, cx))
         },
     );
-    if let Err(error) = result {
-        tracing::error!(%error, "could not open the workspace relocation window");
-        cx.quit();
+    match result {
+        Ok((handle, _)) => {
+            if let Err(error) = handle.update(cx, |_, window, cx| {
+                axlauncher_ui::apply_root_font_stack(window, cx);
+            }) {
+                tracing::warn!(%error, "could not apply the UI font stack to the relocation window");
+            }
+        }
+        Err(error) => {
+            tracing::error!(%error, "could not open the workspace relocation window");
+            cx.quit();
+        }
     }
 }
 

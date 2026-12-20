@@ -193,6 +193,13 @@ fn open_main_window(
         cx,
         move |window, cx| cx.new(|cx| RootView::new(startup, window, cx)),
     );
+    if let Ok((handle, _)) = &window
+        && let Err(error) = handle.update(cx, |_, window, cx| {
+            axlauncher_ui::apply_root_font_stack(window, cx);
+        })
+    {
+        tracing::warn!(%error, "could not apply the UI font stack to the main window");
+    }
     let mut lifecycle = lifecycle.borrow_mut();
     if window.is_ok() {
         lifecycle.observe(Stage::Ready, StageStatus::Ready);

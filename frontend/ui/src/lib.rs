@@ -122,7 +122,7 @@ pub use overlays::{
     quiet_popover_at,
 };
 pub use page::PageLayout;
-pub use palette::Palette;
+pub use palette::{Palette, apply_root_font_stack};
 pub use shell::{
     QuietTabs, TagKind, breadcrumb, breadcrumb_item, category_chip, edge_tabs, folder_trail,
     home_account, home_dock, home_dock_actions, home_stat, home_stats, home_version_block,

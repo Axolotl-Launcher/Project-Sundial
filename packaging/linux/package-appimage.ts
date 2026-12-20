@@ -117,6 +117,7 @@ try {
     "bin/axlauncher",
     "libexec/axlauncher",
     "share/doc/axlauncher/NotoSansSC-OFL.txt",
+    "share/doc/axlauncher/Onest-OFL.txt",
     "share/xkb",
   ]) {
     requireTrue(existsSync(join(root, path)), `the payload is missing ${path}`);

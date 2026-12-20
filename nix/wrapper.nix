@@ -15,6 +15,8 @@ pkgs.runCommand "axlauncher-${version}" { inherit meta; } ''
   ln -s ${newest}/bin/axlauncher "$out/bin/axlauncher"
   install -Dm644 ${newest}/share/doc/axlauncher/NotoSansSC-OFL.txt \
     "$out/share/doc/axlauncher/NotoSansSC-OFL.txt"
+  install -Dm644 ${newest}/share/doc/axlauncher/Onest-OFL.txt \
+    "$out/share/doc/axlauncher/Onest-OFL.txt"
   install -Dm644 ${../packaging/linux/com.axolotl.axlauncher.desktop} \
     "$out/share/applications/com.axolotl.axlauncher.desktop"
   install -Dm644 ${../packaging/icons/axolotl-launcher.png} \

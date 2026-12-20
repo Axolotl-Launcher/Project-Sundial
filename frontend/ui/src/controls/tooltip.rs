@@ -19,7 +19,7 @@ use crate::{
     InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, Placement,
     SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled as _, Task, Tooltip,
     Window, deferred, div,
-    palette::{overlay_border, overlay_surface},
+    palette::{overlay_border, overlay_surface, ui_font},
     px, relative,
 };
 
@@ -286,7 +286,7 @@ fn apply_delayed_show(
 
 fn render_tooltip_bubble(label: SharedString, cx: &App) -> impl crate::IntoElement {
     BaseTooltip::new("quiet-tooltip-popup")
-        .font_family(cx.theme().font_family.clone())
+        .font(ui_font())
         .child(
             div()
                 .id("quiet-tooltip-bubble")
@@ -310,6 +310,7 @@ fn render_tooltip_bubble(label: SharedString, cx: &App) -> impl crate::IntoEleme
 /// Icon buttons can use Kit's managed `tooltip` and `tooltip_placement` builders.
 pub fn quiet_tooltip(label: impl Into<SharedString>, window: &mut Window, cx: &mut App) -> AnyView {
     Tooltip::new(label.into())
+        .font(ui_font())
         .m_0()
         .justify_center()
         .bg(overlay_surface(cx))
