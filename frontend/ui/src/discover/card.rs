@@ -102,23 +102,37 @@ pub fn project_cover(image: Option<Img>, cx: &App) -> Div {
 }
 
 /// Builds the icon-based cover for a project without showcase art.
-pub fn cover_fallback(icon: Option<Img>, cx: &App) -> Div {
+///
+/// When `backdrop` is ready, the same icon's blurred, dimmed colors fill the
+/// well behind the foreground icon. Callers own its placement because the
+/// cached raster carries a gutter outside the visible area. A real icon is only
+/// clipped to the rounded square: the well has no backing fill, so transparent
+/// regions reveal the backdrop instead of a gray or white pad. Without an icon
+/// the previous solid placeholder is kept untouched.
+pub fn cover_fallback(icon: Option<Img>, backdrop: Option<AnyElement>, cx: &App) -> Div {
     let colors = Palette::current(cx).colors();
+    let has_icon = icon.is_some();
+    let blurred = has_icon.then_some(backdrop).flatten();
+    let icon_well = h_flex()
+        .relative()
+        .size(FALLBACK_ICON)
+        .items_center()
+        .justify_center()
+        .overflow_hidden()
+        .rounded(FALLBACK_RADIUS);
+    let icon_well = if has_icon {
+        icon_well
+    } else {
+        icon_well.bg(rgb(colors.card))
+    };
     h_flex()
+        .relative()
         .size_full()
         .items_center()
         .justify_center()
         .bg(rgb(colors.project_cover))
-        .child(
-            h_flex()
-                .size(FALLBACK_ICON)
-                .items_center()
-                .justify_center()
-                .overflow_hidden()
-                .rounded(FALLBACK_RADIUS)
-                .bg(rgb(colors.card))
-                .child(project_icon_image(icon, FALLBACK_RADIUS, cx)),
-        )
+        .children(blurred)
+        .child(icon_well.child(project_icon_image(icon, FALLBACK_RADIUS, cx)))
 }
 
 /// Builds the project icon that overlaps the cover's lower edge; its ring takes

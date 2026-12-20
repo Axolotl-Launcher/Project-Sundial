@@ -16,7 +16,9 @@ use axlauncher_ui::{
 };
 
 use super::image_placeholder;
-use super::images::{ImageState, MAX_DECODED_BYTES, decode, report_failure, skeleton};
+use super::images::{
+    BackdropRequest, ImageState, MAX_DECODED_BYTES, decode, report_failure, skeleton,
+};
 
 const MAX_IMAGES: usize = 128;
 const MAX_ENCODED_IMAGE_BYTES: usize = 8 * 1024 * 1024;
@@ -80,6 +82,7 @@ pub(super) struct ImageCache {
     document: EntityId,
     fetch: ImageFetcher,
     requests: HashMap<SharedUri, ImageRequest>,
+    backdrops: Vec<BackdropRequest>,
     remaining_bytes: Arc<Mutex<usize>>,
 }
 
@@ -91,6 +94,7 @@ impl ImageCache {
                 document: cx.entity_id(),
                 fetch,
                 requests: HashMap::new(),
+                backdrops: Vec::new(),
                 remaining_bytes: Arc::new(Mutex::new(MAX_DECODED_BYTES)),
             }
         })
@@ -147,6 +151,17 @@ impl ImageCache {
         Some(request)
     }
 
+    /// Remembers a backdrop requested through this document so the window asset
+    /// cache does not outlive the `ContentImages` handle that created it.
+    pub(super) fn track_backdrop(&mut self, request: BackdropRequest) {
+        let already_tracked = self.backdrops.iter().any(|tracked| {
+            tracked.image.id == request.image.id && tracked.background == request.background
+        });
+        if !already_tracked {
+            self.backdrops.push(request);
+        }
+    }
+
     pub(super) fn clear(&mut self, cx: &mut App) {
         self.release(cx);
         self.remaining_bytes = Arc::new(Mutex::new(MAX_DECODED_BYTES));
@@ -156,6 +171,10 @@ impl ImageCache {
         for (_, request) in self.requests.drain() {
             request.release(cx);
         }
+        for request in &self.backdrops {
+            request.release(cx);
+        }
+        self.backdrops.clear();
     }
 }
 

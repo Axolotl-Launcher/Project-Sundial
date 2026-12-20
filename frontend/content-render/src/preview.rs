@@ -17,7 +17,7 @@ use super::blocks::{Block, ImageBlock, parse_block};
 use super::html::ImageLinks;
 use super::image_cache::{self, ImageCache, ImageFetchError, ImageFetcher};
 use super::image_preview;
-use super::images::ImageState;
+use super::images::{BackdropRequest, IconBackdrop, ImageState};
 use super::picture::picture;
 
 const MARKDOWN_BLOCK: &str = "markdown-html-block";
@@ -100,11 +100,39 @@ impl ContentImages {
 
     /// The current view redraws when the image finishes loading.
     pub fn load(&self, url: &str, window: &mut Window, cx: &mut App) -> Option<Arc<RenderImage>> {
-        let uri = image_uri(web_url(url.trim(), None)?);
-        match ImageCache::state(&self.0, uri, window, cx) {
+        match self.load_state(Some(url), window, cx) {
             ImageState::Ready(image) => Some(image),
             ImageState::Loading | ImageState::Unavailable => None,
         }
+    }
+
+    /// Distinguishes pending images from missing or failed ones before building a fallback.
+    pub fn load_state(&self, url: Option<&str>, window: &mut Window, cx: &mut App) -> ImageState {
+        let Some(url) = url.and_then(|url| web_url(url.trim(), None)) else {
+            return ImageState::Unavailable;
+        };
+        ImageCache::state(&self.0, image_uri(url), window, cx)
+    }
+
+    /// Derives a small, dimmed Gaussian-blurred backdrop from a loaded icon.
+    /// The returned raster carries a hidden replicated gutter; callers place it
+    /// with the exported `BLURRED_BACKDROP_*` style multipliers. Returns `None`
+    /// while the backdrop is being prepared or if the icon cannot be read;
+    /// callers keep their unblurred fallback until it is ready.
+    pub fn blurred_backdrop(
+        &self,
+        image: &Arc<RenderImage>,
+        background: [u8; 3],
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Arc<RenderImage>> {
+        let request = BackdropRequest {
+            image: Arc::clone(image),
+            background,
+        };
+        self.0
+            .update(cx, |cache, _| cache.track_backdrop(request.clone()));
+        window.use_asset::<IconBackdrop>(&request, cx).flatten()
     }
 }
 
