@@ -82,6 +82,46 @@ fn an_unrecognized_launcher_language_survives_unrelated_updates() {
 }
 
 #[test]
+fn unused_preferences_survive_edits_without_invalidating_the_document() {
+    for (key, value) in [
+        ("default_page", Value::Null),
+        ("telemetry", Value::from("false")),
+        ("default_page", Value::from("instances")),
+        ("telemetry", Value::from(true)),
+    ] {
+        let temp = TempRoot::new();
+        let paths = DataDir::isolated(temp.path()).unwrap();
+        let document = serde_json::json!({
+            "schema_version": 1,
+            "data": {
+                "launcher_language": "zh-CN",
+                "theme": "light",
+                "download_connections": 12,
+                (key): value,
+            }
+        });
+        let path = seed(&paths, &document.to_string());
+        let loaded = load_settings(&paths).unwrap();
+        assert_eq!(loaded.origin, SettingsOrigin::Stored, "{key}");
+        assert_eq!(loaded.data.theme(), ThemeChoice::Light);
+
+        update_settings(&paths, |data| {
+            data.apply_change(SettingsChange::Theme(ThemeChoice::Dark));
+        })
+        .unwrap();
+        let saved: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert_eq!(saved["data"].get(key), Some(&value));
+        let reloaded = load_settings(&paths).unwrap().data;
+        assert_eq!(reloaded.theme(), ThemeChoice::Dark);
+        assert_eq!(
+            reloaded.launcher_language(),
+            LauncherLanguage::SimplifiedChinese
+        );
+        assert_eq!(reloaded.download_limits().0.get(), 12);
+    }
+}
+
+#[test]
 fn a_saved_download_limit_survives_renaming_and_other_settings_edits() {
     for (legacy, current, expected) in [(12, None, 12), (0, None, 256), (12, Some(40), 40)] {
         let temp = TempRoot::new();
