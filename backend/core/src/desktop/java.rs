@@ -124,12 +124,6 @@ impl JavaCatalog {
         self.saved.profile_preference(profile_id)
     }
 
-    /// Resolves a saved choice while its listed executable is available.
-    pub fn profile_runtime(&self, profile_id: &str) -> Option<&JavaRuntimeView> {
-        let path = self.profile_preference(profile_id)?;
-        self.available.iter().find(|runtime| runtime.path() == path)
-    }
-
     pub fn instance_preference(&self, instance: &Instance) -> Option<&Path> {
         if let Some(root) = instance.location().registered_root() {
             self.saved.minecraft_preference(root.id(), instance.name())

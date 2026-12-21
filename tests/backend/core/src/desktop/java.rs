@@ -103,23 +103,20 @@ fn a_saved_profile_runtime_remains_selected_when_its_file_disappears() {
         Err(JavaCatalogError::Unregistered(_))
     ));
     let registered = add(&data, &path).unwrap();
-    set_profile_preference(
-        &data,
-        &lifecycle().events(),
-        "profile",
-        Some(registered.path()),
-    )
-    .unwrap();
+    let selected = Some(registered.path());
+    set_profile_preference(&data, &lifecycle().events(), "profile", selected).unwrap();
 
     let catalog = list(&data).unwrap();
-    let saved = catalog.profile_runtime("profile").unwrap();
-    assert_eq!(saved.major(), 42);
-    assert!(catalog.available().contains(saved));
+    assert_eq!(catalog.profile_preference("profile"), selected);
+    assert_eq!(catalog.available().len(), 1);
+    let runtime = &catalog.available()[0];
+    assert_eq!(runtime.path(), registered.path());
+    assert_eq!(runtime.major(), 42);
 
     std::fs::remove_file(path).unwrap();
     let catalog = list(&data).unwrap();
-    assert!(catalog.profile_runtime("profile").is_none());
-    assert!(catalog.profile_preference("profile").is_some());
+    assert!(catalog.available().is_empty());
+    assert_eq!(catalog.profile_preference("profile"), selected);
 }
 
 #[test]

@@ -78,7 +78,7 @@ fn java_panel_actions_reopen_saved_catalog_and_instance_choices() {
         loaded.preferred().collect::<Vec<_>>(),
         [(42, path.as_path())]
     );
-    assert_eq!(loaded.profile_runtime(&profile).unwrap().major(), 42);
+    assert_eq!(loaded.profile_preference(&profile), Some(path.as_path()));
     let other = "another-instance".to_owned();
     assert!(loaded.profile_preference(&other).is_none());
     let both = Operation::Select {
