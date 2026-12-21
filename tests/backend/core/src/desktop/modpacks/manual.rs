@@ -1,6 +1,12 @@
-use crate::desktop::modpacks::{ModpackResume, install::begin_task};
-use axlauncher_modpack::PlanOptions;
+use std::cell::Cell;
+
+use crate::desktop::modpacks::{
+    ManualFilePrompt, ModpackResume, acquisition::StagedPack, install::begin_task,
+};
+use axlauncher_download_spi::{DownloadFailure, DownloadJob, ExtraDigest, FileDownloader};
+use axlauncher_modpack::{InstallPlan, PlanOptions};
 use axlauncher_spi::curseforge::{CatalogError, File, FileHash, Links, Mod, ModpackCatalog};
+use axlauncher_worker::Cancellation;
 
 use super::{
     BTreeMap, BTreeSet, Fixture, ModpackRequest, ModpackTerminalOutcome, PendingInstall,
@@ -71,7 +77,7 @@ impl ModpackCatalog for RestrictedFile {
     }
 }
 
-async fn restricted_attempt(fixture: &Fixture) -> ModpackResume {
+fn restricted_plan(fixture: &Fixture, automatic: bool) -> InstallPlan {
     let archive = fixture.root.path().join("manual.zip");
     zip(
         &archive,
@@ -85,8 +91,12 @@ async fn restricted_attempt(fixture: &Fixture) -> ModpackResume {
     let pack = block_on(fixture.client.inspect(archive))
         .unwrap()
         .shared_pack();
-    let policy = PlanOptions::default().with_auto_download_restricted(false);
-    let plan = block_on(pack.plan(&BTreeSet::new(), policy, &RestrictedFile)).unwrap();
+    let policy = PlanOptions::default().with_auto_download_restricted(automatic);
+    block_on(pack.plan(&BTreeSet::new(), policy, &RestrictedFile)).unwrap()
+}
+
+async fn restricted_attempt(fixture: &Fixture) -> ModpackResume {
+    let plan = restricted_plan(fixture, false);
     let pending = PendingInstall::new(
         fixture.data.clone(),
         ProfileFolderName::new("Manual").unwrap(),
@@ -100,6 +110,61 @@ async fn restricted_attempt(fixture: &Fixture) -> ModpackResume {
     .await
     .unwrap();
     fixture.suspended.keep(pending, &fixture.events)
+}
+
+struct Outage {
+    attempts: Cell<usize>,
+    recovers: bool,
+}
+
+impl FileDownloader for Outage {
+    async fn download(
+        &self,
+        job: DownloadJob<'_>,
+        _: Option<ExtraDigest>,
+    ) -> Result<(), DownloadFailure> {
+        let attempt = self.attempts.get() + 1;
+        self.attempts.set(attempt);
+        if self.recovers && attempt == 2 {
+            fs::create_dir_all(job.destination.parent().unwrap()).unwrap();
+            fs::write(job.destination, b"abc").unwrap();
+            return Ok(());
+        }
+        Err(DownloadFailure::Unavailable(format!("timeout {attempt}")))
+    }
+}
+
+async fn curseforge_after_outage(recovers: bool) -> Vec<ManualFilePrompt> {
+    let fixture = Fixture::new(game_ready);
+    let owner = begin_task(&fixture.events.download_center(), "Fixture").unwrap();
+    let plan = restricted_plan(&fixture, true);
+    let mut pack = StagedPack::new(plan, &fixture.data, None, owner.stages()).unwrap();
+    let server = Outage {
+        attempts: Cell::new(0),
+        recovers,
+    };
+    pack.download_remaining(&server, 1, &Cancellation::default(), &|_| {})
+        .await
+        .unwrap();
+    assert_eq!(server.attempts.get(), 2);
+    assert_eq!(
+        pack.staging_directory().join("mods/example.jar").exists(),
+        recovers
+    );
+    pack.manual_files()
+}
+
+#[tokio::test]
+async fn curseforge_recovery_needs_no_manual_file() {
+    assert!(curseforge_after_outage(true).await.is_empty());
+}
+
+#[tokio::test]
+async fn curseforge_offers_manual_download_only_after_the_automatic_retry_fails() {
+    let prompts = curseforge_after_outage(false).await;
+    assert_eq!(prompts.len(), 1);
+    assert_eq!(prompts[0].path(), "mods/example.jar");
+    assert_eq!(prompts[0].reason(), Some("timeout 2"));
 }
 
 #[tokio::test]

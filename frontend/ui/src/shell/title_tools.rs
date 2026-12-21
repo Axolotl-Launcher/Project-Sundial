@@ -6,7 +6,7 @@
 use gpui_kit::component::{Sizable as _, spinner::Spinner};
 use gpui_kit::prelude::FluentBuilder;
 
-use crate::gpui::relative;
+use crate::gpui::{ContentMask, canvas, fill};
 use crate::{
     ActiveTheme, App, DesignIcon, Div, Icon, InteractiveElement as _, IntoElement, Palette,
     ParentElement, Pixels, SharedString, Styled, div, h_flex, px, rgb, tokens,
@@ -60,14 +60,19 @@ pub fn title_download_active(
     cx: &App,
 ) -> Div {
     let colors = Palette::current(cx).colors();
-    let fill = progress.map(|percent| {
-        div()
-            .absolute()
-            .top_0()
-            .left_0()
-            .h_full()
-            .w(relative((percent / 100.).clamp(0., 1.)))
-            .bg(rgb(colors.progress_fill))
+    let indicator = progress.map(|percent| {
+        canvas(
+            |_, _, _| (),
+            move |bounds, _, window, _| {
+                // Clip a full-size rounded fill so only the moving edge is straight.
+                let mut mask = ContentMask { bounds };
+                mask.bounds.size.width *= (percent / 100.).clamp(0., 1.);
+                let highlight = fill(bounds, rgb(colors.progress_fill)).corner_radii(PILL_RADIUS);
+                window.with_content_mask(Some(mask), |window| window.paint_quad(highlight));
+            },
+        )
+        .absolute()
+        .inset_0()
     });
     let content = h_flex()
         .relative()
@@ -107,7 +112,7 @@ pub fn title_download_active(
         .rounded(PILL_RADIUS)
         .overflow_hidden()
         .bg(rgb(colors.toolbar))
-        .children(fill)
+        .children(indicator)
         .child(content)
 }
 
