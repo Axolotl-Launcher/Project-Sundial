@@ -51,7 +51,7 @@ fn supply_file(
 pub(super) fn offer_manual(
     file: &Download,
     reason: Option<String>,
-) -> Result<Option<ManualFilePrompt>, String> {
+) -> Result<ManualFilePrompt, String> {
     let Some(url) = file.manual_url() else {
         return Err(format!(
             "{}: {}",
@@ -59,11 +59,11 @@ pub(super) fn offer_manual(
             reason.as_deref().unwrap_or("no download source")
         ));
     };
-    Ok(Some(ManualFilePrompt {
+    Ok(ManualFilePrompt {
         path: file.path().into(),
         url: url.into(),
         reason,
-    }))
+    })
 }
 
 fn copy_verified(source: &Path, destination: &Path, download: &Download) -> io::Result<()> {

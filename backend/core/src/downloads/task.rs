@@ -214,6 +214,12 @@ impl StageHandle {
         }
     }
 
+    pub(in crate::desktop) fn requeue_failed(&self, files: usize, bytes: u64) {
+        if let Some(progress) = self.progress() {
+            progress.requeue_failed(files, bytes);
+        }
+    }
+
     pub fn downloader(&self, options: &DownloadOptions) -> StageDownloader {
         StageDownloader::new(minecraft(options), self.progress())
     }

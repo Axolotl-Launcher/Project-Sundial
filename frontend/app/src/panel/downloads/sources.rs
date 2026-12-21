@@ -25,11 +25,13 @@ pub(super) fn section(sources: &[SourceStatus], cx: &App) -> impl IntoElement + 
                     tr(cx, "downloads.sources.rate"),
                 ],
             )
+            .id("download-source-heading")
             .text_color(cx.theme().muted_foreground),
         )
         .children(sources.iter().map(|sample| {
             let latency = sample.latency.map(|d| format!("{} ms", d.as_millis()));
             let rate = sample.bytes_per_second.map(format_rate);
+            // Labels in each column share a call site, so scope their IDs by service.
             row(
                 "source",
                 [
@@ -39,6 +41,7 @@ pub(super) fn section(sources: &[SourceStatus], cx: &App) -> impl IntoElement + 
                     rate.as_deref().unwrap_or("—"),
                 ],
             )
+            .id(("download-source", sample.name as usize))
         }))
 }
 

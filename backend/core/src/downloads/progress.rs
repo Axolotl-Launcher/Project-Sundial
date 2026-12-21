@@ -66,6 +66,16 @@ impl TransferProgress {
         progress.planned_files = progress.planned_files.max(total);
     }
 
+    pub(super) fn requeue_failed(&self, files: usize, bytes: u64) {
+        let mut progress = self.lock();
+        // Keep the original totals visible while replacement requests start.
+        progress.planned_files = progress.planned_files.max(progress.requested_files);
+        progress.planned_bytes = progress.planned_bytes.max(progress.requested_bytes);
+        progress.requested_files = progress.requested_files.saturating_sub(files);
+        progress.requested_bytes = progress.requested_bytes.saturating_sub(bytes);
+        progress.failed = progress.failed.saturating_sub(files);
+    }
+
     pub fn snapshot(&self) -> ProgressSnapshot {
         let progress = self.lock();
         let in_flight = progress.active.values().map(Live::bytes).sum::<u64>();

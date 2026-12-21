@@ -3,7 +3,10 @@
 
 use super::*;
 use axlauncher_core::desktop::settings::LauncherLanguage;
-use axlauncher_ui::{AppContext, Context, Palette, Render, Window, WindowOptions, kit, px, size};
+use axlauncher_ui::{
+    AppContext, Context, ElementId, Palette, Render, Role, Window, WindowOptions,
+    accessibility_snapshots, kit, px, size,
+};
 use gpui::{TestAppContext, VisualTestContext};
 use std::time::Duration;
 
@@ -12,19 +15,27 @@ struct SourceList;
 impl Render for SourceList {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         section(
-            &[SourceStatus {
-                name: SourceName::MinecraftLibraries,
-                state: SourceState::Degraded,
-                latency: Some(Duration::from_millis(120)),
-                bytes_per_second: Some(2 << 20),
-            }],
+            &[
+                SourceStatus {
+                    name: SourceName::MinecraftLibraries,
+                    state: SourceState::Degraded,
+                    latency: Some(Duration::from_millis(120)),
+                    bytes_per_second: Some(2 << 20),
+                },
+                SourceStatus {
+                    name: SourceName::Mcim,
+                    state: SourceState::Degraded,
+                    latency: None,
+                    bytes_per_second: None,
+                },
+            ],
             cx,
         )
     }
 }
 
 #[test]
-fn recent_sources_align_latency_and_speed_in_both_languages() -> gpui::Result<()> {
+fn recent_sources_expose_each_cell_and_align_columns_in_both_languages() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let (handle, _) = app.update(|cx| {
         kit::init(cx);
@@ -50,6 +61,16 @@ fn check_columns(window: &mut VisualTestContext, language: LauncherLanguage, wid
         crate::i18n::set_language(language, cx);
         window.refresh();
         window.draw(cx).clear(cx);
+        let table = ElementId::from("download-sources");
+        let nodes = accessibility_snapshots(window);
+        let cells: Vec<_> = nodes
+            .iter()
+            .filter(|node| node.role() == Some(Role::Label) && node.path().contains(&table))
+            .filter_map(|node| node.value())
+            .collect();
+        assert_eq!(cells.len(), 12, "header and two source rows: {cells:?}");
+        let degraded = state(SourceState::Degraded, cx);
+        assert_eq!(cells.iter().filter(|&&value| value == degraded).count(), 2);
         assert_eq!(
             state(SourceState::Open, cx),
             match language {

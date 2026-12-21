@@ -34,10 +34,8 @@ impl RootView {
     pub(in crate::panel) fn instance_picker_art(
         &self,
         entry: &Instance,
-        window: &mut Window,
-        cx: &mut axlauncher_ui::App,
     ) -> impl Fn(&axlauncher_ui::App) -> AnyElement + use<> {
-        self.library.art.picker_art(entry, window, cx)
+        self.library.art.picker_art(entry)
     }
 
     pub(in crate::panel) fn instance_banner(
