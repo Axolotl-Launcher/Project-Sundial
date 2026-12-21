@@ -357,6 +357,7 @@ fn check_title_layout(window: &mut VisualTestContext) {
         "{path:?} {drag:?}"
     );
     assert!(drag.size.width >= px(54.), "{drag:?}");
+    assert!(window.debug_bounds("workflow-back").unwrap().size.width >= px(44.));
 }
 
 #[test]
