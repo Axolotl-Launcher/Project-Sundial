@@ -24,7 +24,7 @@ Axolotl-2.0.app/
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>AXLauncher</string>
+  <key>CFBundleName</key><string>Axolotl-2.0</string>
   <key>CFBundleDisplayName</key><string>Axolotl-2.0</string>
   <key>CFBundleIdentifier</key><string>com.axolotl.axlauncher</string>
   <key>CFBundleVersion</key><string>0.1.0</string>
