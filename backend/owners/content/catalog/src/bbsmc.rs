@@ -29,7 +29,7 @@ impl Catalog {
 
     /// Searches BBSMC's catalog with the modpack facet on every request.
     pub async fn search(&self, mut search: Search) -> Result<SearchPage, String> {
-        search.facets.push(vec![Facet {
+        search.require_any([Facet {
             field: FacetField::ProjectType,
             comparison: Comparison::Equal,
             value: "modpack".into(),

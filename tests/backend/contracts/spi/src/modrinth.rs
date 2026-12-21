@@ -54,11 +54,11 @@ fn validates_hashes_batches_filters_and_artifact_coordinates() {
         Err(CatalogError::InvalidRequest)
     );
     let mut search = Search::new("demo", 20, 10).unwrap();
-    search.facets = vec![vec![Facet {
+    search.require_any([Facet {
         field: FacetField::Downloads,
         comparison: Comparison::GreaterOrEqual,
         value: "many".into(),
-    }]];
+    }]);
     assert_eq!(
         Operation::Search(search).validate(),
         Err(CatalogError::InvalidRequest)
