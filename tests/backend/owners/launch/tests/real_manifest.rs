@@ -137,7 +137,7 @@ fn build_command(
         game_root: GameDir::new(root, GameLayout::Axolotl),
         game_directory: instance.clone(),
         natives_directory: instance.join("natives"),
-        launcher_name: "Axolotl Launcher".into(),
+        launcher_name: "Axolotl-2.0".into(),
         launcher_version: "0.1.0".into(),
         version_name: None,
         game_marker: None,

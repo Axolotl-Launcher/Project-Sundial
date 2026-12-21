@@ -38,7 +38,7 @@ impl AuthNetwork for MockHttp {
         assert_eq!(
             request.user_agent,
             format!(
-                "Axolotl-Launcher/{} ({})",
+                "Axolotl-2.0/{} ({})",
                 env!("CARGO_PKG_VERSION"),
                 env!("CARGO_PKG_REPOSITORY")
             )

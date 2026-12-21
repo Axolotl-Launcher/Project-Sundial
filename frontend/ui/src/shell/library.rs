@@ -367,7 +367,7 @@ fn theme_sample(palette: Palette) -> Div {
         .h_full()
         .rounded_md()
         .overflow_hidden()
-        .child(landscape("Axolotl"));
+        .child(landscape("Axolotl-2.0"));
     v_flex()
         .rounded_md()
         .bg(rgb(colors.card))

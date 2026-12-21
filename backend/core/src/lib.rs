@@ -12,4 +12,4 @@ pub mod host_bootstrap;
 mod launch_accounts;
 mod secrets;
 
-pub const BRAND_NAME: &str = "Axolotl";
+pub const BRAND_NAME: &str = "Axolotl-2.0";

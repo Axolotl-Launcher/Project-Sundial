@@ -100,9 +100,9 @@ fn reply_to(
     match authorization_reply(request.uri().query().unwrap_or_default(), state) {
         Some(result) => {
             let message = if result.is_ok() {
-                "Return to Axolotl Launcher to finish signing in."
+                "Return to Axolotl-2.0 to finish signing in."
             } else {
-                "Microsoft sign-in was declined. Return to Axolotl Launcher."
+                "Microsoft sign-in was declined. Return to Axolotl-2.0."
             };
             *reply.lock().expect("callback result lock") = Some(result);
             response(StatusCode::OK, message)

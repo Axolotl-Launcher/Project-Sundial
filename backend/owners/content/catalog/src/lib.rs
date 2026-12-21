@@ -8,7 +8,7 @@ pub mod modrinth;
 pub mod news;
 
 const USER_AGENT: &str = concat!(
-    "Axolotl-Launcher/",
+    "Axolotl-2.0/",
     env!("CARGO_PKG_VERSION"),
     " (",
     env!("CARGO_PKG_REPOSITORY"),

@@ -9,7 +9,7 @@ three things around it; this directory holds the ones that live in the repo.
 ## Layout a bundle must have
 
 ```
-Axolotl Launcher.app/
+Axolotl-2.0.app/
   Contents/
     Info.plist
     MacOS/axlauncher        <- node scripts/desktop.ts build
@@ -25,7 +25,7 @@ Axolotl Launcher.app/
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key><string>AXLauncher</string>
-  <key>CFBundleDisplayName</key><string>Axolotl Launcher</string>
+  <key>CFBundleDisplayName</key><string>Axolotl-2.0</string>
   <key>CFBundleIdentifier</key><string>com.axolotl.axlauncher</string>
   <key>CFBundleVersion</key><string>0.1.0</string>
   <key>CFBundleShortVersionString</key><string>0.1.0</string>
@@ -43,10 +43,10 @@ Axolotl Launcher.app/
 
 ```bash
 node scripts/desktop.ts build
-mkdir -p "Axolotl Launcher.app/Contents/MacOS" "Axolotl Launcher.app/Contents/Resources"
-cp target/release/axlauncher "Axolotl Launcher.app/Contents/MacOS/"
-cp packaging/macos/Info.plist "Axolotl Launcher.app/Contents/"
-cp packaging/icons/axolotl-launcher.icns "Axolotl Launcher.app/Contents/Resources/AppIcon.icns"
+mkdir -p "Axolotl-2.0.app/Contents/MacOS" "Axolotl-2.0.app/Contents/Resources"
+cp target/release/axlauncher "Axolotl-2.0.app/Contents/MacOS/"
+cp packaging/macos/Info.plist "Axolotl-2.0.app/Contents/"
+cp packaging/icons/axolotl-launcher.icns "Axolotl-2.0.app/Contents/Resources/AppIcon.icns"
 ```
 
 ## Signing and notarising
@@ -57,9 +57,9 @@ signs every worker library before embedding it so the process can load it with
 hardened runtime library validation enabled. Then sign and notarize the bundle:
 
 ```bash
-codesign --force --options runtime --sign "$AXLAUNCHER_MACOS_SIGN_IDENTITY" "Axolotl Launcher.app"
-xcrun notarytool submit "Axolotl Launcher.app" --keychain-profile <profile> --wait
-xcrun stapler staple "Axolotl Launcher.app"
+codesign --force --options runtime --sign "$AXLAUNCHER_MACOS_SIGN_IDENTITY" "Axolotl-2.0.app"
+xcrun notarytool submit "Axolotl-2.0.app" --keychain-profile <profile> --wait
+xcrun stapler staple "Axolotl-2.0.app"
 ```
 
 Both steps need an Apple Developer account and credentials that must never be

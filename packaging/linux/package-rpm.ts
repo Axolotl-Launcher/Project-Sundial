@@ -63,7 +63,7 @@ Version:        ${version}
 Release:        1
 Summary:        Minecraft launcher
 License:        GPL-3.0-only AND OFL-1.1-RFN
-URL:            https://github.com/Axolotl-Launcher/Project-Sundial
+URL:            https://github.com/Axolotl-Launcher/Axolotl-2.0
 BuildArch:      ${architecture}
 # Vulkan replaced OpenGL as the game's default renderer, so the loader is a
 # runtime dependency rather than an optional backend.
@@ -77,7 +77,7 @@ Requires:       freetype
 %global _build_id_links none
 
 %description
-Axolotl Launcher installs, launches and manages Minecraft instances. It reads
+Axolotl-2.0 installs, launches and manages Minecraft instances. It reads
 the upstream manifests, bundles no Mojang code, and keeps its own data under
 AXLauncher in the system data directory.
 

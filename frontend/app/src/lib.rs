@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Axolotl Launcher desktop views and window wiring.
+//! Axolotl-2.0 desktop views and window wiring.
 //!
 //! This crate owns the root view platform shells open, and is the only crate
 //! that combines `axlauncher_core` with `axlauncher_ui`. State lives here in
@@ -87,7 +87,7 @@ impl Startup {
     }
 }
 
-/// Opens the Axolotl Launcher window and runs the GPUI event loop.
+/// Opens the Axolotl-2.0 window and runs the GPUI event loop.
 ///
 /// The host initializes logging, the event bus and the startup snapshot. This
 /// function owns GPUI state and window execution only.
@@ -199,11 +199,11 @@ fn open_main_window(
     } else {
         lifecycle.observe(Stage::Ready, StageStatus::Failed);
         if let Some(reaper) = lifecycle.begin_shutdown() {
-            tracing::error!("failed to open the Axolotl Launcher window");
+            tracing::error!("failed to open the Axolotl-2.0 window");
             finish_app_exit(Some(reaper), || flush_logs());
         }
     }
-    window.expect("failed to open the Axolotl Launcher window");
+    window.expect("failed to open the Axolotl-2.0 window");
 }
 
 pub(crate) fn palette_for(theme: ThemeChoice) -> Palette {

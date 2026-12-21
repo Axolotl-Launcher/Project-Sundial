@@ -60,7 +60,7 @@ edition = "2024"
 # clippy.toml's msrv. 1.100.0 is the oldest version this workspace has actually
 # been built with; raise it when you verify a newer one, never in advance.
 rust-version = "1.100.0"
-repository = "https://github.com/Axolotl-Launcher/Project-Sundial"
+repository = "https://github.com/Axolotl-Launcher/Axolotl-2.0"
 # GPL-3.0-only applies to every crate in this workspace.
 license = "GPL-3.0-only"
 

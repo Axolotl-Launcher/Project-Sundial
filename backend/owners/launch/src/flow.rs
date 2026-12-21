@@ -24,7 +24,7 @@ use crate::version::{self, Version, VersionError};
 mod skin_pack;
 
 /// The launcher name the game is told about.
-const LAUNCHER_NAME: &str = "Axolotl Launcher";
+const LAUNCHER_NAME: &str = "Axolotl-2.0";
 
 /// The launcher version the game is told about.
 const LAUNCHER_VERSION: &str = env!("CARGO_PKG_VERSION");
