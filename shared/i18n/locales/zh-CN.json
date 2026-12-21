@@ -910,7 +910,7 @@
   "modpacks.cancel": "取消",
   "modpacks.choose-archive": "选择整合包压缩文件",
   "modpacks.continue": "继续安装",
-  "modpacks.datapacks": "数据包已保存到实例的 datapacks 文件夹。在原版 Minecraft 中，可在创建世界时添加，或将其复制到现有世界的 datapacks 文件夹。",
+  "modpacks.datapacks": "原版游戏请在创建世界时添加实例 datapacks 文件夹中的数据包，或将它们复制到已有世界的 datapacks 文件夹。",
   "modpacks.folder-name": "实例文件夹名称",
   "modpacks.import": "导入整合包…",
   "modpacks.install": "安装整合包",

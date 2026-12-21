@@ -910,7 +910,7 @@
   "modpacks.cancel": "Cancel",
   "modpacks.choose-archive": "Choose a modpack archive",
   "modpacks.continue": "Continue installation",
-  "modpacks.datapacks": "Data packs were saved in the instance’s datapacks folder. In vanilla Minecraft, add them when creating a world or copy them into an existing world’s datapacks folder.",
+  "modpacks.datapacks": "In vanilla Minecraft, add packs from this instance’s datapacks folder when creating a world, or copy them to an existing world’s datapacks folder.",
   "modpacks.folder-name": "Instance folder name",
   "modpacks.import": "Import modpack…",
   "modpacks.install": "Install pack",
