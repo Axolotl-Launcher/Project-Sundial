@@ -10,17 +10,10 @@ impl MarkedChild {
         #[cfg(windows)]
         let mut command = {
             let mut command = Command::new("cmd");
-            command.args([
-                "/C",
-                "ping",
-                "-n",
-                "30",
-                "127.0.0.1",
-                ">NUL",
-                "&",
-                "rem",
-                marker,
-            ]);
+            // Keep the marked shell alive on stdin without leaving a timing process behind.
+            command
+                .args(["/D", "/Q", "/K", "rem", marker])
+                .stdin(Stdio::piped());
             command
         };
         #[cfg(unix)]
