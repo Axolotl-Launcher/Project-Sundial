@@ -72,7 +72,7 @@ Architecture: ${packageArchitecture}
 Installed-Size: ${installedSize}
 Depends: libc6 (>= 2.35), libgcc-s1, libxcb1, libxkbcommon0, libxkbcommon-x11-0, libfontconfig1, libfreetype6, libvulkan1
 Maintainer: Axolotl Team <xastronot233@gmail.com>
-Homepage: https://github.com/Axolotl-Launcher/Axolotl-2.0
+Homepage: https://github.com/Axolotl-Launcher/Project-Sundial
 Description: Minecraft launcher
  Axolotl Launcher installs, launches and manages Minecraft instances. It reads
  the upstream manifests, bundles no Mojang code, and keeps its own data under

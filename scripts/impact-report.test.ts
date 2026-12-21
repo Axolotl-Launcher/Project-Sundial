@@ -28,7 +28,7 @@ const group: TestGroup = {
 
 function report(overrides: Partial<ImpactReport> = {}): ImpactReport {
   return {
-    repository: "Axolotl-Launcher/Axolotl-2.0",
+    repository: "Axolotl-Launcher/Project-Sundial",
     pullRequest: 34,
     headSha: "a".repeat(SHA_LENGTH),
     baseSha: "b".repeat(SHA_LENGTH),

@@ -31,7 +31,7 @@ const RUNTIMES: Record<Architecture, RuntimeSpec> = {
 };
 
 const USER_AGENT =
-  "axlauncher-appimage-packaging (+https://github.com/Axolotl-Launcher/Axolotl-2.0)";
+  "axlauncher-appimage-packaging (+https://github.com/Axolotl-Launcher/Project-Sundial)";
 const DEFAULT_ATTEMPTS = 4;
 const INITIAL_BACKOFF_MS = 1_000;
 const MAX_BACKOFF_MS = 8_000;
