@@ -7,10 +7,11 @@ use axlauncher_core::desktop::{
     instance_model::{Instance, InstanceId},
     instance_queries::InstanceArt,
 };
+use axlauncher_ui as gpui;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, Div, FontWeight, Image, ImageFormat, ImageSource, Img, ObjectFit, Pixels,
-    Window, div, img, library, project_cover, px,
+    AnyElement, App, Div, FontWeight, Image, ImageFormat, Img, IntoElement, ObjectFit, Pixels,
+    RenderOnce, Window, div, img, library, project_cover, px,
 };
 
 use std::{
@@ -28,6 +29,46 @@ fn rounded_image(image: Img, radius: Pixels) -> Img {
         .size_full()
         .object_fit(ObjectFit::Cover)
         .rounded(radius)
+}
+
+#[derive(Clone)]
+enum ArtSource {
+    Custom(Arc<Image>),
+    Project(ContentImages, String),
+}
+
+impl ArtSource {
+    fn picture(self, window: &mut Window, cx: &mut App) -> Option<Img> {
+        match self {
+            Self::Custom(image) => Some(img(image)),
+            Self::Project(images, url) => images.load(&url, window, cx).map(img),
+        }
+    }
+}
+
+// Opening the menu runs in an input handler. Only the rendered row can subscribe to image loads.
+#[derive(Clone, IntoElement)]
+struct PickerArt {
+    icon: Option<ArtSource>,
+    letters: String,
+}
+
+impl RenderOnce for PickerArt {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let picture = self.icon.and_then(|icon| icon.picture(window, cx));
+        div()
+            .size(px(36.))
+            .flex_shrink_0()
+            .rounded(px(9.))
+            .bg(axlauncher_ui::SurfaceLevels::current(cx).floor)
+            .flex()
+            .items_center()
+            .justify_center()
+            .font_weight(FontWeight::BOLD)
+            .text_sm()
+            .when(picture.is_none(), |well| well.child(self.letters))
+            .children(picture.map(|image| rounded_image(image, px(9.))))
+    }
 }
 
 pub(super) struct Artwork {
@@ -216,30 +257,12 @@ impl Artwork {
             .children(icon.map(|image| rounded_image(image, radius - px(2.))))
     }
 
-    pub(super) fn picker_art(
-        &self,
-        entry: &Instance,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> impl Fn(&App) -> AnyElement + use<> {
-        let icon = self.source(entry, InstanceArt::Icon, window, cx);
-        let letters = initials(entry);
-        move |cx| {
-            let picture = icon.clone().map(|image| rounded_image(img(image), px(9.)));
-            div()
-                .size(px(36.))
-                .flex_shrink_0()
-                .rounded(px(9.))
-                .bg(axlauncher_ui::SurfaceLevels::current(cx).floor)
-                .flex()
-                .items_center()
-                .justify_center()
-                .font_weight(FontWeight::BOLD)
-                .text_sm()
-                .when(picture.is_none(), |well| well.child(letters.clone()))
-                .children(picture)
-                .into_any_element()
-        }
+    pub(super) fn picker_art(&self, entry: &Instance) -> impl Fn(&App) -> AnyElement + use<> {
+        let art = PickerArt {
+            icon: self.source(entry, InstanceArt::Icon),
+            letters: initials(entry),
+        };
+        move |_| art.clone().into_any_element()
     }
 
     fn picture(
@@ -249,29 +272,23 @@ impl Artwork {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<Img> {
-        self.source(entry, kind, window, cx).map(img)
+        self.source(entry, kind)?.picture(window, cx)
     }
 
-    fn source(
-        &self,
-        entry: &Instance,
-        kind: InstanceArt,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<ImageSource> {
+    fn source(&self, entry: &Instance, kind: InstanceArt) -> Option<ArtSource> {
         let custom = self
             .custom
             .get(&(entry.id(), kind))
             .and_then(|art| art.image.clone());
         if let Some(image) = custom {
-            return Some(image.into());
+            return Some(ArtSource::Custom(image));
         }
         let urls = self.projects.get(&key(entry)?)?;
         let url = match kind {
             InstanceArt::Cover => urls.cover.as_deref()?,
             InstanceArt::Icon => urls.icon.as_deref()?,
         };
-        self.images.load(url, window, cx).map(Into::into)
+        Some(ArtSource::Project(self.images.clone(), url.to_owned()))
     }
 
     pub(super) fn new(cx: &mut App) -> Self {
@@ -301,3 +318,7 @@ fn initials(entry: &Instance) -> String {
         .collect::<String>()
         .to_uppercase()
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/frontend/app/src/panel/instances/library/artwork_cache.rs"]
+mod tests;
