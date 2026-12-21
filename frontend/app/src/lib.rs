@@ -55,7 +55,7 @@ const APP_ID: &str = "com.axolotl.axlauncher";
 pub(crate) use axlauncher_core::desktop::bootstrap::StartupState as Loaded;
 
 #[cfg(test)]
-pub(crate) use tests::scan_instances;
+pub(crate) use tests::{commit_profile_rename, scan_instances};
 
 pub(crate) struct Startup {
     pub(crate) palette: Palette,
