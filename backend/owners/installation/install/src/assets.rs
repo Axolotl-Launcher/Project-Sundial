@@ -118,9 +118,8 @@ impl AssetIndexDocument {
 /// The library artifacts `libraries` names for `target` that are absent or the
 /// wrong size under `game_root`.
 ///
-/// The list includes jars that are never classpath entries, such as the native
-/// classifier archives a modern manifest declares: the game still needs them
-/// extracted, so an install that skipped them would leave `natives/` empty.
+/// Include archives needed for native extraction even when the manifest
+/// excludes them from the runtime classpath.
 pub fn missing_libraries(
     game_root: &GameDir,
     libraries: &[Library],
