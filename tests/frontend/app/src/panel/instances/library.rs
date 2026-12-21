@@ -233,7 +233,7 @@ fn seed_browser(root: &std::path::Path) {
     .unwrap();
 }
 
-fn wait_for(window: &mut VisualTestContext, selector: &'static str) {
+pub(super) fn wait_for(window: &mut VisualTestContext, selector: &'static str) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
         window.run_until_parked();

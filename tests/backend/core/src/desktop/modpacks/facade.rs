@@ -25,6 +25,8 @@ use crate::desktop::{
     settings::{DownloadOptions, SettingsSnapshot},
 };
 
+#[path = "artwork.rs"]
+mod artwork;
 #[path = "catalog_admission.rs"]
 mod catalog_admission;
 #[path = "inspect.rs"]

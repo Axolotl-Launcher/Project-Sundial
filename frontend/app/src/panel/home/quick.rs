@@ -55,7 +55,7 @@ impl RootView {
         if !self.home_page_is_open() {
             return;
         }
-        self.load_pack_artwork(cx);
+        self.load_instance_artwork(cx);
         let Some(instance) = self.instances.selected().cloned() else {
             return;
         };
@@ -156,7 +156,7 @@ impl RootView {
         entries.sort_by_key(|entry| std::cmp::Reverse(entry.last()));
         entries
     }
-    pub(super) fn home_recent(&self, window: &mut Window, cx: &mut Context<'_, Self>) -> Div {
+    pub(super) fn home_recent(&self, cx: &mut Context<'_, Self>) -> Div {
         let mut tabs = h_flex()
             .gap_2()
             .w_full()
@@ -174,7 +174,7 @@ impl RootView {
             .label(tr(cx, "home.recent.all"))
             .icon(DesignIcon::ChevronRight)
             .on_click(cx.listener(|_, _, window, cx| Self::open_all(window, cx)));
-        let rows = self.quick_rows(recent::RECENT_LIMIT, window, cx);
+        let rows = self.quick_rows(recent::RECENT_LIMIT, cx);
         v_flex()
             .w_full()
             .max_w(px(620.))
@@ -211,7 +211,7 @@ impl RootView {
                 cx.notify();
             }))
     }
-    fn quick_rows(&self, limit: usize, window: &mut Window, cx: &mut Context<'_, Self>) -> Div {
+    fn quick_rows(&self, limit: usize, cx: &mut Context<'_, Self>) -> Div {
         let mut list = v_flex().gap_1().w_full();
         let entries = self.entries();
         let quick = &self.home.quick;
@@ -234,20 +234,14 @@ impl RootView {
         }
         let time = recent::now();
         for item in entries.into_iter().take(limit) {
-            list = list.child(self.quick_row(item, time, window, cx));
+            list = list.child(self.quick_row(item, time, cx));
         }
         list
     }
-    fn quick_row(
-        &self,
-        item: Entry<'_>,
-        time: u64,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
+    fn quick_row(&self, item: Entry<'_>, time: u64, cx: &mut Context<'_, Self>) -> AnyElement {
         let target = match item {
             Entry::Instance(i) => {
-                return self.home_recent_row(i, time, window, cx).into_any_element();
+                return self.home_recent_row(i, time, cx).into_any_element();
             }
             Entry::World(w) => QuickTarget::World(w),
             Entry::Server(s, last) => QuickTarget::Server(s, last, self.server_detail(s, cx)),
@@ -261,7 +255,7 @@ impl RootView {
         let view = cx.entity();
         let label = tr(cx, "home.recent.title");
         open_quiet_dialog(window, cx, move |dialog, window, cx| {
-            let rows = view.update(cx, |root, cx| root.quick_rows(usize::MAX, window, cx));
+            let rows = view.update(cx, |root, cx| root.quick_rows(usize::MAX, cx));
             dialog
                 .title(label)
                 .width(px(660.).min(window.viewport_size().width - px(48.)))

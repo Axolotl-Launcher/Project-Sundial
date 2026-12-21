@@ -12,19 +12,33 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum ArtworkImage {
+    Custom(Vec<u8>),
+    Pack(Vec<u8>),
+}
+
 pub fn load_artwork(
     kind: InstanceArt,
     events: &DesktopEvents,
     entry: &Instance,
-) -> Reply<Option<Vec<u8>>, BrowseError> {
+) -> Reply<Option<ArtworkImage>, BrowseError> {
     let directory = entry.location().directory().to_owned();
     browser::query(events, move || read(kind, &directory))
 }
 
-fn read(kind: InstanceArt, directory: &Path) -> io::Result<Option<Vec<u8>>> {
+fn read(kind: InstanceArt, directory: &Path) -> io::Result<Option<ArtworkImage>> {
     let root = DiagnosticDirectory::open(directory)?;
     match root.file(&kind.relative_path()) {
-        Ok(file) => normalize(kind, file).map(Some),
+        Ok(file) => normalize(kind, file).map(ArtworkImage::Custom).map(Some),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => read_pack(kind, &root),
+        Err(error) => Err(error),
+    }
+}
+
+fn read_pack(kind: InstanceArt, root: &DiagnosticDirectory) -> io::Result<Option<ArtworkImage>> {
+    match root.file(&kind.pack_relative_path()) {
+        Ok(file) => normalize(kind, file).map(ArtworkImage::Pack).map(Some),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
@@ -36,7 +50,7 @@ pub fn save_artwork(
     data: DataRoot,
     entry: Instance,
     source: Option<PathBuf>,
-) -> Reply<Option<Vec<u8>>, InstanceCommandError> {
+) -> Reply<Option<ArtworkImage>, InstanceCommandError> {
     let root = entry
         .location()
         .registered_root()
@@ -52,10 +66,16 @@ pub fn save_artwork(
             .ok_or_else(|| edit_error(io::ErrorKind::InvalidInput))?;
         let _writer = target.files(&data.0).map_err(edit_error)?;
         // Shared Minecraft instances still own their artwork in versions/<folder>.
-        InstanceFiles::new(entry.location().directory())
-            .set_artwork(kind, bytes.as_deref())
-            .map_err(edit_error)?;
-        Ok(bytes)
+        let directory = entry.location().directory();
+        let files = InstanceFiles::new(directory);
+        if let Some(bytes) = bytes {
+            files.set_artwork(kind, Some(&bytes)).map_err(edit_error)?;
+            return Ok(Some(ArtworkImage::Custom(bytes)));
+        }
+        let root = DiagnosticDirectory::open(directory).map_err(edit_error)?;
+        let original = read_pack(kind, &root).map_err(edit_error)?;
+        files.set_artwork(kind, None).map_err(edit_error)?;
+        Ok(original)
     })
 }
 

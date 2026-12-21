@@ -119,70 +119,6 @@ pub fn banner_text() -> Hsla {
     rgb(0xf6f7ff).into()
 }
 
-/// A block landscape for local instances with no catalog artwork.
-pub fn landscape(name: &str) -> Div {
-    let seed = name.bytes().fold(0usize, |n, b| {
-        n.wrapping_mul(31).wrapping_add(usize::from(b))
-    });
-    let (sky, horizon, far, near) = match seed % 4 {
-        0 => (0x626ba9, 0xffc599, 0x88677a, 0x343652),
-        1 => (0x649ccd, 0xffdfbb, 0x5b8890, 0x284b55),
-        2 => (0x735d9d, 0xffadc4, 0x905e92, 0x433556),
-        _ => (0x6398c2, 0xd1effa, 0x66909f, 0x264662),
-    };
-    div()
-        .size_full()
-        .relative()
-        .overflow_hidden()
-        .rounded_t(crate::discover_card::COVER_RADIUS)
-        .bg(linear_gradient(
-            180.,
-            linear_color_stop(rgb(sky), 0.),
-            linear_color_stop(rgb(horizon), 0.77),
-        ))
-        .child(
-            div()
-                .absolute()
-                .top(crate::relative(0.28))
-                .left(crate::relative(0.62))
-                .size(px(26.))
-                .bg(rgb(0xffedc7)),
-        )
-        .child(
-            crate::canvas(
-                |_, _, _| (),
-                move |bounds, (), window, _| {
-                    draw_ridges(bounds, window, seed, far, near);
-                },
-            )
-            .absolute()
-            .inset_0(),
-        )
-}
-fn draw_ridges(
-    bounds: crate::Bounds<crate::Pixels>,
-    window: &mut crate::Window,
-    seed: usize,
-    far: u32,
-    near: u32,
-) {
-    let step = bounds.size.width / 48.;
-    for (layer, color) in [(0, far), (1, near)] {
-        for x in 0..48 {
-            let phase = ((x + seed % 37 + layer * 11) as f32) * 0.23;
-            let units =
-                (phase.sin() * 3. + (phase * 2.4).cos() * 1.6).round() + 11. - layer as f32 * 5.;
-            let h = bounds.size.height * (units / 24.);
-            let start = crate::point(bounds.left() + step * x, bounds.bottom() - h);
-            let width = (step + px(0.5)).min(bounds.right() - start.x);
-            window.paint_quad(crate::fill(
-                crate::Bounds::new(start, crate::size(width, h)),
-                rgb(color),
-            ));
-        }
-    }
-}
-
 /// Shared grouping and heading for launcher and instance preferences.
 pub fn settings_group(title: &'static str, icon: crate::DesignIcon, cx: &App) -> Div {
     settings_group_with_actions(title, icon, None::<Div>, cx)
@@ -367,7 +303,7 @@ fn theme_sample(palette: Palette) -> Div {
         .h_full()
         .rounded_md()
         .overflow_hidden()
-        .child(landscape("Axolotl"));
+        .bg(colors.recessed());
     v_flex()
         .rounded_md()
         .bg(rgb(colors.card))

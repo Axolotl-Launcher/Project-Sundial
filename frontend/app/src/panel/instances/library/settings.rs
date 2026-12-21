@@ -34,7 +34,7 @@ impl RootView {
             let width = px(620.).min(window.viewport_size().width - px(48.));
             let height = (window.viewport_size().height - px(160.)).max(px(140.));
             let content = root
-                .update(cx, |view, cx| view.settings_body(&path, id, window, cx))
+                .update(cx, |view, cx| view.settings_body(&path, id, cx))
                 .ok()
                 .flatten()
                 .unwrap_or_else(|| div().child(tr(cx, "content-index.no-instance")));
@@ -56,11 +56,10 @@ impl RootView {
         &self,
         path: &Path,
         id: InstanceId,
-        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Option<Div> {
         let entry = self.instances.find(path).filter(|entry| entry.id() == id)?;
-        let (cover, badge) = self.library.art.instance_art(entry, false, window, cx);
+        let (cover, badge) = self.library.art.instance_art(entry, false, cx);
         let identity = v_flex()
             .min_w_0()
             .flex_1()
@@ -134,7 +133,7 @@ impl RootView {
             InstanceArt::Icon => ("instance-settings.icon", "instance-settings.reset-icon"),
             InstanceArt::Cover => ("instance-settings.cover", "instance-settings.reset-cover"),
         };
-        let art = self.library.art.custom((entry.id(), kind));
+        let art = self.library.art.state((entry.id(), kind));
         let busy = self.paths.is_none()
             || art.is_some_and(|art| art.busy())
             || self.instance_folder_is_busy(entry.location().directory());

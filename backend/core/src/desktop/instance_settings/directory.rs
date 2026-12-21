@@ -20,7 +20,7 @@ const DIRECTORY_READ: CallbackOptions =
 #[path = "artwork.rs"]
 mod artwork;
 pub(super) use artwork::normalize_pack_artwork;
-pub use artwork::{load_artwork, save_artwork};
+pub use artwork::{ArtworkImage, load_artwork, save_artwork};
 pub use axlauncher_storage::InstanceArt;
 
 #[path = "browser.rs"]
