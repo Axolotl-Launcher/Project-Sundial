@@ -14,6 +14,7 @@ use axlauncher_storage::{DataDir, DataPath};
 
 use super::acquisition::StagedPack;
 use super::archive::{CatalogInstall, PackArchive};
+use super::artwork::{ArtworkSource, Images};
 use super::{
     ManualFilePrompt, ModpackInstallError, ModpackPackState, ModpackProgressEvent, blocking,
 };
@@ -31,6 +32,7 @@ pub(super) struct PendingInstall {
     owner: TaskOwner,
     pack: StagedPack,
     link: Option<PackLink>,
+    artwork: Option<ArtworkSource>,
     archive: Option<PackArchive>,
     data: DataDir,
     game: Game,
@@ -53,7 +55,7 @@ impl PendingInstall {
         folder: ProfileFolderName,
         plan: InstallPlan,
         minecraft: Option<(MinecraftRoot, String)>,
-        (owner, link): (TaskOwner, Option<PackLink>),
+        (owner, link): (TaskOwner, Option<(PackLink, ArtworkSource)>),
     ) -> Result<Self, ModpackInstallError> {
         blocking(move || Self::create_pending(data, folder, plan, minecraft, (owner, link), None))
             .await?
@@ -99,6 +101,9 @@ impl PendingInstall {
     }
 
     pub(super) fn set_catalog(&mut self, catalog: CatalogInstall) {
+        if !self.is_upgrade() {
+            self.artwork = Some(catalog.artwork);
+        }
         self.link = Some(catalog.link);
         self.archive = Some(catalog.archive);
     }
@@ -160,7 +165,7 @@ impl PendingInstall {
             signal.clone(),
             report_pack.clone(),
         );
-        let (files, game_version) = await_preparation(
+        let (files, game_version, images) = await_preparation(
             files,
             resolve_game(
                 version,
@@ -171,6 +176,7 @@ impl PendingInstall {
                 progress,
                 run_game,
             ),
+            self.artwork.take(),
             cancellation,
             &signal,
         )
@@ -179,6 +185,7 @@ impl PendingInstall {
             return Err(SchedulerError::Cancelled.into());
         }
         let (pack, pack_error) = files?;
+        images.save(pack.staging_directory()).await?;
         let (version, error) = Self::preparation_result(game_version, pack_error);
         if error.is_none() && version.is_some() && pack.is_ready() {
             report_pack(ModpackPackState::Publishing);
@@ -215,10 +222,11 @@ impl PendingInstall {
 async fn await_preparation<Files, Game>(
     files: impl Future<Output = Files>,
     game: impl Future<Output = Game>,
+    artwork: Option<ArtworkSource>,
     cancellation: axlauncher_scheduler_backend::Cancellation,
     signal: &InstallCancellation,
-) -> (Files, Game) {
-    let operation = async { tokio::join!(files, game) };
+) -> (Files, Game, Images) {
+    let operation = async { tokio::join!(files, game, Images::prepare(artwork, signal)) };
     tokio::pin!(operation);
     tokio::select! {
         biased;
@@ -236,7 +244,7 @@ impl PendingInstall {
         folder: ProfileFolderName,
         plan: InstallPlan,
         minecraft: Option<(MinecraftRoot, String)>,
-        (owner, link): (TaskOwner, Option<PackLink>),
+        (owner, link): (TaskOwner, Option<(PackLink, ArtworkSource)>),
         upgrade: Option<Box<super::upgrade::AcceptedUpgrade>>,
     ) -> Result<Self, ModpackInstallError> {
         let workspace = lock_active_workspace(&data).map_err(ModpackInstallError::Preparation)?;
@@ -252,10 +260,12 @@ impl PendingInstall {
         };
         let pack = stage_pack(plan, &data, minecraft, owner.stages())
             .map_err(ModpackInstallError::Preparation)?;
+        let (link, artwork) = link.unzip();
         Ok(Self {
             owner,
             pack,
             link,
+            artwork,
             archive: None,
             data,
             game,

@@ -9,6 +9,7 @@ use axlauncher_scheduler_backend::{CommandContext, SchedulerError};
 use axlauncher_storage::{DataDir, ScratchSpace};
 use tempfile::TempDir;
 
+pub(super) mod artwork;
 pub(super) mod catalog;
 use super::{ModpackInstallError, ModpackPackState, ModpackProgressEvent, blocking};
 use crate::desktop::downloads::{StageKind, TaskOwner};
@@ -16,6 +17,7 @@ use catalog::ArchiveSource;
 
 pub(super) struct CatalogInstall {
     pub(super) link: axlauncher_domain::pack::PackLink,
+    pub(super) artwork: artwork::ArtworkSource,
     pub(super) archive: PackArchive,
 }
 

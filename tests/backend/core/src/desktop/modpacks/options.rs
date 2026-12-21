@@ -15,6 +15,7 @@ use super::*;
 use crate::desktop::downloads::{DownloadTaskKind, NeedsAction, TaskState};
 use crate::desktop::modpacks::{
     archive::{CatalogInstall, PackArchive},
+    artwork::ArtworkSource,
     finalize::finish_options,
     install::begin_pack_task,
     options::{AwaitingOptions, option_labels, upgrade_defaults},
@@ -157,7 +158,14 @@ pub(super) fn waiting_pack_with_paths(
     let owner = begin_pack_task(&fixture.events.download_center(), "Fixture", kind).unwrap();
     (
         AwaitingOptions {
-            catalog: CatalogInstall { link, archive },
+            catalog: CatalogInstall {
+                link,
+                archive,
+                artwork: ArtworkSource::Urls {
+                    icon: None,
+                    cover: None,
+                },
+            },
             data: fixture.data.clone(),
             minecraft: None,
             automatic: true,

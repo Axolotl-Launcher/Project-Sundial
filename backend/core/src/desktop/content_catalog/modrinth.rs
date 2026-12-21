@@ -243,7 +243,7 @@ pub(super) fn project_summary(project: Project, source: Provider) -> ProjectSumm
 }
 
 /// The featured gallery image, or the first one when none is featured.
-fn gallery_cover(gallery: &[ProjectGalleryImage]) -> Option<String> {
+pub(in crate::desktop) fn gallery_cover(gallery: &[ProjectGalleryImage]) -> Option<String> {
     gallery
         .iter()
         .find(|image| image.featured)

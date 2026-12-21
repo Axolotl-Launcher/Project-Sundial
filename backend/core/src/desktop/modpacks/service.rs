@@ -5,7 +5,7 @@
 //!
 mod acquisition;
 mod archive;
-use archive::catalog;
+use archive::{artwork, catalog};
 mod command;
 mod export;
 mod facade;

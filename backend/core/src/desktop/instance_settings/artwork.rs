@@ -66,7 +66,18 @@ fn normalize(kind: InstanceArt, file: impl Read) -> io::Result<Vec<u8>> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err(io::ErrorKind::FileTooLarge.into());
     }
-    let image = decode(&bytes)?;
+    normalize_bytes(kind, bytes, false)
+}
+
+pub(in crate::desktop) fn normalize_pack_artwork(
+    kind: InstanceArt,
+    bytes: Vec<u8>,
+) -> io::Result<Vec<u8>> {
+    normalize_bytes(kind, bytes, true)
+}
+
+fn normalize_bytes(kind: InstanceArt, bytes: Vec<u8>, allow_gif: bool) -> io::Result<Vec<u8>> {
+    let image = decode(&bytes, allow_gif)?;
     let (width, height) = match kind {
         InstanceArt::Icon => (256, 256),
         InstanceArt::Cover => (1920, 1080),
@@ -80,13 +91,12 @@ fn normalize(kind: InstanceArt, file: impl Read) -> io::Result<Vec<u8>> {
     encode(image)
 }
 
-fn decode(bytes: &[u8]) -> io::Result<image::DynamicImage> {
+fn decode(bytes: &[u8], allow_gif: bool) -> io::Result<image::DynamicImage> {
     let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
-    if !matches!(
-        reader.format(),
-        Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP)
-    ) {
-        return Err(io::ErrorKind::InvalidData.into());
+    match reader.format() {
+        Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP) => {}
+        Some(ImageFormat::Gif) if allow_gif => {}
+        _ => return Err(io::ErrorKind::InvalidData.into()),
     }
     let mut limits = Limits::default();
     limits.max_image_width = Some(8192);
