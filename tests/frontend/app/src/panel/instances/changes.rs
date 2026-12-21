@@ -173,15 +173,13 @@ fn committed_removal_refreshes_the_list_once_and_ignores_older_delivery() {
             ),
         )
         .unwrap();
-    let first = create(&instances, "First");
-    let last = create(&instances, "Second");
-    let foreign = DesktopInstances::new(
-        DataDir::isolated(root.path().join("foreign")).unwrap(),
-        &events,
-    );
-    let foreign_profile = create(&foreign, "Other");
+    let first = create(&data, "First");
+    let last = create(&data, "Second");
+    let foreign_data = DataDir::isolated(root.path().join("foreign")).unwrap();
+    let foreign = DesktopInstances::new(foreign_data.clone(), &events);
+    let foreign_profile = create(&foreign_data, "Other");
     let cx = TestAppContext::single();
-    let view = desktop(&cx, data, events.clone());
+    let view = desktop(&cx, data.clone(), events.clone());
     cx.run_until_parked();
     assert!(instances.delete(&first, id(&foreign_profile)).is_err());
     assert_selection(&cx, &view, Some(&first));
@@ -203,7 +201,7 @@ fn committed_removal_refreshes_the_list_once_and_ignores_older_delivery() {
     let recent = remove(&instances, &last, &received);
     cx.run_until_parked();
     assert_selection(&cx, &view, None);
-    let unrelated = create(&instances, "Unrelated");
+    let unrelated = create(&data, "Unrelated");
     let foreign = (foreign.scope(), NonZeroU64::MAX, recent.2);
     assert_ignores_deliveries(&cx, &view, &unrelated, [recent, old, foreign]);
     cx.quit();
@@ -304,12 +302,12 @@ fn workspace_commit(data: &DataDir, events: &DesktopEvents) -> Change {
             ),
         )
         .unwrap();
-    create(&workspace, "Fixture");
+    crate::commit_profile_rename(data, events, "Fixture");
     received.recv_timeout(DEADLINE).unwrap()
 }
 
-fn create(instances: &DesktopInstances, name: &str) -> std::path::PathBuf {
-    futures::executor::block_on(instances.submit_create(name.into(), Game::new("1.21.11"))).unwrap()
+fn create(data: &DataDir, name: &str) -> std::path::PathBuf {
+    profile::create(data.path(DataPath::Profiles), name, Game::new("1.21.11")).unwrap()
 }
 
 fn register_minecraft(

@@ -35,7 +35,14 @@ impl AuthNetwork for MockHttp {
         assert_eq!(request.url, format!("{API_ROOT}{}", expected.endpoint));
         assert!(request.api_key() == Some(&self.key));
         assert!(request.bearer.is_none());
-        assert!(request.user_agent.starts_with("Axolotl-Launcher/"));
+        assert_eq!(
+            request.user_agent,
+            format!(
+                "Axolotl-2.0/{} ({})",
+                env!("CARGO_PKG_VERSION"),
+                env!("CARGO_PKG_REPOSITORY")
+            )
+        );
         if let Some(Body::Json(body)) = request.body() {
             assert_eq!(serde_json::from_str::<Value>(body).ok(), expected.body);
         } else {

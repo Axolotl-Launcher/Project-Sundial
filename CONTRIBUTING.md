@@ -203,7 +203,7 @@ custom patch, a local library, a replacement client JAR, or JAR mods.
 cargo run --locked -p axlauncher_mmc_convert -- path/to/export.zip path/to/AXLauncher
 ```
 
-The second argument is the Axolotl data directory shown in the desktop app.
+The second argument is the Axolotl-2.0 data directory shown in the desktop app.
 The converter prepares the stock game and loader, applies supported patches
 in component order, and publishes an instance under `profiles/`. Reopen the
 launcher or reload its instance list to see it. The converted profile keeps

@@ -5,15 +5,12 @@ use std::sync::OnceLock;
 use axlauncher_network::metadata::{MetadataError, MetadataHttp};
 use url::Url;
 
+use crate::USER_AGENT;
+
 mod routes;
 pub use axlauncher_spi::modrinth::*;
 
 const API_ORIGIN: &str = "https://api.modrinth.com/";
-const USER_AGENT: &str = concat!(
-    "Axolotl-Launcher-Project-Sundial/",
-    env!("CARGO_PKG_VERSION"),
-    " (https://github.com/Axolotl-Launcher/Project-Sundial)"
-);
 
 pub(crate) fn v2_search_url(origin: &Url, search: Search) -> Result<Url, CatalogError> {
     let operation = Operation::Search(search);

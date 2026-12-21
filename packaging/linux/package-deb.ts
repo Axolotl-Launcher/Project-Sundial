@@ -74,7 +74,7 @@ Depends: libc6 (>= 2.35), libgcc-s1, libxcb1, libxkbcommon0, libxkbcommon-x11-0,
 Maintainer: Axolotl Team <xastronot233@gmail.com>
 Homepage: https://github.com/Axolotl-Launcher/Axolotl-2.0
 Description: Minecraft launcher
- Axolotl Launcher installs, launches and manages Minecraft instances. It reads
+ Axolotl-2.0 installs, launches and manages Minecraft instances. It reads
  the upstream manifests, bundles no Mojang code, and keeps its own data under
  AXLauncher in the system data directory.
 `,

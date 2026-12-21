@@ -33,11 +33,11 @@ async fn catalog_routes() {
     );
     let mut post = search.with_sort(SearchSort::Relevance);
     post.method = SearchMethod::Post;
-    post.facets = vec![vec![Facet {
+    post.require_any([Facet {
         field: FacetField::Versions,
         comparison: Comparison::Equal,
         value: "1.21.1".into(),
-    }]];
+    }]);
     let request = covered!(
         "POST /v3/search",
         Operation::Search(post),

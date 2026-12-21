@@ -33,7 +33,7 @@ impl Drop for TempDir {
 fn install_root(parent: &Path) -> PathBuf {
     #[cfg(target_os = "macos")]
     {
-        parent.join("AXLauncher.app")
+        parent.join("Axolotl-2.0.app")
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -138,14 +138,14 @@ fn the_install_directory_follows_the_platform_path_rule() {
     let root = TempDir::new();
     #[cfg(target_os = "macos")]
     {
-        let bundle = root.0.join("AXLauncher.app");
+        let bundle = root.0.join("Axolotl-2.0.app");
         let executable = bundle.join("Contents/MacOS/axlauncher");
         assert_eq!(install_directory(&executable).unwrap(), bundle);
         assert_eq!(
             marker_path(&bundle),
             bundle.join("Contents/Resources").join(FILE_NAME)
         );
-        let outside = root.0.join("AXLauncher/Contents/MacOS/axlauncher");
+        let outside = root.0.join("Axolotl-2.0/Contents/MacOS/axlauncher");
         assert_eq!(
             install_directory(&outside).unwrap_err().kind(),
             io::ErrorKind::InvalidInput

@@ -77,7 +77,7 @@ Requires:       freetype
 %global _build_id_links none
 
 %description
-Axolotl Launcher installs, launches and manages Minecraft instances. It reads
+Axolotl-2.0 installs, launches and manages Minecraft instances. It reads
 the upstream manifests, bundles no Mojang code, and keeps its own data under
 AXLauncher in the system data directory.
 

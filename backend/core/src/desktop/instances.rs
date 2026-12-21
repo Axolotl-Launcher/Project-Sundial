@@ -13,13 +13,13 @@ use axlauncher_domain::memory::MaximumHeap;
 use axlauncher_event::{EventMetadata, EventScope, ReserveError};
 use axlauncher_observability::metric;
 use axlauncher_state::profile::{
-    self, Game, Profile, ProfileFolderName, ProfileWriteError, StagedProfile,
+    self, Profile, ProfileFolderName, ProfileWriteError, StagedProfile,
 };
 use axlauncher_storage::{DataDir, DataPath, FolderRemoval};
 
 pub use axlauncher_domain::{is_version_id, is_visible_instance_name};
 
-use super::data::{DataRoot, GameSelection};
+use super::data::DataRoot;
 use super::events::{DesktopEvents, RootEvents, RootScope};
 
 use super::instance_model::{InstanceId, InstanceRoot};
@@ -140,20 +140,6 @@ pub struct DesktopInstances {
 }
 
 impl DesktopInstances {
-    pub fn submit_create(
-        &self,
-        name: String,
-        game: impl Into<GameSelection>,
-    ) -> axlauncher_scheduler_backend::Reply<PathBuf, InstanceCommandError> {
-        let service = self.clone();
-        let game = game.into().0;
-        super::instance_pipeline::submit(&self.events, self.scope(), move || {
-            service
-                .create(&name, game)
-                .map_err(super::instance_pipeline::edit_error)
-        })
-    }
-
     pub fn new(data: impl Into<DataRoot>, events: &DesktopEvents) -> Self {
         Self::bind(data.into().0, events, InstanceRoot::Workspace)
     }
@@ -178,31 +164,6 @@ impl DesktopInstances {
 
     pub fn data_root(&self) -> RootScope {
         self.data_root
-    }
-
-    /// A new profile is observable after its marker is committed.
-    fn create(
-        &self,
-        name: &str,
-        game: Game,
-    ) -> Result<PathBuf, InstanceWriteError<ProfileWriteError>> {
-        let started = Instant::now();
-        let result = (|| {
-            let commits = self.begin_change(CommitSelection::MayChange)?;
-            let directory = profile::create(self.data.path(DataPath::Profiles), name, game)
-                .map_err(InstanceWriteError::Write)?;
-            let id = directory
-                .file_name()
-                .and_then(|name| name.to_str())
-                .expect("profile UUID");
-            commits.publish(
-                Some(profile_id(id)),
-                InstanceChange::Created(InstanceCreation::New),
-            );
-            Ok(directory)
-        })();
-        record_storage_write(&self.events, started, result.is_ok());
-        result
     }
 
     /// Observes removal only after recycling or permanent deletion completes.

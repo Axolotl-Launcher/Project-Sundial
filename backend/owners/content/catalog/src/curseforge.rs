@@ -9,6 +9,8 @@ use futures::{StreamExt, TryStreamExt, stream};
 use serde::{Deserialize, de::DeserializeOwned};
 use url::Url;
 
+use crate::USER_AGENT;
+
 mod fingerprints;
 mod query;
 pub use axlauncher_spi::curseforge::{
@@ -19,11 +21,6 @@ pub use fingerprints::FingerprintMatches;
 pub use query::{GameVersionType, GameVersions, Search, SearchSort, SortOrder};
 
 const API_ROOT: &str = "https://api.curseforge.com/v1";
-const USER_AGENT: &str = concat!(
-    "Axolotl-Launcher/",
-    env!("CARGO_PKG_VERSION"),
-    " (https://github.com/Axolotl-Launcher/Project-Sundial)"
-);
 const FILE_BATCH_LIMIT: usize = 25;
 const MOD_BATCH_LIMIT: usize = 10;
 const BATCH_CONCURRENCY: usize = 4;

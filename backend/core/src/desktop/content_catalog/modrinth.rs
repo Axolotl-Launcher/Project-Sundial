@@ -83,19 +83,14 @@ pub(super) fn search_request(
 ) -> Result<Search, CatalogError> {
     let mut request = Search::new(term, offset, PAGE_SIZE)?;
     let project_type = kind.modrinth_type().ok_or(CatalogError::InvalidRequest)?;
-    request
-        .facets
-        .push(vec![equals(FacetField::ProjectType, project_type)]);
+    request.require_any([equals(FacetField::ProjectType, project_type)]);
     if let Some(target) = target {
-        request
-            .facets
-            .push(vec![equals(FacetField::Versions, target.minecraft())]);
-        request.facets.push(
+        request.require_any([equals(FacetField::Versions, target.minecraft())]);
+        request.require_any(
             target
                 .loaders()
                 .iter()
-                .map(|loader| equals(FacetField::Categories, loader))
-                .collect(),
+                .map(|loader| equals(FacetField::Categories, loader)),
         );
     }
     Ok(request.with_sort(match order {

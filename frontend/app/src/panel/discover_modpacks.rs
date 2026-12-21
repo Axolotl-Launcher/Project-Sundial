@@ -177,7 +177,7 @@ fn attempt_notice(
         } => reason,
         _ => "",
     };
-    let message = interpolate(
+    let mut message = interpolate(
         tr(cx, key_name),
         &[
             ("name", name),
@@ -186,6 +186,16 @@ fn attempt_notice(
             ("reason", reason),
         ],
     );
+    if matches!(
+        outcome,
+        ModpackTerminalOutcome::Installed {
+            root_data_packs: true,
+            ..
+        }
+    ) {
+        message.push('\n');
+        message.push_str(tr(cx, "modpacks.datapacks"));
+    }
     Some((tone, message))
 }
 
@@ -248,3 +258,7 @@ fn notice_kind(
     };
     Some((tone, key_name, count))
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/frontend/app/src/panel/discover_modpacks.rs"]
+mod tests;

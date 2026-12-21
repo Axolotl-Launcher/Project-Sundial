@@ -81,8 +81,8 @@ impl Palette {
     fn configure(self, base: &ThemeConfig) -> ThemeConfig {
         let mut config = base.clone();
         config.name = match self {
-            Self::Dark => "Axolotl Dark",
-            Self::Light => "Axolotl Light",
+            Self::Dark => "Axolotl-2.0 Dark",
+            Self::Light => "Axolotl-2.0 Light",
         }
         .into();
         if let Some((family, _)) = BUNDLED_UI_FONT {

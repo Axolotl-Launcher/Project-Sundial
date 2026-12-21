@@ -3,11 +3,11 @@
 
 //! Splits oversized Modrinth lookups into the API's batch limit.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use axlauncher_spi::modrinth::{
-    Batch, BulkUpdate, CatalogError, HashAlgorithm, HashBatch, IndividualUpdate, IndividualUpdates,
-    Member, Organization, Project, ProjectKey, TeamId, UpdateFilters, Version, VersionId,
+    Batch, BulkUpdate, CatalogError, HashAlgorithm, HashBatch, Member, Organization, Project,
+    ProjectKey, TeamId, UpdateFilters, Version, VersionId,
 };
 
 use super::DesktopModrinth;
@@ -40,18 +40,6 @@ impl DesktopModrinth {
         collect_batches(ids, async |batch| self.get_versions(batch).await).await
     }
 
-    /// Project details keyed by the matched file hashes.
-    pub async fn projects_by_hash_batched(
-        &self,
-        algorithm: HashAlgorithm,
-        hashes: &[String],
-    ) -> Result<BTreeMap<String, Project>, CatalogError> {
-        self.hash_batches(algorithm, hashes, async |batch| {
-            self.projects_by_hash(batch).await
-        })
-        .await
-    }
-
     /// Published versions keyed by the matched file hashes.
     pub async fn versions_by_hash_batched(
         &self,
@@ -60,23 +48,6 @@ impl DesktopModrinth {
     ) -> Result<BTreeMap<String, Version>, CatalogError> {
         self.hash_batches(algorithm, hashes, async |batch| {
             self.versions_by_hash(batch).await
-        })
-        .await
-    }
-
-    /// Latest compatible versions under the same filters for every requested hash.
-    pub async fn latest_versions_by_hash_batched(
-        &self,
-        algorithm: HashAlgorithm,
-        hashes: &[String],
-        filters: &UpdateFilters,
-    ) -> Result<BTreeMap<String, Version>, CatalogError> {
-        self.hash_batches(algorithm, hashes, async |batch| {
-            self.latest_versions_by_hash(BulkUpdate {
-                hashes: batch,
-                filters: filters.clone(),
-            })
-            .await
         })
         .await
     }
@@ -94,26 +65,6 @@ impl DesktopModrinth {
                 filters: filters.clone(),
             })
             .await
-        })
-        .await
-    }
-
-    /// Latest compatible versions with separate filters for each requested hash.
-    /// Hashes must be unique because the response is keyed by hash.
-    pub async fn individual_updates_batched(
-        &self,
-        algorithm: HashAlgorithm,
-        updates: &[IndividualUpdate],
-    ) -> Result<BTreeMap<String, Version>, CatalogError> {
-        let mut seen = BTreeSet::new();
-        if updates.iter().any(|update| {
-            !algorithm.accepts(&update.hash) || !seen.insert(update.hash.to_ascii_lowercase())
-        }) {
-            return Err(CatalogError::InvalidRequest);
-        }
-        collect_batches(updates, async |hashes| {
-            self.individual_updates(IndividualUpdates { algorithm, hashes })
-                .await
         })
         .await
     }

@@ -53,6 +53,36 @@ fn host_owns_bootstrap_and_frontend_handoff() {
 }
 
 #[test]
+fn desktop_startup_keeps_valid_preferences_and_leaves_unused_fields_untouched() {
+    use axlauncher_core::desktop::{
+        bootstrap::load_startup_with_events,
+        events::DesktopLifecycle,
+        settings::{LauncherLanguage, SettingsOriginView, ThemeChoice},
+    };
+    use axlauncher_storage::{DataDir, Document};
+
+    let root = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(root.path()).unwrap();
+    let path = data.document(Document::Settings);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let original = br#"{"schema_version":1,"data":{
+        "default_page":null,"telemetry":"false","theme":"light","launcher_language":"zh-CN"
+    }}"#;
+    fs::write(&path, original).unwrap();
+
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (startup, _client) = load_startup_with_events(data, &lifecycle.events());
+    let settings = startup.settings.unwrap();
+    assert!(matches!(settings.origin(), SettingsOriginView::Stored));
+    assert_eq!(settings.theme(), ThemeChoice::Light);
+    assert_eq!(
+        settings.launcher_language(),
+        LauncherLanguage::SimplifiedChinese
+    );
+    assert_eq!(fs::read(path).unwrap(), original);
+}
+
+#[test]
 fn platform_shells_delegate_to_the_host_with_all_worker_images() {
     assert!(HOST_BUILD.contains("cargo::rerun-if-env-changed=AXLAUNCHER_ACCOUNT_IMAGE"));
     assert!(HOST_ENTRY.contains("WorkerImages::new(include_bytes!($image))"));

@@ -57,7 +57,7 @@ export function readCache(file: string): Map<string, string | null> {
 async function resolveModern(links: readonly Link[], batch: string[], read: Read): Promise<Row[]> {
   const url = new URL("https://api.modrinth.com/v2/projects");
   url.searchParams.set("ids", JSON.stringify(batch));
-  const projects = await json<ModernProject[]>(url, { "User-Agent": "AxolotlLauncher/content-names" }, read);
+  const projects = await json<ModernProject[]>(url, { "User-Agent": "Axolotl-2.0/content-names" }, read);
   const ids = new Map(projects.flatMap((project) => [[project.id, project.id], [project.slug.toLowerCase(), project.id]]));
   const keys = new Set(batch);
   return links.filter((link) => keys.has(link.key)).map((link) => ({ key: lookupKey(link), id: ids.get(link.key) ?? ids.get(link.key.toLowerCase()) ?? null }));

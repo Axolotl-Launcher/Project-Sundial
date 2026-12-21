@@ -139,7 +139,7 @@ pub async fn project_image(url: &str) -> Result<Vec<u8>, ProjectImageError> {
 fn image_client() -> Result<Client, ProjectImageError> {
     // External image hosts follow the configured system resolver and proxy.
     Client::builder()
-        .user_agent(concat!("Axolotl-Launcher/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Axolotl-2.0/", env!("CARGO_PKG_VERSION")))
         .redirect(redirect_policy(Some(allows_image)))
         .connect_timeout(CONNECT_TIMEOUT)
         .pool_max_idle_per_host(MAX_IDLE_CONNECTIONS_PER_HOST)

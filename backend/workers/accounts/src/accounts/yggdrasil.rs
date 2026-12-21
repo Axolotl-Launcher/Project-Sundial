@@ -16,7 +16,7 @@ use uuid::Uuid;
 use super::AccountId;
 use axlauncher_worker::accounts::Server;
 
-const USER_AGENT: &str = "Axolotl Launcher";
+const USER_AGENT: &str = "Axolotl-2.0";
 pub(super) const SESSION_TTL: Duration = Duration::from_secs(300);
 pub(crate) const CHOICE_TTL: Duration = Duration::from_secs(300);
 

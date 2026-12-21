@@ -6,7 +6,7 @@ name = "axlauncher_host"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Axolotl Launcher process bootstrap host"
+description = "Axolotl-2.0 process bootstrap host"
 repository.workspace = true
 license.workspace = true
 

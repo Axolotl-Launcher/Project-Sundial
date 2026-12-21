@@ -92,7 +92,7 @@ fn handlers(
 }
 
 #[tokio::test]
-async fn install_states_follow_the_worker_lifecycle_and_keep_one_terminal() {
+async fn install_states_follow_the_session_and_keep_one_terminal() {
     let bus = EventBus::new(BusConfig::default()).unwrap();
     let events = DesktopEvents::with_bus(bus.clone(), &tokio::runtime::Handle::current());
     let scope = EventScope::Installation(Uuid::new_v4());
@@ -151,14 +151,14 @@ fn drive_install(mut install: Observation<'_>) {
         total: 100,
     };
     burst_progress(&mut install, start);
-    install.update(worker::Update::Progress(Progress::Loader), &mut |_| {});
-    install.update(worker::Update::Progress(Progress::Java), &mut |_| {});
+    install.update(session::Update::Progress(Progress::Loader), &mut |_| {});
+    install.update(session::Update::Progress(Progress::Java), &mut |_| {});
     install.update(
-        worker::Update::Progress(Progress::CheckingFiles),
+        session::Update::Progress(Progress::CheckingFiles),
         &mut |_| {},
     );
-    install.update(worker::Update::Progress(Progress::Finishing), &mut |_| {});
-    install.update(worker::Update::RetryingAfterJava, &mut |_| {});
+    install.update(session::Update::Progress(Progress::Finishing), &mut |_| {});
+    install.update(session::Update::RetryingAfterJava, &mut |_| {});
     install.finish(
         InstallOutcome::Ready,
         Some("fabric-loader-example".into()),
@@ -250,7 +250,7 @@ async fn a_cancelled_attempt_keeps_its_own_outcome() {
         None,
         false,
     );
-    install.update(worker::Update::Cancelled, &mut |_| {});
+    install.update(session::Update::Cancelled, &mut |_| {});
     install.finish(
         InstallOutcome::Canceled,
         None,
