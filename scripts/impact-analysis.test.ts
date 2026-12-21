@@ -97,7 +97,7 @@ void test("crate directories follow the source and test trees", () => {
     crateDirectory("shared/scheduler-backend/src/pipeline.rs"),
     "shared/scheduler-backend",
   );
-  assert.equal(crateDirectory("backend/workers/host/src/downloads.rs"), "backend/workers/host");
+  assert.equal(crateDirectory("backend/workers/host/src/accounts.rs"), "backend/workers/host");
   assert.equal(crateDirectory("backend/core/src/desktop/java.rs"), "backend/core");
   assert.equal(
     crateDirectory("backend/owners/content/content_index/src/lib.rs"),
@@ -109,8 +109,8 @@ void test("crate directories follow the source and test trees", () => {
   );
   assert.equal(crateDirectory("tests/backend/core/src/desktop/java.rs"), "tests/backend/core");
   assert.equal(
-    crateDirectory("tests/backend/workers/download/src/lib/range_recovery.rs"),
-    "tests/backend/workers/download",
+    crateDirectory("tests/backend/owners/download_engine/src/lib/range_recovery.rs"),
+    "tests/backend/owners/download_engine",
   );
   assert.equal(crateDirectory("tests/host/entry/src/lib.rs"), "tests/host/entry");
   assert.equal(
@@ -148,8 +148,8 @@ void test("module labels follow the triage script", () => {
 
 void test("a mirrored test resolves to its crate", () => {
   assert.equal(
-    mirroredCrate("tests/backend/workers/download/src/lib/retry_tests.rs"),
-    "backend/workers/download",
+    mirroredCrate("tests/backend/owners/download_engine/src/lib/retry_tests.rs"),
+    "backend/owners/download_engine",
   );
   assert.equal(mirroredCrate("tests/host/entry/src/lib.rs"), "host/entry");
   assert.equal(
@@ -207,22 +207,22 @@ void test("a host mirror is grouped with its host crate", () => {
 
 void test("one crate stays one group however deep its tests nest", () => {
   const groups = groupTests(
-    ["backend/workers/download/src/lib.rs"],
+    ["backend/owners/download_engine/src/lib.rs"],
     [
-      "tests/backend/workers/download/src/lib/range_recovery.rs",
-      "tests/backend/workers/download/src/lib/range_identity.rs",
-      "tests/backend/workers/download/src/streaming.rs",
+      "tests/backend/owners/download_engine/src/lib/range_recovery.rs",
+      "tests/backend/owners/download_engine/src/lib/range_identity.rs",
+      "tests/backend/owners/download_engine/src/streaming.rs",
     ],
   );
   assert.equal(groups.length, 1);
   assert.deepEqual(groups[0], {
-    module: "domain",
+    module: "network",
     mirrored: true,
-    directory: "backend/workers/download/",
+    directory: "backend/owners/download_engine/",
     tests: [
-      "tests/backend/workers/download/src/lib/range_identity.rs",
-      "tests/backend/workers/download/src/lib/range_recovery.rs",
-      "tests/backend/workers/download/src/streaming.rs",
+      "tests/backend/owners/download_engine/src/lib/range_identity.rs",
+      "tests/backend/owners/download_engine/src/lib/range_recovery.rs",
+      "tests/backend/owners/download_engine/src/streaming.rs",
     ],
   });
 });
@@ -230,14 +230,14 @@ void test("one crate stays one group however deep its tests nest", () => {
 void test("an umbrella crate does not adopt the tests of nested crates", () => {
   const groups = groupTests(
     ["backend/core/src/desktop/java.rs"],
-    ["tests/backend/workers/download/src/lib/range_recovery.rs"],
+    ["tests/backend/owners/download_engine/src/lib/range_recovery.rs"],
   );
   assert.deepEqual(groups, [
     {
-      module: "domain",
+      module: "network",
       mirrored: false,
-      directory: "backend/workers/download",
-      tests: ["tests/backend/workers/download/src/lib/range_recovery.rs"],
+      directory: "backend/owners/download_engine",
+      tests: ["tests/backend/owners/download_engine/src/lib/range_recovery.rs"],
     },
   ]);
 });

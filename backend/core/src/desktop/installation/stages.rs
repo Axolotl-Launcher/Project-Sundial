@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Attribution follows the ordered progress and file replies from one install worker.
+//! Attribute each file to the latest phase reported by its installation session.
 
 use std::cell::Cell;
 
@@ -32,9 +32,9 @@ impl InstallStages {
     }
 
     pub(super) fn active(&self) -> Result<StageKind, String> {
-        self.current.get().ok_or_else(|| {
-            "The installation worker relayed a file before reporting its phase.".to_owned()
-        })
+        self.current
+            .get()
+            .ok_or_else(|| "The installer requested a file before reporting its phase.".to_owned())
     }
 
     pub(super) fn update(&self, update: &Update) {

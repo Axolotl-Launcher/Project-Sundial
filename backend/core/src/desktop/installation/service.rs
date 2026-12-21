@@ -8,7 +8,7 @@ use std::path::Path;
 
 use axlauncher_event::{EventId, EventScope, Reservation, ReserveError};
 pub use axlauncher_install::prepare::Progress;
-use axlauncher_install_runtime::session as worker;
+use axlauncher_install_runtime::session;
 use axlauncher_observability::operation_span;
 use axlauncher_spi::LoaderKind;
 use axlauncher_state::profile::{self, Game};
@@ -46,11 +46,11 @@ pub use upgrade::{
 };
 
 /// What a profile asks to install, independent of the version ID produced by a loader.
-pub struct InstallTarget(worker::Target, Option<String>);
+pub struct InstallTarget(session::Target, Option<String>);
 
 impl InstallTarget {
     pub(in crate::desktop) fn for_runtime(version: &str) -> Self {
-        Self(worker::Target::new(version.to_owned(), None), None)
+        Self(session::Target::new(version.to_owned(), None), None)
     }
 
     pub fn for_creation(game: &super::data::GameSelection) -> Option<Self> {
@@ -74,7 +74,7 @@ impl InstallTarget {
                 .then_some((kind, Some(build)))
         });
         Some(Self(
-            worker::Target::new(base.to_owned(), loader),
+            session::Target::new(base.to_owned(), loader),
             Some(instance.name().to_owned()),
         ))
     }
@@ -211,7 +211,7 @@ impl InstallRequest {
         mut self,
         purpose: InstallPurpose,
         mut report: impl FnMut(Progress),
-        configure: impl FnOnce(worker::Command) -> Result<worker::Command, String>,
+        configure: impl FnOnce(session::Command) -> Result<session::Command, String>,
         finish: impl FnOnce(Result<String, String>, &TaskStages) -> Result<T, String>,
     ) -> Result<T, String> {
         let terminal = self
@@ -237,7 +237,7 @@ impl InstallRequest {
         };
         observation.started();
         let tracking = InstallStages::new(stages.clone());
-        let installed = self.run_worker(
+        let installed = self.run_session(
             workspace.as_ref(),
             configure,
             &stages,
@@ -296,10 +296,10 @@ impl InstallRequest {
             .map_err(|error| error.to_string())
     }
 
-    fn run_worker(
+    fn run_session(
         &self,
         workspace: Option<&File>,
-        configure: impl FnOnce(worker::Command) -> Result<worker::Command, String>,
+        configure: impl FnOnce(session::Command) -> Result<session::Command, String>,
         stages: &TaskStages,
         tracking: &InstallStages,
         observation: &mut Observation<'_>,
@@ -309,7 +309,7 @@ impl InstallRequest {
         if cancellation.is_cancelled() {
             return Err("Installation cancelled.".into());
         }
-        let command = configure(worker::Command::new(
+        let command = configure(session::Command::new(
             self.target.0.clone(),
             self.options.mirrors(),
             axlauncher_worker::dns_resolution(),
@@ -318,7 +318,7 @@ impl InstallRequest {
         ))?
         .with_workspace_lock(workspace)?;
         crate::desktop::system_access::check_install()?;
-        self.events.runtime().block_on(worker::install(
+        self.events.runtime().block_on(session::install(
             &self.data,
             command,
             || Ok(stages.stage(tracking.active()?).downloader(&self.options)),
