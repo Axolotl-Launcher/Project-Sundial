@@ -25,7 +25,7 @@ const INDEXED_FILES = 326;
 const CHANGED_LIMIT_PLUS_ONE = 41;
 
 const context: AnalysisContext = {
-  repository: "Axolotl-Launcher/Project-Sundial",
+  repository: "Axolotl-Launcher/Axolotl-2.0",
   pullRequest: 34,
   headSha: "a".repeat(SHA_LENGTH),
   baseSha: "b".repeat(SHA_LENGTH),
