@@ -31,6 +31,7 @@ const PAGE_RADIUS: axlauncher_ui::Pixels = axlauncher_ui::px(10.);
 pub(super) enum Page {
     Home,
     Instances,
+    Screenshots,
     InstanceContent(InstanceId),
     InstanceUpgrade(InstanceId),
     InstanceExport(InstanceId),
@@ -49,6 +50,7 @@ impl Page {
     fn label(self, cx: &axlauncher_ui::App) -> &'static str {
         match self {
             Self::Home => tr(cx, "navigation.home"),
+            Self::Screenshots => tr(cx, "navigation.screenshots"),
             Self::Instances => tr(cx, "navigation.instances"),
             Self::InstanceContent(_) => tr(cx, "navigation.instance-content"),
             Self::InstanceUpgrade(_) => tr(cx, "upgrade.title"),
@@ -72,6 +74,7 @@ impl Page {
             | Self::InstanceContent(_)
             | Self::InstanceUpgrade(_)
             | Self::InstanceExport(_) => "navigate-instances",
+            Self::Screenshots => "navigate-screenshots",
             Self::Discover => "navigate-discover",
             Self::Downloads => "navigate-downloads",
             Self::Lab => "navigate-lab",
@@ -91,6 +94,7 @@ impl Page {
             | Self::InstanceContent(_)
             | Self::InstanceUpgrade(_)
             | Self::InstanceExport(_) => DesignIcon::LibraryBig.into(),
+            Self::Screenshots => DesignIcon::Image.into(),
             Self::Discover => DesignIcon::Compass.into(),
             Self::Downloads => DesignIcon::Download.into(),
             Self::Lab => IconName::Globe.into(),
@@ -106,11 +110,12 @@ impl Page {
 
 // Erase each button before collecting it: a full array of styled buttons
 // exhausts the Windows main-thread stack during an unoptimized first paint.
-fn primary_tiles(tile: impl Fn(Page) -> AnyElement) -> [AnyElement; 4] {
+fn primary_tiles(tile: impl Fn(Page) -> AnyElement) -> [AnyElement; 5] {
     [
         tile(Page::Home),
         tile(Page::Discover),
         tile(Page::Instances),
+        tile(Page::Screenshots),
         tile(Page::Lab),
     ]
 }
@@ -133,9 +138,10 @@ impl RootView {
         let id = ElementId::Name(page.navigation_id().into());
         let selected = self.selected_page() == page;
         let tile = navigation_tile(id, page.icon(), page.label(cx), selected, cx);
-        tile.on_click(cx.listener(move |view, _, window, cx| {
-            view.select_page(page, window, cx);
-        }))
+        tile.debug_selector(move || page.navigation_id().into())
+            .on_click(cx.listener(move |view, _, window, cx| {
+                view.select_page(page, window, cx);
+            }))
     }
 
     pub(super) fn observe_instance_window(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -150,6 +156,9 @@ impl RootView {
         if self.page == Page::Discover {
             self.discover
                 .update(cx, |view, cx| view.window_activated(cx));
+        }
+        if self.page == Page::Screenshots {
+            self.refresh_screenshots(cx);
         }
         if self.page == Page::Instances {
             self.check_instance_directories(cx);
@@ -190,6 +199,7 @@ impl RootView {
                 | Page::Accounts
                 | Page::Settings
                 | Page::Discover
+                | Page::Screenshots
                 | Page::Instances
                 | Page::InstanceContent(_)
                 | Page::InstanceUpgrade(_)
@@ -232,6 +242,7 @@ impl RootView {
     ) -> Vec<AnyElement> {
         match self.page {
             Page::Home => vec![self.render_home(window, cx)],
+            Page::Screenshots => vec![self.render_screenshots(window, cx)],
             Page::Instances => vec![self.render_instances(window, cx)],
             Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
                 vec![self.navigation.workflow_body()]

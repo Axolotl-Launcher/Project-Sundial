@@ -231,6 +231,12 @@ impl RootView {
         self.navigation.pending = None;
         let page_changed = self.page != page;
         if page_changed {
+            if page == Page::Screenshots {
+                self.check_instance_directories(cx);
+                self.refresh_screenshots(cx);
+            } else if self.page == Page::Screenshots {
+                self.screenshots.close();
+            }
             self.accounts.update(cx, |panel, cx| panel.dismiss_menu(cx));
         }
         if page == Page::Instances && page_changed {

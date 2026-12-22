@@ -9,6 +9,10 @@ use axlauncher_storage::{DataDir, DataPath};
 use axlauncher_ui::{Palette, WindowOptions, kit, px, size};
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
+#[path = "library/screenshots.rs"]
+mod screenshots;
+use screenshots::seed_browser;
+
 #[path = "library/tiles.rs"]
 mod tiles;
 
@@ -212,25 +216,6 @@ fn verify_deep_path(window: &mut VisualTestContext) {
     wait_for(window, "browser-entry:third");
     click(window, "browser-trail-0");
     wait_for(window, "browser-entry:logs");
-}
-
-fn seed_browser(root: &std::path::Path) {
-    use std::fs;
-    for folder in [
-        "logs",
-        "saves/First",
-        "screenshots",
-        "first/second/third/fourth/fifth",
-    ] {
-        fs::create_dir_all(root.join(folder)).unwrap();
-    }
-    fs::write(root.join("logs/latest.log"), "INFO Ready\nWARN Slow\n").unwrap();
-    fs::write(root.join("saves/First/level.dat"), "level").unwrap();
-    fs::write(
-        root.join("screenshots/Frame.png"),
-        include_bytes!("../../../../../../frontend/ui/assets/loaders/fabric.png"),
-    )
-    .unwrap();
 }
 
 pub(super) fn wait_for(window: &mut VisualTestContext, selector: &'static str) {

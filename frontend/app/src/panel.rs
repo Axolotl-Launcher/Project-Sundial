@@ -63,6 +63,7 @@ pub(crate) struct RootView {
     notice: Option<String>,
     operation_feedback: Option<Result<String, String>>,
     library: instances::Library,
+    screenshots: instances::Screenshots,
     settings: Option<SettingsSnapshot>,
     settings_search: Entity<InputState>,
     settings_client: Option<SettingsClient>,
@@ -231,6 +232,9 @@ impl RootView {
         previous: Option<InstanceId>,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.page == shell::Page::Screenshots {
+            self.refresh_screenshots(cx);
+        }
         self.record_loaded_selection(previous);
         #[cfg(feature = "dev-tools")]
         self.invalidate_inspection();
