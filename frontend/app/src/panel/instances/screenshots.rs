@@ -40,24 +40,23 @@ impl Screenshots {
         self.visible.clear();
     }
 
+    fn matches_shot(&self, shot: &Screenshot, search: &str) -> bool {
+        let file_matches = search.is_empty() || shot.name().to_lowercase().contains(search);
+        shot.instances().any(|entry| {
+            self.instance
+                .as_ref()
+                .is_none_or(|key| *key == entry.preference_key())
+                && (file_matches || entry.name().to_lowercase().contains(search))
+        })
+    }
+
     fn filter(&mut self, cx: &App) {
         let search = self.input.read(cx).value().trim().to_lowercase();
         let shots = &self.gallery.screenshots;
         self.visible = shots
             .iter()
             .enumerate()
-            .filter_map(|(index, shot)| {
-                let file_matches =
-                    search.is_empty() || shot.name().to_lowercase().contains(&search);
-                shot.instances()
-                    .any(|entry| {
-                        self.instance
-                            .as_ref()
-                            .is_none_or(|key| *key == entry.preference_key())
-                            && (file_matches || entry.name().to_lowercase().contains(&search))
-                    })
-                    .then_some(index)
-            })
+            .filter_map(|(index, shot)| self.matches_shot(shot, &search).then_some(index))
             .collect();
         self.visible.sort_by(|a, b| {
             let (left, right) = (&shots[*a], &shots[*b]);
@@ -95,12 +94,8 @@ impl RootView {
     ) -> Screenshots {
         let input =
             cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "screenshots.search")));
-        cx.subscribe(&input, |view, _, event, cx| {
-            if matches!(event, InputEvent::Change) {
-                view.filter_screenshots(cx);
-            }
-        })
-        .detach();
+        cx.subscribe(&input, Self::screenshot_search_changed)
+            .detach();
         Screenshots {
             input,
             gallery: Gallery::default(),
@@ -110,6 +105,17 @@ impl RootView {
             loading: None,
             failed: false,
             scroll: UniformListScrollHandle::new(),
+        }
+    }
+
+    fn screenshot_search_changed(
+        &mut self,
+        _: Entity<InputState>,
+        event: &InputEvent,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if matches!(event, InputEvent::Change) {
+            self.filter_screenshots(cx);
         }
     }
 
@@ -132,19 +138,25 @@ impl RootView {
         self.screenshots.failed = false;
         self.screenshots.loading = Some(cx.spawn(async move |view, cx| {
             let result = reply.await;
-            view.update(cx, |view, cx| {
-                let state = &mut view.screenshots;
-                state.loading = None;
-                state.failed = result.is_err();
-                state.gallery = result.unwrap_or_else(|error| {
-                    tracing::warn!(%error, "Screenshot scan failed");
-                    Gallery::default()
-                });
-                view.filter_screenshots(cx);
-            })
-            .unwrap_or_else(|error| tracing::debug!(%error, "Screenshot center closed"));
+            view.update(cx, |view, cx| view.screenshots_loaded(result, cx))
+                .unwrap_or_else(|error| tracing::debug!(%error, "Screenshot center closed"));
         }));
         cx.notify();
+    }
+
+    fn screenshots_loaded(
+        &mut self,
+        result: Result<Gallery, axlauncher_core::desktop::instance_queries::BrowseError>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let state = &mut self.screenshots;
+        state.loading = None;
+        state.failed = result.is_err();
+        state.gallery = result.unwrap_or_else(|error| {
+            tracing::warn!(%error, "Screenshot scan failed");
+            Gallery::default()
+        });
+        self.filter_screenshots(cx);
     }
 
     fn screenshot_filters(&self, cx: &Context<'_, Self>) -> Div {
