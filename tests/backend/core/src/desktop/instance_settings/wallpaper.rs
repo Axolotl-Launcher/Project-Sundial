@@ -62,6 +62,22 @@ fn rejects_invalid_images_and_oversized_members() {
 }
 
 #[test]
+fn skips_oversized_and_truncated_images_when_a_cover_is_usable() {
+    let mut partial = picture(128, 72, image::ImageFormat::Png);
+    partial.truncate(partial.len() - 24);
+    assert!(quality(&partial).is_some());
+    assert!(normalize_bytes(InstanceArt::Cover, partial.clone(), false).is_err());
+    let valid = picture(80, 45, image::ImageFormat::Png);
+    let large = vec![0; usize::try_from(MAX_BYTES).unwrap() + 1];
+    let zip = bundle(&[
+        ("large.jpg", &large),
+        ("broken.png", &partial),
+        ("cover.png", &valid),
+    ]);
+    assert_eq!(cover(&zip, "main.zip").unwrap().0, valid);
+}
+
+#[test]
 fn wallpaper_is_a_local_override_and_reset_restores_the_pack() {
     use crate::desktop::{
         events::DesktopLifecycle,

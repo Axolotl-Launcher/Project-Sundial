@@ -54,7 +54,7 @@ fn cover(bytes: &[u8], name: &str) -> io::Result<WallpaperCover> {
     } else {
         landscape(&mut zip)?
     };
-    normalize_bytes(InstanceArt::Cover, image, false).map(WallpaperCover)
+    Ok(WallpaperCover(image))
 }
 
 fn archive(bytes: &[u8]) -> io::Result<Archive<'_>> {
@@ -81,13 +81,14 @@ fn read_member(zip: &mut Archive<'_>, index: usize, limit: u64) -> io::Result<Ve
 
 fn landscape(zip: &mut Archive<'_>) -> io::Result<Vec<u8>> {
     let mut budget = 64 * 1024 * 1024_u64;
-    let mut best = None;
+    let mut candidates = Vec::new();
     for index in 0..zip.len() {
         let file = zip.by_index_data(index)?;
         let Some(path) = file.enclosed_name() else {
             continue;
         };
-        if !file.is_file()
+        if file.size() > MAX_BYTES
+            || !file.is_file()
             || file.is_symlink()
             || path.starts_with("__MACOSX")
             || path
@@ -112,12 +113,16 @@ fn landscape(zip: &mut Archive<'_>) -> io::Result<Vec<u8>> {
         let Some(score) = quality(&bytes) else {
             continue;
         };
-        if best.as_ref().is_none_or(|(previous, _)| score > *previous) {
-            best = Some((score, bytes));
+        candidates.push((score, bytes));
+    }
+    candidates.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    for (_, bytes) in candidates {
+        match normalize_bytes(InstanceArt::Cover, bytes, false) {
+            Err(error) if error.kind() == io::ErrorKind::InvalidData => continue,
+            result => return result,
         }
     }
-    best.map(|(_, bytes)| bytes)
-        .ok_or_else(|| io::ErrorKind::InvalidData.into())
+    Err(io::ErrorKind::InvalidData.into())
 }
 
 // Use real dimensions. Some ZIPs contain JPEGs with PNG names and multiple 1080p variants.
