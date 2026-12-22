@@ -10,12 +10,25 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, ButtonVariants, Context, DesignIcon, Disableable, Div, FontWeight,
-    ScrollableElement, Window, choose_file, div, h_flex,
+    ActiveTheme, App, ButtonVariants, Context, DesignIcon, Disableable, Div, FocusHandle,
+    FontWeight, ScrollableElement, Window, WindowExt, choose_file, div, h_flex,
     library::{self, Tone, button},
     open_quiet_dialog, px, v_flex,
 };
-use std::path::Path;
+use std::{cell::OnceCell, path::Path, rc::Rc};
+
+fn removed_instance_body(focus: Option<&FocusHandle>, window: &mut Window, cx: &mut App) -> Div {
+    let Some(focus) = focus.cloned() else {
+        return div();
+    };
+    // A nested editor or a newer dialog may now own the top of the stack.
+    window.defer(cx, move |window, cx| {
+        if focus.contains_focused(window, cx) {
+            window.close_dialog(cx);
+        }
+    });
+    div()
+}
 
 impl RootView {
     pub(in crate::panel) fn open_instance_settings(
@@ -30,6 +43,8 @@ impl RootView {
         let root = cx.weak_entity();
         let id = entry.id();
         let path = path.to_owned();
+        let owner = Rc::new(OnceCell::<FocusHandle>::new());
+        let scope = owner.clone();
         open_quiet_dialog(window, cx, move |dialog, window, cx| {
             let width = px(620.).min(window.viewport_size().width - px(48.));
             let height = (window.viewport_size().height - px(160.)).max(px(140.));
@@ -37,7 +52,7 @@ impl RootView {
                 .update(cx, |view, cx| view.settings_body(&path, id, cx))
                 .ok()
                 .flatten()
-                .unwrap_or_else(|| div().child(tr(cx, "content-index.no-instance")));
+                .unwrap_or_else(|| removed_instance_body(scope.get(), window, cx));
             dialog
                 .width(width)
                 .title(tr(cx, "instance-settings.title"))
@@ -50,6 +65,9 @@ impl RootView {
                         .child(content),
                 )
         });
+        if let Some(focus) = window.focused(cx) {
+            owner.get_or_init(|| focus);
+        }
     }
 
     fn settings_body(
@@ -208,6 +226,7 @@ impl RootView {
         let [open, remove] = self.instance_folder_buttons(entry, cx);
         let open = open.secondary().icon(DesignIcon::FolderOpen);
         let remove = remove
+            .debug_selector(|| "instance-settings-delete".into())
             .ghost()
             .icon(DesignIcon::Trash)
             .text_color(cx.theme().danger);

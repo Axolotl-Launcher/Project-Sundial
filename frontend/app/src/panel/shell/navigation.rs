@@ -191,6 +191,17 @@ impl RootView {
         self.activate_page(destination, motion::PageSlide::Back, window, cx);
     }
 
+    pub(in crate::panel) fn leave_deleted_instance(
+        &mut self,
+        id: InstanceId,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.page == Page::InstanceContent(id) && self.navigation.pending.is_none() {
+            self.activate_page(Page::Instances, motion::PageSlide::Back, window, cx);
+        }
+    }
+
     pub(in crate::panel) fn navigate(
         &mut self,
         page: Page,

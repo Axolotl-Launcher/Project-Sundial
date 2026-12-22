@@ -158,6 +158,42 @@ fn click(window: &mut VisualTestContext, selector: &'static str) {
 }
 
 #[test]
+fn deleting_from_settings_dismisses_the_dialog_and_its_instance_page() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    window.simulate_resize(size(px(1080.), px(900.)));
+    click(&mut window, "tile-cover:Alpha");
+    click(&mut window, "instance-detail-settings");
+    click(&mut window, "instance-settings-delete");
+    click_confirmation(&mut window, "quiet-confirmation-cancel");
+    click(&mut window, "instance-settings-delete");
+    click_confirmation(&mut window, "quiet-confirmation-action");
+    wait_for(&mut window, "tile-cover:Beta");
+    window.run_until_parked();
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert_eq!(app.read(|cx| view.read(cx).page), Page::Instances);
+    assert!(window.debug_bounds("tile-cover:Alpha").is_none());
+    assert!(window.debug_bounds("instance-settings").is_none());
+    assert!(window.debug_bounds("dialog-layer").is_none());
+    app.quit();
+}
+
+fn click_confirmation(window: &mut VisualTestContext, name: &'static str) {
+    window.run_until_parked();
+    let center = window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        axlauncher_ui::accessibility_snapshots(w)
+            .into_iter()
+            .find(|node| node.path().last() == Some(&axlauncher_ui::ElementId::from(name)))
+            .unwrap()
+            .bounds()
+            .center()
+    });
+    window.simulate_click(center, Modifiers::default());
+}
+
+#[test]
 fn upgrade_reviews_before_applying_and_keeps_the_original_by_default() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();

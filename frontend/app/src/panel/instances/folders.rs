@@ -10,7 +10,7 @@ use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::instance_queries::open_folder;
 use axlauncher_core::desktop::instances::{InstanceCommandError, InstanceRemoval};
 use axlauncher_core::desktop::{
-    instance_model::Instance,
+    instance_model::{Instance, InstanceId},
     instance_settings::{InstanceTarget, submit_deletion, submit_isolation},
 };
 use axlauncher_ui::{
@@ -24,6 +24,7 @@ use crate::i18n::tr;
 #[derive(Clone)]
 struct InstanceFolder {
     paths: DataRoot,
+    id: InstanceId,
     directory: PathBuf,
     target: Arc<InstanceTarget>,
     name: String,
@@ -181,6 +182,7 @@ impl RootView {
         let entry = self.instances.find(directory)?;
         let paths = self.paths.clone()?;
         Some(InstanceFolder {
+            id: entry.id(),
             target: Arc::new(InstanceTarget::for_root(entry, &paths)?),
             paths,
             directory: entry.location().directory().to_path_buf(),
@@ -334,6 +336,7 @@ impl RootView {
             }
         };
         self.launches.remove(&folder.directory);
+        self.leave_deleted_instance(folder.id, window, cx);
         let message = match removal {
             InstanceRemoval::Recycled => format!("Moved {name} to the recycle bin"),
             InstanceRemoval::PermanentlyDeleted => format!("Permanently deleted {name}"),
