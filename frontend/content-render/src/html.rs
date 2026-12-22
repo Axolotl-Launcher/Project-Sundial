@@ -142,16 +142,13 @@ fn replacement(node: &Handle, label: &str) -> Option<Handle> {
     let NodeData::Element { name, attrs, .. } = &node.data else {
         return None;
     };
+    let attrs = attrs.borrow();
     let key = match name.local {
         local_name!("iframe") => local_name!("src"),
-        local_name!("a") if thumbnail(node) => local_name!("href"),
+        local_name!("a") if thumbnail(node, &attrs) => local_name!("href"),
         _ => return None,
     };
-    let url = attrs
-        .borrow()
-        .iter()
-        .find(|attr| attr.name.local == key)
-        .and_then(|attr| super::youtube::watch_url(&attr.value));
+    let url = attribute(&attrs, key).and_then(super::youtube::watch_url);
     match url {
         Some(url) => Some(link(text(&format!("▶ {label} ↗")), url)),
         None if name.local == local_name!("iframe") => Some(text("")),
@@ -159,8 +156,14 @@ fn replacement(node: &Handle, label: &str) -> Option<Handle> {
     }
 }
 
-fn thumbnail(node: &Handle) -> bool {
+fn thumbnail(node: &Handle, attrs: &[Attribute]) -> bool {
     let children = node.children.borrow();
+    if let [child] = children.as_slice()
+        && let NodeData::Text { contents } = &child.data
+    {
+        return attribute(attrs, "data-axolotl-thumbnail".into()).is_some()
+            && attribute(attrs, local_name!("href")) == Some(&*contents.borrow());
+    }
     let mut content = children.iter().filter(|child| match &child.data {
         NodeData::Text { contents } => !contents.borrow().trim().is_empty(),
         NodeData::Comment { .. } => false,

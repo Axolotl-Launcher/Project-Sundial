@@ -3,6 +3,9 @@
 
 use super::*;
 
+#[path = "../../../../../../support/news.rs"]
+mod news;
+
 fn base() -> Url {
     Url::parse("https://www.minecraft.net/en-us/article/patch").unwrap()
 }
@@ -44,11 +47,43 @@ fn removes_active_content_and_untrusted_images_but_keeps_video_sources_for_the_r
 }
 
 #[test]
+fn keeps_the_video_destination_without_the_external_thumbnail() {
+    let poster = r#"<img src="https://i.ytimg.com/vi/Xy_09-abcDE/hqdefault.jpg" onerror="bad">"#;
+    for media in [poster.to_owned(), format!("<picture>{poster}</picture>")] {
+        let source = format!(
+            r#"<div class="article-section"><div class="article-media">
+            <a href="https://youtu.be/Xy_09-abcDE?t=42"> {media} </a>
+        </div></div>"#
+        );
+        assert_eq!(
+            extract(&source, &base()).unwrap().trim(),
+            news::FILTERED_VIDEO
+        );
+    }
+}
+
+#[test]
+fn only_restores_links_that_lost_their_entire_label() {
+    let source = r#"<div class="article-section"><div class="article-media">
+        <a href="/help"><img src="//other.invalid/badge.png"></a>
+        <a href="https://youtu.be/Xy_09-abcDE?t=42"><img src="//other.invalid/poster.jpg">Watch later</a>
+        <a href="/gallery"><img src="/landscape.png"></a>
+    </div></div>"#;
+    let html = extract(source, &base()).unwrap();
+    assert_eq!(html.matches("data-axolotl-thumbnail").count(), 1);
+    assert!(html.contains(">https://www.minecraft.net/help</a>"));
+    assert!(html.contains(r#"href="https://youtu.be/Xy_09-abcDE?t=42">Watch later</a>"#));
+    assert!(html.contains(r#"<img src="https://www.minecraft.net/landscape.png">"#));
+    assert!(!html.contains("other.invalid"));
+}
+
+#[test]
 fn missing_or_empty_sections_are_not_successful_reads() {
     for html in [
         "<main>Navigation only</main>",
         r#"<div class="article-text">Outside section</div>"#,
         r#"<div class="article-section"><div class="article-text"> <script>bad</script></div></div>"#,
+        r#"<div class="article-section"><div class="article-media"><a href="javascript:bad"><img src="//other.invalid/poster.jpg"></a></div></div>"#,
     ] {
         assert_eq!(extract(html, &base()), Err(Error::InvalidResponse));
     }

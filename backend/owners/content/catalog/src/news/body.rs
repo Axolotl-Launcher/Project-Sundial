@@ -3,12 +3,14 @@
 
 //! Keep the ordered text and media blocks of a Minecraft article, away from site navigation.
 
+use std::cell::RefCell;
+
 use html5ever::{
-    ParseOpts, parse_document,
+    Attribute, ParseOpts, QualName, ns, parse_document,
     serialize::{SerializeOpts, serialize},
     tendril::TendrilSink,
 };
-use markup5ever_rcdom::{Handle, NodeData, RcDom, SerializableHandle};
+use markup5ever_rcdom::{Handle, Node, NodeData, RcDom, SerializableHandle};
 use url::Url;
 
 use super::Error;
@@ -58,9 +60,7 @@ fn class(node: &Handle, value: &str) -> bool {
 }
 
 fn append(node: Handle, base: &Url, output: &mut Vec<u8>) -> Result<(), Error> {
-    let mut visible = false;
-    clean_children(&node, base, 0, &mut visible);
-    if !visible {
+    if !clean_children(&node, base, 0) {
         return Ok(());
     }
     serialize(
@@ -76,16 +76,47 @@ fn append(node: Handle, base: &Url, output: &mut Vec<u8>) -> Result<(), Error> {
     Ok(())
 }
 
-fn clean_children(parent: &Handle, base: &Url, depth: usize, visible: &mut bool) {
+fn clean_children(parent: &Handle, base: &Url, depth: usize) -> bool {
     let mut children = parent.children.borrow_mut();
     if depth >= 64 {
         children.clear();
-        return;
+        return false;
     }
-    children.retain(|child| keep(child, base, visible));
+    let linked_image = match &parent.data {
+        NodeData::Element { name, attrs, .. } if *name.local == *"a" && depth > 0 => {
+            children.iter().any(is_thumbnail).then_some(attrs)
+        }
+        _ => None,
+    };
+    let mut visible = false;
+    children.retain(|child| keep(child, base, &mut visible));
     for child in children.iter() {
-        clean_children(child, base, depth + 1, visible);
+        visible |= clean_children(child, base, depth + 1);
     }
+    visible
+        || linked_image.is_some_and(|attrs| restore_link(&mut attrs.borrow_mut(), &mut children))
+}
+
+fn is_thumbnail(node: &Handle) -> bool {
+    matches!(&node.data, NodeData::Element { name, .. }
+        if matches!(name.local.as_ref(), "img" | "picture"))
+}
+
+// Keep the sanitized destination when filtering the poster removed the whole label.
+// The renderer alone decides whether this URL identifies a supported video.
+fn restore_link(attrs: &mut Vec<Attribute>, children: &mut Vec<Handle>) -> bool {
+    let Some(href) = attrs.iter().find(|a| *a.name.local == *"href") else {
+        return false;
+    };
+    children.clear();
+    children.push(Node::new(NodeData::Text {
+        contents: RefCell::new(href.value.clone()),
+    }));
+    attrs.push(Attribute {
+        name: QualName::new(None, ns!(), "data-axolotl-thumbnail".into()),
+        value: "".into(),
+    });
+    true
 }
 
 fn keep(node: &Handle, base: &Url, visible: &mut bool) -> bool {

@@ -18,6 +18,9 @@ use axlauncher_ui::{
 use gpui::{KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, TestAppContext, VisualTestContext};
 use url::Url;
 
+#[path = "../../../support/news.rs"]
+mod news;
+
 static ATTEMPTS: AtomicUsize = AtomicUsize::new(0);
 const SVG_BADGE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48"><rect width="64" height="48" fill="#4c1"/></svg>"##;
 
@@ -258,6 +261,11 @@ fn embedded_video_links_open_the_watch_page_in_native_documents() {
         r#"<iframe src="https://www.youtube-nocookie.com/embed/Xy_09-abcDE?autoplay=1"></iframe>"#;
     for (format, source) in [
         (ContentType::Html, iframe),
+        (ContentType::Html, news::FILTERED_VIDEO),
+        (
+            ContentType::Html,
+            r#"<a href="https://youtu.be/Xy_09-abcDE?t=42"><img src="poster.jpg"></a>"#,
+        ),
         (ContentType::Markdown, iframe),
         (
             ContentType::Markdown,

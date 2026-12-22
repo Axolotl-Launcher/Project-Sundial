@@ -65,6 +65,13 @@ fn keeps_documents_without_preview_actions_on_the_native_html_path() {
         )
         .is_none()
     );
+    for link in [
+        r#"<a href="https://youtu.be/Xy_09-abcDE">https://youtu.be/Xy_09-abcDE</a>"#,
+        r#"<a href="https://youtu.be/Xy_09-abcDE" data-axolotl-thumbnail>Watch later</a>"#,
+        r#"<a href="https://example.org/help" data-axolotl-thumbnail>https://example.org/help</a>"#,
+    ] {
+        assert!(ImageLinks::prepare(link, "YouTube video").is_none());
+    }
 }
 
 #[test]
@@ -83,5 +90,23 @@ fn converts_player_and_linked_picture_without_losing_neighbors() {
     assert!(text.contains("Before") && text.contains("After") && text.contains("Author link"));
     assert!(
         !text.contains("iframe") && !text.contains("untrusted") && !text.contains("poster.png")
+    );
+}
+
+#[test]
+fn prepares_all_sibling_article_sections_in_source_order() {
+    let source = r#"<img src="lead.jpg"><p>First</p>
+<iframe src="https://youtu.be/Xy_09-abcDE"></iframe>
+<p>Last <img src="end.jpg"></p>"#;
+    let (html, links) = ImageLinks::prepare(source, "YouTube video").unwrap();
+    assert_eq!(
+        html,
+        r#"<a href="axolotl-image-preview:0"><img src="lead.jpg"></a><p>First</p>
+<a href="https://www.youtube.com/watch?v=Xy_09-abcDE">▶ YouTube video ↗</a>
+<p>Last <a href="axolotl-image-preview:1"><img src="end.jpg"></a></p>"#
+    );
+    assert_eq!(
+        links.image("axolotl-image-preview:1").unwrap().0.as_ref(),
+        "end.jpg"
     );
 }
