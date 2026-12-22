@@ -27,6 +27,7 @@ pub fn minecraft_news(runtime: &super::DesktopRuntime, number: u32) -> Result<Ne
 }
 mod model;
 mod modrinth;
+pub(super) use modrinth::gallery_cover;
 pub mod modrinth_service;
 mod names;
 mod sources;

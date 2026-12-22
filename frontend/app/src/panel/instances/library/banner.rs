@@ -10,14 +10,8 @@ use axlauncher_ui::{
 };
 
 impl RootView {
-    /// The instance's cover filling its container.
-    pub(in crate::panel) fn instance_cover(
-        &self,
-        entry: &Instance,
-        window: &mut Window,
-        cx: &mut axlauncher_ui::App,
-    ) -> AnyElement {
-        self.library.art.cover(entry, window, cx)
+    pub(in crate::panel) fn instance_cover(&self, entry: &Instance) -> Option<AnyElement> {
+        self.library.art.cover(entry)
     }
 
     /// The instance's icon tile, or its initials when it has no icon.
@@ -25,10 +19,9 @@ impl RootView {
         &self,
         entry: &Instance,
         large: bool,
-        window: &mut Window,
-        cx: &mut axlauncher_ui::App,
+        cx: &axlauncher_ui::App,
     ) -> Div {
-        self.library.art.instance_badge(entry, large, window, cx)
+        self.library.art.instance_badge(entry, large, cx)
     }
 
     pub(in crate::panel) fn instance_picker_art(
@@ -47,7 +40,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> Div {
         let short = window.viewport_size().height < px(760.);
-        let (cover, badge) = self.library.art.instance_art(entry, true, window, cx);
+        let (cover, badge) = self.library.art.instance_art(entry, true, cx);
         let name = entry.name().to_owned();
         let title = div()
             .absolute()
@@ -57,7 +50,6 @@ impl RootView {
             .truncate()
             .font_weight(FontWeight::BOLD)
             .text_size(px(22.))
-            .text_color(library::banner_text())
             .child(name);
         let info = h_flex()
             .min_w_0()

@@ -5,7 +5,7 @@
 
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{ActiveTheme, App, Context, Div, Pixels, Window, div, h_flex, px, v_flex};
+use axlauncher_ui::{ActiveTheme, App, Context, Div, Pixels, div, h_flex, px, v_flex};
 
 use crate::i18n::{interpolate, tr};
 use crate::panel::accounts::{AccountPlacement, account_block};
@@ -32,7 +32,6 @@ impl RootView {
         &self,
         geometry: Geometry,
         progress: f32,
-        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Option<Div> {
         let shown = reveal(progress);
@@ -54,7 +53,7 @@ impl RootView {
                     .occlude(),
             );
         };
-        let identity = self.pinned_identity(instance, window, cx);
+        let identity = self.pinned_identity(instance, cx);
         let actions = h_flex()
             .flex_shrink_0()
             .gap_5()
@@ -95,20 +94,12 @@ fn summary(instance: &Instance, cx: &App) -> String {
 mod tests;
 
 impl RootView {
-    fn pinned_identity(
-        &self,
-        instance: &Instance,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> Div {
+    fn pinned_identity(&self, instance: &Instance, cx: &mut Context<'_, Self>) -> Div {
         h_flex()
             .min_w_0()
             .flex_1()
             .gap_3()
-            .child(
-                self.instance_icon(instance, false, window, cx)
-                    .size(px(40.)),
-            )
+            .child(self.instance_icon(instance, false, cx).size(px(40.)))
             .child(
                 v_flex()
                     .min_w_0()

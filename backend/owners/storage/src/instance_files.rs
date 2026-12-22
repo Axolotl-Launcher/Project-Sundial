@@ -28,6 +28,14 @@ impl<'a> InstanceFiles<'a> {
     }
 
     pub fn set_artwork(&self, kind: crate::InstanceArt, bytes: Option<&[u8]>) -> io::Result<()> {
+        self.write_artwork(&kind.path(self.0), bytes)
+    }
+
+    pub fn set_pack_artwork(&self, kind: crate::InstanceArt, bytes: &[u8]) -> io::Result<()> {
+        self.write_artwork(&kind.pack_path(self.0), Some(bytes))
+    }
+
+    fn write_artwork(&self, path: &Path, bytes: Option<&[u8]>) -> io::Result<()> {
         use std::io::Write;
         if !ensure_directory(self.0, false)? {
             return Err(io::ErrorKind::NotFound.into());
@@ -36,12 +44,11 @@ impl<'a> InstanceFiles<'a> {
         if !ensure_directory(&folder, bytes.is_some())? {
             return Ok(());
         }
-        let path = kind.path(self.0);
-        let exists = optional_file(&path)?;
+        let exists = optional_file(path)?;
         if let Some(bytes) = bytes {
-            let mut file = AtomicFile::new(&path)?;
+            let mut file = AtomicFile::new(path)?;
             file.file().write_all(bytes)?;
-            file.commit(&path)?;
+            file.commit(path)?;
         } else if exists {
             fs::remove_file(path)?;
         }

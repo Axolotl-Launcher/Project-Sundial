@@ -12,19 +12,45 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum ArtworkImage {
+    Custom(Vec<u8>),
+    Pack(Vec<u8>),
+}
+
 pub fn load_artwork(
     kind: InstanceArt,
     events: &DesktopEvents,
     entry: &Instance,
-) -> Reply<Option<Vec<u8>>, BrowseError> {
+) -> Reply<Option<ArtworkImage>, BrowseError> {
     let directory = entry.location().directory().to_owned();
     browser::query(events, move || read(kind, &directory))
 }
 
-fn read(kind: InstanceArt, directory: &Path) -> io::Result<Option<Vec<u8>>> {
+fn read(kind: InstanceArt, directory: &Path) -> io::Result<Option<ArtworkImage>> {
     let root = DiagnosticDirectory::open(directory)?;
     match root.file(&kind.relative_path()) {
-        Ok(file) => normalize(kind, file).map(Some),
+        Ok(file) => normalize(kind, file).map(ArtworkImage::Custom).map(Some),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => read_pack(kind, &root),
+        Err(error) => Err(error),
+    }
+}
+
+fn read_pack(kind: InstanceArt, root: &DiagnosticDirectory) -> io::Result<Option<ArtworkImage>> {
+    match root.file(&kind.pack_relative_path()) {
+        Ok(file) => match normalize(kind, file) {
+            Ok(bytes) => Ok(Some(ArtworkImage::Pack(bytes))),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::InvalidData | io::ErrorKind::FileTooLarge
+                ) =>
+            {
+                tracing::warn!(?kind, %error, "Ignoring invalid installed pack artwork");
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        },
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
@@ -36,7 +62,7 @@ pub fn save_artwork(
     data: DataRoot,
     entry: Instance,
     source: Option<PathBuf>,
-) -> Reply<Option<Vec<u8>>, InstanceCommandError> {
+) -> Reply<Option<ArtworkImage>, InstanceCommandError> {
     let root = entry
         .location()
         .registered_root()
@@ -52,10 +78,16 @@ pub fn save_artwork(
             .ok_or_else(|| edit_error(io::ErrorKind::InvalidInput))?;
         let _writer = target.files(&data.0).map_err(edit_error)?;
         // Shared Minecraft instances still own their artwork in versions/<folder>.
-        InstanceFiles::new(entry.location().directory())
-            .set_artwork(kind, bytes.as_deref())
-            .map_err(edit_error)?;
-        Ok(bytes)
+        let directory = entry.location().directory();
+        let files = InstanceFiles::new(directory);
+        if let Some(bytes) = bytes {
+            files.set_artwork(kind, Some(&bytes)).map_err(edit_error)?;
+            return Ok(Some(ArtworkImage::Custom(bytes)));
+        }
+        let root = DiagnosticDirectory::open(directory).map_err(edit_error)?;
+        let original = read_pack(kind, &root).map_err(edit_error)?;
+        files.set_artwork(kind, None).map_err(edit_error)?;
+        Ok(original)
     })
 }
 
@@ -66,7 +98,18 @@ fn normalize(kind: InstanceArt, file: impl Read) -> io::Result<Vec<u8>> {
     if bytes.len() as u64 > MAX_BYTES {
         return Err(io::ErrorKind::FileTooLarge.into());
     }
-    let image = decode(&bytes)?;
+    normalize_bytes(kind, bytes, false)
+}
+
+pub(in crate::desktop) fn normalize_pack_artwork(
+    kind: InstanceArt,
+    bytes: Vec<u8>,
+) -> io::Result<Vec<u8>> {
+    normalize_bytes(kind, bytes, true)
+}
+
+fn normalize_bytes(kind: InstanceArt, bytes: Vec<u8>, allow_gif: bool) -> io::Result<Vec<u8>> {
+    let image = decode(&bytes, allow_gif)?;
     let (width, height) = match kind {
         InstanceArt::Icon => (256, 256),
         InstanceArt::Cover => (1920, 1080),
@@ -80,20 +123,21 @@ fn normalize(kind: InstanceArt, file: impl Read) -> io::Result<Vec<u8>> {
     encode(image)
 }
 
-fn decode(bytes: &[u8]) -> io::Result<image::DynamicImage> {
+fn decode(bytes: &[u8], allow_gif: bool) -> io::Result<image::DynamicImage> {
     let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
-    if !matches!(
-        reader.format(),
-        Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP)
-    ) {
-        return Err(io::ErrorKind::InvalidData.into());
+    match reader.format() {
+        Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP) => {}
+        Some(ImageFormat::Gif) if allow_gif => {}
+        _ => return Err(io::ErrorKind::InvalidData.into()),
     }
     let mut limits = Limits::default();
     limits.max_image_width = Some(8192);
     limits.max_image_height = Some(8192);
     limits.max_alloc = Some(128 * 1024 * 1024);
     reader.limits(limits);
-    reader.decode().map_err(io::Error::other)
+    reader
+        .decode()
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
 fn encode(image: image::DynamicImage) -> io::Result<Vec<u8>> {

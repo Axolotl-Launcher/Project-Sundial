@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::desktop::modrinth::DesktopModrinth;
+use crate::desktop::{modpacks::artwork::ArtworkSource, modrinth::DesktopModrinth};
 use axlauncher_domain::{
     content::{Platform, ProjectRef, VersionRef},
     pack::PackLink,
@@ -31,6 +31,7 @@ pub struct CatalogPack {
 pub(in crate::desktop::modpacks) struct ArchiveSource {
     pub(in crate::desktop::modpacks) link: PackLink,
     pub(in crate::desktop::modpacks) file: DownloadSource,
+    pub(in crate::desktop::modpacks) artwork: ArtworkSource,
 }
 
 pub(in crate::desktop::modpacks) fn resolve<'a>(
@@ -78,6 +79,7 @@ async fn modrinth(pack: &CatalogPack) -> Result<ArchiveSource, String> {
         version.version_number.clone(),
         file.filename.clone(),
         Some(source),
+        ArtworkSource::Modrinth(version.project_id.clone()),
     )
 }
 
@@ -155,6 +157,7 @@ async fn curseforge(pack: &CatalogPack) -> Result<ArchiveSource, String> {
         file.display_name.clone(),
         file.file_name.clone(),
         DownloadSource::curseforge(&file),
+        ArtworkSource::curseforge(&project),
     )
 }
 
@@ -179,6 +182,7 @@ fn archive_source(
     label: String,
     name: String,
     file: Option<DownloadSource>,
+    artwork: ArtworkSource,
 ) -> Result<ArchiveSource, String> {
     let file = file.ok_or("No verified download is available for this modpack archive.")?;
     let archive_sha1 = file
@@ -194,7 +198,11 @@ fn archive_source(
         options: BTreeSet::new(),
     };
     link.validate()?;
-    Ok(ArchiveSource { link, file })
+    Ok(ArchiveSource {
+        link,
+        file,
+        artwork,
+    })
 }
 
 #[cfg(test)]

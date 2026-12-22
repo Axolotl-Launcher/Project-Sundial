@@ -218,7 +218,7 @@ impl RootView {
             sections,
         } = self.home.scroll.frame(window, cx);
         let sections = sections
-            .child(self.home_hero(geometry, progress, window, cx))
+            .child(self.home_hero(geometry, progress, cx))
             .child(self.home_info(geometry, window, cx))
             .child(self.home_news(geometry, window, cx));
         div()
@@ -229,7 +229,7 @@ impl RootView {
                 view.home_wheel(event, geometry, window, cx);
             }))
             .child(sections)
-            .children(self.home_sticky(geometry, progress, window, cx))
+            .children(self.home_sticky(geometry, progress, cx))
             .child(self.home_switcher(geometry, current, cx))
             .into_any_element()
     }

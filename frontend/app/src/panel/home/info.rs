@@ -7,7 +7,7 @@ use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DesignIcon, Div, FontWeight, Icon, Pixels,
-    SurfaceLevels, Window, div, h_flex, library, px, v_flex,
+    SurfaceLevels, div, h_flex, library, px, v_flex,
 };
 
 use crate::i18n::tr;
@@ -21,7 +21,7 @@ const TILE_HEIGHT: Pixels = px(268.);
 
 impl RootView {
     /// The instances marked as favorites, each with its cover and a launch control.
-    pub(super) fn pinned_instances(&self, window: &mut Window, cx: &mut Context<'_, Self>) -> Div {
+    pub(super) fn pinned_instances(&self, cx: &mut Context<'_, Self>) -> Div {
         let pinned: Vec<_> = self
             .instances
             .entries()
@@ -35,7 +35,7 @@ impl RootView {
         let time = now();
         let tiles: Vec<_> = pinned
             .iter()
-            .map(|instance| self.pinned_tile(instance, time, window, cx))
+            .map(|instance| self.pinned_tile(instance, time, cx))
             .collect();
         let empty = tiles.is_empty();
         card(cx)
@@ -60,7 +60,6 @@ impl RootView {
         &self,
         instance: &Instance,
         time: u64,
-        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> axlauncher_ui::Stateful<Div> {
         let directory = instance.location().directory().to_owned();
@@ -87,13 +86,12 @@ impl RootView {
             .on_click(
                 cx.listener(move |view, _, _, cx| view.select_instance(directory.clone(), cx)),
             )
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .child(self.instance_cover(instance, window, cx)),
-            )
-            .child(library::banner_shade())
+            .bg(SurfaceLevels::current(cx).raised)
+            .when_some(self.instance_cover(instance), |tile, image| {
+                tile.text_color(library::banner_text())
+                    .child(div().absolute().inset_0().child(image))
+                    .child(library::banner_shade())
+            })
             .when(current, |tile| tile.child(badge))
             .child(
                 h_flex()
@@ -115,7 +113,6 @@ fn tile_caption(instance: &Instance, time: u64, cx: &App) -> Div {
     v_flex()
         .min_w_0()
         .flex_1()
-        .text_color(library::banner_text())
         .child(
             div()
                 .font_weight(FontWeight::BOLD)
@@ -139,6 +136,7 @@ fn current_badge(cx: &App) -> Div {
         .py_0p5()
         .rounded(px(7.))
         .bg(SurfaceLevels::current(cx).card.opacity(0.86))
+        .text_color(cx.theme().foreground)
         .text_xs()
         .child(tr(cx, "home.pinned.current"))
 }

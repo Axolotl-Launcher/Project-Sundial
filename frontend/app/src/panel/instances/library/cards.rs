@@ -17,15 +17,10 @@ use axlauncher_ui::{
 };
 
 impl RootView {
-    pub(super) fn instance_tile(
-        &self,
-        entry: &Instance,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
+    pub(super) fn instance_tile(&self, entry: &Instance, cx: &mut Context<'_, Self>) -> AnyElement {
         let path = entry.location().directory().to_owned();
         let name = entry.name().to_owned();
-        let (cover, badge) = self.library.art.instance_art(entry, false, window, cx);
+        let (cover, badge) = self.library.art.instance_art(entry, false, cx);
         let launch = self.library_play(entry, false, cx);
         let more = self.tile_actions(entry, cx);
         let title = h_flex()
@@ -290,13 +285,12 @@ impl RootView {
         &self,
         index: usize,
         entry: &Instance,
-        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
         use axlauncher_ui::{ListRowKind, list_meta_line, list_primary, list_row, list_title};
         let path = entry.location().directory().to_owned();
         let kind = ListRowKind::Instance;
-        let badge = self.library.art.instance_badge(entry, false, window, cx);
+        let badge = self.library.art.instance_badge(entry, false, cx);
         let title = list_title(kind, entry.name().to_owned(), false, cx);
         let root = entry.location().label(tr(cx, "settings.workspace.label"));
         let status = self.launches.get(&path).and_then(|(version, status)| {

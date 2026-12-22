@@ -238,7 +238,7 @@ impl RootView {
             self.check_instance_directories(cx);
         }
         if page_changed && matches!(page, Page::Instances | Page::InstanceContent(_)) {
-            self.load_pack_artwork(cx);
+            self.load_instance_artwork(cx);
         }
         if (self.page == Page::Downloads) != (page == Page::Downloads) {
             self.downloads

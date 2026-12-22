@@ -23,7 +23,9 @@ use axlauncher_worker::Cancellation;
 use crate::desktop::modrinth::DesktopModrinth;
 
 use super::{
-    ModpackInspectView, blocking,
+    ModpackInspectView,
+    artwork::ArtworkSource,
+    blocking,
     types::{ArchiveStamp, LocalArchive},
 };
 use crate::desktop::{content_catalog::ProjectKind, curseforge::DesktopCurseForge};
@@ -57,7 +59,7 @@ pub(super) async fn find_link(
     archive: Option<LocalArchive>,
     options: BTreeSet<String>,
     cancel: Cancellation,
-) -> Option<PackLink> {
+) -> Option<(PackLink, ArtworkSource)> {
     let archive = archive?;
     if archive.source == PackSource::MultiMc {
         return None;
@@ -80,7 +82,7 @@ fn identify(
     archive: LocalArchive,
     options: BTreeSet<String>,
     cancel: &Cancellation,
-) -> Result<Option<PackLink>, String> {
+) -> Result<Option<(PackLink, ArtworkSource)>, String> {
     if stamp(&archive.path) != Some(archive.original) {
         return Ok(None);
     }
@@ -120,6 +122,7 @@ fn identify(
 mod tests;
 
 struct ArchiveMatch {
+    artwork: ArtworkSource,
     project: ProjectRef,
     version: VersionRef,
     label: String,
@@ -131,7 +134,7 @@ impl ArchiveMatch {
         self,
         archive_sha1: String,
         options: BTreeSet<String>,
-    ) -> Result<PackLink, String> {
+    ) -> Result<(PackLink, ArtworkSource), String> {
         let link = PackLink {
             project: self.project,
             version: self.version,
@@ -141,7 +144,7 @@ impl ArchiveMatch {
             options,
         };
         link.validate()?;
-        Ok(link)
+        Ok((link, self.artwork))
     }
 }
 
@@ -179,6 +182,7 @@ async fn match_modrinth(sha1: &str, size: u64) -> Result<Option<ArchiveMatch>, S
         return Ok(None);
     }
     Ok(Some(ArchiveMatch {
+        artwork: ArtworkSource::modrinth(&project),
         project: ProjectRef::new(Platform::Modrinth, project.id),
         version: VersionRef::new(Platform::Modrinth, version.id),
         label: version.version_number,
@@ -214,6 +218,7 @@ async fn match_curseforge(
         return Ok(None);
     }
     Ok(Some(ArchiveMatch {
+        artwork: ArtworkSource::curseforge(&project),
         project: ProjectRef::new(Platform::CurseForge, file.mod_id),
         version: VersionRef::new(Platform::CurseForge, file.id),
         label: file.display_name.clone(),

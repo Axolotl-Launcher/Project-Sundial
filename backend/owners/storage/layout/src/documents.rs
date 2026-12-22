@@ -85,10 +85,22 @@ impl InstanceArt {
         self.path(Path::new(""))
     }
 
+    pub fn pack_relative_path(self) -> PathBuf {
+        self.pack_path(Path::new(""))
+    }
+
     pub fn path(self, directory: &Path) -> PathBuf {
         let name = match self {
             Self::Icon => "icon.png",
             Self::Cover => "cover.png",
+        };
+        minecraft::private_path(directory, name)
+    }
+
+    pub fn pack_path(self, directory: &Path) -> PathBuf {
+        let name = match self {
+            Self::Icon => "pack-icon.png",
+            Self::Cover => "pack-cover.png",
         };
         minecraft::private_path(directory, name)
     }

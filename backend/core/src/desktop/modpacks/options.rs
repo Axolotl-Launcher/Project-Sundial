@@ -189,6 +189,7 @@ pub(super) fn fetch_catalog<'a>(
         Ok(AwaitingOptions {
             catalog: CatalogInstall {
                 link: source.link,
+                artwork: source.artwork,
                 archive,
             },
             data,

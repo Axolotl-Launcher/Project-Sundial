@@ -13,7 +13,7 @@ use axlauncher_core::desktop::{
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Div, ElementId, FontWeight, Icon,
-    IntoElement, SurfaceLevels, TagKind, Window, div, h_flex, img, px, tag, v_flex,
+    IntoElement, SurfaceLevels, TagKind, div, h_flex, img, px, tag, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -109,7 +109,6 @@ impl RootView {
         &self,
         instance: &Instance,
         time: u64,
-        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> axlauncher_ui::Stateful<Div> {
         let directory = instance.location().directory().to_owned();
@@ -132,10 +131,7 @@ impl RootView {
             .when(selected, |row| row.bg(raised))
             .hover(move |style| style.bg(raised))
             .on_click(cx.listener(move |view, _, _, cx| view.select_instance(chosen.clone(), cx)))
-            .child(
-                self.instance_icon(instance, false, window, cx)
-                    .size(px(48.)),
-            )
+            .child(self.instance_icon(instance, false, cx).size(px(48.)))
             .child(identity)
             .child(
                 div()

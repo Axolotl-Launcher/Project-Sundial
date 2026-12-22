@@ -5,6 +5,7 @@
 
 use std::{future::Future, sync::OnceLock, time::Duration};
 
+use axlauncher_network::project_images::ImageKind;
 pub use axlauncher_network::project_images::ProjectImageError;
 use axlauncher_observability::{Metrics, metric, redact_url};
 use tokio::{
@@ -21,12 +22,20 @@ static REQUESTS: Semaphore = Semaphore::const_new(MAX_ACTIVE_REQUESTS);
 
 /// Downloads a project description image on the shared network runtime.
 pub async fn project_image(url: String) -> Result<Vec<u8>, ProjectImageError> {
+    download(url, ImageKind::Description).await
+}
+
+pub(in crate::desktop) async fn pack_image(url: String) -> Result<Vec<u8>, ProjectImageError> {
+    download(url, ImageKind::Pack).await
+}
+
+async fn download(url: String, kind: ImageKind) -> Result<Vec<u8>, ProjectImageError> {
     let started = std::time::Instant::now();
     let span = tracing::info_span!("project.image", host = %redact_url(&url));
     let metrics = Metrics::global();
     metrics.counter(metric::NETWORK_REQUESTS).inc();
     let result = run_image_request(
-        async move { axlauncher_network::project_images::project_image(&url).await },
+        async move { kind.download(&url).await },
         IMAGE_TIMEOUT,
         &REQUESTS,
     )

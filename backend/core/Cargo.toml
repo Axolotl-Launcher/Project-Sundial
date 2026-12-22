@@ -47,7 +47,7 @@ base64 = { workspace = true }
 fastnbt = { workspace = true }
 flate2 = { workspace = true }
 futures = { workspace = true }
-image = { workspace = true, features = ["jpeg", "webp"] }
+image = { workspace = true, features = ["gif", "jpeg", "webp"] }
 jiff = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }

@@ -1,25 +1,70 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{Artwork, Images, Provider};
+use super::InstanceArt;
 use crate::panel::RootView;
-use axlauncher_content_render::ContentRenderer;
-use axlauncher_core::desktop::{instance_discovery::discover_root, instance_model::InstanceRoot};
+use axlauncher_core::desktop::{
+    events::DesktopLifecycle, instance_discovery::discover_root, instance_model::InstanceRoot,
+    instance_queries::load_artwork,
+};
 use axlauncher_state::profile::{self, Game};
-use axlauncher_storage::{DataDir, DataPath};
-use axlauncher_ui::{App, AppContext, Palette, WindowOptions, kit, px, size};
+use axlauncher_storage::{DataDir, DataPath, InstanceFiles};
+use axlauncher_ui::{AppContext, Palette, WindowOptions, kit, px, size};
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
-use std::sync::mpsc;
 
 #[test]
-fn home_switches_instances_with_an_uncached_pack_icon() -> gpui::Result<()> {
+fn duplicate_profile_ids_keep_images_and_edits_in_their_own_directories() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = DataDir::isolated(root.path())?;
     let profiles = data.path(DataPath::Profiles);
-    // Keep the pack outside the five recent rows so only the picker requests its icon.
+    let first = profile::create(profiles, "Alpha", Game::new("1.21.11"))?;
+    let second = profile::create(profiles, "Bravo", Game::new("1.21.11"))?;
+    profile::save(&second, &profile::read(&first)?.unwrap())?;
+    let fabric = include_bytes!("../../../../../../../frontend/ui/assets/loaders/fabric.png");
+    let forge = include_bytes!("../../../../../../../frontend/ui/assets/loaders/neoforge.png");
+    let cover = InstanceArt::Cover;
+    InstanceFiles::new(&first).set_pack_artwork(cover, fabric)?;
+    InstanceFiles::new(&second).set_pack_artwork(cover, forge)?;
+    let entries = discover_root(&data, &InstanceRoot::Workspace).instances;
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].id(), entries[1].id());
+
+    let lifecycle = DesktopLifecycle::start()?;
+    let mut art = super::Artwork::default();
+    let requests = art.requests(entries.iter());
+    assert_eq!(requests.len(), 4);
+    for (key, entry) in requests.into_iter().rev() {
+        let request = load_artwork(key.kind, &lifecycle.events(), &entry);
+        let image = futures::executor::block_on(request).unwrap();
+        art.complete(key, Some(Ok(image)));
+    }
+    for entry in &entries {
+        let expected = if entry.location().directory() == first {
+            &fabric[..]
+        } else {
+            &forge[..]
+        };
+        assert_eq!(art.image(entry, cover).unwrap().bytes, expected);
+    }
+    let edit = art.begin_edit(&entries[0], cover).unwrap();
+    assert!(!art.state(&entries[1], cover).unwrap().busy());
+    art.complete(edit, Some(Ok(None)));
+    assert!(art.image(&entries[0], cover).is_none());
+    assert!(art.image(&entries[1], cover).is_some());
+    assert!(art.requests(entries[1..].iter()).is_empty());
+    assert!(art.state(&entries[0], cover).is_none());
+    Ok(())
+}
+
+#[test]
+fn home_switches_between_an_empty_cover_and_installed_pack_artwork() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?;
+    let profiles = data.path(DataPath::Profiles);
     for name in ["Alpha", "Bravo", "Charlie", "Delta", "Echo"] {
         profile::create(profiles, name, Game::new("1.21.11"))?;
     }
+    add_pack(profiles)?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data.clone()))?;
     let app = TestAppContext::single();
     let (handle, view) = app.update(|cx| {
@@ -31,15 +76,6 @@ fn home_switches_instances_with_an_uncached_pack_icon() -> gpui::Result<()> {
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
     window.simulate_resize(size(px(1200.), px(850.)));
-    add_pack(profiles)?;
-    let discovery = discover_root(&data, &InstanceRoot::Workspace);
-    let requests = view.update(&mut window, |root, cx| {
-        root.instances
-            .replace_root(&InstanceRoot::Workspace, discovery);
-        let requests = install_art(&mut root.library.art, cx);
-        cx.notify();
-        requests
-    });
     let selected = || {
         app.read(|cx| {
             view.read(cx)
@@ -52,36 +88,26 @@ fn home_switches_instances_with_an_uncached_pack_icon() -> gpui::Result<()> {
     };
     window.run_until_parked();
     assert_eq!(selected(), "Alpha");
-    assert!(requests.try_recv().is_err());
+    assert!(window.debug_bounds("home-instance-cover").is_none());
     click(&mut window, "home-instance-picker");
-    assert_eq!(requests.try_recv().unwrap(), "https://example.org/icon.png");
     choose(&mut window, "Pack");
     assert_eq!(selected(), "Pack");
+    super::super::tests::wait_for(&mut window, "home-instance-cover");
+    app.read(|cx| {
+        let root = view.read(cx);
+        let entry = root.instances.selected().unwrap();
+        let state = root.library.art.state(entry, InstanceArt::Cover).unwrap();
+        assert!(state.image.is_some());
+        assert!(!state.can_reset());
+    });
     click(&mut window, "home.section.info");
     click(&mut window, "home-pinned-picker");
     choose(&mut window, "Alpha");
     assert_eq!(selected(), "Alpha");
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("home-instance-cover").is_none());
     app.quit();
     Ok(())
-}
-
-fn install_art(art: &mut Artwork, cx: &mut App) -> mpsc::Receiver<String> {
-    const ICON: &[u8] =
-        include_bytes!("../../../../../../../frontend/ui/assets/loaders/fabric.png");
-    let (loaded, requests) = mpsc::channel();
-    art.images = ContentRenderer::new(move |url| {
-        loaded.send(url).unwrap();
-        async { Ok(ICON.to_vec()) }
-    })
-    .images(cx);
-    art.store_project(
-        (Provider::Modrinth, "fixture".into()),
-        Some(Images {
-            cover: None,
-            icon: Some("https://example.org/icon.png".into()),
-        }),
-    );
-    requests
 }
 
 fn add_pack(profiles: &std::path::Path) -> gpui::Result<()> {
@@ -93,6 +119,10 @@ fn add_pack(profiles: &std::path::Path) -> gpui::Result<()> {
     }))?;
     let pack = profile::read(&directory)?.unwrap().with_pack(link);
     profile::save(&directory, &pack)?;
+    let files = InstanceFiles::new(&directory);
+    let png = include_bytes!("../../../../../../../frontend/ui/assets/loaders/fabric.png");
+    files.set_pack_artwork(InstanceArt::Cover, png)?;
+    files.set_pack_artwork(InstanceArt::Icon, png)?;
     Ok(())
 }
 
