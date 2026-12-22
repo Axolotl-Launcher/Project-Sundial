@@ -138,7 +138,7 @@ fn enter_applies_the_focused_wallpaper_once() {
             let body = gallery.grid(
                 w,
                 cx,
-                move |item, _, _| chosen.borrow_mut().push(item.title.clone()),
+                move |item, _, _| chosen.borrow_mut().push(item.title().to_owned()),
                 |_, _, _| (),
             );
             dialog
@@ -162,7 +162,7 @@ fn failed_refresh_preserves_the_previous_collection() {
         assert!(gallery.fresh(Instant::now()));
         assert!(!gallery.fresh(Instant::now() + Duration::from_hours(25)));
         gallery.receive(Err(WallpaperError::Unavailable), cx);
-        assert_eq!(gallery.items[0].title, "Deep Freeze");
+        assert_eq!(gallery.items[0].title(), "Deep Freeze");
         assert!(matches!(
             gallery.status,
             Status::Failed("wallpapers.failed")

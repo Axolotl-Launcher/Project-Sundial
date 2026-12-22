@@ -16,8 +16,8 @@ const USER_AGENT: &str = "AxolotlLauncher/1.0 DesktopWallpapers/1.0";
 
 #[derive(Clone, Debug)]
 pub struct Wallpaper {
-    pub title: String,
-    pub preview: String,
+    title: String,
+    preview: Url,
     archive: Url,
 }
 
@@ -44,12 +44,20 @@ impl Wallpaper {
         {
             return None;
         }
-        let preview = asset(&base, preview)?.into();
+        let preview = asset(&base, preview)?;
         Some(Self {
             title,
             preview,
             archive,
         })
+    }
+
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    pub fn preview(&self) -> &str {
+        self.preview.as_str()
     }
 
     pub async fn download(&self) -> Result<Vec<u8>, Error> {

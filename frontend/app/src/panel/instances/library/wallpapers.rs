@@ -166,7 +166,7 @@ impl RootView {
         if self.library.wallpapers.busy() {
             return;
         }
-        let title = item.title.clone();
+        let title = item.title().to_owned();
         let runtime = self.events.runtime();
         let (active, cancel) = oneshot::channel::<()>();
         let job = cx
@@ -257,7 +257,7 @@ impl Gallery {
             .p_1()
             .pr_3();
         for item in &self.items {
-            let image = self.images.load_state(Some(&item.preview), window, cx);
+            let image = self.images.load_state(Some(item.preview()), window, cx);
             let button = tile(item, image, side, cx).disabled(self.busy());
             let choose = choose.clone();
             let item = item.clone();
@@ -325,7 +325,7 @@ impl Gallery {
 }
 
 fn tile(item: &Wallpaper, image: ImageState, side: Pixels, cx: &App) -> Button {
-    let title = item.title.clone();
+    let title = item.title().to_owned();
     let id = ElementId::Name(item.archive_name().to_owned().into());
     let levels = SurfaceLevels::current(cx);
     let mut frame = div()

@@ -29,12 +29,12 @@ fn keeps_official_titles_in_carousel_order_and_resolves_preview_urls() {
     );
     let list = collection(&format!("{a}{b}{a}")).unwrap();
     assert_eq!(list.len(), 2);
-    assert_eq!(list[0].title, "Trails & Tales");
+    assert_eq!(list[0].title(), "Trails & Tales");
     assert_eq!(
-        list[0].preview,
+        list[0].preview(),
         format!("https://www.minecraft.net{ROOT}/key-art/a.png?v=12")
     );
-    assert_eq!(list[1].title, "Boat Trip");
+    assert_eq!(list[1].title(), "Boat Trip");
     assert_eq!(list[1].archive_name(), "b.zip");
 }
 
