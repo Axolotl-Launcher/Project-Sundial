@@ -11,6 +11,8 @@ use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
 #[path = "library/browser.rs"]
 mod browser;
+#[path = "library/deletion.rs"]
+mod deletion;
 #[path = "library/tiles.rs"]
 mod tiles;
 
@@ -135,14 +137,24 @@ fn assert_library_layout(window: &mut VisualTestContext, width: f32) {
 }
 
 pub(super) fn wait_for(window: &mut VisualTestContext, selector: &'static str) {
+    wait_until(window, selector, |window| {
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        window.debug_bounds(selector).is_some()
+    });
+}
+
+fn wait_until(
+    window: &mut VisualTestContext,
+    expected: &str,
+    ready: impl Fn(&mut VisualTestContext) -> bool,
+) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
         window.run_until_parked();
-        window.update(|w, cx| w.draw(cx).clear(cx));
-        if window.debug_bounds(selector).is_some() {
-            break;
+        if ready(window) {
+            return;
         }
-        assert!(std::time::Instant::now() < deadline, "Missing {selector}");
+        assert!(std::time::Instant::now() < deadline, "Missing {expected}");
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
 }
@@ -182,42 +194,6 @@ fn settings_close_button_stays_above_the_scroll_area_at_both_window_sizes() {
         assert_eq!(app.read(|cx| view.read(cx).page), page);
     }
     app.quit();
-}
-
-#[test]
-fn deleting_from_settings_dismisses_the_dialog_and_its_instance_page() {
-    let root = tempfile::tempdir().unwrap();
-    let lifecycle = DesktopLifecycle::start().unwrap();
-    let (app, view, mut window) = library_window(root.path(), &lifecycle);
-    window.simulate_resize(size(px(1080.), px(900.)));
-    click(&mut window, "tile-cover:Alpha");
-    click(&mut window, "instance-detail-settings");
-    click(&mut window, "instance-settings-delete");
-    click_confirmation(&mut window, "quiet-confirmation-cancel");
-    click(&mut window, "instance-settings-delete");
-    click_confirmation(&mut window, "quiet-confirmation-action");
-    wait_for(&mut window, "tile-cover:Beta");
-    window.run_until_parked();
-    window.update(|w, cx| w.draw(cx).clear(cx));
-    assert_eq!(app.read(|cx| view.read(cx).page), Page::Instances);
-    assert!(window.debug_bounds("tile-cover:Alpha").is_none());
-    assert!(window.debug_bounds("instance-settings").is_none());
-    assert!(window.debug_bounds("dialog-layer").is_none());
-    app.quit();
-}
-
-fn click_confirmation(window: &mut VisualTestContext, name: &'static str) {
-    window.run_until_parked();
-    let center = window.update(|w, cx| {
-        w.draw(cx).clear(cx);
-        axlauncher_ui::accessibility_snapshots(w)
-            .into_iter()
-            .find(|node| node.path().last() == Some(&axlauncher_ui::ElementId::from(name)))
-            .unwrap()
-            .bounds()
-            .center()
-    });
-    window.simulate_click(center, Modifiers::default());
 }
 
 #[test]

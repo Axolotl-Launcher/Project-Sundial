@@ -326,21 +326,22 @@ impl RootView {
         self.instance_operations
             .finish(&folder.directory, InstanceOperation::Delete);
         let name = &folder.name;
-        cx.notify();
-        let removal = match result {
-            Ok(removal) => removal,
+        match result {
+            Ok(removal) => {
+                self.instance_deleted(folder.id, &folder.directory, window, cx);
+                let message = match removal {
+                    InstanceRemoval::Recycled => format!("Moved {name} to the recycle bin"),
+                    InstanceRemoval::PermanentlyDeleted => format!("Permanently deleted {name}"),
+                };
+                self.show_operation_success(message);
+            }
             Err(error) => {
                 let notification = quiet_toast(NotificationType::Error, error, cx)
                     .title(format!("Could not delete {name}"));
-                return window.push_notification(notification, cx);
+                window.push_notification(notification, cx);
             }
-        };
-        self.instance_deleted(folder.id, &folder.directory, window, cx);
-        let message = match removal {
-            InstanceRemoval::Recycled => format!("Moved {name} to the recycle bin"),
-            InstanceRemoval::PermanentlyDeleted => format!("Permanently deleted {name}"),
-        };
-        self.show_operation_success(message);
+        }
+        cx.notify();
     }
 }
 
