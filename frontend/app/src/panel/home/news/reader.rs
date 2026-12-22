@@ -153,11 +153,6 @@ impl Reader {
         match &self.status {
             Status::Ready(document) => body.child(document.view().scrollable(false)),
             Status::Loading { .. } => body
-                .child(
-                    div()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(tr(cx, "news.article-loading")),
-                )
                 .child(Skeleton::new().w_full().h(px(16.)))
                 .child(Skeleton::new().w_2_3().h(px(16.))),
             Status::Failed(error) => body.child(self.failure(error, cx)),
