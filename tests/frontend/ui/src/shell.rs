@@ -169,6 +169,7 @@ fn back_button_reverses_without_moving_the_brand_or_divider() -> crate::kit::Res
     assert_eq!(frame(&mut window, 0), px(0.));
     let brand = window.debug_bounds("shell-title-bar-brand").unwrap();
     let divider = window.debug_bounds("title-path-divider").unwrap();
+    assert_eq!(divider.left() - brand.right(), px(10.));
     assert_eq!(show(&mut window, true), px(0.));
     let entering = frame(&mut window, 48);
     let full = frame(&mut window, 260);

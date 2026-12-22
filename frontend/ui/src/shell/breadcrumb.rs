@@ -18,13 +18,14 @@ pub(super) fn title_path(nav: TitleNavigation, window: &mut Window, cx: &mut App
         .h_full()
         .min_w_0()
         .flex_shrink_1()
-        .mx_2()
+        .ml_2p5()
+        .mr_2()
         .child(
             div()
                 .debug_selector(|| "title-path-divider".into())
                 .w(px(1.))
                 .h(px(17.))
-                .mr_2()
+                .mr_1p5()
                 .bg(cx.theme().border)
                 .flex_shrink_0(),
         )
