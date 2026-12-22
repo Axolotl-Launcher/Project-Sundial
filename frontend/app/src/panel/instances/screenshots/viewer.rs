@@ -77,6 +77,8 @@ impl Screenshots {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        // The subscription holds a weak viewer. Keep the dialog alive through delivery.
+        window.close_dialog(cx);
         match request {
             ViewerRequest::Open(path) => cx.emit(Request::OpenInstance(path.clone())),
             ViewerRequest::Recycle(shot) => {
@@ -236,9 +238,8 @@ impl Viewer {
             .max_w(px(176.))
             .flex_shrink_1()
             .tooltip(entry.name().to_owned())
-            .on_click(cx.listener(move |_, _, window, cx| {
+            .on_click(cx.listener(move |_, _, _, cx| {
                 cx.emit(ViewerRequest::Open(directory.clone()));
-                window.close_dialog(cx);
             }));
         h_flex()
             .w_full()
@@ -278,9 +279,8 @@ impl Viewer {
             .icon(DesignIcon::Trash)
             .tooltip(tr(cx, "screenshots.recycle"))
             .accessibility_label(tr(cx, "screenshots.recycle"))
-            .on_click(cx.listener(move |_, _, window, cx| {
+            .on_click(cx.listener(move |_, _, _, cx| {
                 cx.emit(ViewerRequest::Recycle(shot.clone()));
-                window.close_dialog(cx);
             }));
         h_flex()
             .w_full()
