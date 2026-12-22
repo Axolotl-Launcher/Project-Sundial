@@ -25,12 +25,13 @@ struct PreviewImage {
 }
 
 impl ImageLinks {
-    pub(super) fn prepare(source: &str) -> Option<(String, Self)> {
+    pub(super) fn prepare(source: &str, video_label: &str) -> Option<(String, Self)> {
         let dom = fragment(source);
         let root = dom.document.children.borrow().first()?.clone();
+        let replaced = replace_embeds(&root, video_label);
         let mut images = Vec::new();
         wrap_images(&root, false, &mut images);
-        if images.is_empty() {
+        if !replaced && images.is_empty() {
             return None;
         }
         let source = inner_html(root)?;
@@ -71,7 +72,7 @@ fn wrap_image(node: &mut Handle, inside_link: bool, images: &mut Vec<PreviewImag
     let Some(image) = preview_image(&attrs.borrow()) else {
         return;
     };
-    *node = image_link(node.clone(), images.len());
+    *node = link(node.clone(), format!("{PREVIEW_LINK}{}", images.len()));
     images.push(image);
 }
 
@@ -97,22 +98,83 @@ fn attribute(attrs: &[Attribute], name: LocalName) -> Option<&str> {
         .map(|attr| &*attr.value)
 }
 
-fn image_link(image: Handle, index: usize) -> Handle {
-    // TextView exposes activation for linked images, including images inside text and tables.
+fn link(child: Handle, href: String) -> Handle {
     let wrapper = Node::new(NodeData::Element {
         name: QualName::new(None, ns!(html), local_name!("a")),
         attrs: RefCell::new(vec![Attribute {
             name: QualName::new(None, ns!(), local_name!("href")),
-            value: format!("{PREVIEW_LINK}{index}").into(),
+            value: href.into(),
         }]),
         template_contents: RefCell::new(None),
         mathml_annotation_xml_integration_point: false,
     });
     wrapper
         .parent
-        .set(image.parent.replace(Some(Rc::downgrade(&wrapper))));
-    wrapper.children.borrow_mut().push(image);
+        .set(child.parent.replace(Some(Rc::downgrade(&wrapper))));
+    wrapper.children.borrow_mut().push(child);
     wrapper
+}
+
+pub(super) fn replace_embeds(root: &Handle, label: &str) -> bool {
+    let mut pending = vec![root.clone()];
+    let mut changed = false;
+    while let Some(parent) = pending.pop() {
+        for node in parent.children.borrow_mut().iter_mut() {
+            changed |= replace_node(node, label, &mut pending);
+        }
+    }
+    changed
+}
+
+fn replace_node(node: &mut Handle, label: &str, pending: &mut Vec<Handle>) -> bool {
+    if let Some(replacement) = replacement(node, label) {
+        replacement.parent.set(node.parent.take());
+        *node = replacement;
+        return true;
+    }
+    if !node.children.borrow().is_empty() {
+        pending.push(node.clone());
+    }
+    false
+}
+
+fn replacement(node: &Handle, label: &str) -> Option<Handle> {
+    let NodeData::Element { name, attrs, .. } = &node.data else {
+        return None;
+    };
+    let key = match name.local {
+        local_name!("iframe") => local_name!("src"),
+        local_name!("a") if thumbnail(node) => local_name!("href"),
+        _ => return None,
+    };
+    let url = attrs
+        .borrow()
+        .iter()
+        .find(|attr| attr.name.local == key)
+        .and_then(|attr| super::youtube::watch_url(&attr.value));
+    match url {
+        Some(url) => Some(link(text(&format!("▶ {label} ↗")), url)),
+        None if name.local == local_name!("iframe") => Some(text("")),
+        None => None,
+    }
+}
+
+fn thumbnail(node: &Handle) -> bool {
+    let children = node.children.borrow();
+    let mut content = children.iter().filter(|child| match &child.data {
+        NodeData::Text { contents } => !contents.borrow().trim().is_empty(),
+        NodeData::Comment { .. } => false,
+        _ => true,
+    });
+    matches!(content.next().map(|node| &node.data), Some(NodeData::Element { name, .. })
+        if matches!(name.local, local_name!("img") | local_name!("picture")))
+        && content.next().is_none()
+}
+
+fn text(value: &str) -> Handle {
+    Node::new(NodeData::Text {
+        contents: RefCell::new(value.into()),
+    })
 }
 
 pub(super) fn fragment(source: &str) -> RcDom {

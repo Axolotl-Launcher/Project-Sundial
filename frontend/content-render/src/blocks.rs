@@ -13,6 +13,8 @@ use super::html::{fragment, inner_html};
 #[derive(Debug, PartialEq, Eq)]
 pub enum Block {
     CenteredHtml(String),
+    VideoHtml(String),
+    Video(String),
     Image(ImageBlock),
     Superscript(Vec<Superscript>),
 }
@@ -77,13 +79,18 @@ impl Superscript {
 }
 
 /// Converts an extension block from a Markdown AST built from `source`.
-pub fn parse_block(node: &Node, source: &str) -> Option<Block> {
+pub fn parse_block(node: &Node, source: &str, video_label: &str) -> Option<Block> {
     match node {
-        Node::Html(html) => html_block(&html.value),
+        Node::Html(html) => html_block(&html.value, video_label),
         Node::Paragraph(paragraph) => paragraph_image(paragraph)
-            .map(Block::Image)
+            .map(
+                |image| match image.link().and_then(super::youtube::watch_url) {
+                    Some(url) => Block::Video(url),
+                    None => Block::Image(image),
+                },
+            )
             .or_else(|| superscript_block(paragraph, source))
-            .or_else(|| paragraph_html(paragraph, source)),
+            .or_else(|| paragraph_html(paragraph, source, video_label)),
         _ => None,
     }
 }
@@ -108,7 +115,7 @@ fn paragraph_image(paragraph: &Paragraph) -> Option<ImageBlock> {
     })
 }
 
-fn paragraph_html(paragraph: &Paragraph, source: &str) -> Option<Block> {
+fn paragraph_html(paragraph: &Paragraph, source: &str, video_label: &str) -> Option<Block> {
     let position = paragraph.position.as_ref()?;
     if !paragraph
         .children
@@ -117,20 +124,25 @@ fn paragraph_html(paragraph: &Paragraph, source: &str) -> Option<Block> {
     {
         return None;
     }
-    html_block(source.get(position.start.offset..position.end.offset)?)
+    html_block(
+        source.get(position.start.offset..position.end.offset)?,
+        video_label,
+    )
 }
 
-fn html_block(html: &str) -> Option<Block> {
+fn html_block(html: &str, video_label: &str) -> Option<Block> {
     let html = html.trim_start();
     let tag_start = html.strip_prefix('<')?;
     let tag_end = tag_start.find(|character: char| !character.is_ascii_alphanumeric())?;
     let tag = &tag_start[..tag_end];
+    let dom = fragment(html);
+    let root = only_content(&dom.document, false)?;
+    if super::html::replace_embeds(&root, video_label) {
+        return inner_html(root).map(Block::VideoHtml);
+    }
     if !tag.eq_ignore_ascii_case("img") && !tag.eq_ignore_ascii_case("center") {
         return None;
     }
-
-    let dom = fragment(html);
-    let root = only_content(&dom.document, false)?;
     let element = only_content(&root, false)?;
     if tag.eq_ignore_ascii_case("img") {
         return image(&element, false).map(Block::Image);

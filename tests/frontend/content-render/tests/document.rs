@@ -251,3 +251,34 @@ fn png() -> Vec<u8> {
         .unwrap();
     bytes.into_inner()
 }
+
+#[test]
+fn embedded_video_links_open_the_watch_page_in_native_documents() {
+    let iframe =
+        r#"<iframe src="https://www.youtube-nocookie.com/embed/Xy_09-abcDE?autoplay=1"></iframe>"#;
+    for (format, source) in [
+        (ContentType::Html, iframe),
+        (ContentType::Markdown, iframe),
+        (
+            ContentType::Markdown,
+            "[![Play](poster.jpg)](https://youtu.be/Xy_09-abcDE)",
+        ),
+    ] {
+        let cx = TestAppContext::single();
+        let (handle, _) = mount(
+            &cx,
+            |_| async { panic!("video thumbnails should not be fetched") },
+            format,
+            source,
+        );
+        let mut window = VisualTestContext::from_window(handle, &cx);
+        window.run_until_parked();
+        window.simulate_click(point(px(18.), px(12.)), Modifiers::default());
+        assert_eq!(
+            cx.opened_url().as_deref(),
+            Some("https://www.youtube.com/watch?v=Xy_09-abcDE"),
+            "{format:?} {source}"
+        );
+        cx.quit();
+    }
+}

@@ -9,7 +9,7 @@ use axlauncher_core::desktop::content_catalog::{
 use axlauncher_ui::App;
 
 pub(crate) fn renderer() -> ContentRenderer {
-    ContentRenderer::new(fetch_image)
+    ContentRenderer::new(fetch_image).video_label(|cx| crate::i18n::tr(cx, "content.youtube-video"))
 }
 
 pub(crate) fn document(

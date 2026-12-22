@@ -76,6 +76,14 @@ fn special_blocks(source: &str) -> Vec<Block> {
     root.children()
         .expect("document blocks")
         .iter()
-        .filter_map(|node| parse_block(node, source))
+        .filter_map(|node| parse_block(node, source, "YouTube video"))
         .collect()
+}
+
+#[test]
+fn nested_video_in_markdown_preserves_text_and_ignores_code() {
+    let html = r#"<div><p>Watch</p><iframe src="https://www.youtube.com/embed/Xy_09-abcDE"></iframe></div>"#;
+    let blocks = special_blocks(&format!("{html}\n\n    {html}"));
+    assert!(matches!(blocks.as_slice(), [Block::VideoHtml(body)]
+        if body.contains("Watch") && body.contains("▶ YouTube video") && !body.contains("iframe")));
 }
