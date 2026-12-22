@@ -31,13 +31,17 @@ enum Status {
 }
 
 impl RootView {
-    pub(super) fn open_article(&mut self, url: &str, cx: &mut Context<'_, Self>) {
+    pub(in crate::panel) fn prepare_article(
+        &mut self,
+        url: &str,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
         let Some((story, images)) = self.home.news.article(url) else {
-            return;
+            return false;
         };
         let runtime = self.events.runtime();
         self.home.reader = Some(cx.new(|cx| Reader::new(story, images, runtime, cx)));
-        cx.notify();
+        true
     }
 
     pub(in crate::panel) fn article_title<'a>(&'a self, cx: &'a App) -> Option<&'a str> {
@@ -47,10 +51,12 @@ impl RootView {
             .map(|reader| reader.read(cx).title())
     }
 
-    pub(in crate::panel) fn close_article(&mut self, cx: &mut Context<'_, Self>) {
-        if self.home.reader.take().is_some() {
-            cx.notify();
-        }
+    pub(in crate::panel) fn article_body(&self) -> Option<axlauncher_ui::AnyElement> {
+        self.home.reader.clone().map(IntoElement::into_any_element)
+    }
+
+    pub(in crate::panel) fn close_article(&mut self) {
+        self.home.reader = None;
     }
 }
 

@@ -108,7 +108,7 @@ impl Feed {
             .bg(levels.card)
             .hover(|style| style.bg(cx.theme().secondary_hover))
             .cursor_pointer()
-            .on_click(move |_, _, cx| open(&url, cx))
+            .on_click(move |_, window, cx| open(&url, window, cx))
             .child(banner)
             .child(body)
     }
@@ -191,7 +191,7 @@ fn log_row(article: &Article, cx: &App, open: OpenArticle) -> axlauncher_ui::Sta
         .h(px(54.))
         .hover(|style| style.bg(cx.theme().secondary_hover))
         .cursor_pointer()
-        .on_click(move |_, _, cx| open(&url, cx))
+        .on_click(move |_, window, cx| open(&url, window, cx))
         .child(badge)
         .child(name)
 }

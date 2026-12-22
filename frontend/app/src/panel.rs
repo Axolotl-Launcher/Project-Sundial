@@ -164,7 +164,7 @@ impl RootView {
     }
 
     fn home_page_is_open(&self) -> bool {
-        self.page == shell::Page::Home
+        matches!(self.page, shell::Page::Home | shell::Page::Article)
     }
 
     fn show_instances(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {

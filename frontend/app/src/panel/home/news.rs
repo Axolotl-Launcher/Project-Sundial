@@ -4,7 +4,7 @@
 //! Minecraft articles and release notes share one feed and a dedicated reader.
 
 mod reader;
-use super::{Geometry, RootView, recent};
+use super::{Geometry, OpenArticle, RootView, recent};
 use crate::i18n::tr;
 use axlauncher_content_render::ContentImages;
 use axlauncher_core::desktop::content_catalog::{
@@ -19,8 +19,6 @@ use std::collections::HashSet;
 
 const SITE: &str = "https://www.minecraft.net/en-us/articles";
 const GAP: Pixels = px(22.);
-
-type OpenArticle = std::rc::Rc<dyn Fn(&str, &mut App)>;
 
 fn formatted_date(time: u64, format: &str) -> Option<String> {
     let stamp = jiff::Timestamp::from_second(i64::try_from(time).ok()?).ok()?;
@@ -135,6 +133,7 @@ impl RootView {
 
     pub(super) fn home_news(
         &self,
+        open: OpenArticle,
         g: Geometry,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -146,12 +145,6 @@ impl RootView {
         let toggle = cx.listener(|view, _, _, cx| {
             view.home.news.toggle_releases();
             cx.notify();
-        });
-        let owner = cx.weak_entity();
-        let open: OpenArticle = std::rc::Rc::new(move |url, cx| {
-            owner
-                .update(cx, |root, cx| root.open_article(url, cx))
-                .unwrap_or_else(|error| tracing::debug!(%error, "Home closed"));
         });
         self.home.news.section(g, window, cx, load, toggle, open)
     }

@@ -29,6 +29,8 @@ mod stats;
 mod sticky;
 mod widgets;
 
+pub(super) type OpenArticle = std::rc::Rc<dyn Fn(&str, &mut Window, &mut axlauncher_ui::App)>;
+
 /// The page's content inset on either side.
 const INSET: Pixels = px(72.);
 const INSET_COMPACT: Pixels = px(28.);
@@ -214,12 +216,10 @@ impl RootView {
     /// Lays the three sections out in one scroll area under the pinned bar and switcher.
     pub(super) fn render_home(
         &mut self,
+        open: OpenArticle,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        if let Some(reader) = &self.home.reader {
-            return reader.clone().into_any_element();
-        }
         let scroll::Frame {
             geometry,
             progress,
@@ -229,7 +229,7 @@ impl RootView {
         let sections = sections
             .child(self.home_hero(geometry, progress, cx))
             .child(self.home_info(geometry, window, cx))
-            .child(self.home_news(geometry, window, cx));
+            .child(self.home_news(open, geometry, window, cx));
         div()
             .relative()
             .size_full()

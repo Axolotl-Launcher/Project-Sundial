@@ -46,7 +46,7 @@ impl RootView {
     fn detail_trail(&self, cx: &Context<'_, Self>) -> Option<Vec<Button>> {
         let mut items = Vec::new();
         match self.page {
-            Page::Home => {
+            Page::Article => {
                 let title = self.article_title(cx)?.to_owned();
                 let back = breadcrumb_item("news-back", tr(cx, "news.title"), false, cx)
                     .icon(self.page.icon())

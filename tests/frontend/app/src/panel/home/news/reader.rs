@@ -7,8 +7,9 @@ use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
 type Panel = Entity<RootView>;
 
-#[test]
-fn stories_and_change_logs_open_in_place_and_return_to_the_same_offset() -> gpui::Result<()> {
+fn with_feed(
+    check: impl FnOnce(&TestAppContext, &mut VisualTestContext, &Panel),
+) -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
@@ -35,30 +36,80 @@ fn stories_and_change_logs_open_in_place_and_return_to_the_same_offset() -> gpui
     });
     draw(&mut test);
     click(&mut test, "home.section.news");
-    let offset = view.read_with(&test, |root, _| root.home.scroll.offset());
-    assert!(offset > px(0.));
-    click(&mut test, "news-lead");
-    assert!(app.opened_url().is_none());
-    check_article(&mut test, &view);
-    click(&mut test, "navigate-back");
-    assert_eq!(
-        offset,
-        view.read_with(&test, |root, _| root.home.scroll.offset())
-    );
-    click(&mut test, "news-release");
-    assert_eq!(
-        view.read_with(&test, |root, cx| root.article_title(cx).unwrap().to_owned()),
-        "Version changelog"
-    );
-    test.simulate_keystrokes("alt-left");
-    draw(&mut test);
-    assert!(test.debug_bounds("article-column").is_none());
-    assert_eq!(
-        offset,
-        view.read_with(&test, |root, _| root.home.scroll.offset())
-    );
+    check(&app, &mut test, &view);
     app.quit();
     Ok(())
+}
+
+#[test]
+fn stories_and_change_logs_open_in_place_and_return_to_the_same_offset() -> gpui::Result<()> {
+    with_feed(|app, test, view| {
+        let offset = view.read_with(test, |root, _| root.home.scroll.offset());
+        assert!(offset > px(0.));
+        click(test, "news-lead");
+        assert!(app.opened_url().is_none());
+        check_article(test, view);
+        click(test, "navigate-back");
+        assert_eq!(
+            offset,
+            view.read_with(test, |root, _| root.home.scroll.offset())
+        );
+        click(test, "news-release");
+        assert_eq!(
+            view.read_with(test, |root, cx| root.article_title(cx).unwrap().to_owned()),
+            "Version changelog"
+        );
+        test.simulate_keystrokes("alt-left");
+        draw(test);
+        assert!(test.debug_bounds("article-column").is_none());
+        assert_eq!(
+            offset,
+            view.read_with(test, |root, _| root.home.scroll.offset())
+        );
+    })
+}
+
+#[test]
+fn reader_and_feed_slide_in_opposite_directions_without_moving_the_news_list() -> gpui::Result<()> {
+    with_feed(|app, test, view| {
+        app.update(|cx| cx.set_reduce_motion(false));
+        let frame = |test: &mut VisualTestContext, ms| {
+            app.executor()
+                .advance_clock(std::time::Duration::from_millis(ms));
+            draw(test);
+        };
+        let x = |test: &mut VisualTestContext, selector: &'static str| {
+            test.debug_bounds(selector)
+                .unwrap_or_else(|| panic!("missing {selector}"))
+                .left()
+        };
+        let offset = view.read_with(test, |root, _| root.home.scroll.offset());
+        let feed = x(test, "news-lead");
+        click(test, "news-lead");
+        frame(test, 60);
+        assert!(x(test, "news-lead") < feed);
+        assert!(test.debug_bounds("article-column").is_none());
+        frame(test, 60);
+        draw(test);
+        let entering = x(test, "article-column");
+        frame(test, 300);
+        let article = x(test, "article-column");
+        assert!(entering > article);
+        click(test, "navigate-back");
+        frame(test, 60);
+        assert!(x(test, "article-column") > article);
+        assert!(test.debug_bounds("news-lead").is_none());
+        frame(test, 60);
+        draw(test);
+        assert!(x(test, "news-lead") < feed);
+        frame(test, 300);
+        assert_eq!(x(test, "news-lead"), feed);
+        assert_eq!(
+            offset,
+            view.read_with(test, |root, _| root.home.scroll.offset())
+        );
+        assert!(test.debug_bounds("navigate-back").is_none());
+    })
 }
 
 fn draw(test: &mut VisualTestContext) {
