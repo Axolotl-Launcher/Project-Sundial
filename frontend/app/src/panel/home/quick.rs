@@ -11,8 +11,9 @@ use axlauncher_core::desktop::{
     settings::Server,
 };
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, DesignIcon, Div, IntoElement, ScrollableElement, Task,
-    Window, div, h_flex, library, open_quiet_dialog, prelude::*, px, v_flex,
+    ActiveTheme, AnyElement, App, Context, DesignIcon, Div, IntoElement, Point, ScrollHandle,
+    ScrollableElement, Task, Window, div, h_flex, library, open_quiet_dialog, prelude::*, px,
+    v_flex,
 };
 use std::path::PathBuf;
 
@@ -27,6 +28,7 @@ enum Tab {
 #[derive(Default)]
 pub(super) struct Quick {
     tab: Tab,
+    scroll: ScrollHandle,
     inventory: Inventory,
     task: Option<Task<()>>,
     pub(super) statuses: std::collections::HashMap<String, Option<(u32, u32)>>,
@@ -158,6 +160,7 @@ impl RootView {
     }
     pub(super) fn home_recent(&self, cx: &mut Context<'_, Self>) -> Div {
         let mut tabs = h_flex()
+            .flex_shrink_0()
             .gap_2()
             .w_full()
             .pb_2()
@@ -178,10 +181,11 @@ impl RootView {
         let rows = self.quick_rows(recent::RECENT_LIMIT, cx);
         v_flex()
             .w_full()
+            .h_full()
             .max_w(px(620.))
             .gap_1()
             .child(tabs.child(div().flex_1()).child(all))
-            .child(rows)
+            .child(recent_viewport(rows, self.home.quick.scroll.clone()))
     }
     fn recent_tab(
         &self,
@@ -209,6 +213,7 @@ impl RootView {
             })
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.home.quick.tab = tab;
+                view.home.quick.scroll.set_offset(Point::default());
                 cx.notify();
             }))
     }
@@ -269,4 +274,29 @@ impl RootView {
                 )
         });
     }
+}
+
+fn recent_viewport(rows: Div, scroll: ScrollHandle) -> Div {
+    let list = v_flex()
+        .id("home-recent-rows")
+        .size_full()
+        .overflow_y_scroll()
+        .restrict_scroll_to_axis()
+        .track_scroll(&scroll)
+        .child(
+            rows.flex_none()
+                .debug_selector(|| "home-recent-content".into()),
+        );
+    div()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .child(list)
+        .vertical_scrollbar(&scroll)
+        .on_scroll(move |_, _, cx| {
+            // Keep the same gesture off the cover snap even at the list's edges.
+            if scroll.max_offset().y > px(0.) {
+                cx.stop_propagation();
+            }
+        })
 }
