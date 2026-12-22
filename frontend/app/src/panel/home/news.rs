@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Minecraft articles and release notes share a cursor, not a grid.
+//! Minecraft articles and release notes share one feed and a dedicated reader.
+
+mod reader;
 use super::{Geometry, RootView, recent};
 use crate::i18n::tr;
 use axlauncher_content_render::ContentImages;
@@ -12,10 +14,23 @@ use axlauncher_ui::{
     ActiveTheme, App, Context, DesignIcon, Div, FontWeight, Icon, ObjectFit, Pixels, Skeleton,
     StyledImage, SurfaceLevels, Window, div, h_flex, img, library, prelude::*, px, v_flex,
 };
+pub(super) use reader::Reader;
 use std::collections::HashSet;
 
 const SITE: &str = "https://www.minecraft.net/en-us/articles";
 const GAP: Pixels = px(22.);
+
+type OpenArticle = std::rc::Rc<dyn Fn(&str, &mut App)>;
+
+fn formatted_date(time: u64, format: &str) -> Option<String> {
+    let stamp = jiff::Timestamp::from_second(i64::try_from(time).ok()?).ok()?;
+    Some(
+        stamp
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .strftime(format)
+            .to_string(),
+    )
+}
 
 pub(super) struct Feed {
     images: ContentImages,
@@ -45,6 +60,16 @@ impl Feed {
     pub(super) fn initial(&self) -> bool {
         self.next == Some(1)
     }
+
+    fn article(&self, url: &str) -> Option<(Article, ContentImages)> {
+        let article = self
+            .stories
+            .iter()
+            .chain(&self.releases)
+            .find(|a| a.url == url)?;
+        Some((article.clone(), self.images.clone()))
+    }
+
     fn begin_load(&mut self) -> Option<u32> {
         let page = self.next?;
         if self.loading || self.error.is_some() {
@@ -122,7 +147,13 @@ impl RootView {
             view.home.news.toggle_releases();
             cx.notify();
         });
-        self.home.news.section(g, window, cx, load, toggle)
+        let owner = cx.weak_entity();
+        let open: OpenArticle = std::rc::Rc::new(move |url, cx| {
+            owner
+                .update(cx, |root, cx| root.open_article(url, cx))
+                .unwrap_or_else(|error| tracing::debug!(%error, "Home closed"));
+        });
+        self.home.news.section(g, window, cx, load, toggle, open)
     }
 }
 
@@ -134,6 +165,7 @@ impl Feed {
         cx: &mut App,
         load: impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + 'static,
         toggle: impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + 'static,
+        open: OpenArticle,
     ) -> Div {
         let (section, width) = g.section(window);
         let cols = if width >= px(900.) {
@@ -147,7 +179,7 @@ impl Feed {
         let mut section = section.gap(GAP).child(news_heading(cx));
         let size = Grid { width, cols, tile };
         if !self.seen.is_empty() {
-            section = self.grid(section, size, window, cx, toggle);
+            section = self.grid(section, size, window, cx, toggle, open);
         }
         if let Some(error) = &self.error {
             return Self::failure(section, error, cx, load);
@@ -184,24 +216,25 @@ impl Feed {
         window: &mut Window,
         cx: &mut App,
         toggle: impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + 'static,
+        open: OpenArticle,
     ) -> Div {
         let Grid { width, tile, cols } = size;
         let hero = if cols == 3 { tile * 2. + GAP } else { width };
         let mut first = h_flex().items_start().gap(GAP).flex_wrap();
         if let Some(article) = self.stories.first() {
-            first = first.child(self.card(article, hero, true, window, cx));
+            first = first.child(self.card(article, hero, true, window, cx, open.clone()));
         }
         let side = if cols == 3 && !self.stories.is_empty() {
             tile
         } else {
             width
         };
-        section = section.child(first.child(self.logs(side, cx, toggle)));
+        section = section.child(first.child(self.logs(side, cx, toggle, open.clone())));
         let cards = self
             .stories
             .iter()
             .skip(1)
-            .map(|a| self.card(a, tile, false, window, cx));
+            .map(|a| self.card(a, tile, false, window, cx, open.clone()));
         section = section.child(h_flex().gap(GAP).flex_wrap().items_start().children(cards));
         section
     }

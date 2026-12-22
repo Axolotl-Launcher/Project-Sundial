@@ -198,6 +198,7 @@ impl RootView {
             return;
         }
         match self.page {
+            Page::Home if self.article_title(cx).is_some() => self.close_article(cx),
             Page::InstanceContent(_) => self.navigate(Page::Instances, window, cx),
             Page::InstanceUpgrade(_) | Page::InstanceExport(_) => self.leave_workflow(window, cx),
             Page::Lab if self.lab.read(cx).tool_title(cx).is_some() => {
@@ -280,6 +281,9 @@ impl RootView {
     ) {
         self.navigation.pending = None;
         let page_changed = self.page != page;
+        if self.page == Page::Home {
+            self.close_article(cx);
+        }
         if page_changed {
             self.accounts.update(cx, |panel, cx| panel.dismiss_menu(cx));
         }

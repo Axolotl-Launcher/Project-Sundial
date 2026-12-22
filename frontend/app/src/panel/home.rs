@@ -106,6 +106,7 @@ struct WidgetLayout {
 /// Quick Play data, page content and scroll position.
 pub(super) struct HomeState {
     news: news::Feed,
+    reader: Option<axlauncher_ui::Entity<news::Reader>>,
     failed_installs: std::collections::HashSet<std::path::PathBuf>,
     quick: quick::Quick,
     inventories: inventory::Inventories,
@@ -122,6 +123,7 @@ impl HomeState {
     pub(super) fn new(cx: &mut axlauncher_ui::App) -> Self {
         Self {
             news: news::Feed::new(cx),
+            reader: None,
             failed_installs: std::collections::HashSet::new(),
             quick: quick::Quick::default(),
             inventories: inventory::Inventories::default(),
@@ -215,6 +217,9 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
+        if let Some(reader) = &self.home.reader {
+            return reader.clone().into_any_element();
+        }
         let scroll::Frame {
             geometry,
             progress,

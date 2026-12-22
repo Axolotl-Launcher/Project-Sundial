@@ -19,11 +19,18 @@ pub(in crate::desktop) mod equivalences;
 mod identity;
 pub mod images;
 pub use axlauncher_content_catalog::news::{
-    Article as NewsArticle, Error as NewsError, Page as NewsPage,
+    Article as NewsArticle, Body as NewsBody, Error as NewsError, Page as NewsPage,
 };
 
 pub fn minecraft_news(runtime: &super::DesktopRuntime, number: u32) -> Result<NewsPage, NewsError> {
     runtime.block_on(axlauncher_content_catalog::news::page(number))
+}
+
+pub fn minecraft_article(
+    runtime: &super::DesktopRuntime,
+    url: &str,
+) -> Result<NewsBody, NewsError> {
+    runtime.block_on(axlauncher_content_catalog::news::read(url))
 }
 
 pub use axlauncher_content_catalog::wallpapers::{
