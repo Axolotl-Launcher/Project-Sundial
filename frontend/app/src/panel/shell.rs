@@ -150,6 +150,8 @@ impl RootView {
         }
         if self.page == Page::Instances {
             self.check_instance_directories(cx);
+        } else if self.page == Page::Home {
+            self.refresh_home(cx);
         }
     }
 

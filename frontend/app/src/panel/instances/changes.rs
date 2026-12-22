@@ -187,6 +187,9 @@ impl RootView {
     ) {
         self.sync_modpack_context(cx);
         self.refresh_java_after_folder_change(root, change, cx);
+        if !matches!(change, InstanceChange::HeapChanged(_)) {
+            self.instance_selection_changed(cx);
+        }
         if refresh_content {
             self.defer_content_index(cx);
         }
