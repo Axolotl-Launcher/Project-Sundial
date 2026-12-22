@@ -26,6 +26,31 @@ use crate::{Network, ReqwestNetwork};
 const REQUEST_BUDGET: Duration = Duration::from_secs(2);
 
 #[tokio::test]
+async fn catalog_archives_and_metadata_reject_oversized_responses() {
+    oversized(MetadataMethod::Get, 8 * 1024 * 1024 + 1).await;
+    oversized(MetadataMethod::GetArchive, 64 * 1024 * 1024 + 1).await;
+}
+
+async fn oversized(method: MetadataMethod, length: usize) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/body", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move {
+        let header = format!("HTTP/1.1 200 OK\r\nContent-Length: {length}\r\n\r\n");
+        read_request(&listener)
+            .await
+            .write_all(header.as_bytes())
+            .await
+            .unwrap();
+    });
+    let (_, body) = MetadataHttp::new(client())
+        .send(method, url.parse().unwrap(), "*/*")
+        .await
+        .unwrap();
+    assert!(matches!(body, Err(MetadataError::BodyTooLarge)));
+    server.await.unwrap();
+}
+
+#[tokio::test]
 async fn retries_disconnected_catalog_reads_once() {
     for method in [Method::GET, Method::HEAD] {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

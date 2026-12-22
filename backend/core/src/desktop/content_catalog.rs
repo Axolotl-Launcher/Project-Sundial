@@ -25,6 +25,16 @@ pub use axlauncher_content_catalog::news::{
 pub fn minecraft_news(runtime: &super::DesktopRuntime, number: u32) -> Result<NewsPage, NewsError> {
     runtime.block_on(axlauncher_content_catalog::news::page(number))
 }
+
+pub use axlauncher_content_catalog::wallpapers::{
+    COLLECTION as WALLPAPER_SITE, Error as WallpaperError, Wallpaper,
+};
+
+pub fn minecraft_wallpapers(
+    runtime: &super::DesktopRuntime,
+) -> Result<Vec<Wallpaper>, WallpaperError> {
+    runtime.block_on(axlauncher_content_catalog::wallpapers::list())
+}
 mod model;
 mod modrinth;
 pub(super) use modrinth::gallery_cover;

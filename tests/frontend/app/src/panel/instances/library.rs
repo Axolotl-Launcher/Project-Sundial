@@ -40,7 +40,7 @@ fn library_root(
     view
 }
 
-fn library_window(
+pub(super) fn library_window(
     root: &std::path::Path,
     lifecycle: &DesktopLifecycle,
 ) -> (TestAppContext, Entity<RootView>, VisualTestContext) {
@@ -246,7 +246,7 @@ pub(super) fn wait_for(window: &mut VisualTestContext, selector: &'static str) {
     }
 }
 
-fn click(window: &mut VisualTestContext, selector: &'static str) {
+pub(super) fn click(window: &mut VisualTestContext, selector: &'static str) {
     wait_for(window, selector);
     let bounds = window.debug_bounds(selector).unwrap();
     assert!(

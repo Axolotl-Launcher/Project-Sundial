@@ -90,12 +90,7 @@ fn parse(bytes: &[u8], number: u32) -> Result<Page, Error> {
 
 fn official(raw: &str) -> Option<Url> {
     let url = Url::parse(raw.trim()).ok()?;
-    (url.scheme() == "https"
-        && url.host_str() == Some("www.minecraft.net")
-        && url.port().is_none()
-        && url.username().is_empty()
-        && url.password().is_none())
-    .then_some(url)
+    super::minecraft_site(&url).then_some(url)
 }
 
 fn article(entry: Entry) -> Option<Article> {
