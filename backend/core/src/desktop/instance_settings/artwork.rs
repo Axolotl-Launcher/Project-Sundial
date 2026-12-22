@@ -123,7 +123,7 @@ fn normalize_bytes(kind: InstanceArt, bytes: Vec<u8>, allow_gif: bool) -> io::Re
     encode(image)
 }
 
-fn decode(bytes: &[u8], allow_gif: bool) -> io::Result<image::DynamicImage> {
+pub(super) fn decode(bytes: &[u8], allow_gif: bool) -> io::Result<image::DynamicImage> {
     let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     match reader.format() {
         Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP) => {}
@@ -140,7 +140,7 @@ fn decode(bytes: &[u8], allow_gif: bool) -> io::Result<image::DynamicImage> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
-fn encode(image: image::DynamicImage) -> io::Result<Vec<u8>> {
+pub(super) fn encode(image: image::DynamicImage) -> io::Result<Vec<u8>> {
     let mut output = Cursor::new(Vec::new());
     image
         .to_rgba8()

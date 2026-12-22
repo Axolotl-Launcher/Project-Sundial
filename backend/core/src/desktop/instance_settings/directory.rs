@@ -25,7 +25,7 @@ pub use axlauncher_storage::InstanceArt;
 
 #[path = "browser.rs"]
 mod browser;
-pub use browser::{BrowseError, BrowserItem, FolderLocation};
+pub use browser::{BrowseError, BrowserItem, FolderLocation, screenshots};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstanceFolder {

@@ -307,6 +307,12 @@ fn visit(
     Ok(())
 }
 
+/// Formats shown by the desktop screenshot browser and accepted for recycling.
+pub fn is_screenshot_name(name: &str) -> bool {
+    axlauncher_domain::is_portable_directory_name(name)
+        && has_extension(name, &["png", "jpg", "jpeg", "webp"])
+}
+
 fn resource_state(kind: ResourceKind, name: &str) -> Option<Option<bool>> {
     if kind == ResourceKind::Screenshot {
         return has_extension(name, &["png"]).then_some(None);

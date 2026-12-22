@@ -204,7 +204,9 @@ impl BrowserItem {
         match self.location.section() {
             InstanceFolder::Files => true,
             InstanceFolder::Worlds => self.world(folder),
-            InstanceFolder::Screenshots => self.file_ends_with(&[".jpg", ".jpeg", ".png", ".webp"]),
+            InstanceFolder::Screenshots => {
+                self.size.is_some() && axlauncher_state::profile::is_screenshot_name(&self.name)
+            }
             InstanceFolder::Logs => self.file_ends_with(&[".log", ".txt", ".log.gz"]),
         }
     }
@@ -245,6 +247,9 @@ impl BrowserItem {
         tail(file.take(PREVIEW_BYTES as u64))
     }
 }
+
+#[path = "screenshots.rs"]
+pub mod screenshots;
 
 const PREVIEW_BYTES: usize = 256 * 1024;
 const MAX_ARCHIVE_BYTES: u64 = 64 * 1024 * 1024;
