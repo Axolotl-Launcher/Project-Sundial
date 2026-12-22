@@ -63,16 +63,27 @@ pub fn save_artwork(
     entry: Instance,
     source: Option<PathBuf>,
 ) -> Reply<Option<ArtworkImage>, InstanceCommandError> {
+    commit_artwork(kind, events, data, entry, move || {
+        source
+            .map(|path| normalize(kind, open_for_read(&path)?))
+            .transpose()
+    })
+}
+
+pub(super) fn commit_artwork(
+    kind: InstanceArt,
+    events: &DesktopEvents,
+    data: DataRoot,
+    entry: Instance,
+    prepare: impl FnOnce() -> io::Result<Option<Vec<u8>>> + Send + 'static,
+) -> Reply<Option<ArtworkImage>, InstanceCommandError> {
     let root = entry
         .location()
         .registered_root()
         .cloned()
         .map_or(InstanceRoot::Workspace, InstanceRoot::Minecraft);
     submit(events, root.scope(&data, events), move || {
-        let bytes = source
-            .map(|path| normalize(kind, open_for_read(&path)?))
-            .transpose()
-            .map_err(edit_error)?;
+        let bytes = prepare().map_err(edit_error)?;
         let target = entry
             .content_instance()
             .ok_or_else(|| edit_error(io::ErrorKind::InvalidInput))?;
@@ -91,8 +102,9 @@ pub fn save_artwork(
     })
 }
 
+pub(super) const MAX_BYTES: u64 = 16 * 1024 * 1024;
+
 fn normalize(kind: InstanceArt, file: impl Read) -> io::Result<Vec<u8>> {
-    const MAX_BYTES: u64 = 16 * 1024 * 1024;
     let mut bytes = Vec::new();
     file.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_BYTES {
@@ -108,7 +120,11 @@ pub(in crate::desktop) fn normalize_pack_artwork(
     normalize_bytes(kind, bytes, true)
 }
 
-fn normalize_bytes(kind: InstanceArt, bytes: Vec<u8>, allow_gif: bool) -> io::Result<Vec<u8>> {
+pub(super) fn normalize_bytes(
+    kind: InstanceArt,
+    bytes: Vec<u8>,
+    allow_gif: bool,
+) -> io::Result<Vec<u8>> {
     let image = decode(&bytes, allow_gif)?;
     let (width, height) = match kind {
         InstanceArt::Icon => (256, 256),

@@ -164,7 +164,7 @@ impl RootView {
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.change_art(target.clone(), kind, Some(label), cx)
             }));
-        let mut group = h_flex().gap_1().child(change);
+        let mut group = h_flex().flex_wrap().gap_1().child(change);
         let target = entry.clone();
         let restore =
             cx.listener(move |view, _, _, cx| view.change_art(target.clone(), kind, None, cx));
@@ -174,6 +174,9 @@ impl RootView {
                     .disabled(busy)
                     .on_click(restore),
             );
+        }
+        if kind == InstanceArt::Cover {
+            group = group.child(Self::wallpaper_button(entry.clone(), cx).disabled(busy));
         }
         let error = art.and_then(|art| art.error()).map(|error| {
             div()

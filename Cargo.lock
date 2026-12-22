@@ -635,6 +635,8 @@ dependencies = [
  "axlauncher_network_spi",
  "axlauncher_spi",
  "futures",
+ "html5ever 0.40.1",
+ "markup5ever_rcdom 0.40.1+unofficial",
  "quick-xml 0.42.0",
  "reqwest",
  "serde",
