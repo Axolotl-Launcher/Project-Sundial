@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use axlauncher_network::metadata::{MetadataHttp, MetadataMethod, MetadataResponse};
+use axlauncher_network::metadata::{MetadataError, MetadataHttp, MetadataMethod, MetadataResponse};
 use html5ever::{ParseOpts, parse_document, tendril::TendrilSink};
 use markup5ever_rcdom::{Handle, NodeData, RcDom};
 use url::Url;
@@ -67,14 +67,18 @@ impl Wallpaper {
 }
 
 async fn fetch(url: Url, method: MetadataMethod, accept: &'static str) -> Result<Vec<u8>, Error> {
-    let http = MetadataHttp::desktop(USER_AGENT).map_err(|_| Error::Unavailable)?;
-    let (_, response) = http
-        .send(method, url, accept)
-        .await
-        .map_err(|_| Error::Unavailable)?;
-    match response {
-        Ok(MetadataResponse::Body(bytes)) => Ok(bytes),
-        _ => Err(Error::Unavailable),
+    let unavailable = |error: MetadataError| {
+        tracing::warn!(?error, accept, "Minecraft wallpaper request failed");
+        Error::Unavailable
+    };
+    let http = MetadataHttp::desktop(USER_AGENT).map_err(unavailable)?;
+    let (_, response) = http.send(method, url, accept).await.map_err(unavailable)?;
+    match response.map_err(unavailable)? {
+        MetadataResponse::Body(bytes) => Ok(bytes),
+        MetadataResponse::Redirect { status, .. } => {
+            tracing::warn!(status, accept, "Unexpected Minecraft wallpaper redirect");
+            Err(Error::Unavailable)
+        }
     }
 }
 
