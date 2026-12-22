@@ -66,6 +66,7 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
         let search = window.debug_bounds("screenshots.search").unwrap();
         assert!(search.size.width > px(100.) && search.right() < px(width));
     }
+    verify_groups(&mut window);
     click(&mut window, "screenshots.search");
     window.simulate_keystrokes("d a w n");
     wait_for(&mut window, "screenshot:Dawn.png");
@@ -76,4 +77,16 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
     click(&mut window, "navigate-instances");
     wait_for(&mut window, "tile-cover:Alpha");
     app.quit();
+}
+
+fn verify_groups(window: &mut VisualTestContext) {
+    click(window, "screenshots-day-today");
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("screenshot:Frame.png").is_none());
+    click(window, "screenshots-date");
+    wait_for(window, "screenshot:Frame.png");
+    assert!(window.debug_bounds("screenshots-day-today").is_none());
+    click(window, "screenshots-date");
+    click(window, "screenshots-day-today");
+    wait_for(window, "screenshot:Frame.png");
 }

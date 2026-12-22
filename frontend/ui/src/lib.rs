@@ -142,7 +142,7 @@ pub use gpui_kit::base::test_support::snapshots as accessibility_snapshots;
 
 pub use gpui_kit::component::{
     ActiveTheme, Disableable, Icon, IconName, IndexPath, Placement, Sizable, Size, StyledExt,
-    WindowExt,
+    VirtualListScrollHandle, WindowExt,
     button::ButtonVariants,
     checkbox::Checkbox,
     dialog::{Dialog, DialogEntrance, DialogFooter},
@@ -169,7 +169,7 @@ pub use gpui_kit::component::{
     tab::{Tab, TabBar},
     text::{MarkdownExtensions, MarkdownNode, TextView, TextViewState},
     tooltip::Tooltip,
-    v_flex,
+    v_flex, v_virtual_list,
 };
 pub use gpui_kit::{self as kit, *};
 

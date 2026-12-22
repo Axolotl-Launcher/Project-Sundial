@@ -8,11 +8,13 @@ use axlauncher_core::desktop::instance_queries::screenshots::{self, Gallery, Scr
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DesignIcon, Div, ElementId, Entity, InputEvent,
-    InputState, IntoElement, Label, ObjectFit, PageLayout, Scrollbar, Task,
-    UniformListScrollHandle, Window, div, h_flex, img,
+    InputState, IntoElement, Label, ObjectFit, PageLayout, Task, VirtualListScrollHandle, Window,
+    div, h_flex, img,
     library::{self, Tone, button},
-    open_quiet_dialog, px, uniform_list, v_flex,
+    open_quiet_dialog, px, v_flex,
 };
+
+mod timeline;
 
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Order {
@@ -26,11 +28,12 @@ pub(in crate::panel) struct Screenshots {
     input: Entity<InputState>,
     gallery: Gallery,
     visible: Vec<usize>,
+    timeline: timeline::Timeline,
     instance: Option<String>,
     order: Order,
     loading: Option<Task<()>>,
     failed: bool,
-    scroll: UniformListScrollHandle,
+    scroll: VirtualListScrollHandle,
 }
 
 impl Screenshots {
@@ -67,7 +70,7 @@ impl Screenshots {
             }
             .then_with(|| left.name().cmp(right.name()))
         });
-        self.scroll = UniformListScrollHandle::new();
+        self.timeline.arrange(&mut self.visible, shots, self.order);
     }
 
     fn message(&self) -> Option<&'static str> {
@@ -100,11 +103,12 @@ impl RootView {
             input,
             gallery: Gallery::default(),
             visible: Vec::new(),
+            timeline: timeline::Timeline::default(),
             instance: None,
             order: Order::default(),
             loading: None,
             failed: false,
-            scroll: UniformListScrollHandle::new(),
+            scroll: VirtualListScrollHandle::new(),
         }
     }
 
@@ -120,6 +124,7 @@ impl RootView {
     }
 
     fn filter_screenshots(&mut self, cx: &mut Context<'_, Self>) {
+        self.screenshots.scroll = VirtualListScrollHandle::new();
         self.screenshots.filter(cx);
         cx.notify();
     }
@@ -156,7 +161,8 @@ impl RootView {
             tracing::warn!(%error, "Screenshot scan failed");
             Gallery::default()
         });
-        self.filter_screenshots(cx);
+        state.filter(cx);
+        cx.notify();
     }
 
     fn screenshot_filters(&self, cx: &Context<'_, Self>) -> Div {
@@ -217,6 +223,7 @@ impl RootView {
                     .text_color(cx.theme().muted_foreground),
             )
             .child(div().flex_1())
+            .child(self.timeline_button(cx))
             .child(
                 button("screenshots-refresh", Tone::Normal, cx)
                     .debug_selector(|| "screenshots-refresh".into())
@@ -247,66 +254,6 @@ impl RootView {
             .when(!self.screenshots.visible.is_empty(), |page| {
                 page.child(self.screenshot_grid(layout, cx))
             })
-            .into_any_element()
-    }
-
-    fn screenshot_grid(&self, layout: PageLayout, cx: &Context<'_, Self>) -> Div {
-        let width = f32::from(layout.content_width());
-        let columns = ((width / 258.).floor() as usize).max(1);
-        let count = self.screenshots.visible.len().div_ceil(columns);
-        let list = uniform_list(
-            "screenshots-grid",
-            count,
-            cx.processor(move |view, range: std::ops::Range<usize>, _, cx| {
-                range
-                    .map(|row| view.screenshot_row(row, columns, layout, cx))
-                    .collect()
-            }),
-        )
-        .track_scroll(&self.screenshots.scroll)
-        .size_full();
-        div()
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .child(list)
-            .child(
-                div()
-                    .absolute()
-                    .right_0()
-                    .top_0()
-                    .bottom_0()
-                    .w(Scrollbar::width())
-                    .child(Scrollbar::vertical(&self.screenshots.scroll).viewport_from_layout()),
-            )
-    }
-
-    fn screenshot_row(
-        &self,
-        row: usize,
-        columns: usize,
-        layout: PageLayout,
-        cx: &App,
-    ) -> AnyElement {
-        let width = (f32::from(layout.content_width()) + 12.) / columns as f32 - 12.;
-        let state = &self.screenshots;
-        let cards = state
-            .visible
-            .iter()
-            .skip(row * columns)
-            .take(columns)
-            .filter_map(|i| state.gallery.screenshots.get(*i))
-            .map(|shot| card(shot, state.instance.as_deref(), cx));
-        div()
-            .grid()
-            .grid_cols(u16::try_from(columns).unwrap_or(1))
-            .w_full()
-            .h(px(width * 9. / 16. + 12.))
-            .px(layout.inset())
-            .pb(px(12.))
-            .gap(px(12.))
-            .children(cards)
             .into_any_element()
     }
 }
