@@ -6,6 +6,9 @@ use crate::panel::RootView;
 use axlauncher_ui::{AppContext, Entity, Palette, WindowOptions, kit, px, size};
 use gpui::{TestAppContext, VisualTestContext};
 
+#[path = "layout/frame.rs"]
+mod frame;
+
 #[test]
 fn account_sections_clip_returning_content_at_the_model_column() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
@@ -92,7 +95,8 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
             cx.notify();
         });
         window.update(|w, cx| w.draw(cx).clear(cx));
-        assert_root_trail(window, page);
+        frame::assert_page_corner(window, sidebar, page);
+        frame::assert_root_trail(window, page);
         assert!(find_element_bounds(window, "reload-all").is_none());
         if page == Page::Settings {
             assert_settings_layout(window, sidebar.right(), px(width));
@@ -357,24 +361,6 @@ pub(super) fn assert_settings_search(window: &mut VisualTestContext, view: &Enti
     click_point(window, limits.center());
     element_bounds(window, "settings.network");
     element_bounds(window, "download-speed-limit");
-}
-
-fn assert_root_trail(window: &mut VisualTestContext, page: Page) {
-    let item = window.debug_bounds("current-page").unwrap();
-    let brand = window.debug_bounds("shell-title-bar-brand").unwrap();
-    let drag = window.debug_bounds("shell-title-bar-drag").unwrap();
-    assert_eq!(item.center().y, brand.center().y + px(1.));
-    assert!(item.left() >= brand.right() && item.right() <= drag.left());
-    assert!(drag.size.width >= px(54.));
-    window.update(|w, cx| {
-        let snapshots = axlauncher_ui::accessibility_snapshots(w);
-        let id = axlauncher_ui::ElementId::from("current-page");
-        let crumb = snapshots
-            .iter()
-            .find(|n| n.path().last() == Some(&id))
-            .unwrap();
-        assert_eq!(crumb.label(), Some(page.label(cx)));
-    });
 }
 
 pub(super) fn background_alpha(
