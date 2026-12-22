@@ -244,6 +244,17 @@ impl RootView {
         cx.notify();
     }
 
+    fn instance_deleted(
+        &mut self,
+        id: InstanceId,
+        directory: &Path,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.launches.remove(directory);
+        self.leave_deleted_instance(id, window, cx);
+    }
+
     fn record_loaded_selection(&mut self, previous: Option<InstanceId>) {
         if let Err(error) = self.publish_instance_selection(previous, EventOrigin::System) {
             self.show_operation_error(error.to_string());

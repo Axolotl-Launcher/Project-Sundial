@@ -335,8 +335,7 @@ impl RootView {
                 return window.push_notification(notification, cx);
             }
         };
-        self.launches.remove(&folder.directory);
-        self.leave_deleted_instance(folder.id, window, cx);
+        self.instance_deleted(folder.id, &folder.directory, window, cx);
         let message = match removal {
             InstanceRemoval::Recycled => format!("Moved {name} to the recycle bin"),
             InstanceRemoval::PermanentlyDeleted => format!("Permanently deleted {name}"),
