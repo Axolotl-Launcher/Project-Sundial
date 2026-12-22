@@ -278,7 +278,7 @@ impl Render for RootView {
             .rounded_br(radii.bottom_right)
             .bg(cx.theme().title_bar)
             .child(shell_title_bar(
-                axlauncher_core::BRAND_NAME,
+                crate::DISPLAY_NAME,
                 self.page_trail(cx),
                 self.title_tools(cx),
                 tr(cx, "window.close"),

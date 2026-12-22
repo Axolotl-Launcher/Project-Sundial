@@ -61,7 +61,10 @@ fn primary_pages_share_title_and_catalog_geometry() -> gpui::Result<()> {
     let (handle, view) = app.update(|cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+        let options = crate::main_window_options(cx);
+        let titlebar = options.titlebar.as_ref().unwrap();
+        assert_eq!(titlebar.title.as_deref(), Some("Axolotl 2"));
+        kit::open_window(options, cx, |window, cx| {
             cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
         })
     })?;

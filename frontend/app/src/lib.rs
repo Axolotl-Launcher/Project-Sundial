@@ -11,7 +11,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::thread::JoinHandle;
 
-use axlauncher_core::BRAND_NAME;
 use axlauncher_core::desktop::bootstrap::StartupSnapshot;
 use axlauncher_core::desktop::content::ContentClient;
 use axlauncher_core::desktop::events::{DesktopEvents, DesktopLifecycle, Stage, StageStatus};
@@ -51,6 +50,7 @@ const WINDOW_HEIGHT: f32 = 820.;
 const WINDOW_MIN_WIDTH: f32 = 720.;
 const WINDOW_MIN_HEIGHT: f32 = 560.;
 const APP_ID: &str = "com.axolotl.axlauncher";
+const DISPLAY_NAME: &str = "Axolotl 2";
 
 pub(crate) use axlauncher_core::desktop::bootstrap::StartupState as Loaded;
 
@@ -171,29 +171,30 @@ fn finish_app_exit(reaper: Option<JoinHandle<()>>, shutdown_logs: impl FnOnce())
     shutdown_logs();
 }
 
+fn main_window_options(cx: &kit::App) -> WindowOptions {
+    let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
+    axlauncher_ui::shell_window_options(
+        DISPLAY_NAME,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_min_size: Some(size(px(WINDOW_MIN_WIDTH), px(WINDOW_MIN_HEIGHT))),
+            app_id: Some(APP_ID.to_owned()),
+            #[cfg(target_os = "linux")]
+            icon: Some(axlauncher_ui::application_icon()),
+            ..Default::default()
+        },
+    )
+}
+
 fn open_main_window(
     cx: &mut kit::App,
     startup: Startup,
     lifecycle: &RefCell<DesktopLifecycle>,
     flush_logs: &Rc<dyn Fn()>,
 ) {
-    let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
-
-    let window = kit::open_window(
-        axlauncher_ui::shell_window_options(
-            BRAND_NAME,
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(WINDOW_MIN_WIDTH), px(WINDOW_MIN_HEIGHT))),
-                app_id: Some(APP_ID.to_owned()),
-                #[cfg(target_os = "linux")]
-                icon: Some(axlauncher_ui::application_icon()),
-                ..Default::default()
-            },
-        ),
-        cx,
-        move |window, cx| cx.new(|cx| RootView::new(startup, window, cx)),
-    );
+    let window = kit::open_window(main_window_options(cx), cx, move |window, cx| {
+        cx.new(|cx| RootView::new(startup, window, cx))
+    });
     let mut lifecycle = lifecycle.borrow_mut();
     if window.is_ok() {
         lifecycle.observe(Stage::Ready, StageStatus::Ready);
