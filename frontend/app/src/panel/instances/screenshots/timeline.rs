@@ -77,6 +77,16 @@ impl Timeline {
         }
     }
 
+    pub(super) fn expanded(&self, count: usize) -> impl Iterator<Item = usize> {
+        let flat = 0..if self.flat { count } else { 0 };
+        flat.chain(
+            self.sections
+                .iter()
+                .filter(|(day, _)| !self.closed.contains(day))
+                .flat_map(|(_, span)| span.clone()),
+        )
+    }
+
     fn toggle(&mut self, day: Day) {
         if !self.closed.remove(&day) {
             self.closed.insert(day);
@@ -228,11 +238,10 @@ impl RootView {
                     .into_any_element();
             }
         };
-        let cards = span
-            .clone()
-            .filter_map(|i| state.visible.get(i))
-            .filter_map(|i| state.gallery.screenshots.get(*i))
-            .map(|shot| card(shot, state.instance.as_deref(), cx));
+        let cards = span.clone().filter_map(|position| {
+            let shot = state.at(position)?;
+            Some(card(shot, position, state, cx))
+        });
         div()
             .grid()
             .grid_cols(u16::try_from(grid.columns).unwrap_or(1))
@@ -262,6 +271,7 @@ impl RootView {
         .label(format!("{label}  ·  {count}"))
         .on_click(cx.listener(move |view, _, _, cx| {
             view.screenshots.timeline.toggle(day);
+            view.screenshots.prune_selection();
             cx.notify();
         }));
         h_flex().w_full().h(HEADER).child(toggle)

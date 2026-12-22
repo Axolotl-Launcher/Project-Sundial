@@ -14,6 +14,7 @@ use axlauncher_ui::{
     open_quiet_dialog, px, v_flex,
 };
 
+mod selection;
 mod timeline;
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -29,6 +30,7 @@ pub(in crate::panel) struct Screenshots {
     gallery: Gallery,
     visible: Vec<usize>,
     timeline: timeline::Timeline,
+    selection: selection::Selection,
     instance: Option<String>,
     order: Order,
     loading: Option<Task<()>>,
@@ -41,6 +43,11 @@ impl Screenshots {
         self.loading = None;
         self.gallery = Gallery::default();
         self.visible.clear();
+        self.selection = selection::Selection::default();
+    }
+
+    fn at(&self, position: usize) -> Option<&Screenshot> {
+        self.gallery.screenshots.get(*self.visible.get(position)?)
     }
 
     fn matches_shot(&self, shot: &Screenshot, search: &str) -> bool {
@@ -54,6 +61,7 @@ impl Screenshots {
     }
 
     fn filter(&mut self, cx: &App) {
+        self.selection = selection::Selection::default();
         let search = self.input.read(cx).value().trim().to_lowercase();
         let shots = &self.gallery.screenshots;
         self.visible = shots
@@ -104,6 +112,7 @@ impl RootView {
             gallery: Gallery::default(),
             visible: Vec::new(),
             timeline: timeline::Timeline::default(),
+            selection: selection::Selection::default(),
             instance: None,
             order: Order::default(),
             loading: None,
@@ -254,11 +263,20 @@ impl RootView {
             .when(!self.screenshots.visible.is_empty(), |page| {
                 page.child(self.screenshot_grid(layout, cx))
             })
+            .when(self.screenshots.selection.active(), |page| {
+                page.child(self.screenshots.selection_tools(cx))
+            })
             .into_any_element()
     }
 }
 
-fn card(shot: &Screenshot, selected: Option<&str>, cx: &App) -> AnyElement {
+fn card(
+    shot: &Screenshot,
+    position: usize,
+    state: &Screenshots,
+    cx: &Context<'_, RootView>,
+) -> AnyElement {
+    let selected = state.instance.as_deref();
     let instance = shot
         .instances()
         .find(|entry| selected.is_some_and(|key| entry.preference_key() == key))
@@ -274,7 +292,7 @@ fn card(shot: &Screenshot, selected: Option<&str>, cx: &App) -> AnyElement {
         .bg(library::surface(cx).opacity(0.94))
         .invisible()
         .group_hover("screenshot", |s| s.visible())
-        .child(div().truncate().text_sm().child(name.clone()))
+        .child(div().truncate().text_sm().child(name))
         .child(
             div()
                 .truncate()
@@ -294,9 +312,24 @@ fn card(shot: &Screenshot, selected: Option<&str>, cx: &App) -> AnyElement {
         .overflow_hidden()
         .bg(library::surface(cx))
         .cursor_pointer()
-        .child(img(path.clone()).size_full().object_fit(ObjectFit::Cover))
+        .child(img(path).size_full().object_fit(ObjectFit::Cover))
         .child(caption)
-        .on_click(move |_, window, cx| preview(path.clone(), name.clone(), window, cx))
+        .child(state.selection_toggle(position, cx))
+        .on_click(
+            cx.listener(move |view, event: &axlauncher_ui::ClickEvent, window, cx| {
+                let modifiers = event.modifiers();
+                let select = modifiers.control
+                    || modifiers.platform
+                    || modifiers.shift
+                    || view.screenshots.selection.active();
+                if select {
+                    view.screenshots.select(position, modifiers.shift);
+                    cx.notify();
+                } else if let Some(shot) = view.screenshots.at(position) {
+                    preview(shot.path(), shot.name().to_owned(), window, cx);
+                }
+            }),
+        )
         .into_any_element()
 }
 

@@ -66,6 +66,7 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
         let search = window.debug_bounds("screenshots.search").unwrap();
         assert!(search.size.width > px(100.) && search.right() < px(width));
     }
+    verify_selection(&mut window);
     verify_groups(&mut window);
     click(&mut window, "screenshots.search");
     window.simulate_keystrokes("d a w n");
@@ -89,4 +90,37 @@ fn verify_groups(window: &mut VisualTestContext) {
     click(window, "screenshots-date");
     click(window, "screenshots-day-today");
     wait_for(window, "screenshot:Frame.png");
+}
+
+fn verify_selection(window: &mut VisualTestContext) {
+    let mut cards = [
+        "screenshot:Dawn.png",
+        "screenshot:Frame.png",
+        "screenshot:Night.png",
+    ]
+    .map(|name| window.debug_bounds(name).unwrap().center());
+    cards.sort_by(|a, b| f32::from(a.x).total_cmp(&f32::from(b.x)));
+    window.simulate_click(
+        cards[0],
+        Modifiers {
+            control: true,
+            ..Modifiers::default()
+        },
+    );
+    wait_for(window, "screenshots-selected-1");
+    window.simulate_click(
+        cards[2],
+        Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        },
+    );
+    wait_for(window, "screenshots-selected-3");
+    click(window, "screenshot-toggle-1");
+    wait_for(window, "screenshots-selected-2");
+    click(window, "screenshots-all");
+    wait_for(window, "screenshots-selected-3");
+    click(window, "screenshots-clear");
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("screenshots-clear").is_none());
 }
