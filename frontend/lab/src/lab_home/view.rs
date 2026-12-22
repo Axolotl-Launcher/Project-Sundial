@@ -9,7 +9,7 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Context, Div, IconName, IntoElement, Label, PageLayout, Render,
     SurfaceLevels, TagKind, Window, compact_select, div, h_flex, img, motion, page_scroll,
-    primary_button, px, search_input, secondary_button, square_icon_button, tag, v_flex,
+    primary_button, px, search_input, square_icon_button, tag, v_flex,
 };
 
 impl LabHome {
@@ -174,21 +174,11 @@ impl LabHome {
             .into_any_element()
     }
 
-    /// The tool page with a way back to the list.
-    fn tool_page(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let back = secondary_button("lab-back", false, cx)
-            .icon(IconName::ArrowLeft)
-            .label(tr(cx, "lab.back"))
-            .on_click(cx.listener(|this, _, _, cx| this.back(cx)));
-        v_flex()
-            .size_full()
-            .min_h_0()
-            .child(h_flex().flex_shrink_0().px_4().pt_3().child(back))
-            .child(div().flex_1().min_h_0().child(match self.last {
-                Tool::SeedMap => self.seed_map.clone().into_any_element(),
-                Tool::Workshop => self.workshop.clone().into_any_element(),
-            }))
-            .into_any_element()
+    fn tool_page(&self) -> AnyElement {
+        match self.last {
+            Tool::SeedMap => self.seed_map.clone().into_any_element(),
+            Tool::Workshop => self.workshop.clone().into_any_element(),
+        }
     }
 
     fn tool_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
@@ -213,7 +203,7 @@ impl Render for LabHome {
             *visible.read(cx)
         };
         let content = if showing_tool {
-            self.tool_page(cx)
+            self.tool_page()
         } else {
             self.tool_list(window, cx)
         };
