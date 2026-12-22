@@ -239,7 +239,7 @@ impl RootView {
     }
 
     fn instance_selection_changed(&mut self, cx: &mut Context<'_, Self>) {
-        self.refresh_home(cx);
+        self.refresh_home(false, cx);
         cx.notify();
     }
 

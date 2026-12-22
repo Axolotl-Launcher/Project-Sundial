@@ -55,7 +55,7 @@ impl Entry<'_> {
 }
 
 impl RootView {
-    pub(in crate::panel) fn refresh_home(&mut self, cx: &mut Context<'_, Self>) {
+    pub(in crate::panel) fn refresh_home(&mut self, rescan: bool, cx: &mut Context<'_, Self>) {
         self.home.stats = super::stats::Stats::collect(self.instances.entries());
         if !self.home_page_is_open() {
             return;
@@ -72,7 +72,7 @@ impl RootView {
             quick.checking = None;
             quick.scroll.set_offset(Point::default());
         }
-        self.refresh_inventories(cx);
+        self.refresh_inventories(rescan, cx);
     }
 
     fn selected_inventory(&self) -> Option<&Inventory> {

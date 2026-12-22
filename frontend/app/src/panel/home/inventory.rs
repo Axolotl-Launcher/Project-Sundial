@@ -87,9 +87,10 @@ impl Inventories {
     fn scans(
         &mut self,
         instances: &InstancesState,
+        rescan: bool,
         cx: &App,
     ) -> Option<impl Stream<Item = ScanResult> + Unpin + use<>> {
-        let mut requests = self.requests(instances.entries());
+        let mut requests = self.requests(instances.entries(), rescan);
         if requests.is_empty() {
             return None;
         }
@@ -105,7 +106,11 @@ impl Inventories {
         )
     }
 
-    fn requests<'a>(&mut self, instances: impl Iterator<Item = &'a Instance>) -> Vec<Instance> {
+    fn requests<'a>(
+        &mut self,
+        instances: impl Iterator<Item = &'a Instance>,
+        rescan: bool,
+    ) -> Vec<Instance> {
         let mut groups = BTreeMap::new();
         for entry in instances {
             let root = entry.location().working_directory();
@@ -119,9 +124,9 @@ impl Inventories {
         for (root, (entry, members)) in groups {
             let folder = self.folders.entry(root.to_owned()).or_default();
             changed |= folder.synchronize(members);
-            pending.extend(folder.needs_scan().then_some(entry));
+            pending.extend((rescan || folder.needs_scan()).then_some(entry));
         }
-        if !changed && self.loading() {
+        if !rescan && !changed && self.loading() {
             return Vec::new();
         }
         self.task = None;
@@ -130,9 +135,9 @@ impl Inventories {
 }
 
 impl RootView {
-    pub(super) fn refresh_inventories(&mut self, cx: &mut Context<'_, Self>) {
+    pub(super) fn refresh_inventories(&mut self, rescan: bool, cx: &mut Context<'_, Self>) {
         let cache = &mut self.home.inventories;
-        let Some(scans) = cache.scans(&self.instances, cx) else {
+        let Some(scans) = cache.scans(&self.instances, rescan, cx) else {
             return;
         };
         cache.task = Some(cx.spawn(async move |view, cx| Self::scan(view, scans, cx).await));

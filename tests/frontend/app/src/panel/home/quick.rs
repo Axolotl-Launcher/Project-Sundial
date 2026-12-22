@@ -197,3 +197,28 @@ fn version_item(test: &mut VisualTestContext) -> gpui::Bounds<gpui::Pixels> {
             .bounds()
     })
 }
+
+#[test]
+fn returning_home_shows_a_new_save_even_with_a_fresh_inventory() {
+    use crate::panel::shell::Page;
+
+    let tmp = crate::test_tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(tmp.path()).unwrap();
+    let dir = profile::create(data.path(DataPath::Profiles), "Game", Game::new("1.21.1")).unwrap();
+    with_home(data, |test, view| {
+        view.read_with(test, |v, _| {
+            assert!(v.selected_inventory().unwrap().worlds.is_empty())
+        });
+        go(test, &view, Page::Instances);
+        village(&dir, 500);
+        go(test, &view, Page::Home);
+        view.read_with(test, |v, _| {
+            assert!(matches!(v.entries().first(), Some(Entry::World(_, w)) if w.name == "Village"));
+        });
+    });
+}
+
+fn go(test: &mut VisualTestContext, view: &Entity<RootView>, page: crate::panel::shell::Page) {
+    test.update(|window, cx| view.update(cx, |root, cx| root.select_page(page, window, cx)));
+    test.run_until_parked();
+}

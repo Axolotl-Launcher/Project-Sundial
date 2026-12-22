@@ -310,7 +310,7 @@ impl RootView {
         self.page = page;
         if page_changed && page == Page::Home {
             self.home.reset_scroll();
-            self.refresh_home(cx);
+            self.refresh_home(true, cx);
         }
         if studio_changed {
             self.accounts
