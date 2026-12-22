@@ -200,6 +200,7 @@ fn image_uri(mut url: Url) -> SharedUri {
 fn extensions(resources: DocumentResources) -> MarkdownExtensions {
     let label = resources.video_label;
     MarkdownExtensions::default()
+        .plugin(super::youtube::InlineVideo { label })
         .block_parser(move |node, context| {
             let block = parse_block(node, context.source(), label)?;
             let text = block.text(label);

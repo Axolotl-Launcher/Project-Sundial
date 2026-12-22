@@ -282,3 +282,30 @@ fn embedded_video_links_open_the_watch_page_in_native_documents() {
         cx.quit();
     }
 }
+
+#[test]
+fn inline_video_thumbnail_opens_the_watch_page_without_downloading_the_poster() {
+    let cx = TestAppContext::single();
+    let (handle, _) = mount(
+        &cx,
+        |_| async { panic!("video thumbnails should not be fetched") },
+        ContentType::Markdown,
+        "Watch [![Trailer](poster.jpg)](https://youtu.be/Xy_09-abcDE?t=42) [here](https://youtu.be/Xy_09-abcDE?t=12).",
+    );
+    let mut window = VisualTestContext::from_window(handle, &cx);
+    window.run_until_parked();
+    let bounds = window.debug_bounds("youtube-thumbnail").unwrap();
+    assert!(bounds.left() > px(0.));
+    window.simulate_click(bounds.center(), Modifiers::default());
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://www.youtube.com/watch?v=Xy_09-abcDE")
+    );
+    let after = point(bounds.right() + px(12.), bounds.center().y);
+    window.simulate_click(after, Modifiers::default());
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://youtu.be/Xy_09-abcDE?t=12")
+    );
+    cx.quit();
+}
