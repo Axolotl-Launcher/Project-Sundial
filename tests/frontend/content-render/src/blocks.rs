@@ -84,6 +84,30 @@ fn special_blocks(source: &str) -> Vec<Block> {
 fn nested_video_in_markdown_preserves_text_and_ignores_code() {
     let html = r#"<div><p>Watch</p><iframe src="https://www.youtube.com/embed/Xy_09-abcDE"></iframe></div>"#;
     let blocks = special_blocks(&format!("{html}\n\n    {html}"));
-    assert!(matches!(blocks.as_slice(), [Block::VideoHtml(body)]
-        if body.contains("Watch") && body.contains("▶ YouTube video") && !body.contains("iframe")));
+    let [Block::EmbeddedHtml { html, text }] = blocks.as_slice() else {
+        panic!("expected one embedded HTML block, got {blocks:?}");
+    };
+    assert!(!html.contains("iframe"));
+    assert_eq!(text, "Watch\n▶ YouTube video ↗");
+}
+
+#[test]
+fn embedded_html_exposes_only_visible_text_for_copy_and_search() {
+    let text = |source: &str| {
+        special_blocks(source)
+            .iter()
+            .map(|block| block.text("YouTube video"))
+            .collect::<String>()
+    };
+    let other = r#"<iframe src="https://player.vimeo.com/video/42">hidden</iframe>"#;
+    assert_eq!(text(other), "");
+    assert_eq!(
+        text(&format!("<div>Before {other}after</div>")),
+        "Before after"
+    );
+    let youtube = r#"<iframe src="https://youtu.be/Xy_09-abcDE"></iframe>"#;
+    assert_eq!(
+        text(&format!("<div>See <em>A &amp; B</em> {youtube} now.</div>")),
+        "See A & B ▶ YouTube video ↗ now."
+    );
 }

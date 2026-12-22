@@ -202,7 +202,7 @@ fn extensions(resources: DocumentResources) -> MarkdownExtensions {
     MarkdownExtensions::default()
         .block_parser(move |node, context| {
             let block = parse_block(node, context.source(), label)?;
-            let text = block_text(&block, label);
+            let text = block.text(label);
             Some(
                 MarkdownNode::new(MARKDOWN_BLOCK, block)
                     .text(text)
@@ -212,18 +212,6 @@ fn extensions(resources: DocumentResources) -> MarkdownExtensions {
         .block_renderer(MARKDOWN_BLOCK, move |node, window, cx| {
             render_block(node, &resources, window, cx)
         })
-}
-
-fn block_text(block: &Block, label: &str) -> String {
-    match block {
-        Block::Video(_) | Block::VideoHtml(_) => label.to_owned(),
-        Block::CenteredHtml(_) => String::new(),
-        Block::Image(image) => image.alt().to_owned(),
-        Block::Superscript(notes) => notes
-            .iter()
-            .flat_map(|note| note.text().chars().chain(std::iter::once('\n')))
-            .collect(),
-    }
 }
 
 fn text_view(view: TextView, resources: &DocumentResources) -> TextView {
@@ -326,8 +314,8 @@ fn render_block(
             .on_click(move |_, _, cx| cx.open_url(&url))
             .into_any_element()
         }
-        Block::VideoHtml(html) => text_view(
-            TextView::html(("video-html", start), html.clone()),
+        Block::EmbeddedHtml { html, .. } => text_view(
+            TextView::html(("embedded-html", start), html.clone()),
             resources,
         )
         .max_w_full()

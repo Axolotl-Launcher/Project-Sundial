@@ -13,10 +13,25 @@ use super::html::{fragment, inner_html};
 #[derive(Debug, PartialEq, Eq)]
 pub enum Block {
     CenteredHtml(String),
-    VideoHtml(String),
+    EmbeddedHtml { html: String, text: String },
     Video(String),
     Image(ImageBlock),
     Superscript(Vec<Superscript>),
+}
+
+impl Block {
+    pub(super) fn text(&self, video_label: &str) -> String {
+        match self {
+            Self::Video(_) => video_label.to_owned(),
+            Self::EmbeddedHtml { text, .. } => text.clone(),
+            Self::CenteredHtml(_) => String::new(),
+            Self::Image(image) => image.alt().to_owned(),
+            Self::Superscript(notes) => notes
+                .iter()
+                .flat_map(|note| note.text().chars().chain(std::iter::once('\n')))
+                .collect(),
+        }
+    }
 }
 
 /// Standalone image metadata, including optional HTML dimensions in CSS pixels.
@@ -138,7 +153,10 @@ fn html_block(html: &str, video_label: &str) -> Option<Block> {
     let dom = fragment(html);
     let root = only_content(&dom.document, false)?;
     if super::html::replace_embeds(&root, video_label) {
-        return inner_html(root).map(Block::VideoHtml);
+        return Some(Block::EmbeddedHtml {
+            text: embedded_text(&root),
+            html: inner_html(root)?,
+        });
     }
     if !tag.eq_ignore_ascii_case("img") && !tag.eq_ignore_ascii_case("center") {
         return None;
@@ -151,6 +169,42 @@ fn html_block(html: &str, video_label: &str) -> Option<Block> {
         return Some(Block::Image(image));
     }
     inner_html(element).map(Block::CenteredHtml)
+}
+
+fn embedded_text(root: &Handle) -> String {
+    let mut result = String::new();
+    let mut pending = vec![Some(root.clone())];
+    while let Some(node) = pending.pop() {
+        let Some(node) = node else {
+            paragraph_break(&mut result);
+            continue;
+        };
+        if let NodeData::Text { contents } = &node.data {
+            result.push_str(&contents.borrow());
+            continue;
+        }
+        let NodeData::Element { name, .. } = &node.data else {
+            continue;
+        };
+        match name.local.as_ref() {
+            "script" | "style" | "template" | "noscript" => continue,
+            "br" | "p" | "div" | "li" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
+                paragraph_break(&mut result);
+                // Separate text following this block from its last inline child.
+                pending.push(None);
+            }
+            _ => {}
+        }
+        pending.extend(node.children.borrow().iter().rev().cloned().map(Some));
+    }
+    result.truncate(result.trim_end_matches('\n').len());
+    result
+}
+
+fn paragraph_break(text: &mut String) {
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
 }
 
 fn only_content(parent: &Handle, skip_empty_paragraph: bool) -> Option<Handle> {
