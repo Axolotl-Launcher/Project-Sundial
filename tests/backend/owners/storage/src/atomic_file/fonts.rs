@@ -47,6 +47,20 @@ fn a_missing_or_modified_face_is_rebuilt_before_use() -> io::Result<()> {
 }
 
 #[test]
+fn a_file_in_place_of_the_font_cache_is_left_intact() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?;
+    let cache = data.path(DataPath::Cache);
+    fs::create_dir_all(cache)?;
+    let path = cache.join("fonts");
+    fs::write(&path, b"unrelated")?;
+    let fonts = cached_fonts(&data, &[digest(b"font")], || Ok(vec![b"font".to_vec()]))?;
+    assert_eq!(fonts[0], b"font");
+    assert_eq!(fs::read(path)?, b"unrelated");
+    Ok(())
+}
+
+#[test]
 fn failed_publication_keeps_the_in_memory_faces() -> io::Result<()> {
     let root = tempfile::tempdir()?;
     let data = DataDir::isolated(root.path())?;

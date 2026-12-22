@@ -34,7 +34,8 @@ pub struct StartupState {
 }
 
 impl StartupState {
-    /// A failed workspace selection must still leave startup notices readable.
+    /// Loads cached fonts when data paths are available. If startup could not
+    /// resolve them, decode in memory so the error notice is still readable.
     pub fn load_fonts(
         &self,
         digests: &[[u8; 32]],

@@ -82,10 +82,15 @@ pub fn home_backdrop(artwork: Option<Img>, cx: &App) -> Div {
             .bg(gradient(90., wash.opacity(a), wash.opacity(b)))
     });
     let bottom = vertical.array_windows().map(|&[(start, a), (end, b)]| {
+        let to = if end == 1. {
+            cx.theme().background
+        } else {
+            fade.opacity(b)
+        };
         div()
             .w_full()
             .h(relative(end - start))
-            .bg(gradient(180., fade.opacity(a), fade.opacity(b)))
+            .bg(gradient(180., fade.opacity(a), to))
     });
     layer
         .child(

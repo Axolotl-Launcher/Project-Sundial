@@ -119,7 +119,7 @@ impl Browser {
             })
             .rounded(px(13.))
             .overflow_hidden()
-            .hover(move |s| s.bg(hover))
+            .when(!selected, |row| row.hover(move |s| s.bg(hover)))
             .cursor_pointer()
             .on_click(cx.listener(move |view, _, window, cx| view.activate(&entry, window, cx)))
             .child(contents)

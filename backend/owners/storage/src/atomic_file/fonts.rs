@@ -21,7 +21,12 @@ pub fn cached_fonts(
     let dir = data.path(DataPath::Cache).join("fonts");
     match dir.symlink_metadata() {
         Ok(metadata) if is_real_directory(&metadata) => {}
-        Ok(_) => return unpack(),
+        Ok(_) => {
+            tracing::warn!(
+                "The fonts entry in the launcher cache is not a real directory. Decoding UI fonts in memory"
+            );
+            return unpack();
+        }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {}
         Err(error) => {
             tracing::warn!(%error, "cannot access the UI font cache");

@@ -21,9 +21,10 @@ impl Palette {
         }
     }
 
-    /// Initialises every kit layer and installs this palette before rendering.
+    /// Initialises Kit with the platform font for views that do not need bundled faces.
     pub fn install(self, cx: &mut App) {
-        self.install_with_fonts(cx, fonts::decode());
+        kit::init(cx);
+        self.apply(cx);
     }
 
     /// Both the main and relocation windows inherit these faces on their first draw.

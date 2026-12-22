@@ -24,6 +24,17 @@ impl kit::Render for FontProbe {
 
 #[cfg(feature = "test-support")]
 #[test]
+fn installing_a_palette_without_bundled_faces_keeps_the_platform_font() {
+    let app = kit::TestAppContext::single();
+    app.update(|cx| {
+        Palette::Light.install(cx);
+        assert_eq!(cx.theme().font_family, Theme::default().font_family);
+    });
+    app.quit();
+}
+
+#[cfg(feature = "test-support")]
+#[test]
 fn first_frame_and_theme_switch_use_the_same_ui_family() -> kit::Result<()> {
     use crate::AppContext as _;
 
@@ -33,7 +44,7 @@ fn first_frame_and_theme_switch_use_the_same_ui_family() -> kit::Result<()> {
     ] {
         let app = kit::TestAppContext::single();
         let (_, probe) = app.update(|cx| {
-            initial.install(cx);
+            initial.install_with_fonts(cx, fonts::decode());
             let options = crate::WindowOptions::default();
             kit::open_window(options, cx, |_, cx| cx.new(|_| FontProbe::default()))
         })?;
