@@ -1920,7 +1920,7 @@
   "home.ago.unit.days": "d ago",
   "content.youtube-video": "YouTube video",
   "news.title": "Minecraft News",
-  "news.original": "Read on minecraft.net",
+  "news.original": "View original article",
   "news.article-date": "%B %-d, %Y",
   "news.article-failed": "The article could not be loaded.",
   "news.article-unsupported": "The article format is not supported. Open the original on minecraft.net.",
