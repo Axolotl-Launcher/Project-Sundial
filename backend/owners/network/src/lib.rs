@@ -128,7 +128,7 @@ impl ReqwestNetwork {
         let factory = file_pool::ClientFactory {
             resolver: Arc::new(dns::DohResolver::new(config)?),
             user_agent: format!(
-                "Axolotl-Launcher/{} ({})",
+                "Axolotl-2.0/{} ({})",
                 env!("CARGO_PKG_VERSION"),
                 std::env::consts::OS
             ),

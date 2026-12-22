@@ -12,30 +12,13 @@
 use std::error::Error;
 use std::fmt::Display;
 
-fn is_display<E: Display>() {}
-fn is_error<E: Error>() {}
 fn is_display_and_error<E: Display + Error>() {}
 
 #[test]
 fn every_port_error_is_display_and_error() {
-    is_display::<axlauncher_network_spi::FetchError>();
-    is_error::<axlauncher_network_spi::FetchError>();
-
-    is_display::<axlauncher_spi::StorageError>();
-    is_error::<axlauncher_spi::StorageError>();
-
-    is_display::<axlauncher_spi::InstallError>();
-    is_error::<axlauncher_spi::InstallError>();
-
-    is_display::<axlauncher_spi::game::LaunchError>();
-    is_error::<axlauncher_spi::game::LaunchError>();
-
-    is_display::<axlauncher_spi::LoaderError>();
-    is_error::<axlauncher_spi::LoaderError>();
-
     is_display_and_error::<axlauncher_network_spi::FetchError>();
-    is_display_and_error::<axlauncher_spi::StorageError>();
-    is_display_and_error::<axlauncher_spi::InstallError>();
+    is_display_and_error::<axlauncher_spi::curseforge::CatalogError>();
+    is_display_and_error::<axlauncher_spi::modrinth::CatalogError>();
     is_display_and_error::<axlauncher_spi::game::LaunchError>();
     is_display_and_error::<axlauncher_spi::LoaderError>();
 }

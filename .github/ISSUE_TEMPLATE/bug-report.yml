@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 name: Bug report
-description: Something in Axolotl Launcher behaves incorrectly.
+description: Something in Axolotl-2.0 behaves incorrectly.
 title: "bug: "
 labels: ["type: bug"]
 body:

@@ -12,8 +12,6 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use axlauncher_spi::{Storage, StorageError};
-
 mod atomic_file;
 pub use atomic_file::AtomicFile;
 pub use atomic_file::partial::{
@@ -158,34 +156,6 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
         "atomic write committed"
     );
     Ok(())
-}
-
-/// Stores blobs under a caller-supplied root.
-#[derive(Debug)]
-pub struct RootedStorage {
-    root: PathBuf,
-}
-
-impl RootedStorage {
-    pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
-    }
-}
-
-impl Storage for RootedStorage {
-    fn read(&self, path: &str) -> Result<Vec<u8>, StorageError> {
-        std::fs::read(self.root.join(path))
-            .map_err(|error| StorageError::NotFound(error.to_string()))
-    }
-
-    fn write(&self, path: &str, bytes: &[u8]) -> Result<(), StorageError> {
-        let target = self.root.join(path);
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| StorageError::Denied(error.to_string()))?;
-        }
-        std::fs::write(&target, bytes).map_err(|error| StorageError::Denied(error.to_string()))
-    }
 }
 
 #[cfg(test)]

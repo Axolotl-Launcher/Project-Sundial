@@ -5,7 +5,7 @@ use axlauncher_observability::{Metrics, TraceContext, metric, operation_span};
 
 use super::{
     DataDir, DownloadOptions, InstallCancellation, InstallStages, InstallTarget, Progress,
-    StagedMinecraftPack, TaskStages, java, worker,
+    StagedMinecraftPack, TaskStages, java, session,
 };
 
 impl InstallTarget {
@@ -16,7 +16,7 @@ impl InstallTarget {
         }
         let game_version = game.minecraft.clone();
         if game.is_vanilla() {
-            return Some(Self(worker::Target::new(game_version, None), None));
+            return Some(Self(session::Target::new(game_version, None), None));
         }
         let loader = game.loader.as_ref()?;
         let kind = super::LoaderKind::parse(&loader.kind)?;
@@ -30,7 +30,7 @@ impl InstallTarget {
             .filter(|version| !version.is_empty())
             .map(str::to_owned);
         Some(Self(
-            worker::Target::new(game_version, Some((kind, version))),
+            session::Target::new(game_version, Some((kind, version))),
             None,
         ))
     }
@@ -70,7 +70,7 @@ pub(in crate::desktop) fn prepare_shared(
     let started = Instant::now();
     let metrics = Metrics::global();
     metrics.counter(metric::INSTALL_STARTED).inc();
-    let command = worker::Command::new(
+    let command = session::Command::new(
         target.0,
         options.mirrors(),
         axlauncher_worker::dns_resolution(),
@@ -103,7 +103,7 @@ pub(in crate::desktop) fn prepare_shared(
 
 fn run_preparation(
     data: &DataDir,
-    command: worker::Command,
+    command: session::Command,
     options: DownloadOptions,
     trace: TraceContext,
     cancellation: InstallCancellation,
@@ -112,7 +112,7 @@ fn run_preparation(
 ) -> Result<String, String> {
     let _span = operation_span("install.session", trace).entered();
     crate::desktop::system_access::check_install()?;
-    crate::desktop::on_current_runtime(worker::install(
+    crate::desktop::on_current_runtime(session::install(
         data,
         command,
         || Ok(task.stage(tracking.active()?).downloader(&options)),
@@ -126,8 +126,8 @@ fn run_preparation(
     .map_err(|error| error.to_string())?
 }
 
-fn report_update(update: worker::Update, report: &mut impl FnMut(Progress)) {
-    if let worker::Update::Progress(progress) = update {
+fn report_update(update: session::Update, report: &mut impl FnMut(Progress)) {
+    if let session::Update::Progress(progress) = update {
         report(progress);
     }
 }

@@ -1,5 +1,5 @@
 The Modrinth, CurseForge and BBSMC marks belong to their respective owners.
-Axolotl Launcher uses these marks to identify the catalogs in its source
+Axolotl-2.0 uses these marks to identify the catalogs in its source
 selector. The owners' terms for these marks apply.
 
 The Modrinth and CurseForge marks come from the launcher design. The BBSMC

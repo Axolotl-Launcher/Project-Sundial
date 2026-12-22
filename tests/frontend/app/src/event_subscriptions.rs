@@ -35,11 +35,6 @@ mod delivery;
 
 const DEADLINE: Duration = Duration::from_secs(10);
 
-fn create(instances: &DesktopInstances, name: &str) {
-    futures::executor::block_on(instances.submit_create(name.into(), Game::new("1.21.11")))
-        .unwrap();
-}
-
 #[derive(Default)]
 struct Recorder {
     commits: Vec<EventScope>,
@@ -111,8 +106,10 @@ fn panel_subscriptions_rebind_without_duplicates_or_stale_events() {
     let events = lifecycle.events();
     let first_root = tempfile::tempdir().unwrap();
     let second_root = tempfile::tempdir().unwrap();
-    let first = instances(first_root.path(), &events);
-    let second = instances(second_root.path(), &events);
+    let first_data = DataDir::isolated(first_root.path()).unwrap();
+    let second_data = DataDir::isolated(second_root.path()).unwrap();
+    let first = DesktopInstances::new(first_data.clone(), &events);
+    let second = DesktopInstances::new(second_data.clone(), &events);
     let cx = TestAppContext::single();
     let recorder = cx.update(|cx| cx.new(|_| Recorder::default()));
     cx.update(|cx| {
@@ -123,8 +120,8 @@ fn panel_subscriptions_rebind_without_duplicates_or_stale_events() {
 
     let second_observed = Arc::new(AtomicUsize::new(0));
     let _second_observer = observe_commits(&events, second.scope(), Arc::clone(&second_observed));
-    create(&first, "First");
-    create(&second, "Other");
+    crate::commit_profile_rename(&first_data, &events, "First");
+    crate::commit_profile_rename(&second_data, &events, "Other");
     wait_for_count_without_pumping(&second_observed, 1);
     settle(&cx, &recorder, 1);
     assert_eq!(scopes(&cx, &recorder), [first.scope()]);
@@ -134,8 +131,8 @@ fn panel_subscriptions_rebind_without_duplicates_or_stale_events() {
             recorder.bind_commits(&events, second.scope(), cx)
         })
     });
-    create(&first, "Leaked");
-    create(&second, "Second");
+    crate::commit_profile_rename(&first_data, &events, "Leaked");
+    crate::commit_profile_rename(&second_data, &events, "Second");
     settle(&cx, &recorder, 2);
     std::thread::sleep(Duration::from_millis(50));
     cx.run_until_parked();
@@ -148,7 +145,8 @@ fn dropping_a_panel_subscription_cancels_delivery() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let events = lifecycle.events();
     let root = tempfile::tempdir().unwrap();
-    let first = instances(root.path(), &events);
+    let first_data = DataDir::isolated(root.path()).unwrap();
+    let first = DesktopInstances::new(first_data.clone(), &events);
     let cx = TestAppContext::single();
     let recorder = cx.update(|cx| cx.new(|_| Recorder::default()));
     let delivered = Arc::new(AtomicUsize::new(0));
@@ -171,7 +169,7 @@ fn dropping_a_panel_subscription_cancels_delivery() {
     let observed = Arc::new(AtomicUsize::new(0));
     let _observer = observe_commits(&events, first.scope(), Arc::clone(&observed));
 
-    create(&first, "After drop");
+    crate::commit_profile_rename(&first_data, &events, "After drop");
     wait_for_count(&cx, &observed, 1);
     std::thread::sleep(Duration::from_millis(50));
     cx.run_until_parked();

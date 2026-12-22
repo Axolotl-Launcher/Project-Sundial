@@ -3,15 +3,13 @@
 
 //! The command line a launch runs with.
 //!
-//! The game's document writes `${placeholder}` tokens; this module fills them
-//! from a fixed set of values and leaves anything unknown untouched, so a
-//! placeholder this build does not know becomes a visible literal in the
-//! command rather than a silent empty argument.
+//! Modern argument lists drop missing option pairs. Flat game arguments
+//! keep unknown placeholders unless the caller explicitly omits them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::rules::{self, Target};
-use crate::version::{Argument, Arguments};
+use crate::version::Argument;
 
 /// Values substituted into the game's arguments.
 ///
@@ -54,7 +52,7 @@ impl Values {
 /// Unknown keys are left in place on purpose: an empty string would produce a
 /// command that looks valid and fails at runtime in a harder place to read.
 /// Dropping the whole `--flag value` pair is a different decision and runs
-/// through [`without_absent`].
+/// through [`resolved`].
 pub fn substitute(argument: &str, values: &Values) -> String {
     let mut result = String::with_capacity(argument.len());
     let mut rest = argument;
@@ -206,22 +204,6 @@ fn substitute_resolved(argument: &str, values: &impl Resolve) -> String {
 
     result.push_str(rest);
     result
-}
-
-/// The jvm arguments for `target`, substituted.
-pub fn jvm(arguments: &Arguments, target: &Target, values: &Values) -> Vec<String> {
-    rules::applicable(&arguments.jvm, target)
-        .iter()
-        .map(|argument| substitute(argument, values))
-        .collect()
-}
-
-/// The game arguments for `target`, substituted.
-pub fn game(arguments: &Arguments, target: &Target, values: &Values) -> Vec<String> {
-    rules::applicable(&arguments.game, target)
-        .iter()
-        .map(|argument| substitute(argument, values))
-        .collect()
 }
 
 /// The game arguments a version before 1.13 states as one flat string.

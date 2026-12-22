@@ -53,6 +53,9 @@ fn a_missing_file_is_created_with_defaults() {
     let written = fs::read_to_string(paths.document(Document::Settings)).expect("read back");
     assert!(written.contains(r#""schema_version": 1"#));
     assert!(written.contains(r#""theme": "dark""#));
+    let document: Value = serde_json::from_str(&written).unwrap();
+    assert!(document["data"].get("default_page").is_none());
+    assert!(document["data"].get("telemetry").is_none());
 }
 
 #[test]

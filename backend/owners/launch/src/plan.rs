@@ -16,7 +16,7 @@ use axlauncher_storage::{GameDir, GameLayout, VersionPath};
 use crate::arguments::{self, Values};
 use crate::classpath;
 use crate::rules::Target;
-use crate::version::{Library, Version};
+use crate::version::Version;
 
 pub mod quick_play;
 use quick_play::Destination;
@@ -237,13 +237,9 @@ impl std::fmt::Display for PlanError {
 
 impl std::error::Error for PlanError {}
 
-/// The classpath separator a Windows game expects.
-pub const WINDOWS: &str = "windows";
-
 /// Assembles the command for `version`, resolved against `layout`.
 ///
 /// `java` is the executable the caller already resolved through the Java port.
-#[compat_scope]
 pub fn build(
     java: &Path,
     version: &Version,
@@ -269,9 +265,10 @@ pub fn build(
     let values = version_values(version, layout, &classpath, target)
         .with("primary_jar", client_jar.display().to_string());
     let values = account_values(values, session);
-    let arguments = version.arguments.clone().unwrap_or_default();
+    let empty = crate::version::Arguments::default();
+    let arguments = version.arguments.as_ref().unwrap_or(&empty);
 
-    let mut args = jvm_arguments(&arguments, target, &values);
+    let mut args = jvm_arguments(arguments, target, &values);
     if let Some(heap) = heap {
         let defaults = crate::java::memory::jvm_defaults(&args, heap);
         args.splice(..0, defaults.into_iter().flatten());
@@ -285,20 +282,12 @@ pub fn build(
     args.extend(console_encoding(layout.java_major));
     args.push(version.main_class.clone());
 
-    let modern = arguments::resolved(&arguments.game, target, &values);
-    let game = match &version.minecraft_arguments {
-        #[compat(
-            reason = "Pre-1.13 manifests and hybrid loader profiles declare game CLI flags in flat minecraftArguments",
-            remove_when = "Minecraft versions prior to 1.13 (17w43a) are dropped"
-        )]
-        Some(legacy) => {
-            let mut game = arguments::legacy_game(legacy, &modern, &values);
-            game.extend(modern);
-            game
-        }
-        None => modern,
-    };
-    args.extend(game);
+    args.extend(game_arguments(
+        &arguments.game,
+        version.minecraft_arguments.as_deref(),
+        target,
+        &values,
+    ));
     if let Some(target) = &session.quick_play {
         args.extend(target.arguments().map(str::to_owned));
     }
@@ -309,6 +298,28 @@ pub fn build(
         working_directory: layout.game_directory.clone(),
         environment: Vec::new(),
     })
+}
+
+#[compat_scope]
+fn game_arguments(
+    arguments: &[crate::version::Argument],
+    legacy: Option<&str>,
+    target: &Target,
+    values: &Values,
+) -> Vec<String> {
+    let modern = arguments::resolved(arguments, target, values);
+    match legacy {
+        #[compat(
+            reason = "Pre-1.13 manifests and hybrid loader profiles declare game CLI flags in flat minecraftArguments",
+            remove_when = "Minecraft versions prior to 1.13 (17w43a) are dropped"
+        )]
+        Some(legacy) => {
+            let mut game = arguments::legacy_game(legacy, &modern, values);
+            game.extend(modern);
+            game
+        }
+        None => modern,
+    }
 }
 
 fn append_fallen_proxy_arguments(args: &mut Vec<String>, host: &str) {
@@ -432,11 +443,6 @@ fn with_legacy_account_placeholders(values: Values, session: &Session) -> Values
         .with("access_token", session.access_token.clone())
         .with("accessToken", session.access_token.clone())
         .with("auth_session", auth_session)
-}
-
-/// Whether `library` contributes jars the game expects on the classpath.
-pub fn on_classpath(library: &Library) -> bool {
-    library.downloads.is_some()
 }
 
 #[cfg(test)]

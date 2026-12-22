@@ -85,7 +85,7 @@ fn an_installation_excludes_relocation_through_finalization() {
         |_| {},
         |_| {
             assert!(relocate().is_err());
-            Err("fixture stops before spawning a worker".into())
+            Err("fixture stops before the installation starts".into())
         },
         |installed, _| {
             assert!(relocate().is_err());
@@ -94,7 +94,7 @@ fn an_installation_excludes_relocation_through_finalization() {
     );
     assert_eq!(
         result.unwrap_err(),
-        "fixture stops before spawning a worker"
+        "fixture stops before the installation starts"
     );
     assert!(relocate().is_ok());
 }

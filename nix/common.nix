@@ -57,7 +57,7 @@ in
   version = manifest.workspace.package.version;
 
   meta = {
-    description = "Axolotl Launcher, a Minecraft launcher";
+    description = "Axolotl-2.0, a Minecraft launcher";
     homepage = manifest.workspace.package.repository;
     license = lib.licenses.gpl3Only;
     mainProgram = "axlauncher";

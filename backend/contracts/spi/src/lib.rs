@@ -13,96 +13,17 @@
 
 pub mod credentials;
 pub mod curseforge;
-pub mod desktop;
+pub mod game;
 pub mod mc_version;
 pub mod modrinth;
 
-pub use axlauncher_domain::Id;
-
 use std::path::{Path, PathBuf};
-
-use axlauncher_network_spi::FetchError;
 
 mod loader;
 pub use loader::{
     LoaderError, LoaderFile, LoaderInstaller, LoaderKind, LoaderProfile, LoaderRequest,
     LoaderResolution, LoaderVersion, ModLoader,
 };
-
-/// Reads and writes bytes under the launcher's data directory.
-pub trait Storage {
-    fn read(&self, path: &str) -> Result<Vec<u8>, StorageError>;
-    fn write(&self, path: &str, bytes: &[u8]) -> Result<(), StorageError>;
-}
-
-/// Why a storage operation failed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum StorageError {
-    /// The path does not exist.
-    NotFound(String),
-    /// The path exists but the operation was refused.
-    Denied(String),
-}
-
-impl std::fmt::Display for StorageError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::NotFound(reason) => write!(formatter, "not found: {reason}"),
-            Self::Denied(reason) => write!(formatter, "denied: {reason}"),
-        }
-    }
-}
-
-impl std::error::Error for StorageError {}
-
-/// Offers content a user can install.
-pub trait ContentProvider {
-    /// The items this provider lists, as the launcher would show them.
-    fn list(&self) -> impl Future<Output = Result<Vec<ContentSummary>, FetchError>>;
-}
-
-/// What a provider knows about one item before it is installed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ContentSummary {
-    pub id: Id,
-    pub name: String,
-}
-
-/// Carries an install plan to the code that writes it to disk.
-pub trait Installer {
-    fn install(&self, plan: InstallPlan) -> impl Future<Output = Result<(), InstallError>>;
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InstallPlan {
-    pub instance: Id,
-    pub steps: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum InstallError {
-    /// A step failed; the plan can be retried from the start.
-    StepFailed {
-        /// Which step failed.
-        step: String,
-        /// What it reported.
-        reason: String,
-    },
-}
-
-impl std::fmt::Display for InstallError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::StepFailed { step, reason } => {
-                write!(formatter, "step \"{step}\" failed: {reason}")
-            }
-        }
-    }
-}
-
-impl std::error::Error for InstallError {}
-
-pub mod game;
 
 /// Which of the platform's Java executables to run.
 ///
@@ -138,21 +59,6 @@ pub trait Java {
 
     /// Validates the requested installation for this mode and optional major.
     fn executable_at(&self, path: &Path, major: Option<u32>, mode: JavaMode) -> Option<PathBuf>;
-}
-
-/// Persists and loads application state.
-///
-/// Saving takes `&mut self`: a store that silently discards a write is worse
-/// than one that cannot be written to at all.
-pub trait StateStore {
-    fn load_instance(&self, id: Id) -> Result<Option<InstanceRecord>, StorageError>;
-    fn save_instance(&mut self, instance: &InstanceRecord) -> Result<(), StorageError>;
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct InstanceRecord {
-    pub id: Id,
-    pub name: String,
 }
 
 /// Records what the launcher did.

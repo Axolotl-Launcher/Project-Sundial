@@ -83,33 +83,49 @@ fn a_legacy_value_with_a_space_still_resolves_as_one_token() {
 }
 
 #[test]
+fn omitted_account_fields_are_dropped_in_both_argument_formats() {
+    let mut values = values();
+    values.omit("auth_xuid");
+    let modern = [
+        plain("--xuid"),
+        plain("${auth_xuid}"),
+        plain("--username"),
+        plain("${auth_player_name}"),
+    ];
+    assert_eq!(
+        resolved(&modern, &any_target(), &values),
+        ["--username", "Player"]
+    );
+    assert_eq!(
+        legacy_game("--xuid ${auth_xuid} --custom ${loader_token}", &[], &values),
+        ["--custom", "${loader_token}"]
+    );
+}
+
+#[test]
 fn applicable_arguments_are_substituted_and_ordered() {
-    let arguments = Arguments {
-        jvm: vec![
-            Argument::Plain("-Xmx2G".into()),
-            Argument::Conditional {
-                rules: vec![crate::version::Rule {
-                    action: "allow".into(),
-                    features: std::collections::BTreeMap::new(),
-                    os: Some(crate::version::OsRule {
-                        name: Some("osx".into()),
-                        arch: None,
-                    }),
-                }],
-                value: ValueOrValues::One("-XstartOnFirstThread".into()),
-            },
-            Argument::Plain("-Djava.library.path=${classpath}".into()),
-        ],
-        game: vec![],
-        default_user_jvm: vec![],
-    };
+    let arguments = [
+        Argument::Plain("-Xmx2G".into()),
+        Argument::Conditional {
+            rules: vec![crate::version::Rule {
+                action: "allow".into(),
+                features: std::collections::BTreeMap::new(),
+                os: Some(crate::version::OsRule {
+                    name: Some("osx".into()),
+                    arch: None,
+                }),
+            }],
+            value: ValueOrValues::One("-XstartOnFirstThread".into()),
+        },
+        Argument::Plain("-Djava.library.path=${classpath}".into()),
+    ];
     let windows = Target {
         os: "windows".into(),
         arch: "x86_64".into(),
     };
 
     assert_eq!(
-        jvm(&arguments, &windows, &values()),
+        resolved(&arguments, &windows, &values()),
         ["-Xmx2G", "-Djava.library.path=a.jar:b.jar"]
     );
 }

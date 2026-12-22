@@ -19,7 +19,6 @@ pub use models::*;
 pub use queries::*;
 
 const MAX_QUERY_BYTES: usize = 512;
-const MAX_PROJECT_KEY_BYTES: usize = 128;
 const MAX_SEARCH_LIMIT: u8 = 100;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -143,9 +142,18 @@ pub struct Search {
     #[serde(default)]
     sort: Option<SearchSort>,
     #[serde(default)]
-    pub facets: Vec<Vec<Facet>>,
+    facets: Vec<Vec<Facet>>,
     #[serde(default)]
     pub method: SearchMethod,
+}
+
+/// Shared GET and POST search parameters, with field names selected for the API version.
+pub struct SearchParameters<'a> {
+    pub query: &'a str,
+    pub offset: u32,
+    pub limit: u8,
+    pub index: &'static str,
+    pub facets: Vec<Vec<String>>,
 }
 
 impl Search {
@@ -169,61 +177,53 @@ impl Search {
         self
     }
 
-    pub fn sort(&self) -> SearchSort {
-        self.sort.unwrap_or_default()
+    /// Require at least one match in this group, in addition to all previous groups.
+    pub fn require_any(&mut self, alternatives: impl IntoIterator<Item = Facet>) {
+        self.facets.push(alternatives.into_iter().collect());
     }
 
-    pub fn parameters(&self) -> (&str, u32, u8) {
-        (&self.query, self.offset, self.limit)
+    pub fn parameters(&self) -> SearchParameters<'_> {
+        SearchParameters {
+            query: self.query.trim(),
+            offset: self.offset,
+            limit: self.limit,
+            index: self.sort.unwrap_or_default().as_str(),
+            facets: self.facet_expressions(),
+        }
+    }
+
+    fn facet_expressions(&self) -> Vec<Vec<String>> {
+        self.facets
+            .iter()
+            .map(|group| {
+                group
+                    .iter()
+                    .map(|facet| facet.expression(self.method))
+                    .collect()
+            })
+            .collect()
     }
 
     fn validate(&self) -> Result<(), CatalogError> {
         validate_query(&self.query, true)?;
         if self.limit > MAX_SEARCH_LIMIT
             || matches!(self.method, SearchMethod::Post) && self.limit == 0
-            || self.facets.len() > 10
         {
             return Err(CatalogError::InvalidRequest);
         }
-        if self
-            .facets
-            .iter()
-            .any(|group| group.is_empty() || group.len() > 8)
+        self.validate_facets()
+    }
+
+    fn validate_facets(&self) -> Result<(), CatalogError> {
+        if self.facets.len() > 10
+            || self
+                .facets
+                .iter()
+                .any(|group| group.is_empty() || group.len() > 8)
         {
             return Err(CatalogError::InvalidRequest);
         }
         self.facets.iter().flatten().try_for_each(Facet::validate)
-    }
-}
-
-/// A Modrinth project ID or slug, never a path or URL.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct ProjectKey(String);
-
-impl ProjectKey {
-    pub fn new(value: impl Into<String>) -> Result<Self, CatalogError> {
-        let key = Self(value.into());
-        key.validate()?;
-        Ok(key)
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    fn validate(&self) -> Result<(), CatalogError> {
-        if self.0.is_empty()
-            || self.0.len() > MAX_PROJECT_KEY_BYTES
-            || matches!(self.0.as_str(), "." | "..")
-            || !self
-                .0
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))
-        {
-            return Err(CatalogError::InvalidRequest);
-        }
-        Ok(())
     }
 }
 

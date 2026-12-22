@@ -48,7 +48,7 @@ impl Staging {
     pub(super) fn profile(&self) -> Result<&StagedProfile, String> {
         match &self.stage {
             Some(Stage::Profile(profile)) => Ok(profile),
-            _ => Err("Expected an Axolotl workspace stage.".into()),
+            _ => Err("Expected an Axolotl-2.0 workspace stage.".into()),
         }
     }
 

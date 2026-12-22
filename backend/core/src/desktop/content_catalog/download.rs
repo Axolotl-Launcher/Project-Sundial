@@ -84,7 +84,7 @@ impl VersionFile {
         .then_some(name)
     }
 
-    /// Downloads to the user-selected destination through the embedded download worker.
+    /// Downloads to the user-selected destination through the shared download center.
     pub fn download(
         &self,
         center: &DownloadCenter,

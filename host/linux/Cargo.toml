@@ -6,7 +6,7 @@ name = "axlauncher_platform_linux"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Linux executable shell for Axolotl Launcher"
+description = "Linux executable shell for Axolotl-2.0"
 repository.workspace = true
 license.workspace = true
 

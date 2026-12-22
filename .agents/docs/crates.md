@@ -12,9 +12,9 @@ doubles and instantiate concrete providers to verify their SPI contracts.
 | Resource | Direct access belongs to | Entry point for callers |
 | --- | --- | --- |
 | HTTP and DNS | `network` owns HTTP clients, DNS routing, the OAuth loopback listener and transport error classification. | Inject `network_spi::Network` for metadata and transfers or `network_spi::auth::AuthNetwork` for credential-bearing exchanges. Core's `DesktopModrinth` calls the catalog client in `content_catalog`, which owns Network's bounded metadata client and reads HTTP rate-limit headers. |
-| Launcher data paths, blob storage and atomic writes | `storage` resolves Installed, Portable and Isolated roots, and owns `DataDir`, `GameDir`, `RootedStorage`, `launcher_executable` and `write_atomic`. | Use the [filesystem policy](filesystem-paths.md) and the storage path APIs rather than discovering or constructing managed locations. Use `Storage` for blobs and `write_atomic` for owned documents. |
+| Launcher data paths and atomic writes | `storage` resolves Installed, Portable and Isolated roots, and owns `DataDir`, `GameDir`, `launcher_executable` and `write_atomic`. | Use the [filesystem policy](filesystem-paths.md) and the storage path APIs rather than discovering or constructing managed locations. Use `write_atomic` for owned documents. |
 | Launcher accounts, Minecraft accounts and system credentials | `accounts` owns the device-user hierarchy, Microsoft and Yggdrasil authentication, and session refresh. `storage` owns the device-user digest and platform credential store. | Use `core::desktop::accounts::DesktopAccounts`. The worker receives the data directory, derives its own device-user scope, and returns only that scope's launcher summaries and selected launcher's Minecraft accounts, without credential references. |
-| Settings, locations, instance manifests and local resources | `state` owns settings, `locations.json`, `.axlprofile` creation and discovery, install status, runtime selections and local resource listing. State owns the file rules for enabling, disabling, removing and replacing individual mods under a storage writer lock. State checks Axolotl profile identity and the Minecraft instances crate checks native instance identity. | Use the injected `SettingsClient` from `core::desktop::settings` for asynchronous settings commands, including workspace and Minecraft-root registration. The scheduler finalizer validates root changes inside the `locations.json` writer lock. Desktop callers use `core::desktop::instances` for creation, staged publication and removal, `core::desktop::instance_settings` for heap and name edits, and `core::desktop::java` for per-instance Java preferences. Core sequences the owning State writes and observes successful commits. Use `profile::discover` for instance discovery and `profile::scan_resources` or `profile::scan_kind` for local entries with modification times when available. Use `profile::toggle_state` for suffix-derived state and the corresponding path. Use `profile::mark_installed` or `profile::mark_failed` for install outcomes. Standalone tools can use State directly. `StateStore` serves the separate ID-based `InstanceRecord` API. |
+| Settings, locations, instance manifests and local resources | `state` owns settings, `locations.json`, `.axlprofile` creation and discovery, install status, runtime selections and local resource listing. State owns the file rules for enabling, disabling, removing and replacing individual mods under a storage writer lock. State checks Axolotl profile identity and the Minecraft instances crate checks native instance identity. | Use the injected `SettingsClient` from `core::desktop::settings` for asynchronous settings commands, including workspace and Minecraft-root registration. The scheduler finalizer validates root changes inside the `locations.json` writer lock. Desktop callers use `core::desktop::installation::InstallRequest` for new instances, `core::desktop::instances` for removal, `core::desktop::instance_settings` for heap and name edits, and `core::desktop::java` for per-instance Java preferences. Core sequences the owning State writes and observes successful commits. Use `profile::discover` for instance discovery and `profile::scan_resources` or `profile::scan_kind` for local entries with modification times when available. Use `profile::toggle_state` for suffix-derived state and the corresponding path. Use `profile::mark_installed` or `profile::mark_failed` for install outcomes. Standalone tools can use State directly. |
 | File downloads | `download_engine` schedules connections and ranges, manages shared bandwidth and buffers, tries alternate sources and verifies files before promotion. | Network owns origin health, mirror selection and redirect checks. Inject `download_spi::FileDownloader`. The desktop client uses Core's download workers through the [download task control plane](downloads.md); the standalone converter explicitly injects `download_engine::Direct`. |
 | Installation files and asset indexes | `install` plans missing files, exposes the game catalog and local readiness, and prepares the pinned third-party authentication agent. `install_runtime` performs game-file preparation, loader placement and managed Java provisioning. It acquires loader installers and Java objects through the injected `FileDownloader`. | Desktop callers use `desktop::installation`; the standalone converter injects its `Network` and `FileDownloader` directly into `install_runtime` under the storage lock. `auth_agent::prepare` remains on the host. |
 | Embedded service libraries and processes | `worker` owns native loading, process and request lifetimes, and the local wire protocol. `storage` owns the scratch layout. | Host shells embed the worker artifacts and dispatch worker mode before GPUI. Desktop clients share the same process manager and never link to the implementations. |
@@ -68,10 +68,9 @@ State persists the Java catalog in `settings/javas.json`, with per-major
 preferences and machine-local preferences keyed by portable profile ID. Managed
 Java runtimes live at `<workspace>/meta/runtimes`. Portable startup rebases moved
 paths after verifying the runtime major version. Launch and installation check the
-listed executables before use. The desktop Java catalog requests the discovery
-worker explicitly or at application startup if the saved list is empty. The
-worker only returns candidate paths. Core merges them with configured and
-managed candidates through `SystemJava` after the scan succeeds. Listed
+listed executables before use. Core scans for Java on a blocking thread when the
+user requests discovery or the saved list is empty at startup. It merges the
+candidate paths with configured and managed candidates through `SystemJava`. Listed
 entries have the same operations regardless of how they were added. Storage
 resolves discovery roots, Windows registry locations and the catalog paths.
 Installation registers the specific runtime it provisions for Minecraft. Every
@@ -241,8 +240,8 @@ queueing and transfer.
 
 | Cargo package | Source | Owns |
 | --- | --- | --- |
-| `axlauncher_domain` | [domain](../../backend/contracts/domain/src/lib.rs) | Shared domain values such as the stable `Id`. Keep these free of I/O. |
-| `axlauncher_spi` | [spi](../../backend/contracts/spi/src/lib.rs) | Launcher provider contracts for credentials, storage, content, loaders, version naming, Java, process launch and telemetry. |
+| `axlauncher_domain` | [domain](../../backend/contracts/domain/src/lib.rs) | Shared resource types, pack identities and validation rules. Keep these free of I/O. |
+| `axlauncher_spi` | [spi](../../backend/contracts/spi/src/lib.rs) | Launcher provider contracts for credentials, catalogs, loaders, version naming, Java, process launch and telemetry. |
 | `axlauncher_install_marker` | [install_marker](../../backend/contracts/install_marker/src/lib.rs) | The `.axolotl-install.json` wire contract shared with the Axolotl installer: the document and its schema version, the 4096-byte read cap, the macOS bundle path rule, the channel and installer-kind token rules, and the Linux launcher-executable rule. The installer uses the contract independently of desktop startup and owns publication. |
 | `axlauncher_network_spi` | [network SPI](../../backend/contracts/network_spi/src/lib.rs) | Buffered network requests, incremental HTTP transfers and authenticated HTTP exchanges. This crate has no workspace dependencies. |
 | `axlauncher_download_spi` | [download SPI](../../backend/contracts/download_spi/src/lib.rs) | Integrity-checked file and batch downloads. Uses network SPI for the transfer protocol. |
@@ -261,7 +260,7 @@ queueing and transfer.
 | `axlauncher_network` | [network](../../backend/owners/network/src/lib.rs) | HTTP transport, retry classification and the shared download digest check. |
 | `axlauncher_storage` | [storage](../../backend/owners/storage/src/lib.rs) | Public storage entry point, filesystem primitives, platform credentials and host discovery. Document owners define schemas. |
 | `axlauncher_storage_layout` | [layout](../../backend/owners/storage/layout/src/lib.rs) | Storage-private implementation of directories, managed file locations and locks. Only storage may depend on it. |
-| `axlauncher_state` | [state](../../backend/owners/state/src/lib.rs) | Launcher settings and instance persistence, plus the in-memory `StateStore` implementation. |
+| `axlauncher_state` | [state](../../backend/owners/state/src/lib.rs) | Launcher settings, instance manifests and local resource state. |
 | `axlauncher_accounts` | [accounts](../../backend/workers/accounts/src/lib.rs) | The account document, authentication and credential lifecycle. |
 | `axlauncher_download_engine` | [download_engine](../../backend/owners/download_engine/src/lib.rs) | Execution and progress reporting for file downloads. |
 | `axlauncher_java_discovery` | [java_discovery](../../backend/owners/java_discovery/src/lib.rs) | Read-only system Java candidate enumeration that Core runs on a blocking thread. |
@@ -318,7 +317,7 @@ queueing and transfer.
    or atomic write operation in its owning crate.
 3. Core systems normally depend only on domain and the SPI crates they use.
    Any crate that owns a compatibility branch may depend on `axlauncher_attributes` for compile-time marker macros; `axlauncher_attributes` itself has no dependencies.
-   Launcher SPI uses domain and network SPI; download SPI uses network SPI.
+   Launcher SPI and download SPI both use network SPI.
    Modpack, State and Minecraft instances share the pack values and relative-path
    validation in `axlauncher_domain::pack`.
    Instance content uses launcher SPI, download SPI and the content index, with Core supplying the desktop adapters.
@@ -485,13 +484,13 @@ The Java panel applies its catalog request result after `JavaRequestSettled`.
 
 Each desktop install attempt has an opaque installation scope and carries the
 instance UUID when the request comes from a saved profile. Core observes
-preparation, start, progress and one `InstallTerminal` outcome after worker
-cleanup and any required loader profile write. Worker replies for progress,
-cancellation and Java provisioning retries are typed. An explicit retry
-creates a new attempt.
+preparation, start, progress and one `InstallTerminal` outcome after the
+installation session finishes and any required loader profile write completes.
+The session reports progress, cancellation and Java provisioning retries via
+`session::Update`. An explicit retry creates a new attempt.
 Progress observations are sampled at most once per 250 ms per attempt and
 identical consecutive samples are skipped. The existing progress channel gets
-every original worker update. The install reserves its terminal event in the
+every original progress update. The install reserves its terminal event in the
 shared system scope before starting and the view subscribes to that event
 identity, so an attempt does not hold a scope lane of its own. The states name
 request and retry, preparation, download transfer, loader and processor work,

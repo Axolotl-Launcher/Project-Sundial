@@ -164,12 +164,12 @@ fn native_repair_reserves_the_version_and_shared_working_directory() {
     }
     let (job, locks) = repair_command(&data, request.target.1.as_deref(), &instance).unwrap();
     assert_eq!(job.repair_directory(), Some(tree.root()));
-    let worker_locks = Arc::clone(&locks);
+    let session_locks = Arc::clone(&locks);
     drop(locks);
     for access in active {
         assert!(tree.lock(access).is_err());
     }
-    drop(worker_locks);
+    drop(session_locks);
     for access in active {
         assert!(tree.lock(access).is_ok());
     }

@@ -6,7 +6,7 @@ name = "axlauncher_mmc_convert"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Standalone conversion of MultiMC exports into Axolotl profiles"
+description = "Standalone conversion of MultiMC exports into Axolotl-2.0 profiles"
 repository.workspace = true
 license.workspace = true
 

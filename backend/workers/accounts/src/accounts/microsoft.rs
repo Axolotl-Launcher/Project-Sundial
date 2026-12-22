@@ -15,9 +15,9 @@ use uuid::Uuid;
 mod oauth;
 pub use oauth::{BrowserLogin, CALLBACK_PATH, CALLBACK_PORT, DeviceLogin};
 
-// The public OAuth application registration used by Axolotl Launcher.
+// The public OAuth application registration used by Axolotl-2.0.
 const CLIENT_ID: &str = "c7104738-eff0-4fc9-a4ad-59e2c72ec691";
-const USER_AGENT: &str = "Axolotl Launcher";
+const USER_AGENT: &str = "Axolotl-2.0";
 const XBOX_AUTH: &str = "https://user.auth.xboxlive.com/user/authenticate";
 const XSTS_AUTH: &str = "https://xsts.auth.xboxlive.com/xsts/authorize";
 const MINECRAFT_TOKEN: &str = "https://api.minecraftservices.com/launcher/login";
