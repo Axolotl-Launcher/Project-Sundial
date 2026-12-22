@@ -189,13 +189,9 @@ impl Artwork {
         (cover, self.instance_badge(entry, large, cx))
     }
 
-    pub(super) fn cover(&self, entry: &Instance) -> Option<AnyElement> {
-        self.image(entry, InstanceArt::Cover).map(|image| {
-            img(image)
-                .size_full()
-                .object_fit(ObjectFit::Cover)
-                .into_any_element()
-        })
+    pub(super) fn cover(&self, entry: &Instance) -> Option<Img> {
+        self.image(entry, InstanceArt::Cover)
+            .map(|image| img(image).size_full().object_fit(ObjectFit::Cover))
     }
 
     pub(super) fn instance_badge(&self, entry: &Instance, large: bool, cx: &App) -> Div {
@@ -208,6 +204,11 @@ impl Artwork {
             .flex_shrink_0()
             .border_2()
             .border_color(library::surface(cx))
+            .shadow(if large {
+                axlauncher_ui::artwork_shadow(cx)
+            } else {
+                axlauncher_ui::control_shadow(cx)
+            })
             .overflow_hidden()
             .flex()
             .items_center()

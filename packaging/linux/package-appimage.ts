@@ -22,6 +22,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { fontLicenses } from "../font-licenses.ts";
 import {
   EXECUTABLE,
   READABLE,
@@ -116,7 +117,7 @@ try {
     "AppRun",
     "bin/axlauncher",
     "libexec/axlauncher",
-    "share/doc/axlauncher/NotoSansSC-OFL.txt",
+    ...fontLicenses.map(({ name }) => `share/doc/axlauncher/${name}`),
     "share/xkb",
   ]) {
     requireTrue(existsSync(join(root, path)), `the payload is missing ${path}`);

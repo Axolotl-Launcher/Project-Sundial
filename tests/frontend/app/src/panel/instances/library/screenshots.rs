@@ -3,25 +3,6 @@
 
 use super::*;
 
-pub(super) fn seed_browser(root: &std::path::Path) {
-    use std::fs;
-    for folder in [
-        "logs",
-        "saves/First",
-        "screenshots",
-        "first/second/third/fourth/fifth",
-    ] {
-        fs::create_dir_all(root.join(folder)).unwrap();
-    }
-    fs::write(root.join("logs/latest.log"), "INFO Ready\nWARN Slow\n").unwrap();
-    fs::write(root.join("saves/First/level.dat"), "level").unwrap();
-    fs::write(
-        root.join("screenshots/Frame.png"),
-        include_bytes!("../../../../../../../frontend/ui/assets/loaders/fabric.png"),
-    )
-    .unwrap();
-}
-
 #[test]
 fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
     let root = tempfile::tempdir().unwrap();
@@ -41,7 +22,7 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
             .working_directory()
             .to_owned()
     });
-    seed_browser(&directory);
+    super::browser::seed_browser(&directory);
     let photos = directory.join("screenshots");
     for file in ["Dawn.png", "Night.png"] {
         std::fs::copy(photos.join("Frame.png"), photos.join(file)).unwrap();

@@ -315,7 +315,8 @@ pub(crate) fn selection_indicator(
             let mut bounds = transition("selection-indicator", target, slide, window, cx);
             bounds.origin += track.origin;
             let visible = bounds.intersect(&track.dilate(-inset));
-            let mut quad = fill(visible, cx.theme().button_secondary_hover).corner_radii(radius);
+            let mut quad =
+                fill(visible, crate::SurfaceLevels::current(cx).raised).corner_radii(radius);
             if let Some(color) = border {
                 quad = quad.border_widths(px(1.)).border_color(color);
             }

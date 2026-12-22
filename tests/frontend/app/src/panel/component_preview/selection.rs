@@ -4,9 +4,9 @@
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
 use axlauncher_ui::{
-    ActiveTheme, AppContext, Bounds, Context, Entity, IconName, IndexPath, IntoElement, Palette,
-    ParentElement, Pixels, QuietTabs, Render, Role, SearchableVec, Select, SelectState, Styled,
-    Window, WindowOptions, accessibility_snapshots, div, kit,
+    AppContext, Bounds, Context, Entity, IconName, IndexPath, IntoElement, Palette, ParentElement,
+    Pixels, QuietTabs, Render, Role, SearchableVec, Select, SelectState, Styled, Window,
+    WindowOptions, accessibility_snapshots, div, kit,
 };
 use gpui::{TestAppContext, VisualTestContext};
 
@@ -114,7 +114,7 @@ fn segment_highlight_tracks_the_active_label_and_respects_reduced_motion() -> gp
 fn highlight_bounds(window: &mut VisualTestContext) -> Bounds<Pixels> {
     window.update(|window, cx| {
         window.draw(cx).clear(cx);
-        let color = cx.theme().button_secondary_hover;
+        let color = axlauncher_ui::SurfaceLevels::current(cx).raised;
         window
             .painted_quads()
             .into_iter()

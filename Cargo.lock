@@ -1308,7 +1308,9 @@ dependencies = [
  "gpui-component",
  "gpui-kit",
  "image",
+ "skrifa 0.49.0",
  "tracing",
+ "xz2",
 ]
 
 [[package]]

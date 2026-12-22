@@ -8,11 +8,11 @@ use axlauncher_core::desktop::content::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, Button, ButtonVariants, CatalogMark, CheckboxState, DesignIcon,
-    Disableable, Div, ElementId, InteractiveElement, IntoElement, ListColumn, ListRowKind,
-    ObjectFit, QuietMenuItem, QuietSwitch, SharedString, Sizable, Window, div, h_flex, img,
-    library, list_art, list_badge, list_cell, list_icon_button, list_meta, list_primary, list_row,
-    list_slot_icon, list_title, px, quiet_dropdown, quiet_row_checkbox, quiet_tooltip,
+    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, CatalogMark, CheckboxState,
+    DesignIcon, Disableable, Div, ElementId, InteractiveElement, IntoElement, ListColumn,
+    ListRowKind, ObjectFit, QuietMenuItem, QuietSwitch, SharedString, Sizable, Window, div, h_flex,
+    img, library, list_art, list_badge, list_cell, list_icon_button, list_meta, list_primary,
+    list_row, list_slot_icon, list_title, px, quiet_dropdown, quiet_row_checkbox, quiet_tooltip,
 };
 
 use super::super::selection::Selection;
@@ -87,7 +87,7 @@ pub(super) fn row(
     )
     .bg(library::surface(cx))
     .rounded(px(13.))
-    .hover(|style| style.bg(axlauncher_ui::SurfaceLevels::current(cx).raised))
+    .hover(|style| style.bg(cx.theme().list_hover))
     .debug_selector(|| format!("content-index-row:{path}"))
     .child(list_cell(KIND, ListColumn::Select).children(checkbox))
     .child(project_art(entry.catalog_details().icon, path, cx))

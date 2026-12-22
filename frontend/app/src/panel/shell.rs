@@ -24,9 +24,6 @@ mod settings;
 mod title_tools;
 pub(super) use navigation::Navigation;
 
-/// Corner where the page surface meets the title bar and navigation rail.
-const PAGE_RADIUS: axlauncher_ui::Pixels = axlauncher_ui::px(10.);
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Page {
     Home,

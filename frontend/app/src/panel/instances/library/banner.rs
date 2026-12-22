@@ -10,7 +10,7 @@ use axlauncher_ui::{
 };
 
 impl RootView {
-    pub(in crate::panel) fn instance_cover(&self, entry: &Instance) -> Option<AnyElement> {
+    pub(in crate::panel) fn instance_cover(&self, entry: &Instance) -> Option<axlauncher_ui::Img> {
         self.library.art.cover(entry)
     }
 

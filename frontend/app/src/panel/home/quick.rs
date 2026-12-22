@@ -162,7 +162,7 @@ impl RootView {
             .w_full()
             .pb_2()
             .border_b_1()
-            .border_color(cx.theme().border);
+            .border_color(cx.theme().foreground.opacity(0.18));
         for (tab, label) in [
             (Tab::Recent, "home.recent.title"),
             (Tab::Worlds, "home.worlds"),
@@ -171,6 +171,7 @@ impl RootView {
             tabs = tabs.child(self.recent_tab(tab, label, cx));
         }
         let all = library::button("recent-all", library::Tone::Plain, cx)
+            .text_color(cx.theme().foreground)
             .label(tr(cx, "home.recent.all"))
             .icon(DesignIcon::ChevronRight)
             .on_click(cx.listener(|_, _, window, cx| Self::open_all(window, cx)));

@@ -103,7 +103,7 @@ impl Browser {
         };
         let entry = item.clone();
         let selected = self.selected_log(item, cx);
-        let raised = SurfaceLevels::current(cx).raised;
+        let hover = cx.theme().list_hover;
         div()
             .id(ElementId::Name(
                 format!("browser-entry:{}", item.path().display()).into(),
@@ -112,13 +112,13 @@ impl Browser {
             .min_w_0()
             .w_full()
             .bg(if selected {
-                raised
+                cx.theme().list_active
             } else {
                 library::surface(cx)
             })
             .rounded(px(13.))
             .overflow_hidden()
-            .hover(move |s| s.bg(raised))
+            .when(!selected, |row| row.hover(move |s| s.bg(hover)))
             .cursor_pointer()
             .on_click(cx.listener(move |view, _, window, cx| view.activate(&entry, window, cx)))
             .child(contents)

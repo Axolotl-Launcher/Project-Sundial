@@ -58,13 +58,13 @@ impl Section {
     fn button(self, active: bool, cx: &axlauncher_ui::App) -> Button {
         let (fill, text) = if active {
             (
-                SurfaceLevels::current(cx).accent_soft,
-                cx.theme().foreground,
+                cx.theme().sidebar_accent,
+                cx.theme().sidebar_accent_foreground,
             )
         } else {
             (
                 axlauncher_ui::transparent_black(),
-                cx.theme().muted_foreground,
+                cx.theme().sidebar_foreground,
             )
         };
         let label = tr(cx, self.label());
@@ -244,7 +244,7 @@ impl RootView {
             .bg(surfaces.card)
             .border_1()
             .border_color(surfaces.border)
-            .shadow(surfaces.float_shadow(cx));
+            .shadow(axlauncher_ui::artwork_shadow(cx));
         for section in Section::ALL {
             let button = section.button(section == current, cx);
             column = column.child(button.on_click(

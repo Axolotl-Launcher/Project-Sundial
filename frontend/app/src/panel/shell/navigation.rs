@@ -5,9 +5,11 @@
 
 use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{ActiveTheme, Context, Div, ElementId, Window, div, motion, v_flex};
+use axlauncher_ui::{
+    ActiveTheme, Context, Div, ElementId, PAGE_RADIUS, Window, div, motion, v_flex,
+};
 
-use super::{PAGE_RADIUS, Page, RootView};
+use super::{Page, RootView};
 use crate::panel::instances::Workflow;
 use axlauncher_ui::{
     AnyElement, AnyView, DismissEvent, Entity, EventEmitter, Focusable, IntoElement, Render,
@@ -314,6 +316,15 @@ impl RootView {
             .rounded_tl(PAGE_RADIUS)
             .overflow_hidden()
             .child(page)
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded_tl(PAGE_RADIUS)
+                    .border_t_1()
+                    .border_l_1()
+                    .border_color(cx.theme().sidebar_border),
+            )
             .when(exit.is_some(), |host| {
                 host.child(div().absolute().inset_0().occlude())
             })

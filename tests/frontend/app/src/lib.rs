@@ -14,6 +14,24 @@ use axlauncher_storage::{DataDir, DataPath};
 
 use super::*;
 
+#[test]
+fn a_second_start_loads_every_bundled_weight_without_decoding() -> std::io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let startup = Loaded {
+        paths: Some(DataDir::isolated(root.path())?.into()),
+        settings: None,
+        notice: None,
+    };
+    let faces = startup.load_fonts(fonts::DIGESTS, fonts::decode)?;
+    assert_eq!(faces.len(), fonts::DIGESTS.len());
+    drop(faces);
+    let cached = startup.load_fonts(fonts::DIGESTS, || {
+        Err(std::io::Error::other("unexpected font decompression"))
+    })?;
+    assert_eq!(cached.len(), fonts::DIGESTS.len());
+    Ok(())
+}
+
 pub(crate) fn commit_profile_rename(data: &DataDir, events: &DesktopEvents, name: &str) {
     let profiles = data.path(DataPath::Profiles);
     let directory = profile::create(profiles, "Original", Game::new("1.21.11")).unwrap();

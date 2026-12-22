@@ -83,7 +83,7 @@ impl RootView {
             themes = themes.child(option);
         }
         let game = self.game_language.render(read_only, cx).w_48();
-        let save = library::button("settings-save", library::Tone::Strong, cx)
+        let save = library::button("settings-save", library::Tone::Primary, cx)
             .label(tr(cx, "settings.save"))
             .icon(DesignIcon::Check)
             .disabled(save_disabled)
