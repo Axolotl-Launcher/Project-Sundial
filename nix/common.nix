@@ -16,7 +16,7 @@ let
       ../frontend/lab/src/workshop/assets
       ../backend/workers/host/seed-map
       ../.cargo/config.toml
-      # frontend/ui embeds the window icon and UI font with include_bytes!.
+      # frontend/ui embeds the window icon and font faces with include_bytes!.
       ../packaging/icons
       ../frontend/app/assets/player
       ../frontend/render/src/shaders
@@ -59,7 +59,7 @@ in
   meta = {
     description = "Axolotl-2.0, a Minecraft launcher";
     homepage = manifest.workspace.package.repository;
-    license = lib.licenses.gpl3Only;
+    license = with lib.licenses; [ gpl3Only ofl ];
     mainProgram = "axlauncher";
     platforms = builtins.attrNames (import ./platforms.nix);
   };
@@ -112,8 +112,8 @@ in
     runHook preInstall
 
     install -Dm755 target/release/axlauncher "$out/bin/axlauncher"
-    install -Dm644 frontend/ui/assets/NotoSansSC-OFL.txt \
-      "$out/share/doc/axlauncher/NotoSansSC-OFL.txt"
+    install -Dm644 -t "$out/share/doc/axlauncher" \
+      frontend/ui/assets/NotoSansSC-OFL.txt frontend/ui/assets/Onest-OFL.txt
 
     runHook postInstall
   '';

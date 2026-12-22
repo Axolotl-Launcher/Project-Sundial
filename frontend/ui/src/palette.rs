@@ -1,17 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::{borrow::Cow, rc::Rc};
+use std::{borrow::Cow, io, rc::Rc};
 
-use crate::{ActiveTheme, App, Hsla, kit, palette_colors, rgb, tokens};
+use crate::{ActiveTheme, App, Hsla, SharedString, fonts, kit, palette_colors, rgb, tokens};
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode, ThemeRegistry};
-
-// Linux installations may have no CJK fonts available to the text system.
-#[cfg(target_os = "linux")]
-const BUNDLED_UI_FONT: Option<(&str, &[u8])> =
-    Some(("Noto Sans SC", include_bytes!("../assets/NotoSansSC.ttf")));
-#[cfg(not(target_os = "linux"))]
-const BUNDLED_UI_FONT: Option<(&str, &[u8])> = None;
 
 /// Axolotl's desktop appearance modes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,23 +23,40 @@ impl Palette {
 
     /// Initialises every kit layer and installs this palette before rendering.
     pub fn install(self, cx: &mut App) {
+        self.install_with_fonts(cx, fonts::decode());
+    }
+
+    /// Both the main and relocation windows inherit these faces on their first draw.
+    pub fn install_with_fonts(self, cx: &mut App, faces: io::Result<Vec<Vec<u8>>>) {
         kit::init(cx);
-        if let Some((_, bytes)) = BUNDLED_UI_FONT
-            && let Err(error) = cx.text_system().add_fonts(vec![Cow::Borrowed(bytes)])
-        {
-            tracing::warn!(%error, "failed to register the bundled UI font");
-        }
-        self.apply(cx);
+        let registered = faces.map_err(Into::into).and_then(|fonts| {
+            cx.text_system()
+                .add_fonts(fonts.into_iter().map(Cow::Owned).collect())
+        });
+        let family = match registered {
+            Ok(()) => fonts::FAMILY.into(),
+            Err(error) => {
+                tracing::warn!(%error, "could not load the bundled UI fonts, keeping the platform font");
+                cx.theme().font_family.clone()
+            }
+        };
+        self.apply_with_font(cx, family);
     }
 
     /// Applies this palette and refreshes existing windows without replacing their state.
     pub fn apply(self, cx: &mut App) {
+        self.apply_with_font(cx, cx.theme().font_family.clone());
+    }
+
+    fn apply_with_font(self, cx: &mut App, family: SharedString) {
         let registry = ThemeRegistry::global(cx);
         let base = match self {
             Self::Dark => registry.default_dark_theme(),
             Self::Light => registry.default_light_theme(),
         };
-        let config = Rc::new(self.configure(base));
+        let mut config = self.configure(base);
+        config.font_family = Some(family);
+        let config = Rc::new(config);
         Theme::update(cx, |theme| {
             theme.apply_config(&config);
             theme.motion.duration_normal = std::time::Duration::from_millis(200);
@@ -85,9 +95,6 @@ impl Palette {
             Self::Light => "Axolotl-2.0 Light",
         }
         .into();
-        if let Some((family, _)) = BUNDLED_UI_FONT {
-            config.font_family = Some(family.into());
-        }
         config.radius = Some(8);
         config.radius_lg = Some(14);
         let colors = self.colors();

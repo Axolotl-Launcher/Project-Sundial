@@ -28,6 +28,8 @@ mod discover_card;
 #[path = "discover/overlay.rs"]
 mod discover_overlay;
 mod feedback;
+#[path = "palette/fonts.rs"]
+pub mod fonts;
 #[path = "shell/library.rs"]
 pub mod library;
 mod list;

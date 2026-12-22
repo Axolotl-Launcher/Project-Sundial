@@ -5,8 +5,56 @@ use super::*;
 use crate::{Rgba, rgb};
 use gpui_kit::component::try_parse_color;
 
+#[cfg(feature = "test-support")]
+#[derive(Default)]
+struct FontProbe(Vec<crate::SharedString>);
+
+#[cfg(feature = "test-support")]
+impl kit::Render for FontProbe {
+    fn render(
+        &mut self,
+        window: &mut kit::Window,
+        _: &mut kit::Context<'_, Self>,
+    ) -> impl kit::IntoElement {
+        use kit::ParentElement as _;
+        self.0.push(window.text_style().font_family);
+        kit::div().child("Axolotl 启动器")
+    }
+}
+
+#[cfg(feature = "test-support")]
 #[test]
-fn config_applies_the_platform_font_and_palette_in_both_modes() {
+fn first_frame_and_theme_switch_use_the_same_ui_family() -> kit::Result<()> {
+    use crate::AppContext as _;
+
+    for (initial, next) in [
+        (Palette::Dark, Palette::Light),
+        (Palette::Light, Palette::Dark),
+    ] {
+        let app = kit::TestAppContext::single();
+        let (_, probe) = app.update(|cx| {
+            initial.install(cx);
+            let options = crate::WindowOptions::default();
+            kit::open_window(options, cx, |_, cx| cx.new(|_| FontProbe::default()))
+        })?;
+        let first_frames = app.read(|cx| probe.read(cx).0.len());
+        assert!(first_frames > 0);
+        app.update(|cx| next.apply(cx));
+        app.read(|cx| {
+            let families = &probe.read(cx).0;
+            assert!(families.len() > first_frames);
+            assert!(
+                families.iter().all(|name| name.as_str() == fonts::FAMILY),
+                "{families:?}"
+            );
+        });
+        app.quit();
+    }
+    Ok(())
+}
+
+#[test]
+fn config_applies_the_palette_in_both_modes() {
     for (palette, workspace, chrome, primary, secondary) in [
         (Palette::Dark, 0x1F2231, 0x191A24, 0xF56DA6, 0x3B4159),
         (Palette::Light, 0xEDF1F7, 0xDEE5F0, 0xD6538C, 0xE1E7F0),
@@ -16,12 +64,6 @@ fn config_applies_the_platform_font_and_palette_in_both_modes() {
         let mut theme = Theme::default();
         theme.apply_config(&Rc::new(palette.configure(&base)));
         assert_eq!(theme.is_dark(), palette == Palette::Dark);
-        let expected_font = if cfg!(target_os = "linux") {
-            "Noto Sans SC"
-        } else {
-            ".SystemUIFont"
-        };
-        assert_eq!(theme.font_family.as_str(), expected_font);
         assert_eq!(theme.tokens.background.color, rgb(workspace).into());
         assert_eq!(theme.overlay.a, 0.);
         assert_eq!(theme.tokens.title_bar.color, rgb(chrome).into());

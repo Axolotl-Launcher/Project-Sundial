@@ -21,7 +21,7 @@ use axlauncher_core::desktop::settings::{
     SETTINGS_SCHEMA_VERSION, SettingsClient, SettingsOriginView, ThemeChoice,
 };
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{Bounds, Palette, WindowBounds, WindowOptions, kit, px, size};
+use axlauncher_ui::{Bounds, Palette, WindowBounds, WindowOptions, fonts, kit, px, size};
 
 use crate::i18n::tr;
 
@@ -100,6 +100,7 @@ pub fn run(
     let mut snapshot = snapshot;
     let relocation = snapshot.relocation.take();
     let startup = Startup::from_snapshot(snapshot);
+    let faces = startup.loaded.load_fonts(fonts::DIGESTS, fonts::decode);
     let flush_logs: Rc<dyn Fn()> = Rc::new(flush_logs);
     let running = Rc::clone(&lifecycle);
     let on_quit = Rc::clone(&shutdown);
@@ -113,7 +114,7 @@ pub fn run(
             let quit_flush = Rc::clone(&flush_logs);
             cx.on_app_quit(move |cx| stop_workers(cx, &stopping, &on_quit, &quit_flush))
                 .detach();
-            startup.palette.install(cx);
+            startup.palette.install_with_fonts(cx, faces);
             i18n::set_language(
                 startup
                     .loaded
