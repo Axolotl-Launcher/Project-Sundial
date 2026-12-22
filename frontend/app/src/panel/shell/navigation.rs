@@ -91,8 +91,13 @@ impl RootView {
             let key = &event.keystroke;
             let active = window.window_handle() == owner;
             let alt = key.modifiers == axlauncher_ui::Modifiers::alt();
+            let editing = event
+                .context_stack
+                .iter()
+                .any(|context| context.contains("Input"));
+            let available = active && alt && !editing && event.action.is_none();
             match key.key.as_str() {
-                "left" if active && alt => view.go_back(window, cx),
+                "left" if available => view.go_back(window, cx),
                 _ => (),
             }
         })

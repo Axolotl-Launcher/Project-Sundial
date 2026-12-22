@@ -68,6 +68,7 @@ fn seed_map_trail_returns_to_the_lab_picker() -> gpui::Result<()> {
 }
 
 fn check_lab_trail(window: &mut VisualTestContext, view: gpui::Entity<RootView>) {
+    window.simulate_resize(size(px(1340.), px(860.)));
     view.update(window, |root, cx| {
         root.page = Page::Lab;
         cx.notify();
@@ -93,6 +94,24 @@ fn check_lab_trail(window: &mut VisualTestContext, view: gpui::Entity<RootView>)
             .find(|node| node.path().last() == Some(&gpui::ElementId::from("lab-back-to-tools")))
             .unwrap()
             .bounds()
+    });
+    let input = window.update(|w, cx| {
+        accessibility_snapshots(w)
+            .into_iter()
+            .find(|node| node.label() == Some(crate::i18n::tr(cx, "seed-map.seed")))
+            .unwrap()
+            .bounds()
+    });
+    window.simulate_click(input.center(), Modifiers::default());
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        assert!(w.context_stack().iter().any(|ctx| ctx.contains("Input")));
+    });
+    window.simulate_keystrokes("alt-left");
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        assert!(view.read(cx).lab.read(cx).tool_title(cx).is_some());
+        w.blur(cx);
     });
     window.simulate_click(back.center(), Modifiers::default());
     window.update(|window, cx| {
