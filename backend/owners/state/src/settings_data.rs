@@ -181,8 +181,12 @@ impl SettingsData {
         self.home.servers.get(key).map_or(&[], Vec::as_slice)
     }
 
-    pub fn screenshot_groups(&self) -> &BTreeMap<String, BTreeSet<String>> {
-        &self.screenshot_groups
+    pub fn screenshot_group_names(&self) -> impl Iterator<Item = &str> {
+        self.screenshot_groups.keys().map(String::as_str)
+    }
+
+    pub fn screenshot_members(&self, name: &str) -> Option<&BTreeSet<String>> {
+        self.screenshot_groups.get(name)
     }
 
     fn edit_screenshot_group(&mut self, edit: ScreenshotGroupEdit) {

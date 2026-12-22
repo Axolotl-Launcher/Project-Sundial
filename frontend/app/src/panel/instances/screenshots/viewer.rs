@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Keep the order in which the user opened the viewer, even while a scan completes.
-use super::{RootView, Screenshot, batch};
+use super::{Request, Screenshot, Screenshots};
 use crate::i18n::tr;
 use axlauncher_core::desktop::{
     events::DesktopEvents,
@@ -11,15 +11,21 @@ use axlauncher_core::desktop::{
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, App, Button, ClipboardItem, Context, DesignIcon, Disableable, Div, FocusHandle,
-    Image, ImageFormat, KeyDownEvent, NotificationType, ObjectFit, Render, Task, WeakEntity,
-    Window, WindowExt, div, h_flex, img,
+    Image, ImageFormat, KeyDownEvent, NotificationType, ObjectFit, Render, Task, Window, WindowExt,
+    div, h_flex, img,
     library::{Tone, button},
     open_quiet_dialog, px, quiet_toast, v_flex,
 };
 use std::{cell::Cell, sync::Arc};
 
+enum ViewerRequest {
+    Open(std::path::PathBuf),
+    Recycle(Screenshot),
+}
+
+impl axlauncher_ui::EventEmitter<ViewerRequest> for Viewer {}
+
 struct Viewer {
-    owner: WeakEntity<RootView>,
     events: DesktopEvents,
     items: Vec<Screenshot>,
     position: usize,
@@ -30,30 +36,27 @@ struct Viewer {
     dimensions: String,
 }
 
-impl RootView {
+impl Screenshots {
     pub(super) fn view_screenshot(
         &self,
         position: usize,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let state = &self.screenshots;
-        let visible: Vec<_> = state.timeline.expanded(state.visible.len()).collect();
+        let visible: Vec<_> = self.timeline.expanded(self.visible.len()).collect();
         let Some(position) = visible.iter().position(|i| *i == position) else {
             return;
         };
         let items = visible
             .into_iter()
-            .filter_map(|i| state.at(i).cloned())
+            .filter_map(|i| self.at(i).cloned())
             .collect();
-        let owner = cx.weak_entity();
         let viewer = cx.new(|cx| {
             let mut viewer = Viewer {
-                owner,
                 items,
                 position,
                 events: self.events.clone(),
-                instance: state.instance.clone(),
+                instance: self.instance.clone(),
                 focus: cx.focus_handle(),
                 loading: None,
                 image: None,
@@ -62,7 +65,24 @@ impl RootView {
             viewer.load(cx);
             viewer
         });
+        cx.subscribe_in(&viewer, window, Self::viewer_request)
+            .detach();
         open_viewer(viewer, window, cx);
+    }
+
+    fn viewer_request(
+        &mut self,
+        _: &axlauncher_ui::Entity<Viewer>,
+        request: &ViewerRequest,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match request {
+            ViewerRequest::Open(path) => cx.emit(Request::OpenInstance(path.clone())),
+            ViewerRequest::Recycle(shot) => {
+                Self::confirm_recycle(vec![shot.clone()], cx.weak_entity(), window, cx)
+            }
+        }
     }
 }
 
@@ -209,7 +229,6 @@ impl Viewer {
             })
             .unwrap_or_else(|| shot.instance());
         let directory = entry.location().directory().to_owned();
-        let owner = self.owner.clone();
         let instance = button("screenshot-instance", Tone::Plain, cx)
             .debug_selector(|| "screenshot-instance".into())
             .icon(DesignIcon::Boxes)
@@ -217,12 +236,10 @@ impl Viewer {
             .max_w(px(176.))
             .flex_shrink_1()
             .tooltip(entry.name().to_owned())
-            .on_click(move |_, window, cx| {
+            .on_click(cx.listener(move |_, _, window, cx| {
+                cx.emit(ViewerRequest::Open(directory.clone()));
                 window.close_dialog(cx);
-                owner
-                    .update(cx, |view, cx| view.open_tile(&directory, false, window, cx))
-                    .unwrap_or_else(|error| tracing::debug!(%error,"Gallery closed"));
-            });
+            }));
         h_flex()
             .w_full()
             .gap_2()
@@ -257,15 +274,14 @@ impl Viewer {
             .accessibility_label(tr(cx, "content-index.reveal"))
             .on_click(move |_, _, cx| cx.reveal_path(&path));
         let shot = shot.clone();
-        let owner = self.owner.clone();
         let remove = button("screenshot-recycle", Tone::Plain, cx)
             .icon(DesignIcon::Trash)
             .tooltip(tr(cx, "screenshots.recycle"))
             .accessibility_label(tr(cx, "screenshots.recycle"))
-            .on_click(move |_, window, cx| {
+            .on_click(cx.listener(move |_, _, window, cx| {
+                cx.emit(ViewerRequest::Recycle(shot.clone()));
                 window.close_dialog(cx);
-                batch::confirm_recycle(vec![shot.clone()], owner.clone(), window, cx);
-            });
+            }));
         h_flex()
             .w_full()
             .gap_2()

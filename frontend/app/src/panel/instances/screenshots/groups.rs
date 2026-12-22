@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Group membership only changes launcher preferences. Image files stay in place.
-use super::{RootView, filters};
+use super::{Request, Screenshots, filters};
 use crate::i18n::{interpolate, tr};
-use axlauncher_core::desktop::settings::{ScreenshotGroupEdit as Edit, SettingsRequest};
+use axlauncher_core::desktop::settings::ScreenshotGroupEdit as Edit;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, ConfirmationKind, Context, DesignIcon, DialogFooter,
@@ -16,21 +16,27 @@ use axlauncher_ui::{
 };
 use std::{cell::Cell, collections::BTreeSet, rc::Rc};
 
+struct GroupEditor {
+    input: Entity<InputState>,
+    form: GroupForm,
+    error: Cell<Option<&'static str>>,
+}
+
 enum GroupForm {
     Create(BTreeSet<String>),
     Rename(String),
 }
 
-impl RootView {
+impl Screenshots {
     fn group_names(&self) -> Vec<String> {
         self.settings
             .iter()
-            .flat_map(|s| s.screenshot_groups().keys().cloned())
+            .flat_map(|s| s.screenshot_group_names().map(str::to_owned))
             .collect()
     }
 
     pub(super) fn group_bar(&self, cx: &Context<'_, Self>) -> Div {
-        let active = self.screenshots.group.clone();
+        let active = self.group.clone();
         let mut options = vec![(None, tr(cx, "screenshots.groups").to_owned())];
         options.extend(
             self.group_names()
@@ -43,12 +49,12 @@ impl RootView {
             active.clone(),
             options,
             cx.listener(|view, group, _, cx| {
-                view.screenshots.group.clone_from(group);
+                view.group.clone_from(group);
                 view.filter_screenshots(cx);
             }),
             cx,
         );
-        let readonly = self.settings_readonly() || self.settings_client.is_none();
+        let readonly = !self.writable;
         let new = button("screenshots-new-group", Tone::Normal, cx)
             .debug_selector(|| "screenshots-new-group".into())
             .icon(DesignIcon::Plus)
@@ -89,37 +95,39 @@ impl RootView {
             .tooltip(tr(cx, "screenshots.delete-group"))
             .accessibility_label(tr(cx, "screenshots.delete-group"))
             .disabled(readonly)
-            .on_click(move |_, window, cx| confirm_delete(name.clone(), owner.clone(), window, cx))
+            .on_click(move |_, window, cx| {
+                Self::confirm_delete(name.clone(), owner.clone(), window, cx)
+            })
             .into_any_element()
     }
 
     pub(super) fn membership_menu(&self, cx: &Context<'_, Self>) -> AnyElement {
         let owner = cx.weak_entity();
         let groups = self.group_names();
-        let active = self.screenshots.group.clone();
+        let active = self.group.clone();
         let trigger = button("screenshots-add", Tone::Normal, cx)
             .debug_selector(|| "screenshots-add".into())
             .icon(DesignIcon::Folder)
             .accessibility_label(tr(cx, "screenshots.add"))
             .tooltip(tr(cx, "screenshots.add"))
-            .disabled(self.settings_readonly() || self.settings_client.is_none());
+            .disabled(!self.writable);
         quiet_dropdown(trigger, Anchor::BottomRight, false, move |menu, _, cx| {
             let mut menu = menu.scrollable(true).max_h(px(300.));
             let root = owner.clone();
             menu = menu.item(
                 QuietMenuItem::new(tr(cx, "screenshots.new-group"))
                     .icon(DesignIcon::Plus)
-                    .on_click(move |window, cx| create(&root, window, cx)),
+                    .on_click(move |window, cx| Self::create(&root, window, cx)),
             );
-            let menu = with_remove(menu, active.as_deref(), &owner, cx).separator();
-            add_items(menu, &groups, active.as_deref(), &owner, cx)
+            let menu = Self::with_remove(menu, active.as_deref(), &owner, cx).separator();
+            Self::add_items(menu, &groups, active.as_deref(), &owner, cx)
         })
     }
 
     fn new_group(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let input =
             cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "screenshots.group-name")));
-        show_form(
+        Self::show_form(
             input,
             GroupForm::Create(self.selected_keys()),
             cx.weak_entity(),
@@ -129,212 +137,187 @@ impl RootView {
     }
 
     fn rename_group(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(name) = self.screenshots.group.clone() else {
+        let Some(name) = self.group.clone() else {
             return;
         };
         let input = cx.new(|cx| InputState::new(window, cx).default_value(name.clone()));
-        show_form(input, GroupForm::Rename(name), cx.weak_entity(), window, cx);
+        Self::show_form(input, GroupForm::Rename(name), cx.weak_entity(), window, cx);
     }
 
     fn selected_keys(&self) -> BTreeSet<String> {
-        self.screenshots
-            .selected()
-            .iter()
-            .map(|shot| shot.key())
-            .collect()
+        self.selected().iter().map(|shot| shot.key()).collect()
     }
 
-    fn save_group(&self, edit: Edit, window: &Window, cx: &mut Context<'_, Self>) {
-        let Some(client) = self
-            .settings_client
-            .as_ref()
-            .filter(|_| !self.settings_readonly())
-        else {
-            return;
+    fn create(root: &WeakEntity<Screenshots>, window: &mut Window, cx: &mut App) {
+        root.update(cx, |view, cx| view.new_group(window, cx))
+            .unwrap_or_else(Self::closed);
+    }
+
+    fn with_remove(
+        menu: axlauncher_ui::QuietMenu,
+        active: Option<&str>,
+        owner: &WeakEntity<Screenshots>,
+        cx: &App,
+    ) -> axlauncher_ui::QuietMenu {
+        match active {
+            Some(name) => menu.item(Self::member_item(name, owner.clone(), false, cx)),
+            None => menu,
+        }
+    }
+
+    fn add_items(
+        mut menu: axlauncher_ui::QuietMenu,
+        groups: &[String],
+        active: Option<&str>,
+        owner: &WeakEntity<Screenshots>,
+        cx: &App,
+    ) -> axlauncher_ui::QuietMenu {
+        for name in groups.iter().filter(|name| Some(name.as_str()) != active) {
+            menu = menu.item(Self::member_item(name, owner.clone(), true, cx));
+        }
+        menu
+    }
+
+    fn member_item(
+        name: &str,
+        root: WeakEntity<Screenshots>,
+        add: bool,
+        cx: &App,
+    ) -> QuietMenuItem {
+        let name = name.to_owned();
+        let label = if add {
+            interpolate(tr(cx, "screenshots.add-to"), &[("name", &name)])
+        } else {
+            tr(cx, "screenshots.remove").to_owned()
         };
-        let target = match &edit {
-            Edit::Add(name, _) | Edit::Remove(name, _) | Edit::Rename { to: name, .. } => {
-                Some(name.clone())
-            }
-            Edit::Delete(_) => None,
-        };
-        self.submit_settings(
-            "screenshot-group",
-            client.submit(SettingsRequest::ScreenshotGroup(edit)),
-            move |view, result, _, cx| {
-                group_saved(view, result, target, cx);
-            },
+        let change = if add { Edit::Add } else { Edit::Remove };
+        QuietMenuItem::new(label).on_click(move |_, cx| {
+            root.update(cx, |view, cx| view.edit_members(change, name.clone(), cx))
+                .unwrap_or_else(Self::closed);
+        })
+    }
+
+    fn edit_members(
+        &self,
+        change: fn(String, BTreeSet<String>) -> Edit,
+        name: String,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let edit = change(name, self.selected_keys());
+        cx.emit(Request::EditGroup(edit));
+    }
+
+    fn closed(error: impl std::fmt::Display) {
+        tracing::debug!(%error,"Gallery closed");
+    }
+
+    fn confirm_delete(
+        name: String,
+        root: WeakEntity<Screenshots>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let text = interpolate(tr(cx, "screenshots.delete-description"), &[("name", &name)]);
+        let title = tr(cx, "screenshots.delete-group");
+        open_quiet_confirmation(
             window,
             cx,
+            ConfirmationKind::Destructive,
+            title,
+            text,
+            (tr(cx, "content-index.cancel"), title),
+            move |_, cx| {
+                let edit = Edit::Delete(name.clone());
+                root.update(cx, |_, cx| cx.emit(Request::EditGroup(edit)))
+                    .unwrap_or_else(Self::closed);
+            },
         );
     }
-}
 
-fn group_saved(
-    view: &mut RootView,
-    result: Result<(), axlauncher_core::desktop::settings::SettingsCommandError>,
-    target: Option<String>,
-    cx: &mut Context<'_, RootView>,
-) {
-    match result {
-        Ok(()) => view.screenshots.group = target,
-        Err(error) => view.show_operation_error(error.to_string()),
+    fn show_form(
+        input: Entity<InputState>,
+        form: GroupForm,
+        root: WeakEntity<Screenshots>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let first = Cell::new(true);
+        let editor = Rc::new(GroupEditor {
+            input,
+            form,
+            error: Cell::new(None),
+        });
+        open_quiet_dialog(window, cx, move |dialog, window, cx| {
+            Self::focus_form(&first, &editor.form, &editor.input, window, cx);
+            let cancel = secondary_button("screenshots-cancel-create", false, cx)
+                .label(tr(cx, "content-index.cancel"))
+                .on_click(|_, window, cx| window.close_dialog(cx));
+            let submit = Self::group_submit(editor.clone(), root.clone(), cx);
+            dialog
+                .title(tr(
+                    cx,
+                    match editor.form {
+                        GroupForm::Create(_) => "screenshots.new-group",
+                        GroupForm::Rename(_) => "screenshots.rename-group",
+                    },
+                ))
+                .child(
+                    text_input(&editor.input, false, cx)
+                        .aria_label(tr(cx, "screenshots.group-name")),
+                )
+                .children(editor.error.get().map(|key| Self::form_error(key, cx)))
+                .footer(DialogFooter::new().child(cancel).child(submit))
+        });
     }
-    view.filter_screenshots(cx);
-}
 
-fn create(root: &WeakEntity<RootView>, window: &mut Window, cx: &mut App) {
-    root.update(cx, |view, cx| view.new_group(window, cx))
-        .unwrap_or_else(closed);
-}
-
-fn with_remove(
-    menu: axlauncher_ui::QuietMenu,
-    active: Option<&str>,
-    owner: &WeakEntity<RootView>,
-    cx: &App,
-) -> axlauncher_ui::QuietMenu {
-    match active {
-        Some(name) => menu.item(member_item(name, owner.clone(), false, cx)),
-        None => menu,
+    fn form_error(key: &'static str, cx: &App) -> Div {
+        div()
+            .debug_selector(move || String::from(key))
+            .text_sm()
+            .text_color(cx.theme().danger)
+            .child(tr(cx, key))
     }
-}
 
-fn add_items(
-    mut menu: axlauncher_ui::QuietMenu,
-    groups: &[String],
-    active: Option<&str>,
-    owner: &WeakEntity<RootView>,
-    cx: &App,
-) -> axlauncher_ui::QuietMenu {
-    for name in groups.iter().filter(|name| Some(name.as_str()) != active) {
-        menu = menu.item(member_item(name, owner.clone(), true, cx));
-    }
-    menu
-}
-
-fn member_item(name: &str, root: WeakEntity<RootView>, add: bool, cx: &App) -> QuietMenuItem {
-    let name = name.to_owned();
-    let label = if add {
-        interpolate(tr(cx, "screenshots.add-to"), &[("name", &name)])
-    } else {
-        tr(cx, "screenshots.remove").to_owned()
-    };
-    let change = if add { Edit::Add } else { Edit::Remove };
-    QuietMenuItem::new(label).on_click(move |window, cx| {
-        root.update(cx, |view, cx| {
-            let keys = view.selected_keys();
-            let edit = change(name.clone(), keys);
-            view.save_group(edit, window, cx);
-        })
-        .unwrap_or_else(closed);
-    })
-}
-
-fn closed(error: impl std::fmt::Display) {
-    tracing::debug!(%error,"Gallery closed");
-}
-
-fn confirm_delete(name: String, root: WeakEntity<RootView>, window: &mut Window, cx: &mut App) {
-    let text = interpolate(tr(cx, "screenshots.delete-description"), &[("name", &name)]);
-    let title = tr(cx, "screenshots.delete-group");
-    open_quiet_confirmation(
-        window,
-        cx,
-        ConfirmationKind::Destructive,
-        title,
-        text,
-        (tr(cx, "content-index.cancel"), title),
-        move |window, cx| {
-            root.update(cx, |view, cx| {
-                view.save_group(Edit::Delete(name.clone()), window, cx)
-            })
-            .unwrap_or_else(closed);
-        },
-    );
-}
-
-fn show_form(
-    input: Entity<InputState>,
-    form: GroupForm,
-    root: WeakEntity<RootView>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let first = Cell::new(true);
-    let form = Rc::new(form);
-    let error = Rc::new(Cell::new(None));
-    open_quiet_dialog(window, cx, move |dialog, window, cx| {
-        if first.replace(false) {
-            let focus = input.read(cx).focus_handle(cx);
-            focus.focus(window, cx);
-            select_group_name(&form, &input, window, cx);
+    fn focus_form(
+        first: &Cell<bool>,
+        form: &GroupForm,
+        input: &Entity<InputState>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if !first.replace(false) {
+            return;
         }
-        let cancel = secondary_button("screenshots-cancel-create", false, cx)
-            .label(tr(cx, "content-index.cancel"))
-            .on_click(|_, window, cx| window.close_dialog(cx));
-        let submit = group_submit(input.clone(), form.clone(), root.clone(), error.clone(), cx);
-        dialog
-            .title(tr(
+        let focus = input.read(cx).focus_handle(cx);
+        focus.focus(window, cx);
+        if matches!(form, GroupForm::Rename(_)) {
+            input.update(cx, |input, cx| input.select_all(window, cx));
+        }
+    }
+
+    fn group_submit(
+        editor: Rc<GroupEditor>,
+        root: WeakEntity<Screenshots>,
+        cx: &App,
+    ) -> axlauncher_ui::Button {
+        primary_button("screenshots-save-group", false, cx)
+            .debug_selector(|| "screenshots-save-group".into())
+            .label(tr(
                 cx,
-                match *form {
-                    GroupForm::Create(_) => "screenshots.new-group",
-                    GroupForm::Rename(_) => "screenshots.rename-group",
+                match editor.form {
+                    GroupForm::Create(_) => "screenshots.create",
+                    GroupForm::Rename(_) => "screenshots.rename",
                 },
             ))
-            .child(text_input(&input, false, cx).aria_label(tr(cx, "screenshots.group-name")))
-            .children(error.get().map(|key| {
-                div()
-                    .debug_selector(move || String::from(key))
-                    .text_sm()
-                    .text_color(cx.theme().danger)
-                    .child(tr(cx, key))
-            }))
-            .footer(DialogFooter::new().child(cancel).child(submit))
-    });
-}
-
-fn select_group_name(
-    form: &GroupForm,
-    input: &Entity<InputState>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    if matches!(form, GroupForm::Rename(_)) {
-        input.update(cx, |input, cx| input.select_all(window, cx));
-    }
-}
-
-fn group_submit(
-    input: Entity<InputState>,
-    form: Rc<GroupForm>,
-    root: WeakEntity<RootView>,
-    error: Rc<Cell<Option<&'static str>>>,
-    cx: &App,
-) -> axlauncher_ui::Button {
-    primary_button("screenshots-save-group", false, cx)
-        .debug_selector(|| "screenshots-save-group".into())
-        .label(tr(
-            cx,
-            match *form {
-                GroupForm::Create(_) => "screenshots.create",
-                GroupForm::Rename(_) => "screenshots.rename",
-            },
-        ))
-        .on_click(move |_, window, cx| {
-            root.update(cx, |view, cx| {
-                view.submit_group(&input, &form, &error, window, cx)
+            .on_click(move |_, window, cx| {
+                root.update(cx, |view, cx| view.submit_group(&editor, window, cx))
+                    .unwrap_or_else(Self::closed);
             })
-            .unwrap_or_else(closed);
-        })
-}
+    }
 
-impl RootView {
     fn submit_group(
         &self,
-        input: &Entity<InputState>,
-        form: &GroupForm,
-        error: &Cell<Option<&'static str>>,
+        GroupEditor { input, form, error }: &GroupEditor,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -359,7 +342,7 @@ impl RootView {
                 to: name,
             },
         };
-        self.save_group(edit, window, cx);
+        cx.emit(Request::EditGroup(edit));
     }
 
     fn group_name_issue(&self, name: &str) -> Option<&'static str> {
@@ -368,8 +351,8 @@ impl RootView {
         }
         self.settings
             .as_ref()?
-            .screenshot_groups()
-            .contains_key(name)
+            .screenshot_members(name)
+            .is_some()
             .then_some("screenshots.duplicate-name")
     }
 }

@@ -2,20 +2,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Cross-instance screenshot browser. Visible indices always refer to the current scan.
-use super::{RootView, filters};
+use super::{Instance, filters};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_queries::screenshots::{self, Gallery, Screenshot};
+use axlauncher_core::desktop::{
+    bootstrap::DataRoot,
+    events::DesktopEvents,
+    settings::{ScreenshotGroupEdit, SettingsSnapshot},
+};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, DesignIcon, Div, ElementId, Entity, InputEvent,
-    InputState, IntoElement, Label, ObjectFit, PageLayout, Task, VirtualListScrollHandle, Window,
-    div, h_flex, img,
+    ActiveTheme, App, Context, DesignIcon, Div, Entity, InputEvent, InputState, IntoElement, Label,
+    PageLayout, Render, Task, VirtualListScrollHandle, Window, div, h_flex,
     library::{self, Tone, button},
-    open_quiet_dialog, px, v_flex,
+    px, v_flex,
 };
 
 mod batch;
+mod grid;
 mod groups;
+mod host;
 mod marquee;
 mod selection;
 mod timeline;
@@ -29,7 +35,19 @@ enum Order {
     Name,
 }
 
+enum Request {
+    OpenInstance(std::path::PathBuf),
+    EditGroup(ScreenshotGroupEdit),
+}
+
+impl axlauncher_ui::EventEmitter<Request> for Screenshots {}
+
 pub(in crate::panel) struct Screenshots {
+    events: DesktopEvents,
+    paths: Option<DataRoot>,
+    instances: Vec<Instance>,
+    settings: Option<SettingsSnapshot>,
+    writable: bool,
     focus: axlauncher_ui::FocusHandle,
     input: Entity<InputState>,
     gallery: Gallery,
@@ -47,10 +65,36 @@ pub(in crate::panel) struct Screenshots {
 
 impl Screenshots {
     pub(in crate::panel) fn close(&mut self) {
+        self.instances.clear();
+        self.settings = None;
         self.loading = None;
         self.gallery = Gallery::default();
         self.visible.clear();
         self.selection = selection::Selection::default();
+    }
+
+    fn open(
+        &mut self,
+        instances: Vec<Instance>,
+        settings: Option<SettingsSnapshot>,
+        writable: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.instances = instances;
+        self.settings = settings;
+        self.writable = writable;
+        self.refresh_screenshots(cx);
+    }
+
+    fn group_saved(
+        &mut self,
+        settings: Option<SettingsSnapshot>,
+        group: Option<String>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.settings = settings;
+        self.group = group;
+        self.filter_screenshots(cx);
     }
 
     fn at(&self, position: usize) -> Option<&Screenshot> {
@@ -67,15 +111,11 @@ impl Screenshots {
         })
     }
 
-    fn filter(
-        &mut self,
-        settings: Option<&axlauncher_core::desktop::settings::SettingsSnapshot>,
-        cx: &App,
-    ) {
+    fn filter(&mut self, cx: &App) {
         let members = self
             .group
             .as_ref()
-            .and_then(|name| settings?.screenshot_groups().get(name));
+            .and_then(|name| self.settings.as_ref()?.screenshot_members(name));
         if members.is_none() {
             self.group = None;
         }
@@ -119,8 +159,10 @@ impl Screenshots {
     }
 }
 
-impl RootView {
-    pub(in crate::panel) fn new_screenshots(
+impl Screenshots {
+    fn new(
+        events: DesktopEvents,
+        paths: Option<DataRoot>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Screenshots {
@@ -128,7 +170,12 @@ impl RootView {
             cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "screenshots.search")));
         cx.subscribe(&input, Self::screenshot_search_changed)
             .detach();
-        Screenshots {
+        Self {
+            events,
+            paths,
+            instances: Vec::new(),
+            settings: None,
+            writable: false,
             focus: cx.focus_handle(),
             input,
             gallery: Gallery::default(),
@@ -145,8 +192,8 @@ impl RootView {
         }
     }
 
-    pub(in crate::panel) fn refresh_screenshot_language(&self, window: &mut Window, cx: &mut App) {
-        self.screenshots.input.update(cx, |input, cx| {
+    pub(in crate::panel) fn refresh_language(&self, window: &mut Window, cx: &mut App) {
+        self.input.update(cx, |input, cx| {
             input.set_placeholder(tr(cx, "screenshots.search"), window, cx);
         });
     }
@@ -163,24 +210,23 @@ impl RootView {
     }
 
     fn filter_screenshots(&mut self, cx: &mut Context<'_, Self>) {
-        self.screenshots.scroll = VirtualListScrollHandle::new();
-        self.screenshots.filter(self.settings.as_ref(), cx);
+        self.scroll = VirtualListScrollHandle::new();
+        self.filter(cx);
         cx.notify();
     }
 
-    pub(in crate::panel) fn refresh_screenshots(&mut self, cx: &mut Context<'_, Self>) {
-        let instances: Vec<_> = self.instances.entries().cloned().collect();
-        if self
-            .screenshots
-            .instance
-            .as_ref()
-            .is_some_and(|key| !instances.iter().any(|entry| entry.preference_key() == *key))
-        {
-            self.screenshots.instance = None;
+    fn refresh_screenshots(&mut self, cx: &mut Context<'_, Self>) {
+        if self.instance.as_ref().is_some_and(|key| {
+            !self
+                .instances
+                .iter()
+                .any(|entry| entry.preference_key() == *key)
+        }) {
+            self.instance = None;
         }
-        let reply = screenshots::scan(&self.events, instances);
-        self.screenshots.failed = false;
-        self.screenshots.loading = Some(cx.spawn(async move |view, cx| {
+        let reply = screenshots::scan(&self.events, self.instances.clone());
+        self.failed = false;
+        self.loading = Some(cx.spawn(async move |view, cx| {
             let result = reply.await;
             view.update(cx, |view, cx| view.screenshots_loaded(result, cx))
                 .unwrap_or_else(|error| tracing::debug!(%error, "Screenshot center closed"));
@@ -193,14 +239,13 @@ impl RootView {
         result: Result<Gallery, axlauncher_core::desktop::instance_queries::BrowseError>,
         cx: &mut Context<'_, Self>,
     ) {
-        let state = &mut self.screenshots;
-        state.loading = None;
-        state.failed = result.is_err();
-        state.gallery = result.unwrap_or_else(|error| {
+        self.loading = None;
+        self.failed = result.is_err();
+        self.gallery = result.unwrap_or_else(|error| {
             tracing::warn!(%error, "Screenshot scan failed");
             Gallery::default()
         });
-        state.filter(self.settings.as_ref(), cx);
+        self.filter(cx);
         cx.notify();
     }
 
@@ -208,16 +253,16 @@ impl RootView {
         let mut options = vec![(None, tr(cx, "screenshots.all").to_owned())];
         options.extend(
             self.instances
-                .entries()
+                .iter()
                 .map(|entry| (Some(entry.preference_key()), entry.name().to_owned())),
         );
         let instances = filters::menu(
             "screenshots-instance",
             DesignIcon::Boxes,
-            self.screenshots.instance.clone(),
+            self.instance.clone(),
             options,
             cx.listener(|view, key, _, cx| {
-                view.screenshots.instance.clone_from(key);
+                view.instance.clone_from(key);
                 view.filter_screenshots(cx);
             }),
             cx,
@@ -225,7 +270,7 @@ impl RootView {
         let order = filters::menu(
             "screenshots-sort",
             DesignIcon::ArrowUpDown,
-            self.screenshots.order,
+            self.order,
             [
                 (Order::Newest, "screenshots.newest"),
                 (Order::Oldest, "screenshots.oldest"),
@@ -234,33 +279,26 @@ impl RootView {
             .map(|(order, key)| (order, tr(cx, key).to_owned()))
             .to_vec(),
             cx.listener(|view, order, _, cx| {
-                view.screenshots.order = *order;
+                view.order = *order;
                 view.filter_screenshots(cx);
             }),
             cx,
         );
         library::tools(cx)
             .child(instances)
-            .child(filters::search(
-                &self.screenshots.input,
-                "screenshots.search",
-                cx,
-            ))
+            .child(filters::search(&self.input, "screenshots.search", cx))
             .child(order)
     }
+}
 
-    pub(in crate::panel) fn render_screenshots(
-        &self,
-        window: &Window,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
+impl Render for Screenshots {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let layout = PageLayout::new(window);
         let compact = layout.content_width() < px(760.);
         let tools = h_flex()
             .gap_2()
             .child(
-                Label::new(self.screenshots.visible.len().to_string())
-                    .text_color(cx.theme().muted_foreground),
+                Label::new(self.visible.len().to_string()).text_color(cx.theme().muted_foreground),
             )
             .child(div().flex_1())
             .child(self.group_bar(cx))
@@ -283,10 +321,10 @@ impl RootView {
             .id("screenshots")
             .size_full()
             .min_h_0()
-            .track_focus(&self.screenshots.focus)
+            .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::screenshot_key))
             .child(header)
-            .when_some(self.screenshots.message(), |page, key| {
+            .when_some(self.message(), |page, key| {
                 page.child(
                     div()
                         .px(layout.inset())
@@ -295,91 +333,11 @@ impl RootView {
                         .child(Label::new(tr(cx, key)).text_color(cx.theme().muted_foreground)),
                 )
             })
-            .when(!self.screenshots.visible.is_empty(), |page| {
+            .when(!self.visible.is_empty(), |page| {
                 page.child(self.screenshot_grid(layout, cx))
             })
-            .when(self.screenshots.selection.active(), |page| {
-                page.child(self.screenshots.selection_tools(self, cx))
+            .when(self.selection.active(), |page| {
+                page.child(self.selection_tools(cx))
             })
-            .into_any_element()
     }
-}
-
-fn card(
-    shot: &Screenshot,
-    position: usize,
-    state: &Screenshots,
-    cx: &Context<'_, RootView>,
-) -> AnyElement {
-    let selected = state.instance.as_deref();
-    let instance = shot
-        .instances()
-        .find(|entry| selected.is_some_and(|key| entry.preference_key() == key))
-        .unwrap_or_else(|| shot.instance());
-    let path = shot.path();
-    let name = shot.name().to_owned();
-    let caption = v_flex()
-        .absolute()
-        .bottom_0()
-        .w_full()
-        .px_3()
-        .py_2()
-        .bg(library::surface(cx).opacity(0.94))
-        .invisible()
-        .group_hover("screenshot", |s| s.visible())
-        .child(div().truncate().text_sm().child(name))
-        .child(
-            div()
-                .truncate()
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .child(instance.name().to_owned()),
-        );
-    div()
-        .id(ElementId::Name(shot.key().into()))
-        .debug_selector(|| format!("screenshot:{}", shot.name()))
-        .group("screenshot")
-        .relative()
-        .size_full()
-        .min_w_0()
-        .min_h_0()
-        .rounded(px(12.))
-        .overflow_hidden()
-        .bg(library::surface(cx))
-        .cursor_pointer()
-        .child(img(path).size_full().object_fit(ObjectFit::Cover))
-        .child(caption)
-        .child(state.selection_toggle(position, cx))
-        .on_click(cx.listener(move |view, event, window, cx| {
-            view.click_screenshot(position, event, window, cx);
-        }))
-        .into_any_element()
-}
-
-pub(super) fn preview(path: std::path::PathBuf, name: String, window: &mut Window, cx: &mut App) {
-    open_quiet_dialog(window, cx, move |dialog, window, cx| {
-        let size = window.viewport_size();
-        let reveal = path.clone();
-        dialog
-            .width((size.width - px(72.)).min(px(1280.)))
-            .title(name.clone())
-            .child(
-                div()
-                    .w_full()
-                    .debug_selector(|| "instance-shot-preview".into())
-                    .h((size.height - px(220.)).max(px(100.)))
-                    .bg(cx.theme().background)
-                    .rounded_lg()
-                    .overflow_hidden()
-                    .child(img(path.clone()).size_full().object_fit(ObjectFit::Contain)),
-            )
-            .child(
-                h_flex().justify_end().child(
-                    button("reveal-shot", Tone::Normal, cx)
-                        .icon(DesignIcon::FolderOpen)
-                        .label(tr(cx, "content-index.reveal"))
-                        .on_click(move |_, _, cx| cx.reveal_path(&reveal)),
-                ),
-            )
-    });
 }

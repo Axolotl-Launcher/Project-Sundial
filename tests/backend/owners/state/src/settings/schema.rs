@@ -178,10 +178,22 @@ fn screenshot_group_rename_preserves_existing_destinations_and_members() {
             },
         ));
     }
-    let groups = settings.screenshot_groups();
-    assert_eq!(groups.len(), 2);
-    assert!(groups["two"].contains("two/Frame.png"));
-    assert!(groups["three"].contains("one/Frame.png"));
+    assert_eq!(
+        settings.screenshot_group_names().collect::<Vec<_>>(),
+        ["three", "two"]
+    );
+    assert!(
+        settings
+            .screenshot_members("two")
+            .unwrap()
+            .contains("two/Frame.png")
+    );
+    assert!(
+        settings
+            .screenshot_members("three")
+            .unwrap()
+            .contains("one/Frame.png")
+    );
 }
 
 #[test]

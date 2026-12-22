@@ -154,7 +154,7 @@ impl RootView {
             self.discover
                 .update(cx, |view, cx| view.window_activated(cx));
         }
-        if self.page == Page::Screenshots && !self.screenshots.busy() {
+        if self.page == Page::Screenshots && !self.screenshots.read(cx).busy() {
             self.refresh_screenshots(cx);
         }
         if self.page == Page::Instances {
@@ -239,7 +239,7 @@ impl RootView {
     ) -> Vec<AnyElement> {
         match self.page {
             Page::Home => vec![self.render_home(window, cx)],
-            Page::Screenshots => vec![self.render_screenshots(window, cx)],
+            Page::Screenshots => vec![self.screenshots.clone().into_any_element()],
             Page::Instances => vec![self.render_instances(window, cx)],
             Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
                 vec![self.navigation.workflow_body()]

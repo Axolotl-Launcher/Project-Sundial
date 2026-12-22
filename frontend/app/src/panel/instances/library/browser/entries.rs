@@ -6,8 +6,9 @@ use crate::{byte_size::byte_size, i18n::tr};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DesignIcon, Div, ElementId, FontWeight, Icon,
-    IntoElement, ObjectFit, Scrollbar, Skeleton, SurfaceLevels, Window, div, h_flex, img, library,
-    px, uniform_list, v_flex,
+    IntoElement, ObjectFit, Scrollbar, Skeleton, SurfaceLevels, Window, div, h_flex, img,
+    library::{self, Tone, button},
+    open_quiet_dialog, px, uniform_list, v_flex,
 };
 
 fn row_height(section: InstanceFolder) -> axlauncher_ui::Pixels {
@@ -127,12 +128,7 @@ impl Browser {
 
     fn activate(&mut self, item: &BrowserItem, window: &mut Window, cx: &mut Context<'_, Self>) {
         match self.location.section() {
-            InstanceFolder::Screenshots => super::super::super::screenshots::preview(
-                item.path(),
-                item.name().to_owned(),
-                window,
-                cx,
-            ),
+            InstanceFolder::Screenshots => preview(item, window, cx),
             InstanceFolder::Logs => self.select_log(item, cx),
             _ => match item.enter() {
                 Some(child) => self.navigate(child, window, cx),
@@ -286,6 +282,36 @@ fn screenshot(item: &BrowserItem, cx: &App) -> Div {
                     .text_color(cx.theme().muted_foreground),
             ),
         )
+}
+
+fn preview(item: &BrowserItem, window: &mut Window, cx: &mut App) {
+    let path = item.path();
+    let name = item.name().to_owned();
+    open_quiet_dialog(window, cx, move |dialog, window, cx| {
+        let size = window.viewport_size();
+        let reveal = path.clone();
+        dialog
+            .width((size.width - px(72.)).min(px(1280.)))
+            .title(name.clone())
+            .child(
+                div()
+                    .w_full()
+                    .debug_selector(|| "instance-shot-preview".into())
+                    .h((size.height - px(220.)).max(px(100.)))
+                    .bg(cx.theme().background)
+                    .rounded_lg()
+                    .overflow_hidden()
+                    .child(img(path.clone()).size_full().object_fit(ObjectFit::Contain)),
+            )
+            .child(
+                h_flex().justify_end().child(
+                    button("reveal-shot", Tone::Normal, cx)
+                        .icon(DesignIcon::FolderOpen)
+                        .label(tr(cx, "content-index.reveal"))
+                        .on_click(move |_, _, cx| cx.reveal_path(&reveal)),
+                ),
+            )
+    });
 }
 
 pub(super) fn skeleton(section: InstanceFolder, cx: &App) -> Div {

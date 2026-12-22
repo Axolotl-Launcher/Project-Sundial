@@ -63,7 +63,7 @@ pub(crate) struct RootView {
     notice: Option<String>,
     operation_feedback: Option<Result<String, String>>,
     library: instances::Library,
-    screenshots: instances::Screenshots,
+    screenshots: Entity<instances::Screenshots>,
     settings: Option<SettingsSnapshot>,
     settings_search: Entity<InputState>,
     settings_client: Option<SettingsClient>,

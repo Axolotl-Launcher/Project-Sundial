@@ -19,7 +19,8 @@ use axlauncher_storage::AtomicFile;
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use super::{
-    BrowseError, BrowserItem, DesktopEvents, FolderLocation, Instance, InstanceFolder, query,
+    BrowseError, BrowserItem, DesktopEvents, FolderLocation, Instance, InstanceFolder,
+    browser::query,
 };
 use crate::desktop::{
     data::DataRoot,
@@ -137,7 +138,7 @@ impl Screenshot {
     }
 
     pub fn modified(&self) -> Option<SystemTime> {
-        self.item.modified
+        self.item.modified_time()
     }
 
     pub fn load(&self, events: &DesktopEvents) -> Reply<Picture, BrowseError> {
@@ -163,18 +164,14 @@ impl Screenshot {
     }
 
     fn open(&self) -> io::Result<File> {
-        let file = self
-            .item
-            .location
-            .directory()?
-            .file(Path::new(self.name()))?;
+        let file = self.item.open_file()?;
         self.verify(&file)?;
         Ok(file)
     }
 
     fn verify(&self, file: &File) -> io::Result<()> {
         let metadata = file.metadata()?;
-        if Some(metadata.len()) != self.item.size || metadata.modified().ok() != self.modified() {
+        if Some(metadata.len()) != self.item.size() || metadata.modified().ok() != self.modified() {
             return Err(io::ErrorKind::InvalidData.into());
         }
         Ok(())
@@ -207,7 +204,7 @@ impl Screenshot {
         let stamp = ContentFileStamp {
             size: self
                 .item
-                .size
+                .size()
                 .ok_or_else(|| edit_error(io::ErrorKind::InvalidData))?,
             modified: self
                 .modified()

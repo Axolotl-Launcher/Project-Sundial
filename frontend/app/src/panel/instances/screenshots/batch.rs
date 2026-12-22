@@ -2,11 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Freeze selections before opening an OS picker or a confirmation dialog.
-use super::{RootView, Screenshot, Screenshots};
-use crate::{
-    i18n::{interpolate, tr},
-    panel::shell::Page,
-};
+use super::{Screenshot, Screenshots, selection::Selection};
+use crate::i18n::{interpolate, tr};
 use axlauncher_core::desktop::{
     bootstrap::DataRoot, events::DesktopEvents, instance_queries::screenshots::export,
     modpacks::default_export_directory,
@@ -14,7 +11,7 @@ use axlauncher_core::desktop::{
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     App, AsyncWindowContext, ConfirmationKind, Context, DesignIcon, Disableable, Div,
-    NotificationType, WeakEntity, Window, WindowExt, h_flex,
+    NotificationType, WeakEntity, Window, WindowExt, div, h_flex,
     library::{Tone, button},
     open_quiet_confirmation, quiet_toast,
 };
@@ -32,7 +29,49 @@ impl Screenshots {
         self.busy
     }
 
-    pub(super) fn batch_tools(&self, cx: &Context<'_, RootView>) -> Div {
+    pub(super) fn selection_tools(&self, cx: &Context<'_, Screenshots>) -> Div {
+        let count = self.selection.positions.len().to_string();
+        let status = if self.selection.exported {
+            div()
+                .debug_selector(|| "screenshots.exported".into())
+                .child(tr(cx, "screenshots.exported"))
+        } else {
+            div()
+                .debug_selector(|| format!("screenshots-selected-{count}"))
+                .child(interpolate(
+                    tr(cx, "screenshots.selected"),
+                    &[("count", &count)],
+                ))
+        };
+        let all = button("screenshots-all", Tone::Normal, cx)
+            .debug_selector(|| "screenshots-all".into())
+            .label(tr(cx, "screenshots.select-all"))
+            .on_click(cx.listener(|view, _, _, cx| {
+                view.select_all_visible();
+                cx.notify();
+            }));
+        let clear = button("screenshots-clear", Tone::Plain, cx)
+            .debug_selector(|| "screenshots-clear".into())
+            .label(tr(cx, "screenshots.clear"))
+            .on_click(cx.listener(|view, _, _, cx| {
+                view.selection = Selection::default();
+                cx.notify();
+            }));
+        h_flex()
+            .w_full()
+            .flex_shrink_0()
+            .gap_2()
+            .px_4()
+            .py_2()
+            .child(status.min_w_0().truncate().text_sm())
+            .child(div().flex_1())
+            .child(all)
+            .child(clear)
+            .child(self.membership_menu(cx))
+            .child(self.batch_tools(cx))
+    }
+
+    fn batch_tools(&self, cx: &Context<'_, Screenshots>) -> Div {
         let busy = self.busy || self.loading.is_some();
         let export = button("screenshots-export", Tone::Normal, cx)
             .debug_selector(|| "screenshots-export".into())
@@ -47,17 +86,17 @@ impl Screenshots {
             .tooltip(tr(cx, "screenshots.recycle"))
             .disabled(busy)
             .on_click(cx.listener(|view, _, window, cx| {
-                let shots = view.screenshots.selected();
-                confirm_recycle(shots, cx.weak_entity(), window, cx);
+                let shots = view.selected();
+                Self::confirm_recycle(shots, cx.weak_entity(), window, cx);
             }));
         h_flex().gap_2().child(export).child(delete)
     }
 }
 
-impl RootView {
+impl Screenshots {
     fn export_screenshots(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let shots = self.screenshots.selected();
-        if shots.is_empty() || self.screenshots.busy {
+        let shots = self.selected();
+        if shots.is_empty() || self.busy {
             return;
         }
         let Some(start) = default_export_directory() else {
@@ -66,13 +105,13 @@ impl RootView {
         };
         let picker = cx.prompt_for_new_path(&start, Some("Screenshots.zip"));
         let events = self.events.clone();
-        self.screenshots.busy = true;
-        self.screenshots.selection.exported = false;
+        self.busy = true;
+        self.selection.exported = false;
         cx.notify();
         cx.spawn_in(window, async move |view, cx| {
             let destination = picker.await.ok().and_then(Result::ok);
             let outcome = save_zip(&events, shots, destination).await;
-            finish(view, outcome, cx);
+            Self::finish(view, outcome, cx);
         })
         .detach();
     }
@@ -83,7 +122,7 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if shots.is_empty() || self.screenshots.busy {
+        if shots.is_empty() || self.busy {
             return;
         }
         let Some(data) = self.paths.clone() else {
@@ -97,12 +136,12 @@ impl RootView {
             );
             return;
         };
-        self.screenshots.busy = true;
+        self.busy = true;
         let events = self.events.clone();
         cx.notify();
         cx.spawn_in(window, async move |view, cx| {
             let outcome = recycle(&events, data, &shots).await;
-            finish(view, outcome, cx);
+            Self::finish(view, outcome, cx);
         })
         .detach();
     }
@@ -142,51 +181,56 @@ async fn recycle(events: &DesktopEvents, data: DataRoot, shots: &[Screenshot]) -
     }
 }
 
-pub(super) fn confirm_recycle(
-    shots: Vec<Screenshot>,
-    view: WeakEntity<RootView>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    if shots.is_empty() {
-        return;
-    }
-    let shots: Arc<[Screenshot]> = shots.into();
-    let text = interpolate(
-        tr(cx, "screenshots.confirm"),
-        &[("count", &shots.len().to_string())],
-    );
-    let title = tr(cx, "screenshots.recycle");
-    open_quiet_confirmation(
-        window,
-        cx,
-        ConfirmationKind::Destructive,
-        title,
-        text,
-        (tr(cx, "content-index.cancel"), title),
-        move |window, cx| {
-            view.update(cx, |view, cx| {
-                view.recycle_screenshots(shots.clone(), window, cx)
-            })
-            .unwrap_or_else(|error| tracing::debug!(%error, "Gallery closed"));
-        },
-    );
-}
-
-fn finish(view: WeakEntity<RootView>, outcome: Outcome, cx: &mut AsyncWindowContext) {
-    view.update_in(cx, |view, window, cx| {
-        view.screenshots.busy = false;
-        if matches!(outcome, Outcome::Recycled { .. }) && view.page == Page::Screenshots {
-            view.refresh_screenshots(cx);
+impl Screenshots {
+    pub(super) fn confirm_recycle(
+        shots: Vec<Screenshot>,
+        view: WeakEntity<Screenshots>,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if shots.is_empty() {
+            return;
         }
-        if matches!(outcome, Outcome::Exported) && view.screenshots.selection.active() {
-            view.screenshots.selection.exported = true;
+        let shots: Arc<[Screenshot]> = shots.into();
+        let text = interpolate(
+            tr(cx, "screenshots.confirm"),
+            &[("count", &shots.len().to_string())],
+        );
+        let title = tr(cx, "screenshots.recycle");
+        open_quiet_confirmation(
+            window,
+            cx,
+            ConfirmationKind::Destructive,
+            title,
+            text,
+            (tr(cx, "content-index.cancel"), title),
+            move |window, cx| {
+                let files = shots.clone();
+                view.update(cx, |g, cx| g.recycle_screenshots(files, window, cx))
+                    .unwrap_or_else(|error| tracing::debug!(%error, "Gallery closed"));
+            },
+        );
+    }
+
+    fn finish_batch(&mut self, outcome: Outcome, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.busy = false;
+        if matches!(outcome, Outcome::Recycled { .. }) && !self.instances.is_empty() {
+            self.refresh_screenshots(cx);
+        }
+        if matches!(outcome, Outcome::Exported) && self.selection.active() {
+            self.selection.exported = true;
         } else {
             report(outcome, window, cx);
         }
         cx.notify();
-    })
-    .unwrap_or_else(|error| tracing::debug!(%error, "Gallery closed before batch finished"));
+    }
+
+    fn finish(view: WeakEntity<Screenshots>, outcome: Outcome, cx: &mut AsyncWindowContext) {
+        view.update_in(cx, |view, window, cx| {
+            view.finish_batch(outcome, window, cx);
+        })
+        .unwrap_or_else(|error| tracing::debug!(%error, "Gallery closed before batch finished"));
+    }
 }
 
 fn report(outcome: Outcome, window: &mut Window, cx: &mut App) {

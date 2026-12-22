@@ -236,7 +236,7 @@ impl RootView {
             self.check_instance_directories(cx);
             self.refresh_screenshots(cx);
         } else if page_changed && self.page == Page::Screenshots {
-            self.screenshots.close();
+            self.screenshots.update(cx, |gallery, _| gallery.close());
         }
         if page_changed {
             self.accounts.update(cx, |panel, cx| panel.dismiss_menu(cx));

@@ -29,6 +29,24 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
     }
     click(&mut window, "screenshots-refresh");
     wait_for(&mut window, "screenshot:Frame.png");
+    verify_grid_columns(&mut window);
+    verify_selection(&app, &mut window);
+    verify_groups(&mut window);
+    click(&mut window, "screenshots.search");
+    window.simulate_keystrokes("d a w n");
+    wait_for(&mut window, "screenshot:Dawn.png");
+    window.simulate_keystrokes("ctrl-a");
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("screenshots-clear").is_none());
+    assert!(window.debug_bounds("screenshot:Frame.png").is_none());
+    verify_preview(&app, &mut window);
+    app.read(|cx| assert_eq!(view.read(cx).instances.selected().unwrap().name(), "Alpha"));
+    click(&mut window, "navigate-instances");
+    wait_for(&mut window, "tile-cover:Alpha");
+    app.quit();
+}
+
+fn verify_grid_columns(window: &mut VisualTestContext) {
     for (width, columns) in [(720., 2), (1080., 3)] {
         window.simulate_resize(size(px(width), px(820.)));
         window.update(|w, cx| w.draw(cx).clear(cx));
@@ -47,22 +65,17 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
         let search = window.debug_bounds("screenshots.search").unwrap();
         assert!(search.size.width > px(100.) && search.right() < px(width));
     }
-    verify_selection(&app, &mut window);
-    verify_groups(&mut window);
-    click(&mut window, "screenshots.search");
-    window.simulate_keystrokes("d a w n");
-    wait_for(&mut window, "screenshot:Dawn.png");
-    window.simulate_keystrokes("ctrl-a");
-    window.update(|w, cx| w.draw(cx).clear(cx));
-    assert!(window.debug_bounds("screenshots-clear").is_none());
-    assert!(window.debug_bounds("screenshot:Frame.png").is_none());
-    click(&mut window, "screenshot:Dawn.png");
-    wait_for(&mut window, "instance-shot-preview");
-    verify_image_copy(&app, &mut window);
+}
+
+fn verify_preview(app: &TestAppContext, window: &mut VisualTestContext) {
+    click(window, "screenshot:Dawn.png");
+    wait_for(window, "instance-shot-preview");
+    verify_image_copy(app, window);
     window.simulate_keystrokes("escape");
-    click(&mut window, "navigate-instances");
-    wait_for(&mut window, "tile-cover:Alpha");
-    app.quit();
+    click(window, "screenshot:Dawn.png");
+    wait_for(window, "instance-shot-preview");
+    click(window, "screenshot-instance");
+    wait_for(window, "instance-detail-header");
 }
 
 fn verify_groups(window: &mut VisualTestContext) {
@@ -226,8 +239,8 @@ fn screenshot_center_persists_group_membership_without_moving_files() {
     wait_for(&mut window, "screenshot:Frame.png");
     let data = DataDir::isolated(root.path()).unwrap();
     let saved = axlauncher_state::load_settings(&data).unwrap();
-    assert!(!saved.data.screenshot_groups().contains_key("dawn"));
-    let group = saved.data.screenshot_groups().get("night").unwrap();
+    assert!(saved.data.screenshot_members("dawn").is_none());
+    let group = saved.data.screenshot_members("night").unwrap();
     assert_eq!(group.len(), 1);
     assert!(group.iter().any(|key| key.ends_with("/Frame.png")));
     assert!(directory.join("screenshots/Frame.png").is_file());

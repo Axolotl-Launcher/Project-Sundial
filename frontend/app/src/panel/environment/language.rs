@@ -139,7 +139,8 @@ impl RootView {
         });
         self.download_sources.refresh_language(window, cx);
         self.refresh_library_language(window, cx);
-        self.refresh_screenshot_language(window, cx);
+        self.screenshots
+            .update(cx, |gallery, cx| gallery.refresh_language(window, cx));
         self.content_index
             .update(cx, |panel, cx| panel.refresh_language(window, cx));
         self.profile_creation.update(cx, |form, cx| {

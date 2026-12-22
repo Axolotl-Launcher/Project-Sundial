@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Hit-test only the rows painted by the current virtual list.
-use super::{RootView, Screenshots};
+use super::{Screenshots, selection::Drag};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Bounds, Context, Div, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
@@ -26,12 +26,6 @@ impl Cards {
     }
 }
 
-pub(super) struct Drag {
-    origin: Point<Pixels>,
-    base: BTreeSet<usize>,
-    area: Option<Bounds<Pixels>>,
-}
-
 pub(super) fn moved(start: Point<Pixels>, end: Point<Pixels>) -> bool {
     let delta = end - start;
     delta.x.abs().max(delta.y.abs()) >= px(5.)
@@ -43,13 +37,13 @@ impl Screenshots {
         cards: Cards,
         list: Div,
         inset: Pixels,
-        cx: &Context<'_, RootView>,
+        cx: &Context<'_, Screenshots>,
     ) -> Div {
         let area = self.selection.drag.as_ref().and_then(|drag| drag.area);
-        list.on_mouse_down(MouseButton::Left, cx.listener(RootView::start_box))
+        list.on_mouse_down(MouseButton::Left, cx.listener(Screenshots::start_box))
             .on_mouse_move(cx.listener(move |view, event, _, cx| view.move_box(event, &cards, cx)))
-            .on_mouse_up(MouseButton::Left, cx.listener(RootView::end_box))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(RootView::end_box))
+            .on_mouse_up(MouseButton::Left, cx.listener(Screenshots::end_box))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Screenshots::end_box))
             .when_some(area, |list, area| {
                 let offset = area.origin - self.scroll.bounds().origin;
                 let color = cx.theme().primary;
@@ -68,15 +62,15 @@ impl Screenshots {
     }
 }
 
-impl RootView {
+impl Screenshots {
     fn start_box(
         &mut self,
         event: &MouseDownEvent,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.screenshots.focus.focus(window, cx);
-        let selection = &mut self.screenshots.selection;
+        self.focus.focus(window, cx);
+        let selection = &mut self.selection;
         let extend = event.modifiers.control || event.modifiers.platform || event.modifiers.shift;
         selection.drag = Some(Drag {
             origin: event.position,
@@ -90,7 +84,7 @@ impl RootView {
     }
 
     fn move_box(&mut self, event: &MouseMoveEvent, cards: &Cards, cx: &mut Context<'_, Self>) {
-        let selection = &mut self.screenshots.selection;
+        let selection = &mut self.selection;
         let Some(drag) = &mut selection.drag else {
             return;
         };
@@ -121,7 +115,6 @@ impl RootView {
 
     fn end_box(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<'_, Self>) {
         if self
-            .screenshots
             .selection
             .drag
             .take()

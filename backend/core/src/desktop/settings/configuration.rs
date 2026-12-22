@@ -97,10 +97,12 @@ impl SettingsSnapshot {
         self.data.pinned_servers(key)
     }
 
-    pub fn screenshot_groups(
-        &self,
-    ) -> &std::collections::BTreeMap<String, std::collections::BTreeSet<String>> {
-        self.data.screenshot_groups()
+    pub fn screenshot_group_names(&self) -> impl Iterator<Item = &str> {
+        self.data.screenshot_group_names()
+    }
+
+    pub fn screenshot_members(&self, name: &str) -> Option<&std::collections::BTreeSet<String>> {
+        self.data.screenshot_members(name)
     }
 
     pub fn is_favorite(&self, entry: &super::super::instance_model::Instance) -> bool {
