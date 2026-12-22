@@ -16,7 +16,9 @@ use crate::i18n::{language, tr};
 pub(super) fn primary_name<'a>(project: &'a ProjectSummary, cx: &App) -> &'a str {
     match language(cx) {
         LauncherLanguage::English => project.name_en.as_deref(),
-        LauncherLanguage::SimplifiedChinese => project.name_zh.as_deref(),
+        LauncherLanguage::SimplifiedChinese | LauncherLanguage::TraditionalChinese => {
+            project.name_zh.as_deref()
+        }
     }
     .unwrap_or(&project.name)
 }

@@ -16,6 +16,7 @@ use axlauncher_ui::{
 
 mod batch;
 mod groups;
+mod marquee;
 mod selection;
 mod timeline;
 mod viewer;
@@ -29,6 +30,7 @@ enum Order {
 }
 
 pub(in crate::panel) struct Screenshots {
+    focus: axlauncher_ui::FocusHandle,
     input: Entity<InputState>,
     gallery: Gallery,
     visible: Vec<usize>,
@@ -127,6 +129,7 @@ impl RootView {
         cx.subscribe(&input, Self::screenshot_search_changed)
             .detach();
         Screenshots {
+            focus: cx.focus_handle(),
             input,
             gallery: Gallery::default(),
             visible: Vec::new(),
@@ -140,6 +143,12 @@ impl RootView {
             busy: false,
             scroll: VirtualListScrollHandle::new(),
         }
+    }
+
+    pub(in crate::panel) fn refresh_screenshot_language(&self, window: &mut Window, cx: &mut App) {
+        self.screenshots.input.update(cx, |input, cx| {
+            input.set_placeholder(tr(cx, "screenshots.search"), window, cx);
+        });
     }
 
     fn screenshot_search_changed(
@@ -246,6 +255,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
         let layout = PageLayout::new(window);
+        let compact = layout.content_width() < px(760.);
         let tools = h_flex()
             .gap_2()
             .child(
@@ -254,12 +264,16 @@ impl RootView {
             )
             .child(div().flex_1())
             .child(self.group_bar(cx))
-            .child(self.timeline_button(cx))
+            .child(self.timeline_button(compact, cx))
             .child(
                 button("screenshots-refresh", Tone::Normal, cx)
                     .debug_selector(|| "screenshots-refresh".into())
                     .icon(DesignIcon::RefreshCw)
-                    .label(tr(cx, "content-index.refresh"))
+                    .accessibility_label(tr(cx, "content-index.refresh"))
+                    .tooltip(tr(cx, "content-index.refresh"))
+                    .when(!compact, |button| {
+                        button.label(tr(cx, "content-index.refresh"))
+                    })
                     .on_click(cx.listener(|view, _, _, cx| view.refresh_screenshots(cx))),
             );
         let header = layout
@@ -269,9 +283,8 @@ impl RootView {
             .id("screenshots")
             .size_full()
             .min_h_0()
-            .on_key_down(cx.listener(|view, event, window, cx| {
-                filters::shortcut(event, &view.screenshots.input, window, cx)
-            }))
+            .track_focus(&self.screenshots.focus)
+            .on_key_down(cx.listener(Self::screenshot_key))
             .child(header)
             .when_some(self.screenshots.message(), |page, key| {
                 page.child(
@@ -337,21 +350,9 @@ fn card(
         .child(img(path).size_full().object_fit(ObjectFit::Cover))
         .child(caption)
         .child(state.selection_toggle(position, cx))
-        .on_click(
-            cx.listener(move |view, event: &axlauncher_ui::ClickEvent, window, cx| {
-                let modifiers = event.modifiers();
-                let select = modifiers.control
-                    || modifiers.platform
-                    || modifiers.shift
-                    || view.screenshots.selection.active();
-                if select {
-                    view.screenshots.select(position, modifiers.shift);
-                    cx.notify();
-                } else {
-                    view.view_screenshot(position, window, cx);
-                }
-            }),
-        )
+        .on_click(cx.listener(move |view, event, window, cx| {
+            view.click_screenshot(position, event, window, cx);
+        }))
         .into_any_element()
 }
 

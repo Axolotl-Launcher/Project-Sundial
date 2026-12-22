@@ -16,6 +16,11 @@ use axlauncher_ui::{
 };
 use std::{cell::Cell, collections::BTreeSet, rc::Rc};
 
+enum GroupForm {
+    Create(BTreeSet<String>),
+    Rename(String),
+}
+
 impl RootView {
     fn group_names(&self) -> Vec<String> {
         self.settings
@@ -51,13 +56,23 @@ impl RootView {
             .tooltip(tr(cx, "screenshots.new-group"))
             .disabled(readonly)
             .on_click(cx.listener(|view, _, window, cx| view.new_group(window, cx)));
+        let label = active.clone().unwrap_or_default();
         h_flex()
+            .debug_selector(move || format!("screenshots-active:{label}"))
             .min_w_0()
             .gap_1()
             .child(picker)
             .child(new)
             .when_some(active, |bar, name| {
-                bar.child(self.delete_group_button(name, readonly, cx))
+                let rename = button("screenshots-rename-group", Tone::Plain, cx)
+                    .debug_selector(|| "screenshots-rename-group".into())
+                    .icon(DesignIcon::Pencil)
+                    .tooltip(tr(cx, "screenshots.rename-group"))
+                    .accessibility_label(tr(cx, "screenshots.rename-group"))
+                    .disabled(readonly)
+                    .on_click(cx.listener(|view, _, window, cx| view.rename_group(window, cx)));
+                bar.child(rename)
+                    .child(self.delete_group_button(name, readonly, cx))
             })
     }
 
@@ -104,8 +119,21 @@ impl RootView {
     fn new_group(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let input =
             cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "screenshots.group-name")));
-        let keys = self.selected_keys();
-        show_create(input, keys, cx.weak_entity(), window, cx);
+        show_form(
+            input,
+            GroupForm::Create(self.selected_keys()),
+            cx.weak_entity(),
+            window,
+            cx,
+        );
+    }
+
+    fn rename_group(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let Some(name) = self.screenshots.group.clone() else {
+            return;
+        };
+        let input = cx.new(|cx| InputState::new(window, cx).default_value(name.clone()));
+        show_form(input, GroupForm::Rename(name), cx.weak_entity(), window, cx);
     }
 
     fn selected_keys(&self) -> BTreeSet<String> {
@@ -125,7 +153,9 @@ impl RootView {
             return;
         };
         let target = match &edit {
-            Edit::Add(name, _) | Edit::Remove(name, _) => Some(name.clone()),
+            Edit::Add(name, _) | Edit::Remove(name, _) | Edit::Rename { to: name, .. } => {
+                Some(name.clone())
+            }
             Edit::Delete(_) => None,
         };
         self.submit_settings(
@@ -224,27 +254,34 @@ fn confirm_delete(name: String, root: WeakEntity<RootView>, window: &mut Window,
     );
 }
 
-fn show_create(
+fn show_form(
     input: Entity<InputState>,
-    keys: BTreeSet<String>,
+    form: GroupForm,
     root: WeakEntity<RootView>,
     window: &mut Window,
     cx: &mut App,
 ) {
     let first = Cell::new(true);
-    let keys = Rc::new(keys);
+    let form = Rc::new(form);
     let error = Rc::new(Cell::new(None));
     open_quiet_dialog(window, cx, move |dialog, window, cx| {
         if first.replace(false) {
             let focus = input.read(cx).focus_handle(cx);
             focus.focus(window, cx);
+            select_group_name(&form, &input, window, cx);
         }
         let cancel = secondary_button("screenshots-cancel-create", false, cx)
             .label(tr(cx, "content-index.cancel"))
             .on_click(|_, window, cx| window.close_dialog(cx));
-        let create = group_submit(input.clone(), keys.clone(), root.clone(), error.clone(), cx);
+        let submit = group_submit(input.clone(), form.clone(), root.clone(), error.clone(), cx);
         dialog
-            .title(tr(cx, "screenshots.new-group"))
+            .title(tr(
+                cx,
+                match *form {
+                    GroupForm::Create(_) => "screenshots.new-group",
+                    GroupForm::Rename(_) => "screenshots.rename-group",
+                },
+            ))
             .child(text_input(&input, false, cx).aria_label(tr(cx, "screenshots.group-name")))
             .children(error.get().map(|key| {
                 div()
@@ -253,38 +290,59 @@ fn show_create(
                     .text_color(cx.theme().danger)
                     .child(tr(cx, key))
             }))
-            .footer(DialogFooter::new().child(cancel).child(create))
+            .footer(DialogFooter::new().child(cancel).child(submit))
     });
+}
+
+fn select_group_name(
+    form: &GroupForm,
+    input: &Entity<InputState>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if matches!(form, GroupForm::Rename(_)) {
+        input.update(cx, |input, cx| input.select_all(window, cx));
+    }
 }
 
 fn group_submit(
     input: Entity<InputState>,
-    keys: Rc<BTreeSet<String>>,
+    form: Rc<GroupForm>,
     root: WeakEntity<RootView>,
     error: Rc<Cell<Option<&'static str>>>,
     cx: &App,
 ) -> axlauncher_ui::Button {
     primary_button("screenshots-save-group", false, cx)
         .debug_selector(|| "screenshots-save-group".into())
-        .label(tr(cx, "screenshots.create"))
+        .label(tr(
+            cx,
+            match *form {
+                GroupForm::Create(_) => "screenshots.create",
+                GroupForm::Rename(_) => "screenshots.rename",
+            },
+        ))
         .on_click(move |_, window, cx| {
             root.update(cx, |view, cx| {
-                view.create_checked(&input, &keys, &error, window, cx)
+                view.submit_group(&input, &form, &error, window, cx)
             })
             .unwrap_or_else(closed);
         })
 }
 
 impl RootView {
-    fn create_checked(
+    fn submit_group(
         &self,
         input: &Entity<InputState>,
-        keys: &BTreeSet<String>,
+        form: &GroupForm,
         error: &Cell<Option<&'static str>>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         let name = input.read(cx).value().trim().to_owned();
+        if matches!(form, GroupForm::Rename(old) if *old == name) {
+            window.close_dialog(cx);
+            return;
+        }
         let issue = self.group_name_issue(&name);
         error.set(issue);
         if issue.is_some() {
@@ -294,7 +352,14 @@ impl RootView {
             return;
         }
         window.close_dialog(cx);
-        self.save_group(Edit::Add(name, keys.clone()), window, cx);
+        let edit = match form {
+            GroupForm::Create(keys) => Edit::Add(name, keys.clone()),
+            GroupForm::Rename(old) => Edit::Rename {
+                from: old.clone(),
+                to: name,
+            },
+        };
+        self.save_group(edit, window, cx);
     }
 
     fn group_name_issue(&self, name: &str) -> Option<&'static str> {

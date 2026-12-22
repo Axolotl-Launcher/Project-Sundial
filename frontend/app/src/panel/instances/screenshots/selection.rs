@@ -14,8 +14,9 @@ use std::collections::BTreeSet;
 
 #[derive(Default)]
 pub(super) struct Selection {
-    positions: BTreeSet<usize>,
-    anchor: Option<usize>,
+    pub(super) positions: BTreeSet<usize>,
+    pub(super) anchor: Option<usize>,
+    pub(super) drag: Option<super::marquee::Drag>,
     pub(super) exported: bool,
 }
 
@@ -29,7 +30,60 @@ impl Selection {
     }
 }
 
+impl RootView {
+    pub(super) fn click_screenshot(
+        &mut self,
+        position: usize,
+        event: &axlauncher_ui::ClickEvent,
+        window: &mut axlauncher_ui::Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let axlauncher_ui::ClickEvent::Mouse(click) = event
+            && super::marquee::moved(click.down.position, click.up.position)
+        {
+            return;
+        }
+        let modifiers = event.modifiers();
+        if modifiers.control
+            || modifiers.platform
+            || modifiers.shift
+            || self.screenshots.selection.active()
+        {
+            self.screenshots.select(position, modifiers.shift);
+            cx.notify();
+        } else {
+            self.view_screenshot(position, window, cx);
+        }
+    }
+
+    pub(super) fn screenshot_key(
+        &mut self,
+        event: &axlauncher_ui::KeyDownEvent,
+        window: &mut axlauncher_ui::Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        use axlauncher_ui::Focusable;
+        let state = &mut self.screenshots;
+        if state.input.read(cx).focus_handle(cx).is_focused(window) {
+            return;
+        }
+        let keys = &event.keystroke;
+        match keys.key.as_str() {
+            "a" if keys.modifiers.control || keys.modifiers.platform => state.select_all_visible(),
+            "escape" if state.selection.active() => state.selection = Selection::default(),
+            _ => return super::filters::shortcut(event, &state.input, window, cx),
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+}
+
 impl Screenshots {
+    fn select_all_visible(&mut self) {
+        self.selection.exported = false;
+        self.selection.positions = self.timeline.expanded(self.visible.len()).collect();
+        self.selection.anchor = self.selection.positions.first().copied();
+    }
     pub(super) fn selected(&self) -> Vec<super::Screenshot> {
         self.selection
             .positions
@@ -61,6 +115,18 @@ impl Screenshots {
         }
     }
 
+    pub(super) fn toggle_day(&mut self, range: std::ops::Range<usize>) {
+        let selection = &mut self.selection;
+        selection.exported = false;
+        if range.clone().all(|i| selection.contains(i)) {
+            selection.positions.retain(|i| !range.contains(i));
+            selection.anchor = selection.positions.last().copied();
+        } else {
+            selection.anchor = Some(range.start);
+            selection.positions.extend(range);
+        }
+    }
+
     pub(super) fn prune_selection(&mut self) {
         let open: BTreeSet<_> = self.timeline.expanded(self.visible.len()).collect();
         self.selection.positions.retain(|i| open.contains(i));
@@ -85,9 +151,7 @@ impl Screenshots {
             .debug_selector(|| "screenshots-all".into())
             .label(tr(cx, "screenshots.select-all"))
             .on_click(cx.listener(|view, _, _, cx| {
-                let state = &mut view.screenshots;
-                state.selection.exported = false;
-                state.selection.positions = state.timeline.expanded(state.visible.len()).collect();
+                view.screenshots.select_all_visible();
                 cx.notify();
             }));
         let clear = button("screenshots-clear", Tone::Plain, cx)

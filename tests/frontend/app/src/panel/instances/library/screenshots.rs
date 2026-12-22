@@ -52,6 +52,9 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
     click(&mut window, "screenshots.search");
     window.simulate_keystrokes("d a w n");
     wait_for(&mut window, "screenshot:Dawn.png");
+    window.simulate_keystrokes("ctrl-a");
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("screenshots-clear").is_none());
     assert!(window.debug_bounds("screenshot:Frame.png").is_none());
     click(&mut window, "screenshot:Dawn.png");
     wait_for(&mut window, "instance-shot-preview");
@@ -63,6 +66,12 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
 }
 
 fn verify_groups(window: &mut VisualTestContext) {
+    click(window, "screenshots-select-day-0");
+    wait_for(window, "screenshots-selected-3");
+    click(window, "screenshots-select-day-0");
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("screenshots-clear").is_none());
+    click(window, "screenshots-select-day-0");
     click(window, "screenshots-day-today");
     window.update(|w, cx| w.draw(cx).clear(cx));
     assert!(window.debug_bounds("screenshot:Frame.png").is_none());
@@ -82,6 +91,15 @@ fn verify_selection(app: &TestAppContext, window: &mut VisualTestContext) {
     ]
     .map(|name| window.debug_bounds(name).unwrap().center());
     cards.sort_by(|a, b| f32::from(a.x).total_cmp(&f32::from(b.x)));
+    window.simulate_mouse_down(cards[0], gpui::MouseButton::Left, Modifiers::default());
+    window.simulate_mouse_move(cards[1], gpui::MouseButton::Left, Modifiers::default());
+    window.simulate_mouse_up(cards[1], gpui::MouseButton::Left, Modifiers::default());
+    wait_for(window, "screenshots-selected-2");
+    window.simulate_keystrokes("ctrl-a");
+    wait_for(window, "screenshots-selected-3");
+    window.simulate_keystrokes("escape");
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("screenshots-clear").is_none());
     window.simulate_click(
         cards[0],
         Modifiers {
@@ -198,11 +216,40 @@ fn screenshot_center_persists_group_membership_without_moving_files() {
     window.simulate_keystrokes("space d a w n space");
     click(&mut window, "screenshots-save-group");
     wait_for(&mut window, "screenshots.duplicate-name");
+    window.simulate_keystrokes("escape");
+    click(&mut window, "screenshots-rename-group");
+    wait_for(&mut window, "screenshots-save-group");
+    window.simulate_keystrokes("n i g h t");
+    click(&mut window, "screenshots-save-group");
+    wait_for(&mut window, "screenshots-active:night");
+    verify_compact_languages(&mut window);
+    wait_for(&mut window, "screenshot:Frame.png");
     let data = DataDir::isolated(root.path()).unwrap();
     let saved = axlauncher_state::load_settings(&data).unwrap();
-    let group = saved.data.screenshot_groups().get("dawn").unwrap();
+    assert!(!saved.data.screenshot_groups().contains_key("dawn"));
+    let group = saved.data.screenshot_groups().get("night").unwrap();
     assert_eq!(group.len(), 1);
     assert!(group.iter().any(|key| key.ends_with("/Frame.png")));
     assert!(directory.join("screenshots/Frame.png").is_file());
     app.quit();
+}
+
+fn verify_compact_languages(window: &mut VisualTestContext) {
+    use axlauncher_core::desktop::settings::LauncherLanguage;
+    for language in [
+        LauncherLanguage::TraditionalChinese,
+        LauncherLanguage::SimplifiedChinese,
+        LauncherLanguage::English,
+    ] {
+        window.update(|w, cx| {
+            crate::i18n::set_language(language, cx);
+            w.draw(cx).clear(cx);
+        });
+        let title = window.debug_bounds("page-title").unwrap();
+        let groups = window.debug_bounds("screenshots-groups").unwrap();
+        let refresh = window.debug_bounds("screenshots-refresh").unwrap();
+        let search = window.debug_bounds("screenshots.search").unwrap();
+        assert!(groups.left() > title.right() && groups.size.width > px(50.));
+        assert!(refresh.right() <= px(720.) && search.size.width > px(100.));
+    }
 }

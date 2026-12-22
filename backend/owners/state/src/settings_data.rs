@@ -49,6 +49,7 @@ pub enum DownloadSource {
 pub enum ScreenshotGroupEdit {
     Add(String, BTreeSet<String>),
     Remove(String, BTreeSet<String>),
+    Rename { from: String, to: String },
     Delete(String),
 }
 
@@ -129,6 +130,8 @@ pub enum LauncherLanguage {
     English,
     #[serde(rename = "zh-CN")]
     SimplifiedChinese,
+    #[serde(rename = "zh-TW")]
+    TraditionalChinese,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -190,9 +193,19 @@ impl SettingsData {
             ScreenshotGroupEdit::Remove(name, keys) => {
                 self.remove_group_members(&name, &keys);
             }
+            ScreenshotGroupEdit::Rename { from, to } => self.rename_screenshot_group(&from, to),
             ScreenshotGroupEdit::Delete(name) => {
                 self.screenshot_groups.remove(&name);
             }
+        }
+    }
+
+    fn rename_screenshot_group(&mut self, from: &str, to: String) {
+        if self.screenshot_groups.contains_key(&to) {
+            return;
+        }
+        if let Some(members) = self.screenshot_groups.remove(from) {
+            self.screenshot_groups.insert(to, members);
         }
     }
 

@@ -160,3 +160,45 @@ fn a_saved_download_limit_survives_renaming_and_other_settings_edits() {
         );
     }
 }
+
+#[test]
+fn screenshot_group_rename_preserves_existing_destinations_and_members() {
+    let mut settings = SettingsData::default();
+    for name in ["one", "two"] {
+        settings.apply_change(SettingsChange::ScreenshotGroup(ScreenshotGroupEdit::Add(
+            name.to_owned(),
+            [format!("{name}/Frame.png")].into(),
+        )));
+    }
+    for to in ["two", "three"] {
+        settings.apply_change(SettingsChange::ScreenshotGroup(
+            ScreenshotGroupEdit::Rename {
+                from: "one".to_owned(),
+                to: to.to_owned(),
+            },
+        ));
+    }
+    let groups = settings.screenshot_groups();
+    assert_eq!(groups.len(), 2);
+    assert!(groups["two"].contains("two/Frame.png"));
+    assert!(groups["three"].contains("one/Frame.png"));
+}
+
+#[test]
+fn traditional_chinese_round_trips_through_launcher_settings() {
+    let temp = TempRoot::new();
+    let data = DataDir::isolated(temp.path()).unwrap();
+    let path = seed(&data, r#"{"schema_version":1,"data":{}}"#);
+    update_settings(&data, |settings| {
+        settings.apply_change(SettingsChange::LauncherLanguage(
+            LauncherLanguage::TraditionalChinese,
+        ));
+    })
+    .unwrap();
+    let document: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(document["data"]["launcher_language"], "zh-TW");
+    assert_eq!(
+        load_settings(&data).unwrap().data.launcher_language(),
+        LauncherLanguage::TraditionalChinese
+    );
+}

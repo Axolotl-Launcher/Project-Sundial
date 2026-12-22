@@ -28,7 +28,7 @@ pub(super) struct Timeline {
 }
 
 enum Row {
-    Heading(Day, usize),
+    Heading(Day, Range<usize>),
     Pictures(Range<usize>),
 }
 
@@ -113,7 +113,7 @@ impl Timeline {
         }
         let mut rows = Vec::new();
         for (day, range) in &self.sections {
-            rows.push(Row::Heading(*day, range.len()));
+            rows.push(Row::Heading(*day, range.clone()));
             rows.extend(self.section_rows(*day, range.clone(), columns));
         }
         rows
@@ -170,12 +170,15 @@ impl Grid {
 const HEADER: Pixels = px(42.);
 
 impl RootView {
-    pub(super) fn timeline_button(&self, cx: &Context<'_, Self>) -> Button {
+    pub(super) fn timeline_button(&self, compact: bool, cx: &Context<'_, Self>) -> Button {
         let enabled = !self.screenshots.timeline.flat;
         let tone = if enabled { Tone::Subtle } else { Tone::Normal };
         button("screenshots-date", tone, cx)
             .debug_selector(|| "screenshots-date".into())
-            .label(tr(cx, "screenshots.date"))
+            .accessibility_label(tr(cx, "screenshots.date"))
+            .tooltip(tr(cx, "screenshots.date"))
+            .when(compact, |button| button.icon(DesignIcon::CalendarDays))
+            .when(!compact, |button| button.label(tr(cx, "screenshots.date")))
             .toggled(enabled)
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.screenshots.timeline.flat = enabled;
@@ -197,6 +200,8 @@ impl RootView {
                 size(layout.content_width(), height)
             })
             .collect();
+        let cards = super::marquee::Cards::default();
+        let painted = cards.clone();
         let list = v_virtual_list(
             cx.entity(),
             "screenshots-grid",
@@ -204,13 +209,13 @@ impl RootView {
             move |view, range, _, cx| {
                 range
                     .filter_map(|index| rows.get(index))
-                    .map(|row| view.timeline_row(row, grid, cx))
+                    .map(|row| view.timeline_row(row, grid, &painted, cx))
                     .collect()
             },
         )
         .track_scroll(&state.scroll)
         .size_full();
-        div()
+        let surface = div()
             .relative()
             .flex_1()
             .min_h_0()
@@ -225,16 +230,23 @@ impl RootView {
                     .bottom_0()
                     .w(Scrollbar::width())
                     .child(Scrollbar::vertical(&state.scroll).viewport_from_layout()),
-            )
+            );
+        state.marquee(cards, surface, layout.inset(), cx)
     }
 
-    fn timeline_row(&self, row: &Row, grid: Grid, cx: &Context<'_, Self>) -> AnyElement {
+    fn timeline_row(
+        &self,
+        row: &Row,
+        grid: Grid,
+        painted: &super::marquee::Cards,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
         let state = &self.screenshots;
         let span = match row {
             Row::Pictures(span) => span,
-            Row::Heading(day, count) => {
+            Row::Heading(day, range) => {
                 return self
-                    .timeline_heading(*day, *count, grid.today, cx)
+                    .timeline_heading(*day, range.clone(), grid.today, cx)
                     .into_any_element();
             }
         };
@@ -242,20 +254,27 @@ impl RootView {
             let shot = state.at(position)?;
             Some(card(shot, position, state, cx))
         });
-        div()
+        let row = div()
             .grid()
             .grid_cols(u16::try_from(grid.columns).unwrap_or(1))
             .w(grid.layout.content_width())
             .h(grid.row_height)
             .pb(px(12.))
             .gap(px(12.))
-            .children(cards)
-            .into_any_element()
+            .children(cards);
+        painted.row(span.start, row).into_any_element()
     }
 
-    fn timeline_heading(&self, day: Day, count: usize, today: Date, cx: &Context<'_, Self>) -> Div {
+    fn timeline_heading(
+        &self,
+        day: Day,
+        range: Range<usize>,
+        today: Date,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let closed = self.screenshots.timeline.closed.contains(&day);
         let label = date_label(day, today, cx);
+        let count = range.len();
         let icon = if closed {
             DesignIcon::ChevronRight
         } else {
@@ -274,6 +293,34 @@ impl RootView {
             view.screenshots.prune_selection();
             cx.notify();
         }));
-        h_flex().w_full().h(HEADER).child(toggle)
+        h_flex()
+            .w_full()
+            .h(HEADER)
+            .justify_between()
+            .child(toggle)
+            .when(!closed, |row| row.child(self.select_day_button(range, cx)))
+    }
+
+    fn select_day_button(&self, range: Range<usize>, cx: &Context<'_, Self>) -> Button {
+        let selected = range
+            .clone()
+            .all(|i| self.screenshots.selection.contains(i));
+        let key = if selected {
+            "screenshots.clear-day"
+        } else {
+            "screenshots.select-day"
+        };
+        let start = range.start;
+        button(
+            ElementId::named_usize("screenshots-select-day", start),
+            Tone::Plain,
+            cx,
+        )
+        .debug_selector(move || format!("screenshots-select-day-{start}"))
+        .label(tr(cx, key))
+        .on_click(cx.listener(move |view, _, _, cx| {
+            view.screenshots.toggle_day(range.clone());
+            cx.notify();
+        }))
     }
 }
