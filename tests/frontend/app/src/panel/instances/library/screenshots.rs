@@ -298,6 +298,8 @@ fn screenshot_sort_and_refresh_follow_files_across_days_and_position_changes() {
         },
     );
     wait_for(&mut window, "screenshots-selected-1");
+    // Finish the previous scan's read so only the next scan can report a broken thumbnail.
+    wait_for(&mut window, "thumbnail-1");
     fs::write(&dawn, b"replacement").unwrap();
     click(&mut window, "screenshots-refresh");
     wait_for(&mut window, "thumbnail-broken-1");
