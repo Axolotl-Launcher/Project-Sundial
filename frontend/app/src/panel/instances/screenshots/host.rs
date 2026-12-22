@@ -50,9 +50,10 @@ impl RootView {
             return;
         };
         let target = match edit {
-            Edit::Add(name, _) | Edit::Remove(name, _) | Edit::Rename { to: name, .. } => {
-                Some(name.clone())
-            }
+            Edit::Create(name, _)
+            | Edit::Add(name, _)
+            | Edit::Remove(name, _)
+            | Edit::Rename { to: name, .. } => Some(name.clone()),
             Edit::Delete(_) => None,
         };
         self.submit_settings(
@@ -73,12 +74,23 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) {
         if let Err(error) = result {
-            self.show_operation_error(error.to_string());
+            self.show_operation_error(group_error(&error, cx));
             cx.notify();
             return;
         }
         self.screenshots.update(cx, |gallery, cx| {
             gallery.group_saved(self.settings.clone(), target, cx)
         });
+    }
+}
+
+fn group_error(
+    error: &axlauncher_core::desktop::settings::SettingsCommandError,
+    cx: &axlauncher_ui::App,
+) -> String {
+    if error.is_screenshot_group_conflict() {
+        crate::i18n::tr(cx, "screenshots.group-conflict").to_owned()
+    } else {
+        error.to_string()
     }
 }

@@ -10,7 +10,7 @@ use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Div, ElementId, IntoElement,
-    ObjectFit, PageLayout, Pixels, Scrollbar, div, h_flex, img,
+    PageLayout, Pixels, Scrollbar, div, h_flex,
     library::{self, Tone, button},
     px, size, v_flex, v_virtual_list,
 };
@@ -72,7 +72,7 @@ impl Screenshots {
             .when(!compact, |button| button.label(tr(cx, "screenshots.date")))
             .toggled(enabled)
             .on_click(cx.listener(move |view, _, _, cx| {
-                view.timeline.switch_grouping();
+                view.timeline.switch_grouping(&mut view.order);
                 view.filter_screenshots(cx);
             }))
     }
@@ -97,6 +97,7 @@ impl Screenshots {
             "screenshots-grid",
             Rc::new(heights),
             move |view, range, _, cx| {
+                view.prepare_thumbnails(range.clone().filter_map(|i| rows.get(i)), cx);
                 range
                     .filter_map(|index| rows.get(index))
                     .map(|row| view.timeline_row(row, grid, &painted, cx))
@@ -245,7 +246,6 @@ impl Screenshots {
             .instances()
             .find(|entry| selected.is_some_and(|key| entry.preference_key() == key))
             .unwrap_or_else(|| shot.instance());
-        let path = shot.path();
         let name = shot.name().to_owned();
         let caption = v_flex()
             .absolute()
@@ -276,7 +276,7 @@ impl Screenshots {
             .overflow_hidden()
             .bg(library::surface(cx))
             .cursor_pointer()
-            .child(img(path).size_full().object_fit(ObjectFit::Cover))
+            .child(self.thumbnail(position, cx))
             .child(caption)
             .child(self.selection_toggle(position, cx))
             .on_click(cx.listener(move |view, event, window, cx| {

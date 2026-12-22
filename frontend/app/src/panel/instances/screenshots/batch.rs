@@ -21,6 +21,9 @@ enum Outcome {
     Cancelled,
     Exported,
     ExportFailed,
+    PickerFailed,
+    DestinationExists,
+    Busy,
     Recycled { total: usize, failed: usize },
 }
 
@@ -72,7 +75,7 @@ impl Screenshots {
     }
 
     fn batch_tools(&self, cx: &Context<'_, Screenshots>) -> Div {
-        let busy = self.busy || self.loading.is_some();
+        let busy = self.batch_blocked();
         let export = button("screenshots-export", Tone::Normal, cx)
             .debug_selector(|| "screenshots-export".into())
             .icon(DesignIcon::Archive)
@@ -94,23 +97,42 @@ impl Screenshots {
 }
 
 impl Screenshots {
+    pub(super) fn batch_blocked(&self) -> bool {
+        self.busy || self.loading.is_some()
+    }
+
+    pub(super) fn reject_busy(&self, window: &mut Window, cx: &mut App) -> bool {
+        if self.batch_blocked() {
+            report(Outcome::Busy, window, cx);
+            return true;
+        }
+        false
+    }
+
     fn export_screenshots(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let shots = self.selected();
-        if shots.is_empty() || self.busy {
+        if shots.is_empty() || self.reject_busy(window, cx) {
             return;
         }
         let Some(start) = default_export_directory() else {
             report(Outcome::ExportFailed, window, cx);
             return;
         };
-        let picker = cx.prompt_for_new_path(&start, Some("Screenshots.zip"));
+        let name = jiff::tz::TimeZone::system()
+            .to_datetime(jiff::Timestamp::now())
+            .strftime("Screenshots-%Y-%m-%d_%H-%M-%S-%3f.zip")
+            .to_string();
+        let picker = cx.prompt_for_new_path(&start, Some(&name));
         let events = self.events.clone();
         self.busy = true;
         self.selection.exported = false;
         cx.notify();
         cx.spawn_in(window, async move |view, cx| {
-            let destination = picker.await.ok().and_then(Result::ok);
-            let outcome = save_zip(&events, shots, destination).await;
+            let outcome = match picker.await {
+                Ok(Ok(Some(path))) => save_zip(&events, shots, path).await,
+                Ok(Ok(None)) | Err(_) => Outcome::Cancelled,
+                Ok(Err(error)) => picker_failed(error),
+            };
             Self::finish(view, outcome, cx);
         })
         .detach();
@@ -122,7 +144,7 @@ impl Screenshots {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if shots.is_empty() || self.busy {
+        if shots.is_empty() || self.reject_busy(window, cx) {
             return;
         }
         let Some(data) = self.paths.clone() else {
@@ -147,18 +169,21 @@ impl Screenshots {
     }
 }
 
+fn picker_failed(error: impl std::fmt::Display) -> Outcome {
+    tracing::warn!(%error, "Could not open the screenshot export picker");
+    Outcome::PickerFailed
+}
+
 async fn save_zip(
     events: &DesktopEvents,
     shots: Vec<Screenshot>,
-    destination: Option<Option<std::path::PathBuf>>,
+    path: std::path::PathBuf,
 ) -> Outcome {
-    let path = match destination {
-        Some(Some(path)) => path,
-        Some(None) => return Outcome::Cancelled,
-        None => return Outcome::ExportFailed,
-    };
     match export(events, shots, path).await {
         Ok(()) => Outcome::Exported,
+        Err(axlauncher_core::desktop::instances::InstanceCommandError::DestinationExists) => {
+            Outcome::DestinationExists
+        }
         Err(error) => {
             tracing::warn!(%error, "Could not export screenshots");
             Outcome::ExportFailed
@@ -239,6 +264,18 @@ fn report(outcome: Outcome, window: &mut Window, cx: &mut App) {
         Outcome::Exported => (
             NotificationType::Success,
             tr(cx, "screenshots.exported").to_owned(),
+        ),
+        Outcome::Busy => (
+            NotificationType::Error,
+            tr(cx, "screenshots.busy").to_owned(),
+        ),
+        Outcome::PickerFailed => (
+            NotificationType::Error,
+            tr(cx, "screenshots.picker-failed").to_owned(),
+        ),
+        Outcome::DestinationExists => (
+            NotificationType::Error,
+            tr(cx, "screenshots.export-exists").to_owned(),
         ),
         Outcome::ExportFailed => (
             NotificationType::Error,

@@ -336,7 +336,7 @@ impl Screenshots {
         }
         window.close_dialog(cx);
         let edit = match form {
-            GroupForm::Create(keys) => Edit::Add(name, keys.clone()),
+            GroupForm::Create(keys) => Edit::Create(name, keys.clone()),
             GroupForm::Rename(old) => Edit::Rename {
                 from: old.clone(),
                 to: name,

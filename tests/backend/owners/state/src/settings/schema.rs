@@ -163,21 +163,40 @@ fn a_saved_download_limit_survives_renaming_and_other_settings_edits() {
 
 #[test]
 fn screenshot_group_rename_preserves_existing_destinations_and_members() {
+    use ScreenshotGroupEdit as Edit;
     let mut settings = SettingsData::default();
     for name in ["one", "two"] {
-        settings.apply_change(SettingsChange::ScreenshotGroup(ScreenshotGroupEdit::Add(
-            name.to_owned(),
-            [format!("{name}/Frame.png")].into(),
-        )));
+        settings
+            .edit_screenshot_group(Edit::Create(
+                name.to_owned(),
+                [format!("{name}/Frame.png")].into(),
+            ))
+            .unwrap();
     }
-    for to in ["two", "three"] {
-        settings.apply_change(SettingsChange::ScreenshotGroup(
-            ScreenshotGroupEdit::Rename {
-                from: "one".to_owned(),
-                to: to.to_owned(),
-            },
-        ));
+    let before = settings.clone();
+    for edit in [
+        Edit::Create("two".into(), ["unexpected".into()].into()),
+        Edit::Add("gone".into(), ["unexpected".into()].into()),
+        Edit::Remove("gone".into(), std::collections::BTreeSet::new()),
+        Edit::Delete("gone".into()),
+        Edit::Rename {
+            from: "gone".into(),
+            to: "three".into(),
+        },
+        Edit::Rename {
+            from: "one".into(),
+            to: "two".into(),
+        },
+    ] {
+        assert!(settings.edit_screenshot_group(edit).is_none());
+        assert_eq!(settings, before);
     }
+    settings
+        .edit_screenshot_group(Edit::Rename {
+            from: "one".into(),
+            to: "three".into(),
+        })
+        .unwrap();
     assert_eq!(
         settings.screenshot_group_names().collect::<Vec<_>>(),
         ["three", "two"]
@@ -213,4 +232,25 @@ fn traditional_chinese_round_trips_through_launcher_settings() {
         load_settings(&data).unwrap().data.launcher_language(),
         LauncherLanguage::TraditionalChinese
     );
+}
+
+#[test]
+fn invalid_screenshot_groups_leave_persisted_settings_unchanged() {
+    use ScreenshotGroupEdit as Edit;
+    let temp = TempRoot::new();
+    let paths = DataDir::isolated(temp.path()).unwrap();
+    let save = |edit| {
+        try_update_settings(&paths, |settings| {
+            settings
+                .edit_screenshot_group(edit)
+                .ok_or(SettingsError::InvalidScreenshotGroup)
+        })
+    };
+    save(Edit::Create("one".into(), ["Frame.png".into()].into())).unwrap();
+    let before = load_settings(&paths).unwrap().data;
+    for name in ["", " ", " a", "a\nb", &"a".repeat(65), "one"] {
+        let result = save(Edit::Create(name.into(), std::collections::BTreeSet::new()));
+        assert!(matches!(result, Err(SettingsError::InvalidScreenshotGroup)));
+        assert_eq!(load_settings(&paths).unwrap().data, before);
+    }
 }

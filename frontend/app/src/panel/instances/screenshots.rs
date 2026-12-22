@@ -24,6 +24,7 @@ mod groups;
 mod host;
 mod marquee;
 mod selection;
+mod thumbnails;
 mod timeline;
 mod viewer;
 
@@ -51,6 +52,7 @@ pub(in crate::panel) struct Screenshots {
     focus: axlauncher_ui::FocusHandle,
     input: Entity<InputState>,
     gallery: Gallery,
+    thumbnails: thumbnails::Thumbnails,
     visible: Vec<usize>,
     timeline: timeline::Timeline,
     selection: selection::Selection,
@@ -69,6 +71,7 @@ impl Screenshots {
         self.settings = None;
         self.loading = None;
         self.gallery = Gallery::default();
+        self.thumbnails = thumbnails::Thumbnails::default();
         self.visible.clear();
         self.selection = selection::Selection::default();
     }
@@ -179,6 +182,7 @@ impl Screenshots {
             focus: cx.focus_handle(),
             input,
             gallery: Gallery::default(),
+            thumbnails: thumbnails::Thumbnails::default(),
             visible: Vec::new(),
             timeline: timeline::Timeline::default(),
             selection: selection::Selection::default(),
@@ -241,11 +245,14 @@ impl Screenshots {
     ) {
         self.loading = None;
         self.failed = result.is_err();
+        let previous = self.selection_snapshot();
+        self.thumbnails = thumbnails::Thumbnails::default();
         self.gallery = result.unwrap_or_else(|error| {
             tracing::warn!(%error, "Screenshot scan failed");
             Gallery::default()
         });
         self.filter(cx);
+        self.restore_selection(previous);
         cx.notify();
     }
 

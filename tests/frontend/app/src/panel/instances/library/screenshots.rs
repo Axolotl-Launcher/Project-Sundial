@@ -30,6 +30,7 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
     click(&mut window, "screenshots-refresh");
     wait_for(&mut window, "screenshot:Frame.png");
     verify_grid_columns(&mut window);
+    verify_busy_viewer(&app, &mut window);
     verify_selection(&app, &mut window);
     verify_groups(&mut window);
     click(&mut window, "screenshots.search");
@@ -142,19 +143,7 @@ fn verify_selection(app: &TestAppContext, window: &mut VisualTestContext) {
 
 fn verify_batch(app: &TestAppContext, window: &mut VisualTestContext) {
     click(window, "screenshots-delete");
-    window.run_until_parked();
-    let cancel = window.update(|w, cx| {
-        w.draw(cx).clear(cx);
-        axlauncher_ui::accessibility_snapshots(w)
-            .into_iter()
-            .find(|node| {
-                node.path().last()
-                    == Some(&axlauncher_ui::ElementId::from("quiet-confirmation-cancel"))
-            })
-            .unwrap()
-            .bounds()
-    });
-    window.simulate_click(cancel.center(), Modifiers::default());
+    cancel_recycle(window);
     wait_for(window, "screenshots-selected-3");
     click(window, "screenshots-export");
     assert!(app.did_prompt_for_new_path());
@@ -194,16 +183,7 @@ fn screenshot_center_persists_group_membership_without_moving_files() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
     window.simulate_resize(size(px(720.), px(560.)));
-    let directory = app.read(|cx| {
-        view.read(cx)
-            .instances
-            .entries()
-            .next()
-            .unwrap()
-            .location()
-            .working_directory()
-            .to_owned()
-    });
+    let directory = first_directory(&app, &view);
     super::browser::seed_browser(&directory);
     click(&mut window, "navigate-screenshots");
     wait_for(&mut window, "screenshot:Frame.png");
@@ -265,4 +245,108 @@ fn verify_compact_languages(window: &mut VisualTestContext) {
         assert!(groups.left() > title.right() && groups.size.width > px(50.));
         assert!(refresh.right() <= px(720.) && search.size.width > px(100.));
     }
+}
+
+#[test]
+fn screenshot_sort_and_refresh_follow_files_across_days_and_position_changes() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    window.simulate_resize(size(px(1080.), px(820.)));
+    let directory = first_directory(&app, &view);
+    super::browser::seed_browser(&directory);
+    let photos = directory.join("screenshots");
+    let dawn = photos.join("Dawn.png");
+    fs::copy(photos.join("Frame.png"), &dawn).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&dawn)
+        .unwrap()
+        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000))
+        .unwrap();
+    click(&mut window, "navigate-screenshots");
+    wait_for(&mut window, "screenshots-day-today");
+    wait_for(&mut window, "thumbnail-1");
+    click(&mut window, "screenshots-sort");
+    window.simulate_keystrokes("end enter");
+    wait_for(&mut window, "screenshot:Dawn.png");
+    assert!(window.debug_bounds("screenshots-day-today").is_none());
+    let first = window.debug_bounds("screenshot:Dawn.png").unwrap();
+    assert!(first.left() < window.debug_bounds("screenshot:Frame.png").unwrap().left());
+    window.simulate_click(
+        first.center(),
+        Modifiers {
+            control: true,
+            ..Modifiers::default()
+        },
+    );
+    wait_for(&mut window, "screenshots-selected-1");
+    fs::copy(&dawn, photos.join("Before.png")).unwrap();
+    click(&mut window, "screenshots-refresh");
+    wait_for(&mut window, "screenshot:Before.png");
+    wait_for(&mut window, "screenshots-selected-1");
+    click(&mut window, "screenshot:Dawn.png");
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("screenshots-clear").is_none());
+    let moved = window.debug_bounds("screenshot:Dawn.png").unwrap();
+    window.simulate_click(
+        moved.center(),
+        Modifiers {
+            control: true,
+            ..Modifiers::default()
+        },
+    );
+    wait_for(&mut window, "screenshots-selected-1");
+    fs::write(&dawn, b"replacement").unwrap();
+    click(&mut window, "screenshots-refresh");
+    wait_for(&mut window, "thumbnail-broken-1");
+    assert!(window.debug_bounds("screenshots-clear").is_none());
+    click(&mut window, "screenshots-date");
+    wait_for(&mut window, "screenshots-day-today");
+    app.quit();
+}
+
+fn first_directory(app: &TestAppContext, view: &Entity<RootView>) -> std::path::PathBuf {
+    app.read(|cx| {
+        view.read(cx)
+            .instances
+            .entries()
+            .next()
+            .unwrap()
+            .location()
+            .working_directory()
+            .to_owned()
+    })
+}
+
+fn verify_busy_viewer(app: &TestAppContext, window: &mut VisualTestContext) {
+    click(window, "screenshots-select-day-0");
+    click(window, "screenshots-export");
+    assert!(app.did_prompt_for_new_path());
+    click(window, "screenshots-clear");
+    click(window, "screenshot:Frame.png");
+    wait_for(window, "instance-shot-preview");
+    click(window, "screenshot-recycle");
+    wait_for(window, "instance-shot-preview");
+    app.simulate_new_path_selection(|_| None);
+    window.run_until_parked();
+    click(window, "screenshot-recycle");
+    cancel_recycle(window);
+}
+
+fn cancel_recycle(window: &mut VisualTestContext) {
+    window.run_until_parked();
+    let cancel = window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        axlauncher_ui::accessibility_snapshots(w)
+            .into_iter()
+            .find(|node| {
+                node.path().last()
+                    == Some(&axlauncher_ui::ElementId::from("quiet-confirmation-cancel"))
+            })
+            .unwrap()
+            .bounds()
+    });
+    window.simulate_click(cancel.center(), Modifiers::default());
 }

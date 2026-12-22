@@ -55,6 +55,9 @@ fn by_date(visible: &[usize], shots: &[Screenshot], order: Order) -> Vec<(Day, V
 impl Timeline {
     pub(super) fn arrange(&mut self, visible: &mut [usize], shots: &[Screenshot], order: Order) {
         self.sections.clear();
+        if order == Order::Name {
+            self.flat = true;
+        }
         if self.flat {
             return;
         }
@@ -81,7 +84,10 @@ impl Timeline {
         !self.flat
     }
 
-    pub(super) fn switch_grouping(&mut self) {
+    pub(super) fn switch_grouping(&mut self, order: &mut Order) {
+        if *order == Order::Name {
+            *order = Order::Newest;
+        }
         self.flat = !self.flat;
     }
 

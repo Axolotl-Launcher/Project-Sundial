@@ -10,7 +10,7 @@ use axlauncher_ui::{
     library::{Tone, button},
     px,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) struct Drag {
     pub(super) origin: axlauncher_ui::Point<axlauncher_ui::Pixels>,
@@ -58,7 +58,60 @@ impl Screenshots {
     }
 }
 
+#[derive(Default)]
+pub(super) struct Snapshot {
+    shots: BTreeMap<String, super::Screenshot>,
+    anchor: Option<String>,
+    exported: bool,
+}
+
+impl Snapshot {
+    fn restore(&self, shot: &super::Screenshot, position: usize, selection: &mut Selection) {
+        let key = shot.key();
+        if !self
+            .shots
+            .get(&key)
+            .is_some_and(|old| shot.same_capture(old))
+        {
+            return;
+        }
+        selection.positions.insert(position);
+        if self.anchor.as_ref() == Some(&key) {
+            selection.anchor = Some(position);
+        }
+    }
+}
+
 impl Screenshots {
+    pub(super) fn selection_snapshot(&self) -> Snapshot {
+        Snapshot {
+            shots: self
+                .selected()
+                .into_iter()
+                .map(|shot| (shot.key(), shot))
+                .collect(),
+            anchor: self
+                .selection
+                .anchor
+                .and_then(|pos| self.at(pos))
+                .map(super::Screenshot::key),
+            exported: self.selection.exported,
+        }
+    }
+
+    pub(super) fn restore_selection(&mut self, previous: Snapshot) {
+        if previous.shots.is_empty() {
+            return;
+        }
+        let mut selection = Selection::default();
+        for position in self.timeline.expanded(self.visible.len()) {
+            let shot = &self.gallery.screenshots[self.visible[position]];
+            previous.restore(shot, position, &mut selection);
+        }
+        selection.exported = previous.exported && selection.positions.len() == previous.shots.len();
+        self.selection = selection;
+    }
+
     pub(super) fn select_all_visible(&mut self) {
         self.selection.exported = false;
         self.selection.positions = self.timeline.expanded(self.visible.len()).collect();

@@ -141,18 +141,48 @@ impl Screenshot {
         self.item.modified_time()
     }
 
+    /// Matches a previous scan only when both snapshots carry a complete file stamp.
+    pub fn same_capture(&self, previous: &Self) -> bool {
+        self.source.key == previous.source.key
+            && self.name() == previous.name()
+            && self.modified().is_some()
+            && self.modified() == previous.modified()
+            && self.item.size().is_some()
+            && self.item.size() == previous.item.size()
+    }
+
+    pub fn thumbnail(&self, events: &DesktopEvents) -> Reply<Vec<u8>, BrowseError> {
+        let shot = self.clone();
+        query(events, move || shot.thumbnail_png())
+    }
+
+    fn thumbnail_png(&self) -> io::Result<Vec<u8>> {
+        let image = artwork::decode(&self.image_bytes()?, false)?;
+        if image.width() > 640 || image.height() > 360 {
+            return artwork::encode(image.thumbnail(640, 360));
+        }
+        artwork::encode(image)
+    }
+
     pub fn load(&self, events: &DesktopEvents) -> Reply<Picture, BrowseError> {
         let shot = self.clone();
         query(events, move || shot.picture())
     }
 
-    fn picture(&self) -> io::Result<Picture> {
+    fn image_bytes(&self) -> io::Result<Vec<u8>> {
         const MAX_BYTES: u64 = 64 * 1024 * 1024;
         let mut bytes = Vec::new();
-        self.open()?.take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
+        let mut file = self.open()?;
+        file.by_ref().take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
+        self.verify(&file)?;
         if bytes.len() as u64 > MAX_BYTES {
             return Err(io::ErrorKind::FileTooLarge.into());
         }
+        Ok(bytes)
+    }
+
+    fn picture(&self) -> io::Result<Picture> {
+        let bytes = self.image_bytes()?;
         let image = artwork::decode(&bytes, false)?;
         let (width, height) = (image.width(), image.height());
         let png = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
@@ -223,13 +253,20 @@ pub fn export(
     destination: PathBuf,
 ) -> Reply<(), InstanceCommandError> {
     submit(events, EventScope::System, move || {
-        write_archive(&shots, &destination).map_err(edit_error)
+        write_archive(&shots, &destination).map_err(|error| match error.kind() {
+            io::ErrorKind::AlreadyExists => InstanceCommandError::DestinationExists,
+            _ => edit_error(error),
+        })
     })
 }
 
 fn write_archive(shots: &[Screenshot], destination: &Path) -> io::Result<()> {
     if shots.is_empty() {
         return Err(io::ErrorKind::InvalidInput.into());
+    }
+    // Fail fast, but still commit atomically without replacing a racing writer.
+    if destination.try_exists()? {
+        return Err(io::ErrorKind::AlreadyExists.into());
     }
     let mut staging = AtomicFile::new(destination)?;
     let mut zip = ZipWriter::new(staging.file());

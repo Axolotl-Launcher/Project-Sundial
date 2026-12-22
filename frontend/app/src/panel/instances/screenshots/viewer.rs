@@ -34,6 +34,7 @@ struct Viewer {
     loading: Option<Task<()>>,
     image: Option<Arc<Image>>,
     dimensions: String,
+    batch_blocked: bool,
 }
 
 impl Screenshots {
@@ -51,7 +52,9 @@ impl Screenshots {
             .into_iter()
             .filter_map(|i| self.at(i).cloned())
             .collect();
+        let gallery = cx.entity();
         let viewer = cx.new(|cx| {
+            cx.observe(&gallery, Self::sync_viewer).detach();
             let mut viewer = Viewer {
                 items,
                 position,
@@ -61,6 +64,7 @@ impl Screenshots {
                 loading: None,
                 image: None,
                 dimensions: String::new(),
+                batch_blocked: self.batch_blocked(),
             };
             viewer.load(cx);
             viewer
@@ -70,6 +74,15 @@ impl Screenshots {
         open_viewer(viewer, window, cx);
     }
 
+    fn sync_viewer(
+        viewer: &mut Viewer,
+        gallery: axlauncher_ui::Entity<Self>,
+        cx: &mut Context<'_, Viewer>,
+    ) {
+        viewer.batch_blocked = gallery.read(cx).batch_blocked();
+        cx.notify();
+    }
+
     fn viewer_request(
         &mut self,
         _: &axlauncher_ui::Entity<Viewer>,
@@ -77,6 +90,9 @@ impl Screenshots {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if matches!(request, ViewerRequest::Recycle(_)) && self.reject_busy(window, cx) {
+            return;
+        }
         // The subscription holds a weak viewer. Keep the dialog alive through delivery.
         window.close_dialog(cx);
         match request {
@@ -276,6 +292,8 @@ impl Viewer {
             .on_click(move |_, _, cx| cx.reveal_path(&path));
         let shot = shot.clone();
         let remove = button("screenshot-recycle", Tone::Plain, cx)
+            .debug_selector(|| "screenshot-recycle".into())
+            .disabled(self.batch_blocked)
             .icon(DesignIcon::Trash)
             .tooltip(tr(cx, "screenshots.recycle"))
             .accessibility_label(tr(cx, "screenshots.recycle"))

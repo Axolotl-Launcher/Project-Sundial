@@ -90,7 +90,11 @@ fn export_preserves_duplicate_names_and_never_overwrites_a_destination() {
     assert_ne!(shots[0].key(), shots[1].key());
     let path = temp.path().join("album.zip");
     write_archive(&shots, &path).unwrap();
-    assert!(write_archive(&shots[..1], &path).is_err());
+    fs::remove_file(shots[0].path()).unwrap();
+    assert_eq!(
+        write_archive(&shots[..1], &path).unwrap_err().kind(),
+        io::ErrorKind::AlreadyExists
+    );
     let mut zip = zip::ZipArchive::new(File::open(path).unwrap()).unwrap();
     assert_eq!(zip.len(), 2);
     for (index, shot) in shots.iter().enumerate() {
@@ -114,6 +118,15 @@ fn stale_selections_cannot_copy_export_or_recycle_a_replacement() {
     let picture = photo.picture().unwrap();
     assert_eq!((picture.width, picture.height), (50, 30));
     assert_eq!(picture.png, fs::read(&path).unwrap());
+    let thumb = image::load_from_memory(&photo.thumbnail_png().unwrap()).unwrap();
+    assert_eq!((thumb.width(), thumb.height()), (50, 30));
+    assert!(photo.same_capture(&workspace(&data).screenshots[0]));
+    image::RgbaImage::new(800, 600).save(&path).unwrap();
+    let updated = &workspace(&data).screenshots[0];
+    assert!(!photo.same_capture(updated));
+    assert!(photo.thumbnail_png().is_err());
+    let thumb = image::load_from_memory(&updated.thumbnail_png().unwrap()).unwrap();
+    assert_eq!((thumb.width(), thumb.height()), (480, 360));
     fs::write(&path, b"changed").unwrap();
     let archive = temp.path().join("photos.zip");
     assert!(photo.picture().is_err());
@@ -130,13 +143,15 @@ fn link_substitution_cannot_redirect_a_selected_file() {
     let data = DataDir::isolated(temp.path()).unwrap();
     let folder = profile_folder(&data, "Links");
     let path = folder.join("test.png");
-    fs::write(&path, b"source").unwrap();
+    image::RgbaImage::new(32, 16).save(&path).unwrap();
+    let original = fs::read(&path).unwrap();
     let shots = workspace(&data).screenshots;
     let outside = temp.path().join("outside.png");
     fs::rename(&path, &outside).unwrap();
     std::os::unix::fs::symlink(&outside, &path).unwrap();
     assert!(workspace(&data).screenshots.is_empty());
     assert!(shots[0].open().is_err());
+    assert!(shots[0].thumbnail_png().is_err());
     assert!(shots[0].recycle_checked(&data.into()).is_err());
-    assert_eq!(fs::read(outside).unwrap(), b"source");
+    assert_eq!(fs::read(outside).unwrap(), original);
 }

@@ -99,6 +99,15 @@ impl std::fmt::Display for SettingsCommandError {
     }
 }
 
+impl SettingsCommandError {
+    pub fn is_screenshot_group_conflict(&self) -> bool {
+        matches!(
+            self,
+            Self::Settings(axlauncher_state::SettingsError::InvalidScreenshotGroup)
+        )
+    }
+}
+
 impl std::error::Error for SettingsCommandError {}
 
 impl From<SchedulerError> for SettingsCommandError {
@@ -178,6 +187,7 @@ pub struct PreparedSettings {
 #[derive(Debug, Clone)]
 pub(super) enum SettingsMutation {
     Changes(Vec<SettingsChange>),
+    ScreenshotGroup(super::ScreenshotGroupEdit),
     Roots(super::roots::RootChange),
     Heap {
         expected: MemoryAllocation,
@@ -280,10 +290,10 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
             SettingsChangeView::Home,
             SettingsChange::Home(value.clone()),
         )),
-        SettingsRequest::ScreenshotGroup(edit) => Ok(single(
-            SettingsChangeView::ScreenshotGroups,
-            SettingsChange::ScreenshotGroup(edit.clone()),
-        )),
+        SettingsRequest::ScreenshotGroup(edit) => Ok(PreparedSettings {
+            view: SettingsChangeView::ScreenshotGroups,
+            mutation: SettingsMutation::ScreenshotGroup(edit.clone()),
+        }),
         SettingsRequest::InstanceFavorite(key, enabled) => Ok(single(
             SettingsChangeView::InstanceFavorites,
             SettingsChange::InstanceFavorite(key.clone(), *enabled),
