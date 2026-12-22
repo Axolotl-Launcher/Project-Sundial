@@ -196,7 +196,12 @@ impl Discover {
         let description = details
             .description
             .map(|description| project_content::document(&self.renderer, description, cx));
+        let safety = super::sidebar::Safety::load(&details.project, self.events.runtime(), cx);
+        if let Some(state) = &safety {
+            cx.observe(state, |_, _, cx| cx.notify()).detach();
+        }
         ProjectOutput {
+            safety,
             project: details.project,
             profile: details.profile,
             counterpart: details.counterpart,

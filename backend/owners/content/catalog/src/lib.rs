@@ -4,6 +4,7 @@
 
 pub mod bbsmc;
 pub mod curseforge;
+pub mod modgrade;
 pub mod modrinth;
 pub mod news;
 pub mod wallpapers;

@@ -18,6 +18,18 @@ mod download;
 pub(in crate::desktop) mod equivalences;
 mod identity;
 pub mod images;
+pub use axlauncher_content_catalog::modgrade::{
+    Error as ModgradeError, Project as ModgradeProject, Report as ModgradeReport,
+    Status as ModgradeStatus,
+};
+
+pub fn modgrade_report(
+    runtime: &super::DesktopRuntime,
+    key: ModgradeProject,
+) -> Result<Option<ModgradeReport>, ModgradeError> {
+    runtime.block_on(axlauncher_content_catalog::modgrade::lookup(key))
+}
+
 pub use axlauncher_content_catalog::news::{
     Article as NewsArticle, Body as NewsBody, Error as NewsError, Page as NewsPage,
 };

@@ -40,6 +40,7 @@ mod project_labels;
 #[path = "discover/toolbar/scope.rs"]
 mod scope;
 mod selection;
+mod sidebar;
 #[path = "discover/toolbar/target.rs"]
 mod target;
 mod toolbar;
@@ -111,6 +112,7 @@ enum Output {
 }
 
 struct ProjectOutput {
+    safety: Option<Entity<sidebar::Safety>>,
     project: ProjectSummary,
     profile: axlauncher_core::desktop::content_catalog::ProjectProfile,
     counterpart: Option<ProjectSummary>,

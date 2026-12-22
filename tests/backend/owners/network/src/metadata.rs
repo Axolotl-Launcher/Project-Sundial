@@ -213,3 +213,12 @@ async fn read_request(listener: &TcpListener) -> TcpStream {
     {}
     lines.into_inner().into_inner()
 }
+
+#[test]
+fn service_unavailable_only_starts_a_cooldown_with_retry_after() {
+    let mut headers = reqwest::header::HeaderMap::new();
+    let status = StatusCode::SERVICE_UNAVAILABLE;
+    assert_eq!(super::cooldown_seconds(status, &headers), None);
+    headers.insert(reqwest::header::RETRY_AFTER, "83".parse().unwrap());
+    assert_eq!(super::cooldown_seconds(status, &headers), Some(83));
+}

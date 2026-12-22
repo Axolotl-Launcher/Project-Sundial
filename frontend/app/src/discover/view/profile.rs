@@ -20,7 +20,8 @@ use crate::i18n::{interpolate, tr};
 
 #[path = "profile/chips.rs"]
 mod chips;
-use chips::{chip, compact_group, wrap};
+use super::super::sidebar::{section, section_surface};
+use chips::{chip, compact_group, game_ranges, wrap};
 
 impl Discover {
     pub(super) fn project_profile(
@@ -30,6 +31,10 @@ impl Discover {
         cx: &mut App,
     ) -> Div {
         let profile = &output.profile;
+        let risk = output
+            .safety
+            .as_ref()
+            .is_some_and(|s| s.read(cx).elevated());
         let authors = profile
             .contributors
             .iter()
@@ -44,7 +49,9 @@ impl Discover {
             .w_full()
             .min_w_0()
             .gap_3()
+            .when(risk, |column| column.children(output.safety.clone()))
             .children(compatibility(profile, key.clone(), window, cx))
+            .when(!risk, |column| column.children(output.safety.clone()))
             .when(!profile.links.is_empty(), |column| {
                 let links = profile
                     .links
@@ -129,24 +136,6 @@ impl Discover {
                 })),
         )
     }
-}
-
-fn section(title: &'static str, cx: &App) -> Div {
-    section_surface(cx).child(drawer_section(tr(cx, title), None, cx))
-}
-
-fn section_surface(cx: &App) -> Div {
-    v_flex()
-        .w_full()
-        .min_w_0()
-        .gap_3()
-        .p_4()
-        .rounded_xl()
-        .bg(cx.theme().group_box)
-        .border_1()
-        .border_color(cx.theme().border)
-        .text_sm()
-        .text_color(cx.theme().foreground)
 }
 
 pub(super) fn profile_placeholder(cx: &App) -> Div {
@@ -253,43 +242,6 @@ fn group(key: &'static str, items: Div, cx: &App) -> Div {
         .gap_1p5()
         .child(group_heading(key, cx))
         .child(items)
-}
-
-/// Collapse consecutive patch releases only. A gap always starts another chip.
-fn game_ranges(games: &[String]) -> Vec<String> {
-    let mut result = Vec::new();
-    let mut versions = games.iter().map(String::as_str).peekable();
-    while let Some(newest) = versions.next() {
-        let mut oldest = newest;
-        while let Some(previous) = versions.next_if(|candidate| adjacent(oldest, candidate)) {
-            oldest = previous;
-        }
-        result.push(if oldest == newest {
-            newest.into()
-        } else {
-            format!("{oldest}–{newest}")
-        });
-    }
-    result
-}
-
-fn adjacent(newer: &str, older: &str) -> bool {
-    let Some((series, patch)) = newer.rsplit_once('.') else {
-        return false;
-    };
-    if !series.contains('.') || !series.split('.').all(|part| part.parse::<u32>().is_ok()) {
-        return false;
-    }
-    let previous = older
-        .strip_prefix(series)
-        .and_then(|s| s.strip_prefix('.'))
-        .unwrap_or("");
-    let previous = if older == series {
-        Some(0)
-    } else {
-        previous.parse::<u32>().ok()
-    };
-    matches!((patch.parse::<u32>(), previous), (Ok(a), Some(b)) if b.checked_add(1) == Some(a))
 }
 
 fn project_link(index: usize, kind: &ProjectLink, url: &str, cx: &App) -> Link {

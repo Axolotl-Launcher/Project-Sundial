@@ -185,7 +185,11 @@ fn request_error(error: reqwest::Error) -> MetadataError {
 
 fn cooldown_seconds(status: StatusCode, headers: &HeaderMap) -> Option<u32> {
     let number = |name: &str| headers.get(name)?.to_str().ok()?.parse::<u32>().ok();
-    if status != StatusCode::TOO_MANY_REQUESTS && number("x-ratelimit-remaining") != Some(0) {
+    let busy = status == StatusCode::SERVICE_UNAVAILABLE && headers.contains_key(RETRY_AFTER);
+    if !busy
+        && status != StatusCode::TOO_MANY_REQUESTS
+        && number("x-ratelimit-remaining") != Some(0)
+    {
         return None;
     }
     let retry_after = headers
