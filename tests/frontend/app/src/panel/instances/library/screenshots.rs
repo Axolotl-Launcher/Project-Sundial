@@ -156,3 +156,46 @@ fn verify_image_copy(app: &TestAppContext, window: &mut VisualTestContext) {
         ))
     });
 }
+
+#[test]
+fn screenshot_center_persists_group_membership_without_moving_files() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    window.simulate_resize(size(px(720.), px(560.)));
+    let directory = app.read(|cx| {
+        view.read(cx)
+            .instances
+            .entries()
+            .next()
+            .unwrap()
+            .location()
+            .working_directory()
+            .to_owned()
+    });
+    super::browser::seed_browser(&directory);
+    click(&mut window, "navigate-screenshots");
+    wait_for(&mut window, "screenshot:Frame.png");
+    let card = window.debug_bounds("screenshot:Frame.png").unwrap();
+    window.simulate_click(
+        card.center(),
+        Modifiers {
+            control: true,
+            ..Modifiers::default()
+        },
+    );
+    wait_for(&mut window, "screenshots-selected-1");
+    click(&mut window, "screenshots-new-group");
+    wait_for(&mut window, "screenshots-save-group");
+    window.simulate_keystrokes("d a w n");
+    click(&mut window, "screenshots-save-group");
+    wait_for(&mut window, "screenshots-delete-group");
+    wait_for(&mut window, "screenshot:Frame.png");
+    let data = DataDir::isolated(root.path()).unwrap();
+    let saved = axlauncher_state::load_settings(&data).unwrap();
+    let group = saved.data.screenshot_groups().get("dawn").unwrap();
+    assert_eq!(group.len(), 1);
+    assert!(group.iter().any(|key| key.ends_with("/Frame.png")));
+    assert!(directory.join("screenshots/Frame.png").is_file());
+    app.quit();
+}

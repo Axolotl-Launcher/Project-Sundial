@@ -118,6 +118,7 @@ impl From<axlauncher_state::SettingsError> for SettingsCommandError {
 pub enum SettingsChangeView {
     Home,
     InstanceFavorites,
+    ScreenshotGroups,
     Workspace,
     MinecraftRoots,
     Theme(ThemeChoice),
@@ -142,6 +143,7 @@ pub enum SettingsChangeView {
 pub enum SettingsRequest {
     Home(super::HomePreferences),
     InstanceFavorite(String, bool),
+    ScreenshotGroup(super::ScreenshotGroupEdit),
     Workspace(Option<PathBuf>),
     CancelWorkspaceChange,
     AddMinecraftRoot(PathBuf),
@@ -277,6 +279,10 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
         SettingsRequest::Home(value) => Ok(single(
             SettingsChangeView::Home,
             SettingsChange::Home(value.clone()),
+        )),
+        SettingsRequest::ScreenshotGroup(edit) => Ok(single(
+            SettingsChangeView::ScreenshotGroups,
+            SettingsChange::ScreenshotGroup(edit.clone()),
         )),
         SettingsRequest::InstanceFavorite(key, enabled) => Ok(single(
             SettingsChangeView::InstanceFavorites,

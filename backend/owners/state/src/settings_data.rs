@@ -44,11 +44,20 @@ pub enum DownloadSource {
     ContentFiles,
 }
 
+/// Group membership is keyed by instance identity and screenshot name, never absolute paths.
+#[derive(Debug, Clone)]
+pub enum ScreenshotGroupEdit {
+    Add(String, BTreeSet<String>),
+    Remove(String, BTreeSet<String>),
+    Delete(String),
+}
+
 /// A single preference change that leaves other settings untouched.
 #[derive(Debug, Clone)]
 pub enum SettingsChange {
     Home(axlauncher_domain::home::Preferences),
     InstanceFavorite(String, bool),
+    ScreenshotGroup(ScreenshotGroupEdit),
     Theme(ThemeChoice),
     LauncherLanguage(LauncherLanguage),
     DefaultGameLanguage(String),
@@ -67,6 +76,12 @@ pub struct SettingsData {
     theme: ThemeChoice,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     favorite_instances: BTreeSet<String>,
+    #[serde(
+        default,
+        deserialize_with = "document::read_preference",
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    screenshot_groups: BTreeMap<String, BTreeSet<String>>,
     #[serde(default, deserialize_with = "document::read_preference")]
     home: axlauncher_domain::home::Preferences,
     /// The language of the launcher interface.
@@ -163,6 +178,30 @@ impl SettingsData {
         self.home.servers.get(key).map_or(&[], Vec::as_slice)
     }
 
+    pub fn screenshot_groups(&self) -> &BTreeMap<String, BTreeSet<String>> {
+        &self.screenshot_groups
+    }
+
+    fn edit_screenshot_group(&mut self, edit: ScreenshotGroupEdit) {
+        match edit {
+            ScreenshotGroupEdit::Add(name, keys) => {
+                self.screenshot_groups.entry(name).or_default().extend(keys);
+            }
+            ScreenshotGroupEdit::Remove(name, keys) => {
+                self.remove_group_members(&name, &keys);
+            }
+            ScreenshotGroupEdit::Delete(name) => {
+                self.screenshot_groups.remove(&name);
+            }
+        }
+    }
+
+    fn remove_group_members(&mut self, name: &str, keys: &BTreeSet<String>) {
+        if let Some(members) = self.screenshot_groups.get_mut(name) {
+            members.retain(|key| !keys.contains(key));
+        }
+    }
+
     pub fn is_favorite(&self, key: &str) -> bool {
         self.favorite_instances.contains(key)
     }
@@ -204,6 +243,7 @@ impl SettingsData {
             SettingsChange::InstanceFavorite(key, false) => {
                 self.favorite_instances.remove(&key);
             }
+            SettingsChange::ScreenshotGroup(edit) => self.edit_screenshot_group(edit),
             SettingsChange::Home(value) => self.home = value,
             SettingsChange::Theme(theme) => self.theme = theme,
             SettingsChange::LauncherLanguage(language) => {
@@ -261,6 +301,7 @@ impl Default for SettingsData {
             use_fallen_proxy: false,
             use_doh: default_use_doh(),
             favorite_instances: BTreeSet::new(),
+            screenshot_groups: BTreeMap::new(),
             home: axlauncher_domain::home::Preferences::default(),
             extra: BTreeMap::new(),
         }

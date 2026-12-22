@@ -67,7 +67,7 @@ impl Screenshots {
         self.selection.anchor = self.selection.anchor.filter(|i| open.contains(i));
     }
 
-    pub(super) fn selection_tools(&self, cx: &Context<'_, RootView>) -> Div {
+    pub(super) fn selection_tools(&self, root: &RootView, cx: &Context<'_, RootView>) -> Div {
         let count = self.selection.positions.len().to_string();
         let status = if self.selection.exported {
             div()
@@ -107,6 +107,7 @@ impl Screenshots {
             .child(div().flex_1())
             .child(all)
             .child(clear)
+            .child(root.membership_menu(cx))
             .child(self.batch_tools(cx))
     }
 

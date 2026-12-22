@@ -15,6 +15,7 @@ use axlauncher_ui::{
 };
 
 mod batch;
+mod groups;
 mod selection;
 mod timeline;
 mod viewer;
@@ -33,6 +34,7 @@ pub(in crate::panel) struct Screenshots {
     visible: Vec<usize>,
     timeline: timeline::Timeline,
     selection: selection::Selection,
+    group: Option<String>,
     instance: Option<String>,
     order: Order,
     loading: Option<Task<()>>,
@@ -63,13 +65,25 @@ impl Screenshots {
         })
     }
 
-    fn filter(&mut self, cx: &App) {
+    fn filter(
+        &mut self,
+        settings: Option<&axlauncher_core::desktop::settings::SettingsSnapshot>,
+        cx: &App,
+    ) {
+        let members = self
+            .group
+            .as_ref()
+            .and_then(|name| settings?.screenshot_groups().get(name));
+        if members.is_none() {
+            self.group = None;
+        }
         self.selection = selection::Selection::default();
         let search = self.input.read(cx).value().trim().to_lowercase();
         let shots = &self.gallery.screenshots;
         self.visible = shots
             .iter()
             .enumerate()
+            .filter(|(_, shot)| members.is_none_or(|keys| keys.contains(&shot.key())))
             .filter_map(|(index, shot)| self.matches_shot(shot, &search).then_some(index))
             .collect();
         self.visible.sort_by(|a, b| {
@@ -93,6 +107,8 @@ impl Screenshots {
             Some("screenshots.partial")
         } else if self.gallery.screenshots.is_empty() {
             Some("screenshots.empty")
+        } else if self.group.is_some() && self.visible.is_empty() {
+            Some("screenshots.no-members")
         } else if self.visible.is_empty() {
             Some("library.no-results")
         } else {
@@ -116,6 +132,7 @@ impl RootView {
             visible: Vec::new(),
             timeline: timeline::Timeline::default(),
             selection: selection::Selection::default(),
+            group: None,
             instance: None,
             order: Order::default(),
             loading: None,
@@ -138,7 +155,7 @@ impl RootView {
 
     fn filter_screenshots(&mut self, cx: &mut Context<'_, Self>) {
         self.screenshots.scroll = VirtualListScrollHandle::new();
-        self.screenshots.filter(cx);
+        self.screenshots.filter(self.settings.as_ref(), cx);
         cx.notify();
     }
 
@@ -174,7 +191,7 @@ impl RootView {
             tracing::warn!(%error, "Screenshot scan failed");
             Gallery::default()
         });
-        state.filter(cx);
+        state.filter(self.settings.as_ref(), cx);
         cx.notify();
     }
 
@@ -236,6 +253,7 @@ impl RootView {
                     .text_color(cx.theme().muted_foreground),
             )
             .child(div().flex_1())
+            .child(self.group_bar(cx))
             .child(self.timeline_button(cx))
             .child(
                 button("screenshots-refresh", Tone::Normal, cx)
@@ -268,7 +286,7 @@ impl RootView {
                 page.child(self.screenshot_grid(layout, cx))
             })
             .when(self.screenshots.selection.active(), |page| {
-                page.child(self.screenshots.selection_tools(cx))
+                page.child(self.screenshots.selection_tools(self, cx))
             })
             .into_any_element()
     }

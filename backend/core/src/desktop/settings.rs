@@ -19,8 +19,8 @@ pub use axlauncher_domain::{
 };
 pub use axlauncher_state::locations::{PendingWorkspace, WorkspaceAction, WorkspaceStage};
 pub use axlauncher_state::{
-    DownloadSource, LauncherLanguage, MinecraftRoot, SETTINGS_SCHEMA_VERSION, SourcePreference,
-    ThemeChoice,
+    DownloadSource, LauncherLanguage, MinecraftRoot, SETTINGS_SCHEMA_VERSION, ScreenshotGroupEdit,
+    SourcePreference, ThemeChoice,
 };
 pub use command::{
     SettingsChangeView, SettingsCommandError, SettingsCommitted, SettingsOutcome, SettingsReply,
