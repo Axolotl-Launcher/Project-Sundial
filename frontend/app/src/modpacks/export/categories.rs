@@ -144,7 +144,7 @@ impl ExportPage {
             .px_4()
             .h(px(58.))
             .when(row.nested, |line| line.ml(ENTRY_INDENT).h(px(50.)))
-            .hover(|s| s.bg(axlauncher_ui::SurfaceLevels::current(cx).raised))
+            .hover(|s| s.bg(cx.theme().list_hover))
             .child(check)
             .child(
                 Icon::new(row.icon)

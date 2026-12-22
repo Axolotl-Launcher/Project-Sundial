@@ -4,7 +4,7 @@
 use super::*;
 
 #[test]
-fn home_dock_and_version_block_use_the_blue_gray_metrics() {
+fn home_dock_and_version_block_keep_their_original_metrics() {
     assert_eq!((DOCK_HEIGHT, DOCK_RADIUS), (px(84.), px(20.)));
     assert_eq!(
         (DOCK_START, DOCK_END, DOCK_STAT_GAP),

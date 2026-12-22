@@ -9,7 +9,7 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_state::profile::{self, Game};
 use axlauncher_storage::{DataDir, DataPath, InstanceFiles};
-use axlauncher_ui::{AppContext, Palette, WindowOptions, kit, px, size};
+use axlauncher_ui::{ActiveTheme, AppContext, Palette, WindowOptions, kit, px, size};
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
 #[test]
@@ -93,6 +93,7 @@ fn home_switches_between_an_empty_cover_and_installed_pack_artwork() -> gpui::Re
     choose(&mut window, "Pack");
     assert_eq!(selected(), "Pack");
     super::super::tests::wait_for(&mut window, "home-instance-cover");
+    verify_cover_fade(&mut window);
     app.read(|cx| {
         let root = view.read(cx);
         let entry = root.instances.selected().unwrap();
@@ -108,6 +109,37 @@ fn home_switches_between_an_empty_cover_and_installed_pack_artwork() -> gpui::Re
     assert!(window.debug_bounds("home-instance-cover").is_none());
     app.quit();
     Ok(())
+}
+
+fn verify_cover_fade(window: &mut VisualTestContext) {
+    for (palette, color, opacity) in [
+        (Palette::Light, 0xFFFFFF, 0.98),
+        (Palette::Dark, 0x131418, 0.97),
+    ] {
+        let (quads, scale, background) = window.update(|w, cx| {
+            palette.apply(cx);
+            w.draw(cx).clear(cx);
+            (w.painted_quads(), w.scale_factor(), cx.theme().background)
+        });
+        let bounds = window
+            .debug_bounds("home-instance-cover")
+            .unwrap()
+            .scale(scale);
+        let tint = gpui::Hsla::from(gpui::rgb(color));
+        let fade = gpui::linear_gradient(
+            180.,
+            gpui::linear_color_stop(tint.opacity(opacity), 0.),
+            gpui::linear_color_stop(background, 1.),
+        );
+        assert!(
+            quads.iter().any(|q| {
+                q.bounds.bottom() == bounds.bottom()
+                    && q.bounds.size.width == bounds.size.width
+                    && q.background == fade
+            }),
+            "{palette:?} cover must fade into the workspace"
+        );
+    }
 }
 
 fn add_pack(profiles: &std::path::Path) -> gpui::Result<()> {

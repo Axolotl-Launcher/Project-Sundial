@@ -351,5 +351,5 @@ fn file_surface(id: String, cx: &App) -> axlauncher_ui::Stateful<Div> {
         .px_4()
         .rounded(px(13.))
         .bg(library::surface(cx))
-        .hover(|s| s.bg(axlauncher_ui::SurfaceLevels::current(cx).raised))
+        .hover(|s| s.bg(cx.theme().list_hover))
 }

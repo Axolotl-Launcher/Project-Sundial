@@ -54,7 +54,7 @@ impl Discover {
             .enumerate()
             .map(|(index, project)| self.render_row(index, project, images, window, cx))
             .collect();
-        list_surface(rows)
+        list_surface(rows, cx)
     }
 
     fn render_row(
@@ -231,11 +231,12 @@ impl Discover {
     }
 }
 
-pub(super) fn list_surface(rows: Vec<AnyElement>) -> AnyElement {
+pub(super) fn list_surface(rows: Vec<AnyElement>, cx: &App) -> AnyElement {
     v_flex()
         .w_full()
         .overflow_hidden()
         .rounded(LIST_RADIUS)
+        .shadow(axlauncher_ui::panel_shadow(cx))
         .children(rows)
         .into_any_element()
 }
@@ -243,7 +244,12 @@ pub(super) fn list_surface(rows: Vec<AnyElement>) -> AnyElement {
 fn action(id: ElementId, emphasized: bool, surface: Surface, cx: &App) -> Button {
     match surface {
         Surface::Card => card_action(id, emphasized, cx),
-        Surface::Row if emphasized => shape(axlauncher_ui::primary_button(id, false, cx), surface),
+        Surface::Row if emphasized => shape(
+            axlauncher_ui::tonal_button(id, false, cx)
+                .border_1()
+                .border_color(cx.theme().primary.opacity(0.28)),
+            surface,
+        ),
         Surface::Row => shape(secondary_button(id, false, cx), surface),
     }
 }

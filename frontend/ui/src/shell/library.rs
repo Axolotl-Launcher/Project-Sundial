@@ -7,14 +7,10 @@ use crate::{
     ActiveTheme, App, Button, ButtonVariants, DesignIcon, Div, ElementId, FontWeight, Hsla, Icon,
     Palette, div, h_flex, linear_color_stop, linear_gradient, px, rgb, rgba, v_flex,
 };
-use gpui_kit::component::ThemeMode;
 use gpui_kit::component::{Colorize, button::ButtonCustomVariant};
 
 pub fn surface(cx: &App) -> Hsla {
-    match Palette::current(cx).mode() {
-        ThemeMode::Dark => rgb(0x292b3b).into(),
-        ThemeMode::Light => rgb(Palette::current(cx).colors().card).into(),
-    }
+    cx.theme().group_box
 }
 
 pub fn track(cx: &App) -> Div {
@@ -22,7 +18,8 @@ pub fn track(cx: &App) -> Div {
         .rounded(px(11.))
         .p(px(3.))
         .gap(px(2.))
-        .bg(Palette::current(cx).colors().recessed())
+        .bg(cx.theme().tab_bar_segmented)
+        .shadow(crate::surfaces::track_outline(cx))
 }
 
 pub fn tools(cx: &App) -> Div {
@@ -33,7 +30,8 @@ pub fn tools(cx: &App) -> Div {
         .gap_2()
         .p(px(7.))
         .rounded(px(17.))
-        .bg(Palette::current(cx).colors().recessed())
+        .bg(cx.theme().tab_bar_segmented)
+        .shadow(crate::surfaces::track_outline(cx))
 }
 
 #[derive(Clone, Copy)]
@@ -42,37 +40,31 @@ pub enum Tone {
     Subtle,
     Normal,
     Strong,
+    Primary,
 }
 
 pub fn button(id: impl Into<ElementId>, tone: Tone, cx: &App) -> Button {
     let theme = cx.theme();
-    let plain = matches!(tone, Tone::Plain);
-    let fill = match (tone, Palette::current(cx).mode()) {
-        (Tone::Plain, _) => rgba(0).into(),
-        (Tone::Subtle, ThemeMode::Dark) => rgb(0x323547).into(),
-        (Tone::Normal, ThemeMode::Dark) => rgb(0x41455b).into(),
-        (Tone::Strong, ThemeMode::Dark) => rgb(0x505672).into(),
-        (Tone::Subtle, _) => surface(cx),
-        (Tone::Normal, _) => theme.secondary,
-        (Tone::Strong, _) => theme.foreground.mix_oklab(theme.secondary, 0.10),
+    let raised = |button: Button, fill: Hsla| {
+        let variant = ButtonCustomVariant::new(cx)
+            .color(fill)
+            .foreground(theme.foreground)
+            .hover(theme.foreground.mix_oklab(fill, 0.07))
+            .active(theme.secondary_active);
+        button
+            .custom(variant)
+            .bg(fill)
+            .shadow(crate::control_shadow(cx))
     };
-    let text = if plain {
-        theme.muted_foreground
-    } else {
-        theme.foreground
+    let button = Button::new(id);
+    let button = match tone {
+        Tone::Primary => button.primary(),
+        Tone::Plain => button.ghost().text_color(theme.sidebar_foreground),
+        Tone::Subtle => raised(button, surface(cx)),
+        Tone::Normal => raised(button, theme.secondary),
+        Tone::Strong => raised(button, rgb(Palette::current(cx).colors().toolbar).into()),
     };
-    let variant = ButtonCustomVariant::new(cx)
-        .color(fill)
-        .foreground(text)
-        .hover(if plain {
-            theme.foreground.opacity(0.08)
-        } else {
-            theme.foreground.mix_oklab(fill, 0.08)
-        })
-        .active(theme.secondary_active);
-    Button::new(id)
-        .custom(variant)
-        .when(!plain, |b| b.bg(fill))
+    button
         .h(px(36.))
         .rounded(px(10.))
         .px_3()
@@ -157,6 +149,7 @@ pub fn settings_group_with_actions(
         .rounded(px(15.))
         .p_4()
         .bg(surface(cx))
+        .shadow(crate::panel_shadow(cx))
         .child(heading)
 }
 
@@ -229,7 +222,7 @@ pub fn theme_choice(
     selected: bool,
     cx: &App,
 ) -> Button {
-    let colors = palette.colors();
+    let colors = Palette::current(cx).colors();
     let icon = match palette {
         Palette::Dark => DesignIcon::Moon,
         Palette::Light => DesignIcon::Sun,
@@ -242,7 +235,7 @@ pub fn theme_choice(
         .h_7()
         .text_sm()
         .font_weight(FontWeight::SEMIBOLD)
-        .text_color(muted)
+        .text_color(if selected { accent } else { muted })
         .child(Icon::new(icon).size_4())
         .child(div().flex_1().min_w_0().child(label))
         .when(selected, |row| {
@@ -251,11 +244,11 @@ pub fn theme_choice(
                     .size_5()
                     .justify_center()
                     .rounded_full()
-                    .bg(accent)
+                    .bg(cx.theme().primary)
                     .child(
                         Icon::new(DesignIcon::Check)
                             .size_4()
-                            .text_color(colors.recessed()),
+                            .text_color(cx.theme().primary_foreground),
                     ),
             )
         });
@@ -273,7 +266,11 @@ pub fn theme_choice(
         } else {
             cx.theme().border
         })
-        .bg(colors.recessed())
+        .bg(if selected {
+            rgb(colors.project_selected).into()
+        } else {
+            colors.recessed()
+        })
         .child(
             v_flex()
                 .w_full()
@@ -293,7 +290,7 @@ fn theme_sample(palette: Palette) -> Div {
         .px_2()
         .gap_1()
         .rounded_t_md()
-        .bg(rgb(colors.toolbar))
+        .bg(rgb(colors.panel_edge))
         .children([accent, muted, muted].map(|color| div().size_1().rounded_full().bg(color)));
     let rail = v_flex()
         .gap_1()
@@ -303,10 +300,10 @@ fn theme_sample(palette: Palette) -> Div {
         .h_full()
         .rounded_md()
         .overflow_hidden()
-        .bg(colors.recessed());
+        .bg(rgb(colors.workspace));
     v_flex()
         .rounded_md()
-        .bg(rgb(colors.card))
+        .bg(rgb(colors.pane))
         .child(title)
         .child(h_flex().p_1p5().gap_2().h_20().child(rail).child(art))
 }

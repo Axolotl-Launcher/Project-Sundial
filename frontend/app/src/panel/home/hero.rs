@@ -6,9 +6,8 @@
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Div, Hsla, Pixels, QuietMenuItem,
-    TagKind, div, h_flex, library, linear_color_stop, linear_gradient, px, quiet_dropdown, tag,
-    v_flex,
+    Anchor, AnyElement, App, Context, DesignIcon, Div, Pixels, QuietMenuItem, TagKind, div, h_flex,
+    home_backdrop, library, px, quiet_dropdown, tag, v_flex,
 };
 
 use crate::i18n::tr;
@@ -18,10 +17,6 @@ use crate::panel::instances::{loader_kind, loader_label};
 use super::launch::{self, HERO};
 use super::picker::Placement;
 use super::{Geometry, RootView};
-
-const FADE_HEIGHT: Pixels = px(300.);
-/// Opacity of the page color at the fade's five evenly spaced stops.
-const FADE_STOPS: [f32; 5] = [0., 0.2, 0.6, 0.9, 1.];
 
 impl RootView {
     pub(super) fn home_hero(
@@ -39,15 +34,16 @@ impl RootView {
         let instance = self.instances.selected();
         let leaving = (1. - progress / 0.55).clamp(0., 1.);
 
+        let frame = frame.child(home_backdrop(
+            instance.and_then(|entry| self.instance_cover(entry)),
+            cx,
+        ));
         if instance.is_none() && leaving == 0. {
             return frame;
         }
         let Some(instance) = instance else {
             return frame.child(self.home_empty(geometry, cx).opacity(leaving));
         };
-        let frame = frame.when_some(self.instance_cover(instance), |frame, image| {
-            cover(frame, image, cx)
-        });
         if leaving == 0. {
             return frame;
         }
@@ -206,47 +202,4 @@ impl RootView {
             )
             .child(div().children(account_block(&self.accounts, AccountPlacement::Home, cx)))
     }
-}
-
-fn cover(frame: Div, artwork: AnyElement, cx: &App) -> Div {
-    frame
-        .child(
-            div()
-                .absolute()
-                .inset_0()
-                .debug_selector(|| "home-instance-cover".into())
-                .child(artwork),
-        )
-        .child(cover_shade(cx))
-        .child(page_fade(cx))
-}
-
-/// Darkens the cover toward the start edge, where the text sits.
-fn cover_shade(cx: &App) -> Div {
-    let page = cx.theme().background;
-    div().absolute().inset_0().bg(linear_gradient(
-        90.,
-        linear_color_stop(page.opacity(0.78), 0.),
-        linear_color_stop(page.opacity(0.18), 0.75),
-    ))
-}
-
-/// Fades the cover into the page color so the next section starts without a seam.
-fn page_fade(cx: &App) -> Div {
-    let page = cx.theme().background;
-    let band = FADE_HEIGHT / (FADE_STOPS.len() - 1) as f32;
-    let bands = FADE_STOPS.windows(2).map(|stops| {
-        let (from, to): (Hsla, Hsla) = (page.opacity(stops[0]), page.opacity(stops[1]));
-        div().w_full().h(band).bg(linear_gradient(
-            180.,
-            linear_color_stop(from, 0.),
-            linear_color_stop(to, 1.),
-        ))
-    });
-    v_flex()
-        .absolute()
-        .left_0()
-        .right_0()
-        .bottom_0()
-        .children(bands)
 }

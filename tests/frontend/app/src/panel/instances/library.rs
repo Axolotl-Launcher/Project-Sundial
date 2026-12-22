@@ -9,6 +9,8 @@ use axlauncher_storage::{DataDir, DataPath};
 use axlauncher_ui::{Palette, WindowOptions, kit, px, size};
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
+#[path = "library/browser.rs"]
+mod browser;
 #[path = "library/tiles.rs"]
 mod tiles;
 
@@ -47,7 +49,6 @@ fn library_window(
     let startup = startup(DataDir::isolated(root).unwrap(), lifecycle);
     let app = TestAppContext::single();
     let (handle, view) = app.update(|cx| {
-        kit::init(cx);
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
@@ -131,106 +132,6 @@ fn assert_library_layout(window: &mut VisualTestContext, width: f32) {
         .count();
         assert_eq!(first, 3);
     }
-}
-
-#[test]
-fn instance_sections_browse_real_data_and_settings_dismisses_in_place() {
-    let root = tempfile::tempdir().unwrap();
-    let lifecycle = DesktopLifecycle::start().unwrap();
-    let (app, view, mut window) = library_window(root.path(), &lifecycle);
-    window.simulate_resize(size(px(1080.), px(800.)));
-    let directory = app.read(|cx| {
-        view.read(cx)
-            .instances
-            .entries()
-            .find(|e| e.name() == "Alpha")
-            .unwrap()
-            .location()
-            .working_directory()
-            .to_owned()
-    });
-    seed_browser(&directory);
-    click(&mut window, "tile-cover:Alpha");
-    let page = app.read(|cx| view.read(cx).page);
-    click(&mut window, "library.files");
-    verify_deep_path(&mut window);
-    click(&mut window, "browser-entry:logs");
-    wait_for(&mut window, "browser-parent");
-    wait_for(&mut window, "browser-entry:latest.log");
-    click(&mut window, "browser-parent");
-    wait_for(&mut window, "browser-entry:logs");
-    click(&mut window, "library.worlds");
-    click(&mut window, "browser-entry:First");
-    wait_for(&mut window, "browser-entry:level.dat");
-    click(&mut window, "browser-trail-0");
-    wait_for(&mut window, "browser-entry:First");
-    click(&mut window, "library.screenshots");
-    click(&mut window, "browser-entry:Frame.png");
-    wait_for(&mut window, "instance-shot-preview");
-    window.simulate_keystrokes("escape");
-    window.run_until_parked();
-    click(&mut window, "library.logs");
-    wait_for(&mut window, "log-preview");
-    click(&mut window, "instance-detail-settings");
-    wait_for(&mut window, "instance-settings");
-    window.simulate_keystrokes("escape");
-    window.run_until_parked();
-    wait_for(&mut window, "log-preview");
-    assert!(window.debug_bounds("instance-settings").is_none());
-    click(&mut window, "instances.content");
-    wait_for(&mut window, "content-index-toolbar");
-    assert_eq!(app.read(|cx| view.read(cx).page), page);
-    app.quit();
-}
-
-fn verify_deep_path(window: &mut VisualTestContext) {
-    for id in [
-        "browser-entry:first",
-        "browser-entry:second",
-        "browser-entry:third",
-        "browser-entry:fourth",
-        "browser-entry:fifth",
-    ] {
-        click(window, id);
-    }
-    wait_for(window, "browser-trail-5");
-    assert!(window.debug_bounds("browser-trail-1").is_none());
-    click(window, "browser-trail-more");
-    window.update(|w, cx| w.draw(cx).clear(cx));
-    let second = window.update(|w, _| {
-        axlauncher_ui::accessibility_snapshots(w)
-            .into_iter()
-            .find(|node| {
-                node.visible()
-                    && node.role() == Some(gpui::Role::MenuItem)
-                    && node.label() == Some("second")
-            })
-            .unwrap()
-            .bounds()
-    });
-    window.simulate_click(second.center(), Modifiers::default());
-    wait_for(window, "browser-entry:third");
-    click(window, "browser-trail-0");
-    wait_for(window, "browser-entry:logs");
-}
-
-fn seed_browser(root: &std::path::Path) {
-    use std::fs;
-    for folder in [
-        "logs",
-        "saves/First",
-        "screenshots",
-        "first/second/third/fourth/fifth",
-    ] {
-        fs::create_dir_all(root.join(folder)).unwrap();
-    }
-    fs::write(root.join("logs/latest.log"), "INFO Ready\nWARN Slow\n").unwrap();
-    fs::write(root.join("saves/First/level.dat"), "level").unwrap();
-    fs::write(
-        root.join("screenshots/Frame.png"),
-        include_bytes!("../../../../../../frontend/ui/assets/loaders/fabric.png"),
-    )
-    .unwrap();
 }
 
 pub(super) fn wait_for(window: &mut VisualTestContext, selector: &'static str) {

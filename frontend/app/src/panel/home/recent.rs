@@ -137,7 +137,7 @@ impl RootView {
                 div()
                     .flex_shrink_0()
                     .text_sm()
-                    .text_color(cx.theme().muted_foreground)
+                    .text_color(cx.theme().foreground)
                     .child(ago),
             )
             .child(
@@ -170,7 +170,7 @@ fn row_identity(instance: &Instance, cx: &App) -> Div {
             div()
                 .truncate()
                 .text_sm()
-                .text_color(cx.theme().muted_foreground)
+                .text_color(cx.theme().sidebar_foreground)
                 .child(version_text(instance, cx)),
         )
 }

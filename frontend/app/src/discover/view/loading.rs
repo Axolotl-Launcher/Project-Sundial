@@ -189,6 +189,7 @@ fn list_placeholder(cx: &App) -> AnyElement {
         (0..LOADING_ROWS)
             .map(|index| loading_row(index, cx))
             .collect(),
+        cx,
     )
 }
 

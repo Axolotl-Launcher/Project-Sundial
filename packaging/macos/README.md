@@ -3,8 +3,8 @@
 
 # macOS packaging
 
-The Rust binary is `axlauncher` from `host/macos`. A `.app` bundle needs
-three things around it; this directory holds the ones that live in the repo.
+The Rust binary is `axlauncher` from `host/macos`. Include the icon,
+property list and both font licenses in the app bundle.
 
 ## Layout a bundle must have
 
@@ -14,6 +14,8 @@ Axolotl-2.0.app/
     Info.plist
     MacOS/axlauncher        <- node scripts/desktop.ts build
     Resources/AppIcon.icns
+    Resources/licenses/NotoSansSC-OFL.txt
+    Resources/licenses/Onest-OFL.txt
 ```
 
 ## Info.plist
@@ -43,10 +45,11 @@ Axolotl-2.0.app/
 
 ```bash
 node scripts/desktop.ts build
-mkdir -p "Axolotl-2.0.app/Contents/MacOS" "Axolotl-2.0.app/Contents/Resources"
+mkdir -p "Axolotl-2.0.app/Contents/MacOS" "Axolotl-2.0.app/Contents/Resources/licenses"
 cp target/release/axlauncher "Axolotl-2.0.app/Contents/MacOS/"
 cp packaging/macos/Info.plist "Axolotl-2.0.app/Contents/"
 cp packaging/icons/axolotl-launcher.icns "Axolotl-2.0.app/Contents/Resources/AppIcon.icns"
+cp frontend/ui/assets/{NotoSansSC,Onest}-OFL.txt "Axolotl-2.0.app/Contents/Resources/licenses/"
 ```
 
 ## Signing and notarising

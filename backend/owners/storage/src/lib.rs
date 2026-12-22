@@ -13,10 +13,13 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 mod atomic_file;
+#[path = "atomic_file/fonts.rs"]
+mod fonts;
 pub use atomic_file::AtomicFile;
 pub use atomic_file::partial::{
     PartialIdentity, PartialPolicy, ResumableStage, sweep_partial_downloads,
 };
+pub use fonts::cached_fonts;
 mod credentials;
 pub use credentials::{CURSEFORGE_API_KEY, SystemCredentials, sanitize_child_environment};
 mod device_user;

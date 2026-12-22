@@ -4,9 +4,113 @@
 //! Home's launch dock and the current instance's version block.
 
 use crate::{
-    ActiveTheme, App, Div, FontWeight, IntoElement, Palette, ParentElement, SharedString, Styled,
-    SurfaceLevels, div, h_flex, px, rgb, tokens, v_flex,
+    ActiveTheme, App, Div, FontWeight, Hsla, Img, InteractiveElement, IntoElement, Palette,
+    ParentElement, SharedString, Styled, SurfaceLevels, div, h_flex, linear_color_stop,
+    linear_gradient, px, relative, rgb, tokens, v_flex,
 };
+
+const DARK_WASH: &[(f32, f32)] = &[
+    (0., 0.94),
+    (0.16, 0.82),
+    (0.31, 0.73),
+    (0.49, 0.62),
+    (0.65, 0.58),
+    (0.75, 0.27),
+    (0.86, 0.),
+];
+const LIGHT_WASH: &[(f32, f32)] = &[
+    (0., 0.95),
+    (0.16, 0.88),
+    (0.28, 0.76),
+    (0.44, 0.56),
+    (0.60, 0.50),
+    (0.70, 0.24),
+    (0.83, 0.),
+];
+const DARK_FADE: &[(f32, f32)] = &[
+    (0.65, 0.),
+    (0.76, 0.26),
+    (0.86, 0.81),
+    (0.94, 0.97),
+    (1., 1.),
+];
+const LIGHT_FADE: &[(f32, f32)] = &[
+    (0.65, 0.),
+    (0.72, 0.07),
+    (0.79, 0.40),
+    (0.86, 0.86),
+    (0.94, 0.98),
+    (1., 1.),
+];
+
+/// A horizontal wash protects the text while the far edge retains the artwork.
+/// The lower fade gives the launch controls an almost opaque background.
+pub fn home_backdrop(artwork: Option<Img>, cx: &App) -> Div {
+    let corner = super::PAGE_RADIUS;
+    let dark = cx.theme().is_dark();
+    let layer = div().absolute().inset_0();
+    let Some(image) = artwork else {
+        let top = if dark { 0x18191E } else { 0xFFFFFF };
+        let middle = SurfaceLevels::current(cx).plate;
+        return layer
+            .rounded_tl(corner)
+            .bg(gradient(180., rgb(top).into(), middle))
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded_tl(corner)
+                    .bg(linear_gradient(
+                        180.,
+                        linear_color_stop(cx.theme().background.opacity(0.), 0.67),
+                        linear_color_stop(cx.theme().background, 1.),
+                    )),
+            );
+    };
+    let wash: Hsla = rgb(if dark { 0x0D0D11 } else { 0xFFFFFF }).into();
+    let fade: Hsla = rgb(if dark { 0x131418 } else { 0xFFFFFF }).into();
+    let (horizontal, vertical) = if dark {
+        (DARK_WASH, DARK_FADE)
+    } else {
+        (LIGHT_WASH, LIGHT_FADE)
+    };
+    let side = horizontal.array_windows().map(|&[(start, a), (end, b)]| {
+        div()
+            .w(relative(end - start))
+            .h_full()
+            .rounded_tl(if start == 0. { corner } else { px(0.) })
+            .bg(gradient(90., wash.opacity(a), wash.opacity(b)))
+    });
+    let bottom = vertical.array_windows().map(|&[(start, a), (end, b)]| {
+        let to = if end == 1. {
+            cx.theme().background
+        } else {
+            fade.opacity(b)
+        };
+        div()
+            .w_full()
+            .h(relative(end - start))
+            .bg(gradient(180., fade.opacity(a), to))
+    });
+    layer
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .debug_selector(|| "home-instance-cover".into())
+                .child(image.rounded_tl(corner)),
+        )
+        .child(h_flex().absolute().inset_0().children(side))
+        .child(v_flex().absolute().inset_0().justify_end().children(bottom))
+}
+
+fn gradient(angle: f32, from: Hsla, to: Hsla) -> crate::Background {
+    linear_gradient(
+        angle,
+        linear_color_stop(from, 0.),
+        linear_color_stop(to, 1.),
+    )
+}
 
 const DOCK_HEIGHT: crate::Pixels = px(84.);
 const DOCK_RADIUS: crate::Pixels = px(20.);

@@ -33,6 +33,21 @@ pub struct StartupState {
     pub notice: Option<String>,
 }
 
+impl StartupState {
+    /// Loads cached fonts when data paths are available. If startup could not
+    /// resolve them, decode in memory so the error notice is still readable.
+    pub fn load_fonts(
+        &self,
+        digests: &[[u8; 32]],
+        unpack: impl FnOnce() -> io::Result<Vec<Vec<u8>>>,
+    ) -> io::Result<Vec<Vec<u8>>> {
+        match &self.paths {
+            Some(paths) => axlauncher_storage::cached_fonts(&paths.0, digests, unpack),
+            None => unpack(),
+        }
+    }
+}
+
 /// Everything the frontend needs from a completed desktop bootstrap.
 pub struct StartupSnapshot {
     pub state: StartupState,
