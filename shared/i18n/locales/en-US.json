@@ -960,6 +960,8 @@
   "screenshots.add": "Manage groups",
   "screenshots.add-to": "Add to {name}",
   "screenshots.remove": "Remove from group",
+  "screenshots.invalid-name": "Enter a name with 1–64 characters and no control characters.",
+  "screenshots.duplicate-name": "This group already exists. Choose a different name.",
   "screenshots.group-name": "Group name",
   "screenshots.create": "Create",
   "screenshots.no-members": "No screenshots in this group match your filters.",

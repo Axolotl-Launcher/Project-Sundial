@@ -7,8 +7,9 @@ use crate::i18n::{interpolate, tr};
 use axlauncher_core::desktop::settings::{ScreenshotGroupEdit as Edit, SettingsRequest};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, ConfirmationKind, Context, DesignIcon, DialogFooter, Disableable, Div,
-    Entity, Focusable, InputState, QuietMenuItem, WeakEntity, Window, WindowExt, h_flex,
+    ActiveTheme, Anchor, AnyElement, App, ConfirmationKind, Context, DesignIcon, DialogFooter,
+    Disableable, Div, Entity, Focusable, InputState, QuietMenuItem, WeakEntity, Window, WindowExt,
+    div, h_flex,
     library::{Tone, button},
     open_quiet_confirmation, open_quiet_dialog, primary_button, px, quiet_dropdown,
     secondary_button, text_input,
@@ -232,6 +233,7 @@ fn show_create(
 ) {
     let first = Cell::new(true);
     let keys = Rc::new(keys);
+    let error = Rc::new(Cell::new(None));
     open_quiet_dialog(window, cx, move |dialog, window, cx| {
         if first.replace(false) {
             let focus = input.read(cx).focus_handle(cx);
@@ -240,10 +242,17 @@ fn show_create(
         let cancel = secondary_button("screenshots-cancel-create", false, cx)
             .label(tr(cx, "content-index.cancel"))
             .on_click(|_, window, cx| window.close_dialog(cx));
-        let create = group_submit(input.clone(), keys.clone(), root.clone(), cx);
+        let create = group_submit(input.clone(), keys.clone(), root.clone(), error.clone(), cx);
         dialog
             .title(tr(cx, "screenshots.new-group"))
             .child(text_input(&input, false, cx).aria_label(tr(cx, "screenshots.group-name")))
+            .children(error.get().map(|key| {
+                div()
+                    .debug_selector(move || String::from(key))
+                    .text_sm()
+                    .text_color(cx.theme().danger)
+                    .child(tr(cx, key))
+            }))
             .footer(DialogFooter::new().child(cancel).child(create))
     });
 }
@@ -252,20 +261,50 @@ fn group_submit(
     input: Entity<InputState>,
     keys: Rc<BTreeSet<String>>,
     root: WeakEntity<RootView>,
+    error: Rc<Cell<Option<&'static str>>>,
     cx: &App,
 ) -> axlauncher_ui::Button {
     primary_button("screenshots-save-group", false, cx)
         .debug_selector(|| "screenshots-save-group".into())
         .label(tr(cx, "screenshots.create"))
         .on_click(move |_, window, cx| {
-            let name = input.read(cx).value().trim().to_owned();
-            if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
-                return;
-            }
-            window.close_dialog(cx);
             root.update(cx, |view, cx| {
-                view.save_group(Edit::Add(name, (*keys).clone()), window, cx)
+                view.create_checked(&input, &keys, &error, window, cx)
             })
             .unwrap_or_else(closed);
         })
+}
+
+impl RootView {
+    fn create_checked(
+        &self,
+        input: &Entity<InputState>,
+        keys: &BTreeSet<String>,
+        error: &Cell<Option<&'static str>>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let name = input.read(cx).value().trim().to_owned();
+        let issue = self.group_name_issue(&name);
+        error.set(issue);
+        if issue.is_some() {
+            let focus = input.read(cx).focus_handle(cx);
+            focus.focus(window, cx);
+            window.refresh();
+            return;
+        }
+        window.close_dialog(cx);
+        self.save_group(Edit::Add(name, keys.clone()), window, cx);
+    }
+
+    fn group_name_issue(&self, name: &str) -> Option<&'static str> {
+        if name.is_empty() || name.chars().count() > 64 || name.chars().any(char::is_control) {
+            return Some("screenshots.invalid-name");
+        }
+        self.settings
+            .as_ref()?
+            .screenshot_groups()
+            .contains_key(name)
+            .then_some("screenshots.duplicate-name")
+    }
 }

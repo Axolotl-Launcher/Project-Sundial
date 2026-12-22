@@ -187,10 +187,17 @@ fn screenshot_center_persists_group_membership_without_moving_files() {
     wait_for(&mut window, "screenshots-selected-1");
     click(&mut window, "screenshots-new-group");
     wait_for(&mut window, "screenshots-save-group");
+    click(&mut window, "screenshots-save-group");
+    wait_for(&mut window, "screenshots.invalid-name");
     window.simulate_keystrokes("d a w n");
     click(&mut window, "screenshots-save-group");
     wait_for(&mut window, "screenshots-delete-group");
     wait_for(&mut window, "screenshot:Frame.png");
+    click(&mut window, "screenshots-new-group");
+    wait_for(&mut window, "screenshots-save-group");
+    window.simulate_keystrokes("space d a w n space");
+    click(&mut window, "screenshots-save-group");
+    wait_for(&mut window, "screenshots.duplicate-name");
     let data = DataDir::isolated(root.path()).unwrap();
     let saved = axlauncher_state::load_settings(&data).unwrap();
     let group = saved.data.screenshot_groups().get("dawn").unwrap();
