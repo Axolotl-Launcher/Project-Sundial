@@ -154,7 +154,7 @@ impl RootView {
             self.discover
                 .update(cx, |view, cx| view.window_activated(cx));
         }
-        if self.page == Page::Screenshots {
+        if self.page == Page::Screenshots && !self.screenshots.busy() {
             self.refresh_screenshots(cx);
         }
         if self.page == Page::Instances {

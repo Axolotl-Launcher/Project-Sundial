@@ -29,6 +29,14 @@ impl Selection {
 }
 
 impl Screenshots {
+    pub(super) fn selected(&self) -> Vec<super::Screenshot> {
+        self.selection
+            .positions
+            .iter()
+            .filter_map(|i| self.at(*i).cloned())
+            .collect()
+    }
+
     pub(super) fn select(&mut self, position: usize, shift: bool) {
         if position >= self.visible.len() {
             return;
@@ -90,6 +98,7 @@ impl Screenshots {
             .child(div().flex_1())
             .child(all)
             .child(clear)
+            .child(self.batch_tools(cx))
     }
 
     pub(super) fn selection_toggle(&self, position: usize, cx: &Context<'_, RootView>) -> Div {

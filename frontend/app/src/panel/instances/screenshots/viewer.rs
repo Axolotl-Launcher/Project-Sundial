@@ -1,0 +1,300 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Keep the order in which the user opened the viewer, even while a scan completes.
+use super::{RootView, Screenshot, batch};
+use crate::i18n::tr;
+use axlauncher_core::desktop::{
+    events::DesktopEvents,
+    instance_queries::{BrowseError, screenshots::Picture},
+};
+use axlauncher_ui::prelude::*;
+use axlauncher_ui::{
+    ActiveTheme, App, Button, ClipboardItem, Context, DesignIcon, Disableable, Div, FocusHandle,
+    Image, ImageFormat, KeyDownEvent, NotificationType, ObjectFit, Render, Task, WeakEntity,
+    Window, WindowExt, div, h_flex, img,
+    library::{Tone, button},
+    open_quiet_dialog, px, quiet_toast, v_flex,
+};
+use std::{cell::Cell, sync::Arc};
+
+struct Viewer {
+    owner: WeakEntity<RootView>,
+    events: DesktopEvents,
+    items: Vec<Screenshot>,
+    position: usize,
+    instance: Option<String>,
+    focus: FocusHandle,
+    loading: Option<Task<()>>,
+    image: Option<Arc<Image>>,
+    dimensions: String,
+}
+
+impl RootView {
+    pub(super) fn view_screenshot(
+        &self,
+        position: usize,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let state = &self.screenshots;
+        let visible: Vec<_> = state.timeline.expanded(state.visible.len()).collect();
+        let Some(position) = visible.iter().position(|i| *i == position) else {
+            return;
+        };
+        let items = visible
+            .into_iter()
+            .filter_map(|i| state.at(i).cloned())
+            .collect();
+        let owner = cx.weak_entity();
+        let viewer = cx.new(|cx| {
+            let mut viewer = Viewer {
+                owner,
+                items,
+                position,
+                events: self.events.clone(),
+                instance: state.instance.clone(),
+                focus: cx.focus_handle(),
+                loading: None,
+                image: None,
+                dimensions: String::new(),
+            };
+            viewer.load(cx);
+            viewer
+        });
+        open_viewer(viewer, window, cx);
+    }
+}
+
+fn open_viewer(viewer: axlauncher_ui::Entity<Viewer>, window: &mut Window, cx: &mut App) {
+    let first = Cell::new(true);
+    open_quiet_dialog(window, cx, move |dialog, window, cx| {
+        if first.replace(false) {
+            let focus = viewer.read(cx).focus.clone();
+            focus.focus(window, cx);
+        }
+        dialog
+            .width((window.viewport_size().width - px(72.)).min(px(1280.)))
+            .title(tr(cx, "navigation.screenshots"))
+            .child(viewer.clone())
+    });
+}
+
+impl Viewer {
+    fn load(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(shot) = self.items.get(self.position) else {
+            return;
+        };
+        self.image = None;
+        self.dimensions.clear();
+        let reply = shot.load(&self.events);
+        self.loading = Some(cx.spawn(async move |viewer, cx| {
+            let result = reply.await;
+            viewer
+                .update(cx, |viewer, cx| viewer.loaded(result, cx))
+                .unwrap_or_else(|error| tracing::debug!(%error,"Screenshot preview closed"));
+        }));
+        cx.notify();
+    }
+
+    fn loaded(&mut self, result: Result<Picture, BrowseError>, cx: &mut Context<'_, Self>) {
+        self.loading = None;
+        match result {
+            Ok(picture) => {
+                self.dimensions = format!("{} × {}", picture.width, picture.height);
+                self.image = Some(Arc::new(Image::from_bytes(ImageFormat::Png, picture.png)));
+            }
+            Err(error) => tracing::warn!(%error,"Could not preview screenshot"),
+        }
+        cx.notify();
+    }
+
+    fn step(&mut self, forward: bool, cx: &mut Context<'_, Self>) {
+        let next = if forward {
+            self.position.saturating_add(1)
+        } else {
+            self.position.saturating_sub(1)
+        };
+        if next != self.position && next < self.items.len() {
+            self.position = next;
+            self.load(cx);
+        }
+    }
+
+    fn copy(&self, window: &mut Window, cx: &mut App) {
+        let Some(image) = &self.image else {
+            return;
+        };
+        cx.write_to_clipboard(ClipboardItem::new_image(image));
+        window.push_notification(
+            quiet_toast(NotificationType::Success, tr(cx, "screenshots.copied"), cx),
+            cx,
+        );
+    }
+
+    fn key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let modifiers = event.keystroke.modifiers;
+        match event.keystroke.key.as_str() {
+            "left" => self.step(false, cx),
+            "right" => self.step(true, cx),
+            "c" if modifiers.control || modifiers.platform => self.copy(window, cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
+    fn canvas(&self, window: &Window, cx: &mut Context<'_, Self>) -> Div {
+        let frame = h_flex()
+            .justify_center()
+            .w_full()
+            .h((window.viewport_size().height - px(266.)).max(px(100.)))
+            .bg(cx.theme().background)
+            .rounded_lg()
+            .overflow_hidden();
+        if let Some(image) = self.image.clone() {
+            return frame
+                .debug_selector(|| "instance-shot-preview".into())
+                .child(img(image).size_full().object_fit(ObjectFit::Contain));
+        }
+        if self.loading.is_some() {
+            return frame.child(tr(cx, "screenshots.loading"));
+        }
+        frame.debug_selector(|| "screenshot-broken".into()).child(
+            v_flex()
+                .items_center()
+                .gap_3()
+                .text_sm()
+                .child(tr(cx, "screenshots.broken"))
+                .child(
+                    button("screenshot-retry", Tone::Normal, cx)
+                        .label(tr(cx, "content-index.refresh"))
+                        .on_click(cx.listener(|viewer, _, _, cx| viewer.load(cx))),
+                ),
+        )
+    }
+
+    fn arrow(&self, forward: bool, cx: &Context<'_, Self>) -> Button {
+        let (key, icon, disabled) = if forward {
+            (
+                "screenshots.next",
+                DesignIcon::ChevronRight,
+                self.position + 1 >= self.items.len(),
+            )
+        } else {
+            (
+                "screenshots.previous",
+                DesignIcon::ChevronLeft,
+                self.position == 0,
+            )
+        };
+        button(key, Tone::Normal, cx)
+            .icon(icon)
+            .disabled(disabled)
+            .debug_selector(move || key.into())
+            .tooltip(tr(cx, key))
+            .accessibility_label(tr(cx, key))
+            .on_click(cx.listener(move |viewer, _, window, cx| {
+                viewer.focus.focus(window, cx);
+                viewer.step(forward, cx);
+            }))
+    }
+
+    fn details(&self, shot: &Screenshot, cx: &Context<'_, Self>) -> Div {
+        let entry = shot
+            .instances()
+            .find(|entry| {
+                self.instance
+                    .as_ref()
+                    .is_some_and(|key| entry.preference_key() == *key)
+            })
+            .unwrap_or_else(|| shot.instance());
+        let directory = entry.location().directory().to_owned();
+        let owner = self.owner.clone();
+        let instance = button("screenshot-instance", Tone::Plain, cx)
+            .debug_selector(|| "screenshot-instance".into())
+            .icon(DesignIcon::Boxes)
+            .label(entry.name().to_owned())
+            .max_w(px(176.))
+            .flex_shrink_1()
+            .tooltip(entry.name().to_owned())
+            .on_click(move |_, window, cx| {
+                window.close_dialog(cx);
+                owner
+                    .update(cx, |view, cx| view.open_tile(&directory, false, window, cx))
+                    .unwrap_or_else(|error| tracing::debug!(%error,"Gallery closed"));
+            });
+        h_flex()
+            .w_full()
+            .gap_2()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_sm()
+                    .child(shot.name().to_owned()),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(self.dimensions.clone()),
+            )
+            .child(instance)
+    }
+
+    fn tools(&self, shot: &Screenshot, cx: &Context<'_, Self>) -> Div {
+        let copy = button("screenshot-copy", Tone::Normal, cx)
+            .debug_selector(|| "screenshot-copy".into())
+            .icon(DesignIcon::Copy)
+            .label(tr(cx, "screenshots.copy"))
+            .disabled(self.image.is_none())
+            .on_click(cx.listener(|viewer, _, window, cx| viewer.copy(window, cx)));
+        let path = shot.path();
+        let reveal = button("reveal-shot", Tone::Normal, cx)
+            .icon(DesignIcon::FolderOpen)
+            .tooltip(tr(cx, "content-index.reveal"))
+            .accessibility_label(tr(cx, "content-index.reveal"))
+            .on_click(move |_, _, cx| cx.reveal_path(&path));
+        let shot = shot.clone();
+        let owner = self.owner.clone();
+        let remove = button("screenshot-recycle", Tone::Plain, cx)
+            .icon(DesignIcon::Trash)
+            .tooltip(tr(cx, "screenshots.recycle"))
+            .accessibility_label(tr(cx, "screenshots.recycle"))
+            .on_click(move |_, window, cx| {
+                window.close_dialog(cx);
+                batch::confirm_recycle(vec![shot.clone()], owner.clone(), window, cx);
+            });
+        h_flex()
+            .w_full()
+            .gap_2()
+            .child(self.arrow(false, cx))
+            .child(
+                div()
+                    .text_sm()
+                    .child(format!("{} / {}", self.position + 1, self.items.len())),
+            )
+            .child(self.arrow(true, cx))
+            .child(div().flex_1())
+            .child(copy)
+            .child(reveal)
+            .child(remove)
+    }
+}
+
+impl Render for Viewer {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let Some(shot) = self.items.get(self.position) else {
+            return v_flex();
+        };
+        v_flex()
+            .w_full()
+            .gap_2()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(Self::key))
+            .child(self.details(shot, cx))
+            .child(self.canvas(window, cx))
+            .child(self.tools(shot, cx))
+    }
+}

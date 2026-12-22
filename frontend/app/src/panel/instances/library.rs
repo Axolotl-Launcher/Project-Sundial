@@ -251,7 +251,7 @@ impl RootView {
         self.library.browser = None;
     }
 
-    fn open_tile(
+    pub(super) fn open_tile(
         &mut self,
         path: &std::path::Path,
         settings: bool,

@@ -14,8 +14,10 @@ use axlauncher_ui::{
     open_quiet_dialog, px, v_flex,
 };
 
+mod batch;
 mod selection;
 mod timeline;
+mod viewer;
 
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Order {
@@ -35,6 +37,7 @@ pub(in crate::panel) struct Screenshots {
     order: Order,
     loading: Option<Task<()>>,
     failed: bool,
+    busy: bool,
     scroll: VirtualListScrollHandle,
 }
 
@@ -117,6 +120,7 @@ impl RootView {
             order: Order::default(),
             loading: None,
             failed: false,
+            busy: false,
             scroll: VirtualListScrollHandle::new(),
         }
     }
@@ -325,8 +329,8 @@ fn card(
                 if select {
                     view.screenshots.select(position, modifiers.shift);
                     cx.notify();
-                } else if let Some(shot) = view.screenshots.at(position) {
-                    preview(shot.path(), shot.name().to_owned(), window, cx);
+                } else {
+                    view.view_screenshot(position, window, cx);
                 }
             }),
         )

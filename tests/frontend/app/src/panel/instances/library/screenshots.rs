@@ -47,14 +47,15 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
         let search = window.debug_bounds("screenshots.search").unwrap();
         assert!(search.size.width > px(100.) && search.right() < px(width));
     }
-    verify_selection(&mut window);
     verify_groups(&mut window);
+    verify_selection(&app, &mut window);
     click(&mut window, "screenshots.search");
     window.simulate_keystrokes("d a w n");
     wait_for(&mut window, "screenshot:Dawn.png");
     assert!(window.debug_bounds("screenshot:Frame.png").is_none());
     click(&mut window, "screenshot:Dawn.png");
     wait_for(&mut window, "instance-shot-preview");
+    verify_image_copy(&app, &mut window);
     window.simulate_keystrokes("escape");
     click(&mut window, "navigate-instances");
     wait_for(&mut window, "tile-cover:Alpha");
@@ -73,7 +74,7 @@ fn verify_groups(window: &mut VisualTestContext) {
     wait_for(window, "screenshot:Frame.png");
 }
 
-fn verify_selection(window: &mut VisualTestContext) {
+fn verify_selection(app: &TestAppContext, window: &mut VisualTestContext) {
     let mut cards = [
         "screenshot:Dawn.png",
         "screenshot:Frame.png",
@@ -101,7 +102,56 @@ fn verify_selection(window: &mut VisualTestContext) {
     wait_for(window, "screenshots-selected-2");
     click(window, "screenshots-all");
     wait_for(window, "screenshots-selected-3");
+    verify_batch(app, window);
     click(window, "screenshots-clear");
     window.update(|w, cx| w.draw(cx).clear(cx));
     assert!(window.debug_bounds("screenshots-clear").is_none());
+}
+
+fn verify_batch(app: &TestAppContext, window: &mut VisualTestContext) {
+    click(window, "screenshots-delete");
+    window.run_until_parked();
+    let cancel = window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        axlauncher_ui::accessibility_snapshots(w)
+            .into_iter()
+            .find(|node| {
+                node.path().last()
+                    == Some(&axlauncher_ui::ElementId::from("quiet-confirmation-cancel"))
+            })
+            .unwrap()
+            .bounds()
+    });
+    window.simulate_click(cancel.center(), Modifiers::default());
+    wait_for(window, "screenshots-selected-3");
+    click(window, "screenshots-export");
+    assert!(app.did_prompt_for_new_path());
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("shots.zip");
+    app.simulate_new_path_selection(|_| Some(path.clone()));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !path.exists() {
+        window.run_until_parked();
+        assert!(std::time::Instant::now() < deadline);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let archive = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+    assert_eq!(archive.len(), 3);
+    for name in ["Frame.png", "Dawn.png", "Night.png"] {
+        assert!(
+            archive
+                .file_names()
+                .any(|entry| entry.is_ok_and(|entry| entry.ends_with(name)))
+        );
+    }
+}
+
+fn verify_image_copy(app: &TestAppContext, window: &mut VisualTestContext) {
+    click(window, "screenshot-copy");
+    app.read(|cx| {
+        assert!(matches!(
+            cx.read_from_clipboard().unwrap().entries(),
+            [gpui::ClipboardEntry::Image(_)]
+        ))
+    });
 }
