@@ -17,7 +17,7 @@ use axlauncher_core::desktop::settings::{
     SettingsSnapshot, ThemeChoice, fallen_proxy,
 };
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
-use axlauncher_ui::{AppContext, Context, Entity, InputState, Task, Window};
+use axlauncher_ui::{AppContext, Context, Entity, InputState, NotificationType, Task, Window};
 
 use crate::Loaded;
 use crate::discover::Discover;
@@ -61,7 +61,7 @@ pub(crate) struct RootView {
     ui: FrontendScheduler,
     paths: Option<DataRoot>,
     notice: Option<String>,
-    operation_feedback: Option<Result<String, String>>,
+    pending_toasts: Vec<(NotificationType, String)>,
     library: instances::Library,
     settings: Option<SettingsSnapshot>,
     settings_search: Entity<InputState>,
@@ -125,7 +125,6 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) {
         self.crash_reports.remove(directory);
-        self.operation_feedback = None;
         self.set_launch(directory, job.version_id(), Launch::Starting, cx);
         let options = SettingsSnapshot::download_options(self.settings.as_ref());
         let version = job.version_id().to_owned();
@@ -338,13 +337,14 @@ impl RootView {
         let message = message.into();
         #[cfg(feature = "dev-tools")]
         self.activity.error(message.clone());
-        self.operation_feedback = Some(Err(message));
+        self.pending_toasts.push((NotificationType::Error, message));
     }
 
     fn show_operation_success(&mut self, message: String) {
         #[cfg(feature = "dev-tools")]
         self.activity.success(message.clone());
-        self.operation_feedback = Some(Ok(message));
+        self.pending_toasts
+            .push((NotificationType::Success, message));
     }
 
     fn settings_readonly(&self) -> bool {

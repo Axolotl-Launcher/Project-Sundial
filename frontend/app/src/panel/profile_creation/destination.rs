@@ -170,12 +170,8 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let selected = self
-            .profile_creation
+        self.profile_creation
             .update(cx, |form, cx| form.select_directory(root, window, cx));
-        if selected {
-            self.operation_feedback = None;
-        }
     }
 
     fn same_creation_scope(&self, paths: &DataRoot) -> bool {

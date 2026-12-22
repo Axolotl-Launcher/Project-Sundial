@@ -116,7 +116,7 @@ impl RootView {
             download_limits: Self::new_download_limits(&loaded, window, cx),
             paths: loaded.paths,
             notice: loaded.notice,
-            operation_feedback: None,
+            pending_toasts: Vec::new(),
             library: Self::new_library(window, cx),
             settings: loaded.settings,
             settings_client: init.settings_client,

@@ -66,6 +66,10 @@ impl RootView {
         let Some(notice) = notice else {
             return;
         };
+        #[cfg(feature = "dev-tools")]
+        if matches!(outcome, ModpackTerminalOutcome::Installed { .. }) {
+            self.activity.success(notice.1.clone());
+        }
         Self::show_attempt_toast(outcome, notice, cx.entity().downgrade(), *key, window, cx);
     }
 
@@ -77,7 +81,7 @@ impl RootView {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let toast = quiet_toast(tone, message, cx);
+        let toast = quiet_toast(tone, message, cx).id1::<AttemptKey>(key);
         let toast = match *outcome {
             ModpackTerminalOutcome::NeedsOptions { .. } => quiet_toast_action(
                 toast,
