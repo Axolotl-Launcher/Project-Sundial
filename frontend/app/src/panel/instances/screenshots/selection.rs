@@ -16,6 +16,7 @@ use std::collections::BTreeSet;
 pub(super) struct Selection {
     positions: BTreeSet<usize>,
     anchor: Option<usize>,
+    pub(super) exported: bool,
 }
 
 impl Selection {
@@ -42,6 +43,7 @@ impl Screenshots {
             return;
         }
         let selection = &mut self.selection;
+        selection.exported = false;
         if let Some(anchor) = selection.anchor.filter(|_| shift) {
             let range = anchor.min(position)..=anchor.max(position);
             selection.positions.extend(
@@ -67,12 +69,24 @@ impl Screenshots {
 
     pub(super) fn selection_tools(&self, cx: &Context<'_, RootView>) -> Div {
         let count = self.selection.positions.len().to_string();
-        let label = interpolate(tr(cx, "screenshots.selected"), &[("count", &count)]);
+        let status = if self.selection.exported {
+            div()
+                .debug_selector(|| "screenshots.exported".into())
+                .child(tr(cx, "screenshots.exported"))
+        } else {
+            div()
+                .debug_selector(|| format!("screenshots-selected-{count}"))
+                .child(interpolate(
+                    tr(cx, "screenshots.selected"),
+                    &[("count", &count)],
+                ))
+        };
         let all = button("screenshots-all", Tone::Normal, cx)
             .debug_selector(|| "screenshots-all".into())
             .label(tr(cx, "screenshots.select-all"))
             .on_click(cx.listener(|view, _, _, cx| {
                 let state = &mut view.screenshots;
+                state.selection.exported = false;
                 state.selection.positions = state.timeline.expanded(state.visible.len()).collect();
                 cx.notify();
             }));
@@ -89,12 +103,7 @@ impl Screenshots {
             .gap_2()
             .px_4()
             .py_2()
-            .child(
-                div()
-                    .debug_selector(|| format!("screenshots-selected-{count}"))
-                    .text_sm()
-                    .child(label),
-            )
+            .child(status.min_w_0().truncate().text_sm())
             .child(div().flex_1())
             .child(all)
             .child(clear)

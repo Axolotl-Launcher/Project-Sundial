@@ -67,6 +67,7 @@ impl RootView {
         let picker = cx.prompt_for_new_path(&start, Some("Screenshots.zip"));
         let events = self.events.clone();
         self.screenshots.busy = true;
+        self.screenshots.selection.exported = false;
         cx.notify();
         cx.spawn_in(window, async move |view, cx| {
             let destination = picker.await.ok().and_then(Result::ok);
@@ -178,7 +179,11 @@ fn finish(view: WeakEntity<RootView>, outcome: Outcome, cx: &mut AsyncWindowCont
         if matches!(outcome, Outcome::Recycled { .. }) && view.page == Page::Screenshots {
             view.refresh_screenshots(cx);
         }
-        report(outcome, window, cx);
+        if matches!(outcome, Outcome::Exported) && view.screenshots.selection.active() {
+            view.screenshots.selection.exported = true;
+        } else {
+            report(outcome, window, cx);
+        }
         cx.notify();
     })
     .unwrap_or_else(|error| tracing::debug!(%error, "Gallery closed before batch finished"));

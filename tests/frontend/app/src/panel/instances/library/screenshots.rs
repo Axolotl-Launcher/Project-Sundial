@@ -47,8 +47,8 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
         let search = window.debug_bounds("screenshots.search").unwrap();
         assert!(search.size.width > px(100.) && search.right() < px(width));
     }
-    verify_groups(&mut window);
     verify_selection(&app, &mut window);
+    verify_groups(&mut window);
     click(&mut window, "screenshots.search");
     window.simulate_keystrokes("d a w n");
     wait_for(&mut window, "screenshot:Dawn.png");
@@ -103,6 +103,7 @@ fn verify_selection(app: &TestAppContext, window: &mut VisualTestContext) {
     click(window, "screenshots-all");
     wait_for(window, "screenshots-selected-3");
     verify_batch(app, window);
+    wait_for(window, "screenshots.exported");
     click(window, "screenshots-clear");
     window.update(|w, cx| w.draw(cx).clear(cx));
     assert!(window.debug_bounds("screenshots-clear").is_none());
