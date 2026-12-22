@@ -13,7 +13,7 @@ mod models;
 pub use models::*;
 
 const BASE: &str = "https://api.logshare.cn";
-const USER_AGENT: &str = concat!("Axolotl-Launcher/", env!("CARGO_PKG_VERSION"));
+const USER_AGENT: &str = concat!("Axolotl-2.0/", env!("CARGO_PKG_VERSION"));
 const MAX_RETRY_AFTER: u32 = 30;
 const MAX_REQUEST_BODY_BYTES: usize = 32 * 1024 * 1024;
 

@@ -175,7 +175,7 @@ fn assert_launch_layout(directory: &Path, root: &Path, version: &Version) {
         game_root: GameDir::new(root, GameLayout::Axolotl),
         game_directory: directory.into(),
         natives_directory: root.join("natives"),
-        launcher_name: "Axolotl".into(),
+        launcher_name: "Axolotl-2.0".into(),
         launcher_version: "test".into(),
         version_name: None,
         game_marker: None,

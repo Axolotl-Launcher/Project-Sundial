@@ -197,7 +197,7 @@ fn layout(root: &Path) -> Layout {
         game_root: GameDir::new(root, GameLayout::Axolotl),
         game_directory: root.join("instances").join("one"),
         natives_directory: root.join("natives"),
-        launcher_name: "Axolotl Launcher".into(),
+        launcher_name: "Axolotl-2.0".into(),
         launcher_version: "0.1.0".into(),
         version_name: None,
         game_marker: None,

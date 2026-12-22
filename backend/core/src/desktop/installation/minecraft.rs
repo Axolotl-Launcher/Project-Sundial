@@ -69,10 +69,10 @@ impl StagedMinecraftPack {
     pub(super) fn configure(
         &self,
         data: &DataDir,
-        command: worker::Command,
-    ) -> Result<worker::Command, String> {
+        command: session::Command,
+    ) -> Result<session::Command, String> {
         let lock = self.target.lock(data)?;
-        Ok(command.with_minecraft(self.target.worker_target(), lock))
+        Ok(command.with_minecraft(self.target.install_target(), lock))
     }
 
     /// Publishes a prepared pack under a fresh root install lock.
@@ -208,8 +208,8 @@ impl NativeStage {
         Ok(Arc::new([lock]))
     }
 
-    fn worker_target(&self) -> worker::MinecraftInstall {
-        worker::MinecraftInstall::staged(
+    fn install_target(&self) -> session::MinecraftInstall {
+        session::MinecraftInstall::staged(
             &self.tree,
             self.name.clone(),
             self.stage.staging().to_owned(),
@@ -303,7 +303,7 @@ impl InstallRequest {
             Err(error) => return self.reject_new_instance(error),
         };
         let instance = staged.instance();
-        let target = staged.worker_target();
+        let target = staged.install_target();
         let base = self.target.0.game_version().to_owned();
         let loader_expected = self.target.is_loader();
         let data = self.data.clone();
@@ -328,7 +328,7 @@ fn repair_command(
     data: &DataDir,
     target: Option<&str>,
     instance: &Instance,
-) -> Result<(worker::MinecraftInstall, Arc<[File]>), String> {
+) -> Result<(session::MinecraftInstall, Arc<[File]>), String> {
     if target != Some(instance.name()) {
         return Err("The repair request does not match this Minecraft instance.".into());
     }
@@ -350,7 +350,7 @@ fn repair_command(
         lock(GameAccess::EditVersion(folder))?,
         lock(GameAccess::EditContent(directory))?,
     ]);
-    let job = worker::MinecraftInstall::repair(tree, folder.to_owned(), directory.to_path_buf());
+    let job = session::MinecraftInstall::repair(tree, folder.to_owned(), directory.to_path_buf());
     Ok((job, locks))
 }
 

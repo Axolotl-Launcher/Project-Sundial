@@ -17,7 +17,7 @@ pub enum SearchSort {
 }
 
 impl SearchSort {
-    pub fn as_str(self) -> &'static str {
+    pub(super) fn as_str(self) -> &'static str {
         match self {
             Self::Relevance => "relevance",
             Self::Downloads => "downloads",
@@ -136,7 +136,7 @@ impl Facet {
         }
     }
 
-    pub fn expression(&self, method: SearchMethod) -> String {
+    pub(super) fn expression(&self, method: SearchMethod) -> String {
         let field = match (method, self.field) {
             (SearchMethod::Post, FacetField::Versions) => "game_versions",
             (SearchMethod::Post, FacetField::ProjectType) => "project_types",
@@ -200,14 +200,15 @@ pub(super) fn validate_filters(
     loaders: &[String],
     game_versions: &[String],
 ) -> Result<(), CatalogError> {
-    if loaders.len() > MAX_FILTER_VALUES
-        || game_versions.len() > MAX_FILTER_VALUES
-        || !loaders
+    validate_filter_values(loaders, b"_-")?;
+    validate_filter_values(game_versions, b"._-+")
+}
+
+fn validate_filter_values(values: &[String], extra: &[u8]) -> Result<(), CatalogError> {
+    if values.len() > MAX_FILTER_VALUES
+        || !values
             .iter()
-            .all(|value| valid_key(value, b"_-", MAX_VERSION_VALUE))
-        || !game_versions
-            .iter()
-            .all(|value| valid_key(value, b"._-+", MAX_VERSION_VALUE))
+            .all(|value| valid_key(value, extra, MAX_VERSION_VALUE))
     {
         return Err(CatalogError::InvalidRequest);
     }

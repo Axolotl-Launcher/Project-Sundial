@@ -1238,7 +1238,6 @@ name = "axlauncher_spi"
 version = "0.1.0"
 dependencies = [
  "axlauncher_attributes",
- "axlauncher_domain",
  "axlauncher_network_spi",
  "jiff",
  "serde",
@@ -1252,7 +1251,6 @@ version = "0.1.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
- "axlauncher_spi",
  "axlauncher_storage",
  "dunce",
  "serde",

@@ -27,22 +27,3 @@ pub use settings::{
     SettingsChange, SettingsData, SettingsError, SettingsOrigin, SettingsWrite, SourcePreference,
     ThemeChoice, load_settings, save_settings, try_update_settings, update_settings,
 };
-
-use axlauncher_spi::{Id, InstanceRecord, StateStore, StorageError};
-
-/// An ephemeral provider for the ID-based state port.
-#[derive(Debug, Default)]
-pub struct MemoryState {
-    instances: std::collections::BTreeMap<u64, InstanceRecord>,
-}
-
-impl StateStore for MemoryState {
-    fn load_instance(&self, id: Id) -> Result<Option<InstanceRecord>, StorageError> {
-        Ok(self.instances.get(&id.get()).cloned())
-    }
-
-    fn save_instance(&mut self, instance: &InstanceRecord) -> Result<(), StorageError> {
-        self.instances.insert(instance.id.get(), instance.clone());
-        Ok(())
-    }
-}

@@ -84,12 +84,6 @@ pub struct SettingsData {
     /// Shared transfer cap in bytes per second.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     download_speed_limit: Option<NonZeroU64>,
-    /// The page the launcher opens on.
-    #[serde(default)]
-    pub default_page: String,
-    /// Whether the launcher may send usage data.
-    #[serde(default)]
-    pub telemetry: bool,
     /// Where the game's metadata comes from.
     #[serde(default)]
     minecraft_metadata_source: SourcePreference,
@@ -107,7 +101,7 @@ pub struct SettingsData {
     /// Whether direct connections resolve public names through DNS over HTTPS.
     #[serde(default = "default_use_doh")]
     use_doh: bool,
-    /// Fields a newer build wrote; saving keeps them for that build.
+    /// Preserve unrecognized preferences across edits by different builds.
     #[serde(flatten, default)]
     pub extra: BTreeMap<String, serde_json::Value>,
 }
@@ -260,8 +254,6 @@ impl Default for SettingsData {
             default_game_language: String::new(),
             download_connections: default_download_connections(),
             download_speed_limit: None,
-            default_page: "home".into(),
-            telemetry: false,
             minecraft_metadata_source: SourcePreference::default(),
             minecraft_file_source: SourcePreference::default(),
             maven_central_source: SourcePreference::default(),

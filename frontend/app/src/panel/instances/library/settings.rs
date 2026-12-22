@@ -133,7 +133,7 @@ impl RootView {
             InstanceArt::Icon => ("instance-settings.icon", "instance-settings.reset-icon"),
             InstanceArt::Cover => ("instance-settings.cover", "instance-settings.reset-cover"),
         };
-        let art = self.library.art.state((entry.id(), kind));
+        let art = self.library.art.state(entry, kind);
         let busy = self.paths.is_none()
             || art.is_some_and(|art| art.busy())
             || self.instance_folder_is_busy(entry.location().directory());
@@ -178,10 +178,9 @@ impl RootView {
         let Some(data) = self.paths.clone() else {
             return;
         };
-        let key = (entry.id(), kind);
-        if !self.library.art.begin_edit(key) {
+        let Some(key) = self.library.art.begin_edit(&entry, kind) else {
             return;
-        }
+        };
         let selection = prompt.map(|label| choose_file(tr(cx, label), cx));
         let events = self.events.clone();
         cx.notify();

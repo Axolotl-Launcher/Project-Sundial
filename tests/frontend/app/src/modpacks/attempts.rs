@@ -275,7 +275,6 @@ impl Fixture {
 }
 
 fn write_pack(path: &Path) {
-    // The test desktop has no installation worker, so a valid local pack pauses for retry.
     let mut archive = zip::ZipWriter::new(File::create(path).unwrap());
     archive
         .start_file(

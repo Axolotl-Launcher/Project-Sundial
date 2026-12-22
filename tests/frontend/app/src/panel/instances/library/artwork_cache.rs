@@ -3,10 +3,58 @@
 
 use super::InstanceArt;
 use crate::panel::RootView;
+use axlauncher_core::desktop::{
+    events::DesktopLifecycle, instance_discovery::discover_root, instance_model::InstanceRoot,
+    instance_queries::load_artwork,
+};
 use axlauncher_state::profile::{self, Game};
 use axlauncher_storage::{DataDir, DataPath, InstanceFiles};
 use axlauncher_ui::{AppContext, Palette, WindowOptions, kit, px, size};
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
+
+#[test]
+fn duplicate_profile_ids_keep_images_and_edits_in_their_own_directories() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?;
+    let profiles = data.path(DataPath::Profiles);
+    let first = profile::create(profiles, "Alpha", Game::new("1.21.11"))?;
+    let second = profile::create(profiles, "Bravo", Game::new("1.21.11"))?;
+    profile::save(&second, &profile::read(&first)?.unwrap())?;
+    let fabric = include_bytes!("../../../../../../../frontend/ui/assets/loaders/fabric.png");
+    let forge = include_bytes!("../../../../../../../frontend/ui/assets/loaders/neoforge.png");
+    let cover = InstanceArt::Cover;
+    InstanceFiles::new(&first).set_pack_artwork(cover, fabric)?;
+    InstanceFiles::new(&second).set_pack_artwork(cover, forge)?;
+    let entries = discover_root(&data, &InstanceRoot::Workspace).instances;
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0].id(), entries[1].id());
+
+    let lifecycle = DesktopLifecycle::start()?;
+    let mut art = super::Artwork::default();
+    let requests = art.requests(entries.iter());
+    assert_eq!(requests.len(), 4);
+    for (key, entry) in requests.into_iter().rev() {
+        let request = load_artwork(key.kind, &lifecycle.events(), &entry);
+        let image = futures::executor::block_on(request).unwrap();
+        art.complete(key, Some(Ok(image)));
+    }
+    for entry in &entries {
+        let expected = if entry.location().directory() == first {
+            &fabric[..]
+        } else {
+            &forge[..]
+        };
+        assert_eq!(art.image(entry, cover).unwrap().bytes, expected);
+    }
+    let edit = art.begin_edit(&entries[0], cover).unwrap();
+    assert!(!art.state(&entries[1], cover).unwrap().busy());
+    art.complete(edit, Some(Ok(None)));
+    assert!(art.image(&entries[0], cover).is_none());
+    assert!(art.image(&entries[1], cover).is_some());
+    assert!(art.requests(entries[1..].iter()).is_empty());
+    assert!(art.state(&entries[0], cover).is_none());
+    Ok(())
+}
 
 #[test]
 fn home_switches_between_an_empty_cover_and_installed_pack_artwork() -> gpui::Result<()> {
@@ -48,11 +96,7 @@ fn home_switches_between_an_empty_cover_and_installed_pack_artwork() -> gpui::Re
     app.read(|cx| {
         let root = view.read(cx);
         let entry = root.instances.selected().unwrap();
-        let state = root
-            .library
-            .art
-            .state((entry.id(), InstanceArt::Cover))
-            .unwrap();
+        let state = root.library.art.state(entry, InstanceArt::Cover).unwrap();
         assert!(state.image.is_some());
         assert!(!state.can_reset());
     });

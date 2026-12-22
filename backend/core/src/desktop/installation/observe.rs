@@ -4,7 +4,7 @@
 use std::num::NonZeroU16;
 use std::time::{Duration, Instant};
 
-use super::{DesktopEvents, InstallPurpose, Progress, worker};
+use super::{DesktopEvents, InstallPurpose, Progress, session};
 use crate::desktop::instance_model::InstanceId;
 use axlauncher_event::{
     EventCategory, EventEnvelope, EventMetadata, EventOrigin, EventPayload, EventScope,
@@ -159,16 +159,16 @@ impl<'a> Observation<'a> {
         self.publish(InstallState::Started);
     }
 
-    pub(super) fn update(&mut self, update: worker::Update, report: &mut impl FnMut(Progress)) {
+    pub(super) fn update(&mut self, update: session::Update, report: &mut impl FnMut(Progress)) {
         match update {
-            worker::Update::Progress(progress) => {
+            session::Update::Progress(progress) => {
                 self.progress(progress, Instant::now());
                 report(progress);
             }
-            worker::Update::RetryingAfterJava => {
+            session::Update::RetryingAfterJava => {
                 self.publish(InstallState::Retrying(InstallRetry::JavaProvisioned));
             }
-            worker::Update::Cancelled => self.cancelled = true,
+            session::Update::Cancelled => self.cancelled = true,
         }
     }
 

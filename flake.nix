@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 {
-  description = "Axolotl Launcher";
+  description = "Axolotl-2.0";
 
   inputs = {
     self.submodules = true;
@@ -78,7 +78,7 @@
           apps.default = {
             type = "app";
             program = "${package.packages.axlauncher}/bin/axlauncher";
-            meta.description = "Axolotl Launcher";
+            meta.description = "Axolotl-2.0";
           };
 
           devShells.default = pkgs.mkShell {

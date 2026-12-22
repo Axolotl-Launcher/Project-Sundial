@@ -6,7 +6,7 @@ use super::{Page, RootView};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{Button, Context, DesignIcon, Div, breadcrumb, breadcrumb_item};
+use axlauncher_ui::{Button, Context, DesignIcon, Div, breadcrumb, breadcrumb_item, px};
 
 impl RootView {
     pub(in crate::panel) fn refresh_trail(&self, page: Page, cx: &mut Context<'_, Self>) {
@@ -44,12 +44,15 @@ impl RootView {
                 let entry =
                     breadcrumb_item("workflow-back", self.instance_label(id, cx), false, cx)
                         .debug_selector(|| "workflow-back".into())
+                        .min_w(px(48.))
                         .on_click(cx.listener(move |v, _, w, cx| v.workflow_instance(id, w, cx)));
                 items.push(entry);
-                items.push(
-                    breadcrumb_item("current-operation", self.page.label(cx), true, cx)
-                        .flex_shrink_0(),
-                );
+                items.push(breadcrumb_item(
+                    "current-operation",
+                    self.page.label(cx),
+                    true,
+                    cx,
+                ));
             }
             Page::Lab => {
                 let title = self.lab.read(cx).tool_title(cx)?;

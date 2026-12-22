@@ -1,14 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Bounded retrieval of remote images embedded in project descriptions.
+//! Bounded retrieval of project descriptions' images and installed pack artwork.
 
 use std::fmt;
-use std::sync::OnceLock;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use axlauncher_network_spi::FetchError;
-use reqwest::Client;
+use reqwest::{
+    Client,
+    dns::{Addrs, Name, Resolve, Resolving},
+};
 use url::Url;
 
 use crate::{redirect_policy, transfer};
@@ -20,6 +24,12 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 // Reuse a few connections to each CDN without retaining the full request concurrency when idle.
 const MAX_IDLE_CONNECTIONS_PER_HOST: usize = 4;
 static CLIENT: OnceLock<Result<Client, ProjectImageError>> = OnceLock::new();
+static PACK_CLIENT: OnceLock<Result<Client, ProjectImageError>> = OnceLock::new();
+
+pub enum ImageKind {
+    Description,
+    Pack,
+}
 
 /// A failure while retrieving an image for a project description.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,15 +118,86 @@ fn allows_image(url: &Url) -> bool {
         && url.password().is_none()
 }
 
-/// Reads a bounded response and validates every request URL, including redirects.
-pub async fn project_image(url: &str) -> Result<Vec<u8>, ProjectImageError> {
-    if !Url::parse(url).is_ok_and(|url| allows_image(&url)) {
-        return Err(ProjectImageError::InvalidUrl);
+fn allows_pack_image(url: &Url) -> bool {
+    allows_image(url)
+        && url.scheme() == "https"
+        && url.port().is_none()
+        && matches!(
+            url.host_str(),
+            Some(
+                "cdn.modrinth.com"
+                    | "media.forgecdn.net"
+                    | "mediafilez.forgecdn.net"
+                    | "edge.forgecdn.net"
+            )
+        )
+}
+
+struct PackResolver;
+
+impl Resolve for PackResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        Box::pin(async move {
+            let addresses = tokio::net::lookup_host((name.as_str(), 0)).await?;
+            Ok(pack_addresses(addresses)?)
+        })
     }
-    let client = CLIENT
-        .get_or_init(image_client)
-        .as_ref()
-        .map_err(Clone::clone)?;
+}
+
+fn pack_addresses(addresses: impl Iterator<Item = SocketAddr>) -> std::io::Result<Addrs> {
+    let addresses: Vec<_> = addresses.filter(|addr| public_address(addr.ip())).collect();
+    if addresses.is_empty() {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    Ok(Box::new(addresses.into_iter()))
+}
+
+fn public_address(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => {
+            !v4.is_private()
+                && !v4.is_loopback()
+                && !v4.is_link_local()
+                && !v4.is_documentation()
+                && !matches!(
+                    v4.octets(),
+                    [0 | 224..=255, ..]
+                        | [100, 64..=127, ..]
+                        | [192, 0, 0, _]
+                        | [192, 88, 99, _]
+                        | [198, 18 | 19, ..]
+                )
+        }
+        // Only global unicast, excluding protocol assignments, documentation and 6to4.
+        IpAddr::V6(v6) => {
+            matches!(v6.segments(), [0x2000..=0x3fff, ..])
+                && !matches!(
+                    v6.segments(),
+                    [0x2001, 0..=0x1ff | 0xdb8, ..] | [0x2002 | 0x3fff, ..]
+                )
+        }
+    }
+}
+
+impl ImageKind {
+    /// Apply the same destination policy initially and at every redirect.
+    pub async fn download(self, url: &str) -> Result<Vec<u8>, ProjectImageError> {
+        let (cache, allow): (_, fn(&Url) -> bool) = match self {
+            Self::Description => (&CLIENT, allows_image),
+            Self::Pack => (&PACK_CLIENT, allows_pack_image),
+        };
+        if !Url::parse(url).is_ok_and(|url| allow(&url)) {
+            return Err(ProjectImageError::InvalidUrl);
+        }
+        let client = cache
+            .get_or_init(|| image_client(self, allow))
+            .as_ref()
+            .map_err(Clone::clone)?;
+        download(client, url).await
+    }
+}
+
+async fn download(client: &Client, url: &str) -> Result<Vec<u8>, ProjectImageError> {
     let response = transfer::open(client, url, None, None, None).await?;
     if response
         .length
@@ -136,11 +217,17 @@ pub async fn project_image(url: &str) -> Result<Vec<u8>, ProjectImageError> {
     Ok(bytes)
 }
 
-fn image_client() -> Result<Client, ProjectImageError> {
-    // External image hosts follow the configured system resolver and proxy.
-    Client::builder()
-        .user_agent(concat!("Axolotl-Launcher/", env!("CARGO_PKG_VERSION")))
-        .redirect(redirect_policy(Some(allows_image)))
+fn image_client(kind: ImageKind, allow: fn(&Url) -> bool) -> Result<Client, ProjectImageError> {
+    let builder = match kind {
+        ImageKind::Description => Client::builder(),
+        // A proxy could resolve the hostname again after filtering the actual connection targets.
+        ImageKind::Pack => Client::builder()
+            .no_proxy()
+            .dns_resolver(Arc::new(PackResolver)),
+    };
+    builder
+        .user_agent(concat!("Axolotl-2.0/", env!("CARGO_PKG_VERSION")))
+        .redirect(redirect_policy(Some(allow)))
         .connect_timeout(CONNECT_TIMEOUT)
         .pool_max_idle_per_host(MAX_IDLE_CONNECTIONS_PER_HOST)
         .build()

@@ -1,5 +1,6 @@
 use axlauncher_spi::modrinth::{
-    CatalogError, Operation, Payload, Search, SearchMethod, VersionFilters, VersionType,
+    CatalogError, Operation, Payload, Search, SearchMethod, SearchParameters, VersionFilters,
+    VersionType,
 };
 use serde::Serialize;
 use url::Url;
@@ -81,24 +82,16 @@ struct SearchBody<'a> {
 }
 
 fn search_route(origin: &Url, search: &Search) -> Result<Route, CatalogError> {
-    let (query, offset, limit) = search.parameters();
-    let query = query.trim();
-    let facets = (!search.facets.is_empty())
-        .then(|| {
-            let terms: Vec<Vec<String>> = search
-                .facets
-                .iter()
-                .map(|group| {
-                    group
-                        .iter()
-                        .map(|facet| facet.expression(search.method))
-                        .collect()
-                })
-                .collect();
-            json_string(&terms)
-        })
+    let SearchParameters {
+        query,
+        offset,
+        limit,
+        index,
+        facets,
+    } = search.parameters();
+    let facets = (!facets.is_empty())
+        .then(|| json_string(&facets))
         .transpose()?;
-    let index = search.sort().as_str();
     match search.method {
         SearchMethod::Get => {
             let mut url = path(origin, &["v2", "search"]);

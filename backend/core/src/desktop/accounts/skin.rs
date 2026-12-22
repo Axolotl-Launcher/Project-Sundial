@@ -74,7 +74,7 @@ impl SkinRequest {
     ) -> Result<Vec<CapeTexture>, String> {
         runtime.block_on(async {
             let capes = service.capes(key, proxy).await?;
-            let client = MetadataHttp::desktop("Axolotl Launcher").map_err(|_| "cape client")?;
+            let client = MetadataHttp::desktop(crate::BRAND_NAME).map_err(|_| "cape client")?;
             let requests = capes
                 .into_iter()
                 .map(|cape| self.cape_texture(&client, cape));
@@ -107,7 +107,7 @@ impl SkinRequest {
     }
 
     async fn fetch(self) -> Result<PlayerTextures, &'static str> {
-        let client = MetadataHttp::desktop("Axolotl Launcher").map_err(|_| "skin client")?;
+        let client = MetadataHttp::desktop(crate::BRAND_NAME).map_err(|_| "skin client")?;
         let data = get(&client, self.endpoint.clone(), "application/json").await?;
         let textures = self.parse(&data)?;
         let slim = textures["SKIN"]["metadata"]["model"] == "slim";

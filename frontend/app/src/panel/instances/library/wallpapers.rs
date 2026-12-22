@@ -201,7 +201,6 @@ impl RootView {
             }
         };
         let directory = entry.location().directory();
-        let key = (entry.id(), InstanceArt::Cover);
         let target = self.instances.find(directory).filter(|current| {
             current.id() == entry.id() && !self.instance_folder_is_busy(directory)
         });
@@ -211,12 +210,12 @@ impl RootView {
                 .wallpapers
                 .set(Status::Failed("wallpapers.busy"), cx);
         };
-        if !self.library.art.begin_edit(key) {
+        let Some(key) = self.library.art.begin_edit(current, InstanceArt::Cover) else {
             return self
                 .library
                 .wallpapers
                 .set(Status::Failed("wallpapers.busy"), cx);
-        }
+        };
         let save = save_wallpaper(&self.events, data, current.clone(), cover);
         self.library.wallpapers.set(Status::Idle, cx);
         window.close_dialog(cx);

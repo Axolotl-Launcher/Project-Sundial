@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::RootView;
+use super::{RootView, artwork_cache::ArtKey};
 use axlauncher_core::desktop::{
-    instance_model::{Instance, InstanceId},
-    instance_queries::{ArtworkImage, InstanceArt, load_artwork},
+    instance_model::Instance,
+    instance_queries::{ArtworkImage, load_artwork},
 };
 use axlauncher_ui::Context;
 use futures::{StreamExt, stream};
@@ -12,7 +12,7 @@ use futures::{StreamExt, stream};
 impl RootView {
     pub(super) fn finish_art(
         &mut self,
-        key: (InstanceId, InstanceArt),
+        key: ArtKey,
         result: Option<Result<Option<ArtworkImage>, String>>,
         cx: &mut Context<'_, Self>,
     ) {
@@ -33,7 +33,7 @@ impl RootView {
     async fn fetch_artwork(
         view: axlauncher_ui::WeakEntity<RootView>,
         cx: &mut axlauncher_ui::AsyncApp,
-        requests: Vec<((InstanceId, InstanceArt), Instance)>,
+        requests: Vec<(ArtKey, Instance)>,
         events: axlauncher_core::desktop::events::DesktopEvents,
     ) -> Option<()> {
         let mut pending = stream::iter(requests)
@@ -49,13 +49,10 @@ impl RootView {
 
 async fn request_artwork(
     events: &axlauncher_core::desktop::events::DesktopEvents,
-    key: (InstanceId, InstanceArt),
+    key: ArtKey,
     entry: Instance,
-) -> (
-    (InstanceId, InstanceArt),
-    Result<Option<ArtworkImage>, String>,
-) {
-    let result = load_artwork(key.1, events, &entry)
+) -> (ArtKey, Result<Option<ArtworkImage>, String>) {
+    let result = load_artwork(key.kind, events, &entry)
         .await
         .map_err(|error| error.to_string());
     (key, result)

@@ -6,7 +6,7 @@ name = "axlauncher_storage"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Filesystem and cache primitives: paths, atomic writes, locks, and the content-addressed store."
+description = "Managed paths, atomic writes, file locks and platform credentials."
 repository.workspace = true
 license.workspace = true
 

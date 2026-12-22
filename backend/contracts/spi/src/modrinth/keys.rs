@@ -74,6 +74,7 @@ macro_rules! keys {
 }
 
 keys! {
+    ProjectKey: b"._-", 128;
     UserKey: b"._-", 64;
     VersionId: b"", 11;
     TeamId: b"", 11;

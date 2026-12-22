@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Axolotl Launcher UI layer: design tokens and the component vocabulary the
+//! Axolotl-2.0 UI layer: design tokens and the component vocabulary the
 //! frontend is allowed to use.
 //!
 //! Presentation comes from [GPUI Kit](https://gpui-kit.com) — its `gpui-base`
@@ -184,6 +184,6 @@ pub fn defer_drop_image(image: std::sync::Arc<RenderImage>, cx: &mut App) {
 pub fn application_icon() -> std::sync::Arc<image::RgbaImage> {
     let png = include_bytes!("../../../packaging/icons/axolotl-launcher.png");
     let image = image::load_from_memory_with_format(png, image::ImageFormat::Png)
-        .expect("decode the embedded Axolotl Launcher icon");
+        .expect("decode the embedded Axolotl-2.0 icon");
     std::sync::Arc::new(image.into_rgba8())
 }

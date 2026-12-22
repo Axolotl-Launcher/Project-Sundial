@@ -68,7 +68,7 @@ pub(super) fn export_litematic(session: &PreviewSession) -> Result<Vec<u8>, Stri
             .manifest
             .author
             .as_deref()
-            .unwrap_or("Axolotl Launcher"),
+            .unwrap_or(crate::BRAND_NAME),
     );
     metadata.put(
         "Description",
