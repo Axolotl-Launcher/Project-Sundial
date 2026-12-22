@@ -54,7 +54,10 @@ fn check_project_trail(window: &mut VisualTestContext, view: gpui::Entity<RootVi
     assert!(back.bottom() <= px(44.) && back.size.width > px(0.));
     let arrow = window.debug_bounds("navigate-back").unwrap();
     let brand = window.debug_bounds("shell-title-bar-brand").unwrap();
-    assert!(arrow.right() <= brand.left() && arrow.bottom() <= px(44.));
+    let divider = window.debug_bounds("title-path-divider").unwrap();
+    assert!(brand.right() < divider.left() && divider.right() < arrow.left());
+    assert!(arrow.right() <= back.left() && arrow.bottom() <= px(44.));
+    assert_eq!(arrow.center().y, brand.center().y);
     window.simulate_click(back.center(), Modifiers::default());
     window.update(|window, cx| window.draw(cx).clear(cx));
     assert!(window.debug_bounds("current-page").is_some());
