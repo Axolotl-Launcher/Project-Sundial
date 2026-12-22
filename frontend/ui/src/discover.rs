@@ -79,11 +79,10 @@ pub fn kind_tab(
     selected: bool,
     cx: &App,
 ) -> Button {
-    let colors = Palette::current(cx).colors();
     let tone = if selected {
-        cx.theme().foreground
+        cx.theme().sidebar_accent_foreground
     } else {
-        rgb(colors.icon_button_foreground).into()
+        cx.theme().sidebar_foreground
     };
     Button::new(id)
         .ghost()
@@ -91,6 +90,7 @@ pub fn kind_tab(
         .ps(tokens::BUTTON_END, cx)
         .pe(tokens::BUTTON_END, cx)
         .rounded(KIND_RADIUS)
+        .when(selected, |button| button.bg(cx.theme().sidebar_accent))
         .text_size(KIND_TEXT)
         .text_color(tone)
         .font_weight(if selected {
@@ -99,19 +99,14 @@ pub fn kind_tab(
             tokens::INPUT_WEIGHT
         })
         .icon_size(KIND_ICON)
-        .icon_color(if selected {
-            rgb(colors.accent_text).into()
-        } else {
-            tone
-        })
+        .icon_color(tone)
         .icon(icon.into())
         .toggled(selected)
         .label(label)
 }
 
-/// Builds the recessed band that holds the source menu, query and shortcut hint.
+/// One surface holds the source menu, query and shortcut hint.
 pub fn search_field(focused: bool, cx: &App) -> Div {
-    let colors = Palette::current(cx).colors();
     let theme = cx.theme();
     h_flex()
         .flex_1()
@@ -120,9 +115,14 @@ pub fn search_field(focused: bool, cx: &App) -> Div {
         .gap_2()
         .p(SEARCH_INSET - px(1.))
         .rounded(SEARCH_RADIUS)
-        .bg(colors.recessed())
+        .bg(theme.group_box)
+        .shadow(crate::panel_shadow(cx))
         .border_1()
-        .border_color(if focused { theme.ring } else { theme.border })
+        .border_color(if focused {
+            theme.ring
+        } else {
+            theme.transparent
+        })
 }
 
 /// Builds the query editor inside [`search_field`], without a field of its own.
@@ -155,11 +155,11 @@ fn source_surface(id: ElementId, aggregate: bool, cx: &App) -> Button {
             .border_color(cx.theme().foreground.opacity(0.16))
             .pe(tokens::BUTTON_END, cx)
     } else {
-        let fill = rgb(colors.preview_surface).into();
+        let fill = rgb(colors.tag).into();
         let style = ButtonCustomVariant::new(cx)
             .color(fill)
             .foreground(cx.theme().foreground)
-            .hover(cx.theme().secondary)
+            .hover(cx.theme().secondary_active)
             .active(cx.theme().secondary_active);
         Button::new(id)
             .custom(style)
@@ -248,7 +248,7 @@ pub fn target_selector(
         .justify_center()
         .overflow_hidden()
         .rounded(TARGET_ART_RADIUS)
-        .bg(rgb(colors.menu_picker_well))
+        .bg(rgb(colors.accent_soft))
         .child(art);
     let caption = div()
         .w_full()
@@ -273,6 +273,9 @@ pub fn target_selector(
         lines.child(name).child(caption)
     };
     crate::secondary_button(id, false, cx)
+        .bg(cx.theme().group_box)
+        .border_color(cx.theme().transparent)
+        .shadow(crate::panel_shadow(cx))
         .flex_shrink_0()
         .max_w(TARGET_MAX_WIDTH)
         .h(SEARCH_HEIGHT)

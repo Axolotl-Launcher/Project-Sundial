@@ -24,8 +24,8 @@ mod title_popup;
 mod title_tools;
 
 pub use home::{
-    home_account, home_dock, home_dock_actions, home_stat, home_stats, home_version_block,
-    home_version_loader,
+    home_account, home_backdrop, home_dock, home_dock_actions, home_stat, home_stats,
+    home_version_block, home_version_loader,
 };
 pub use indicators::{
     TagKind, category_chip, edge_tabs, navigation_rail, navigation_tile, navigation_tile_with_art,
@@ -55,6 +55,8 @@ use crate::{
 };
 
 pub const TITLE_BAR_HEIGHT: crate::Pixels = px(44.);
+/// Corner where the page surface meets the title bar and navigation rail.
+pub const PAGE_RADIUS: crate::Pixels = px(10.);
 const TITLE_BAR_START: crate::Pixels = px(18.);
 /// Room the macOS traffic lights take at the start of the bar.
 const TRAFFIC_LIGHT_INSET: crate::Pixels = px(80.);

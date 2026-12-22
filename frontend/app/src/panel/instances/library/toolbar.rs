@@ -62,6 +62,7 @@ impl RootView {
 
     fn library_tools(&self, cx: &mut Context<'_, Self>) -> Div {
         let mode = &self.library.filters;
+        let accent = cx.theme().sidebar_accent_foreground;
         let mut head = h_flex().gap_2();
         for (fav, icon, key) in [
             (false, DesignIcon::Boxes, "library.all"),
@@ -70,6 +71,7 @@ impl RootView {
             let active = mode.favorites == fav;
             head = head.child(
                 button(key, active_tone(active), cx)
+                    .when(active, |b| b.text_color(accent))
                     .icon(icon)
                     .label(tr(cx, key))
                     .toggled(active)
@@ -94,7 +96,7 @@ impl RootView {
         }
         head.child(div().flex_1())
             .child(
-                button("library-create", Tone::Normal, cx)
+                button("library-create", Tone::Primary, cx)
                     .icon(DesignIcon::Plus)
                     .label(tr(cx, "library.new"))
                     .toggled(self.library.creating)

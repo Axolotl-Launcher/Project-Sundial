@@ -60,7 +60,7 @@ fn source_indicator_moves_before_the_new_content_slides_in() -> gpui::Result<()>
             .advance_clock(std::time::Duration::from_millis(ms));
         let indicator = window.update(|w, cx| {
             w.draw(cx).clear(cx);
-            let color = axlauncher_ui::ActiveTheme::theme(cx).button_secondary_hover;
+            let color = axlauncher_ui::SurfaceLevels::current(cx).raised;
             w.painted_quads()
                 .into_iter()
                 .find(|q| q.background.as_solid() == Some(color))

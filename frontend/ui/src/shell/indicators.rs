@@ -36,8 +36,8 @@ pub fn tag(
     let muted = cx.theme().muted_foreground;
     let (fill, text): (Hsla, Hsla) = match kind {
         TagKind::Primary => (
-            rgb(colors.tag).into(),
-            rgb(colors.icon_button_foreground).into(),
+            rgb(colors.accent_soft).into(),
+            rgb(colors.accent_text).into(),
         ),
         TagKind::Neutral | TagKind::Source => (rgb(colors.tag).into(), muted),
         TagKind::Count => (
@@ -194,9 +194,9 @@ pub fn navigation_tile_with_art(
     let label = label.into();
     let selected_bg = rgb(colors.nav_selected).into();
     let foreground = if selected {
-        cx.theme().foreground
+        cx.theme().sidebar_accent_foreground
     } else {
-        cx.theme().muted_foreground
+        cx.theme().sidebar_foreground
     };
     let style = ButtonCustomVariant::new(cx)
         .foreground(foreground)

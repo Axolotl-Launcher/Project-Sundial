@@ -53,13 +53,14 @@ impl Placement {
             .flex_shrink_0()
             .justify_center()
             .rounded_full()
-            .bg(cx.theme().foreground.opacity(0.12))
+            .bg(axlauncher_ui::SurfaceLevels::current(cx).card)
+            .shadow(axlauncher_ui::control_shadow(cx))
             .border_1()
             .border_color(cx.theme().border)
             .child(
                 Icon::new(DesignIcon::ChevronDown)
                     .size(px(glyph))
-                    .text_color(cx.theme().foreground),
+                    .text_color(cx.theme().sidebar_foreground),
             );
         Button::new(id)
             .ghost()

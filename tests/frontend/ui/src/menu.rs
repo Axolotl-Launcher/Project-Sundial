@@ -6,8 +6,8 @@ use crate::{Palette, px, rgba, tokens};
 #[test]
 fn menu_elevation_uses_outer_shadows_in_both_palettes() {
     for (palette, far, near) in [
-        (Palette::Dark, 0x080B1852, 0x080B1838),
-        (Palette::Light, 0x202D4829, 0x202D481A),
+        (Palette::Dark, 0x00000055, 0x00000033),
+        (Palette::Light, 0x17181E26, 0x17181E12),
     ] {
         let shadows = palette.colors().menu_elevation();
         assert_eq!(shadows.len(), 2);

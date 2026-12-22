@@ -146,7 +146,8 @@ impl RootView {
             .flex_shrink_0()
             .my_4()
             .rounded(cx.theme().radius_lg)
-            .bg(library::surface(cx))
+            .bg(SurfaceLevels::current(cx).plate)
+            .shadow(axlauncher_ui::panel_shadow(cx))
             .child(div().px_3().pt_3().child(search))
             .child(page_scroll("settings-categories", list))
             .child(library::settings_version(
@@ -246,7 +247,7 @@ impl RootView {
             .toggled(active)
             .accessibility_label(label)
             .debug_selector(move || id.into())
-            .when(active, |b| b.bg(colors.accent_soft))
+            .when(active, |b| b.bg(cx.theme().sidebar_accent))
             .child(
                 h_flex()
                     .w_full()

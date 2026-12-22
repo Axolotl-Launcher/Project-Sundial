@@ -56,8 +56,8 @@ fn first_frame_and_theme_switch_use_the_same_ui_family() -> kit::Result<()> {
 #[test]
 fn config_applies_the_palette_in_both_modes() {
     for (palette, workspace, chrome, primary, secondary) in [
-        (Palette::Dark, 0x1F2231, 0x191A24, 0xF56DA6, 0x3B4159),
-        (Palette::Light, 0xEDF1F7, 0xDEE5F0, 0xD6538C, 0xE1E7F0),
+        (Palette::Dark, 0x111215, 0x1D1E22, 0xFF76A7, 0x2E3036),
+        (Palette::Light, 0xF1F2F5, 0xFFFFFF, 0xC6215D, 0xFFFFFF),
     ] {
         let mut base = ThemeConfig::default();
         base.mode = palette.mode();
@@ -68,9 +68,12 @@ fn config_applies_the_palette_in_both_modes() {
         assert_eq!(theme.overlay.a, 0.);
         assert_eq!(theme.tokens.title_bar.color, rgb(chrome).into());
         assert_eq!(theme.tokens.sidebar.color, theme.tokens.title_bar.color);
+        assert_eq!(theme.title_bar_border, theme.sidebar_border);
+        assert_ne!(theme.list_hover, theme.group_box);
+        assert!(contrast(rgb(workspace), rgb(palette.colors().pane)) >= 1.1);
         assert_eq!(
             theme.tokens.group_box.color,
-            rgb(palette.colors().card).into()
+            rgb(palette.colors().pane).into()
         );
         assert_eq!(
             theme.tokens.popover.color,
@@ -119,10 +122,13 @@ fn normal_control_text_has_readable_contrast() {
             ) >= 3.
         );
         assert!(contrast(rgb(colors.accent_soft), rgb(colors.accent_text)) >= 4.5);
+        assert!(contrast(rgb(colors.nav_selected), rgb(colors.accent_text)) >= 4.5);
         assert!(contrast(rgb(colors.menu_selected_bg), rgb(colors.accent_text)) >= 4.5);
         assert!(contrast(rgb(colors.preview_surface), rgb(colors.teal)) >= 4.5);
         for surface in [
             colors.card,
+            colors.pane,
+            colors.plate,
             colors.menu_bg,
             colors.preview_surface,
             colors.project_selected,
