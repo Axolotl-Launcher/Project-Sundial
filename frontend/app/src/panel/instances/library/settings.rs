@@ -55,7 +55,8 @@ impl RootView {
                 .unwrap_or_else(|| removed_instance_body(scope.get(), window, cx));
             dialog
                 .width(width)
-                .title(tr(cx, "instance-settings.title"))
+                .close_button(false)
+                .title(settings_title(cx))
                 .child(
                     div()
                         .id("instance-settings")
@@ -245,6 +246,26 @@ impl RootView {
             .child(div().flex_1())
             .child(remove)
     }
+}
+
+fn settings_title(cx: &App) -> Div {
+    let close = library::icon_button(
+        "instance-settings-close",
+        DesignIcon::X,
+        tr(cx, "instance-settings.close"),
+        cx,
+    )
+    .on_click(|_, window, cx| window.close_dialog(cx));
+    h_flex()
+        .w_full()
+        .gap_3()
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(tr(cx, "instance-settings.title")),
+        )
+        .child(close)
 }
 
 fn pack_meta(entry: &Instance, cx: &App) -> Option<Div> {

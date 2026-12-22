@@ -542,6 +542,7 @@
   "instance-settings.reset-icon": "Reset icon",
   "instance-settings.reset-cover": "Reset cover",
   "instance-settings.title": "Instance settings",
+  "instance-settings.close": "Close instance settings",
   "instance-settings.java-loading": "Loading Java list…",
   "instance-settings.java-unavailable": "Java list unavailable. Check your Java installations in Settings under Java & performance.",
   "instance-settings.java-fallback": "Automatic (saved Java unavailable)",

@@ -158,6 +158,31 @@ fn click(window: &mut VisualTestContext, selector: &'static str) {
 }
 
 #[test]
+fn settings_close_button_stays_above_the_scroll_area_at_both_window_sizes() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    click(&mut window, "tile-cover:Alpha");
+    let page = app.read(|cx| view.read(cx).page);
+    for (width, height) in [(720., 560.), (1080., 900.)] {
+        window.simulate_resize(size(px(width), px(height)));
+        click(&mut window, "instance-detail-settings");
+        wait_for(&mut window, "instance-settings-close");
+        let close = window.debug_bounds("instance-settings-close").unwrap();
+        let body = window.debug_bounds("instance-settings").unwrap();
+        assert_eq!(close.size, size(px(38.), px(38.)));
+        assert!(close.bottom() <= body.top());
+        assert_eq!(close.right(), body.right());
+        window.simulate_click(close.center(), Modifiers::default());
+        window.run_until_parked();
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        assert!(window.debug_bounds("instance-settings").is_none());
+        assert_eq!(app.read(|cx| view.read(cx).page), page);
+    }
+    app.quit();
+}
+
+#[test]
 fn deleting_from_settings_dismisses_the_dialog_and_its_instance_page() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
