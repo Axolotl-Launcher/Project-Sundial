@@ -246,6 +246,7 @@ impl RootView {
         if !relevant {
             return;
         }
+        // The install attempt owns the actionable modpack toast, regardless of selection.
         let created = matches!(commit.change(), InstanceChange::Created(_));
         if let Some(moved) = moved {
             self.select_committed_instance(commit.instance(), |path| moved.moved_to(path));
