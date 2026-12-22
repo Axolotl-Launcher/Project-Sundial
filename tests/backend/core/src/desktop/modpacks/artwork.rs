@@ -1,10 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use axlauncher_storage::InstanceFiles;
 use std::{
-    io::{BufRead, BufReader, Cursor, Write},
-    net::TcpListener,
-    thread,
+    io::Cursor,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
 };
 
 use super::{
@@ -17,7 +20,10 @@ use crate::desktop::{
     instance_discovery::discover_root,
     instance_model::{Instance, InstanceRoot},
     instance_queries::{ArtworkImage, InstanceArt, load_artwork, save_artwork},
-    modpacks::{artwork::ArtworkSource, finalize::finish_options},
+    modpacks::{
+        artwork::{ArtworkSource, ImageSource},
+        finalize::finish_options,
+    },
 };
 
 #[test]
@@ -66,26 +72,110 @@ fn invalid_cover_leaves_native_instance_empty_without_losing_its_icon() {
     );
 }
 
-fn install(fixture: &Fixture, root: InstanceRoot, cover: Vec<u8>) -> Instance {
+#[test]
+fn reset_clears_the_override_even_when_the_installed_cover_is_corrupt() {
+    let fixture = Fixture::new(game_ready);
+    let entry = install(&fixture, InstanceRoot::Workspace, png(64, 36));
+    let directory = entry.location().directory();
+    let kind = InstanceArt::Cover;
+    let files = InstanceFiles::new(directory);
+    files.set_artwork(kind, Some(&png(80, 40))).unwrap();
+    files
+        .set_pack_artwork(kind, b"\x89PNG\r\n\x1a\ntruncated")
+        .unwrap();
+    assert!(matches!(
+        load(&fixture, &entry, kind),
+        Some(ArtworkImage::Custom(_))
+    ));
+    let reset = save_artwork(
+        kind,
+        &fixture.events,
+        fixture.data.clone().into(),
+        entry.clone(),
+        None,
+    );
+    assert_eq!(block_on(reset).unwrap(), None);
+    assert_eq!(load(&fixture, &entry, kind), None);
+}
+
+#[test]
+fn resuming_retries_missing_artwork_without_downloading_the_saved_icon_again() {
+    let fixture = Fixture::new(|data, _, _, _, _, _, _| {
+        Box::pin(async move {
+            fs::read_to_string(data.path(DataPath::Profiles).join("ready"))
+                .map_err(|error| error.to_string())
+        })
+    });
+    let icons = Arc::new(AtomicUsize::new(0));
+    let attempts = icons.clone();
+    let covers = AtomicUsize::new(0);
+    let artwork = ArtworkSource::Urls {
+        icon: Some(ImageSource::Fixture(Box::new(move || {
+            attempts.fetch_add(1, Ordering::Relaxed);
+            Some(png(32, 32))
+        }))),
+        cover: Some(ImageSource::Fixture(Box::new(move || {
+            (covers.fetch_add(1, Ordering::Relaxed) > 0).then(|| png(64, 36))
+        }))),
+    };
+    let root = InstanceRoot::Workspace;
+    let first = start(&fixture, &root, artwork);
+    assert!(matches!(
+        first.outcome(),
+        ModpackTerminalOutcome::NeedsFiles { error: Some(_), .. }
+    ));
+    fs::create_dir_all(fixture.profiles()).unwrap();
+    fs::write(fixture.profiles().join("ready"), VERSION).unwrap();
+    let result = fixture.attempt(ModpackRequest::resume(
+        first.into_resume().0.unwrap(),
+        "Fixture".into(),
+        options(),
+        BTreeMap::new(),
+    ));
+    assert!(matches!(
+        result.outcome(),
+        ModpackTerminalOutcome::Installed { .. }
+    ));
+    let entry = discover_root(&fixture.data, &root).instances.remove(0);
+    assert_eq!(icons.load(Ordering::Relaxed), 1);
+    assert_eq!(
+        load(&fixture, &entry, InstanceArt::Icon),
+        Some(ArtworkImage::Pack(png(32, 32)))
+    );
+    assert_eq!(
+        load(&fixture, &entry, InstanceArt::Cover),
+        Some(ArtworkImage::Pack(png(64, 36)))
+    );
+}
+
+fn start(fixture: &Fixture, root: &InstanceRoot, artwork: ArtworkSource) -> ModpackInstallResult {
     let (mut waiting, _) = waiting_pack_for(fixture, DownloadTaskKind::Modpack, VERSION);
-    if let InstanceRoot::Minecraft(root) = &root {
+    if let InstanceRoot::Minecraft(root) = root {
         waiting.minecraft = Some((root.clone(), "Fixture".into()));
     }
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let host = listener.local_addr().unwrap();
-    let server = thread::spawn(move || serve(listener, cover));
-    waiting.catalog.artwork = ArtworkSource::Urls {
-        icon: Some(format!("http://{host}/icon")),
-        cover: Some(format!("http://{host}/cover")),
-    };
+    waiting.catalog.artwork = artwork;
     let paused = finish_options(Box::new(waiting), &fixture.suspended, &fixture.events);
     let (resume, _) = paused.into_resume();
-    let result = fixture.attempt(ModpackRequest::choose_options(
+    fixture.attempt(ModpackRequest::choose_options(
         resume.unwrap(),
         BTreeSet::new(),
         "Fixture".into(),
         options(),
-    ));
+    ))
+}
+
+fn install(fixture: &Fixture, root: InstanceRoot, cover: Vec<u8>) -> Instance {
+    let mut icon = Cursor::new(Vec::new());
+    image::RgbaImage::new(32, 32)
+        .write_to(&mut icon, image::ImageFormat::Gif)
+        .unwrap();
+    let artwork = ArtworkSource::Urls {
+        icon: Some(ImageSource::Fixture(Box::new(move || {
+            Some(icon.get_ref().clone())
+        }))),
+        cover: Some(ImageSource::Fixture(Box::new(move || Some(cover.clone())))),
+    };
+    let result = start(fixture, &root, artwork);
     assert!(
         matches!(result.outcome(), ModpackTerminalOutcome::Installed { .. }),
         "{:?}",
@@ -97,7 +187,6 @@ fn install(fixture: &Fixture, root: InstanceRoot, cover: Vec<u8>) -> Instance {
             .pack_path(entry.location().directory())
             .is_file()
     );
-    server.join().unwrap();
     entry
 }
 
@@ -111,30 +200,4 @@ fn png(width: u32, height: u32) -> Vec<u8> {
         .write_to(&mut bytes, image::ImageFormat::Png)
         .unwrap();
     bytes.into_inner()
-}
-
-fn serve(listener: TcpListener, cover: Vec<u8>) {
-    let mut icon = Cursor::new(Vec::new());
-    image::RgbaImage::new(32, 32)
-        .write_to(&mut icon, image::ImageFormat::Gif)
-        .unwrap();
-    for _ in 0..2 {
-        let (mut stream, _) = listener.accept().unwrap();
-        stream.set_read_timeout(Some(DEADLINE)).unwrap();
-        let mut lines = BufReader::new(&stream).lines();
-        let request = lines.next().unwrap().unwrap();
-        let bytes = match request.split_whitespace().nth(1) {
-            Some("/icon") => icon.get_ref(),
-            Some("/cover") => &cover,
-            _ => panic!("unexpected image request"),
-        };
-        assert!(lines.any(|line| line.unwrap().is_empty()));
-        write!(
-            stream,
-            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-            bytes.len()
-        )
-        .unwrap();
-        stream.write_all(bytes).unwrap();
-    }
 }

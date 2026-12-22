@@ -12,45 +12,59 @@ use axlauncher_worker::Cancellation;
 
 use crate::desktop::modpacks::blocking;
 use crate::desktop::{
-    content_catalog::{Provider, gallery_cover, images::project_image, lookup_summary},
+    content_catalog::{Provider, gallery_cover, images::pack_image, lookup_summary},
     instance_queries::normalize_pack_artwork,
 };
+
+pub(in crate::desktop::modpacks) enum ImageSource {
+    Url(String),
+    #[cfg(test)]
+    Fixture(Box<dyn Fn() -> Option<Vec<u8>> + Send + Sync>),
+}
 
 pub(in crate::desktop::modpacks) enum ArtworkSource {
     Modrinth(String),
     Urls {
-        icon: Option<String>,
-        cover: Option<String>,
+        icon: Option<ImageSource>,
+        cover: Option<ImageSource>,
     },
 }
 
 impl ArtworkSource {
-    pub(in crate::desktop::modpacks) fn modrinth(project: &Project) -> Self {
+    fn urls(icon: Option<String>, cover: Option<String>) -> Self {
         Self::Urls {
-            icon: project.icon_url.clone(),
-            cover: gallery_cover(&project.gallery),
+            icon: icon.map(ImageSource::Url),
+            cover: cover.map(ImageSource::Url),
         }
+    }
+
+    pub(in crate::desktop::modpacks) fn modrinth(project: &Project) -> Self {
+        Self::urls(project.icon_url.clone(), gallery_cover(&project.gallery))
     }
 
     pub(in crate::desktop::modpacks) fn curseforge(project: &Mod) -> Self {
-        Self::Urls {
-            icon: project
+        Self::urls(
+            project
                 .logo
                 .as_ref()
                 .and_then(|image| image_url(&image.url, image.thumbnail_url.as_deref())),
-            cover: project
+            project
                 .screenshots
                 .first()
                 .and_then(|image| image_url(&image.url, image.thumbnail_url.as_deref())),
-        }
+        )
     }
 
-    async fn download(self) -> Images {
-        let (icon, cover) = match self {
-            Self::Urls { icon, cover } => (icon, cover),
-            Self::Modrinth(id) => modrinth_urls(&id).await,
+    async fn download(&mut self) -> Images {
+        if let Self::Modrinth(id) = self
+            && let Some(urls) = modrinth_urls(id).await
+        {
+            *self = urls;
+        }
+        let Self::Urls { icon, cover } = self else {
+            return Images::default();
         };
-        let (icon, cover) = tokio::join!(fetch(icon), fetch(cover));
+        let (icon, cover) = tokio::join!(fetch(icon.as_ref()), fetch(cover.as_ref()));
         Images { icon, cover }
     }
 }
@@ -62,23 +76,28 @@ fn image_url(original: &str, thumbnail: Option<&str>) -> Option<String> {
         .map(str::to_owned)
 }
 
-async fn modrinth_urls(id: &str) -> (Option<String>, Option<String>) {
+async fn modrinth_urls(id: &str) -> Option<ArtworkSource> {
     let lookup = lookup_summary(Provider::Modrinth, id);
     match tokio::time::timeout(Duration::from_secs(15), lookup).await {
-        Ok(Ok(project)) if project.id == id => return (project.icon_url, project.cover_url),
+        Ok(Ok(project)) if project.id == id => {
+            return Some(ArtworkSource::urls(project.icon_url, project.cover_url));
+        }
         Ok(Ok(_)) => tracing::warn!("Mismatched Modrinth project for pack artwork"),
         Ok(Err(error)) => tracing::warn!(%error, "Could not load Modrinth pack artwork"),
         Err(_) => tracing::warn!("Modrinth pack artwork lookup timed out"),
     }
-    (None, None)
+    None
 }
 
-async fn fetch(url: Option<String>) -> Option<Vec<u8>> {
-    let url = url.filter(|url| !url.trim().is_empty())?;
-    project_image(url)
-        .await
-        .inspect_err(|error| tracing::warn!(%error, "Could not download pack artwork"))
-        .ok()
+async fn fetch(source: Option<&ImageSource>) -> Option<Vec<u8>> {
+    match source? {
+        ImageSource::Url(url) => pack_image(url.clone())
+            .await
+            .inspect_err(|error| tracing::warn!(%error, "Could not download pack artwork"))
+            .ok(),
+        #[cfg(test)]
+        ImageSource::Fixture(fetch) => fetch(),
+    }
 }
 
 #[derive(Default)]
@@ -89,7 +108,7 @@ pub(in crate::desktop::modpacks) struct Images {
 
 impl Images {
     pub(in crate::desktop::modpacks) async fn prepare(
-        source: Option<ArtworkSource>,
+        source: Option<&mut ArtworkSource>,
         cancel: &Cancellation,
     ) -> Self {
         let Some(source) = source else {
@@ -105,25 +124,38 @@ impl Images {
     pub(in crate::desktop::modpacks) async fn save(
         self,
         directory: &Path,
+        source: Option<&mut ArtworkSource>,
     ) -> Result<(), SchedulerError> {
         if self.icon.is_none() && self.cover.is_none() {
             return Ok(());
         }
         let directory = directory.to_owned();
-        blocking(move || {
+        let (saved_icon, saved_cover) = blocking(move || {
             let files = InstanceFiles::new(&directory);
-            save_image(&files, InstanceArt::Icon, self.icon);
-            save_image(&files, InstanceArt::Cover, self.cover);
+            (
+                save_image(&files, InstanceArt::Icon, self.icon),
+                save_image(&files, InstanceArt::Cover, self.cover),
+            )
         })
-        .await
+        .await?;
+        let Some(ArtworkSource::Urls { icon, cover }) = source else {
+            return Ok(());
+        };
+        if saved_icon {
+            *icon = None;
+        }
+        if saved_cover {
+            *cover = None;
+        }
+        Ok(())
     }
 }
 
-fn save_image(files: &InstanceFiles<'_>, kind: InstanceArt, data: Option<Vec<u8>>) {
-    let Some(bytes) = data else { return };
+fn save_image(files: &InstanceFiles<'_>, kind: InstanceArt, data: Option<Vec<u8>>) -> bool {
+    let Some(bytes) = data else { return false };
     let saved =
         normalize_pack_artwork(kind, bytes).and_then(|png| files.set_pack_artwork(kind, &png));
-    if let Err(error) = saved {
-        tracing::warn!(?kind, %error, "Could not save pack artwork");
-    }
+    saved
+        .inspect_err(|error| tracing::warn!(?kind, %error, "Could not save pack artwork"))
+        .is_ok()
 }

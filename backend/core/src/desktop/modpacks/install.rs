@@ -176,7 +176,7 @@ impl PendingInstall {
                 progress,
                 run_game,
             ),
-            self.artwork.take(),
+            self.artwork.as_mut(),
             cancellation,
             &signal,
         )
@@ -185,7 +185,9 @@ impl PendingInstall {
             return Err(SchedulerError::Cancelled.into());
         }
         let (pack, pack_error) = files?;
-        images.save(pack.staging_directory()).await?;
+        images
+            .save(pack.staging_directory(), self.artwork.as_mut())
+            .await?;
         let (version, error) = Self::preparation_result(game_version, pack_error);
         if error.is_none() && version.is_some() && pack.is_ready() {
             report_pack(ModpackPackState::Publishing);
@@ -222,7 +224,7 @@ impl PendingInstall {
 async fn await_preparation<Files, Game>(
     files: impl Future<Output = Files>,
     game: impl Future<Output = Game>,
-    artwork: Option<ArtworkSource>,
+    artwork: Option<&mut ArtworkSource>,
     cancellation: axlauncher_scheduler_backend::Cancellation,
     signal: &InstallCancellation,
 ) -> (Files, Game, Images) {

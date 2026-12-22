@@ -12,6 +12,7 @@ use axlauncher_ui::{
 };
 use std::{
     collections::{HashMap, HashSet, hash_map::Entry},
+    path::PathBuf,
     sync::Arc,
 };
 
@@ -38,9 +39,26 @@ fn banner_cover(image: Option<Img>) -> Div {
         })
 }
 
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(super) struct ArtKey {
+    id: InstanceId,
+    directory: PathBuf,
+    pub(super) kind: InstanceArt,
+}
+
+impl ArtKey {
+    fn new(entry: &Instance, kind: InstanceArt) -> Self {
+        Self {
+            id: entry.id(),
+            directory: entry.location().directory().to_owned(),
+            kind,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Artwork {
-    entries: HashMap<(InstanceId, InstanceArt), ArtState>,
+    entries: HashMap<ArtKey, ArtState>,
 }
 
 #[derive(Default)]
@@ -99,17 +117,22 @@ impl ArtState {
 }
 
 impl Artwork {
-    pub(super) fn state(&self, key: (InstanceId, InstanceArt)) -> Option<&ArtState> {
-        self.entries.get(&key)
+    pub(super) fn state(&self, entry: &Instance, kind: InstanceArt) -> Option<&ArtState> {
+        self.entries.get(&ArtKey::new(entry, kind))
     }
 
-    pub(super) fn begin_edit(&mut self, key: (InstanceId, InstanceArt)) -> bool {
-        self.entries.entry(key).or_default().begin_edit()
+    pub(super) fn begin_edit(&mut self, entry: &Instance, kind: InstanceArt) -> Option<ArtKey> {
+        let key = ArtKey::new(entry, kind);
+        self.entries
+            .entry(key.clone())
+            .or_default()
+            .begin_edit()
+            .then_some(key)
     }
 
     pub(super) fn complete(
         &mut self,
-        key: (InstanceId, InstanceArt),
+        key: ArtKey,
         result: Option<Result<Option<ArtworkImage>, String>>,
     ) {
         if let Some(art) = self.entries.get_mut(&key) {
@@ -120,19 +143,19 @@ impl Artwork {
     pub(super) fn requests<'a>(
         &mut self,
         entries: impl Iterator<Item = &'a Instance>,
-    ) -> Vec<((InstanceId, InstanceArt), Instance)> {
+    ) -> Vec<(ArtKey, Instance)> {
         let mut requests = Vec::new();
         let mut current = HashSet::new();
         for entry in entries {
-            current.insert(entry.id());
+            current.insert((entry.id(), entry.location().directory()));
             self.queue_art(entry, &mut requests);
         }
         self.entries
-            .retain(|(id, _), art| current.contains(id) || art.busy());
+            .retain(|key, art| current.contains(&(key.id, key.directory.as_path())) || art.busy());
         requests
     }
 
-    fn reserve(&mut self, key: (InstanceId, InstanceArt)) -> bool {
+    fn reserve(&mut self, key: ArtKey) -> bool {
         let Entry::Vacant(slot) = self.entries.entry(key) else {
             return false;
         };
@@ -143,19 +166,15 @@ impl Artwork {
         true
     }
 
-    fn queue_art(
-        &mut self,
-        entry: &Instance,
-        requests: &mut Vec<((InstanceId, InstanceArt), Instance)>,
-    ) {
+    fn queue_art(&mut self, entry: &Instance, requests: &mut Vec<(ArtKey, Instance)>) {
         for kind in [InstanceArt::Icon, InstanceArt::Cover] {
-            let key = (entry.id(), kind);
-            requests.extend(self.reserve(key).then(|| (key, entry.clone())));
+            let key = ArtKey::new(entry, kind);
+            requests.extend(self.reserve(key.clone()).then(|| (key, entry.clone())));
         }
     }
 
     fn image(&self, entry: &Instance, kind: InstanceArt) -> Option<Arc<Image>> {
-        let state = self.state((entry.id(), kind))?;
+        let state = self.state(entry, kind)?;
         let (CachedImage::Custom(image) | CachedImage::Pack(image)) = state.image.as_ref()?;
         Some(image.clone())
     }

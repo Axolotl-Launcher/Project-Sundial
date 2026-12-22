@@ -38,7 +38,19 @@ fn read(kind: InstanceArt, directory: &Path) -> io::Result<Option<ArtworkImage>>
 
 fn read_pack(kind: InstanceArt, root: &DiagnosticDirectory) -> io::Result<Option<ArtworkImage>> {
     match root.file(&kind.pack_relative_path()) {
-        Ok(file) => normalize(kind, file).map(ArtworkImage::Pack).map(Some),
+        Ok(file) => match normalize(kind, file) {
+            Ok(bytes) => Ok(Some(ArtworkImage::Pack(bytes))),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::InvalidData | io::ErrorKind::FileTooLarge
+                ) =>
+            {
+                tracing::warn!(?kind, %error, "Ignoring invalid installed pack artwork");
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        },
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
@@ -123,7 +135,9 @@ fn decode(bytes: &[u8], allow_gif: bool) -> io::Result<image::DynamicImage> {
     limits.max_image_height = Some(8192);
     limits.max_alloc = Some(128 * 1024 * 1024);
     reader.limits(limits);
-    reader.decode().map_err(io::Error::other)
+    reader
+        .decode()
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
 fn encode(image: image::DynamicImage) -> io::Result<Vec<u8>> {
