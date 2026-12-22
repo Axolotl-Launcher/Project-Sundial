@@ -59,6 +59,7 @@ impl RootView {
             cx,
         );
         view.initialize_events(cx);
+        Self::bind_back_shortcut(window, cx);
         view.refresh_home(cx);
         view.sync_content_destinations(cx);
         view.observe_instance_window(window, cx);

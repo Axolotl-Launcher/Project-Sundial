@@ -129,13 +129,14 @@ pub use page::{PageLayout, settings_disclosure, settings_transition};
 pub use page_scroll::{PageScroll, page_scroll};
 pub use palette::{Palette, cover_fallback_background};
 pub use shell::{
-    PAGE_RADIUS, QuietTabs, TITLE_BAR_HEIGHT, TagKind, breadcrumb, breadcrumb_item, category_chip,
-    edge_tabs, folder_trail, home_account, home_backdrop, home_dock, home_dock_actions, home_stat,
-    home_stats, home_version_block, home_version_loader, navigation_rail, navigation_tile,
-    navigation_tile_with_art, shell_title_bar, shell_window_options, tag, title_account_capsule,
-    title_count_badge, title_download_active, title_download_idle, title_popup, title_popup_detail,
-    title_popup_detail_line, title_popup_empty, title_popup_footer, title_popup_header,
-    title_popup_row, title_popup_row_name,
+    PAGE_RADIUS, QuietTabs, TITLE_BAR_HEIGHT, TagKind, TitleNavigation, breadcrumb,
+    breadcrumb_item, category_chip, edge_tabs, folder_trail, home_account, home_backdrop,
+    home_dock, home_dock_actions, home_stat, home_stats, home_version_block, home_version_loader,
+    navigation_rail, navigation_tile, navigation_tile_with_art, shell_title_bar,
+    shell_window_options, tag, title_account_capsule, title_count_badge, title_download_active,
+    title_download_idle, title_popup, title_popup_detail, title_popup_detail_line,
+    title_popup_empty, title_popup_footer, title_popup_header, title_popup_row,
+    title_popup_row_name,
 };
 pub use surfaces::{SurfaceLevels, artwork_shadow, control_shadow, panel_shadow};
 

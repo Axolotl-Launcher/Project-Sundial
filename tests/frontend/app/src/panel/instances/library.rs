@@ -168,6 +168,8 @@ fn settings_close_button_stays_above_the_scroll_area_at_both_window_sizes() {
         window.simulate_resize(size(px(width), px(height)));
         click(&mut window, "instance-detail-settings");
         wait_for(&mut window, "instance-settings-close");
+        window.simulate_keystrokes("alt-left");
+        assert_eq!(app.read(|cx| view.read(cx).page), page);
         let close = window.debug_bounds("instance-settings-close").unwrap();
         let body = window.debug_bounds("instance-settings").unwrap();
         assert_eq!(close.size, size(px(38.), px(38.)));
@@ -305,7 +307,7 @@ fn export_page_writes_the_archive_and_returns_to_the_same_instance() {
     wait_for(&mut window, "export-result");
     assert!(std::fs::metadata(archive).unwrap().len() > 0);
     check_title_layout(&mut window);
-    click(&mut window, "workflow-back");
+    click(&mut window, "navigate-back");
     wait_for(&mut window, "instance-detail-header");
     assert_eq!(app.read(|cx| view.read(cx).page), origin);
     app.quit();

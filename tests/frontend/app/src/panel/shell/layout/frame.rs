@@ -32,6 +32,7 @@ pub(super) fn assert_page_corner(
 }
 
 pub(super) fn assert_root_trail(window: &mut VisualTestContext, page: Page) {
+    assert!(window.debug_bounds("navigate-back").is_none());
     let item = window.debug_bounds("current-page").unwrap();
     let brand = window.debug_bounds("shell-title-bar-brand").unwrap();
     let drag = window.debug_bounds("shell-title-bar-drag").unwrap();

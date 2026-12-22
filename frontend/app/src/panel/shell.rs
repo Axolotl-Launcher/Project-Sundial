@@ -9,8 +9,8 @@ use axlauncher_ui::GroupBox;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Button, Context, DesignIcon, ElementId, Icon, IconName, IntoElement,
-    Label, PageLayout, Render, Window, WindowExt, div, h_flex, navigation_rail, navigation_tile,
-    page_scroll, quiet_toast, shell_title_bar, v_flex,
+    Label, MouseButton, NavigationDirection, PageLayout, Render, Window, WindowExt, div, h_flex,
+    navigation_rail, navigation_tile, page_scroll, quiet_toast, shell_title_bar, v_flex,
 };
 
 use crate::i18n::tr;
@@ -238,6 +238,7 @@ impl RootView {
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         self.flush_toasts(window, cx);
+        let navigation = self.page_trail(cx);
         // A client-decorated Linux window rounds its corners; every fill that
         // touches one follows the radius.
         let radii = axlauncher_ui::kit::component::window_corner_radii(window, cx);
@@ -248,9 +249,15 @@ impl Render for RootView {
             .rounded_bl(radii.bottom_left)
             .rounded_br(radii.bottom_right)
             .bg(cx.theme().title_bar)
+            .when(navigation.back.is_some(), |root| {
+                root.on_mouse_down(
+                    MouseButton::Navigate(NavigationDirection::Back),
+                    cx.listener(|view, _, window, cx| view.go_back(window, cx)),
+                )
+            })
             .child(shell_title_bar(
                 crate::DISPLAY_NAME,
-                self.page_trail(cx),
+                navigation,
                 self.title_tools(cx),
                 tr(cx, "window.close"),
                 tr(cx, "window.exit-fullscreen"),

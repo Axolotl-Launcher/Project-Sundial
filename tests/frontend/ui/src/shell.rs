@@ -63,7 +63,7 @@ impl crate::Render for FullscreenFixture {
         let trail = breadcrumb([breadcrumb_item("current-page", "Home", true, cx)], cx);
         shell_title_bar(
             "Axolotl 2",
-            trail,
+            TitleNavigation { back: None, trail },
             Vec::new(),
             CLOSE_WINDOW,
             EXIT_FULL_SCREEN,

@@ -85,6 +85,20 @@ impl Page {
 }
 
 impl RootView {
+    pub(in crate::panel) fn bind_back_shortcut(window: &Window, cx: &mut Context<'_, Self>) {
+        let owner = window.window_handle();
+        cx.observe_keystrokes(move |view, event, window, cx| {
+            let key = &event.keystroke;
+            let active = window.window_handle() == owner;
+            let alt = key.modifiers == axlauncher_ui::Modifiers::alt();
+            match key.key.as_str() {
+                "left" if active && alt => view.go_back(window, cx),
+                _ => (),
+            }
+        })
+        .detach();
+    }
+
     pub(in crate::panel) fn enter_workflow(
         &mut self,
         workflow: Workflow,
@@ -172,6 +186,24 @@ impl RootView {
         if let Some((page, slide)) = self.navigation.pending.take() {
             self.activate_page(page, slide, window, cx);
         }
+    }
+
+    pub(super) fn go_back(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.navigation.pending.is_some() || window.has_active_dialog(cx) {
+            return;
+        }
+        match self.page {
+            Page::InstanceContent(_) => self.navigate(Page::Instances, window, cx),
+            Page::InstanceUpgrade(_) | Page::InstanceExport(_) => self.leave_workflow(window, cx),
+            Page::Lab if self.lab.read(cx).tool_title(cx).is_some() => {
+                self.lab.update(cx, axlauncher_lab::LabHome::back);
+            }
+            Page::Discover => self
+                .discover
+                .update(cx, |view, cx| view.back_from_project(window, cx)),
+            _ => return,
+        }
+        cx.stop_propagation();
     }
 
     pub(in crate::panel) fn return_to_instance_content(
