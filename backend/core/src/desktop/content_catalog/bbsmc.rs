@@ -75,6 +75,7 @@ async fn project(catalog: &Catalog, key: String) -> Result<ProjectDetails, Strin
         base_url,
     });
     Ok(ProjectDetails {
+        preview_target: None,
         matching_release: Ok(None),
         profile: super::ProjectProfile::modrinth(&project),
         counterpart: None,
@@ -108,6 +109,7 @@ async fn versions(
             files: Vec::new(),
             external_downloads,
             dependencies: Vec::new(),
+            relations: Vec::new(),
         })
         .collect::<Vec<_>>();
     let next = if items.len() > usize::from(PAGE_SIZE) {

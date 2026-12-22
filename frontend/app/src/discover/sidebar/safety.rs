@@ -52,34 +52,20 @@ impl Safety {
         let key = self.key.clone();
         let runtime = self.runtime.clone();
         self.result = None;
-        self.request = Some(fetch(runtime, key, cx));
+        self.request = Some(super::request(
+            cx,
+            move || modgrade_report(&runtime, key),
+            |card, result| {
+                card.result = Some(result);
+                card.request = None;
+            },
+        ));
         cx.notify();
     }
 
     pub(in crate::discover) fn elevated(&self) -> bool {
         matches!(&self.result, Some(Ok(Some(report))) if elevated(report.status))
     }
-}
-
-fn fetch(runtime: DesktopRuntime, key: Key, cx: &mut Context<'_, Safety>) -> Task<()> {
-    cx.spawn(async move |card, cx| {
-        // Arrowing through previews should not spend a request on every passing project.
-        cx.background_executor()
-            .timer(std::time::Duration::from_millis(200))
-            .await;
-        let result = cx
-            .background_spawn(async move { modgrade_report(&runtime, key) })
-            .await;
-        if card
-            .update(cx, |state, cx| {
-                state.result = Some(result);
-                cx.notify();
-            })
-            .is_err()
-        {
-            tracing::debug!("Modgrade card closed before the request completed");
-        }
-    })
 }
 
 fn elevated(status: Status) -> bool {

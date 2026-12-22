@@ -46,7 +46,8 @@ fn only_required_relations_become_dependencies() {
         relation(351_725, 6),
         relation(348_521, 3),
     ];
-    let required = crate::desktop::content_catalog::model::curseforge_required(&published);
+    let required =
+        crate::desktop::content_catalog::model::Relations::curseforge(&published).required;
     assert_eq!(
         required
             .iter()

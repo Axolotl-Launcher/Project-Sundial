@@ -99,7 +99,7 @@ pub(super) fn search_request(
     }))
 }
 
-fn equals(field: FacetField, value: &str) -> Facet {
+pub(super) fn equals(field: FacetField, value: &str) -> Facet {
     Facet {
         field,
         comparison: Comparison::Equal,
@@ -273,6 +273,7 @@ async fn project(
             Ok::<_, CatalogError>(list_versions(service, project_key, 0).await)
         })?;
     Ok(ProjectDetails {
+        preview_target: None,
         matching_release: Ok(None),
         profile,
         description: Ok(description),
@@ -364,8 +365,9 @@ async fn list_versions(
 }
 
 pub(super) fn version_summary(version: Version) -> VersionSummary {
-    let dependencies = super::model::modrinth_required(&version.dependencies);
+    let relations = super::model::Relations::modrinth(&version.dependencies);
     VersionSummary {
+        relations: relations.all,
         id: version.id,
         project_id: version.project_id,
         number: version.version_number,
@@ -379,7 +381,7 @@ pub(super) fn version_summary(version: Version) -> VersionSummary {
             .map(VersionFile::modrinth)
             .collect(),
         external_downloads: Vec::new(),
-        dependencies,
+        dependencies: relations.required,
     }
 }
 

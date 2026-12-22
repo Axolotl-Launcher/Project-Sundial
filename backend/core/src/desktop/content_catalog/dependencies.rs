@@ -17,6 +17,7 @@ use super::{
 mod curseforge;
 mod graph;
 mod modrinth;
+pub(super) mod relations;
 
 const RELEASE_LOOKUP_CONCURRENCY: usize = 8;
 
@@ -67,7 +68,7 @@ impl ResolvedDependency {
 #[derive(Clone)]
 pub enum DependencyRelease {
     /// The exact compatible pin or the newest compatible release for an unpinned requirement.
-    Compatible(VersionSummary),
+    Compatible(Box<VersionSummary>),
     /// The catalog publishes no release for the chosen game version and loader.
     Unavailable,
     /// The catalog could not list this dependency's releases.
@@ -101,7 +102,7 @@ pub(super) async fn resolve(request: DependencyRequest) -> Result<Lookup, String
 }
 
 /// Loaders that also run the chosen loader's mods count as compatible, such as Fabric under Quilt.
-pub(super) fn search_target(game_version: &str, loader: Option<&str>) -> SearchTarget {
+pub fn search_target(game_version: &str, loader: Option<&str>) -> SearchTarget {
     let game = GameTarget {
         minecraft: game_version.to_owned(),
         loader: loader.map(str::to_owned),
@@ -131,6 +132,23 @@ pub(super) fn newest_compatible(
 fn rank(version: &VersionSummary) -> (bool, Option<jiff::Timestamp>) {
     let published = version.date.as_deref().and_then(|date| date.parse().ok());
     (version.channel == Some(ReleaseChannel::Release), published)
+}
+
+pub(super) async fn matching_child(
+    provider: Provider,
+    id: &str,
+    target: &SearchTarget,
+) -> Result<Option<VersionSummary>, String> {
+    let releases = match provider {
+        Provider::Modrinth => modrinth::releases(id, target)
+            .await
+            .map_err(|e| e.to_string())?,
+        Provider::CurseForge => curseforge::releases(id, target)
+            .await
+            .map_err(|e| e.to_string())?,
+        Provider::BbsMc => return Ok(None),
+    };
+    Ok(newest_compatible(releases, target, provider))
 }
 
 pub(super) async fn preview_release(
@@ -239,16 +257,15 @@ async fn release(
                     && target.matches_release(dependency.provider, version, false)
             })
             .cloned()
-            .map_or(
-                DependencyRelease::Unavailable,
-                DependencyRelease::Compatible,
-            );
+            .map_or(DependencyRelease::Unavailable, |version| {
+                DependencyRelease::Compatible(Box::new(version))
+            });
     }
     match releases(project).await {
-        Ok(candidates) => newest_compatible(candidates, target, dependency.provider).map_or(
-            DependencyRelease::Unavailable,
-            DependencyRelease::Compatible,
-        ),
+        Ok(candidates) => newest_compatible(candidates, target, dependency.provider)
+            .map_or(DependencyRelease::Unavailable, |version| {
+                DependencyRelease::Compatible(Box::new(version))
+            }),
         Err(error) => DependencyRelease::Failed(error),
     }
 }

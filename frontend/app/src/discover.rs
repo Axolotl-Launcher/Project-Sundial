@@ -25,6 +25,8 @@ use crate::ui_scheduler::{submit_latest_window_reply, ui_scheduler};
 
 mod checkout;
 mod download;
+#[path = "discover/preview/history.rs"]
+mod history;
 mod instance;
 #[path = "discover/toolbar/kind_picker.rs"]
 mod kind_picker;
@@ -91,10 +93,11 @@ pub(super) struct Discover {
     linked_packs: Vec<LinkedPack>,
     presentation: presentation::Presentation,
     preview: Option<preview::Preview>,
+    open_related: sidebar::Open,
     pending_page: Option<preview::PageChange>,
     preview_scheduler: FrontendScheduler,
     /// Search results kept aside while a project is open as a full page.
-    stashed: Option<preview::Stash>,
+    stashed: Option<history::Stash>,
     /// The install review grown out of the capsule, while it is shown.
     checkout: Option<checkout::Checkout>,
     focus: FocusHandle,
@@ -112,6 +115,7 @@ enum Output {
 }
 
 struct ProjectOutput {
+    related: sidebar::Related,
     safety: Option<Entity<sidebar::Safety>>,
     project: ProjectSummary,
     profile: axlauncher_core::desktop::content_catalog::ProjectProfile,
@@ -161,6 +165,7 @@ impl Discover {
             linked_packs: Vec::new(),
             presentation: presentation::Presentation::new(ScrollHandle::new()),
             preview: None,
+            open_related: Self::related_navigation(cx),
             pending_page: None,
             preview_scheduler: ui_scheduler(cx),
             stashed: None,

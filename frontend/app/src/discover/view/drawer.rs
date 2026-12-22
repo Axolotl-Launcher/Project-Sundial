@@ -48,6 +48,7 @@ impl Discover {
             (ElementId::from("discover-drawer-scroll"), content_key),
             self.drawer_content(preview, project, window, cx),
         )
+        .track_scroll(&preview.origin.scroll)
         .without_scrollbar();
         let body = div()
             .size_full()

@@ -10,7 +10,7 @@ use axlauncher_scheduler::UiKey;
 use axlauncher_ui::{Context, ScrollHandle, Window};
 use futures::channel::oneshot;
 
-use super::{Discover, DiscoverEvent, InstanceId, Output, ProjectOutput, ProjectTab};
+use super::{Discover, InstanceId, ProjectOutput};
 use crate::ui_scheduler::submit_latest_window_reply;
 
 const PREVIEW: UiKey = "discover.preview";
@@ -25,6 +25,7 @@ pub(super) enum PageChange {
 /// The project a preview shows, by provider identity and its place in the results.
 #[derive(Clone)]
 pub(super) struct PreviewOrigin {
+    pub(super) scroll: ScrollHandle,
     pub(super) source: Provider,
     pub(super) id: String,
     pub(super) name: String,
@@ -34,6 +35,7 @@ pub(super) struct PreviewOrigin {
 impl PreviewOrigin {
     pub(super) fn of(project: &ProjectSummary, name: String) -> Self {
         Self {
+            scroll: ScrollHandle::new(),
             source: project.source,
             id: project.id.clone(),
             name,
@@ -82,13 +84,6 @@ pub(super) enum ProjectOrigin {
     InstanceContent(InstanceId),
 }
 
-/// Keep the catalog state independent of where the project was opened.
-pub(super) struct Stash {
-    pub(super) output: Option<Output>,
-    error: Option<String>,
-    pub(super) origin: ProjectOrigin,
-}
-
 impl Discover {
     pub(super) fn open_preview(
         &mut self,
@@ -108,7 +103,7 @@ impl Discover {
         self.show_preview(origin, PreviewDetails::Loading, window, cx);
     }
 
-    fn show_preview(
+    pub(super) fn show_preview(
         &mut self,
         origin: PreviewOrigin,
         details: PreviewDetails,
@@ -238,136 +233,6 @@ impl Discover {
             self.preview_scheduler.cancel_pending();
             cx.notify();
         }
-    }
-
-    /// The projects in result order, including results kept aside by a full page.
-    pub(super) fn result_projects(&self) -> &[ProjectSummary] {
-        let output = self
-            .stashed
-            .as_ref()
-            .and_then(|stash| stash.output.as_ref())
-            .or(self.output.as_ref());
-        match output {
-            Some(Output::Search { pages, .. }) => pages.projects(),
-            _ => &[],
-        }
-    }
-
-    /// The previewed project's place in the results, by identity.
-    pub(super) fn preview_position(&self) -> Option<usize> {
-        let preview = self.preview.as_ref()?;
-        self.result_projects()
-            .iter()
-            .position(|project| preview.origin.is(project))
-    }
-
-    /// Moves the preview to an adjacent result without closing the drawer.
-    pub(super) fn step_preview(
-        &mut self,
-        forward: bool,
-        window: &Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(position) = self.preview_position() else {
-            return;
-        };
-        let next = if forward {
-            position.checked_add(1)
-        } else {
-            position.checked_sub(1)
-        };
-        let Some(project) = next.and_then(|next| self.result_projects().get(next)) else {
-            return;
-        };
-        let name = super::project_labels::primary_name(project, cx).to_owned();
-        let origin = PreviewOrigin::of(project, name);
-        self.open_preview(origin, window, cx);
-    }
-
-    pub(super) fn catalog_scroll(&self) -> &ScrollHandle {
-        match &self.stashed {
-            Some(_) => &self.presentation.project_scroll,
-            None => self.presentation.scroll(),
-        }
-    }
-
-    /// Opens the previewed project as a full page, keeping the results aside.
-    pub(super) fn expand_preview(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
-        let Some(preview) = self.preview.take() else {
-            return;
-        };
-        self.preview_scheduler.cancel_pending();
-        self.enter_full_page(ProjectOrigin::Preview(Box::new(preview.origin.clone())), cx);
-        match preview.details {
-            PreviewDetails::Ready(details) => self.output = Some(Output::Project(details)),
-            PreviewDetails::Loading | PreviewDetails::Failed(_) => {
-                self.project(preview.origin.source, preview.origin.id, window, cx);
-            }
-        }
-    }
-
-    pub(super) fn enter_full_page(&mut self, origin: ProjectOrigin, cx: &mut Context<'_, Self>) {
-        let (output, error) = match self.stashed.take() {
-            Some(previous) => (previous.output, previous.error),
-            None => (self.output.take(), self.error.take()),
-        };
-        self.clear_results(cx);
-        self.stashed = Some(Stash {
-            output,
-            error,
-            origin,
-        });
-        self.tab = ProjectTab::Description;
-        self.presentation
-            .project_scroll
-            .set_offset(axlauncher_ui::Point::default());
-    }
-
-    pub(super) fn is_instance_project(&self) -> bool {
-        self.stashed
-            .as_ref()
-            .is_some_and(|stash| matches!(stash.origin, ProjectOrigin::InstanceContent(_)))
-    }
-
-    pub(super) fn restore_catalog(
-        &mut self,
-        cx: &mut Context<'_, Self>,
-    ) -> Option<(ProjectOrigin, Option<Output>)> {
-        let stash = self.stashed.take()?;
-        let page = self.output.take();
-        self.clear_results(cx);
-        self.output = stash.output;
-        self.error = stash.error;
-        Some((stash.origin, page))
-    }
-
-    /// Escape can reopen a preview, while an instance link always returns to its list.
-    pub(super) fn leave_full_page(
-        &mut self,
-        reopen: bool,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some((origin, page)) = self.restore_catalog(cx) else {
-            return;
-        };
-        if let ProjectOrigin::InstanceContent(id) = origin {
-            cx.emit(DiscoverEvent::ReturnToInstanceContent(id));
-            return;
-        }
-        window.focus(&self.focus, cx);
-        let origin = match origin {
-            ProjectOrigin::Preview(origin) if reopen => *origin,
-            ProjectOrigin::Catalog if self.output.is_none() => return self.submit(window, cx),
-            _ => return,
-        };
-        let details = match page {
-            Some(Output::Project(details)) if origin.is(&details.project) => {
-                PreviewDetails::Ready(details)
-            }
-            _ => PreviewDetails::Loading,
-        };
-        self.show_preview(origin, details, window, cx);
     }
 }
 

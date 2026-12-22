@@ -247,6 +247,7 @@ impl Discover {
 
     fn suggestion_button(suggestion: &LocalSuggestion, cx: &Context<'_, Self>) -> Button {
         let origin = PreviewOrigin {
+            scroll: axlauncher_ui::ScrollHandle::new(),
             source: suggestion.provider,
             id: suggestion.project_id.clone(),
             name: suggestion.name.clone(),

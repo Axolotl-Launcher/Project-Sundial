@@ -52,6 +52,7 @@ impl Discover {
             .when(risk, |column| column.children(output.safety.clone()))
             .children(compatibility(profile, key.clone(), window, cx))
             .when(!risk, |column| column.children(output.safety.clone()))
+            .children(output.related.dependencies.clone())
             .when(!profile.links.is_empty(), |column| {
                 let links = profile
                     .links
@@ -79,6 +80,7 @@ impl Discover {
                     column.child(block.children(authors).children(owner.cloned()))
                 },
             )
+            .children(output.related.packs.clone())
             .children(information(output, cx))
     }
 

@@ -376,17 +376,4 @@ fn preferred_target(
         .position(|(target, _)| ProjectKind::for_resource(*target) == Some(preferred))
 }
 
-pub(in crate::discover) fn loader_label(loader: &str) -> &str {
-    match loader {
-        "cauldron" => "Cauldron",
-        "fabric" => "Fabric",
-        "legacy-fabric" => "Legacy Fabric",
-        "liteloader" => "LiteLoader",
-        "forge" => "Forge",
-        "neoforge" => "NeoForge",
-        "quilt" => "Quilt",
-        "iris" => "Iris",
-        "optifine" => "OptiFine",
-        _ => loader,
-    }
-}
+pub(super) use super::project_labels::loader_label;

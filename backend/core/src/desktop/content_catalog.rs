@@ -27,6 +27,9 @@ pub fn modgrade_report(
     runtime: &super::DesktopRuntime,
     key: ModgradeProject,
 ) -> Result<Option<ModgradeReport>, ModgradeError> {
+    if !super::system_access::enabled() {
+        return Err(ModgradeError::Unavailable);
+    }
     runtime.block_on(axlauncher_content_catalog::modgrade::lookup(key))
 }
 
@@ -60,6 +63,10 @@ pub(super) use modrinth::gallery_cover;
 pub mod modrinth_service;
 mod names;
 mod sources;
+pub use dependencies::relations::{
+    PackPage, RelatedProject, containing_packs, indirect_relations, related_projects,
+};
+pub use dependencies::search_target as dependency_target;
 
 use aggregate::SearchRequest;
 pub use axlauncher_content_catalog::bbsmc::{DownloadSite, ExternalDownload};
@@ -69,8 +76,8 @@ pub use download::{CatalogDownloadError, VersionFile};
 use model::Cursor;
 pub use model::{
     Contributor, Description, DescriptionFormat, Page, PageCursor, ProjectDetails, ProjectKind,
-    ProjectLink, ProjectProfile, ProjectSummary, ReleaseChannel, RequiredDependency, SkipReason,
-    SourceStatus, VersionSummary,
+    ProjectLink, ProjectProfile, ProjectSummary, Relation, RelationKind, ReleaseChannel,
+    RequiredDependency, SkipReason, SourceStatus, VersionSummary,
 };
 pub use names::LocalSuggestion;
 pub(super) use names::suggestions;
@@ -284,6 +291,7 @@ pub(super) async fn read(paths: Option<&DataRoot>, query: Query) -> Result<Looku
         {
             games.push(target.minecraft().to_owned());
         }
+        details.preview_target = Some(target);
     }
     if let Lookup::Project(details) = &mut result
         && let Some(names) = names
