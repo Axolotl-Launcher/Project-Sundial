@@ -5,6 +5,8 @@ use super::*;
 
 #[path = "screenshots/grouping.rs"]
 mod grouping;
+#[path = "screenshots/viewer.rs"]
+mod viewer;
 
 #[test]
 fn empty_screenshots_page_centers_the_hint_without_filters() {

@@ -16,6 +16,7 @@ mod preview;
 mod youtube;
 
 pub use image_cache::ImageFetchError;
+pub use image_preview::{ImageViewer, ZoomAction};
 pub use images::{
     BLURRED_BACKDROP_OFFSET_X, BLURRED_BACKDROP_OFFSET_Y, BLURRED_BACKDROP_SCALE_X,
     BLURRED_BACKDROP_SCALE_Y, ImageState,

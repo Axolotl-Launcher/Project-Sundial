@@ -4,17 +4,18 @@
 //! Keep the order in which the user opened the viewer, even while a scan completes.
 use super::{OpenInstance, Screenshot, Screenshots};
 use crate::i18n::tr;
+use axlauncher_content_render::{ImageViewer, ZoomAction};
 use axlauncher_core::desktop::{
     events::DesktopEvents,
     instance_queries::{BrowseError, screenshots::Picture},
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, Button, ClipboardItem, Context, DesignIcon, Disableable, Div, FocusHandle,
-    Image, ImageFormat, KeyDownEvent, NotificationType, ObjectFit, Render, Task, Window, WindowExt,
-    div, filled_icon_button, h_flex, img,
+    ActiveTheme, App, Button, ClipboardItem, Context, DesignIcon, Disableable, Div, Entity,
+    FocusHandle, Image, ImageFormat, KeyDownEvent, NotificationType, Render, Task, Window,
+    WindowExt, div, filled_icon_button, h_flex,
     library::{Tone, button},
-    open_quiet_dialog, px, quiet_toast, square_icon_button, v_flex,
+    open_quiet_dialog, px, quiet_toast, size, square_icon_button, v_flex,
 };
 use std::{cell::Cell, sync::Arc};
 
@@ -25,14 +26,19 @@ enum ViewerRequest {
 
 impl axlauncher_ui::EventEmitter<ViewerRequest> for Viewer {}
 
+struct Preview {
+    image: Arc<Image>,
+    canvas: Entity<ImageViewer>,
+    dimensions: String,
+}
+
 struct Viewer {
     events: DesktopEvents,
     items: Vec<Screenshot>,
     position: usize,
     focus: FocusHandle,
     loading: Option<Task<()>>,
-    image: Option<Arc<Image>>,
-    dimensions: String,
+    preview: Option<Preview>,
     batch_blocked: bool,
 }
 
@@ -60,8 +66,7 @@ impl Screenshots {
                 events: self.events.clone(),
                 focus: cx.focus_handle(),
                 loading: None,
-                image: None,
-                dimensions: String::new(),
+                preview: None,
                 batch_blocked: self.batch_blocked(),
             };
             viewer.load(cx);
@@ -121,8 +126,7 @@ impl Viewer {
         let Some(shot) = self.items.get(self.position) else {
             return;
         };
-        self.image = None;
-        self.dimensions.clear();
+        self.preview = None;
         let reply = shot.load(&self.events);
         self.loading = Some(cx.spawn(async move |viewer, cx| {
             let result = reply.await;
@@ -137,8 +141,15 @@ impl Viewer {
         self.loading = None;
         match result {
             Ok(picture) => {
-                self.dimensions = format!("{} × {}", picture.width, picture.height);
-                self.image = Some(Arc::new(Image::from_bytes(ImageFormat::Png, picture.png)));
+                let image = Arc::new(Image::from_bytes(ImageFormat::Png, picture.png));
+                let intrinsic = size(px(picture.width as f32), px(picture.height as f32));
+                let name = self.items[self.position].name().to_owned();
+                self.preview = Some(Preview {
+                    canvas: cx
+                        .new(|cx| ImageViewer::embedded(image.clone(), intrinsic, name.into(), cx)),
+                    image,
+                    dimensions: format!("{} × {}", picture.width, picture.height),
+                });
             }
             Err(error) => tracing::warn!(%error,"Could not preview screenshot"),
         }
@@ -158,10 +169,10 @@ impl Viewer {
     }
 
     fn copy(&self, window: &mut Window, cx: &mut App) {
-        let Some(image) = &self.image else {
+        let Some(preview) = &self.preview else {
             return;
         };
-        cx.write_to_clipboard(ClipboardItem::new_image(image));
+        cx.write_to_clipboard(ClipboardItem::new_image(&preview.image));
         window.push_notification(
             quiet_toast(NotificationType::Success, tr(cx, "screenshots.copied"), cx),
             cx,
@@ -173,6 +184,9 @@ impl Viewer {
         match event.keystroke.key.as_str() {
             "left" => self.step(false, cx),
             "right" => self.step(true, cx),
+            "+" | "=" => self.zoom(ZoomAction::In, cx),
+            "-" => self.zoom(ZoomAction::Out, cx),
+            "0" => self.zoom(ZoomAction::Fit, cx),
             "c" if modifiers.control || modifiers.platform => self.copy(window, cx),
             _ => return,
         }
@@ -187,10 +201,10 @@ impl Viewer {
             .bg(cx.theme().background)
             .rounded_lg()
             .overflow_hidden();
-        if let Some(image) = self.image.clone() {
+        if let Some(preview) = &self.preview {
             return frame
                 .debug_selector(|| "instance-shot-preview".into())
-                .child(img(image).size_full().object_fit(ObjectFit::Contain));
+                .child(preview.canvas.clone());
         }
         if self.loading.is_some() {
             return frame.child(tr(cx, "screenshots.loading"));
@@ -261,9 +275,48 @@ impl Viewer {
                 div()
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
-                    .child(self.dimensions.clone()),
+                    .children(
+                        self.preview
+                            .as_ref()
+                            .map(|preview| preview.dimensions.clone()),
+                    ),
             )
             .child(instance)
+    }
+
+    fn zoom(&self, action: ZoomAction, cx: &mut App) {
+        if let Some(preview) = &self.preview {
+            preview
+                .canvas
+                .update(cx, |image, cx| image.zoom(action, cx));
+        }
+    }
+
+    fn zoom_tools(&self, cx: &Context<'_, Self>) -> Div {
+        let control = |key, icon, action| {
+            square_icon_button(key, icon, tr(cx, key), false, cx)
+                .debug_selector(move || String::from(key))
+                .disabled(self.preview.is_none())
+                .on_click(cx.listener(move |view, _, _, cx| view.zoom(action, cx)))
+        };
+        h_flex()
+            .flex_shrink_0()
+            .gap_1()
+            .child(control(
+                "screenshots.zoom-out",
+                DesignIcon::Minus,
+                ZoomAction::Out,
+            ))
+            .child(control(
+                "screenshots.fit",
+                DesignIcon::Expand,
+                ZoomAction::Fit,
+            ))
+            .child(control(
+                "screenshots.zoom-in",
+                DesignIcon::Plus,
+                ZoomAction::In,
+            ))
     }
 
     fn tools(&self, shot: &Screenshot, cx: &Context<'_, Self>) -> Div {
@@ -271,7 +324,7 @@ impl Viewer {
             .debug_selector(|| "screenshot-copy".into())
             .icon(DesignIcon::Copy)
             .label(tr(cx, "screenshots.copy"))
-            .disabled(self.image.is_none())
+            .disabled(self.preview.is_none())
             .on_click(cx.listener(|viewer, _, window, cx| viewer.copy(window, cx)));
         let path = shot.path();
         let reveal = filled_icon_button(
@@ -308,6 +361,8 @@ impl Viewer {
                     .child(format!("{} / {}", self.position + 1, self.items.len())),
             )
             .child(self.arrow(true, cx))
+            .child(div().flex_1())
+            .child(self.zoom_tools(cx))
             .child(div().flex_1())
             .child(copy)
             .child(reveal)
