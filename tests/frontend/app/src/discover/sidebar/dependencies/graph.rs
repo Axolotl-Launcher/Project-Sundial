@@ -92,3 +92,44 @@ fn large_graphs_are_bounded_and_explicitly_marked_as_partial() {
     assert_eq!(graph.nodes.len(), MAX_NODES);
     assert_eq!(graph.edges.len(), MAX_NODES - 1);
 }
+
+#[test]
+fn a_rejected_node_does_not_hide_later_links_to_known_projects() {
+    let mut rows = (0..MAX_NODES)
+        .map(|i| row(&i.to_string()))
+        .collect::<Vec<_>>();
+    let mut required = row("0");
+    required.relation.kind = RelationKind::Required;
+    rows.push(required);
+    let mut graph = graph(&rows);
+    assert!(graph.limited);
+    assert_eq!(graph.nodes.len(), MAX_NODES);
+    assert!(graph.edges.contains(&Edge {
+        from: 0,
+        to: 1,
+        kind: RelationKind::Required,
+    }));
+    graph.receive(1, Ok(Some(("v2".into(), vec![row("new"), row("1")]))));
+    assert!(graph.edges.contains(&Edge {
+        from: 1,
+        to: 2,
+        kind: RelationKind::Optional,
+    }));
+    assert_eq!(graph.nodes.len(), MAX_NODES);
+}
+
+#[test]
+fn dense_graphs_stop_adding_links_at_the_edge_limit() {
+    let rows = (0..24).map(|i| row(&i.to_string())).collect::<Vec<_>>();
+    let mut graph = graph(&rows);
+    for index in 1..=rows.len() {
+        graph.receive(index, Ok(Some(("v2".into(), rows.clone()))));
+    }
+    assert!(graph.limited);
+    assert_eq!(graph.edges.len(), MAX_EDGES);
+    assert_eq!(graph.nodes.len(), rows.len() + 1);
+    assert!(matches!(
+        graph.node(rows.len()).state,
+        Resolution::Loaded(_)
+    ));
+}

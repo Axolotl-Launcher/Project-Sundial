@@ -80,17 +80,20 @@ impl Graph {
     }
 
     fn connect(&mut self, from: usize, rows: &[RelatedProject]) {
-        if rows.iter().any(|row| !self.add_edge(from, row)) {
-            self.limited = true;
+        for row in rows {
+            self.add_edge(from, row);
         }
     }
 
-    fn add_edge(&mut self, from: usize, row: &RelatedProject) -> bool {
+    fn add_edge(&mut self, from: usize, row: &RelatedProject) {
         if self.edges.len() >= MAX_EDGES {
-            return false;
+            self.limited = true;
+            return;
         }
         let Some(to) = self.index(row) else {
-            return false;
+            // Later rows can still link projects already in the graph.
+            self.limited = true;
+            return;
         };
         let edge = Edge {
             from,
@@ -100,7 +103,6 @@ impl Graph {
         if from != to && !self.edges.contains(&edge) {
             self.edges.push(edge);
         }
-        true
     }
 
     fn find(&self, row: &RelatedProject) -> Option<usize> {
