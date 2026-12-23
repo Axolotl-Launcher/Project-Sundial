@@ -52,10 +52,14 @@ fn check_project_trail(window: &mut VisualTestContext, view: gpui::Entity<RootVi
             .bounds()
     });
     assert!(back.bottom() <= px(44.) && back.size.width > px(0.));
+    let arrow = window.debug_bounds("navigate-back").unwrap();
+    let brand = window.debug_bounds("shell-title-bar-brand").unwrap();
+    assert!(arrow.right() <= brand.left() && arrow.bottom() <= px(44.));
     window.simulate_click(back.center(), Modifiers::default());
     window.update(|window, cx| window.draw(cx).clear(cx));
     assert!(window.debug_bounds("current-page").is_some());
     window.update(|_, cx| assert_eq!(view.read(cx).page, Page::Discover));
+    assert!(window.debug_bounds("navigate-back").is_none());
 }
 
 #[test]
@@ -64,6 +68,7 @@ fn seed_map_trail_returns_to_the_lab_picker() -> gpui::Result<()> {
 }
 
 fn check_lab_trail(window: &mut VisualTestContext, view: gpui::Entity<RootView>) {
+    window.simulate_resize(size(px(1340.), px(860.)));
     view.update(window, |root, cx| {
         root.page = Page::Lab;
         cx.notify();
@@ -90,10 +95,51 @@ fn check_lab_trail(window: &mut VisualTestContext, view: gpui::Entity<RootView>)
             .unwrap()
             .bounds()
     });
+    let input = window.update(|w, cx| {
+        accessibility_snapshots(w)
+            .into_iter()
+            .find(|node| node.label() == Some(crate::i18n::tr(cx, "seed-map.seed")))
+            .unwrap()
+            .bounds()
+    });
+    window.simulate_click(input.center(), Modifiers::default());
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        assert!(w.context_stack().iter().any(|ctx| ctx.contains("Input")));
+    });
+    window.simulate_keystrokes("alt-left");
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        assert!(view.read(cx).lab.read(cx).tool_title(cx).is_some());
+        w.blur(cx);
+    });
     window.simulate_click(back.center(), Modifiers::default());
     window.update(|window, cx| {
         window.draw(cx).clear(cx);
         assert!(view.read(cx).lab.read(cx).tool_title(cx).is_none());
     });
     assert!(window.debug_bounds("current-page").is_some());
+    check_back_inputs(window, enter.center());
+}
+
+fn check_back_inputs(window: &mut VisualTestContext, enter: gpui::Point<gpui::Pixels>) {
+    for input in ["button", "keyboard", "mouse"] {
+        window.simulate_click(enter, Modifiers::default());
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        let arrow = window.debug_bounds("navigate-back").unwrap();
+        match input {
+            "button" => window.simulate_click(arrow.center(), Modifiers::default()),
+            "keyboard" => window.simulate_keystrokes("alt-left"),
+            _ => {
+                window.simulate_event(gpui::MouseDownEvent {
+                    button: gpui::MouseButton::Navigate(gpui::NavigationDirection::Back),
+                    position: enter,
+                    ..Default::default()
+                });
+            }
+        }
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        assert!(window.debug_bounds("navigate-back").is_none(), "{input}");
+        assert!(window.debug_bounds("current-page").is_some());
+    }
 }

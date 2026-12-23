@@ -176,7 +176,6 @@ impl LabHome {
 
     /// The tool page with a way back to the list.
     fn tool_page(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let surfaces = SurfaceLevels::current(cx);
         let back = secondary_button("lab-back", false, cx)
             .icon(IconName::ArrowLeft)
             .label(tr(cx, "lab.back"))
@@ -184,14 +183,7 @@ impl LabHome {
         v_flex()
             .size_full()
             .min_h_0()
-            .child(
-                h_flex()
-                    .flex_shrink_0()
-                    .px_4()
-                    .pt_3()
-                    .bg(surfaces.floor)
-                    .child(back),
-            )
+            .child(h_flex().flex_shrink_0().px_4().pt_3().child(back))
             .child(div().flex_1().min_h_0().child(match self.last {
                 Tool::SeedMap => self.seed_map.clone().into_any_element(),
                 Tool::Workshop => self.workshop.clone().into_any_element(),
@@ -205,7 +197,6 @@ impl LabHome {
             .id("lab-home")
             .size_full()
             .min_h_0()
-            .bg(SurfaceLevels::current(cx).floor)
             .child(self.header(layout, cx))
             .child(page_scroll("lab-tools", layout.body().child(self.list(cx))))
             .into_any_element()

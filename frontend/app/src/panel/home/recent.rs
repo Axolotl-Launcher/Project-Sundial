@@ -12,7 +12,7 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Div, ElementId, FontWeight, Icon,
+    ActiveTheme, AnyElement, App, Context, DesignIcon, Div, ElementId, FontWeight, Icon,
     IntoElement, SurfaceLevels, TagKind, div, h_flex, img, px, tag, v_flex,
 };
 
@@ -235,9 +235,11 @@ pub(super) enum QuickTarget<'a> {
 impl QuickTarget<'_> {
     pub(super) fn row(
         self,
+        owner: &Instance,
+        hint: Option<String>,
         time: u64,
         cx: &App,
-        button: impl FnOnce(Destination, bool) -> Button,
+        button: impl FnOnce(Destination, bool) -> AnyElement,
     ) -> AnyElement {
         let (name, detail, kind, art, destination, busy, last) = match self {
             Self::World(w) => (
@@ -264,39 +266,58 @@ impl QuickTarget<'_> {
         let Some(target) = destination else {
             return div().child(name.clone()).into_any_element();
         };
-        let id = format!("recent-{:?}", target.arguments());
+        let id = format!(
+            "recent-{}-{:?}",
+            owner.location().directory().display(),
+            target.arguments()
+        );
+        let detail = match hint {
+            Some(hint) => format!("{hint}  ·  {detail}"),
+            None => detail,
+        };
         let play = button(target, busy);
         let identity = identity(name, kind, detail, cx);
         let last = last.map(|last| elapsed(Some(last), time, cx));
-        let group: axlauncher_ui::SharedString = id.clone().into();
-        h_flex()
-            .id(axlauncher_ui::ElementId::Name(id.into()))
-            .group(group.clone())
-            .gap_4()
-            .px_3()
-            .h(px(70.))
-            .flex_shrink_0()
-            .rounded(px(16.))
-            .hover(|s| s.bg(SurfaceLevels::current(cx).raised.opacity(0.8)))
-            .child(
-                h_flex()
-                    .size(px(48.))
-                    .justify_center()
-                    .bg(SurfaceLevels::current(cx).card)
-                    .rounded(px(10.))
-                    .overflow_hidden()
-                    .child(art),
-            )
-            .child(identity)
-            .children(last.map(|text| div().text_sm().child(text)))
-            .child(
-                div()
-                    .invisible()
-                    .group_hover(group, |s| s.visible())
-                    .child(play),
-            )
-            .into_any_element()
+        quick_row(id, art, identity, last, play, cx)
     }
+}
+
+fn quick_row(
+    id: String,
+    art: AnyElement,
+    identity: Div,
+    last: Option<String>,
+    play: AnyElement,
+    cx: &App,
+) -> AnyElement {
+    let group: axlauncher_ui::SharedString = id.into();
+    h_flex()
+        .id(axlauncher_ui::ElementId::Name(group.clone()))
+        .group(group.clone())
+        .gap_4()
+        .px_3()
+        .h(px(70.))
+        .flex_shrink_0()
+        .rounded(px(16.))
+        .hover(|s| s.bg(SurfaceLevels::current(cx).raised.opacity(0.8)))
+        .child(
+            h_flex()
+                .size(px(48.))
+                .justify_center()
+                .bg(SurfaceLevels::current(cx).card)
+                .rounded(px(10.))
+                .overflow_hidden()
+                .child(art),
+        )
+        .child(identity)
+        .children(last.map(|text| div().text_sm().child(text)))
+        .child(
+            div()
+                .invisible()
+                .group_hover(group, |s| s.visible())
+                .child(play),
+        )
+        .into_any_element()
 }
 
 fn world_icon(world: &World) -> AnyElement {

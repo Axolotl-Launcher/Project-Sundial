@@ -16,10 +16,12 @@ use super::RootView;
 
 mod hero;
 mod info;
+mod inventory;
 mod launch;
 mod news;
 mod picker;
 mod quick;
+mod quick_play;
 mod recent;
 mod scroll;
 mod servers;
@@ -101,11 +103,12 @@ struct WidgetLayout {
     table: bool,
 }
 
-/// The current instance's Quick Play data, page content and scroll position.
+/// Quick Play data, page content and scroll position.
 pub(super) struct HomeState {
     news: news::Feed,
     failed_installs: std::collections::HashSet<std::path::PathBuf>,
     quick: quick::Quick,
+    inventories: inventory::Inventories,
     widgets: WidgetLayout,
     stats: stats::Stats,
     scroll: scroll::Scroll,
@@ -121,6 +124,7 @@ impl HomeState {
             news: news::Feed::new(cx),
             failed_installs: std::collections::HashSet::new(),
             quick: quick::Quick::default(),
+            inventories: inventory::Inventories::default(),
             widgets: WidgetLayout::default(),
             stats: stats::Stats::default(),
             scroll: scroll::Scroll::default(),

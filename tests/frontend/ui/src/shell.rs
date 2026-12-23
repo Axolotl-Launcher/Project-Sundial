@@ -10,7 +10,7 @@ use crate::{Modifiers, Pixels, Role, kit::VisualTestContext};
 fn shell_options_keep_the_window_name_and_hand_the_bar_to_the_app() {
     let bounds = Bounds::new(crate::Point::default(), size(px(1200.), px(800.)));
     let options = shell_window_options(
-        "Axolotl-2.0",
+        "Axolotl 2",
         WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             app_id: Some("axolotl".into()),
@@ -20,7 +20,7 @@ fn shell_options_keep_the_window_name_and_hand_the_bar_to_the_app() {
     let titlebar = options.titlebar.expect("the shell configures a title bar");
     assert_eq!(
         titlebar.title.as_ref().map(|title| title.as_ref()),
-        Some("Axolotl-2.0")
+        Some("Axolotl 2")
     );
     assert!(titlebar.appears_transparent);
     assert_eq!(
@@ -62,8 +62,8 @@ impl crate::Render for FullscreenFixture {
     ) -> impl IntoElement {
         let trail = breadcrumb([breadcrumb_item("current-page", "Home", true, cx)], cx);
         shell_title_bar(
-            "Axolotl-2.0",
-            trail,
+            "Axolotl 2",
+            TitleNavigation { back: None, trail },
             Vec::new(),
             CLOSE_WINDOW,
             EXIT_FULL_SCREEN,
@@ -81,7 +81,7 @@ fn shell_title_bar_shows_functional_fullscreen_controls_only_on_macos() -> crate
     let app = TestAppContext::single();
     let (handle, _) = app.update(|cx| {
         crate::Palette::Dark.install(cx);
-        let options = shell_window_options("Axolotl-2.0", WindowOptions::default());
+        let options = shell_window_options("Axolotl 2", WindowOptions::default());
         crate::kit::open_window(options, cx, |_, cx| cx.new(|_| FullscreenFixture))
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);

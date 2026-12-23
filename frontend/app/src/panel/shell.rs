@@ -9,8 +9,8 @@ use axlauncher_ui::GroupBox;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Button, Context, DesignIcon, ElementId, Icon, IconName, IntoElement,
-    Label, PageLayout, Render, Sizable, Window, div, h_flex, navigation_rail, navigation_tile,
-    page_scroll, shell_title_bar, v_flex,
+    Label, MouseButton, NavigationDirection, PageLayout, Render, Window, WindowExt, div, h_flex,
+    navigation_rail, navigation_tile, page_scroll, quiet_toast, shell_title_bar, v_flex,
 };
 
 use crate::i18n::tr;
@@ -150,31 +150,31 @@ impl RootView {
         }
         if self.page == Page::Instances {
             self.check_instance_directories(cx);
+        } else if self.page == Page::Home {
+            self.refresh_home(true, cx);
         }
     }
 
-    /// The settings notice and the latest operation result, when either exists.
     fn render_notices(&self, cx: &Context<'_, Self>) -> Option<axlauncher_ui::Div> {
         let notice = self.notice.clone().or_else(|| {
             self.settings
                 .as_ref()
                 .and_then(|settings| crate::settings_notice(settings.origin(), cx))
-        });
-        if notice.is_none() && self.operation_feedback.is_none() {
-            return None;
-        }
+        })?;
         Some(
-            v_flex()
-                .gap_2()
-                .children(notice.map(|notice| {
-                    Label::new(notice)
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                }))
-                .when_some(self.operation_feedback.as_ref(), |notices, feedback| {
-                    notices.child(self.render_operation_feedback(feedback, cx))
-                }),
+            div().child(
+                Label::new(notice)
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground),
+            ),
         )
+    }
+
+    fn flush_toasts(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        for (kind, message) in self.pending_toasts.drain(..) {
+            let toast = quiet_toast(kind, message, cx);
+            window.defer(cx, move |window, cx| window.push_notification(toast, cx));
+        }
     }
 
     /// Pages that draw their own toolbar band edge to edge and manage their scrolling.
@@ -192,34 +192,6 @@ impl RootView {
                 | Page::InstanceUpgrade(_)
                 | Page::InstanceExport(_)
         )
-    }
-
-    fn render_operation_feedback(
-        &self,
-        feedback: &Result<String, String>,
-        cx: &Context<'_, Self>,
-    ) -> impl IntoElement + use<> {
-        let (message, color) = match feedback {
-            Ok(message) => (message, cx.theme().success),
-            Err(message) => (message, cx.theme().danger),
-        };
-        h_flex()
-            .gap_2()
-            .child(
-                Label::new(message.clone())
-                    .min_w_0()
-                    .text_sm()
-                    .text_color(color),
-            )
-            .child(
-                Button::new("dismiss-operation-feedback")
-                    .small()
-                    .label(tr(cx, "navigation.dismiss-feedback"))
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.operation_feedback = None;
-                        cx.notify();
-                    })),
-            )
     }
 
     fn page_sections(
@@ -267,6 +239,8 @@ impl RootView {
 
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        self.flush_toasts(window, cx);
+        let navigation = self.page_trail(cx);
         // A client-decorated Linux window rounds its corners; every fill that
         // touches one follows the radius.
         let radii = axlauncher_ui::kit::component::window_corner_radii(window, cx);
@@ -277,9 +251,15 @@ impl Render for RootView {
             .rounded_bl(radii.bottom_left)
             .rounded_br(radii.bottom_right)
             .bg(cx.theme().title_bar)
+            .when(navigation.back.is_some(), |root| {
+                root.on_mouse_down(
+                    MouseButton::Navigate(NavigationDirection::Back),
+                    cx.listener(|view, _, window, cx| view.go_back(window, cx)),
+                )
+            })
             .child(shell_title_bar(
-                axlauncher_core::BRAND_NAME,
-                self.page_trail(cx),
+                crate::DISPLAY_NAME,
+                navigation,
                 self.title_tools(cx),
                 tr(cx, "window.close"),
                 tr(cx, "window.exit-fullscreen"),

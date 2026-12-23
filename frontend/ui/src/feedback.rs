@@ -224,7 +224,9 @@ pub fn quiet_toast(
     message: impl Into<SharedString>,
     cx: &App,
 ) -> Notification {
+    let message = message.into();
     Notification::new()
+        .id1::<NotificationType>((message.clone(), kind as usize))
         .message(message)
         .with_type(kind)
         .autohide(!matches!(kind, NotificationType::Error))

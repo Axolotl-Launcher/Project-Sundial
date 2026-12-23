@@ -85,6 +85,25 @@ impl Page {
 }
 
 impl RootView {
+    pub(in crate::panel) fn bind_back_shortcut(window: &Window, cx: &mut Context<'_, Self>) {
+        let owner = window.window_handle();
+        cx.observe_keystrokes(move |view, event, window, cx| {
+            let key = &event.keystroke;
+            let active = window.window_handle() == owner;
+            let alt = key.modifiers == axlauncher_ui::Modifiers::alt();
+            let editing = event
+                .context_stack
+                .iter()
+                .any(|context| context.contains("Input"));
+            let available = active && alt && !editing && event.action.is_none();
+            match key.key.as_str() {
+                "left" if available => view.go_back(window, cx),
+                _ => (),
+            }
+        })
+        .detach();
+    }
+
     pub(in crate::panel) fn enter_workflow(
         &mut self,
         workflow: Workflow,
@@ -174,6 +193,24 @@ impl RootView {
         }
     }
 
+    pub(super) fn go_back(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.navigation.pending.is_some() || window.has_active_dialog(cx) {
+            return;
+        }
+        match self.page {
+            Page::InstanceContent(_) => self.navigate(Page::Instances, window, cx),
+            Page::InstanceUpgrade(_) | Page::InstanceExport(_) => self.leave_workflow(window, cx),
+            Page::Lab if self.lab.read(cx).tool_title(cx).is_some() => {
+                self.lab.update(cx, axlauncher_lab::LabHome::back);
+            }
+            Page::Discover => self
+                .discover
+                .update(cx, |view, cx| view.back_from_project(window, cx)),
+            _ => return,
+        }
+        cx.stop_propagation();
+    }
+
     pub(in crate::panel) fn return_to_instance_content(
         &mut self,
         id: InstanceId,
@@ -189,6 +226,17 @@ impl RootView {
         };
         // Discover has already played the detail page's exit.
         self.activate_page(destination, motion::PageSlide::Back, window, cx);
+    }
+
+    pub(in crate::panel) fn leave_deleted_instance(
+        &mut self,
+        id: InstanceId,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.page == Page::InstanceContent(id) && self.navigation.pending.is_none() {
+            self.activate_page(Page::Instances, motion::PageSlide::Back, window, cx);
+        }
     }
 
     pub(in crate::panel) fn navigate(
@@ -262,7 +310,7 @@ impl RootView {
         self.page = page;
         if page_changed && page == Page::Home {
             self.home.reset_scroll();
-            self.refresh_home(cx);
+            self.refresh_home(true, cx);
         }
         if studio_changed {
             self.accounts

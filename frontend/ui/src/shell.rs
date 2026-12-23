@@ -106,12 +106,17 @@ fn client_decorations() -> Option<crate::WindowDecorations> {
     cfg!(target_os = "linux").then_some(crate::WindowDecorations::Client)
 }
 
+pub struct TitleNavigation {
+    pub back: Option<Button>,
+    pub trail: Div,
+}
+
 /// Builds the 44px title bar with the brand mark and name and the window controls.
 ///
 /// `tools` sit before the window controls, in reading order.
 pub fn shell_title_bar(
     brand: impl Into<SharedString>,
-    trail: Div,
+    navigation: TitleNavigation,
     tools: Vec<AnyElement>,
     close_label: &'static str,
     exit_fullscreen_label: &'static str,
@@ -144,12 +149,15 @@ pub fn shell_title_bar(
                 exit_fullscreen_label,
             ))
         })
+        .when_some(navigation.back, |bar, back| {
+            bar.child(back.flex_shrink_0().mr_2())
+        })
         .child(
             drag_region("shell-title-bar-brand", &dragging, window)
                 .flex_shrink_0()
                 .child(brand_mark(brand, cx)),
         )
-        .child(title_path(trail, cx))
+        .child(title_path(navigation.trail, cx))
         .child(
             drag_region("shell-title-bar-drag", &dragging, window)
                 .min_w(px(54.))
