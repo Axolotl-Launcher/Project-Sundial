@@ -3,23 +3,26 @@
 
 //! Version-specific catalogue relationships. Expanding a row reads one additional level.
 
-use super::{Browse, hint, request, section, tr};
+use super::{Browse, hint, request, section_surface, tr};
 use crate::i18n::interpolate;
 use axlauncher_core::desktop::content_catalog::{
     ProjectDetails, RelatedProject, RelationKind, VersionSummary, indirect_relations,
     related_projects,
 };
 use axlauncher_ui::{
-    ActiveTheme, Anchor, App, Button, ButtonVariants, Context, DesignIcon, Div, IntoElement,
+    ActiveTheme, Anchor, App, Button, ButtonVariants, Context, DesignIcon, Div, Hsla, IntoElement,
     QuietMenuItem, Render, ScrollableElement, Sizable, Task, Window, compact_secondary_button, div,
-    h_flex, prelude::*, px, quiet_dropdown, v_flex,
+    drawer_icon_button, drawer_section, h_flex, prelude::*, px, quiet_dropdown, v_flex,
 };
 
+mod browser;
+mod graph;
 mod releases;
 use releases::Release;
 
 pub(in crate::discover) struct Dependencies {
     browse: Browse,
+    root: graph::Project,
     versions: Vec<Release>,
     notice: Option<&'static str>,
     selected: usize,
@@ -46,6 +49,12 @@ impl Dependencies {
         let (versions, notice) = releases::initial(details);
         let mut list = Self {
             browse,
+            root: graph::Project {
+                id: Some(details.project.id.clone()),
+                name: crate::discover::project_labels::primary_name(&details.project, cx)
+                    .to_owned(),
+                icon_url: details.project.icon_url.clone(),
+            },
             versions,
             notice,
             selected: 0,
@@ -138,6 +147,17 @@ impl Dependencies {
         if let Some(expansion) = &mut self.expanded {
             expansion.result = Some(result);
         }
+    }
+
+    fn open_browser(&self, window: &mut Window, cx: &mut App) {
+        let version = &self.versions[self.selected];
+        let mut graph = graph::Graph::new(self.root.clone(), version, &self.rows);
+        if let Some(expansion) = &self.expanded
+            && let Some(Ok(children)) = &expansion.result
+        {
+            graph.restore(&self.rows[expansion.index], children);
+        }
+        browser::open(graph, self.browse.clone(), version, window, cx);
     }
 
     fn menu(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
@@ -259,7 +279,17 @@ fn branch(browse: &Browse, expansion: &Expansion, window: &mut Window, cx: &mut 
 
 impl Render for Dependencies {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let block = section("discover.download-dialog.dependencies", cx)
+        let label = tr(cx, "discover.graph.title");
+        let header = drawer_section(tr(cx, "discover.download-dialog.dependencies"), None, cx)
+            .when(!self.rows.is_empty(), |header| {
+                header.child(
+                    drawer_icon_button("dependency-browser", DesignIcon::Network, label, cx)
+                        .debug_selector(|| "dependency-browser".into())
+                        .on_click(cx.listener(|list, _, window, cx| list.open_browser(window, cx))),
+                )
+            });
+        let block = section_surface(cx)
+            .child(header)
             .debug_selector(|| "project-relations".into());
         if self.versions.is_empty() {
             return block.child(hint("discover.related.unavailable", cx));
@@ -303,16 +333,20 @@ impl Render for Dependencies {
     }
 }
 
-fn badge(kind: RelationKind, cx: &App) -> Div {
+fn style(kind: RelationKind, cx: &App) -> (&'static str, Hsla) {
     let theme = cx.theme();
-    let (key, color) = match kind {
+    match kind {
         RelationKind::Required => ("discover.related.required", theme.success),
         RelationKind::Optional => ("discover.related.optional", theme.muted_foreground),
         RelationKind::Embedded => ("discover.related.embedded", theme.link),
         RelationKind::Incompatible => ("discover.related.incompatible", theme.danger),
         RelationKind::Tool => ("discover.related.tool", theme.muted_foreground),
         RelationKind::Included => ("discover.related.included", theme.link),
-    };
+    }
+}
+
+fn badge(kind: RelationKind, cx: &App) -> Div {
+    let (key, color) = style(kind, cx);
     div()
         .flex_shrink_0()
         .text_xs()
