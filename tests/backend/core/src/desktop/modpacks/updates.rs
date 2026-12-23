@@ -56,6 +56,7 @@ fn version(id: &str, channel: ReleaseChannel, day: u8) -> VersionSummary {
         loaders: Vec::new(),
         external_downloads: Vec::new(),
         dependencies: Vec::new(),
+        relations: Vec::new(),
         files: vec![crate::desktop::content_catalog::VersionFile::modrinth(
             VersionFile {
                 url: "https://cdn.modrinth.com/data/pack/versions/v1/test.mrpack".into(),

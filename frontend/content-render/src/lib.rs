@@ -13,6 +13,7 @@ mod image_preview;
 mod images;
 mod picture;
 mod preview;
+mod youtube;
 
 pub use image_cache::ImageFetchError;
 pub use images::{

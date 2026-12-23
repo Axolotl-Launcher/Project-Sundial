@@ -29,6 +29,8 @@ mod stats;
 mod sticky;
 mod widgets;
 
+pub(super) type OpenArticle = std::rc::Rc<dyn Fn(&str, &mut Window, &mut axlauncher_ui::App)>;
+
 /// The page's content inset on either side.
 const INSET: Pixels = px(72.);
 const INSET_COMPACT: Pixels = px(28.);
@@ -106,6 +108,7 @@ struct WidgetLayout {
 /// Quick Play data, page content and scroll position.
 pub(super) struct HomeState {
     news: news::Feed,
+    reader: Option<axlauncher_ui::Entity<news::Reader>>,
     failed_installs: std::collections::HashSet<std::path::PathBuf>,
     quick: quick::Quick,
     inventories: inventory::Inventories,
@@ -122,6 +125,7 @@ impl HomeState {
     pub(super) fn new(cx: &mut axlauncher_ui::App) -> Self {
         Self {
             news: news::Feed::new(cx),
+            reader: None,
             failed_installs: std::collections::HashSet::new(),
             quick: quick::Quick::default(),
             inventories: inventory::Inventories::default(),
@@ -212,6 +216,7 @@ impl RootView {
     /// Lays the three sections out in one scroll area under the pinned bar and switcher.
     pub(super) fn render_home(
         &mut self,
+        open: OpenArticle,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
@@ -224,7 +229,7 @@ impl RootView {
         let sections = sections
             .child(self.home_hero(geometry, progress, cx))
             .child(self.home_info(geometry, window, cx))
-            .child(self.home_news(geometry, window, cx));
+            .child(self.home_news(open, geometry, window, cx));
         div()
             .relative()
             .size_full()

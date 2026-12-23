@@ -165,10 +165,25 @@ impl RootView {
 
     pub(super) fn selected_page(&self) -> Page {
         match self.navigation.pending.map_or(self.page, |(page, _)| page) {
+            Page::Article => Page::Home,
             Page::InstanceContent(_) | Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
                 Page::Instances
             }
             page => page,
+        }
+    }
+
+    pub(super) fn open_article(
+        &mut self,
+        url: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.page == Page::Home
+            && self.navigation.pending.is_none()
+            && self.prepare_article(url, cx)
+        {
+            self.navigate(Page::Article, window, cx);
         }
     }
 
@@ -178,6 +193,9 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.page == Page::Article && page == Page::Home {
+            return self.navigate(page, window, cx);
+        }
         if self.page == page || cx.reduce_motion() {
             self.activate_page(page, motion::PageSlide::Still, window, cx);
             return;
@@ -198,6 +216,7 @@ impl RootView {
             return;
         }
         match self.page {
+            Page::Article => self.navigate(Page::Home, window, cx),
             Page::InstanceContent(_) => self.navigate(Page::Instances, window, cx),
             Page::InstanceUpgrade(_) | Page::InstanceExport(_) => self.leave_workflow(window, cx),
             Page::Lab if self.lab.read(cx).tool_title(cx).is_some() => {
@@ -245,25 +264,23 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let slide = match (self.page, page) {
-            (from, _) if from.is_workflow() => motion::PageSlide::Back,
-            (_, to) if to.is_workflow() => motion::PageSlide::Forward,
-            (Page::InstanceContent(_), Page::Instances) => motion::PageSlide::Back,
-            (_, Page::InstanceContent(_)) | (Page::InstanceContent(_), Page::Discover) => {
-                motion::PageSlide::Forward
+        use motion::PageSlide::{Back, Forward, Up};
+        let (slide, wait_for_exit) = match (self.page, page) {
+            (from, _) if from.is_workflow() => (Back, true),
+            (_, to) if to.is_workflow() => (Forward, true),
+            (Page::Article, Page::Home) | (Page::InstanceContent(_), Page::Instances) => {
+                (Back, true)
             }
-            _ => motion::PageSlide::Up,
+            (Page::Home, Page::Article) | (Page::Instances, Page::InstanceContent(_)) => {
+                (Forward, true)
+            }
+            // Discover callers bind a specific project or instance immediately after navigation.
+            (_, Page::InstanceContent(_)) | (Page::InstanceContent(_), Page::Discover) => {
+                (Forward, false)
+            }
+            _ => (Up, false),
         };
-        // Discover callers bind a specific project or instance immediately after navigation.
-        if !cx.reduce_motion()
-            && (self.page.is_workflow()
-                || page.is_workflow()
-                || matches!(
-                    (self.page, page),
-                    (Page::Instances, Page::InstanceContent(_))
-                        | (Page::InstanceContent(_), Page::Instances)
-                ))
-        {
+        if wait_for_exit && !cx.reduce_motion() {
             self.navigation.pending = Some((page, slide));
             cx.notify();
             return;
@@ -280,6 +297,10 @@ impl RootView {
     ) {
         self.navigation.pending = None;
         let page_changed = self.page != page;
+        let returning_to_feed = self.page == Page::Article && page == Page::Home;
+        if self.home_page_is_open() && page != Page::Article {
+            self.close_article();
+        }
         if page_changed {
             self.accounts.update(cx, |panel, cx| panel.dismiss_menu(cx));
         }
@@ -308,7 +329,7 @@ impl RootView {
         }
         let studio_changed = (self.page == Page::Accounts) != (page == Page::Accounts);
         self.page = page;
-        if page_changed && page == Page::Home {
+        if page_changed && page == Page::Home && !returning_to_feed {
             self.home.reset_scroll();
             self.refresh_home(true, cx);
         }

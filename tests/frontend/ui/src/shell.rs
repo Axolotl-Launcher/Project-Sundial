@@ -46,7 +46,10 @@ fn caption_buttons_are_nearly_square_on_the_44px_bar() {
 }
 
 #[cfg(feature = "test-support")]
-struct FullscreenFixture;
+#[derive(Default)]
+struct TitleBarFixture {
+    detail: bool,
+}
 
 #[cfg(feature = "test-support")]
 const CLOSE_WINDOW: &str = "Close Window";
@@ -54,7 +57,7 @@ const CLOSE_WINDOW: &str = "Close Window";
 const EXIT_FULL_SCREEN: &str = "Exit Full Screen";
 
 #[cfg(feature = "test-support")]
-impl crate::Render for FullscreenFixture {
+impl crate::Render for TitleBarFixture {
     fn render(
         &mut self,
         window: &mut Window,
@@ -63,7 +66,18 @@ impl crate::Render for FullscreenFixture {
         let trail = breadcrumb([breadcrumb_item("current-page", "Home", true, cx)], cx);
         shell_title_bar(
             "Axolotl 2",
-            TitleNavigation { back: None, trail },
+            TitleNavigation {
+                back: self.detail.then(|| {
+                    crate::square_icon_button(
+                        "go-back",
+                        crate::DesignIcon::ArrowLeft,
+                        "Back",
+                        false,
+                        cx,
+                    )
+                }),
+                trail,
+            },
             Vec::new(),
             CLOSE_WINDOW,
             EXIT_FULL_SCREEN,
@@ -82,7 +96,7 @@ fn shell_title_bar_shows_functional_fullscreen_controls_only_on_macos() -> crate
     let (handle, _) = app.update(|cx| {
         crate::Palette::Dark.install(cx);
         let options = shell_window_options("Axolotl 2", WindowOptions::default());
-        crate::kit::open_window(options, cx, |_, cx| cx.new(|_| FullscreenFixture))
+        crate::kit::open_window(options, cx, |_, cx| cx.new(|_| TitleBarFixture::default()))
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
     assert_eq!(fullscreen_button_bounds(&mut window), [None, None]);
@@ -122,4 +136,53 @@ fn fullscreen_button_bounds(window: &mut VisualTestContext) -> [Option<Bounds<Pi
                 .map(crate::kit::base::test_support::ElementSnapshot::bounds)
         })
     })
+}
+
+#[cfg(all(feature = "test-support", debug_assertions))]
+#[test]
+fn back_button_reverses_without_moving_the_brand_or_divider() -> crate::kit::Result<()> {
+    use crate::kit::{AppContext, TestAppContext};
+    use std::time::Duration;
+    let app = TestAppContext::single();
+    let (handle, view) = app.update(|cx| {
+        crate::Palette::Dark.install(cx);
+        cx.set_reduce_motion(false);
+        crate::kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            cx.new(|_| TitleBarFixture::default())
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    let frame = |window: &mut VisualTestContext, ms| {
+        app.executor().advance_clock(Duration::from_millis(ms));
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        window
+            .debug_bounds("title-back-slot")
+            .map_or(px(0.), |b| b.size.width)
+    };
+    let show = |window: &mut VisualTestContext, detail| {
+        view.update(window, |bar, cx| {
+            bar.detail = detail;
+            cx.notify();
+        });
+        frame(window, 0)
+    };
+    assert_eq!(frame(&mut window, 0), px(0.));
+    let brand = window.debug_bounds("shell-title-bar-brand").unwrap();
+    let divider = window.debug_bounds("title-path-divider").unwrap();
+    assert_eq!(divider.left() - brand.right(), px(10.));
+    assert_eq!(show(&mut window, true), px(0.));
+    let entering = frame(&mut window, 48);
+    let full = frame(&mut window, 260);
+    assert!(entering > px(0.) && entering < full);
+    assert_eq!(show(&mut window, false), full);
+    let leaving = frame(&mut window, 45);
+    assert!(leaving > px(0.) && leaving < full);
+    assert_eq!(show(&mut window, true), leaving);
+    assert_eq!(frame(&mut window, 260), full);
+    assert_eq!(window.debug_bounds("shell-title-bar-brand"), Some(brand));
+    assert_eq!(window.debug_bounds("title-path-divider"), Some(divider));
+    show(&mut window, false);
+    assert_eq!(frame(&mut window, 200), px(0.));
+    app.quit();
+    Ok(())
 }

@@ -109,6 +109,7 @@ fn entering_instances_and_reactivating_the_window_discover_external_profiles() {
     visual.update(|window, _| window.activate_window());
     wait_for_instance(&cx, &view, &second);
     assert_selection(&cx, &view, Some(&first));
+    drop(view);
     cx.quit();
 }
 
@@ -116,10 +117,19 @@ fn wait_for_instance(cx: &TestAppContext, view: &Entity<RootView>, directory: &P
     let deadline = Instant::now() + DEADLINE;
     loop {
         cx.run_until_parked();
-        if cx.read(|cx| view.read(cx).instances.find(directory).is_some()) {
+        // Discovery starts two artwork queries. A late reply can wake GPUI during quit.
+        if cx.read(|cx| {
+            let root = view.read(cx);
+            root.instances
+                .find(directory)
+                .is_some_and(|entry| root.artwork_loaded(entry))
+        }) {
             return;
         }
-        assert!(Instant::now() < deadline, "instance was not discovered");
+        assert!(
+            Instant::now() < deadline,
+            "discovery or artwork did not finish for {directory:?}"
+        );
         std::thread::sleep(Duration::from_millis(10));
     }
 }

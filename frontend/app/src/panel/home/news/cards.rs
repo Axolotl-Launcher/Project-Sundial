@@ -51,6 +51,7 @@ impl Feed {
         lead: bool,
         window: &mut Window,
         cx: &mut App,
+        open: OpenArticle,
     ) -> axlauncher_ui::Stateful<Div> {
         let url = article.url.clone();
         let image = article
@@ -99,6 +100,7 @@ impl Feed {
         }
         v_flex()
             .id(axlauncher_ui::ElementId::Name(url.clone().into()))
+            .when(lead, |card| card.debug_selector(|| "news-lead".into()))
             .w(width)
             .flex_shrink_0()
             .overflow_hidden()
@@ -106,7 +108,7 @@ impl Feed {
             .bg(levels.card)
             .hover(|style| style.bg(cx.theme().secondary_hover))
             .cursor_pointer()
-            .on_click(move |_, _, cx| cx.open_url(&url))
+            .on_click(move |_, window, cx| open(&url, window, cx))
             .child(banner)
             .child(body)
     }
@@ -116,6 +118,7 @@ impl Feed {
         width: Pixels,
         cx: &App,
         toggle: impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + 'static,
+        open: OpenArticle,
     ) -> Div {
         let count = self.releases.len();
         let heading = h_flex()
@@ -138,7 +141,7 @@ impl Feed {
             .rounded(px(18.))
             .child(heading);
         for article in self.releases.iter().take(limit) {
-            card = card.child(log_row(article, cx));
+            card = card.child(log_row(article, cx, open.clone()));
         }
         if count <= 6 {
             return card;
@@ -157,7 +160,7 @@ impl Feed {
     }
 }
 
-fn log_row(article: &Article, cx: &App) -> axlauncher_ui::Stateful<Div> {
+fn log_row(article: &Article, cx: &App, open: OpenArticle) -> axlauncher_ui::Stateful<Div> {
     let url = article.url.clone();
     let badge = div()
         .w(px(54.))
@@ -181,13 +184,14 @@ fn log_row(article: &Article, cx: &App) -> axlauncher_ui::Stateful<Div> {
         .child(byline(article, false, cx));
     h_flex()
         .id(axlauncher_ui::ElementId::Name(url.clone().into()))
+        .debug_selector(|| "news-release".into())
         .rounded(px(10.))
         .px_2()
         .gap_2()
         .h(px(54.))
         .hover(|style| style.bg(cx.theme().secondary_hover))
         .cursor_pointer()
-        .on_click(move |_, _, cx| cx.open_url(&url))
+        .on_click(move |_, window, cx| open(&url, window, cx))
         .child(badge)
         .child(name)
 }
@@ -221,7 +225,7 @@ fn byline(article: &Article, lead: bool, cx: &App) -> Div {
                 .truncate()
                 .child(parts.join(tr(cx, "modpack-install.detail-separator"))),
         )
-        .child(Icon::new(DesignIcon::ArrowUpRight).size(px(14.)))
+        .child(Icon::new(DesignIcon::ChevronRight).size(px(14.)))
 }
 
 fn date(time: u64, cx: &App) -> String {
@@ -229,11 +233,5 @@ fn date(time: u64, cx: &App) -> String {
     if now.saturating_sub(time) < 7 * 86400 {
         return recent::Ago::since(Some(time), now).text(cx);
     }
-    let Ok(stamp) = jiff::Timestamp::from_second(time as i64) else {
-        return String::new();
-    };
-    stamp
-        .to_zoned_datetime(jiff::tz::TimeZone::system())
-        .strftime(tr(cx, "news.date"))
-        .to_string()
+    formatted_date(time, tr(cx, "news.date")).unwrap_or_default()
 }

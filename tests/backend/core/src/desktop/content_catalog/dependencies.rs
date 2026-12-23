@@ -17,6 +17,7 @@ fn version(id: &str, project: &str, game: &str, loader: &str, day: u8) -> Versio
         files: Vec::new(),
         external_downloads: Vec::new(),
         dependencies: Vec::new(),
+        relations: Vec::new(),
     }
 }
 
@@ -356,12 +357,12 @@ fn a_bundle_needs_a_downloadable_root_and_every_required_file() {
         dependency: required("lib", None),
         name: "Library".into(),
         icon_url: None,
-        release: DependencyRelease::Compatible(library.clone()),
+        release: DependencyRelease::Compatible(Box::new(library.clone())),
     };
     root.files.push(catalog_file("main.jar", "root"));
     assert!(bundle_files(&root, std::slice::from_ref(&dependency)).is_none());
     library.files.push(catalog_file("lib.jar", "lib"));
-    dependency.release = DependencyRelease::Compatible(library);
+    dependency.release = DependencyRelease::Compatible(Box::new(library));
     let files = bundle_files(&root, std::slice::from_ref(&dependency)).unwrap();
     assert_eq!(
         files.iter().map(VersionFile::name).collect::<Vec<_>>(),

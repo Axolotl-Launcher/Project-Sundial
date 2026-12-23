@@ -57,3 +57,7 @@ async fn request_artwork(
         .map_err(|error| error.to_string());
     (key, result)
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/frontend/app/src/panel/instances/library/artwork.rs"]
+mod tests;

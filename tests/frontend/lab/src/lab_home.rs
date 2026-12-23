@@ -50,7 +50,7 @@ fn lab_uses_the_shell_locale_and_returns_to_the_tool_picker() -> gpui::Result<()
     app.executor()
         .advance_clock(std::time::Duration::from_millis(105));
     window.update(|window, cx| window.draw(cx).clear(cx));
-    click(&mut window, "lab-back");
+    return_from_tool(&mut window, &home);
     app.read(|cx| assert_eq!(home.read(cx).tool, None));
     app.update(|cx| set_interface_locale("en-US", cx));
     app.quit();
@@ -78,10 +78,24 @@ fn workshop_is_a_creation_tool_with_a_localized_breadcrumb() -> gpui::Result<()>
     });
     click(&mut window, ("lab-enter", Tool::Workshop as usize));
     app.read(|cx| assert_eq!(home.read(cx).tool_title(cx), Some("投影工坊")));
-    click(&mut window, "lab-back");
+    return_from_tool(&mut window, &home);
     app.read(|cx| assert_eq!(home.read(cx).tool, None));
     app.quit();
     Ok(())
+}
+
+fn return_from_tool(window: &mut VisualTestContext, home: &gpui::Entity<LabHome>) {
+    window.run_until_parked();
+    window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let back = ElementId::from("lab-back");
+        assert!(
+            accessibility_snapshots(window)
+                .iter()
+                .all(|node| node.path().last() != Some(&back))
+        );
+        home.update(cx, LabHome::back);
+    });
 }
 
 fn click(window: &mut VisualTestContext, id: impl Into<ElementId>) {

@@ -39,6 +39,8 @@ pub enum SearchMethod {
 pub enum FacetField {
     ProjectType,
     AllProjectTypes,
+    RequiredDependencyProjectIds,
+    EmbeddedDependencyProjectIds,
     Categories,
     Versions,
     OpenSource,
@@ -61,6 +63,8 @@ impl FacetField {
         match self {
             Self::ProjectType => "project_type",
             Self::AllProjectTypes => "all_project_types",
+            Self::RequiredDependencyProjectIds => "required_dependency_project_ids",
+            Self::EmbeddedDependencyProjectIds => "embedded_dependency_project_ids",
             Self::Categories => "categories",
             Self::Versions => "versions",
             Self::OpenSource => "open_source",

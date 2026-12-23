@@ -32,6 +32,7 @@ pub enum ContentType {
 /// Native document rendering with cached images loaded on demand.
 pub struct ContentRenderer {
     fetch: ImageFetcher,
+    video_label: fn(&App) -> &'static str,
 }
 
 impl ContentRenderer {
@@ -45,8 +46,15 @@ impl ContentRenderer {
         Request: Future<Output = Result<Vec<u8>, ImageFetchError>> + Send + 'static,
     {
         Self {
+            video_label: |_| "YouTube video",
             fetch: std::sync::Arc::new(move |url| Box::pin(fetch(url))),
         }
+    }
+
+    /// Localize the label used for YouTube embeds when a document is opened.
+    pub fn video_label(mut self, label: fn(&App) -> &'static str) -> Self {
+        self.video_label = label;
+        self
     }
 
     /// Image resources and their cache live as long as the returned handle.
@@ -63,13 +71,14 @@ impl ContentRenderer {
         cx: &mut App,
     ) -> ContentDocument {
         let resources = DocumentResources {
+            video_label: (self.video_label)(cx),
             base_url: base_url.filter(is_web_url).map(std::sync::Arc::new),
             images: ImageCache::new(self.fetch.clone(), cx),
         };
         // TextViewState::set_text may reparse only the tail and miss references
         // whose definitions were appended after earlier paragraphs.
         let html = (content_type == ContentType::Html)
-            .then(|| ImageLinks::prepare(source))
+            .then(|| ImageLinks::prepare(source, resources.video_label))
             .flatten();
         let state = cx.new(|cx| match content_type {
             ContentType::Markdown => TextViewState::markdown(source, cx),
@@ -168,6 +177,7 @@ impl ContentDocument {
 
 #[derive(Clone)]
 struct DocumentResources {
+    video_label: &'static str,
     base_url: Option<std::sync::Arc<Url>>,
     images: Entity<ImageCache>,
 }
@@ -188,10 +198,12 @@ fn image_uri(mut url: Url) -> SharedUri {
 }
 
 fn extensions(resources: DocumentResources) -> MarkdownExtensions {
+    let label = resources.video_label;
     MarkdownExtensions::default()
-        .block_parser(|node, context| {
-            let block = parse_block(node, context.source())?;
-            let text = block_text(&block);
+        .plugin(super::youtube::InlineVideo { label })
+        .block_parser(move |node, context| {
+            let block = parse_block(node, context.source(), label)?;
+            let text = block.text(label);
             Some(
                 MarkdownNode::new(MARKDOWN_BLOCK, block)
                     .text(text)
@@ -201,17 +213,6 @@ fn extensions(resources: DocumentResources) -> MarkdownExtensions {
         .block_renderer(MARKDOWN_BLOCK, move |node, window, cx| {
             render_block(node, &resources, window, cx)
         })
-}
-
-fn block_text(block: &Block) -> String {
-    match block {
-        Block::CenteredHtml(_) => String::new(),
-        Block::Image(image) => image.alt().to_owned(),
-        Block::Superscript(notes) => notes
-            .iter()
-            .flat_map(|note| note.text().chars().chain(std::iter::once('\n')))
-            .collect(),
-    }
 }
 
 fn text_view(view: TextView, resources: &DocumentResources) -> TextView {
@@ -302,6 +303,24 @@ fn render_block(
     };
     let start = node.source_range().map_or(0, |range| range.start);
     match block {
+        Block::Video(url) => {
+            let url = url.clone();
+            axlauncher_ui::library::button(
+                ("youtube-video", start),
+                axlauncher_ui::library::Tone::Plain,
+                cx,
+            )
+            .icon(axlauncher_ui::DesignIcon::Play)
+            .label(resources.video_label)
+            .on_click(move |_, _, cx| cx.open_url(&url))
+            .into_any_element()
+        }
+        Block::EmbeddedHtml { html, .. } => text_view(
+            TextView::html(("embedded-html", start), html.clone()),
+            resources,
+        )
+        .max_w_full()
+        .into_any_element(),
         Block::CenteredHtml(html) => v_flex()
             .w_full()
             .items_center()

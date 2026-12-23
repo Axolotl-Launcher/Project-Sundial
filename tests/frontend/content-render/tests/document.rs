@@ -18,6 +18,9 @@ use axlauncher_ui::{
 use gpui::{KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, TestAppContext, VisualTestContext};
 use url::Url;
 
+#[path = "../../../support/news.rs"]
+mod news;
+
 static ATTEMPTS: AtomicUsize = AtomicUsize::new(0);
 const SVG_BADGE: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="64" height="48"><rect width="64" height="48" fill="#4c1"/></svg>"##;
 
@@ -250,4 +253,67 @@ fn png() -> Vec<u8> {
         .write_to(&mut bytes, image::ImageFormat::Png)
         .unwrap();
     bytes.into_inner()
+}
+
+#[test]
+fn embedded_video_links_open_the_watch_page_in_native_documents() {
+    let iframe =
+        r#"<iframe src="https://www.youtube-nocookie.com/embed/Xy_09-abcDE?autoplay=1"></iframe>"#;
+    for (format, source) in [
+        (ContentType::Html, iframe),
+        (ContentType::Html, news::FILTERED_VIDEO),
+        (
+            ContentType::Html,
+            r#"<a href="https://youtu.be/Xy_09-abcDE?t=42"><img src="poster.jpg"></a>"#,
+        ),
+        (ContentType::Markdown, iframe),
+        (
+            ContentType::Markdown,
+            "[![Play](poster.jpg)](https://youtu.be/Xy_09-abcDE)",
+        ),
+    ] {
+        let cx = TestAppContext::single();
+        let (handle, _) = mount(
+            &cx,
+            |_| async { panic!("video thumbnails should not be fetched") },
+            format,
+            source,
+        );
+        let mut window = VisualTestContext::from_window(handle, &cx);
+        window.run_until_parked();
+        window.simulate_click(point(px(18.), px(12.)), Modifiers::default());
+        assert_eq!(
+            cx.opened_url().as_deref(),
+            Some("https://www.youtube.com/watch?v=Xy_09-abcDE"),
+            "{format:?} {source}"
+        );
+        cx.quit();
+    }
+}
+
+#[test]
+fn inline_video_thumbnail_opens_the_watch_page_without_downloading_the_poster() {
+    let cx = TestAppContext::single();
+    let (handle, _) = mount(
+        &cx,
+        |_| async { panic!("video thumbnails should not be fetched") },
+        ContentType::Markdown,
+        "Watch [![Trailer](poster.jpg)](https://youtu.be/Xy_09-abcDE?t=42) [here](https://youtu.be/Xy_09-abcDE?t=12).",
+    );
+    let mut window = VisualTestContext::from_window(handle, &cx);
+    window.run_until_parked();
+    let bounds = window.debug_bounds("youtube-thumbnail").unwrap();
+    assert!(bounds.left() > px(0.));
+    window.simulate_click(bounds.center(), Modifiers::default());
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://www.youtube.com/watch?v=Xy_09-abcDE")
+    );
+    let after = point(bounds.right() + px(12.), bounds.center().y);
+    window.simulate_click(after, Modifiers::default());
+    assert_eq!(
+        cx.opened_url().as_deref(),
+        Some("https://youtu.be/Xy_09-abcDE?t=12")
+    );
+    cx.quit();
 }

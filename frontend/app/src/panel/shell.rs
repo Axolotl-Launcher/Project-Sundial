@@ -27,6 +27,7 @@ pub(super) use navigation::Navigation;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Page {
     Home,
+    Article,
     Instances,
     InstanceContent(InstanceId),
     InstanceUpgrade(InstanceId),
@@ -46,6 +47,7 @@ impl Page {
     fn label(self, cx: &axlauncher_ui::App) -> &'static str {
         match self {
             Self::Home => tr(cx, "navigation.home"),
+            Self::Article => tr(cx, "news.title"),
             Self::Instances => tr(cx, "navigation.instances"),
             Self::InstanceContent(_) => tr(cx, "navigation.instance-content"),
             Self::InstanceUpgrade(_) => tr(cx, "upgrade.title"),
@@ -65,6 +67,7 @@ impl Page {
     fn navigation_id(self) -> &'static str {
         match self {
             Self::Home => "navigate-home",
+            Self::Article => "news-reader-page",
             Self::Instances
             | Self::InstanceContent(_)
             | Self::InstanceUpgrade(_)
@@ -83,7 +86,7 @@ impl Page {
 
     fn icon(self) -> Icon {
         match self {
-            Self::Home => DesignIcon::House.into(),
+            Self::Home | Self::Article => DesignIcon::House.into(),
             Self::Instances
             | Self::InstanceContent(_)
             | Self::InstanceUpgrade(_)
@@ -150,7 +153,7 @@ impl RootView {
         }
         if self.page == Page::Instances {
             self.check_instance_directories(cx);
-        } else if self.page == Page::Home {
+        } else if self.home_page_is_open() {
             self.refresh_home(true, cx);
         }
     }
@@ -183,6 +186,7 @@ impl RootView {
             self.page,
             Page::Lab
                 | Page::Home
+                | Page::Article
                 | Page::Downloads
                 | Page::Accounts
                 | Page::Settings
@@ -194,13 +198,23 @@ impl RootView {
         )
     }
 
+    fn article_link(cx: &Context<'_, Self>) -> super::home::OpenArticle {
+        let owner = cx.weak_entity();
+        std::rc::Rc::new(move |url, window, cx| {
+            owner
+                .update(cx, |root, cx| root.open_article(url, window, cx))
+                .unwrap_or_else(|error| tracing::debug!(%error, "Home closed"));
+        })
+    }
+
     fn page_sections(
         &mut self,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Vec<AnyElement> {
         match self.page {
-            Page::Home => vec![self.render_home(window, cx)],
+            Page::Home => vec![self.render_home(Self::article_link(cx), window, cx)],
+            Page::Article => self.article_body().into_iter().collect(),
             Page::Instances => vec![self.render_instances(window, cx)],
             Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
                 vec![self.navigation.workflow_body()]
