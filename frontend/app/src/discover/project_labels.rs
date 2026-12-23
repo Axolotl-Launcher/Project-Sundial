@@ -31,7 +31,9 @@ pub(in crate::discover) fn loader_label(loader: &str) -> &str {
 pub(super) fn primary_name<'a>(project: &'a ProjectSummary, cx: &App) -> &'a str {
     match language(cx) {
         LauncherLanguage::English => project.name_en.as_deref(),
-        LauncherLanguage::SimplifiedChinese => project.name_zh.as_deref(),
+        LauncherLanguage::SimplifiedChinese | LauncherLanguage::TraditionalChinese => {
+            project.name_zh.as_deref()
+        }
     }
     .unwrap_or(&project.name)
 }

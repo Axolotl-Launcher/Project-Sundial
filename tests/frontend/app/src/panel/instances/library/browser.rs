@@ -114,7 +114,7 @@ fn verify_deep_path(window: &mut VisualTestContext) {
     wait_for(window, "browser-entry:logs");
 }
 
-fn seed_browser(root: &std::path::Path) {
+pub(super) fn seed_browser(root: &std::path::Path) {
     use std::fs;
     for folder in [
         "logs",

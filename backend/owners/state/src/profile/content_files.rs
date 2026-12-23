@@ -187,6 +187,22 @@ impl ContentFiles {
         }
     }
 
+    /// Recycle only the file the user selected under this writer's game directory.
+    pub fn recycle_screenshot(
+        &self,
+        name: &str,
+        expected: ContentFileStamp,
+    ) -> Result<(), ContentFileError> {
+        if !super::is_screenshot_name(name) {
+            return Err(ContentFileError::InvalidPath);
+        }
+        let folder = ManagedFile::InstanceScreenshots.path(&self.directory);
+        require_directory(&folder)?;
+        let path = folder.join(name);
+        check_stamp(&path, expected)?;
+        recycle_file(&path).map_err(recycle_error)
+    }
+
     pub fn set_enabled(
         &self,
         relative_path: &str,

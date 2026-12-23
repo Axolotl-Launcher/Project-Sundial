@@ -111,6 +111,7 @@ impl RootView {
             component_preview,
             content_index: init.content_index,
             content_client: init.content_client,
+            screenshots: Self::new_screenshots(&init.events, loaded.paths.as_ref(), window, cx),
             events: init.events,
             ui: init.ui,
             game_language: init.game_language,

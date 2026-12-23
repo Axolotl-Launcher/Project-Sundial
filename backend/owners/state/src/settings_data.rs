@@ -114,6 +114,8 @@ pub enum LauncherLanguage {
     English,
     #[serde(rename = "zh-CN")]
     SimplifiedChinese,
+    #[serde(rename = "zh-TW")]
+    TraditionalChinese,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

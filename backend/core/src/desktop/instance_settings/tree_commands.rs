@@ -15,6 +15,8 @@ pub enum InstanceCommandError {
     Edit(String),
     #[error("This instance is linked to a modpack. Unlink it before turning off isolation.")]
     Linked,
+    #[error("The export destination already exists.")]
+    DestinationExists,
 }
 
 /// The reliable terminal for an admitted instance tree command.

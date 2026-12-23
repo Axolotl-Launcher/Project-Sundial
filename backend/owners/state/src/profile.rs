@@ -52,7 +52,7 @@ pub use pack::{read_pack_lock, unlink_pack};
 pub use resource_directory::{ContentDestination, ContentFileError, ContentFileStamp};
 pub use resources::{
     Resource, ResourceKind, ToggleState, content_kind, count_enabled_mods, data_pack_worlds,
-    scan_kind, scan_resources, toggle_state,
+    is_screenshot_name, scan_kind, scan_resources, toggle_state,
 };
 pub use update::{
     ProfileUpdateError, rename_if_current, rename_with_folder_if_current, set_memory_if_current,

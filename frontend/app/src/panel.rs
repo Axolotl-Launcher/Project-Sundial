@@ -63,6 +63,7 @@ pub(crate) struct RootView {
     notice: Option<String>,
     pending_toasts: Vec<(NotificationType, String)>,
     library: instances::Library,
+    screenshots: Entity<instances::Screenshots>,
     settings: Option<SettingsSnapshot>,
     settings_search: Entity<InputState>,
     settings_client: Option<SettingsClient>,
@@ -225,12 +226,11 @@ impl RootView {
         cx.notify();
     }
 
-    fn directory_snapshot_changed(
-        &mut self,
-        previous: Option<InstanceId>,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.record_loaded_selection(previous);
+    fn directory_snapshot_changed(&mut self, old: Option<InstanceId>, cx: &mut Context<'_, Self>) {
+        if self.page == shell::Page::Screenshots {
+            self.refresh_screenshots(cx);
+        }
+        self.record_loaded_selection(old);
         #[cfg(feature = "dev-tools")]
         self.invalidate_inspection();
         self.defer_content_index(cx);

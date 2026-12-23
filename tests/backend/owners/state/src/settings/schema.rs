@@ -160,3 +160,41 @@ fn a_saved_download_limit_survives_renaming_and_other_settings_edits() {
         );
     }
 }
+
+#[test]
+fn traditional_chinese_round_trips_through_launcher_settings() {
+    let temp = TempRoot::new();
+    let data = DataDir::isolated(temp.path()).unwrap();
+    let path = seed(&data, r#"{"schema_version":1,"data":{}}"#);
+    update_settings(&data, |settings| {
+        settings.apply_change(SettingsChange::LauncherLanguage(
+            LauncherLanguage::TraditionalChinese,
+        ));
+    })
+    .unwrap();
+    let document: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(document["data"]["launcher_language"], "zh-TW");
+    assert_eq!(
+        load_settings(&data).unwrap().data.launcher_language(),
+        LauncherLanguage::TraditionalChinese
+    );
+}
+
+#[test]
+fn existing_screenshot_groups_survive_unrelated_settings_edits() {
+    let temp = TempRoot::new();
+    let paths = DataDir::isolated(temp.path()).unwrap();
+    let path = seed(
+        &paths,
+        r#"{"schema_version":1,"data":{"screenshot_groups":{"Trips":["Alpha/Frame.png"]}}}"#,
+    );
+    update_settings(&paths, |settings| {
+        settings.apply_change(SettingsChange::Theme(ThemeChoice::Light));
+    })
+    .unwrap();
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(
+        saved["data"]["screenshot_groups"],
+        serde_json::json!({"Trips": ["Alpha/Frame.png"]})
+    );
+}

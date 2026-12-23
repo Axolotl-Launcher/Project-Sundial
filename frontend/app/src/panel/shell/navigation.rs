@@ -301,6 +301,9 @@ impl RootView {
         if self.home_page_is_open() && page != Page::Article {
             self.close_article();
         }
+        if (self.page == Page::Screenshots) != (page == Page::Screenshots) {
+            self.set_screenshots_visible(page == Page::Screenshots, cx);
+        }
         if page_changed {
             self.accounts.update(cx, |panel, cx| panel.dismiss_menu(cx));
         }

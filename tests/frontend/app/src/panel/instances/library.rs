@@ -13,6 +13,8 @@ use gpui::{Modifiers, TestAppContext, VisualTestContext};
 mod browser;
 #[path = "library/deletion.rs"]
 mod deletion;
+#[path = "library/screenshots.rs"]
+mod screenshots;
 #[path = "library/tiles.rs"]
 mod tiles;
 
