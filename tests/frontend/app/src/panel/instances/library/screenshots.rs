@@ -39,6 +39,7 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
     click(&mut window, "screenshots-refresh");
     wait_for(&mut window, "screenshot:Frame.png");
     verify_grid_columns(&mut window);
+    verify_caption(&app, &mut window);
     verify_busy_viewer(&app, &mut window);
     verify_selection(&app, &mut window);
     verify_groups(&mut window);
@@ -54,6 +55,32 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
     click(&mut window, "navigate-instances");
     wait_for(&mut window, "tile-cover:Alpha");
     app.quit();
+}
+
+fn verify_caption(app: &TestAppContext, window: &mut VisualTestContext) {
+    use axlauncher_ui::motion::{ENTER_DURATION, EXIT_DURATION};
+    app.update(|cx| cx.set_reduce_motion(false));
+    let card = window.debug_bounds("screenshot:Frame.png").unwrap();
+    let outside = window.debug_bounds("page-title").unwrap().center();
+    let sample = |window: &mut VisualTestContext| {
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        window.debug_bounds("caption:Frame.png")
+    };
+    window.simulate_mouse_move(card.center(), None, Modifiers::default());
+    sample(window);
+    app.executor().advance_clock(ENTER_DURATION / 4);
+    let entering = sample(window).unwrap();
+    assert!(window.debug_bounds("caption:Night.png").is_none());
+    app.executor().advance_clock(ENTER_DURATION);
+    let visible = sample(window).unwrap();
+    assert!(entering.top() > visible.top());
+    window.simulate_mouse_move(outside, None, Modifiers::default());
+    sample(window);
+    app.executor().advance_clock(EXIT_DURATION / 2);
+    assert!(sample(window).unwrap().top() > visible.top());
+    app.executor().advance_clock(EXIT_DURATION);
+    assert!(sample(window).is_none());
+    app.update(|cx| cx.set_reduce_motion(true));
 }
 
 fn verify_grid_columns(window: &mut VisualTestContext) {

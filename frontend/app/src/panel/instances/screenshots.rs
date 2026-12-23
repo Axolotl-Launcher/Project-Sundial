@@ -28,6 +28,8 @@ mod thumbnails;
 mod timeline;
 mod viewer;
 
+const CARD_RADIUS: axlauncher_ui::Pixels = px(12.);
+
 #[derive(Clone, Copy, Default, PartialEq)]
 enum Order {
     #[default]

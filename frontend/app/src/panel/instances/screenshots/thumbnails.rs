@@ -77,10 +77,13 @@ impl Screenshots {
 
     pub(super) fn thumbnail(&self, position: usize, cx: &App) -> AnyElement {
         match self.thumbnails.ready.get(&self.visible[position]) {
-            Some(Some(image)) => div()
+            Some(Some(image)) => img(image.clone())
+                .absolute()
+                .inset_0()
                 .size_full()
+                .rounded(super::CARD_RADIUS)
+                .object_fit(ObjectFit::Cover)
                 .debug_selector(move || format!("thumbnail-{position}"))
-                .child(img(image.clone()).size_full().object_fit(ObjectFit::Cover))
                 .into_any_element(),
             Some(None) => div()
                 .p_3()

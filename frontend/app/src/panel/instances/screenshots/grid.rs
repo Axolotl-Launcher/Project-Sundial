@@ -7,12 +7,13 @@ use super::{
     timeline::{Day, Row},
 };
 use crate::i18n::tr;
+use axlauncher_ui as gpui;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Div, ElementId, IntoElement,
-    PageLayout, Pixels, Scrollbar, div, h_flex,
+    PageLayout, Pixels, RenderOnce, Scrollbar, Window, div, h_flex,
     library::{self, Tone, button},
-    px, size, v_flex, v_virtual_list,
+    motion, px, size, v_flex, v_virtual_list,
 };
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use std::{ops::Range, rc::Rc};
@@ -246,24 +247,6 @@ impl Screenshots {
             .instances()
             .find(|entry| selected.is_some_and(|key| entry.preference_key() == key))
             .unwrap_or_else(|| shot.instance());
-        let name = shot.name().to_owned();
-        let caption = v_flex()
-            .absolute()
-            .bottom_0()
-            .w_full()
-            .px_3()
-            .py_2()
-            .bg(library::surface(cx).opacity(0.94))
-            .invisible()
-            .group_hover("screenshot", |s| s.visible())
-            .child(div().truncate().text_sm().child(name))
-            .child(
-                div()
-                    .truncate()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(instance.name().to_owned()),
-            );
         div()
             .id(ElementId::Name(shot.key().into()))
             .debug_selector(|| format!("screenshot:{}", shot.name()))
@@ -272,16 +255,61 @@ impl Screenshots {
             .size_full()
             .min_w_0()
             .min_h_0()
-            .rounded(px(12.))
+            .rounded(super::CARD_RADIUS)
             .overflow_hidden()
             .bg(library::surface(cx))
             .cursor_pointer()
             .child(self.thumbnail(position, cx))
-            .child(caption)
-            .child(self.selection_toggle(position, cx))
+            .child(CardOverlay {
+                name: shot.name().to_owned(),
+                instance: instance.name().to_owned(),
+                toggle: self.selection_toggle(position, cx),
+            })
             .on_click(cx.listener(move |view, event, window, cx| {
                 view.click_screenshot(position, event, window, cx);
             }))
             .into_any_element()
+    }
+}
+
+#[derive(IntoElement)]
+struct CardOverlay {
+    name: String,
+    instance: String,
+    toggle: Div,
+}
+
+impl RenderOnce for CardOverlay {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let hovered = window.use_keyed_state("hovered", cx, |_, _| false);
+        let progress = motion::surface_progress("caption", *hovered.read(cx), window, cx);
+        div()
+            .id("card-overlay")
+            .absolute()
+            .inset_0()
+            .on_hover(move |over, _, cx| hovered.write(cx, *over))
+            .when_some(progress, |overlay, progress| {
+                overlay.child(
+                    v_flex()
+                        .debug_selector(|| format!("caption:{}", self.name))
+                        .absolute()
+                        .bottom(px(-16.) * (1. - progress))
+                        .opacity(progress)
+                        .rounded_b(super::CARD_RADIUS)
+                        .w_full()
+                        .px_3()
+                        .py_2()
+                        .bg(library::surface(cx).opacity(0.94))
+                        .child(div().truncate().text_sm().child(self.name))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_xs()
+                                .text_color(cx.theme().muted_foreground)
+                                .child(self.instance),
+                        ),
+                )
+            })
+            .child(self.toggle)
     }
 }
