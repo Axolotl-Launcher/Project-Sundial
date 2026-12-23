@@ -90,8 +90,16 @@ function runEmbeddedSmoke(executable: string, env: NodeJS.ProcessEnv, rest: stri
   ], { ...env, AXLAUNCHER_EXECUTABLE: executable, AXLAUNCHER_SMOKE_EXE: executable });
 }
 
+function configureBuildMode(mode: string | undefined): string | undefined {
+  if (mode !== "build:release") return mode;
+  process.env.CARGO_PROFILE_RELEASE_LTO = "fat";
+  process.env.CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "1";
+  return "build";
+}
+
 async function main(args: string[]): Promise<number> {
-  const [mode, ...rest] = args;
+  const [requestedMode, ...rest] = args;
+  const mode = configureBuildMode(requestedMode);
   if (mode === "account-image") {
     const profile = process.env.PROFILE === "release" ? "release" : "dev";
     process.stdout.write(await accountImage(profile, process.env.CARGO_CFG_TARGET_OS ?? ""));
@@ -108,7 +116,7 @@ async function main(args: string[]): Promise<number> {
     test: ["test", "--locked", "-p", desktop],
   };
   if (!mode || !(mode in commands || mode === "exec" || mode === "smoke")) {
-    throw new Error("Usage: node scripts/desktop.ts <build|dev|lint|test|smoke|exec command ...>");
+    throw new Error("Usage: node scripts/desktop.ts <build|build:release|dev|lint|test|smoke|exec command ...>");
   }
   const images: Record<string, string> = { AXLAUNCHER_ACCOUNT_IMAGE: await accountImage(profile, platform) };
   const identity = process.platform === "darwin" ? process.env.AXLAUNCHER_MACOS_SIGN_IDENTITY : undefined;

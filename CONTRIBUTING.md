@@ -51,6 +51,12 @@ the current OS's platform shell. To start a specific development shell on its
 matching OS, use a command such as `pnpm dev:windows`. The three platform
 packages expose Turbo `build` and `dev` tasks. Cargo owns the Rust package
 dependencies, including the frontend, backend, workers, and tools.
+
+Use `pnpm build:release` to match the [Windows release workflow](.github/workflows/windows-release.yml).
+It enables fat LTO and one codegen unit for the release build, which takes
+longer than `pnpm build`. Both commands write to `target/release`. The workflow
+packages the portable ZIP in a separate step.
+
 Direct Cargo invocations such as `cargo check --workspace --locked` build
 the account worker automatically using Node.js. The first invocation builds
 its dependencies in an isolated Cargo output directory to avoid holding the
