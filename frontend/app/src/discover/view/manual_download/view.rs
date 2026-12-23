@@ -10,7 +10,8 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Disableable, ElementId, IntoElement,
     Render, Window, captioned_rule, checkout_card, choice_trigger, div, drawer_release,
-    file_action, h_flex, motion, primary_button, secondary_button, v_flex,
+    file_action, h_flex, motion, primary_button, px, secondary_button, skeleton_block,
+    skeleton_group, skeleton_line, v_flex,
 };
 
 use super::menus::{option_menu, release_placeholder};
@@ -29,7 +30,10 @@ impl Render for ManualDownload {
                 tr(cx, "discover.download-dialog.manual"),
                 cx,
             ))
-            .child(self.choices(cx))
+            .when(
+                !self.versions.is_empty() || self.loading.is_some(),
+                |body| body.child(self.choices(cx)),
+            )
             .child(motion::loading_swap(
                 "download-release",
                 self.release_section(cx),
@@ -46,11 +50,7 @@ impl ManualDownload {
     /// The game version and loader, side by side.
     fn choices(&self, cx: &Context<'_, Self>) -> AnyElement {
         if self.versions.is_empty() {
-            let note = match &self.error {
-                Some(error) => error.clone(),
-                None => tr(cx, "discover.download-dialog.loading-versions").to_owned(),
-            };
-            return muted(note, cx).into_any_element();
+            return choice_placeholder(cx);
         }
         let game = self.game.clone().unwrap_or_default();
         let loader = self.loader.as_deref().map_or_else(String::new, |loader| {
@@ -84,11 +84,14 @@ impl ManualDownload {
 
     fn release_section(&self, cx: &mut Context<'_, Self>) -> Option<AnyElement> {
         let Some(release) = self.release().cloned() else {
-            let empty = tr(cx, "discover.download-dialog.no-release");
+            let empty = self
+                .error
+                .as_deref()
+                .unwrap_or_else(|| tr(cx, "discover.download-dialog.no-release"));
             return self
                 .loading
                 .is_none()
-                .then(|| muted(empty, cx).into_any_element());
+                .then(|| muted(empty.to_owned(), cx).into_any_element());
         };
         let (name, badge, facts) = release_card_parts(&release, cx);
         let save = release.primary_download().cloned().map(|file| {
@@ -120,10 +123,7 @@ impl ManualDownload {
         let body = match &self.dependencies {
             Dependencies::Idle => return None,
             Dependencies::Ready(resolved) if resolved.is_empty() => return None,
-            Dependencies::Loading => {
-                muted(tr(cx, "discover.download-dialog.checking-dependencies"), cx)
-                    .into_any_element()
-            }
+            Dependencies::Loading => dependency_placeholder(cx),
             Dependencies::Failed(error) => muted(
                 interpolate(
                     tr(cx, "discover.download-dialog.dependency-failed"),
@@ -240,6 +240,54 @@ impl ManualDownload {
     }
 }
 
+fn choice_placeholder(cx: &App) -> AnyElement {
+    let fields = ["game", "loader"].map(|id| {
+        div()
+            .id(id)
+            .flex_1()
+            .min_w_0()
+            .child(skeleton_block(cx).h(px(44.)).rounded_xl())
+    });
+    skeleton_group(
+        "download-choices-loading",
+        tr(cx, "discover.download-dialog.loading-versions"),
+    )
+    .flex_row()
+    .w_full()
+    .gap_3()
+    .children(fields)
+    .into_any_element()
+}
+
+fn dependency_placeholder(cx: &App) -> AnyElement {
+    let rows = [0.72, 0.53].into_iter().enumerate().map(|(slot, width)| {
+        h_flex()
+            .id(("download-dependency", slot))
+            .px_4()
+            .py_2()
+            .gap_3()
+            .child(skeleton_block(cx).size_7().flex_none())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(skeleton_line("name", width, cx)),
+            )
+            .child(
+                div()
+                    .id("save")
+                    .size_7()
+                    .child(skeleton_block(cx).size_full()),
+            )
+    });
+    skeleton_group(
+        "download-dependencies-loading",
+        tr(cx, "discover.download-dialog.checking-dependencies"),
+    )
+    .child(checkout_card(cx).children(rows))
+    .into_any_element()
+}
+
 fn dependency_line(
     id: ElementId,
     icon: AnyElement,
@@ -297,3 +345,7 @@ fn muted(text: impl Into<axlauncher_ui::SharedString>, cx: &App) -> axlauncher_u
         .text_sm()
         .text_color(cx.theme().muted_foreground)
 }
+
+#[cfg(all(test, debug_assertions))]
+#[path = "../../../../../../tests/frontend/app/src/discover/view/manual_download/view.rs"]
+mod tests;
