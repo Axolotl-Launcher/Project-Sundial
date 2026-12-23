@@ -3,7 +3,7 @@
 
 //! Version-specific catalogue relationships. Expanding a row reads one additional level.
 
-use super::{Browse, hint, request, section_surface, tr};
+use super::{Browse, hint, related_placeholder, request, section_surface, tr};
 use crate::i18n::interpolate;
 use axlauncher_core::desktop::content_catalog::{
     ProjectDetails, RelatedProject, RelationKind, VersionSummary, indirect_relations,
@@ -304,7 +304,8 @@ impl Render for Dependencies {
             }))
             .children(self.notice.map(|key| hint(key, cx)));
         if self.pending.is_some() {
-            return block.child(hint("discover.related.loading", cx));
+            let rows = related_placeholder("dependencies-loading", 3, true, cx);
+            return block.child(rows);
         }
         if self.failed {
             return block.child(hint("discover.related.failed", cx)).child(

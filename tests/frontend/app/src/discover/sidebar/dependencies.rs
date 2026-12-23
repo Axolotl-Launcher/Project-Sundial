@@ -252,7 +252,7 @@ fn narrow_list_opens_a_child_scrolls_and_resets_when_the_release_changes() -> gp
     })?;
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(size(px(300.), px(610.)));
-    draw(&mut test);
+    check_first_page(&mut test, &view);
     click(&mut test, "dependency-toggle:0");
     view.update(&mut test, |list, cx| {
         list.receive_children(Ok(Some(("2.0".into(), vec![row("child")]))));
@@ -282,6 +282,22 @@ fn narrow_list_opens_a_child_scrolls_and_resets_when_the_release_changes() -> gp
     });
     app.quit();
     Ok(())
+}
+
+fn check_first_page(test: &mut VisualTestContext, view: &gpui::Entity<Dependencies>) {
+    let rows = view.update(test, |list, cx| {
+        list.pending = Some(Task::ready(()));
+        cx.notify();
+        std::mem::take(&mut list.rows)
+    });
+    draw(test);
+    assert!(test.debug_bounds("dependencies-loading").is_some());
+    view.update(test, |list, cx| {
+        list.receive(Ok(rows));
+        cx.notify();
+    });
+    draw(test);
+    assert!(test.debug_bounds("dependencies-loading").is_none());
 }
 
 #[test]
