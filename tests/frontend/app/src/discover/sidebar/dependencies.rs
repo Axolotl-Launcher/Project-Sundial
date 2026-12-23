@@ -135,9 +135,10 @@ fn graph_fits_zoom_pans_and_restores_at_small_width() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let (mut test, _lifecycle) =
         graph_window(&app, Rc::new(|_, _, _, _| unreachable!()), graph_list)?;
-    for (width, height) in [(1128., 780.), (640., 480.)] {
+    for (width, height) in [(1128., 780.), (640., 480.), (1600., 1000.)] {
         test.simulate_resize(size(px(width), px(height)));
         draw(&mut test);
+        let dialog = test.debug_bounds("dialog-0").unwrap();
         let area = test.debug_bounds("dependency-graph").unwrap();
         let first = test.debug_bounds("graph-node:1").unwrap();
         assert!(area.contains(&first.center()));
@@ -157,8 +158,15 @@ fn graph_fits_zoom_pans_and_restores_at_small_width() -> gpui::Result<()> {
         draw(&mut test);
         assert_eq!(test.debug_bounds("graph-node:1").unwrap(), first);
         click(&mut test, "graph-size");
+        let expanded = test.debug_bounds("dialog-0").unwrap();
+        assert!(
+            expanded.size.width > dialog.size.width && expanded.size.height > dialog.size.height,
+            "{dialog:?} -> {expanded:?}"
+        );
         assert!(test.debug_bounds("dependency-graph").unwrap().size.height > area.size.height);
         click(&mut test, "graph-size");
+        assert_eq!(test.debug_bounds("dialog-0"), Some(dialog));
+        assert_eq!(test.debug_bounds("dependency-graph"), Some(area));
     }
     test.simulate_keystrokes("escape");
     draw(&mut test);
