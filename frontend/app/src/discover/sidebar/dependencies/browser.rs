@@ -164,9 +164,6 @@ impl Browser {
 
     fn resolve(&mut self, cx: &mut Context<'_, Self>) {
         const PARALLEL: usize = 3;
-        if self.graph.limited {
-            return;
-        }
         while let Some(edge) = self.next_lookup(PARALLEL) {
             let link = self.graph.relation(edge);
             let task = fetch(edge.to, link, &self.browse, self.target.clone(), cx);

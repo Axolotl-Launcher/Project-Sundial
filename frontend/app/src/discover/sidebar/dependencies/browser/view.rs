@@ -60,8 +60,7 @@ impl Browser {
 
     fn status(&self, cx: &Context<'_, Self>) -> Option<Div> {
         let deep = self.depth(cx) == 2;
-        let failed = !self.graph.limited
-            && deep
+        let failed = deep
             && self
                 .graph
                 .branches(&self.hidden)
@@ -72,14 +71,12 @@ impl Browser {
                 .branches(&self.hidden)
                 .any(|e| self.requests.contains_key(&e.to));
         let empty = self.layout.edges.is_empty() && !self.search.read(cx).value().trim().is_empty();
-        let message = if self.graph.limited {
-            "discover.graph.limit"
-        } else if failed {
-            "discover.related.failed"
+        let message = if failed {
+            Some("discover.related.failed")
         } else if loading {
-            "discover.related.loading"
+            Some("discover.related.loading")
         } else if empty {
-            "discover.graph.empty"
+            Some("discover.graph.empty")
         } else if deep
             && self.target.is_none()
             && self
@@ -87,23 +84,39 @@ impl Browser {
                 .branches(&self.hidden)
                 .any(|edge| self.graph.node(edge.to).pin.is_none())
         {
-            "discover.graph.missing-target"
+            Some("discover.graph.missing-target")
         } else {
-            return None;
+            None
         };
+        if !self.graph.limited && message.is_none() {
+            return None;
+        }
+        let limit = self.graph.limited.then(|| {
+            div()
+                .id("graph-limit")
+                .debug_selector(|| "graph-limit".into())
+                .child(tr(cx, "discover.graph.limit"))
+        });
         Some(
             h_flex()
                 .flex_none()
+                .flex_wrap()
                 .gap_2()
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
-                .child(tr(cx, message))
-                .when(failed, |row| row.child(self.retry_button(cx))),
+                .children(limit)
+                .children(message.map(|key| {
+                    h_flex()
+                        .gap_2()
+                        .child(tr(cx, key))
+                        .when(failed, |row| row.child(self.retry_button(cx)))
+                })),
         )
     }
 
     fn retry_button(&self, cx: &Context<'_, Self>) -> Button {
         Button::new("retry-graph")
+            .debug_selector(|| "retry-graph".into())
             .small()
             .ghost()
             .label(tr(cx, "home.launch.retry"))

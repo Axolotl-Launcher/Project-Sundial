@@ -94,7 +94,11 @@ fn graph_list(browse: Browse) -> Dependencies {
     list
 }
 
-fn graph_window(app: &TestAppContext, open: super::super::Open) -> gpui::Result<VisualTestContext> {
+fn graph_window(
+    app: &TestAppContext,
+    open: super::super::Open,
+    build: fn(Browse) -> Dependencies,
+) -> gpui::Result<(VisualTestContext, DesktopLifecycle)> {
     let lifecycle = DesktopLifecycle::start()?;
     let (handle, _) = app.update(|cx| {
         Palette::Light.install(cx);
@@ -106,7 +110,7 @@ fn graph_window(app: &TestAppContext, open: super::super::Open) -> gpui::Result<
             open,
         };
         kit::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| graph_list(browse))
+            cx.new(|_| build(browse))
         })
     })?;
     let mut test = VisualTestContext::from_window(handle, app);
@@ -114,13 +118,23 @@ fn graph_window(app: &TestAppContext, open: super::super::Open) -> gpui::Result<
     draw(&mut test);
     click(&mut test, "dependency-browser");
     draw(&mut test);
-    Ok(test)
+    Ok((test, lifecycle))
+}
+
+fn show_indirect(test: &mut VisualTestContext) {
+    let slider = test.debug_bounds("graph-depth").unwrap();
+    test.simulate_click(
+        point(slider.right() - px(3.), slider.center().y),
+        Modifiers::default(),
+    );
+    draw(test);
 }
 
 #[test]
 fn graph_fits_zoom_pans_and_restores_at_small_width() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let mut test = graph_window(&app, Rc::new(|_, _, _, _| unreachable!()))?;
+    let (mut test, _lifecycle) =
+        graph_window(&app, Rc::new(|_, _, _, _| unreachable!()), graph_list)?;
     for (width, height) in [(1128., 780.), (640., 480.)] {
         test.simulate_resize(size(px(width), px(height)));
         draw(&mut test);
@@ -158,23 +172,19 @@ fn graph_filters_searches_and_opens_the_selected_child() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let opened = Rc::new(RefCell::new(None));
     let record = opened.clone();
-    let mut test = graph_window(
+    let (mut test, _lifecycle) = graph_window(
         &app,
         Rc::new(move |source, id, _, _| {
             record.replace(Some((source, id)));
         }),
+        graph_list,
     )?;
     assert!(test.debug_bounds("graph-node:6").is_none());
     click(&mut test, "graph-filter:discover.related.optional");
     assert!(test.debug_bounds("graph-node:2").is_none());
     assert!(test.debug_bounds("graph-node:1").is_some());
     click(&mut test, "graph-filter:discover.related.optional");
-    let slider = test.debug_bounds("graph-depth").unwrap();
-    test.simulate_click(
-        point(slider.right() - px(3.), slider.center().y),
-        Modifiers::default(),
-    );
-    draw(&mut test);
+    show_indirect(&mut test);
     assert!(test.debug_bounds("graph-node:6").is_some());
     click(&mut test, "graph-search");
     test.simulate_input("child");
@@ -187,6 +197,34 @@ fn graph_filters_searches_and_opens_the_selected_child() -> gpui::Result<()> {
         Some(&(Provider::Modrinth, "child".to_owned()))
     );
     assert!(test.debug_bounds("dependency-graph").is_none());
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn a_capped_graph_still_resolves_and_retries_visible_branches() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (mut test, _lifecycle) =
+        graph_window(&app, Rc::new(|_, _, _, _| unreachable!()), |browse| {
+            let mut list = list(browse);
+            list.versions[0].target = None;
+            list.rows = (0..150).map(|i| row(&i.to_string())).collect();
+            // The only eligible lookup fails local version validation before any network access.
+            list.rows[0].relation.version_id = Some("invalid pin".into());
+            list
+        })?;
+    assert!(test.debug_bounds("graph-limit").is_some());
+    assert!(test.debug_bounds("retry-graph").is_none());
+    show_indirect(&mut test);
+    assert!(test.debug_bounds("retry-graph").is_some());
+    test.simulate_resize(size(px(640.), px(480.)));
+    draw(&mut test);
+    click(&mut test, "retry-graph");
+    assert!(test.debug_bounds("graph-limit").is_some());
+    assert!(test.debug_bounds("retry-graph").is_some());
+    click(&mut test, "graph-filter:discover.related.optional");
+    assert!(test.debug_bounds("retry-graph").is_none());
+    assert!(test.debug_bounds("graph-limit").is_some());
     app.quit();
     Ok(())
 }
@@ -249,7 +287,8 @@ fn narrow_list_opens_a_child_scrolls_and_resets_when_the_release_changes() -> gp
 #[test]
 fn graph_zoom_keeps_the_pointer_anchor_and_depth_zero_hides_all_dependencies() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let mut test = graph_window(&app, Rc::new(|_, _, _, _| unreachable!()))?;
+    let (mut test, _lifecycle) =
+        graph_window(&app, Rc::new(|_, _, _, _| unreachable!()), graph_list)?;
     let first = test.debug_bounds("graph-node:1").unwrap();
     let other = test.debug_bounds("graph-node:2").unwrap();
     test.simulate_event(ScrollEvent {
