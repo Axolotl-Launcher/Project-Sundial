@@ -13,9 +13,9 @@ use axlauncher_ui::kit::Size;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, App, AvailableSpace, Bounds, ClickEvent, Context, CursorStyle, DialogEntrance,
-    DragMoveEvent, FocusHandle, Image, ImageSource, IntoElement, KeyDownEvent, MouseButton,
-    MouseDownEvent, PinchEvent, Pixels, Point, Render, RenderImage, Role, ScrollEvent,
-    SharedString, Window, WindowExt, canvas, div, img, point,
+    DragMoveEvent, FocusHandle, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, PinchEvent,
+    Pixels, Point, Render, RenderImage, Role, ScrollEvent, SharedString, Window, WindowExt, canvas,
+    div, img, point,
 };
 
 const MIN_ZOOM: f32 = 0.25;
@@ -58,7 +58,7 @@ pub enum ZoomAction {
 
 /// A preview owns the transform for a single image.
 pub struct ImageViewer {
-    image: ImageSource,
+    image: Arc<RenderImage>,
     embedded: bool,
     name: SharedString,
     intrinsic: Size<Pixels>,
@@ -70,29 +70,29 @@ pub struct ImageViewer {
 
 impl ImageViewer {
     fn new(image: Arc<RenderImage>, name: SharedString, cx: &mut Context<'_, Self>) -> Self {
-        let intrinsic = image
-            .size(0)
-            .map(|pixels| Pixels::from(i32::from(pixels) as f32));
-        Self::from_source(image.into(), intrinsic, name, false, cx)
+        Self::from_image(image, name, false, cx)
     }
 
-    /// Fit the image to the host frame. The host handles navigation, chrome and dismissal.
+    /// Fit a host-owned preview to the frame and release its atlas entry on dismissal.
     pub fn embedded(
-        image: Arc<Image>,
-        intrinsic: Size<Pixels>,
+        image: Arc<RenderImage>,
         name: SharedString,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        Self::from_source(image.into(), intrinsic, name, true, cx)
+        cx.on_release(|view, cx| axlauncher_ui::defer_drop_image(view.image.clone(), cx))
+            .detach();
+        Self::from_image(image, name, true, cx)
     }
 
-    fn from_source(
-        image: ImageSource,
-        intrinsic: Size<Pixels>,
+    fn from_image(
+        image: Arc<RenderImage>,
         name: SharedString,
         embedded: bool,
         cx: &mut Context<'_, Self>,
     ) -> Self {
+        let intrinsic = image
+            .size(0)
+            .map(|pixels| Pixels::from(i32::from(pixels) as f32));
         Self {
             image,
             embedded,

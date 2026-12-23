@@ -56,3 +56,45 @@ fn screenshot_preview_supports_zoom_drag_fit_and_copy_at_compact_width() {
     assert!(window.debug_bounds("instance-shot-preview").is_none());
     app.quit();
 }
+
+#[test]
+fn screenshot_arrows_slide_the_image_in_both_directions_and_reset_zoom() {
+    use std::time::Duration;
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    window.simulate_resize(size(px(1080.), px(800.)));
+    let directory = first_directory(&app, &view);
+    browser::seed_browser(&directory);
+    let photos = directory.join("screenshots");
+    std::fs::copy(photos.join("Frame.png"), photos.join("Night.png")).unwrap();
+    click(&mut window, "navigate-screenshots");
+    wait_for(&mut window, "screenshot:Night.png");
+    click(&mut window, "screenshots-sort");
+    window.simulate_keystrokes("end enter");
+    click(&mut window, "screenshot:Frame.png");
+    wait_for(&mut window, "shot-preview-0");
+    let fitted = image_bounds(&mut window);
+    click(&mut window, "screenshots.zoom-in");
+    assert!(image_bounds(&mut window).size.height > fitted.size.height);
+    app.update(|cx| cx.set_reduce_motion(false));
+    window.simulate_keystrokes("right");
+    wait_for(&mut window, "shot-preview-1");
+    let start = image_bounds(&mut window);
+    assert!(start.left() > fitted.left());
+    app.executor().advance_clock(Duration::from_millis(70));
+    let midway = image_bounds(&mut window);
+    assert!(midway.left() < start.left() && midway.left() > fitted.left());
+    app.executor().advance_clock(Duration::from_millis(300));
+    assert_eq!(image_bounds(&mut window), fitted);
+    click(&mut window, "screenshots.previous");
+    wait_for(&mut window, "shot-preview-0");
+    assert!(image_bounds(&mut window).left() < fitted.left());
+    app.executor().advance_clock(Duration::from_millis(300));
+    assert_eq!(image_bounds(&mut window), fitted);
+    app.update(|cx| cx.set_reduce_motion(true));
+    click(&mut window, "screenshots.next");
+    wait_for(&mut window, "shot-preview-1");
+    assert_eq!(image_bounds(&mut window), fitted);
+    app.quit();
+}
