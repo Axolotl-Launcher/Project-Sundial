@@ -80,6 +80,16 @@ fn verify_grid_columns(window: &mut VisualTestContext) {
 fn verify_preview(app: &TestAppContext, window: &mut VisualTestContext) {
     click(window, "screenshot:Dawn.png");
     wait_for(window, "instance-shot-preview");
+    for id in [
+        "screenshots.previous",
+        "screenshots.next",
+        "reveal-shot",
+        "screenshot-recycle",
+    ] {
+        let bounds = window.debug_bounds(id).unwrap();
+        assert_eq!(bounds.size.width, bounds.size.height, "{id}");
+        assert!(bounds.size.width >= px(32.), "{id}");
+    }
     verify_image_copy(app, window);
     window.simulate_keystrokes("escape");
     click(window, "screenshot:Dawn.png");

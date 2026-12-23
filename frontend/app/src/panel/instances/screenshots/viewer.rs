@@ -12,9 +12,9 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, App, Button, ClipboardItem, Context, DesignIcon, Disableable, Div, FocusHandle,
     Image, ImageFormat, KeyDownEvent, NotificationType, ObjectFit, Render, Task, Window, WindowExt,
-    div, h_flex, img,
+    div, filled_icon_button, h_flex, img,
     library::{Tone, button},
-    open_quiet_dialog, px, quiet_toast, v_flex,
+    open_quiet_dialog, px, quiet_toast, square_icon_button, v_flex,
 };
 use std::{cell::Cell, sync::Arc};
 
@@ -225,12 +225,10 @@ impl Viewer {
                 self.position == 0,
             )
         };
-        button(key, Tone::Normal, cx)
-            .icon(icon)
+        filled_icon_button(key, icon, tr(cx, key), false, cx)
+            .flex_shrink_0()
             .disabled(disabled)
             .debug_selector(move || key.into())
-            .tooltip(tr(cx, key))
-            .accessibility_label(tr(cx, key))
             .on_click(cx.listener(move |viewer, _, window, cx| {
                 viewer.focus.focus(window, cx);
                 viewer.step(forward, cx);
@@ -285,21 +283,30 @@ impl Viewer {
             .disabled(self.image.is_none())
             .on_click(cx.listener(|viewer, _, window, cx| viewer.copy(window, cx)));
         let path = shot.path();
-        let reveal = button("reveal-shot", Tone::Normal, cx)
-            .icon(DesignIcon::FolderOpen)
-            .tooltip(tr(cx, "content-index.reveal"))
-            .accessibility_label(tr(cx, "content-index.reveal"))
-            .on_click(move |_, _, cx| cx.reveal_path(&path));
+        let reveal = filled_icon_button(
+            "reveal-shot",
+            DesignIcon::FolderOpen,
+            tr(cx, "content-index.reveal"),
+            false,
+            cx,
+        )
+        .debug_selector(|| "reveal-shot".into())
+        .flex_shrink_0()
+        .on_click(move |_, _, cx| cx.reveal_path(&path));
         let shot = shot.clone();
-        let remove = button("screenshot-recycle", Tone::Plain, cx)
-            .debug_selector(|| "screenshot-recycle".into())
-            .disabled(self.batch_blocked)
-            .icon(DesignIcon::Trash)
-            .tooltip(tr(cx, "screenshots.recycle"))
-            .accessibility_label(tr(cx, "screenshots.recycle"))
-            .on_click(cx.listener(move |_, _, _, cx| {
-                cx.emit(ViewerRequest::Recycle(shot.clone()));
-            }));
+        let remove = square_icon_button(
+            "screenshot-recycle",
+            DesignIcon::Trash,
+            tr(cx, "screenshots.recycle"),
+            false,
+            cx,
+        )
+        .debug_selector(|| "screenshot-recycle".into())
+        .flex_shrink_0()
+        .disabled(self.batch_blocked)
+        .on_click(cx.listener(move |_, _, _, cx| {
+            cx.emit(ViewerRequest::Recycle(shot.clone()));
+        }));
         h_flex()
             .w_full()
             .gap_2()
