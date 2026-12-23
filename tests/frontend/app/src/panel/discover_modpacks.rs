@@ -24,12 +24,10 @@ fn installed_packs_show_one_toast_with_an_action_and_data_pack_guidance() -> gpu
             assert_eq!(installed(true, cx), format!("{plain}\n{notice}"));
         });
     }
-    check_install_toast(&cx)?;
-    cx.quit();
-    Ok(())
+    check_install_toast(cx)
 }
 
-fn check_install_toast(app: &TestAppContext) -> gpui::Result<()> {
+fn check_install_toast(app: TestAppContext) -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
@@ -40,7 +38,7 @@ fn check_install_toast(app: &TestAppContext) -> gpui::Result<()> {
             cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
         })
     })?;
-    let mut window = VisualTestContext::from_window(handle, app);
+    let mut window = VisualTestContext::from_window(handle, &app);
     let attempts = app.read(|cx| view.read(cx).modpack_attempts.clone());
     attempts.update(&mut window, |attempts, cx| {
         attempts.finish_test_import("Fixture", fixture_id(), cx);
@@ -54,6 +52,8 @@ fn check_install_toast(app: &TestAppContext) -> gpui::Result<()> {
         }));
         assert!(attempts.read(cx).iter().next().is_none());
     });
+    // Close panel subscriptions before the desktop lifecycle drains the event bus.
+    app.quit();
     Ok(())
 }
 
