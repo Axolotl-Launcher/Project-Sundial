@@ -141,14 +141,18 @@ impl Screenshot {
         self.item.modified_time()
     }
 
+    pub fn size(&self) -> Option<u64> {
+        self.item.size()
+    }
+
     /// Matches a previous scan only when both snapshots carry a complete file stamp.
     pub fn same_capture(&self, previous: &Self) -> bool {
         self.source.key == previous.source.key
             && self.name() == previous.name()
             && self.modified().is_some()
             && self.modified() == previous.modified()
-            && self.item.size().is_some()
-            && self.item.size() == previous.item.size()
+            && self.size().is_some()
+            && self.size() == previous.size()
     }
 
     pub fn thumbnail(&self, events: &DesktopEvents) -> Reply<Vec<u8>, BrowseError> {

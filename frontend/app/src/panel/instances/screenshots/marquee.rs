@@ -6,7 +6,7 @@ use super::{Screenshots, selection::Drag};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Bounds, Context, Div, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    Pixels, Point, Window, div, point, px,
+    Pixels, Point, Stateful, Window, div, point, px,
 };
 use std::{
     cell::RefCell,
@@ -16,6 +16,22 @@ use std::{
 
 #[derive(Clone, Default)]
 pub(super) struct Cards(Rc<RefCell<BTreeMap<usize, Bounds<Pixels>>>>);
+
+impl Screenshots {
+    pub(super) fn raised_card_drag(
+        cards: Cards,
+        cx: &Context<'_, Self>,
+    ) -> impl FnOnce(Stateful<Div>) -> Stateful<Div> + 'static {
+        let start = cx.listener(Self::start_box);
+        let drag = cx.listener(move |view, event, _, cx| view.move_box(event, &cards, cx));
+        // An expanded card shields the row beneath it and handles the drag itself.
+        move |face| {
+            face.block_mouse_except_scroll()
+                .on_mouse_down(MouseButton::Left, start)
+                .on_mouse_move(drag)
+        }
+    }
+}
 
 impl Cards {
     pub(super) fn row(&self, start: usize, row: Div) -> Div {

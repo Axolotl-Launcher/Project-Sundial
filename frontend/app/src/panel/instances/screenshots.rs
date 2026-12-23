@@ -15,6 +15,7 @@ use axlauncher_ui::{
 };
 
 mod batch;
+mod card;
 mod grid;
 mod host;
 mod marquee;

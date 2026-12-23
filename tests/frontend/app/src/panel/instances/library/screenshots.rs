@@ -5,6 +5,8 @@ use super::*;
 
 #[path = "screenshots/grouping.rs"]
 mod grouping;
+#[path = "screenshots/hover.rs"]
+mod hover;
 #[path = "screenshots/viewer.rs"]
 mod viewer;
 
@@ -69,92 +71,6 @@ fn screenshots_refresh_search_and_preview_real_files() {
     app.read(|cx| assert_eq!(view.read(cx).instances.selected().unwrap().name(), "Alpha"));
     click(&mut window, "navigate-instances");
     wait_for(&mut window, "tile-cover:Alpha");
-    app.quit();
-}
-
-#[test]
-fn screenshot_caption_animates_in_and_out_on_hover() {
-    use axlauncher_ui::motion::{ENTER_DURATION, EXIT_DURATION};
-    let root = tempfile::tempdir().unwrap();
-    let lifecycle = DesktopLifecycle::start().unwrap();
-    let (app, view, mut window) = library_window(root.path(), &lifecycle);
-    let directory = first_directory(&app, &view);
-    super::browser::seed_browser(&directory);
-    let photos = directory.join("screenshots");
-    std::fs::copy(photos.join("Frame.png"), photos.join("Night.png")).unwrap();
-    click(&mut window, "navigate-screenshots");
-    wait_for(&mut window, "screenshot:Frame.png");
-    app.update(|cx| cx.set_reduce_motion(false));
-    let card = window.debug_bounds("screenshot:Frame.png").unwrap();
-    let outside = window.debug_bounds("page-title").unwrap().center();
-    let sample = |window: &mut VisualTestContext| {
-        window.update(|w, cx| w.draw(cx).clear(cx));
-        window.debug_bounds("caption:Frame.png")
-    };
-    window.simulate_mouse_move(card.center(), None, Modifiers::default());
-    sample(&mut window);
-    app.executor().advance_clock(ENTER_DURATION / 4);
-    let entering = sample(&mut window).unwrap();
-    assert!(window.debug_bounds("caption:Night.png").is_none());
-    app.executor().advance_clock(ENTER_DURATION);
-    let visible = sample(&mut window).unwrap();
-    assert!(entering.top() > visible.top());
-    window.simulate_mouse_move(outside, None, Modifiers::default());
-    sample(&mut window);
-    app.executor().advance_clock(EXIT_DURATION / 2);
-    assert!(sample(&mut window).unwrap().top() > visible.top());
-    app.executor().advance_clock(EXIT_DURATION);
-    assert!(sample(&mut window).is_none());
-    app.quit();
-}
-
-#[test]
-fn screenshot_thumbnail_grows_only_after_lingering_and_settles_on_exit() {
-    use std::time::Duration;
-    let root = tempfile::tempdir().unwrap();
-    let lifecycle = DesktopLifecycle::start().unwrap();
-    let (app, view, mut window) = library_window(root.path(), &lifecycle);
-    window.simulate_resize(size(px(720.), px(560.)));
-    let directory = first_directory(&app, &view);
-    browser::seed_browser(&directory);
-    let photos = directory.join("screenshots");
-    std::fs::copy(photos.join("Frame.png"), photos.join("Night.png")).unwrap();
-    click(&mut window, "navigate-screenshots");
-    wait_for(&mut window, "thumbnail-0");
-    wait_for(&mut window, "thumbnail-1");
-    app.update(|cx| cx.set_reduce_motion(false));
-    let sample = |window: &mut VisualTestContext, ms| {
-        app.executor().advance_clock(Duration::from_millis(ms));
-        window.update(|w, cx| w.draw(cx).clear(cx));
-        window.debug_bounds("thumbnail-0").unwrap()
-    };
-    let first = sample(&mut window, 0);
-    let next = window.debug_bounds("thumbnail-1").unwrap();
-    let outside = window.debug_bounds("page-title").unwrap().center();
-    window.simulate_mouse_move(first.center(), None, Modifiers::default());
-    sample(&mut window, 0);
-    assert_eq!(sample(&mut window, 400), first);
-    window.simulate_mouse_move(outside, None, Modifiers::default());
-    sample(&mut window, 0);
-    assert_eq!(sample(&mut window, 300), first);
-    window.simulate_mouse_move(first.center(), None, Modifiers::default());
-    sample(&mut window, 0);
-    assert_eq!(sample(&mut window, 400), first);
-    let entering = sample(&mut window, 160);
-    let enlarged = sample(&mut window, 220);
-    assert!(first.size.width < entering.size.width && entering.size.width < enlarged.size.width);
-    assert!(enlarged.top() < first.top() && enlarged.bottom() > first.bottom());
-    assert!(enlarged.left() < first.left() && enlarged.right() < next.left());
-    assert_eq!(window.debug_bounds("thumbnail-1").unwrap(), next);
-    window.simulate_mouse_move(outside, None, Modifiers::default());
-    sample(&mut window, 0);
-    let leaving = sample(&mut window, 50);
-    assert!(first.size.width < leaving.size.width && leaving.size.width < enlarged.size.width);
-    assert_eq!(sample(&mut window, 160), first);
-    app.update(|cx| cx.set_reduce_motion(true));
-    window.simulate_mouse_move(first.center(), None, Modifiers::default());
-    sample(&mut window, 0);
-    assert_eq!(sample(&mut window, 800), first);
     app.quit();
 }
 

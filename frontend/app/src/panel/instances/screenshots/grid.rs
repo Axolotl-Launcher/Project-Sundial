@@ -3,21 +3,20 @@
 
 //! Section headers and thumbnail rows share a single virtual scroll surface.
 use super::{
-    Screenshot, Screenshots,
+    Screenshots,
+    card::{HEIGHT_RATIO, HOVER_GROWTH},
     timeline::{Row, Section},
 };
 use crate::i18n::tr;
-use axlauncher_ui as gpui;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Div, ElementId, IntoElement,
-    PageLayout, Pixels, RenderOnce, Scrollbar, Window, artwork_shadow, div, h_flex,
-    kit::base::{Transition, transition},
-    library::{self, Tone, button},
-    motion, px, size, v_flex, v_virtual_list,
+    AnyElement, App, Button, Context, DesignIcon, Div, ElementId, IntoElement, PageLayout, Pixels,
+    Scrollbar, div, h_flex,
+    library::{Tone, button},
+    px, size, v_virtual_list,
 };
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
-use std::{ops::Range, rc::Rc, time::Duration};
+use std::{ops::Range, rc::Rc};
 
 fn section_label(section: &Section, today: Date, cx: &App) -> String {
     match section {
@@ -54,9 +53,6 @@ impl Grid {
 }
 
 const HEADER: Pixels = px(42.);
-const HOVER_DELAY: Duration = Duration::from_millis(500);
-const HOVER_GROWTH: Pixels = px(9.);
-const HEIGHT_RATIO: f32 = 9. / 16.;
 
 impl Screenshots {
     pub(super) fn screenshot_grid(&self, layout: PageLayout, cx: &Context<'_, Self>) -> Div {
@@ -127,7 +123,7 @@ impl Screenshots {
         };
         let cards = span.clone().filter_map(|position| {
             let shot = self.at(position)?;
-            Some(self.card(shot, position, cx))
+            Some(self.card(shot, position, painted, cx))
         });
         let row = div()
             .grid()
@@ -202,130 +198,5 @@ impl Screenshots {
             view.toggle_section(range.clone());
             cx.notify();
         }))
-    }
-}
-
-impl Screenshots {
-    fn click_screenshot(
-        &mut self,
-        position: usize,
-        event: &axlauncher_ui::ClickEvent,
-        window: &mut axlauncher_ui::Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if let axlauncher_ui::ClickEvent::Mouse(click) = event
-            && super::marquee::moved(click.down.position, click.up.position)
-        {
-            return;
-        }
-        let modifiers = event.modifiers();
-        if modifiers.control || modifiers.platform || modifiers.shift || self.selection.active() {
-            self.select(position, modifiers.shift);
-            cx.notify();
-        } else {
-            self.view_screenshot(position, window, cx);
-        }
-    }
-
-    fn card(
-        &self,
-        shot: &Screenshot,
-        position: usize,
-        cx: &Context<'_, Screenshots>,
-    ) -> AnyElement {
-        div()
-            .id(ElementId::Name(shot.key().into()))
-            .debug_selector(|| format!("screenshot:{}", shot.name()))
-            .group("screenshot")
-            .relative()
-            .size_full()
-            .min_w_0()
-            .min_h_0()
-            .cursor_pointer()
-            .child(CardFace {
-                thumbnail: self.thumbnail(position, cx),
-                name: shot.name().to_owned(),
-                instance: shot.instance().name().to_owned(),
-            })
-            .child(self.selection_toggle(position, cx))
-            .on_click(cx.listener(move |view, event, window, cx| {
-                view.click_screenshot(position, event, window, cx);
-            }))
-            .into_any_element()
-    }
-}
-
-#[derive(IntoElement)]
-struct CardFace {
-    thumbnail: AnyElement,
-    name: String,
-    instance: String,
-}
-
-fn hover_growth(hovered: bool, window: &mut Window, cx: &mut App) -> Pixels {
-    let (target, timing) = if hovered && !cx.reduce_motion() {
-        (
-            HOVER_GROWTH,
-            Transition::new(motion::ENTER_DURATION).delay(HOVER_DELAY),
-        )
-    } else {
-        (Pixels::ZERO, Transition::new(motion::EXIT_DURATION))
-    };
-    transition("thumbnail-growth", target, timing, window, cx)
-}
-
-impl RenderOnce for CardFace {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let hovered = window.use_keyed_state("hovered", cx, |_, _| false);
-        let over = *hovered.read(cx);
-        let progress = motion::surface_progress("caption", over, window, cx);
-        let x = hover_growth(over, window, cx);
-        let y = x * HEIGHT_RATIO;
-        let face = div()
-            .absolute()
-            .left(-x)
-            .right(-x)
-            .top(-y)
-            .bottom(-y)
-            .rounded(super::CARD_RADIUS)
-            .overflow_hidden()
-            .bg(library::surface(cx))
-            .when(x > Pixels::ZERO, |card| {
-                let mut shadows = artwork_shadow(cx);
-                shadows
-                    .iter_mut()
-                    .for_each(|shadow| shadow.color = shadow.color.opacity(x / HOVER_GROWTH));
-                card.shadow(shadows)
-            })
-            .child(self.thumbnail)
-            .when_some(progress, |overlay, progress| {
-                overlay.child(
-                    v_flex()
-                        .debug_selector(|| format!("caption:{}", self.name))
-                        .absolute()
-                        .bottom(px(-16.) * (1. - progress))
-                        .opacity(progress)
-                        .rounded_b(super::CARD_RADIUS)
-                        .w_full()
-                        .px_3()
-                        .py_2()
-                        .bg(library::surface(cx).opacity(0.94))
-                        .child(div().truncate().text_sm().child(self.name))
-                        .child(
-                            div()
-                                .truncate()
-                                .text_xs()
-                                .text_color(cx.theme().muted_foreground)
-                                .child(self.instance),
-                        ),
-                )
-            });
-        // Keep hit testing and selection stable while the image grows into the grid gaps.
-        div()
-            .id("card-face")
-            .absolute()
-            .inset_0()
-            .on_hover(move |over, _, cx| hovered.write(cx, *over))
-            .child(face)
     }
 }
