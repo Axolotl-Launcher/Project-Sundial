@@ -12,7 +12,7 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, ElementId, Entity,
     IconName, IntoElement, Label, QuietMenu, QuietMenuItem, RenderOnce, WeakEntity, Window, h_flex,
-    quiet_dropdown, v_flex,
+    quiet_dropdown, skeleton_block, skeleton_group, v_flex,
 };
 
 use super::operation::preference_owner;
@@ -92,12 +92,16 @@ impl RenderOnce for InstancePicker {
 }
 
 fn java_picker_placeholder(busy: bool, cx: &App) -> AnyElement {
-    let message = if busy {
-        tr(cx, "instance-settings.java-loading")
-    } else {
-        tr(cx, "instance-settings.java-unavailable")
-    };
-    Label::new(message)
+    if busy {
+        return skeleton_group(
+            "instance-java-loading",
+            tr(cx, "instance-settings.java-loading"),
+        )
+        .w_full()
+        .child(skeleton_block(cx).h(gpui::px(34.)).rounded(gpui::px(9.)))
+        .into_any_element();
+    }
+    Label::new(tr(cx, "instance-settings.java-unavailable"))
         .text_xs()
         .text_color(cx.theme().muted_foreground)
         .into_any_element()
