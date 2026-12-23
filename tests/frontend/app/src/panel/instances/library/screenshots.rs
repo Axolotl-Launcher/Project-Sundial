@@ -11,6 +11,15 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
     window.simulate_resize(size(px(720.), px(560.)));
     click(&mut window, "navigate-screenshots");
     wait_for(&mut window, "screenshots.empty");
+    for (width, height) in [(720., 560.), (1280., 900.)] {
+        window.simulate_resize(size(px(width), px(height)));
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        let page = window.debug_bounds("screenshots-page").unwrap();
+        let empty = window.debug_bounds("screenshots.empty").unwrap();
+        assert!((page.center().x - empty.center().x).abs() <= px(1.));
+        assert!((page.center().y - empty.center().y).abs() <= px(1.));
+        assert!(window.debug_bounds("screenshots.search").is_none());
+    }
     let directory = app.read(|cx| {
         let root = view.read(cx);
         assert_eq!(root.page, Page::Screenshots);

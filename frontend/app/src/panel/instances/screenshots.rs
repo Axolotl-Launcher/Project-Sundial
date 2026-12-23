@@ -12,8 +12,8 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, Context, DesignIcon, Div, Entity, InputEvent, InputState, IntoElement, Label,
-    PageLayout, Render, Task, VirtualListScrollHandle, Window, div, h_flex,
+    ActiveTheme, App, Context, DesignIcon, Div, Entity, FontWeight, Icon, InputEvent, InputState,
+    IntoElement, Label, PageLayout, Render, Task, VirtualListScrollHandle, Window, div, h_flex,
     library::{self, Tone, button},
     px, v_flex,
 };
@@ -151,7 +151,7 @@ impl Screenshots {
         } else if !self.gallery.skipped.is_empty() {
             Some("screenshots.partial")
         } else if self.gallery.screenshots.is_empty() {
-            Some("screenshots.empty")
+            None
         } else if self.group.is_some() && self.visible.is_empty() {
             Some("screenshots.no-members")
         } else if self.visible.is_empty() {
@@ -256,6 +256,38 @@ impl Screenshots {
         cx.notify();
     }
 
+    fn empty_state(cx: &App) -> Div {
+        let muted = cx.theme().muted_foreground;
+        v_flex()
+            .absolute()
+            .inset_0()
+            .items_center()
+            .justify_center()
+            .child(
+                v_flex()
+                    .debug_selector(|| "screenshots.empty".into())
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        Icon::new(DesignIcon::Images)
+                            .size(px(40.))
+                            .text_color(muted),
+                    )
+                    .child(
+                        div()
+                            .mt_1()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(tr(cx, "screenshots.empty")),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(muted)
+                            .child(tr(cx, "screenshots.empty-hint")),
+                    ),
+            )
+    }
+
     fn screenshot_filters(&self, cx: &Context<'_, Self>) -> Div {
         let mut options = vec![(None, tr(cx, "screenshots.all").to_owned())];
         options.extend(
@@ -302,14 +334,20 @@ impl Render for Screenshots {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let layout = PageLayout::new(window);
         let compact = layout.content_width() < px(760.);
+        let message = self.message();
+        let empty = message.is_none() && self.gallery.screenshots.is_empty();
         let tools = h_flex()
             .gap_2()
-            .child(
-                Label::new(self.visible.len().to_string()).text_color(cx.theme().muted_foreground),
-            )
-            .child(div().flex_1())
-            .child(self.group_bar(cx))
-            .child(self.timeline_button(compact, cx))
+            .justify_end()
+            .when(!empty, |bar| {
+                bar.child(
+                    Label::new(self.visible.len().to_string())
+                        .text_color(cx.theme().muted_foreground),
+                )
+                .child(div().flex_1())
+                .child(self.group_bar(cx))
+                .child(self.timeline_button(compact, cx))
+            })
             .child(
                 button("screenshots-refresh", Tone::Normal, cx)
                     .debug_selector(|| "screenshots-refresh".into())
@@ -323,15 +361,20 @@ impl Render for Screenshots {
             );
         let header = layout
             .header(tr(cx, "navigation.screenshots"), tools, cx)
-            .child(self.screenshot_filters(cx));
+            .when(!empty, |header| header.child(self.screenshot_filters(cx)));
         v_flex()
             .id("screenshots")
+            .debug_selector(|| "screenshots-page".into())
+            .relative()
             .size_full()
             .min_h_0()
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(Self::screenshot_key))
+            .when(!empty, |page| {
+                page.on_key_down(cx.listener(Self::screenshot_key))
+            })
+            .when(empty, |page| page.child(Self::empty_state(cx)))
             .child(header)
-            .when_some(self.message(), |page, key| {
+            .when_some(message, |page, key| {
                 page.child(
                     div()
                         .px(layout.inset())
