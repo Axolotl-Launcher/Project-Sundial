@@ -254,11 +254,13 @@ fn narrow_list_opens_a_child_scrolls_and_resets_when_the_release_changes() -> gp
     test.simulate_resize(size(px(300.), px(610.)));
     check_first_page(&mut test, &view);
     click(&mut test, "dependency-toggle:0");
+    assert!(test.debug_bounds("children-loading").is_some());
     view.update(&mut test, |list, cx| {
         list.receive_children(Ok(Some(("2.0".into(), vec![row("child")]))));
         cx.notify();
     });
     draw(&mut test);
+    assert!(test.debug_bounds("children-loading").is_none());
     click(&mut test, "related:child");
     assert_eq!(
         opened.borrow().as_ref(),

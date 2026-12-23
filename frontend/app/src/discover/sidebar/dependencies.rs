@@ -241,7 +241,7 @@ fn branch(browse: &Browse, expansion: &Expansion, window: &mut Window, cx: &mut 
         .border_l_1()
         .border_color(cx.theme().border);
     let (number, items) = match &expansion.result {
-        None => return branch.child(hint("discover.related.loading", cx)),
+        None => return branch.child(related_placeholder("children-loading", 2, true, cx)),
         Some(Err(_)) => return branch.child(hint("discover.related.failed", cx)),
         Some(Ok(None)) => return branch.child(hint("discover.related.no-match", cx)),
         Some(Ok(Some(value))) => value,
