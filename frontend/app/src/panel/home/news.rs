@@ -11,8 +11,8 @@ use axlauncher_core::desktop::content_catalog::{
     NewsArticle as Article, NewsError, NewsPage, minecraft_news,
 };
 use axlauncher_ui::{
-    ActiveTheme, App, Context, DesignIcon, Div, FontWeight, Icon, ObjectFit, Pixels, Skeleton,
-    StyledImage, SurfaceLevels, Window, div, h_flex, img, library, prelude::*, px, v_flex,
+    ActiveTheme, App, Context, DesignIcon, Div, FontWeight, Icon, ObjectFit, Pixels, StyledImage,
+    SurfaceLevels, Window, div, h_flex, img, library, prelude::*, px, v_flex,
 };
 pub(super) use reader::Reader;
 use std::collections::HashSet;
@@ -161,24 +161,16 @@ impl Feed {
         open: OpenArticle,
     ) -> Div {
         let (section, width) = g.section(window);
-        let cols = if width >= px(900.) {
-            3
-        } else if width >= px(560.) {
-            2
-        } else {
-            1
-        };
-        let tile = ((width + GAP) / cols as f32 - GAP).floor();
+        let size = Grid::new(width);
         let mut section = section.gap(GAP).child(news_heading(cx));
-        let size = Grid { width, cols, tile };
         if !self.seen.is_empty() {
-            section = self.grid(section, size, window, cx, toggle, open);
+            section = self.grid(section, &size, window, cx, toggle, open);
         }
         if let Some(error) = &self.error {
             return Self::failure(section, error, cx, load);
         }
         if self.loading || self.seen.is_empty() && self.next.is_some() {
-            return section.child(skeleton(tile, cols, self.seen.is_empty(), cx));
+            return section.child(size.skeleton(self.seen.is_empty(), cx));
         }
         if self.next.is_none() {
             return section.child(
@@ -194,43 +186,7 @@ impl Feed {
                 .on_click(load),
         )
     }
-}
 
-struct Grid {
-    width: Pixels,
-    tile: Pixels,
-    cols: usize,
-}
-impl Feed {
-    fn grid(
-        &self,
-        mut section: Div,
-        size: Grid,
-        window: &mut Window,
-        cx: &mut App,
-        toggle: impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + 'static,
-        open: OpenArticle,
-    ) -> Div {
-        let Grid { width, tile, cols } = size;
-        let hero = if cols == 3 { tile * 2. + GAP } else { width };
-        let mut first = h_flex().items_start().gap(GAP).flex_wrap();
-        if let Some(article) = self.stories.first() {
-            first = first.child(self.card(article, hero, true, window, cx, open.clone()));
-        }
-        let side = if cols == 3 && !self.stories.is_empty() {
-            tile
-        } else {
-            width
-        };
-        section = section.child(first.child(self.logs(side, cx, toggle, open.clone())));
-        let cards = self
-            .stories
-            .iter()
-            .skip(1)
-            .map(|a| self.card(a, tile, false, window, cx, open.clone()));
-        section = section.child(h_flex().gap(GAP).flex_wrap().items_start().children(cards));
-        section
-    }
     fn failure(
         section: Div,
         error: &NewsError,
@@ -257,7 +213,7 @@ impl Feed {
 }
 
 mod cards;
-use cards::{news_heading, skeleton};
+use cards::{Grid, news_heading};
 fn release(article: &Article) -> Option<&'static str> {
     let title = article.title.to_ascii_lowercase();
     if article.author.trim() != "Java Team" && !title.contains("changelog") {

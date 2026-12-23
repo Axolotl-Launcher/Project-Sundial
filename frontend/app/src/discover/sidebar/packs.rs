@@ -3,7 +3,7 @@
 
 //! Modrinth indexes dependencies across releases, including past releases.
 
-use super::{Browse, hint, request, section, tr};
+use super::{Browse, hint, related_placeholder, request, section, tr};
 use axlauncher_core::desktop::content_catalog::{PackPage, ProjectSummary, containing_packs};
 use axlauncher_ui::{
     Context, IntoElement, Render, ScrollableElement, Task, Window, compact_secondary_button,
@@ -105,8 +105,10 @@ impl Render for Packs {
                     .children(rows),
             )
         });
+        let count = if self.items.is_empty() { 4 } else { 1 };
         if self.pending.is_some() {
-            return block.child(hint("discover.related.loading", cx));
+            let rows = related_placeholder("packs-loading", count, false, cx);
+            return block.child(rows);
         }
         if self.failed {
             block = block.child(hint("discover.related.failed", cx));

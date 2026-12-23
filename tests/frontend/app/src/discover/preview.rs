@@ -54,7 +54,7 @@ fn with_discover(run: impl FnOnce(&mut Discover, &mut Window, &mut Context<'_, D
 }
 
 #[test]
-fn suggestion_expands_before_the_first_search_and_returns_to_empty_results() {
+fn expanding_a_loading_preview_then_returning_cancels_the_lookup() {
     with_discover(|view, window, cx| {
         view.open_preview(origin(Provider::Modrinth, "AANobbMI"), window, cx);
         assert!(view.output.is_none());

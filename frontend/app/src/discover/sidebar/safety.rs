@@ -14,7 +14,8 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::{
     ActiveTheme, App, AppContext, Context, DesignIcon, Div, Entity, Icon, IntoElement, Render,
-    Task, Window, div, h_flex, kit::base::Link, prelude::*, secondary_button,
+    Task, Window, div, h_flex, kit::base::Link, prelude::*, secondary_button, skeleton_block,
+    skeleton_group, skeleton_line,
 };
 
 pub(in crate::discover) struct Safety {
@@ -80,7 +81,7 @@ impl Render for Safety {
             Some(Ok(None)) => "modgrade.missing",
             Some(Err(Error::Throttled)) => "modgrade.limited",
             Some(Err(_)) => "modgrade.error",
-            None => "modgrade.pending",
+            None => return block.gap_2().child(report_placeholder(cx)),
         };
         block
             .child(
@@ -95,6 +96,30 @@ impl Render for Safety {
                 )
             })
     }
+}
+
+fn report_placeholder(cx: &App) -> impl IntoElement + use<> {
+    let line = |id: &'static str, width| {
+        h_flex()
+            .id(id)
+            .gap_2()
+            .h_5()
+            .child(skeleton_block(cx).size_4())
+            .child(skeleton_line("text", width, cx))
+    };
+    skeleton_group("modgrade-loading", tr(cx, "modgrade.pending"))
+        .gap_2()
+        .child(line("status", 0.46))
+        .child(line("coverage", 0.78))
+        .child(line("checked", 0.63))
+        .child(
+            h_flex()
+                .id("source")
+                .gap_2()
+                .h_5()
+                .child(skeleton_line("text", 0.57, cx))
+                .child(skeleton_block(cx).size_3()),
+        )
 }
 
 fn row(icon: DesignIcon, label: String) -> Div {

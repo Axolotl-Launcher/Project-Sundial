@@ -30,14 +30,24 @@ fn late_version_pages_cannot_replace_the_current_results() {
     };
     let choose: Rc<Choose> = Rc::new(|_, _, _| {});
     let app = TestAppContext::single();
-    let (_, dialog) = app.update(|cx| {
+    let (handle, dialog) = app.update(|cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| Versions::new(source, choose, true, window, cx))
         })
         .unwrap()
     });
-    app.update(|cx| dialog.update(cx, verify_page_failures));
+    let mut window = gpui::VisualTestContext::from_window(handle, &app);
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("content-versions-loading").is_some());
+    dialog.update(&mut window, verify_page_failures);
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("content-versions-loading").is_some());
+    dialog.update(&mut window, |dialog, cx| {
+        dialog.loaded((dialog.generation, false, Err(ContentError::Runtime)), cx);
+    });
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("content-versions-loading").is_none());
     app.quit();
 }
 

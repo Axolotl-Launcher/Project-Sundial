@@ -13,7 +13,7 @@ use axlauncher_ui::{
     ActiveTheme, App, Button, Context, DesignIcon, Disableable, Div, Icon, IntoElement,
     RenderImage, SurfaceLevels, Task, div, h_flex, img,
     library::{self, Tone},
-    primary_button, px,
+    primary_button, px, skeleton_block, skeleton_group, skeleton_line,
 };
 use image::imageops;
 use std::sync::Arc;
@@ -163,7 +163,7 @@ impl AccountsPanel {
     pub(super) fn cape_options(&self, cx: &Context<'_, Self>) -> Option<Div> {
         let mut panel = view::card(cx).child(view::title("studio.cape", cx));
         if self.appearance.capes.loading.is_some() {
-            return Some(panel.child(div().text_sm().child(tr(cx, "studio.cape-loading"))));
+            return Some(panel.child(cape_placeholders(cx)));
         }
         if self.appearance.capes.failed {
             panel = panel.child(self.cape_retry(cx));
@@ -251,6 +251,18 @@ impl AccountsPanel {
                 },
             )
     }
+}
+
+fn cape_placeholders(cx: &App) -> impl IntoElement + use<> {
+    let tiles = (0..3usize).map(|slot| {
+        div()
+            .id(("cape-placeholder", slot))
+            .child(skeleton_block(cx).w(px(68.)).h(px(86.)).rounded_lg())
+    });
+    skeleton_group("studio-capes-loading", tr(cx, "studio.cape-loading"))
+        .gap_3()
+        .child(h_flex().gap_2().flex_wrap().children(tiles))
+        .child(skeleton_line("name", 0.36, cx))
 }
 
 impl Capes {

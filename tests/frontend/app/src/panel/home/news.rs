@@ -3,6 +3,60 @@
 
 use super::*;
 
+#[cfg(debug_assertions)]
+struct PendingHome;
+
+#[cfg(debug_assertions)]
+impl axlauncher_ui::Render for PendingHome {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let width = window.viewport_size().width;
+        v_flex()
+            .w_full()
+            .child(recent::placeholder(cx))
+            .child(Grid::new(width).skeleton(true, cx))
+    }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn loading_news_ends_at_the_last_card_below_the_recent_rows() -> gpui::Result<()> {
+    use axlauncher_ui::{Palette, WindowOptions, kit, size};
+    use gpui::{TestAppContext, VisualTestContext};
+
+    let app = TestAppContext::single();
+    let (handle, _) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |_, cx| {
+            cx.new(|_| PendingHome)
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    for width in [340., 1100.] {
+        window.simulate_resize(size(px(width), px(1200.)));
+        let last_card = window.update(|w, cx| {
+            w.draw(cx).clear(cx);
+            w.painted_quads()
+                .into_iter()
+                .map(|quad| quad.bounds.map(|v| px(v.as_f32() / w.scale_factor())))
+                .filter(|rect| (px(250.)..px(350.)).contains(&rect.size.height))
+                .map(|rect| rect.bottom())
+                .max_by(|a, b| a.partial_cmp(b).unwrap())
+                .unwrap()
+        });
+        let items = window.debug_bounds("home-recent-loading").unwrap();
+        let news = window.debug_bounds("news-loading").unwrap();
+        assert!(items.bottom() <= news.top() && items.size.height >= px(210.));
+        assert_eq!(news.size.width, px(width));
+        assert!(
+            (news.bottom() - last_card).abs() <= px(1.),
+            "{news:?} versus {last_card:?}"
+        );
+    }
+    app.quit();
+    Ok(())
+}
+
 #[test]
 fn only_known_change_logs_leave_the_news_grid() {
     let mut article = Article {

@@ -9,13 +9,12 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, App, DesignIcon, Div, ElementId, FontWeight, Icon, IntoElement, LoaderMark,
     ObjectFit, Skeleton, StyledImage, Window, div, drawer_section, h_flex, img, loader_mark, px,
-    v_flex,
+    skeleton_line, v_flex,
 };
 
 use super::super::{
     Discover, ProjectOutput, instance::loader_label, project_labels::all_category_labels,
 };
-use super::skeleton_line;
 use crate::i18n::{interpolate, tr};
 
 #[path = "profile/chips.rs"]

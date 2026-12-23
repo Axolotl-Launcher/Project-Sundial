@@ -79,8 +79,6 @@ pub use model::{
     ProjectLink, ProjectProfile, ProjectSummary, Relation, RelationKind, ReleaseChannel,
     RequiredDependency, SkipReason, SourceStatus, VersionSummary,
 };
-pub use names::LocalSuggestion;
-pub(super) use names::suggestions;
 
 /// Maximum projects or releases displayed on one discovery page.
 pub const PAGE_SIZE: u8 = 16;

@@ -20,7 +20,7 @@ fn search_orders_exact_abbreviations_names_prefixes_tags_and_substrings() {
         results.iter().map(|item| item.tier()).collect::<Vec<_>>(),
         [Tier::Name, Tier::ChinesePrefix, Tier::Tag]
     );
-    assert_eq!(index.suggest("addon", None, 1)[0].tier(), Tier::Contains);
+    assert_eq!(index.search("addon", None)[0].tier(), Tier::Contains);
     assert_eq!(
         index.segment("CR自动化 机械动力"),
         ["CR", "自动化", "机械动力"]

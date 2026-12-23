@@ -11,7 +11,7 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, AppContext, Context, Div, Entity, IntoElement, Task, Window, div,
-    drawer_section, h_flex, prelude::*, v_flex,
+    drawer_section, h_flex, prelude::*, px, skeleton_block, skeleton_group, skeleton_line, v_flex,
 };
 use std::rc::Rc;
 
@@ -19,6 +19,45 @@ mod dependencies;
 mod packs;
 mod safety;
 pub(super) use safety::Safety;
+
+fn related_placeholder(
+    id: &'static str,
+    rows: usize,
+    badges: bool,
+    cx: &App,
+) -> impl IntoElement + use<> {
+    let widths = [0.76, 0.56, 0.68, 0.84];
+    let items = widths
+        .into_iter()
+        .take(rows)
+        .enumerate()
+        .map(|(slot, width)| {
+            h_flex()
+                .id(("related-placeholder", slot))
+                .h_7()
+                .gap_2()
+                .px_1()
+                .child(skeleton_block(cx).size_5().flex_none())
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(skeleton_line("name", width, cx)),
+                )
+                .when(badges, |row| {
+                    row.child(
+                        div()
+                            .id("badge")
+                            .w(px(56.))
+                            .child(skeleton_block(cx).h_4().rounded_full()),
+                    )
+                })
+        });
+    skeleton_group(id, tr(cx, "discover.related.loading"))
+        .w_full()
+        .gap_1()
+        .children(items)
+}
 
 pub(super) fn section(title: &'static str, cx: &App) -> Div {
     section_surface(cx).child(drawer_section(tr(cx, title), None, cx))
