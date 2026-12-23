@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_core::desktop::settings::LauncherLanguage;
+use axlauncher_core::desktop::{bootstrap, events::DesktopLifecycle, settings::LauncherLanguage};
 use axlauncher_ui::{AppContext, Palette, WindowExt, WindowOptions, accessibility_snapshots, kit};
 use gpui::{TestAppContext, VisualTestContext};
 
@@ -28,14 +28,27 @@ fn installed_packs_show_one_toast_with_an_action_and_data_pack_guidance() -> gpu
 }
 
 fn check_install_toast(app: TestAppContext) -> gpui::Result<()> {
-    let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
-    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    // With no data root, account and Java startup tasks cannot wake GPUI during shutdown.
+    let lifecycle = DesktopLifecycle::start()?;
+    let events = lifecycle.events();
+    let startup = crate::Startup {
+        palette: Palette::Dark,
+        loaded: crate::Loaded {
+            paths: None,
+            settings: None,
+            notice: None,
+        },
+        instances: Vec::new(),
+        settings: None,
+        modpacks: bootstrap::modpack_client(&events),
+        content: bootstrap::content_client(&events),
+        events,
+    };
     let (handle, view) = app.update(|cx| {
-        Palette::Dark.install(cx);
+        startup.palette.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
+            cx.new(|cx| RootView::new(startup, window, cx))
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
