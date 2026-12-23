@@ -9,11 +9,18 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Disableable, Div, IntoElement,
     Label, QuietTabs, Sizable, Window, div, h_flex, img, motion, primary_button,
-    project_icon_image, px, v_flex,
+    project_icon_image, px, skeleton_block, skeleton_group, v_flex,
 };
 
 use super::super::{Discover, ProjectOutput, ProjectTab, project_labels::primary_name, tr};
 use super::{error_label, muted};
+
+pub(super) fn action_placeholder(cx: &App) -> AnyElement {
+    skeleton_group("project-loading-action", tr(cx, "discover.loading"))
+        .flex_none()
+        .child(skeleton_block(cx).w_24().h_9().rounded_xl())
+        .into_any_element()
+}
 
 impl Discover {
     pub(super) fn project_header(
@@ -41,7 +48,7 @@ impl Discover {
             .bg(cx.theme().background)
             .child(project_icon_image(image, px(16.), cx));
         let actions = if pending.is_some() {
-            muted(tr(cx, "discover.loading"), cx).into_any_element()
+            action_placeholder(cx)
         } else {
             self.project_actions(project, cx)
         };

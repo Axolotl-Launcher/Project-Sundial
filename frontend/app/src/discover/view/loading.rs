@@ -164,11 +164,7 @@ fn header_placeholder(cx: &App) -> Div {
                         .child(Skeleton::new().size_20().rounded_2xl().bg(fill)),
                 )
                 .child(identity)
-                .child(
-                    div()
-                        .id("project-loading-action")
-                        .child(Skeleton::new().w_24().h_9().rounded_xl().bg(fill)),
-                ),
+                .child(project::action_placeholder(cx)),
         )
         .child(
             h_flex()
