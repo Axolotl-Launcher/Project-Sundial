@@ -105,7 +105,10 @@ pub use discover_overlay::{
     drawer_header, drawer_header_rule, drawer_icon, drawer_icon_button, drawer_name,
     drawer_release, drawer_rule, drawer_section, drawer_summary, preview_drawer,
 };
-pub use feedback::{ProgressState, QuietProgress, quiet_progress, quiet_toast, quiet_toast_action};
+pub use feedback::{
+    ProgressState, QuietProgress, quiet_progress, quiet_toast, quiet_toast_action, skeleton_block,
+    skeleton_group, skeleton_line,
+};
 
 pub use list::{
     ListColumn, ListRowKind, ListSort, list_action_spacer, list_actions, list_art, list_cell,

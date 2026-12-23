@@ -4,8 +4,8 @@
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, CAPSULE_BOTTOM, CAPSULE_HEIGHT, Context, Disableable,
-    ElementId, Focusable, IntoElement, KeyDownEvent, Label, PageLayout, Render, Sizable, Skeleton,
-    Window, div, h_flex, motion, page_scroll, px, relative, v_flex,
+    ElementId, Focusable, IntoElement, KeyDownEvent, Label, PageLayout, Render, Sizable, Window,
+    div, h_flex, motion, page_scroll, px, v_flex,
 };
 
 use axlauncher_content_render::ContentImages;
@@ -306,15 +306,6 @@ impl Discover {
             )
             .into_any_element()
     }
-}
-
-fn skeleton_line(id: &'static str, width: f32, cx: &App) -> impl IntoElement + use<> {
-    div().id(id).w(relative(width)).child(
-        Skeleton::new()
-            .h_3()
-            .rounded_md()
-            .bg(cx.theme().secondary_hover),
-    )
 }
 
 // Labels derive their default accessibility ID from the caller's location.
