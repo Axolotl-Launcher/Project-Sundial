@@ -6,10 +6,9 @@
 use axlauncher_content_render::{ContentDocument, ContentImages, ContentRenderer};
 use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::content_catalog::{
-    LocalSuggestion, ProjectKind, ProjectSummary, Provider, Query, SearchOrder, SearchScope,
-    VersionSummary,
+    ProjectKind, ProjectSummary, Provider, Query, SearchOrder, SearchScope, VersionSummary,
 };
-use axlauncher_core::desktop::discovery::{release_unused_names, suggest};
+use axlauncher_core::desktop::discovery::release_unused_names;
 use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
@@ -49,7 +48,6 @@ mod toolbar;
 mod view;
 
 const LOOKUP: UiKey = "discover.lookup";
-const SUGGESTIONS: UiKey = "discover.suggestions";
 const CACHE_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -89,7 +87,6 @@ pub(super) struct Discover {
     output: Option<Output>,
     error: Option<String>,
     choosing_file: bool,
-    suggestions: Vec<LocalSuggestion>,
     linked_packs: Vec<LinkedPack>,
     presentation: presentation::Presentation,
     preview: Option<preview::Preview>,
@@ -161,7 +158,6 @@ impl Discover {
             output: None,
             error: None,
             choosing_file: false,
-            suggestions: Vec::new(),
             linked_packs: Vec::new(),
             presentation: presentation::Presentation::new(ScrollHandle::new()),
             preview: None,
@@ -226,7 +222,6 @@ impl Discover {
         self.stashed = None;
         self.output = None;
         self.error = None;
-        self.suggestions.clear();
         cx.notify();
     }
 
@@ -237,9 +232,6 @@ impl Discover {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if matches!(event, InputEvent::Change) {
-            self.schedule_suggestions(window, cx);
-        }
         if matches!(
             event,
             InputEvent::PressEnter {
@@ -249,32 +241,6 @@ impl Discover {
         ) {
             self.submit(window, cx);
         }
-    }
-
-    fn schedule_suggestions(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
-        if self.request.is_some() || self.scope == SearchScope::Only(Provider::BbsMc) {
-            return;
-        }
-        let query = self.input.read(cx).value();
-        self.suggestions.clear();
-        cx.notify();
-        let reply = suggest(
-            &self.events,
-            self.paths.clone(),
-            self.scope,
-            query.to_string(),
-        );
-        submit_latest_window_reply(
-            &self.scheduler,
-            SUGGESTIONS,
-            reply,
-            |view, result, _, _| match result {
-                Ok(suggestions) => view.suggestions = suggestions,
-                Err(error) => tracing::debug!(%error, "could not read content suggestions"),
-            },
-            window,
-            cx,
-        );
     }
 
     fn submit(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
@@ -321,7 +287,6 @@ impl Discover {
     fn start(&mut self, mut query: Query, window: &Window, cx: &mut Context<'_, Self>) {
         self.scheduler.cancel_pending();
         self.page_turn = pagination::PageTurn::Idle;
-        self.suggestions.clear();
         if let Query::Search { target, kind, .. } = &mut query
             && let Some(instance_kind) = self
                 .target()
