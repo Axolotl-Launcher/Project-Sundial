@@ -108,6 +108,56 @@ fn screenshot_caption_animates_in_and_out_on_hover() {
     app.quit();
 }
 
+#[test]
+fn screenshot_thumbnail_grows_only_after_lingering_and_settles_on_exit() {
+    use std::time::Duration;
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    window.simulate_resize(size(px(720.), px(560.)));
+    let directory = first_directory(&app, &view);
+    browser::seed_browser(&directory);
+    let photos = directory.join("screenshots");
+    std::fs::copy(photos.join("Frame.png"), photos.join("Night.png")).unwrap();
+    click(&mut window, "navigate-screenshots");
+    wait_for(&mut window, "thumbnail-0");
+    wait_for(&mut window, "thumbnail-1");
+    app.update(|cx| cx.set_reduce_motion(false));
+    let sample = |window: &mut VisualTestContext, ms| {
+        app.executor().advance_clock(Duration::from_millis(ms));
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        window.debug_bounds("thumbnail-0").unwrap()
+    };
+    let first = sample(&mut window, 0);
+    let next = window.debug_bounds("thumbnail-1").unwrap();
+    let outside = window.debug_bounds("page-title").unwrap().center();
+    window.simulate_mouse_move(first.center(), None, Modifiers::default());
+    sample(&mut window, 0);
+    assert_eq!(sample(&mut window, 400), first);
+    window.simulate_mouse_move(outside, None, Modifiers::default());
+    sample(&mut window, 0);
+    assert_eq!(sample(&mut window, 300), first);
+    window.simulate_mouse_move(first.center(), None, Modifiers::default());
+    sample(&mut window, 0);
+    assert_eq!(sample(&mut window, 400), first);
+    let entering = sample(&mut window, 160);
+    let enlarged = sample(&mut window, 220);
+    assert!(first.size.width < entering.size.width && entering.size.width < enlarged.size.width);
+    assert!(enlarged.top() < first.top() && enlarged.bottom() > first.bottom());
+    assert!(enlarged.left() < first.left() && enlarged.right() < next.left());
+    assert_eq!(window.debug_bounds("thumbnail-1").unwrap(), next);
+    window.simulate_mouse_move(outside, None, Modifiers::default());
+    sample(&mut window, 0);
+    let leaving = sample(&mut window, 50);
+    assert!(first.size.width < leaving.size.width && leaving.size.width < enlarged.size.width);
+    assert_eq!(sample(&mut window, 160), first);
+    app.update(|cx| cx.set_reduce_motion(true));
+    window.simulate_mouse_move(first.center(), None, Modifiers::default());
+    sample(&mut window, 0);
+    assert_eq!(sample(&mut window, 800), first);
+    app.quit();
+}
+
 fn verify_grid_columns(window: &mut VisualTestContext) {
     for (width, columns) in [(720., 2), (1080., 3)] {
         window.simulate_resize(size(px(width), px(820.)));

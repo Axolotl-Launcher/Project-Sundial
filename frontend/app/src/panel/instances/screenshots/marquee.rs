@@ -32,13 +32,7 @@ pub(super) fn moved(start: Point<Pixels>, end: Point<Pixels>) -> bool {
 }
 
 impl Screenshots {
-    pub(super) fn marquee(
-        &self,
-        cards: Cards,
-        list: Div,
-        inset: Pixels,
-        cx: &Context<'_, Screenshots>,
-    ) -> Div {
+    pub(super) fn marquee(&self, cards: Cards, list: Div, cx: &Context<'_, Screenshots>) -> Div {
         let area = self.selection.drag.as_ref().and_then(|drag| drag.area);
         list.on_mouse_down(MouseButton::Left, cx.listener(Screenshots::start_box))
             .on_mouse_move(cx.listener(move |view, event, _, cx| view.move_box(event, &cards, cx)))
@@ -50,7 +44,7 @@ impl Screenshots {
                 list.child(
                     div()
                         .absolute()
-                        .left(offset.x + inset)
+                        .left(offset.x)
                         .top(offset.y)
                         .w(area.size.width)
                         .h(area.size.height)

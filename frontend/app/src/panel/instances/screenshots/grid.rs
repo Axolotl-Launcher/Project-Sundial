@@ -11,12 +11,13 @@ use axlauncher_ui as gpui;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Div, ElementId, IntoElement,
-    PageLayout, Pixels, RenderOnce, Scrollbar, Window, div, h_flex,
+    PageLayout, Pixels, RenderOnce, Scrollbar, Window, artwork_shadow, div, h_flex,
+    kit::base::{Transition, transition},
     library::{self, Tone, button},
     motion, px, size, v_flex, v_virtual_list,
 };
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
-use std::{ops::Range, rc::Rc};
+use std::{ops::Range, rc::Rc, time::Duration};
 
 fn section_label(section: &Section, today: Date, cx: &App) -> String {
     match section {
@@ -46,13 +47,16 @@ impl Grid {
         Self {
             layout,
             columns,
-            row_height: px(card_width * 9. / 16. + 12.),
+            row_height: px(card_width * HEIGHT_RATIO + 12.),
             today: TimeZone::system().to_datetime(Timestamp::now()).date(),
         }
     }
 }
 
 const HEADER: Pixels = px(42.);
+const HOVER_DELAY: Duration = Duration::from_millis(500);
+const HOVER_GROWTH: Pixels = px(9.);
+const HEIGHT_RATIO: f32 = 9. / 16.;
 
 impl Screenshots {
     pub(super) fn screenshot_grid(&self, layout: PageLayout, cx: &Context<'_, Self>) -> Div {
@@ -83,13 +87,16 @@ impl Screenshots {
             },
         )
         .track_scroll(&self.scroll)
-        .size_full();
+        .size_full()
+        .px(layout.inset())
+        .when(self.grouping == super::Grouping::None, |list| {
+            list.pt(HOVER_GROWTH * HEIGHT_RATIO)
+        });
         let surface = div()
             .relative()
             .flex_1()
             .min_h_0()
             .w_full()
-            .px(layout.inset())
             .child(list)
             .child(
                 div()
@@ -100,7 +107,7 @@ impl Screenshots {
                     .w(Scrollbar::width())
                     .child(Scrollbar::vertical(&self.scroll).viewport_from_layout()),
             );
-        self.marquee(cards, surface, layout.inset(), cx)
+        self.marquee(cards, surface, cx)
     }
 
     fn timeline_row(
@@ -234,16 +241,13 @@ impl Screenshots {
             .size_full()
             .min_w_0()
             .min_h_0()
-            .rounded(super::CARD_RADIUS)
-            .overflow_hidden()
-            .bg(library::surface(cx))
             .cursor_pointer()
-            .child(self.thumbnail(position, cx))
-            .child(CardOverlay {
+            .child(CardFace {
+                thumbnail: self.thumbnail(position, cx),
                 name: shot.name().to_owned(),
                 instance: shot.instance().name().to_owned(),
-                toggle: self.selection_toggle(position, cx),
             })
+            .child(self.selection_toggle(position, cx))
             .on_click(cx.listener(move |view, event, window, cx| {
                 view.click_screenshot(position, event, window, cx);
             }))
@@ -252,21 +256,48 @@ impl Screenshots {
 }
 
 #[derive(IntoElement)]
-struct CardOverlay {
+struct CardFace {
+    thumbnail: AnyElement,
     name: String,
     instance: String,
-    toggle: Div,
 }
 
-impl RenderOnce for CardOverlay {
+fn hover_growth(hovered: bool, window: &mut Window, cx: &mut App) -> Pixels {
+    let (target, timing) = if hovered && !cx.reduce_motion() {
+        (
+            HOVER_GROWTH,
+            Transition::new(motion::ENTER_DURATION).delay(HOVER_DELAY),
+        )
+    } else {
+        (Pixels::ZERO, Transition::new(motion::EXIT_DURATION))
+    };
+    transition("thumbnail-growth", target, timing, window, cx)
+}
+
+impl RenderOnce for CardFace {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let hovered = window.use_keyed_state("hovered", cx, |_, _| false);
-        let progress = motion::surface_progress("caption", *hovered.read(cx), window, cx);
-        div()
-            .id("card-overlay")
+        let over = *hovered.read(cx);
+        let progress = motion::surface_progress("caption", over, window, cx);
+        let x = hover_growth(over, window, cx);
+        let y = x * HEIGHT_RATIO;
+        let face = div()
             .absolute()
-            .inset_0()
-            .on_hover(move |over, _, cx| hovered.write(cx, *over))
+            .left(-x)
+            .right(-x)
+            .top(-y)
+            .bottom(-y)
+            .rounded(super::CARD_RADIUS)
+            .overflow_hidden()
+            .bg(library::surface(cx))
+            .when(x > Pixels::ZERO, |card| {
+                let mut shadows = artwork_shadow(cx);
+                shadows
+                    .iter_mut()
+                    .for_each(|shadow| shadow.color = shadow.color.opacity(x / HOVER_GROWTH));
+                card.shadow(shadows)
+            })
+            .child(self.thumbnail)
             .when_some(progress, |overlay, progress| {
                 overlay.child(
                     v_flex()
@@ -288,7 +319,13 @@ impl RenderOnce for CardOverlay {
                                 .child(self.instance),
                         ),
                 )
-            })
-            .child(self.toggle)
+            });
+        // Keep hit testing and selection stable while the image grows into the grid gaps.
+        div()
+            .id("card-face")
+            .absolute()
+            .inset_0()
+            .on_hover(move |over, _, cx| hovered.write(cx, *over))
+            .child(face)
     }
 }
