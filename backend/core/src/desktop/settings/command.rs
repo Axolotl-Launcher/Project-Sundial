@@ -99,15 +99,6 @@ impl std::fmt::Display for SettingsCommandError {
     }
 }
 
-impl SettingsCommandError {
-    pub fn is_screenshot_group_conflict(&self) -> bool {
-        matches!(
-            self,
-            Self::Settings(axlauncher_state::SettingsError::InvalidScreenshotGroup)
-        )
-    }
-}
-
 impl std::error::Error for SettingsCommandError {}
 
 impl From<SchedulerError> for SettingsCommandError {
@@ -127,7 +118,6 @@ impl From<axlauncher_state::SettingsError> for SettingsCommandError {
 pub enum SettingsChangeView {
     Home,
     InstanceFavorites,
-    ScreenshotGroups,
     Workspace,
     MinecraftRoots,
     Theme(ThemeChoice),
@@ -152,7 +142,6 @@ pub enum SettingsChangeView {
 pub enum SettingsRequest {
     Home(super::HomePreferences),
     InstanceFavorite(String, bool),
-    ScreenshotGroup(super::ScreenshotGroupEdit),
     Workspace(Option<PathBuf>),
     CancelWorkspaceChange,
     AddMinecraftRoot(PathBuf),
@@ -187,7 +176,6 @@ pub struct PreparedSettings {
 #[derive(Debug, Clone)]
 pub(super) enum SettingsMutation {
     Changes(Vec<SettingsChange>),
-    ScreenshotGroup(super::ScreenshotGroupEdit),
     Roots(super::roots::RootChange),
     Heap {
         expected: MemoryAllocation,
@@ -290,10 +278,6 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
             SettingsChangeView::Home,
             SettingsChange::Home(value.clone()),
         )),
-        SettingsRequest::ScreenshotGroup(edit) => Ok(PreparedSettings {
-            view: SettingsChangeView::ScreenshotGroups,
-            mutation: SettingsMutation::ScreenshotGroup(edit.clone()),
-        }),
         SettingsRequest::InstanceFavorite(key, enabled) => Ok(single(
             SettingsChangeView::InstanceFavorites,
             SettingsChange::InstanceFavorite(key.clone(), *enabled),

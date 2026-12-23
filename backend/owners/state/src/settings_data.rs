@@ -44,16 +44,6 @@ pub enum DownloadSource {
     ContentFiles,
 }
 
-/// Group membership is keyed by instance identity and screenshot name, never absolute paths.
-#[derive(Debug, Clone)]
-pub enum ScreenshotGroupEdit {
-    Create(String, BTreeSet<String>),
-    Add(String, BTreeSet<String>),
-    Remove(String, BTreeSet<String>),
-    Rename { from: String, to: String },
-    Delete(String),
-}
-
 /// A single preference change that leaves other settings untouched.
 #[derive(Debug, Clone)]
 pub enum SettingsChange {
@@ -77,12 +67,6 @@ pub struct SettingsData {
     theme: ThemeChoice,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     favorite_instances: BTreeSet<String>,
-    #[serde(
-        default,
-        deserialize_with = "document::read_preference",
-        skip_serializing_if = "BTreeMap::is_empty"
-    )]
-    screenshot_groups: BTreeMap<String, BTreeSet<String>>,
     #[serde(default, deserialize_with = "document::read_preference")]
     home: axlauncher_domain::home::Preferences,
     /// The language of the launcher interface.
@@ -181,38 +165,6 @@ impl SettingsData {
         self.home.servers.get(key).map_or(&[], Vec::as_slice)
     }
 
-    pub fn screenshot_group_names(&self) -> impl Iterator<Item = &str> {
-        self.screenshot_groups.keys().map(String::as_str)
-    }
-
-    pub fn screenshot_members(&self, name: &str) -> Option<&BTreeSet<String>> {
-        self.screenshot_groups.get(name)
-    }
-
-    /// Reject invalid or stale targets against the current settings under the write lock.
-    pub fn edit_screenshot_group(&mut self, edit: ScreenshotGroupEdit) -> Option<()> {
-        let groups = &mut self.screenshot_groups;
-        match edit {
-            ScreenshotGroupEdit::Create(name, keys) => {
-                available_group(groups, &name)?;
-                groups.insert(name, keys);
-            }
-            ScreenshotGroupEdit::Add(name, keys) => groups.get_mut(&name)?.extend(keys),
-            ScreenshotGroupEdit::Remove(name, keys) => {
-                groups.get_mut(&name)?.retain(|key| !keys.contains(key));
-            }
-            ScreenshotGroupEdit::Rename { from, to } => {
-                available_group(groups, &to)?;
-                let members = groups.remove(&from)?;
-                groups.insert(to, members);
-            }
-            ScreenshotGroupEdit::Delete(name) => {
-                groups.remove(&name)?;
-            }
-        }
-        Some(())
-    }
-
     pub fn is_favorite(&self, key: &str) -> bool {
         self.favorite_instances.contains(key)
     }
@@ -281,15 +233,6 @@ impl SettingsData {
     }
 }
 
-fn available_group(groups: &BTreeMap<String, BTreeSet<String>>, name: &str) -> Option<()> {
-    (!name.is_empty()
-        && name.trim() == name
-        && name.chars().count() <= 64
-        && !name.chars().any(char::is_control)
-        && !groups.contains_key(name))
-    .then_some(())
-}
-
 const fn default_use_doh() -> bool {
     true
 }
@@ -320,7 +263,6 @@ impl Default for SettingsData {
             use_fallen_proxy: false,
             use_doh: default_use_doh(),
             favorite_instances: BTreeSet::new(),
-            screenshot_groups: BTreeMap::new(),
             home: axlauncher_domain::home::Preferences::default(),
             extra: BTreeMap::new(),
         }

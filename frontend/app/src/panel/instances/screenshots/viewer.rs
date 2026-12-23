@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Keep the order in which the user opened the viewer, even while a scan completes.
-use super::{Request, Screenshot, Screenshots};
+use super::{OpenInstance, Screenshot, Screenshots};
 use crate::i18n::tr;
 use axlauncher_core::desktop::{
     events::DesktopEvents,
@@ -29,7 +29,6 @@ struct Viewer {
     events: DesktopEvents,
     items: Vec<Screenshot>,
     position: usize,
-    instance: Option<String>,
     focus: FocusHandle,
     loading: Option<Task<()>>,
     image: Option<Arc<Image>>,
@@ -59,7 +58,6 @@ impl Screenshots {
                 items,
                 position,
                 events: self.events.clone(),
-                instance: self.instance.clone(),
                 focus: cx.focus_handle(),
                 loading: None,
                 image: None,
@@ -96,7 +94,7 @@ impl Screenshots {
         // The subscription holds a weak viewer. Keep the dialog alive through delivery.
         window.close_dialog(cx);
         match request {
-            ViewerRequest::Open(path) => cx.emit(Request::OpenInstance(path.clone())),
+            ViewerRequest::Open(path) => cx.emit(OpenInstance(path.clone())),
             ViewerRequest::Recycle(shot) => {
                 Self::confirm_recycle(vec![shot.clone()], cx.weak_entity(), window, cx)
             }
@@ -236,14 +234,7 @@ impl Viewer {
     }
 
     fn details(&self, shot: &Screenshot, cx: &Context<'_, Self>) -> Div {
-        let entry = shot
-            .instances()
-            .find(|entry| {
-                self.instance
-                    .as_ref()
-                    .is_some_and(|key| entry.preference_key() == *key)
-            })
-            .unwrap_or_else(|| shot.instance());
+        let entry = shot.instance();
         let directory = entry.location().directory().to_owned();
         let instance = button("screenshot-instance", Tone::Plain, cx)
             .debug_selector(|| "screenshot-instance".into())

@@ -149,7 +149,7 @@ impl Screenshots {
         }
     }
 
-    pub(super) fn toggle_day(&mut self, range: std::ops::Range<usize>) {
+    pub(super) fn toggle_section(&mut self, range: std::ops::Range<usize>) {
         let selection = &mut self.selection;
         selection.exported = false;
         if range.clone().all(|i| selection.contains(i)) {

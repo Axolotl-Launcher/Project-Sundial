@@ -24,7 +24,6 @@ mod test_support;
 
 pub use settings::{
     DownloadSource, LauncherLanguage, LoadedSettings, MinecraftRoot, SETTINGS_SCHEMA_VERSION,
-    ScreenshotGroupEdit, SettingsChange, SettingsData, SettingsError, SettingsOrigin,
-    SettingsWrite, SourcePreference, ThemeChoice, load_settings, save_settings,
-    try_update_settings, update_settings,
+    SettingsChange, SettingsData, SettingsError, SettingsOrigin, SettingsWrite, SourcePreference,
+    ThemeChoice, load_settings, save_settings, try_update_settings, update_settings,
 };

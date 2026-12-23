@@ -5,11 +5,7 @@
 use super::{Instance, filters};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_queries::screenshots::{self, Gallery, Screenshot};
-use axlauncher_core::desktop::{
-    bootstrap::DataRoot,
-    events::DesktopEvents,
-    settings::{ScreenshotGroupEdit, SettingsSnapshot},
-};
+use axlauncher_core::desktop::{bootstrap::DataRoot, events::DesktopEvents};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, App, Context, DesignIcon, Div, Entity, FontWeight, Icon, InputEvent, InputState,
@@ -20,13 +16,14 @@ use axlauncher_ui::{
 
 mod batch;
 mod grid;
-mod groups;
 mod host;
 mod marquee;
 mod selection;
 mod thumbnails;
 mod timeline;
 mod viewer;
+
+use timeline::Grouping;
 
 const CARD_RADIUS: axlauncher_ui::Pixels = px(12.);
 
@@ -38,19 +35,14 @@ enum Order {
     Name,
 }
 
-enum Request {
-    OpenInstance(std::path::PathBuf),
-    EditGroup(ScreenshotGroupEdit),
-}
+struct OpenInstance(std::path::PathBuf);
 
-impl axlauncher_ui::EventEmitter<Request> for Screenshots {}
+impl axlauncher_ui::EventEmitter<OpenInstance> for Screenshots {}
 
 pub(in crate::panel) struct Screenshots {
     events: DesktopEvents,
     paths: Option<DataRoot>,
     instances: Vec<Instance>,
-    settings: Option<SettingsSnapshot>,
-    writable: bool,
     focus: axlauncher_ui::FocusHandle,
     input: Entity<InputState>,
     gallery: Gallery,
@@ -58,8 +50,7 @@ pub(in crate::panel) struct Screenshots {
     visible: Vec<usize>,
     timeline: timeline::Timeline,
     selection: selection::Selection,
-    group: Option<String>,
-    instance: Option<String>,
+    grouping: Grouping,
     order: Order,
     loading: Option<Task<()>>,
     failed: bool,
@@ -70,7 +61,6 @@ pub(in crate::panel) struct Screenshots {
 impl Screenshots {
     fn close(&mut self) {
         self.instances.clear();
-        self.settings = None;
         self.loading = None;
         self.gallery = Gallery::default();
         self.thumbnails = thumbnails::Thumbnails::default();
@@ -78,60 +68,31 @@ impl Screenshots {
         self.selection = selection::Selection::default();
     }
 
-    fn open(
-        &mut self,
-        instances: Vec<Instance>,
-        settings: Option<SettingsSnapshot>,
-        writable: bool,
-        cx: &mut Context<'_, Self>,
-    ) {
+    fn open(&mut self, instances: Vec<Instance>, cx: &mut Context<'_, Self>) {
         self.instances = instances;
-        self.settings = settings;
-        self.writable = writable;
         self.refresh_screenshots(cx);
-    }
-
-    fn group_saved(
-        &mut self,
-        settings: Option<SettingsSnapshot>,
-        group: Option<String>,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.settings = settings;
-        self.group = group;
-        self.filter_screenshots(cx);
     }
 
     fn at(&self, position: usize) -> Option<&Screenshot> {
         self.gallery.screenshots.get(*self.visible.get(position)?)
     }
 
-    fn matches_shot(&self, shot: &Screenshot, search: &str) -> bool {
-        let file_matches = search.is_empty() || shot.name().to_lowercase().contains(search);
-        shot.instances().any(|entry| {
-            self.instance
-                .as_ref()
-                .is_none_or(|key| *key == entry.preference_key())
-                && (file_matches || entry.name().to_lowercase().contains(search))
-        })
+    fn matches_shot(shot: &Screenshot, search: &str) -> bool {
+        search.is_empty()
+            || shot.name().to_lowercase().contains(search)
+            || shot
+                .instances()
+                .any(|instance| instance.name().to_lowercase().contains(search))
     }
 
     fn filter(&mut self, cx: &App) {
-        let members = self
-            .group
-            .as_ref()
-            .and_then(|name| self.settings.as_ref()?.screenshot_members(name));
-        if members.is_none() {
-            self.group = None;
-        }
         self.selection = selection::Selection::default();
         let search = self.input.read(cx).value().trim().to_lowercase();
         let shots = &self.gallery.screenshots;
         self.visible = shots
             .iter()
             .enumerate()
-            .filter(|(_, shot)| members.is_none_or(|keys| keys.contains(&shot.key())))
-            .filter_map(|(index, shot)| self.matches_shot(shot, &search).then_some(index))
+            .filter_map(|(index, shot)| Self::matches_shot(shot, &search).then_some(index))
             .collect();
         self.visible.sort_by(|a, b| {
             let (left, right) = (&shots[*a], &shots[*b]);
@@ -142,7 +103,8 @@ impl Screenshots {
             }
             .then_with(|| left.name().cmp(right.name()))
         });
-        self.timeline.arrange(&mut self.visible, shots, self.order);
+        self.timeline
+            .arrange(&mut self.visible, shots, self.grouping, self.order);
     }
 
     fn message(&self) -> Option<&'static str> {
@@ -154,8 +116,6 @@ impl Screenshots {
             Some("screenshots.partial")
         } else if self.gallery.screenshots.is_empty() {
             None
-        } else if self.group.is_some() && self.visible.is_empty() {
-            Some("screenshots.no-members")
         } else if self.visible.is_empty() {
             Some("library.no-results")
         } else {
@@ -179,8 +139,6 @@ impl Screenshots {
             events,
             paths,
             instances: Vec::new(),
-            settings: None,
-            writable: false,
             focus: cx.focus_handle(),
             input,
             gallery: Gallery::default(),
@@ -188,8 +146,7 @@ impl Screenshots {
             visible: Vec::new(),
             timeline: timeline::Timeline::default(),
             selection: selection::Selection::default(),
-            group: None,
-            instance: None,
+            grouping: Grouping::default(),
             order: Order::default(),
             loading: None,
             failed: false,
@@ -222,20 +179,12 @@ impl Screenshots {
     }
 
     fn refresh_screenshots(&mut self, cx: &mut Context<'_, Self>) {
-        if self.instance.as_ref().is_some_and(|key| {
-            !self
-                .instances
-                .iter()
-                .any(|entry| entry.preference_key() == *key)
-        }) {
-            self.instance = None;
-        }
         let reply = screenshots::scan(&self.events, self.instances.clone());
         self.failed = false;
         self.loading = Some(cx.spawn(async move |view, cx| {
             let result = reply.await;
             view.update(cx, |view, cx| view.screenshots_loaded(result, cx))
-                .unwrap_or_else(|error| tracing::debug!(%error, "Screenshot center closed"));
+                .unwrap_or_else(|error| tracing::debug!(%error, "Screenshot gallery closed"));
         }));
         cx.notify();
     }
@@ -291,19 +240,23 @@ impl Screenshots {
     }
 
     fn screenshot_filters(&self, cx: &Context<'_, Self>) -> Div {
-        let mut options = vec![(None, tr(cx, "screenshots.all").to_owned())];
-        options.extend(
-            self.instances
-                .iter()
-                .map(|entry| (Some(entry.preference_key()), entry.name().to_owned())),
-        );
-        let instances = filters::menu(
-            "screenshots-instance",
-            DesignIcon::Boxes,
-            self.instance.clone(),
-            options,
-            cx.listener(|view, key, _, cx| {
-                view.instance.clone_from(key);
+        let grouping = filters::menu(
+            "screenshots-grouping",
+            match self.grouping {
+                Grouping::Date => DesignIcon::CalendarDays,
+                Grouping::Instance => DesignIcon::Boxes,
+                Grouping::None => DesignIcon::Images,
+            },
+            self.grouping,
+            [
+                (Grouping::Date, "screenshots.date"),
+                (Grouping::Instance, "screenshots.instance"),
+                (Grouping::None, "screenshots.ungrouped"),
+            ]
+            .map(|(rule, key)| (rule, tr(cx, key).to_owned()))
+            .to_vec(),
+            cx.listener(|view, rule, _, cx| {
+                view.grouping = *rule;
                 view.filter_screenshots(cx);
             }),
             cx,
@@ -326,7 +279,7 @@ impl Screenshots {
             cx,
         );
         library::tools(cx)
-            .child(instances)
+            .child(grouping)
             .child(filters::search(&self.input, "screenshots.search", cx))
             .child(order)
     }
@@ -347,8 +300,6 @@ impl Render for Screenshots {
                         .text_color(cx.theme().muted_foreground),
                 )
                 .child(div().flex_1())
-                .child(self.group_bar(cx))
-                .child(self.timeline_button(compact, cx))
             })
             .child(
                 button("screenshots-refresh", Tone::Normal, cx)

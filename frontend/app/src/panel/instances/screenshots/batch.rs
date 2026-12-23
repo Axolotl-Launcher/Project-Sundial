@@ -70,7 +70,6 @@ impl Screenshots {
             .child(div().flex_1())
             .child(all)
             .child(clear)
-            .child(self.membership_menu(cx))
             .child(self.batch_tools(cx))
     }
 

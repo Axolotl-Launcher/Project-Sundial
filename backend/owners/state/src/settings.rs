@@ -26,8 +26,7 @@ use crate::document::Schema;
 mod update;
 
 pub use super::settings_data::{
-    DownloadSource, LauncherLanguage, ScreenshotGroupEdit, SettingsChange, SettingsData,
-    SourcePreference, ThemeChoice,
+    DownloadSource, LauncherLanguage, SettingsChange, SettingsData, SourcePreference, ThemeChoice,
 };
 
 pub use update::{SettingsWrite, save_settings, try_update_settings, update_settings};

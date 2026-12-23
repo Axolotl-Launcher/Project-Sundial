@@ -3,12 +3,14 @@
 
 use super::*;
 
+#[path = "screenshots/grouping.rs"]
+mod grouping;
+
 #[test]
-fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
+fn empty_screenshots_page_centers_the_hint_without_filters() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
-    let (app, view, mut window) = library_window(root.path(), &lifecycle);
-    window.simulate_resize(size(px(720.), px(560.)));
+    let (app, _, mut window) = library_window(root.path(), &lifecycle);
     click(&mut window, "navigate-screenshots");
     wait_for(&mut window, "screenshots.empty");
     for (width, height) in [(720., 560.), (1280., 900.)] {
@@ -20,6 +22,17 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
         assert!((page.center().y - empty.center().y).abs() <= px(1.));
         assert!(window.debug_bounds("screenshots.search").is_none());
     }
+    app.quit();
+}
+
+#[test]
+fn screenshots_refresh_search_and_preview_real_files() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    window.simulate_resize(size(px(720.), px(560.)));
+    click(&mut window, "navigate-screenshots");
+    wait_for(&mut window, "screenshots.empty");
     let directory = app.read(|cx| {
         let root = view.read(cx);
         assert_eq!(root.page, Page::Screenshots);
@@ -38,8 +51,8 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
     }
     click(&mut window, "screenshots-refresh");
     wait_for(&mut window, "screenshot:Frame.png");
+    verify_compact_languages(&mut window);
     verify_grid_columns(&mut window);
-    verify_caption(&app, &mut window);
     verify_busy_viewer(&app, &mut window);
     verify_selection(&app, &mut window);
     verify_groups(&mut window);
@@ -57,8 +70,18 @@ fn screenshot_center_opens_refreshes_searches_and_previews_real_files() {
     app.quit();
 }
 
-fn verify_caption(app: &TestAppContext, window: &mut VisualTestContext) {
+#[test]
+fn screenshot_caption_animates_in_and_out_on_hover() {
     use axlauncher_ui::motion::{ENTER_DURATION, EXIT_DURATION};
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    let directory = first_directory(&app, &view);
+    super::browser::seed_browser(&directory);
+    let photos = directory.join("screenshots");
+    std::fs::copy(photos.join("Frame.png"), photos.join("Night.png")).unwrap();
+    click(&mut window, "navigate-screenshots");
+    wait_for(&mut window, "screenshot:Frame.png");
     app.update(|cx| cx.set_reduce_motion(false));
     let card = window.debug_bounds("screenshot:Frame.png").unwrap();
     let outside = window.debug_bounds("page-title").unwrap().center();
@@ -67,20 +90,20 @@ fn verify_caption(app: &TestAppContext, window: &mut VisualTestContext) {
         window.debug_bounds("caption:Frame.png")
     };
     window.simulate_mouse_move(card.center(), None, Modifiers::default());
-    sample(window);
+    sample(&mut window);
     app.executor().advance_clock(ENTER_DURATION / 4);
-    let entering = sample(window).unwrap();
+    let entering = sample(&mut window).unwrap();
     assert!(window.debug_bounds("caption:Night.png").is_none());
     app.executor().advance_clock(ENTER_DURATION);
-    let visible = sample(window).unwrap();
+    let visible = sample(&mut window).unwrap();
     assert!(entering.top() > visible.top());
     window.simulate_mouse_move(outside, None, Modifiers::default());
-    sample(window);
+    sample(&mut window);
     app.executor().advance_clock(EXIT_DURATION / 2);
-    assert!(sample(window).unwrap().top() > visible.top());
+    assert!(sample(&mut window).unwrap().top() > visible.top());
     app.executor().advance_clock(EXIT_DURATION);
-    assert!(sample(window).is_none());
-    app.update(|cx| cx.set_reduce_motion(true));
+    assert!(sample(&mut window).is_none());
+    app.quit();
 }
 
 fn verify_grid_columns(window: &mut VisualTestContext) {
@@ -126,19 +149,21 @@ fn verify_preview(app: &TestAppContext, window: &mut VisualTestContext) {
 }
 
 fn verify_groups(window: &mut VisualTestContext) {
-    click(window, "screenshots-select-day-0");
+    click(window, "screenshots-select-section-0");
     wait_for(window, "screenshots-selected-3");
-    click(window, "screenshots-select-day-0");
+    click(window, "screenshots-select-section-0");
     window.update(|w, cx| w.draw(cx).clear(cx));
     assert!(window.debug_bounds("screenshots-clear").is_none());
-    click(window, "screenshots-select-day-0");
+    click(window, "screenshots-select-section-0");
     click(window, "screenshots-day-today");
     window.update(|w, cx| w.draw(cx).clear(cx));
     assert!(window.debug_bounds("screenshot:Frame.png").is_none());
-    click(window, "screenshots-date");
+    click(window, "screenshots-grouping");
+    window.simulate_keystrokes("end enter");
     wait_for(window, "screenshot:Frame.png");
     assert!(window.debug_bounds("screenshots-day-today").is_none());
-    click(window, "screenshots-date");
+    click(window, "screenshots-grouping");
+    window.simulate_keystrokes("home enter");
     click(window, "screenshots-day-today");
     wait_for(window, "screenshot:Frame.png");
 }
@@ -226,56 +251,6 @@ fn verify_image_copy(app: &TestAppContext, window: &mut VisualTestContext) {
     });
 }
 
-#[test]
-fn screenshot_center_persists_group_membership_without_moving_files() {
-    let root = tempfile::tempdir().unwrap();
-    let lifecycle = DesktopLifecycle::start().unwrap();
-    let (app, view, mut window) = library_window(root.path(), &lifecycle);
-    window.simulate_resize(size(px(720.), px(560.)));
-    let directory = first_directory(&app, &view);
-    super::browser::seed_browser(&directory);
-    click(&mut window, "navigate-screenshots");
-    wait_for(&mut window, "screenshot:Frame.png");
-    let card = window.debug_bounds("screenshot:Frame.png").unwrap();
-    window.simulate_click(
-        card.center(),
-        Modifiers {
-            control: true,
-            ..Modifiers::default()
-        },
-    );
-    wait_for(&mut window, "screenshots-selected-1");
-    click(&mut window, "screenshots-new-group");
-    wait_for(&mut window, "screenshots-save-group");
-    click(&mut window, "screenshots-save-group");
-    wait_for(&mut window, "screenshots.invalid-name");
-    window.simulate_keystrokes("d a w n");
-    click(&mut window, "screenshots-save-group");
-    wait_for(&mut window, "screenshots-delete-group");
-    wait_for(&mut window, "screenshot:Frame.png");
-    click(&mut window, "screenshots-new-group");
-    wait_for(&mut window, "screenshots-save-group");
-    window.simulate_keystrokes("space d a w n space");
-    click(&mut window, "screenshots-save-group");
-    wait_for(&mut window, "screenshots.duplicate-name");
-    window.simulate_keystrokes("escape");
-    click(&mut window, "screenshots-rename-group");
-    wait_for(&mut window, "screenshots-save-group");
-    window.simulate_keystrokes("n i g h t");
-    click(&mut window, "screenshots-save-group");
-    wait_for(&mut window, "screenshots-active:night");
-    verify_compact_languages(&mut window);
-    wait_for(&mut window, "screenshot:Frame.png");
-    let data = DataDir::isolated(root.path()).unwrap();
-    let saved = axlauncher_state::load_settings(&data).unwrap();
-    assert!(saved.data.screenshot_members("dawn").is_none());
-    let group = saved.data.screenshot_members("night").unwrap();
-    assert_eq!(group.len(), 1);
-    assert!(group.iter().any(|key| key.ends_with("/Frame.png")));
-    assert!(directory.join("screenshots/Frame.png").is_file());
-    app.quit();
-}
-
 fn verify_compact_languages(window: &mut VisualTestContext) {
     use axlauncher_core::desktop::settings::LauncherLanguage;
     for language in [
@@ -288,74 +263,12 @@ fn verify_compact_languages(window: &mut VisualTestContext) {
             w.draw(cx).clear(cx);
         });
         let title = window.debug_bounds("page-title").unwrap();
-        let groups = window.debug_bounds("screenshots-groups").unwrap();
+        let grouping = window.debug_bounds("screenshots-grouping").unwrap();
         let refresh = window.debug_bounds("screenshots-refresh").unwrap();
         let search = window.debug_bounds("screenshots.search").unwrap();
-        assert!(groups.left() > title.right() && groups.size.width > px(50.));
+        assert!(refresh.left() > title.right() && grouping.right() <= search.left());
         assert!(refresh.right() <= px(720.) && search.size.width > px(100.));
     }
-}
-
-#[test]
-fn screenshot_sort_and_refresh_follow_files_across_days_and_position_changes() {
-    use std::fs;
-    let root = tempfile::tempdir().unwrap();
-    let lifecycle = DesktopLifecycle::start().unwrap();
-    let (app, view, mut window) = library_window(root.path(), &lifecycle);
-    window.simulate_resize(size(px(1080.), px(820.)));
-    let directory = first_directory(&app, &view);
-    super::browser::seed_browser(&directory);
-    let photos = directory.join("screenshots");
-    let dawn = photos.join("Dawn.png");
-    fs::copy(photos.join("Frame.png"), &dawn).unwrap();
-    fs::File::options()
-        .write(true)
-        .open(&dawn)
-        .unwrap()
-        .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000))
-        .unwrap();
-    click(&mut window, "navigate-screenshots");
-    wait_for(&mut window, "screenshots-day-today");
-    wait_for(&mut window, "thumbnail-1");
-    click(&mut window, "screenshots-sort");
-    window.simulate_keystrokes("end enter");
-    wait_for(&mut window, "screenshot:Dawn.png");
-    assert!(window.debug_bounds("screenshots-day-today").is_none());
-    let first = window.debug_bounds("screenshot:Dawn.png").unwrap();
-    assert!(first.left() < window.debug_bounds("screenshot:Frame.png").unwrap().left());
-    window.simulate_click(
-        first.center(),
-        Modifiers {
-            control: true,
-            ..Modifiers::default()
-        },
-    );
-    wait_for(&mut window, "screenshots-selected-1");
-    fs::copy(&dawn, photos.join("Before.png")).unwrap();
-    click(&mut window, "screenshots-refresh");
-    wait_for(&mut window, "screenshot:Before.png");
-    wait_for(&mut window, "screenshots-selected-1");
-    click(&mut window, "screenshot:Dawn.png");
-    window.update(|w, cx| w.draw(cx).clear(cx));
-    assert!(window.debug_bounds("screenshots-clear").is_none());
-    let moved = window.debug_bounds("screenshot:Dawn.png").unwrap();
-    window.simulate_click(
-        moved.center(),
-        Modifiers {
-            control: true,
-            ..Modifiers::default()
-        },
-    );
-    wait_for(&mut window, "screenshots-selected-1");
-    // Finish the previous scan's read so only the next scan can report a broken thumbnail.
-    wait_for(&mut window, "thumbnail-1");
-    fs::write(&dawn, b"replacement").unwrap();
-    click(&mut window, "screenshots-refresh");
-    wait_for(&mut window, "thumbnail-broken-1");
-    assert!(window.debug_bounds("screenshots-clear").is_none());
-    click(&mut window, "screenshots-date");
-    wait_for(&mut window, "screenshots-day-today");
-    app.quit();
 }
 
 fn first_directory(app: &TestAppContext, view: &Entity<RootView>) -> std::path::PathBuf {
@@ -372,7 +285,7 @@ fn first_directory(app: &TestAppContext, view: &Entity<RootView>) -> std::path::
 }
 
 fn verify_busy_viewer(app: &TestAppContext, window: &mut VisualTestContext) {
-    click(window, "screenshots-select-day-0");
+    click(window, "screenshots-select-section-0");
     click(window, "screenshots-export");
     assert!(app.did_prompt_for_new_path());
     click(window, "screenshots-clear");

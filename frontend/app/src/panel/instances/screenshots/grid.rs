@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Date headers and thumbnail rows share a single virtual scroll surface.
+//! Section headers and thumbnail rows share a single virtual scroll surface.
 use super::{
     Screenshot, Screenshots,
-    timeline::{Day, Row},
+    timeline::{Row, Section},
 };
 use crate::i18n::tr;
 use axlauncher_ui as gpui;
@@ -18,22 +18,15 @@ use axlauncher_ui::{
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use std::{ops::Range, rc::Rc};
 
-fn day_selector(day: Day, today: Date) -> String {
-    if day == Some(today) {
-        "screenshots-day-today".into()
-    } else {
-        format!("screenshots-day-{day:?}")
-    }
-}
-
-fn date_label(day: Day, today: Date, cx: &App) -> String {
-    match day {
-        None => tr(cx, "screenshots.unknown-date").to_owned(),
-        Some(date) if date == today => tr(cx, "screenshots.today").to_owned(),
-        Some(date) if Some(date) == today.yesterday().ok() => {
+fn section_label(section: &Section, today: Date, cx: &App) -> String {
+    match section {
+        Section::Instance { name, .. } => name.clone(),
+        Section::UnknownDate => tr(cx, "screenshots.unknown-date").to_owned(),
+        Section::Day(date) if *date == today => tr(cx, "screenshots.today").to_owned(),
+        Section::Day(date) if Some(*date) == today.yesterday().ok() => {
             tr(cx, "screenshots.yesterday").to_owned()
         }
-        Some(date) => date.to_string(),
+        Section::Day(date) => date.to_string(),
     }
 }
 
@@ -62,22 +55,6 @@ impl Grid {
 const HEADER: Pixels = px(42.);
 
 impl Screenshots {
-    pub(super) fn timeline_button(&self, compact: bool, cx: &Context<'_, Self>) -> Button {
-        let enabled = self.timeline.grouped();
-        let tone = if enabled { Tone::Subtle } else { Tone::Normal };
-        button("screenshots-date", tone, cx)
-            .debug_selector(|| "screenshots-date".into())
-            .accessibility_label(tr(cx, "screenshots.date"))
-            .tooltip(tr(cx, "screenshots.date"))
-            .when(compact, |button| button.icon(DesignIcon::CalendarDays))
-            .when(!compact, |button| button.label(tr(cx, "screenshots.date")))
-            .toggled(enabled)
-            .on_click(cx.listener(move |view, _, _, cx| {
-                view.timeline.switch_grouping(&mut view.order);
-                view.filter_screenshots(cx);
-            }))
-    }
-
     pub(super) fn screenshot_grid(&self, layout: PageLayout, cx: &Context<'_, Self>) -> Div {
         let grid = Grid::new(layout);
         let rows = self.timeline.rows(self.visible.len(), grid.columns);
@@ -135,9 +112,9 @@ impl Screenshots {
     ) -> AnyElement {
         let span = match row {
             Row::Pictures(span) => span,
-            Row::Heading(day, range) => {
+            Row::Heading(section, range) => {
                 return self
-                    .timeline_heading(*day, range.clone(), grid.today, cx)
+                    .timeline_heading(section, range.clone(), grid.today, cx)
                     .into_any_element();
             }
         };
@@ -158,57 +135,64 @@ impl Screenshots {
 
     fn timeline_heading(
         &self,
-        day: Day,
+        section: &Section,
         range: Range<usize>,
         today: Date,
         cx: &Context<'_, Self>,
     ) -> Div {
-        let closed = self.timeline.collapsed(day);
-        let label = date_label(day, today, cx);
+        let closed = self.timeline.collapsed(section);
+        let label = section_label(section, today, cx);
+        let section = section.clone();
         let count = range.len();
         let icon = if closed {
             DesignIcon::ChevronRight
         } else {
             DesignIcon::ChevronDown
         };
-        let toggle = button(
-            ElementId::from(format!("screenshots-day-{day:?}")),
-            Tone::Plain,
-            cx,
-        )
-        .debug_selector(move || day_selector(day, today))
-        .icon(icon)
-        .label(format!("{label}  ·  {count}"))
-        .on_click(cx.listener(move |view, _, _, cx| {
-            view.timeline.toggle(day);
-            view.prune_selection();
-            cx.notify();
-        }));
+        let id = ElementId::from(format!("screenshots-section-{section:?}"));
+        let toggle = button(id, Tone::Plain, cx)
+            .debug_selector(|| match &section {
+                Section::Day(date) if *date == today => "screenshots-day-today".into(),
+                Section::Instance { name, .. } => format!("screenshots-instance:{name}"),
+                _ => format!("screenshots-{section:?}"),
+            })
+            .min_w_0()
+            .flex_shrink_1()
+            .icon(icon)
+            .label(format!("{label}  ·  {count}"))
+            .tooltip(label)
+            .on_click(cx.listener(move |view, _, _, cx| {
+                view.timeline.toggle(&section);
+                view.prune_selection();
+                cx.notify();
+            }));
         h_flex()
             .w_full()
             .h(HEADER)
             .justify_between()
             .child(toggle)
-            .when(!closed, |row| row.child(self.select_day_button(range, cx)))
+            .when(!closed, |row| {
+                row.child(self.select_section_button(range, cx))
+            })
     }
 
-    fn select_day_button(&self, range: Range<usize>, cx: &Context<'_, Self>) -> Button {
+    fn select_section_button(&self, range: Range<usize>, cx: &Context<'_, Self>) -> Button {
         let selected = range.clone().all(|i| self.selection.contains(i));
         let key = if selected {
-            "screenshots.clear-day"
+            "screenshots.clear-section"
         } else {
-            "screenshots.select-day"
+            "screenshots.select-section"
         };
         let start = range.start;
         button(
-            ElementId::named_usize("screenshots-select-day", start),
+            ElementId::named_usize("screenshots-select-section", start),
             Tone::Plain,
             cx,
         )
-        .debug_selector(move || format!("screenshots-select-day-{start}"))
+        .debug_selector(move || format!("screenshots-select-section-{start}"))
         .label(tr(cx, key))
         .on_click(cx.listener(move |view, _, _, cx| {
-            view.toggle_day(range.clone());
+            view.toggle_section(range.clone());
             cx.notify();
         }))
     }
@@ -242,11 +226,6 @@ impl Screenshots {
         position: usize,
         cx: &Context<'_, Screenshots>,
     ) -> AnyElement {
-        let selected = self.instance.as_deref();
-        let instance = shot
-            .instances()
-            .find(|entry| selected.is_some_and(|key| entry.preference_key() == key))
-            .unwrap_or_else(|| shot.instance());
         div()
             .id(ElementId::Name(shot.key().into()))
             .debug_selector(|| format!("screenshot:{}", shot.name()))
@@ -262,7 +241,7 @@ impl Screenshots {
             .child(self.thumbnail(position, cx))
             .child(CardOverlay {
                 name: shot.name().to_owned(),
-                instance: instance.name().to_owned(),
+                instance: shot.instance().name().to_owned(),
                 toggle: self.selection_toggle(position, cx),
             })
             .on_click(cx.listener(move |view, event, window, cx| {

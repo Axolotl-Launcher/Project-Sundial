@@ -168,10 +168,6 @@ fn commit_settings(
                 paths,
             }))
         }
-        SettingsMutation::ScreenshotGroup(edit) => commit_preferences(paths, view, |data| {
-            data.edit_screenshot_group(edit)
-                .ok_or(state::SettingsError::InvalidScreenshotGroup)
-        }),
         SettingsMutation::Changes(changes) => commit_preferences(paths, view, |data| {
             for change in changes {
                 data.apply_change(change);

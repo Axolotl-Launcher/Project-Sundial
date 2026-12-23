@@ -1,128 +1,125 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Date headers and thumbnail rows share a single virtual scroll surface.
+//! Grouping preserves the chosen file order within each section.
 use super::{Order, Screenshot};
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use std::{
     collections::{BTreeMap, BTreeSet},
     ops::Range,
 };
-pub(super) type Day = Option<Date>;
+
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(super) enum Grouping {
+    #[default]
+    Date,
+    Instance,
+    None,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Section {
+    Day(Date),
+    UnknownDate,
+    Instance { name: String, key: String },
+}
 
 #[derive(Default)]
 pub(super) struct Timeline {
-    flat: bool,
-    sections: Vec<(Day, Range<usize>)>,
-    closed: BTreeSet<Day>,
+    sections: Vec<(Section, Range<usize>)>,
+    closed: BTreeSet<Section>,
 }
 
 pub(super) enum Row {
-    Heading(Day, Range<usize>),
+    Heading(Section, Range<usize>),
     Pictures(Range<usize>),
 }
 
-fn by_date(visible: &[usize], shots: &[Screenshot], order: Order) -> Vec<(Day, Vec<usize>)> {
-    let zone = TimeZone::system();
-    let mut days = BTreeMap::<Date, Vec<usize>>::new();
-    let mut unknown = Vec::new();
-    for &index in visible {
-        let stamp = shots[index]
-            .modified()
-            .and_then(|time| Timestamp::try_from(time).ok());
-        match stamp {
-            Some(time) => days
-                .entry(zone.to_datetime(time).date())
-                .or_default()
-                .push(index),
-            None => unknown.push(index),
-        }
+fn section_for(shot: &Screenshot, grouping: Grouping, zone: &TimeZone) -> Section {
+    if grouping == Grouping::Instance {
+        // A shared directory contributes each capture only once, under its owner.
+        let owner = shot.instance();
+        return Section::Instance {
+            name: owner.name().to_owned(),
+            key: owner.preference_key(),
+        };
     }
-    // The existing file ordering remains stable within each local calendar day.
-    let mut days: Vec<_> = days
-        .into_iter()
-        .map(|(date, ids)| (Some(date), ids))
-        .collect();
-    if order != Order::Oldest {
-        days.reverse();
-    }
-    if !unknown.is_empty() {
-        days.push((None, unknown));
-    }
-    days
+    shot.modified()
+        .and_then(|time| Timestamp::try_from(time).ok())
+        .map_or(Section::UnknownDate, |time| {
+            Section::Day(zone.to_datetime(time).date())
+        })
 }
 
 impl Timeline {
-    pub(super) fn arrange(&mut self, visible: &mut [usize], shots: &[Screenshot], order: Order) {
+    pub(super) fn arrange(
+        &mut self,
+        visible: &mut [usize],
+        shots: &[Screenshot],
+        grouping: Grouping,
+        order: Order,
+    ) {
         self.sections.clear();
-        if order == Order::Name {
-            self.flat = true;
-        }
-        if self.flat {
+        if grouping == Grouping::None {
             return;
         }
+        let zone = TimeZone::system();
+        let mut groups = BTreeMap::<Section, Vec<usize>>::new();
+        for &index in visible.iter() {
+            let section = section_for(&shots[index], grouping, &zone);
+            groups.entry(section).or_default().push(index);
+        }
+        let unknown = groups.remove(&Section::UnknownDate);
+        let mut groups: Vec<_> = groups.into_iter().collect();
+        if grouping == Grouping::Date && order != Order::Oldest {
+            groups.reverse();
+        }
+        if let Some(indices) = unknown {
+            groups.push((Section::UnknownDate, indices));
+        }
         let mut start = 0;
-        for (day, indices) in by_date(visible, shots, order) {
+        for (section, indices) in groups {
             let span = start..start + indices.len();
             visible[span.clone()].copy_from_slice(&indices);
             start = span.end;
-            self.sections.push((day, span));
+            self.sections.push((section, span));
         }
     }
 
     pub(super) fn expanded(&self, count: usize) -> impl Iterator<Item = usize> {
-        let flat = 0..if self.flat { count } else { 0 };
+        let flat = 0..if self.sections.is_empty() { count } else { 0 };
         flat.chain(
             self.sections
                 .iter()
-                .filter(|(day, _)| !self.closed.contains(day))
-                .flat_map(|(_, span)| span.clone()),
+                .flat_map(|(section, span)| self.expanded_span(section, span)),
         )
     }
 
-    pub(super) fn grouped(&self) -> bool {
-        !self.flat
-    }
-
-    pub(super) fn switch_grouping(&mut self, order: &mut Order) {
-        if *order == Order::Name {
-            *order = Order::Newest;
+    fn expanded_span(&self, section: &Section, span: &Range<usize>) -> Range<usize> {
+        if self.collapsed(section) {
+            return 0..0;
         }
-        self.flat = !self.flat;
+        span.clone()
     }
 
-    pub(super) fn collapsed(&self, day: Day) -> bool {
-        self.closed.contains(&day)
+    pub(super) fn collapsed(&self, section: &Section) -> bool {
+        self.closed.contains(section)
     }
 
-    pub(super) fn toggle(&mut self, day: Day) {
-        if !self.closed.remove(&day) {
-            self.closed.insert(day);
+    pub(super) fn toggle(&mut self, section: &Section) {
+        if !self.closed.remove(section) {
+            self.closed.insert(section.clone());
         }
-    }
-
-    fn section_rows(
-        &self,
-        day: Day,
-        range: Range<usize>,
-        columns: usize,
-    ) -> impl Iterator<Item = Row> {
-        let span = if self.closed.contains(&day) {
-            0..0
-        } else {
-            range
-        };
-        pictures(span, columns)
     }
 
     pub(super) fn rows(&self, count: usize, columns: usize) -> Vec<Row> {
-        if self.flat {
+        if self.sections.is_empty() {
             return pictures(0..count, columns).collect();
         }
         let mut rows = Vec::new();
-        for (day, range) in &self.sections {
-            rows.push(Row::Heading(*day, range.clone()));
-            rows.extend(self.section_rows(*day, range.clone(), columns));
+        for (section, range) in &self.sections {
+            rows.push(Row::Heading(section.clone(), range.clone()));
+            rows.extend(pictures(self.expanded_span(section, range), columns));
         }
         rows
     }

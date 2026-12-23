@@ -14,7 +14,6 @@ pub enum SettingsError {
     RefusedUnreadable { path: PathBuf },
     InvalidPreference(io::Error),
     ChangedMemory,
-    InvalidScreenshotGroup,
     Locations(crate::locations::LocationsError),
 }
 
@@ -41,9 +40,6 @@ impl fmt::Display for SettingsError {
                     "{} is unreadable; refusing to replace it",
                     path.display()
                 )
-            }
-            Self::InvalidScreenshotGroup => {
-                formatter.write_str("The screenshot group is invalid or has changed.")
             }
             Self::ChangedMemory => write!(
                 formatter,
