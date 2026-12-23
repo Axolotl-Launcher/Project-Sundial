@@ -8,15 +8,20 @@ use axlauncher_ui as gpui;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, AvailableSpace, ClickEvent, Context, DesignIcon, Div, ElementId,
-    Icon, IntoElement, Pixels, RenderOnce, Stateful, Window, WindowExt, artwork_shadow, canvas,
-    div, h_flex,
+    Entity, Icon, IntoElement, Pixels, RenderOnce, Stateful, VirtualListScrollHandle, WeakEntity,
+    Window, WindowExt, artwork_shadow, canvas, div, h_flex,
     kit::base::{ReducedMotion, Transition, transition},
     library, motion, point, px, size, v_flex,
 };
 use jiff::{Timestamp, tz::TimeZone};
-use std::time::{Duration, SystemTime};
+use std::{
+    cell::RefCell,
+    rc::Rc,
+    time::{Duration, Instant, SystemTime},
+};
 
 const HOVER_DELAY: Duration = Duration::from_millis(500);
+const GAP_GRACE: Duration = Duration::from_millis(100);
 pub(super) const HOVER_GROWTH: Pixels = px(9.);
 pub(super) const HEIGHT_RATIO: f32 = 9. / 16.;
 const CAPTION: Pixels = px(56.);
@@ -67,6 +72,8 @@ impl Screenshots {
             .min_h_0()
             .child(CardFace {
                 frame,
+                preview: self.hover.clone(),
+                scroll: self.scroll.clone(),
                 bind_drag: Self::raised_card_drag(cards.clone(), cx),
                 thumbnail: self.thumbnail(position, cx),
                 toggle: self.selection_toggle(position, cx),
@@ -82,6 +89,8 @@ impl Screenshots {
 #[derive(IntoElement)]
 struct CardFace<F: FnOnce(Stateful<Div>) -> Stateful<Div> + 'static> {
     frame: Stateful<Div>,
+    preview: HoverPreview,
+    scroll: VirtualListScrollHandle,
     bind_drag: F,
     thumbnail: AnyElement,
     toggle: Div,
@@ -91,8 +100,69 @@ struct CardFace<F: FnOnce(Stateful<Div>) -> Stateful<Div> + 'static> {
     bytes: Option<u64>,
 }
 
-fn expansion(hovered: bool, window: &mut Window, cx: &mut App) -> f32 {
-    let timing = if hovered {
+// A virtualized card can disappear without a pointer exit.
+#[derive(Clone, Default)]
+pub(super) struct HoverPreview(Rc<RefCell<Option<Preview>>>);
+
+struct Preview {
+    card: WeakEntity<bool>,
+    expires: Option<Instant>,
+}
+
+impl Preview {
+    fn expired(&self, cx: &App) -> bool {
+        self.expires
+            .is_some_and(|end| cx.background_executor().now() >= end)
+    }
+}
+
+impl HoverPreview {
+    fn show(&self, card: &Entity<bool>) {
+        self.0.replace(Some(Preview {
+            card: card.downgrade(),
+            expires: None,
+        }));
+    }
+
+    fn change(&self, card: &Entity<bool>, over: bool, inside: bool, cx: &mut App) {
+        card.write(cx, over);
+        let mut active = self.0.borrow_mut();
+        let Some(preview) = active.as_mut() else {
+            return;
+        };
+        // The new card may receive its enter before the old card receives its exit.
+        if !over && preview.card != *card {
+            return;
+        }
+        if !over && inside {
+            preview.expires = Some(cx.background_executor().now() + GAP_GRACE);
+        } else if over && !preview.expired(cx) && preview.card.upgrade().is_some() {
+            preview.card = card.downgrade();
+            preview.expires = None;
+        } else {
+            *active = None;
+        }
+    }
+
+    fn holds(&self, card: &Entity<bool>, window: &mut Window, cx: &App) -> bool {
+        let preview = self.0.borrow();
+        let Some(preview) = preview.as_ref() else {
+            return false;
+        };
+        if preview.card != *card || preview.expired(cx) {
+            return false;
+        }
+        if preview.expires.is_some() {
+            window.request_animation_frame();
+        }
+        true
+    }
+}
+
+fn expansion(hovered: bool, immediate: bool, window: &mut Window, cx: &mut App) -> f32 {
+    let timing = if immediate {
+        Transition::new(motion::SWAP_DURATION)
+    } else if hovered {
         Transition::new(motion::ENTER_DURATION)
             .delay(HOVER_DELAY)
             .reduced_motion(ReducedMotion::Continue)
@@ -160,9 +230,13 @@ impl<F: FnOnce(Stateful<Div>) -> Stateful<Div> + 'static> CardFace<F> {
 impl<F: FnOnce(Stateful<Div>) -> Stateful<Div> + 'static> RenderOnce for CardFace<F> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let hovered = window.use_keyed_state("hovered", cx, |_, _| false);
-        let over = *hovered.read(cx);
+        let immediate = self.preview.holds(&hovered, window, cx);
+        let over = *hovered.read(cx) || immediate;
         let progress = motion::surface_progress("caption", over, window, cx);
-        let amount = expansion(over, window, cx);
+        let amount = expansion(over, immediate, window, cx);
+        if over && !immediate && amount > 0. {
+            self.preview.show(&hovered);
+        }
         let below = (CAPTION + DETAILS) * amount;
         let caption = progress.map(|visible| self.caption(visible, amount, cx));
         let face = self
@@ -172,7 +246,11 @@ impl<F: FnOnce(Stateful<Div>) -> Stateful<Div> + 'static> RenderOnce for CardFac
             .rounded(CARD_RADIUS)
             .overflow_hidden()
             .bg(library::surface(cx))
-            .on_hover(move |over, _, cx| hovered.write(cx, *over))
+            .on_hover(move |over, window, cx| {
+                let inside = self.scroll.bounds().contains(&window.mouse_position())
+                    && !window.has_active_dialog(cx);
+                self.preview.change(&hovered, *over, inside, cx);
+            })
             .child(
                 div()
                     .absolute()
@@ -186,11 +264,17 @@ impl<F: FnOnce(Stateful<Div>) -> Stateful<Div> + 'static> RenderOnce for CardFac
             return face.into_any_element();
         }
         let face = (self.bind_drag)(face);
-        expanded_card(face, amount, below, cx)
+        expanded_card(face, amount, below, over, cx)
     }
 }
 
-fn expanded_card(face: Stateful<Div>, amount: f32, below: Pixels, cx: &App) -> AnyElement {
+fn expanded_card(
+    face: Stateful<Div>,
+    amount: f32,
+    below: Pixels,
+    over: bool,
+    cx: &App,
+) -> AnyElement {
     let mut shadows = artwork_shadow(cx);
     for shadow in &mut shadows {
         shadow.color = shadow.color.opacity(amount);
@@ -213,7 +297,7 @@ fn expanded_card(face: Stateful<Div>, amount: f32, below: Pixels, cx: &App) -> A
             let origin = point(bounds.left() - growth, top);
             let mut card = face.w(width).h(total).into_any_element();
             card.layout_as_root(size(width, total).map(AvailableSpace::Definite), window, cx);
-            window.defer_draw(card, origin, 0, Some(mask));
+            window.defer_draw(card, origin, usize::from(over), Some(mask));
         },
         |_, (), _, _| {},
     )

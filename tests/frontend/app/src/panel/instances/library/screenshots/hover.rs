@@ -40,19 +40,107 @@ fn screenshot_caption_animates_in_and_out_on_hover() {
     app.quit();
 }
 
+fn open_two_thumbnails(
+    app: &TestAppContext,
+    view: &Entity<RootView>,
+    window: &mut VisualTestContext,
+) {
+    window.simulate_resize(size(px(720.), px(560.)));
+    let directory = first_directory(app, view);
+    browser::seed_browser(&directory);
+    let photos = directory.join("screenshots");
+    std::fs::copy(photos.join("Frame.png"), photos.join("Night.png")).unwrap();
+    click(window, "navigate-screenshots");
+    wait_for(window, "thumbnail-0");
+    wait_for(window, "thumbnail-1");
+}
+
+#[test]
+fn screenshot_details_follow_the_pointer_in_reduced_motion_and_expire_in_the_gap() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    open_two_thumbnails(&app, &view, &mut window);
+    app.update(|cx| cx.set_reduce_motion(true));
+    let draw = |window: &mut VisualTestContext, ms| {
+        app.executor().advance_clock(Duration::from_millis(ms));
+        window.update(|w, cx| w.draw(cx).clear(cx));
+    };
+    let first = window.debug_bounds("screenshot:Frame.png").unwrap();
+    let next = window.debug_bounds("screenshot:Night.png").unwrap();
+    let gap = gpui::point((first.center().x + next.center().x) / 2., first.center().y);
+    window.simulate_mouse_move(first.center(), None, Modifiers::default());
+    draw(&mut window, 0);
+    draw(&mut window, 350);
+    assert!(window.debug_bounds("shot-info:Frame.png").is_none());
+    draw(&mut window, 250);
+    assert!(window.debug_bounds("shot-info:Frame.png").is_some());
+    window.simulate_mouse_move(next.center(), None, Modifiers::default());
+    draw(&mut window, 0);
+    assert!(window.debug_bounds("shot-info:Frame.png").is_none());
+    assert!(window.debug_bounds("shot-info:Night.png").is_some());
+    window.simulate_mouse_move(gap, None, Modifiers::default());
+    draw(&mut window, 0);
+    draw(&mut window, 150);
+    assert!(window.debug_bounds("shot-info:Night.png").is_none());
+    window.simulate_mouse_move(first.center(), None, Modifiers::default());
+    draw(&mut window, 0);
+    draw(&mut window, 350);
+    assert!(window.debug_bounds("shot-info:Frame.png").is_none());
+    app.quit();
+}
+
+#[test]
+fn screenshot_hover_passes_between_thumbnails_without_another_wait() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    open_two_thumbnails(&app, &view, &mut window);
+    app.update(|cx| cx.set_reduce_motion(false));
+    let sample = |window: &mut VisualTestContext, ms| {
+        app.executor().advance_clock(Duration::from_millis(ms));
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        ["thumbnail-0", "thumbnail-1"].map(|key| window.debug_bounds(key).unwrap())
+    };
+    let [first, second] = sample(&mut window, 0);
+    let outside = window.debug_bounds("page-title").unwrap().center();
+    let gap = gpui::point(second.left() - px(1.), first.center().y);
+    window.simulate_mouse_move(second.center(), None, Modifiers::default());
+    sample(&mut window, 0);
+    assert_eq!(sample(&mut window, 350), [first, second]);
+    window.simulate_mouse_move(first.center(), None, Modifiers::default());
+    sample(&mut window, 0);
+    assert_eq!(sample(&mut window, 350), [first, second]);
+    let [expanded, _] = sample(&mut window, 450);
+    assert!(expanded.size.width > first.size.width);
+    window.simulate_mouse_move(gap, None, Modifiers::default());
+    sample(&mut window, 0);
+    assert_eq!(sample(&mut window, 40), [expanded, second]);
+    window.simulate_mouse_move(second.center(), None, Modifiers::default());
+    sample(&mut window, 0);
+    let [leaving, entering] = sample(&mut window, 70);
+    assert!(first.size.width < leaving.size.width && leaving.size.width < expanded.size.width);
+    assert!(second.size.width < entering.size.width && entering.size.width < expanded.size.width);
+    let [rest, enlarged] = sample(&mut window, 180);
+    assert_eq!(rest, first);
+    assert!(enlarged.size.width > entering.size.width);
+    window.simulate_mouse_move(first.center(), None, Modifiers::default());
+    sample(&mut window, 0);
+    assert_eq!(sample(&mut window, 250), [expanded, second]);
+    window.simulate_mouse_move(outside, None, Modifiers::default());
+    sample(&mut window, 0);
+    window.simulate_mouse_move(second.center(), None, Modifiers::default());
+    sample(&mut window, 0);
+    assert_eq!(sample(&mut window, 350), [first, second]);
+    app.quit();
+}
+
 #[test]
 fn screenshot_thumbnail_grows_only_after_lingering_and_settles_on_exit() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
-    window.simulate_resize(size(px(720.), px(560.)));
-    let directory = first_directory(&app, &view);
-    browser::seed_browser(&directory);
-    let photos = directory.join("screenshots");
-    std::fs::copy(photos.join("Frame.png"), photos.join("Night.png")).unwrap();
-    click(&mut window, "navigate-screenshots");
-    wait_for(&mut window, "thumbnail-0");
-    wait_for(&mut window, "thumbnail-1");
+    open_two_thumbnails(&app, &view, &mut window);
     app.update(|cx| cx.set_reduce_motion(false));
     let sample = |window: &mut VisualTestContext, ms| {
         app.executor().advance_clock(Duration::from_millis(ms));
