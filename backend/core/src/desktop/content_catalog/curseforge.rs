@@ -97,6 +97,7 @@ async fn project(
         pairs.details(&reference, lookup_summary),
     );
     Ok(ProjectDetails {
+        preview_target: None,
         matching_release: Ok(None),
         profile,
         project,
@@ -224,7 +225,7 @@ fn matches_target(project: &Mod, target: &SearchTarget) -> bool {
 }
 
 pub(super) fn version_summary(file: File) -> VersionSummary {
-    let dependencies = super::model::curseforge_required(&file.dependencies);
+    let relations = super::model::Relations::curseforge(&file.dependencies);
     let download = VersionFile::curseforge(&file);
     let loaders = axlauncher_instance_content::targets::loader_tags(&file.game_versions);
     let channel = match file.release_type {
@@ -234,6 +235,7 @@ pub(super) fn version_summary(file: File) -> VersionSummary {
         Some(FileReleaseType::Unknown(_)) | None => None,
     };
     VersionSummary {
+        relations: relations.all,
         id: file.id.to_string(),
         project_id: file.mod_id.to_string(),
         number: file.display_name,
@@ -243,7 +245,7 @@ pub(super) fn version_summary(file: File) -> VersionSummary {
         loaders,
         files: vec![download],
         external_downloads: Vec::new(),
-        dependencies,
+        dependencies: relations.required,
     }
 }
 

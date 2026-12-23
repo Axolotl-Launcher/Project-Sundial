@@ -145,14 +145,6 @@ impl NameIndex {
         hits
     }
 
-    /// Prefix suggestions use the same ranking as catalog search.
-    pub fn suggest(&self, query: &str, provider: Option<Platform>, limit: usize) -> Vec<Hit<'_>> {
-        self.search(query, provider)
-            .into_iter()
-            .take(limit)
-            .collect()
-    }
-
     /// Rewrites unambiguous recognized names and abbreviations for provider text search.
     pub fn rewrite(&self, query: &str) -> String {
         self.segment(query)

@@ -2,12 +2,34 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use axlauncher_ui::{Element, RenderOnce, WindowOptions, kit, size};
-use gpui::{TestAppContext, VisualTestContext};
+use gpui::{Entity, TestAppContext, VisualTestContext};
 
 use super::*;
 use axlauncher_core::desktop::content_catalog::SkipReason;
 use axlauncher_core::desktop::events::DesktopLifecycle;
-use std::time::Duration;
+use std::{cell::Cell, rc::Rc, time::Duration};
+
+// Count submissions without polling a live catalog request.
+struct CatalogSubmissions(Rc<Cell<usize>>);
+
+impl futures::task::LocalSpawn for CatalogSubmissions {
+    fn spawn_local_obj(
+        &self,
+        _: futures::task::LocalFutureObj<'static, ()>,
+    ) -> Result<(), futures::task::SpawnError> {
+        self.0.set(self.0.get() + 1);
+        Ok(())
+    }
+}
+
+fn count_searches(discover: &Entity<Discover>, window: &mut VisualTestContext) -> Rc<Cell<usize>> {
+    let count = Rc::new(Cell::new(0));
+    discover.update(window, |view, _| {
+        view.scheduler =
+            axlauncher_scheduler::FrontendScheduler::new(CatalogSubmissions(count.clone()));
+    });
+    count
+}
 
 #[test]
 fn overflow_allows_two_consecutive_category_choices() -> gpui::Result<()> {
@@ -22,6 +44,7 @@ fn overflow_allows_two_consecutive_category_choices() -> gpui::Result<()> {
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
+    let submissions = count_searches(&discover, &mut window);
     window.simulate_resize(size(px(800.), px(720.)));
     for kind in [ProjectKind::Plugin, ProjectKind::World] {
         let more = window.update(|window, cx| {
@@ -47,6 +70,7 @@ fn overflow_allows_two_consecutive_category_choices() -> gpui::Result<()> {
         window.simulate_click(item.center(), gpui::Modifiers::default());
         app.read(|cx| assert_eq!(discover.read(cx).kind(cx), kind));
     }
+    assert_eq!(submissions.get(), 2);
     app.quit();
     Ok(())
 }
@@ -334,7 +358,7 @@ fn assert_catalog_surface(window: &mut Window, cx: &mut App) {
 }
 
 #[test]
-fn slash_moves_focus_from_the_results_to_the_search_field() {
+fn slash_focuses_search_and_typing_waits_for_enter() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let app = TestAppContext::single();
     let (handle, discover) = app.update(|cx| {
@@ -345,6 +369,7 @@ fn slash_moves_focus_from_the_results_to_the_search_field() {
         .unwrap()
     });
     let mut window = VisualTestContext::from_window(handle, &app);
+    let submissions = count_searches(&discover, &mut window);
     window.update(|window, cx| {
         let focus = discover.read(cx).focus.clone();
         focus.focus(window, cx);
@@ -354,6 +379,14 @@ fn slash_moves_focus_from_the_results_to_the_search_field() {
     window.update(|window, cx| {
         let input = discover.read(cx).input.read(cx).focus_handle(cx);
         assert!(input.is_focused(window));
+    });
+    window.simulate_input("联机");
+    assert_eq!(submissions.get(), 0);
+    window.simulate_keystrokes("enter");
+    assert_eq!(submissions.get(), 1);
+    app.read(|cx| {
+        let query = &discover.read(cx).request.as_ref().unwrap().query;
+        assert!(matches!(query, crate::discover::Query::Search { term, .. } if term == "联机"));
     });
     app.quit();
 }

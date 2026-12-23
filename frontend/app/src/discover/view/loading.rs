@@ -6,12 +6,12 @@
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, Div, IntoElement, ListRowKind, Skeleton, Window, div,
-    h_flex, list_art, list_primary, list_row, motion, px, relative, v_flex,
+    h_flex, list_art, list_primary, list_row, motion, px, relative, skeleton_line, v_flex,
 };
 
 use super::super::presentation::{LIST_ROW_HEIGHT, ResultLayout};
 use super::results::{category_column, list_surface, stats_column};
-use super::{Discover, Output, profile::profile_placeholder, project, skeleton_line};
+use super::{Discover, Output, profile::profile_placeholder, project};
 
 const LOADING_ROWS: usize = 8;
 
@@ -164,11 +164,7 @@ fn header_placeholder(cx: &App) -> Div {
                         .child(Skeleton::new().size_20().rounded_2xl().bg(fill)),
                 )
                 .child(identity)
-                .child(
-                    div()
-                        .id("project-loading-action")
-                        .child(Skeleton::new().w_24().h_9().rounded_xl().bg(fill)),
-                ),
+                .child(project::action_placeholder(cx)),
         )
         .child(
             h_flex()

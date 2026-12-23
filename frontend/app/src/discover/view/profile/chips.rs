@@ -112,3 +112,40 @@ fn toggle(open: &mut bool, cx: &mut Context<'_, bool>) {
     *open = !*open;
     cx.notify();
 }
+
+/// Collapse consecutive patch releases only. A gap always starts another chip.
+pub(super) fn game_ranges(games: &[String]) -> Vec<String> {
+    let mut result = Vec::new();
+    let mut versions = games.iter().map(String::as_str).peekable();
+    while let Some(newest) = versions.next() {
+        let mut oldest = newest;
+        while let Some(previous) = versions.next_if(|candidate| adjacent(oldest, candidate)) {
+            oldest = previous;
+        }
+        result.push(if oldest == newest {
+            newest.into()
+        } else {
+            format!("{oldest}–{newest}")
+        });
+    }
+    result
+}
+
+fn adjacent(newer: &str, older: &str) -> bool {
+    let Some((series, patch)) = newer.rsplit_once('.') else {
+        return false;
+    };
+    if !series.contains('.') || !series.split('.').all(|part| part.parse::<u32>().is_ok()) {
+        return false;
+    }
+    let previous = older
+        .strip_prefix(series)
+        .and_then(|s| s.strip_prefix('.'))
+        .unwrap_or("");
+    let previous = if older == series {
+        Some(0)
+    } else {
+        previous.parse::<u32>().ok()
+    };
+    matches!((patch.parse::<u32>(), previous), (Ok(a), Some(b)) if b.checked_add(1) == Some(a))
+}

@@ -57,7 +57,7 @@ tokio-util = { workspace = true }
 tracing = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }
-zip = { workspace = true }
+zip = { workspace = true, features = ["deflate"] }
 
 [lints]
 workspace = true

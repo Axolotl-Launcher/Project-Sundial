@@ -6,7 +6,7 @@
 use crate::event_subscriptions::subscribe_event;
 use axlauncher_core::desktop::{
     installation::{InstallOutcome, InstallRequest, InstallTarget, InstallTerminal},
-    launching::quick::{self, Destination},
+    launching::quick,
     settings::SettingsSnapshot,
 };
 use std::path::{Path, PathBuf};
@@ -14,8 +14,8 @@ use std::path::{Path, PathBuf};
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable, Pixels, Window,
-    library, primary_button, px,
+    AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable, Pixels,
+    primary_button, px,
 };
 
 use crate::i18n::tr;
@@ -178,53 +178,6 @@ pub(super) fn empty_action(
 }
 
 impl RootView {
-    pub(super) fn quick_button(
-        &self,
-        target: Destination,
-        busy: bool,
-        cx: &Context<'_, Self>,
-    ) -> axlauncher_ui::Button {
-        let instance = self.instances.selected();
-        let path = instance.map(|i| i.location().directory().to_owned());
-        let reason = if busy {
-            Some("home.world-busy")
-        } else if !instance.is_some_and(quick::supported) {
-            Some("home.old-game")
-        } else if instance.is_some_and(|i| self.launch_button_disabled(i, cx)) {
-            Some("home.game-busy")
-        } else {
-            None
-        };
-        let action = if target.folder().is_some() {
-            "home.enter"
-        } else {
-            "home.join"
-        };
-        library::button("quick-play", library::Tone::Strong, cx)
-            .icon(DesignIcon::Play)
-            .label(tr(cx, action))
-            .tooltip(tr(cx, reason.unwrap_or(action)))
-            .disabled(reason.is_some())
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.start_quick(path.as_deref(), target.clone(), window, cx);
-            }))
-    }
-    fn start_quick(
-        &mut self,
-        path: Option<&std::path::Path>,
-        target: Destination,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(path) = path.filter(|p| self.instances.is_selected(p)) else {
-            return;
-        };
-        if axlauncher_ui::WindowExt::has_active_dialog(window, cx) {
-            axlauncher_ui::WindowExt::close_dialog(window, cx);
-        }
-        self.launch_to(path, Some(target), window, cx);
-    }
-
     fn install_home(&mut self, path: &Path, cx: &mut Context<'_, Self>) {
         if !self.instances.is_selected(path) || self.instance_files_busy(path) {
             return;

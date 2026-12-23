@@ -23,6 +23,12 @@ pub(crate) use state::{Attempt, Phase};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct AttemptKey(u64);
 
+impl From<AttemptKey> for axlauncher_ui::ElementId {
+    fn from(key: AttemptKey) -> Self {
+        ("modpack-attempt", key.0).into()
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct DiscoverPack {
     pub(crate) provider: Provider,

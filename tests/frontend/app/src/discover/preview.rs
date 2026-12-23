@@ -10,6 +10,7 @@ use gpui::{TestAppContext, VisualTestContext};
 
 fn origin(source: Provider, id: &str) -> PreviewOrigin {
     PreviewOrigin {
+        scroll: ScrollHandle::new(),
         source,
         id: id.into(),
         name: id.into(),
@@ -53,7 +54,7 @@ fn with_discover(run: impl FnOnce(&mut Discover, &mut Window, &mut Context<'_, D
 }
 
 #[test]
-fn suggestion_expands_before_the_first_search_and_returns_to_empty_results() {
+fn expanding_a_loading_preview_then_returning_cancels_the_lookup() {
     with_discover(|view, window, cx| {
         view.open_preview(origin(Provider::Modrinth, "AANobbMI"), window, cx);
         assert!(view.output.is_none());
@@ -74,13 +75,23 @@ fn full_page_scrolling_preserves_the_results_position_on_both_return_paths() {
         let results = point(px(0.), px(-584.));
         view.catalog_scroll().set_offset(results);
         view.open_preview(origin(Provider::Modrinth, "AANobbMI"), window, cx);
+        let drawer = point(px(0.), px(-320.));
+        view.preview
+            .as_ref()
+            .unwrap()
+            .origin
+            .scroll
+            .set_offset(drawer);
         for reopen in [true, false] {
             view.expand_preview(window, cx);
             assert_eq!(view.catalog_scroll().offset().y, px(0.));
             view.catalog_scroll().set_offset(point(px(0.), px(-170.)));
             view.leave_full_page(reopen, window, cx);
             assert_eq!(view.catalog_scroll().offset(), results);
-            assert_eq!(view.preview.is_some(), reopen);
+            assert_eq!(
+                view.preview.as_ref().map(|p| p.origin.scroll.offset()),
+                reopen.then_some(drawer)
+            );
         }
     });
 }

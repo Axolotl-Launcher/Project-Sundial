@@ -2,13 +2,65 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Page and directory paths with a compact menu for intermediate folders.
+use super::TitleNavigation;
 use crate::prelude::*;
 use crate::{
     ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, DesignIcon, Div, ElementId, Icon,
     IconName, IntoElement, QuietMenuItem, SharedString, Sizable, Window, div, h_flex, px,
     quiet_dropdown,
 };
+use crate::{motion, tokens};
 use std::rc::Rc;
+
+pub(super) fn title_path(nav: TitleNavigation, window: &mut Window, cx: &mut App) -> Div {
+    let progress = motion::surface_progress("title-back", nav.back.is_some(), window, cx);
+    h_flex()
+        .h_full()
+        .min_w_0()
+        .flex_shrink_1()
+        .ml_2p5()
+        .mr_2()
+        .child(
+            div()
+                .debug_selector(|| "title-path-divider".into())
+                .w(px(1.))
+                .h(px(17.))
+                .mr_1p5()
+                .bg(cx.theme().border)
+                .flex_shrink_0(),
+        )
+        .children(progress.map(|p| back_slot(nav.back, p, cx)))
+        // Centering the top margin lowers the smaller glyphs by one logical pixel.
+        .child(nav.trail.mt(px(2.)))
+}
+
+fn back_slot(back: Option<Button>, progress: f32, cx: &App) -> Div {
+    let side = tokens::COMPACT_BUTTON_HEIGHT;
+    let slot = h_flex()
+        .debug_selector(|| "title-back-slot".into())
+        .w((side + px(4.)) * progress)
+        .justify_end()
+        .h_full()
+        .flex_shrink_0()
+        .overflow_hidden()
+        .opacity(progress);
+    match back {
+        Some(button) => slot.child(button.flex_shrink_0().mr_1()),
+        // Keep only the glyph during exit so the old action cannot receive focus or clicks.
+        None => slot.child(
+            h_flex()
+                .size(side)
+                .mr_1()
+                .flex_shrink_0()
+                .justify_center()
+                .child(
+                    Icon::new(DesignIcon::ArrowLeft)
+                        .size(tokens::MENU_ICON_SIZE)
+                        .text_color(cx.theme().muted_foreground),
+                ),
+        ),
+    }
+}
 
 pub fn breadcrumb_item(
     id: impl Into<ElementId>,

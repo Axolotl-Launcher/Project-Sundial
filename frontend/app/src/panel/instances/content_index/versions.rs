@@ -11,7 +11,8 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, App, Button, Checkbox, Context, DialogEntrance, Disableable, ElementId, Entity,
     InputEvent, InputState, IntoElement, Label, Render, Sizable, Task, WeakEntity, Window,
-    WindowExt, h_flex, open_quiet_dialog, text_input, v_flex,
+    WindowExt, div, h_flex, open_quiet_dialog, skeleton_block, skeleton_group, skeleton_line,
+    text_input, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -249,11 +250,13 @@ impl Versions {
     }
 
     fn body(&self, cx: &mut Context<'_, Self>) -> impl IntoElement + use<> {
+        let loading = matches!(self.state, State::Loading) || self.task.is_some();
         let message = match &self.state {
-            State::Loading => Some("content-index.versions-loading"),
             State::Failed => Some("content-index.versions-failed"),
-            State::Loaded(values) if values.is_empty() => Some("content-index.versions-empty"),
-            State::Loaded(_) => None,
+            State::Loaded(values) if values.is_empty() && !loading => {
+                Some("content-index.versions-empty")
+            }
+            State::Loading | State::Loaded(_) => None,
         };
         let rows = match &self.state {
             State::Loaded(values) => values.as_slice(),
@@ -273,7 +276,12 @@ impl Versions {
                 self.page_failed
                     .then(|| Label::new(tr(cx, "content-index.versions-page-failed"))),
             )
-            .children(self.next.as_ref().map(|_| more_button(self, cx)))
+            .when(loading, |list| {
+                list.child(loading_versions(rows.is_empty(), cx))
+            })
+            .when(self.next.is_some() && !loading, |list| {
+                list.child(more_button(self, cx))
+            })
     }
 
     fn filter_control(&self, cx: &mut Context<'_, Self>) -> Option<impl IntoElement + use<>> {
@@ -322,11 +330,32 @@ fn append_versions(items: &mut Vec<VersionCandidate>, page: Vec<VersionCandidate
     items.sort_by_key(|item| std::cmp::Reverse(item.version.published_at));
 }
 
+fn loading_versions(first: bool, cx: &App) -> impl IntoElement + use<> {
+    let count = if first { 4 } else { 1 };
+    let rows = (0..count).map(|slot: usize| {
+        h_flex()
+            .id(("version-placeholder", slot))
+            .py_2()
+            .gap_2()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(skeleton_line("version", 0.65, cx)),
+            )
+            .child(skeleton_block(cx).w_16().h_7())
+    });
+    skeleton_group(
+        "content-versions-loading",
+        tr(cx, "content-index.versions-loading"),
+    )
+    .gap_2()
+    .flex_none()
+    .children(rows)
+}
+
 fn more_button(dialog: &Versions, cx: &mut Context<'_, Versions>) -> Button {
-    let loading = dialog.task.is_some();
-    let label = if loading {
-        "content-index.versions-loading"
-    } else if dialog.page_failed {
+    let label = if dialog.page_failed {
         "content-index.versions-retry"
     } else {
         "content-index.versions-more"
@@ -335,7 +364,6 @@ fn more_button(dialog: &Versions, cx: &mut Context<'_, Versions>) -> Button {
         .label(tr(cx, label))
         .outline()
         .small()
-        .disabled(loading)
         .on_click(cx.listener(|dialog, _, _, cx| dialog.more(cx)))
 }
 

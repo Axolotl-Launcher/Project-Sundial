@@ -15,6 +15,6 @@ fn elapsed_time_uses_the_largest_unit_that_fits() {
 }
 
 #[test]
-fn a_clock_behind_the_last_session_reads_as_just_now() {
+fn a_clock_behind_the_timestamp_reads_as_just_now() {
     assert_eq!(Ago::since(Some(500), 100), Ago::JustNow);
 }

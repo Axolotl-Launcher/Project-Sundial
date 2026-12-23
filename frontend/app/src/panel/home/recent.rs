@@ -3,7 +3,7 @@
 
 //! Recently played instances and the wording of how long ago they were played.
 
-use std::time::{SystemTime, UNIX_EPOCH};
+pub(super) use crate::i18n::ago::{Ago, elapsed, now};
 
 use axlauncher_core::desktop::{
     instance_model::Instance,
@@ -12,8 +12,9 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Div, ElementId, FontWeight, Icon,
-    IntoElement, SurfaceLevels, TagKind, div, h_flex, img, px, tag, v_flex,
+    ActiveTheme, AnyElement, App, Context, DesignIcon, Div, ElementId, FontWeight, Icon,
+    IntoElement, SurfaceLevels, TagKind, div, h_flex, img, px, skeleton_block, skeleton_group,
+    skeleton_line, tag, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -23,70 +24,32 @@ use super::RootView;
 
 /// Rows the first section lists before sending the reader to the library.
 pub(super) const RECENT_LIMIT: usize = 5;
-const MINUTE: u64 = 60;
-const HOUR: u64 = 60 * MINUTE;
-const DAY: u64 = 24 * HOUR;
 
-/// How long ago something happened, in the largest unit that fits.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Ago {
-    Never,
-    JustNow,
-    Minutes(u64),
-    Hours(u64),
-    Yesterday,
-    Days(u64),
-}
-
-impl Ago {
-    pub(super) fn since(last: Option<u64>, now: u64) -> Self {
-        let Some(last) = last else {
-            return Self::Never;
-        };
-        let elapsed = now.saturating_sub(last);
-        match elapsed {
-            0..MINUTE => Self::JustNow,
-            MINUTE..HOUR => Self::Minutes(elapsed / MINUTE),
-            HOUR..DAY => Self::Hours(elapsed / HOUR),
-            _ if elapsed < 2 * DAY => Self::Yesterday,
-            _ => Self::Days(elapsed / DAY),
-        }
-    }
-
-    pub(super) fn text(self, cx: &App) -> String {
-        let counted = |key, count: u64| interpolate(tr(cx, key), &[("count", &count.to_string())]);
-        match self {
-            Self::Never => tr(cx, "library.never").to_owned(),
-            Self::JustNow => tr(cx, "home.ago.now").to_owned(),
-            Self::Minutes(count) => counted("home.ago.minutes", count),
-            Self::Hours(count) => counted("home.ago.hours", count),
-            Self::Yesterday => tr(cx, "library.yesterday").to_owned(),
-            Self::Days(days) => interpolate(tr(cx, "library.days"), &[("days", &days.to_string())]),
-        }
-    }
-
-    /// The same span as a large figure and the unit that follows it.
-    pub(super) fn figure(self, cx: &App) -> (String, &'static str) {
-        match self {
-            Self::Never => ("—".to_owned(), ""),
-            Self::JustNow => ("0".to_owned(), tr(cx, "home.ago.unit.minutes")),
-            Self::Minutes(count) => (count.to_string(), tr(cx, "home.ago.unit.minutes")),
-            Self::Hours(count) => (count.to_string(), tr(cx, "home.ago.unit.hours")),
-            Self::Yesterday => ("1".to_owned(), tr(cx, "home.ago.unit.days")),
-            Self::Days(count) => (count.to_string(), tr(cx, "home.ago.unit.days")),
-        }
-    }
-}
-
-pub(super) fn elapsed(last: Option<u64>, time: u64, cx: &App) -> String {
-    Ago::since(last, time).text(cx)
-}
-
-pub(super) fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
+pub(super) fn placeholder(cx: &App) -> impl IntoElement + use<> {
+    let rows = [0.64, 0.48, 0.56]
+        .into_iter()
+        .enumerate()
+        .map(|(slot, width)| {
+            h_flex()
+                .id(("recent-placeholder", slot))
+                .h(px(70.))
+                .px_3()
+                .gap_4()
+                .child(skeleton_block(cx).size(px(48.)).rounded_lg().flex_none())
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_2()
+                        .child(skeleton_line("name", width, cx))
+                        .child(skeleton_line("detail", 0.38, cx)),
+                )
+                .child(skeleton_line("time", 0.14, cx))
+        });
+    skeleton_group("home-recent-loading", tr(cx, "home.loading"))
+        .w_full()
+        .gap_1()
+        .children(rows)
 }
 
 /// The loader and game version on one line, such as `Fabric 1.21.1`.
@@ -235,9 +198,11 @@ pub(super) enum QuickTarget<'a> {
 impl QuickTarget<'_> {
     pub(super) fn row(
         self,
+        owner: &Instance,
+        hint: Option<String>,
         time: u64,
         cx: &App,
-        button: impl FnOnce(Destination, bool) -> Button,
+        button: impl FnOnce(Destination, bool) -> AnyElement,
     ) -> AnyElement {
         let (name, detail, kind, art, destination, busy, last) = match self {
             Self::World(w) => (
@@ -264,39 +229,58 @@ impl QuickTarget<'_> {
         let Some(target) = destination else {
             return div().child(name.clone()).into_any_element();
         };
-        let id = format!("recent-{:?}", target.arguments());
+        let id = format!(
+            "recent-{}-{:?}",
+            owner.location().directory().display(),
+            target.arguments()
+        );
+        let detail = match hint {
+            Some(hint) => format!("{hint}  ·  {detail}"),
+            None => detail,
+        };
         let play = button(target, busy);
         let identity = identity(name, kind, detail, cx);
         let last = last.map(|last| elapsed(Some(last), time, cx));
-        let group: axlauncher_ui::SharedString = id.clone().into();
-        h_flex()
-            .id(axlauncher_ui::ElementId::Name(id.into()))
-            .group(group.clone())
-            .gap_4()
-            .px_3()
-            .h(px(70.))
-            .flex_shrink_0()
-            .rounded(px(16.))
-            .hover(|s| s.bg(SurfaceLevels::current(cx).raised.opacity(0.8)))
-            .child(
-                h_flex()
-                    .size(px(48.))
-                    .justify_center()
-                    .bg(SurfaceLevels::current(cx).card)
-                    .rounded(px(10.))
-                    .overflow_hidden()
-                    .child(art),
-            )
-            .child(identity)
-            .children(last.map(|text| div().text_sm().child(text)))
-            .child(
-                div()
-                    .invisible()
-                    .group_hover(group, |s| s.visible())
-                    .child(play),
-            )
-            .into_any_element()
+        quick_row(id, art, identity, last, play, cx)
     }
+}
+
+fn quick_row(
+    id: String,
+    art: AnyElement,
+    identity: Div,
+    last: Option<String>,
+    play: AnyElement,
+    cx: &App,
+) -> AnyElement {
+    let group: axlauncher_ui::SharedString = id.into();
+    h_flex()
+        .id(axlauncher_ui::ElementId::Name(group.clone()))
+        .group(group.clone())
+        .gap_4()
+        .px_3()
+        .h(px(70.))
+        .flex_shrink_0()
+        .rounded(px(16.))
+        .hover(|s| s.bg(SurfaceLevels::current(cx).raised.opacity(0.8)))
+        .child(
+            h_flex()
+                .size(px(48.))
+                .justify_center()
+                .bg(SurfaceLevels::current(cx).card)
+                .rounded(px(10.))
+                .overflow_hidden()
+                .child(art),
+        )
+        .child(identity)
+        .children(last.map(|text| div().text_sm().child(text)))
+        .child(
+            div()
+                .invisible()
+                .group_hover(group, |s| s.visible())
+                .child(play),
+        )
+        .into_any_element()
 }
 
 fn world_icon(world: &World) -> AnyElement {
@@ -347,7 +331,3 @@ fn identity(name: &str, kind: &'static str, detail: String, cx: &App) -> Div {
             .child(detail),
     )
 }
-
-#[cfg(test)]
-#[path = "../../../../../tests/frontend/app/src/panel/home/recent.rs"]
-mod tests;

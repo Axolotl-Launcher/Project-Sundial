@@ -66,7 +66,7 @@ pub(in crate::panel) struct Screenshots {
 }
 
 impl Screenshots {
-    pub(in crate::panel) fn close(&mut self) {
+    fn close(&mut self) {
         self.instances.clear();
         self.settings = None;
         self.loading = None;

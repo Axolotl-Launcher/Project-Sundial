@@ -106,12 +106,17 @@ fn client_decorations() -> Option<crate::WindowDecorations> {
     cfg!(target_os = "linux").then_some(crate::WindowDecorations::Client)
 }
 
+pub struct TitleNavigation {
+    pub back: Option<Button>,
+    pub trail: Div,
+}
+
 /// Builds the 44px title bar with the brand mark and name and the window controls.
 ///
 /// `tools` sit before the window controls, in reading order.
 pub fn shell_title_bar(
     brand: impl Into<SharedString>,
-    trail: Div,
+    navigation: TitleNavigation,
     tools: Vec<AnyElement>,
     close_label: &'static str,
     exit_fullscreen_label: &'static str,
@@ -149,7 +154,7 @@ pub fn shell_title_bar(
                 .flex_shrink_0()
                 .child(brand_mark(brand, cx)),
         )
-        .child(title_path(trail, cx))
+        .child(breadcrumb::title_path(navigation, window, cx))
         .child(
             drag_region("shell-title-bar-drag", &dragging, window)
                 .min_w(px(54.))
@@ -238,23 +243,6 @@ fn drag_region(id: &'static str, dragging: &Entity<bool>, window: &Window) -> cr
                 window.show_window_menu(event.position);
             })
         })
-}
-fn title_path(trail: Div, cx: &App) -> Div {
-    h_flex()
-        .h_full()
-        .min_w_0()
-        .flex_shrink_1()
-        .mx_2()
-        .gap_2()
-        .child(
-            div()
-                .w(px(1.))
-                .h(px(17.))
-                .bg(cx.theme().border)
-                .flex_shrink_0(),
-        )
-        // Centering the top margin lowers the smaller glyphs by one logical pixel.
-        .child(trail.mt(px(2.)))
 }
 
 fn brand_mark(brand: impl Into<SharedString>, cx: &App) -> impl IntoElement {

@@ -19,6 +19,58 @@ pub use cursor::PageCursor;
 pub(super) use cursor::{Cursor, Pending, SearchCursor};
 pub(super) use fusion::Take;
 
+/// All catalog relationships for display, independent of the installer's required files.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Relation {
+    pub kind: RelationKind,
+    pub project_id: Option<String>,
+    pub version_id: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RelationKind {
+    Required,
+    Optional,
+    Embedded,
+    Incompatible,
+    Tool,
+    Included,
+}
+
+impl Relation {
+    fn modrinth(dep: &axlauncher_spi::modrinth::VersionDependency) -> Option<Self> {
+        use axlauncher_spi::modrinth::DependencyType;
+        let kind = match dep.dependency_type {
+            DependencyType::Required => RelationKind::Required,
+            DependencyType::Optional => RelationKind::Optional,
+            DependencyType::Embedded => RelationKind::Embedded,
+            DependencyType::Incompatible => RelationKind::Incompatible,
+        };
+        (dep.project_id.is_some() || dep.version_id.is_some()).then(|| Self {
+            kind,
+            project_id: dep.project_id.clone(),
+            version_id: dep.version_id.clone(),
+        })
+    }
+
+    fn curseforge(dep: &crate::desktop::curseforge::FileDependency) -> Option<Self> {
+        let kind = match dep.relation_type {
+            1 => RelationKind::Embedded,
+            2 => RelationKind::Optional,
+            3 => RelationKind::Required,
+            4 => RelationKind::Tool,
+            5 => RelationKind::Incompatible,
+            6 => RelationKind::Included,
+            _ => return None,
+        };
+        Some(Self {
+            kind,
+            project_id: Some(dep.mod_id.to_string()),
+            version_id: None,
+        })
+    }
+}
+
 /// A project that a release cannot work without, as published by its catalog.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct RequiredDependency {
@@ -28,41 +80,41 @@ pub struct RequiredDependency {
     pub version_id: Option<String>,
 }
 
-/// A Modrinth requirement can identify just the exact release.
-pub(super) fn modrinth_required(
-    dependencies: &[axlauncher_spi::modrinth::VersionDependency],
-) -> Vec<RequiredDependency> {
-    dependencies
-        .iter()
-        .filter(|dependency| {
-            matches!(
-                dependency.dependency_type,
-                axlauncher_spi::modrinth::DependencyType::Required
-            )
-        })
-        .filter(|dependency| dependency.project_id.is_some() || dependency.version_id.is_some())
-        .map(|dependency| RequiredDependency {
-            provider: Provider::Modrinth,
-            project_id: dependency.project_id.clone(),
-            version_id: dependency.version_id.clone(),
-        })
-        .collect()
+pub(super) struct Relations {
+    pub(super) required: Vec<RequiredDependency>,
+    pub(super) all: Vec<Relation>,
 }
 
-pub(super) fn curseforge_required(
-    dependencies: &[crate::desktop::curseforge::FileDependency],
-) -> Vec<RequiredDependency> {
-    // The CurseForge `RelationType` for a dependency the file cannot run without.
-    const REQUIRED_DEPENDENCY: u8 = 3;
-    dependencies
-        .iter()
-        .filter(|dependency| dependency.relation_type == REQUIRED_DEPENDENCY)
-        .map(|dependency| RequiredDependency {
-            provider: Provider::CurseForge,
-            project_id: Some(dependency.mod_id.to_string()),
-            version_id: None,
-        })
-        .collect()
+impl Relations {
+    pub(super) fn modrinth(dependencies: &[axlauncher_spi::modrinth::VersionDependency]) -> Self {
+        Self::new(
+            Provider::Modrinth,
+            dependencies.iter().filter_map(Relation::modrinth).collect(),
+        )
+    }
+
+    pub(super) fn curseforge(dependencies: &[crate::desktop::curseforge::FileDependency]) -> Self {
+        Self::new(
+            Provider::CurseForge,
+            dependencies
+                .iter()
+                .filter_map(Relation::curseforge)
+                .collect(),
+        )
+    }
+
+    fn new(provider: Provider, all: Vec<Relation>) -> Self {
+        let required = all
+            .iter()
+            .filter(|link| link.kind == RelationKind::Required)
+            .map(|link| RequiredDependency {
+                provider,
+                project_id: link.project_id.clone(),
+                version_id: link.version_id.clone(),
+            })
+            .collect();
+        Self { required, all }
+    }
 }
 
 /// The outcome of a source participating in this search.
@@ -136,6 +188,7 @@ pub struct ProjectDetails {
     pub counterpart: Option<ProjectSummary>,
     pub description: Result<Description, String>,
     pub versions: Result<Page<VersionSummary>, String>,
+    pub preview_target: Option<super::SearchTarget>,
     /// A target-specific preview, independent of pagination in the full project view.
     pub matching_release: Result<Option<VersionSummary>, String>,
 }
@@ -186,6 +239,7 @@ pub struct VersionSummary {
     pub(in crate::desktop) external_downloads: Vec<ExternalDownload>,
     /// Projects this release directly requires; empty for catalogs without file downloads.
     pub dependencies: Vec<RequiredDependency>,
+    pub relations: Vec<Relation>,
 }
 
 impl VersionSummary {

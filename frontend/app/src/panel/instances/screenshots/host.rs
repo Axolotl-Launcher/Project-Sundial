@@ -20,6 +20,19 @@ impl RootView {
         gallery
     }
 
+    pub(in crate::panel) fn set_screenshots_visible(
+        &mut self,
+        visible: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if visible {
+            self.check_instance_directories(cx);
+            self.refresh_screenshots(cx);
+        } else {
+            self.screenshots.update(cx, |gallery, _| gallery.close());
+        }
+    }
+
     pub(in crate::panel) fn refresh_screenshots(&self, cx: &mut Context<'_, Self>) {
         let instances = self.instances.entries().cloned().collect();
         let writable = self.settings_client.is_some() && !self.settings_readonly();

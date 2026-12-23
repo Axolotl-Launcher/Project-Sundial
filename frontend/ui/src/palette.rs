@@ -64,6 +64,8 @@ impl Palette {
             theme.motion.distance_short = crate::rems(0.75);
             theme.motion.easing_enter = tokens::DECELERATE_MIN;
             theme.notification.width = tokens::TOAST_WIDTH;
+            theme.notification.placement = crate::Anchor::BottomRight;
+            theme.notification.max_items = 3;
         });
     }
 

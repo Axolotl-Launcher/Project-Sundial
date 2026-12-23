@@ -93,7 +93,11 @@ impl RootView {
                     .text_color(cx.theme().muted_foreground)
                     .child(detail),
             );
-        let join = Destination::server(&server.address).map(|t| self.quick_button(t, false, cx));
+        let join = self
+            .instances
+            .selected()
+            .zip(Destination::server(&server.address))
+            .map(|(instance, target)| self.quick_button(instance, target, false, cx));
         let address = server.address.clone();
         let key = self
             .instances

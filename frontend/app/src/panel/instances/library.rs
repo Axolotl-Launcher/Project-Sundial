@@ -19,6 +19,7 @@ mod browser;
 mod cards;
 mod settings;
 mod toolbar;
+mod wallpapers;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Sort {
@@ -45,6 +46,7 @@ pub(in crate::panel) struct Library {
     creating: bool,
     browser: Option<Entity<browser::Browser>>,
     art: artwork_cache::Artwork,
+    wallpapers: wallpapers::Gallery,
     scroll: axlauncher_ui::ScrollHandle,
 }
 
@@ -61,6 +63,7 @@ impl RootView {
             creating: false,
             browser: None,
             art: artwork_cache::Artwork::default(),
+            wallpapers: wallpapers::Gallery::new(cx),
             scroll: axlauncher_ui::ScrollHandle::new(),
         }
     }

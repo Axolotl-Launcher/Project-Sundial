@@ -59,7 +59,8 @@ impl RootView {
             cx,
         );
         view.initialize_events(cx);
-        view.refresh_home(cx);
+        Self::bind_back_shortcut(window, cx);
+        view.refresh_home(false, cx);
         view.sync_content_destinations(cx);
         view.observe_instance_window(window, cx);
         view.startup_schematic(window, cx);
@@ -117,7 +118,7 @@ impl RootView {
             download_limits: Self::new_download_limits(&loaded, window, cx),
             paths: loaded.paths,
             notice: loaded.notice,
-            operation_feedback: None,
+            pending_toasts: Vec::new(),
             library: Self::new_library(window, cx),
             settings: loaded.settings,
             settings_client: init.settings_client,

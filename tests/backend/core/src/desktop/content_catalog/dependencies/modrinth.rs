@@ -30,7 +30,7 @@ fn required_dependencies_with_either_identifier_are_kept() {
         dependency(None, None, DependencyType::Required),
     ];
     assert_eq!(
-        crate::desktop::content_catalog::model::modrinth_required(&published),
+        crate::desktop::content_catalog::model::Relations::modrinth(&published).required,
         [
             RequiredDependency {
                 provider: Provider::Modrinth,
@@ -85,10 +85,11 @@ fn modrinth_versions_carry_their_required_dependencies() {
 #[tokio::test]
 async fn version_only_pins_resolve_to_their_project_or_remain_visible() {
     use super::super::{DependencyRelease, search_target, tests::prefetched};
-    let mut required = crate::desktop::content_catalog::model::modrinth_required(&[
+    let mut required = crate::desktop::content_catalog::model::Relations::modrinth(&[
         dependency(None, Some("pin-1"), DependencyType::Required),
         dependency(None, Some("missing"), DependencyType::Required),
-    ]);
+    ])
+    .required;
     let data = prefetched();
     identify_projects(&mut required, &data.pinned);
     let target = search_target("1.21.1", Some("fabric"));

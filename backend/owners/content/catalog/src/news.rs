@@ -6,6 +6,8 @@ use axlauncher_network::metadata::{MetadataError, MetadataHttp, MetadataMethod, 
 use serde::Deserialize;
 use url::Url;
 
+mod body;
+
 const ENDPOINT: &str = "https://net-secondary.web.minecraft-services.net/api/v1.0/en-us/search?pageSize=24&sortType=Recent&category=News&newsOnly=true&geography=USA";
 
 #[derive(Debug)]
@@ -15,6 +17,12 @@ pub struct Page {
 }
 
 #[derive(Debug)]
+pub struct Body {
+    pub html: String,
+    pub base_url: Url,
+}
+
+#[derive(Clone, Debug)]
 pub struct Article {
     pub title: String,
     pub description: String,
@@ -65,14 +73,24 @@ pub async fn page(number: u32) -> Result<Page, Error> {
     let mut url = Url::parse(ENDPOINT).map_err(|_| Error::Unavailable)?;
     url.query_pairs_mut()
         .append_pair("page", &number.to_string());
+    parse(&fetch(url, "application/json").await?, number)
+}
+
+pub async fn read(raw: &str) -> Result<Body, Error> {
+    let base_url = article_url(raw).ok_or(Error::InvalidResponse)?;
+    let bytes = fetch(base_url.clone(), "text/html").await?;
+    let source = str::from_utf8(&bytes).map_err(|_| Error::InvalidResponse)?;
+    let html = body::extract(source, &base_url)?;
+    Ok(Body { html, base_url })
+}
+
+async fn fetch(url: Url, accept: &'static str) -> Result<Vec<u8>, Error> {
     let http = MetadataHttp::desktop("DesktopNews/1.0")?;
-    let (_, response) = http
-        .send(MetadataMethod::Get, url, "application/json")
-        .await?;
+    let (_, response) = http.send(MetadataMethod::Get, url, accept).await?;
     let MetadataResponse::Body(bytes) = response? else {
         return Err(Error::Unavailable);
     };
-    parse(&bytes, number)
+    Ok(bytes)
 }
 
 fn parse(bytes: &[u8], number: u32) -> Result<Page, Error> {
@@ -90,16 +108,11 @@ fn parse(bytes: &[u8], number: u32) -> Result<Page, Error> {
 
 fn official(raw: &str) -> Option<Url> {
     let url = Url::parse(raw.trim()).ok()?;
-    (url.scheme() == "https"
-        && url.host_str() == Some("www.minecraft.net")
-        && url.port().is_none()
-        && url.username().is_empty()
-        && url.password().is_none())
-    .then_some(url)
+    super::minecraft_site(&url).then_some(url)
 }
 
-fn article(entry: Entry) -> Option<Article> {
-    let mut url = official(entry.url.as_deref()?)?;
+fn article_url(raw: &str) -> Option<Url> {
+    let mut url = official(raw)?;
     if !url.path().starts_with("/en-us/article/")
         || url.path().trim_end_matches('/').ends_with("/article")
     {
@@ -107,6 +120,11 @@ fn article(entry: Entry) -> Option<Article> {
     }
     url.set_fragment(None);
     url.set_query(None);
+    Some(url)
+}
+
+fn article(entry: Entry) -> Option<Article> {
+    let url = article_url(entry.url.as_deref()?)?;
     let title = entry.title?;
     if title.trim().is_empty() {
         return None;
