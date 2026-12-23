@@ -48,19 +48,25 @@ fn picker_shows_official_names_at_bottom_right_and_escape_cancels_the_selection(
     view.update(&mut window, |view, cx| {
         assert!(view.library.wallpapers.items.is_empty());
         assert!(!view.library.wallpapers.busy());
-        view.library.wallpapers = fixture(cx);
+        view.library.wallpapers.set(Status::Loading, cx);
     });
     click(&mut window, "official-wallpapers");
+    wait_for(&mut window, "wallpaper-placeholder:0");
+    let pending = gallery_layout(
+        &mut window,
+        "wallpaper-placeholder:0",
+        "wallpaper-placeholder:3",
+    );
+    view.update(&mut window, |view, cx| {
+        view.library.wallpapers = fixture(cx);
+        cx.notify();
+    });
     wait_for(&mut window, "wallpaper-image:Deep Freeze");
-    for width in [640., 1080.] {
-        window.simulate_resize(size(px(width), px(780.)));
-        window.run_until_parked();
-        window.update(|w, cx| w.draw(cx).clear(cx));
-        assert_captions(&mut window);
-        let first = window.debug_bounds("wallpaper:Deep Freeze").unwrap();
-        let fourth = window.debug_bounds("wallpaper:Mining").unwrap();
-        assert_eq!(first.top() == fourth.top(), width > 1000.);
-    }
+    assert!(window.debug_bounds("wallpaper-placeholder:0").is_none());
+    assert_eq!(
+        pending,
+        gallery_layout(&mut window, "wallpaper:Deep Freeze", "wallpaper:Mining")
+    );
     assert_keyboard_focus(&mut window);
     view.update(&mut window, |view, cx| {
         let task = cx.spawn(async |_, _| std::future::pending().await);
@@ -86,6 +92,25 @@ fn picker_shows_official_names_at_bottom_right_and_escape_cancels_the_selection(
         );
     });
     app.quit();
+}
+
+fn gallery_layout(
+    window: &mut VisualTestContext,
+    first: &'static str,
+    fourth: &'static str,
+) -> [gpui::Size<Pixels>; 2] {
+    [640., 1080.].map(|width| {
+        window.simulate_resize(size(px(width), px(780.)));
+        window.run_until_parked();
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        let first = window.debug_bounds(first).unwrap();
+        let fourth = window.debug_bounds(fourth).unwrap();
+        assert_eq!(first.top() == fourth.top(), width > 1000.);
+        if window.debug_bounds("wallpaper:Deep Freeze").is_some() {
+            assert_captions(window);
+        }
+        first.size
+    })
 }
 
 fn assert_captions(window: &mut VisualTestContext) {

@@ -15,10 +15,10 @@ use axlauncher_ui::kit::base::actions::Confirm;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, App, Button, ClickEvent, Context, DesignIcon, Disableable, Div, ElementId,
-    FontWeight, Icon, ObjectFit, Pixels, ScrollableElement, Skeleton, SurfaceLevels, Task,
+    FontWeight, Icon, ObjectFit, Pixels, Role, ScrollableElement, Skeleton, SurfaceLevels, Task,
     WeakEntity, Window, WindowExt, div, h_flex, img,
     library::{self, Tone, button},
-    open_quiet_dialog, px, v_flex,
+    open_quiet_dialog, px, skeleton_block, v_flex,
 };
 use futures::{FutureExt, channel::oneshot};
 use std::rc::Rc;
@@ -239,23 +239,28 @@ impl Gallery {
         let choose = Rc::new(choose);
         let width = dialog_width(window);
         let height = (window.viewport_size().height - px(240.)).clamp(px(124.), px(540.));
-        let columns = if width >= px(740.) {
-            4
-        } else if width >= px(560.) {
-            3
-        } else if width >= px(380.) {
-            2
-        } else {
-            1
-        };
+        let columns = grid_columns(width);
+        let loading = matches!(self.status, Status::Loading);
         let side = (width - px(64.)) / f32::from(columns) - px(8.);
+        let placeholders = (0..usize::from(columns) * 3).map(|slot| {
+            div()
+                .id(("wallpaper-placeholder", slot))
+                .debug_selector(move || format!("wallpaper-placeholder:{slot}"))
+                .h(side)
+                .w_full()
+                .min_w_0()
+                .child(skeleton_block(cx).size_full().rounded_lg())
+        });
         let mut grid = div()
             .grid()
             .grid_cols(columns)
             .gap_2()
             .w_full()
             .p_1()
-            .pr_3();
+            .pr_3()
+            .when(loading && self.items.is_empty(), |grid| {
+                grid.children(placeholders)
+            });
         for item in &self.items {
             let image = self.images.load_state(Some(item.preview()), window, cx);
             let button = tile(item, image, side, cx).disabled(self.busy());
@@ -278,6 +283,10 @@ impl Gallery {
                 div()
                     .id("wallpapers-grid")
                     .debug_selector(|| "wallpapers-grid".into())
+                    .when(loading, |grid| {
+                        grid.role(Role::Status)
+                            .aria_label(tr(cx, "wallpapers.loading"))
+                    })
                     .h(height)
                     .overflow_y_scrollbar()
                     .child(grid),
@@ -295,7 +304,7 @@ impl Gallery {
             .min_w(px(150.))
             .text_color(cx.theme().muted_foreground);
         let notice = match &self.status {
-            Status::Loading => notice.child(tr(cx, "wallpapers.loading")),
+            Status::Loading => notice,
             Status::Downloading { title, .. } => notice.child(interpolate(
                 tr(cx, "wallpapers.downloading"),
                 &[("title", title)],
@@ -321,6 +330,18 @@ impl Gallery {
             .gap_2()
             .child(notice)
             .child(h_flex().gap_1().child(site).child(refresh))
+    }
+}
+
+fn grid_columns(width: Pixels) -> u16 {
+    if width >= px(740.) {
+        4
+    } else if width >= px(560.) {
+        3
+    } else if width >= px(380.) {
+        2
+    } else {
+        1
     }
 }
 
