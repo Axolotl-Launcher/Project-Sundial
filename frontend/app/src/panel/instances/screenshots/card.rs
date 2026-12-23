@@ -1,27 +1,23 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Keep the grid cell fixed while its hovered face expands over adjacent rows.
-use super::{CARD_RADIUS, Screenshot, Screenshots, marquee::Cards};
+//! Zoom thumbnails in place and slide the open caption between grid cells.
+use super::{
+    CARD_RADIUS, Screenshot, Screenshots,
+    hover::{Hover, HoverPreview, Sample, Slide},
+    marquee::Cards,
+};
 use crate::byte_size::byte_size;
 use axlauncher_ui as gpui;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, AvailableSpace, ClickEvent, Context, DesignIcon, Div, ElementId,
-    Entity, Icon, IntoElement, Pixels, RenderOnce, Stateful, VirtualListScrollHandle, WeakEntity,
-    Window, WindowExt, artwork_shadow, canvas, div, h_flex,
-    kit::base::{ReducedMotion, Transition, transition},
-    library, motion, point, px, size, v_flex,
+    ActiveTheme, AnyElement, App, AvailableSpace, Bounds, ClickEvent, Context, DesignIcon, Div,
+    ElementId, Icon, IntoElement, Pixels, RenderOnce, Stateful, VirtualListScrollHandle, Window,
+    WindowExt, artwork_shadow, canvas, div, h_flex, library, point, px, size, v_flex,
 };
 use jiff::{Timestamp, tz::TimeZone};
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    time::{Duration, Instant, SystemTime},
-};
+use std::time::SystemTime;
 
-const HOVER_DELAY: Duration = Duration::from_millis(500);
-const GAP_GRACE: Duration = Duration::from_millis(100);
 pub(super) const HOVER_GROWTH: Pixels = px(9.);
 pub(super) const HEIGHT_RATIO: f32 = 9. / 16.;
 const CAPTION: Pixels = px(56.);
@@ -100,85 +96,6 @@ struct CardFace<F: FnOnce(Stateful<Div>) -> Stateful<Div> + 'static> {
     bytes: Option<u64>,
 }
 
-// A virtualized card can disappear without a pointer exit.
-#[derive(Clone, Default)]
-pub(super) struct HoverPreview(Rc<RefCell<Option<Preview>>>);
-
-struct Preview {
-    card: WeakEntity<bool>,
-    expires: Option<Instant>,
-}
-
-impl Preview {
-    fn expired(&self, cx: &App) -> bool {
-        self.expires
-            .is_some_and(|end| cx.background_executor().now() >= end)
-    }
-}
-
-impl HoverPreview {
-    fn show(&self, card: &Entity<bool>) {
-        self.0.replace(Some(Preview {
-            card: card.downgrade(),
-            expires: None,
-        }));
-    }
-
-    fn change(&self, card: &Entity<bool>, over: bool, inside: bool, cx: &mut App) {
-        card.write(cx, over);
-        let mut active = self.0.borrow_mut();
-        let Some(preview) = active.as_mut() else {
-            return;
-        };
-        // The new card may receive its enter before the old card receives its exit.
-        if !over && preview.card != *card {
-            return;
-        }
-        if !over && inside {
-            preview.expires = Some(cx.background_executor().now() + GAP_GRACE);
-        } else if over && !preview.expired(cx) && preview.card.upgrade().is_some() {
-            preview.card = card.downgrade();
-            preview.expires = None;
-        } else {
-            *active = None;
-        }
-    }
-
-    fn holds(&self, card: &Entity<bool>, window: &mut Window, cx: &App) -> bool {
-        let preview = self.0.borrow();
-        let Some(preview) = preview.as_ref() else {
-            return false;
-        };
-        if preview.card != *card || preview.expired(cx) {
-            return false;
-        }
-        if preview.expires.is_some() {
-            window.request_animation_frame();
-        }
-        true
-    }
-}
-
-fn expansion(hovered: bool, immediate: bool, window: &mut Window, cx: &mut App) -> f32 {
-    let timing = if immediate {
-        Transition::new(motion::SWAP_DURATION)
-    } else if hovered {
-        Transition::new(motion::ENTER_DURATION)
-            .delay(HOVER_DELAY)
-            .reduced_motion(ReducedMotion::Continue)
-    } else {
-        Transition::new(motion::EXIT_DURATION)
-    };
-    let value = transition("thumbnail-growth", f32::from(hovered), timing, window, cx);
-    if value > 0. && window.has_active_dialog(cx) {
-        return 0.;
-    }
-    if cx.reduce_motion() {
-        return f32::from(value > 0.);
-    }
-    value
-}
-
 impl<F: FnOnce(Stateful<Div>) -> Stateful<Div> + 'static> CardFace<F> {
     fn details(&self, amount: f32, cx: &App) -> Div {
         let modified = self
@@ -229,78 +146,119 @@ impl<F: FnOnce(Stateful<Div>) -> Stateful<Div> + 'static> CardFace<F> {
 
 impl<F: FnOnce(Stateful<Div>) -> Stateful<Div> + 'static> RenderOnce for CardFace<F> {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let hovered = window.use_keyed_state("hovered", cx, |_, _| false);
-        let immediate = self.preview.holds(&hovered, window, cx);
-        let over = *hovered.read(cx) || immediate;
-        let progress = motion::surface_progress("caption", over, window, cx);
-        let amount = expansion(over, immediate, window, cx);
-        if over && !immediate && amount > 0. {
-            self.preview.show(&hovered);
-        }
-        let below = (CAPTION + DETAILS) * amount;
-        let caption = progress.map(|visible| self.caption(visible, amount, cx));
-        let face = self
+        let hovered = window.use_keyed_state("hovered", cx, |_, _| Hover::default());
+        let Sample {
+            visible,
+            amount,
+            zoom,
+            slide,
+        } = self.preview.sample(&hovered, window, cx);
+        let caption = (visible > 0.).then(|| self.caption(visible, amount, cx));
+        let frame = self
             .frame
             .size_full()
             .relative()
-            .rounded(CARD_RADIUS)
-            .overflow_hidden()
-            .bg(library::surface(cx))
             .on_hover(move |over, window, cx| {
                 let inside = self.scroll.bounds().contains(&window.mouse_position())
                     && !window.has_active_dialog(cx);
                 self.preview.change(&hovered, *over, inside, cx);
-            })
-            .child(
-                div()
-                    .absolute()
-                    .inset_0()
-                    .bottom(below)
-                    .child(self.thumbnail),
-            )
-            .children(caption)
-            .child(self.toggle);
-        if amount <= 0. {
-            return face.into_any_element();
+            });
+        let image = div()
+            .absolute()
+            .inset_0()
+            .bottom((CAPTION + DETAILS) * amount)
+            .rounded(CARD_RADIUS)
+            .overflow_hidden()
+            .bg(library::surface(cx))
+            .child(self.thumbnail);
+        if amount <= 0. && zoom <= 0. {
+            return frame
+                .rounded(CARD_RADIUS)
+                .overflow_hidden()
+                .child(image)
+                .children(caption)
+                .child(self.toggle)
+                .into_any_element();
         }
-        let face = (self.bind_drag)(face);
-        expanded_card(face, amount, below, over, cx)
+        let frame = (self.bind_drag)(frame);
+        let raised = RaisedCard {
+            image,
+            caption,
+            toggle: self.toggle,
+            slide,
+            amount,
+            zoom,
+        };
+        raised.render(frame)
     }
 }
 
-fn expanded_card(
-    face: Stateful<Div>,
+struct RaisedCard {
+    image: Div,
+    caption: Option<Div>,
+    toggle: Div,
+    slide: Slide,
     amount: f32,
-    below: Pixels,
-    over: bool,
-    cx: &App,
-) -> AnyElement {
-    let mut shadows = artwork_shadow(cx);
-    for shadow in &mut shadows {
-        shadow.color = shadow.color.opacity(amount);
+    zoom: f32,
+}
+
+impl RaisedCard {
+    fn render(self, frame: Stateful<Div>) -> AnyElement {
+        canvas(
+            move |bounds, window, cx| self.draw(frame, bounds, window, cx),
+            |_, (), _, _| {},
+        )
+        .size_full()
+        .into_any_element()
     }
-    let face = face.shadow(shadows);
-    let growth = if cx.reduce_motion() {
-        Pixels::ZERO
-    } else {
-        HOVER_GROWTH * amount
-    };
-    canvas(
-        move |bounds, window, cx| {
-            let mask = window.content_mask();
-            let height = growth * HEIGHT_RATIO;
-            let width = bounds.size.width + growth * 2.;
-            let total = bounds.size.height + height * 2. + below;
-            let top = (bounds.top() - height)
-                .min(mask.bounds.bottom() - total)
-                .max(mask.bounds.top());
-            let origin = point(bounds.left() - growth, top);
-            let mut card = face.w(width).h(total).into_any_element();
-            card.layout_as_root(size(width, total).map(AvailableSpace::Definite), window, cx);
-            window.defer_draw(card, origin, usize::from(over), Some(mask));
-        },
-        |_, (), _, _| {},
-    )
-    .size_full()
-    .into_any_element()
+
+    fn draw(self, frame: Stateful<Div>, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        let below = (CAPTION + DETAILS) * self.amount;
+        let mut shadows = artwork_shadow(cx);
+        for shadow in &mut shadows {
+            shadow.color = shadow.color.opacity(self.zoom);
+        }
+        let image = self.image.shadow(shadows);
+        let growth = HOVER_GROWTH * self.zoom;
+        let reserve = if cx.reduce_motion() {
+            below
+        } else {
+            (CAPTION + DETAILS) * self.zoom
+        };
+        let bar_growth = if cx.reduce_motion() {
+            Pixels::ZERO
+        } else {
+            HOVER_GROWTH * self.amount
+        };
+        let mask = window.content_mask();
+        let height = growth * HEIGHT_RATIO;
+        let width = bounds.size.width + growth * 2.;
+        let image_height = bounds.size.height + height * 2.;
+        let total = image_height + below;
+        let top = (bounds.top() - height)
+            .min(mask.bounds.bottom() - image_height - reserve)
+            .max(mask.bounds.top());
+        let origin = point(bounds.left() - growth, top);
+        let mut frame = frame.w(width).h(total).child(image);
+        if let Some(caption) = self.caption {
+            let target = point(
+                bounds.left() - bar_growth,
+                (bounds.bottom() + bar_growth * HEIGHT_RATIO).min(mask.bounds.bottom() - below),
+            );
+            let position = self.slide.position(target, window, cx) - origin;
+            let bar = div()
+                .absolute()
+                .overflow_hidden()
+                .rounded_b(CARD_RADIUS)
+                .left(position.x)
+                .top(position.y - image_height)
+                .w(bounds.size.width + bar_growth * 2.)
+                .h(total)
+                .child(caption);
+            frame = frame.child(bar);
+        }
+        let mut card = frame.child(self.toggle).into_any_element();
+        card.layout_as_root(size(width, total).map(AvailableSpace::Definite), window, cx);
+        window.defer_draw(card, origin, usize::from(self.amount > 0.), Some(mask));
+    }
 }

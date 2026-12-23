@@ -136,6 +136,53 @@ fn screenshot_hover_passes_between_thumbnails_without_another_wait() {
 }
 
 #[test]
+fn screenshot_caption_slides_and_reverses_while_images_zoom_in_place() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    open_two_thumbnails(&app, &view, &mut window);
+    click(&mut window, "screenshots-sort");
+    window.simulate_keystrokes("end enter");
+    app.update(|cx| cx.set_reduce_motion(false));
+    let draw = |window: &mut VisualTestContext, ms| {
+        app.executor().advance_clock(Duration::from_millis(ms));
+        window.update(|w, cx| w.draw(cx).clear(cx));
+    };
+    let first = window.debug_bounds("thumbnail-0").unwrap().center();
+    let second = window.debug_bounds("thumbnail-1").unwrap().center();
+    window.simulate_mouse_move(first, None, Modifiers::default());
+    draw(&mut window, 0);
+    draw(&mut window, 800);
+    let start = window.debug_bounds("caption:Frame.png").unwrap();
+    window.simulate_mouse_move(second, None, Modifiers::default());
+    draw(&mut window, 0);
+    assert_eq!(window.debug_bounds("caption:Night.png"), Some(start));
+    draw(&mut window, 60);
+    assert!(window.debug_bounds("caption:Frame.png").is_none());
+    let middle = window.debug_bounds("caption:Night.png").unwrap();
+    assert_eq!(middle.size, start.size);
+    assert!(first.x < middle.center().x && middle.center().x < second.x);
+    let image = window.debug_bounds("thumbnail-1").unwrap();
+    let previous = window.debug_bounds("thumbnail-0").unwrap();
+    assert!((image.center().x - second.x).abs() <= px(0.5));
+    assert!((previous.center().x - first.x).abs() <= px(0.5));
+    assert!(image.bottom() <= middle.top() + px(1.));
+    window.simulate_mouse_move(first, None, Modifiers::default());
+    draw(&mut window, 0);
+    let reversed = window.debug_bounds("caption:Frame.png").unwrap();
+    assert_eq!(reversed.size, middle.size);
+    assert!((reversed.left() - middle.left()).abs() <= px(0.5));
+    assert!((reversed.top() - middle.top()).abs() <= px(0.5));
+    assert!(window.debug_bounds("caption:Night.png").is_none());
+    draw(&mut window, 30);
+    let returning = window.debug_bounds("caption:Frame.png").unwrap();
+    assert!(start.left() < returning.left() && returning.left() < middle.left());
+    window.simulate_click(first, Modifiers::default());
+    wait_for(&mut window, "shot-preview-0");
+    app.quit();
+}
+
+#[test]
 fn screenshot_thumbnail_grows_only_after_lingering_and_settles_on_exit() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();

@@ -18,6 +18,7 @@ mod batch;
 mod card;
 mod grid;
 mod host;
+mod hover;
 mod marquee;
 mod selection;
 mod thumbnails;
@@ -48,7 +49,7 @@ pub(in crate::panel) struct Screenshots {
     input: Entity<InputState>,
     gallery: Gallery,
     thumbnails: thumbnails::Thumbnails,
-    hover: card::HoverPreview,
+    hover: hover::HoverPreview,
     visible: Vec<usize>,
     timeline: timeline::Timeline,
     selection: selection::Selection,
@@ -66,7 +67,7 @@ impl Screenshots {
         self.loading = None;
         self.gallery = Gallery::default();
         self.thumbnails = thumbnails::Thumbnails::default();
-        self.hover = card::HoverPreview::default();
+        self.hover = hover::HoverPreview::default();
         self.visible.clear();
         self.selection = selection::Selection::default();
     }
@@ -89,7 +90,7 @@ impl Screenshots {
     }
 
     fn filter(&mut self, cx: &App) {
-        self.hover = card::HoverPreview::default();
+        self.hover = hover::HoverPreview::default();
         self.selection = selection::Selection::default();
         let search = self.input.read(cx).value().trim().to_lowercase();
         let shots = &self.gallery.screenshots;
@@ -147,7 +148,7 @@ impl Screenshots {
             input,
             gallery: Gallery::default(),
             thumbnails: thumbnails::Thumbnails::default(),
-            hover: card::HoverPreview::default(),
+            hover: hover::HoverPreview::default(),
             visible: Vec::new(),
             timeline: timeline::Timeline::default(),
             selection: selection::Selection::default(),
