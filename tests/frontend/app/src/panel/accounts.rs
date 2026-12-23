@@ -12,6 +12,57 @@ use axlauncher_storage::DataDir;
 
 use super::*;
 
+#[cfg(debug_assertions)]
+#[test]
+fn pending_sign_in_methods_keep_the_row_size_and_close_button() -> gpui::Result<()> {
+    use axlauncher_ui::{
+        ElementId, Palette, WindowOptions, accessibility_snapshots, kit, px, size,
+    };
+    use gpui::{TestAppContext, VisualTestContext};
+
+    let lifecycle = DesktopLifecycle::start()?;
+    let app = TestAppContext::single();
+    let (handle, panel) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| AccountsPanel::new(None, None, lifecycle.events(), window, cx))
+        })
+    })?;
+    let mut test = VisualTestContext::from_window(handle, &app);
+    test.simulate_resize(size(px(720.), px(680.)));
+    test.update(|w, cx| {
+        panel.update(cx, |panel, _| panel.adding = true);
+        show_dialog(panel.clone(), &dialog::ShowDialog, w, cx);
+    });
+    test.run_until_parked();
+    test.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        let close = ElementId::from("account-dialog-close");
+        assert!(
+            accessibility_snapshots(w)
+                .iter()
+                .any(|node| node.path().last() == Some(&close))
+        );
+    });
+    let placeholder = test.debug_bounds("account-methods-loading").unwrap();
+    assert!(test.debug_bounds("account-methods").is_none());
+    panel.update(&mut test, |panel, cx| {
+        let launcher = LauncherId::new("b50ad385-829d-3141-a216-7e7d7539ba7f".parse().unwrap());
+        panel.snapshot = Some(AccountSnapshot::new(vec![], launcher, vec![], None));
+        cx.notify();
+    });
+    test.run_until_parked();
+    test.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(test.debug_bounds("account-methods-loading").is_none());
+    assert_eq!(
+        test.debug_bounds("account-methods").unwrap().size,
+        placeholder.size
+    );
+    app.quit();
+    Ok(())
+}
+
 #[test]
 fn an_empty_launcher_has_no_launch_identity() {
     let launcher = LauncherId::new("b50ad385-829d-3141-a216-7e7d7539ba7f".parse().unwrap());
