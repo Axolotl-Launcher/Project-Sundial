@@ -220,13 +220,11 @@ impl RootView {
                     .child(error.clone()),
             );
         }
-        let key = if self.home.inventories.loading() {
-            "home.loading"
-        } else {
-            "home.no-items"
-        };
+        if entries.is_empty() && self.home.inventories.loading() {
+            return list.child(recent::placeholder(cx));
+        }
         if entries.is_empty() {
-            return list.child(div().py_4().child(tr(cx, key)));
+            return list.child(div().py_4().child(tr(cx, "home.no-items")));
         }
         let time = recent::now();
         for item in entries.into_iter().take(limit) {

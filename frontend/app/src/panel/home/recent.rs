@@ -13,7 +13,8 @@ use axlauncher_core::desktop::{
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DesignIcon, Div, ElementId, FontWeight, Icon,
-    IntoElement, SurfaceLevels, TagKind, div, h_flex, img, px, tag, v_flex,
+    IntoElement, SurfaceLevels, TagKind, div, h_flex, img, px, skeleton_block, skeleton_group,
+    skeleton_line, tag, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -23,6 +24,33 @@ use super::RootView;
 
 /// Rows the first section lists before sending the reader to the library.
 pub(super) const RECENT_LIMIT: usize = 5;
+
+pub(super) fn placeholder(cx: &App) -> impl IntoElement + use<> {
+    let rows = [0.64, 0.48, 0.56]
+        .into_iter()
+        .enumerate()
+        .map(|(slot, width)| {
+            h_flex()
+                .id(("recent-placeholder", slot))
+                .h(px(70.))
+                .px_3()
+                .gap_4()
+                .child(skeleton_block(cx).size(px(48.)).rounded_lg().flex_none())
+                .child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap_2()
+                        .child(skeleton_line("name", width, cx))
+                        .child(skeleton_line("detail", 0.38, cx)),
+                )
+                .child(skeleton_line("time", 0.14, cx))
+        });
+    skeleton_group("home-recent-loading", tr(cx, "home.loading"))
+        .w_full()
+        .gap_1()
+        .children(rows)
+}
 
 /// The loader and game version on one line, such as `Fabric 1.21.1`.
 pub(super) fn version_text(instance: &Instance, cx: &App) -> String {
