@@ -354,6 +354,7 @@ impl Render for Screenshots {
                     .icon(DesignIcon::RefreshCw)
                     .accessibility_label(tr(cx, "content-index.refresh"))
                     .tooltip(tr(cx, "content-index.refresh"))
+                    .when(compact, |button| button.px_0().w(px(36.)).flex_shrink_0())
                     .when(!compact, |button| {
                         button.label(tr(cx, "content-index.refresh"))
                     })

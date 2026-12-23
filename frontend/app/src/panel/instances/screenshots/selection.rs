@@ -183,8 +183,9 @@ impl Screenshots {
         .debug_selector(move || format!("screenshot-toggle-{position}"))
         .toggled(chosen)
         .rounded_full()
-        .w(px(28.))
-        .h(px(28.))
+        .size(px(32.))
+        .px_0()
+        .flex_shrink_0()
         .icon(icon)
         .accessibility_label(tr(cx, "screenshots.select"))
         .on_click(

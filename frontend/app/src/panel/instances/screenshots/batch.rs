@@ -82,16 +82,20 @@ impl Screenshots {
             .label(tr(cx, "screenshots.export"))
             .disabled(busy)
             .on_click(cx.listener(|view, _, window, cx| view.export_screenshots(window, cx)));
-        let delete = button("screenshots-delete", Tone::Plain, cx)
-            .debug_selector(|| "screenshots-delete".into())
-            .icon(DesignIcon::Trash)
-            .accessibility_label(tr(cx, "screenshots.recycle"))
-            .tooltip(tr(cx, "screenshots.recycle"))
-            .disabled(busy)
-            .on_click(cx.listener(|view, _, window, cx| {
-                let shots = view.selected();
-                Self::confirm_recycle(shots, cx.weak_entity(), window, cx);
-            }));
+        let delete = axlauncher_ui::square_icon_button(
+            "screenshots-delete",
+            DesignIcon::Trash,
+            tr(cx, "screenshots.recycle"),
+            false,
+            cx,
+        )
+        .debug_selector(|| "screenshots-delete".into())
+        .flex_shrink_0()
+        .disabled(busy)
+        .on_click(cx.listener(|view, _, window, cx| {
+            let shots = view.selected();
+            Self::confirm_recycle(shots, cx.weak_entity(), window, cx);
+        }));
         h_flex().gap_2().child(export).child(delete)
     }
 }

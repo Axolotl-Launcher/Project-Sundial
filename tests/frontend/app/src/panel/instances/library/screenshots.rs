@@ -139,6 +139,9 @@ fn verify_selection(app: &TestAppContext, window: &mut VisualTestContext) {
         },
     );
     wait_for(window, "screenshots-selected-3");
+    let toggle = window.debug_bounds("screenshot-toggle-1").unwrap();
+    assert_eq!(toggle.size.width, toggle.size.height);
+    assert!(toggle.size.width >= px(32.));
     click(window, "screenshot-toggle-1");
     wait_for(window, "screenshots-selected-2");
     click(window, "screenshots-all");
