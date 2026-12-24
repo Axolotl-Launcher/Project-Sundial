@@ -5,11 +5,6 @@ use syn::visit::{self, Visit};
 use syn::{Attribute, Safety, Signature};
 
 const NATIVE: &str = "backend/workers/host/src/native.rs";
-const EXPORTS: &[(&str, &str)] = &[(
-    "backend/workers/accounts/src/worker.rs",
-    "axlauncher_accounts_v1",
-)];
-
 #[test]
 fn unsafe_is_local_to_the_embedded_library_boundary() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
@@ -71,12 +66,6 @@ struct Boundary<'a> {
 }
 
 impl Boundary<'_> {
-    fn permits_export(&self) -> bool {
-        self.function
-            .as_deref()
-            .is_some_and(|function| EXPORTS.contains(&(self.file, function)))
-    }
-
     fn permits_loading(&self) -> bool {
         self.file == NATIVE && self.function.as_deref() == Some("invoke")
     }
@@ -125,18 +114,16 @@ impl<'ast> Visit<'ast> for Boundary<'_> {
             && arguments.contains("unsafe_code")
         {
             assert!(
-                self.permits_loading() || self.permits_export() || self.permits_containment(),
+                self.permits_loading() || self.permits_containment(),
                 "unsafe lint override in {}",
                 self.file
             );
         }
-        if list.path.is_ident("unsafe") {
-            assert!(
-                self.permits_export() && arguments == "no_mangle",
-                "unsafe attribute in {}",
-                self.file
-            );
-        }
+        assert!(
+            !list.path.is_ident("unsafe"),
+            "unsafe attribute in {}",
+            self.file
+        );
     }
 
     fn visit_signature(&mut self, signature: &'ast Signature) {

@@ -87,9 +87,7 @@ fn a_saved_offline_player_does_not_bypass_account_resolution() {
         SettingsSnapshot::download_options(None),
     ))
     .unwrap();
-    assert!(
-        matches!(session, Err(LaunchFailure::Failed(error)) if error == "The embedded account worker is unavailable.")
-    );
+    assert!(matches!(session, Err(LaunchFailure::Failed(_))));
     assert_eq!(
         received.recv_timeout(deadline).unwrap().session(),
         service.session()

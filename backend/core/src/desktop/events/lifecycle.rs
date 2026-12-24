@@ -168,8 +168,14 @@ impl DesktopLifecycle {
         self.events.close_downloads();
         self.events.close_content();
         let dispatch = self.dispatch.take().expect("active desktop event runtime");
+        let accounts = self.events.accounts.shutdown();
         let workers = begin_workers();
         Some(thread::spawn(move || {
+            if let Some(thread) = accounts
+                && thread.join().is_err()
+            {
+                tracing::error!("Account service failed during shutdown");
+            }
             dispatch.drain(after_flush);
             reap_workers(workers);
         }))
@@ -185,9 +191,17 @@ impl Drop for DesktopLifecycle {
         let Some(dispatch) = self.dispatch.take() else {
             return;
         };
-        thread::spawn(move || dispatch.drain(|_| {}))
-            .join()
-            .expect("finish desktop event dispatch");
+        let accounts = self.events.accounts.shutdown();
+        thread::spawn(move || {
+            if let Some(thread) = accounts
+                && thread.join().is_err()
+            {
+                tracing::error!("Account service failed during shutdown");
+            }
+            dispatch.drain(|_| {})
+        })
+        .join()
+        .expect("finish desktop event dispatch");
     }
 }
 

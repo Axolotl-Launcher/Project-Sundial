@@ -68,13 +68,8 @@ in
   # legacy build may be linked against.
   glibcFloor = "2.35";
 
-  # The platform binary embeds the worker libraries with include_bytes!, so
-  # their bytes are final before it links.
   buildPhase =
     {
-      # Strip the store rpath from the worker images: a worker runs under the
-      # target loader.
-      patchImages,
       # The legacy dependency stage compiles a dummy launcher, so it cannot
       # execute the worker handshake. The real artifacts run it where supported.
       smoke ? true,
@@ -82,27 +77,12 @@ in
     ''
       runHook preBuild
 
-      cargo rustc --locked --offline --release -p axlauncher_accounts \
-        --lib --crate-type cdylib
-
-      ${lib.optionalString patchImages ''
-        patchelf --set-rpath "" target/release/libaxlauncher_accounts.so
-      ''}
-
-      cp "$PWD/target/release/libaxlauncher_accounts.so" "$PWD/libaccounts.so"
-
-      export AXLAUNCHER_ACCOUNT_IMAGE="$PWD/libaccounts.so"
-
-      # include_bytes! does not fingerprint the image contents, so a cached
-      # platform binary can retain an older worker image. Invalidate the
-      # platform entry that embeds them before relinking.
-      touch host/linux/src/main.rs
-      rm -f target/release/axlauncher
       cargo build --locked --offline --release -p axlauncher_platform_linux --bin axlauncher
 
       ${lib.optionalString smoke ''
+        cp "$(find target/release/build -path '*/axlauncher_worker-*/out/libseed-map.so' -print -quit)" libseed-map.so
         ${smokeWorker}
-        smoke_worker "$PWD/target/release/axlauncher" accounts "$PWD/libaccounts.so"
+        smoke_worker "$PWD/target/release/axlauncher" seed-map "$PWD/libseed-map.so"
       ''}
 
       runHook postBuild

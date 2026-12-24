@@ -1,26 +1,12 @@
-use axlauncher_storage::{WorkerLibrary, launcher_executable};
+use crate::native::{self, WORKER_ARGUMENT};
+use axlauncher_storage::launcher_executable;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
-
-use crate::account_client;
-use crate::accounts::Reply;
-use crate::client::Service;
-use crate::native::{self, Image, WORKER_ARGUMENT};
 
 #[derive(Clone, Copy)]
-pub struct Images {
-    pub accounts: Image,
-}
-
+pub struct Images;
 impl Images {
-    pub const fn new(accounts: &'static [u8]) -> Self {
-        Self {
-            accounts: Image::new(WorkerLibrary::Accounts, accounts),
-        }
-    }
-
     /// Registers bundled images without starting workers.
     pub fn configure(self) {
         let executable = launcher_executable()
@@ -34,18 +20,13 @@ impl Images {
     }
 
     fn configure_services(self, executable: Result<PathBuf, String>) {
-        crate::seed_map::configure(executable.clone());
-        account_client::configure(self.accounts, executable);
+        crate::seed_map::configure(executable);
     }
 
     /// Stops intake for every embedded worker without waiting for reaping.
     pub fn begin_shutdown() -> WorkerShutdown {
         crate::seed_map::close();
-        let accounts = account_client::take_workers();
-        for worker in &accounts {
-            worker.close();
-        }
-        WorkerShutdown { accounts }
+        WorkerShutdown
     }
 
     /// Recognizes worker mode before opening a GUI or reading user settings.
@@ -67,10 +48,8 @@ impl Images {
         else {
             return crate::server::startup_failed("invalid worker arguments");
         };
-        let Some(image) = [self.accounts, crate::seed_map::IMAGE]
-            .into_iter()
-            .find(|image| image.matches(&kind))
-        else {
+        let image = crate::seed_map::IMAGE;
+        if !image.matches(&kind) {
             return crate::server::startup_failed("unknown embedded worker");
         };
         native::run(image, Path::new(&path)).unwrap_or_else(crate::server::startup_failed)
@@ -78,16 +57,10 @@ impl Images {
 }
 
 /// Intake already stopped; waits for every process and its scratch files.
-pub struct WorkerShutdown {
-    accounts: Vec<Arc<Service<Reply>>>,
-}
-
+pub struct WorkerShutdown;
 impl WorkerShutdown {
     pub fn reap(self) {
         crate::seed_map::reap();
-        for worker in self.accounts {
-            worker.close_and_wait();
-        }
     }
 }
 

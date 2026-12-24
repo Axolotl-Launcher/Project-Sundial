@@ -55,6 +55,7 @@ pub use workers::WorkerEvent;
 /// An application-owned event context shared by desktop services.
 #[derive(Clone)]
 pub struct DesktopEvents {
+    pub(super) accounts: axlauncher_accounts::AccountRuntime,
     bus: EventBus,
     downloads: DownloadCenter,
     network_root: Arc<Mutex<Option<EventScope>>>,
@@ -132,6 +133,7 @@ impl DesktopEvents {
         instrumentation: Arc<Instrumentation>,
     ) -> Self {
         Self {
+            accounts: Default::default(),
             commands: BackendScheduler::new(runtime.clone(), Limits::default()),
             downloads: DownloadCenter::new(bus.clone(), runtime),
             network_root: Arc::default(),

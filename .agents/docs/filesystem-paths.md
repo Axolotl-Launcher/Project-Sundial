@@ -75,7 +75,7 @@ received from the host.
 
 Settings, accounts, Java preferences and locations use documents under
 `<Config>/settings`. Resolve their paths and writer locks through `DataDir`.
-The account worker scopes records to the current device and OS principal. The
+The account service scopes records to the current device and OS principal. The
 device-user binding lives at `<Config>/device-users` in Installed and Isolated
 modes. Portable mode keeps the binding under the host's
 `%LOCALAPPDATA%\AXLauncher\device-users`, independent of the copied launcher.

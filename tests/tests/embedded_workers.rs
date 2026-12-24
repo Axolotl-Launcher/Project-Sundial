@@ -2,13 +2,10 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use axlauncher_storage::{DataDir, DataPath, Document};
-use axlauncher_worker::accounts::{Action, Change, Command, Method, Reply};
-use axlauncher_worker::{Event, Images, Request, Service, WorkerKind};
-
+use axlauncher_storage::{DataDir, DataPath, WorkerLibrary};
+use axlauncher_worker::{Image, Images, Service, WorkerKind};
 #[path = "embedded_workers/accounts.rs"]
 mod accounts;
 #[path = "embedded_workers/log_files.rs"]
@@ -16,17 +13,13 @@ mod log_files;
 #[path = "embedded_workers/native_minecraft.rs"]
 mod native_minecraft;
 
-use accounts::account_snapshot;
-
 const DEADLINE: Duration = Duration::from_secs(15);
-static IMAGES: OnceLock<Images> = OnceLock::new();
 
 struct Fixture {
     root: tempfile::TempDir,
     executable: PathBuf,
     source_executable: PathBuf,
     data: DataDir,
-    images: Images,
 }
 
 impl Fixture {
@@ -44,22 +37,7 @@ impl Fixture {
             executable: copied,
             source_executable: executable,
             data,
-            images: *IMAGES.get_or_init(|| Images::new(image("AXLAUNCHER_ACCOUNT_IMAGE"))),
         }
-    }
-
-    fn accounts(&self) -> Service<Reply> {
-        Service::for_executable(
-            WorkerKind::Accounts,
-            self.images.accounts,
-            self.executable.clone(),
-        )
-    }
-
-    fn account(&self, worker: &Service<Reply>, action: Action) -> Request<Reply> {
-        worker
-            .request(&self.data, Command::new(&self.data, action))
-            .unwrap()
     }
 
     fn wait_for_cleanup(&self) {
@@ -82,12 +60,6 @@ impl Fixture {
     }
 }
 
-fn image(variable: &str) -> &'static [u8] {
-    fs::read(std::env::var_os(variable).unwrap())
-        .unwrap()
-        .leak()
-}
-
 fn run<Output>(future: impl Future<Output = Output>) -> Output {
     run_for(DEADLINE, future)
 }
@@ -100,77 +72,32 @@ fn run_for<Output>(limit: Duration, future: impl Future<Output = Output>) -> Out
     runtime.block_on(async { tokio::time::timeout(limit, future).await.unwrap() })
 }
 
-async fn finish<Reply>(request: &mut Request<Reply>) -> Result<(), String> {
-    loop {
-        match request.next().await.unwrap() {
-            Event::Finished(result) => return result,
-            Event::Disconnected => {
-                return Err("The worker exited before completing the request.".into());
-            }
-            Event::Reply(_) => (),
-        }
-    }
-}
-
 #[test]
 #[ignore = "run node scripts/desktop.ts smoke to supply the packaged desktop executable"]
 fn mismatched_worker_image_is_refused_and_removed() {
     let fixture = Fixture::new();
-    let wrong = Images::new(b"not the embedded library");
-    let worker = Service::<Reply>::for_executable(
-        WorkerKind::Accounts,
-        wrong.accounts,
+    let wrong = Image::new(WorkerLibrary::SeedMap, b"not the embedded library");
+    let worker = Service::<serde_json::Value>::for_executable(
+        WorkerKind::SeedMap,
+        wrong,
         fixture.executable.clone(),
     );
-    let request = worker.request(
-        &fixture.data,
-        Command::new(&fixture.data, Action::Change(Change::Read)),
-    );
+    let request = worker.request(&fixture.data, ());
     let error = request.err().unwrap();
     assert!(error.contains("worker library does not match the embedded image"));
     assert!(error.contains("restart the launcher"));
     assert!(!fixture.has_extracted_libraries());
-    assert!(!fixture.data.document(Document::Accounts).exists());
 }
 
 #[test]
 #[ignore = "run node scripts/desktop.ts smoke to supply the packaged desktop executable"]
-fn cancelling_browser_sign_in_releases_the_callback_and_account_worker() {
-    let fixture = Fixture::new();
-    let worker = fixture.accounts();
-    let launcher = account_snapshot(&fixture, &worker).launcher();
-    let document = fixture.data.document(Document::Accounts);
-    let before = fs::read(&document).unwrap();
-    let action = || Action::Microsoft {
-        launcher,
-        method: Method::Browser,
-        expected: None,
-        proxy: None,
-    };
-    for _ in 0..2 {
-        let mut login = fixture.account(&worker, action());
-        run(async {
-            assert!(matches!(
-                login.next().await,
-                Some(Event::Reply(Reply::Browser { .. }))
-            ));
-            login.cancel();
-            assert!(matches!(
-                login.next().await,
-                Some(Event::Reply(Reply::Cancelled))
-            ));
-            finish(&mut login).await.unwrap();
-        });
-        fixture.wait_for_cleanup();
-    }
-    assert_eq!(fs::read(&document).unwrap(), before);
+fn seed_map_runs_on_demand() {
+    assert_seed_map(&Fixture::new());
 }
 
 fn assert_seed_map(fixture: &Fixture) {
     use axlauncher_core::desktop::seed_map::{Dimension, Region, Renderer, TILE_SIZE, World};
-    fixture
-        .images
-        .configure_for_executable(fixture.source_executable.clone());
+    Images.configure_for_executable(fixture.source_executable.clone());
     let data = fixture.data.clone().into();
     let renderer = Renderer::acquire(0).unwrap();
     for (seed, version, dimension, center, expected) in [

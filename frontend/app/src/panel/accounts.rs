@@ -136,9 +136,6 @@ impl AccountsPanel {
     }
 
     fn reset(&mut self, paths: Option<&DataRoot>, window: &mut Window, cx: &mut App) {
-        if let Some(service) = &self.service {
-            service.close();
-        }
         self.service = account_service(paths, &self.events);
         self.pending_snapshot = None;
         self.snapshot = None;

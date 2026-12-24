@@ -1,6 +1,6 @@
 //! Desktop sign-in requests and observations without the worker wire protocol.
 
-use axlauncher_worker::{Cancellation, accounts::Action};
+use axlauncher_accounts::model::{Action, SignInCommit as Cancellation};
 
 use super::{AccountId, AccountSnapshot, ChoiceId, LauncherId, Method, Profile, SignInProxy};
 

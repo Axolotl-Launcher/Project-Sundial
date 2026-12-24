@@ -6,26 +6,26 @@
 use std::sync::Arc;
 use std::{fmt, num::NonZeroU16};
 
+use axlauncher_accounts::{
+    Client, ObserveCommit,
+    model::{Action, Identity, Reply},
+};
 use axlauncher_event::{
     EventCategory, EventOrigin, EventPayload, EventScope, LifecyclePhase, Reservation, ReserveError,
 };
 use axlauncher_network_spi::ServiceHost;
 use axlauncher_observability::{TraceContext, instrument_result, metric};
 use axlauncher_storage::DataDir;
-use axlauncher_worker::{
-    DesktopAccounts as Worker, ObserveCommit,
-    accounts::{Action, Identity, Reply},
-};
 use uuid::Uuid;
 
 use super::data::DataRoot;
 use super::events::{DesktopEvents, RequestCompletion, RootEvents, RootScope, publish_reserved};
 
-pub use axlauncher_network_spi::ServiceHost as SignInProxy;
-pub use axlauncher_worker::accounts::{
+pub use axlauncher_accounts::model::{
     Account, AccountCommit, AccountId, AccountKey, AccountSnapshot, Change, ChoiceId,
     CommittedChange, LauncherAccount, LauncherId, Method, Persistence, Profile, SelectionChange,
 };
+pub use axlauncher_network_spi::ServiceHost as SignInProxy;
 mod sign_in;
 pub use sign_in::{SignInCommit, SignInOutcome, SignInRequest, SignInStage};
 
@@ -34,7 +34,7 @@ pub use sign_in::{SignInCommit, SignInOutcome, SignInRequest, SignInStage};
 #[cfg(feature = "dev-tools")]
 pub struct PreviewSession(pub(super) axlauncher_launch::plan::Session);
 
-/// The account worker committed a mutation before reading its next snapshot.
+/// The account service committed a mutation before reading its next snapshot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AccountCommitted(AccountCommit);
 
@@ -73,9 +73,9 @@ impl From<ReserveError> for AccountRequestError {
     }
 }
 
-/// One desktop handle to the account worker for the current OS user.
+/// One desktop handle to the account service for the current OS user.
 pub struct DesktopAccounts {
-    worker: Worker,
+    client: Client,
     events: DesktopEvents,
     root: Arc<RootEvents>,
     session: Uuid,
@@ -86,12 +86,16 @@ pub fn root_scope(root: &std::path::Path, events: &DesktopEvents) -> RootScope {
     events.root_events(root).scope()
 }
 
-/// A fresh handle keeps its session identity even across worker process reap and restart.
+/// A fresh handle keeps its session identity even across service restarts.
 pub fn for_root(data: impl Into<DataRoot>, events: &DesktopEvents) -> Arc<DesktopAccounts> {
     let data = data.into().0;
     let root = events.root_events(data.identity());
     Arc::new(DesktopAccounts {
-        worker: Worker::new(data),
+        client: Client::new(
+            data,
+            events.accounts.clone(),
+            axlauncher_worker::dns_resolution,
+        ),
         events: events.clone(),
         root,
         session: Uuid::new_v4(),
@@ -102,37 +106,33 @@ impl DesktopAccounts {
     #[cfg(feature = "dev-tools")]
     pub fn preview(&self, account: &Account, proxy: Option<SignInProxy>) -> PreviewSession {
         PreviewSession(
-            crate::launch_accounts::preview(account, &self.worker.data_dir())
+            crate::launch_accounts::preview(account, &self.client.data_dir())
                 .with_fallen_proxy(proxy),
         )
     }
 
     pub fn data_dir(&self) -> DataDir {
-        self.worker.data_dir()
+        self.client.data_dir()
     }
 
     pub fn update_paths(&self, data: &DataDir) {
-        self.worker.update_paths(data);
+        self.client.update_paths(data);
     }
 
     pub fn update_root_paths(&self, data: &DataRoot) {
         self.update_paths(&data.0);
     }
 
-    pub fn close(&self) {
-        self.worker.close();
-    }
-
     pub fn discard_choice(&self, choice: ChoiceId) {
-        self.worker.discard_choice(choice);
+        self.client.discard_choice(choice);
     }
 
     pub(super) async fn capes(
         &self,
         key: AccountKey,
         proxy: Option<SignInProxy>,
-    ) -> Result<Vec<axlauncher_worker::accounts::Cape>, String> {
-        self.worker.capes(key, proxy).await
+    ) -> Result<Vec<axlauncher_accounts::model::Cape>, String> {
+        self.client.capes(key, proxy).await
     }
 
     pub async fn change(
@@ -162,7 +162,7 @@ impl DesktopAccounts {
         } else {
             Some(self.commit_receipt().await?)
         };
-        self.worker
+        self.client
             .change(change, receipt)
             .await
             .map_err(AccountRequestError::Worker)
@@ -208,9 +208,8 @@ impl DesktopAccounts {
             receipt = self.commit_receipt() => receipt?,
         };
         let reply = self
-            .worker
+            .client
             .sign_in(action, &commit.0, receipt, |reply| match reply {
-                Reply::Saving => commit.0.confirm_commit(),
                 Reply::Browser { url } => stage(SignInStage::Browser { url }),
                 Reply::Device { url, code } => stage(SignInStage::Device { url, code }),
                 _ => (),
@@ -228,7 +227,7 @@ impl DesktopAccounts {
             }
             None => Ok(None),
             _ => Err(AccountRequestError::Worker(
-                "The account worker sent an invalid sign-in result.".into(),
+                "The account service sent an invalid sign-in result.".into(),
             )),
         }
     }
@@ -239,7 +238,7 @@ impl DesktopAccounts {
         proxy: Option<ServiceHost>,
     ) -> Result<Identity, String> {
         instrument_result("account.resolve", TraceContext::root(), async {
-            self.worker.resolve(key, proxy).await
+            self.client.resolve(key, proxy).await
         })
         .await
     }

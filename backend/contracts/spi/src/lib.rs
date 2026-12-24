@@ -11,6 +11,8 @@
 //! Traits here use return-position `impl Trait` rather than the `async_trait`
 //! macro: the workspace's MSRV supports it, and it avoids a box per call.
 
+mod cancellation;
+pub use cancellation::Cancellation;
 pub mod credentials;
 pub mod curseforge;
 pub mod game;

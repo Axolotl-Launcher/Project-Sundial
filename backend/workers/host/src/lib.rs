@@ -1,28 +1,20 @@
 //! Runs the launcher's embedded libraries in on-demand worker processes.
 
-pub mod accounts;
-
-mod account_client;
 mod bootstrap;
 mod client;
 #[path = "workers/dns.rs"]
 mod dns;
 mod native;
-mod path;
 mod process;
 mod protocol;
 pub mod seed_map;
 mod server;
-#[path = "accounts/wardrobe.rs"]
-mod wardrobe;
-
-pub use account_client::{DesktopAccounts, ObserveCommit};
+pub use axlauncher_spi::Cancellation;
 pub use bootstrap::{Images, WorkerShutdown};
 pub use client::{
-    Cancellation, Lease, LifecycleObserver, LifecycleSubscription, Request, Service, WorkerKind,
-    WorkerLifecycle, WorkerState, subscribe_lifecycle,
+    Lease, LifecycleObserver, LifecycleSubscription, Request, Service, WorkerKind, WorkerLifecycle,
+    WorkerState, subscribe_lifecycle,
 };
 pub use dns::{configure_dns, dns_resolution};
 pub use native::Image;
 pub use protocol::Event;
-pub use server::{Responder, Retention, serve};

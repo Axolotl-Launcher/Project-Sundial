@@ -1,7 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { basename, extname, join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { createInterface } from "node:readline";
 
 const root = resolve(import.meta.dirname, "..");
@@ -11,17 +9,10 @@ const platforms: Partial<Record<NodeJS.Platform, string>> = {
   linux: "linux",
   darwin: "macos",
 };
-const extensions: Record<string, string> = {
-  windows: ".dll",
-  linux: ".so",
-  macos: ".dylib",
-};
-
 interface Artifact {
   reason?: string;
   env?: [string, string][];
   target?: { name?: string };
-  filenames?: string[];
   executable?: string;
   message?: { rendered?: string };
 }
@@ -54,31 +45,10 @@ async function cargoArtifact(
   return artifact;
 }
 
-function accountImage(profile: string, platform: string): Promise<string> {
-  const extension = extensions[platform];
-  if (!extension) throw new Error(`Unsupported desktop target: ${platform}`);
-  const name = "axlauncher_accounts";
-  return cargoArtifact(
-    ["rustc", "--locked", "--profile", profile, "-p", name, "--lib", "--crate-type", "cdylib"],
-    name,
-    ({ filenames }) => filenames?.find((file) => extname(file) === extension),
-  );
-}
-
 function exec(program: string, args: string[], env = process.env): number {
   const result = spawnSync(program, args, { cwd: root, env, stdio: "inherit" });
   if (result.error) throw result.error;
   return result.status ?? 1;
-}
-
-function sign(image: string, identity: string, staging: string): string {
-  const copy = join(staging, basename(image));
-  copyFileSync(image, copy);
-  if (exec("codesign", ["--force", "--sign", identity, copy]) !== 0
-      || exec("codesign", ["--verify", "--strict", copy]) !== 0) {
-    throw new Error(`Could not sign ${basename(image)}`);
-  }
-  return copy;
 }
 
 function runEmbeddedSmoke(executable: string, env: NodeJS.ProcessEnv, rest: string[]): number {
@@ -100,11 +70,6 @@ function configureBuildMode(mode: string | undefined): string | undefined {
 async function main(args: string[]): Promise<number> {
   const [requestedMode, ...rest] = args;
   const mode = configureBuildMode(requestedMode);
-  if (mode === "account-image") {
-    const profile = process.env.PROFILE === "release" ? "release" : "dev";
-    process.stdout.write(await accountImage(profile, process.env.CARGO_CFG_TARGET_OS ?? ""));
-    return 0;
-  }
   const platform = platforms[process.platform];
   if (!platform) throw new Error(`Unsupported desktop host: ${process.platform}`);
   const desktop = `axlauncher_platform_${platform}`;
@@ -118,44 +83,33 @@ async function main(args: string[]): Promise<number> {
   if (!mode || !(mode in commands || mode === "exec" || mode === "smoke")) {
     throw new Error("Usage: node scripts/desktop.ts <build|build:release|dev|lint|test|smoke|exec command ...>");
   }
-  const images: Record<string, string> = { AXLAUNCHER_ACCOUNT_IMAGE: await accountImage(profile, platform) };
-  const identity = process.platform === "darwin" ? process.env.AXLAUNCHER_MACOS_SIGN_IDENTITY : undefined;
-  const staging = identity ? mkdtempSync(join(tmpdir(), "axlauncher-sign-")) : undefined;
-  try {
-    if (identity && staging) {
-      for (const [variable, image] of Object.entries(images)) {
-        images[variable] = sign(image, identity, staging);
-      }
-    }
-    const env = { ...process.env, ...images };
-    if (mode === "exec") {
-      const [command, ...parameters] = rest;
-      if (!command) throw new Error("Provide the command to run with embedded worker images");
-      return exec(command, parameters, env);
-    }
-    if (mode === "smoke") {
-      let seedMap: string | undefined;
-      const executable = await cargoArtifact(
-        [
-          "build", "--locked", "--profile", profile, "-p", desktop, "--bin", "axlauncher",
-          "--features", "logging-smoke",
-        ],
-        "axlauncher",
-        ({ executable }) => executable,
-        env,
-        (message) => {
-          seedMap ??= message.env?.find(([key]) => key === "AXLAUNCHER_SEED_MAP_IMAGE")?.[1];
-        },
-      );
-      if (!seedMap) throw new Error("Cargo did not report the embedded seed map image");
-      return runEmbeddedSmoke(executable, { ...env, AXLAUNCHER_SMOKE_SEED_MAP: seedMap }, rest);
-    }
-    const command = commands[mode];
-    if (!command) throw new Error(`Unknown desktop command: ${mode}`);
-    return exec("cargo", [...command, ...rest], env);
-  } finally {
-    if (staging) rmSync(staging, { recursive: true, force: true });
+  const env = process.env;
+  if (mode === "exec") {
+    const [command, ...parameters] = rest;
+    if (!command) throw new Error("Provide the command to run for the desktop");
+    return exec(command, parameters, env);
   }
+  if (mode === "smoke") {
+    let seedMap: string | undefined;
+    const executable = await cargoArtifact(
+      [
+        "build", "--locked", "--profile", profile, "-p", desktop, "--bin", "axlauncher",
+        "--features", "logging-smoke",
+      ],
+      "axlauncher",
+      ({ executable }) => executable,
+      env,
+      (message) => {
+        seedMap ??= message.env?.find(([key]) => key === "AXLAUNCHER_SEED_MAP_IMAGE")?.[1];
+      },
+    );
+    if (!seedMap) throw new Error("Cargo did not report the embedded seed map image");
+    return runEmbeddedSmoke(executable, { ...env, AXLAUNCHER_SMOKE_SEED_MAP: seedMap }, rest);
+  }
+  const command = commands[mode];
+  if (!command) throw new Error(`Unknown desktop command: ${mode}`);
+  return exec("cargo", [...command, ...rest], env);
+
 }
 
 main(process.argv.slice(NODE_ARGUMENT_OFFSET)).then((result) => {

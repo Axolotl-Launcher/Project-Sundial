@@ -30,9 +30,8 @@ internal build product: the release publishes the image, not the tree.
 `checks.portable` proves the tree is self-contained, since the packaging job
 only checks the layout of what it receives.
 
-The portable build checks that its wrapper can load the verified embedded Java
-discovery, installation and Modrinth images, then shut each worker down. These
-probe images are not shipped.
+The portable build checks that its wrapper can load the verified embedded Seed Map
+image and shut the worker down. The probe image is not shipped separately.
 
 ## Layout
 

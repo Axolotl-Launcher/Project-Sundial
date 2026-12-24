@@ -11,6 +11,7 @@ members = [
   "backend/contracts/spi",
   "backend/core",
   "backend/event",
+  "backend/owners/accounts",
   "backend/owners/content/catalog",
   "backend/owners/content/content_index",
   "backend/owners/content/content_names",
@@ -34,7 +35,6 @@ members = [
   "backend/owners/state",
   "backend/owners/storage",
   "backend/owners/storage/layout",
-  "backend/workers/accounts",
   "backend/workers/host",
   "frontend/app",
   "frontend/content-render",
@@ -153,6 +153,7 @@ uuid = { version = "1.29.3", features = ["serde", "v4"] }
 # Credentials in the platform store, for accounts.
 keyring = "4.2.0"
 
+axlauncher_accounts = { path = "backend/owners/accounts" }
 axlauncher_attributes = { path = "shared/attributes" }
 axlauncher_content_catalog = { path = "backend/owners/content/catalog" }
 axlauncher_content_index = { path = "backend/owners/content/content_index" }
