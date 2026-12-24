@@ -12,6 +12,7 @@ use std::{
 use tempfile::TempDir;
 
 const MAX_HELPER: usize = 64 * 1024 * 1024;
+const RUNTIME_DLL: &str = "VCRUNTIME140.DLL";
 
 /// Verified helper images are cached separately from user leases and session files.
 pub struct HelperCache {
@@ -188,8 +189,17 @@ pub struct HelperFiles {
     executable: PathBuf,
 }
 impl HelperFiles {
+    pub fn adjacent_runtime(executable: &Path, expected: &str) -> io::Result<Option<PathBuf>> {
+        let path = executable.with_file_name(RUNTIME_DLL);
+        match read_helper(&path, expected) {
+            Ok(_) => Ok(Some(path)),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
     pub fn stage_runtime(&self, source: &Path, expected: &str) -> io::Result<()> {
-        stage_file(source, expected, &self.directory().join("VCRUNTIME140.DLL"))
+        stage_file(source, expected, &self.directory().join(RUNTIME_DLL))
     }
     pub fn executable(&self) -> &Path {
         &self.executable

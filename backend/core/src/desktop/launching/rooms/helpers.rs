@@ -8,7 +8,10 @@ use crate::desktop::downloads::{
 use axlauncher_download_spi::{
     DownloadFailure, DownloadJob, DownloadPurpose, ExtraDigest, FileDownloader,
 };
-use axlauncher_storage::{DataDir, open_for_read, rooms::HelperCache};
+use axlauncher_storage::{
+    DataDir, open_for_read,
+    rooms::{HelperCache, HelperFiles},
+};
 use flate2::read::GzDecoder;
 use hex::FromHex;
 use std::{
@@ -77,9 +80,13 @@ impl Attempt {
             return Err(Failure::Platform);
         }
         if let Some(path) = source {
+            let runtime = release
+                .runtime
+                .map_or(Ok(None), |hash| HelperFiles::adjacent_runtime(path, hash))
+                .map_err(|_| Failure::Helper)?;
             return Ok(Some(RoomClient {
                 executable: path.clone(),
-                runtime: None,
+                runtime,
             }));
         }
         let data = accounts.ok_or(Failure::Storage)?.data_dir();

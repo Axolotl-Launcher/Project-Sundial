@@ -133,6 +133,33 @@ fn a_sakura_guest_needs_no_helper_or_service_account() {
     attempt.finish(Ok(()));
 }
 
+#[cfg(all(windows, target_arch = "x86_64"))]
+#[test]
+fn manual_terracotta_checks_the_bundled_runtime_without_downloading() {
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let events = lifecycle.events();
+    let mut attempt = Attempt::begin(&events, false).unwrap();
+    let package = tempfile::tempdir().unwrap();
+    let executable = package.path().join("terracotta.exe");
+    let request = Request::Join {
+        invite: Invite::parse("U/YNZE-U61D-2206-HXRG", "").unwrap(),
+        player: String::new(),
+        source: Some(executable.clone()),
+    };
+    let prepare = || {
+        events
+            .runtime()
+            .block_on(attempt.prepare_client(&request, None))
+    };
+    let client = prepare().unwrap().unwrap();
+    assert_eq!(client.executable, executable);
+    assert!(client.runtime.is_none());
+    std::fs::write(package.path().join("VCRUNTIME140.DLL"), b"unexpected").unwrap();
+    assert!(matches!(prepare(), Err(Failure::Helper)));
+    assert!(events.download_center().snapshot().1.is_empty());
+    attempt.finish(Ok(()));
+}
+
 #[test]
 fn terracotta_rejects_unexpected_archive_entries_and_truncated_data() {
     use flate2::{Compression, write::GzEncoder};

@@ -80,6 +80,51 @@ fn staging_checks_the_helper_and_the_runtime_again_after_a_cache_hit() -> io::Re
 }
 
 #[test]
+fn an_adjacent_runtime_is_rechecked_before_copying_into_a_private_session() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
+    let lease = Lease::terracotta(&AccountPaths::for_data(&data)?)?;
+    let package = tempfile::tempdir()?;
+    let exe = package.path().join("terracotta.exe");
+    let dll = package.path().join("VCRUNTIME140.DLL");
+    let hash = digest(b"runtime");
+    fs::write(&exe, b"image")?;
+    assert!(HelperFiles::adjacent_runtime(&exe, &hash)?.is_none());
+    fs::create_dir(&dll)?;
+    assert!(HelperFiles::adjacent_runtime(&exe, &hash).is_err());
+    fs::remove_dir(&dll)?;
+    fs::write(&dll, b"runtime")?;
+    let source = HelperFiles::adjacent_runtime(&exe, &hash)?.unwrap();
+    assert_eq!(source, dll);
+
+    let files = lease.stage(&exe, &digest(b"image"))?;
+    let staged = files.directory().join("VCRUNTIME140.DLL");
+    fs::write(&dll, b"changed")?;
+    assert!(files.stage_runtime(&source, &hash).is_err());
+    assert!(!staged.try_exists()?);
+    fs::write(&dll, b"runtime")?;
+    files.stage_runtime(&source, &hash)?;
+    assert_eq!(fs::read(&staged)?, b"runtime");
+    drop(files);
+    assert!(!staged.try_exists()?);
+    assert_eq!(fs::read(&dll)?, b"runtime");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn adjacent_runtime_rejects_links_even_if_the_target_is_pinned() -> io::Result<()> {
+    let package = tempfile::tempdir()?;
+    let outside = tempfile::tempdir()?;
+    let target = outside.path().join("runtime");
+    fs::write(&target, b"runtime")?;
+    std::os::unix::fs::symlink(target, package.path().join("VCRUNTIME140.DLL"))?;
+    let exe = package.path().join("terracotta.exe");
+    assert!(HelperFiles::adjacent_runtime(&exe, &digest(b"runtime")).is_err());
+    Ok(())
+}
+
+#[test]
 fn a_directory_in_the_helper_slot_is_left_intact() -> io::Result<()> {
     let root = tempfile::tempdir()?;
     let data = DataDir::isolated(root.path())?;
