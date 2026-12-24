@@ -114,7 +114,6 @@ impl RootView {
             return;
         }
         self.rooms.provider = provider;
-        self.rooms.manual_port = false;
         self.rooms.protected = true;
         self.rooms.selected = None;
         self.rooms.candidate = None;

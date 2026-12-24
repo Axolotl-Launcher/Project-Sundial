@@ -24,6 +24,97 @@ fn choose_provider(window: &mut VisualTestContext, name: &str) {
     click_control(window, ControlRole::MenuItem, name);
 }
 
+fn assert_port_confirmation(window: &mut VisualTestContext, enabled: bool) {
+    let confirm = window.debug_bounds("room-confirm-port").unwrap();
+    window.update(|w, _| {
+        let controls = accessibility_snapshots(w);
+        let button = controls
+            .iter()
+            .find(|item| {
+                item.role() == Some(ControlRole::Button)
+                    && item.bounds().contains(&confirm.center())
+            })
+            .expect("the port confirmation button is visible");
+        assert_eq!(button.disabled() != Some(true), enabled);
+    });
+}
+
+fn assert_port_state(
+    window: &mut VisualTestContext,
+    view: &Entity<RootView>,
+    confirmed: Option<u16>,
+    discovering: bool,
+) {
+    view.read_with(window, |v, cx| {
+        assert_eq!(v.rooms.confirmed_port.map(|port| port.get()), confirmed);
+        assert_eq!(v.rooms.discovery.is_some(), discovering);
+        if let Some(port) = confirmed {
+            assert!(v.rooms.manual_port);
+            assert_eq!(v.rooms.port.read(cx).value().as_ref(), port.to_string());
+        }
+    });
+}
+
+fn type_port(window: &mut VisualTestContext, view: &Entity<RootView>, digits: &str) {
+    click(window, "room-port-input");
+    view.update_in(window, |v, w, cx| {
+        v.rooms.port.update(cx, |input, cx| input.select_all(w, cx));
+    });
+    window.simulate_input(digits);
+    draw(window);
+    assert_port_state(window, view, None, false);
+}
+
+#[test]
+fn manual_lan_ports_require_confirmation_and_survive_provider_changes() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (mut window, view) = rooms_window(&app, crate::Startup::from_snapshot(snapshot))?;
+    window.simulate_resize(size(px(640.), px(850.)));
+    view.update_in(&mut window, |v, w, cx| v.select_page(Page::Rooms, w, cx));
+    let host = window.update(|_, cx| tr(cx, "rooms.host"));
+    click_control(&mut window, ControlRole::Tab, host);
+    assert_port_state(&mut window, &view, None, true);
+    click(&mut window, "room-manual-port");
+    assert_port_confirmation(&mut window, false);
+    click(&mut window, "room-confirm-port");
+    assert_port_state(&mut window, &view, None, true);
+
+    type_port(&mut window, &view, "70000");
+    assert_port_confirmation(&mut window, false);
+    window.simulate_keystrokes("enter");
+    assert_port_state(&mut window, &view, None, false);
+    assert!(window.debug_bounds("room-port-error").is_some());
+
+    type_port(&mut window, &view, "25565");
+    assert_port_confirmation(&mut window, true);
+    click(&mut window, "room-confirm-port");
+    assert_port_state(&mut window, &view, Some(25565), true);
+    choose_provider(&mut window, "SakuraFrp");
+    assert!(window.debug_bounds("room-sakura-panel").is_some());
+    assert_port_state(&mut window, &view, Some(25565), true);
+
+    type_port(&mut window, &view, "31415");
+    assert_port_confirmation(&mut window, true);
+    window.simulate_keystrokes("enter");
+    assert_port_state(&mut window, &view, Some(31415), true);
+    choose_provider(&mut window, "Terracotta");
+    assert!(window.debug_bounds("room-terracotta-panel").is_some());
+    assert_port_state(&mut window, &view, Some(31415), true);
+    view.update_in(&mut window, |v, w, cx| {
+        v.rooms.port.update(cx, |s, cx| s.replace_all("", w, cx));
+    });
+    assert_port_state(&mut window, &view, None, true);
+    click(&mut window, "room-manual-port");
+    assert!(window.debug_bounds("room-port-input").is_none());
+    assert!(window.debug_bounds("room-confirm-port").is_none());
+    assert_port_state(&mut window, &view, None, true);
+    app.quit();
+    Ok(())
+}
+
 fn assert_provider_mark(window: &mut VisualTestContext) {
     let trigger = window.debug_bounds("room-provider").unwrap();
     let mark = window.debug_bounds("room-provider-mark").unwrap();
@@ -152,7 +243,7 @@ fn switch_to_guest(window: &mut VisualTestContext) {
 #[test]
 fn wide_hosts_can_choose_any_node_or_switch_to_sakura() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
     let (mut window, view) = rooms_window(&app, crate::Startup::from_snapshot(snapshot))?;
@@ -189,7 +280,7 @@ fn focus_next_node(w: &mut Window, cx: &mut App) -> bool {
 #[test]
 fn narrow_hosts_can_choose_a_node_with_the_keyboard() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
     let (mut window, view) = rooms_window(&app, crate::Startup::from_snapshot(snapshot))?;

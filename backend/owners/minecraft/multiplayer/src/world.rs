@@ -3,7 +3,10 @@
 
 use crate::{Failure, GameStatus};
 use axlauncher_launch::listener::{GamePort, RunningGame};
-use axlauncher_network::minecraft_status::{lan::Discovery, rooms::local_game};
+use axlauncher_network::minecraft_status::{
+    lan::{Announcement, Discovery},
+    rooms::local_game,
+};
 use axlauncher_storage::GameMarker;
 use futures::{StreamExt, stream};
 use std::{
@@ -101,6 +104,10 @@ impl Worlds {
     }
 
     pub async fn target(&self, world: &World) -> Result<GamePort, Failure> {
+        self.revalidate(world).await.map(|(target, _)| target)
+    }
+
+    async fn revalidate(&self, world: &World) -> Result<(GamePort, GameStatus), Failure> {
         self.verify(world)?;
         let status = local_game(world.port().get())
             .await
@@ -108,7 +115,7 @@ impl Worlds {
         if status.protocol != world.status.protocol {
             return Err(Failure::Ownership);
         }
-        self.listener(world)
+        Ok((self.listener(world)?, status))
     }
 
     fn listener(&self, world: &World) -> Result<GamePort, Failure> {
@@ -141,32 +148,38 @@ impl Worlds {
         opening: impl Future<Output = Result<T, Failure>>,
     ) -> Result<T, Failure> {
         self.target(world).await?;
-        self.check_reported_ports(world)?;
         let mut discovery = Discovery::open().map_err(|_| Failure::Binding)?;
-        self.check_scan(world, &mut discovery, LAN_WINDOW).await?;
+        self.guard_scans(world, opening, async |duration| {
+            discovery.scan(duration).await
+        })
+        .await
+    }
+
+    async fn guard_scans<T>(
+        &self,
+        world: &World,
+        opening: impl Future<Output = Result<T, Failure>>,
+        mut scan: impl AsyncFnMut(Duration) -> Vec<Announcement>,
+    ) -> Result<T, Failure> {
+        self.check_reported_ports(world)?;
+        self.check_scan(world, &scan(LAN_WINDOW).await)?;
         tokio::pin!(opening);
         loop {
-            let check = self.check_scan(world, &mut discovery, Duration::from_millis(500));
+            let check = scan(Duration::from_millis(500));
             tokio::pin!(check);
             tokio::select! {
-                result = &mut check => result?,
+                announcements = &mut check => self.check_scan(world, &announcements)?,
                 result = &mut opening => {
                     let opened = result?;
                     // Finish the current scan so a simultaneous announcement cannot go unseen.
-                    check.await?;
+                    self.check_scan(world, &check.await)?;
                     return Ok(opened);
                 }
             }
         }
     }
 
-    async fn check_scan(
-        &self,
-        world: &World,
-        discovery: &mut Discovery,
-        duration: Duration,
-    ) -> Result<(), Failure> {
-        let announcements = discovery.scan(duration).await;
+    fn check_scan(&self, world: &World, announcements: &[Announcement]) -> Result<(), Failure> {
         self.verify(world)?;
         if announcements.iter().any(|a| a.port != world.port()) {
             return Err(Failure::Binding);
@@ -193,7 +206,11 @@ impl Worlds {
         Ok(games.clone())
     }
 
-    pub async fn discover(&self, reported: Option<NonZeroU16>) -> Result<World, Failure> {
+    pub async fn discover(
+        &self,
+        reported: Option<NonZeroU16>,
+        previous: Option<&World>,
+    ) -> Result<World, Failure> {
         let games = self.games()?;
         let mut candidates = owned(&games, reported, &[]);
         if reported.is_none()
@@ -211,16 +228,27 @@ impl Worlds {
         if candidates.is_empty() && reported.is_some() {
             return Err(Failure::Ownership);
         }
-        if candidates.is_empty() {
-            return Err(Failure::NoWorld);
-        }
-        tokio::time::timeout(Duration::from_secs(2), check_worlds(self, candidates))
+        let check = check_worlds(self, candidates, previous);
+        tokio::time::timeout(Duration::from_secs(2), check)
             .await
             .map_err(|_| Failure::Timeout)?
     }
 }
 
-async fn check_worlds(worlds: &Worlds, candidates: Vec<Candidate>) -> Result<World, Failure> {
+async fn check_worlds(
+    worlds: &Worlds,
+    candidates: Vec<Candidate>,
+    previous: Option<&World>,
+) -> Result<World, Failure> {
+    if candidates.is_empty() {
+        // A missed announcement may still have a live listener. Never rediscover it by port alone.
+        let world = previous.ok_or(Failure::NoWorld)?;
+        let (_, status) = worlds.revalidate(world).await?;
+        return Ok(World {
+            candidate: world.candidate,
+            status,
+        });
+    }
     let mut checks = stream::iter(candidates)
         .map(|candidate| async move {
             let status = local_game(candidate.port.get()).await?;

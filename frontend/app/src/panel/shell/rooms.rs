@@ -16,7 +16,7 @@ use axlauncher_ui::{
     library::{self, Tone, button},
     page_scroll, quiet_dropdown, text_input, v_flex,
 };
-use std::path::PathBuf;
+use std::{num::NonZeroU16, path::PathBuf};
 
 mod guest;
 mod helper;
@@ -43,6 +43,7 @@ pub(in crate::panel) struct Form {
     role: Role,
     port: Entity<InputState>,
     manual_port: bool,
+    confirmed_port: Option<NonZeroU16>,
     discovery: Option<world::Discovery>,
     code: Entity<InputState>,
     advanced: bool,
@@ -66,6 +67,7 @@ impl Form {
             window: window.window_handle(),
             role: Role::Guest,
             manual_port: false,
+            confirmed_port: None,
             discovery: None,
             port: cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "rooms.port"))),
             code: cx.new(|cx| {
@@ -133,7 +135,7 @@ impl RootView {
     pub(in crate::panel) fn bind_rooms(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         cx.subscribe_self(|v, _: &Page, cx| v.room_page_changed(cx))
             .detach();
-        cx.observe(&self.rooms.port, |v, _, cx| v.watch_world(cx))
+        cx.subscribe_in(&self.rooms.port, window, Self::port_input)
             .detach();
         cx.subscribe_in(&self.rooms.code, window, Self::invite_input)
             .detach();
@@ -159,7 +161,8 @@ impl RootView {
         self.watch_world(cx);
         if self.rooms.loading_nodes && matches!(view.phase, Phase::Idle | Phase::Failed) {
             self.rooms.loading_nodes = false;
-        } else if self.page == Page::Rooms && view.phase == Phase::Idle {
+        }
+        if view.phase == Phase::Idle {
             self.load_missing_nodes(cx);
         }
         self.accounts
@@ -321,14 +324,19 @@ impl RootView {
             Self::room_action("rooms.cancel", false, cx)
                 .debug_selector(|| "room-cancel".into())
                 .disabled(phase == Phase::Stopping)
-                .on_click(cx.listener(|v, _, _, cx| {
-                    rooms::stop(&v.events);
-                    cx.notify();
-                })),
+                .on_click(cx.listener(|v, _, _, cx| v.cancel_room_request(cx))),
             cx,
         )
         .into_any_element()
     }
+    fn cancel_room_request(&mut self, cx: &mut Context<'_, Self>) {
+        if self.rooms.loading_nodes {
+            self.rooms.advanced = false;
+        }
+        rooms::stop(&self.events);
+        cx.notify();
+    }
+
     fn cleanup_notice(&self, view: &Snapshot, cx: &Context<'_, Self>) -> AnyElement {
         library::preference_row(
             div().flex_1().child(tr(cx, "rooms.cleanup")),
@@ -343,9 +351,7 @@ impl RootView {
     }
     fn room_page_changed(&mut self, cx: &mut Context<'_, Self>) {
         self.watch_world(cx);
-        if self.page == Page::Rooms {
-            self.load_missing_nodes(cx);
-        }
+        self.load_missing_nodes(cx);
     }
 }
 

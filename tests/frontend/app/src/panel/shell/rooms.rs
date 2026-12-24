@@ -42,6 +42,17 @@ fn protected_retries_keep_the_password_only_until_join_succeeds() -> gpui::Resul
     Ok(())
 }
 
+fn wait_for_room_setup(app: &TestAppContext, view: &Entity<RootView>) {
+    use std::time::{Duration, Instant};
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while app.read(|cx| rooms::snapshot(&view.read(cx).events).phase == Phase::Preparing) {
+        assert!(Instant::now() < deadline, "room recovery did not finish");
+        app.run_until_parked();
+        std::thread::yield_now();
+    }
+    app.run_until_parked();
+}
+
 fn rooms_window(
     app: &TestAppContext,
     startup: crate::Startup,
@@ -53,13 +64,14 @@ fn rooms_window(
             cx.new(|cx| RootView::new(startup, window, cx))
         })
     })?;
+    wait_for_room_setup(app, &view);
     Ok((VisualTestContext::from_window(handle, app), view))
 }
 
 #[test]
 fn a_room_preview_needs_no_live_account_or_network() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
     let (mut window, view) = rooms_window(&app, crate::Startup::from_snapshot(snapshot))?;
@@ -150,7 +162,7 @@ fn click(window: &mut VisualTestContext, id: &'static str) {
 #[test]
 fn sakura_discovers_worlds_until_switching_roles_or_leaving_rooms() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
     let (mut window, view) = rooms_window(&app, crate::Startup::from_snapshot(snapshot))?;
@@ -169,13 +181,15 @@ fn sakura_discovers_worlds_until_switching_roles_or_leaving_rooms() -> gpui::Res
     click(&mut window, "room-manual-port");
     assert!(window.debug_bounds("room-port-input").is_some());
     view.update_in(&mut window, |v, w, cx| {
-        v.rooms.port.update(cx, |s, cx| s.set_value("70000", w, cx));
+        v.rooms
+            .port
+            .update(cx, |s, cx| s.replace_all("70000", w, cx));
     });
     draw(&mut window);
     assert!(window.debug_bounds("room-port-error").is_some());
     assert!(app.read(|cx| view.read(cx).rooms.discovery.is_none()));
     view.update_in(&mut window, |v, w, cx| {
-        v.rooms.port.update(cx, |s, cx| s.set_value("", w, cx));
+        v.rooms.port.update(cx, |s, cx| s.replace_all("", w, cx));
     });
     draw(&mut window);
     assert!(window.debug_bounds("room-port-error").is_none());
@@ -225,7 +239,7 @@ fn with_room_session(
     check: impl FnOnce(&mut VisualTestContext),
 ) -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
     let (handle, _) = app.update(|cx| {

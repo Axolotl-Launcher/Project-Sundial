@@ -161,8 +161,13 @@ impl DesktopEvents {
         self.worlds.track(marker)
     }
     /// Read-only discovery can run alongside node requests.
-    pub fn discover_world(&self, reported: Option<NonZeroU16>) -> Result<World, Failure> {
-        self.runtime().block_on(self.worlds.discover(reported))
+    pub fn discover_world(
+        &self,
+        reported: Option<NonZeroU16>,
+        previous: Option<&World>,
+    ) -> Result<World, Failure> {
+        self.runtime()
+            .block_on(self.worlds.discover(reported, previous))
     }
 }
 

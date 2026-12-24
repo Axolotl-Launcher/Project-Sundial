@@ -31,11 +31,11 @@ pub enum Error {
 }
 
 #[derive(Deserialize, Clone, Debug, PartialEq, Eq)]
-pub struct Node {
+struct Node {
     #[serde(skip)]
-    pub id: u32,
-    pub name: String,
-    pub host: String,
+    id: u32,
+    name: String,
+    host: String,
     vip: u32,
     flag: u32,
 }
@@ -47,7 +47,7 @@ impl Node {
             generation,
         })
     }
-    pub fn required(&self) -> bool {
+    fn required(&self) -> bool {
         self.flag & (1 << 8) != 0
     }
     fn eligible(&self, level: u32) -> bool {
@@ -116,16 +116,38 @@ impl Access {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Selection {
-    pub node: Node,
+    node: Node,
     generation: Uuid,
 }
 
 impl Selection {
+    pub fn id(&self) -> u32 {
+        self.node.id
+    }
+
+    pub fn name(&self) -> &str {
+        &self.node.name
+    }
+
+    pub fn host(&self) -> &str {
+        &self.node.host
+    }
+
+    pub fn requires_password(&self) -> bool {
+        self.node.required()
+    }
+
     pub fn connection(&self) -> ConnectionId {
         ConnectionId(Provider::SakuraFrp, self.generation)
     }
+}
+
+#[derive(Clone)]
+pub enum SakuraNode {
+    Automatic(ConnectionId),
+    Explicit(Selection),
 }
 
 pub(crate) fn invalid_key(response: &Response) -> bool {
@@ -221,6 +243,30 @@ impl<N: AuthNetwork> Access<N> {
         }
         Ok(choices)
     }
+
+    async fn resolve_node(
+        &self,
+        selection: &SakuraNode,
+        protect: bool,
+    ) -> Result<Selection, Error> {
+        let (connection, explicit) = match selection {
+            SakuraNode::Automatic(id) => (*id, None),
+            SakuraNode::Explicit(choice) => (choice.connection(), Some(choice)),
+        };
+        if connection != ConnectionId(Provider::SakuraFrp, self.generation)
+            || !protect && explicit.is_some_and(Selection::requires_password)
+        {
+            return Err(Error::Restricted);
+        }
+        let mut nodes = self.options().await?.into_iter();
+        match explicit {
+            Some(selected) => nodes.find(|node| node == selected).ok_or(Error::Changed),
+            None => nodes
+                .find(|node| protect || !node.requires_password())
+                .ok_or(Error::Restricted),
+        }
+    }
+
     pub async fn recover(&self) -> Result<(), Error> {
         self.reconcile_tunnel(Recovery::Automatic).await
     }

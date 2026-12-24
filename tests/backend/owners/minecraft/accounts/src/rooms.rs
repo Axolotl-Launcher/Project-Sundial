@@ -65,6 +65,102 @@ fn catalog(nodes: Value) -> Vec<(u16, Value)> {
 }
 
 #[tokio::test]
+async fn automatic_hosting_uses_the_first_current_node_compatible_with_room_protection() {
+    let root = tempfile::tempdir().unwrap();
+    let mut nodes = json!({
+        "1": {"name":"Members","host":"vip.example.org","vip":1,"flag":4},
+        "2": {"name":"Protected","host":"protected.example.org","vip":0,"flag":260},
+        "3": {"name":"Open","host":"open.example.org","vip":0,"flag":4},
+        "4": {"name":"Another","host":"another.example.org","vip":0,"flag":4}
+    });
+    let access = open(&root, catalog(nodes.clone()));
+    let automatic = SakuraNode::Automatic(ConnectionId(Provider::SakuraFrp, access.generation));
+    assert_eq!(access.resolve_node(&automatic, true).await.unwrap().id(), 2);
+    access
+        .network
+        .0
+        .lock()
+        .unwrap()
+        .extend(catalog(nodes.clone()));
+    assert_eq!(
+        access.resolve_node(&automatic, false).await.unwrap().id(),
+        3
+    );
+
+    nodes["3"]["flag"] = json!(260);
+    nodes["4"]["flag"] = json!(260);
+    access.network.0.lock().unwrap().extend(catalog(nodes));
+    assert_eq!(
+        access.resolve_node(&automatic, false).await,
+        Err(Error::Restricted)
+    );
+    assert!(access.network.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn explicit_hosting_rechecks_the_entire_choice_and_never_substitutes_a_node() {
+    let root = tempfile::tempdir().unwrap();
+    let mut nodes = json!({
+        "1": {"name":"Other","host":"first.example.org","vip":0,"flag":4},
+        "2": {"name":"Chosen","host":"second.example.org","vip":0,"flag":260}
+    });
+    let access = open(&root, catalog(nodes.clone()));
+    let chosen = SakuraNode::Explicit(access.options().await.unwrap().pop().unwrap());
+    assert_eq!(
+        access.resolve_node(&chosen, false).await,
+        Err(Error::Restricted)
+    );
+    access
+        .network
+        .0
+        .lock()
+        .unwrap()
+        .extend(catalog(nodes.clone()));
+    assert_eq!(access.resolve_node(&chosen, true).await.unwrap().id(), 2);
+
+    nodes["2"]["host"] = json!("changed.example.org");
+    access.network.0.lock().unwrap().extend(catalog(nodes));
+    assert_eq!(
+        access.resolve_node(&chosen, true).await,
+        Err(Error::Changed)
+    );
+}
+
+#[tokio::test]
+async fn changing_grants_rejects_both_host_choices_before_any_new_request() {
+    let root = tempfile::tempdir().unwrap();
+    let mut access = open(
+        &root,
+        catalog(json!({
+            "2": {"name":"Chosen","host":"second.example.org","vip":0,"flag":4}
+        })),
+    );
+    let chosen = access.options().await.unwrap().pop().unwrap();
+    let automatic = SakuraNode::Automatic(chosen.connection());
+    access.generation = Uuid::new_v4();
+    let shimu = SakuraNode::Automatic(ConnectionId(Provider::Shimu, access.generation));
+    for selection in [automatic, SakuraNode::Explicit(chosen), shimu] {
+        assert_eq!(
+            access.resolve_node(&selection, true).await,
+            Err(Error::Restricted)
+        );
+    }
+    assert!(access.pending().unwrap().is_none());
+}
+
+#[tokio::test]
+async fn automatic_hosting_stops_if_the_service_reports_a_different_user() {
+    let root = tempfile::tempdir().unwrap();
+    let access = open(&root, vec![(200, json!({"id":43}))]);
+    let automatic = SakuraNode::Automatic(ConnectionId(Provider::SakuraFrp, access.generation));
+    assert_eq!(
+        access.resolve_node(&automatic, true).await,
+        Err(Error::Login)
+    );
+    assert!(access.pending().unwrap().is_none());
+}
+
+#[tokio::test]
 async fn the_authenticated_catalog_accepts_current_domains_and_ignores_empty_hosts() {
     let root = tempfile::tempdir().unwrap();
     let entries = json!({
@@ -80,10 +176,10 @@ async fn the_authenticated_catalog_accepts_current_domains_and_ignores_empty_hos
         choices[0].connection(),
         ConnectionId(Provider::SakuraFrp, access.generation)
     );
-    let node = &choices[0].node;
-    assert_eq!(node.id, 5);
-    assert_eq!(node.host, "frp-act.com");
-    assert!(node.required());
+    let node = &choices[0];
+    assert_eq!(node.id(), 5);
+    assert_eq!(node.host(), "frp-act.com");
+    assert!(node.requires_password());
 }
 
 #[tokio::test]

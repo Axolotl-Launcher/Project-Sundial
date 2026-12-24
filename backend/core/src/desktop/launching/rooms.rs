@@ -8,7 +8,7 @@ use super::{
     events::{DesktopEvents, rooms::Attempt},
 };
 use axlauncher_accounts::rooms::{Access, Error, Forward};
-pub use axlauncher_accounts::rooms::{Recovery, Selection};
+pub use axlauncher_accounts::rooms::{Recovery, SakuraNode, Selection};
 pub use axlauncher_multiplayer::{Failure, Invite, Node, Probe, ProbeFailure, World};
 use axlauncher_multiplayer::{RoomClient, Terracotta, join_sakura};
 use axlauncher_storage::{AccountPaths, rooms::Lease};
@@ -31,7 +31,7 @@ pub enum Request {
     HostSakura {
         world: World,
         source: Option<PathBuf>,
-        selection: Selection,
+        selection: SakuraNode,
         protected: bool,
     },
     HostTerracotta {

@@ -181,7 +181,10 @@ fn looking_for_a_world_does_not_interrupt_or_claim_a_room_operation() {
     let events = lifecycle.events();
     let mut request = Attempt::begin(&events, false).unwrap();
     for port in [None, NonZeroU16::new(25565)] {
-        assert!(matches!(events.discover_world(port), Err(Failure::NoWorld)));
+        assert!(matches!(
+            events.discover_world(port, None),
+            Err(Failure::NoWorld)
+        ));
         assert_eq!(snapshot(&events).phase, Phase::Preparing);
         assert!(!request.canceled());
     }

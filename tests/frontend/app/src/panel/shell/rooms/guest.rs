@@ -131,7 +131,7 @@ fn guest_join_flow(app: &TestAppContext, window: &mut VisualTestContext, view: &
 #[test]
 fn wide_guest_retries_keep_the_hosts_node_without_offering_a_picker() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
     let (mut window, view) = rooms_window(&app, crate::Startup::from_snapshot(snapshot))?;
@@ -144,7 +144,7 @@ fn wide_guest_retries_keep_the_hosts_node_without_offering_a_picker() -> gpui::R
 #[test]
 fn narrow_guest_retries_keep_the_hosts_node_without_offering_a_picker() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
     let (handle, view) = app.update(|cx| {
@@ -155,6 +155,7 @@ fn narrow_guest_retries_keep_the_hosts_node_without_offering_a_picker() -> gpui:
             cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
         })
     })?;
+    wait_for_room_setup(&app, &view);
     let mut window = VisualTestContext::from_window(handle, &app);
     window.simulate_resize(size(px(640.), px(850.)));
     guest_join_flow(&app, &mut window, &view);

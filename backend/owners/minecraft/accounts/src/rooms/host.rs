@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{Access, Error, Intent, Selection, Tunnel};
+use super::{Access, Error, Intent, SakuraNode, Tunnel};
 use axlauncher_launch::{contained::ContainedChild, listener::GamePort};
 use axlauncher_storage::rooms::HelperFiles;
 use std::{
@@ -45,30 +45,19 @@ impl Forward {
     pub async fn host(
         access: Access,
         source: &Path,
-        selection: &Selection,
+        selection: &SakuraNode,
         protect: bool,
         target: GamePort,
     ) -> Result<Forward, Error> {
         if !cfg!(all(windows, target_arch = "x86_64")) {
             return Err(Error::Client);
         }
-        if selection.generation != access.generation || !protect && selection.node.required() {
-            return Err(Error::Restricted);
-        }
+        let node = access.resolve_node(selection, protect).await?;
         let files = access.stage(source)?;
-        if !access
-            .options()
-            .await?
-            .iter()
-            .any(|s| s.node == selection.node)
-        {
-            return Err(Error::Changed);
-        }
         let local = target.live().ok_or(Error::Target)?;
         let password = protect.then(|| Uuid::new_v4().simple().to_string());
         let extra = directives(password.as_deref());
-        let node = &selection.node;
-        let mut intent = Intent::new(access.user.clone(), node.id, local.get(), protect);
+        let mut intent = Intent::new(access.user.clone(), node.id(), local.get(), protect);
         let result = access.start(&files, &mut intent, &extra, &target).await;
         let (child, remote) = match result {
             Ok(started) => started,
@@ -81,7 +70,7 @@ impl Forward {
             intent,
             target,
             password,
-            address: format!("{}:{remote}", node.host),
+            address: format!("{}:{remote}", node.host()),
             remote,
         };
         if let Err(error) = forward.ready().await {

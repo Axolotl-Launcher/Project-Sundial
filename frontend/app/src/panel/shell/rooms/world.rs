@@ -5,11 +5,11 @@ use super::*;
 use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_ui::{AsyncApp, BackgroundExecutor, Task, WeakEntity};
 use rooms::World;
-use std::{num::NonZeroU16, time::Duration};
+use std::time::Duration;
 
 pub(super) struct Discovery {
     port: Option<NonZeroU16>,
-    result: Result<World, Failure>,
+    result: Option<Result<World, Failure>>,
     _task: Task<()>,
 }
 
@@ -26,8 +26,47 @@ impl RootView {
         value.parse().map(Some).map_err(|_| Failure::Port)
     }
 
+    pub(super) fn port_input(
+        &mut self,
+        _: &Entity<InputState>,
+        event: &InputEvent,
+        _: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match event {
+            InputEvent::Change => {
+                self.watch_world(cx);
+                cx.notify();
+            }
+            InputEvent::PressEnter {
+                secondary: false,
+                shift: false,
+            } => self.confirm_port(cx),
+            _ => {}
+        }
+    }
+
+    fn confirm_port(&mut self, cx: &mut Context<'_, Self>) {
+        let Ok(Some(port)) = self.reported_port(cx) else {
+            return;
+        };
+        if self.page != Page::Rooms || self.rooms.role != Role::Host {
+            return;
+        }
+        self.rooms.confirmed_port = Some(port);
+        self.rooms.discovery = None;
+        self.watch_world(cx);
+        cx.notify();
+    }
+
     pub(super) fn detected_world(&self) -> Option<&World> {
-        self.rooms.discovery.as_ref()?.result.as_ref().ok()
+        self.rooms
+            .discovery
+            .as_ref()?
+            .result
+            .as_ref()?
+            .as_ref()
+            .ok()
     }
 
     pub(super) fn watch_world(&mut self, cx: &mut Context<'_, Self>) {
@@ -36,17 +75,23 @@ impl RootView {
             return;
         }
         let phase = rooms::snapshot(&self.events).phase;
-        if !(matches!(phase, Phase::Idle | Phase::Failed | Phase::Probing)
-            || phase == Phase::Preparing && self.rooms.loading_nodes)
-        {
+        if !matches!(
+            phase,
+            Phase::Idle | Phase::Failed | Phase::Probing | Phase::Stopping | Phase::Preparing
+        ) {
             self.rooms.discovery = None;
             return;
         }
-        let Ok(port) = self.reported_port(cx) else {
-            self.rooms.discovery = None;
-            cx.notify();
-            return;
+        let port = match self.reported_port(cx) {
+            Ok(None) => None,
+            Ok(port) if port == self.rooms.confirmed_port => port,
+            _ => {
+                self.rooms.confirmed_port = None;
+                self.rooms.discovery = None;
+                return;
+            }
         };
+        self.rooms.confirmed_port = port;
         if self
             .rooms
             .discovery
@@ -61,17 +106,23 @@ impl RootView {
             .spawn(async move |root, cx| Self::poll_world(events, port, executor, root, cx).await);
         self.rooms.discovery = Some(Discovery {
             port,
-            result: Err(Failure::NoWorld),
+            result: None,
             _task: task,
         });
         cx.notify();
     }
 
-    fn world_found(&mut self, result: Result<World, Failure>, cx: &mut Context<'_, Self>) {
+    fn world_found(
+        &mut self,
+        port: Option<NonZeroU16>,
+        result: Result<World, Failure>,
+        cx: &mut Context<'_, Self>,
+    ) {
         if let Some(discovery) = &mut self.rooms.discovery
-            && discovery.result != result
+            && discovery.port == port
+            && discovery.result.as_ref() != Some(&result)
         {
-            discovery.result = result;
+            discovery.result = Some(result);
             cx.notify();
         }
     }
@@ -88,6 +139,7 @@ impl RootView {
             .label(tr(cx, key))
             .on_click(cx.listener(move |v, _, _, cx| {
                 v.rooms.manual_port = !manual;
+                v.rooms.confirmed_port = None;
                 v.watch_world(cx);
                 cx.notify();
             }));
@@ -98,59 +150,85 @@ impl RootView {
             cx,
         )
         .debug_selector(|| "room-world-panel".into())
-        .when(manual, |group| {
-            group.child(
-                div().debug_selector(|| "room-port-input".into()).child(
-                    text_input(&self.rooms.port, false, cx)
-                        .id("room-port")
-                        .aria_label(tr(cx, "rooms.port-label"))
-                        .w_full(),
-                ),
-            )
-        })
-        .child(self.world_status(cx))
+        .when(manual, |group| group.child(self.manual_input(cx)))
+        .children(self.world_status(cx))
         .into_any_element()
     }
 
-    fn world_status(&self, cx: &App) -> AnyElement {
-        let failure = match &self.rooms.discovery {
-            Some(Discovery {
-                result: Ok(world), ..
-            }) => {
-                return h_flex()
-                    .gap_2()
-                    .child(
-                        Icon::new(DesignIcon::Activity)
-                            .size_4()
-                            .text_color(cx.theme().success),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(world.status.version.clone()),
-                    )
-                    .child(format!("{} {}", tr(cx, "rooms.port-label"), world.port()))
-                    .into_any_element();
+    fn manual_input(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let input = text_input(&self.rooms.port, false, cx)
+            .id("room-port")
+            .aria_label(tr(cx, "rooms.port-label"))
+            .w_full();
+        let confirm = Self::room_action("rooms.confirm-port", false, cx)
+            .debug_selector(|| "room-confirm-port".into())
+            .disabled(!matches!(self.reported_port(cx), Ok(Some(_))))
+            .on_click(cx.listener(|v, _, _, cx| v.confirm_port(cx)));
+        h_flex()
+            .gap_2()
+            .child(
+                div()
+                    .debug_selector(|| "room-port-input".into())
+                    .flex_1()
+                    .min_w_0()
+                    .child(input),
+            )
+            .child(confirm)
+            .into_any_element()
+    }
+
+    fn world_status(&self, cx: &App) -> Option<AnyElement> {
+        let failure = match self
+            .rooms
+            .discovery
+            .as_ref()
+            .and_then(|d| d.result.as_ref())
+        {
+            Some(Ok(world)) => {
+                return Some(
+                    h_flex()
+                        .debug_selector(|| "room-world-found".into())
+                        .gap_2()
+                        .child(
+                            Icon::new(DesignIcon::Activity)
+                                .size_4()
+                                .text_color(cx.theme().success),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .truncate()
+                                .child(world.status.version.clone()),
+                        )
+                        .child(format!("{} {}", tr(cx, "rooms.port-label"), world.port()))
+                        .into_any_element(),
+                );
             }
-            Some(Discovery {
-                result: Err(error), ..
-            }) => *error,
-            None => self.reported_port(cx).err().unwrap_or(Failure::NoWorld),
+            Some(Err(error)) => *error,
+            None if self.rooms.discovery.is_some() => {
+                return Some(Self::room_note("rooms.finding-world", cx));
+            }
+            None => self.reported_port(cx).err()?,
         };
         if failure == Failure::Conflict && self.rooms.provider == Provider::Terracotta {
-            return Self::room_note("rooms.binding", cx);
+            return Some(Self::room_note("rooms.binding", cx));
         }
-        if failure == Failure::NoWorld {
-            return Self::room_note("rooms.lan", cx);
-        }
-        div()
-            .debug_selector(|| "room-port-error".into())
-            .text_sm()
-            .text_color(cx.theme().danger)
-            .child(tr(cx, Self::room_error(failure)))
-            .into_any_element()
+        let key = match failure {
+            Failure::NoWorld | Failure::Ownership if self.rooms.confirmed_port.is_some() => {
+                "rooms.port-missing"
+            }
+            Failure::NoWorld => return Some(Self::room_note("rooms.lan", cx)),
+            _ => Self::room_error(failure),
+        };
+        Some(
+            div()
+                .debug_selector(|| "room-port-error".into())
+                .text_sm()
+                .text_color(cx.theme().danger)
+                .child(tr(cx, key))
+                .into_any_element(),
+        )
     }
 
     async fn poll_world(
@@ -160,14 +238,15 @@ impl RootView {
         root: WeakEntity<Self>,
         cx: &mut AsyncApp,
     ) {
-        if port.is_some() {
-            executor.timer(Duration::from_millis(300)).await;
-        }
+        let mut previous = None;
         while {
             let source = events.clone();
-            let check = futures::future::lazy(move |_| source.discover_world(port));
+            let check =
+                futures::future::lazy(move |_| source.discover_world(port, previous.as_ref()));
             let result = executor.spawn(check).await;
-            root.update(cx, |v, cx| v.world_found(result, cx)).is_ok()
+            previous = result.as_ref().ok().filter(|_| port.is_none()).cloned();
+            root.update(cx, |v, cx| v.world_found(port, result, cx))
+                .is_ok()
         } {
             executor.timer(Duration::from_secs(2)).await;
         }

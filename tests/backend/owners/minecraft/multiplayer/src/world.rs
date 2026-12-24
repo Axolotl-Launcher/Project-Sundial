@@ -25,7 +25,10 @@ async fn without_a_verified_spawn_even_an_explicit_port_is_not_a_world() {
     pending.spawned(std::process::id());
     pending.reported(port);
     for hint in [None, Some(port)] {
-        assert!(matches!(worlds.discover(hint).await, Err(Failure::NoWorld)));
+        assert!(matches!(
+            worlds.discover(hint, None).await,
+            Err(Failure::NoWorld)
+        ));
     }
 }
 
@@ -97,10 +100,14 @@ async fn multiple_games_require_a_verified_manual_choice() {
     one.reported(first.port);
     two.reported(second.port);
     assert!(matches!(
-        worlds.discover(None).await,
+        worlds.discover(None, None).await,
         Err(Failure::Conflict)
     ));
-    let selected = worlds.discover(Some(first.port)).await.unwrap();
+    let selected = worlds.discover(Some(first.port), None).await.unwrap();
+    assert!(matches!(
+        worlds.discover(None, Some(&selected)).await,
+        Err(Failure::Conflict)
+    ));
     assert_eq!(selected.status.protocol, 767);
     assert_eq!(selected.port(), first.port);
     assert!(worlds.target(&selected).await.is_ok());
@@ -120,17 +127,20 @@ async fn multiple_games_require_a_verified_manual_choice() {
     ));
     one.reported(first.port);
     assert!(worlds.verify(&selected).is_err());
-    let previous = worlds.discover(Some(first.port)).await.unwrap();
+    let previous = worlds.discover(Some(first.port), None).await.unwrap();
     one.world_started();
     assert!(worlds.verify(&previous).is_err());
     one.reported(first.port);
     assert!(worlds.target(&previous).await.is_err());
-    let next = worlds.discover(Some(first.port)).await.unwrap();
+    let next = worlds.discover(Some(first.port), None).await.unwrap();
     drop(one);
     assert!(worlds.verify(&next).is_err());
-    assert_eq!(worlds.discover(None).await.unwrap().port(), second.port);
+    assert_eq!(
+        worlds.discover(None, Some(&next)).await.unwrap().port(),
+        second.port
+    );
     assert!(matches!(
-        worlds.discover(Some(first.port)).await,
+        worlds.discover(Some(first.port), None).await,
         Err(Failure::Ownership)
     ));
 }
@@ -146,11 +156,51 @@ async fn only_announcements_from_the_tracked_process_can_be_considered() {
     assert_eq!(hints[0].port, game.port);
     launch.reported(foreign);
     assert!(owned(&worlds.games().unwrap(), None, &[]).is_empty());
-    let selected = worlds.discover(Some(game.port)).await.unwrap();
+    let selected = worlds.discover(Some(game.port), None).await.unwrap();
+    assert!(matches!(
+        worlds.discover(Some(foreign), Some(&selected)).await,
+        Err(Failure::Ownership)
+    ));
     launch.reported(game.port);
     worlds.verify(&selected).unwrap();
     drop(game);
     assert!(worlds.verify(&selected).is_err());
+    assert!(matches!(
+        check_worlds(&worlds, vec![], Some(&selected)).await,
+        Err(Failure::Ownership)
+    ));
+}
+
+#[tokio::test]
+async fn missed_announcements_require_the_same_live_world_and_protocol() {
+    let worlds = Worlds::default();
+    let (game, launch) = Fixture::start(&worlds);
+    let advertised = owned(&worlds.games().unwrap(), None, &[game.port]);
+    let mut previous = check_worlds(&worlds, advertised, None).await.unwrap();
+    previous.status.players = Some((3, 8));
+    let refreshed = worlds.discover(None, Some(&previous)).await.unwrap();
+    assert!(refreshed.candidate == previous.candidate);
+    assert_eq!(refreshed.status.players, None);
+    assert_eq!(refreshed.port(), game.port);
+
+    previous.status.protocol += 1;
+    assert!(matches!(
+        check_worlds(&worlds, vec![], Some(&previous)).await,
+        Err(Failure::Ownership)
+    ));
+    launch.world_started();
+    assert!(matches!(
+        check_worlds(&worlds, vec![], Some(&refreshed)).await,
+        Err(Failure::Ownership)
+    ));
+    let replacement = worlds.track(launch.marker.clone());
+    drop(launch);
+    replacement.spawned(game.child.id());
+    assert!(worlds.discover(Some(game.port), None).await.is_ok());
+    assert!(matches!(
+        check_worlds(&worlds, vec![], Some(&refreshed)).await,
+        Err(Failure::NoWorld)
+    ));
 }
 
 #[tokio::test]
@@ -158,7 +208,12 @@ async fn a_second_world_blocks_terracotta_before_during_and_at_the_end_of_scanni
     let worlds = Worlds::default();
     let (first, _one) = Fixture::start(&worlds);
     let (second, two) = Fixture::start(&worlds);
-    let selected = worlds.discover(Some(first.port)).await.unwrap();
+    let selected = worlds.discover(Some(first.port), None).await.unwrap();
+    // Real broadcasts from a local Minecraft session would invalidate this timing test.
+    let quiet = async |_| {
+        tokio::task::yield_now().await;
+        vec![]
+    };
     let mut started = false;
     let opening = async {
         started = true;
@@ -167,7 +222,7 @@ async fn a_second_world_blocks_terracotta_before_during_and_at_the_end_of_scanni
         Err::<(), _>(Failure::Timeout)
     };
     assert_eq!(
-        worlds.guard_scanner(&selected, opening).await,
+        worlds.guard_scans(&selected, opening, quiet).await,
         Err(Failure::Binding)
     );
     assert!(started);
@@ -178,7 +233,7 @@ async fn a_second_world_blocks_terracotta_before_during_and_at_the_end_of_scanni
         Ok(())
     };
     assert_eq!(
-        worlds.guard_scanner(&selected, opening).await,
+        worlds.guard_scans(&selected, opening, quiet).await,
         Err(Failure::Binding)
     );
     assert!(!started);
@@ -190,8 +245,22 @@ async fn a_second_world_blocks_terracotta_before_during_and_at_the_end_of_scanni
         Ok(())
     };
     assert_eq!(
-        worlds.guard_scanner(&selected, opening).await,
+        worlds.guard_scans(&selected, opening, quiet).await,
         Err(Failure::Binding)
     );
     assert!(started);
+
+    two.world_started();
+    let conflict = async |_| {
+        vec![Announcement {
+            label: "other".into(),
+            port: second.port,
+        }]
+    };
+    assert_eq!(
+        worlds
+            .guard_scans(&selected, async { Ok(()) }, conflict)
+            .await,
+        Err(Failure::Binding)
+    );
 }
