@@ -4,16 +4,12 @@
 use super::Destination;
 
 #[test]
-fn private_rooms_supply_only_the_game_argument() {
-    let endpoint = "tunnel.natfrp.io:24567";
-    let room = Destination::room(endpoint).unwrap();
-    assert_eq!(room.arguments(), ["--quickPlayMultiplayer", endpoint]);
-    assert_eq!(room.address(), None);
-    assert_eq!(room.folder(), None);
-    assert!(!format!("{room:?}").contains(endpoint));
-    assert!(Destination::room("tunnel.natfrp.io:24567#pw").is_none());
-    assert_eq!(
-        Destination::server(endpoint).unwrap().address(),
-        Some(endpoint)
-    );
+fn only_servers_supply_an_address_for_history() {
+    let address = "server.example:24567";
+    let server = Destination::server(address).unwrap();
+    let world = Destination::world("My world").unwrap();
+    assert_eq!(server.address(), Some(address));
+    assert_eq!(world.address(), None);
+    assert!(!format!("{server:?}").contains(address));
+    assert!(!format!("{world:?}").contains("My world"));
 }

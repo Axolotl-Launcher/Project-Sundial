@@ -94,7 +94,7 @@ impl RootView {
         h_flex().min_w_0().child(dropdown).into_any_element()
     }
 
-    pub(in crate::panel) fn open_picker(
+    fn open_picker(
         root: &WeakEntity<Self>,
         menu: QuietMenu,
         window: &mut Window,

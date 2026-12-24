@@ -4,6 +4,34 @@
 use super::*;
 
 #[test]
+fn lan_markers_require_a_complete_nonzero_port_and_exclude_chat() {
+    let mut scanner = ConsoleScanner::default();
+    for message in [
+        "[14:03:02] [Render thread/INFO]: Local game hosted on port 25565",
+        "[INFO] Started serving on 25565",
+        "started serving on port   25565",
+        "Successfully opened port 25565!",
+    ] {
+        assert!(
+            matches!(scanner.observe(message), Some(ConsoleFact::LanPort(p)) if p.get() == 25565)
+        );
+    }
+    for message in [
+        "[CHAT] Local game hosted on port 25565",
+        "[System] [CHAT] Steve: Started serving on 12345",
+        "[Server thread/INFO]: <Steve>: Started serving on 12345",
+        "Successfully opened port 0",
+        "Started serving on +1234",
+        "Started serving on 65536",
+        "Started serving on 000123",
+        "Local game hosted on port 123abc",
+        "Local game hosted on port 123 456",
+    ] {
+        assert!(scanner.observe(message).is_none(), "{message}");
+    }
+}
+
+#[test]
 fn crash_markers_inside_xml_and_plain_chat_are_ignored() {
     let mut scanner = ConsoleScanner::default();
     assert!(

@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use axlauncher_multiplayer::Launch;
 use axlauncher_spi::game::{GameObserver, GameSignal};
 use axlauncher_storage::GameAccess;
 use std::{
     fs::File,
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, Mutex, OnceLock, Weak},
     time::Instant,
 };
 
@@ -65,7 +66,7 @@ fn version_lock_error(error: axlauncher_storage::LockError) -> LaunchFailure {
 /// The game-tree lock ends at spawn while the workspace lock follows the run.
 pub(super) fn observer(
     game: File,
-    spawned: impl Fn(u32) + Send + Sync + 'static,
+    tracking: Weak<Launch>,
     notice: impl Fn(Option<GameSignal>) + Send + Sync + 'static,
 ) -> (Arc<GameObserver>, Arc<OnceLock<Instant>>) {
     let started = Arc::new(OnceLock::new());
@@ -79,10 +80,21 @@ pub(super) fn observer(
                     .take(),
             );
             observed.get_or_init(Instant::now);
-            spawned(pid);
+            if let Some(launch) = tracking.upgrade() {
+                launch.spawned(pid);
+            }
             notice(None);
+        }
+        GameSignal::LanPort(port) => {
+            if let Some(launch) = tracking.upgrade() {
+                launch.reported(port);
+            }
         }
         signal => notice(Some(signal)),
     };
     (Arc::new(observer), started)
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/core/src/desktop/launching/process.rs"]
+mod tests;

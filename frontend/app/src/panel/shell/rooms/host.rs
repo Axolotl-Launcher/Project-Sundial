@@ -4,89 +4,22 @@
 use super::*;
 use axlauncher_core::desktop::rooms::{Selection, World};
 use axlauncher_ui::{QuietMenuItem, QuietSwitch, px, quiet_dropdown};
-use std::num::NonZeroU16;
 
 const HOST_SUPPORTED: bool = cfg!(all(windows, target_arch = "x86_64"));
 
 impl RootView {
-    fn launch_world(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if let Some(i) = self.instances.selected() {
-            let directory = i.location().directory().to_owned();
-            self.launch(&directory, window, cx);
-        }
-    }
     pub(super) fn host_form(
         &self,
         view: &Snapshot,
         wide: bool,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        let selected = self.instances.selected();
-        let world = view
-            .world
-            .as_ref()
-            .filter(|w| selected.is_some_and(|i| w.belongs_to(i.location().directory())));
+        let world = self.detected_world();
         Self::room_columns(
-            self.world_group(world, cx),
+            self.world_group(cx),
             self.sakura_host(view, world, cx),
             wide,
         )
-    }
-    fn world_group(&self, world: Option<&World>, cx: &Context<'_, Self>) -> AnyElement {
-        let selected = self.instances.selected();
-        let launch = Self::room_action("rooms.launch", false, cx)
-            .icon(DesignIcon::Play)
-            .disabled(selected.is_none_or(|i| self.launch_button_disabled(i, cx)))
-            .on_click(cx.listener(|v, _, window, cx| v.launch_world(window, cx)));
-        let scan = Self::room_action("rooms.verify", world.is_none(), cx)
-            .disabled(selected.is_none() || self.rooms.loading_nodes)
-            .on_click(cx.listener(|v, _, _, cx| v.verify_world(cx)));
-        library::settings_group(tr(cx, "rooms.world"), DesignIcon::Globe, cx)
-            .child(self.room_instance(cx))
-            .debug_selector(|| "room-world-panel".into())
-            .child(Self::room_note("rooms.lan", cx))
-            .child(Self::room_field(&self.rooms.port, "rooms.port-label", cx))
-            .child(
-                h_flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .justify_end()
-                    .child(launch)
-                    .child(scan),
-            )
-            .when_some(world, |col, w| {
-                col.child(div().py_2().child(format!(
-                    "{} · {} · 127.0.0.1:{} {}",
-                    tr(cx, "rooms.verified"),
-                    w.status.version,
-                    w.port(),
-                    w.label
-                )))
-            })
-            .child(Self::room_note("rooms.binding", cx))
-            .into_any_element()
-    }
-    fn verify_world(&mut self, cx: &mut Context<'_, Self>) {
-        let Some(selected) = self.instances.selected() else {
-            return;
-        };
-        let directory = selected.location().directory().to_owned();
-        let value = self.rooms.port.read(cx).value();
-        let reported = match Self::reported_port(value.trim()) {
-            Ok(port) => port,
-            Err(()) => {
-                self.rooms.problem = Some(Failure::Port);
-                cx.notify();
-                return;
-            }
-        };
-        self.room_request(
-            Request::Discover {
-                directory,
-                reported,
-            },
-            cx,
-        );
     }
     fn sign_in_for_room(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let panel = self.accounts.read(cx).connections();
@@ -188,11 +121,14 @@ impl RootView {
             HOST_SUPPORTED && (!login || self.rooms.loading_nodes),
             |group| group.child(self.sakura_nodes(selected, view.cleanup, cx)),
         )
-        .child(self.room_file(Provider::Sakura, cx))
-        .when(HOST_SUPPORTED && !login, |group| {
-            group.child(self.room_protection(selected, cx))
+        .when(!HOST_SUPPORTED || !login, |group| {
+            group.child(self.room_file(Provider::Sakura, cx))
         })
-        .child(Self::room_note("rooms.exposure", cx))
+        .when(HOST_SUPPORTED && !login, |group| {
+            group
+                .child(self.room_protection(selected, cx))
+                .child(Self::room_note("rooms.exposure", cx))
+        })
         .when(HOST_SUPPORTED && !login, |group| {
             group.child(h_flex().justify_end().child(create))
         })
@@ -326,18 +262,13 @@ impl RootView {
         let Some(selection) = self.selected_sakura(&view, cx).cloned() else {
             return;
         };
-        let Some(i) = self.instances.selected() else {
-            return;
-        };
-        let directory = i.location().directory().to_owned();
-        let Some(world) = view.world.filter(|w| w.belongs_to(&directory)) else {
+        let Some(world) = self.detected_world().cloned() else {
             return;
         };
         let protected = self.rooms.protected || selection.node.required();
         self.rooms.protected = true;
         self.room_request(
             Request::Host {
-                directory,
                 world,
                 source: self.rooms.frpc.clone(),
                 selection,
@@ -345,14 +276,6 @@ impl RootView {
             },
             cx,
         );
-    }
-    fn reported_port(raw: &str) -> Result<Option<NonZeroU16>, ()> {
-        if raw.is_empty() {
-            return Ok(None);
-        }
-        if !raw.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(());
-        }
-        raw.parse().map(Some).map_err(|_| ())
+        self.watch_world(cx);
     }
 }

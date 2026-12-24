@@ -11,6 +11,7 @@ use axlauncher_event::{
     EventScope, LifecyclePhase, Reservation,
 };
 use axlauncher_observability::{TraceContext, metric};
+use axlauncher_spi::game::GameSignal;
 
 use super::{DesktopEvents, LaunchFailure};
 use crate::desktop::events::publish_reserved;
@@ -211,7 +212,7 @@ impl Observation {
         self.notice(Some(state), None);
     }
 
-    fn notice(&self, state: Option<LaunchState>, signal: Option<axlauncher_spi::game::GameSignal>) {
+    fn notice(&self, state: Option<LaunchState>, signal: Option<GameSignal>) {
         publish_progress(
             &self.events,
             &self.initial,
@@ -223,9 +224,7 @@ impl Observation {
         );
     }
 
-    pub(super) fn game_notice(
-        &self,
-    ) -> impl Fn(Option<axlauncher_spi::game::GameSignal>) + Send + Sync + 'static {
+    pub(super) fn game_notice(&self) -> impl Fn(Option<GameSignal>) + Send + Sync + 'static {
         let events = self.events.clone();
         let initial = self.initial;
         let finished = Arc::clone(&self.finished);
@@ -341,7 +340,7 @@ fn publish_progress(
     delivered: &Mutex<Option<Delivery>>,
     snapshot: &Mutex<ProgressState>,
     state: Option<LaunchState>,
-    signal: Option<axlauncher_spi::game::GameSignal>,
+    signal: Option<GameSignal>,
 ) {
     let mut snapshot = snapshot
         .lock()
@@ -356,10 +355,10 @@ fn publish_progress(
         snapshot.event.state = state;
     }
     match signal {
-        Some(axlauncher_spi::game::GameSignal::Ready) => snapshot.event.state = LaunchState::Ready,
-        Some(axlauncher_spi::game::GameSignal::WindowShown) => snapshot.event.window_shown = true,
-        Some(axlauncher_spi::game::GameSignal::SlowStart) => snapshot.event.slow_start = true,
-        Some(axlauncher_spi::game::GameSignal::Spawned(_)) | None => {}
+        Some(GameSignal::Ready) => snapshot.event.state = LaunchState::Ready,
+        Some(GameSignal::WindowShown) => snapshot.event.window_shown = true,
+        Some(GameSignal::SlowStart) => snapshot.event.slow_start = true,
+        Some(GameSignal::Spawned(_) | GameSignal::LanPort(_)) | None => {}
     }
     if previous == snapshot.event {
         return;

@@ -105,20 +105,22 @@ impl RootView {
             .on_click(cx.listener(|v, _, w, cx| v.parse_invite(w, cx)));
         v_flex()
             .gap_4()
-            .child(Self::room_note("rooms.formats", cx))
-            .child(Self::room_field(&self.rooms.code, "rooms.code-label", cx))
+            .child(
+                text_input(&self.rooms.code, false, cx)
+                    .id("rooms.code")
+                    .aria_label(tr(cx, "rooms.code"))
+                    .w_full(),
+            )
             .when(separate, |col| {
                 col.child(
-                    div()
-                        .debug_selector(|| "room-password".into())
-                        .child(Self::room_field(
-                            &self.rooms.password,
-                            "rooms.password-label",
-                            cx,
-                        )),
+                    div().debug_selector(|| "room-password".into()).child(
+                        text_input(&self.rooms.password, false, cx)
+                            .id("rooms.password")
+                            .aria_label(tr(cx, "rooms.password"))
+                            .w_full(),
+                    ),
                 )
             })
-            .child(self.room_instance(cx))
             .child(h_flex().justify_end().child(review))
             .into_any_element()
     }
@@ -203,44 +205,43 @@ impl RootView {
                             .child(div().font_weight(FontWeight::SEMIBOLD).child(code.clone())),
                     )
                     .children(warning)
-                    .child(Self::room_note("rooms.peer", cx))
-                    .child(self.room_instance(cx))
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(crate::i18n::interpolate(
+                                tr(cx, "rooms.peer"),
+                                &[("player", &self.room_player(cx))],
+                            )),
+                    )
                     .child(self.room_file(Provider::Terracotta, cx));
-                (
-                    col,
-                    cfg!(all(windows, target_arch = "x86_64"))
-                        && self.accounts.read(cx).selected().is_some(),
-                )
+                (col, cfg!(all(windows, target_arch = "x86_64")))
             }
             Invite::Sakura { password, .. } => {
-                let key = password
-                    .as_ref()
-                    .map_or("rooms.address-only", |_| "rooms.with-password");
                 let col = v_flex()
                     .gap_3()
                     .child(format!("SakuraFrp · {}", invite.destination()))
-                    .child(Self::room_note(key, cx))
-                    .child(Self::room_note("rooms.auth", cx))
-                    .child(self.room_instance(cx));
+                    .children(password.as_ref().map(|_| Self::room_note("rooms.auth", cx)));
                 (col, true)
             }
         }
+    }
+
+    fn room_player(&self, cx: &App) -> String {
+        self.accounts
+            .read(cx)
+            .selected()
+            .map_or_else(|| "Anonymous".to_owned(), |player| player.name().to_owned())
     }
 
     fn confirm_join(&mut self, cx: &mut Context<'_, Self>) {
         let Some(invite) = self.rooms.join_invite() else {
             return;
         };
-        let player = self
-            .accounts
-            .read(cx)
-            .selected()
-            .map(|a| a.name().to_owned())
-            .unwrap_or_default();
         self.room_request(
             Request::Join {
                 invite,
-                player,
+                player: self.room_player(cx),
                 source: self.rooms.terra.clone(),
                 node: self.rooms.chosen_node(),
             },

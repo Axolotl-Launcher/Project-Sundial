@@ -9,18 +9,28 @@ fn a_room_recovers_after_sporadic_misses_and_stops_after_three_in_a_row() {
     let mut misses = Misses::default();
     let mut view = Snapshot::default();
     assert_eq!(misses.observe(false, Failure::Lost), Ok(false));
-    view.refresh_status(None);
+    view.refresh_status(false);
     assert_eq!(view.phase, Phase::Degraded);
     assert_eq!(misses.observe(true, Failure::Lost), Ok(true));
-    view.refresh_status(Some(GameStatus {
-        version: "test".into(),
-        protocol: 1,
-        players: None,
-    }));
+    view.refresh_status(true);
     assert_eq!(view.phase, Phase::Active);
     assert_eq!(misses.observe(false, Failure::Lost), Ok(false));
     assert_eq!(misses.observe(false, Failure::Lost), Ok(false));
     assert_eq!(misses.observe(false, Failure::Lost), Err(Failure::Lost));
+}
+
+#[test]
+fn looking_for_a_world_does_not_interrupt_or_claim_a_room_operation() {
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let events = lifecycle.events();
+    let mut request = Attempt::begin(&events, false).unwrap();
+    for port in [None, NonZeroU16::new(25565)] {
+        assert!(matches!(events.discover_world(port), Err(Failure::NoWorld)));
+        assert_eq!(snapshot(&events).phase, Phase::Preparing);
+        assert!(!request.canceled());
+    }
+    request.finish(Ok(()));
+    assert_eq!(snapshot(&events).phase, Phase::Idle);
 }
 
 #[test]

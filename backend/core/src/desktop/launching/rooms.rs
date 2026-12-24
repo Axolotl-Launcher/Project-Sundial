@@ -20,15 +20,10 @@ use std::{num::NonZeroU16, path::PathBuf, sync::Arc, time::Duration};
 mod helpers;
 
 pub enum Request {
-    Discover {
-        directory: PathBuf,
-        reported: Option<NonZeroU16>,
-    },
     Probe,
     Nodes,
     Recover(Recovery),
     Host {
-        directory: PathBuf,
         world: World,
         source: Option<PathBuf>,
         selection: Selection,
@@ -45,6 +40,7 @@ pub enum Request {
 pub fn snapshot(events: &DesktopEvents) -> Snapshot {
     events.room_snapshot()
 }
+
 pub fn stop(events: &DesktopEvents) {
     events.stop_room()
 }
@@ -157,14 +153,6 @@ impl Attempt {
                 let dns = axlauncher_worker::dns_resolution();
                 self.registry.probes.refresh(dns, |p| self.probed(p)).await;
             }
-            Request::Discover {
-                directory,
-                reported,
-            } => {
-                self.update(|s| s.world = None);
-                let world = self.worlds.discover(&directory, reported).await?;
-                self.update(|s| s.world = Some(world));
-            }
             Request::Nodes => {
                 self.update(|s| s.nodes.clear());
                 let nodes = access(accounts).await?.options().await.map_err(service)?;
@@ -179,7 +167,7 @@ impl Attempt {
             } => {
                 let source = client.ok_or(Failure::Helper)?.executable;
                 let access = access(accounts).await?;
-                let target = self.worlds.target(&world)?;
+                let target = self.worlds.target(&world).await?;
                 self.update(|s| s.phase = Phase::Opening);
                 let forward = Forward::host(access, &source, &selection, protected, target)
                     .await
@@ -219,7 +207,6 @@ impl Attempt {
     }
 
     async fn host(&self, world: World, forward: Forward) -> Result<Connection, Failure> {
-        self.update(|s| s.world = None);
         if let Err(reason) = self.worlds.verify(&world) {
             forward.stop().await.map_err(service)?;
             return Err(reason);
@@ -227,8 +214,6 @@ impl Attempt {
         self.activate(Active {
             address: forward.address().to_owned(),
             invitation: Some(forward.invitation()),
-            status: world.status.clone(),
-            terracotta: false,
         });
         Ok(Connection::Host(Box::new(forward), world))
     }
@@ -242,12 +227,10 @@ impl Attempt {
         node: Option<Node>,
     ) -> Result<Connection, Failure> {
         if let Invite::Sakura { ref host, port, .. } = invite {
-            let status = join_sakura(&invite).await?;
+            join_sakura(&invite).await?;
             self.activate(Active {
                 address: invite.destination(),
                 invitation: None,
-                status,
-                terracotta: false,
             });
             return Ok(Connection::Direct(host.clone(), port));
         }
@@ -265,12 +248,10 @@ impl Attempt {
         .await;
         let probes = self.registry.probes.recent(dns).unwrap_or_default();
         self.update(|s| s.probes = probes);
-        let (helper, address, status) = joined?;
+        let (helper, address, _) = joined?;
         self.activate(Active {
             address,
             invitation: None,
-            status,
-            terracotta: true,
         });
         Ok(Connection::Guest(Box::new(helper)))
     }
@@ -291,7 +272,7 @@ impl Attempt {
             Connection::Direct(..) => true,
         };
         if !healthy {
-            self.update(|s| s.refresh_status(None));
+            self.update(|s| s.refresh_status(false));
             return Ok(());
         }
         if !refresh {
@@ -301,7 +282,7 @@ impl Attempt {
         if matches!(connection, Connection::Host(..)) {
             misses.observe(status.is_some(), Failure::Lost)?;
         }
-        self.update(|s| s.refresh_status(status));
+        self.update(|s| s.refresh_status(status.is_some()));
         Ok(())
     }
     async fn monitor(&self, connection: &mut Connection) -> Result<(), Failure> {

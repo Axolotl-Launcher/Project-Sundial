@@ -4,6 +4,7 @@
 //! Desktop launch orchestration across profiles, authentication and local files.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use axlauncher_event::{EventId, EventScope, ReserveError};
 use axlauncher_launch::{
@@ -328,10 +329,8 @@ impl LaunchAttempt {
                 .fail(LaunchFailure::Failed("Missing game launch marker.".into()))
                 .await;
         };
-        let (tracking, spawned) = self
-            .events
-            .track_world(self.job.instance_directory().to_owned(), marker);
-        let (observer, started) = process::observer(game, spawned, running);
+        let tracking = Arc::new(self.events.track_world(marker));
+        let (observer, started) = process::observer(game, Arc::downgrade(&tracking), running);
         let result = flow::launch_observed(
             &java,
             &axlauncher_launch::ProcessLauncher,

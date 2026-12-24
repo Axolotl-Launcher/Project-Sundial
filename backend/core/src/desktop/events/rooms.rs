@@ -7,7 +7,7 @@ use axlauncher_event::{
     EventCategory, EventEnvelope, EventOrigin, EventPayload, EventScope, LifecyclePhase,
     Reservation,
 };
-use axlauncher_multiplayer::{Failure, GameStatus, Probe, Probes, World, Worlds};
+use axlauncher_multiplayer::{Failure, Probe, Probes, World, Worlds};
 use std::{
     num::NonZeroU16,
     sync::{Arc, Condvar, Mutex, MutexGuard},
@@ -34,7 +34,6 @@ pub enum Phase {
 pub struct Snapshot {
     pub phase: Phase,
     pub failure: Option<Failure>,
-    pub world: Option<World>,
     pub nodes: Vec<Selection>,
     pub probes: Vec<Probe>,
     pub active: Option<Active>,
@@ -42,15 +41,12 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
-    pub(in crate::desktop) fn refresh_status(&mut self, status: Option<GameStatus>) {
-        self.phase = if status.is_some() {
+    pub(in crate::desktop) fn refresh_status(&mut self, reachable: bool) {
+        self.phase = if reachable {
             Phase::Active
         } else {
             Phase::Degraded
         };
-        if let (Some(active), Some(status)) = (&mut self.active, status) {
-            active.status = status;
-        }
     }
 }
 
@@ -58,8 +54,6 @@ impl Snapshot {
 pub struct Active {
     pub address: String,
     pub invitation: Option<String>,
-    pub status: GameStatus,
-    pub terracotta: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -147,13 +141,13 @@ impl DesktopEvents {
     }
     pub(in crate::desktop) fn track_world(
         &self,
-        directory: std::path::PathBuf,
         marker: axlauncher_storage::GameMarker,
-    ) -> (
-        axlauncher_multiplayer::Launch,
-        impl Fn(u32) + Send + Sync + use<>,
-    ) {
-        self.worlds.track(directory, marker)
+    ) -> axlauncher_multiplayer::Launch {
+        self.worlds.track(marker)
+    }
+    /// Read-only discovery can run alongside a SakuraFrp node request.
+    pub fn discover_world(&self, reported: Option<NonZeroU16>) -> Result<World, Failure> {
+        self.runtime().block_on(self.worlds.discover(reported))
     }
 }
 

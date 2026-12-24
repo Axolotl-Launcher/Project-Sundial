@@ -99,22 +99,12 @@ impl RootView {
             ),
             None => None,
         };
-        let title = v_flex()
+        let title = div()
             .min_w_0()
             .flex_1()
-            .child(
-                div()
-                    .text_sm()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(label.clone()),
-            )
-            .child(
-                div()
-                    .truncate()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(node.endpoint),
-            );
+            .text_sm()
+            .font_weight(FontWeight::MEDIUM)
+            .child(label.clone());
         let result = h_flex()
             .gap_1()
             .debug_selector(move || format!("room-result-{}", node.id))
@@ -192,11 +182,6 @@ impl RootView {
                 v.rooms.problem = v.rooms.problem.filter(|e| *e != Failure::Node);
                 cx.notify();
             }));
-        let hint = match choice {
-            None => "rooms.auto-hint",
-            Some(n) if n.builtin => "rooms.builtin",
-            Some(_) => "rooms.extra",
-        };
         let non_public = view
             .probes
             .iter()
@@ -209,9 +194,10 @@ impl RootView {
         )
         .debug_selector(|| "room-node-panel".into())
         .gap_3()
-        .child(Self::room_note("rooms.candidates", cx))
         .child(options)
-        .child(Self::room_note(hint, cx))
+        .when(choice.is_some(), |group| {
+            group.child(Self::room_note("rooms.candidates", cx))
+        })
         .when(non_public, |group| {
             group.child(Self::room_note("rooms.dns-help", cx))
         })

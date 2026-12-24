@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use axlauncher_core::desktop::{launching::quick, rooms::Active};
 use axlauncher_ui::ClipboardItem;
 
 impl RootView {
@@ -10,98 +9,51 @@ impl RootView {
         let Some(active) = view.active.as_ref() else {
             return div().into_any_element();
         };
-        let hosting = active.invitation.is_some();
-        let ok = view.phase == Phase::Active;
-        let title = if active.terracotta {
-            "rooms.terracotta"
-        } else {
-            "connections.sakura"
+        let (title, key, value) = match &active.invitation {
+            Some(invite) => ("rooms.sharing", "rooms.copy", invite),
+            None => ("rooms.direct", "rooms.copy-address", &active.address),
         };
-        let status = if !ok {
-            "rooms.degraded"
-        } else if hosting {
-            "rooms.sharing"
-        } else {
-            "rooms.ready"
-        };
-        let players = active.status.players.map_or_else(
-            || tr(cx, "rooms.unknown-count").to_owned(),
-            |(now, max)| format!("{} {now}/{max}", tr(cx, "rooms.players")),
-        );
-        let game = if ok {
-            format!(
-                "{} · {} · {} {} · {players}",
-                tr(cx, status),
-                active.status.version,
-                tr(cx, "rooms.protocol"),
-                active.status.protocol
-            )
-        } else {
-            tr(cx, status).to_owned()
-        };
-        let destination = library::preference_row(
-            div().child(active.address.clone()),
-            Self::copy_room_value("rooms.copy-address", active.address.clone(), cx),
+        let value = value.clone();
+        let copy = Self::room_action(key, true, cx)
+            .debug_selector(|| "room-copy-address".into())
+            .icon(DesignIcon::Copy)
+            .on_click(cx.listener(move |v, _, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(value.clone()));
+                v.show_operation_success(tr(cx, "rooms.copied").to_owned());
+                cx.notify();
+            }));
+        library::settings_group_with_actions(
+            tr(cx, title),
+            DesignIcon::Network,
+            Some(self.end_controls(active.invitation.is_some(), cx)),
             cx,
-        );
-        let group = library::settings_group(tr(cx, title), DesignIcon::Network, cx)
-            .child(div().py_2().child(game))
-            .child(destination);
-        let group = if let Some(invitation) = &active.invitation {
-            let label = invitation
+        )
+        .child(
+            h_flex()
+                .w_full()
+                .flex_wrap()
+                .gap_3()
+                .child(
+                    div()
+                        .min_w_0()
+                        .text_xl()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(active.address.clone()),
+                )
+                .child(copy),
+        )
+        .when(view.phase == Phase::Degraded, |group| {
+            group.child(Self::room_note("rooms.degraded", cx))
+        })
+        .when_some(active.invitation.as_ref(), |group, invite| {
+            let label = invite
                 .split_once('#')
                 .map_or("rooms.public", |_| "rooms.secret");
-            group.child(library::preference_row(
-                Self::room_note(label, cx),
-                Self::copy_room_value("rooms.copy", invitation.clone(), cx),
-                cx,
-            ))
-        } else {
-            group
-                .child(self.room_instance(cx))
-                .child(self.room_play(active, ok, cx))
-        };
-        group
-            .child(self.end_controls(hosting, cx))
-            .into_any_element()
+            group.child(Self::room_note(label, cx))
+        })
+        .into_any_element()
     }
-    fn room_play(&self, active: &Active, ok: bool, cx: &Context<'_, Self>) -> AnyElement {
-        let supported = self.instances.selected().is_some_and(|i| {
-            quick::supported(i) && !quick::needs_install(i) && !self.launch_button_disabled(i, cx)
-        });
-        let launch = Self::room_action("rooms.play", true, cx)
-            .disabled(!ok || !supported)
-            .on_click(cx.listener(|v, _, w, cx| v.play_room(w, cx)));
-        let mut body = v_flex()
-            .gap_2()
-            .child(library::preference_row(
-                Self::room_note("rooms.direct", cx),
-                launch,
-                cx,
-            ))
-            .child(Self::room_note("rooms.mismatch", cx))
-            .child(Self::room_note("rooms.game-log", cx));
-        if !active.terracotta {
-            body = body.child(Self::room_note("rooms.expires", cx));
-        }
-        body.into_any_element()
-    }
-    fn play_room(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let view = rooms::snapshot(&self.events);
-        let Some(active) = view.active.filter(|_| view.phase == Phase::Active) else {
-            return;
-        };
-        let Some(game) = self.instances.selected().filter(|i| {
-            quick::supported(i) && !quick::needs_install(i) && !self.launch_button_disabled(i, cx)
-        }) else {
-            return;
-        };
-        let Some(target) = quick::Destination::room(&active.address) else {
-            return;
-        };
-        let directory = game.location().directory().to_owned();
-        self.launch_to(&directory, Some(target), window, cx);
-    }
+
     fn confirm_end(&mut self, immediate: bool, cx: &mut Context<'_, Self>) {
         if immediate {
             rooms::stop(&self.events);
@@ -121,7 +73,7 @@ impl RootView {
                 cx.notify();
             }));
         h_flex()
-            .py_3()
+            .justify_end()
             .gap_2()
             .flex_wrap()
             .when(confirm, |row| {
@@ -130,11 +82,6 @@ impl RootView {
             })
             .child(stop)
             .into_any_element()
-    }
-    fn copy_room_value(key: &'static str, text: String, cx: &App) -> Button {
-        Self::room_action(key, key == "rooms.copy", cx).on_click(move |_, _, cx| {
-            cx.write_to_clipboard(ClipboardItem::new_string(text.clone()))
-        })
     }
     pub(super) fn room_error(error: Failure) -> &'static str {
         match error {

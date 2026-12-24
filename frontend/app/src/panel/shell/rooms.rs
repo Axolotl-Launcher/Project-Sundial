@@ -5,7 +5,6 @@
 use super::{Page, RootView};
 use crate::event_subscriptions::PanelSubscriptions;
 use crate::i18n::tr;
-use crate::panel::accounts::{AccountPlacement, account_block};
 use axlauncher_core::desktop::accounts::external::ConnectionId;
 use axlauncher_core::desktop::events::{EventScope, EventView};
 use axlauncher_core::desktop::rooms::{self, Failure, Invite, Node, Phase, Request, Snapshot};
@@ -24,6 +23,7 @@ mod helper;
 mod host;
 mod nodes;
 mod session;
+mod world;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Provider {
@@ -47,6 +47,8 @@ pub(in crate::panel) struct Form {
     subscriptions: PanelSubscriptions,
     role: Role,
     port: Entity<InputState>,
+    manual_port: bool,
+    discovery: Option<world::Discovery>,
     code: Entity<InputState>,
     password: Entity<InputState>,
     invite: Option<Invite>,
@@ -66,6 +68,8 @@ impl Form {
         Self {
             subscriptions: PanelSubscriptions::new(EventScope::System),
             role: Role::Guest,
+            manual_port: false,
+            discovery: None,
             port: cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "rooms.port"))),
             code: cx.new(|cx| {
                 InputState::new(window, cx)
@@ -109,22 +113,11 @@ impl RootView {
             .child(tr(cx, key))
             .into_any_element()
     }
-    fn room_field(state: &Entity<InputState>, key: &'static str, cx: &App) -> AnyElement {
-        v_flex()
-            .w_full()
-            .min_w_0()
-            .gap_1()
-            .text_sm()
-            .child(tr(cx, key))
-            .child(
-                text_input(state, false, cx)
-                    .id(key)
-                    .aria_label(tr(cx, key))
-                    .w_full(),
-            )
-            .into_any_element()
-    }
     pub(in crate::panel) fn bind_rooms(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        cx.subscribe_self(|v, _: &Page, cx| v.room_page_changed(cx))
+            .detach();
+        cx.observe(&self.rooms.port, |v, _, cx| v.watch_world(cx))
+            .detach();
         for input in [&self.rooms.code, &self.rooms.password] {
             cx.subscribe_in(input, window, Self::invite_input).detach();
         }
@@ -144,6 +137,7 @@ impl RootView {
     fn room_changed(&mut self, _: &EventView<rooms::Changed>, cx: &mut Context<'_, Self>) {
         let view = rooms::snapshot(&self.events);
         self.rooms.observe_room(&view);
+        self.watch_world(cx);
         if self.rooms.loading_nodes && matches!(view.phase, Phase::Idle | Phase::Failed) {
             self.rooms.loading_nodes = false;
             self.select_available_node(&view, cx);
@@ -165,7 +159,6 @@ impl RootView {
             Self::room_action("rooms.back", false, cx).on_click(cx.listener(|v, _, window, cx| {
                 v.rooms.returning = false;
                 v.select_page(Page::Rooms, window, cx);
-                v.load_missing_nodes(cx);
             }));
         v_flex()
             .gap_3()
@@ -304,51 +297,11 @@ impl RootView {
         )
         .into_any_element()
     }
-    fn room_instance(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let instance = self.instances.selected();
-        let player =
-            account_block(&self.accounts, AccountPlacement::Pinned, cx).unwrap_or_else(|| {
-                Self::room_action("rooms.choose-player", false, cx)
-                    .icon(DesignIcon::User)
-                    .disabled(self.account_selection_pending(cx))
-                    .on_click(cx.listener(|v, _, w, cx| v.select_page(Page::Accounts, w, cx)))
-                    .into_any_element()
-            });
-        let trigger = Self::room_action("rooms.select", false, cx)
-            .icon(DesignIcon::Boxes)
-            .max_w_full()
-            .min_w_0();
-        let picker = if let Some(instance) = instance {
-            let root = cx.weak_entity();
-            let version = instance
-                .game()
-                .and_then(|game| game.base().or_else(|| game.version()));
-            let name = version.map_or_else(
-                || instance.name().to_owned(),
-                |v| format!("{} · {v}", instance.name()),
-            );
-            quiet_dropdown(
-                trigger
-                    .label(name.clone())
-                    .tooltip(name)
-                    .dropdown_caret(true),
-                Anchor::TopLeft,
-                false,
-                move |menu, window, cx| Self::open_picker(&root, menu, window, cx),
-            )
-            .into_any_element()
-        } else {
-            trigger
-                .on_click(cx.listener(|v, _, w, cx| v.select_page(Page::Instances, w, cx)))
-                .into_any_element()
-        };
-        h_flex()
-            .flex_wrap()
-            .justify_between()
-            .gap_2()
-            .child(picker)
-            .child(player)
-            .into_any_element()
+    fn room_page_changed(&mut self, cx: &mut Context<'_, Self>) {
+        self.watch_world(cx);
+        if self.page == Page::Rooms {
+            self.load_missing_nodes(cx);
+        }
     }
 
     fn change_role(&mut self, role: Role, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -368,7 +321,7 @@ impl RootView {
         self.rooms
             .password
             .update(cx, |s, cx| s.set_value("", window, cx));
-        self.load_missing_nodes(cx);
+        self.room_page_changed(cx);
         cx.notify();
     }
 }

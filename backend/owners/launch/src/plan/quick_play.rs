@@ -10,7 +10,6 @@ pub struct Destination(Target);
 enum Target {
     World(String),
     Server(String),
-    Room(String),
 }
 
 impl Destination {
@@ -19,40 +18,33 @@ impl Destination {
             .then(|| Self(Target::World(folder.into())))
     }
 
-    fn multiplayer(address: &str) -> Option<String> {
+    pub fn server(address: &str) -> Option<Self> {
         let address = address.trim();
         if address.len() > 255 || address.starts_with('-') {
             return None;
         }
         server_endpoint(address)?;
-        Some(address.to_owned())
-    }
-
-    pub fn server(address: &str) -> Option<Self> {
-        Some(Self(Target::Server(Self::multiplayer(address)?)))
-    }
-    pub fn room(address: &str) -> Option<Self> {
-        Some(Self(Target::Room(Self::multiplayer(address)?)))
+        Some(Self(Target::Server(address.into())))
     }
 
     pub fn arguments(&self) -> [&str; 2] {
         match &self.0 {
             Target::World(folder) => ["--quickPlaySingleplayer", folder],
-            Target::Server(address) | Target::Room(address) => ["--quickPlayMultiplayer", address],
+            Target::Server(address) => ["--quickPlayMultiplayer", address],
         }
     }
 
     pub fn address(&self) -> Option<&str> {
         match &self.0 {
             Target::Server(address) => Some(address),
-            Target::World(_) | Target::Room(_) => None,
+            Target::World(_) => None,
         }
     }
 
     pub fn folder(&self) -> Option<&str> {
         match &self.0 {
             Target::World(folder) => Some(folder),
-            Target::Server(_) | Target::Room(_) => None,
+            Target::Server(_) => None,
         }
     }
 }
@@ -99,7 +91,6 @@ impl std::fmt::Debug for Destination {
         f.write_str(match self.0 {
             Target::World(_) => "World",
             Target::Server(_) => "Server",
-            Target::Room(_) => "Temporary room",
         })
     }
 }

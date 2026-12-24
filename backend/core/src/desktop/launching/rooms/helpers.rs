@@ -58,16 +58,7 @@ impl Attempt {
         accounts: Option<&DesktopAccounts>,
     ) -> Result<Option<RoomClient>, Failure> {
         let (release, source) = match request {
-            Request::Host {
-                source,
-                world,
-                directory,
-                ..
-            } => {
-                world
-                    .belongs_to(directory)
-                    .then_some(())
-                    .ok_or(Failure::Ownership)?;
+            Request::Host { source, world, .. } => {
                 self.worlds.verify(world)?;
                 (&SAKURA, source)
             }
