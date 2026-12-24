@@ -4,6 +4,7 @@
 //! User-owned account data, independent of workspace and game paths.
 
 mod device_user;
+pub mod protocol;
 use crate::{AtomicFile, DataDir, RunMode};
 use std::{
     fs::{self, File},

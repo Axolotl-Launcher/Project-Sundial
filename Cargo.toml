@@ -126,7 +126,9 @@ zip = { version = "9.8.1", default-features = false }
 fastnbt = "2.6.3"
 quick-xml = "0.42.0"
 
+block2 = "0.6.2"
 dunce = "1.0.5"
+objc2-app-kit = { version = "0.3.2", default-features = false }
 objc2-foundation = { version = "0.3.2", default-features = false }
 open = "5.4.5"
 same-file = "1.0.6"

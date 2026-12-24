@@ -19,7 +19,7 @@ use super::{
 };
 use crate::model::{Server, Wardrobe};
 
-const REASON: &str = "An older account file was left intact. Import your players from accounts.json or sign in again.";
+const REASON: &str = "An older account file was left intact.";
 
 const REPAIRED: &str = "Some old player data was invalid. Check your selection and skins. The original data is in the source file or accounts.pre-v5.json.";
 
@@ -148,7 +148,7 @@ impl AccountFile {
                 &self.paths.journal(),
             )?;
             let selected = initial && list.selected == Some(account.id);
-            player.append(root, account, selected);
+            player.append(root, account, selected, trusted);
         }
         root.finish_import(digest, &self.paths)?;
         self.recover(root, store)?;
@@ -198,8 +198,10 @@ impl Player {
         key.save(store, &secret)?;
         Ok(Some(key))
     }
-    fn append(&self, root: &mut Root, account: McAccount, selected: bool) {
-        let record = if self.credential.is_some() {
+    fn append(&self, root: &mut Root, account: McAccount, selected: bool, trusted: bool) {
+        let record = if !trusted {
+            root.save_profile(account).record()
+        } else if self.credential.is_some() {
             let record = account.record_id;
             root.players_mut().push(account);
             record

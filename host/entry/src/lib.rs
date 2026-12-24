@@ -24,6 +24,13 @@ pub fn run() -> std::process::ExitCode {
     if let Some(status) = Images.dispatch() {
         return status;
     }
+    if let Some(accepted) = bootstrap::protocol_activation() {
+        return if accepted {
+            std::process::ExitCode::SUCCESS
+        } else {
+            std::process::ExitCode::FAILURE
+        };
+    }
     let paths = bootstrap::data_dir_from_environment();
     bootstrap::initialize_logging(&paths);
     #[cfg(feature = "logging-smoke")]
@@ -42,6 +49,9 @@ pub fn run() -> std::process::ExitCode {
 }
 
 fn run_desktop(paths: io::Result<DataDirectory>) -> Result<(), DesktopEventStartupError> {
+    if bootstrap::register_protocol().is_err() {
+        tracing::warn!("Could not register the Axolotl URL handler. Manual sign-in is available.");
+    }
     Images.configure();
     axlauncher_core::desktop::system_access::enable();
     let (snapshot, lifecycle) = bootstrap::start(paths)?;

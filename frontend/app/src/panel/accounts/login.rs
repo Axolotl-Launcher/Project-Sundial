@@ -87,10 +87,13 @@ impl AccountsPanel {
         let Some(attempt) = &mut self.login else {
             return;
         };
-        if attempt.cancellation.0.is_pending()
-            && let Stage::Browser { url } = &stage
-        {
-            cx.open_url(url);
+        if !attempt.cancellation.0.is_pending() {
+            return;
+        }
+        match &stage {
+            Stage::Browser { url } => cx.open_url(url),
+            Stage::Device { .. } => attempt.method = Method::Device,
+            Stage::Starting => (),
         }
         attempt.stage = stage;
         cx.notify();
@@ -105,25 +108,20 @@ impl AccountsPanel {
         if !self.is_current(service) {
             return;
         }
-        let finished = self.login.take();
+        if let Some(attempt) = self.login.take()
+            && let Some(method) = attempt.restart
+            && !attempt.cancellation.0.is_saving()
+        {
+            self.finish_account_change(None, None, cx);
+            self.sign_in(method, attempt.expected, cx);
+            return;
+        }
         match result {
             Ok(snapshot) => {
                 self.adding = self.adding && snapshot.is_none();
-                let cancelled = snapshot.is_none();
                 self.finish_account_change(snapshot, None, cx);
-                self.restart_sign_in(finished.filter(|_| cancelled), cx);
             }
             Err(error) => self.finish_account_change(None, Some(error), cx),
-        }
-    }
-
-    /// Starts the method the user switched to while `cancelled` was running.
-    fn restart_sign_in(&mut self, cancelled: Option<Attempt>, cx: &mut Context<'_, Self>) {
-        let Some(attempt) = cancelled else {
-            return;
-        };
-        if let Some(method) = attempt.restart {
-            self.sign_in(method, attempt.expected, cx);
         }
     }
 
@@ -187,3 +185,7 @@ async fn run(
         _ => Err("The account service sent an invalid sign-in result.".into()),
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/frontend/app/src/panel/accounts/login.rs"]
+mod tests;

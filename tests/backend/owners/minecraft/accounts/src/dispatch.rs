@@ -11,9 +11,49 @@ use tokio::sync::Notify;
 use uuid::Uuid;
 
 use super::*;
-use crate::model::SignInCommit;
+use crate::model::{Method, SignInCommit};
 
 const ROOT: &str = "https://accounts.example.test/yggdrasil";
+
+struct DeviceProvider;
+
+impl AuthNetwork for DeviceProvider {
+    async fn send(&self, request: Request<'_>) -> Result<Response, TransportError> {
+        assert!(request.url.ends_with("/devicecode"));
+        let grant = json!({
+            "device_code": "private-code",
+            "user_code": "ABC123",
+            "verification_uri": "https://www.microsoft.com/link",
+            "expires_in": 600
+        });
+        Ok(Response::new(200, serde_json::to_vec(&grant).unwrap()))
+    }
+}
+
+#[tokio::test]
+async fn device_codes_work_directly_and_when_the_browser_port_is_busy() {
+    let occupied = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = occupied.local_addr().unwrap().port();
+    expect_device_code(Method::Device, port).await;
+    expect_device_code(Method::Browser, port).await;
+}
+
+async fn expect_device_code(method: Method, port: u16) {
+    use axlauncher_network::auth::BrowserCallback;
+    let (sender, mut receiver) = tokio::sync::mpsc::channel(1);
+    let reply = Responder::new(sender, None);
+    let bind = async {
+        assert!(method == Method::Browser);
+        BrowserCallback::bind(port, "/callback").await
+    };
+    tokio::select! {
+        _ = login::authorize(method, &DeviceProvider, &reply, bind) => panic!("login ended early"),
+        stage = receiver.recv() => {
+            assert!(matches!(stage, Some(Ok(Reply::Device { url, code }))
+                if url == "https://www.microsoft.com/link" && code == "ABC123"));
+        }
+    }
+}
 
 struct SignInProvider;
 

@@ -19,8 +19,10 @@ use super::yggdrasil::{self, YggdrasilError};
 use super::{AccountError, AccountId, AccountKey, CredentialRef, McAccount, SignInCommit};
 
 mod external;
+mod grants;
 mod persistence;
 mod sakurafrp;
+mod shimu;
 mod skins;
 
 const REFRESH_RETRY_DELAY: Duration = Duration::from_secs(15);
@@ -62,7 +64,7 @@ impl Cached {
 /// Manages the current user's player records and serializes credential changes with launch refreshes.
 pub struct AccountService<S> {
     file: AccountFile,
-    external: std::sync::Mutex<external::State>,
+    external: std::sync::Mutex<grants::State>,
     notice: std::sync::Mutex<Option<String>>,
     store: S,
     sessions: Mutex<SessionCache>,
@@ -139,13 +141,18 @@ impl<S: CredentialStore> AccountService<S> {
         Ok(self.file.read()?.find(key)?.generation)
     }
 
-    pub fn add_offline(&self, name: &str, uuid: Option<&str>) -> Result<AccountKey, AccountError> {
+    pub fn add_offline(
+        &self,
+        name: &str,
+        uuid: Option<&str>,
+    ) -> Result<(AccountKey, Option<SelectionChange>), AccountError> {
         let account = McAccount::offline(name, uuid)?;
         self.file.update(|root| {
-            root.ensure_new(account.id)?;
-            let key = account.key();
-            root.save_player(account);
-            Ok(key)
+            let key = root.save_profile(account);
+            let selection = root
+                .select(Some(key))?
+                .then_some(SelectionChange(Some(key)));
+            Ok((key, selection))
         })
     }
 

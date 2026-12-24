@@ -6,7 +6,10 @@ use crate::event_subscriptions::start_account_request;
 use crate::i18n::tr;
 use axlauncher_core::desktop::accounts::{
     DesktopAccounts, SignInCommit,
-    external::{AttemptId, Command, Connection, ConnectionId, Failure, Outcome, Provider, Status},
+    external::{
+        AttemptId, Authorization, Command, Connection, ConnectionId, Failure, Outcome, Provider,
+        Status,
+    },
 };
 use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_ui::prelude::*;
@@ -20,6 +23,7 @@ use axlauncher_ui::{
 use std::sync::Arc;
 
 mod dialog;
+mod rows;
 pub(super) use dialog::create;
 
 const PANEL: &str = "https://www.natfrp.com/user/profile";
@@ -32,6 +36,8 @@ pub(super) struct Connections {
     pending: Option<Pending>,
     input: Entity<InputState>,
     trigger: FocusHandle,
+    shimu_trigger: FocusHandle,
+    active: Provider,
     step: Option<Step>,
 }
 
@@ -45,6 +51,7 @@ struct Pending {
 #[derive(Clone, PartialEq)]
 enum Step {
     Key(AttemptId),
+    Browser(Authorization),
     Review {
         attempt: AttemptId,
         name: String,
@@ -55,7 +62,24 @@ enum Step {
     Disconnect(ConnectionId),
 }
 
+impl Step {
+    fn attempt(self) -> Option<AttemptId> {
+        match self {
+            Self::Key(id) | Self::Temporary(id) | Self::Review { attempt: id, .. } => Some(id),
+            Self::Browser(auth) => Some(auth.attempt),
+            Self::Disconnect(_) => None,
+        }
+    }
+}
+
 impl Connections {
+    fn focus_for(&self, provider: Provider) -> &FocusHandle {
+        match provider {
+            Provider::SakuraFrp => &self.trigger,
+            Provider::Shimu => &self.shimu_trigger,
+        }
+    }
+
     fn new(
         service: Option<Arc<DesktopAccounts>>,
         events: DesktopEvents,
@@ -77,6 +101,8 @@ impl Connections {
             pending: None,
             input,
             trigger: cx.focus_handle(),
+            shimu_trigger: cx.focus_handle(),
+            active: Provider::SakuraFrp,
             step: None,
         };
         panel.request(Command::List, window, cx);
@@ -102,7 +128,7 @@ impl Connections {
                 secondary: false,
                 shift: false
             }
-        ) && matches!(self.step, Some(Step::Key(_)))
+        ) && matches!(self.step, Some(Step::Key(_) | Step::Browser(_)))
         {
             self.submit(&self.step.clone(), window, cx);
         }
@@ -112,11 +138,15 @@ impl Connections {
         if self.pending.is_some() {
             return;
         }
+        if let Some(provider) = command.provider() {
+            self.active = provider;
+        }
         let Some(service) = self.service.clone() else {
             self.message = Some("connections.storage");
             return;
         };
         let progress = match command {
+            Command::Wait(_) => "connections.waiting",
             Command::Check(_) | Command::Submit(..) => "connections.checking",
             Command::Begin(_) | Command::List => "accounts.status.loading",
             _ => "connections.saving",
@@ -157,12 +187,20 @@ impl Connections {
         match result {
             Outcome::Connections(rows) => self.rows = rows,
             Outcome::Key(id) => self.dialog(Step::Key(id), cx),
+            Outcome::Browser(auth) => {
+                let id = auth.attempt;
+                cx.open_url(auth.url());
+                self.dialog(Step::Browser(auth), cx);
+                self.request(Command::Wait(id), window, cx);
+            }
             Outcome::Review {
                 attempt,
                 name,
                 replacing,
                 restricted,
             } => {
+                self.clear(window, cx);
+                self.message = None;
                 self.step = Some(Step::Review {
                     attempt,
                     name,
@@ -178,11 +216,13 @@ impl Connections {
             }
             Outcome::Failed(failure) => {
                 self.message = Some(match failure {
+                    Failure::InvalidKey if self.active == Provider::Shimu => "connections.expired",
                     Failure::InvalidKey => "connections.invalid",
                     Failure::Unavailable => "connections.unavailable",
                     Failure::Changed => "connections.changed",
                     Failure::Credential => "connections.credential",
-                    Failure::Unregistered => "connections.unregistered",
+                    Failure::Denied => "connections.denied",
+                    Failure::TimedOut => "connections.timeout",
                     Failure::Storage => "connections.storage",
                 });
                 self.reconcile_failure(failure, window, cx);
@@ -195,7 +235,7 @@ impl Connections {
     fn complete(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.step.take().is_some() {
             window.close_dialog(cx);
-            self.trigger.focus(window, cx);
+            self.focus_for(self.active).focus(window, cx);
         }
     }
 
@@ -205,7 +245,8 @@ impl Connections {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if failure == Failure::Changed {
+        if failure == Failure::Changed || matches!(self.step, Some(Step::Browser(_))) {
+            self.clear(window, cx);
             self.complete(window, cx);
             self.request(Command::List, window, cx);
         }
@@ -226,7 +267,7 @@ impl Connections {
             pending.dismissed = !pending.cancel.is_saving();
         }
         if let Some(service) = self.service.clone()
-            && let Step::Key(id) | Step::Review { attempt: id, .. } | Step::Temporary(id) = step
+            && let Some(id) = step.attempt()
         {
             let request = external(service, Command::Cancel(id), SignInCommit::default());
             match start_account_request(&self.events, request, cx) {
@@ -235,7 +276,7 @@ impl Connections {
             }
         }
         self.message = None;
-        self.trigger.focus(window, cx);
+        self.focus_for(self.active).focus(window, cx);
         cx.notify();
     }
 
@@ -250,7 +291,17 @@ impl Connections {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.pending.is_some() || &self.step != displayed {
+        if &self.step != displayed {
+            return;
+        }
+        if let Some(Step::Browser(auth)) = &self.step {
+            let link = self.input.read(cx).value();
+            self.message = (!auth.submit(&link)).then_some("connections.invalid-link");
+            self.clear(window, cx);
+            cx.notify();
+            return;
+        }
+        if self.pending.is_some() {
             return;
         }
         let command = match self.step {
@@ -262,112 +313,9 @@ impl Connections {
             Some(Step::Review { attempt, .. }) => Command::Confirm(attempt),
             Some(Step::Temporary(id)) => Command::Temporary(id),
             Some(Step::Disconnect(id)) => Command::Disconnect(id),
-            None => return,
+            Some(Step::Browser(_)) | None => return,
         };
         self.request(command, window, cx);
-    }
-
-    fn actions(&self, id: ConnectionId, cx: &Context<'_, Self>) -> AnyElement {
-        let view = cx.weak_entity();
-        let trigger = button("connection-actions", Tone::Normal, cx)
-            .label(tr(cx, "connections.manage"))
-            .icon(DesignIcon::ChevronDown)
-            .track_focus(&self.trigger);
-        quiet_dropdown(
-            trigger,
-            Anchor::TopRight,
-            self.pending.is_some(),
-            move |menu, _, cx| Self::menu(menu, &view, id, cx),
-        )
-    }
-    fn choose(
-        &mut self,
-        key: &'static str,
-        id: ConnectionId,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        match key {
-            "connections.check" => self.request(Command::Check(id), window, cx),
-            "connections.reconnect" => {
-                self.request(Command::Begin(Provider::SakuraFrp), window, cx)
-            }
-            "connections.website" => cx.open_url(PANEL),
-            _ => self.dialog(Step::Disconnect(id), cx),
-        }
-    }
-    fn sign_in(&self, name: &'static str, sakura: bool, cx: &Context<'_, Self>) -> AnyElement {
-        button(name, Tone::Normal, cx)
-            .label(tr(cx, "connections.login"))
-            .when(sakura, |b| b.track_focus(&self.trigger))
-            .disabled(!sakura || self.pending.is_some() || self.service.is_none())
-            .on_click(cx.listener(|view, _, window, cx| {
-                view.request(Command::Begin(Provider::SakuraFrp), window, cx)
-            }))
-            .into_any_element()
-    }
-    fn row(&self, connection: &Connection, cx: &Context<'_, Self>) -> AnyElement {
-        let sakura = connection.provider == Provider::SakuraFrp;
-        let (name, purpose, icon) = if sakura {
-            ("connections.sakura", "connections.host", DesignIcon::Globe)
-        } else {
-            ("connections.shimu", "connections.files", DesignIcon::Boxes)
-        };
-        let status = match connection.status {
-            Status::Disconnected => "connections.off",
-            Status::Connected => "connections.on",
-            Status::Restricted => "connections.restricted",
-            Status::Expired => "connections.expired",
-            Status::CredentialUnavailable => "connections.credential",
-            Status::Unregistered => "connections.unregistered",
-        };
-        let progress = self.pending.as_ref().filter(|_| sakura).map(|p| p.progress);
-        let label = v_flex()
-            .min_w_0()
-            .gap_1()
-            .child(
-                h_flex()
-                    .gap_2()
-                    .child(Icon::new(icon).size(px(16.)))
-                    .child(div().flex_1().min_w_0().child(tr(cx, name))),
-            )
-            .child(
-                div().text_color(cx.theme().muted_foreground).child(
-                    connection
-                        .name
-                        .clone()
-                        .unwrap_or_else(|| tr(cx, purpose).into()),
-                ),
-            )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(tr(cx, progress.unwrap_or(status))),
-            )
-            .when(connection.temporary, |label| {
-                label.child(tr(cx, "connections.lifetime"))
-            })
-            .when_some(
-                self.message.filter(|_| sakura && self.step.is_none()),
-                |label, key| label.child(div().text_color(cx.theme().danger).child(tr(cx, key))),
-            );
-        let control = if let Some(id) = connection.id {
-            self.actions(id, cx)
-        } else {
-            self.sign_in(name, sakura, cx)
-        };
-        library::preference_row(label, div().flex_shrink_0().child(control), cx)
-            .debug_selector(move || name.into())
-            .into_any_element()
-    }
-}
-
-impl Render for Connections {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        library::settings_group(tr(cx, "connections.services"), DesignIcon::UserRound, cx)
-            .pb_2()
-            .children(self.rows.iter().map(|row| self.row(row, cx)))
     }
 }
 

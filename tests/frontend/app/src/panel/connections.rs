@@ -81,6 +81,45 @@ fn begin(window: &mut VisualTestContext, view: &Entity<Connections>) -> AttemptI
 
 #[test]
 #[cfg(debug_assertions)]
+fn the_key_guide_keeps_steps_in_order_and_opens_the_sakura_dashboard() -> gpui::Result<()> {
+    use axlauncher_core::desktop::settings::LauncherLanguage;
+
+    with_connections(None, |window, view| {
+        begin(window, view);
+        for (width, language) in [
+            (1128., LauncherLanguage::SimplifiedChinese),
+            (640., LauncherLanguage::TraditionalChinese),
+            (640., LauncherLanguage::English),
+        ] {
+            window.simulate_resize(size(px(width), px(560.)));
+            window.update(|_, cx| crate::i18n::set_language(language, cx));
+            settle(window, view);
+            let [open, copy, paste] =
+                ["connections.panel", "connections.copy", "connections.paste"]
+                    .map(|id| window.debug_bounds(id).unwrap());
+            assert_eq!(open.left(), copy.left());
+            assert_eq!(copy.left(), paste.left());
+            assert!(open.bottom() <= copy.top() && copy.bottom() <= paste.top());
+            let form = window.debug_bounds("connections.verify").unwrap();
+            assert!(form.left() >= px(0.) && form.right() <= px(width));
+            assert!(form.top() >= px(0.) && form.bottom() <= px(560.));
+        }
+        window.update(|w, cx| {
+            assert!(view.read(cx).input.read(cx).focus_handle(cx).is_focused(w));
+        });
+        let link = window.debug_bounds("sakura-panel").unwrap();
+        window.simulate_click(link.center(), gpui::Modifiers::default());
+        assert_eq!(
+            window.opened_url().as_deref(),
+            Some("https://www.natfrp.com/user/")
+        );
+        window.simulate_keystrokes("escape");
+        settle(window, view);
+    })
+}
+
+#[test]
+#[cfg(debug_assertions)]
 fn the_open_dialog_tracks_verification_and_requires_explicit_consent() -> gpui::Result<()> {
     with_connections(None, |window, view| {
         let attempt = begin(window, view);
@@ -99,6 +138,7 @@ fn the_open_dialog_tracks_verification_and_requires_explicit_consent() -> gpui::
         });
         settle(window, view);
         assert!(window.debug_bounds("connections.verify").is_none());
+        assert!(window.debug_bounds("connections.panel").is_none());
         assert!(window.debug_bounds("connections.confirm").is_some());
         window.simulate_keystrokes("enter");
         settle(window, view);
@@ -133,6 +173,52 @@ fn a_masked_key_dialog_rejects_bad_headers_and_escape_returns_to_the_row() -> gp
             assert!(panel.step.is_none());
             assert!(panel.trigger.is_focused(w));
             assert_eq!(panel.rows[0].status, Status::Disconnected);
+        });
+    })
+}
+
+#[test]
+#[cfg(debug_assertions)]
+fn browser_prompt_accepts_only_this_attempt_and_escape_returns_to_shimu() -> gpui::Result<()> {
+    with_connections(None, |window, view| {
+        window.simulate_resize(size(px(640.), px(560.)));
+        view.update_in(window, |view, w, cx| {
+            view.request(Command::Begin(Provider::Shimu), w, cx)
+        });
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while !view.read_with(window, |v, _| matches!(v.step, Some(Step::Browser(_)))) {
+            window.run_until_parked();
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+        window.run_until_parked();
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        assert!(
+            window
+                .opened_url()
+                .unwrap()
+                .starts_with("https://www.mcimg.com/oauth/authorize?")
+        );
+        let form = window.debug_bounds("connections.use-link").unwrap();
+        assert!(form.left() >= px(0.) && form.right() <= px(640.));
+        assert!(form.top() >= px(0.) && form.bottom() <= px(560.));
+        let input = view.read_with(window, |view, _| view.input.clone());
+        input.update_in(window, |input, w, cx| {
+            input.set_value("axolotl://oauth/callback?state=stale&code=fake", w, cx)
+        });
+        window.simulate_keystrokes("enter");
+        window.run_until_parked();
+        view.read_with(window, |v, cx| {
+            assert_eq!(v.message, Some("connections.invalid-link"));
+            assert!(v.input.read(cx).value().is_empty());
+        });
+        window.simulate_keystrokes("escape");
+        settle(window, view);
+        window.update(|w, cx| {
+            let v = view.read(cx);
+            assert!(v.step.is_none());
+            assert!(v.shimu_trigger.is_focused(w));
+            assert!(v.message.is_none());
         });
     })
 }

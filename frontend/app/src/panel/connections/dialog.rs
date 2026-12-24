@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+use axlauncher_ui::{Div, FontWeight, SurfaceLevels, kit::base::Link};
 
 struct ConnectionDialog(Entity<Connections>);
 
@@ -12,11 +13,12 @@ impl Render for ConnectionDialog {
 }
 
 impl Connections {
-    fn key_field(&self, busy: bool, cx: &App) -> axlauncher_ui::Div {
+    fn key_field(&self, busy: bool, cx: &App) -> Div {
         let label = tr(cx, "connections.key");
         v_flex()
             .gap_2()
-            .child(Label::new(label))
+            .child(key_guide(cx))
+            .child(Label::new(label).font_weight(FontWeight::SEMIBOLD))
             .child(
                 Input::new(&self.input)
                     .id("sakura-key")
@@ -24,16 +26,50 @@ impl Connections {
                     .w_full()
                     .disabled(busy),
             )
-            .child(panel_link(cx))
     }
-    fn dialog_content(&self, cx: &mut Context<'_, Self>) -> axlauncher_ui::Div {
-        let busy = self.pending.is_some();
-        let displayed = self.step.clone();
+    fn browser_field(&self, auth: &Authorization, cx: &App) -> Div {
+        let label = tr(cx, "connections.callback");
+        let retry = tr(cx, "connections.reopen");
+        v_flex()
+            .gap_2()
+            .child(tr(cx, "connections.browser-help"))
+            .child(
+                Link::new("shimu-reopen")
+                    .href(auth.url().to_owned())
+                    .accessibility_label(retry)
+                    .open_with(|url, _, _, cx| cx.open_url(url))
+                    .text_color(SurfaceLevels::current(cx).accent_text)
+                    .hover(|style| style.underline())
+                    .cursor_pointer()
+                    .child(retry),
+            )
+            .child(
+                div()
+                    .mt_2()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(tr(cx, "connections.legacy-help")),
+            )
+            .child(Label::new(label).font_weight(FontWeight::SEMIBOLD))
+            .child(
+                Input::new(&self.input)
+                    .id("shimu-callback")
+                    .aria_label(label)
+                    .w_full(),
+            )
+    }
+
+    fn dialog_content(&self, cx: &mut Context<'_, Self>) -> Div {
+        let waiting = matches!(self.step, Some(Step::Browser(_)));
+        let busy = self.pending.is_some() && !waiting;
         let mut body = v_flex().gap_3().text_sm();
         let action = match &self.step {
             Some(Step::Key(_)) => {
                 body = body.child(self.key_field(busy, cx));
                 "connections.verify"
+            }
+            Some(Step::Browser(auth)) => {
+                body = body.child(self.browser_field(auth, cx));
+                "connections.use-link"
             }
             Some(Step::Review {
                 name,
@@ -52,7 +88,13 @@ impl Connections {
                 "connections.once"
             }
             Some(Step::Disconnect(_)) => {
-                body = body.child(tr(cx, "connections.revoke"));
+                body = body.child(tr(
+                    cx,
+                    match self.active {
+                        Provider::Shimu => "connections.shimu-revoke",
+                        Provider::SakuraFrp => "connections.revoke",
+                    },
+                ));
                 "connections.signout"
             }
             None => return body,
@@ -61,35 +103,128 @@ impl Connections {
             .when_some(self.message, |b, key| {
                 b.child(div().text_color(cx.theme().danger).child(tr(cx, key)))
             })
+            .child(self.dialog_actions(action, busy, cx))
+    }
+
+    fn dialog_actions(&self, action: &'static str, busy: bool, cx: &Context<'_, Self>) -> Div {
+        let displayed = self.step.clone();
+        let label = self
+            .pending
+            .as_ref()
+            .filter(|_| busy)
+            .map_or(action, |p| p.progress);
+        h_flex()
+            .gap_2()
+            .justify_end()
+            .flex_wrap()
             .child(
-                h_flex()
-                    .gap_2()
-                    .justify_end()
-                    .flex_wrap()
-                    .child(
-                        button("sakura-cancel", Tone::Normal, cx)
-                            .label(tr(cx, "accounts.third-party.cancel"))
-                            .on_click(cx.listener(|view, _, window, cx| {
-                                view.dismiss(window, cx);
-                                window.close_dialog(cx)
-                            })),
-                    )
-                    .child(
-                        button("sakura-continue", Tone::Primary, cx)
-                            .label(tr(cx, self.pending.as_ref().map_or(action, |p| p.progress)))
-                            .disabled(busy)
-                            .on_click(cx.listener(move |view, _, window, cx| {
-                                view.submit(&displayed, window, cx)
-                            })),
+                button("connection-cancel", Tone::Normal, cx)
+                    .label(tr(cx, "accounts.third-party.cancel"))
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.dismiss(window, cx);
+                        window.close_dialog(cx)
+                    })),
+            )
+            .child(
+                button("connection-continue", Tone::Primary, cx)
+                    .label(tr(cx, label))
+                    .disabled(busy)
+                    .on_click(
+                        cx.listener(move |view, _, window, cx| view.submit(&displayed, window, cx)),
                     ),
             )
     }
 }
 
-fn panel_link(cx: &App) -> axlauncher_ui::Button {
-    button("sakura-panel", Tone::Plain, cx)
-        .label(tr(cx, "connections.panel"))
-        .on_click(|_, _, cx| cx.open_url(PANEL))
+fn key_guide(cx: &App) -> Div {
+    let heading = h_flex()
+        .gap_2()
+        .font_weight(FontWeight::SEMIBOLD)
+        .child(
+            Icon::new(DesignIcon::BookOpen)
+                .size_4()
+                .text_color(cx.theme().muted_foreground),
+        )
+        .child(tr(cx, "connections.guide"));
+    let steps = [
+        ("connections.panel", "connections.panel-help"),
+        ("connections.copy", "connections.copy-help"),
+        ("connections.paste", "connections.paste-help"),
+    ];
+    let count = steps.len();
+    let rows = steps.into_iter().enumerate().map(|(index, (title, help))| {
+        let last = index + 1 == count;
+        let text = v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_1()
+            .when(!last, |column| column.pb_3())
+            .child(
+                h_flex()
+                    .min_h(px(24.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(step_title(title, cx)),
+            )
+            .child(
+                div()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(tr(cx, help)),
+            );
+        h_flex()
+            .debug_selector(move || title.into())
+            .items_stretch()
+            .gap_3()
+            .child(step_marker(index + 1, last, cx))
+            .child(text)
+    });
+    v_flex()
+        .gap_3()
+        .pb_2()
+        .child(heading)
+        .child(v_flex().children(rows))
+}
+
+fn step_title(key: &'static str, cx: &App) -> AnyElement {
+    let title = tr(cx, key);
+    if key != "connections.panel" {
+        return title.into_any_element();
+    }
+    let ring = cx.theme().ring;
+    Link::new("sakura-panel")
+        .debug_selector(|| "sakura-panel".into())
+        .href("https://www.natfrp.com/user/")
+        .accessibility_label(title)
+        .open_with(|url, _, _, cx| cx.open_url(url))
+        .flex()
+        .items_center()
+        .gap_1()
+        .text_color(SurfaceLevels::current(cx).accent_text)
+        .cursor_pointer()
+        .hover(|style| style.underline())
+        .focus_visible(move |style| style.border_1().border_color(ring))
+        .child(title)
+        .child(Icon::new(DesignIcon::ExternalLink).size_3())
+        .into_any_element()
+}
+
+fn step_marker(number: usize, last: bool, cx: &App) -> Div {
+    let surface = SurfaceLevels::current(cx);
+    let badge = h_flex()
+        .size(px(24.))
+        .flex_shrink_0()
+        .justify_center()
+        .rounded_full()
+        .bg(surface.accent_soft)
+        .text_color(surface.accent_text)
+        .font_weight(FontWeight::BOLD)
+        .child(number.to_string());
+    v_flex()
+        .items_center()
+        .flex_shrink_0()
+        .child(badge)
+        .when(!last, |column| {
+            column.child(div().flex_1().w(px(1.)).my_1().bg(surface.border))
+        })
 }
 
 pub(super) struct Show;
@@ -108,7 +243,11 @@ pub(in crate::panel) fn create(
 
 fn open(owner: Entity<Connections>, _: &Show, window: &mut Window, cx: &mut App) {
     let panel = owner.read(cx);
-    let focus = matches!(panel.step, Some(Step::Key(_)));
+    let focus = matches!(panel.step, Some(Step::Key(_) | Step::Browser(_)));
+    let title = match panel.active {
+        Provider::Shimu => "connections.shimu",
+        Provider::SakuraFrp => "connections.sakura",
+    };
     let input = panel.input.clone();
     let content = cx.new(|cx| {
         cx.observe(&owner, |_, _, cx| cx.notify()).detach();
@@ -117,8 +256,8 @@ fn open(owner: Entity<Connections>, _: &Show, window: &mut Window, cx: &mut App)
     open_quiet_dialog(window, cx, move |dialog, _, cx| {
         let close = owner.clone();
         dialog
-            .width(px(426.))
-            .title(tr(cx, "connections.sakura"))
+            .width(px(if focus { 500. } else { 426. }))
+            .title(tr(cx, title))
             .child(content.clone())
             .on_ok(|_, _, _| false)
             .on_close(move |_, window, cx| close.update(cx, |view, cx| view.dismiss(window, cx)))
@@ -129,35 +268,4 @@ fn open(owner: Entity<Connections>, _: &Show, window: &mut Window, cx: &mut App)
     window.defer(cx, move |window, cx| {
         input.read(cx).focus_handle(cx).focus(window, cx)
     });
-}
-
-impl Connections {
-    pub(super) fn menu(
-        mut menu: axlauncher_ui::QuietMenu,
-        view: &axlauncher_ui::WeakEntity<Self>,
-        id: ConnectionId,
-        cx: &App,
-    ) -> axlauncher_ui::QuietMenu {
-        for key in [
-            "connections.check",
-            "connections.reconnect",
-            "connections.website",
-            "connections.disconnect",
-        ] {
-            menu = menu.item(Self::action_item(view.clone(), id, key, cx));
-        }
-        menu
-    }
-
-    fn action_item(
-        view: axlauncher_ui::WeakEntity<Self>,
-        id: ConnectionId,
-        key: &'static str,
-        cx: &App,
-    ) -> QuietMenuItem {
-        QuietMenuItem::new(tr(cx, key)).on_click(move |window, cx| {
-            view.update(cx, |view, cx| view.choose(key, id, window, cx))
-                .ok();
-        })
-    }
 }

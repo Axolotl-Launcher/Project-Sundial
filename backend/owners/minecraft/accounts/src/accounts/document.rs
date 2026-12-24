@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Serialize only while holding the user store's cross-process lock.
+use crate::external::Provider;
 use axlauncher_storage::{AccountPaths, AtomicFile};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -12,7 +13,7 @@ use std::{
 };
 use uuid::Uuid;
 
-use super::{AccountError, AccountKey, CredentialRef, McAccount};
+use super::{AccountError, AccountId, AccountKey, CredentialRef, McAccount};
 pub(super) const SCHEMA_VERSION: u32 = 5;
 
 pub(super) struct AccountFile {
@@ -163,29 +164,45 @@ impl Root {
     pub(super) fn players_mut(&mut self) -> &mut Vec<McAccount> {
         &mut self.minecraft.accounts
     }
-    pub(super) fn ensure_new(&self, id: crate::model::AccountId) -> Result<(), AccountError> {
-        if self.players().iter().any(|a| a.id == id) {
-            return Err(AccountError::Duplicate);
-        }
-        Ok(())
+    pub(super) fn matching_player(&self, id: AccountId) -> Option<&McAccount> {
+        // Older launcher groups can have separate records for the same profile.
+        self.players()
+            .iter()
+            .filter(|player| player.id == id)
+            .max_by_key(|player| Some(player.record_id) == self.minecraft.selected)
     }
-    pub(super) fn save_player(&mut self, account: McAccount) {
+    pub(super) fn save_profile(&mut self, mut account: McAccount) -> AccountKey {
+        if let Some(saved) = self.matching_player(account.id) {
+            account.reuse_record(saved);
+        }
+        self.put_player(account)
+    }
+    pub(super) fn put_player(&mut self, account: McAccount) -> AccountKey {
         let key = account.key();
-        self.minecraft.accounts.retain(|a| a.key() != key);
-        self.minecraft.accounts.push(account);
-        self.minecraft.selected = Some(key.record());
+        if let Some(saved) = self.players_mut().iter_mut().find(|a| a.key() == key) {
+            *saved = account;
+        } else {
+            self.players_mut().push(account);
+        }
+        key
     }
     pub(super) fn select_import(&mut self, id: Uuid) {
         self.minecraft.selected.get_or_insert(id);
     }
-    pub(super) fn sakura(&self) -> Option<&Grant> {
-        self.external.sakurafrp.as_ref()
+    pub(super) fn grant(&self, provider: Provider) -> Option<&Grant> {
+        match provider {
+            Provider::SakuraFrp => self.external.sakurafrp.as_ref(),
+            Provider::Shimu => self.external.shimu.as_ref(),
+        }
     }
-    pub(super) fn set_sakura(&mut self, grant: Option<Grant>) {
-        let previous = std::mem::replace(&mut self.external.sakurafrp, grant);
-        if let Some(old) = previous
-            && self
-                .sakura()
+    pub(super) fn set_grant(&mut self, provider: Provider, grant: Option<Grant>) {
+        let slot = match provider {
+            Provider::SakuraFrp => &mut self.external.sakurafrp,
+            Provider::Shimu => &mut self.external.shimu,
+        };
+        if let Some(old) = std::mem::replace(slot, grant)
+            && slot
+                .as_ref()
                 .is_none_or(|current| current.credential != old.credential)
         {
             self.retire([old.credential]);

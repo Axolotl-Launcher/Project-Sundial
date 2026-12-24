@@ -240,7 +240,14 @@ async fn separates_servers_and_reports_revoked_sessions() {
         .remember_yggdrasil(verified(&other).await, None)
         .await
         .unwrap();
-    assert_eq!(service.snapshot().await.unwrap().iter().len(), 2);
+    let repeated = Provider::new(ROOT, [Step::Metadata, Step::Authenticate, Step::Bind]);
+    service
+        .remember_yggdrasil(verified(&repeated).await, None)
+        .await
+        .unwrap();
+    let snapshot = service.snapshot().await.unwrap();
+    assert_eq!(snapshot.selected_key(), Some(key));
+    assert_eq!(snapshot.iter().len(), 2);
     let reopened = AccountService::new(data, &keyring).unwrap();
     let expired = Provider::new(ROOT, [Step::Validate, Step::Denied]);
     assert!(matches!(

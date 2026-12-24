@@ -135,7 +135,8 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
         reply: Arc<Responder>,
         cancel: Cancellation,
     ) -> Result<(), String> {
-        use crate::external::{Outcome, Provider};
+        use crate::external::Outcome;
+        let provider = command.provider();
         let network = auth(self.dns, None)?;
         let result =
             run_storage(async move { self.service.external(command, &network, &cancel).await })
@@ -143,7 +144,7 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
         let (outcome, changed) = result.unwrap_or_else(|failure| (Outcome::Failed(failure), false));
         if changed {
             reply.send(Reply::Committed(AccountCommit::new(
-                CommittedChange::ConnectionChanged(Provider::SakuraFrp),
+                CommittedChange::ConnectionChanged(provider.ok_or("Missing connection provider")?),
                 None,
             )))?;
         }
@@ -205,10 +206,10 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
                 Some(AccountCommit::new(CommittedChange::SkinChanged(key), None))
             }
             Change::AddOffline { name, uuid } => {
-                let key = self.service.add_offline(&name, Some(&uuid))?;
+                let (key, selection) = self.service.add_offline(&name, Some(&uuid))?;
                 Some(AccountCommit::new(
                     CommittedChange::OfflineAdded(key),
-                    Some(SelectionChange(Some(key))),
+                    selection,
                 ))
             }
             Change::Select(key) => self.service.select(key)?.then_some(AccountCommit::new(

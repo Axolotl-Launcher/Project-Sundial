@@ -44,7 +44,7 @@ async fn current(service: &Service<'_>) -> Connection {
     let Outcome::Connections([first, second]) = apply(service, Command::List).await else {
         panic!()
     };
-    assert_eq!(second.status, Status::Unregistered);
+    assert_eq!(second.status, Status::Disconnected);
     first
 }
 
@@ -87,7 +87,7 @@ async fn credentials_stay_private_and_disconnect_leaves_the_player_alone() {
     let root = TempRoot::new();
     let store = CredentialMemory::default();
     let service = open(&root, &store);
-    let player = service.add_offline("First", None).unwrap();
+    let (player, _) = service.add_offline("First", None).unwrap();
     let id = connect(&service).await;
     let bytes = std::fs::read_to_string(service.file.paths.document()).unwrap();
     assert!(!bytes.contains(KEY));
@@ -188,7 +188,7 @@ async fn cancellation_during_storage_and_late_confirmations_do_not_replace_an_id
 }
 
 #[tokio::test]
-async fn rejected_headers_and_unregistered_browser_login_do_no_io() {
+async fn invalid_keys_are_rejected_before_network_or_storage() {
     let root = TempRoot::new();
     let store = CredentialMemory::default();
     let service = open(&root, &store);
@@ -205,16 +205,6 @@ async fn rejected_headers_and_unregistered_browser_login_do_no_io() {
             Err(Failure::InvalidKey)
         );
     }
-    assert_eq!(
-        service
-            .external(
-                Command::Begin(Provider::Shimu),
-                &Fixture(0, ""),
-                &SignInCommit::default()
-            )
-            .await,
-        Err(Failure::Unregistered)
-    );
     assert!(!service.file.paths.document().exists());
 }
 
@@ -256,3 +246,6 @@ async fn a_corrupt_grant_is_not_exposed_or_silently_reset() {
     assert_eq!(std::fs::read(file).unwrap(), invalid);
     assert_eq!(store.values.lock().unwrap().len(), 1);
 }
+
+#[path = "external/shimu.rs"]
+mod shimu_tests;

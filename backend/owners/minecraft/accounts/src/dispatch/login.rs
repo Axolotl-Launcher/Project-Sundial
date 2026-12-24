@@ -10,6 +10,7 @@ use crate::model::{
 use crate::response::Responder;
 use axlauncher_network::auth::{AuthHttp, BrowserCallback, CallbackError};
 use axlauncher_network_spi::ServiceHost;
+use axlauncher_network_spi::auth::AuthNetwork;
 use axlauncher_spi::credentials::CredentialStore;
 use uuid::Uuid;
 
@@ -73,10 +74,11 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
     ) -> Result<(), String> {
         let target = self.validate(target).await?;
         let network = auth(self.dns, proxy)?;
+        let callback = BrowserCallback::bind(CALLBACK_PORT, CALLBACK_PATH);
         let verified = tokio::select! {
             biased;
             () = commit.cancelled() => return reply.send(Reply::Cancelled),
-            verified = authorize(method, &network, reply) => verified?,
+            verified = authorize(method, &network, reply, callback) => verified?,
         };
         let service = self.service.clone();
         let commit = commit.clone();
@@ -229,41 +231,44 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
     }
 }
 
-async fn authorize(
+pub(super) async fn authorize(
     method: Method,
-    network: &AuthHttp,
+    network: &impl AuthNetwork,
     reply: &Responder,
+    bind: impl Future<Output = Result<BrowserCallback, CallbackError>>,
 ) -> Result<VerifiedAccount, String> {
-    match method {
-        Method::Browser => {
-            let flow = BrowserLogin::begin();
-            let callback = BrowserCallback::bind(CALLBACK_PORT, CALLBACK_PATH)
-                .await
-                .map_err(callback_message)?;
-            reply.send(Reply::Browser {
-                url: flow.url().to_owned(),
-            })?;
-            let code = callback
-                .receive(flow.state())
-                .await
-                .map_err(callback_message)?;
-            flow.finish(network, &code)
-                .await
-                .map_err(|error| error.to_string())
-        }
-        Method::Device => {
-            let flow = DeviceLogin::begin(network)
-                .await
-                .map_err(|error| error.to_string())?;
-            reply.send(Reply::Device {
-                url: flow.url().to_owned(),
-                code: flow.user_code().to_owned(),
-            })?;
-            flow.finish(network)
-                .await
-                .map_err(|error| error.to_string())
-        }
+    let callback = match method {
+        Method::Device => None,
+        Method::Browser => match bind.await {
+            Ok(callback) => Some(callback),
+            Err(CallbackError::Unavailable) => None,
+            Err(error) => return Err(callback_message(error)),
+        },
+    };
+    if let Some(callback) = callback {
+        let flow = BrowserLogin::begin();
+        reply.send(Reply::Browser {
+            url: flow.url().to_owned(),
+        })?;
+        let code = callback
+            .receive(flow.state())
+            .await
+            .map_err(callback_message)?;
+        return flow
+            .finish(network, &code)
+            .await
+            .map_err(|error| error.to_string());
     }
+    let flow = DeviceLogin::begin(network)
+        .await
+        .map_err(|error| error.to_string())?;
+    reply.send(Reply::Device {
+        url: flow.url().to_owned(),
+        code: flow.user_code().to_owned(),
+    })?;
+    flow.finish(network)
+        .await
+        .map_err(|error| error.to_string())
 }
 
 fn callback_message(error: CallbackError) -> String {

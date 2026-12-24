@@ -23,19 +23,15 @@ impl<S: CredentialStore> AccountService<S> {
         if !commit.is_pending() {
             return Err(AccountError::Cancelled);
         }
-        let mut old = None;
-        if let Some((key, generation)) = expected {
-            let previous = tx.current().find(key)?.at_generation(generation)?;
-            account.record_id = key.record();
-            account.generation = generation;
-            account.wardrobe = previous.wardrobe.clone();
-            account.extra = previous.extra.clone();
-            old = previous.credential;
-        } else if tx.current().players().iter().any(|a| a.id == account.id) {
-            return Err(AccountError::Existing);
+        let previous = match expected {
+            Some((key, generation)) => Some(tx.current().find(key)?.at_generation(generation)?),
+            None => tx.current().matching_player(account.id),
+        };
+        let replacing = previous.is_some();
+        if let Some(previous) = previous {
+            account.reuse_record(previous);
         }
-        let key = account.key();
-        let changed = tx.current().selected() != Some(key);
+        let old = account.credential;
         let fresh = CredentialRef::new();
         tx.update(|root| {
             root.retire([fresh]);
@@ -47,25 +43,20 @@ impl<S: CredentialStore> AccountService<S> {
             return Err(AccountError::Cancelled);
         }
         account.credential = if persisted { Some(fresh) } else { old };
-        if persisted && expected.is_some() {
+        if persisted && replacing {
             account.generation = account
                 .generation
                 .checked_add(1)
                 .ok_or(AccountError::InvalidHierarchy)?
         }
-        let result = (
-            key,
-            account.credential,
-            account.generation,
-            persisted,
-            changed,
-        );
-        tx.update(|root| {
+        let credential = account.credential;
+        let generation = account.generation;
+        let (key, changed) = tx.update(|root| {
             root.replace_credential(persisted.then_some(fresh), old);
-            root.save_player(account);
-            Ok(())
+            let key = root.put_player(account);
+            Ok((key, root.select(Some(key))?))
         })?;
-        Ok(result)
+        Ok((key, credential, generation, persisted, changed))
     }
 
     pub(super) fn check_generation(

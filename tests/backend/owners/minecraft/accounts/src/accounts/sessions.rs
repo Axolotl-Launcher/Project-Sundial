@@ -319,10 +319,14 @@ fn saves_offline_identity_and_protects_an_unknown_schema() {
             account.id().uuid().to_string(),
             "b50ad385-829d-3141-a216-7e7d7539ba7f"
         );
-        assert!(matches!(
-            reopened.add_offline("Another", Some(&account.id().uuid().to_string())),
-            Err(AccountError::Duplicate)
-        ));
+        let (updated, selection) = reopened
+            .add_offline("Another", Some(&account.id().uuid().to_string()))
+            .unwrap();
+        assert_eq!(updated, account.key());
+        assert_eq!(selection, None);
+        let updated = reopened.snapshot().await.unwrap();
+        assert_eq!(updated.iter().len(), 1);
+        assert_eq!(updated.selected().unwrap().name(), "Another");
         assert!(matches!(
             reopened.add_offline("invalid name", None),
             Err(AccountError::InvalidName)

@@ -26,6 +26,7 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 sysinfo = { workspace = true, features = ["disk", "system"] }
 tempfile = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "net"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 
@@ -36,8 +37,10 @@ rustix = { workspace = true, features = ["fs"] }
 trash = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = { workspace = true }
 libc = { workspace = true }
-objc2-foundation = { workspace = true, features = ["FoundationErrors", "NSArray", "NSError", "NSFileManager", "NSString", "NSURL", "std"] }
+objc2-app-kit = { workspace = true, features = ["NSWorkspace", "block2", "std"] }
+objc2-foundation = { workspace = true, features = ["FoundationErrors", "NSArray", "NSBundle", "NSError", "NSFileManager", "NSString", "NSURL", "std"] }
 
 [target."cfg(windows)".dependencies]
 atomicwrites = { workspace = true }

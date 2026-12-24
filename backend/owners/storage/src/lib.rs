@@ -23,6 +23,7 @@ pub use fonts::cached_fonts;
 mod credentials;
 pub use credentials::{CURSEFORGE_API_KEY, SystemCredentials, sanitize_child_environment};
 mod account_paths;
+pub use account_paths::protocol;
 pub use account_paths::{AccountPaths, AccountSource};
 mod folders;
 pub use folders::{

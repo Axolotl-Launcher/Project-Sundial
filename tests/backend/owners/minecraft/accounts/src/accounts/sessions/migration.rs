@@ -73,7 +73,7 @@ async fn explicit_import_preserves_selection_and_never_reads_foreign_secrets() {
         .with_isolated_accounts();
     let store = CredentialMemory::default();
     let service = AccountService::new(data, &store).unwrap();
-    let current = service.add_offline("LocalUser", None).unwrap();
+    let (current, _) = service.add_offline("LocalUser", None).unwrap();
     let (input, _, _) = legacy_document(3);
     let source = root.path().join("other.json");
     fs::write(&source, serde_json::to_vec(&input).unwrap()).unwrap();
@@ -88,6 +88,31 @@ async fn explicit_import_preserves_selection_and_never_reads_foreign_secrets() {
             .all(|a| snapshot.persistence(a.key()) == Some(Persistence::SignInRequired))
     );
     assert!(!service.import(&source).unwrap());
+}
+
+#[tokio::test]
+async fn importing_a_saved_player_updates_metadata_without_replacing_local_credentials() {
+    let root = TempRoot::new();
+    let store = CredentialMemory::default();
+    let service = AccountService::new(fixture_store(&root), &store).unwrap();
+    service.remember(verify().await, None).await.unwrap();
+    let key = service.snapshot().await.unwrap().selected_key().unwrap();
+    let credential = service.file.read().unwrap().find(key).unwrap().credential;
+    let (mut input, id, _) = legacy_document(3);
+    assert_eq!(key.id(), id);
+    input["accounts"][0]["id"] = json!(AccountId::Offline(id.uuid()));
+    let source = root.path().join("other.json");
+    fs::write(&source, serde_json::to_vec(&input).unwrap()).unwrap();
+    assert!(service.import(&source).unwrap());
+    let snapshot = service.snapshot().await.unwrap();
+    assert_eq!(snapshot.iter().len(), 3);
+    assert_eq!(snapshot.selected_key(), Some(key));
+    assert_eq!(snapshot.selected().unwrap().name(), "Online");
+    assert_eq!(snapshot.persistence(key), Some(Persistence::Saved));
+    assert_eq!(
+        service.file.read().unwrap().find(key).unwrap().credential,
+        credential
+    );
 }
 
 #[tokio::test]
@@ -128,7 +153,7 @@ async fn same_user_shares_players_across_modes_but_a_different_user_does_not() {
         AccountService::new(data, &store).unwrap()
     };
     use axlauncher_storage::RunMode::*;
-    let saved = open(Installed, "one").add_offline("Player", None).unwrap();
+    let (saved, _) = open(Installed, "one").add_offline("Player", None).unwrap();
     for mode in [Portable, Isolated, Installed] {
         assert_eq!(
             open(mode, "one").snapshot().await.unwrap().selected_key(),

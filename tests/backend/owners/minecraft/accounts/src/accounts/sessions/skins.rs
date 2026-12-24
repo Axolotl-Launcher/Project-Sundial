@@ -44,7 +44,7 @@ async fn saved_skins_follow_the_player_and_survive_restart() {
     let store = CredentialMemory::default();
     let service = AccountService::new(data.clone(), &store).unwrap();
 
-    let key = service.add_offline("First", None).unwrap();
+    let (key, _) = service.add_offline("First", None).unwrap();
     for _ in 0..2 {
         service
             .edit_skin(key, SkinEdit::Save(sample()), local)
@@ -65,7 +65,9 @@ async fn saved_skins_follow_the_player_and_survive_restart() {
             .is_err()
     );
     let reopened = AccountService::new(data, &store).unwrap();
-    reopened.select(Some(key)).unwrap();
+    let (saved, selection) = reopened.add_offline("First", None).unwrap();
+    assert_eq!(saved, key);
+    assert_eq!(selection, Some(SelectionChange(Some(key))));
     let snapshot = reopened.snapshot().await.unwrap();
     assert_eq!(snapshot.saved_skins().len(), 1);
     assert_eq!(snapshot.offline_skin().unwrap().png, sample().png);
@@ -81,6 +83,59 @@ async fn saved_skins_follow_the_player_and_survive_restart() {
     };
     reopened.edit_skin(key, reset, local).await.unwrap();
     assert!(reopened.offline_player(key).unwrap().1.is_none());
+}
+
+#[tokio::test]
+async fn adding_the_same_microsoft_player_refreshes_the_saved_record_and_keeps_skins() {
+    let root = TempRoot::new();
+    let data = fixture_store(&root);
+    let store = CredentialMemory::default();
+    let service = AccountService::new(data.clone(), &store).unwrap();
+    service.remember(verify().await, None).await.unwrap();
+    let key = service.snapshot().await.unwrap().selected_key().unwrap();
+    let old = service
+        .file
+        .read()
+        .unwrap()
+        .find(key)
+        .unwrap()
+        .credential
+        .unwrap();
+    let generation = service.generation(key).unwrap();
+    service
+        .edit_skin(key, SkinEdit::Save(sample()), local)
+        .await
+        .unwrap();
+    service.add_offline("Other", None).unwrap();
+    let mut verified = verify().await;
+    verified.profile.name = "Renamed".into();
+    verified.session.refresh = "new-refresh".into();
+    let (updated, selection) = service
+        .remember_with_commit(verified, None, &SignInCommit::default())
+        .await
+        .unwrap();
+    assert_eq!(updated, key);
+    assert_eq!(selection, Some(SelectionChange(Some(key))));
+    assert_eq!(service.generation(key).unwrap(), generation + 1);
+    let reopened = AccountService::new(data, &store).unwrap();
+    let snapshot = reopened.snapshot().await.unwrap();
+    assert_eq!(snapshot.iter().len(), 2);
+    assert_eq!(snapshot.selected().unwrap().name(), "Renamed");
+    assert!(snapshot.saved_skins() == [sample()]);
+    assert_eq!(snapshot.persistence(key), Some(Persistence::Saved));
+    assert!((&store).read(&old.name()).unwrap().is_none());
+    let current = reopened
+        .file
+        .read()
+        .unwrap()
+        .find(key)
+        .unwrap()
+        .credential
+        .unwrap();
+    assert_eq!(
+        (&store).read(&current.name()).unwrap().as_deref(),
+        Some("new-refresh")
+    );
 }
 
 #[tokio::test]
@@ -185,6 +240,15 @@ fn same_name_different_wardrobes_remain_independent() {
         records.selected(),
         Some(records.minecraft.accounts[0].key())
     );
+    let (updated, selection) = service
+        .add_offline("Renamed", Some(&id.uuid().to_string()))
+        .unwrap();
+    assert_eq!(Some(updated), records.selected());
+    assert_eq!(selection, None);
+    let saved = service.file.read().unwrap();
+    assert_eq!(saved.players().len(), 2);
+    assert_eq!(saved.find(updated).unwrap().name(), "Renamed");
+    assert!(saved.players()[1] == records.players()[1]);
 }
 
 #[test]

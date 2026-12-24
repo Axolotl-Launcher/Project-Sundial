@@ -5,9 +5,9 @@
 
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, DesignIcon, Disableable, Entity, FontWeight,
-    IntoElement, Render, WeakEntity, Window, WindowExt, div, h_flex, library, open_quiet_dialog,
-    px, skeleton_block, skeleton_group, v_flex,
+    ActiveTheme, AnyElement, App, Context, DesignIcon, Entity, FontWeight, IntoElement, Render,
+    WeakEntity, Window, WindowExt, div, h_flex, library, open_quiet_dialog, px, skeleton_block,
+    skeleton_group, v_flex,
 };
 
 use crate::i18n::tr;
@@ -166,44 +166,10 @@ impl AccountsPanel {
                 body.child(div().text_sm().text_color(cx.theme().danger).child(error))
             })
             .child(content)
-            .when(
-                step == DialogStep::Methods && self.snapshot.is_some(),
-                |body| body.child(self.import_button(cx)),
-            )
             .into_any_element()
     }
-    fn import_button(&self, cx: &Context<'_, Self>) -> axlauncher_ui::Button {
-        library::button("account-import", library::Tone::Subtle, cx)
-            .label(tr(cx, "accounts.import"))
-            .disabled(self.is_busy())
-            .on_click(cx.listener(|_, _, _, cx| Self::pick_accounts(cx)))
-    }
-    fn import_picked(
-        &mut self,
-        result: Result<Option<std::path::PathBuf>, String>,
-        cx: &mut Context<'_, Self>,
-    ) {
-        match result {
-            Ok(Some(path)) if !self.is_busy() => {
-                self.change_accounts(super::AccountAction::Import(path), cx)
-            }
-            Ok(_) => {}
-            Err(error) => {
-                self.error = Some(error);
-                cx.notify();
-            }
-        }
-    }
-    fn pick_accounts(cx: &mut Context<'_, Self>) {
-        let pick = axlauncher_ui::choose_file(tr(cx, "accounts.import"), cx);
-        cx.spawn(async move |view, cx| {
-            let result = pick.await;
-            view.update(cx, |panel, cx| panel.import_picked(result, cx))
-                .ok();
-        })
-        .detach();
-    }
 }
+
 fn method_placeholders(cx: &App) -> AnyElement {
     let methods = (0..3usize).map(|slot| {
         div()

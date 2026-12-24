@@ -71,6 +71,17 @@ impl McAccount {
     fn key(&self) -> AccountKey {
         AccountKey::new(self.record_id, self.id)
     }
+
+    fn reuse_record(&mut self, saved: &Self) {
+        self.record_id = saved.record_id;
+        self.generation = saved.generation;
+        self.credential = saved.credential;
+        self.extra.clone_from(&saved.extra);
+        if self.wardrobe.is_none() {
+            self.wardrobe.clone_from(&saved.wardrobe);
+        }
+    }
+
     /// An offline identity with Minecraft's name-based UUID as the default.
     pub fn offline(name: &str, uuid: Option<&str>) -> Result<Self, AccountError> {
         let name = name.trim();
@@ -168,15 +179,9 @@ pub enum AccountError {
     InvalidName,
     #[error("Enter a valid Minecraft UUID.")]
     InvalidUuid,
-    #[error("An offline account with this UUID already exists.")]
-    Duplicate,
-    #[error("This player is already saved. Sign in again from the player menu.")]
-    Existing,
     #[error("This account is no longer available.")]
     Missing,
-    #[error(
-        "Close older launchers. Select your original accounts.json to import players or sign in again."
-    )]
+    #[error("Close older launchers and add your players again.")]
     Ownership,
     #[error("The account file uses unsupported schema {0}.")]
     UnsupportedSchema(u32),
