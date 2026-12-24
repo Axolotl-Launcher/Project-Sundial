@@ -251,6 +251,41 @@ async fn a_corrupt_grant_is_not_exposed_or_silently_reset() {
 mod shimu_tests;
 
 #[tokio::test]
+async fn pending_cleanup_keeps_the_original_grant_available_for_recovery() {
+    let root = TempRoot::new();
+    let store = CredentialMemory::default();
+    let service = open(&root, &store);
+    let id = connect(&service).await;
+    let replacement = verify_key(&service, true).await;
+    store.fail_write.store(true, Ordering::Relaxed);
+    assert_eq!(
+        apply(&service, Command::Confirm(replacement)).await,
+        Outcome::OfferTemporary(replacement)
+    );
+    store.fail_write.store(false, Ordering::Relaxed);
+    let lease = axlauncher_storage::rooms::Lease::sakura(&service.file.paths).unwrap();
+    let pending = serde_json::json!({
+        "user": "123", "attempt": Uuid::new_v4(), "marker": Uuid::new_v4(),
+        "node": 5, "port": 12345, "protected": true, "phase": "Creating", "created": 1
+    });
+    lease.save(&serde_json::to_vec(&pending).unwrap()).unwrap();
+    drop(lease);
+    for command in [
+        Command::Temporary(replacement),
+        Command::Confirm(replacement),
+        Command::Disconnect(id),
+    ] {
+        let result = service
+            .external(command, &Fixture(0, ""), &SignInCommit::default())
+            .await;
+        assert_eq!(result, Err(Failure::Cleanup));
+        assert_eq!(current(&service).await.id, Some(id));
+    }
+    assert_ne!(connect(&service).await, id);
+    assert!(axlauncher_storage::rooms::Lease::pending(&service.file.paths).unwrap());
+}
+
+#[tokio::test]
 async fn a_live_tunnel_blocks_account_replacement_and_disconnect_across_instances() {
     let root = TempRoot::new();
     let store = CredentialMemory::default();

@@ -69,8 +69,6 @@ impl RootView {
         self.account_events.rebind(EventScope::System);
         let events = self.events.clone();
         self.account_events
-            .subscribe(&events, "room-changed", Self::room_changed, cx);
-        self.account_events
             .subscribe(&events, "account-view-applied", Self::account_applied, cx);
         self.account_events.subscribe(
             &events,
@@ -80,17 +78,6 @@ impl RootView {
         );
     }
 
-    fn room_changed(
-        &mut self,
-        _: &EventView<axlauncher_core::desktop::rooms::Changed>,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.accounts
-            .read(cx)
-            .connections()
-            .update(cx, |_, cx| cx.notify());
-        cx.notify();
-    }
     fn account_applied(
         &mut self,
         event: &EventView<AccountSessionApplied>,

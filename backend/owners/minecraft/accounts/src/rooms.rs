@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Restricted operations for one temporary SakuraFrp tunnel. No arbitrary URLs or token export.
+use crate::external::Failure;
 use axlauncher_network::{DnsResolution, auth::AuthHttp};
 use axlauncher_network_spi::auth::{ApiKey, AuthNetwork, Body, Request};
-use axlauncher_storage::rooms::Lease;
+use axlauncher_storage::{AccountPaths, rooms::Lease};
 use serde::{Deserialize, de::DeserializeOwned};
 use std::{collections::BTreeMap, time::Duration};
 use uuid::Uuid;
@@ -129,6 +130,7 @@ enum Resource {
     User,
     Nodes,
     Tunnels,
+    Create,
     Delete,
 }
 impl Resource {
@@ -136,7 +138,7 @@ impl Resource {
         match self {
             Self::User => "https://api.natfrp.com/v4/user/info",
             Self::Nodes => "https://api.natfrp.com/v4/nodes",
-            Self::Tunnels => "https://api.natfrp.com/v4/tunnels",
+            Self::Tunnels | Self::Create => "https://api.natfrp.com/v4/tunnels",
             Self::Delete => "https://api.natfrp.com/v4/tunnel/delete",
         }
     }
@@ -161,6 +163,9 @@ impl<N: AuthNetwork> Access<N> {
             .send(request)
             .await
             .map_err(|_| Error::Unavailable)?;
+        if matches!(resource, Resource::Create) && matches!(reply.status, 400 | 401 | 403 | 422) {
+            self.lease.clear().map_err(|_| Error::Storage)?;
+        }
         if reply.status == 401 {
             return Err(Error::Login);
         }
@@ -205,6 +210,9 @@ impl<N: AuthNetwork> Access<N> {
         Ok(choices)
     }
     pub async fn recover(&self) -> Result<(), Error> {
+        self.reconcile_tunnel(Recovery::Automatic).await
+    }
+    pub async fn reconcile_tunnel(&self, mode: Recovery) -> Result<(), Error> {
         let Some(intent) = self.pending()? else {
             return Ok(());
         };
@@ -212,8 +220,26 @@ impl<N: AuthNetwork> Access<N> {
             return Err(Error::Changed);
         }
         self.identity().await?;
-        self.remove(intent).await
+        self.remove(intent, mode).await
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Recovery {
+    Automatic,
+    Retry,
+}
+
+pub(crate) fn grant_lease(
+    paths: &AccountPaths,
+    replacement: Option<&str>,
+) -> Result<Lease, Failure> {
+    let lease = Lease::sakura(paths).map_err(|_| Failure::Hosting)?;
+    let pending = Intent::read(&lease).map_err(|_| Failure::Storage)?;
+    if pending.is_some_and(|intent| Some(intent.user.as_str()) != replacement) {
+        return Err(Failure::Cleanup);
+    }
+    Ok(lease)
 }
 #[cfg(test)]
 #[path = "../../../../../tests/backend/owners/minecraft/accounts/src/rooms.rs"]

@@ -1068,7 +1068,7 @@
   "rooms.need-login": "请先在服务账户中登录 SakuraFrp。",
   "rooms.quota": "可用隧道或流量不足，请检查 SakuraFrp 账户。",
   "rooms.restricted": "当前账户或节点不允许此配置，请检查权限。",
-  "rooms.cleanup": "上次的 SakuraFrp 隧道尚未确认清理。请使用原账户重试，必要时在服务面板检查。",
+  "rooms.cleanup": "断开或更换账户前，请先清理 SakuraFrp 隧道。请用原账户核对服务面板，30 秒后在联机页重试清理。",
   "rooms.retry": "重试清理",
   "rooms.test-again": "重新检测",
   "rooms.untested": "未测试",

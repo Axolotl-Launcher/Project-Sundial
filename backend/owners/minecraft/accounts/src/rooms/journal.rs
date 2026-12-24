@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{Access, Error, Resource, Tunnel};
+use super::{Access, Error, Lease, Recovery, Resource, Tunnel};
 use axlauncher_network_spi::auth::AuthNetwork;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -27,9 +27,22 @@ pub(super) struct Intent {
     phase: Phase,
     id: Option<u64>,
     created: u64,
+    absent_since: Option<u64>,
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
 }
 
 impl Intent {
+    pub(super) fn read(lease: &Lease) -> Result<Option<Self>, Error> {
+        let data = lease.read().map_err(|_| Error::Storage)?;
+        data.map(|b| serde_json::from_slice(&b).map_err(|_| Error::Storage))
+            .transpose()
+    }
     pub(super) fn new(user: String, node: u32, port: u16, protected: bool) -> Self {
         Self {
             user,
@@ -40,15 +53,27 @@ impl Intent {
             marker: Uuid::new_v4(),
             phase: Phase::Creating,
             id: None,
-            created: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs(),
+            created: now(),
+            absent_since: None,
         }
     }
     fn transition(&mut self, phase: Phase, id: Option<u64>) {
         self.phase = phase;
+        self.reset_absence();
         self.id = id.or(self.id);
+    }
+    fn reset_absence(&mut self) {
+        self.absent_since = None;
+    }
+    fn confirmed_absent(&mut self, mode: Recovery) -> bool {
+        if !matches!(self.phase, Phase::Creating | Phase::KickFailed) {
+            return true;
+        }
+        // A late create or delayed kick can outlive the first successful list.
+        let current = now();
+        let first = self.absent_since.get_or_insert(current);
+        *first = (*first).min(current);
+        mode == Recovery::Retry && current.saturating_sub(*first) >= 30
     }
     fn name(&self) -> String {
         format!("axl{}", &self.attempt.simple().to_string()[..12])
@@ -105,9 +130,7 @@ struct Deleted {
 
 impl<N: AuthNetwork> Access<N> {
     pub(super) fn pending(&self) -> Result<Option<Intent>, Error> {
-        let data = self.lease.read().map_err(|_| Error::Storage)?;
-        data.map(|b| serde_json::from_slice(&b).map_err(|_| Error::Storage))
-            .transpose()
+        Intent::read(&self.lease)
     }
     fn persist(&self, intent: &Intent) -> Result<(), Error> {
         let data = serde_json::to_vec(intent).map_err(|_| Error::Storage)?;
@@ -137,7 +160,7 @@ impl<N: AuthNetwork> Access<N> {
             "local_port": intent.port,
             "extra": extra,
         });
-        let created: Created = self.send(Resource::Tunnels, Some(body), 201).await?;
+        let created: Created = self.send(Resource::Create, Some(body), 201).await?;
         if created.id == 0 || created.name != intent.name() {
             return Err(Error::Changed);
         }
@@ -145,16 +168,23 @@ impl<N: AuthNetwork> Access<N> {
         self.persist(intent)?;
         Ok(created.id)
     }
-    fn absent(&self, intent: &Intent) -> Result<(), Error> {
-        if matches!(intent.phase, Phase::Creating | Phase::KickFailed) {
+    fn absent(&self, mut intent: Intent, mode: Recovery) -> Result<(), Error> {
+        if !intent.confirmed_absent(mode) {
+            self.persist(&intent)?;
             return Err(Error::Cleanup);
         }
         self.lease.clear().map_err(|_| Error::Storage)
     }
-    pub(super) async fn remove(&self, mut intent: Intent) -> Result<(), Error> {
+    pub(super) async fn remove(&self, mut intent: Intent, mode: Recovery) -> Result<(), Error> {
         let list = self.tunnels().await?;
-        let Some(tunnel) = intent.find(&list)? else {
-            return self.absent(&intent);
+        let tunnel = match intent.find(&list) {
+            Ok(Some(tunnel)) => tunnel,
+            Ok(None) => return self.absent(intent, mode),
+            Err(error) => {
+                intent.reset_absence();
+                self.persist(&intent)?;
+                return Err(error);
+            }
         };
         let id = tunnel.id;
         intent.transition(Phase::Deleting, Some(id));

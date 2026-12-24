@@ -7,8 +7,8 @@ use super::{
     accounts::DesktopAccounts,
     events::{DesktopEvents, rooms::Attempt},
 };
-pub use axlauncher_accounts::rooms::Selection;
 use axlauncher_accounts::rooms::{Access, Error, Forward};
+pub use axlauncher_accounts::rooms::{Recovery, Selection};
 pub use axlauncher_multiplayer::{Failure, Invite, Node, Probe, World};
 use axlauncher_multiplayer::{GameStatus, Terracotta, join_sakura, local_game, public_game};
 use axlauncher_storage::{AccountPaths, rooms::Lease};
@@ -21,7 +21,7 @@ pub enum Request {
     },
     Probe,
     Nodes,
-    Recover,
+    Recover(Recovery),
     Host {
         directory: PathBuf,
         world: World,
@@ -49,7 +49,7 @@ pub fn retry_cleanup(service: &Arc<DesktopAccounts>) {
         match start(
             service.room_events(),
             Some(service.clone()),
-            Request::Recover,
+            Request::Recover(Recovery::Automatic),
         ) {
             Ok(()) | Err(Failure::Busy) => {}
             Err(error) => tracing::debug!(?error, "Could not start tunnel cleanup"),
@@ -134,7 +134,9 @@ impl Attempt {
             Err(reason)
                 if publishing && matches!(reason, Failure::Interrupted | Failure::Timeout) =>
             {
-                self.recover(accounts).await.and(Err(reason))
+                self.recover(accounts, Recovery::Automatic)
+                    .await
+                    .and(Err(reason))
             }
             Err(reason) => Err(reason),
         };
@@ -167,7 +169,7 @@ impl Attempt {
                 let nodes = access(accounts).await?.options().await.map_err(service)?;
                 self.update(|s| s.nodes = nodes);
             }
-            Request::Recover => self.recover(accounts).await?,
+            Request::Recover(mode) => self.recover(accounts, mode).await?,
             Request::Host {
                 world,
                 directory,
@@ -201,12 +203,19 @@ impl Attempt {
         Ok(None)
     }
 
-    async fn recover(&self, accounts: Option<&DesktopAccounts>) -> Result<(), Failure> {
+    async fn recover(
+        &self,
+        accounts: Option<&DesktopAccounts>,
+        mode: Recovery,
+    ) -> Result<(), Failure> {
         let paths = paths(accounts)?;
         if Lease::pending(&paths).map_err(|_| Failure::Storage)? {
             self.update(|s| s.cleanup = true);
             let session = access(accounts).await?;
-            session.recover().await.map_err(|_| Failure::Cleanup)?;
+            session
+                .reconcile_tunnel(mode)
+                .await
+                .map_err(|_| Failure::Cleanup)?;
         }
         self.update(|s| s.cleanup = false);
         Ok(())
@@ -272,24 +281,39 @@ impl Attempt {
         Ok(Connection::Guest(Box::new(helper)))
     }
 
-    async fn poll(&self, connection: &mut Connection, refresh: bool) -> Result<(), Failure> {
-        match connection {
+    async fn poll(
+        &self,
+        connection: &mut Connection,
+        refresh: bool,
+        misses: &mut Misses,
+    ) -> Result<(), Failure> {
+        let healthy = match connection {
             Connection::Host(forward, world) => {
                 self.worlds.verify(world)?;
                 forward.live().map_err(service)?;
+                true
             }
-            Connection::Guest(helper) => helper.check().await?,
-            Connection::Direct(..) => {}
+            Connection::Guest(helper) => misses.helper(helper.check().await)?,
+            Connection::Direct(..) => true,
+        };
+        if !healthy {
+            self.update(|s| refreshed(s, None));
+            return Ok(());
         }
-        if refresh {
-            let status = connection.status().await?;
-            self.update(|s| refreshed(s, status));
+        if !refresh {
+            return Ok(());
         }
+        let status = connection.status().await?;
+        if matches!(connection, Connection::Host(..)) {
+            misses.observe(status.is_some(), Failure::Lost)?;
+        }
+        self.update(|s| refreshed(s, status));
         Ok(())
     }
     async fn monitor(&self, connection: &mut Connection) -> Result<(), Failure> {
         let mut stop = self.signal.clone();
         let mut tick = 0;
+        let mut misses = Misses::default();
         while !self.canceled() {
             tokio::select! {
                 _ = stop.changed() => break,
@@ -298,11 +322,32 @@ impl Attempt {
             tick = (tick + 1) % 16;
             let result = tokio::select! {
                 _ = stop.changed() => break,
-                result = self.poll(connection, tick == 0) => result,
+                result = self.poll(connection, tick == 0, &mut misses) => result,
             };
             result?;
         }
         Ok(())
+    }
+}
+
+#[derive(Default)]
+struct Misses(u8);
+
+impl Misses {
+    fn helper(&mut self, result: Result<(), Failure>) -> Result<bool, Failure> {
+        match result {
+            Ok(()) => self.observe(true, Failure::Helper),
+            Err(Failure::Helper) => self.observe(false, Failure::Helper),
+            Err(reason) => Err(reason),
+        }
+    }
+
+    fn observe(&mut self, healthy: bool, failure: Failure) -> Result<bool, Failure> {
+        self.0 = if healthy { 0 } else { self.0 + 1 };
+        if self.0 >= 3 {
+            return Err(failure);
+        }
+        Ok(healthy)
     }
 }
 
@@ -325,18 +370,11 @@ enum Connection {
 impl Connection {
     async fn status(&mut self) -> Result<Option<GameStatus>, Failure> {
         match self {
-            Self::Host(forward, world) => {
-                forward
-                    .check()
-                    .await
-                    .map_err(service)?
-                    .then_some(())
-                    .ok_or(Failure::Lost)?;
-                let status = local_game(world.port().get())
-                    .await
-                    .ok_or(Failure::Closed)?;
-                Ok(Some(status))
-            }
+            Self::Host(forward, world) => match forward.check().await {
+                Ok(true) => Ok(local_game(world.port().get()).await),
+                Ok(false) | Err(Error::Unavailable) => Ok(None),
+                Err(error) => Err(service(error)),
+            },
             Self::Guest(helper) => Ok(helper.status().await),
             Self::Direct(host, port) => Ok(public_game(host, port.get()).await),
         }

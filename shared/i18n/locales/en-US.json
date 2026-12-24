@@ -1068,7 +1068,7 @@
   "rooms.need-login": "Sign in to SakuraFrp in service accounts first.",
   "rooms.quota": "Check available tunnels and traffic on your SakuraFrp account.",
   "rooms.restricted": "This account or node cannot use this configuration. Check access rights.",
-  "rooms.cleanup": "SakuraFrp tunnel cleanup is unconfirmed. Retry with the original account and check the service dashboard.",
+  "rooms.cleanup": "Finish cleaning up the SakuraFrp tunnel before disconnecting or switching accounts. Check the dashboard with the original account, then retry cleanup in Rooms after 30 seconds.",
   "rooms.retry": "Retry cleanup",
   "rooms.test-again": "Test again",
   "rooms.untested": "Untested",

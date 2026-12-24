@@ -236,6 +236,7 @@ impl Connections {
                     Failure::Denied => "connections.denied",
                     Failure::TimedOut => "connections.timeout",
                     Failure::Hosting => "rooms.busy",
+                    Failure::Cleanup => "rooms.cleanup",
                     Failure::Storage => "connections.storage",
                 });
                 self.reconcile_failure(failure, window, cx);

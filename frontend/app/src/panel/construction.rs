@@ -73,7 +73,7 @@ impl RootView {
 
     fn initialize_events(&mut self, cx: &mut Context<'_, Self>) {
         self.bind_account_events(cx);
-        self.recover_rooms(cx);
+        self.bind_rooms(cx);
         self.bind_instance_events(cx);
         self.record_loaded_selection(None);
         self.record_data_root();

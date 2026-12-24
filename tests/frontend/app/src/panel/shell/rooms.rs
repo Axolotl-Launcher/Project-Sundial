@@ -6,6 +6,38 @@ use axlauncher_ui::{AppContext, Palette, WindowOptions, kit, px, size};
 use gpui::{TestAppContext, VisualTestContext};
 
 #[test]
+fn protected_retries_keep_the_password_only_until_join_succeeds() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (handle, _) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| kit::Empty))
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    window.update(|window, cx| {
+        let mut form = Form::new(window, cx);
+        form.invite = Some(Invite::parse("a.natfrp.io:25566#sample", "").unwrap());
+        let manual = Snapshot {
+            phase: Phase::Failed,
+            failure: Some(Failure::Manual),
+            ..Snapshot::default()
+        };
+        for _ in 0..2 {
+            let invite = form.join_invite().unwrap();
+            assert_eq!(invite.destination(), "a.natfrp.io:25566");
+            assert!(matches!(invite, Invite::Sakura { password: Some(pw), .. } if pw == "sample"));
+            form.observe_room(&manual);
+        }
+        form.observe_room(&Snapshot {
+            phase: Phase::Active,
+            ..Snapshot::default()
+        });
+        assert!(form.join_invite().is_none());
+    });
+    app.quit();
+    Ok(())
+}
+
+#[test]
 fn a_room_preview_needs_no_live_account_or_network() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = axlauncher_storage::DataDir::isolated(root.path())?;

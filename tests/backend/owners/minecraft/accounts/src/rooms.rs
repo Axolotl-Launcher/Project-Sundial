@@ -54,6 +54,17 @@ fn node_selection_obeys_capacity_private_and_required_authentication_flags() {
 }
 
 #[tokio::test]
+async fn a_rejected_create_leaves_no_tunnel_to_reconcile() {
+    for status in [400, 401, 403, 422] {
+        let root = tempfile::tempdir().unwrap();
+        let access = open(&root, vec![(200, json!([])), (status, json!({}))]);
+        let mut intent = Intent::new("42".into(), 5, 12345, true);
+        assert!(access.create(&mut intent, "", || Ok(())).await.is_err());
+        assert!(access.pending().unwrap().is_none());
+    }
+}
+
+#[tokio::test]
 async fn a_lost_create_reply_persists_only_non_secret_ownership_evidence() {
     let root = tempfile::tempdir().unwrap();
     let access = open(&root, vec![(200, json!([])), (500, json!({}))]);
@@ -71,6 +82,39 @@ async fn a_lost_create_reply_persists_only_non_secret_ownership_evidence() {
     let reopened = open(&root, vec![(200, json!({"id":42})), (200, json!([]))]);
     assert_eq!(reopened.recover().await, Err(Error::Cleanup));
     assert!(reopened.pending().unwrap().is_some());
+    confirm_absence(&reopened).await;
+}
+
+async fn confirm_absence(access: &Access<Fake>) {
+    let empty = [(200, json!({"id":42})), (200, json!([]))];
+    access.network.0.lock().unwrap().extend(empty.clone());
+    assert_eq!(
+        access.reconcile_tunnel(Recovery::Retry).await,
+        Err(Error::Cleanup)
+    );
+    let mut saved: Value = serde_json::from_slice(&access.lease.read().unwrap().unwrap()).unwrap();
+    assert!(saved["absent_since"].is_number());
+    saved["absent_since"] = json!(1);
+    access
+        .lease
+        .save(&serde_json::to_vec(&saved).unwrap())
+        .unwrap();
+    access.network.0.lock().unwrap().extend(empty.clone());
+    assert_eq!(access.recover().await, Err(Error::Cleanup));
+    access
+        .network
+        .0
+        .lock()
+        .unwrap()
+        .extend([(200, json!({"id":42})), (500, json!({}))]);
+    assert_eq!(
+        access.reconcile_tunnel(Recovery::Retry).await,
+        Err(Error::Unavailable)
+    );
+    assert!(access.pending().unwrap().is_some());
+    access.network.0.lock().unwrap().extend(empty);
+    access.reconcile_tunnel(Recovery::Retry).await.unwrap();
+    assert!(access.pending().unwrap().is_none());
 }
 
 #[tokio::test]
@@ -110,6 +154,9 @@ async fn only_a_unique_matching_tunnel_is_deleted() {
     assert_eq!(access.recover().await, Err(Error::Cleanup));
     assert_eq!(access.recover().await, Err(Error::Cleanup));
     assert!(access.pending().unwrap().is_some());
+    let pending = access.lease.read().unwrap().unwrap();
+    confirm_absence(&access).await;
+    access.lease.save(&pending).unwrap();
     access.network.0.lock().unwrap().extend([
         identity,
         (200, json!([other, own])),

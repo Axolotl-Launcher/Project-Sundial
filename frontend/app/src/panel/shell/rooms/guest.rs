@@ -3,10 +3,32 @@
 
 use super::*;
 
+impl Form {
+    pub(super) fn join_invite(&mut self) -> Option<Invite> {
+        let invite = self.invite.as_ref()?;
+        self.manual = matches!(invite, Invite::Sakura { host, .. } if host.ends_with(".natfrp.io"));
+        if self.manual {
+            Some(invite.clone())
+        } else {
+            self.invite.take()
+        }
+    }
+
+    pub(super) fn observe_room(&mut self, view: &Snapshot) {
+        if self.manual
+            && !matches!(view.phase, Phase::Preparing | Phase::Opening)
+            && view.failure != Some(Failure::Manual)
+        {
+            self.invite = None;
+            self.manual = false;
+        }
+    }
+}
+
 impl RootView {
     pub(super) fn guest_form(&self, view: &Snapshot, cx: &Context<'_, Self>) -> AnyElement {
         let content = match self.rooms.invite.as_ref() {
-            None => self.invite_fields(view, cx),
+            None => self.invite_fields(cx),
             Some(invite) => self.review_invite(invite, view, cx),
         };
         library::settings_group(tr(cx, "rooms.invite"), DesignIcon::Link, cx)
@@ -14,7 +36,7 @@ impl RootView {
             .child(content)
             .into_any_element()
     }
-    fn invite_fields(&self, view: &Snapshot, cx: &Context<'_, Self>) -> AnyElement {
+    fn invite_fields(&self, cx: &Context<'_, Self>) -> AnyElement {
         let review = Self::room_action("rooms.review", true, cx)
             .on_click(cx.listener(|v, _, w, cx| v.parse_invite(w, cx)));
         v_flex()
@@ -23,48 +45,19 @@ impl RootView {
             .child(Self::room_note("rooms.formats", cx))
             .child(Self::room_field(&self.rooms.code, "rooms.code", cx))
             .child(Self::room_field(&self.rooms.password, "rooms.password", cx))
-            .child(
-                h_flex().gap_2().flex_wrap().child(review).when_some(
-                    self.rooms
-                        .manual
-                        .clone()
-                        .filter(|_| view.failure == Some(Failure::Manual)),
-                    |row, address| row.child(self.authorization(address, cx)),
-                ),
-            )
+            .child(h_flex().child(review))
             .into_any_element()
     }
-    fn authorization(&self, address: String, cx: &Context<'_, Self>) -> AnyElement {
+    fn authorization(address: String, cx: &App) -> Button {
         let url = format!("https://{address}/");
-        let link = Self::room_action("rooms.browser", false, cx)
-            .on_click(move |_, _, cx| cx.open_url(&url));
-        let retry = Self::room_action("rooms.test-again", false, cx)
-            .on_click(cx.listener(move |v, _, _, cx| v.retry_address(&address, cx)));
-        h_flex()
-            .flex_wrap()
-            .gap_2()
-            .child(link)
-            .child(retry)
-            .into_any_element()
-    }
-    fn retry_address(&mut self, address: &str, cx: &mut Context<'_, Self>) {
-        match Invite::parse(address, "") {
-            Ok(invite) => {
-                self.rooms.invite = Some(invite);
-                self.confirm_join(cx);
-            }
-            Err(error) => {
-                self.rooms.problem = Some(error);
-                cx.notify();
-            }
-        }
+        Self::room_action("rooms.browser", false, cx).on_click(move |_, _, cx| cx.open_url(&url))
     }
     pub(super) fn parse_invite(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let invite = Invite::parse(
             &self.rooms.code.read(cx).value(),
             &self.rooms.password.read(cx).value(),
         );
-        self.rooms.manual = None;
+        self.rooms.manual = false;
         match invite {
             Ok(invite) => {
                 self.rooms.candidate = match &invite {
@@ -120,25 +113,36 @@ impl RootView {
         let change =
             Self::room_action("rooms.edit", false, cx).on_click(cx.listener(|v, _, _, cx| {
                 v.rooms.invite = None;
+                v.rooms.manual = false;
                 cx.notify();
             }));
-        let join = Self::room_action("rooms.join", true, cx)
+        let retry = self.rooms.manual && view.failure == Some(Failure::Manual);
+        let key = if retry {
+            "rooms.test-again"
+        } else {
+            "rooms.join"
+        };
+        let join = Self::room_action(key, true, cx)
             .disabled(!ready)
             .on_click(cx.listener(|v, _, _, cx| v.confirm_join(cx)));
         details
             .py_3()
-            .child(h_flex().gap_2().child(join).child(change))
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .gap_2()
+                    .when(retry, |row| {
+                        row.child(Self::authorization(invite.destination(), cx))
+                    })
+                    .child(join)
+                    .child(change),
+            )
             .into_any_element()
     }
     fn confirm_join(&mut self, cx: &mut Context<'_, Self>) {
-        let Some(invite) = self.rooms.invite.take() else {
+        let Some(invite) = self.rooms.join_invite() else {
             return;
         };
-        if let Invite::Sakura { host, .. } = &invite
-            && host.ends_with(".natfrp.io")
-        {
-            self.rooms.manual = Some(invite.destination());
-        }
         let player = self
             .accounts
             .read(cx)

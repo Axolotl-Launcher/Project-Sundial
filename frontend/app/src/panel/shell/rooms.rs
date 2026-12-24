@@ -3,7 +3,9 @@
 
 //! Local draft for the room controlled by the desktop session.
 use super::{Page, RootView};
+use crate::event_subscriptions::PanelSubscriptions;
 use crate::i18n::tr;
+use axlauncher_core::desktop::events::{EventScope, EventView};
 use axlauncher_core::desktop::rooms::{self, Failure, Invite, Node, Phase, Request, Snapshot};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -30,13 +32,14 @@ enum Role {
 }
 
 pub(in crate::panel) struct Form {
+    subscriptions: PanelSubscriptions,
     role: Role,
     provider: Provider,
     port: Entity<InputState>,
     code: Entity<InputState>,
     password: Entity<InputState>,
     invite: Option<Invite>,
-    manual: Option<String>,
+    manual: bool,
     terra: Option<PathBuf>,
     frpc: Option<PathBuf>,
     candidate: Option<Node>,
@@ -49,6 +52,7 @@ pub(in crate::panel) struct Form {
 impl Form {
     pub(in crate::panel) fn new(window: &mut Window, cx: &mut App) -> Self {
         Self {
+            subscriptions: PanelSubscriptions::new(EventScope::System),
             role: Role::Host,
             provider: Provider::Terracotta,
             port: cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "rooms.port"))),
@@ -63,7 +67,7 @@ impl Form {
                     .placeholder(tr(cx, "rooms.password"))
             }),
             invite: None,
-            manual: None,
+            manual: false,
             terra: None,
             frpc: None,
             candidate: None,
@@ -93,10 +97,21 @@ impl RootView {
             .w_full()
             .into_any_element()
     }
-    pub(in crate::panel) fn recover_rooms(&mut self, cx: &mut Context<'_, Self>) {
+    pub(in crate::panel) fn bind_rooms(&mut self, cx: &mut Context<'_, Self>) {
+        self.rooms
+            .subscriptions
+            .subscribe(&self.events, "room-changed", Self::room_changed, cx);
         if self.accounts.read(cx).desktop().is_some() {
-            self.room_request(Request::Recover, cx);
+            self.room_request(Request::Recover(rooms::Recovery::Automatic), cx);
         }
+    }
+    fn room_changed(&mut self, _: &EventView<rooms::Changed>, cx: &mut Context<'_, Self>) {
+        self.rooms.observe_room(&rooms::snapshot(&self.events));
+        self.accounts
+            .read(cx)
+            .connections()
+            .update(cx, |_, cx| cx.notify());
+        cx.notify();
     }
     fn room_request(&mut self, request: Request, cx: &mut Context<'_, Self>) {
         self.rooms.ending = false;
@@ -181,7 +196,9 @@ impl RootView {
             div().flex_1().child(tr(cx, "rooms.cleanup")),
             Self::room_action("rooms.retry", false, cx)
                 .disabled(!matches!(view.phase, Phase::Idle | Phase::Failed))
-                .on_click(cx.listener(|v, _, _, cx| v.room_request(Request::Recover, cx))),
+                .on_click(cx.listener(|v, _, _, cx| {
+                    v.room_request(Request::Recover(rooms::Recovery::Retry), cx)
+                })),
             cx,
         )
         .into_any_element()
@@ -252,7 +269,7 @@ impl RootView {
         self.rooms.role = role;
         self.rooms.problem = None;
         self.rooms.invite = None;
-        self.rooms.manual = None;
+        self.rooms.manual = false;
         self.rooms
             .code
             .update(cx, |s, cx| s.set_value("", window, cx));

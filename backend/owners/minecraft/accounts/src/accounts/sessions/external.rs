@@ -18,6 +18,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 use crate::external::*;
+use crate::rooms::grant_lease;
 impl From<AccountError> for Failure {
     fn from(_: AccountError) -> Self {
         Self::Storage
@@ -82,18 +83,22 @@ impl<S: CredentialStore> AccountService<S> {
         tx: &mut Transaction<'_>,
         cancel: &Cancellation,
     ) -> Result<(Outcome, bool)> {
-        let _lease = if matches!(
-            command,
-            Command::Disconnect(ConnectionId(Provider::SakuraFrp, _))
-                | Command::Temporary(AttemptId(Provider::SakuraFrp, _))
-                | Command::Confirm(AttemptId(Provider::SakuraFrp, _))
-        ) {
-            Some(
-                axlauncher_storage::rooms::Lease::sakura(&self.file.paths)
-                    .map_err(|_| Failure::Hosting)?,
-            )
-        } else {
-            None
+        let _lease = match command {
+            Command::Disconnect(id) if id.provider() == Provider::SakuraFrp => {
+                Some(grant_lease(&self.file.paths, None)?)
+            }
+            Command::Temporary(id) | Command::Confirm(id) if id.0 == Provider::SakuraFrp => {
+                let candidate = state
+                    .pending(id)?
+                    .candidate
+                    .as_ref()
+                    .ok_or(Failure::Changed)?;
+                Some(grant_lease(
+                    &self.file.paths,
+                    Some(&candidate.grant.user_id),
+                )?)
+            }
+            _ => None,
         };
         match command {
             Command::Begin(provider) => Ok((state.begin(provider, tx.current())?, false)),

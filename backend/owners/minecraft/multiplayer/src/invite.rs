@@ -5,6 +5,7 @@ use crate::{Failure, Node};
 use std::num::NonZeroU16;
 
 /// Only the last step of a confirmed join can turn an invitation into a destination.
+#[derive(Clone)]
 pub enum Invite {
     Terracotta {
         code: String,
