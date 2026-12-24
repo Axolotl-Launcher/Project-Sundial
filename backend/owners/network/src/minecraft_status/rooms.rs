@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use reqwest::{Client, redirect::Policy};
+use crate::{DnsResolution, DohConfig, dns::DohResolver};
+use futures::{StreamExt, stream};
+use reqwest::{Client, dns::Resolve, redirect::Policy};
 use serde::Deserialize;
 use std::{
     io,
@@ -91,10 +93,10 @@ async fn resolve(host: &str, port: u16) -> Option<SocketAddr> {
     (public(first.ip()) && found.all(|a| public(a.ip()))).then_some(first)
 }
 
-fn client(host: &str, addr: SocketAddr) -> Option<Client> {
+fn client(host: &str, addresses: &[SocketAddr]) -> Option<Client> {
     Client::builder()
         .no_proxy()
-        .resolve(host, addr)
+        .resolve_to_addrs(host, addresses)
         .redirect(Policy::none())
         .timeout(LIMIT)
         .build()
@@ -145,7 +147,7 @@ pub async fn guest(host: &str, port: u16, password: Option<&str>) -> Result<Game
         return Ok(status);
     }
     let url = format!("https://{host}:{port}/");
-    let http = client(host, addr).ok_or(Gate::Unreachable)?;
+    let http = client(host, &[addr]).ok_or(Gate::Unreachable)?;
     let response = http.get(&url).send().await.map_err(|_| Gate::Manual)?;
     let page = bounded(response, 65536).await.ok_or(Gate::Manual)?;
     let html = std::str::from_utf8(&page).map_err(|_| Gate::Manual)?;
@@ -188,49 +190,134 @@ async fn ping(host: &str, addr: SocketAddr) -> Option<GameStatus> {
     decode(&data)
 }
 
-pub async fn probe(endpoint: &str) -> bool {
-    timeout(Duration::from_secs(3), test_node(endpoint))
-        .await
-        .ok()
-        .flatten()
-        .is_some()
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProbeFailure {
+    Dns,
+    NonPublic,
+    Timeout,
+    Connection,
+    Http,
+    Empty,
+    Invalid,
 }
 
-async fn test_node(endpoint: &str) -> Option<()> {
-    let url = Url::parse(endpoint).ok()?;
-    let host = url.host_str()?;
-    let addr = resolve(host, url.port_or_known_default()?).await?;
-    if url.scheme() == "tcp" {
-        TcpStream::connect(addr).await.ok()?;
-        return Some(());
+/// A batch shares DNS lookups, including nodes listed by the same operator.
+pub struct NodeProber(DohResolver);
+
+impl NodeProber {
+    pub fn new(dns: DnsResolution) -> Result<Self, ProbeFailure> {
+        DohResolver::new(DohConfig::for_resolution(dns))
+            .map(Self)
+            .map_err(|_| ProbeFailure::Dns)
     }
-    if url.scheme() != "https" {
-        return None;
+
+    pub async fn probe(&self, endpoint: &str) -> Result<(), ProbeFailure> {
+        timeout(Duration::from_secs(3), self.check(node_url(endpoint)?))
+            .await
+            .map_err(|_| ProbeFailure::Timeout)?
     }
-    let response = client(host, addr)?.get(url).send().await.ok()?;
-    let bytes = bounded(response, 8192).await?;
-    for line in std::str::from_utf8(&bytes).ok()?.lines().take(8) {
-        if candidate(line.trim()).await.is_some() {
-            return Some(());
+
+    async fn check(&self, url: Url) -> Result<(), ProbeFailure> {
+        match url.scheme() {
+            "tcp" => connect(self.addresses(&url).await?).await,
+            "https" => {
+                let response = self.get(url).await?;
+                let bytes = bounded(response, 8192).await.ok_or(ProbeFailure::Http)?;
+                self.candidates(&bytes).await
+            }
+            _ => Err(ProbeFailure::Invalid),
         }
     }
-    None
+
+    async fn addresses(&self, url: &Url) -> Result<Vec<SocketAddr>, ProbeFailure> {
+        let host = url.host_str().ok_or(ProbeFailure::Invalid)?;
+        let port = url
+            .port_or_known_default()
+            .filter(|p| *p != 0)
+            .ok_or(ProbeFailure::Invalid)?;
+        if let Ok(ip) = host.trim_matches(['[', ']']).parse() {
+            return public_nodes([SocketAddr::new(ip, port)], port);
+        }
+        let name = host.parse().map_err(|_| ProbeFailure::Invalid)?;
+        let addresses = self.0.resolve(name).await.map_err(|_| ProbeFailure::Dns)?;
+        public_nodes(addresses, port)
+    }
+
+    async fn get(&self, url: Url) -> Result<reqwest::Response, ProbeFailure> {
+        let addresses = self.addresses(&url).await?;
+        let host = url.host_str().ok_or(ProbeFailure::Invalid)?;
+        client(host, &addresses)
+            .ok_or(ProbeFailure::Connection)?
+            .get(url)
+            .send()
+            .await
+            .map_err(|_| ProbeFailure::Connection)
+    }
+
+    async fn candidates(&self, bytes: &[u8]) -> Result<(), ProbeFailure> {
+        let text = std::str::from_utf8(bytes).map_err(|_| ProbeFailure::Invalid)?;
+        let mut failure = ProbeFailure::Empty;
+        for line in text
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .take(8)
+        {
+            match self.candidate(line).await {
+                Ok(()) => return Ok(()),
+                Err(error) => failure = error,
+            }
+        }
+        Err(failure)
+    }
+
+    async fn candidate(&self, line: &str) -> Result<(), ProbeFailure> {
+        let mut url = node_url(line)?;
+        if url.scheme() != "wss" {
+            return Err(ProbeFailure::Invalid);
+        }
+        url.set_scheme("https").map_err(|_| ProbeFailure::Invalid)?;
+        let response = self.get(url).await?;
+        if response.status().is_redirection() {
+            return Err(ProbeFailure::Http);
+        }
+        Ok(())
+    }
 }
 
-async fn candidate(line: &str) -> Option<()> {
-    let mut url = Url::parse(line).ok()?;
-    if url.scheme() != "wss"
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.fragment().is_some()
-    {
-        return None;
+fn node_url(raw: &str) -> Result<Url, ProbeFailure> {
+    let url = Url::parse(raw).map_err(|_| ProbeFailure::Invalid)?;
+    if !url.username().is_empty() || url.password().is_some() || url.fragment().is_some() {
+        return Err(ProbeFailure::Invalid);
     }
-    url.set_scheme("https").ok()?;
-    let host = url.host_str()?;
-    let addr = resolve(host, url.port_or_known_default()?).await?;
-    let response = client(host, addr)?.get(url).send().await.ok()?;
-    (!response.status().is_redirection()).then_some(())
+    Ok(url)
+}
+
+fn public_nodes(
+    addresses: impl IntoIterator<Item = SocketAddr>,
+    port: u16,
+) -> Result<Vec<SocketAddr>, ProbeFailure> {
+    let mut targets = Vec::new();
+    for mut addr in addresses {
+        if !public(addr.ip()) {
+            return Err(ProbeFailure::NonPublic);
+        }
+        addr.set_port(port);
+        targets.push(addr);
+    }
+    if targets.is_empty() {
+        return Err(ProbeFailure::Dns);
+    }
+    Ok(targets)
+}
+
+async fn connect(addresses: Vec<SocketAddr>) -> Result<(), ProbeFailure> {
+    let reached = stream::iter(addresses)
+        .map(TcpStream::connect)
+        .buffer_unordered(2)
+        .any(|result| std::future::ready(result.is_ok()))
+        .await;
+    reached.then_some(()).ok_or(ProbeFailure::Connection)
 }
 
 /// The private helper is always reached directly on this machine.

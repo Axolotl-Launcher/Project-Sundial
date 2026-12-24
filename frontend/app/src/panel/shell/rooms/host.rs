@@ -3,7 +3,7 @@
 
 use super::*;
 use axlauncher_core::desktop::rooms::{Selection, World};
-use axlauncher_ui::QuietSwitch;
+use axlauncher_ui::{QuietMenuItem, QuietSwitch, px, quiet_dropdown};
 use std::num::NonZeroU16;
 
 impl RootView {
@@ -13,52 +13,27 @@ impl RootView {
             self.launch(&directory, window, cx);
         }
     }
-    fn choose_provider(&mut self, provider: Provider, cx: &mut Context<'_, Self>) {
-        self.rooms.provider = provider;
-        self.rooms.protected = true;
-        self.rooms.problem = None;
-        cx.notify();
-    }
-    pub(super) fn host_form(&self, view: &Snapshot, cx: &Context<'_, Self>) -> AnyElement {
+    pub(super) fn host_form(
+        &self,
+        view: &Snapshot,
+        wide: bool,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
         let selected = self.instances.selected();
         let world = view
             .world
             .as_ref()
             .filter(|w| selected.is_some_and(|i| w.belongs_to(i.location().directory())));
-        let game = self.world_group(world, cx);
-        let providers = [
-            (Provider::Terracotta, "rooms.terracotta"),
-            (Provider::Sakura, "connections.sakura"),
-        ]
-        .map(|(provider, key)| {
-            Self::room_action(key, self.rooms.provider == provider, cx)
-                .on_click(cx.listener(move |v, _, _, cx| v.choose_provider(provider, cx)))
-        });
-        let provider = match self.rooms.provider {
-            Provider::Terracotta => v_flex()
-                .gap_3()
-                .child(Self::room_note("rooms.binding", cx))
-                .child(self.room_candidates(view, cx))
-                .into_any_element(),
-            Provider::Sakura => self.sakura_host(view, world, cx),
-        };
-        v_flex()
-            .gap_4()
-            .child(game)
-            .child(
-                library::settings_group(tr(cx, "rooms.provider"), DesignIcon::Network, cx).child(
-                    v_flex()
-                        .gap_3()
-                        .py_3()
-                        .child(h_flex().flex_wrap().gap_2().children(providers))
-                        .child(provider),
-                ),
-            )
-            .into_any_element()
+        Self::room_columns(
+            self.world_group(world, cx),
+            self.sakura_host(view, world, cx),
+            wide,
+        )
     }
     fn world_group(&self, world: Option<&World>, cx: &Context<'_, Self>) -> AnyElement {
         let selected = self.instances.selected();
         let launch = Self::room_action("rooms.launch", false, cx)
+            .icon(DesignIcon::Play)
             .disabled(selected.is_none_or(|i| self.launch_button_disabled(i, cx)))
             .on_click(cx.listener(|v, _, window, cx| v.launch_world(window, cx)));
         let scan = Self::room_action("rooms.verify", world.is_none(), cx)
@@ -66,16 +41,17 @@ impl RootView {
             .on_click(cx.listener(|v, _, _, cx| v.verify_world(cx)));
         library::settings_group(tr(cx, "rooms.world"), DesignIcon::Globe, cx)
             .child(self.room_instance(cx))
-            .child(library::preference_row(
-                Self::room_note("rooms.lan", cx),
-                launch,
-                cx,
-            ))
-            .child(library::preference_row(
-                Self::room_field(&self.rooms.port, "rooms.port", cx),
-                scan,
-                cx,
-            ))
+            .debug_selector(|| "room-world-panel".into())
+            .child(Self::room_note("rooms.lan", cx))
+            .child(Self::room_field(&self.rooms.port, "rooms.port-label", cx))
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .gap_2()
+                    .justify_end()
+                    .child(launch)
+                    .child(scan),
+            )
             .when_some(world, |col, w| {
                 col.child(div().py_2().child(format!(
                     "{} · {} · 127.0.0.1:{} {}",
@@ -85,6 +61,7 @@ impl RootView {
                     w.label
                 )))
             })
+            .child(Self::room_note("rooms.binding", cx))
             .into_any_element()
     }
     fn verify_world(&mut self, cx: &mut Context<'_, Self>) {
@@ -115,21 +92,60 @@ impl RootView {
         world: Option<&World>,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        let login =
-            Self::room_action("rooms.login", false, cx).on_click(cx.listener(|v, _, w, cx| {
+        let login = button("rooms.login", Tone::Plain, cx)
+            .label(tr(cx, "rooms.login"))
+            .icon(DesignIcon::User)
+            .on_click(cx.listener(|v, _, w, cx| {
                 v.rooms.returning = true;
                 v.room_login(w, cx);
             }));
-        let nodes =
-            Self::room_action("rooms.nodes", false, cx).on_click(cx.listener(|v, _, _, cx| {
-                v.rooms.selected = None;
-                v.rooms.protected = true;
-                v.room_request(Request::Nodes, cx);
-            }));
+        let nodes = Self::room_action(
+            if view.nodes.is_empty() {
+                "rooms.nodes"
+            } else {
+                "rooms.refresh"
+            },
+            false,
+            cx,
+        )
+        .icon(DesignIcon::RefreshCw)
+        .on_click(cx.listener(|v, _, _, cx| {
+            v.rooms.protected = true;
+            v.room_request(Request::Nodes, cx);
+        }));
         let selected = view
             .nodes
             .iter()
             .find(|s| Some(s.node.id) == self.rooms.selected);
+        let create = Self::room_action("rooms.create", true, cx)
+            .disabled(
+                world.is_none() || selected.is_none() || self.rooms.frpc.is_none() || view.cleanup,
+            )
+            .on_click(cx.listener(|v, _, _, cx| v.publish_room(cx)));
+        library::settings_group_with_actions(
+            tr(cx, "connections.sakura"),
+            DesignIcon::Network,
+            Some(login),
+            cx,
+        )
+        .debug_selector(|| "room-sakura-panel".into())
+        .child(
+            h_flex()
+                .flex_wrap()
+                .gap_2()
+                .when(!view.nodes.is_empty(), |row| {
+                    row.child(self.sakura_picker(selected, cx))
+                })
+                .child(nodes),
+        )
+        .child(self.room_file(Provider::Sakura, cx))
+        .child(self.room_protection(selected, cx))
+        .child(Self::room_note("rooms.exposure", cx))
+        .child(h_flex().justify_end().child(create))
+        .into_any_element()
+    }
+
+    fn room_protection(&self, selected: Option<&Selection>, cx: &Context<'_, Self>) -> AnyElement {
         let required = selected.is_some_and(|s| s.node.required());
         let protected = required || self.rooms.protected;
         let switch = QuietSwitch::new("room-protection", tr(cx, "rooms.protect"), protected)
@@ -145,42 +161,72 @@ impl RootView {
         } else {
             "rooms.public"
         };
-        let create = Self::room_action("rooms.create", true, cx)
-            .disabled(
-                world.is_none() || selected.is_none() || self.rooms.frpc.is_none() || view.cleanup,
-            )
-            .on_click(cx.listener(|v, _, _, cx| v.publish_room(cx)));
         v_flex()
-            .gap_3()
-            .child(h_flex().flex_wrap().gap_2().child(login).child(nodes))
-            .child(
-                h_flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .children(view.nodes.iter().map(|s| self.sakura_node(s, cx))),
-            )
-            .child(self.room_file(Provider::Sakura, cx))
+            .gap_1()
             .child(switch)
             .child(Self::room_note(help, cx))
-            .child(Self::room_note("rooms.exposure", cx))
-            .child(h_flex().child(create))
             .into_any_element()
     }
-    fn sakura_node(&self, s: &Selection, cx: &Context<'_, Self>) -> Button {
-        let id = s.node.id;
-        let tone = if self.rooms.selected == Some(id) {
-            Tone::Strong
-        } else {
-            Tone::Normal
-        };
-        button(("room-sakura-node", id as usize), tone, cx)
-            .label(format!("{} · {}", s.node.name, s.node.host))
-            .on_click(cx.listener(move |v, _, _, cx| {
+
+    fn sakura_picker(&self, selected: Option<&Selection>, cx: &Context<'_, Self>) -> AnyElement {
+        let label = selected.map_or_else(
+            || tr(cx, "rooms.choose-node").to_owned(),
+            |s| s.node.name.clone(),
+        );
+        let trigger = button("room-sakura-node", Tone::Normal, cx)
+            .min_w_0()
+            .max_w_full()
+            .label(label.clone())
+            .tooltip(label)
+            .dropdown_caret(true);
+        let owner = cx.weak_entity();
+        let events = self.events.clone();
+        let selected = self.rooms.selected;
+        quiet_dropdown(trigger, Anchor::TopLeft, false, move |menu, window, cx| {
+            let menu = menu.max_h(px(320.)).scrollable(true).searchable(
+                tr(cx, "rooms.search"),
+                window,
+                cx,
+            );
+            Self::sakura_menu(
+                menu,
+                rooms::snapshot(&events).nodes,
+                selected,
+                owner.clone(),
+            )
+        })
+    }
+
+    fn sakura_menu(
+        mut menu: axlauncher_ui::QuietMenu,
+        nodes: Vec<Selection>,
+        selected: Option<u32>,
+        owner: axlauncher_ui::WeakEntity<Self>,
+    ) -> axlauncher_ui::QuietMenu {
+        for selection in nodes {
+            menu = menu.item(Self::sakura_item(selection, selected, owner.clone()));
+        }
+        menu
+    }
+
+    fn sakura_item(
+        selection: Selection,
+        selected: Option<u32>,
+        owner: axlauncher_ui::WeakEntity<Self>,
+    ) -> QuietMenuItem {
+        let node = selection.node;
+        let id = node.id;
+        QuietMenuItem::new(node.name)
+            .id(("room-sakura-node", id as usize))
+            .subtitle(node.host)
+            .checked(selected == Some(id))
+            .on_click(Self::tile_handler(owner, move |v, _, cx| {
                 v.rooms.selected = Some(id);
                 v.rooms.protected = true;
                 cx.notify();
             }))
     }
+
     fn publish_room(&mut self, cx: &mut Context<'_, Self>) {
         let view = rooms::snapshot(&self.events);
         let Some(i) = self.instances.selected() else {

@@ -163,7 +163,7 @@ pub use gpui_kit::component::{
     notification::NotificationType,
     pagination::Pagination,
     progress::Progress,
-    radio::RadioGroup,
+    radio::{Radio, RadioGroup},
     resizable::{HandleEdge, resize_handle},
     scroll::{ScrollableElement, ScrollableMask, Scrollbar, ScrollbarMode},
     select::{SearchableVec, SelectDelegate, SelectItem},

@@ -3,7 +3,10 @@
 
 use crate::{Failure, GameStatus, Invite, Node, Probes, nodes::candidates};
 use axlauncher_launch::{contained::ContainedChild, listener::listener};
-use axlauncher_network::minecraft_status::rooms::{helper, local_game};
+use axlauncher_network::{
+    DnsResolution,
+    minecraft_status::rooms::{helper, local_game},
+};
 use axlauncher_storage::{
     AccountPaths, helper_parent,
     rooms::{HelperFiles, Lease},
@@ -56,6 +59,7 @@ impl Terracotta {
         invite: &Invite,
         player: &str,
         probes: &Probes,
+        dns: DnsResolution,
         manual: Option<Node>,
     ) -> Result<(Self, String, GameStatus), Failure> {
         let Invite::Terracotta { code, .. } = invite else {
@@ -64,7 +68,11 @@ impl Terracotta {
         if !cfg!(all(windows, target_arch = "x86_64")) {
             return Err(Failure::Platform);
         }
-        let selected = candidates(&probes.test(false).await, manual)?;
+        let results = match probes.recent(dns) {
+            Some(recent) => recent,
+            None => probes.refresh(dns, |_| {}).await,
+        };
+        let selected = candidates(&results, manual)?;
         let mut session = Self::start(paths, source).await?;
         let request = parameters(code, player, &selected);
         session.get("state/guesting", &request).await?;

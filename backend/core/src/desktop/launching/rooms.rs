@@ -9,7 +9,7 @@ use super::{
 };
 use axlauncher_accounts::rooms::{Access, Error, Forward};
 pub use axlauncher_accounts::rooms::{Recovery, Selection};
-pub use axlauncher_multiplayer::{Failure, Invite, Node, Probe, World};
+pub use axlauncher_multiplayer::{Failure, Invite, Node, Probe, ProbeFailure, World};
 use axlauncher_multiplayer::{GameStatus, Terracotta, join_sakura, local_game, public_game};
 use axlauncher_storage::{AccountPaths, rooms::Lease};
 use std::{num::NonZeroU16, path::PathBuf, sync::Arc, time::Duration};
@@ -62,7 +62,7 @@ pub fn start(
     accounts: Option<Arc<DesktopAccounts>>,
     request: Request,
 ) -> Result<(), Failure> {
-    let mut attempt = Attempt::begin(events)?;
+    let mut attempt = Attempt::begin(events, matches!(request, Request::Probe))?;
     let runtime = events.runtime();
     let task = move || {
         let result = runtime.block_on(attempt.run(request, accounts.as_deref()));
@@ -153,8 +153,8 @@ impl Attempt {
     ) -> Result<Option<Connection>, Failure> {
         match request {
             Request::Probe => {
-                let probes = self.registry.probes.test(true).await;
-                self.update(|s| s.probes = probes);
+                let dns = axlauncher_worker::dns_resolution();
+                self.registry.probes.refresh(dns, |p| self.probed(p)).await;
             }
             Request::Discover {
                 directory,
@@ -201,6 +201,10 @@ impl Attempt {
             }
         }
         Ok(None)
+    }
+
+    fn probed(&self, probe: Probe) {
+        self.update(|view| view.probes.push(probe));
     }
 
     async fn recover(
@@ -260,16 +264,18 @@ impl Attempt {
             return Ok(Connection::Direct(host.clone(), port));
         }
         let source = source.ok_or(Failure::Helper)?;
+        let dns = axlauncher_worker::dns_resolution();
         let joined = Terracotta::join(
             &paths(accounts)?,
             &source,
             &invite,
             &player,
             &self.registry.probes,
+            dns,
             node,
         )
         .await;
-        let probes = self.registry.probes.recent();
+        let probes = self.registry.probes.recent(dns).unwrap_or_default();
         self.update(|s| s.probes = probes);
         let (helper, address, status) = joined?;
         self.activate(Active {

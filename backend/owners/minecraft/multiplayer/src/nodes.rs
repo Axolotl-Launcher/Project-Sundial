@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_network::minecraft_status::{lan, rooms};
+use crate::ProbeFailure;
+use axlauncher_network::{
+    DnsResolution,
+    minecraft_status::{lan, rooms::NodeProber},
+};
 use futures::{StreamExt, stream};
 use std::{
     sync::{Arc, Mutex},
@@ -63,57 +67,64 @@ impl Node {
 #[derive(Clone, Copy)]
 pub struct Probe {
     pub node: Node,
-    pub latency: Option<Duration>,
+    pub latency: Result<Duration, ProbeFailure>,
     pub checked: Instant,
     pub last_success: Option<Instant>,
+}
+
+impl Probe {
+    pub fn is_stale(&self) -> bool {
+        self.checked.elapsed() >= Duration::from_secs(300)
+    }
 }
 
 #[derive(Clone, Default)]
 pub struct Probes(Arc<Mutex<Option<Cache>>>);
 struct Cache {
     network: u64,
+    dns: DnsResolution,
     results: Vec<Probe>,
 }
 
 impl Probes {
-    pub async fn test(&self, force: bool) -> Vec<Probe> {
+    pub async fn refresh(&self, dns: DnsResolution, mut report: impl FnMut(Probe)) -> Vec<Probe> {
         let network = lan::network_id();
-        if !force && let Some(results) = self.cached(network) {
-            return results;
-        }
-        let previous = self.cached(network).unwrap_or_default();
-        let mut results = stream::iter(Node::CATALOG)
-            .map(check)
-            .buffer_unordered(4)
-            .collect::<Vec<_>>()
-            .await;
-        for p in &mut results {
+        let previous = self.cached(network, dns).unwrap_or_default();
+        // A cancelled retest must not let a later join reuse the old results.
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        let prober = NodeProber::new(dns);
+        let mut checks = stream::iter(Node::CATALOG)
+            .map(|node| check(&prober, node))
+            .buffer_unordered(4);
+        let mut results = Vec::with_capacity(Node::CATALOG.len());
+        while let Some(mut p) = checks.next().await {
             p.last_success = previous
                 .iter()
                 .find(|old| old.node == p.node)
                 .and_then(|old| old.last_success);
+            report(p);
+            results.push(p);
         }
         let mut cache = self.0.lock().unwrap_or_else(|e| e.into_inner());
         *cache = network.map(|network| Cache {
             network,
+            dns,
             results: results.clone(),
         });
         results
     }
-    pub fn recent(&self) -> Vec<Probe> {
-        self.cached(lan::network_id()).unwrap_or_default()
+    pub fn recent(&self, dns: DnsResolution) -> Option<Vec<Probe>> {
+        self.cached(lan::network_id(), dns)
     }
-    fn cached(&self, network: Option<u64>) -> Option<Vec<Probe>> {
+    fn cached(&self, network: Option<u64>, dns: DnsResolution) -> Option<Vec<Probe>> {
         let guard = self.0.lock().ok()?;
         let cache = guard.as_ref()?;
         (cache.network == network?
-            && cache
-                .results
-                .iter()
-                .all(|r| r.checked.elapsed() < Duration::from_secs(300)))
+            && cache.dns == dns
+            && !cache.results.iter().any(Probe::is_stale))
         .then(|| cache.results.clone())
     }
-    pub fn succeeded(&self, selected: Node) {
+    pub(super) fn succeeded(&self, selected: Node) {
         if let Ok(mut cache) = self.0.lock()
             && let Some(entry) = cache
                 .as_mut()
@@ -124,9 +135,12 @@ impl Probes {
     }
 }
 
-async fn check(node: Node) -> Probe {
+async fn check(prober: &Result<NodeProber, ProbeFailure>, node: Node) -> Probe {
     let start = Instant::now();
-    let latency = rooms::probe(node.endpoint).await.then(|| start.elapsed());
+    let latency = match prober {
+        Ok(client) => client.probe(node.endpoint).await.map(|()| start.elapsed()),
+        Err(error) => Err(*error),
+    };
     Probe {
         node,
         latency,
@@ -141,7 +155,7 @@ pub(super) fn candidates(
 ) -> Result<Vec<Node>, crate::Failure> {
     let mut ranked = probes
         .iter()
-        .filter(|p| p.latency.is_some())
+        .filter(|p| p.latency.is_ok())
         .collect::<Vec<_>>();
     if let Some(node) = manual {
         if !ranked.iter().any(|p| p.node == node) {
@@ -149,7 +163,7 @@ pub(super) fn candidates(
         }
         return Ok(vec![node]);
     }
-    ranked.sort_by_key(|p| (p.last_success.is_none(), p.latency));
+    ranked.sort_by_key(|p| (p.last_success.is_none(), p.latency.ok()));
     let mut selected: Vec<Node> = vec![];
     for probe in ranked {
         if !probe.node.builtin && !selected.iter().any(|n| n.operator == probe.node.operator) {

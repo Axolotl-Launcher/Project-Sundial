@@ -20,6 +20,7 @@ pub enum Phase {
     #[default]
     Idle,
     Preparing,
+    Probing,
     Opening,
     Active,
     Degraded,
@@ -149,7 +150,10 @@ pub(in crate::desktop) struct Attempt {
     terminal: Option<Reservation>,
 }
 impl Attempt {
-    pub(in crate::desktop) fn begin(events: &DesktopEvents) -> Result<Attempt, Failure> {
+    pub(in crate::desktop) fn begin(
+        events: &DesktopEvents,
+        probing: bool,
+    ) -> Result<Attempt, Failure> {
         let (registry, worlds, terminal) = events.room_context()?;
         let mut slot = registry.lock();
         if slot.closed || slot.stop.is_some() {
@@ -160,7 +164,12 @@ impl Attempt {
         slot.attempt = slot.attempt.wrapping_add(1);
         slot.generation = Uuid::new_v4();
         slot.snapshot.failure = None;
-        slot.snapshot.phase = Phase::Preparing;
+        slot.snapshot.phase = if probing {
+            slot.snapshot.probes.clear();
+            Phase::Probing
+        } else {
+            Phase::Preparing
+        };
         let generation = slot.generation;
         drop(slot);
         Ok(Attempt {

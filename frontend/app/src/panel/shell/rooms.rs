@@ -9,15 +9,18 @@ use axlauncher_core::desktop::events::{EventScope, EventView};
 use axlauncher_core::desktop::rooms::{self, Failure, Invite, Node, Phase, Request, Snapshot};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Disableable, Entity, Input,
-    InputState, IntoElement, Window, div, h_flex,
+    ActiveTheme, Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, Entity,
+    FontWeight, Icon, InputEvent, InputState, IntoElement, PageLayout, QuietTabs, Window, div,
+    h_flex,
     library::{self, Tone, button},
-    v_flex,
+    page_scroll, quiet_dropdown, text_input, v_flex,
 };
 use std::path::PathBuf;
 
 mod guest;
+mod helper;
 mod host;
+mod nodes;
 mod session;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -31,10 +34,16 @@ enum Role {
     Guest,
 }
 
+#[derive(Clone, Copy)]
+enum NodeChoice {
+    Invitation,
+    Automatic,
+    Manual(Node),
+}
+
 pub(in crate::panel) struct Form {
     subscriptions: PanelSubscriptions,
     role: Role,
-    provider: Provider,
     port: Entity<InputState>,
     code: Entity<InputState>,
     password: Entity<InputState>,
@@ -42,7 +51,7 @@ pub(in crate::panel) struct Form {
     manual: bool,
     terra: Option<PathBuf>,
     frpc: Option<PathBuf>,
-    candidate: Option<Node>,
+    candidate: NodeChoice,
     selected: Option<u32>,
     protected: bool,
     returning: bool,
@@ -53,8 +62,7 @@ impl Form {
     pub(in crate::panel) fn new(window: &mut Window, cx: &mut App) -> Self {
         Self {
             subscriptions: PanelSubscriptions::new(EventScope::System),
-            role: Role::Host,
-            provider: Provider::Terracotta,
+            role: Role::Guest,
             port: cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "rooms.port"))),
             code: cx.new(|cx| {
                 InputState::new(window, cx)
@@ -70,7 +78,7 @@ impl Form {
             manual: false,
             terra: None,
             frpc: None,
-            candidate: None,
+            candidate: NodeChoice::Invitation,
             selected: None,
             protected: true,
             returning: false,
@@ -91,13 +99,24 @@ impl RootView {
             .into_any_element()
     }
     fn room_field(state: &Entity<InputState>, key: &'static str, cx: &App) -> AnyElement {
-        Input::new(state)
-            .id(key)
-            .aria_label(tr(cx, key))
+        v_flex()
             .w_full()
+            .min_w_0()
+            .gap_1()
+            .text_sm()
+            .child(tr(cx, key))
+            .child(
+                text_input(state, false, cx)
+                    .id(key)
+                    .aria_label(tr(cx, key))
+                    .w_full(),
+            )
             .into_any_element()
     }
-    pub(in crate::panel) fn bind_rooms(&mut self, cx: &mut Context<'_, Self>) {
+    pub(in crate::panel) fn bind_rooms(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        for input in [&self.rooms.code, &self.rooms.password] {
+            cx.subscribe_in(input, window, Self::invite_input).detach();
+        }
         self.rooms
             .subscriptions
             .subscribe(&self.events, "room-changed", Self::room_changed, cx);
@@ -131,48 +150,102 @@ impl RootView {
             .when(self.rooms.returning, |col| col.child(h_flex().child(back)))
             .into_any_element()
     }
-    pub(in crate::panel) fn rooms_page(&self, cx: &Context<'_, Self>) -> AnyElement {
+    pub(in crate::panel) fn rooms_page(
+        &self,
+        window: &Window,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
         let view = rooms::snapshot(&self.events);
-        let body = match view.phase {
+        let layout = PageLayout::new(window);
+        let mut tools = h_flex().justify_end();
+        let content = match view.phase {
             Phase::Preparing | Phase::Opening | Phase::Stopping => {
                 self.room_progress(view.phase, cx)
             }
             Phase::Active | Phase::Degraded => self.room_active(&view, cx),
-            Phase::Idle | Phase::Failed => self.room_draft(&view, cx),
+            Phase::Idle | Phase::Failed | Phase::Probing => {
+                tools = tools.child(self.room_roles(cx));
+                self.room_draft(&view, layout, cx)
+            }
         };
+        let body = layout
+            .body()
+            .gap_3()
+            .when(view.cleanup, |col| {
+                col.child(self.cleanup_notice(&view, cx))
+            })
+            .child(content);
         v_flex()
             .debug_selector(|| "rooms-page".into())
-            .w_full()
+            .size_full()
             .min_w_0()
-            .gap_3()
-            .when(view.cleanup, |page| {
-                page.child(self.cleanup_notice(&view, cx))
-            })
-            .child(body)
+            .min_h_0()
+            .child(layout.header(tr(cx, "navigation.rooms"), tools, cx))
+            .child(page_scroll("rooms-scroll", body))
             .into_any_element()
     }
-    fn room_draft(&self, view: &Snapshot, cx: &Context<'_, Self>) -> AnyElement {
-        let tabs = [(Role::Host, "rooms.host"), (Role::Guest, "rooms.guest")].map(|(role, key)| {
-            Self::room_action(key, role == self.rooms.role, cx)
-                .on_click(cx.listener(move |v, _, w, cx| v.change_role(role, w, cx)))
-        });
+
+    fn room_roles(&self, cx: &Context<'_, Self>) -> QuietTabs {
+        QuietTabs::segmented("room-role")
+            .tab(None, tr(cx, "rooms.guest"))
+            .tab(None, tr(cx, "rooms.host"))
+            .selected_index(usize::from(self.rooms.role == Role::Host))
+            .on_change(cx.listener(|v, ix, w, cx| {
+                v.change_role([Role::Guest, Role::Host][*ix], w, cx);
+            }))
+    }
+
+    fn room_draft(
+        &self,
+        view: &Snapshot,
+        layout: PageLayout,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let wide = layout.content_width() >= axlauncher_ui::px(900.);
         let form = match self.rooms.role {
-            Role::Host => self.host_form(view, cx),
-            Role::Guest => self.guest_form(view, cx),
+            Role::Host => self.host_form(view, wide, cx),
+            Role::Guest => self.guest_form(view, wide, cx),
         };
         v_flex()
-            .gap_4()
-            .child(h_flex().gap_2().children(tabs))
-            .when_some(self.rooms.problem.or(view.failure), |col, err| {
+            .gap_3()
+            .when_some(self.rooms.problem, |col, err| {
                 col.child(
-                    div()
+                    h_flex()
+                        .gap_2()
+                        .text_sm()
                         .text_color(cx.theme().danger)
-                        .child(tr(cx, Self::room_error(err))),
+                        .child(Icon::new(DesignIcon::CircleAlert).size_4().flex_shrink_0())
+                        .child(
+                            div()
+                                .min_w_0()
+                                .flex_1()
+                                .child(tr(cx, Self::room_error(err))),
+                        ),
                 )
             })
             .child(form)
             .into_any_element()
     }
+
+    fn room_columns(left: impl IntoElement, right: impl IntoElement, wide: bool) -> AnyElement {
+        if wide {
+            h_flex()
+                .items_start()
+                .w_full()
+                .gap_4()
+                .child(div().flex_1().min_w_0().child(left))
+                .child(div().flex_1().min_w_0().child(right))
+                .into_any_element()
+        } else {
+            v_flex()
+                .w_full()
+                .gap_4()
+                .child(left)
+                .child(right)
+                .into_any_element()
+        }
+    }
+
     fn room_progress(&self, phase: Phase, cx: &Context<'_, Self>) -> AnyElement {
         let key = match phase {
             Phase::Opening => "rooms.opening",
@@ -205,66 +278,62 @@ impl RootView {
     }
     fn room_instance(&self, cx: &Context<'_, Self>) -> AnyElement {
         let instance = self.instances.selected();
-        let name = instance.map_or(tr(cx, "rooms.select"), |i| i.name());
-        let version = instance
-            .and_then(|i| i.game())
-            .and_then(|game| game.base().or_else(|| game.version()))
-            .unwrap_or("—");
         let player = self
             .accounts
             .read(cx)
             .selected()
-            .map_or(tr(cx, "rooms.no-player"), |a| a.name());
-        let choose = Self::room_action("rooms.select", false, cx)
-            .on_click(cx.listener(|v, _, w, cx| v.select_page(Page::Instances, w, cx)));
-        library::preference_row(
-            v_flex().min_w_0().gap_1().child(name.to_owned()).child(
-                div()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(format!("{version} · {player}")),
-            ),
-            choose,
-            cx,
-        )
-        .into_any_element()
-    }
-    fn room_file(&self, provider: Provider, cx: &Context<'_, Self>) -> AnyElement {
-        if !cfg!(all(windows, target_arch = "x86_64")) {
-            return Self::room_note("rooms.platform", cx);
-        }
-        let (key, path, url) = match provider {
-            Provider::Terracotta => (
-                "rooms.terra-file",
-                &self.rooms.terra,
-                "https://github.com/burningtnt/Terracotta/releases/tag/v0.4.2",
-            ),
-            Provider::Sakura => (
-                "rooms.frpc-file",
-                &self.rooms.frpc,
-                "https://www.natfrp.com/user/download",
-            ),
-        };
-        let label = if path.is_some() {
-            "rooms.replace"
+            .map_or(tr(cx, "rooms.choose-player"), |a| a.name())
+            .to_owned();
+        let trigger = Self::room_action("rooms.select", false, cx)
+            .icon(DesignIcon::Boxes)
+            .max_w_full()
+            .min_w_0();
+        let picker = if let Some(instance) = instance {
+            let root = cx.weak_entity();
+            let version = instance
+                .game()
+                .and_then(|game| game.base().or_else(|| game.version()));
+            let name = version.map_or_else(
+                || instance.name().to_owned(),
+                |v| format!("{} · {v}", instance.name()),
+            );
+            quiet_dropdown(
+                trigger
+                    .label(name.clone())
+                    .tooltip(name)
+                    .dropdown_caret(true),
+                Anchor::TopLeft,
+                false,
+                move |menu, window, cx| Self::open_picker(&root, menu, window, cx),
+            )
+            .into_any_element()
         } else {
-            "rooms.pick"
+            trigger
+                .on_click(cx.listener(|v, _, w, cx| v.select_page(Page::Instances, w, cx)))
+                .into_any_element()
         };
-        let pick = Self::room_action(label, false, cx)
-            .on_click(cx.listener(move |_, _, _, cx| Self::pick_helper(provider, cx)));
-        let link = Self::room_action("rooms.download", false, cx)
-            .on_click(move |_, _, cx| cx.open_url(url));
         h_flex()
             .flex_wrap()
+            .justify_between()
             .gap_2()
-            .child(div().flex_1().child(tr(cx, key)))
-            .child(link)
-            .child(pick)
+            .child(picker)
+            .child(
+                button("room-player", Tone::Plain, cx)
+                    .icon(DesignIcon::User)
+                    .label(player)
+                    .on_click(
+                        cx.listener(|v, _, window, cx| v.select_page(Page::Accounts, window, cx)),
+                    ),
+            )
             .into_any_element()
     }
+
     fn change_role(&mut self, role: Role, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.rooms.role == role {
             return;
+        }
+        if rooms::snapshot(&self.events).phase == Phase::Probing {
+            rooms::stop(&self.events);
         }
         self.rooms.role = role;
         self.rooms.problem = None;
@@ -277,33 +346,6 @@ impl RootView {
             .password
             .update(cx, |s, cx| s.set_value("", window, cx));
         cx.notify();
-    }
-    fn pick_helper(provider: Provider, cx: &mut Context<'_, Self>) {
-        let pick = axlauncher_ui::choose_file(tr(cx, "rooms.pick"), cx);
-        cx.spawn(async move |view, cx| {
-            let result = pick.await;
-            view.update(cx, |v, cx| v.accept_helper(provider, result, cx))
-                .ok();
-        })
-        .detach();
-    }
-    fn accept_helper(
-        &mut self,
-        provider: Provider,
-        result: Result<Option<PathBuf>, String>,
-        cx: &mut Context<'_, Self>,
-    ) {
-        cx.notify();
-        match result {
-            Ok(Some(path)) if provider == Provider::Terracotta => self.rooms.terra = Some(path),
-            Ok(Some(path)) => self.rooms.frpc = Some(path),
-            Ok(None) => return,
-            Err(_) => {
-                self.rooms.problem = Some(Failure::Helper);
-                return;
-            }
-        }
-        self.rooms.problem = None;
     }
 }
 

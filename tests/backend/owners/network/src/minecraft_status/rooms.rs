@@ -17,6 +17,8 @@ fn local_and_special_destinations_are_never_public() {
         "10.0.0.1",
         "100.64.0.1",
         "169.254.169.254",
+        "198.18.1.128",
+        "fdfe:dcba:9876::17f",
         "224.0.0.1",
         "::1",
         "::ffff:127.0.0.1",
@@ -29,6 +31,63 @@ fn local_and_special_destinations_are_never_public() {
     assert!(public("1.1.1.1".parse().unwrap()));
     assert!(!gate_page("<form name=\"pw\">"));
 }
+
+#[tokio::test]
+async fn node_resolution_uses_the_selected_resolver_and_pins_all_public_answers() {
+    let v4 = "1.1.1.1:0".parse().unwrap();
+    let v6 = "[2606:4700:4700::1111]:0".parse().unwrap();
+    let url = node_url("tcp://relay.invalid:11010").unwrap();
+    let prober = NodeProber::new(DnsResolution::Doh).unwrap();
+    prober.0.cache_answer("relay.invalid", vec![v4, v6]);
+    assert_eq!(public_nodes([], 11010), Err(ProbeFailure::Dns));
+    assert_eq!(
+        prober.addresses(&url).await.unwrap(),
+        [
+            "1.1.1.1:11010".parse::<SocketAddr>().unwrap(),
+            "[2606:4700:4700::1111]:11010".parse().unwrap(),
+        ],
+    );
+    for ip in ["198.18.1.128", "fdfe:dcba:9876::17f", "192.168.0.1"] {
+        let blocked = SocketAddr::new(ip.parse().unwrap(), 0);
+        prober.0.cache_answer("relay.invalid", vec![v4, blocked]);
+        assert_eq!(prober.addresses(&url).await, Err(ProbeFailure::NonPublic));
+    }
+}
+
+#[tokio::test]
+async fn the_tcp_check_can_reach_an_alternate_address() {
+    let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let closed = "127.0.0.1:0".parse().unwrap();
+    assert_eq!(connect(vec![closed]).await, Err(ProbeFailure::Connection));
+    connect(vec![closed, server.local_addr().unwrap()])
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_node_list_requires_a_safe_nonempty_downstream() {
+    let prober = NodeProber::new(DnsResolution::System).unwrap();
+    assert_eq!(prober.candidates(b"  \n ").await, Err(ProbeFailure::Empty));
+    for entry in [
+        "https://example.com",
+        "wss://user@example.com/",
+        "wss://example.com/#fragment",
+    ] {
+        assert_eq!(
+            prober.candidates(entry.as_bytes()).await,
+            Err(ProbeFailure::Invalid)
+        );
+    }
+    assert_eq!(
+        prober.candidates(b"wss://[::1]/").await,
+        Err(ProbeFailure::NonPublic)
+    );
+    assert_eq!(
+        prober.probe("tcp://198.18.1.128:11010").await,
+        Err(ProbeFailure::NonPublic)
+    );
+}
+
 #[tokio::test]
 async fn guest_rejects_an_unrelated_destination_before_resolution() {
     assert!(matches!(

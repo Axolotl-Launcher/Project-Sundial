@@ -204,6 +204,7 @@ impl RootView {
         matches!(
             self.page,
             Page::Lab
+                | Page::Rooms
                 | Page::Home
                 | Page::Article
                 | Page::Downloads
@@ -242,7 +243,7 @@ impl RootView {
             }
             Page::InstanceContent(_) => vec![self.render_instance_content(window, cx)],
             Page::Discover => vec![self.discover.clone().into_any_element()],
-            Page::Rooms => vec![self.rooms_page(cx)],
+            Page::Rooms => vec![self.rooms_page(window, cx)],
             Page::Lab => vec![self.lab.clone().into_any_element()],
             Page::Downloads => vec![self.downloads.clone().into_any_element()],
             Page::Accounts => vec![self.accounts.clone().into_any_element()],

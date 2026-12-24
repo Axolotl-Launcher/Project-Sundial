@@ -8,7 +8,9 @@ mod terracotta;
 mod world;
 
 use axlauncher_network::minecraft_status::rooms::{self, Gate};
-pub use axlauncher_network::minecraft_status::rooms::{GameStatus, local_game, public_game};
+pub use axlauncher_network::minecraft_status::rooms::{
+    GameStatus, ProbeFailure, local_game, public_game,
+};
 pub use invite::Invite;
 pub use nodes::{Node, Probe, Probes};
 pub use terracotta::Terracotta;

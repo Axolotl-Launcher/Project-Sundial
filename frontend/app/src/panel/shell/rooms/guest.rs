@@ -7,7 +7,7 @@ impl Form {
     pub(super) fn join_invite(&mut self) -> Option<Invite> {
         let invite = self.invite.as_ref()?;
         self.manual = matches!(invite, Invite::Sakura { host, .. } if host.ends_with(".natfrp.io"));
-        if self.manual {
+        if self.manual || matches!(invite, Invite::Terracotta { .. }) {
             Some(invite.clone())
         } else {
             self.invite.take()
@@ -15,9 +15,11 @@ impl Form {
     }
 
     pub(super) fn observe_room(&mut self, view: &Snapshot) {
-        if self.manual
-            && !matches!(view.phase, Phase::Preparing | Phase::Opening)
-            && view.failure != Some(Failure::Manual)
+        self.problem = view.failure;
+        if matches!(view.phase, Phase::Active | Phase::Degraded)
+            || (self.manual
+                && !matches!(view.phase, Phase::Preparing | Phase::Opening)
+                && view.failure != Some(Failure::Manual))
         {
             self.invite = None;
             self.manual = false;
@@ -26,26 +28,74 @@ impl Form {
 }
 
 impl RootView {
-    pub(super) fn guest_form(&self, view: &Snapshot, cx: &Context<'_, Self>) -> AnyElement {
+    pub(super) fn guest_form(
+        &self,
+        view: &Snapshot,
+        wide: bool,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
         let content = match self.rooms.invite.as_ref() {
-            None => self.invite_fields(cx),
+            None => self.invite_fields(view.phase == Phase::Probing, cx),
             Some(invite) => self.review_invite(invite, view, cx),
         };
-        library::settings_group(tr(cx, "rooms.invite"), DesignIcon::Link, cx)
-            .child(self.room_instance(cx))
-            .child(content)
-            .into_any_element()
+        let group = library::settings_group(tr(cx, "rooms.invite"), DesignIcon::Link, cx)
+            .debug_selector(|| "room-invite-panel".into())
+            .child(content);
+        if matches!(self.rooms.invite, Some(Invite::Sakura { .. })) {
+            return group.into_any_element();
+        }
+        Self::room_columns(group, self.room_candidates(view, cx), wide)
     }
-    fn invite_fields(&self, cx: &Context<'_, Self>) -> AnyElement {
+
+    pub(super) fn invite_input(
+        &mut self,
+        _: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if matches!(event, InputEvent::Change) {
+            self.rooms.problem = self
+                .rooms
+                .problem
+                .filter(|e| !matches!(e, Failure::Invite | Failure::Checksum));
+            cx.notify();
+            return;
+        }
+        if matches!(
+            event,
+            InputEvent::PressEnter {
+                secondary: false,
+                shift: false
+            }
+        ) && self.page == Page::Rooms
+            && self.rooms.role == Role::Guest
+            && self.rooms.invite.is_none()
+            && matches!(
+                rooms::snapshot(&self.events).phase,
+                Phase::Idle | Phase::Failed
+            )
+        {
+            self.parse_invite(window, cx);
+        }
+    }
+
+    fn invite_fields(&self, testing: bool, cx: &Context<'_, Self>) -> AnyElement {
         let review = Self::room_action("rooms.review", true, cx)
+            .icon(DesignIcon::ArrowRight)
+            .disabled(testing || self.rooms.code.read(cx).value().trim().is_empty())
             .on_click(cx.listener(|v, _, w, cx| v.parse_invite(w, cx)));
         v_flex()
-            .gap_3()
-            .py_3()
+            .gap_4()
             .child(Self::room_note("rooms.formats", cx))
-            .child(Self::room_field(&self.rooms.code, "rooms.code", cx))
-            .child(Self::room_field(&self.rooms.password, "rooms.password", cx))
-            .child(h_flex().child(review))
+            .child(Self::room_field(&self.rooms.code, "rooms.code-label", cx))
+            .child(Self::room_field(
+                &self.rooms.password,
+                "rooms.password-label",
+                cx,
+            ))
+            .child(self.room_instance(cx))
+            .child(h_flex().justify_end().child(review))
             .into_any_element()
     }
     fn authorization(address: String, cx: &App) -> Button {
@@ -60,10 +110,6 @@ impl RootView {
         self.rooms.manual = false;
         match invite {
             Ok(invite) => {
-                self.rooms.candidate = match &invite {
-                    Invite::Terracotta { suggestion, .. } => *suggestion,
-                    Invite::Sakura { .. } => None,
-                };
                 self.rooms.invite = Some(invite);
                 self.rooms.problem = None;
                 self.rooms
@@ -83,15 +129,57 @@ impl RootView {
         view: &Snapshot,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        let (details, ready) = match invite {
+        let (details, ready) = self.invite_details(invite, cx);
+        let change =
+            Self::room_action("rooms.edit", false, cx).on_click(cx.listener(|v, _, _, cx| {
+                v.rooms.problem = None;
+                v.rooms.invite = None;
+                v.rooms.manual = false;
+                cx.notify();
+            }));
+        let retry = self.rooms.manual && view.failure == Some(Failure::Manual);
+        let key = if retry {
+            "rooms.test-again"
+        } else {
+            "rooms.join"
+        };
+        let join = Self::room_action(key, true, cx)
+            .disabled(!ready || view.phase == Phase::Probing)
+            .on_click(cx.listener(|v, _, _, cx| v.confirm_join(cx)));
+        details
+            .child(
+                h_flex()
+                    .flex_wrap()
+                    .gap_2()
+                    .justify_end()
+                    .when(retry, |row| {
+                        row.child(Self::authorization(invite.destination(), cx))
+                    })
+                    .child(change)
+                    .child(join),
+            )
+            .into_any_element()
+    }
+
+    fn invite_details(
+        &self,
+        invite: &Invite,
+        cx: &Context<'_, Self>,
+    ) -> (axlauncher_ui::Div, bool) {
+        match invite {
             Invite::Terracotta { unknown, code, .. } => {
                 let warning = unknown.then(|| Self::room_note("rooms.unknown", cx));
                 let col = v_flex()
                     .gap_3()
-                    .child(format!("{} · {code}", tr(cx, "rooms.terracotta")))
+                    .child(
+                        v_flex()
+                            .gap_1()
+                            .child(Self::room_note("rooms.terracotta", cx))
+                            .child(div().font_weight(FontWeight::SEMIBOLD).child(code.clone())),
+                    )
                     .children(warning)
                     .child(Self::room_note("rooms.peer", cx))
-                    .child(self.room_candidates(view, cx))
+                    .child(self.room_instance(cx))
                     .child(self.room_file(Provider::Terracotta, cx));
                 (
                     col,
@@ -106,39 +194,13 @@ impl RootView {
                     .gap_3()
                     .child(format!("SakuraFrp · {}", invite.destination()))
                     .child(Self::room_note(key, cx))
-                    .child(Self::room_note("rooms.auth", cx));
+                    .child(Self::room_note("rooms.auth", cx))
+                    .child(self.room_instance(cx));
                 (col, true)
             }
-        };
-        let change =
-            Self::room_action("rooms.edit", false, cx).on_click(cx.listener(|v, _, _, cx| {
-                v.rooms.invite = None;
-                v.rooms.manual = false;
-                cx.notify();
-            }));
-        let retry = self.rooms.manual && view.failure == Some(Failure::Manual);
-        let key = if retry {
-            "rooms.test-again"
-        } else {
-            "rooms.join"
-        };
-        let join = Self::room_action(key, true, cx)
-            .disabled(!ready)
-            .on_click(cx.listener(|v, _, _, cx| v.confirm_join(cx)));
-        details
-            .py_3()
-            .child(
-                h_flex()
-                    .flex_wrap()
-                    .gap_2()
-                    .when(retry, |row| {
-                        row.child(Self::authorization(invite.destination(), cx))
-                    })
-                    .child(join)
-                    .child(change),
-            )
-            .into_any_element()
+        }
     }
+
     fn confirm_join(&mut self, cx: &mut Context<'_, Self>) {
         let Some(invite) = self.rooms.join_invite() else {
             return;
@@ -154,82 +216,9 @@ impl RootView {
                 invite,
                 player,
                 source: self.rooms.terra.clone(),
-                node: self.rooms.candidate,
+                node: self.rooms.chosen_node(),
             },
             cx,
         );
-    }
-    fn candidate(&self, n: Node, view: &Snapshot, cx: &Context<'_, Self>) -> Button {
-        let probe = view.probes.iter().find(|p| p.node == n);
-        let latency = match probe {
-            None => format!(" · {}", tr(cx, "rooms.untested")),
-            Some(p) if p.checked.elapsed().as_secs() > 300 => {
-                format!(" · {}", tr(cx, "rooms.stale"))
-            }
-            Some(p) => p.latency.map_or_else(
-                || format!(" · {}", tr(cx, "rooms.offline")),
-                |d| format!(" · {} ms", d.as_millis()),
-            ),
-        };
-        let tone = if self.rooms.candidate == Some(n) {
-            Tone::Strong
-        } else {
-            Tone::Normal
-        };
-        button(n.id, tone, cx)
-            .label(format!("{} · {}{latency}", n.operator, n.id))
-            .tooltip(Self::probe_details(n, probe, cx))
-            .on_click(cx.listener(move |v, _, _, cx| {
-                v.rooms.candidate = Some(n);
-                cx.notify();
-            }))
-    }
-    pub(super) fn room_candidates(&self, view: &Snapshot, cx: &Context<'_, Self>) -> AnyElement {
-        let auto = Self::room_action("rooms.auto", self.rooms.candidate.is_none(), cx).on_click(
-            cx.listener(|v, _, _, cx| {
-                v.rooms.candidate = None;
-                cx.notify();
-            }),
-        );
-        let refresh = Self::room_action("rooms.probe", false, cx)
-            .on_click(cx.listener(|v, _, _, cx| v.room_request(Request::Probe, cx)));
-        let candidates = Node::CATALOG
-            .into_iter()
-            .map(|n| self.candidate(n, view, cx));
-        v_flex()
-            .gap_2()
-            .child(Self::room_note("rooms.candidates", cx))
-            .when(self.rooms.candidate.is_some_and(|n| n.builtin), |col| {
-                col.child(Self::room_note("rooms.builtin", cx))
-            })
-            .child(
-                h_flex()
-                    .gap_2()
-                    .flex_wrap()
-                    .child(auto)
-                    .children(candidates)
-                    .child(refresh),
-            )
-            .into_any_element()
-    }
-    fn probe_details(n: Node, probe: Option<&rooms::Probe>, cx: &App) -> String {
-        let mut text = format!("{} · {}", n.endpoint, n.source);
-        let Some(p) = probe else {
-            return text;
-        };
-        let state = if p.latency.is_some() {
-            "rooms.reachable"
-        } else {
-            "rooms.probe-failed"
-        };
-        text.push_str(&format!(
-            " · {} ({} s)",
-            tr(cx, state),
-            p.checked.elapsed().as_secs()
-        ));
-        if p.last_success.is_some() {
-            text.push_str(&format!(" · {}", tr(cx, "rooms.recent")));
-        }
-        text
     }
 }

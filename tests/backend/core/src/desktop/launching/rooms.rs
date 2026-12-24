@@ -48,8 +48,8 @@ fn a_slow_helper_can_recover_but_ownership_and_proxy_errors_are_final() {
 fn canceled_and_late_observations_cannot_reactivate_a_room() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let events = lifecycle.events();
-    let mut first = Attempt::begin(&events).unwrap();
-    assert!(matches!(Attempt::begin(&events), Err(Failure::Busy)));
+    let mut first = Attempt::begin(&events, false).unwrap();
+    assert!(matches!(Attempt::begin(&events, false), Err(Failure::Busy)));
     stop(&events);
     assert!(first.canceled());
     first.update(|s| s.phase = Phase::Active);
@@ -59,7 +59,7 @@ fn canceled_and_late_observations_cannot_reactivate_a_room() {
     let view = snapshot(&events);
     assert!(view.cleanup && view.failure.is_none());
     assert_eq!(view.phase, Phase::Idle);
-    let mut next = Attempt::begin(&events).unwrap();
+    let mut next = Attempt::begin(&events, false).unwrap();
     first.update(|s| s.phase = Phase::Active);
     first.finish(Err(Failure::Lost));
     assert_eq!(snapshot(&events).phase, Phase::Preparing);
@@ -71,9 +71,43 @@ fn canceled_and_late_observations_cannot_reactivate_a_room() {
 fn shutdown_cancels_the_owner_before_draining() {
     let mut lifecycle = DesktopLifecycle::start().unwrap();
     let events = lifecycle.events();
-    let first = Attempt::begin(&events).unwrap();
+    let first = Attempt::begin(&events, false).unwrap();
     let shutdown = lifecycle.begin_shutdown().unwrap();
     drop(first);
     shutdown.join().unwrap();
-    assert!(matches!(Attempt::begin(&events), Err(Failure::Busy)));
+    assert!(matches!(Attempt::begin(&events, false), Err(Failure::Busy)));
+}
+
+#[test]
+fn probing_shows_only_results_from_this_attempt_and_preserves_finished_rows() {
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let events = lifecycle.events();
+    let probe = Probe {
+        node: Node::CATALOG[0],
+        latency: Err(ProbeFailure::NonPublic),
+        checked: std::time::Instant::now(),
+        last_success: None,
+    };
+    let mut first = Attempt::begin(&events, true).unwrap();
+    first.probed(probe);
+    assert_eq!(snapshot(&events).phase, Phase::Probing);
+    assert_eq!(snapshot(&events).probes[0].latency, probe.latency);
+    assert!(matches!(Attempt::begin(&events, true), Err(Failure::Busy)));
+    stop(&events);
+    first.probed(probe);
+    first.finish(Err(Failure::Interrupted));
+    let stopped = snapshot(&events);
+    assert_eq!(stopped.phase, Phase::Idle);
+    assert!(stopped.failure.is_none());
+    assert_eq!(stopped.probes.len(), 1);
+
+    let mut next = Attempt::begin(&events, true).unwrap();
+    first.probed(probe);
+    assert!(snapshot(&events).probes.is_empty());
+    let latency = Ok(Duration::from_millis(42));
+    next.probed(Probe { latency, ..probe });
+    next.finish(Ok(()));
+    let finished = snapshot(&events);
+    assert_eq!(finished.phase, Phase::Idle);
+    assert_eq!(finished.probes[0].latency, latency);
 }

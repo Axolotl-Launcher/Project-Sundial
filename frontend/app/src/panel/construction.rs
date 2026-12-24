@@ -58,7 +58,7 @@ impl RootView {
             window,
             cx,
         );
-        view.initialize_events(cx);
+        view.initialize_events(window, cx);
         Self::bind_back_shortcut(window, cx);
         view.refresh_home(false, cx);
         view.sync_content_destinations(cx);
@@ -71,9 +71,9 @@ impl RootView {
         view
     }
 
-    fn initialize_events(&mut self, cx: &mut Context<'_, Self>) {
+    fn initialize_events(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.bind_account_events(cx);
-        self.bind_rooms(cx);
+        self.bind_rooms(window, cx);
         self.bind_instance_events(cx);
         self.record_loaded_selection(None);
         self.record_data_root();

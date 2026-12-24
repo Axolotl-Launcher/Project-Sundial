@@ -114,6 +114,12 @@ fn answer(ttl: u32) -> Answer {
     }
 }
 
+impl DohResolver {
+    pub(crate) fn cache_answer(&self, host: &str, addresses: Vec<SocketAddr>) {
+        self.0.remember(host, &Answer { addresses, ttl: 60 });
+    }
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn concurrent_lookups_for_one_host_share_a_single_query() {
     let resolver = system_only();
