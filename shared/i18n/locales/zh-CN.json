@@ -1201,6 +1201,7 @@
   "connections.waiting": "等待浏览器授权…",
   "connections.browser-help": "在浏览器中登录拾木空间并授权。系统询问时，选择用 Axolotl-2.0 打开。",
   "connections.reopen": "重新打开浏览器",
+  "connections.no-redirect": "没有自动跳转？",
   "connections.legacy-help": "如果浏览器打开了旧版或未能返回，请复制授权后的 axolotl:// 链接并粘贴到下方。请勿分享此链接。",
   "connections.callback": "回调链接",
   "connections.use-link": "使用链接登录",

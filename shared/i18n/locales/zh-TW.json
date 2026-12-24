@@ -1201,6 +1201,7 @@
   "connections.waiting": "等待瀏覽器授權…",
   "connections.browser-help": "在瀏覽器中登入拾木空間並授權。系統詢問時，選擇用 Axolotl-2.0 開啟。",
   "connections.reopen": "重新開啟瀏覽器",
+  "connections.no-redirect": "沒有自動跳轉？",
   "connections.legacy-help": "若瀏覽器開啟舊版或無法返回，請複製授權後的 axolotl:// 連結並貼到下方。請勿分享此連結。",
   "connections.callback": "回呼連結",
   "connections.use-link": "使用連結登入",

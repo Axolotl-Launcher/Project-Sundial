@@ -37,6 +37,7 @@ pub(super) struct Connections {
     input: Entity<InputState>,
     trigger: FocusHandle,
     shimu_trigger: FocusHandle,
+    callback_trigger: FocusHandle,
     active: Provider,
     step: Option<Step>,
 }
@@ -51,7 +52,10 @@ struct Pending {
 #[derive(Clone, PartialEq)]
 enum Step {
     Key(AttemptId),
-    Browser(Authorization),
+    Browser {
+        auth: Authorization,
+        expanded: bool,
+    },
     Review {
         attempt: AttemptId,
         name: String,
@@ -66,7 +70,7 @@ impl Step {
     fn attempt(self) -> Option<AttemptId> {
         match self {
             Self::Key(id) | Self::Temporary(id) | Self::Review { attempt: id, .. } => Some(id),
-            Self::Browser(auth) => Some(auth.attempt),
+            Self::Browser { auth, .. } => Some(auth.attempt),
             Self::Disconnect(_) => None,
         }
     }
@@ -102,6 +106,7 @@ impl Connections {
             input,
             trigger: cx.focus_handle(),
             shimu_trigger: cx.focus_handle(),
+            callback_trigger: cx.focus_handle(),
             active: Provider::SakuraFrp,
             step: None,
         };
@@ -128,7 +133,7 @@ impl Connections {
                 secondary: false,
                 shift: false
             }
-        ) && matches!(self.step, Some(Step::Key(_) | Step::Browser(_)))
+        ) && matches!(self.step, Some(Step::Key(_) | Step::Browser { .. }))
         {
             self.submit(&self.step.clone(), window, cx);
         }
@@ -190,7 +195,13 @@ impl Connections {
             Outcome::Browser(auth) => {
                 let id = auth.attempt;
                 cx.open_url(auth.url());
-                self.dialog(Step::Browser(auth), cx);
+                self.dialog(
+                    Step::Browser {
+                        auth,
+                        expanded: false,
+                    },
+                    cx,
+                );
                 self.request(Command::Wait(id), window, cx);
             }
             Outcome::Review {
@@ -245,7 +256,7 @@ impl Connections {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if failure == Failure::Changed || matches!(self.step, Some(Step::Browser(_))) {
+        if failure == Failure::Changed || matches!(self.step, Some(Step::Browser { .. })) {
             self.clear(window, cx);
             self.complete(window, cx);
             self.request(Command::List, window, cx);
@@ -294,7 +305,11 @@ impl Connections {
         if &self.step != displayed {
             return;
         }
-        if let Some(Step::Browser(auth)) = &self.step {
+        if let Some(Step::Browser {
+            auth,
+            expanded: true,
+        }) = &self.step
+        {
             let link = self.input.read(cx).value();
             self.message = (!auth.submit(&link)).then_some("connections.invalid-link");
             self.clear(window, cx);
@@ -313,7 +328,7 @@ impl Connections {
             Some(Step::Review { attempt, .. }) => Command::Confirm(attempt),
             Some(Step::Temporary(id)) => Command::Temporary(id),
             Some(Step::Disconnect(id)) => Command::Disconnect(id),
-            Some(Step::Browser(_)) | None => return,
+            Some(Step::Browser { .. }) | None => return,
         };
         self.request(command, window, cx);
     }

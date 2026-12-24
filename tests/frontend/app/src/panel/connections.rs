@@ -177,31 +177,85 @@ fn a_masked_key_dialog_rejects_bad_headers_and_escape_returns_to_the_row() -> gp
     })
 }
 
+#[cfg(debug_assertions)]
+fn begin_shimu(window: &mut VisualTestContext, view: &Entity<Connections>) -> url::Url {
+    view.update_in(window, |view, w, cx| {
+        view.request(Command::Begin(Provider::Shimu), w, cx)
+    });
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while !view.read_with(window, |v, _| matches!(v.step, Some(Step::Browser { .. }))) {
+        window.run_until_parked();
+        assert!(Instant::now() < deadline);
+        std::thread::yield_now();
+    }
+    let url = url::Url::parse(&window.opened_url().unwrap()).unwrap();
+    assert_eq!(url.origin().ascii_serialization(), "https://www.mcimg.com");
+    assert_eq!(url.path(), "/oauth/authorize");
+    check_callback(window, view, false);
+    url
+}
+
+#[cfg(debug_assertions)]
+fn check_callback(window: &mut VisualTestContext, view: &Entity<Connections>, expanded: bool) {
+    window.run_until_parked();
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        let input = view.read(cx).input.read(cx);
+        assert_eq!(input.focus_handle(cx).is_focused(w), expanded);
+        let controls = axlauncher_ui::accessibility_snapshots(w);
+        for id in ["shimu-callback", "connection-continue"] {
+            let id = gpui::ElementId::from(id);
+            assert_eq!(
+                controls.iter().any(|node| node.path().contains(&id)),
+                expanded,
+                "{id:?}"
+            );
+        }
+    });
+}
+
+#[test]
+#[cfg(debug_assertions)]
+fn automatic_callback_reaches_the_collapsed_browser_prompt() -> gpui::Result<()> {
+    use axlauncher_core::desktop::accounts::external::forward_callback;
+
+    with_connections(None, |window, view| {
+        let url = begin_shimu(window, view);
+        let state = url.query_pairs().find(|(key, _)| key == "state").unwrap().1;
+        let denied = format!("axolotl://oauth/callback?state={state}&error=access_denied");
+        assert!(forward_callback(&denied));
+        settle(window, view);
+        window.update(|w, cx| {
+            let panel = view.read(cx);
+            assert_eq!(panel.message, Some("connections.denied"));
+            assert!(panel.step.is_none());
+            assert!(panel.shimu_trigger.is_focused(w));
+        });
+    })
+}
+
 #[test]
 #[cfg(debug_assertions)]
 fn browser_prompt_accepts_only_this_attempt_and_escape_returns_to_shimu() -> gpui::Result<()> {
+    use axlauncher_core::desktop::settings::LauncherLanguage;
+
     with_connections(None, |window, view| {
         window.simulate_resize(size(px(640.), px(560.)));
-        view.update_in(window, |view, w, cx| {
-            view.request(Command::Begin(Provider::Shimu), w, cx)
-        });
-        let deadline = Instant::now() + Duration::from_secs(8);
-        while !view.read_with(window, |v, _| matches!(v.step, Some(Step::Browser(_)))) {
-            window.run_until_parked();
-            assert!(Instant::now() < deadline);
-            std::thread::yield_now();
+        begin_shimu(window, view);
+        let toggle = window.debug_bounds("connections.no-redirect").unwrap();
+        window.simulate_click(toggle.center(), gpui::Modifiers::default());
+        for (width, language) in [
+            (1128., LauncherLanguage::SimplifiedChinese),
+            (640., LauncherLanguage::TraditionalChinese),
+            (640., LauncherLanguage::English),
+        ] {
+            window.simulate_resize(size(px(width), px(560.)));
+            window.update(|_, cx| crate::i18n::set_language(language, cx));
+            check_callback(window, view, true);
+            let form = window.debug_bounds("connections.use-link").unwrap();
+            assert!(form.left() >= px(0.) && form.right() <= px(width));
+            assert!(form.top() >= px(0.) && form.bottom() <= px(560.));
         }
-        window.run_until_parked();
-        window.update(|w, cx| w.draw(cx).clear(cx));
-        assert!(
-            window
-                .opened_url()
-                .unwrap()
-                .starts_with("https://www.mcimg.com/oauth/authorize?")
-        );
-        let form = window.debug_bounds("connections.use-link").unwrap();
-        assert!(form.left() >= px(0.) && form.right() <= px(640.));
-        assert!(form.top() >= px(0.) && form.bottom() <= px(560.));
         let input = view.read_with(window, |view, _| view.input.clone());
         input.update_in(window, |input, w, cx| {
             input.set_value("axolotl://oauth/callback?state=stale&code=fake", w, cx)
@@ -212,6 +266,19 @@ fn browser_prompt_accepts_only_this_attempt_and_escape_returns_to_shimu() -> gpu
             assert_eq!(v.message, Some("connections.invalid-link"));
             assert!(v.input.read(cx).value().is_empty());
         });
+        let toggle = window.debug_bounds("connections.no-redirect").unwrap();
+        window.simulate_click(toggle.center(), gpui::Modifiers::default());
+        check_callback(window, view, false);
+        let keystroke = window.update(|_, cx| {
+            gpui::Keystroke::parse_with_os("space", cx.platform_info().os).unwrap()
+        });
+        window.simulate_event(gpui::KeyDownEvent {
+            keystroke: keystroke.clone(),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        window.simulate_event(gpui::KeyUpEvent { keystroke });
+        check_callback(window, view, true);
         window.simulate_keystrokes("escape");
         settle(window, view);
         window.update(|w, cx| {
@@ -220,5 +287,8 @@ fn browser_prompt_accepts_only_this_attempt_and_escape_returns_to_shimu() -> gpu
             assert!(v.shimu_trigger.is_focused(w));
             assert!(v.message.is_none());
         });
+        begin_shimu(window, view);
+        window.simulate_keystrokes("escape");
+        settle(window, view);
     })
 }
