@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use axlauncher_ui::ClipboardItem;
+use axlauncher_ui::{ClipboardItem, Div, px};
 use rooms::Active;
 
 impl RootView {
@@ -10,6 +10,20 @@ impl RootView {
         let Some(active) = view.active.as_ref() else {
             return div().into_any_element();
         };
+        let panel = self.room_details(active, view.phase, cx);
+        if matches!(active, Active::Guest { .. }) {
+            return v_flex()
+                .min_w_0()
+                .w_full()
+                .gap_3()
+                .child(panel)
+                .child(self.join_guide(cx))
+                .into_any_element();
+        }
+        panel.into_any_element()
+    }
+
+    fn room_details(&self, active: &Active, phase: Phase, cx: &Context<'_, Self>) -> Div {
         let note = match active {
             Active::Guest { .. } => None,
             Active::Terracotta { .. } => Some("rooms.private"),
@@ -22,18 +36,11 @@ impl RootView {
         let (title, key) = if note.is_some() {
             ("rooms.sharing", "rooms.copy")
         } else {
-            ("rooms.direct", "rooms.copy-address")
+            ("rooms.address", "rooms.copy-address")
         };
         let value = active.clipboard_text();
-        let copy = Self::copy_room(key, value.clone(), true, cx)
-            .debug_selector(|| "room-copy-address".into());
-        let standard = match active {
-            Active::Terracotta {
-                code,
-                node: Some(_),
-            } => Some(code),
-            _ => None,
-        };
+        let copy =
+            Self::copy_room(key, value.clone(), cx).debug_selector(|| "room-copy-address".into());
         library::settings_group_with_actions(
             tr(cx, title),
             DesignIcon::Network,
@@ -54,28 +61,79 @@ impl RootView {
                         .truncate()
                         .child(value),
                 )
-                .child(copy)
-                .when_some(standard, |row, code| {
-                    row.child(
-                        Self::copy_room("rooms.copy-code", code.clone(), false, cx)
-                            .debug_selector(|| "room-copy-code".into()),
-                    )
-                }),
+                .child(copy),
         )
-        .when(view.phase == Phase::Degraded, |group| {
+        .when(phase == Phase::Degraded, |group| {
             group.child(Self::room_note("rooms.degraded", cx))
         })
         .when_some(note, |group, key| group.child(Self::room_note(key, cx)))
-        .into_any_element()
     }
 
-    fn copy_room(
-        key: &'static str,
-        value: String,
-        primary: bool,
-        cx: &Context<'_, Self>,
-    ) -> Button {
-        Self::room_action(key, primary, cx)
+    fn join_guide(&self, cx: &App) -> Div {
+        let finish = match self.rooms.provider {
+            Provider::Terracotta => "rooms.guide-terracotta",
+            Provider::Sakura => "rooms.guide-sakura",
+        };
+        let steps = [
+            ("rooms.guide-open", "rooms.guide-open-detail"),
+            ("rooms.guide-direct", "rooms.guide-direct-detail"),
+            ("rooms.guide-paste", "rooms.guide-paste-detail"),
+            ("rooms.guide-join", finish),
+        ];
+        let rows = steps.iter().enumerate().map(|(index, &(title, detail))| {
+            Self::guide_step(index + 1, title, detail, index + 1 == steps.len(), cx)
+        });
+        library::settings_group(tr(cx, "rooms.guide"), DesignIcon::BookOpen, cx)
+            .debug_selector(|| "room-join-guide".into())
+            .child(v_flex().children(rows))
+    }
+
+    fn guide_step(
+        number: usize,
+        title: &'static str,
+        detail: &'static str,
+        last: bool,
+        cx: &App,
+    ) -> Div {
+        let marker = h_flex()
+            .size(px(26.))
+            .flex_shrink_0()
+            .rounded_full()
+            .justify_center()
+            .bg(cx.theme().primary.opacity(0.14))
+            .text_color(cx.theme().primary)
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_sm()
+            .child(number.to_string());
+        let rail = v_flex()
+            .items_center()
+            .flex_shrink_0()
+            .child(marker)
+            .when(!last, |rail| {
+                rail.child(div().w_px().my_1().flex_1().bg(cx.theme().border))
+            });
+        let text = v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_1()
+            .when(!last, |col| col.pb_5())
+            .child(
+                div()
+                    .line_height(px(26.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(tr(cx, title)),
+            )
+            .child(Self::room_note(detail, cx));
+        h_flex()
+            .debug_selector(move || title.into())
+            .items_stretch()
+            .gap_3()
+            .child(rail)
+            .child(text)
+    }
+
+    fn copy_room(key: &'static str, value: String, cx: &Context<'_, Self>) -> Button {
+        Self::room_action(key, true, cx)
             .icon(DesignIcon::Copy)
             .on_click(cx.listener(move |v, _, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(value.clone()));

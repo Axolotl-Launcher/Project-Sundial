@@ -338,6 +338,30 @@ fn assert_copy(window: &mut VisualTestContext, button: &'static str, expected: &
     assert_eq!(copied.as_deref(), Some(expected));
 }
 
+fn assert_guide_layout(window: &mut VisualTestContext) {
+    for width in [640., 1128.] {
+        window.simulate_resize(size(px(width), px(850.)));
+        draw(window);
+        let copy = window.debug_bounds("room-copy-address").unwrap();
+        let guide = window.debug_bounds("room-join-guide").unwrap();
+        assert!(guide.top() > copy.bottom());
+        assert!(guide.left() >= px(0.) && guide.right() <= px(width));
+        let mut bottom = guide.top();
+        for step in [
+            "rooms.guide-open",
+            "rooms.guide-direct",
+            "rooms.guide-paste",
+            "rooms.guide-join",
+        ] {
+            let row = window.debug_bounds(step).unwrap();
+            assert!(row.top() >= bottom && row.size.height > px(0.));
+            assert!(row.left() >= guide.left() && row.right() <= guide.right());
+            bottom = row.bottom();
+        }
+        assert!(bottom <= guide.bottom());
+    }
+}
+
 #[test]
 fn a_connected_guest_can_copy_the_address_for_minecraft() -> gpui::Result<()> {
     let active = rooms::Active::Guest {
@@ -345,6 +369,7 @@ fn a_connected_guest_can_copy_the_address_for_minecraft() -> gpui::Result<()> {
     };
     with_active_room(active, |window| {
         assert_no_node_controls(window);
+        assert_guide_layout(window);
         assert_copy(window, "room-copy-address", "127.0.0.1:51886");
     })
 }
@@ -358,6 +383,7 @@ fn sakura_hosts_copy_a_single_code_including_protection() -> gpui::Result<()> {
     };
     with_active_room(active, |window| {
         assert_no_node_controls(window);
+        assert!(window.debug_bounds("room-join-guide").is_none());
         assert_copy(
             window,
             "room-copy-address",

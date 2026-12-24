@@ -217,25 +217,31 @@ fn narrow_hosts_can_choose_a_node_with_the_keyboard() -> gpui::Result<()> {
 }
 
 #[test]
-fn hosts_can_copy_a_full_invitation_or_the_standard_terracotta_code() -> gpui::Result<()> {
+fn hosts_have_one_copy_action_with_the_selected_node_in_the_room_code() -> gpui::Result<()> {
     let active = rooms::Active::Terracotta {
         code: "U/YNZE-U61D-2206-HXRG".into(),
         node: Node::lookup("et2"),
     };
     with_active_room(active, |window| {
+        let actions = window.update(|w, _| {
+            accessibility_snapshots(w)
+                .iter()
+                .filter(|item| item.role() == Some(ControlRole::Button))
+                .count()
+        });
+        assert_eq!(actions, 2, "only copy room code and end room");
+        assert!(window.debug_bounds("room-join-guide").is_none());
         assert_copy(window, "room-copy-address", "et2#U/YNZE-U61D-2206-HXRG");
-        assert_copy(window, "room-copy-code", "U/YNZE-U61D-2206-HXRG");
     })
 }
 
 #[test]
-fn hosts_without_a_node_copy_the_standard_code_directly() -> gpui::Result<()> {
+fn hosts_without_a_node_copy_the_room_code_directly() -> gpui::Result<()> {
     let active = rooms::Active::Terracotta {
         code: "U/YNZE-U61D-2206-HXRG".into(),
         node: None,
     };
     with_active_room(active, |window| {
-        assert!(window.debug_bounds("room-copy-code").is_none());
         assert_copy(window, "room-copy-address", "U/YNZE-U61D-2206-HXRG");
     })
 }
