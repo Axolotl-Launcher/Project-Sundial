@@ -11,6 +11,7 @@ repository.workspace = true
 license.workspace = true
 
 [dependencies]
+axlauncher_attributes = { workspace = true }
 axlauncher_spi = { workspace = true }
 axlauncher_storage_layout = { workspace = true }
 cap-fs-ext = { workspace = true }
@@ -40,7 +41,6 @@ objc2-foundation = { workspace = true, features = ["FoundationErrors", "NSArray"
 
 [target."cfg(windows)".dependencies]
 atomicwrites = { workspace = true }
-axlauncher_attributes = { workspace = true }
 windows-registry = { workspace = true }
 windows-sys = { workspace = true, features = ["Win32_UI_Shell"] }
 
