@@ -343,7 +343,7 @@ impl RootView {
         match section {
             Section::General => self.render_environment(cx),
             Section::Directories => self.render_directories(cx),
-            Section::Connections => self.accounts.read(cx).connections().into_any_element(),
+            Section::Connections => self.room_connections(cx),
             Section::Runtime => v_flex()
                 .gap_3()
                 .child(self.render_memory(cx))

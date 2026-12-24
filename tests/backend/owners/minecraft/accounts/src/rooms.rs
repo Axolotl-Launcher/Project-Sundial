@@ -1,0 +1,140 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+use super::*;
+use axlauncher_network_spi::auth::{Response, TransportError};
+use axlauncher_storage::{AccountPaths, DataDir};
+use serde_json::{Value, json};
+use std::{collections::VecDeque, sync::Mutex};
+
+struct Fake(Mutex<VecDeque<(u16, Value)>>);
+impl AuthNetwork for Fake {
+    async fn send(&self, request: Request<'_>) -> Result<Response, TransportError> {
+        assert!(request.url.starts_with("https://api.natfrp.com/v4/"));
+        assert!(request.bearer.is_some());
+        if request.url.ends_with("delete") {
+            let body = json_body(request.body());
+            assert_eq!(
+                serde_json::from_str::<Value>(body).unwrap(),
+                json!({"ids":"12"})
+            );
+        }
+        let (status, reply) = self.0.lock().unwrap().pop_front().unwrap();
+        Ok(Response::new(status, reply.to_string().into_bytes()))
+    }
+}
+fn open(root: &tempfile::TempDir, inputs: Vec<(u16, Value)>) -> Access<Fake> {
+    let data = DataDir::isolated(root.path())
+        .unwrap()
+        .with_isolated_accounts();
+    let paths = AccountPaths::for_data(&data).unwrap();
+    Access {
+        lease: Lease::sakura(&paths).unwrap(),
+        user: "42".into(),
+        generation: Uuid::new_v4(),
+        key: ApiKey::new("sentinel").unwrap(),
+        network: Fake(Mutex::new(inputs.into())),
+    }
+}
+#[test]
+fn node_selection_obeys_capacity_private_and_required_authentication_flags() {
+    let mut node = Node {
+        id: 1,
+        name: "Node".into(),
+        host: "node.natfrp.io".into(),
+        vip: 2,
+        flag: 4 | 256,
+    };
+    assert!(node.required() && node.eligible(2));
+    assert!(!node.eligible(1));
+    for flag in [0, 4 | 64, 4 | 512] {
+        node.flag = flag;
+        assert!(!node.eligible(2));
+    }
+}
+
+#[tokio::test]
+async fn a_lost_create_reply_persists_only_non_secret_ownership_evidence() {
+    let root = tempfile::tempdir().unwrap();
+    let access = open(&root, vec![(200, json!([])), (500, json!({}))]);
+    let mut intent = Intent::new("42".into(), 5, 12345, true);
+    assert!(
+        access
+            .create(&mut intent, "auth_pass = temporary-secret", || Ok(()))
+            .await
+            .is_err()
+    );
+    let raw = access.lease.read().unwrap().unwrap();
+    let data = std::str::from_utf8(&raw).unwrap();
+    assert!(!data.contains("sentinel") && !data.contains("temporary-secret"));
+    drop(access);
+    let reopened = open(&root, vec![(200, json!({"id":42})), (200, json!([]))]);
+    assert_eq!(reopened.recover().await, Err(Error::Cleanup));
+    assert!(reopened.pending().unwrap().is_some());
+}
+
+#[tokio::test]
+async fn only_a_unique_matching_tunnel_is_deleted() {
+    let root = tempfile::tempdir().unwrap();
+    let access = open(&root, vec![(200, json!([])), (500, json!({}))]);
+    let mut intent = Intent::new("42".into(), 5, 12345, false);
+    assert!(
+        access
+            .create(&mut intent, "minecraft_detect = disabled", || Ok(()))
+            .await
+            .is_err()
+    );
+    let data: Value = serde_json::from_slice(&access.lease.read().unwrap().unwrap()).unwrap();
+    let attempt = data["attempt"].as_str().unwrap().replace('-', "");
+    let marker = data["marker"].as_str().unwrap().replace('-', "");
+    let own = json!({"id":12,"name":format!("axl{}",&attempt[..12]),"note":format!("axolotl-{marker}"),"node":5,"local_port":12345,"local_ip":"127.0.0.1","type":"tcp","status":0,"online":false});
+    let mut other = own.clone();
+    other["id"] = json!(19);
+    other["note"] = json!("someone else");
+    let identity = (200, json!({"id":42}));
+    access
+        .network
+        .0
+        .lock()
+        .unwrap()
+        .extend([identity.clone(), (200, json!([own, other]))]);
+    assert_eq!(access.recover().await, Err(Error::Changed));
+    other["name"] = json!("other");
+    access.network.0.lock().unwrap().extend([
+        identity.clone(),
+        (200, json!([own])),
+        (200, json!({"deleted":[12],"failed":[12]})),
+        identity.clone(),
+        (200, json!([])),
+    ]);
+    assert_eq!(access.recover().await, Err(Error::Cleanup));
+    assert_eq!(access.recover().await, Err(Error::Cleanup));
+    assert!(access.pending().unwrap().is_some());
+    access.network.0.lock().unwrap().extend([
+        identity,
+        (200, json!([other, own])),
+        (200, json!({"deleted":[12],"failed":[]})),
+        (200, json!([other])),
+    ]);
+    access.recover().await.unwrap();
+    assert!(access.pending().unwrap().is_none());
+}
+
+fn json_body(body: Option<&Body>) -> &str {
+    let Some(Body::Json(json)) = body else {
+        panic!()
+    };
+    json
+}
+
+#[tokio::test]
+async fn losing_the_game_before_create_aborts_with_no_intent_or_post() {
+    let root = tempfile::tempdir().unwrap();
+    let access = open(&root, vec![(200, json!([]))]);
+    let mut intent = Intent::new("42".into(), 5, 12345, true);
+    assert_eq!(
+        access.create(&mut intent, "", || Err(Error::Target)).await,
+        Err(Error::Target)
+    );
+    assert!(access.pending().unwrap().is_none());
+}

@@ -249,3 +249,24 @@ async fn a_corrupt_grant_is_not_exposed_or_silently_reset() {
 
 #[path = "external/shimu.rs"]
 mod shimu_tests;
+
+#[tokio::test]
+async fn a_live_tunnel_blocks_account_replacement_and_disconnect_across_instances() {
+    let root = TempRoot::new();
+    let store = CredentialMemory::default();
+    let service = open(&root, &store);
+    let id = connect(&service).await;
+    let other = open(&root, &store);
+    let replacement = verify_key(&other, true).await;
+    let lease = axlauncher_storage::rooms::Lease::sakura(&service.file.paths).unwrap();
+    for command in [Command::Confirm(replacement), Command::Disconnect(id)] {
+        let result = other
+            .external(command, &Fixture(0, ""), &SignInCommit::default())
+            .await;
+        assert!(matches!(result, Err(Failure::Hosting)));
+    }
+    assert_eq!(current(&other).await.id, Some(id));
+    drop(lease);
+    apply(&other, Command::Disconnect(id)).await;
+    assert_eq!(current(&service).await.status, Status::Disconnected);
+}

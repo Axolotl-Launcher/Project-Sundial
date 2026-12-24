@@ -3,13 +3,14 @@
 
 //! Validated destinations and Minecraft Quick Play command line arguments.
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Destination(Target);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum Target {
     World(String),
     Server(String),
+    Room(String),
 }
 
 impl Destination {
@@ -18,33 +19,40 @@ impl Destination {
             .then(|| Self(Target::World(folder.into())))
     }
 
-    pub fn server(address: &str) -> Option<Self> {
+    fn multiplayer(address: &str) -> Option<String> {
         let address = address.trim();
         if address.len() > 255 || address.starts_with('-') {
             return None;
         }
         server_endpoint(address)?;
-        Some(Self(Target::Server(address.into())))
+        Some(address.to_owned())
+    }
+
+    pub fn server(address: &str) -> Option<Self> {
+        Some(Self(Target::Server(Self::multiplayer(address)?)))
+    }
+    pub fn room(address: &str) -> Option<Self> {
+        Some(Self(Target::Room(Self::multiplayer(address)?)))
     }
 
     pub fn arguments(&self) -> [&str; 2] {
         match &self.0 {
             Target::World(folder) => ["--quickPlaySingleplayer", folder],
-            Target::Server(address) => ["--quickPlayMultiplayer", address],
+            Target::Server(address) | Target::Room(address) => ["--quickPlayMultiplayer", address],
         }
     }
 
     pub fn address(&self) -> Option<&str> {
         match &self.0 {
             Target::Server(address) => Some(address),
-            Target::World(_) => None,
+            Target::World(_) | Target::Room(_) => None,
         }
     }
 
     pub fn folder(&self) -> Option<&str> {
         match &self.0 {
             Target::World(folder) => Some(folder),
-            Target::Server(_) => None,
+            Target::Server(_) | Target::Room(_) => None,
         }
     }
 }
@@ -85,3 +93,17 @@ fn named_endpoint(address: &str) -> Option<(&str, Option<&str>)> {
     }
     Some((host, port))
 }
+
+impl std::fmt::Debug for Destination {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self.0 {
+            Target::World(_) => "World",
+            Target::Server(_) => "Server",
+            Target::Room(_) => "Temporary room",
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/launch/src/plan/quick_play.rs"]
+mod tests;

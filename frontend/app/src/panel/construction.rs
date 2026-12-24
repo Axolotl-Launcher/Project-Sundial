@@ -73,6 +73,7 @@ impl RootView {
 
     fn initialize_events(&mut self, cx: &mut Context<'_, Self>) {
         self.bind_account_events(cx);
+        self.recover_rooms(cx);
         self.bind_instance_events(cx);
         self.record_loaded_selection(None);
         self.record_data_root();
@@ -93,15 +94,14 @@ impl RootView {
         #[cfg(feature = "dev-tools")]
         let component_preview = cx.new(|cx| component_preview::ComponentPreview::new(window, cx));
         let downloads = Self::new_downloads(&init.events, window, cx);
-        let download_indicator = Self::new_download_indicator(&downloads, cx);
         Self {
             page: shell::Page::Home,
             home: home::HomeState::new(cx),
             navigation: shell::Navigation::default(),
             settings_search: Self::new_settings_search(window, cx),
             lab: cx.new(|cx| axlauncher_lab::LabHome::new(window, cx)),
+            download_indicator: Self::new_download_indicator(&downloads, cx),
             downloads,
-            download_indicator,
             discover: Self::new_discover(&loaded, &init.events, &init.modpack_attempts, window, cx),
             #[cfg(feature = "dev-tools")]
             download_debug: init.download_debug,
@@ -145,6 +145,7 @@ impl RootView {
             environment_feedback: environment::EnvironmentFeedback::default(),
             language_picker: Self::new_language_picker(window, cx),
             activity: activity::ActivityLog::new(),
+            rooms: shell::rooms::Form::new(window, cx),
             account_events: PanelSubscriptions::default(),
             launch_controls: HashMap::new(),
             launch_watchers: HashMap::new(),

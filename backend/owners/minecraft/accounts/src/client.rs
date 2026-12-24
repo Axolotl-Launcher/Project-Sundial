@@ -52,6 +52,12 @@ impl Client {
             // The in-memory choice also expires on its own.
         }
     }
+    pub async fn room_access(&self) -> Result<crate::rooms::Access, crate::rooms::Error> {
+        match self.exchange(Action::SakuraRoom, None, None, |_| {}).await {
+            Ok(Some(Reply::SakuraRoom(grant))) => grant.map(|access| *access),
+            _ => Err(crate::rooms::Error::Unavailable),
+        }
+    }
     pub async fn external(
         &self,
         command: crate::external::Command,

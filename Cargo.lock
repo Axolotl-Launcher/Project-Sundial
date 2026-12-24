@@ -606,6 +606,7 @@ name = "axlauncher_accounts"
 version = "0.1.0"
 dependencies = [
  "axlauncher_attributes",
+ "axlauncher_launch",
  "axlauncher_network",
  "axlauncher_network_spi",
  "axlauncher_spi",
@@ -717,6 +718,7 @@ dependencies = [
  "axlauncher_minecraft_instances",
  "axlauncher_mod_metadata",
  "axlauncher_modpack",
+ "axlauncher_multiplayer",
  "axlauncher_network",
  "axlauncher_network_spi",
  "axlauncher_observability",
@@ -976,6 +978,7 @@ dependencies = [
  "axlauncher_spi",
  "axlauncher_storage",
  "dunce",
+ "listeners",
  "rustix 1.1.6",
  "serde",
  "serde_json",
@@ -1092,6 +1095,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "axlauncher_multiplayer"
+version = "0.1.0"
+dependencies = [
+ "axlauncher_launch",
+ "axlauncher_network",
+ "axlauncher_storage",
+ "futures",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "axlauncher_network"
 version = "0.1.0"
 dependencies = [
@@ -1107,9 +1124,12 @@ dependencies = [
  "httpdate",
  "hyper",
  "hyper-util",
+ "if-addrs",
  "reqwest",
  "serde",
+ "serde_json",
  "sha1_smol",
+ "socket2",
  "tokio",
  "tracing",
  "url",
@@ -4429,6 +4449,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "if-addrs"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66e27d2dfde140aa27f47efd755d684f7149e8144084b1ccca0c09870b1fca05"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "ignore"
 version = "0.4.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4964,6 +4994,19 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+
+[[package]]
+name = "listeners"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "504c4ecfa20498c07ae4ff19b632d212e1fdcef83195b8e9eb2552306c42205f"
+dependencies = [
+ "byteorder",
+ "cc",
+ "libc",
+ "rustix 1.1.6",
+ "windows 0.62.2",
+]
 
 [[package]]
 name = "litemap"

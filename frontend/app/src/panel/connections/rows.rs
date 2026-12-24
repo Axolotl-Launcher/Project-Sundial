@@ -101,6 +101,14 @@ impl Connections {
                     .text_color(cx.theme().muted_foreground)
                     .child(tr(cx, progress.unwrap_or(status))),
             )
+            .when(
+                sakura
+                    && self
+                        .service
+                        .as_ref()
+                        .is_some_and(|s| s.room_cleanup_pending()),
+                |label| label.child(tr(cx, "rooms.cleanup")),
+            )
             .when(connection.temporary, |label| {
                 label.child(tr(cx, "connections.lifetime"))
             })

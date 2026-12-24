@@ -263,6 +263,7 @@ impl AccountCommit {
 }
 
 pub enum Action {
+    SakuraRoom,
     External(crate::external::Command),
     Change(Change),
     Microsoft {
@@ -310,6 +311,7 @@ pub enum Identity {
 }
 
 pub enum Reply {
+    SakuraRoom(Result<Box<crate::rooms::Access>, crate::rooms::Error>),
     External(crate::external::Outcome),
     Snapshot {
         snapshot: AccountSnapshot,

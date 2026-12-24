@@ -29,6 +29,39 @@ impl GameMarker {
     }
 }
 
+/// A new process with a recycled PID must also match the attempt marker and start time.
+pub fn process_start(pid: u32, marker: &GameMarker) -> Option<u64> {
+    let mut system = System::new().ok()?;
+    let id = sysinfo::Pid::from_u32(pid);
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[id]),
+        true,
+        ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
+    );
+    let process = system.process(id)?;
+    let argument = marker.jvm_argument();
+    process
+        .cmd()
+        .iter()
+        .any(|arg| arg == argument.as_str())
+        .then(|| process.start_time())
+}
+
+pub fn helper_parent(pid: u32, executable: &std::path::Path) -> Option<u32> {
+    let mut system = System::new().ok()?;
+    let id = sysinfo::Pid::from_u32(pid);
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[id]),
+        true,
+        ProcessRefreshKind::nothing().with_exe(UpdateKind::Always),
+    );
+    let process = system.process(id)?;
+    if !std::path::absolute(process.exe()?).ok()?.eq(executable) {
+        return None;
+    }
+    Some(process.parent()?.as_u32())
+}
+
 /// Games remain discoverable after their launching desktop session ends.
 pub fn workspace_games_running(data: &DataDir) -> io::Result<bool> {
     let prefix = root_prefix(data);

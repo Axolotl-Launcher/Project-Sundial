@@ -65,6 +65,9 @@ impl AccountPaths {
         Ok(paths)
     }
 
+    pub(crate) fn room_root(&self) -> PathBuf {
+        self.settings.join("rooms")
+    }
     pub fn document(&self) -> PathBuf {
         self.settings.join("accounts.json")
     }

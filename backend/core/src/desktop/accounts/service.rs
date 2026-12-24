@@ -267,6 +267,18 @@ impl DesktopAccounts {
         .await
     }
 
+    pub fn room_cleanup_pending(&self) -> bool {
+        self.events.room_pending()
+    }
+    pub(super) fn room_events(&self) -> &DesktopEvents {
+        &self.events
+    }
+    pub(super) async fn room_access(
+        &self,
+    ) -> Result<axlauncher_accounts::rooms::Access, axlauncher_accounts::rooms::Error> {
+        self.client.room_access().await
+    }
+
     pub fn session(&self) -> Uuid {
         self.session
     }

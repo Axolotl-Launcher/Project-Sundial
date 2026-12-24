@@ -9,6 +9,7 @@ mod dispatch;
 pub mod external;
 pub mod model;
 mod response;
+pub mod rooms;
 mod runtime;
 mod wardrobe;
 pub use client::Client;

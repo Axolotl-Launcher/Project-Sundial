@@ -65,19 +65,21 @@ fn version_lock_error(error: axlauncher_storage::LockError) -> LaunchFailure {
 /// The game-tree lock ends at spawn while the workspace lock follows the run.
 pub(super) fn observer(
     game: File,
+    spawned: impl Fn(u32) + Send + Sync + 'static,
     notice: impl Fn(Option<GameSignal>) + Send + Sync + 'static,
 ) -> (Arc<GameObserver>, Arc<OnceLock<Instant>>) {
     let started = Arc::new(OnceLock::new());
     let game = Mutex::new(Some(game));
     let observed = Arc::clone(&started);
     let observer = move |signal| match signal {
-        GameSignal::Spawned(_) => {
+        GameSignal::Spawned(pid) => {
             drop(
                 game.lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .take(),
             );
             observed.get_or_init(Instant::now);
+            spawned(pid);
             notice(None);
         }
         signal => notice(Some(signal)),

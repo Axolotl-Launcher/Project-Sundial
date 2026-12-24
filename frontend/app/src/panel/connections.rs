@@ -221,6 +221,7 @@ impl Connections {
             }
             Outcome::OfferTemporary(id) => self.step = Some(Step::Temporary(id)),
             Outcome::Finished { cleanup_pending } => {
+                self.refresh_rooms();
                 self.complete(window, cx);
                 self.message = cleanup_pending.then_some("connections.cleanup");
                 self.request(Command::List, window, cx);
@@ -234,6 +235,7 @@ impl Connections {
                     Failure::Credential => "connections.credential",
                     Failure::Denied => "connections.denied",
                     Failure::TimedOut => "connections.timeout",
+                    Failure::Hosting => "rooms.busy",
                     Failure::Storage => "connections.storage",
                 });
                 self.reconcile_failure(failure, window, cx);
@@ -243,6 +245,13 @@ impl Connections {
         cx.notify();
     }
 
+    fn refresh_rooms(&self) {
+        if self.active == Provider::SakuraFrp
+            && let Some(service) = &self.service
+        {
+            axlauncher_core::desktop::rooms::retry_cleanup(service);
+        }
+    }
     fn complete(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.step.take().is_some() {
             window.close_dialog(cx);

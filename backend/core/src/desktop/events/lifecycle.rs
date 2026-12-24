@@ -166,10 +166,9 @@ impl DesktopLifecycle {
         self.events.close_downloads();
         self.events.close_content();
         let dispatch = self.dispatch.take().expect("active desktop event runtime");
-        let accounts = self.events.stop_accounts();
+        self.events.close_rooms();
         let workers = begin_workers();
         Some(thread::spawn(move || {
-            join_accounts(accounts);
             dispatch.drain(after_flush);
             reap_workers(workers);
         }))
@@ -185,17 +184,13 @@ impl Drop for DesktopLifecycle {
         let Some(dispatch) = self.dispatch.take() else {
             return;
         };
-        let accounts = self.events.stop_accounts();
-        thread::spawn(move || drain_on_drop(accounts, dispatch))
+        self.events.close_rooms();
+        thread::spawn(move || dispatch.drain(|_| {}))
             .join()
             .expect("finish desktop event dispatch");
     }
 }
 
-fn drain_on_drop(accounts: Option<JoinHandle<()>>, dispatch: Dispatch) {
-    join_accounts(accounts);
-    dispatch.drain(|_| {});
-}
 fn join_accounts(thread: Option<JoinHandle<()>>) {
     if let Some(thread) = thread
         && thread.join().is_err()
@@ -248,6 +243,8 @@ impl Dispatch {
     }
 
     fn drain(self, after_flush: impl FnOnce(&EventBus)) {
+        self.events.drain_rooms();
+        join_accounts(self.events.stop_accounts());
         self.runtime.block_on(async {
             self.events.drain_commands().await;
             self.close();

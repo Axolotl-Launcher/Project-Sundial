@@ -323,7 +323,15 @@ impl LaunchAttempt {
             .expect("live launch attempt")
             .game_notice();
         let _workspace = workspace;
-        let (observer, started) = process::observer(game, running);
+        let Some(marker) = request.game_marker.clone() else {
+            return self
+                .fail(LaunchFailure::Failed("Missing game launch marker.".into()))
+                .await;
+        };
+        let (tracking, spawned) = self
+            .events
+            .track_world(self.job.instance_directory().to_owned(), marker);
+        let (observer, started) = process::observer(game, spawned, running);
         let result = flow::launch_observed(
             &java,
             &axlauncher_launch::ProcessLauncher,
@@ -333,6 +341,7 @@ impl LaunchAttempt {
             self.control.stop_signal(),
         )
         .await;
+        drop(tracking);
         if result.as_ref().is_ok_and(|outcome| outcome.run.ready) {
             self.job.record_playtime(&started);
         }

@@ -60,10 +60,16 @@ pub(super) fn accept_account_snapshot(
 }
 
 impl RootView {
+    pub(in crate::panel) fn account_selection_pending(&self, cx: &Context<'_, Self>) -> bool {
+        self.accounts.read(cx).account_selection_pending()
+    }
+
     pub(in crate::panel) fn bind_account_events(&mut self, cx: &mut Context<'_, Self>) {
         self.account_events.reset();
         self.account_events.rebind(EventScope::System);
         let events = self.events.clone();
+        self.account_events
+            .subscribe(&events, "room-changed", Self::room_changed, cx);
         self.account_events
             .subscribe(&events, "account-view-applied", Self::account_applied, cx);
         self.account_events.subscribe(
@@ -74,6 +80,17 @@ impl RootView {
         );
     }
 
+    fn room_changed(
+        &mut self,
+        _: &EventView<axlauncher_core::desktop::rooms::Changed>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.accounts
+            .read(cx)
+            .connections()
+            .update(cx, |_, cx| cx.notify());
+        cx.notify();
+    }
     fn account_applied(
         &mut self,
         event: &EventView<AccountSessionApplied>,

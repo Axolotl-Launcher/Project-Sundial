@@ -105,6 +105,7 @@ pub(crate) struct RootView {
     environment_feedback: environment::EnvironmentFeedback,
     language_picker: environment::LanguagePicker,
     activity: activity::ActivityLog,
+    rooms: shell::rooms::Form,
     account_events: PanelSubscriptions,
     launch_controls: HashMap<PathBuf, axlauncher_core::desktop::launching::LaunchControl>,
     launch_watchers: HashMap<PathBuf, Task<()>>,
@@ -186,10 +187,6 @@ impl RootView {
             shell::Page::InstanceContent(id) => Some(id),
             _ => None,
         }
-    }
-
-    fn account_selection_pending(&self, cx: &Context<'_, Self>) -> bool {
-        self.accounts.read(cx).account_selection_pending()
     }
 
     /// Drops the diagnostics preview, because what it described has changed.

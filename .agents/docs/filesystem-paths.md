@@ -80,7 +80,7 @@ Storage resolves `AccountPaths` independently of the workspace, run mode and
 `AXLAUNCHER_DATA_DIR`. The user base is `%LOCALAPPDATA%` on Windows,
 `$XDG_CONFIG_HOME` (default `~/.config`) on Linux and
 `~/Library/Application Support` on macOS. Keep `AXLauncher/settings/accounts.json`,
-`accounts.lock` and the private recovery files there. The platform credential
+`accounts.lock` and the private recovery files there. Storage keeps room leases, isolated helper directories and the atomic `rooms/sakura.json` recovery journal under those user settings. The journal holds ownership markers, target metadata and cleanup state only. Credentials, invitations and raw provider configuration stay out of it. The platform credential
 store holds secrets. Never package these files with a workspace or export.
 Tests explicitly provision temporary user storage.
 

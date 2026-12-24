@@ -82,6 +82,19 @@ impl<S: CredentialStore> AccountService<S> {
         tx: &mut Transaction<'_>,
         cancel: &Cancellation,
     ) -> Result<(Outcome, bool)> {
+        let _lease = if matches!(
+            command,
+            Command::Disconnect(ConnectionId(Provider::SakuraFrp, _))
+                | Command::Temporary(AttemptId(Provider::SakuraFrp, _))
+                | Command::Confirm(AttemptId(Provider::SakuraFrp, _))
+        ) {
+            Some(
+                axlauncher_storage::rooms::Lease::sakura(&self.file.paths)
+                    .map_err(|_| Failure::Hosting)?,
+            )
+        } else {
+            None
+        };
         match command {
             Command::Begin(provider) => Ok((state.begin(provider, tx.current())?, false)),
             Command::Cancel(id) => {
@@ -169,6 +182,29 @@ impl<S: CredentialStore> AccountService<S> {
             status,
             temporary,
         }
+    }
+
+    pub(crate) fn room_access(
+        &self,
+        dns: axlauncher_network::DnsResolution,
+    ) -> std::result::Result<crate::rooms::Access, crate::rooms::Error> {
+        use crate::rooms::{Access, Error};
+        let lease =
+            axlauncher_storage::rooms::Lease::sakura(&self.file.paths).map_err(|_| Error::Busy)?;
+        let (user, generation, key) = self
+            .with_grants(|state, tx| {
+                let grant = state
+                    .sakura
+                    .current(tx.current(), Provider::SakuraFrp)
+                    .ok_or(Failure::Credential)?;
+                let key = match &state.sakura.temporary {
+                    Some(candidate) => candidate.key.clone(),
+                    None => self.stored_key(grant)?,
+                };
+                Ok((grant.user_id.clone(), grant.generation, key))
+            })
+            .map_err(|_| Error::Login)?;
+        Access::new(lease, user, generation, key, dns)
     }
 
     fn stored_key(&self, grant: &Grant) -> Result<ApiKey> {
