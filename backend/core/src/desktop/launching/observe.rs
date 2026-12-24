@@ -358,7 +358,8 @@ fn publish_progress(
         Some(GameSignal::Ready) => snapshot.event.state = LaunchState::Ready,
         Some(GameSignal::WindowShown) => snapshot.event.window_shown = true,
         Some(GameSignal::SlowStart) => snapshot.event.slow_start = true,
-        Some(GameSignal::Spawned(_) | GameSignal::LanPort(_)) | None => {}
+        Some(GameSignal::Spawned(_) | GameSignal::WorldStarted | GameSignal::LanPort(_)) | None => {
+        }
     }
     if previous == snapshot.event {
         return;

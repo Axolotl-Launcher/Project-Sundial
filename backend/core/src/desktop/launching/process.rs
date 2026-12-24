@@ -85,6 +85,11 @@ pub(super) fn observer(
             }
             notice(None);
         }
+        GameSignal::WorldStarted => {
+            if let Some(launch) = tracking.upgrade() {
+                launch.world_started();
+            }
+        }
         GameSignal::LanPort(port) => {
             if let Some(launch) = tracking.upgrade() {
                 launch.reported(port);

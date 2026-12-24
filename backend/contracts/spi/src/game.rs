@@ -34,6 +34,7 @@ pub type GameObserver = dyn Fn(GameSignal) + Send + Sync;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GameSignal {
     Spawned(u32),
+    WorldStarted,
     LanPort(std::num::NonZeroU16),
     Ready,
     WindowShown,

@@ -43,12 +43,20 @@ impl Launch {
         });
     }
 
+    pub fn world_started(&self) {
+        self.update_port(None);
+    }
+
     pub fn reported(&self, port: NonZeroU16) {
+        self.update_port(Some(port));
+    }
+
+    fn update_port(&self, port: Option<NonZeroU16>) {
         let mut games = self.worlds.0.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(game) = games.get_mut(&self.attempt)
-            && game.reported != Some(port)
+            && (port.is_none() || game.reported != port)
         {
-            game.reported = Some(port);
+            game.reported = port;
             game.revision = game.revision.wrapping_add(1);
         }
     }

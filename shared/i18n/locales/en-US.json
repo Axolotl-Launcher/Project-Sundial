@@ -985,7 +985,7 @@
   "rooms.host": "Host a room",
   "rooms.guest": "Join a room",
   "rooms.world": "LAN world",
-  "rooms.lan": "In a single-player world, press Esc → Open to LAN. The port will appear here.",
+  "rooms.lan": "In a single-player game started with Axolotl, press Esc → Open to LAN.",
   "rooms.manual-port": "Enter port",
   "rooms.detect": "Auto-detect",
   "rooms.port": "Game port (blank for auto-detect)",

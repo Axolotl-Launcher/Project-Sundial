@@ -20,6 +20,7 @@ pub(super) enum ConsoleFact {
     ReloadStarted,
     LoadingResources,
     Ready,
+    WorldStarted,
     LanPort(std::num::NonZeroU16),
 }
 
@@ -157,14 +158,16 @@ fn stage(line: &str) -> Option<ConsoleFact> {
     if line.trim_end().ends_with("Stopping!") {
         return Some(ConsoleFact::Stopping);
     }
-    if line.contains("Starting integrated minecraft server version ")
-        || line
-            .split_once("Connecting to ")
-            .is_some_and(|(_, address)| {
-                address.rsplit_once(", ").is_some_and(|(host, port)| {
-                    !host.is_empty() && port.trim().parse::<u16>().is_ok()
-                })
-            })
+    if line.contains("Starting integrated minecraft server version ") {
+        return Some(ConsoleFact::WorldStarted);
+    }
+    if line
+        .split_once("Connecting to ")
+        .is_some_and(|(_, address)| {
+            address
+                .rsplit_once(", ")
+                .is_some_and(|(host, port)| !host.is_empty() && port.trim().parse::<u16>().is_ok())
+        })
     {
         return Some(ConsoleFact::Ready);
     }

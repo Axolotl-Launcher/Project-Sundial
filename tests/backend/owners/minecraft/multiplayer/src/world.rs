@@ -120,6 +120,11 @@ async fn multiple_games_require_a_verified_manual_choice() {
     ));
     one.reported(first.port);
     assert!(worlds.verify(&selected).is_err());
+    let previous = worlds.discover(Some(first.port)).await.unwrap();
+    one.world_started();
+    assert!(worlds.verify(&previous).is_err());
+    one.reported(first.port);
+    assert!(worlds.target(&previous).await.is_err());
     let next = worlds.discover(Some(first.port)).await.unwrap();
     drop(one);
     assert!(worlds.verify(&next).is_err());

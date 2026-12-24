@@ -49,6 +49,9 @@ fn with_connections(
     window.simulate_resize(size(px(720.), px(560.)));
     settle(&mut window, &view);
     check(&mut window, &view);
+    // Escape detaches the cancellation request. Drain its desktop wakeups before GPUI blocks on quit.
+    drop(lifecycle);
+    window.run_until_parked();
     if let Some(bytes) = document {
         assert_eq!(std::fs::read(path)?, bytes);
     } else {

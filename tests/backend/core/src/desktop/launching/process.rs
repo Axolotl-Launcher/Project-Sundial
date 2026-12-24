@@ -11,6 +11,7 @@ fn a_late_port_report_never_becomes_a_launch_notice() {
     });
     observe(GameSignal::Spawned(42));
     observe(GameSignal::Ready);
+    observe(GameSignal::WorldStarted);
     observe(GameSignal::LanPort(25565.try_into().unwrap()));
     drop(observe);
     assert!(started.get().is_some());

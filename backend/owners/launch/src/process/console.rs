@@ -122,11 +122,16 @@ fn write_chunk(
         sink.write_all(REDACTED)?;
         written = start + token.len();
     }
-    let end = if finished {
-        bytes.len()
+    let retained = if finished {
+        0
     } else {
-        bytes.len().saturating_sub(token.len() - 1).max(written)
+        let limit = (bytes.len() - written).min(token.len() - 1);
+        (1..=limit)
+            .rev()
+            .find(|&size| bytes.ends_with(&token[..size]))
+            .unwrap_or(0)
     };
+    let end = bytes.len() - retained;
     sink.write_all(&bytes[written..end])?;
     Ok(end)
 }

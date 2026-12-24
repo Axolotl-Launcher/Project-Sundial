@@ -77,7 +77,7 @@ fn readiness_uses_late_game_markers() {
     ));
     assert!(matches!(
         scanner.observe("Starting integrated minecraft server version 1.21"),
-        Some(ConsoleFact::Ready)
+        Some(ConsoleFact::WorldStarted)
     ));
     assert!(matches!(
         scanner.observe("Connecting to example.test, 25565"),

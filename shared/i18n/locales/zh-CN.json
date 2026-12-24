@@ -985,7 +985,7 @@
   "rooms.host": "创建房间",
   "rooms.guest": "加入房间",
   "rooms.world": "局域网世界",
-  "rooms.lan": "在单人世界中按 Esc → 对局域网开放，端口会自动显示。",
+  "rooms.lan": "在 Axolotl 启动的单人世界中按 Esc → 对局域网开放。",
   "rooms.manual-port": "手动输入",
   "rooms.detect": "自动检测",
   "rooms.port": "填写游戏显示的端口，留空自动检测",
