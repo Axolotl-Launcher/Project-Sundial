@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
 use tokio::sync::watch;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -23,61 +26,69 @@ impl Cancellation {
     }
 
     pub fn try_cancel(&self) -> bool {
-        self.transition(Phase::Cancelled)
+        self.0.send_if_modified(Phase::cancel)
     }
 
     pub fn is_cancelled(&self) -> bool {
-        *self.0.borrow() == Phase::Cancelled
+        self.0.borrow().is_cancelled()
     }
 
     pub fn is_pending(&self) -> bool {
-        *self.0.borrow() == Phase::Pending
+        self.0.borrow().is_pending()
     }
 
     pub fn is_saving(&self) -> bool {
-        *self.0.borrow() == Phase::Committing
+        self.0.borrow().is_committing()
     }
 
     pub fn begin_commit(&self) -> bool {
-        self.transition(Phase::Committing)
+        self.0.send_if_modified(Phase::begin_commit)
     }
 
     pub fn abort_commit(&self) -> bool {
-        self.0.send_if_modified(|phase| {
-            *phase == Phase::Committing
-                && std::mem::replace(phase, Phase::Pending) == Phase::Committing
-        })
-    }
-
-    pub fn confirm_commit(&self) {
-        self.0.send_replace(Phase::Committing);
+        self.0.send_if_modified(Phase::abort_commit)
     }
 
     pub async fn cancelled(&self) {
-        let _ = self
-            .0
+        // The sender stays alive for the duration of this borrow.
+        self.0
             .subscribe()
-            .wait_for(|state| *state == Phase::Cancelled)
-            .await;
-    }
-
-    pub async fn settled(&self) {
-        let _ = self
-            .0
-            .subscribe()
-            .wait_for(|state| *state != Phase::Pending)
-            .await;
-    }
-
-    fn transition(&self, next: Phase) -> bool {
-        self.0.send_if_modified(|phase| transition(phase, next))
+            .wait_for(|state| state.is_cancelled())
+            .await
+            .ok();
     }
 }
 
-fn transition(phase: &mut Phase, next: Phase) -> bool {
-    if *phase != Phase::Pending {
-        return false;
+impl Phase {
+    fn is_pending(self) -> bool {
+        self == Self::Pending
     }
-    *phase = next;
-    true
+
+    fn is_cancelled(self) -> bool {
+        self == Self::Cancelled
+    }
+
+    fn is_committing(self) -> bool {
+        self == Self::Committing
+    }
+
+    fn cancel(&mut self) -> bool {
+        self.transition(Self::Pending, Self::Cancelled)
+    }
+
+    fn begin_commit(&mut self) -> bool {
+        self.transition(Self::Pending, Self::Committing)
+    }
+
+    fn abort_commit(&mut self) -> bool {
+        self.transition(Self::Committing, Self::Pending)
+    }
+
+    fn transition(&mut self, expected: Self, next: Self) -> bool {
+        if *self != expected {
+            return false;
+        }
+        *self = next;
+        true
+    }
 }

@@ -168,39 +168,42 @@ impl AccountsPanel {
             .child(content)
             .when(
                 step == DialogStep::Methods && self.snapshot.is_some(),
-                |body| {
-                    body.child(
-                        library::button("account-import", library::Tone::Subtle, cx)
-                            .label(tr(cx, "accounts.import"))
-                            .disabled(self.is_busy())
-                            .on_click(cx.listener(|_, _, _, cx| {
-                                let pick =
-                                    axlauncher_ui::choose_file(tr(cx, "accounts.import"), cx);
-                                cx.spawn(async move |view, cx| {
-                                    let result = pick.await;
-                                    view.update(cx, |panel, cx| match result {
-                                        Ok(Some(path)) if !panel.is_busy() => panel
-                                            .change_accounts(
-                                                super::AccountAction::Import(path),
-                                                cx,
-                                            ),
-                                        Ok(_) => {}
-                                        Err(error) => {
-                                            panel.error = Some(error);
-                                            cx.notify();
-                                        }
-                                    })
-                                    .ok();
-                                })
-                                .detach();
-                            })),
-                    )
-                },
+                |body| body.child(self.import_button(cx)),
             )
             .into_any_element()
     }
+    fn import_button(&self, cx: &Context<'_, Self>) -> axlauncher_ui::Button {
+        library::button("account-import", library::Tone::Subtle, cx)
+            .label(tr(cx, "accounts.import"))
+            .disabled(self.is_busy())
+            .on_click(cx.listener(|_, _, _, cx| Self::pick_accounts(cx)))
+    }
+    fn import_picked(
+        &mut self,
+        result: Result<Option<std::path::PathBuf>, String>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        match result {
+            Ok(Some(path)) if !self.is_busy() => {
+                self.change_accounts(super::AccountAction::Import(path), cx)
+            }
+            Ok(_) => {}
+            Err(error) => {
+                self.error = Some(error);
+                cx.notify();
+            }
+        }
+    }
+    fn pick_accounts(cx: &mut Context<'_, Self>) {
+        let pick = axlauncher_ui::choose_file(tr(cx, "accounts.import"), cx);
+        cx.spawn(async move |view, cx| {
+            let result = pick.await;
+            view.update(cx, |panel, cx| panel.import_picked(result, cx))
+                .ok();
+        })
+        .detach();
+    }
 }
-
 fn method_placeholders(cx: &App) -> AnyElement {
     let methods = (0..3usize).map(|slot| {
         div()

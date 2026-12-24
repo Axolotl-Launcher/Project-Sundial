@@ -261,7 +261,7 @@ queueing and transfer.
 | `axlauncher_storage` | [storage](../../backend/owners/storage/src/lib.rs) | Public storage entry point, filesystem primitives, platform credentials and host discovery. Document owners define schemas. |
 | `axlauncher_storage_layout` | [layout](../../backend/owners/storage/layout/src/lib.rs) | Storage-private implementation of directories, managed file locations and locks. Only storage may depend on it. |
 | `axlauncher_state` | [state](../../backend/owners/state/src/lib.rs) | Launcher settings, instance manifests and local resource state. |
-| `axlauncher_accounts` | [accounts](../../backend/owners/accounts/src/lib.rs) | The account document, authentication and credential lifecycle. |
+| `axlauncher_accounts` | [accounts](../../backend/owners/minecraft/accounts/src/lib.rs) | The account document, authentication and credential lifecycle. |
 | `axlauncher_download_engine` | [download_engine](../../backend/owners/download_engine/src/lib.rs) | Execution and progress reporting for file downloads. |
 | `axlauncher_java_discovery` | [java_discovery](../../backend/owners/java_discovery/src/lib.rs) | Read-only system Java candidate enumeration that Core runs on a blocking thread. |
 | `axlauncher_worker` | [worker](../../backend/workers/host/src/lib.rs) | Verified native loading, request framing, and shared process lifetime. |

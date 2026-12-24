@@ -36,7 +36,7 @@ mod third_party;
 mod view_state;
 use view_state::accept_account_snapshot;
 
-type AccountResult = (Option<AccountSnapshot>, Option<String>);
+type AccountResult = Result<(AccountSnapshot, Option<String>), String>;
 type FormInput<Owner> =
     fn(&mut Owner, &Entity<InputState>, &InputEvent, &mut Window, &mut Context<'_, Owner>);
 
@@ -50,6 +50,7 @@ impl Drop for SignInCancellation {
 }
 
 pub(super) struct AccountsPanel {
+    connections: Entity<super::connections::Connections>,
     appearance: studio::Appearance,
     service: Option<Arc<DesktopAccounts>>,
     events: DesktopEvents,
@@ -86,21 +87,25 @@ impl AccountsPanel {
                 .detach();
         }
         let third_party = third_party::Form::new(window, cx, Self::third_party_input);
+        cx.on_app_quit(|panel, _| {
+            panel.pending_snapshot = None;
+            std::future::ready(())
+        })
+        .detach();
         cx.on_release(|panel, cx| {
             panel.appearance.release(cx);
             panel.portraits.clear(cx);
         })
         .detach();
-        cx.observe_window_activation(window, |panel, window, cx| {
-            if window.is_window_active() && !panel.is_busy() {
-                panel.refresh_accounts(cx);
-            }
-        })
-        .detach();
+        cx.observe_window_activation(window, Self::focus_changed)
+            .detach();
         let service = account_service(paths, &events);
         let error = service.as_ref().err().cloned();
         let mut panel = Self {
             appearance: studio::Appearance::new(cx),
+            connections: cx.new(|cx| {
+                super::connections::Connections::new(service.as_ref().ok().cloned(), window, cx)
+            }),
             service: service.ok(),
             events,
             root_session: AccountRootSession::default(),
@@ -124,10 +129,22 @@ impl AccountsPanel {
         panel
     }
 
+    fn focus_changed(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if window.is_window_active() && !self.is_busy() {
+            self.refresh_accounts(cx);
+        }
+    }
     pub(super) fn reload(&mut self, paths: Option<&DataRoot>, cx: &mut Context<'_, Self>) {
         self.update_paths(paths);
         self.refresh_appearance(cx);
         cx.notify();
+    }
+
+    pub(super) fn connections(&self) -> Entity<super::connections::Connections> {
+        self.connections.clone()
+    }
+    pub(super) fn desktop(&self) -> Option<Arc<DesktopAccounts>> {
+        self.service.clone()
     }
 
     pub(super) fn selected(&self) -> Option<&Account> {
@@ -195,9 +212,16 @@ impl AccountsPanel {
         if self.is_busy() {
             return;
         }
-        let worker = Arc::clone(&service);
-        let Some(task) = self.run_account_task(async move { apply(action, &worker).await }, cx)
-        else {
+        let accounts = Arc::clone(&service);
+        let Some(task) = self.run_account_task(
+            async move {
+                accounts
+                    .change(action)
+                    .await
+                    .map_err(|error| error.to_string())
+            },
+            cx,
+        ) else {
             return;
         };
         self.working = true;
@@ -217,14 +241,17 @@ impl AccountsPanel {
     fn finish_account_action(
         &mut self,
         service: &Arc<DesktopAccounts>,
-        (snapshot, error): AccountResult,
+        result: AccountResult,
         cx: &mut Context<'_, Self>,
     ) {
         if !self.is_current(service) {
             return;
         }
         self.working = false;
-        self.finish_account_change(snapshot, error, cx);
+        match result {
+            Ok((snapshot, notice)) => self.finish_account_change(Some(snapshot), notice, cx),
+            Err(error) => self.finish_account_change(None, Some(error), cx),
+        }
         self.skin_edit_finished(cx);
     }
 
@@ -286,7 +313,7 @@ impl AccountsPanel {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.is_current(service) && result.1.is_none() {
+        if self.is_current(service) && matches!(result, Ok((_, None))) {
             self.adding = false;
             self.close_offline_form(window, cx);
         }
@@ -331,13 +358,6 @@ fn account_service(
 }
 
 use Change as AccountAction;
-
-async fn apply(action: AccountAction, service: &DesktopAccounts) -> AccountResult {
-    match service.change(action).await {
-        Ok((snapshot, notice)) => (Some(snapshot), notice),
-        Err(error) => (None, Some(error.to_string())),
-    }
-}
 
 #[cfg(test)]
 #[path = "../../../../tests/frontend/app/src/panel/accounts.rs"]

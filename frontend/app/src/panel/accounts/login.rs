@@ -184,6 +184,6 @@ async fn run(
     {
         Some(SignInOutcome::Saved(snapshot)) => Ok(Some(snapshot)),
         None => Ok(None),
-        _ => Err("The account worker sent an invalid sign-in result.".into()),
+        _ => Err("The account service sent an invalid sign-in result.".into()),
     }
 }

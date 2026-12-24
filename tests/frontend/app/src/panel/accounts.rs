@@ -155,3 +155,39 @@ fn account_root_observes_successful_snapshots_only_for_this_session() {
     assert!(!left.identity().exists());
     assert!(!right.identity().exists());
 }
+
+#[test]
+fn quitting_during_the_initial_read_releases_account_event_capacity() -> gpui::Result<()> {
+    use axlauncher_ui::{Palette, WindowOptions, kit};
+    use gpui::TestAppContext;
+
+    let directory = tempfile::tempdir()?;
+    let data = DataDir::isolated(directory.path())?.with_isolated_accounts();
+    let lock = axlauncher_storage::AccountPaths::for_data(&data)?.lock()?;
+    let root = DataRoot::from(data);
+    let mut lifecycle = DesktopLifecycle::start()?;
+    let app = TestAppContext::single();
+    let (_, panel) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| AccountsPanel::new(Some(&root), None, lifecycle.events(), window, cx))
+        })
+    })?;
+    app.run_until_parked();
+    app.update(|cx| assert!(panel.read(cx).pending_snapshot.is_some()));
+    app.quit();
+    drop(lock);
+    // Keep the entity alive while the lifecycle drains, without polling GPUI again.
+    let shutdown = lifecycle.begin_shutdown().unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !shutdown.is_finished() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "account shutdown stalled"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    shutdown.join().unwrap();
+    drop(panel);
+    Ok(())
+}

@@ -11,7 +11,6 @@ members = [
   "backend/contracts/spi",
   "backend/core",
   "backend/event",
-  "backend/owners/accounts",
   "backend/owners/content/catalog",
   "backend/owners/content/content_index",
   "backend/owners/content/content_names",
@@ -27,6 +26,7 @@ members = [
   "backend/owners/launch",
   "backend/owners/log_share",
   "backend/owners/minecraft_instances",
+  "backend/owners/minecraft/accounts",
   "backend/owners/minecraft/seed_map",
   "backend/owners/minecraft/version",
   "backend/owners/modpack",
@@ -153,7 +153,7 @@ uuid = { version = "1.29.3", features = ["serde", "v4"] }
 # Credentials in the platform store, for accounts.
 keyring = "4.2.0"
 
-axlauncher_accounts = { path = "backend/owners/accounts" }
+axlauncher_accounts = { path = "backend/owners/minecraft/accounts" }
 axlauncher_attributes = { path = "shared/attributes" }
 axlauncher_content_catalog = { path = "backend/owners/content/catalog" }
 axlauncher_content_index = { path = "backend/owners/content/content_index" }

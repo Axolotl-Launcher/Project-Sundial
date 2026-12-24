@@ -28,6 +28,7 @@ use self::content::{ContentTasks, DirectoryHold, FOLDER_RELEASE_TIMEOUT};
 use self::pipeline::command_pipeline;
 use super::downloads::DownloadCenter;
 
+pub(super) mod accounts;
 mod completion;
 pub mod content;
 mod delivery;
@@ -55,7 +56,7 @@ pub use workers::WorkerEvent;
 /// An application-owned event context shared by desktop services.
 #[derive(Clone)]
 pub struct DesktopEvents {
-    pub(super) accounts: axlauncher_accounts::AccountRuntime,
+    accounts: axlauncher_accounts::AccountRuntime,
     bus: EventBus,
     downloads: DownloadCenter,
     network_root: Arc<Mutex<Option<EventScope>>>,
@@ -134,7 +135,7 @@ impl DesktopEvents {
         instrumentation: Arc<Instrumentation>,
     ) -> Self {
         Self {
-            accounts: Default::default(),
+            accounts: axlauncher_accounts::AccountRuntime::default(),
             commands: BackendScheduler::new(runtime.clone(), Limits::default()),
             downloads: DownloadCenter::new(bus.clone(), runtime),
             network_root: Arc::default(),
@@ -295,6 +296,13 @@ impl DesktopEvents {
 
     pub(super) fn root_events(&self, path: &Path) -> Arc<RootEvents> {
         self.events_for_root(EventRoot::Data(path.to_path_buf()))
+    }
+
+    pub(super) fn account_runtime(&self) -> axlauncher_accounts::AccountRuntime {
+        self.accounts.clone()
+    }
+    pub(super) fn stop_accounts(&self) -> Option<std::thread::JoinHandle<()>> {
+        self.accounts.shutdown()
     }
 
     pub(super) fn account_events(&self, home: Option<&Path>) -> Arc<RootEvents> {

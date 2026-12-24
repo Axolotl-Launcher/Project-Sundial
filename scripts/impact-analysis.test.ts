@@ -87,7 +87,7 @@ void test("only code files drive the analysis", () => {
 
 void test("crate directories follow the source and test trees", () => {
   assert.equal(crateDirectory("backend/owners/state/src/profile.rs"), "backend/owners/state");
-  assert.equal(crateDirectory("backend/owners/accounts/src/lib.rs"), "backend/owners/accounts");
+  assert.equal(crateDirectory("backend/owners/minecraft/accounts/src/lib.rs"), "backend/owners/minecraft/accounts");
   assert.equal(crateDirectory("frontend/app/src/lib.rs"), "frontend/app");
   assert.equal(crateDirectory("frontend/content-render/src/images/svg.rs"), "frontend/content-render");
   assert.equal(crateDirectory("host/windows/src/main.rs"), "host/windows");
@@ -124,8 +124,8 @@ void test("crate directories follow the source and test trees", () => {
 void test("module labels follow the triage script", () => {
   assert.equal(moduleOf("backend/owners/state/src/profile.rs"), "state");
   assert.equal(moduleOf("tests/backend/owners/state/src/profile.rs"), "state");
-  assert.equal(moduleOf("backend/owners/accounts/src/lib.rs"), "domain");
-  assert.equal(moduleOf("tests/backend/owners/accounts/src/lib.rs"), "domain");
+  assert.equal(moduleOf("backend/owners/minecraft/accounts/src/lib.rs"), "domain");
+  assert.equal(moduleOf("tests/backend/owners/minecraft/accounts/src/lib.rs"), "domain");
   assert.equal(moduleOf("backend/contracts/spi/src/lib.rs"), "domain");
   assert.equal(moduleOf("tests/backend/contracts/spi/src/lib.rs"), "domain");
   assert.equal(moduleOf("backend/owners/content/mod_metadata/src/lib.rs"), "mod-metadata");

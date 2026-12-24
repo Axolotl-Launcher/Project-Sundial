@@ -343,6 +343,14 @@ pub(super) fn assert_settings_search(window: &mut VisualTestContext, view: &Enti
     assert!(find_element_bounds(window, "settings.network").is_none());
     let search = element_bounds(window, "settings-search");
     click_point(window, search.center());
+    for query in ["s a k u r a f r p", "s h i m u", "a c c o u n t"] {
+        window.simulate_keystrokes(query);
+        let first = element_bounds(window, "connections.sakura");
+        let second = element_bounds(window, "connections.shimu");
+        assert_eq!(first.right(), second.right());
+        assert!(first.bottom() <= second.top());
+        window.simulate_keystrokes("secondary-a backspace");
+    }
     window.simulate_keystrokes("m a v e n");
     assert!(find_element_bounds(window, "settings.general").is_none());
     element_bounds(window, "download-speed-limit");

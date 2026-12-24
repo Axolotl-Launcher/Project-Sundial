@@ -7,7 +7,7 @@ use axlauncher_core::desktop::accounts::{
     AccountRequestSettled, AccountSessionApplied, LaunchAccountSettled,
 };
 use axlauncher_core::desktop::events::{EventScope, EventView, ReserveError, RootScope};
-use axlauncher_ui::{AppContext, Context, Task};
+use axlauncher_ui::{Context, Task};
 
 use super::{AccountRootSession, AccountSnapshot, AccountSnapshotSlot, AccountsPanel};
 use crate::event_subscriptions::subscribe_event;
@@ -16,9 +16,9 @@ use crate::panel::RootView;
 impl AccountsPanel {
     pub(super) fn run_account_task<T: Send + 'static>(
         &mut self,
-        request: impl Future<Output = T> + Send + 'static,
+        request: impl Future<Output = Result<T, String>> + Send + 'static,
         cx: &mut Context<'_, Self>,
-    ) -> Option<Task<T>> {
+    ) -> Option<Task<Result<T, String>>> {
         let slot = self.check_admission(AccountRootSession::reserve_snapshot(&self.events), cx)?;
         let operation = self.check_admission(AccountRequestSettled::reserve(&self.events), cx)?;
         self.pending_snapshot = Some(slot);
@@ -27,14 +27,15 @@ impl AccountsPanel {
             operation.id(),
             "account-request-settled",
         );
-        let task = cx.background_spawn(operation.run(request));
+        let task = operation.start(self.events.runtime(), request);
         Some(cx.spawn(async move |_, _| {
             let _registration = registration;
+            let result = task.await?;
             settled
                 .recv()
                 .await
-                .expect("live account completion subscription");
-            task.await
+                .ok_or_else(|| "Account event delivery interrupted.".to_owned())?;
+            result
         }))
     }
 
@@ -99,8 +100,7 @@ impl RootView {
         if self
             .accounts
             .read(cx)
-            .service
-            .as_ref()
+            .desktop()
             .is_some_and(|service| service.root() == root)
         {
             #[cfg(feature = "dev-tools")]

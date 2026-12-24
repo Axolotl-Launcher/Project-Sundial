@@ -79,7 +79,6 @@ path = [
   "backend/core/src/desktop_data.rs",
   "backend/core/src/desktop_discovery.rs",
   "backend/core/src/host_bootstrap.rs",
-  "backend/core/src/desktop/accounts/sign_in.rs",
   "backend/core/src/downloads/debug.rs",
   "backend/core/src/desktop/launching/player.rs",
   "backend/core/src/desktop/launching/preflight.rs",

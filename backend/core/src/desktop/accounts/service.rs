@@ -8,10 +8,10 @@ use std::{fmt, num::NonZeroU16};
 
 use axlauncher_accounts::{
     Client, ObserveCommit,
-    model::{Action, Identity, Reply},
+    model::{Action, Identity, Reply, SignInCommit as Cancellation},
 };
 use axlauncher_event::{
-    EventCategory, EventOrigin, EventPayload, EventScope, LifecyclePhase, Reservation, ReserveError,
+    EventCategory, EventOrigin, EventPayload, EventScope, LifecyclePhase, ReserveError,
 };
 use axlauncher_network_spi::ServiceHost;
 use axlauncher_observability::{TraceContext, instrument_result, metric};
@@ -19,15 +19,18 @@ use axlauncher_storage::DataDir;
 use uuid::Uuid;
 
 use super::data::DataRoot;
-use super::events::{DesktopEvents, RequestCompletion, RootEvents, RootScope, publish_reserved};
+use super::events::{DesktopEvents, RootEvents, RootScope, publish_reserved};
 
+pub use super::events::accounts::{
+    AccountRequestSettled, AccountRootSession, AccountSessionApplied, AccountSnapshotSlot,
+    LaunchAccountSettled,
+};
+pub use axlauncher_accounts::external;
 pub use axlauncher_accounts::model::{
     Account, AccountCommit, AccountId, AccountKey, AccountSnapshot, Change, ChoiceId,
     CommittedChange, Method, Persistence, Profile, SelectionChange,
 };
 pub use axlauncher_network_spi::ServiceHost as SignInProxy;
-mod sign_in;
-pub use sign_in::{SignInCommit, SignInOutcome, SignInRequest, SignInStage};
 
 /// Local launch identity for diagnostics; never contains a live access token.
 #[derive(Clone)]
@@ -53,14 +56,14 @@ impl EventPayload for AccountCommitted {
 #[derive(Debug)]
 pub enum AccountRequestError {
     Admission(ReserveError),
-    Worker(String),
+    Service(String),
 }
 
 impl fmt::Display for AccountRequestError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Admission(error) => error.fmt(formatter),
-            Self::Worker(error) => formatter.write_str(error),
+            Self::Service(error) => formatter.write_str(error),
         }
     }
 }
@@ -86,9 +89,7 @@ pub fn for_user(events: &DesktopEvents) -> Result<Arc<DesktopAccounts>, String> 
     if !crate::desktop::system_access::enabled() {
         return Err("User account storage is disabled in this process.".into());
     }
-    let data = axlauncher_storage::AccountPaths::current()
-        .and_then(|paths| paths.context())
-        .map_err(|error| error.to_string())?;
+    let data = axlauncher_storage::AccountPaths::context().map_err(|error| error.to_string())?;
     Ok(for_root(data, events))
 }
 
@@ -104,7 +105,7 @@ pub fn for_root(data: impl Into<DataRoot>, events: &DesktopEvents) -> Arc<Deskto
     Arc::new(DesktopAccounts {
         client: Client::new(
             data,
-            events.accounts.clone(),
+            events.account_runtime(),
             axlauncher_worker::dns_resolution,
         ),
         events: events.clone(),
@@ -126,12 +127,8 @@ impl DesktopAccounts {
         self.client.data_dir()
     }
 
-    pub fn update_paths(&self, data: &DataDir) {
-        self.client.update_paths(data);
-    }
-
     pub fn update_root_paths(&self, data: &DataRoot) {
-        self.update_paths(&data.0);
+        self.client.update_paths(&data.0);
     }
 
     pub fn discard_choice(&self, choice: ChoiceId) {
@@ -144,6 +141,22 @@ impl DesktopAccounts {
         proxy: Option<SignInProxy>,
     ) -> Result<Vec<axlauncher_accounts::model::Cape>, String> {
         self.client.capes(key, proxy).await
+    }
+
+    pub async fn external(
+        &self,
+        command: external::Command,
+        cancel: &SignInCommit,
+    ) -> Result<external::Outcome, AccountRequestError> {
+        let receipt = if command.writes() {
+            Some(self.commit_receipt().await?)
+        } else {
+            None
+        };
+        self.client
+            .external(command, &cancel.0, receipt)
+            .await
+            .map_err(AccountRequestError::Service)
     }
 
     pub async fn change(
@@ -176,7 +189,7 @@ impl DesktopAccounts {
         self.client
             .change(change, receipt)
             .await
-            .map_err(AccountRequestError::Worker)
+            .map_err(AccountRequestError::Service)
     }
 
     pub async fn sign_in(
@@ -226,7 +239,7 @@ impl DesktopAccounts {
                 _ => (),
             })
             .await
-            .map_err(AccountRequestError::Worker)?;
+            .map_err(AccountRequestError::Service)?;
         match reply {
             Some(Reply::Snapshot { snapshot, .. }) => Ok(Some(SignInOutcome::Saved(snapshot))),
             Some(Reply::Profiles { choice, profiles }) if commit.is_pending() => {
@@ -237,7 +250,7 @@ impl DesktopAccounts {
                 Ok(None)
             }
             None => Ok(None),
-            _ => Err(AccountRequestError::Worker(
+            _ => Err(AccountRequestError::Service(
                 "The account service sent an invalid sign-in result.".into(),
             )),
         }
@@ -276,92 +289,13 @@ impl DesktopAccounts {
     }
 }
 
-/// An accepted account snapshot changed the view within the current desktop session.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountSessionApplied {
-    Initialized { root: RootScope, revision: u64 },
-    Snapshot { root: RootScope, revision: u64 },
-}
-
-impl EventPayload for AccountSessionApplied {
-    const CATEGORY: EventCategory = EventCategory::Account;
-    const PHASE: LifecyclePhase = LifecyclePhase::Observed;
-    const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
-}
-
-/// Tracks the last account root accepted into the view across service replacements.
-#[derive(Default)]
-pub struct AccountRootSession(Option<RootScope>);
-
-impl AccountRootSession {
-    pub fn reserve_snapshot(events: &DesktopEvents) -> Result<AccountSnapshotSlot, ReserveError> {
-        Ok(AccountSnapshotSlot(events.try_reserve(EventScope::System)?))
-    }
-}
-
-/// Capacity held while the view waits for a credential-free account snapshot.
-pub struct AccountSnapshotSlot(Reservation);
-
-impl AccountSnapshotSlot {
-    pub fn applied(
-        self,
-        session: &mut AccountRootSession,
-        root: RootScope,
-        revision: u64,
-        changed: bool,
-    ) {
-        let change = if session.0 != Some(root) {
-            session.0 = Some(root);
-            AccountSessionApplied::Initialized { root, revision }
-        } else if changed {
-            AccountSessionApplied::Snapshot { root, revision }
-        } else {
-            return;
-        };
-        let event = self.0.envelope(EventOrigin::System, change, None);
-        publish_reserved(self.0, event);
-    }
-}
-
-/// A desktop account request has finished and its caller can consume the result.
-#[derive(Clone, Copy)]
-pub struct AccountRequestSettled;
-
-impl EventPayload for AccountRequestSettled {
-    const CATEGORY: EventCategory = EventCategory::Account;
-    const PHASE: LifecyclePhase = LifecyclePhase::Completed;
-    const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
-}
-
-impl AccountRequestSettled {
-    pub fn reserve(events: &DesktopEvents) -> Result<RequestCompletion<Self>, ReserveError> {
-        RequestCompletion::reserve(events, Self)
-    }
-}
-
-/// Account resolution finished and the matching account handle can load a fresh snapshot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LaunchAccountSettled(Uuid);
-
-impl LaunchAccountSettled {
-    pub const fn session(self) -> Uuid {
-        self.0
-    }
-}
-
-impl EventPayload for LaunchAccountSettled {
-    const CATEGORY: EventCategory = EventCategory::Account;
-    const PHASE: LifecyclePhase = LifecyclePhase::Observed;
-    const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
-}
-
 pub(super) async fn resolve_for_launch(
     service: &DesktopAccounts,
     resolve: impl Future<Output = Result<axlauncher_launch::plan::Session, String>>,
 ) -> Result<axlauncher_launch::plan::Session, AccountRequestError> {
     let scope = EventScope::System;
     let slot = service.events.reserve(scope)?;
-    let result = resolve.await.map_err(AccountRequestError::Worker);
+    let result = resolve.await.map_err(AccountRequestError::Service);
     let event = slot.envelope(
         EventOrigin::System,
         LaunchAccountSettled(service.session),
@@ -369,4 +303,80 @@ pub(super) async fn resolve_for_launch(
     );
     publish_reserved(slot, event);
     result
+}
+
+#[derive(Clone, Default)]
+pub struct SignInCommit(Cancellation);
+
+impl SignInCommit {
+    pub fn cancel(&self) {
+        self.0.cancel();
+    }
+
+    pub fn is_pending(&self) -> bool {
+        self.0.is_pending()
+    }
+
+    pub fn is_saving(&self) -> bool {
+        self.0.is_saving()
+    }
+}
+
+pub enum SignInRequest {
+    Microsoft {
+        method: Method,
+        expected: Option<AccountKey>,
+        proxy: Option<SignInProxy>,
+    },
+    Yggdrasil {
+        url: String,
+        username: String,
+        password: String,
+        expected: Option<AccountKey>,
+    },
+    Choose {
+        choice: ChoiceId,
+        profile: Profile,
+    },
+}
+
+impl From<SignInRequest> for Action {
+    fn from(request: SignInRequest) -> Self {
+        match request {
+            SignInRequest::Microsoft {
+                method,
+                expected,
+                proxy,
+            } => Self::Microsoft {
+                method,
+                expected,
+                proxy,
+            },
+            SignInRequest::Yggdrasil {
+                url,
+                username,
+                password,
+                expected,
+            } => Self::Yggdrasil {
+                url,
+                username,
+                password,
+                expected,
+            },
+            SignInRequest::Choose { choice, profile } => Self::Choose { choice, profile },
+        }
+    }
+}
+
+pub enum SignInStage {
+    Browser { url: String },
+    Device { url: String, code: String },
+}
+
+pub enum SignInOutcome {
+    Saved(AccountSnapshot),
+    Profiles {
+        choice: ChoiceId,
+        profiles: Vec<Profile>,
+    },
 }

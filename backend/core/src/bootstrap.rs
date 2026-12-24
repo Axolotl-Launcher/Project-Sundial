@@ -367,7 +367,7 @@ fn finish_startup(
     {
         tracing::warn!(%error, "could not sweep partial downloads");
     }
-    let account = if axlauncher_storage::AccountPaths::current().is_ok() {
+    let account = if axlauncher_storage::AccountPaths::context().is_ok() {
         StageStatus::Deferred
     } else {
         StageStatus::Unavailable

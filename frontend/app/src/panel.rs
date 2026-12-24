@@ -30,6 +30,7 @@ pub(crate) mod accounts;
 mod activity;
 #[cfg(feature = "dev-tools")]
 mod component_preview;
+mod connections;
 mod construction;
 #[cfg(feature = "dev-tools")]
 #[path = "dev_tools/content_debug.rs"]

@@ -3,6 +3,7 @@
 
 //! User-owned account data, independent of workspace and game paths.
 
+mod device_user;
 use crate::{AtomicFile, DataDir, RunMode};
 use std::{
     fs::{self, File},
@@ -27,7 +28,7 @@ fn installed_root() -> io::Result<PathBuf> {
 }
 
 impl AccountPaths {
-    pub fn current() -> io::Result<Self> {
+    fn current() -> io::Result<Self> {
         let installed = installed_root()?;
         #[cfg(target_os = "linux")]
         let root = dirs::config_dir()
@@ -44,8 +45,8 @@ impl AccountPaths {
         })
     }
 
-    pub fn context(&self) -> io::Result<DataDir> {
-        DataDir::isolated(&self.installed)
+    pub fn context() -> io::Result<DataDir> {
+        DataDir::isolated(Self::current()?.installed)
     }
     pub fn for_data(data: &DataDir) -> io::Result<Self> {
         let mut paths = if let Some(home) = data.account_home() {
@@ -100,19 +101,22 @@ impl AccountPaths {
     pub fn backup(&self, bytes: &[u8]) -> io::Result<()> {
         let path = self.settings.join("accounts.pre-v5.json");
         if path.try_exists()? {
-            return if fs::read(&path)? == bytes {
-                Ok(())
-            } else {
-                Err(io::Error::other(
-                    "Keep a separate copy of accounts.pre-v5.json before retrying the upgrade.",
-                ))
-            };
+            return verify_backup(&path, bytes);
         }
         let mut file = AtomicFile::new(&path)?;
         file.file().write_all(bytes)?;
         file.file().sync_all()?;
         file.commit_new(&path)
     }
+}
+
+fn verify_backup(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    if fs::read(path)? != bytes {
+        return Err(io::Error::other(
+            "Keep a separate copy of accounts.pre-v5.json before retrying the upgrade.",
+        ));
+    }
+    Ok(())
 }
 
 fn lock_file(path: &Path) -> io::Result<File> {
@@ -189,6 +193,6 @@ impl AccountSource {
         } else {
             self.root.clone()
         };
-        crate::device_user::binding(&root, self.installed || self.mode == RunMode::Portable)
+        device_user::binding(&root, self.installed || self.mode == RunMode::Portable)
     }
 }
