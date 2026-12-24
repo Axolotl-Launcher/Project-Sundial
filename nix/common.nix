@@ -74,13 +74,28 @@ in
       # execute the worker handshake. The real artifacts run it where supported.
       smoke ? true,
     }:
+    let
+      report = lib.optionalString smoke " --message-format=json-render-diagnostics > cargo-messages.jsonl";
+    in
     ''
       runHook preBuild
 
-      cargo build --locked --offline --release -p axlauncher_platform_linux --bin axlauncher
+      cargo build --locked --offline --release -p axlauncher_platform_linux --bin axlauncher${report}
 
       ${lib.optionalString smoke ''
-        cp "$(find target/release/build -path '*/axlauncher_worker-*/out/libseed-map.so' -print -quit)" libseed-map.so
+        # Use the image selected by include_bytes! even when Cargo has cached multiple builds.
+        image=$(perl -MJSON::PP -ne '
+          my $message = decode_json($_);
+          next unless $message->{reason} eq "build-script-executed";
+          for my $entry (@{$message->{env}}) {
+            print "$entry->[1]\n" if $entry->[0] eq "AXLAUNCHER_SEED_MAP_IMAGE";
+          }
+        ' cargo-messages.jsonl)
+        if [ ! -f "$image" ]; then
+          echo "Cargo did not report a unique Seed Map worker image." >&2
+          exit 1
+        fi
+        cp "$image" libseed-map.so
         ${smokeWorker}
         smoke_worker "$PWD/target/release/axlauncher" seed-map "$PWD/libseed-map.so"
       ''}
