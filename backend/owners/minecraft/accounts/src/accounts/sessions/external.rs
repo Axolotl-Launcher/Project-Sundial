@@ -281,10 +281,8 @@ impl<S: CredentialStore> AccountService<S> {
             root.retire([key]);
             Ok(())
         })?;
-        if key
-            .save(&self.store, candidate.key.expose_secret())
-            .is_err()
-        {
+        if let Err(error) = key.save(&self.store, candidate.key.expose_secret()) {
+            tracing::warn!(%error, "Could not persist the SakuraFrp connection");
             self.cleanup_grants(tx);
             attempt.allow_temporary = true;
             return Ok((Outcome::OfferTemporary(id), false));

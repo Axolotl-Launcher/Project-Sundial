@@ -258,20 +258,31 @@ fn an_unreadable_document_is_not_reset() {
 }
 
 #[test]
-fn missing_selection_target_aborts_before_staging() {
+fn stale_flat_selection_and_offline_credentials_do_not_block_other_players() {
     let root = TempRoot::new();
     let data = fixture_store(&root);
     let (mut input, _, _) = legacy_document(2);
     input["selected"] = json!(AccountId::Microsoft(Uuid::new_v4()));
+    let unrelated = Uuid::new_v4().to_string();
+    input["accounts"][0]["credential"] = json!(unrelated);
     let bytes = serde_json::to_vec(&input).unwrap();
     seed_file(&data, &bytes);
     let store = CredentialMemory::default();
-    assert!(matches!(
-        AccountService::new(data.clone(), &store),
-        Err(AccountError::InvalidHierarchy)
-    ));
-    assert_eq!(fs::read(path(&data)).unwrap(), bytes);
-    assert!(store.values.lock().unwrap().is_empty());
+    (&store).write(&unrelated, "untouched").unwrap();
+    let service = AccountService::new(data.clone(), &store).unwrap();
+    assert!(service.notice().is_some());
+    let root = service.file.read().unwrap();
+    assert!(root.selected().is_none());
+    assert_eq!(root.minecraft.accounts.len(), 3);
+    assert!(root.minecraft.accounts[0].credential.is_none());
+    assert_eq!(
+        fs::read(path(&data).with_file_name("accounts.pre-v5.json")).unwrap(),
+        bytes
+    );
+    assert_eq!(store.values.lock().unwrap().len(), 1);
+    let reopened = AccountService::new(data, &store).unwrap();
+    assert!(reopened.notice().is_none());
+    assert_eq!(reopened.file.read().unwrap().minecraft.accounts.len(), 3);
 }
 
 #[test]

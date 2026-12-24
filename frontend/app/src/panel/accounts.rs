@@ -103,9 +103,12 @@ impl AccountsPanel {
         let error = service.as_ref().err().cloned();
         let mut panel = Self {
             appearance: studio::Appearance::new(cx),
-            connections: cx.new(|cx| {
-                super::connections::Connections::new(service.as_ref().ok().cloned(), window, cx)
-            }),
+            connections: super::connections::create(
+                service.as_ref().ok().cloned(),
+                events.clone(),
+                window,
+                cx,
+            ),
             service: service.ok(),
             events,
             root_session: AccountRootSession::default(),

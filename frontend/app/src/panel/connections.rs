@@ -2,11 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! User-scoped service connections in Launcher settings.
+use crate::event_subscriptions::start_account_request;
 use crate::i18n::tr;
 use axlauncher_core::desktop::accounts::{
     DesktopAccounts, SignInCommit,
     external::{AttemptId, Command, Connection, ConnectionId, Failure, Outcome, Provider, Status},
 };
+use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Disableable, Entity, FocusHandle,
@@ -18,20 +20,29 @@ use axlauncher_ui::{
 use std::sync::Arc;
 
 mod dialog;
+pub(super) use dialog::create;
 
 const PANEL: &str = "https://www.natfrp.com/user/profile";
 
 pub(super) struct Connections {
     service: Option<Arc<DesktopAccounts>>,
     rows: [Connection; 2],
-    loaded: bool,
+    events: DesktopEvents,
     message: Option<&'static str>,
-    pending: Option<(SignInCommit, &'static str)>,
+    pending: Option<Pending>,
     input: Entity<InputState>,
     trigger: FocusHandle,
     step: Option<Step>,
 }
 
+struct Pending {
+    cancel: SignInCommit,
+    progress: &'static str,
+    dismissed: bool,
+    _task: axlauncher_ui::Task<()>,
+}
+
+#[derive(Clone, PartialEq)]
 enum Step {
     Key(AttemptId),
     Review {
@@ -45,8 +56,9 @@ enum Step {
 }
 
 impl Connections {
-    pub(super) fn new(
+    fn new(
         service: Option<Arc<DesktopAccounts>>,
+        events: DesktopEvents,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
@@ -54,23 +66,25 @@ impl Connections {
         cx.subscribe_in(&input, window, Self::key_event).detach();
         cx.observe_window_activation(window, Self::activation)
             .detach();
-        Self {
+        let mut panel = Self {
             service,
             rows: [
                 Connection::empty(Provider::SakuraFrp),
                 Connection::empty(Provider::Shimu),
             ],
-            loaded: false,
+            events,
             message: None,
             pending: None,
             input,
             trigger: cx.focus_handle(),
             step: None,
-        }
+        };
+        panel.request(Command::List, window, cx);
+        panel
     }
 
     fn activation(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if window.is_window_active() && self.loaded && self.step.is_none() {
+        if window.is_window_active() && self.step.is_none() {
             self.request(Command::List, window, cx)
         }
     }
@@ -90,7 +104,7 @@ impl Connections {
             }
         ) && matches!(self.step, Some(Step::Key(_)))
         {
-            self.submit(window, cx);
+            self.submit(&self.step.clone(), window, cx);
         }
     }
 
@@ -107,38 +121,42 @@ impl Connections {
             Command::Begin(_) | Command::List => "accounts.status.loading",
             _ => "connections.saving",
         };
-        if !matches!(command, Command::List) {
+        if !matches!(command, Command::List) || self.message == Some("connections.storage") {
             self.message = None;
         }
         let cancel = SignInCommit::default();
-        self.pending = Some((cancel.clone(), progress));
-        let task = cx.background_spawn(async move {
-            service
-                .external(command, &cancel)
-                .await
-                .unwrap_or(Outcome::Failed(Failure::Storage))
-        });
-        cx.spawn_in(window, async move |view, cx| {
-            let result = task.await;
+        let request = external(service, command, cancel.clone());
+        let task = match start_account_request(&self.events, request, cx) {
+            Ok(task) => task,
+            Err(error) => {
+                tracing::warn!(%error, "Could not start a connection request");
+                self.message = Some("connections.storage");
+                cx.notify();
+                return;
+            }
+        };
+        let task = cx.spawn_in(window, async move |view, cx| {
+            let result = task.await.unwrap_or(Outcome::Failed(Failure::Storage));
             view.update_in(cx, |view, window, cx| view.finish(result, window, cx))
                 .ok();
-        })
-        .detach();
+        });
+        self.pending = Some(Pending {
+            cancel,
+            progress,
+            dismissed: false,
+            _task: task,
+        });
         cx.notify();
     }
 
     fn finish(&mut self, result: Outcome, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let cancelled = self
-            .pending
-            .take()
-            .is_some_and(|(c, _)| !c.is_pending() && !c.is_saving());
-        if cancelled && self.step.is_none() {
-            self.request(Command::List, window, cx);
+        if self.pending.take().is_some_and(|p| p.dismissed) {
+            cx.notify();
             return;
         }
         match result {
             Outcome::Connections(rows) => self.rows = rows,
-            Outcome::Key(id) => self.dialog(Step::Key(id), window, cx),
+            Outcome::Key(id) => self.dialog(Step::Key(id), cx),
             Outcome::Review {
                 attempt,
                 name,
@@ -193,28 +211,28 @@ impl Connections {
         }
     }
 
-    fn dialog(&mut self, step: Step, window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn dialog(&mut self, step: Step, cx: &mut Context<'_, Self>) {
         self.step = Some(step);
         self.message = None;
-        Self::open(
-            self.input.clone(),
-            matches!(self.step, Some(Step::Key(_))),
-            window,
-            cx,
-        );
+        cx.emit(dialog::Show);
         cx.notify();
     }
 
     fn dismiss(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.clear(window, cx);
         let Some(step) = self.step.take() else { return };
-        if let Some((cancel, _)) = &self.pending {
-            cancel.cancel()
+        if let Some(pending) = &mut self.pending {
+            pending.cancel.cancel();
+            pending.dismissed = !pending.cancel.is_saving();
         }
         if let Some(service) = self.service.clone()
             && let Step::Key(id) | Step::Review { attempt: id, .. } | Step::Temporary(id) = step
         {
-            cx.background_spawn(discard(service, id)).detach();
+            let request = external(service, Command::Cancel(id), SignInCommit::default());
+            match start_account_request(&self.events, request, cx) {
+                Ok(task) => cx.spawn(async move |_, _| discard(task).await).detach(),
+                Err(error) => tracing::debug!(%error, "Could not start account prompt dismissal"),
+            }
         }
         self.message = None;
         self.trigger.focus(window, cx);
@@ -226,8 +244,13 @@ impl Connections {
             .update(cx, |input, cx| input.set_value("", window, cx));
     }
 
-    fn submit(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.pending.is_some() {
+    fn submit(
+        &mut self,
+        displayed: &Option<Step>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.pending.is_some() || &self.step != displayed {
             return;
         }
         let command = match self.step {
@@ -270,7 +293,7 @@ impl Connections {
                 self.request(Command::Begin(Provider::SakuraFrp), window, cx)
             }
             "connections.website" => cx.open_url(PANEL),
-            _ => self.dialog(Step::Disconnect(id), window, cx),
+            _ => self.dialog(Step::Disconnect(id), cx),
         }
     }
     fn sign_in(&self, name: &'static str, sakura: bool, cx: &Context<'_, Self>) -> AnyElement {
@@ -298,7 +321,7 @@ impl Connections {
             Status::CredentialUnavailable => "connections.credential",
             Status::Unregistered => "connections.unregistered",
         };
-        let progress = self.pending.as_ref().filter(|_| sakura).map(|p| p.1);
+        let progress = self.pending.as_ref().filter(|_| sakura).map(|p| p.progress);
         let label = v_flex()
             .min_w_0()
             .gap_1()
@@ -341,24 +364,28 @@ impl Connections {
 }
 
 impl Render for Connections {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        if !self.loaded {
-            self.loaded = true;
-            self.request(Command::List, window, cx);
-        }
+    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         library::settings_group(tr(cx, "connections.services"), DesignIcon::UserRound, cx)
             .pb_2()
             .children(self.rows.iter().map(|row| self.row(row, cx)))
     }
 }
 
-async fn discard(service: Arc<DesktopAccounts>, id: AttemptId) {
-    if let Err(error) = service
-        .external(Command::Cancel(id), &SignInCommit::default())
-        .await
-    {
-        tracing::debug!(%error,"Could not dismiss the pending account prompt");
+async fn discard(task: axlauncher_ui::Task<Result<Outcome, String>>) {
+    if !matches!(task.await, Ok(Outcome::Cancelled)) {
+        tracing::debug!("Could not dismiss the pending account prompt");
     }
+}
+
+async fn external(
+    service: Arc<DesktopAccounts>,
+    command: Command,
+    cancel: SignInCommit,
+) -> Result<Outcome, String> {
+    service
+        .external(command, &cancel)
+        .await
+        .map_err(|error| error.to_string())
 }
 #[cfg(test)]
 #[path = "../../../../tests/frontend/app/src/panel/connections.rs"]

@@ -220,13 +220,17 @@ impl SavedSkin {
 }
 
 impl Wardrobe {
-    fn validate(&self) -> Result<(), AccountError> {
-        if self.saved.len() > 256 {
-            return Err(AccountError::SkinLimit);
+    fn repair_import(&mut self) -> bool {
+        let count = self.saved.len();
+        self.saved.retain(|skin| skin.decode().is_ok());
+        self.saved.truncate(256);
+        let invalid = self
+            .offline
+            .as_ref()
+            .is_some_and(|skin| skin.decode().is_err());
+        if invalid {
+            self.offline = None;
         }
-        for skin in self.saved.iter().chain(&self.offline) {
-            skin.decode()?;
-        }
-        Ok(())
+        invalid || count != self.saved.len()
     }
 }

@@ -3,14 +3,12 @@
 
 //! Applies account snapshots after the request's terminal event.
 
-use axlauncher_core::desktop::accounts::{
-    AccountRequestSettled, AccountSessionApplied, LaunchAccountSettled,
-};
+use axlauncher_core::desktop::accounts::{AccountSessionApplied, LaunchAccountSettled};
 use axlauncher_core::desktop::events::{EventScope, EventView, ReserveError, RootScope};
 use axlauncher_ui::{Context, Task};
 
 use super::{AccountRootSession, AccountSnapshot, AccountSnapshotSlot, AccountsPanel};
-use crate::event_subscriptions::subscribe_event;
+use crate::event_subscriptions::start_account_request;
 use crate::panel::RootView;
 
 impl AccountsPanel {
@@ -20,23 +18,9 @@ impl AccountsPanel {
         cx: &mut Context<'_, Self>,
     ) -> Option<Task<Result<T, String>>> {
         let slot = self.check_admission(AccountRootSession::reserve_snapshot(&self.events), cx)?;
-        let operation = self.check_admission(AccountRequestSettled::reserve(&self.events), cx)?;
+        let task = self.check_admission(start_account_request(&self.events, request, cx), cx)?;
         self.pending_snapshot = Some(slot);
-        let (registration, mut settled) = subscribe_event::<AccountRequestSettled>(
-            &self.events,
-            operation.id(),
-            "account-request-settled",
-        );
-        let task = operation.start(self.events.runtime(), request);
-        Some(cx.spawn(async move |_, _| {
-            let _registration = registration;
-            let result = task.await?;
-            settled
-                .recv()
-                .await
-                .ok_or_else(|| "Account event delivery interrupted.".to_owned())?;
-            result
-        }))
+        Some(task)
     }
 
     fn check_admission<T>(

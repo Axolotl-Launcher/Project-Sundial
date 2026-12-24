@@ -88,7 +88,11 @@ impl<S: CredentialStore> AccountService<S> {
     }
 
     pub fn import(&self, path: &std::path::Path) -> Result<bool, AccountError> {
-        self.file.import(path, &self.store)
+        let (changed, notice) = self.file.import(path, &self.store)?;
+        if let Some(message) = notice {
+            *self.notice.lock().unwrap_or_else(|e| e.into_inner()) = Some(message);
+        }
+        Ok(changed)
     }
 
     pub async fn snapshot(&self) -> Result<AccountSnapshot, AccountError> {

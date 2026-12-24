@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! One-way import. Only the installed source can authorize a keyring copy.
-use axlauncher_attributes::{compat, compat_scope};
+mod source;
+
+use axlauncher_attributes::compat;
 use axlauncher_spi::credentials::CredentialStore;
 use axlauncher_storage::AccountSource;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
-use std::{collections::HashMap, fs, io, path::Path};
+use std::{fs, io, path::Path};
 use uuid::Uuid;
 
 use super::{
@@ -19,24 +21,7 @@ use crate::model::{Server, Wardrobe};
 
 const REASON: &str = "An older account file was left intact. Import your players from accounts.json or sign in again.";
 
-#[derive(Deserialize)]
-struct Group {
-    id: Uuid,
-    mc_accounts: Vec<Player>,
-    selected: Option<AccountId>,
-}
-
-#[derive(Deserialize)]
-struct Owner {
-    launcher_accounts: Vec<Group>,
-    selected_launcher: Option<Uuid>,
-}
-
-#[derive(Deserialize)]
-struct Players {
-    accounts: Vec<Player>,
-    selected: Option<AccountId>,
-}
+const REPAIRED: &str = "Some old player data was invalid. Check your selection and skins. The original data is in the source file or accounts.pre-v5.json.";
 
 #[derive(Deserialize, PartialEq)]
 struct Player {
@@ -60,67 +45,13 @@ enum Reference {
     Scoped { key: Uuid },
 }
 
-#[compat_scope]
-fn players(bytes: &[u8], principal: Option<&str>) -> Result<Players, AccountError> {
-    let schema: Schema = serde_json::from_slice(bytes).map_err(|_| AccountError::Decode)?;
-    match schema.schema_version {
-        #[compat(
-            reason = "Import flat player lists from accounts schemas 1 through 3",
-            remove_when = "Support for imports before accounts schema 5 ends"
-        )]
-        1..=3 => serde_json::from_slice(bytes).map_err(|_| AccountError::Decode),
-        #[compat(
-            reason = "Import the proven current user's groups from accounts schema 4",
-            remove_when = "Support for imports before accounts schema 5 ends"
-        )]
-        4 => {
-            #[derive(Deserialize)]
-            struct File {
-                device_roots: HashMap<String, Value>,
-            }
-            let mut file: File = serde_json::from_slice(bytes).map_err(|_| AccountError::Decode)?;
-            let value = file
-                .device_roots
-                .remove(principal.ok_or(AccountError::Ownership)?)
-                .ok_or(AccountError::Ownership)?;
-            let mut owner: Owner =
-                serde_json::from_value(value).map_err(|_| AccountError::Decode)?;
-            let mut result = Players {
-                accounts: vec![],
-                selected: None,
-            };
-            if owner.launcher_accounts.is_empty() && owner.selected_launcher.is_none() {
-                return Ok(result);
-            }
-            let selected = owner
-                .launcher_accounts
-                .iter()
-                .position(|g| Some(g.id) == owner.selected_launcher)
-                .ok_or(AccountError::InvalidHierarchy)?;
-            let group = owner.launcher_accounts.remove(selected);
-            result.selected = group.selected;
-            result.accounts = group.mc_accounts;
-            if result
-                .selected
-                .is_some_and(|id| !result.accounts.iter().any(|p| p.id == id))
-            {
-                return Err(AccountError::InvalidHierarchy);
-            }
-            for group in owner.launcher_accounts {
-                result.accounts.extend(group.mc_accounts)
-            }
-            Ok(result)
-        }
-        other => Err(AccountError::UnsupportedSchema(other)),
-    }
-}
-
 impl AccountFile {
     pub(super) fn upgrade(
         &self,
         store: &impl CredentialStore,
     ) -> Result<Option<String>, AccountError> {
         let _lock = self.paths.lock().map_err(AccountError::Write)?;
+        let mut notice = None;
         let mut root = match fs::read(self.paths.document()) {
             Ok(bytes) => match Root::decode(&bytes) {
                 Ok(root) => Some(root),
@@ -131,7 +62,8 @@ impl AccountFile {
                     let source = self.paths.sources().remove(0);
                     self.recover(&Root::default(), store)?;
                     let mut root = Root::default();
-                    self.merge(&mut root, &bytes, source.binding(), true, true, store)?;
+                    (_, notice) =
+                        self.merge(&mut root, &bytes, source.binding(), true, true, store)?;
                     Some(root)
                 }
                 Err(error) => return Err(error),
@@ -142,14 +74,14 @@ impl AccountFile {
         let initial = root.is_none();
         let root = root.take().unwrap_or_default();
         self.recover(&root, store)?;
-        Ok(self.additional_sources(root, initial, store))
+        Ok(self.additional_sources(root, initial, store).or(notice))
     }
 
     pub(super) fn import(
         &self,
         path: &Path,
         store: &impl CredentialStore,
-    ) -> Result<bool, AccountError> {
+    ) -> Result<(bool, Option<String>), AccountError> {
         let mut tx = self.lock()?;
         let source = AccountSource::selected(path).map_err(AccountError::Read)?;
         let bytes = source.read().map_err(AccountError::Read)?;
@@ -190,25 +122,24 @@ impl AccountFile {
         initial: bool,
         trusted: bool,
         store: &impl CredentialStore,
-    ) -> Result<bool, AccountError> {
+    ) -> Result<(bool, Option<String>), AccountError> {
         let digest = receipt(bytes);
         if root.imported(&digest) {
-            return Ok(false);
+            return Ok((false, None));
         }
-        let list = players(bytes, principal.as_deref())?;
-        if list
-            .selected
-            .is_some_and(|id| !list.accounts.iter().any(|player| player.id == id))
-        {
-            return Err(AccountError::InvalidHierarchy);
-        }
+        let list = source::players(bytes, principal.as_deref())?;
+        let mut repaired = list.repaired
+            || list
+                .selected
+                .is_some_and(|id| !list.accounts.iter().any(|player| player.id == id));
         let mut staged = Vec::new();
         let mut unique = Vec::new();
-        for player in list.accounts {
+        for mut player in list.accounts {
+            repaired |= player.repair();
             push_unique(&mut unique, player);
         }
         for player in unique {
-            let mut account = player.metadata(trusted)?;
+            let mut account = player.metadata(trusted);
             account.credential = player.copy_credential(
                 trusted,
                 principal.as_deref(),
@@ -221,7 +152,7 @@ impl AccountFile {
         }
         root.finish_import(digest, &self.paths)?;
         self.recover(root, store)?;
-        Ok(true)
+        Ok((true, repaired.then(|| REPAIRED.to_owned())))
     }
 }
 
@@ -233,6 +164,11 @@ fn receipt(bytes: &[u8]) -> String {
 }
 
 impl Player {
+    fn repair(&mut self) -> bool {
+        let invalid_secret = !self.id.is_online() && self.credential.take().is_some();
+        self.wardrobe.as_mut().is_some_and(Wardrobe::repair_import) || invalid_secret
+    }
+
     fn copy_credential(
         &self,
         trusted: bool,
@@ -274,13 +210,7 @@ impl Player {
             root.select_import(record);
         }
     }
-    fn metadata(&self, trusted: bool) -> Result<McAccount, AccountError> {
-        if !self.id.is_online() && self.credential.is_some() {
-            return Err(AccountError::InvalidServer);
-        }
-        if let Some(wardrobe) = &self.wardrobe {
-            wardrobe.validate()?;
-        }
+    fn metadata(&self, trusted: bool) -> McAccount {
         let mut extra = self.extra.clone();
         extra.retain(|name, value| {
             trusted
@@ -290,7 +220,7 @@ impl Player {
                 )
                 && super::safe_field(name, value)
         });
-        Ok(McAccount {
+        McAccount {
             record_id: Uuid::new_v4(),
             generation: 1,
             id: self.id,
@@ -299,7 +229,7 @@ impl Player {
             wardrobe: self.wardrobe.clone(),
             credential: None,
             extra,
-        })
+        }
     }
 }
 
@@ -350,10 +280,11 @@ impl AccountFile {
         let mut notice = None;
         for source in self.paths.sources() {
             let result = self.include_source(&mut root, source, initial, store);
-            match result {
-                Ok(imported) => initial &= !imported,
-                Err(error) => notice = Some(format!("{REASON} {error}")),
-            }
+            initial &= !matches!(result, Ok((true, _)));
+            notice = match result {
+                Ok((_, repair)) => notice.or(repair),
+                Err(error) => Some(format!("{REASON} {error}")),
+            };
         }
         notice
     }
@@ -363,17 +294,17 @@ impl AccountFile {
         source: AccountSource,
         initial: bool,
         store: &impl CredentialStore,
-    ) -> Result<bool, AccountError> {
+    ) -> Result<(bool, Option<String>), AccountError> {
         if source.path() == self.paths.document() {
-            return Ok(false);
+            return Ok((false, None));
         }
         let bytes = match source.read() {
             Ok(bytes) => bytes,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok((false, None)),
             Err(e) => return Err(AccountError::Read(e)),
         };
         if root.imported(&receipt(&bytes)) {
-            return Ok(false);
+            return Ok((false, None));
         }
         if !source.is_installed() {
             return Err(AccountError::Ownership);

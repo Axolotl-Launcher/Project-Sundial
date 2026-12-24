@@ -211,18 +211,24 @@ fn compatible_skins_are_combined_once() {
 }
 
 #[test]
-fn malformed_skin_stops_the_upgrade_without_overwriting_the_source() {
+fn malformed_skin_keeps_the_backup_and_does_not_displace_valid_skins() {
     let root = TempRoot::new();
     let data = fixture_store(&root);
     let (mut input, _, _) = legacy_document(3);
-    input["accounts"][0]["wardrobe"] = json!({"saved":[{"name":"skin","png":"AA==","slim":false}]});
+    input["accounts"][0]["wardrobe"] =
+        json!({"saved":[{"name":"skin","png":"AA==","slim":false},sample()]});
     let bytes = serde_json::to_vec(&input).unwrap();
     seed_file(&data, &bytes);
     let store = CredentialMemory::default();
-    assert!(matches!(
-        AccountService::new(data.clone(), &store),
-        Err(AccountError::InvalidSkin)
-    ));
-    assert_eq!(std::fs::read(path(&data)).unwrap(), bytes);
+    let service = AccountService::new(data.clone(), &store).unwrap();
+    assert!(service.notice().is_some());
+    let root = service.file.read().unwrap();
+    assert_eq!(root.minecraft.accounts.len(), 3);
+    assert!(root.selected().is_some());
+    assert!(root.minecraft.accounts[0].wardrobe.as_ref().unwrap().saved == [sample()]);
+    assert_eq!(
+        std::fs::read(path(&data).with_file_name("accounts.pre-v5.json")).unwrap(),
+        bytes
+    );
     assert!(store.values.lock().unwrap().is_empty());
 }
