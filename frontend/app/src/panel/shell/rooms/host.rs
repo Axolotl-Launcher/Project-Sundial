@@ -8,18 +8,87 @@ use axlauncher_ui::{QuietMenuItem, QuietSwitch, px, quiet_dropdown};
 const HOST_SUPPORTED: bool = cfg!(all(windows, target_arch = "x86_64"));
 
 impl RootView {
-    pub(super) fn host_form(
+    pub(super) fn host_form(&self, view: &Snapshot, cx: &Context<'_, Self>) -> AnyElement {
+        let settings = match self.rooms.provider {
+            Provider::Terracotta => self.terracotta_host(view, cx),
+            Provider::Sakura => self.sakura_host(view, self.detected_world(), cx),
+        };
+        v_flex()
+            .gap_3()
+            .child(self.world_group(cx))
+            .child(settings)
+            .when(
+                self.rooms.advanced && self.rooms.provider == Provider::Terracotta,
+                |col| col.child(self.room_candidates(view, cx)),
+            )
+            .into_any_element()
+    }
+
+    fn host_controls(
         &self,
-        view: &Snapshot,
-        wide: bool,
+        create: Button,
+        chosen: Option<&str>,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        let world = self.detected_world();
-        Self::room_columns(
-            self.world_group(cx),
-            self.sakura_host(view, world, cx),
-            wide,
-        )
+        let advanced = self.rooms.advanced;
+        let choice = chosen.unwrap_or_else(|| tr(cx, "rooms.auto"));
+        let label = format!("{} · {choice}", tr(cx, "rooms.node-selection"));
+        let toggle = button("room-advanced", Tone::Plain, cx)
+            .debug_selector(|| "room-advanced".into())
+            .max_w_full()
+            .label(label)
+            .icon(if advanced {
+                DesignIcon::ChevronDown
+            } else {
+                DesignIcon::ChevronRight
+            })
+            .on_click(cx.listener(|v, _, _, cx| v.toggle_nodes(cx)));
+        h_flex()
+            .justify_between()
+            .flex_wrap()
+            .gap_2()
+            .child(toggle)
+            .child(create)
+            .into_any_element()
+    }
+
+    fn toggle_nodes(&mut self, cx: &mut Context<'_, Self>) {
+        self.rooms.advanced = !self.rooms.advanced;
+        if !self.rooms.advanced && rooms::snapshot(&self.events).phase == Phase::Probing {
+            rooms::stop(&self.events);
+        }
+        cx.notify();
+    }
+
+    fn terracotta_host(&self, view: &Snapshot, cx: &Context<'_, Self>) -> AnyElement {
+        let create = Self::room_action("rooms.create", true, cx)
+            .debug_selector(|| "room-create-terracotta".into())
+            .disabled(
+                !HOST_SUPPORTED || self.detected_world().is_none() || view.phase == Phase::Probing,
+            )
+            .on_click(cx.listener(|v, _, _, cx| v.publish_terracotta(cx)));
+        library::settings_group(tr(cx, "rooms.settings"), DesignIcon::Network, cx)
+            .debug_selector(|| "room-terracotta-panel".into())
+            .child(self.peer_notice(cx))
+            .child(self.room_file(Provider::Terracotta, cx))
+            .child(self.host_controls(create, self.rooms.candidate.map(|node| node.id), cx))
+            .into_any_element()
+    }
+
+    fn publish_terracotta(&mut self, cx: &mut Context<'_, Self>) {
+        let Some(world) = self.detected_world().cloned() else {
+            return;
+        };
+        self.room_request(
+            Request::HostTerracotta {
+                world,
+                player: self.room_player(cx),
+                source: self.rooms.terra.clone(),
+                node: self.rooms.candidate,
+            },
+            cx,
+        );
+        self.watch_world(cx);
     }
     fn sign_in_for_room(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let panel = self.accounts.read(cx).connections();
@@ -51,7 +120,10 @@ impl RootView {
     }
 
     pub(super) fn load_missing_nodes(&mut self, cx: &mut Context<'_, Self>) {
-        if !HOST_SUPPORTED || self.rooms.role != Role::Host {
+        if !HOST_SUPPORTED
+            || self.rooms.role != Role::Host
+            || self.rooms.provider != Provider::Sakura
+        {
             return;
         }
         let view = rooms::snapshot(&self.events);
@@ -70,23 +142,16 @@ impl RootView {
         self.rooms.loading_nodes = self.rooms.problem.is_none();
     }
 
-    pub(super) fn select_available_node(&mut self, view: &Snapshot, cx: &App) {
-        let Some(id) = self.sakura_id(cx) else { return };
-        if self.selected_sakura(view, cx).is_none()
-            && let Some(first) = view.nodes.iter().find(|s| s.connection() == id)
-        {
-            self.rooms.selected = Some((id, first.node.id));
-        }
-    }
-
     fn selected_sakura<'a>(&self, view: &'a Snapshot, cx: &App) -> Option<&'a Selection> {
-        let (owner, selected) = self.rooms.selected?;
-        if self.sakura_id(cx) != Some(owner) {
-            return None;
+        let owner = self.sakura_id(cx)?;
+        let mut eligible = view.nodes.iter().filter(|s| s.connection() == owner);
+        if let Some((id, selected)) = self.rooms.selected
+            && id == owner
+            && let Some(node) = eligible.clone().find(|s| s.node.id == selected)
+        {
+            return Some(node);
         }
-        view.nodes
-            .iter()
-            .find(|s| s.connection() == owner && s.node.id == selected)
+        eligible.next()
     }
 
     fn sakura_host(
@@ -114,11 +179,14 @@ impl RootView {
             cx,
         )
         .debug_selector(|| "room-sakura-panel".into())
-        .when(HOST_SUPPORTED, |group| {
-            group.child(div().text_sm().child(account.room_status(cx)))
-        })
+        .when_some(
+            account.room_notice().filter(|_| HOST_SUPPORTED),
+            |group, key| group.child(Self::room_note(key, cx)),
+        )
         .when(
-            HOST_SUPPORTED && (!login || self.rooms.loading_nodes),
+            HOST_SUPPORTED
+                && (self.rooms.loading_nodes
+                    || !login && (self.rooms.advanced || selected.is_none())),
             |group| group.child(self.sakura_nodes(selected, view.cleanup, cx)),
         )
         .when(!HOST_SUPPORTED || !login, |group| {
@@ -130,7 +198,9 @@ impl RootView {
                 .child(Self::room_note("rooms.exposure", cx))
         })
         .when(HOST_SUPPORTED && !login, |group| {
-            group.child(h_flex().justify_end().child(create))
+            let chosen =
+                selected.filter(|s| self.rooms.selected == Some((s.connection(), s.node.id)));
+            group.child(self.host_controls(create, chosen.map(|s| s.node.name.as_str()), cx))
         })
         .into_any_element()
     }
@@ -268,7 +338,7 @@ impl RootView {
         let protected = self.rooms.protected || selection.node.required();
         self.rooms.protected = true;
         self.room_request(
-            Request::Host {
+            Request::HostSakura {
                 world,
                 source: self.rooms.frpc.clone(),
                 selection,

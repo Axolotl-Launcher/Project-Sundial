@@ -58,9 +58,13 @@ impl Attempt {
         accounts: Option<&DesktopAccounts>,
     ) -> Result<Option<RoomClient>, Failure> {
         let (release, source) = match request {
-            Request::Host { source, world, .. } => {
+            Request::HostSakura { source, world, .. } => {
                 self.worlds.verify(world)?;
                 (&SAKURA, source)
+            }
+            Request::HostTerracotta { source, world, .. } => {
+                self.worlds.verify(world)?;
+                (&TERRACOTTA, source)
             }
             Request::Join {
                 invite: Invite::Terracotta { .. },

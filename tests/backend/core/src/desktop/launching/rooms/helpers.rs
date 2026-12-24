@@ -123,7 +123,6 @@ fn a_sakura_guest_needs_no_helper_or_service_account() {
         invite: Invite::parse("guest.natfrp.io:25565", "").unwrap(),
         player: String::new(),
         source: None,
-        node: None,
     };
     let prepared = events
         .runtime()

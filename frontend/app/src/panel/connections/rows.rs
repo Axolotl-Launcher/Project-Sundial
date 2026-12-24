@@ -5,33 +5,37 @@ use super::*;
 
 impl Connections {
     pub(in crate::panel) fn room_button(&self, login: bool, cx: &App) -> axlauncher_ui::Button {
-        let key = if login {
-            "rooms.login-nodes"
-        } else {
-            "rooms.login"
+        let key = match self
+            .pending
+            .as_ref()
+            .filter(|_| self.active == Provider::SakuraFrp)
+        {
+            Some(request) => request.progress,
+            None if login => "rooms.login-nodes",
+            None => "rooms.signed-in",
         };
-        button(key, if login { Tone::Primary } else { Tone::Plain }, cx)
-            .debug_selector(move || key.into())
+        button("room-sakura-account", Tone::Plain, cx)
+            .debug_selector(|| "room-sakura-account".into())
             .label(tr(cx, key))
-            .icon(DesignIcon::User)
+            .when(login, |button| button.text_color(cx.theme().primary))
+            .when(!login, |button| {
+                button
+                    .text_color(cx.theme().success)
+                    .tooltip(tr(cx, "rooms.login"))
+                    .accessibility_label(format!("{} · {}", tr(cx, key), tr(cx, "rooms.login")))
+            })
             .track_focus(&self.trigger)
             .disabled(self.pending.is_some() || self.service.is_none())
     }
 
-    pub(in crate::panel) fn room_status(&self, cx: &App) -> String {
+    pub(in crate::panel) fn room_notice(&self) -> Option<&'static str> {
         let account = &self.rows[0];
-        if let Some(request) = &self.pending {
-            return tr(cx, request.progress).to_owned();
-        }
-        let status = self
-            .message
+        self.message
             .filter(|_| self.active == Provider::SakuraFrp)
-            .unwrap_or_else(|| Self::status(account));
-        let status = tr(cx, status);
-        account
-            .name
-            .as_ref()
-            .map_or_else(|| status.to_owned(), |name| format!("{name} · {status}"))
+            .or_else(|| match account.status {
+                Status::Disconnected | Status::Connected => None,
+                _ => Some(Self::status(account)),
+            })
     }
 
     pub(super) fn clear_active_row(&mut self) {

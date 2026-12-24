@@ -152,3 +152,46 @@ async fn only_announcements_from_the_tracked_process_can_be_considered() {
     drop(game);
     assert!(worlds.verify(&selected).is_err());
 }
+
+#[tokio::test]
+async fn a_second_world_blocks_terracotta_before_during_and_at_the_end_of_scanning() {
+    let worlds = Worlds::default();
+    let (first, _one) = Fixture::start(&worlds);
+    let (second, two) = Fixture::start(&worlds);
+    let selected = worlds.discover(Some(first.port)).await.unwrap();
+    let mut started = false;
+    let opening = async {
+        started = true;
+        two.reported(second.port);
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        Err::<(), _>(Failure::Timeout)
+    };
+    assert_eq!(
+        worlds.guard_scanner(&selected, opening).await,
+        Err(Failure::Binding)
+    );
+    assert!(started);
+
+    started = false;
+    let opening = async {
+        started = true;
+        Ok(())
+    };
+    assert_eq!(
+        worlds.guard_scanner(&selected, opening).await,
+        Err(Failure::Binding)
+    );
+    assert!(!started);
+
+    two.world_started();
+    let opening = async {
+        started = true;
+        two.reported(second.port);
+        Ok(())
+    };
+    assert_eq!(
+        worlds.guard_scanner(&selected, opening).await,
+        Err(Failure::Binding)
+    );
+    assert!(started);
+}

@@ -46,25 +46,42 @@ fn a_success_expires_with_the_network_dns_mode_or_probe_age() {
 fn builtins_are_never_duplicated_and_failed_manual_choices_require_user_action() {
     let mut results = Node::CATALOG.map(probe);
     let choice = results[4].node;
-    assert_eq!(candidates(&results, None).unwrap(), [choice]);
-    assert_eq!(candidates(&results, Some(choice)).unwrap(), [choice]);
+    assert_eq!(guest_nodes(&results, None), [choice]);
+    assert_eq!(host_nodes(&results, Some(choice)).unwrap(), [choice]);
     results[4].latency = Err(ProbeFailure::Connection);
     assert_eq!(
-        candidates(&results, Some(choice)),
+        host_nodes(&results, Some(choice)),
         Err(crate::Failure::Node)
     );
-    assert!(candidates(&results, None).unwrap().is_empty());
+    assert!(guest_nodes(&results, None).is_empty());
 }
 
 #[test]
 fn a_selected_builtin_is_preserved_even_when_an_extra_is_available() {
     let mut results = Node::CATALOG.map(probe);
     let builtin = results[0].node;
-    assert_eq!(candidates(&results, Some(builtin)).unwrap(), [builtin]);
+    assert_eq!(host_nodes(&results, Some(builtin)).unwrap(), [builtin]);
     results[0].latency = Err(ProbeFailure::NonPublic);
     assert_eq!(
-        candidates(&results, Some(builtin)),
+        host_nodes(&results, Some(builtin)),
         Err(crate::Failure::Node)
     );
-    assert_eq!(candidates(&results, None).unwrap(), [results[4].node]);
+    assert_eq!(guest_nodes(&results, None), [results[4].node]);
+}
+
+#[test]
+fn an_unreachable_hint_falls_back_but_a_manual_choice_remains_strict() {
+    let mut results = Node::CATALOG.map(probe);
+    let builtin = results[0].node;
+    let extra = results[4].node;
+    assert_eq!(host_nodes(&results, Some(extra)).unwrap(), [extra]);
+    results[0].latency = Err(ProbeFailure::Timeout);
+    assert_eq!(guest_nodes(&results, Some(builtin)), [extra]);
+    assert_eq!(
+        host_nodes(&results, Some(builtin)),
+        Err(crate::Failure::Node)
+    );
+    results[4].latency = Err(ProbeFailure::Connection);
+    assert!(guest_nodes(&results, Some(extra)).is_empty());
+    assert!(guest_nodes(&[], Some(extra)).is_empty());
 }

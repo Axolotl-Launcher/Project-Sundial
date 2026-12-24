@@ -1,17 +1,23 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use crate::{Failure, GameStatus, Invite, Node, Probes, nodes::candidates};
+mod state;
+
+use crate::{
+    Failure, GameStatus, Invite, Node, Probe, Probes, World, Worlds,
+    nodes::{guest_nodes, host_nodes},
+};
 use axlauncher_launch::{contained::ContainedChild, listener::listener};
 use axlauncher_network::{
     DnsResolution,
-    minecraft_status::rooms::{helper, local_game},
+    minecraft_status::rooms::{helper, local_game, terracotta_server_port},
 };
 use axlauncher_storage::{
     AccountPaths, helper_parent,
     rooms::{HelperFiles, Lease},
 };
 use serde::Deserialize;
+use state::{Opening, Room, State};
 use std::{
     num::NonZeroU16,
     path::PathBuf,
@@ -23,13 +29,17 @@ use tokio::time::sleep;
 const POLL: Duration = Duration::from_millis(500);
 
 pub struct Terracotta {
+    worker: Worker,
+    room: Room,
+}
+
+struct Worker {
     child: ContainedChild,
     files: HelperFiles,
     _lease: Lease,
     control: NonZeroU16,
-    worker: u32,
+    pid: u32,
     index: u32,
-    destination: Option<NonZeroU16>,
 }
 
 pub struct RoomClient {
@@ -38,21 +48,13 @@ pub struct RoomClient {
 }
 
 #[derive(Deserialize)]
-struct State {
-    state: String,
-    index: u32,
-    room: Option<String>,
-    url: Option<String>,
-    #[serde(rename = "type")]
-    reason: Option<u8>,
-}
-#[derive(Deserialize)]
 struct Port {
     port: NonZeroU16,
 }
 #[derive(Deserialize)]
 struct Info {
     version: String,
+    yggdrasil_port: NonZeroU16,
 }
 
 impl Terracotta {
@@ -61,6 +63,35 @@ impl Terracotta {
     pub const RUNTIME_SHA256: &str =
         "475ab98b7722e965bd38c8fa6ed23502309582ccf294ff1061cb290c7988f0d1";
 
+    pub async fn host(
+        paths: &AccountPaths,
+        source: &RoomClient,
+        target: (&Worlds, &World),
+        player: &str,
+        manual: Option<Node>,
+        probes: &Probes,
+        dns: DnsResolution,
+    ) -> Result<(Self, String, Option<Node>), Failure> {
+        let (worlds, world) = target;
+        let port = world.port();
+        let results = probe_nodes(probes, dns).await?;
+        let selected = host_nodes(&results, manual)?;
+        let session = worlds
+            .guard_scanner(world, async {
+                let mut worker = Worker::start(paths, source).await?;
+                let request = parameters(None, player, &selected);
+                worker.get("state/scanning", &request).await?;
+                let room = worker.wait(Opening::Host { port, code: None }).await?;
+                let scaffolding = worker.info().await?.yggdrasil_port;
+                verify_port(worker.pid, scaffolding, port).await?;
+                room.verify(&worker.state().await?)?;
+                Ok(Self { worker, room })
+            })
+            .await?;
+        let code = session.room.code.clone();
+        Ok((session, code, selected.first().copied()))
+    }
+
     pub async fn join(
         paths: &AccountPaths,
         source: &RoomClient,
@@ -68,43 +99,62 @@ impl Terracotta {
         player: &str,
         probes: &Probes,
         dns: DnsResolution,
-        manual: Option<Node>,
     ) -> Result<(Self, String, GameStatus), Failure> {
-        let Invite::Terracotta { code, .. } = invite else {
+        let Invite::Terracotta {
+            code, suggestion, ..
+        } = invite
+        else {
             return Err(Failure::Invite);
         };
-        if !cfg!(all(windows, target_arch = "x86_64")) {
-            return Err(Failure::Platform);
-        }
-        let results = match probes.recent(dns) {
-            Some(recent) => recent,
-            None => probes.refresh(dns, |_| {}).await,
-        };
-        let selected = candidates(&results, manual)?;
-        let mut session = Self::start(paths, source).await?;
-        let request = parameters(code, player, &selected);
-        session.get("state/guesting", &request).await?;
-        let port = session.wait(code).await?;
+        let results = probe_nodes(probes, dns).await?;
+        let selected = guest_nodes(&results, *suggestion);
+        let mut worker = Worker::start(paths, source).await?;
+        let request = parameters(Some(code), player, &selected);
+        worker.get("state/guesting", &request).await?;
+        let room = worker.wait(Opening::Guest(code)).await?;
+        let port = room.port;
         let status = local_game(port.get()).await.ok_or(Failure::Unreachable)?;
-        session.destination = Some(port);
-        session.check().await?;
-        if let Some(node) = manual {
-            probes.succeeded(node)
+        room.verify(&worker.state().await?)?;
+        if let Some(node) = suggestion
+            && selected.contains(node)
+        {
+            probes.succeeded(*node)
         }
-        Ok((session, format!("127.0.0.1:{port}"), status))
+        Ok((Self { worker, room }, format!("127.0.0.1:{port}"), status))
     }
 
+    pub async fn status(&self) -> Option<GameStatus> {
+        local_game(self.room.port.get()).await
+    }
+
+    pub async fn check(&mut self) -> Result<(), Failure> {
+        let state = self.worker.state().await?;
+        if state.index < self.worker.index {
+            return Ok(());
+        }
+        self.worker.index = state.index;
+        self.room.verify(&state)
+    }
+
+    pub async fn stop(mut self) -> Result<(), Failure> {
+        let reset = self.worker.reset().await;
+        self.worker.child.stop_tree().map_err(|_| Failure::Helper)?;
+        reset
+    }
+}
+
+impl Worker {
     async fn start(paths: &AccountPaths, source: &RoomClient) -> Result<Self, Failure> {
         let lease = Lease::terracotta(paths).map_err(|_| Failure::Busy)?;
         if HelperFiles::other_terracotta().map_err(|_| Failure::Busy)? {
             return Err(Failure::Busy);
         }
         let files = lease
-            .stage(&source.executable, Self::SHA256)
+            .stage(&source.executable, Terracotta::SHA256)
             .map_err(|_| Failure::Helper)?;
         if let Some(runtime) = &source.runtime {
             files
-                .stage_runtime(runtime, Self::RUNTIME_SHA256)
+                .stage_runtime(runtime, Terracotta::RUNTIME_SHA256)
                 .map_err(|_| Failure::Helper)?;
         }
         let mut command = Command::new(files.executable());
@@ -123,21 +173,16 @@ impl Terracotta {
         }
         let child = ContainedChild::spawn(command).map_err(|_| Failure::Helper)?;
         let control = port_file(&files).await?;
-        let worker = listener(control).ok_or(Failure::Ownership)?;
+        let pid = listener(control).ok_or(Failure::Ownership)?;
         let mut session = Self {
             child,
             files,
             _lease: lease,
             control,
-            worker,
+            pid,
             index: 0,
-            destination: None,
         };
-        let info: Info = serde_json::from_slice(&session.get("meta", &[]).await?)
-            .map_err(|_| Failure::Version)?;
-        if info.version != "0.4.2" {
-            return Err(Failure::Version);
-        }
+        session.info().await?;
         let initial = session.state().await?;
         if initial.state != "waiting" {
             return Err(Failure::Busy);
@@ -147,51 +192,39 @@ impl Terracotta {
     }
 
     fn owned(&self) -> bool {
-        listener(self.control) == Some(self.worker)
-            && helper_parent(self.worker, self.files.executable()) == Some(self.child.id())
+        listener(self.control) == Some(self.pid)
+            && helper_parent(self.pid, self.files.executable()) == Some(self.child.id())
     }
     async fn get(&self, route: &str, query: &[(&str, &str)]) -> Result<Vec<u8>, Failure> {
         if !self.owned() {
             return Err(Failure::Ownership);
         }
-        helper(self.control.get(), route, query)
-            .await
-            .map_err(|_| Failure::Helper)
+        let response = helper(self.control.get(), route, query).await;
+        if !self.owned() {
+            return Err(Failure::Ownership);
+        }
+        response.map_err(|_| Failure::Helper)
+    }
+    async fn info(&self) -> Result<Info, Failure> {
+        let info: Info =
+            serde_json::from_slice(&self.get("meta", &[]).await?).map_err(|_| Failure::Version)?;
+        if info.version != "0.4.2" {
+            return Err(Failure::Version);
+        }
+        Ok(info)
     }
     async fn state(&self) -> Result<State, Failure> {
         serde_json::from_slice(&self.get("state", &[]).await?).map_err(|_| Failure::Protocol)
     }
-    async fn wait(&mut self, code: &str) -> Result<NonZeroU16, Failure> {
+    async fn wait(&mut self, mut opening: Opening<'_>) -> Result<Room, Failure> {
         let start = Instant::now();
-        let mut port = None;
-        while port.is_none() && start.elapsed() < Duration::from_secs(40) {
+        let mut room = None;
+        while room.is_none() && start.elapsed() < Duration::from_secs(40) {
             sleep(POLL).await;
             let state = self.state().await?;
-            port = advance(&mut self.index, state, code)?;
+            room = opening.advance(&mut self.index, state)?;
         }
-        port.ok_or(Failure::Timeout)
-    }
-    pub async fn status(&self) -> Option<GameStatus> {
-        local_game(self.destination?.get()).await
-    }
-    pub async fn check(&mut self) -> Result<(), Failure> {
-        let state = self.state().await?;
-        if state.index < self.index {
-            return Ok(());
-        }
-        self.index = state.index;
-        if state.state == "exception" {
-            return Err(exception(state.reason));
-        }
-        if state.state != "guest-ok" || self.destination != Some(address(state.url.as_deref())?) {
-            return Err(Failure::Lost);
-        }
-        Ok(())
-    }
-    pub async fn stop(mut self) -> Result<(), Failure> {
-        let reset = self.reset().await;
-        self.child.stop_tree().map_err(|_| Failure::Helper)?;
-        reset
+        room.ok_or(Failure::Timeout)
     }
     async fn reset(&self) -> Result<(), Failure> {
         self.get("state/ide", &[]).await?;
@@ -200,6 +233,24 @@ impl Terracotta {
         }
         Ok(())
     }
+}
+
+async fn verify_port(
+    worker: u32,
+    scaffolding: NonZeroU16,
+    expected: NonZeroU16,
+) -> Result<(), Failure> {
+    if listener(scaffolding) != Some(worker) {
+        return Err(Failure::Ownership);
+    }
+    let actual = terracotta_server_port(scaffolding).await;
+    if listener(scaffolding) != Some(worker) {
+        return Err(Failure::Ownership);
+    }
+    if actual.map_err(|_| Failure::Binding)? != expected {
+        return Err(Failure::Binding);
+    }
+    Ok(())
 }
 
 async fn port_file(files: &HelperFiles) -> Result<NonZeroU16, Failure> {
@@ -219,53 +270,33 @@ async fn port_file(files: &HelperFiles) -> Result<NonZeroU16, Failure> {
     Err(Failure::Timeout)
 }
 
+async fn probe_nodes(probes: &Probes, dns: DnsResolution) -> Result<Vec<Probe>, Failure> {
+    if !cfg!(all(windows, target_arch = "x86_64")) {
+        return Err(Failure::Platform);
+    }
+    Ok(match probes.recent(dns) {
+        Some(recent) => recent,
+        None => probes.refresh(dns, |_| {}).await,
+    })
+}
+
 fn parameters<'a>(
-    code: &'a str,
+    code: Option<&'a str>,
     player: &'a str,
     selected: &[Node],
 ) -> Vec<(&'static str, &'a str)> {
-    let mut query = vec![("room", code), ("player", player)];
-    for node in selected.iter().filter(|n| !n.builtin) {
+    let mut query = Vec::new();
+    if let Some(code) = code {
+        query.push(("room", code));
+    }
+    query.push(("player", player));
+    // Hosts put the shared choice first. EasyTier deduplicates identical connector URLs.
+    for node in selected.iter().filter(|n| code.is_none() || !n.builtin) {
         query.push(("public_nodes", node.endpoint));
     }
     query
 }
 
-fn advance(index: &mut u32, state: State, code: &str) -> Result<Option<NonZeroU16>, Failure> {
-    if state.index <= *index {
-        return Ok(None);
-    }
-    *index = state.index;
-    match state.state.as_str() {
-        "guest-connecting" | "guest-starting" if state.room.as_deref() == Some(code) => Ok(None),
-        "guest-ok" => address(state.url.as_deref()).map(Some),
-        "exception" => Err(exception(state.reason)),
-        _ => Err(Failure::Protocol),
-    }
-}
-
-fn address(raw: Option<&str>) -> Result<NonZeroU16, Failure> {
-    let text = match raw {
-        Some("127.0.0.1") => "25565",
-        Some(s) => s.strip_prefix("127.0.0.1:").ok_or(Failure::Port)?,
-        None => return Err(Failure::Port),
-    };
-    if !text.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(Failure::Port);
-    }
-    text.parse().map_err(|_| Failure::Port)
-}
-
-fn exception(reason: Option<u8>) -> Failure {
-    match reason {
-        Some(0) => Failure::HostOffline,
-        Some(1) => Failure::Lost,
-        Some(2) => Failure::GuestProxy,
-        Some(3) => Failure::HostProxy,
-        Some(4) => Failure::Closed,
-        _ => Failure::Protocol,
-    }
-}
 #[cfg(test)]
 #[path = "../../../../../tests/backend/owners/minecraft/multiplayer/src/terracotta.rs"]
 mod tests;

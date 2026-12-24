@@ -6,16 +6,6 @@ use crate::i18n::interpolate;
 use axlauncher_ui::{Radio, RadioGroup, SurfaceLevels};
 use rooms::{Probe, ProbeFailure};
 
-impl Form {
-    pub(super) fn chosen_node(&self) -> Option<Node> {
-        match (self.candidate, self.invite.as_ref()) {
-            (NodeChoice::Manual(node), _) => Some(node),
-            (NodeChoice::Invitation, Some(Invite::Terracotta { suggestion, .. })) => *suggestion,
-            _ => None,
-        }
-    }
-}
-
 impl RootView {
     fn probe_failure(reason: ProbeFailure) -> &'static str {
         match reason {
@@ -78,14 +68,7 @@ impl RootView {
     fn public_node(&self, node: Node, view: &Snapshot, cx: &App) -> Radio {
         let probe = view.probes.iter().find(|p| p.node == node);
         let status = Self::probe_status(probe, view.phase == Phase::Probing, cx);
-        let suggested = matches!(&self.rooms.invite,
-            Some(Invite::Terracotta { suggestion: Some(hint), .. }) if *hint == node);
-        let name = format!("{} · {}", node.operator, node.id);
-        let label = if suggested {
-            format!("{name} · {}", tr(cx, "rooms.suggested"))
-        } else {
-            name
-        };
+        let label = format!("{} · {}", node.operator, node.id);
         let marker = match probe.filter(|p| !p.is_stale()).map(|p| p.latency) {
             Some(Ok(_)) => Some(
                 Icon::new(DesignIcon::Activity)
@@ -113,7 +96,7 @@ impl RootView {
             .text_color(cx.theme().muted_foreground)
             .children(marker)
             .child(status.clone());
-        Self::node_option(node.id, self.rooms.chosen_node() == Some(node), cx)
+        Self::node_option(node.id, self.rooms.candidate == Some(node), cx)
             .accessibility_label(format!("{label} · {status}"))
             .tooltip(Self::probe_details(node, probe, cx))
             .child(
@@ -152,7 +135,7 @@ impl RootView {
     }
 
     pub(super) fn room_candidates(&self, view: &Snapshot, cx: &Context<'_, Self>) -> AnyElement {
-        let choice = self.rooms.chosen_node();
+        let choice = self.rooms.candidate;
         let auto = Self::node_option("auto", choice.is_none(), cx)
             .accessibility_label(tr(cx, "rooms.auto"))
             .child(
@@ -175,10 +158,7 @@ impl RootView {
             )
             .selected_index(Some(index))
             .on_change(cx.listener(|v, ix: &usize, _, cx| {
-                v.rooms.candidate = match ix.checked_sub(1) {
-                    None => NodeChoice::Automatic,
-                    Some(i) => NodeChoice::Manual(Node::CATALOG[i]),
-                };
+                v.rooms.candidate = ix.checked_sub(1).map(|i| Node::CATALOG[i]);
                 v.rooms.problem = v.rooms.problem.filter(|e| *e != Failure::Node);
                 cx.notify();
             }));

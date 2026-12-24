@@ -7,10 +7,15 @@ use reqwest::{Client, dns::Resolve, redirect::Policy};
 use serde::Deserialize;
 use std::{
     io,
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    num::NonZeroU16,
     time::Duration,
 };
-use tokio::{net::TcpStream, time::timeout};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    net::TcpStream,
+    time::timeout,
+};
 use url::Url;
 
 const LIMIT: Duration = Duration::from_secs(4);
@@ -341,6 +346,23 @@ pub async fn helper(port: u16, route: &str, query: &[(&str, &str)]) -> io::Resul
     bounded(response, 65536)
         .await
         .ok_or(io::ErrorKind::InvalidData.into())
+}
+
+/// Read the game port selected by Terracotta after it reports `host-ok`.
+pub async fn terracotta_server_port(scaffolding: NonZeroU16) -> io::Result<NonZeroU16> {
+    timeout(Duration::from_secs(2), async {
+        let mut socket = TcpStream::connect((Ipv4Addr::LOCALHOST, scaffolding.get())).await?;
+        socket.write_all(b"\x0dc:server_port\0\0\0\0").await?;
+        // The server keeps the stream open. Read one success frame with a two-byte body.
+        let mut header = [0; 5];
+        socket.read_exact(&mut header).await?;
+        if header != [0, 0, 0, 0, 2] {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        NonZeroU16::new(socket.read_u16().await?).ok_or(io::ErrorKind::InvalidData.into())
+    })
+    .await
+    .map_err(|_| io::ErrorKind::TimedOut)?
 }
 
 #[cfg(test)]

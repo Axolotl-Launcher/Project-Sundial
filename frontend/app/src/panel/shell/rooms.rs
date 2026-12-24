@@ -21,6 +21,7 @@ use std::path::PathBuf;
 mod guest;
 mod helper;
 mod host;
+mod mode;
 mod nodes;
 mod session;
 mod world;
@@ -36,13 +37,6 @@ enum Role {
     Guest,
 }
 
-#[derive(Clone, Copy)]
-enum NodeChoice {
-    Invitation,
-    Automatic,
-    Manual(Node),
-}
-
 pub(in crate::panel) struct Form {
     subscriptions: PanelSubscriptions,
     role: Role,
@@ -50,12 +44,13 @@ pub(in crate::panel) struct Form {
     manual_port: bool,
     discovery: Option<world::Discovery>,
     code: Entity<InputState>,
-    password: Entity<InputState>,
+    advanced: bool,
     invite: Option<Invite>,
     manual: bool,
     terra: Option<PathBuf>,
     frpc: Option<PathBuf>,
-    candidate: NodeChoice,
+    provider: Provider,
+    candidate: Option<Node>,
     selected: Option<(ConnectionId, u32)>,
     loading_nodes: bool,
     protected: bool,
@@ -76,16 +71,13 @@ impl Form {
                     .masked(true)
                     .placeholder(tr(cx, "rooms.code"))
             }),
-            password: cx.new(|cx| {
-                InputState::new(window, cx)
-                    .masked(true)
-                    .placeholder(tr(cx, "rooms.password"))
-            }),
+            advanced: false,
             invite: None,
             manual: false,
             terra: None,
             frpc: None,
-            candidate: NodeChoice::Invitation,
+            provider: Provider::Terracotta,
+            candidate: None,
             selected: None,
             loading_nodes: false,
             protected: true,
@@ -93,6 +85,11 @@ impl Form {
             ending: false,
             problem: None,
         }
+    }
+
+    fn clear_invite(&mut self) {
+        self.invite = None;
+        self.manual = false;
     }
 
     fn observe_sakura(&mut self, current: Option<ConnectionId>) {
@@ -103,6 +100,24 @@ impl Form {
     }
 }
 impl RootView {
+    fn room_player(&self, cx: &App) -> String {
+        self.accounts
+            .read(cx)
+            .selected()
+            .map_or_else(|| "Anonymous".to_owned(), |player| player.name().to_owned())
+    }
+
+    fn peer_notice(&self, cx: &App) -> AnyElement {
+        div()
+            .text_sm()
+            .text_color(cx.theme().muted_foreground)
+            .child(crate::i18n::interpolate(
+                tr(cx, "rooms.peer"),
+                &[("player", &self.room_player(cx))],
+            ))
+            .into_any_element()
+    }
+
     fn room_action(key: &'static str, primary: bool, cx: &App) -> Button {
         button(key, if primary { Tone::Primary } else { Tone::Normal }, cx).label(tr(cx, key))
     }
@@ -118,9 +133,8 @@ impl RootView {
             .detach();
         cx.observe(&self.rooms.port, |v, _, cx| v.watch_world(cx))
             .detach();
-        for input in [&self.rooms.code, &self.rooms.password] {
-            cx.subscribe_in(input, window, Self::invite_input).detach();
-        }
+        cx.subscribe_in(&self.rooms.code, window, Self::invite_input)
+            .detach();
         self.rooms
             .subscriptions
             .subscribe(&self.events, "room-changed", Self::room_changed, cx);
@@ -140,7 +154,8 @@ impl RootView {
         self.watch_world(cx);
         if self.rooms.loading_nodes && matches!(view.phase, Phase::Idle | Phase::Failed) {
             self.rooms.loading_nodes = false;
-            self.select_available_node(&view, cx);
+        } else if self.page == Page::Rooms && view.phase == Phase::Idle {
+            self.load_missing_nodes(cx);
         }
         self.accounts
             .read(cx)
@@ -173,7 +188,7 @@ impl RootView {
     ) -> AnyElement {
         let view = rooms::snapshot(&self.events);
         let layout = PageLayout::new(window);
-        let mut tools = h_flex().justify_end();
+        let mut drafting = false;
         let content = match view.phase {
             Phase::Preparing if !self.rooms.loading_nodes => self.room_progress(view.phase, cx),
             Phase::DownloadingTerracotta
@@ -182,24 +197,36 @@ impl RootView {
             | Phase::Stopping => self.room_progress(view.phase, cx),
             Phase::Active | Phase::Degraded => self.room_active(&view, cx),
             Phase::Idle | Phase::Failed | Phase::Probing | Phase::Preparing => {
-                tools = tools.child(self.room_roles(cx));
+                drafting = true;
                 self.room_draft(&view, layout, cx)
             }
         };
+        let tools = h_flex()
+            .justify_end()
+            .child(self.room_provider(!drafting, cx));
+        let heading = layout
+            .header(tr(cx, "navigation.rooms"), tools, cx)
+            .when(drafting, |col| {
+                col.child(h_flex().child(self.room_roles(cx)))
+            });
         let body = layout
             .body()
             .gap_3()
-            .when(view.cleanup, |col| {
-                col.child(self.cleanup_notice(&view, cx))
-            })
+            .when(
+                view.cleanup && self.rooms.provider == Provider::Sakura,
+                |col| col.child(self.cleanup_notice(&view, cx)),
+            )
             .child(content);
         v_flex()
             .debug_selector(|| "rooms-page".into())
             .size_full()
             .min_w_0()
             .min_h_0()
-            .child(layout.header(tr(cx, "navigation.rooms"), tools, cx))
+            .child(heading)
             .child(page_scroll("rooms-scroll", body))
+            .when(self.rooms.provider == Provider::Terracotta, |page| {
+                page.child(Self::terracotta_credit(cx))
+            })
             .into_any_element()
     }
 
@@ -221,47 +248,33 @@ impl RootView {
     ) -> AnyElement {
         let wide = layout.content_width() >= axlauncher_ui::px(900.);
         let form = match self.rooms.role {
-            Role::Host => self.host_form(view, wide, cx),
+            Role::Host => self.host_form(view, cx),
             Role::Guest => self.guest_form(view, wide, cx),
         };
         v_flex()
             .gap_3()
-            .when_some(self.rooms.problem, |col, err| {
-                col.child(
-                    h_flex()
-                        .gap_2()
-                        .text_sm()
-                        .text_color(cx.theme().danger)
-                        .child(Icon::new(DesignIcon::CircleAlert).size_4().flex_shrink_0())
-                        .child(
-                            div()
-                                .min_w_0()
-                                .flex_1()
-                                .child(tr(cx, Self::room_error(err))),
-                        ),
-                )
-            })
+            .when_some(
+                self.rooms.problem.filter(|err| {
+                    *err != Failure::Cleanup || self.rooms.provider == Provider::Sakura
+                }),
+                |col, err| {
+                    col.child(
+                        h_flex()
+                            .gap_2()
+                            .text_sm()
+                            .text_color(cx.theme().danger)
+                            .child(Icon::new(DesignIcon::CircleAlert).size_4().flex_shrink_0())
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .flex_1()
+                                    .child(tr(cx, Self::room_error(err))),
+                            ),
+                    )
+                },
+            )
             .child(form)
             .into_any_element()
-    }
-
-    fn room_columns(left: impl IntoElement, right: impl IntoElement, wide: bool) -> AnyElement {
-        if wide {
-            h_flex()
-                .items_start()
-                .w_full()
-                .gap_4()
-                .child(div().flex_1().min_w_0().child(left))
-                .child(div().flex_1().min_w_0().child(right))
-                .into_any_element()
-        } else {
-            v_flex()
-                .w_full()
-                .gap_4()
-                .child(left)
-                .child(right)
-                .into_any_element()
-        }
     }
 
     fn room_progress(&self, phase: Phase, cx: &Context<'_, Self>) -> AnyElement {
@@ -302,27 +315,6 @@ impl RootView {
         if self.page == Page::Rooms {
             self.load_missing_nodes(cx);
         }
-    }
-
-    fn change_role(&mut self, role: Role, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.rooms.role == role {
-            return;
-        }
-        if self.rooms.loading_nodes || rooms::snapshot(&self.events).phase == Phase::Probing {
-            rooms::stop(&self.events);
-        }
-        self.rooms.role = role;
-        self.rooms.problem = None;
-        self.rooms.invite = None;
-        self.rooms.manual = false;
-        self.rooms
-            .code
-            .update(cx, |s, cx| s.set_value("", window, cx));
-        self.rooms
-            .password
-            .update(cx, |s, cx| s.set_value("", window, cx));
-        self.room_page_changed(cx);
-        cx.notify();
     }
 }
 

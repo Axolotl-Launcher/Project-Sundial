@@ -5,6 +5,9 @@ use super::*;
 use axlauncher_ui::{AppContext, Palette, WindowOptions, kit, px, size};
 use gpui::{TestAppContext, VisualTestContext};
 
+#[path = "rooms/terracotta.rs"]
+mod terracotta;
+
 #[test]
 fn protected_retries_keep_the_password_only_until_join_succeeds() -> gpui::Result<()> {
     let app = TestAppContext::single();
@@ -60,49 +63,48 @@ fn a_room_preview_needs_no_live_account_or_network() -> gpui::Result<()> {
     let (mut window, view) = rooms_window(&app, crate::Startup::from_snapshot(snapshot))?;
     window.simulate_resize(size(px(720.), px(650.)));
     view.update_in(&mut window, |v, w, cx| v.select_page(Page::Rooms, w, cx));
-    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert_guest_form(&mut window);
     let bounds = window.debug_bounds("rooms-page").unwrap();
     assert!(bounds.left() > px(0.) && bounds.right() <= px(720.));
-    assert!(window.debug_bounds("room-password").is_none());
+    let code = Invite::sakura_code("a.natfrp.io:25566#sample");
     view.update_in(&mut window, |v, w, cx| {
         v.rooms
             .code
-            .update(cx, |s, cx| s.set_value("a.natfrp.io:25566", w, cx));
+            .update(cx, |s, cx| s.set_value(code.clone(), w, cx));
+        assert!(v.prepare_join(w, cx).is_none());
+        assert!(v.rooms.invite.is_none());
     });
-    draw(&mut window);
-    assert!(window.debug_bounds("room-password").is_some());
-    assert!(window.debug_bounds("room-node-panel").is_none());
+    assert_guest_form(&mut window);
+    assert!(window.debug_bounds("room-preview").is_none());
     view.update_in(&mut window, |v, w, cx| {
-        v.rooms
-            .password
-            .update(cx, |s, cx| s.set_value("previous", w, cx));
-    });
-    view.update_in(&mut window, |v, w, cx| {
-        v.rooms.role = Role::Guest;
-        v.rooms.code.update(cx, |s, cx| {
-            s.set_value("bad url", w, cx);
-            cx.emit(InputEvent::Change);
-        });
-    });
-    view.update_in(&mut window, |v, w, cx| {
-        assert!(v.rooms.password.read(cx).value().is_empty());
-        v.parse_invite(w, cx);
-        assert_eq!(v.rooms.problem, Some(Failure::Invite));
-        v.rooms
-            .code
-            .update(cx, |s, cx| s.set_value("a.natfrp.io:25566#sample", w, cx));
-        v.parse_invite(w, cx);
+        v.change_provider(Provider::Sakura, w, cx);
         assert!(v.rooms.code.read(cx).value().is_empty());
-        assert_eq!(
-            v.rooms.invite.as_ref().unwrap().destination(),
-            "a.natfrp.io:25566"
-        );
+        v.rooms
+            .code
+            .update(cx, |s, cx| s.set_value("bad url", w, cx));
+        assert!(v.prepare_join(w, cx).is_none());
+        assert_eq!(v.rooms.problem, Some(Failure::Invite));
+        v.rooms.code.update(cx, |s, cx| s.set_value(code, w, cx));
+        cx.notify();
+    });
+    assert_guest_form(&mut window);
+    assert!(window.debug_bounds("room-preview").is_some());
+    view.update_in(&mut window, |v, w, cx| {
+        let invite = v.prepare_join(w, cx).unwrap();
+        assert!(v.rooms.code.read(cx).value().is_empty());
+        assert_eq!(invite.destination(), "a.natfrp.io:25566");
+        assert!(matches!(invite, Invite::Sakura {password: Some(p), ..} if p == "sample"));
         assert_eq!(rooms::snapshot(&v.events).phase, Phase::Idle);
     });
-    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert_guest_form(&mut window);
     assert!(window.debug_bounds("rooms-page").unwrap().right() <= px(720.));
     assert!(window.debug_bounds("room-helper-options").is_none());
     assert!(window.debug_bounds("room-password").is_none());
+    view.update_in(&mut window, |v, _, cx| {
+        v.rooms.problem = Some(Failure::Unreachable);
+        cx.notify();
+    });
+    assert_guest_form(&mut window);
     app.quit();
     Ok(())
 }
@@ -111,121 +113,116 @@ fn draw(window: &mut VisualTestContext) {
     window.update(|w, cx| w.draw(cx).clear(cx));
 }
 
-fn selected_node(window: &mut VisualTestContext) -> String {
+fn assert_guest_form(window: &mut VisualTestContext) {
+    draw(window);
+    let page = window.debug_bounds("rooms-page").unwrap();
+    let invite = window.debug_bounds("room-invite-panel").unwrap();
+    assert!(invite.left() >= page.left() && invite.right() <= page.right());
+    assert_no_node_controls(window);
+}
+
+fn assert_no_node_controls(window: &mut VisualTestContext) {
+    assert!(window.debug_bounds("room-advanced").is_none());
+    assert!(window.debug_bounds("room-node-panel").is_none());
+    assert!(window.debug_bounds("room-probe").is_none());
+    assert!(window.debug_bounds("room-terracotta-panel").is_none());
+    assert!(window.debug_bounds("room-sakura-panel").is_none());
     window.update(|w, _| {
-        let buttons = axlauncher_ui::accessibility_snapshots(w);
-        let nodes: Vec<_> = buttons
-            .iter()
-            .filter(|n| n.role() == Some(axlauncher_ui::Role::RadioButton))
-            .collect();
-        assert_eq!(nodes.len(), Node::CATALOG.len() + 1);
-        let checked: Vec<_> = nodes.iter().filter(|n| n.checked() == Some(true)).collect();
-        assert_eq!(checked.len(), 1);
-        checked[0].label().unwrap().into()
-    })
+        assert!(
+            axlauncher_ui::accessibility_snapshots(w)
+                .iter()
+                .all(|n| n.role() != Some(axlauncher_ui::Role::RadioButton))
+        );
+    });
 }
 
 fn click(window: &mut VisualTestContext, id: &'static str) {
+    window.run_until_parked();
+    draw(window);
     let row = window.debug_bounds(id).unwrap();
     window.simulate_click(row.center(), gpui::Modifiers::default());
+    window.run_until_parked();
     draw(window);
 }
 
-fn assert_wide_layout(window: &mut VisualTestContext) {
-    let invite = window.debug_bounds("room-invite-panel").unwrap();
-    let panel = window.debug_bounds("room-node-panel").unwrap();
-    assert_eq!(invite.top(), panel.top());
-    assert!(panel.left() > invite.right());
-    let edge = window.debug_bounds("room-result-et1").unwrap().right();
-    let results = [
-        "room-result-et1",
-        "room-result-et2",
-        "room-result-zk1",
-        "room-result-zk2",
-        "room-result-chino",
-    ];
-    for selector in results {
-        let status = window.debug_bounds(selector).unwrap();
-        assert_eq!(status.right(), edge);
-        assert!(status.right() < panel.right());
-    }
-}
-
-#[test]
-fn node_selection_survives_preview_and_a_failed_join() -> gpui::Result<()> {
-    let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
-    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
-    let app = TestAppContext::single();
-    let (mut window, view) = rooms_window(&app, crate::Startup::from_snapshot(snapshot))?;
-    window.simulate_resize(size(px(1128.), px(850.)));
-    view.update_in(&mut window, |v, w, cx| v.select_page(Page::Rooms, w, cx));
-    draw(&mut window);
-    let auto = selected_node(&mut window);
-    assert_eq!(auto, window.update(|_, cx| tr(cx, "rooms.auto")));
-    assert_wide_layout(&mut window);
-    for node in Node::CATALOG {
-        click(&mut window, node.id);
-        assert!(selected_node(&mut window).contains(node.id));
-        assert_eq!(app.read(|cx| view.read(cx).rooms.chosen_node()), Some(node));
-    }
-    click(&mut window, "et1");
-    view.update_in(&mut window, |v, w, cx| {
-        v.rooms
-            .code
-            .update(cx, |s, cx| s.set_value("et2#U/YNZE-U61D-2206-HXRG", w, cx));
-        v.parse_invite(w, cx);
-        assert!(v.rooms.join_invite().is_some());
-        assert!(v.rooms.terra.is_none());
-        check_retry(&mut v.rooms);
+fn preview_terracotta(window: &mut VisualTestContext, view: &Entity<RootView>, code: &'static str) {
+    view.update_in(window, |v, w, cx| {
+        v.rooms.code.update(cx, |s, cx| s.set_value(code, w, cx));
+        assert!(v.prepare_join(w, cx).is_some());
         cx.notify();
+        assert!(v.rooms.problem.is_none());
+        assert!(v.rooms.terra.is_none());
     });
-    draw(&mut window);
+    assert_guest_form(window);
+    let invite = window.debug_bounds("room-invite-panel").unwrap();
+    let join = window.debug_bounds("room-confirm-join").unwrap();
+    assert!(join.left() >= invite.left() && join.right() <= invite.right());
     assert_eq!(
         window.debug_bounds("room-helper-options").is_some(),
         cfg!(all(windows, target_arch = "x86_64"))
     );
-    assert!(selected_node(&mut window).contains("et1"));
-    click(&mut window, "auto");
-    assert_eq!(selected_node(&mut window), auto);
-    view.update_in(&mut window, |v, _, _| {
-        assert!(v.rooms.problem.is_none());
-        assert!(v.rooms.chosen_node().is_none());
-        assert!(v.rooms.join_invite().is_some());
+}
+
+fn assert_join_invite(form: &mut Form, prefix: &str) {
+    let Some(Invite::Terracotta {
+        code,
+        suggestion: Some(node),
+        ..
+    }) = form.join_invite()
+    else {
+        panic!("missing the host's Terracotta node");
+    };
+    assert_eq!(code, "U/YNZE-U61D-2206-HXRG");
+    assert_eq!(node.id, prefix);
+}
+
+fn guest_join_flow(window: &mut VisualTestContext, view: &Entity<RootView>) {
+    view.update_in(window, |v, w, cx| v.select_page(Page::Rooms, w, cx));
+    assert_guest_form(window);
+    preview_terracotta(window, view, "et2#U/YNZE-U61D-2206-HXRG");
+    for error in [Failure::Unreachable, Failure::Node, Failure::Download] {
+        view.update_in(window, |v, _, cx| {
+            assert_join_invite(&mut v.rooms, "et2");
+            v.rooms.observe_room(&Snapshot {
+                phase: Phase::Failed,
+                failure: Some(error),
+                ..Snapshot::default()
+            });
+            cx.notify();
+        });
+        assert_guest_form(window);
+        assert!(window.debug_bounds("room-confirm-join").is_some());
+    }
+    click(window, "room-edit");
+    assert_guest_form(window);
+    assert!(window.debug_bounds("room-edit").is_none());
+    assert!(view.read_with(window, |v, _| v.rooms.invite.is_none()));
+    preview_terracotta(window, view, "et1#U/YNZE-U61D-2206-HXRG");
+    view.update_in(window, |v, _, _| {
+        assert_join_invite(&mut v.rooms, "et1");
         v.rooms.observe_room(&Snapshot {
             phase: Phase::Active,
             ..Snapshot::default()
         });
         assert!(v.rooms.invite.is_none());
     });
+}
+
+#[test]
+fn wide_guest_retries_keep_the_hosts_node_without_offering_a_picker() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (mut window, view) = rooms_window(&app, crate::Startup::from_snapshot(snapshot))?;
+    window.simulate_resize(size(px(1128.), px(850.)));
+    guest_join_flow(&mut window, &view);
     app.quit();
     Ok(())
 }
 
-fn check_retry(form: &mut Form) {
-    for error in [Failure::Download, Failure::Node] {
-        form.observe_room(&Snapshot {
-            phase: Phase::Failed,
-            failure: Some(error),
-            ..Snapshot::default()
-        });
-        assert!(form.invite.is_some());
-        assert_eq!(form.chosen_node(), Node::lookup("et1"));
-    }
-}
-
-fn focus_next_node(w: &mut Window, cx: &mut App) -> bool {
-    w.focus_next(cx);
-    w.draw(cx).clear(cx);
-    axlauncher_ui::accessibility_snapshots(w).iter().any(|n| {
-        n.role() == Some(axlauncher_ui::Role::RadioButton)
-            && n.label().is_some_and(|label| label.contains("zk1"))
-            && n.focused() == Some(true)
-    })
-}
-
 #[test]
-fn narrow_rooms_stack_panels_and_keep_the_keyboard_choice_visible() -> gpui::Result<()> {
+fn narrow_guest_retries_keep_the_hosts_node_without_offering_a_picker() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
@@ -239,37 +236,14 @@ fn narrow_rooms_stack_panels_and_keep_the_keyboard_choice_visible() -> gpui::Res
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
-    window.simulate_resize(size(px(640.), px(1240.)));
-    view.update_in(&mut window, |v, w, cx| {
-        v.select_page(Page::Rooms, w, cx);
-        v.rooms
-            .code
-            .update(cx, |s, cx| s.set_value("et1#U/YNZE-U61D-2206-HXRG", w, cx));
-        v.parse_invite(w, cx);
-    });
-    draw(&mut window);
-    let invite = window.debug_bounds("room-invite-panel").unwrap();
-    let panel = window.debug_bounds("room-node-panel").unwrap();
-    assert_eq!(invite.left(), panel.left());
-    assert_eq!(invite.right(), panel.right());
-    assert!(panel.top() > invite.bottom());
-    assert!(panel.right() <= px(640.));
-    assert!(selected_node(&mut window).contains("et1"));
-    click(&mut window, "et2");
-    let found = (0..40).any(|_| window.update(focus_next_node));
-    assert!(found, "Tab should reach a public node");
-    window.simulate_keystrokes("space");
-    window.simulate_event(gpui::KeyUpEvent {
-        keystroke: gpui::Keystroke::parse("space").unwrap(),
-    });
-    draw(&mut window);
-    assert!(selected_node(&mut window).contains("zk1"));
+    window.simulate_resize(size(px(640.), px(850.)));
+    guest_join_flow(&mut window, &view);
     app.quit();
     Ok(())
 }
 
 #[test]
-fn hosting_discovers_worlds_until_switching_roles_or_leaving_rooms() -> gpui::Result<()> {
+fn sakura_discovers_worlds_until_switching_roles_or_leaving_rooms() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
@@ -279,9 +253,12 @@ fn hosting_discovers_worlds_until_switching_roles_or_leaving_rooms() -> gpui::Re
     view.update_in(&mut window, |v, w, cx| {
         v.select_page(Page::Rooms, w, cx);
         assert!(v.rooms.discovery.is_none());
+        v.rooms.provider = Provider::Sakura;
         v.change_role(Role::Host, w, cx);
     });
     draw(&mut window);
+    assert!(window.debug_bounds("room-sakura-panel").is_some());
+    assert!(window.debug_bounds("room-node-panel").is_none());
     assert!(app.read(|cx| view.read(cx).rooms.discovery.is_some()));
     assert!(window.debug_bounds("room-port-input").is_none());
     click(&mut window, "room-manual-port");
@@ -313,43 +290,78 @@ fn hosting_discovers_worlds_until_switching_roles_or_leaving_rooms() -> gpui::Re
     Ok(())
 }
 
-struct ConnectedGuest(Entity<RootView>);
+struct ActiveRoom {
+    root: Entity<RootView>,
+    session: Snapshot,
+}
 
-impl axlauncher_ui::Render for ConnectedGuest {
+impl axlauncher_ui::Render for ActiveRoom {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let session = Snapshot {
-            phase: Phase::Active,
-            active: Some(rooms::Active {
-                address: "127.0.0.1:51886".into(),
-                invitation: None,
-            }),
-            ..Snapshot::default()
-        };
-        self.0.update(cx, |v, cx| v.room_active(&session, cx))
+        self.root
+            .update(cx, |v, cx| v.room_active(&self.session, cx))
     }
 }
 
-#[test]
-fn a_connected_guest_can_copy_the_address_for_minecraft() -> gpui::Result<()> {
+fn with_active_room(
+    active: rooms::Active,
+    check: impl FnOnce(&mut VisualTestContext),
+) -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
+    let session = Snapshot {
+        phase: Phase::Active,
+        active: Some(active),
+        ..Snapshot::default()
+    };
     let (handle, _) = app.update(|cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             let root =
                 cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx));
-            cx.new(|_| ConnectedGuest(root))
+            cx.new(|_| ActiveRoom { root, session })
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
     window.simulate_resize(size(px(640.), px(480.)));
     draw(&mut window);
-    click(&mut window, "room-copy-address");
-    let address = app.read_from_clipboard().and_then(|item| item.text());
-    assert_eq!(address.as_deref(), Some("127.0.0.1:51886"));
+    check(&mut window);
     app.quit();
     Ok(())
+}
+
+fn assert_copy(window: &mut VisualTestContext, button: &'static str, expected: &str) {
+    click(window, button);
+    let copied = window.update(|_, cx| cx.read_from_clipboard().and_then(|item| item.text()));
+    assert_eq!(copied.as_deref(), Some(expected));
+}
+
+#[test]
+fn a_connected_guest_can_copy_the_address_for_minecraft() -> gpui::Result<()> {
+    let active = rooms::Active::Guest {
+        address: "127.0.0.1:51886".into(),
+    };
+    with_active_room(active, |window| {
+        assert_no_node_controls(window);
+        assert_copy(window, "room-copy-address", "127.0.0.1:51886");
+    })
+}
+
+#[test]
+fn sakura_hosts_copy_a_single_code_including_protection() -> gpui::Result<()> {
+    let invitation = "a.natfrp.io:25566#sample";
+    let active = rooms::Active::Sakura {
+        address: "a.natfrp.io:25566".into(),
+        invitation: invitation.into(),
+    };
+    with_active_room(active, |window| {
+        assert_no_node_controls(window);
+        assert_copy(
+            window,
+            "room-copy-address",
+            &Invite::sakura_code(invitation),
+        );
+    })
 }

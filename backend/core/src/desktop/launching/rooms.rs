@@ -10,30 +10,36 @@ use super::{
 use axlauncher_accounts::rooms::{Access, Error, Forward};
 pub use axlauncher_accounts::rooms::{Recovery, Selection};
 pub use axlauncher_multiplayer::{Failure, Invite, Node, Probe, ProbeFailure, World};
-use axlauncher_multiplayer::{
-    GameStatus, RoomClient, Terracotta, join_sakura, local_game, public_game,
-};
+use axlauncher_multiplayer::{RoomClient, Terracotta, join_sakura};
 use axlauncher_storage::{AccountPaths, rooms::Lease};
-use std::{num::NonZeroU16, path::PathBuf, sync::Arc, time::Duration};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 
 #[path = "rooms/helpers.rs"]
 mod helpers;
+#[path = "rooms/session.rs"]
+mod session;
+use session::Connection;
 
 pub enum Request {
     Probe,
     Nodes,
     Recover(Recovery),
-    Host {
+    HostSakura {
         world: World,
         source: Option<PathBuf>,
         selection: Selection,
         protected: bool,
     },
+    HostTerracotta {
+        world: World,
+        player: String,
+        source: Option<PathBuf>,
+        node: Option<Node>,
+    },
     Join {
         invite: Invite,
         player: String,
         source: Option<PathBuf>,
-        node: Option<Node>,
     },
 }
 
@@ -112,7 +118,7 @@ impl Attempt {
             return Ok(());
         }
         let client = self.prepare_client(&request, accounts).await?;
-        let publishing = matches!(request, Request::Host { .. });
+        let publishing = matches!(request, Request::HostSakura { .. });
         let opening = tokio::select! {
             biased;
             _ = stop.changed() => Err(Failure::Interrupted),
@@ -159,7 +165,7 @@ impl Attempt {
                 self.update(|s| s.nodes = nodes);
             }
             Request::Recover(mode) => self.recover(accounts, mode).await?,
-            Request::Host {
+            Request::HostSakura {
                 world,
                 selection,
                 protected,
@@ -172,16 +178,23 @@ impl Attempt {
                 let forward = Forward::host(access, &source, &selection, protected, target)
                     .await
                     .map_err(service)?;
-                return self.host(world, forward).await.map(Some);
+                return self.host_sakura(world, forward).await.map(Some);
             }
-            Request::Join {
-                invite,
+            Request::HostTerracotta {
+                world,
                 player,
                 node,
                 ..
             } => {
+                let source = client.ok_or(Failure::Helper)?;
+                let connection = self
+                    .host_terracotta(accounts, world, player, source, node)
+                    .await?;
+                return Ok(Some(connection));
+            }
+            Request::Join { invite, player, .. } => {
                 self.update(|s| s.phase = Phase::Opening);
-                let connection = self.join(accounts, invite, player, client, node).await?;
+                let connection = self.join(accounts, invite, player, client).await?;
                 return Ok(Some(connection));
             }
         }
@@ -206,16 +219,47 @@ impl Attempt {
         Ok(())
     }
 
-    async fn host(&self, world: World, forward: Forward) -> Result<Connection, Failure> {
+    async fn host_sakura(&self, world: World, forward: Forward) -> Result<Connection, Failure> {
         if let Err(reason) = self.worlds.verify(&world) {
             forward.stop().await.map_err(service)?;
             return Err(reason);
         }
-        self.activate(Active {
+        self.activate(Active::Sakura {
             address: forward.address().to_owned(),
-            invitation: Some(forward.invitation()),
+            invitation: forward.invitation(),
         });
-        Ok(Connection::Host(Box::new(forward), world))
+        Ok(Connection::Sakura(Box::new(forward), world))
+    }
+
+    async fn host_terracotta(
+        &self,
+        accounts: Option<&DesktopAccounts>,
+        world: World,
+        player: String,
+        source: RoomClient,
+        node: Option<Node>,
+    ) -> Result<Connection, Failure> {
+        self.update(|s| s.phase = Phase::Opening);
+        let dns = axlauncher_worker::dns_resolution();
+        let opened = Terracotta::host(
+            &paths(accounts)?,
+            &source,
+            (&self.worlds, &world),
+            &player,
+            node,
+            &self.registry.probes,
+            dns,
+        )
+        .await;
+        let probes = self.registry.probes.recent(dns).unwrap_or_default();
+        self.update(|s| s.probes = probes);
+        let (helper, code, node) = opened?;
+        if let Err(error) = self.worlds.target(&world).await {
+            helper.stop().await?;
+            return Err(error);
+        }
+        self.activate(Active::Terracotta { code, node });
+        Ok(Connection::Terracotta(Box::new(helper), world))
     }
 
     async fn join(
@@ -224,13 +268,11 @@ impl Attempt {
         invite: Invite,
         player: String,
         source: Option<RoomClient>,
-        node: Option<Node>,
     ) -> Result<Connection, Failure> {
         if let Invite::Sakura { ref host, port, .. } = invite {
             join_sakura(&invite).await?;
-            self.activate(Active {
+            self.activate(Active::Guest {
                 address: invite.destination(),
-                invitation: None,
             });
             return Ok(Connection::Direct(host.clone(), port));
         }
@@ -243,112 +285,13 @@ impl Attempt {
             &player,
             &self.registry.probes,
             dns,
-            node,
         )
         .await;
         let probes = self.registry.probes.recent(dns).unwrap_or_default();
         self.update(|s| s.probes = probes);
         let (helper, address, _) = joined?;
-        self.activate(Active {
-            address,
-            invitation: None,
-        });
+        self.activate(Active::Guest { address });
         Ok(Connection::Guest(Box::new(helper)))
-    }
-
-    async fn poll(
-        &self,
-        connection: &mut Connection,
-        refresh: bool,
-        misses: &mut Misses,
-    ) -> Result<(), Failure> {
-        let healthy = match connection {
-            Connection::Host(forward, world) => {
-                self.worlds.verify(world)?;
-                forward.live().map_err(service)?;
-                true
-            }
-            Connection::Guest(helper) => misses.helper(helper.check().await)?,
-            Connection::Direct(..) => true,
-        };
-        if !healthy {
-            self.update(|s| s.refresh_status(false));
-            return Ok(());
-        }
-        if !refresh {
-            return Ok(());
-        }
-        let status = connection.status().await?;
-        if matches!(connection, Connection::Host(..)) {
-            misses.observe(status.is_some(), Failure::Lost)?;
-        }
-        self.update(|s| s.refresh_status(status.is_some()));
-        Ok(())
-    }
-    async fn monitor(&self, connection: &mut Connection) -> Result<(), Failure> {
-        let mut stop = self.signal.clone();
-        let mut tick = 0;
-        let mut misses = Misses::default();
-        while !self.canceled() {
-            tokio::select! {
-                _ = stop.changed() => break,
-                () = tokio::time::sleep(Duration::from_millis(500)) => {},
-            }
-            tick = (tick + 1) % 16;
-            let result = tokio::select! {
-                _ = stop.changed() => break,
-                result = self.poll(connection, tick == 0, &mut misses) => result,
-            };
-            result?;
-        }
-        Ok(())
-    }
-}
-
-#[derive(Default)]
-struct Misses(u8);
-
-impl Misses {
-    fn helper(&mut self, result: Result<(), Failure>) -> Result<bool, Failure> {
-        match result {
-            Ok(()) => self.observe(true, Failure::Helper),
-            Err(Failure::Helper) => self.observe(false, Failure::Helper),
-            Err(reason) => Err(reason),
-        }
-    }
-
-    fn observe(&mut self, healthy: bool, failure: Failure) -> Result<bool, Failure> {
-        self.0 = if healthy { 0 } else { self.0 + 1 };
-        if self.0 >= 3 {
-            return Err(failure);
-        }
-        Ok(healthy)
-    }
-}
-
-enum Connection {
-    Host(Box<Forward>, World),
-    Guest(Box<Terracotta>),
-    Direct(String, NonZeroU16),
-}
-impl Connection {
-    async fn status(&mut self) -> Result<Option<GameStatus>, Failure> {
-        match self {
-            Self::Host(forward, world) => match forward.check().await {
-                Ok(true) => Ok(local_game(world.port().get()).await),
-                Ok(false) | Err(Error::Unavailable) => Ok(None),
-                Err(error) => Err(service(error)),
-            },
-            Self::Guest(helper) => Ok(helper.status().await),
-            Self::Direct(host, port) => Ok(public_game(host, port.get()).await),
-        }
-    }
-    async fn stop(self) -> Result<(), Failure> {
-        match self {
-            Self::Host(forward, _) => forward.stop().await.map_err(service),
-            Self::Guest(helper) => helper.stop().await,
-            Self::Direct(..) => Ok(()),
-        }
     }
 }
 

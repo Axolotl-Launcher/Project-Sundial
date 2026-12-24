@@ -160,3 +160,52 @@ async fn redirect(server: tokio::net::TcpListener) {
         .await
         .unwrap();
 }
+
+async fn scaffolding_reply(response: &[u8]) -> io::Result<NonZeroU16> {
+    let server = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .await
+        .unwrap();
+    let port = NonZeroU16::new(server.local_addr().unwrap().port()).unwrap();
+    let serve = async {
+        let (mut socket, peer) = server.accept().await.unwrap();
+        assert_eq!(peer.ip(), Ipv4Addr::LOCALHOST);
+        assert_eq!(socket.read_u8().await.unwrap(), 13);
+        let mut kind = [0; 13];
+        socket.read_exact(&mut kind).await.unwrap();
+        assert_eq!(&kind, b"c:server_port");
+        assert_eq!(socket.read_u32().await.unwrap(), 0);
+        socket.write_all(response).await.unwrap();
+    };
+    let (reply, ()) = tokio::join!(terracotta_server_port(port), serve);
+    reply
+}
+
+#[tokio::test]
+async fn terracotta_queries_the_host_game_port_in_network_byte_order() {
+    let port = scaffolding_reply(&[0, 0, 0, 0, 2, 0x63, 0xdd])
+        .await
+        .unwrap();
+    assert_eq!(port.get(), 25565);
+}
+
+#[tokio::test]
+async fn terracotta_rejects_failed_malformed_or_incomplete_port_replies() {
+    for reply in [
+        [32, 0, 0, 0, 2, 1, 2],
+        [0, 0, 0, 0, 1, 1, 2],
+        [0, 255, 255, 255, 255, 1, 2],
+        [0, 0, 0, 0, 2, 0, 0],
+    ] {
+        assert_eq!(
+            scaffolding_reply(&reply).await.unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+    assert_eq!(
+        scaffolding_reply(&[0, 0, 0, 0, 2, 1])
+            .await
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::UnexpectedEof
+    );
+}

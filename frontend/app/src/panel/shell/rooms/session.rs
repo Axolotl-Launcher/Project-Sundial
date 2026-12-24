@@ -3,29 +3,41 @@
 
 use super::*;
 use axlauncher_ui::ClipboardItem;
+use rooms::Active;
 
 impl RootView {
     pub(super) fn room_active(&self, view: &Snapshot, cx: &Context<'_, Self>) -> AnyElement {
         let Some(active) = view.active.as_ref() else {
             return div().into_any_element();
         };
-        let (title, key, value) = match &active.invitation {
-            Some(invite) => ("rooms.sharing", "rooms.copy", invite),
-            None => ("rooms.direct", "rooms.copy-address", &active.address),
+        let note = match active {
+            Active::Guest { .. } => None,
+            Active::Terracotta { .. } => Some("rooms.private"),
+            Active::Sakura {
+                address,
+                invitation,
+            } if address == invitation => Some("rooms.public"),
+            Active::Sakura { .. } => Some("rooms.secret"),
         };
-        let value = value.clone();
-        let copy = Self::room_action(key, true, cx)
-            .debug_selector(|| "room-copy-address".into())
-            .icon(DesignIcon::Copy)
-            .on_click(cx.listener(move |v, _, _, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(value.clone()));
-                v.show_operation_success(tr(cx, "rooms.copied").to_owned());
-                cx.notify();
-            }));
+        let (title, key) = if note.is_some() {
+            ("rooms.sharing", "rooms.copy")
+        } else {
+            ("rooms.direct", "rooms.copy-address")
+        };
+        let value = active.clipboard_text();
+        let copy = Self::copy_room(key, value.clone(), true, cx)
+            .debug_selector(|| "room-copy-address".into());
+        let standard = match active {
+            Active::Terracotta {
+                code,
+                node: Some(_),
+            } => Some(code),
+            _ => None,
+        };
         library::settings_group_with_actions(
             tr(cx, title),
             DesignIcon::Network,
-            Some(self.end_controls(active.invitation.is_some(), cx)),
+            Some(self.end_controls(note.is_some(), cx)),
             cx,
         )
         .child(
@@ -38,20 +50,38 @@ impl RootView {
                         .min_w_0()
                         .text_xl()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(active.address.clone()),
+                        .max_w_full()
+                        .truncate()
+                        .child(value),
                 )
-                .child(copy),
+                .child(copy)
+                .when_some(standard, |row, code| {
+                    row.child(
+                        Self::copy_room("rooms.copy-code", code.clone(), false, cx)
+                            .debug_selector(|| "room-copy-code".into()),
+                    )
+                }),
         )
         .when(view.phase == Phase::Degraded, |group| {
             group.child(Self::room_note("rooms.degraded", cx))
         })
-        .when_some(active.invitation.as_ref(), |group, invite| {
-            let label = invite
-                .split_once('#')
-                .map_or("rooms.public", |_| "rooms.secret");
-            group.child(Self::room_note(label, cx))
-        })
+        .when_some(note, |group, key| group.child(Self::room_note(key, cx)))
         .into_any_element()
+    }
+
+    fn copy_room(
+        key: &'static str,
+        value: String,
+        primary: bool,
+        cx: &Context<'_, Self>,
+    ) -> Button {
+        Self::room_action(key, primary, cx)
+            .icon(DesignIcon::Copy)
+            .on_click(cx.listener(move |v, _, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(value.clone()));
+                v.show_operation_success(tr(cx, "rooms.copied").to_owned());
+                cx.notify();
+            }))
     }
 
     fn confirm_end(&mut self, immediate: bool, cx: &mut Context<'_, Self>) {

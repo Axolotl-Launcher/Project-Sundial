@@ -36,7 +36,7 @@ impl RootView {
             return;
         }
         let phase = rooms::snapshot(&self.events).phase;
-        if !(matches!(phase, Phase::Idle | Phase::Failed)
+        if !(matches!(phase, Phase::Idle | Phase::Failed | Phase::Probing)
             || phase == Phase::Preparing && self.rooms.loading_nodes)
         {
             self.rooms.discovery = None;
@@ -139,6 +139,9 @@ impl RootView {
             }) => *error,
             None => self.reported_port(cx).err().unwrap_or(Failure::NoWorld),
         };
+        if failure == Failure::Conflict && self.rooms.provider == Provider::Terracotta {
+            return Self::room_note("rooms.binding", cx);
+        }
         if failure == Failure::NoWorld {
             return Self::room_note("rooms.lan", cx);
         }

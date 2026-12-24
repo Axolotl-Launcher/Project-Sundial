@@ -8,11 +8,14 @@ use axlauncher_storage::GameMarker;
 use futures::{StreamExt, stream};
 use std::{
     collections::HashMap,
+    future::Future,
     num::NonZeroU16,
     sync::{Arc, Mutex},
     time::Duration,
 };
 use uuid::Uuid;
+
+const LAN_WINDOW: Duration = Duration::from_millis(1600);
 
 #[derive(Clone, Default)]
 pub struct Worlds(Arc<Mutex<HashMap<Uuid, Game>>>);
@@ -132,6 +135,56 @@ impl Worlds {
         self.listener(world).map(|_| ())
     }
 
+    pub(super) async fn guard_scanner<T>(
+        &self,
+        world: &World,
+        opening: impl Future<Output = Result<T, Failure>>,
+    ) -> Result<T, Failure> {
+        self.target(world).await?;
+        self.check_reported_ports(world)?;
+        let mut discovery = Discovery::open().map_err(|_| Failure::Binding)?;
+        self.check_scan(world, &mut discovery, LAN_WINDOW).await?;
+        tokio::pin!(opening);
+        loop {
+            let check = self.check_scan(world, &mut discovery, Duration::from_millis(500));
+            tokio::pin!(check);
+            tokio::select! {
+                result = &mut check => result?,
+                result = &mut opening => {
+                    let opened = result?;
+                    // Finish the current scan so a simultaneous announcement cannot go unseen.
+                    check.await?;
+                    return Ok(opened);
+                }
+            }
+        }
+    }
+
+    async fn check_scan(
+        &self,
+        world: &World,
+        discovery: &mut Discovery,
+        duration: Duration,
+    ) -> Result<(), Failure> {
+        let announcements = discovery.scan(duration).await;
+        self.verify(world)?;
+        if announcements.iter().any(|a| a.port != world.port()) {
+            return Err(Failure::Binding);
+        }
+        self.check_reported_ports(world)
+    }
+
+    fn check_reported_ports(&self, world: &World) -> Result<(), Failure> {
+        let conflict = self.games()?.values().any(|game| {
+            game.reported
+                .is_some_and(|port| port != world.port() && game.process.owns(port))
+        });
+        if conflict {
+            return Err(Failure::Binding);
+        }
+        Ok(())
+    }
+
     fn games(&self) -> Result<HashMap<Uuid, Game>, Failure> {
         let games = self.0.lock().map_err(|_| Failure::Interrupted)?;
         if games.is_empty() {
@@ -148,7 +201,7 @@ impl Worlds {
             && let Ok(mut discovery) = Discovery::open()
         {
             let ports = discovery
-                .scan(Duration::from_millis(1600))
+                .scan(LAN_WINDOW)
                 .await
                 .into_iter()
                 .map(|a| a.port)

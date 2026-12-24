@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::session::Misses;
 use super::*;
 use crate::desktop::events::DesktopLifecycle;
+use std::num::NonZeroU16;
 
 #[test]
 fn a_room_recovers_after_sporadic_misses_and_stops_after_three_in_a_row() {
@@ -15,6 +17,7 @@ fn a_room_recovers_after_sporadic_misses_and_stops_after_three_in_a_row() {
     view.refresh_status(true);
     assert_eq!(view.phase, Phase::Active);
     assert_eq!(misses.observe(false, Failure::Lost), Ok(false));
+    assert_eq!(misses.helper(Ok(())), Ok(true));
     assert_eq!(misses.observe(false, Failure::Lost), Ok(false));
     assert_eq!(misses.observe(false, Failure::Lost), Err(Failure::Lost));
 }
@@ -117,4 +120,28 @@ fn probing_shows_only_results_from_this_attempt_and_preserves_finished_rows() {
     let finished = snapshot(&events);
     assert_eq!(finished.phase, Phase::Idle);
     assert_eq!(finished.probes[0].latency, latency);
+}
+
+#[test]
+fn terracotta_invitations_round_trip_with_and_without_a_host_suggestion() {
+    let code = "U/YNZE-U61D-2206-HXRG";
+    for node in Node::CATALOG.into_iter().map(Some).chain([None]) {
+        let active = Active::Terracotta {
+            code: code.to_owned(),
+            node,
+        };
+        let text = active.clipboard_text();
+        let Invite::Terracotta {
+            code: parsed,
+            suggestion,
+            unknown,
+        } = Invite::parse(&text, "").unwrap()
+        else {
+            panic!("expected a Terracotta invitation");
+        };
+        assert_eq!(parsed, code);
+        assert!(suggestion == node);
+        assert!(!unknown);
+        assert_eq!(text == code, node.is_none());
+    }
 }

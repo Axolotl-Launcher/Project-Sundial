@@ -149,31 +149,52 @@ async fn check(prober: &Result<NodeProber, ProbeFailure>, node: Node) -> Probe {
     }
 }
 
-pub(super) fn candidates(
+pub(super) fn host_nodes(
     probes: &[Probe],
     manual: Option<Node>,
 ) -> Result<Vec<Node>, crate::Failure> {
+    let ranked = reachable(probes);
+    if let Some(node) = manual {
+        return ranked
+            .contains(&node)
+            .then(|| vec![node])
+            .ok_or(crate::Failure::Node);
+    }
+    let mut selected = extras(&ranked);
+    if let Some(best) = ranked.first().filter(|node| node.builtin) {
+        selected.insert(0, *best);
+    }
+    Ok(selected)
+}
+
+pub(super) fn guest_nodes(probes: &[Probe], suggestion: Option<Node>) -> Vec<Node> {
+    let ranked = reachable(probes);
+    if let Some(node) = suggestion.filter(|node| ranked.contains(node)) {
+        return vec![node];
+    }
+    extras(&ranked)
+}
+
+fn reachable(probes: &[Probe]) -> Vec<Node> {
     let mut ranked = probes
         .iter()
         .filter(|p| p.latency.is_ok())
         .collect::<Vec<_>>();
-    if let Some(node) = manual {
-        if !ranked.iter().any(|p| p.node == node) {
-            return Err(crate::Failure::Node);
-        }
-        return Ok(vec![node]);
-    }
     ranked.sort_by_key(|p| (p.last_success.is_none(), p.latency.ok()));
+    ranked.into_iter().map(|p| p.node).collect()
+}
+
+fn extras(ranked: &[Node]) -> Vec<Node> {
     let mut selected: Vec<Node> = vec![];
-    for probe in ranked {
-        if !probe.node.builtin && !selected.iter().any(|n| n.operator == probe.node.operator) {
-            selected.push(probe.node);
+    for node in ranked {
+        if !node.builtin && !selected.iter().any(|n| n.operator == node.operator) {
+            selected.push(*node);
         }
         if selected.len() == 2 {
             break;
         }
     }
-    Ok(selected)
+    selected
 }
 
 #[cfg(test)]

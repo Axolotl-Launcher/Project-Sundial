@@ -7,7 +7,7 @@ use axlauncher_event::{
     EventCategory, EventEnvelope, EventOrigin, EventPayload, EventScope, LifecyclePhase,
     Reservation,
 };
-use axlauncher_multiplayer::{Failure, Probe, Probes, World, Worlds};
+use axlauncher_multiplayer::{Failure, Invite, Node, Probe, Probes, World, Worlds};
 use std::{
     num::NonZeroU16,
     sync::{Arc, Condvar, Mutex, MutexGuard},
@@ -51,9 +51,23 @@ impl Snapshot {
 }
 
 #[derive(Clone)]
-pub struct Active {
-    pub address: String,
-    pub invitation: Option<String>,
+pub enum Active {
+    Guest { address: String },
+    Terracotta { code: String, node: Option<Node> },
+    Sakura { address: String, invitation: String },
+}
+
+impl Active {
+    pub fn clipboard_text(&self) -> String {
+        match self {
+            Self::Guest { address } => address.clone(),
+            Self::Terracotta { code, node } => match node {
+                Some(node) => format!("{}#{code}", node.id),
+                None => code.clone(),
+            },
+            Self::Sakura { invitation, .. } => Invite::sakura_code(invitation),
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -145,7 +159,7 @@ impl DesktopEvents {
     ) -> axlauncher_multiplayer::Launch {
         self.worlds.track(marker)
     }
-    /// Read-only discovery can run alongside a SakuraFrp node request.
+    /// Read-only discovery can run alongside node requests.
     pub fn discover_world(&self, reported: Option<NonZeroU16>) -> Result<World, Failure> {
         self.runtime().block_on(self.worlds.discover(reported))
     }

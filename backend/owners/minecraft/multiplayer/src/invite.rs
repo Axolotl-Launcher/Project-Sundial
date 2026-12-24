@@ -2,7 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::{Failure, Node};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use std::num::NonZeroU16;
+
+const INVITE_LIMIT: usize = 384;
+const SAKURA_CODE_LIMIT: usize = 2 + (4 * INVITE_LIMIT).div_ceil(3);
 
 /// Only the last step of a confirmed join can turn an invitation into a destination.
 #[derive(Clone)]
@@ -20,28 +24,35 @@ pub enum Invite {
 }
 
 impl Invite {
+    /// Anyone with this code can recover the included room password.
+    pub fn sakura_code(invitation: &str) -> String {
+        format!("S/{}", URL_SAFE_NO_PAD.encode(invitation))
+    }
+
     pub fn parse(text: &str, separate: &str) -> Result<Self, Failure> {
-        if text.len() > 384 || text.chars().any(char::is_control) {
+        if text.len() > SAKURA_CODE_LIMIT || text.chars().any(char::is_control) {
             return Err(Failure::Invite);
         }
-        let text = text.trim();
-        if text.contains(char::is_whitespace) || text.matches('#').count() > 1 {
+        let input = text.trim();
+        if let Some(code) = input.strip_prefix("S/") {
+            return Self::decode_sakura(code, separate);
+        }
+        if text.len() > INVITE_LIMIT || input.contains(char::is_whitespace) {
             return Err(Failure::Invite);
         }
-        let (left, right) = text
-            .split_once('#')
-            .map_or((text, None), |(a, b)| (a, Some(b)));
-        if let Some((host, port)) = left.split_once(':') {
-            return Self::sakura(host, port, right, separate);
+        if input.contains(':') {
+            return Self::sakura(input, separate);
         }
         if !separate.is_empty() {
             return Err(Failure::Invite);
         }
-        let hint = right.map(|_| left);
+        let (hint, code) = input
+            .split_once('#')
+            .map_or((None, input), |(id, code)| (Some(id), code));
         if hint.is_some_and(|id| !valid_id(id)) {
             return Err(Failure::Invite);
         }
-        let code = normalize(right.unwrap_or(left))?;
+        let code = normalize(code)?;
         let suggestion = hint.and_then(Node::lookup);
         Ok(Self::Terracotta {
             code,
@@ -50,12 +61,20 @@ impl Invite {
         })
     }
 
-    fn sakura(
-        host: &str,
-        port: &str,
-        combined: Option<&str>,
-        separate: &str,
-    ) -> Result<Self, Failure> {
+    fn decode_sakura(code: &str, separate: &str) -> Result<Self, Failure> {
+        if !separate.is_empty() {
+            return Err(Failure::Invite);
+        }
+        let bytes = URL_SAFE_NO_PAD.decode(code).map_err(|_| Failure::Invite)?;
+        let invitation = std::str::from_utf8(&bytes).map_err(|_| Failure::Invite)?;
+        Self::sakura(invitation, "")
+    }
+
+    fn sakura(invitation: &str, separate: &str) -> Result<Self, Failure> {
+        let (address, combined) = invitation
+            .split_once('#')
+            .map_or((invitation, None), |(address, pw)| (address, Some(pw)));
+        let (host, port) = address.split_once(':').ok_or(Failure::Invite)?;
         if !valid_hostname(host) || !port.bytes().all(|b| b.is_ascii_digit()) || port.len() > 5 {
             return Err(Failure::Invite);
         }
