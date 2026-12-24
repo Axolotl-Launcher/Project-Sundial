@@ -93,7 +93,8 @@ fn public(ip: IpAddr) -> bool {
 }
 
 async fn resolve(host: &str, port: u16) -> Option<SocketAddr> {
-    let mut found = tokio::net::lookup_host((host, port)).await.ok()?;
+    let lookup = tokio::net::lookup_host((host, port));
+    let mut found = timeout(LIMIT, lookup).await.ok()?.ok()?;
     let first = found.next()?;
     (public(first.ip()) && found.all(|a| public(a.ip()))).then_some(first)
 }
@@ -131,35 +132,65 @@ pub enum Gate {
 }
 
 pub async fn public_game(host: &str, port: u16) -> Option<GameStatus> {
-    let addr = timeout(LIMIT, resolve(host, port)).await.ok()??;
-    ping(host, addr).await
+    ping(host, resolve(host, port).await?).await
+}
+
+pub fn valid_hostname(host: &str) -> bool {
+    (3..=247).contains(&host.len())
+        && host
+            .rsplit_once('.')
+            .is_some_and(|(_, tld)| tld.bytes().all(|b| b.is_ascii_alphabetic()))
+        && host.split('.').all(valid_id_label)
+}
+
+fn valid_id_label(label: &str) -> bool {
+    !label.starts_with('-')
+        && !label.ends_with('-')
+        && (1..=63).contains(&label.len())
+        && label
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+pub enum SakuraHost {
+    Verified,
+    Manual,
+}
+
+pub fn sakura_host(host: &str) -> Option<SakuraHost> {
+    // Verified via authenticated GET https://api.natfrp.com/v4/nodes on 2026-12-24 UTC.
+    const VERIFIED: &[&str] = &[
+        "act", "aim", "air", "any", "art", "bar", "box", "boy", "bus", "can", "cat", "cup", "dad",
+        "end", "few", "fly", "fun", "gap", "hat", "net", "oak", "off", "oil", "put", "rib", "sea",
+        "six", "ski", "tip", "top", "use", "way",
+    ];
+    if host.ends_with(".natfrp.io") && valid_hostname(host) {
+        return Some(SakuraHost::Verified);
+    }
+    let label = host.strip_prefix("frp-")?.strip_suffix(".com")?;
+    if VERIFIED.contains(&label) {
+        return Some(SakuraHost::Verified);
+    }
+    (label.len() == 3 && label.bytes().all(|b| b.is_ascii_lowercase()))
+        .then_some(SakuraHost::Manual)
 }
 
 pub async fn guest(host: &str, port: u16, password: Option<&str>) -> Result<GameStatus, Gate> {
-    if !host.ends_with(".natfrp.io")
-        || !host
-            .split('.')
-            .all(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
-    {
-        return Err(Gate::Untrusted);
-    }
-    let addr = timeout(LIMIT, resolve(host, port))
-        .await
-        .ok()
-        .flatten()
-        .ok_or(Gate::Untrusted)?;
+    let node = sakura_host(host).ok_or(Gate::Untrusted)?;
+    let addr = resolve(host, port).await.ok_or(Gate::Untrusted)?;
     if let Some(status) = ping(host, addr).await {
         return Ok(status);
     }
+    let (SakuraHost::Verified, Some(password)) = (node, password) else {
+        return Err(Gate::Manual);
+    };
     let url = format!("https://{host}:{port}/");
     let http = client(host, &[addr]).ok_or(Gate::Unreachable)?;
     let response = http.get(&url).send().await.map_err(|_| Gate::Manual)?;
     let page = bounded(response, 65536).await.ok_or(Gate::Manual)?;
-    let html = std::str::from_utf8(&page).map_err(|_| Gate::Manual)?;
-    if !gate_page(html) {
+    if !std::str::from_utf8(&page).is_ok_and(gate_page) {
         return Err(Gate::Manual);
     }
-    let password = password.ok_or(Gate::Manual)?;
     let body = url::form_urlencoded::Serializer::new(String::new())
         .append_pair("pw", password)
         .append_pair("persist_auth", "off")
@@ -171,13 +202,11 @@ pub async fn guest(host: &str, port: u16, password: Option<&str>) -> Result<Game
         .send()
         .await
         .map_err(|_| Gate::Unreachable)?;
-    if matches!(reply.status().as_u16(), 401 | 403) {
-        return Err(Gate::Rejected);
+    match reply.status().as_u16() {
+        401 | 403 => Err(Gate::Rejected),
+        200..=299 => ping(host, addr).await.ok_or(Gate::Unreachable),
+        _ => Err(Gate::Manual),
     }
-    if !reply.status().is_success() {
-        return Err(Gate::Manual);
-    }
-    ping(host, addr).await.ok_or(Gate::Unreachable)
 }
 
 fn gate_page(html: &str) -> bool {

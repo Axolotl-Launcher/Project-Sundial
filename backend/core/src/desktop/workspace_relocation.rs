@@ -126,10 +126,11 @@ impl WorkspaceRelocationClient {
                 notice: None,
             });
         };
-        if pending.stage() == WorkspaceStage::Requested {
-            return self.execute_requested(pending, cancel);
-        }
-        self.finish_copy(pending)
+        let execute = || match pending.stage() {
+            WorkspaceStage::Requested => self.execute_requested(pending, cancel),
+            WorkspaceStage::Cleanup => self.finish_copy(pending),
+        };
+        axlauncher_storage::preserve_room_clients(&self.data, pending.from(), pending.to(), execute)
     }
 
     fn execute_requested(

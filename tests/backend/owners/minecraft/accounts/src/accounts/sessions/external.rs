@@ -132,7 +132,15 @@ async fn a_failed_check_retains_the_identity_but_definitive_rejection_expires_it
     let store = CredentialMemory::default();
     let service = open(&root, &store);
     let id = connect(&service).await;
-    for fixture in [Fixture(500, KEY), Fixture(302, ""), Fixture(200, "{}")] {
+    for fixture in [
+        Fixture(500, KEY),
+        Fixture(500, "[401]"),
+        Fixture(500, r#"{"code":503,"msg":"401"}"#),
+        Fixture(500, r#"{"code":"401"}"#),
+        Fixture(503, r#"{"code":401}"#),
+        Fixture(302, ""),
+        Fixture(200, "{}"),
+    ] {
         assert_eq!(
             service
                 .external(Command::Check(id), &fixture, &SignInCommit::default())
@@ -151,6 +159,31 @@ async fn a_failed_check_retains_the_identity_but_definitive_rejection_expires_it
         .unwrap();
     assert_eq!(current(&service).await.status, Status::Expired);
     assert_eq!(current(&service).await.name.as_deref(), Some("First"));
+}
+
+#[tokio::test]
+async fn sakura_reports_an_expired_key_in_an_http_500_response() {
+    let root = TempRoot::new();
+    let store = CredentialMemory::default();
+    let service = open(&root, &store);
+    let denied = Fixture(500, r#"{"code":401,"msg":"sentinel-credential-123"}"#);
+    let attempt = start(&service).await;
+    assert_eq!(
+        service
+            .external(
+                Command::Submit(attempt, KEY.into()),
+                &denied,
+                &SignInCommit::default()
+            )
+            .await,
+        Err(Failure::InvalidKey)
+    );
+    let id = connect(&service).await;
+    service
+        .external(Command::Check(id), &denied, &SignInCommit::default())
+        .await
+        .unwrap();
+    assert_eq!(current(&service).await.status, Status::Expired);
 }
 
 #[tokio::test]

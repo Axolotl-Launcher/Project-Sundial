@@ -6,6 +6,159 @@ use super::*;
 use crate::desktop::events::DesktopLifecycle;
 use std::num::NonZeroU16;
 
+fn guest(code: &str) -> Request {
+    Request::Join {
+        invite: Invite::parse(code, "").unwrap(),
+        player: "Player".to_owned(),
+        source: None,
+    }
+}
+
+#[test]
+fn terracotta_join_reports_five_retries_then_the_last_failure() {
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let events = lifecycle.events();
+    let mut attempt = Attempt::begin(&events, false).unwrap();
+    let request = guest("U/YNZE-U61D-2206-HXRG");
+    let mut phases = Vec::new();
+    let mut failures = [
+        Failure::HostOffline,
+        Failure::Timeout,
+        Failure::Unreachable,
+        Failure::HostOffline,
+        Failure::Timeout,
+        Failure::Unreachable,
+    ]
+    .into_iter();
+    let result = events
+        .runtime()
+        .block_on(attempt.connect(&request, OPEN_TIMEOUT, || {
+            let view = snapshot(&events);
+            assert!(view.active.is_none() && view.failure.is_none());
+            phases.push(view.phase);
+            std::future::ready(Err(failures.next().unwrap()))
+        }));
+    assert_eq!(result, Err(Failure::Unreachable));
+    assert_eq!(
+        phases,
+        [
+            Phase::Opening,
+            Phase::Retrying(1),
+            Phase::Retrying(2),
+            Phase::Retrying(3),
+            Phase::Retrying(4),
+            Phase::Retrying(5),
+        ]
+    );
+    attempt.finish(result);
+    assert_eq!(snapshot(&events).failure, Some(Failure::Unreachable));
+}
+
+#[test]
+fn a_timed_out_join_releases_its_worker_and_gives_the_next_try_a_fresh_deadline() {
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let events = lifecycle.events();
+    let mut attempt = Attempt::begin(&events, false).unwrap();
+    let request = guest("U/YNZE-U61D-2206-HXRG");
+    let worker = tokio::sync::Semaphore::new(1);
+    let calls = std::cell::Cell::new(0);
+    let limit = Duration::from_millis(20);
+    let result = events
+        .runtime()
+        .block_on(attempt.connect(&request, limit, || async {
+            let _lease = worker.try_acquire().unwrap();
+            calls.set(calls.get() + 1);
+            if calls.get() == 1 {
+                std::future::pending::<()>().await;
+            }
+            Ok(snapshot(&events).phase)
+        }));
+    assert_eq!(result, Ok(Phase::Retrying(1)));
+    assert_eq!(calls.get(), 2);
+    assert_eq!(worker.available_permits(), 1);
+    attempt.finish(Ok(()));
+}
+
+#[test]
+fn stopping_during_join_backoff_prevents_the_next_attempt() {
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let events = lifecycle.events();
+    let mut attempt = Attempt::begin(&events, false).unwrap();
+    let request = guest("U/YNZE-U61D-2206-HXRG");
+    let mut calls = 0;
+    let result = events.runtime().block_on(async {
+        let mut connecting = std::pin::pin!(attempt.connect(&request, OPEN_TIMEOUT, || {
+            calls += 1;
+            std::future::ready(Err(Failure::HostOffline))
+        }));
+        assert!(futures::poll!(&mut connecting).is_pending());
+        assert_eq!(snapshot(&events).phase, Phase::Retrying(1));
+        stop(&events);
+        connecting.await
+    });
+    assert_eq!(result, Err(Failure::Interrupted));
+    assert_eq!(calls, 1);
+    attempt.finish(result);
+    assert_eq!(snapshot(&events).phase, Phase::Idle);
+    assert!(snapshot(&events).failure.is_none());
+}
+
+#[test]
+fn stopping_an_in_progress_join_drops_the_worker_before_returning() {
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let events = lifecycle.events();
+    let mut attempt = Attempt::begin(&events, false).unwrap();
+    let request = guest("U/YNZE-U61D-2206-HXRG");
+    let worker = tokio::sync::Semaphore::new(1);
+    let result = events.runtime().block_on(async {
+        let mut connecting = std::pin::pin!(attempt.connect(&request, OPEN_TIMEOUT, || async {
+            let _lease = worker.try_acquire().unwrap();
+            std::future::pending().await
+        }));
+        assert!(futures::poll!(&mut connecting).is_pending());
+        assert_eq!(worker.available_permits(), 0);
+        stop(&events);
+        let result = connecting.as_mut().await;
+        assert_eq!(worker.available_permits(), 1);
+        result
+    });
+    assert_eq!(result, Err(Failure::Interrupted));
+    attempt.finish(result);
+    assert_eq!(snapshot(&events).phase, Phase::Idle);
+}
+
+#[test]
+fn definitive_failures_and_other_room_requests_do_not_retry() {
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let events = lifecycle.events();
+    let mut attempt = Attempt::begin(&events, false).unwrap();
+    let terracotta = guest("U/YNZE-U61D-2206-HXRG");
+    let sakura = guest("frp-act.com:25565");
+    for (request, error) in [
+        (&terracotta, Failure::Closed),
+        (&terracotta, Failure::Lost),
+        (&terracotta, Failure::Invite),
+        (&terracotta, Failure::Ownership),
+        (&terracotta, Failure::Helper),
+        (&terracotta, Failure::GuestProxy),
+        (&terracotta, Failure::Protocol),
+        (&terracotta, Failure::Interrupted),
+        (&sakura, Failure::Unreachable),
+        (&Request::Nodes, Failure::Timeout),
+    ] {
+        let mut calls = 0;
+        let result = events
+            .runtime()
+            .block_on(attempt.connect(request, OPEN_TIMEOUT, || {
+                calls += 1;
+                std::future::ready(Err::<(), _>(error))
+            }));
+        assert_eq!(result, Err(error));
+        assert_eq!(calls, 1);
+    }
+    attempt.finish(Ok(()));
+}
+
 #[test]
 fn a_room_recovers_after_sporadic_misses_and_stops_after_three_in_a_row() {
     let mut misses = Misses::default();

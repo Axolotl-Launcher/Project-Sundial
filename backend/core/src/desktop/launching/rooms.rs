@@ -20,6 +20,10 @@ mod helpers;
 mod session;
 use session::Connection;
 
+pub const MAX_JOIN_RETRIES: u8 = 5;
+const OPEN_TIMEOUT: Duration = Duration::from_secs(90);
+const RETRY_DELAY: Duration = Duration::from_millis(500);
+
 pub enum Request {
     Probe,
     Nodes,
@@ -41,6 +45,21 @@ pub enum Request {
         player: String,
         source: Option<PathBuf>,
     },
+}
+
+impl Request {
+    fn retries(&self, error: Failure) -> bool {
+        matches!(
+            self,
+            Self::Join {
+                invite: Invite::Terracotta { .. },
+                ..
+            }
+        ) && matches!(
+            error,
+            Failure::HostOffline | Failure::Timeout | Failure::Unreachable
+        )
+    }
 }
 
 pub fn snapshot(events: &DesktopEvents) -> Snapshot {
@@ -84,6 +103,7 @@ fn service(error: Error) -> Failure {
         Error::Login => Failure::Login,
         Error::Busy => Failure::Busy,
         Error::Quota => Failure::Quota,
+        Error::NoNodes => Failure::NoNodes,
         Error::Restricted => Failure::Restrictions,
         Error::Unavailable => Failure::Unreachable,
         Error::Storage => Failure::Storage,
@@ -113,19 +133,18 @@ impl Attempt {
         request: Request,
         accounts: Option<&DesktopAccounts>,
     ) -> Result<(), Failure> {
-        let mut stop = self.signal.clone();
         if self.canceled() {
             return Ok(());
         }
         let client = self.prepare_client(&request, accounts).await?;
         let publishing = matches!(request, Request::HostSakura { .. });
-        let opening = tokio::select! {
-            biased;
-            _ = stop.changed() => Err(Failure::Interrupted),
-            opened = tokio::time::timeout(Duration::from_secs(90), self.open(request, accounts, client)) => {
-                opened.unwrap_or(Err(Failure::Timeout))
-            }
-        };
+        let opening = self
+            .connect(&request, OPEN_TIMEOUT, || {
+                self.open(&request, accounts, client.as_ref())
+            })
+            .await;
+        // A guest's invitation can contain a password. Monitoring needs only the connection.
+        drop(request);
         let result = match opening {
             Ok(Some(mut connection)) => {
                 let outcome = self.monitor(&mut connection).await;
@@ -148,11 +167,41 @@ impl Attempt {
         result
     }
 
+    async fn connect<T, F: Future<Output = Result<T, Failure>>>(
+        &self,
+        request: &Request,
+        limit: Duration,
+        mut open: impl FnMut() -> F,
+    ) -> Result<T, Failure> {
+        let mut stop = self.signal.clone();
+        if matches!(request, Request::Join { .. }) {
+            self.update(|s| s.phase = Phase::Opening);
+        }
+        let mut retries = 0;
+        loop {
+            let result = tokio::select! {
+                biased;
+                _ = stop.changed() => return Err(Failure::Interrupted),
+                result = tokio::time::timeout(limit, open()) => result.unwrap_or(Err(Failure::Timeout)),
+            };
+            match result {
+                Err(e) if retries < MAX_JOIN_RETRIES && request.retries(e) => retries += 1,
+                outcome => return outcome,
+            }
+            self.update(|s| s.phase = Phase::Retrying(retries));
+            tokio::select! {
+                biased;
+                _ = stop.changed() => return Err(Failure::Interrupted),
+                () = tokio::time::sleep(RETRY_DELAY) => {}
+            }
+        }
+    }
+
     async fn open(
         &self,
-        request: Request,
+        request: &Request,
         accounts: Option<&DesktopAccounts>,
-        client: Option<RoomClient>,
+        client: Option<&RoomClient>,
     ) -> Result<Option<Connection>, Failure> {
         match request {
             Request::Probe => {
@@ -164,21 +213,21 @@ impl Attempt {
                 let nodes = access(accounts).await?.options().await.map_err(service)?;
                 self.update(|s| s.nodes = nodes);
             }
-            Request::Recover(mode) => self.recover(accounts, mode).await?,
+            Request::Recover(mode) => self.recover(accounts, *mode).await?,
             Request::HostSakura {
                 world,
                 selection,
                 protected,
                 ..
             } => {
-                let source = client.ok_or(Failure::Helper)?.executable;
+                let source = &client.ok_or(Failure::Helper)?.executable;
                 let access = access(accounts).await?;
-                let target = self.worlds.target(&world).await?;
+                let target = self.worlds.target(world).await?;
                 self.update(|s| s.phase = Phase::Opening);
-                let forward = Forward::host(access, &source, &selection, protected, target)
+                let forward = Forward::host(access, source, selection, *protected, target)
                     .await
                     .map_err(service)?;
-                return self.host_sakura(world, forward).await.map(Some);
+                return self.host_sakura(world.clone(), forward).await.map(Some);
             }
             Request::HostTerracotta {
                 world,
@@ -188,12 +237,11 @@ impl Attempt {
             } => {
                 let source = client.ok_or(Failure::Helper)?;
                 let connection = self
-                    .host_terracotta(accounts, world, player, source, node)
+                    .host_terracotta(accounts, world, player, source, *node)
                     .await?;
                 return Ok(Some(connection));
             }
             Request::Join { invite, player, .. } => {
-                self.update(|s| s.phase = Phase::Opening);
                 let connection = self.join(accounts, invite, player, client).await?;
                 return Ok(Some(connection));
             }
@@ -234,18 +282,18 @@ impl Attempt {
     async fn host_terracotta(
         &self,
         accounts: Option<&DesktopAccounts>,
-        world: World,
-        player: String,
-        source: RoomClient,
+        world: &World,
+        player: &str,
+        source: &RoomClient,
         node: Option<Node>,
     ) -> Result<Connection, Failure> {
         self.update(|s| s.phase = Phase::Opening);
         let dns = axlauncher_worker::dns_resolution();
         let opened = Terracotta::host(
             &paths(accounts)?,
-            &source,
-            (&self.worlds, &world),
-            &player,
+            source,
+            (&self.worlds, world),
+            player,
             node,
             &self.registry.probes,
             dns,
@@ -254,35 +302,35 @@ impl Attempt {
         let probes = self.registry.probes.recent(dns).unwrap_or_default();
         self.update(|s| s.probes = probes);
         let (helper, code, node) = opened?;
-        if let Err(error) = self.worlds.target(&world).await {
+        if let Err(error) = self.worlds.target(world).await {
             helper.stop().await?;
             return Err(error);
         }
         self.activate(Active::Terracotta { code, node });
-        Ok(Connection::Terracotta(Box::new(helper), world))
+        Ok(Connection::Terracotta(Box::new(helper), world.clone()))
     }
 
     async fn join(
         &self,
         accounts: Option<&DesktopAccounts>,
-        invite: Invite,
-        player: String,
-        source: Option<RoomClient>,
+        invite: &Invite,
+        player: &str,
+        source: Option<&RoomClient>,
     ) -> Result<Connection, Failure> {
-        if let Invite::Sakura { ref host, port, .. } = invite {
-            join_sakura(&invite).await?;
+        if let Invite::Sakura { host, port, .. } = invite {
+            join_sakura(invite).await?;
             self.activate(Active::Guest {
                 address: invite.destination(),
             });
-            return Ok(Connection::Direct(host.clone(), port));
+            return Ok(Connection::Direct(host.clone(), *port));
         }
         let source = source.ok_or(Failure::Helper)?;
         let dns = axlauncher_worker::dns_resolution();
         let joined = Terracotta::join(
             &paths(accounts)?,
-            &source,
-            &invite,
-            &player,
+            source,
+            invite,
+            player,
             &self.registry.probes,
             dns,
         )

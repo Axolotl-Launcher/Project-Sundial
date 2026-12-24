@@ -197,6 +197,7 @@ impl RootView {
             Failure::Protocol => "rooms.no-status",
             Failure::Login => "rooms.need-login",
             Failure::Quota => "rooms.quota",
+            Failure::NoNodes => "rooms.no-nodes",
             Failure::Restrictions => "rooms.restricted",
             Failure::Cleanup => "rooms.cleanup",
             Failure::Storage => "connections.storage",

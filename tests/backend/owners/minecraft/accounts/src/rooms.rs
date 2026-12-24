@@ -53,6 +53,96 @@ fn node_selection_obeys_capacity_private_and_required_authentication_flags() {
     }
 }
 
+fn catalog(nodes: Value) -> Vec<(u16, Value)> {
+    vec![
+        (
+            200,
+            json!({"id":42,"group":{"level":0},"traffic":[0,1024],"tunnels":1}),
+        ),
+        (200, json!([])),
+        (200, nodes),
+    ]
+}
+
+#[tokio::test]
+async fn the_authenticated_catalog_accepts_current_domains_and_ignores_empty_hosts() {
+    let root = tempfile::tempdir().unwrap();
+    let entries = json!({
+        "1": {"name":"Unavailable","host":"","vip":0,"flag":4},
+        "5": {"name":"Demo","host":"frp-act.com","vip":0,"flag":260},
+        "6": {"name":"Private","host":"other.example.org","vip":0,"flag":68},
+        "7": {"name":"Members","host":"vip.example.org","vip":1,"flag":4}
+    });
+    let access = open(&root, catalog(entries));
+    let choices = access.options().await.unwrap();
+    assert_eq!(choices.len(), 1);
+    assert_eq!(
+        choices[0].connection(),
+        ConnectionId(Provider::SakuraFrp, access.generation)
+    );
+    let node = &choices[0].node;
+    assert_eq!(node.id, 5);
+    assert_eq!(node.host, "frp-act.com");
+    assert!(node.required());
+}
+
+#[tokio::test]
+async fn no_usable_nodes_is_distinct_from_a_restricted_account() {
+    for nodes in [
+        json!({}),
+        json!({"5": {"name":"Offline","host":"frp-act.com","vip":0,"flag":516}}),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let access = open(&root, catalog(nodes));
+        assert!(matches!(access.options().await, Err(Error::NoNodes)));
+    }
+    let root = tempfile::tempdir().unwrap();
+    let access = open(&root, vec![(200, json!({"id":42,"ban":{}}))]);
+    assert!(matches!(access.options().await, Err(Error::Restricted)));
+}
+
+#[test]
+fn a_catalog_entry_cannot_supply_an_ip_or_override_the_assigned_port() {
+    for host in [
+        "127.0.0.1",
+        "[::1]",
+        "localhost",
+        "example.123",
+        "user@frp-act.com",
+        "frp-act.com:123",
+        "frp-act.com/path",
+        "frp..com",
+        "-node.example",
+        "node-.example",
+        &format!("{}.example", "x".repeat(64)),
+    ] {
+        let node = Node {
+            id: 5,
+            name: "Demo".into(),
+            host: host.into(),
+            vip: 0,
+            flag: 4,
+        };
+        assert!(!node.eligible(0), "{host}");
+    }
+}
+
+#[tokio::test]
+async fn a_wrapped_login_failure_does_not_clear_an_uncertain_create() {
+    let root = tempfile::tempdir().unwrap();
+    let denied = (500, json!({"code":401,"msg":"sentinel"}));
+    let access = open(&root, vec![denied.clone(), (200, json!([])), denied]);
+    assert!(matches!(access.options().await, Err(Error::Login)));
+    let mut intent = Intent::new("42".into(), 5, 12345, true);
+    assert_eq!(
+        access.create(&mut intent, "", || Ok(())).await,
+        Err(Error::Login)
+    );
+    let journal = access.lease.read().unwrap().unwrap();
+    assert!(!std::str::from_utf8(&journal).unwrap().contains("sentinel"));
+    assert!(access.pending().unwrap().is_some());
+}
+
 #[tokio::test]
 async fn a_rejected_create_leaves_no_tunnel_to_reconcile() {
     for status in [400, 401, 403, 422] {

@@ -152,11 +152,9 @@ impl Worker {
         let files = lease
             .stage(&source.executable, Terracotta::SHA256)
             .map_err(|_| Failure::Helper)?;
-        if let Some(runtime) = &source.runtime {
-            files
-                .stage_runtime(runtime, Terracotta::RUNTIME_SHA256)
-                .map_err(|_| Failure::Helper)?;
-        }
+        files
+            .stage_runtime(source.runtime.as_deref(), Terracotta::RUNTIME_SHA256)
+            .map_err(|_| Failure::Helper)?;
         let mut command = Command::new(files.executable());
         command
             .arg("--hmcl")
@@ -187,6 +185,8 @@ impl Worker {
         if initial.state != "waiting" {
             return Err(Failure::Busy);
         }
+        #[cfg(windows)]
+        prepare_easytier(&session.files, pid).await?;
         session.index = initial.index;
         Ok(session)
     }
@@ -233,6 +233,35 @@ impl Worker {
         }
         Ok(())
     }
+}
+
+#[cfg(windows)]
+async fn prepare_easytier(files: &HelperFiles, pid: u32) -> Result<(), Failure> {
+    // v0.4.2 unpacks its embedded archive concurrently with startup of the HTTP server.
+    const IMAGES: &[(u64, &str); 3] = &[
+        (
+            16_528_384,
+            "5371afc6432141813664bd8c50c682010a26c6c409d643960ed1a9fdda115bc7",
+        ),
+        (
+            4_309_504,
+            "d7ff40af0e5c62f51ce9ac2b7682502e6cd0f3e7575972b72783325526283b7d",
+        ),
+        (
+            220_032,
+            "c7c03a87eac7243ccbe331554624b18803010b740e311fc8cfddb573096eacac",
+        ),
+    ];
+    for _ in 0..100 {
+        if files
+            .prepare_easytier(pid, IMAGES)
+            .map_err(|_| Failure::Helper)?
+        {
+            return Ok(());
+        }
+        sleep(Duration::from_millis(100)).await;
+    }
+    Err(Failure::Timeout)
 }
 
 async fn verify_port(

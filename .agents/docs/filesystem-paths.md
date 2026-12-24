@@ -34,7 +34,8 @@ in `state` for Java preferences.
 | Shared game tree | `meta` under the workspace | `DataDir::game()` |
 | Historical native archive cache | `meta/minecraft-natives` under the workspace | `GameDir::native_classifier_archive()` |
 | Third-party authentication agent | `authlib-injector/authlib-injector-1.2.8.jar` under the machine cache | `DataDir::path(DataPath::AuthAgent)` |
-| Multiplayer clients | `room-helpers/<sha256>` under the machine cache, one entry per verified executable or runtime | `rooms::HelperCache` |
+| Terracotta and EasyTier | `AXLauncher/.axolotl/multiplayer/terracotta` under the user base | `rooms::HelperCache::terracotta`, `rooms::Lease::stage` |
+| SakuraFrp client | `AXLauncher/.axolotl/multiplayer/sakurafrp` under the user base | `rooms::HelperCache::sakura`, `rooms::Lease::stage` |
 | Launcher temporary directory | A private `AXLauncher-*` directory per operation in system temporary storage | `DataDir::scratch(ScratchSpace::Task)` |
 | Worker library temporary directory | A private `AXLauncher-*` directory per worker under machine cache `workers` | `DataDir::scratch(ScratchSpace::Worker)` |
 
@@ -81,9 +82,23 @@ Storage resolves `AccountPaths` independently of the workspace, run mode and
 `AXLAUNCHER_DATA_DIR`. The user base is `%LOCALAPPDATA%` on Windows,
 `$XDG_CONFIG_HOME` (default `~/.config`) on Linux and
 `~/Library/Application Support` on macOS. Keep `AXLauncher/settings/accounts.json`,
-`accounts.lock` and the private recovery files there. Storage keeps room leases, isolated helper directories and the atomic `rooms/sakura.json` recovery journal under those user settings. The journal holds ownership markers, target metadata and cleanup state only. Credentials, invitations and raw provider configuration stay out of it. The platform credential
-store holds secrets. Never package these files with a workspace or export.
-Tests explicitly provision temporary user storage.
+`accounts.lock` and the private recovery files there. Storage keeps room leases,
+private session directories and the atomic `rooms/sakura.json` recovery journal
+under those user settings. The journal holds ownership markers, target metadata
+and cleanup state only. Credentials, invitations and raw provider configuration
+stay out of it. The platform credential store holds secrets. Never package
+these files with a workspace or export. Tests explicitly provision temporary
+user storage.
+
+Terracotta and SakuraFrp run from fixed executable paths independent of the
+selected workspace. Keep the port file, logs and each helper's temporary
+root in a private session directory. On Windows, Storage verifies the bundled
+EasyTier files and connects the helper's extraction directory to the persistent
+`terracotta/easytier` directory with an NTFS junction before opening a room.
+Removing the session directory must leave the installed images intact.
+During a workspace move, Storage temporarily sets the managed client directory
+aside under the exclusive workspace lock and restores it to the default path.
+An active client holds shared access to that same lock.
 
 Close older launchers before upgrading. The in-place schema upgrade preserves
 `accounts.pre-v5.json` and the old credential entries. Other sources remain in

@@ -46,6 +46,7 @@ pub enum Failure {
     Protocol,
     Login,
     Quota,
+    NoNodes,
     Restrictions,
     Cleanup,
     Storage,

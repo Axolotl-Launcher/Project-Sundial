@@ -24,6 +24,7 @@ pub enum Phase {
     DownloadingSakura,
     Probing,
     Opening,
+    Retrying(u8),
     Active,
     Degraded,
     Stopping,

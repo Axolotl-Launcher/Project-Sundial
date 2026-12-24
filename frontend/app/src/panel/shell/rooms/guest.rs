@@ -6,8 +6,8 @@ use super::*;
 impl Form {
     pub(super) fn join_invite(&mut self) -> Option<Invite> {
         let invite = self.invite.as_ref()?;
-        self.manual = matches!(invite, Invite::Sakura { host, .. } if host.ends_with(".natfrp.io"));
-        if self.manual || matches!(invite, Invite::Terracotta { .. }) {
+        self.manual = invite.can_retry_sakura();
+        if self.manual {
             Some(invite.clone())
         } else {
             self.invite.take()
@@ -16,10 +16,9 @@ impl Form {
 
     pub(super) fn observe_room(&mut self, view: &Snapshot) {
         self.problem = view.failure;
-        if matches!(view.phase, Phase::Active | Phase::Degraded)
-            || (self.manual
-                && !matches!(view.phase, Phase::Preparing | Phase::Opening)
-                && view.failure != Some(Failure::Manual))
+        if self.manual
+            && !matches!(view.phase, Phase::Preparing | Phase::Opening)
+            && view.failure != Some(Failure::Manual)
         {
             self.clear_invite();
         }
@@ -27,6 +26,22 @@ impl Form {
 }
 
 impl RootView {
+    pub(super) fn observe_room(&mut self, view: &Snapshot, cx: &mut App) {
+        self.rooms.observe_room(view);
+        if !matches!(view.phase, Phase::Active | Phase::Degraded)
+            || self.rooms.code.read(cx).value().is_empty()
+        {
+            return;
+        }
+        if let Err(error) = cx.update_window(self.rooms.window, |_, window, cx| {
+            self.rooms
+                .code
+                .update(cx, |s, cx| s.set_value("", window, cx));
+        }) {
+            tracing::debug!(%error, "Room joined after its window closed");
+        }
+    }
+
     pub(super) fn guest_form(
         &self,
         view: &Snapshot,
@@ -189,6 +204,9 @@ impl RootView {
                 return None;
             }
         };
+        if matches!(invite, Invite::Terracotta { .. }) {
+            return Some(invite);
+        }
         self.rooms.invite = Some(invite);
         self.rooms
             .code

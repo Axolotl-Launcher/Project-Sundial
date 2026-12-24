@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::{Failure, Node};
+use axlauncher_network::minecraft_status::rooms::{sakura_host, valid_hostname};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use std::num::NonZeroU16;
 
@@ -95,6 +96,10 @@ impl Invite {
         })
     }
 
+    pub fn can_retry_sakura(&self) -> bool {
+        matches!(self, Self::Sakura { host, .. } if sakura_host(host).is_some())
+    }
+
     pub fn destination(&self) -> String {
         match self {
             Self::Terracotta { code, .. } => code.clone(),
@@ -105,23 +110,6 @@ impl Invite {
 
 fn valid_id(id: &str) -> bool {
     (1..=32).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-}
-
-fn valid_hostname(host: &str) -> bool {
-    (3..=247).contains(&host.len())
-        && host
-            .rsplit_once('.')
-            .is_some_and(|(_, tld)| tld.bytes().all(|b| b.is_ascii_alphabetic()))
-        && host.split('.').all(valid_id_label)
-}
-
-fn valid_id_label(label: &str) -> bool {
-    !label.starts_with('-')
-        && !label.ends_with('-')
-        && (1..=63).contains(&label.len())
-        && label
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 const ALPHABET: &[u8] = b"0123456789ABCDEFGHJKLMNPQRSTUVWXYZ";

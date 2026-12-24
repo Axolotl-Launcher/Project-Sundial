@@ -5,6 +5,8 @@ use super::*;
 use axlauncher_ui::{AppContext, Palette, WindowOptions, kit, px, size};
 use gpui::{TestAppContext, VisualTestContext};
 
+#[path = "rooms/guest.rs"]
+mod guest;
 #[path = "rooms/terracotta.rs"]
 mod terracotta;
 
@@ -18,7 +20,7 @@ fn protected_retries_keep_the_password_only_until_join_succeeds() -> gpui::Resul
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| {
         let mut form = Form::new(window, cx);
-        form.invite = Some(Invite::parse("a.natfrp.io:25566#sample", "").unwrap());
+        form.invite = Some(Invite::parse("frp-act.com:25566#sample", "").unwrap());
         let manual = Snapshot {
             phase: Phase::Failed,
             failure: Some(Failure::Manual),
@@ -26,7 +28,7 @@ fn protected_retries_keep_the_password_only_until_join_succeeds() -> gpui::Resul
         };
         for _ in 0..2 {
             let invite = form.join_invite().unwrap();
-            assert_eq!(invite.destination(), "a.natfrp.io:25566");
+            assert_eq!(invite.destination(), "frp-act.com:25566");
             assert!(matches!(invite, Invite::Sakura { password: Some(pw), .. } if pw == "sample"));
             form.observe_room(&manual);
         }
@@ -145,103 +147,6 @@ fn click(window: &mut VisualTestContext, id: &'static str) {
     draw(window);
 }
 
-fn preview_terracotta(window: &mut VisualTestContext, view: &Entity<RootView>, code: &'static str) {
-    view.update_in(window, |v, w, cx| {
-        v.rooms.code.update(cx, |s, cx| s.set_value(code, w, cx));
-        assert!(v.prepare_join(w, cx).is_some());
-        cx.notify();
-        assert!(v.rooms.problem.is_none());
-        assert!(v.rooms.terra.is_none());
-    });
-    assert_guest_form(window);
-    let invite = window.debug_bounds("room-invite-panel").unwrap();
-    let join = window.debug_bounds("room-confirm-join").unwrap();
-    assert!(join.left() >= invite.left() && join.right() <= invite.right());
-    assert_eq!(
-        window.debug_bounds("room-helper-options").is_some(),
-        cfg!(all(windows, target_arch = "x86_64"))
-    );
-}
-
-fn assert_join_invite(form: &mut Form, prefix: &str) {
-    let Some(Invite::Terracotta {
-        code,
-        suggestion: Some(node),
-        ..
-    }) = form.join_invite()
-    else {
-        panic!("missing the host's Terracotta node");
-    };
-    assert_eq!(code, "U/YNZE-U61D-2206-HXRG");
-    assert_eq!(node.id, prefix);
-}
-
-fn guest_join_flow(window: &mut VisualTestContext, view: &Entity<RootView>) {
-    view.update_in(window, |v, w, cx| v.select_page(Page::Rooms, w, cx));
-    assert_guest_form(window);
-    preview_terracotta(window, view, "et2#U/YNZE-U61D-2206-HXRG");
-    for error in [Failure::Unreachable, Failure::Node, Failure::Download] {
-        view.update_in(window, |v, _, cx| {
-            assert_join_invite(&mut v.rooms, "et2");
-            v.rooms.observe_room(&Snapshot {
-                phase: Phase::Failed,
-                failure: Some(error),
-                ..Snapshot::default()
-            });
-            cx.notify();
-        });
-        assert_guest_form(window);
-        assert!(window.debug_bounds("room-confirm-join").is_some());
-    }
-    click(window, "room-edit");
-    assert_guest_form(window);
-    assert!(window.debug_bounds("room-edit").is_none());
-    assert!(view.read_with(window, |v, _| v.rooms.invite.is_none()));
-    preview_terracotta(window, view, "et1#U/YNZE-U61D-2206-HXRG");
-    view.update_in(window, |v, _, _| {
-        assert_join_invite(&mut v.rooms, "et1");
-        v.rooms.observe_room(&Snapshot {
-            phase: Phase::Active,
-            ..Snapshot::default()
-        });
-        assert!(v.rooms.invite.is_none());
-    });
-}
-
-#[test]
-fn wide_guest_retries_keep_the_hosts_node_without_offering_a_picker() -> gpui::Result<()> {
-    let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
-    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
-    let app = TestAppContext::single();
-    let (mut window, view) = rooms_window(&app, crate::Startup::from_snapshot(snapshot))?;
-    window.simulate_resize(size(px(1128.), px(850.)));
-    guest_join_flow(&mut window, &view);
-    app.quit();
-    Ok(())
-}
-
-#[test]
-fn narrow_guest_retries_keep_the_hosts_node_without_offering_a_picker() -> gpui::Result<()> {
-    let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
-    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
-    let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
-        Palette::Light.install(cx);
-        axlauncher_ui::set_interface_locale("zh-TW", cx);
-        cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
-        })
-    })?;
-    let mut window = VisualTestContext::from_window(handle, &app);
-    window.simulate_resize(size(px(640.), px(850.)));
-    guest_join_flow(&mut window, &view);
-    app.quit();
-    Ok(())
-}
-
 #[test]
 fn sakura_discovers_worlds_until_switching_roles_or_leaving_rooms() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
@@ -290,15 +195,16 @@ fn sakura_discovers_worlds_until_switching_roles_or_leaving_rooms() -> gpui::Res
     Ok(())
 }
 
-struct ActiveRoom {
+struct RoomSession {
     root: Entity<RootView>,
     session: Snapshot,
 }
 
-impl axlauncher_ui::Render for ActiveRoom {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        self.root
-            .update(cx, |v, cx| v.room_active(&self.session, cx))
+impl axlauncher_ui::Render for RoomSession {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        self.root.update(cx, |v, cx| {
+            v.rooms_view(&self.session, PageLayout::new(window), cx)
+        })
     }
 }
 
@@ -306,22 +212,29 @@ fn with_active_room(
     active: rooms::Active,
     check: impl FnOnce(&mut VisualTestContext),
 ) -> gpui::Result<()> {
-    let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
-    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
-    let app = TestAppContext::single();
     let session = Snapshot {
         phase: Phase::Active,
         active: Some(active),
         ..Snapshot::default()
     };
+    with_room_session(session, check)
+}
+
+fn with_room_session(
+    session: Snapshot,
+    check: impl FnOnce(&mut VisualTestContext),
+) -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
     let (handle, _) = app.update(|cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             let root =
                 cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx));
-            cx.new(|_| ActiveRoom { root, session })
+            cx.new(|_| RoomSession { root, session })
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);

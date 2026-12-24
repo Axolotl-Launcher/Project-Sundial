@@ -244,6 +244,7 @@ fn automatic_callback_reaches_the_collapsed_browser_prompt() -> gpui::Result<()>
         window.update(|w, cx| {
             let panel = view.read(cx);
             assert_eq!(panel.message, Some("connections.denied"));
+            assert!(panel.room_notice().is_none());
             assert!(panel.step.is_none());
             assert!(panel.shimu_trigger.is_focused(w));
         });

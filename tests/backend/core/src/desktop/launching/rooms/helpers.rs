@@ -45,7 +45,9 @@ fn client_download_runs_only_for_missing_or_corrupt_files() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let events = lifecycle.events();
     let tmp = tempfile::tempdir().unwrap();
-    let data = DataDir::isolated(tmp.path()).unwrap();
+    let data = DataDir::isolated(tmp.path())
+        .unwrap()
+        .with_isolated_accounts();
     let mut attempt = Attempt::begin(&events, false).unwrap();
     events.runtime().block_on(async {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -87,7 +89,9 @@ fn cancelling_the_file_transfer_stops_the_room_before_starting_a_client() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let events = lifecycle.events();
     let tmp = tempfile::tempdir().unwrap();
-    let data = DataDir::isolated(tmp.path()).unwrap();
+    let data = DataDir::isolated(tmp.path())
+        .unwrap()
+        .with_isolated_accounts();
     let mut attempt = Attempt::begin(&events, false).unwrap();
     events.runtime().block_on(async {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

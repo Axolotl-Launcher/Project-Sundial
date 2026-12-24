@@ -44,6 +44,7 @@ objc2-foundation = { workspace = true, features = ["FoundationErrors", "NSArray"
 
 [target."cfg(windows)".dependencies]
 atomicwrites = { workspace = true }
+junction = { workspace = true }
 windows-registry = { workspace = true }
 windows-sys = { workspace = true, features = ["Win32_UI_Shell"] }
 

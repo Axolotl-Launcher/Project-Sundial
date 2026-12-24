@@ -144,12 +144,16 @@ struct Cache {
 
 impl Cache {
     fn new(release: &Release<'_>, data: &DataDir) -> io::Result<Self> {
+        let Some(digest) = release.runtime else {
+            return Ok(Self {
+                executable: HelperCache::sakura(data, release.executable)?,
+                runtime: None,
+            });
+        };
+        let (executable, runtime) = HelperCache::terracotta(data, release.executable, digest)?;
         Ok(Self {
-            executable: HelperCache::new(data, release.executable)?,
-            runtime: release
-                .runtime
-                .map(|hash| HelperCache::new(data, hash))
-                .transpose()?,
+            executable,
+            runtime: Some(runtime),
         })
     }
 

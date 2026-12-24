@@ -10,9 +10,9 @@ use axlauncher_core::desktop::events::{EventScope, EventView};
 use axlauncher_core::desktop::rooms::{self, Failure, Invite, Node, Phase, Request, Snapshot};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, Entity,
-    FontWeight, Icon, InputEvent, InputState, IntoElement, PageLayout, QuietTabs, Window, div,
-    h_flex,
+    ActiveTheme, Anchor, AnyElement, AnyWindowHandle, App, AppContext, Button, Context, DesignIcon,
+    Disableable, Entity, FontWeight, Icon, InputEvent, InputState, IntoElement, PageLayout,
+    QuietTabs, Window, div, h_flex,
     library::{self, Tone, button},
     page_scroll, quiet_dropdown, text_input, v_flex,
 };
@@ -39,6 +39,7 @@ enum Role {
 
 pub(in crate::panel) struct Form {
     subscriptions: PanelSubscriptions,
+    window: AnyWindowHandle,
     role: Role,
     port: Entity<InputState>,
     manual_port: bool,
@@ -62,6 +63,7 @@ impl Form {
     pub(in crate::panel) fn new(window: &mut Window, cx: &mut App) -> Self {
         Self {
             subscriptions: PanelSubscriptions::new(EventScope::System),
+            window: window.window_handle(),
             role: Role::Guest,
             manual_port: false,
             discovery: None,
@@ -148,9 +150,12 @@ impl RootView {
             self.room_request(Request::Recover(rooms::Recovery::Automatic), cx);
         }
     }
-    fn room_changed(&mut self, _: &EventView<rooms::Changed>, cx: &mut Context<'_, Self>) {
+    fn room_changed(&mut self, event: &EventView<rooms::Changed>, cx: &mut Context<'_, Self>) {
         let view = rooms::snapshot(&self.events);
-        self.rooms.observe_room(&view);
+        if view.phase == Phase::Failed && event.payload().phase != Phase::Failed {
+            return;
+        }
+        self.observe_room(&view, cx);
         self.watch_world(cx);
         if self.rooms.loading_nodes && matches!(view.phase, Phase::Idle | Phase::Failed) {
             self.rooms.loading_nodes = false;
@@ -186,19 +191,27 @@ impl RootView {
         window: &Window,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        let view = rooms::snapshot(&self.events);
-        let layout = PageLayout::new(window);
+        self.rooms_view(&rooms::snapshot(&self.events), PageLayout::new(window), cx)
+    }
+
+    fn rooms_view(
+        &self,
+        view: &Snapshot,
+        layout: PageLayout,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
         let mut drafting = false;
         let content = match view.phase {
             Phase::Preparing if !self.rooms.loading_nodes => self.room_progress(view.phase, cx),
             Phase::DownloadingTerracotta
             | Phase::DownloadingSakura
             | Phase::Opening
+            | Phase::Retrying(_)
             | Phase::Stopping => self.room_progress(view.phase, cx),
-            Phase::Active | Phase::Degraded => self.room_active(&view, cx),
+            Phase::Active | Phase::Degraded => self.room_active(view, cx),
             Phase::Idle | Phase::Failed | Phase::Probing | Phase::Preparing => {
                 drafting = true;
-                self.room_draft(&view, layout, cx)
+                self.room_draft(view, layout, cx)
             }
         };
         let tools = h_flex()
@@ -214,7 +227,7 @@ impl RootView {
             .gap_3()
             .when(
                 view.cleanup && self.rooms.provider == Provider::Sakura,
-                |col| col.child(self.cleanup_notice(&view, cx)),
+                |col| col.child(self.cleanup_notice(view, cx)),
             )
             .child(content);
         v_flex()
@@ -260,6 +273,7 @@ impl RootView {
                 |col, err| {
                     col.child(
                         h_flex()
+                            .debug_selector(|| "room-error".into())
                             .gap_2()
                             .text_sm()
                             .text_color(cx.theme().danger)
@@ -277,18 +291,35 @@ impl RootView {
             .into_any_element()
     }
 
+    fn retry_message(attempt: u8, cx: &App) -> String {
+        crate::i18n::interpolate(
+            tr(cx, "rooms.retrying"),
+            &[
+                ("attempt", &attempt.to_string()),
+                ("total", &rooms::MAX_JOIN_RETRIES.to_string()),
+            ],
+        )
+    }
+
     fn room_progress(&self, phase: Phase, cx: &Context<'_, Self>) -> AnyElement {
-        let key = match phase {
-            Phase::Preparing if self.rooms.loading_nodes => "rooms.loading-nodes",
-            Phase::DownloadingTerracotta => "rooms.downloading-terra",
-            Phase::DownloadingSakura => "rooms.downloading-frpc",
-            Phase::Opening => "rooms.opening",
-            Phase::Stopping => "rooms.stopping",
-            _ => "rooms.preparing",
+        let message: axlauncher_ui::SharedString = match phase {
+            Phase::Preparing if self.rooms.loading_nodes => tr(cx, "rooms.loading-nodes").into(),
+            Phase::DownloadingTerracotta => tr(cx, "rooms.downloading-terra").into(),
+            Phase::DownloadingSakura => tr(cx, "rooms.downloading-frpc").into(),
+            Phase::Opening => tr(cx, "rooms.opening").into(),
+            Phase::Retrying(attempt) => Self::retry_message(attempt, cx).into(),
+            Phase::Stopping => tr(cx, "rooms.stopping").into(),
+            _ => tr(cx, "rooms.preparing").into(),
         };
         library::preference_row(
-            div().child(tr(cx, key)),
+            div()
+                .id("room-progress")
+                .debug_selector(|| "room-progress".into())
+                .role(axlauncher_ui::Role::Status)
+                .aria_label(message.clone())
+                .child(message),
             Self::room_action("rooms.cancel", false, cx)
+                .debug_selector(|| "room-cancel".into())
                 .disabled(phase == Phase::Stopping)
                 .on_click(cx.listener(|v, _, _, cx| {
                     rooms::stop(&v.events);

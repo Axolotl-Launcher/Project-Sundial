@@ -88,12 +88,50 @@ async fn a_node_list_requires_a_safe_nonempty_downstream() {
     );
 }
 
+#[test]
+fn automatic_authentication_requires_a_verified_sakura_domain() {
+    for host in [
+        "node.natfrp.io",
+        "frp-act.com",
+        "frp-oil.com",
+        "frp-way.com",
+    ] {
+        assert!(
+            matches!(sakura_host(host), Some(SakuraHost::Verified)),
+            "{host}"
+        );
+    }
+    for host in ["frp-xyz.com", "frp-aid.com"] {
+        assert!(
+            matches!(sakura_host(host), Some(SakuraHost::Manual)),
+            "{host}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn guest_rejects_an_unrelated_destination_before_resolution() {
-    assert!(matches!(
-        guest("natfrp.io.invalid", 1234, Some("secret")).await,
-        Err(Gate::Untrusted)
-    ));
+    for host in [
+        "natfrp.io",
+        "natfrp.io.invalid",
+        "node..natfrp.io",
+        "-node.natfrp.io",
+        "frp-act.com.invalid",
+        "sub.frp-act.com",
+        "other-frp-act.com",
+        "frp-act.com.",
+        "frp-a1t.com",
+        "frp-ACT.com",
+        "frp-ac.com",
+        "frp-acts.com",
+        "frp-act.net",
+    ] {
+        assert!(sakura_host(host).is_none(), "{host}");
+        assert!(matches!(
+            guest(host, 1234, Some("secret")).await,
+            Err(Gate::Untrusted)
+        ));
+    }
 }
 
 #[tokio::test]

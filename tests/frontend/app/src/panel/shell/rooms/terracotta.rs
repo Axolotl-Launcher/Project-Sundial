@@ -216,6 +216,24 @@ fn narrow_hosts_can_choose_a_node_with_the_keyboard() -> gpui::Result<()> {
     Ok(())
 }
 
+fn assert_host_actions(window: &mut VisualTestContext) {
+    let body = window.debug_bounds("page-body").unwrap();
+    window.update(|w, cx| {
+        let controls = accessibility_snapshots(w);
+        let actions: Vec<_> = controls
+            .iter()
+            .filter(|item| {
+                item.role() == Some(ControlRole::Button) && body.contains(&item.bounds().center())
+            })
+            .map(|item| item.label())
+            .collect();
+        assert_eq!(actions.len(), 2, "{actions:?}");
+        assert!(actions.contains(&Some(tr(cx, "rooms.copy"))));
+        assert!(actions.contains(&Some(tr(cx, "rooms.end"))));
+    });
+    assert!(window.debug_bounds("room-copy-code").is_none());
+}
+
 #[test]
 fn hosts_have_one_copy_action_with_the_selected_node_in_the_room_code() -> gpui::Result<()> {
     let active = rooms::Active::Terracotta {
@@ -223,13 +241,7 @@ fn hosts_have_one_copy_action_with_the_selected_node_in_the_room_code() -> gpui:
         node: Node::lookup("et2"),
     };
     with_active_room(active, |window| {
-        let actions = window.update(|w, _| {
-            accessibility_snapshots(w)
-                .iter()
-                .filter(|item| item.role() == Some(ControlRole::Button))
-                .count()
-        });
-        assert_eq!(actions, 2, "only copy room code and end room");
+        assert_host_actions(window);
         assert!(window.debug_bounds("room-join-guide").is_none());
         assert_copy(window, "room-copy-address", "et2#U/YNZE-U61D-2206-HXRG");
     })

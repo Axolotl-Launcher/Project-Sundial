@@ -48,7 +48,8 @@ pub use instance_folders::{
 pub use relocation::{
     RelocationOutcome, RelocationPhase, RelocationProgress, WorkspaceDestination,
     check_workspace_destination_writable, cleanup_relocated_tree, finish_relocation_receipt,
-    prepare_workspace, relocate_tree, workspace_destination, workspace_move_published,
+    prepare_workspace, preserve_room_clients, relocate_tree, workspace_destination,
+    workspace_move_published,
 };
 pub use workspace_use::{WorkspaceAccess, lock_workspace};
 

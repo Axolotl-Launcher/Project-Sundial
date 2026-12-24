@@ -3,8 +3,8 @@
 
 //! Restricted operations for one temporary SakuraFrp tunnel. No arbitrary URLs or token export.
 use crate::external::{ConnectionId, Failure, Provider};
-use axlauncher_network::{DnsResolution, auth::AuthHttp};
-use axlauncher_network_spi::auth::{ApiKey, AuthNetwork, Body, Request};
+use axlauncher_network::{DnsResolution, auth::AuthHttp, minecraft_status::rooms::valid_hostname};
+use axlauncher_network_spi::auth::{ApiKey, AuthNetwork, Body, Request, Response};
 use axlauncher_storage::{AccountPaths, rooms::Lease};
 use serde::{Deserialize, de::DeserializeOwned};
 use std::{collections::BTreeMap, time::Duration};
@@ -20,6 +20,7 @@ pub enum Error {
     Login,
     Busy,
     Quota,
+    NoNodes,
     Restricted,
     Unavailable,
     Storage,
@@ -54,12 +55,7 @@ impl Node {
             && self.flag & 4 != 0
             && self.flag & ((1 << 9) | (1 << 6)) == 0
             && self.vip <= level
-            && self.host.ends_with(".natfrp.io")
-            && self.host.len() < 240
-            && self
-                .host
-                .split('.')
-                .all(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+            && valid_hostname(&self.host)
             && !self.name.is_empty()
             && self.name.len() < 160
             && !self.name.chars().any(char::is_control)
@@ -132,6 +128,15 @@ impl Selection {
     }
 }
 
+pub(crate) fn invalid_key(response: &Response) -> bool {
+    match response.status {
+        401 => true,
+        500 => serde_json::from_slice::<serde_json::Value>(&response.body)
+            .is_ok_and(|error| error["code"] == 401),
+        _ => false,
+    }
+}
+
 enum Resource {
     User,
     Nodes,
@@ -139,6 +144,7 @@ enum Resource {
     Create,
     Delete,
 }
+
 impl Resource {
     fn url(&self) -> &'static str {
         match self {
@@ -172,7 +178,7 @@ impl<N: AuthNetwork> Access<N> {
         if matches!(resource, Resource::Create) && matches!(reply.status, 400 | 401 | 403 | 422) {
             self.lease.clear().map_err(|_| Error::Storage)?;
         }
-        if reply.status == 401 {
+        if invalid_key(&reply) {
             return Err(Error::Login);
         }
         if reply.status != expected {
@@ -211,7 +217,7 @@ impl<N: AuthNetwork> Access<N> {
             .filter_map(|(id, node)| node.select(&id, level, self.generation))
             .collect::<Vec<_>>();
         if choices.is_empty() {
-            return Err(Error::Restricted);
+            return Err(Error::NoNodes);
         }
         Ok(choices)
     }
