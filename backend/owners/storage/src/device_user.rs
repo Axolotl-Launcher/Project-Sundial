@@ -1,103 +1,44 @@
-//! A pseudonymous identifier for the operating system user on this installation.
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
 
-use std::fmt::Write as _;
-use std::io::Write as _;
-use std::{fs, io, path::Path};
-
+//! Read-only evidence for importing v4 records.
 use sha2::{Digest, Sha256};
+use std::{fmt::Write as _, fs, path::Path};
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind, get_current_pid};
-use uuid::Uuid;
 
-use crate::{AtomicFile, DataDir, RunMode};
-
-/// The account namespace for the current OS user on this installation.
-pub struct DeviceUserId(String);
-
-impl DeviceUserId {
-    pub fn current(data: &DataDir) -> io::Result<Self> {
-        let config = if data.mode() == RunMode::Portable {
-            dirs::data_local_dir().map(|path| path.join("AXLauncher"))
-        } else {
-            Some(data.identity().to_owned())
-        }
-        .map(|path| path.join("device-users"));
-        Self::resolve(
-            process_principal().as_deref(),
-            machine_id().as_deref(),
-            config.as_deref(),
-        )
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    fn resolve(
-        principal: Option<&str>,
-        machine: Option<&str>,
-        config: Option<&Path>,
-    ) -> io::Result<Self> {
-        let native = principal
-            .zip(machine)
-            .map(|(principal, machine)| digest("device-user", &format!("{machine}\0{principal}")));
-        let scope = principal.map_or_else(
-            || "unknown".to_owned(),
-            |principal| digest("os-principal", principal),
-        );
-        let binding = config
-            .ok_or_else(unavailable)
-            .and_then(|config| installation_namespace(&config.join(scope), native.as_deref()));
-        binding.or_else(|error| native.map(Self).ok_or(error))
-    }
+#[axlauncher_attributes::compat(
+    reason = "Read the existing accounts.json schema 4 binding without provisioning an identity",
+    remove_when = "Support for imports before accounts schema 5 ends"
+)]
+pub(super) fn binding(root: &Path, trusted: bool) -> Option<String> {
+    resolve(
+        root,
+        &process_principal()?,
+        machine_id().as_deref(),
+        trusted,
+    )
 }
 
-fn unavailable() -> io::Error {
-    io::Error::other("Could not identify the current device user.")
+fn resolve(root: &Path, principal: &str, machine: Option<&str>, trusted: bool) -> Option<String> {
+    let directory = root
+        .join("device-users")
+        .join(digest("os-principal", principal));
+    let persisted = fs::read_to_string(directory.join("device-user-id"))
+        .ok()
+        .filter(|v| is_digest(v));
+    let Some(machine) = machine else {
+        return persisted.filter(|_| trusted);
+    };
+    let native = digest("device-user", &format!("{machine}\0{principal}"));
+    let anchor = fs::read_to_string(directory.join("native-device-id")).ok();
+    if trusted && anchor.as_ref() == Some(&native) {
+        return persisted;
+    }
+    Some(native)
 }
-
 fn digest(kind: &str, value: &str) -> String {
     let input = format!("axlauncher:{kind}:v1\0{}\0{value}", std::env::consts::OS);
     hex::encode(Sha256::digest(input))
-}
-
-fn installation_namespace(directory: &Path, native: Option<&str>) -> io::Result<DeviceUserId> {
-    let Some(native) = native else {
-        return load_or_create(&directory.join("device-user-id"), None);
-    };
-    let anchor = load_or_create(&directory.join("native-device-id"), Some(native))?;
-    if anchor.as_str() == native {
-        return load_or_create(&directory.join("device-user-id"), Some(native));
-    }
-    Ok(DeviceUserId(native.to_owned()))
-}
-
-fn load_or_create(path: &Path, seed: Option<&str>) -> io::Result<DeviceUserId> {
-    match read_digest(path) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => initialize(path, seed),
-        result => result,
-    }
-}
-
-fn read_digest(path: &Path) -> io::Result<DeviceUserId> {
-    let digest = fs::read_to_string(path)?;
-    if is_digest(&digest) {
-        return Ok(DeviceUserId(digest));
-    }
-    Err(unavailable())
-}
-
-fn initialize(path: &Path, seed: Option<&str>) -> io::Result<DeviceUserId> {
-    let value = seed.map_or_else(
-        || digest("local-installation", &Uuid::new_v4().to_string()),
-        str::to_owned,
-    );
-    let mut pending = AtomicFile::new(path)?;
-    pending.file().write_all(value.as_bytes())?;
-    match pending.commit_new(path) {
-        Ok(()) => Ok(DeviceUserId(value)),
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => read_digest(path),
-        Err(error) => Err(error),
-    }
 }
 
 fn is_digest(value: &str) -> bool {

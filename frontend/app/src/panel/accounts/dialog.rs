@@ -5,9 +5,9 @@
 
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, DesignIcon, Entity, FontWeight, IntoElement, Render,
-    WeakEntity, Window, WindowExt, div, h_flex, library, open_quiet_dialog, px, skeleton_block,
-    skeleton_group, v_flex,
+    ActiveTheme, AnyElement, App, Context, DesignIcon, Disableable, Entity, FontWeight,
+    IntoElement, Render, WeakEntity, Window, WindowExt, div, h_flex, library, open_quiet_dialog,
+    px, skeleton_block, skeleton_group, v_flex,
 };
 
 use crate::i18n::tr;
@@ -97,7 +97,7 @@ impl AccountsPanel {
     /// Abandons every open sign-in step so the dialog can close.
     fn dismiss_dialog(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.adding = false;
-        if self.add_offline.is_some() {
+        if self.add_offline {
             self.close_offline_form(window, cx);
         }
         if self.third_party.is_open() {
@@ -150,7 +150,7 @@ impl AccountsPanel {
             .child(close);
         let content = match step {
             DialogStep::Methods => match &self.snapshot {
-                Some(snapshot) => self.methods(snapshot.launcher(), cx),
+                Some(_) => self.methods(cx),
                 None if self.error.is_some() => div().into_any_element(),
                 None => method_placeholders(cx),
             },
@@ -166,6 +166,37 @@ impl AccountsPanel {
                 body.child(div().text_sm().text_color(cx.theme().danger).child(error))
             })
             .child(content)
+            .when(
+                step == DialogStep::Methods && self.snapshot.is_some(),
+                |body| {
+                    body.child(
+                        library::button("account-import", library::Tone::Subtle, cx)
+                            .label(tr(cx, "accounts.import"))
+                            .disabled(self.is_busy())
+                            .on_click(cx.listener(|_, _, _, cx| {
+                                let pick =
+                                    axlauncher_ui::choose_file(tr(cx, "accounts.import"), cx);
+                                cx.spawn(async move |view, cx| {
+                                    let result = pick.await;
+                                    view.update(cx, |panel, cx| match result {
+                                        Ok(Some(path)) if !panel.is_busy() => panel
+                                            .change_accounts(
+                                                super::AccountAction::Import(path),
+                                                cx,
+                                            ),
+                                        Ok(_) => {}
+                                        Err(error) => {
+                                            panel.error = Some(error);
+                                            cx.notify();
+                                        }
+                                    })
+                                    .ok();
+                                })
+                                .detach();
+                            })),
+                    )
+                },
+            )
             .into_any_element()
     }
 }

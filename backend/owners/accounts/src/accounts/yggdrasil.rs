@@ -254,7 +254,7 @@ async fn refresh(
     Ok((selected, reply.tokens))
 }
 
-fn normalize(root: &str) -> Result<Url, YggdrasilError> {
+pub(super) fn normalize(root: &str) -> Result<Url, YggdrasilError> {
     let url =
         Url::parse(root.trim().trim_end_matches('/')).map_err(|_| YggdrasilError::InvalidUrl)?;
     if url.scheme() != "https"

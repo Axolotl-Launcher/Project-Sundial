@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use axlauncher_core::desktop::accounts::{
-    AccountId, LauncherId, SignInCommit, SignInOutcome, SignInRequest, SignInStage,
+    AccountKey, SignInCommit, SignInOutcome, SignInRequest, SignInStage,
 };
 use axlauncher_ui::{AsyncApp, Context, Task, WeakEntity};
 use tokio::sync::mpsc;
@@ -21,8 +21,7 @@ pub(super) struct Attempt {
     pub(super) stage: Stage,
     pub(super) cancellation: SignInCancellation,
     pub(super) method: Method,
-    launcher: LauncherId,
-    expected: Option<AccountId>,
+    expected: Option<AccountKey>,
     /// The method to restart with once this attempt has been cancelled.
     restart: Option<Method>,
 }
@@ -36,9 +35,8 @@ pub(super) enum Stage {
 impl AccountsPanel {
     pub(super) fn sign_in(
         &mut self,
-        launcher: LauncherId,
         method: Method,
-        expected: Option<AccountId>,
+        expected: Option<AccountKey>,
         cx: &mut Context<'_, Self>,
     ) {
         let Some(service) = self.service.clone() else {
@@ -52,7 +50,6 @@ impl AccountsPanel {
         let (sender, events) = mpsc::unbounded_channel();
         let worker = Arc::clone(&service);
         let request = SignInRequest::Microsoft {
-            launcher,
             method,
             expected,
             proxy: self.proxy.clone(),
@@ -67,7 +64,6 @@ impl AccountsPanel {
             stage: Stage::Starting,
             cancellation,
             method,
-            launcher,
             expected,
             restart: None,
         });
@@ -127,7 +123,7 @@ impl AccountsPanel {
             return;
         };
         if let Some(method) = attempt.restart {
-            self.sign_in(attempt.launcher, method, attempt.expected, cx);
+            self.sign_in(method, attempt.expected, cx);
         }
     }
 

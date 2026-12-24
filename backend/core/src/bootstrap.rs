@@ -347,16 +347,16 @@ fn finish_startup(
         state.paths.as_ref().map(|data| &data.0),
         SettingsSnapshot::instance_roots(state.settings.as_ref()),
     );
-    let (storage, account) = match state.paths {
-        None => (StageStatus::Failed, StageStatus::Unavailable),
+    let storage = match state.paths {
+        None => StageStatus::Failed,
         Some(_)
             if instances
                 .iter()
                 .any(|(_, result)| !result.issues.is_empty()) =>
         {
-            (StageStatus::Partial, StageStatus::Deferred)
+            StageStatus::Partial
         }
-        Some(_) => (StageStatus::Ready, StageStatus::Deferred),
+        Some(_) => StageStatus::Ready,
     };
     lifecycle.observe(Stage::Storage, storage);
     if let Some(paths) = &state.paths
@@ -367,7 +367,11 @@ fn finish_startup(
     {
         tracing::warn!(%error, "could not sweep partial downloads");
     }
-    lifecycle.observe(Stage::Identity, account);
+    let account = if axlauncher_storage::AccountPaths::current().is_ok() {
+        StageStatus::Deferred
+    } else {
+        StageStatus::Unavailable
+    };
     lifecycle.observe(Stage::Accounts, account);
     lifecycle.observe(Stage::ContentProviders, StageStatus::Deferred);
     let modpacks = modpack_client(&events);

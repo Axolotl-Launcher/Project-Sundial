@@ -1,8 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use crate::model::{
-    AccountCommit, AccountId, AccountKey, Action, Change, CommittedChange, Identity, LauncherId,
-    Reply, SelectionChange,
+    AccountCommit, AccountKey, Action, Change, CommittedChange, Identity, Reply, SelectionChange,
 };
 use crate::runtime::{Responder, blocking};
 use axlauncher_network::DnsResolution;
@@ -76,22 +75,14 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
         match action {
             Action::Change(change) => self.change(change, &reply, &cancel).await,
             Action::Microsoft {
-                launcher,
                 method,
                 expected,
                 proxy,
             } => {
-                self.microsoft(
-                    method,
-                    login::Target::new(launcher, expected),
-                    proxy,
-                    &reply,
-                    commit,
-                )
-                .await
+                self.microsoft(method, login::Target::new(expected), proxy, &reply, commit)
+                    .await
             }
             Action::Yggdrasil {
-                launcher,
                 url,
                 username,
                 password,
@@ -102,7 +93,7 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
                         url,
                         username,
                         password,
-                        target: login::Target::new(launcher, expected),
+                        target: login::Target::new(expected),
                     },
                     &reply,
                     commit,
@@ -172,8 +163,12 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
         if writes && committed.is_none() {
             reply.send(Reply::WriteUnchanged)?;
         }
-        self.snapshot(|observation| reply.send(observation), notice, committed)
-            .await
+        self.snapshot(
+            |observation| reply.send(observation),
+            notice.or_else(|| self.service.notice()),
+            committed,
+        )
+        .await
     }
 
     async fn apply(
@@ -187,45 +182,21 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
                 self.service.edit_skin(key, edit, network).await?;
                 Some(AccountCommit::new(CommittedChange::SkinChanged(key), None))
             }
-            Change::CreateLauncher { name } => {
-                let launcher = self.service.create_launcher(&name)?;
-                Some(AccountCommit::new(
-                    CommittedChange::LauncherCreated(launcher),
-                    Some(SelectionChange::Launcher {
-                        launcher,
-                        minecraft: None,
-                    }),
-                ))
-            }
-            Change::SelectLauncher(id) => self.service.select_launcher(id)?.map(|selection| {
-                AccountCommit::new(CommittedChange::LauncherSelected(id), Some(selection))
-            }),
-            Change::SwitchPlayer(key) => {
-                self.service
-                    .switch_player(key)?
-                    .then_some(AccountCommit::new(
-                        CommittedChange::LauncherSelected(key.launcher()),
-                        Some(SelectionChange::Launcher {
-                            launcher: key.launcher(),
-                            minecraft: Some(key.id()),
-                        }),
-                    ))
-            }
-            Change::AddOffline {
-                launcher,
-                name,
-                uuid,
-            } => {
-                let key = self.service.add_offline(launcher, &name, Some(&uuid))?;
+            Change::AddOffline { name, uuid } => {
+                let key = self.service.add_offline(&name, Some(&uuid))?;
                 Some(AccountCommit::new(
                     CommittedChange::OfflineAdded(key),
-                    Some(SelectionChange::Minecraft {
-                        launcher,
-                        selected: Some(key.id()),
-                    }),
+                    Some(SelectionChange(Some(key))),
                 ))
             }
-            Change::Select { launcher, id } => self.select_account(launcher, id)?,
+            Change::Select(key) => self.service.select(key)?.then_some(AccountCommit::new(
+                CommittedChange::MinecraftSelected(key),
+                Some(SelectionChange(key)),
+            )),
+            Change::Import(path) => self
+                .service
+                .import(&path)?
+                .then_some(AccountCommit::new(CommittedChange::Imported, None)),
             Change::Remove(key) => {
                 let (cleared, selection) = self.service.remove(key).await?;
                 let notice = (!cleared).then_some(
@@ -236,25 +207,6 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
             }
         };
         Ok((committed, None))
-    }
-
-    fn select_account(
-        &self,
-        launcher: LauncherId,
-        id: Option<AccountId>,
-    ) -> Result<Option<AccountCommit>, AccountError> {
-        if !self.service.select(launcher, id)? {
-            return Ok(None);
-        }
-        let change = CommittedChange::MinecraftSelected {
-            launcher,
-            selected: id,
-        };
-        let selection = SelectionChange::Minecraft {
-            launcher,
-            selected: id,
-        };
-        Ok(Some(AccountCommit::new(change, Some(selection))))
     }
 
     fn skin_network(&self, proxy: Option<ServiceHost>) -> Result<AuthHttp, AccountError> {

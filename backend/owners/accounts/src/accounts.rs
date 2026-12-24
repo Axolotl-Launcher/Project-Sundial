@@ -11,18 +11,20 @@ use serde_json::{Map, Value};
 use uuid::Uuid;
 
 mod document;
-mod hierarchy;
+mod imports;
 pub mod microsoft;
 mod sessions;
 pub use crate::model::SignInCommit;
 pub mod yggdrasil;
 pub use crate::model::AccountId;
-use crate::model::{AccountKey, LauncherId};
+use crate::model::AccountKey;
 pub use sessions::{AccountService, LaunchIdentity};
 
 /// A saved Minecraft identity with its local credential reference.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub struct McAccount {
+    record_id: Uuid,
+    generation: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     wardrobe: Option<crate::model::Wardrobe>,
     id: AccountId,
@@ -36,6 +38,9 @@ pub struct McAccount {
 }
 
 impl McAccount {
+    fn key(&self) -> AccountKey {
+        AccountKey::new(self.record_id, self.id)
+    }
     /// An offline identity with Minecraft's name-based UUID as the default.
     pub fn offline(name: &str, uuid: Option<&str>) -> Result<Self, AccountError> {
         let name = name.trim();
@@ -51,6 +56,8 @@ impl McAccount {
             None => offline_uuid(name),
         };
         Ok(Self {
+            record_id: Uuid::new_v4(),
+            generation: 0,
             wardrobe: None,
             id: AccountId::Offline(uuid),
             name: name.to_owned(),
@@ -70,27 +77,45 @@ impl McAccount {
 
     fn has_expected_provider(&self) -> bool {
         match self.id {
-            AccountId::Yggdrasil { .. } => self
-                .server()
-                .is_some_and(|server| yggdrasil::account_id(server, self.id.uuid()) == self.id),
+            AccountId::Yggdrasil { .. } => self.server().is_some_and(|server| {
+                yggdrasil::normalize(server.url()).is_ok()
+                    && yggdrasil::account_id(server, self.id.uuid()) == self.id
+            }),
             AccountId::Microsoft(_) => self.server.is_none(),
             AccountId::Offline(_) => self.server.is_none() && self.credential.is_none(),
         }
     }
 }
 
-#[axlauncher_attributes::compat_scope]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(untagged)]
-enum CredentialRef {
-    #[compat(
-        reason = "Read bare UUID credential references written before device-scoped keyring keys",
-        remove_when = "accounts.json SCHEMA_VERSION is bumped to 5"
-    )]
-    Legacy(Uuid),
-    Scoped {
-        key: Uuid,
-    },
+struct CredentialRef(Uuid);
+
+impl CredentialRef {
+    fn new() -> Self {
+        Self(Uuid::new_v4())
+    }
+    fn save(
+        self,
+        store: &impl axlauncher_spi::credentials::CredentialStore,
+        secret: &str,
+    ) -> Result<(), AccountError> {
+        let key = self.name();
+        store
+            .write(&key, secret)
+            .map_err(|_| AccountError::CredentialStore)?;
+        if store
+            .read(&key)
+            .map_err(|_| AccountError::CredentialStore)?
+            .as_deref()
+            != Some(secret)
+        {
+            return Err(AccountError::CredentialStore);
+        }
+        Ok(())
+    }
+    fn name(self) -> String {
+        format!("v5:{}", self.0)
+    }
 }
 
 fn offline_uuid(name: &str) -> Uuid {
@@ -115,18 +140,14 @@ pub enum AccountError {
     InvalidUuid,
     #[error("An offline account with this UUID already exists.")]
     Duplicate,
+    #[error("This player is already saved. Sign in again from the player menu.")]
+    Existing,
     #[error("This account is no longer available.")]
     Missing,
-    #[error("This launcher account is no longer available.")]
-    MissingLauncher,
-    #[error("Enter a launcher account name of 1–48 characters without line breaks or tabs.")]
-    InvalidLauncherName,
-    #[error("A launcher account already uses this name.")]
-    DuplicateLauncherName,
     #[error(
-        "Could not identify the device user. Check that the launcher's local configuration directory is accessible."
+        "Close older launchers. Select your original accounts.json to import players or sign in again."
     )]
-    DeviceUser,
+    Ownership,
     #[error("The account file uses unsupported schema {0}.")]
     UnsupportedSchema(u32),
     #[error("Could not read the account file: {0}")]

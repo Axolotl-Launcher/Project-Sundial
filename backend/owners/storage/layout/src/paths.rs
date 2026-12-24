@@ -54,6 +54,7 @@ pub enum ScratchSpace {
 #[derive(Debug, Clone)]
 pub struct DataDir {
     config: Arc<DirectoryConfig>,
+    account_home: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -160,8 +161,25 @@ impl DataDir {
             ));
         }
         Ok(Self {
+            account_home: None,
             config: Arc::new(DirectoryConfig::new(mode, data, workspace, cache, temp)),
         })
+    }
+
+    /// Explicitly provisioned roots can inject a separate user directory.
+    pub fn with_account_home(mut self, home: PathBuf) -> io::Result<Self> {
+        self.account_home = Some(absolute_directory(&home)?);
+        Ok(self)
+    }
+
+    /// Offline embedders keep all fixtures in their provisioned root.
+    pub fn with_isolated_accounts(mut self) -> Self {
+        self.account_home = Some(self.identity().to_owned());
+        self
+    }
+
+    pub fn account_home(&self) -> Option<&Path> {
+        self.account_home.as_deref()
     }
 
     pub fn mode(&self) -> RunMode {

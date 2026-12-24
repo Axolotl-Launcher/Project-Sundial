@@ -13,7 +13,7 @@ doubles and instantiate concrete providers to verify their SPI contracts.
 | --- | --- | --- |
 | HTTP and DNS | `network` owns HTTP clients, DNS routing, the OAuth loopback listener and transport error classification. | Inject `network_spi::Network` for metadata and transfers or `network_spi::auth::AuthNetwork` for credential-bearing exchanges. Core's `DesktopModrinth` calls the catalog client in `content_catalog`, which owns Network's bounded metadata client and reads HTTP rate-limit headers. |
 | Launcher data paths and atomic writes | `storage` resolves Installed, Portable and Isolated roots, and owns `DataDir`, `GameDir`, `launcher_executable` and `write_atomic`. | Use the [filesystem policy](filesystem-paths.md) and the storage path APIs rather than discovering or constructing managed locations. Use `write_atomic` for owned documents. |
-| Launcher accounts, Minecraft accounts and system credentials | `accounts` owns the device-user hierarchy, Microsoft and Yggdrasil authentication, and session refresh. `storage` owns the device-user digest and platform credential store. | Use `core::desktop::accounts::DesktopAccounts`. The account service receives the data directory, derives its own device-user scope, and returns only that scope's launcher summaries and selected launcher's Minecraft accounts, without credential references. |
+| Minecraft players, external connections and system credentials | `accounts` owns user records, authentication and session refresh. `storage` owns user paths, file locks, legacy binding evidence and platform credentials. | Use `core::desktop::accounts::DesktopAccounts`. Public snapshots identify saved records separately from game UUIDs and omit credential references. |
 | Settings, locations, instance manifests and local resources | `state` owns settings, `locations.json`, `.axlprofile` creation and discovery, install status, runtime selections and local resource listing. State owns the file rules for enabling, disabling, removing and replacing individual mods under a storage writer lock. State checks Axolotl profile identity and the Minecraft instances crate checks native instance identity. | Use the injected `SettingsClient` from `core::desktop::settings` for asynchronous settings commands, including workspace and Minecraft-root registration. The scheduler finalizer validates root changes inside the `locations.json` writer lock. Desktop callers use `core::desktop::installation::InstallRequest` for new instances, `core::desktop::instances` for removal, `core::desktop::instance_settings` for heap and name edits, and `core::desktop::java` for per-instance Java preferences. Core sequences the owning State writes and observes successful commits. Use `profile::discover` for instance discovery and `profile::scan_resources` or `profile::scan_kind` for local entries with modification times when available. Use `profile::toggle_state` for suffix-derived state and the corresponding path. Use `profile::mark_installed` or `profile::mark_failed` for install outcomes. Standalone tools can use State directly. |
 | File downloads | `download_engine` schedules connections and ranges, manages shared bandwidth and buffers, tries alternate sources and verifies files before promotion. | Network owns origin health, mirror selection and redirect checks. Inject `download_spi::FileDownloader`. The desktop client uses Core's download workers through the [download task control plane](downloads.md); the standalone converter explicitly injects `download_engine::Direct`. |
 | Installation files and asset indexes | `install` plans missing files, exposes the game catalog and local readiness, and prepares the pinned third-party authentication agent. `install_runtime` performs game-file preparation, loader placement and managed Java provisioning. It acquires loader installers and Java objects through the injected `FileDownloader`. | Desktop callers use `desktop::installation`; the standalone converter injects its `Network` and `FileDownloader` directly into `install_runtime` under the storage lock. `auth_agent::prepare` remains on the host. |
@@ -388,14 +388,14 @@ bypasses desktop bootstrap because it never composes a desktop bus.
 Initialize worker file logging inside the loaded worker library's `serve`
 boundary; do not install a second worker sink in the host bootstrap.
 
-The system scope observes `Boot → Config → Secrets → Storage → Identity →
+The system scope observes `Boot → Config → Secrets → Storage →
 Accounts → ContentProviders → Ready`. Boot follows worker image configuration.
 Config observes settings loading and Storage observes discovery through the
 resolved paths. Recovered or read-only settings and incomplete discovery
-report a partial stage. Secrets, device identity, accounts and content providers keep
+report a partial stage. Secrets, accounts and content providers keep
 their existing lazy initialization. Their startup events say `Deferred` when
 available on demand. If data paths cannot be resolved, Storage reports a failure
-and Identity and Accounts report unavailability. Ready records the main
+while Accounts checks its independent user directory. Ready records the main
 window's construction outcome. Stages are recorded at most once. An early
 shutdown drains whichever startup events were already admitted. Shutdown is not
 a startup stage; it is admitted once through `close_with`.
@@ -439,9 +439,8 @@ are best-effort.
 The account service calls Core's reserved commit observer before reading its
 next snapshot. The observer survives a dropped request receiver. An ordinary
 snapshot read failure still returns an error after the commit has been sent.
-`AccountCommitted` carries the operation and any selection change. Switching
-launchers carries the destination launcher's Minecraft selection. Creating a
-launcher selects it, adding or signing in a Minecraft account can select it,
+`AccountCommitted` carries the operation and any selection change. Adding
+or signing in a Minecraft account can select it,
 and removing the selected account deselects it. A removal can still report
 pending credential deletion through its existing notice. Reads and repeated
 selections publish no commit. The Accounts view applies the request result
@@ -449,9 +448,9 @@ after `AccountRequestSettled`. Its private snapshot and error remain in the
 request result. `LaunchAccountSettled` requests a fresh snapshot for the
 matching active service even when launch account resolution fails.
 
-`AccountSessionApplied::RootChanged` observes the desktop data-root selection
-in the system scope after settings load and the current account snapshot is
-accepted. The OS determines the device root user. `InstanceSessionApplied`
+`AccountSessionApplied::Initialized` observes the first accepted user snapshot
+in the system scope. Updates carry its revision. Changing workspaces keeps the
+user scope and any pending sign-in. `InstanceSessionApplied`
 observes selection after the view applies it in the profile root's scope.
 These selections are session state. Failed, cancelled and unchanged
 selections emit no session observation. Names, paths, device-user digests,

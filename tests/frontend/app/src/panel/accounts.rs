@@ -1,8 +1,6 @@
 use std::{sync::mpsc, time::Duration};
 
-use axlauncher_core::desktop::accounts::{
-    AccountId, AccountSessionApplied, LauncherAccount, root_scope,
-};
+use axlauncher_core::desktop::accounts::{AccountId, AccountKey, AccountSessionApplied};
 use axlauncher_core::desktop::events::{DesktopLifecycle, RootScope};
 use axlauncher_event::{
     CallbackError, CallbackOptions, DispatchOutcome, EventEnvelope, EventScope, PostHook,
@@ -32,7 +30,10 @@ fn pending_sign_in_methods_keep_the_row_size_and_close_button() -> gpui::Result<
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(size(px(720.), px(680.)));
     test.update(|w, cx| {
-        panel.update(cx, |panel, _| panel.adding = true);
+        panel.update(cx, |panel, _| {
+            panel.error = None;
+            panel.adding = true;
+        });
         show_dialog(panel.clone(), &dialog::ShowDialog, w, cx);
     });
     test.run_until_parked();
@@ -48,8 +49,7 @@ fn pending_sign_in_methods_keep_the_row_size_and_close_button() -> gpui::Result<
     let placeholder = test.debug_bounds("account-methods-loading").unwrap();
     assert!(test.debug_bounds("account-methods").is_none());
     panel.update(&mut test, |panel, cx| {
-        let launcher = LauncherId::new("b50ad385-829d-3141-a216-7e7d7539ba7f".parse().unwrap());
-        panel.snapshot = Some(AccountSnapshot::new(vec![], launcher, vec![], None));
+        panel.snapshot = Some(AccountSnapshot::new(0, vec![], None));
         cx.notify();
     });
     test.run_until_parked();
@@ -64,15 +64,8 @@ fn pending_sign_in_methods_keep_the_row_size_and_close_button() -> gpui::Result<
 }
 
 #[test]
-fn an_empty_launcher_has_no_launch_identity() {
-    let launcher = LauncherId::new("b50ad385-829d-3141-a216-7e7d7539ba7f".parse().unwrap());
-    let snapshot = AccountSnapshot::new(
-        vec![LauncherAccount::new(launcher, None)],
-        launcher,
-        vec![],
-        None,
-    );
-
+fn an_empty_store_has_no_launch_identity() {
+    let snapshot = AccountSnapshot::new(0, vec![], None);
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
     let service = for_root(DataDir::isolated(root.path()).unwrap(), &lifecycle.events());
@@ -80,14 +73,14 @@ fn an_empty_launcher_has_no_launch_identity() {
 }
 
 #[test]
-fn a_saved_offline_player_keeps_its_launcher_scope_at_launch() {
-    let launcher = LauncherId::new("ac623055-ddf7-4b0c-bf84-add27126654f".parse().unwrap());
+fn a_saved_offline_player_keeps_its_record_id_at_launch() {
     let id = AccountId::Offline("b50ad385-829d-3141-a216-7e7d7539ba7f".parse().unwrap());
+    let record = "ac623055-ddf7-4b0c-bf84-add27126654f".parse().unwrap();
+    let key = AccountKey::new(record, id);
     let snapshot = AccountSnapshot::new(
-        vec![LauncherAccount::new(launcher, Some("Local".into()))],
-        launcher,
-        vec![Account::new(id, "Saved".into(), None, None)],
-        Some(id),
+        1,
+        vec![Account::new(key, "Saved".into(), None, None)],
+        Some(key),
     );
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
@@ -95,7 +88,7 @@ fn a_saved_offline_player_keeps_its_launcher_scope_at_launch() {
     let (name, player) = launch_player(&snapshot, &service, None).unwrap();
     assert_eq!(name, "Saved");
     assert!(
-        matches!(player, Player::Saved { key, .. } if key.launcher() == launcher && key.id() == id)
+        matches!(player, Player::Saved { key, .. } if key.record() == record && key.id() == id)
     );
 }
 
@@ -107,7 +100,7 @@ impl PostHook<AccountSessionApplied> for Roots {
         event: &EventEnvelope<AccountSessionApplied>,
         _: DispatchOutcome,
     ) -> Result<(), CallbackError> {
-        if let AccountSessionApplied::RootChanged { root } = *event.payload() {
+        if let AccountSessionApplied::Initialized { root, .. } = *event.payload() {
             self.0.send(root).unwrap();
         }
         Ok(())
@@ -121,9 +114,12 @@ fn account_root_observes_successful_snapshots_only_for_this_session() {
     let fixture = tempfile::tempdir().unwrap();
     let left = DataDir::isolated(fixture.path().join("left")).unwrap();
     let right = DataDir::isolated(fixture.path().join("right")).unwrap();
-    let left_root = root_scope(left.identity(), &events);
-    let right_root = root_scope(right.identity(), &events);
-    assert_eq!(left_root, root_scope(left.identity(), &lifecycle.events()));
+    let left_root = for_root(left.clone(), &events).root();
+    let right_root = for_root(right.clone(), &events).root();
+    assert_eq!(
+        left_root,
+        for_root(left.clone(), &lifecycle.events()).root()
+    );
     let deadline = Duration::from_secs(5);
     let (sender, observed) = mpsc::channel();
     let _observer = events
@@ -135,25 +131,27 @@ fn account_root_observes_successful_snapshots_only_for_this_session() {
             ),
         )
         .unwrap();
-    let launcher = LauncherId::new("ac623055-ddf7-4b0c-bf84-add27126654f".parse().unwrap());
-    let next = || Some(AccountSnapshot::new(vec![], launcher, vec![], None));
+    let next = || Some(AccountSnapshot::new(0, vec![], None));
     let mut snapshot = None;
     let mut session = AccountRootSession::default();
-    for (value, root, loaded) in [
-        (next(), left_root, true),
-        (next(), left_root, true),
-        (None, right_root, true),
-        (next(), right_root, false),
-        (next(), right_root, true),
-        (next(), left_root, true),
+    for (value, root) in [
+        (next(), left_root),
+        (next(), left_root),
+        (None, right_root),
+        (next(), right_root),
+        (next(), left_root),
     ] {
         let slot = AccountRootSession::reserve_snapshot(&events).unwrap();
-        accept_account_snapshot(value, &mut snapshot, &mut session, root, loaded, slot);
+        accept_account_snapshot(value, &mut snapshot, &mut session, root, slot);
     }
     for root in [left_root, right_root, left_root] {
         assert_eq!(observed.recv_timeout(deadline).unwrap(), root);
     }
     assert!(observed.try_recv().is_err());
+    let slot = AccountRootSession::reserve_snapshot(&events).unwrap();
+    snapshot = Some(AccountSnapshot::new(4, vec![], None));
+    accept_account_snapshot(next(), &mut snapshot, &mut session, left_root, slot);
+    assert_eq!(snapshot.unwrap().revision(), 4);
     assert!(!left.identity().exists());
     assert!(!right.identity().exists());
 }

@@ -20,6 +20,7 @@ export const MODULE_ROUTES: readonly ModuleRoute[] = [
   { prefix: "backend/owners/installation/install/", module: "install" },
   { prefix: "backend/owners/installation/install_runtime/", module: "install" },
   { prefix: "backend/owners/download_engine/", module: "network" },
+  { prefix: "backend/owners/accounts/", module: "domain" },
   { prefix: "backend/owners/java_discovery/", module: "domain" },
   { prefix: "backend/owners/launch/", module: "launch" },
   { prefix: "backend/owners/state/", module: "state" },

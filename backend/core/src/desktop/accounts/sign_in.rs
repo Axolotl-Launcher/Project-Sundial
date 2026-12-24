@@ -2,7 +2,7 @@
 
 use axlauncher_accounts::model::{Action, SignInCommit as Cancellation};
 
-use super::{AccountId, AccountSnapshot, ChoiceId, LauncherId, Method, Profile, SignInProxy};
+use super::{AccountKey, AccountSnapshot, ChoiceId, Method, Profile, SignInProxy};
 
 #[derive(Clone, Default)]
 pub struct SignInCommit(pub(super) Cancellation);
@@ -23,17 +23,15 @@ impl SignInCommit {
 
 pub enum SignInRequest {
     Microsoft {
-        launcher: LauncherId,
         method: Method,
-        expected: Option<AccountId>,
+        expected: Option<AccountKey>,
         proxy: Option<SignInProxy>,
     },
     Yggdrasil {
-        launcher: LauncherId,
         url: String,
         username: String,
         password: String,
-        expected: Option<AccountId>,
+        expected: Option<AccountKey>,
     },
     Choose {
         choice: ChoiceId,
@@ -45,24 +43,20 @@ impl From<SignInRequest> for Action {
     fn from(request: SignInRequest) -> Self {
         match request {
             SignInRequest::Microsoft {
-                launcher,
                 method,
                 expected,
                 proxy,
             } => Self::Microsoft {
-                launcher,
                 method,
                 expected,
                 proxy,
             },
             SignInRequest::Yggdrasil {
-                launcher,
                 url,
                 username,
                 password,
                 expected,
             } => Self::Yggdrasil {
-                launcher,
                 url,
                 username,
                 password,

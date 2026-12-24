@@ -85,6 +85,7 @@ pub(super) struct RootEvents {
 
 #[derive(PartialEq, Eq, Hash)]
 enum EventRoot {
+    Accounts(Option<PathBuf>),
     Data(PathBuf),
     Profiles(PathBuf),
 }
@@ -296,6 +297,9 @@ impl DesktopEvents {
         self.events_for_root(EventRoot::Data(path.to_path_buf()))
     }
 
+    pub(super) fn account_events(&self, home: Option<&Path>) -> Arc<RootEvents> {
+        self.events_for_root(EventRoot::Accounts(home.map(Path::to_owned)))
+    }
     pub(super) fn profile_events(&self, path: &Path) -> Arc<RootEvents> {
         self.events_for_root(EventRoot::Profiles(path.to_path_buf()))
     }

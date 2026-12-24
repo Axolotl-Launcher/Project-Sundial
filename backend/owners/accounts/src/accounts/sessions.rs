@@ -9,16 +9,14 @@ use std::time::{Duration, Instant};
 use crate::model::{Account as ViewAccount, AccountSnapshot, SelectionChange};
 use axlauncher_network_spi::auth::AuthNetwork;
 use axlauncher_spi::credentials::CredentialStore;
-use axlauncher_storage::{DataDir, DeviceUserId};
+use axlauncher_storage::{AccountPaths, DataDir};
 use serde_json::Map;
 use tokio::sync::Mutex;
 
 use super::document::AccountFile;
 use super::microsoft::{self, MicrosoftError, Tokens, VerifiedAccount};
 use super::yggdrasil::{self, YggdrasilError};
-use super::{
-    AccountError, AccountId, AccountKey, CredentialRef, LauncherId, McAccount, SignInCommit,
-};
+use super::{AccountError, AccountId, AccountKey, CredentialRef, McAccount, SignInCommit};
 
 mod persistence;
 mod skins;
@@ -45,6 +43,7 @@ struct SessionCache {
 
 #[derive(Default)]
 struct Cached {
+    generation: u64,
     credential: Option<CredentialRef>,
     tokens: Option<Tokens>,
     failure: Option<(Instant, MicrosoftError)>,
@@ -53,64 +52,62 @@ struct Cached {
     third_party_sign_in_required: bool,
 }
 
-/// Manages one data root and serializes credential changes with launch refreshes.
+/// Manages the current user's player records and serializes credential changes with launch refreshes.
 pub struct AccountService<S> {
     file: AccountFile,
+    notice: std::sync::Mutex<Option<String>>,
     store: S,
     sessions: Mutex<SessionCache>,
 }
 
 impl<S: CredentialStore> AccountService<S> {
     pub fn new(data: DataDir, store: S) -> Result<Self, AccountError> {
-        let owner = DeviceUserId::current(&data).map_err(|_| AccountError::DeviceUser)?;
-        Ok(Self::for_principal(data, store, owner.as_str().to_owned()))
-    }
-
-    fn for_principal(data: DataDir, store: S, principal: String) -> Self {
-        Self {
-            file: AccountFile::new(data, principal),
+        let file = AccountFile {
+            paths: AccountPaths::for_data(&data).map_err(AccountError::Read)?,
+        };
+        let notice = file.upgrade(&store)?;
+        Ok(Self {
+            file,
             store,
             sessions: Mutex::default(),
-        }
+            notice: std::sync::Mutex::new(notice),
+        })
+    }
+
+    pub fn notice(&self) -> Option<String> {
+        self.notice.lock().unwrap_or_else(|e| e.into_inner()).take()
+    }
+
+    pub fn import(&self, path: &std::path::Path) -> Result<bool, AccountError> {
+        self.file.import(path, &self.store)
     }
 
     pub async fn snapshot(&self) -> Result<AccountSnapshot, AccountError> {
         let sessions = self.sessions.lock().await;
-        let root = self.file.read()?;
+        let mut root = self.file.read()?;
         if root.has_retired() {
-            let _ = self.cleanup_retired(None);
+            self.cleanup_retired(None)?;
+            root = self.file.read()?;
         }
-        let launcher = root.active();
-        let accounts = launcher
-            .accounts()
+        let accounts = root
+            .minecraft
+            .accounts
+            .iter()
             .map(|account| {
-                let key = AccountKey::new(launcher.id(), account.id);
-                let cached = sessions
-                    .accounts
-                    .get(&key)
-                    .filter(|entry| entry.credential == account.credential);
+                let key = account.key();
+                let cached = sessions.accounts.get(&key).filter(|entry| {
+                    entry.generation == account.generation && entry.credential == account.credential
+                });
                 let status = account
                     .id
                     .is_online()
                     .then(|| self.persistence(account, cached));
-                ViewAccount::new(
-                    account.id,
-                    account.name.clone(),
-                    account.server.clone(),
-                    status,
-                )
+                ViewAccount::new(key, account.name.clone(), account.server.clone(), status)
             })
             .collect();
-        let mut snapshot = AccountSnapshot::new(
-            root.summaries(),
-            launcher.id(),
-            accounts,
-            launcher.selection(),
-        )
-        .with_other_players(root.other_players());
-        if let Some(id) = launcher.selection() {
-            snapshot =
-                snapshot.with_wardrobe(launcher.find(id)?.wardrobe.clone().unwrap_or_default());
+        let mut snapshot = AccountSnapshot::new(root.revision, accounts, root.selected());
+        if let Some(key) = root.selected() {
+            snapshot = snapshot.with_wardrobe(root.find(key)?.wardrobe.clone().unwrap_or_default());
         }
         Ok(snapshot)
     }
@@ -125,63 +122,25 @@ impl<S: CredentialStore> AccountService<S> {
             .any(|cached| cached.session_only)
     }
 
-    pub fn require_launcher(
-        &self,
-        launcher: LauncherId,
-        expected: Option<AccountId>,
-    ) -> Result<(), AccountError> {
-        let root = self.file.read()?;
-        let launcher = root.launcher(launcher)?;
-        if let Some(id) = expected {
-            launcher.find(id)?;
-        }
-        Ok(())
+    pub fn generation(&self, key: AccountKey) -> Result<u64, AccountError> {
+        Ok(self.file.read()?.find(key)?.generation)
     }
 
-    pub fn create_launcher(&self, name: &str) -> Result<LauncherId, AccountError> {
-        self.file.update(|root| root.create_launcher(name))
-    }
-
-    pub fn select_launcher(
-        &self,
-        launcher: LauncherId,
-    ) -> Result<Option<SelectionChange>, AccountError> {
-        self.file.update(|root| {
-            Ok(root
-                .select_launcher(launcher)?
-                .then(|| SelectionChange::Launcher {
-                    launcher,
-                    minecraft: root.active().selection(),
-                }))
-        })
-    }
-
-    pub fn switch_player(&self, key: AccountKey) -> Result<bool, AccountError> {
-        self.file.update(|root| {
-            let changed = root.launcher_mut(key.launcher())?.select(Some(key.id()))?;
-            Ok(root.select_launcher(key.launcher())? || changed)
-        })
-    }
-
-    pub fn add_offline(
-        &self,
-        launcher: LauncherId,
-        name: &str,
-        uuid: Option<&str>,
-    ) -> Result<AccountKey, AccountError> {
+    pub fn add_offline(&self, name: &str, uuid: Option<&str>) -> Result<AccountKey, AccountError> {
         let account = McAccount::offline(name, uuid)?;
-        self.file
-            .update(|root| root.launcher_mut(launcher)?.add_offline(account))
-            .map(|id| AccountKey::new(launcher, id))
+        self.file.update(|root| {
+            if root.minecraft.accounts.iter().any(|a| a.id == account.id) {
+                return Err(AccountError::Duplicate);
+            }
+            let key = account.key();
+            root.minecraft.selected = Some(key.record());
+            root.minecraft.accounts.push(account);
+            Ok(key)
+        })
     }
 
-    pub fn select(
-        &self,
-        launcher: LauncherId,
-        id: Option<AccountId>,
-    ) -> Result<bool, AccountError> {
-        self.file
-            .update(|root| root.launcher_mut(launcher)?.select(id))
+    pub fn select(&self, key: Option<AccountKey>) -> Result<bool, AccountError> {
+        self.file.update(|root| root.select(key))
     }
 
     /// Removes an account and reports credential cleanup and any deselection.
@@ -193,10 +152,7 @@ impl<S: CredentialStore> AccountService<S> {
         let (credential, deselected) = self.file.update(|root| root.remove(key))?;
         sessions.accounts.remove(&key);
         let cleared = credential.is_none() || self.cleanup_retired(credential).unwrap_or(false);
-        let selection = deselected.then_some(SelectionChange::Minecraft {
-            launcher: key.launcher(),
-            selected: None,
-        });
+        let selection = deselected.then_some(SelectionChange(None));
         Ok((cleared, selection))
     }
 
@@ -204,28 +160,28 @@ impl<S: CredentialStore> AccountService<S> {
     #[cfg(test)]
     pub async fn remember(
         &self,
-        launcher: LauncherId,
         verified: VerifiedAccount,
-        expected: Option<AccountId>,
+        expected: Option<(AccountKey, u64)>,
     ) -> Result<(), AccountError> {
-        self.remember_with_commit(launcher, verified, expected, &SignInCommit::default())
+        self.remember_with_commit(verified, expected, &SignInCommit::default())
             .await
             .map(|_| ())
     }
 
     pub async fn remember_with_commit(
         &self,
-        launcher: LauncherId,
         verified: VerifiedAccount,
-        expected: Option<AccountId>,
+        expected: Option<(AccountKey, u64)>,
         commit: &SignInCommit,
     ) -> Result<(AccountKey, Option<SelectionChange>), AccountError> {
         let id = AccountId::Microsoft(verified.profile.id);
-        if expected.is_some_and(|expected| id != expected) {
+        if expected.is_some_and(|(key, _)| id != key.id()) {
             return Err(MicrosoftError::WrongAccount.into());
         }
         let secret = verified.session.refresh.clone();
         let account = McAccount {
+            record_id: uuid::Uuid::new_v4(),
+            generation: 1,
             wardrobe: None,
             id,
             name: verified.profile.name,
@@ -234,7 +190,6 @@ impl<S: CredentialStore> AccountService<S> {
             extra: Map::new(),
         };
         self.save(
-            launcher,
             account,
             expected,
             &secret,
@@ -251,27 +206,27 @@ impl<S: CredentialStore> AccountService<S> {
     #[cfg(test)]
     pub async fn remember_yggdrasil(
         &self,
-        launcher: LauncherId,
         verified: yggdrasil::VerifiedAccount,
-        expected: Option<AccountId>,
+        expected: Option<(AccountKey, u64)>,
     ) -> Result<(), AccountError> {
-        self.remember_yggdrasil_with_commit(launcher, verified, expected, &SignInCommit::default())
+        self.remember_yggdrasil_with_commit(verified, expected, &SignInCommit::default())
             .await
             .map(|_| ())
     }
 
     pub async fn remember_yggdrasil_with_commit(
         &self,
-        launcher: LauncherId,
         verified: yggdrasil::VerifiedAccount,
-        expected: Option<AccountId>,
+        expected: Option<(AccountKey, u64)>,
         commit: &SignInCommit,
     ) -> Result<(AccountKey, Option<SelectionChange>), AccountError> {
         let id = yggdrasil::account_id(&verified.server, verified.profile.id());
-        if expected.is_some_and(|expected| id != expected) {
+        if expected.is_some_and(|(key, _)| id != key.id()) {
             return Err(YggdrasilError::WrongProfile.into());
         }
         let account = McAccount {
+            record_id: uuid::Uuid::new_v4(),
+            generation: 1,
             wardrobe: None,
             id,
             name: verified.profile.name().to_owned(),
@@ -284,30 +239,26 @@ impl<S: CredentialStore> AccountService<S> {
             third_party: Some((Instant::now(), verified.tokens)),
             ..Cached::default()
         };
-        self.save(launcher, account, expected, &secret, cached, commit)
-            .await
+        self.save(account, expected, &secret, cached, commit).await
     }
 
     async fn save(
         &self,
-        launcher: LauncherId,
         account: McAccount,
-        expected: Option<AccountId>,
+        expected: Option<(AccountKey, u64)>,
         secret: &str,
         mut cached: Cached,
         commit: &SignInCommit,
     ) -> Result<(AccountKey, Option<SelectionChange>), AccountError> {
         let mut sessions = self.sessions.lock().await;
-        let key = AccountKey::new(launcher, account.id);
-        let (credential, persisted, changed) =
-            self.persist(launcher, account, expected, secret, commit)?;
+
+        let (key, credential, generation, persisted, changed) =
+            self.persist(account, expected, secret, commit)?;
         cached.credential = credential;
+        cached.generation = generation;
         cached.session_only = !persisted;
         sessions.accounts.insert(key, cached);
-        let selection = changed.then_some(SelectionChange::Minecraft {
-            launcher,
-            selected: Some(key.id()),
-        });
+        let selection = changed.then_some(SelectionChange(Some(key)));
         Ok((key, selection))
     }
 
@@ -321,22 +272,31 @@ impl<S: CredentialStore> AccountService<S> {
             return Err(AccountError::Missing);
         }
         let mut sessions = self.sessions.lock().await;
+        let _refresh = self
+            .file
+            .paths
+            .lock_refresh(key.record())
+            .map_err(AccountError::Write)?;
         let account = self.file.read()?.find(key)?.clone();
         let cached = sessions.accounts.entry(key).or_default();
-        if cached.credential != account.credential {
+        if cached.credential != account.credential || cached.generation != account.generation {
             *cached = Cached {
                 credential: account.credential,
+                generation: account.generation,
                 ..Cached::default()
             };
         }
         if matches!(key.id(), AccountId::Yggdrasil { .. }) {
             let access_token = self.yggdrasil_token(network, key, &account, cached).await?;
+            self.check_generation(key, cached.generation)?;
             return Ok(LaunchIdentity::Yggdrasil {
                 account,
                 access_token,
             });
         }
-        let tokens = self.access_token(network, key, cached).await?;
+        self.access_token(network, key, cached).await?;
+        self.check_generation(key, cached.generation)?;
+        let tokens = cached.tokens.as_ref().ok_or(AccountError::Missing)?;
         Ok(LaunchIdentity::Microsoft {
             account,
             access_token: tokens.access.clone(),
@@ -374,7 +334,7 @@ impl<S: CredentialStore> AccountService<S> {
             && (cached.session_only || updated.access_token != tokens.access_token)
         {
             let secret = serde_json::to_string(&updated).expect("Yggdrasil tokens serialize");
-            cached.session_only = !self.write_current_secret(key, credential, &secret)?;
+            self.rotate(key, credential, cached, &secret)?;
         }
         let access_token = updated.access_token.clone();
         cached.third_party = Some((Instant::now(), updated));
@@ -388,7 +348,7 @@ impl<S: CredentialStore> AccountService<S> {
         let key = cached.credential.ok_or(YggdrasilError::SignInAgain)?;
         let secret = self
             .store
-            .read(&self.file.credential_key(key))
+            .read(&key.name())
             .map_err(|_| AccountError::CredentialStore)?;
         secret
             .and_then(|value| serde_json::from_str(&value).ok())
@@ -421,7 +381,7 @@ impl<S: CredentialStore> AccountService<S> {
         if let Some(credential) = cached.credential
             && (cached.session_only || tokens.refresh != refresh)
         {
-            cached.session_only = !self.write_current_secret(key, credential, &tokens.refresh)?;
+            self.rotate(key, credential, cached, &tokens.refresh)?;
         }
         cached.tokens = Some(tokens);
         cached.failure = None;
@@ -435,7 +395,7 @@ impl<S: CredentialStore> AccountService<S> {
         let token = match cached.credential {
             Some(key) => self
                 .store
-                .read(&self.file.credential_key(key))
+                .read(&key.name())
                 .map_err(|_| AccountError::CredentialStore)?,
             None => None,
         };

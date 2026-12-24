@@ -68,11 +68,13 @@ impl CredentialStore for UnavailableCredentials {
 async fn cancelling_launch_metadata_returns_no_identity() {
     let root = tempfile::tempdir().unwrap();
     let accounts = Accounts::new(
-        DataDir::isolated(root.path()).unwrap(),
+        DataDir::isolated(root.path())
+            .unwrap()
+            .with_isolated_accounts(),
         UnavailableCredentials,
     )
     .unwrap();
-    let launcher = accounts.service.snapshot().await.unwrap().launcher();
+
     let password = Uuid::new_v4().simple().to_string();
     let sign_in = yggdrasil::sign_in(&SignInProvider, ROOT, "example", &password)
         .await
@@ -82,7 +84,7 @@ async fn cancelling_launch_metadata_returns_no_identity() {
     };
     accounts
         .service
-        .remember_yggdrasil(launcher, account, None)
+        .remember_yggdrasil(account, None)
         .await
         .unwrap();
     let snapshot = accounts.service.snapshot().await.unwrap();
@@ -108,11 +110,13 @@ async fn cancelling_launch_metadata_returns_no_identity() {
 async fn committed_sign_in_relays_only_ids_from_a_credential_bearing_session() {
     let root = tempfile::tempdir().unwrap();
     let accounts = Accounts::new(
-        DataDir::isolated(root.path()).unwrap(),
+        DataDir::isolated(root.path())
+            .unwrap()
+            .with_isolated_accounts(),
         UnavailableCredentials,
     )
     .unwrap();
-    let launcher = accounts.service.snapshot().await.unwrap().launcher();
+
     let password = Uuid::new_v4().simple().to_string();
     let sign_in = yggdrasil::sign_in(&SignInProvider, ROOT, "example", &password)
         .await
@@ -122,47 +126,36 @@ async fn committed_sign_in_relays_only_ids_from_a_credential_bearing_session() {
     };
     let (saved, selection) = accounts
         .service
-        .remember_yggdrasil_with_commit(launcher, account, None, &SignInCommit::default())
+        .remember_yggdrasil_with_commit(account, None, &SignInCommit::default())
         .await
         .unwrap();
-    let crate::model::AccountId::Yggdrasil { profile, server } = saved.id() else {
-        panic!("expected a third-party account ID");
-    };
-    assert_eq!(
-        serde_json::to_value(AccountCommit::new(
-            CommittedChange::SignedIn(saved),
-            selection
-        ))
-        .unwrap(),
-        json!({
-            "change": { "SignedIn": {
-                "launcher": launcher.to_string(),
-                "id": { "kind": "yggdrasil", "uuid": { "profile": profile, "server": server } }
-            }},
-            "selection": { "Minecraft": {
-                "launcher": launcher.to_string(),
-                "selected": { "kind": "yggdrasil", "uuid": { "profile": profile, "server": server } }
-            }}
-        })
-    );
+    let receipt = AccountCommit::new(CommittedChange::SignedIn(saved), selection);
+    assert_eq!(receipt.selection(), Some(SelectionChange(Some(saved))));
+    let summary = format!("{receipt:?}");
+    for hidden in [ROOT, &password, "test-access-token", "ExamplePlayer"] {
+        assert!(!summary.contains(hidden))
+    }
 }
 
 #[tokio::test]
 async fn committed_mutation_is_relayed_even_if_reading_the_snapshot_fails() {
-    use axlauncher_storage::Document;
+    use axlauncher_storage::AccountPaths;
 
     let root = tempfile::tempdir().unwrap();
-    let data = DataDir::isolated(root.path()).unwrap();
+    let data = DataDir::isolated(root.path())
+        .unwrap()
+        .with_isolated_accounts();
     let accounts = Accounts::new(data.clone(), UnavailableCredentials).unwrap();
     let (committed, notice) = accounts
-        .apply(Change::CreateLauncher {
+        .apply(Change::AddOffline {
+            uuid: String::new(),
             name: "Fixture".into(),
         })
         .await
         .unwrap();
     let committed = committed.unwrap();
     assert!(notice.is_none());
-    let document = data.document(Document::Accounts);
+    let document = AccountPaths::for_data(&data).unwrap().document();
     std::fs::create_dir_all(document.parent().unwrap()).unwrap();
     std::fs::write(document, b"broken").unwrap();
     let mut replies = Vec::new();

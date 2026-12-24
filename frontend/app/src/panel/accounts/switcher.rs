@@ -113,7 +113,7 @@ enum Trigger {
 impl AccountsPanel {
     fn account_trigger(&self, cx: &App) -> Option<Trigger> {
         let snapshot = self.snapshot.as_ref()?;
-        if snapshot.iter().len() == 0 && snapshot.other_players().next().is_none() {
+        if snapshot.iter().len() == 0 {
             return Some(Trigger::Add);
         }
         let account = snapshot.selected();
@@ -122,7 +122,7 @@ impl AccountsPanel {
                 .map_or(tr(cx, "accounts.choose"), |a| a.name())
                 .to_owned(),
             detail: account
-                .map(|a| account_detail(a, snapshot.persistence(a.id()), cx))
+                .map(|a| account_detail(a, snapshot.persistence(a.key()), cx))
                 .unwrap_or_default(),
             head: self.head(),
         };

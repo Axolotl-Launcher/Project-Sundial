@@ -73,13 +73,22 @@ and retry on the next start. Startup reports an unavailable active
 custom workspace as a storage failure. Workers reconstruct the resolved roots
 received from the host.
 
-Settings, accounts, Java preferences and locations use documents under
+Settings, Java preferences and locations use documents under
 `<Config>/settings`. Resolve their paths and writer locks through `DataDir`.
-The account service scopes records to the current device and OS principal. The
-device-user binding lives at `<Config>/device-users` in Installed and Isolated
-modes. Portable mode keeps the binding under the host's
-`%LOCALAPPDATA%\AXLauncher\device-users`, independent of the copied launcher.
-The account document follows the active configuration root.
+
+Storage resolves `AccountPaths` independently of the workspace, run mode and
+`AXLAUNCHER_DATA_DIR`. The user base is `%LOCALAPPDATA%` on Windows,
+`$XDG_CONFIG_HOME` (default `~/.config`) on Linux and
+`~/Library/Application Support` on macOS. Keep `AXLauncher/settings/accounts.json`,
+`accounts.lock` and the private recovery files there. The platform credential
+store holds secrets. Never package these files with a workspace or export.
+Tests explicitly provision temporary user storage.
+
+Close older launchers before upgrading. The in-place schema upgrade preserves
+`accounts.pre-v5.json` and the old credential entries. Other sources remain in
+place. Importing an older file manually requires signing in again. For offline
+rollback, close all writers, preserve the new document and its credentials, then
+restore the matching original file and credential set together.
 
 ## Partial downloads
 

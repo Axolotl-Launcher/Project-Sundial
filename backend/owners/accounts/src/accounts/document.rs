@@ -1,223 +1,266 @@
-//! Locks the managed account file and exposes only the current device user's records.
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
 
-use std::{collections::BTreeMap, fs, io, path::PathBuf};
-
-use axlauncher_attributes::{compat, compat_scope};
-use axlauncher_storage::{DataDir, Document, write_atomic};
+//! Serialize only while holding the user store's cross-process lock.
+use axlauncher_storage::{AccountPaths, AtomicFile};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use std::{
+    collections::HashSet,
+    fs,
+    io::{self, Write},
+    path::Path,
+};
+use uuid::Uuid;
 
-use super::hierarchy::DeviceRootUser;
-use super::{AccountError, AccountId, AccountKey, CredentialRef, McAccount};
-
-const SCHEMA_VERSION: u32 = 4;
+use super::{AccountError, AccountKey, CredentialRef, McAccount};
+pub(super) const SCHEMA_VERSION: u32 = 5;
 
 pub(super) struct AccountFile {
-    data: DataDir,
-    principal: String,
+    pub(super) paths: AccountPaths,
 }
 
 impl AccountFile {
-    pub(super) fn new(data: DataDir, principal: String) -> Self {
-        Self { data, principal }
-    }
-
-    fn path(&self) -> PathBuf {
-        self.data.document(Document::Accounts)
-    }
-
-    #[compat_scope]
-    pub(super) fn credential_key(&self, reference: CredentialRef) -> String {
-        match reference {
-            #[compat(
-                reason = "Format legacy unscoped UUID keyring entry names",
-                remove_when = "CredentialRef::Legacy is removed in accounts.json schema 5"
-            )]
-            CredentialRef::Legacy(uuid) => uuid.to_string(),
-            CredentialRef::Scoped { key } => format!("{}:{key}", self.principal),
-        }
-    }
-
-    pub(super) fn read(&self) -> Result<DeviceRootUser, AccountError> {
+    pub(super) fn read(&self) -> Result<Root, AccountError> {
         Ok(self.lock()?.root)
     }
 
     pub(super) fn update<T>(
         &self,
-        change: impl FnOnce(&mut DeviceRootUser) -> Result<T, AccountError>,
+        change: impl FnOnce(&mut Root) -> Result<T, AccountError>,
     ) -> Result<T, AccountError> {
         self.lock()?.update(change)
     }
 
     pub(super) fn lock(&self) -> Result<Transaction<'_>, AccountError> {
-        let lock = self
-            .data
-            .lock_document(Document::Accounts)
-            .map_err(|error| AccountError::Write(error.into()))?;
-        let (mut file, migrated) = match fs::read(self.path()) {
-            Ok(bytes) => FileData::decode(&bytes, &self.principal)?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => (FileData::default(), false),
-            Err(error) => return Err(AccountError::Read(error)),
+        let lock = self.paths.lock().map_err(AccountError::Write)?;
+        let root = match fs::read(self.paths.document()) {
+            Ok(bytes) => Root::decode(&bytes)?,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Root::default(),
+            Err(e) => return Err(AccountError::Read(e)),
         };
-        let mut root = file
-            .device_roots
-            .remove(&self.principal)
-            .map(serde_json::from_value::<DeviceRootUser>)
-            .transpose()
-            .map_err(|_| AccountError::Decode)?
-            .unwrap_or_default();
-        root.validate()?;
-        let initialized = root.ensure_local();
-        let mut transaction = Transaction {
+        Ok(Transaction {
             owner: self,
             _lock: lock,
-            file,
             root,
-        };
-        if migrated || initialized {
-            transaction.save()?;
-        }
-        Ok(transaction)
+        })
     }
 }
 
 pub(super) struct Transaction<'file> {
     owner: &'file AccountFile,
     _lock: fs::File,
-    file: FileData,
-    root: DeviceRootUser,
+    pub(super) root: Root,
 }
 
 impl Transaction<'_> {
-    pub(super) fn credential(
-        &self,
-        key: AccountKey,
-    ) -> Result<Option<CredentialRef>, AccountError> {
-        Ok(self.root.find(key)?.credential)
-    }
-
     pub(super) fn update<T>(
         &mut self,
-        change: impl FnOnce(&mut DeviceRootUser) -> Result<T, AccountError>,
+        change: impl FnOnce(&mut Root) -> Result<T, AccountError>,
     ) -> Result<T, AccountError> {
-        let output = change(&mut self.root)?;
-        self.save()?;
-        Ok(output)
+        let before = self.root.clone();
+        let result = change(&mut self.root)?;
+        if before != self.root {
+            self.root.publish(&self.owner.paths)?;
+        }
+        Ok(result)
     }
 
     pub(super) fn cleanup_retired(
         &mut self,
         target: Option<CredentialRef>,
-        remove: impl FnMut(CredentialRef) -> bool,
+        mut remove: impl FnMut(CredentialRef) -> bool,
     ) -> Result<bool, AccountError> {
-        if self.root.prune_retired(remove) {
-            self.save()?;
-        }
-        Ok(target.is_none_or(|key| !self.root.is_retired(key)))
-    }
-
-    fn save(&mut self) -> Result<(), AccountError> {
-        self.root.validate()?;
-        let value = serde_json::to_value(&self.root)
-            .map_err(io::Error::other)
-            .map_err(AccountError::Write)?;
-        self.file
-            .device_roots
-            .insert(self.owner.principal.clone(), value);
-        let bytes = serde_json::to_vec_pretty(&self.file)
-            .map_err(io::Error::other)
-            .map_err(AccountError::Write)?;
-        write_atomic(&self.owner.path(), &bytes).map_err(AccountError::Write)
+        self.update(|root| {
+            let live = root.credentials().collect::<HashSet<_>>();
+            root.retired_credentials
+                .retain(|key| !live.contains(key) && !remove(*key));
+            Ok(target.is_none_or(|key| !root.is_retired(key)))
+        })
     }
 }
 
 #[derive(Deserialize)]
-struct Schema {
-    schema_version: u32,
+pub(super) struct Schema {
+    pub schema_version: u32,
 }
 
-#[derive(Deserialize, Serialize)]
-struct FileData {
-    schema_version: u32,
-    device_roots: BTreeMap<String, Value>,
-    #[serde(flatten)]
-    extra: Map<String, Value>,
+#[derive(Clone, Default, PartialEq, Deserialize, Serialize)]
+pub(super) struct Minecraft {
+    pub accounts: Vec<McAccount>,
+    pub selected: Option<Uuid>,
 }
 
-impl Default for FileData {
+#[derive(Clone, Default, PartialEq, Deserialize, Serialize)]
+pub(super) struct Connections {
+    pub sakurafrp: Option<Grant>,
+    pub shimu: Option<Grant>,
+}
+
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
+pub(super) struct Grant {
+    pub user_id: String,
+    pub name: String,
+    pub expires: Option<u64>,
+    pub restricted: bool,
+    pub credential: CredentialRef,
+    pub generation: u64,
+}
+
+#[derive(Clone, PartialEq, Deserialize, Serialize)]
+pub(super) struct Root {
+    schema_version: u32,
+    pub revision: u64,
+    pub minecraft: Minecraft,
+    pub external: Connections,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub imports: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    retired_credentials: Vec<CredentialRef>,
+}
+
+impl Default for Root {
     fn default() -> Self {
         Self {
             schema_version: SCHEMA_VERSION,
-            device_roots: BTreeMap::new(),
-            extra: Map::new(),
+            revision: 0,
+            minecraft: Default::default(),
+            external: Default::default(),
+            imports: vec![],
+            retired_credentials: vec![],
         }
     }
 }
 
-impl FileData {
-    #[compat_scope]
-    fn decode(bytes: &[u8], principal: &str) -> Result<(Self, bool), AccountError> {
+impl Root {
+    pub(super) fn decode(bytes: &[u8]) -> Result<Self, AccountError> {
         let schema: Schema = serde_json::from_slice(bytes).map_err(|_| AccountError::Decode)?;
-        match schema.schema_version {
-            SCHEMA_VERSION => serde_json::from_slice(bytes)
-                .map(|file| (file, false))
-                .map_err(|_| AccountError::Decode),
-            #[compat(
-                reason = "Migrate flat accounts.json schemas 1..=3 into schema 4 device-user hierarchy",
-                remove_when = "accounts.json SCHEMA_VERSION is bumped to 5"
-            )]
-            1..SCHEMA_VERSION => {
-                let old: FlatAccounts =
-                    serde_json::from_slice(bytes).map_err(|_| AccountError::Decode)?;
-                Ok((old.migrate(principal)?, true))
+        if schema.schema_version != SCHEMA_VERSION {
+            return Err(AccountError::UnsupportedSchema(schema.schema_version));
+        }
+        let root: Self = serde_json::from_slice(bytes).map_err(|_| AccountError::Decode)?;
+        root.validate()?;
+        Ok(root)
+    }
+
+    pub(super) fn credentials(&self) -> impl Iterator<Item = CredentialRef> + '_ {
+        self.minecraft
+            .accounts
+            .iter()
+            .filter_map(|a| a.credential)
+            .chain(
+                [&self.external.sakurafrp, &self.external.shimu]
+                    .into_iter()
+                    .flatten()
+                    .map(|g| g.credential),
+            )
+    }
+
+    pub(super) fn validate(&self) -> Result<(), AccountError> {
+        let mut records = HashSet::new();
+        let mut credentials = HashSet::new();
+        for account in &self.minecraft.accounts {
+            if !account.has_expected_provider() {
+                return Err(AccountError::InvalidServer);
             }
-            unsupported => Err(AccountError::UnsupportedSchema(unsupported)),
+            if account.record_id.is_nil()
+                || !records.insert(account.record_id)
+                || account.name.trim().is_empty()
+                || account.name.chars().any(char::is_control)
+            {
+                return Err(AccountError::InvalidHierarchy);
+            }
         }
+        if self
+            .minecraft
+            .selected
+            .is_some_and(|id| !records.contains(&id))
+            || self.credentials().any(|key| !credentials.insert(key))
+        {
+            return Err(AccountError::InvalidHierarchy);
+        }
+        Ok(())
+    }
+
+    pub(super) fn publish(&mut self, paths: &AccountPaths) -> Result<(), AccountError> {
+        self.validate()?;
+        self.revision = self
+            .revision
+            .checked_add(1)
+            .ok_or(AccountError::InvalidHierarchy)?;
+        publish(&paths.document(), self)
+    }
+
+    pub(super) fn find(&self, key: AccountKey) -> Result<&McAccount, AccountError> {
+        self.minecraft
+            .accounts
+            .iter()
+            .find(|a| a.key() == key)
+            .ok_or(AccountError::Missing)
+    }
+    pub(super) fn selected(&self) -> Option<AccountKey> {
+        let id = self.minecraft.selected?;
+        self.minecraft
+            .accounts
+            .iter()
+            .find(|a| a.record_id == id)
+            .map(McAccount::key)
+    }
+    pub(super) fn selected_mut(&mut self, key: AccountKey) -> Result<&mut McAccount, AccountError> {
+        if self.minecraft.selected != Some(key.record()) {
+            return Err(AccountError::SelectionChanged);
+        }
+        self.minecraft
+            .accounts
+            .iter_mut()
+            .find(|a| a.key() == key)
+            .ok_or(AccountError::Missing)
+    }
+    pub(super) fn select(&mut self, key: Option<AccountKey>) -> Result<bool, AccountError> {
+        if let Some(k) = key {
+            self.find(k)?;
+        }
+        let changed = self.selected() != key;
+        self.minecraft.selected = key.map(AccountKey::record);
+        Ok(changed)
+    }
+
+    pub(super) fn remove(
+        &mut self,
+        key: AccountKey,
+    ) -> Result<(Option<CredentialRef>, bool), AccountError> {
+        let credential = self.find(key)?.credential;
+        let selected = self.selected() == Some(key);
+        if selected {
+            self.minecraft.selected = None;
+        }
+        self.minecraft
+            .accounts
+            .retain(|a| a.record_id != key.record());
+        self.retire(credential);
+        Ok((credential, selected))
+    }
+
+    pub(super) fn retire(&mut self, keys: impl IntoIterator<Item = CredentialRef>) {
+        self.retired_credentials.extend(keys)
+    }
+    pub(super) fn activate(&mut self, key: CredentialRef) {
+        self.retired_credentials.retain(|k| *k != key)
+    }
+    pub(super) fn has_retired(&self) -> bool {
+        !self.retired_credentials.is_empty()
+    }
+    pub(super) fn is_retired(&self, key: CredentialRef) -> bool {
+        self.retired_credentials.contains(&key)
     }
 }
 
-#[compat(
-    reason = "Decode flat accounts.json schemas 1..=3 during migration to schema 4",
-    remove_when = "accounts.json SCHEMA_VERSION is bumped to 5"
-)]
-#[derive(Deserialize)]
-struct FlatAccounts {
-    #[serde(rename = "schema_version")]
-    _schema: u32,
-    accounts: Vec<McAccount>,
-    selected: Option<AccountId>,
-    #[serde(default)]
-    retired_credentials: Vec<CredentialRef>,
-    #[serde(flatten)]
-    extra: Map<String, Value>,
-}
-
-#[compat(
-    reason = "Convert flat accounts.json schemas 1..=3 into schema 4 device-user roots",
-    remove_when = "accounts.json SCHEMA_VERSION is bumped to 5"
-)]
-impl FlatAccounts {
-    fn migrate(self, principal: &str) -> Result<FileData, AccountError> {
-        let mut file = FileData {
-            extra: self.extra,
-            ..FileData::default()
-        };
-        let mut root_extra = Map::new();
-        if let Some(value) = file.extra.remove("device_roots") {
-            root_extra.insert("device_roots".to_owned(), value);
-        }
-        let root = DeviceRootUser::from_flat(
-            self.accounts,
-            self.selected,
-            self.retired_credentials,
-            root_extra,
-        );
-        file.device_roots.insert(
-            principal.to_owned(),
-            serde_json::to_value(root)
-                .map_err(io::Error::other)
-                .map_err(AccountError::Write)?,
-        );
-        Ok(file)
-    }
+pub(super) fn publish(path: &Path, value: &impl Serialize) -> Result<(), AccountError> {
+    let mut file = AtomicFile::new(path).map_err(AccountError::Write)?;
+    let encoded = serde_json::to_vec_pretty(value)
+        .map_err(io::Error::other)
+        .map_err(AccountError::Write)?;
+    file.file()
+        .write_all(&encoded)
+        .map_err(AccountError::Write)?;
+    file.commit_durable(path).map_err(AccountError::Write)
 }

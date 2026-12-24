@@ -4,7 +4,7 @@
 //! Applies account snapshots after the request's terminal event.
 
 use axlauncher_core::desktop::accounts::{
-    AccountRequestSettled, AccountSessionApplied, LaunchAccountSettled, root_scope,
+    AccountRequestSettled, AccountSessionApplied, LaunchAccountSettled,
 };
 use axlauncher_core::desktop::events::{EventScope, EventView, ReserveError, RootScope};
 use axlauncher_ui::{AppContext, Context, Task};
@@ -59,13 +59,19 @@ pub(super) fn accept_account_snapshot(
     snapshot: &mut Option<AccountSnapshot>,
     session: &mut AccountRootSession,
     root: RootScope,
-    root_loaded: bool,
     slot: AccountSnapshotSlot,
 ) {
     let Some(next) = next else { return };
+    let revision = next.revision();
+    if snapshot
+        .as_ref()
+        .is_some_and(|old| old.revision() > revision)
+    {
+        return;
+    }
     let changed = snapshot.as_ref() != Some(&next);
     *snapshot = Some(next);
-    slot.applied(session, root, root_loaded, changed);
+    slot.applied(session, root, revision, changed);
 }
 
 impl RootView {
@@ -88,12 +94,14 @@ impl RootView {
         event: &EventView<AccountSessionApplied>,
         cx: &mut Context<'_, Self>,
     ) {
-        let (AccountSessionApplied::RootChanged { root }
-        | AccountSessionApplied::Snapshot { root }) = *event.payload();
+        let (AccountSessionApplied::Initialized { root, .. }
+        | AccountSessionApplied::Snapshot { root, .. }) = *event.payload();
         if self
-            .paths
+            .accounts
+            .read(cx)
+            .service
             .as_ref()
-            .is_some_and(|paths| root == root_scope(paths.identity(), &self.events))
+            .is_some_and(|service| service.root() == root)
         {
             #[cfg(feature = "dev-tools")]
             self.invalidate_inspection();

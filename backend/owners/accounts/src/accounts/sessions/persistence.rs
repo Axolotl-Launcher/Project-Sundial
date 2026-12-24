@@ -5,97 +5,145 @@
 
 use crate::model::Persistence;
 use axlauncher_spi::credentials::CredentialStore;
-use uuid::Uuid;
 
 use super::{
-    AccountError, AccountId, AccountKey, AccountService, Cached, CredentialRef, LauncherId,
-    McAccount, MicrosoftError, SignInCommit, yggdrasil,
+    AccountError, AccountId, AccountKey, AccountService, Cached, CredentialRef, McAccount,
+    MicrosoftError, SignInCommit, yggdrasil,
 };
 
 impl<S: CredentialStore> AccountService<S> {
     pub(super) fn persist(
         &self,
-        launcher: LauncherId,
-        account: McAccount,
-        expected: Option<AccountId>,
+        mut account: McAccount,
+        expected: Option<(AccountKey, u64)>,
         secret: &str,
         commit: &SignInCommit,
-    ) -> Result<(Option<CredentialRef>, bool, bool), AccountError> {
+    ) -> Result<(AccountKey, Option<CredentialRef>, u64, bool, bool), AccountError> {
+        let mut tx = self.file.lock()?;
         if !commit.is_pending() {
             return Err(AccountError::Cancelled);
         }
-        let result = self.persist_locked(launcher, account, expected, secret, commit);
-        let _ = self.cleanup_retired(None);
-        result
-    }
-
-    fn persist_locked(
-        &self,
-        launcher: LauncherId,
-        account: McAccount,
-        expected: Option<AccountId>,
-        secret: &str,
-        commit: &SignInCommit,
-    ) -> Result<(Option<CredentialRef>, bool, bool), AccountError> {
-        let mut transaction = self.file.lock()?;
-        if !commit.is_pending() {
-            return Err(AccountError::Cancelled);
+        let mut old = None;
+        if let Some((key, generation)) = expected {
+            let previous = tx.root.find(key)?;
+            if previous.generation != generation {
+                return Err(AccountError::SelectionChanged);
+            }
+            account.record_id = key.record();
+            account.generation = generation;
+            account.wardrobe = previous.wardrobe.clone();
+            account.extra = previous.extra.clone();
+            old = previous.credential;
+        } else if tx
+            .root
+            .minecraft
+            .accounts
+            .iter()
+            .any(|a| a.id == account.id)
+        {
+            return Err(AccountError::Existing);
         }
-        let old = match transaction.credential(AccountKey::new(launcher, account.id)) {
-            Ok(credential) => credential,
-            Err(AccountError::Missing) => None,
-            Err(error) => return Err(error),
-        };
-        if let Some(expected) = expected {
-            transaction.credential(AccountKey::new(launcher, expected))?;
-        }
-        let key = CredentialRef::Scoped {
-            key: Uuid::new_v4(),
-        };
-        // Reserve before touching the keyring so a failed or interrupted save is recoverable.
-        transaction.update(|root| {
-            root.retire([key]);
+        let key = account.key();
+        let changed = tx.root.selected() != Some(key);
+        let fresh = CredentialRef::new();
+        tx.update(|root| {
+            root.retire([fresh]);
             Ok(())
         })?;
-        let persisted = self
-            .store
-            .write(&self.file.credential_key(key), secret)
-            .is_ok();
+        let persisted = fresh.save(&self.store, secret).is_ok();
         if !commit.begin_commit() {
+            tx.cleanup_retired(Some(fresh), |key| self.store.remove(&key.name()).is_ok())?;
             return Err(AccountError::Cancelled);
         }
-        let fresh = persisted.then_some(key);
-        let (credential, changed) = transaction.update(|root| {
-            let changed = root.launcher(launcher)?.selection() != Some(account.id);
-            let credential = root.remember(launcher, account, old, fresh)?;
-            Ok((credential, changed))
+        account.credential = if persisted { Some(fresh) } else { old };
+        if persisted && expected.is_some() {
+            account.generation = account
+                .generation
+                .checked_add(1)
+                .ok_or(AccountError::InvalidHierarchy)?
+        }
+        let result = (
+            key,
+            account.credential,
+            account.generation,
+            persisted,
+            changed,
+        );
+        tx.update(|root| {
+            if persisted {
+                root.activate(fresh);
+                root.retire(old);
+            }
+            root.minecraft.accounts.retain(|a| a.key() != key);
+            root.minecraft.accounts.push(account);
+            root.minecraft.selected = Some(key.record());
+            Ok(())
         })?;
-        Ok((credential, persisted, changed))
+        Ok(result)
+    }
+
+    pub(super) fn check_generation(
+        &self,
+        key: AccountKey,
+        generation: u64,
+    ) -> Result<(), AccountError> {
+        if self.generation(key)? != generation {
+            return Err(AccountError::SelectionChanged);
+        }
+        Ok(())
+    }
+
+    pub(super) fn rotate(
+        &self,
+        key: AccountKey,
+        previous: CredentialRef,
+        cached: &mut Cached,
+        secret: &str,
+    ) -> Result<(), AccountError> {
+        let mut tx = self.file.lock()?;
+        let current = tx.root.find(key)?;
+        if current.credential != Some(previous) || current.generation != cached.generation {
+            return Err(AccountError::SelectionChanged);
+        }
+        let fresh = CredentialRef::new();
+        tx.update(|root| {
+            root.retire([fresh]);
+            Ok(())
+        })?;
+        if fresh.save(&self.store, secret).is_err() {
+            cached.session_only = true;
+            return Ok(());
+        }
+        let generation = tx.update(|root| {
+            root.activate(fresh);
+            root.retire([previous]);
+            let account = root
+                .minecraft
+                .accounts
+                .iter_mut()
+                .find(|a| a.key() == key)
+                .ok_or(AccountError::Missing)?;
+            account.generation = account
+                .generation
+                .checked_add(1)
+                .ok_or(AccountError::InvalidHierarchy)?;
+            account.credential = Some(fresh);
+            Ok(account.generation)
+        })?;
+        cached.generation = generation;
+        cached.credential = Some(fresh);
+        cached.session_only = false;
+        tx.cleanup_retired(Some(previous), |k| self.store.remove(&k.name()).is_ok())?;
+        Ok(())
     }
 
     pub(super) fn cleanup_retired(
         &self,
         target: Option<CredentialRef>,
     ) -> Result<bool, AccountError> {
-        self.file.lock()?.cleanup_retired(target, |key| {
-            self.store.remove(&self.file.credential_key(key)).is_ok()
-        })
-    }
-
-    pub(super) fn write_current_secret(
-        &self,
-        key: AccountKey,
-        credential: CredentialRef,
-        secret: &str,
-    ) -> Result<bool, AccountError> {
-        let transaction = self.file.lock()?;
-        if transaction.credential(key)? != Some(credential) {
-            return Err(AccountError::Missing);
-        }
-        Ok(self
-            .store
-            .write(&self.file.credential_key(credential), secret)
-            .is_ok())
+        self.file
+            .lock()?
+            .cleanup_retired(target, |key| self.store.remove(&key.name()).is_ok())
     }
 
     pub(super) fn persistence(&self, account: &McAccount, cached: Option<&Cached>) -> Persistence {
@@ -111,7 +159,7 @@ impl<S: CredentialStore> AccountService<S> {
         let Some(key) = account.credential else {
             return Persistence::SignInRequired;
         };
-        match self.store.read(&self.file.credential_key(key)) {
+        match self.store.read(&key.name()) {
             Ok(Some(secret)) if usable_credential(account.id, &secret) => Persistence::Saved,
             Ok(_) => Persistence::SignInRequired,
             Err(_) => Persistence::StoreUnavailable,

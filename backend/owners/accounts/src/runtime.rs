@@ -8,6 +8,7 @@ use axlauncher_spi::Cancellation;
 use axlauncher_storage::DataDir;
 use std::{
     collections::HashMap,
+    path::Path,
     sync::{Arc, Mutex},
     thread::{self, JoinHandle},
 };
@@ -135,7 +136,7 @@ async fn run(mut receiver: mpsc::Receiver<Request>, stop: Cancellation) {
             Some(result)=tasks.join_next(),if !tasks.is_empty()=>if result.is_err(){sessions.clear();},
             next=receiver.recv(),if tasks.len()<LIMIT=>{
                 let Some(request)=next else{break};
-                let root=request.data.identity().to_owned();
+                let root=request.data.account_home().map(Path::to_owned);
                 let accounts=sessions.entry(root).or_insert_with(Session::default).clone();
                 tasks.spawn_local(execute(accounts,request,stop.clone()));
             }

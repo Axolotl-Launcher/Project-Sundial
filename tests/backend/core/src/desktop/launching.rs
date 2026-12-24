@@ -40,7 +40,7 @@ fn a_saved_offline_player_does_not_bypass_account_resolution() {
         Registration,
     };
 
-    use crate::desktop::accounts::{AccountId, LaunchAccountSettled, LauncherId};
+    use crate::desktop::accounts::{AccountId, LaunchAccountSettled};
 
     struct Settled(mpsc::Sender<LaunchAccountSettled>);
 
@@ -74,7 +74,7 @@ fn a_saved_offline_player_does_not_bypass_account_resolution() {
         &lifecycle.events(),
     );
     let key = AccountKey::new(
-        LauncherId::new("ac623055-ddf7-4b0c-bf84-add27126654f".parse().unwrap()),
+        "ac623055-ddf7-4b0c-bf84-add27126654f".parse().unwrap(),
         AccountId::Offline("b50ad385-829d-3141-a216-7e7d7539ba7f".parse().unwrap()),
     );
     let player = Player::Saved {

@@ -23,7 +23,7 @@ use super::events::{DesktopEvents, RequestCompletion, RootEvents, RootScope, pub
 
 pub use axlauncher_accounts::model::{
     Account, AccountCommit, AccountId, AccountKey, AccountSnapshot, Change, ChoiceId,
-    CommittedChange, LauncherAccount, LauncherId, Method, Persistence, Profile, SelectionChange,
+    CommittedChange, Method, Persistence, Profile, SelectionChange,
 };
 pub use axlauncher_network_spi::ServiceHost as SignInProxy;
 mod sign_in;
@@ -81,15 +81,26 @@ pub struct DesktopAccounts {
     session: Uuid,
 }
 
-/// The account lane for a data root. The device-user digest stays in the worker.
-pub fn root_scope(root: &std::path::Path, events: &DesktopEvents) -> RootScope {
-    events.root_events(root).scope()
+/// User accounts remain available when game storage fails to load.
+pub fn for_user(events: &DesktopEvents) -> Result<Arc<DesktopAccounts>, String> {
+    if !crate::desktop::system_access::enabled() {
+        return Err("User account storage is disabled in this process.".into());
+    }
+    let data = axlauncher_storage::AccountPaths::current()
+        .and_then(|paths| paths.context())
+        .map_err(|error| error.to_string())?;
+    Ok(for_root(data, events))
 }
 
 /// A fresh handle keeps its session identity even across service restarts.
 pub fn for_root(data: impl Into<DataRoot>, events: &DesktopEvents) -> Arc<DesktopAccounts> {
     let data = data.into().0;
-    let root = events.root_events(data.identity());
+    let data = if data.account_home().is_none() && !crate::desktop::system_access::enabled() {
+        data.with_isolated_accounts()
+    } else {
+        data
+    };
+    let root = events.account_events(data.account_home());
     Arc::new(DesktopAccounts {
         client: Client::new(
             data,
@@ -268,8 +279,8 @@ impl DesktopAccounts {
 /// An accepted account snapshot changed the view within the current desktop session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccountSessionApplied {
-    RootChanged { root: RootScope },
-    Snapshot { root: RootScope },
+    Initialized { root: RootScope, revision: u64 },
+    Snapshot { root: RootScope, revision: u64 },
 }
 
 impl EventPayload for AccountSessionApplied {
@@ -296,14 +307,14 @@ impl AccountSnapshotSlot {
         self,
         session: &mut AccountRootSession,
         root: RootScope,
-        root_loaded: bool,
+        revision: u64,
         changed: bool,
     ) {
-        let change = if root_loaded && session.0 != Some(root) {
+        let change = if session.0 != Some(root) {
             session.0 = Some(root);
-            AccountSessionApplied::RootChanged { root }
+            AccountSessionApplied::Initialized { root, revision }
         } else if changed {
-            AccountSessionApplied::Snapshot { root }
+            AccountSessionApplied::Snapshot { root, revision }
         } else {
             return;
         };

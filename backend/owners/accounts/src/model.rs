@@ -1,7 +1,5 @@
 //! Account view data and private account requests, without credential-store references.
 
-use std::{fmt, fmt::Display};
-
 use axlauncher_network_spi::ServiceHost;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -9,21 +7,6 @@ use uuid::Uuid;
 pub use axlauncher_spi::Cancellation as SignInCommit;
 
 pub use crate::wardrobe::{Cape, SavedSkin, SkinEdit, Wardrobe};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct LauncherId(Uuid);
-
-impl LauncherId {
-    pub fn new(uuid: Uuid) -> Self {
-        Self(uuid)
-    }
-}
-
-impl Display for LauncherId {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        self.0.fmt(formatter)
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "uuid", rename_all = "snake_case")]
@@ -47,22 +30,19 @@ impl AccountId {
     }
 }
 
-/// A Minecraft identity within one launcher account.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+/// A stable local record plus the provider-qualified identity passed to Minecraft.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AccountKey {
-    launcher: LauncherId,
+    record: Uuid,
     id: AccountId,
 }
-
 impl AccountKey {
-    pub fn new(launcher: LauncherId, id: AccountId) -> Self {
-        Self { launcher, id }
+    pub fn new(record: Uuid, id: AccountId) -> Self {
+        Self { record, id }
     }
-
-    pub fn launcher(self) -> LauncherId {
-        self.launcher
+    pub fn record(self) -> Uuid {
+        self.record
     }
-
     pub fn id(self) -> AccountId {
         self.id
     }
@@ -88,9 +68,9 @@ impl Server {
     }
 }
 
-#[derive(PartialEq, Eq, Serialize, Deserialize)]
+#[derive(PartialEq, Eq)]
 pub struct Account {
-    id: AccountId,
+    key: AccountKey,
     name: String,
     server: Option<Server>,
     persistence: Option<Persistence>,
@@ -98,21 +78,24 @@ pub struct Account {
 
 impl Account {
     pub fn new(
-        id: AccountId,
+        key: AccountKey,
         name: String,
         server: Option<Server>,
         persistence: Option<Persistence>,
     ) -> Self {
         Self {
-            id,
+            key,
             name,
             server,
             persistence,
         }
     }
 
+    pub fn key(&self) -> AccountKey {
+        self.key
+    }
     pub fn id(&self) -> AccountId {
-        self.id
+        self.key.id()
     }
 
     pub fn name(&self) -> &str {
@@ -124,7 +107,7 @@ impl Account {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Persistence {
     Saved,
     SessionOnly,
@@ -132,42 +115,24 @@ pub enum Persistence {
     StoreUnavailable,
 }
 
-#[derive(PartialEq, Eq, Serialize, Deserialize)]
+#[derive(PartialEq, Eq)]
 pub struct AccountSnapshot {
-    other_players: Vec<(AccountKey, String)>,
+    revision: u64,
     wardrobe: Wardrobe,
-    launchers: Vec<LauncherAccount>,
-    launcher: LauncherId,
     accounts: Vec<Account>,
-    selected: Option<AccountId>,
+    selected: Option<AccountKey>,
 }
-
 impl AccountSnapshot {
-    pub fn new(
-        launchers: Vec<LauncherAccount>,
-        launcher: LauncherId,
-        accounts: Vec<Account>,
-        selected: Option<AccountId>,
-    ) -> Self {
+    pub fn new(revision: u64, accounts: Vec<Account>, selected: Option<AccountKey>) -> Self {
         Self {
-            other_players: Vec::new(),
-            wardrobe: Wardrobe::default(),
-            launchers,
-            launcher,
+            revision,
             accounts,
             selected,
+            wardrobe: Wardrobe::default(),
         }
     }
-
-    pub fn with_other_players(mut self, players: Vec<(AccountKey, String)>) -> Self {
-        self.other_players = players;
-        self
-    }
-
-    pub fn other_players(&self) -> impl Iterator<Item = (AccountKey, &str)> {
-        self.other_players
-            .iter()
-            .map(|(key, name)| (*key, name.as_str()))
+    pub fn revision(&self) -> u64 {
+        self.revision
     }
 
     pub fn with_wardrobe(mut self, wardrobe: Wardrobe) -> Self {
@@ -183,14 +148,6 @@ impl AccountSnapshot {
         self.wardrobe.offline.as_ref()
     }
 
-    pub fn launchers(&self) -> impl ExactSizeIterator<Item = &LauncherAccount> {
-        self.launchers.iter()
-    }
-
-    pub fn launcher(&self) -> LauncherId {
-        self.launcher
-    }
-
     pub fn iter(&self) -> impl ExactSizeIterator<Item = &Account> {
         self.accounts.iter()
     }
@@ -199,48 +156,28 @@ impl AccountSnapshot {
         let selected = self.selected?;
         self.accounts
             .iter()
-            .find(|account| account.id() == selected)
+            .find(|account| account.key() == selected)
     }
 
     pub fn selected_key(&self) -> Option<AccountKey> {
-        Some(AccountKey::new(self.launcher, self.selected()?.id()))
+        self.selected
     }
 
-    pub fn persistence(&self, id: AccountId) -> Option<Persistence> {
+    pub fn persistence(&self, key: AccountKey) -> Option<Persistence> {
         self.accounts
             .iter()
-            .find(|account| account.id() == id)?
+            .find(|account| account.key() == key)?
             .persistence
     }
 }
 
-#[derive(PartialEq, Eq, Serialize, Deserialize)]
-pub struct LauncherAccount {
-    id: LauncherId,
-    name: Option<String>,
-}
-
-impl LauncherAccount {
-    pub fn new(id: LauncherId, name: Option<String>) -> Self {
-        Self { id, name }
-    }
-
-    pub fn id(&self) -> LauncherId {
-        self.id
-    }
-
-    pub fn name(&self) -> Option<&str> {
-        self.name.as_deref()
-    }
-}
-
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone)]
 pub struct Profile {
     id: Uuid,
     name: String,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ChoiceId(Uuid);
 
 impl ChoiceId {
@@ -263,7 +200,7 @@ impl Profile {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Method {
     Browser,
     Device,
@@ -271,20 +208,12 @@ pub enum Method {
 
 pub enum Change {
     Read,
-    CreateLauncher {
-        name: String,
-    },
-    SelectLauncher(LauncherId),
-    SwitchPlayer(AccountKey),
     AddOffline {
-        launcher: LauncherId,
         name: String,
         uuid: String,
     },
-    Select {
-        launcher: LauncherId,
-        id: Option<AccountId>,
-    },
+    Select(Option<AccountKey>),
+    Import(std::path::PathBuf),
     Remove(AccountKey),
     Skin {
         key: AccountKey,
@@ -294,35 +223,22 @@ pub enum Change {
 }
 
 /// A credential-free mutation that the account service committed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommittedChange {
-    LauncherCreated(LauncherId),
-    LauncherSelected(LauncherId),
+    Imported,
     OfflineAdded(AccountKey),
-    MinecraftSelected {
-        launcher: LauncherId,
-        selected: Option<AccountId>,
-    },
+    MinecraftSelected(Option<AccountKey>),
     SignedIn(AccountKey),
     Removed(AccountKey),
     SkinChanged(AccountKey),
 }
 
 /// The selection changed by an account commit, without names or credentials.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum SelectionChange {
-    Launcher {
-        launcher: LauncherId,
-        minecraft: Option<AccountId>,
-    },
-    Minecraft {
-        launcher: LauncherId,
-        selected: Option<AccountId>,
-    },
-}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SelectionChange(pub Option<AccountKey>);
 
-/// A mutation receipt emitted before the worker reads the next snapshot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// A mutation receipt emitted before the service reads the next snapshot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AccountCommit {
     change: CommittedChange,
     selection: Option<SelectionChange>,
@@ -345,17 +261,15 @@ impl AccountCommit {
 pub enum Action {
     Change(Change),
     Microsoft {
-        launcher: LauncherId,
         method: Method,
-        expected: Option<AccountId>,
+        expected: Option<AccountKey>,
         proxy: Option<ServiceHost>,
     },
     Yggdrasil {
-        launcher: LauncherId,
         url: String,
         username: String,
         password: String,
-        expected: Option<AccountId>,
+        expected: Option<AccountKey>,
     },
     Choose {
         choice: ChoiceId,

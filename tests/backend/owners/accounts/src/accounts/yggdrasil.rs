@@ -13,7 +13,7 @@ use crate::accounts::{AccountError, AccountService, LaunchIdentity, yggdrasil};
 use crate::model::Persistence;
 use crate::test_support::TempRoot;
 use axlauncher_spi::credentials::CredentialStore;
-use axlauncher_storage::{DataDir, Document};
+use axlauncher_storage::{AccountPaths, DataDir};
 
 const ROOT: &str = "https://accounts.example.test/api/yggdrasil";
 const PROFILE: &str = "d35cea1bfd1244bdab192183f93a50b6";
@@ -172,8 +172,10 @@ async fn verified(provider: &Provider) -> yggdrasil::VerifiedAccount {
 #[tokio::test]
 async fn binds_a_profile_persists_only_tokens_and_refreshes_after_restart() {
     let temp = TempRoot::new();
-    let data = DataDir::isolated(temp.path()).unwrap();
-    let path = data.document(Document::Accounts);
+    let data = DataDir::isolated(temp.path())
+        .unwrap()
+        .with_isolated_accounts();
+    let path = AccountPaths::for_data(&data).unwrap().document();
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(
         &path,
@@ -182,10 +184,10 @@ async fn binds_a_profile_persists_only_tokens_and_refreshes_after_restart() {
     .unwrap();
     let keyring = CredentialMemory::default();
     let service = AccountService::new(data.clone(), &keyring).unwrap();
-    let launcher = service.snapshot().await.unwrap().launcher();
+
     let sign_in = Provider::new(ROOT, [Step::Metadata, Step::Authenticate, Step::Bind]);
     service
-        .remember_yggdrasil(launcher, verified(&sign_in).await, None)
+        .remember_yggdrasil(verified(&sign_in).await, None)
         .await
         .unwrap();
     sign_in.complete();
@@ -218,22 +220,24 @@ async fn binds_a_profile_persists_only_tokens_and_refreshes_after_restart() {
 #[tokio::test]
 async fn separates_servers_and_reports_revoked_sessions() {
     let temp = TempRoot::new();
-    let data = DataDir::isolated(temp.path()).unwrap();
+    let data = DataDir::isolated(temp.path())
+        .unwrap()
+        .with_isolated_accounts();
     let keyring = CredentialMemory::default();
     let service = AccountService::new(data.clone(), &keyring).unwrap();
-    let launcher = service.snapshot().await.unwrap().launcher();
+
     let first = Provider::new(ROOT, [Step::Metadata, Step::Authenticate, Step::Bind]);
     let other = Provider::new(
         "https://other.example.test",
         [Step::Metadata, Step::Authenticate, Step::Bind],
     );
     service
-        .remember_yggdrasil(launcher, verified(&first).await, None)
+        .remember_yggdrasil(verified(&first).await, None)
         .await
         .unwrap();
     let key = service.snapshot().await.unwrap().selected_key().unwrap();
     service
-        .remember_yggdrasil(launcher, verified(&other).await, None)
+        .remember_yggdrasil(verified(&other).await, None)
         .await
         .unwrap();
     assert_eq!(service.snapshot().await.unwrap().iter().len(), 2);
@@ -245,7 +249,7 @@ async fn separates_servers_and_reports_revoked_sessions() {
     ));
     expired.complete();
     assert_eq!(
-        reopened.snapshot().await.unwrap().persistence(key.id()),
+        reopened.snapshot().await.unwrap().persistence(key),
         Some(Persistence::SignInRequired)
     );
 }

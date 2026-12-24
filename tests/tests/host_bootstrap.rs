@@ -42,7 +42,6 @@ fn host_owns_bootstrap_and_frontend_handoff() {
         "Stage::Config",
         "Stage::Secrets",
         "Stage::Storage",
-        "Stage::Identity",
         "Stage::Accounts",
         "Stage::ContentProviders",
     ] {

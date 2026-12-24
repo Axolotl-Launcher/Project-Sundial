@@ -2,8 +2,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::model::{
-    AccountCommit, AccountId, AccountKey, ChoiceId, CommittedChange, LauncherId, Method, Profile,
-    Reply, SelectionChange,
+    AccountCommit, AccountKey, ChoiceId, CommittedChange, Method, Profile, Reply, SelectionChange,
 };
 use crate::runtime::Responder;
 use axlauncher_network::auth::{AuthHttp, BrowserCallback, CallbackError};
@@ -21,13 +20,15 @@ use super::{Accounts, auth};
 pub(super) type Choices = HashMap<ChoiceId, (Target, yggdrasil::ProfileChoice)>;
 
 pub(super) struct Target {
-    launcher: LauncherId,
-    expected: Option<AccountId>,
+    key: Option<AccountKey>,
+    expected: Option<(AccountKey, u64)>,
 }
-
 impl Target {
-    pub(super) fn new(launcher: LauncherId, expected: Option<AccountId>) -> Self {
-        Self { launcher, expected }
+    pub(super) fn new(key: Option<AccountKey>) -> Self {
+        Self {
+            key,
+            expected: None,
+        }
     }
 }
 
@@ -45,14 +46,19 @@ pub(super) enum ThirdParty {
 }
 
 impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
-    async fn validate(&self, target: &Target) -> Result<(), String> {
-        let service = self.service.clone();
-        let (launcher, expected) = (target.launcher, target.expected);
-        super::blocking(move || service.require_launcher(launcher, expected))
-            .await?
-            .map_err(|e| e.to_string())
+    async fn validate(&self, mut target: Target) -> Result<Target, String> {
+        if let Some(key) = target.key {
+            let service = self.service.clone();
+            let generation = super::blocking(move || service.generation(key))
+                .await?
+                .map_err(|e| e.to_string())?;
+            if target.expected.is_some_and(|(_, old)| old != generation) {
+                return Err(AccountError::SelectionChanged.to_string());
+            }
+            target.expected = Some((key, generation));
+        }
+        Ok(target)
     }
-
     pub(super) async fn microsoft(
         &self,
         method: Method,
@@ -61,7 +67,7 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
         reply: &Responder,
         commit: &SignInCommit,
     ) -> Result<(), String> {
-        self.validate(&target).await?;
+        let target = self.validate(target).await?;
         let network = auth(self.dns, proxy)?;
         let verified = tokio::select! {
             biased;
@@ -74,7 +80,7 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
                 let commit = commit.clone();
                 super::run_storage(async move {
                     service
-                        .remember_with_commit(target.launcher, verified, target.expected, &commit)
+                        .remember_with_commit(verified, target.expected, &commit)
                         .await
                 })
                 .await?
@@ -108,12 +114,7 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
                         let commit = commit.clone();
                         super::run_storage(async move {
                             service
-                                .remember_yggdrasil_with_commit(
-                                    target.launcher,
-                                    verified,
-                                    target.expected,
-                                    &commit,
-                                )
+                                .remember_yggdrasil_with_commit(verified, target.expected, &commit)
                                 .await
                         })
                         .await?
@@ -162,7 +163,7 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
                 password,
                 target,
             } => {
-                self.validate(&target).await?;
+                let target = self.validate(target).await?;
                 (
                     target,
                     yggdrasil::sign_in(network, &url, &username, &password).await,
@@ -176,7 +177,7 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
                     .remove(&choice)
                     .ok_or(yggdrasil::YggdrasilError::Expired)
                     .map_err(|error| error.to_string())?;
-                self.validate(&target).await?;
+                let target = self.validate(target).await?;
                 (
                     target,
                     choice

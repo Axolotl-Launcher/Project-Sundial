@@ -12,13 +12,14 @@ use std::time::Duration;
 async fn waiting_for_a_browser_allows_reads_and_shutdown_releases_the_listener() {
     let directory = tempfile::tempdir().unwrap();
     let runtime = AccountRuntime::default();
-    let data = DataDir::isolated(directory.path()).unwrap();
+    let data = DataDir::isolated(directory.path())
+        .unwrap()
+        .with_isolated_accounts();
     let client = Client::new(data, runtime.clone(), DnsResolution::default);
     let (initial, _) = client.change(Change::Read, None).await.unwrap();
     for shutdown in [false, true] {
         let commit = Cancellation::default();
         let action = Action::Microsoft {
-            launcher: initial.launcher(),
             method: Method::Browser,
             expected: None,
             proxy: None,
@@ -56,9 +57,10 @@ async fn waiting_for_a_browser_allows_reads_and_shutdown_releases_the_listener()
 async fn dropping_a_response_does_not_drop_the_commit() {
     let directory = tempfile::tempdir().unwrap();
     let runtime = AccountRuntime::default();
-    let data = DataDir::isolated(directory.path()).unwrap();
+    let data = DataDir::isolated(directory.path())
+        .unwrap()
+        .with_isolated_accounts();
     let client = Client::new(data.clone(), runtime.clone(), DnsResolution::default);
-    let (snapshot, _) = client.change(Change::Read, None).await.unwrap();
     let (sender, receiver) = mpsc::channel(1);
     drop(receiver);
     let (sent, received) = tokio::sync::oneshot::channel();
@@ -67,7 +69,6 @@ async fn dropping_a_response_does_not_drop_the_commit() {
             data,
             dns: Default::default(),
             action: Action::Change(Change::AddOffline {
-                launcher: snapshot.launcher(),
                 name: "Test".into(),
                 uuid: String::new(),
             }),

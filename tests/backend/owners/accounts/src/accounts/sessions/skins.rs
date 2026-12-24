@@ -36,11 +36,13 @@ fn local() -> Result<Upload, AccountError> {
 #[tokio::test]
 async fn saved_skins_follow_the_player_and_survive_restart() {
     let directory = TempRoot::new();
-    let data = DataDir::isolated(directory.path()).unwrap();
+    let data = DataDir::isolated(directory.path())
+        .unwrap()
+        .with_isolated_accounts();
     let store = CredentialMemory::default();
     let service = AccountService::new(data.clone(), &store).unwrap();
-    let launcher = service.snapshot().await.unwrap().launcher();
-    let key = service.add_offline(launcher, "First", None).unwrap();
+
+    let key = service.add_offline("First", None).unwrap();
     for _ in 0..2 {
         service
             .edit_skin(key, SkinEdit::Save(sample()), local)
@@ -52,7 +54,7 @@ async fn saved_skins_follow_the_player_and_survive_restart() {
         previous: None,
     };
     service.edit_skin(key, edit, local).await.unwrap();
-    service.add_offline(launcher, "Second", None).unwrap();
+    service.add_offline("Second", None).unwrap();
     assert!(service.snapshot().await.unwrap().saved_skins().is_empty());
     assert!(
         service
@@ -61,7 +63,7 @@ async fn saved_skins_follow_the_player_and_survive_restart() {
             .is_err()
     );
     let reopened = AccountService::new(data, &store).unwrap();
-    reopened.select(launcher, Some(key.id())).unwrap();
+    reopened.select(Some(key)).unwrap();
     let snapshot = reopened.snapshot().await.unwrap();
     assert_eq!(snapshot.saved_skins().len(), 1);
     assert_eq!(snapshot.offline_skin().unwrap().png, sample().png);
@@ -82,14 +84,13 @@ async fn saved_skins_follow_the_player_and_survive_restart() {
 #[tokio::test]
 async fn online_skin_changes_upload_the_selected_variant_and_keep_previous_skin() {
     let directory = TempRoot::new();
-    let data = DataDir::isolated(directory.path()).unwrap();
+    let data = DataDir::isolated(directory.path())
+        .unwrap()
+        .with_isolated_accounts();
     let store = CredentialMemory::default();
     let service = AccountService::new(data, &store).unwrap();
-    let launcher = service.snapshot().await.unwrap().launcher();
-    service
-        .remember(launcher, verify().await, None)
-        .await
-        .unwrap();
+
+    service.remember(verify().await, None).await.unwrap();
     let key = service.snapshot().await.unwrap().selected_key().unwrap();
     let old = SavedSkin {
         name: "Steve".into(),
@@ -146,14 +147,13 @@ impl AuthNetwork for CapeService {
 #[tokio::test]
 async fn capes_belong_to_the_selected_microsoft_profile() {
     let directory = TempRoot::new();
-    let data = DataDir::isolated(directory.path()).unwrap();
+    let data = DataDir::isolated(directory.path())
+        .unwrap()
+        .with_isolated_accounts();
     let store = CredentialMemory::default();
     let service = AccountService::new(data, &store).unwrap();
-    let launcher = service.snapshot().await.unwrap().launcher();
-    service
-        .remember(launcher, verify().await, None)
-        .await
-        .unwrap();
+
+    service.remember(verify().await, None).await.unwrap();
     let key = service.snapshot().await.unwrap().selected_key().unwrap();
     assert!(service.capes(key, &CapeService(Uuid::nil())).await.is_err());
     let network = || Ok(CapeService(key.id().uuid()));
