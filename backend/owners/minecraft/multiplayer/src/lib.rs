@@ -13,7 +13,7 @@ pub use axlauncher_network::minecraft_status::rooms::{
 };
 pub use invite::Invite;
 pub use nodes::{Node, Probe, Probes};
-pub use terracotta::Terracotta;
+pub use terracotta::{RoomClient, Terracotta};
 pub use world::{Launch, World, Worlds};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +28,7 @@ pub enum Failure {
     Unreachable,
     Busy,
     Helper,
+    Download,
     Platform,
     Version,
     Port,

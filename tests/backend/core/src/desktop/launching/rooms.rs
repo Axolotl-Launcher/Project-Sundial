@@ -9,17 +9,14 @@ fn a_room_recovers_after_sporadic_misses_and_stops_after_three_in_a_row() {
     let mut misses = Misses::default();
     let mut view = Snapshot::default();
     assert_eq!(misses.observe(false, Failure::Lost), Ok(false));
-    refreshed(&mut view, None);
+    view.refresh_status(None);
     assert_eq!(view.phase, Phase::Degraded);
     assert_eq!(misses.observe(true, Failure::Lost), Ok(true));
-    refreshed(
-        &mut view,
-        Some(GameStatus {
-            version: "test".into(),
-            protocol: 1,
-            players: None,
-        }),
-    );
+    view.refresh_status(Some(GameStatus {
+        version: "test".into(),
+        protocol: 1,
+        players: None,
+    }));
     assert_eq!(view.phase, Phase::Active);
     assert_eq!(misses.observe(false, Failure::Lost), Ok(false));
     assert_eq!(misses.observe(false, Failure::Lost), Ok(false));

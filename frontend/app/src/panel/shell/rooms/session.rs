@@ -147,6 +147,7 @@ impl RootView {
             Failure::Password => "rooms.denied",
             Failure::Unreachable => "rooms.unreachable",
             Failure::Helper | Failure::Version | Failure::Client => "rooms.helper",
+            Failure::Download => "rooms.download-failed",
             Failure::Platform => "rooms.platform",
             Failure::Port => "rooms.bad-port",
             Failure::Interrupted | Failure::Timeout => "rooms.timeout",

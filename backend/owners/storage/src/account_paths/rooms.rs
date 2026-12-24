@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::AccountPaths;
+use crate::folders::{optional_file, require_file};
+use crate::{AccountPaths, AtomicFile, DataDir, DataPath, ScratchSpace, is_real_directory};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
@@ -9,6 +10,109 @@ use std::{
     path::{Path, PathBuf},
 };
 use tempfile::TempDir;
+
+const MAX_HELPER: usize = 64 * 1024 * 1024;
+
+/// Verified helper images are cached separately from user leases and session files.
+pub struct HelperCache {
+    data: DataDir,
+    executable: PathBuf,
+    digest: String,
+}
+
+impl HelperCache {
+    pub fn new(data: &DataDir, digest: &str) -> io::Result<Self> {
+        if digest.len() != 64
+            || !digest
+                .bytes()
+                .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        Ok(Self {
+            data: data.clone(),
+            executable: data.path(DataPath::Cache).join("room-helpers").join(digest),
+            digest: digest.to_owned(),
+        })
+    }
+
+    pub fn executable(&self) -> &Path {
+        &self.executable
+    }
+
+    pub fn scratch(&self) -> io::Result<(TempDir, PathBuf)> {
+        let scratch = self.data.scratch(ScratchSpace::Task)?;
+        let path = scratch.path().join("package");
+        Ok((scratch, path))
+    }
+
+    pub fn cached(&self) -> io::Result<bool> {
+        let result = self
+            .directories(false)
+            .and_then(|()| read_helper(&self.executable, &self.digest));
+        match result {
+            Ok(_) => Ok(true),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::InvalidData
+                ) =>
+            {
+                Ok(false)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    pub fn publish(&self, bytes: &[u8]) -> io::Result<()> {
+        verify_helper(bytes, &self.digest)?;
+        self.directories(true)?;
+        let mut staged = AtomicFile::new(&self.executable)?;
+        staged.file().write_all(bytes)?;
+        self.directories(false)?;
+        optional_file(&self.executable)?;
+        staged.commit(&self.executable)
+    }
+
+    fn directories(&self, create: bool) -> io::Result<()> {
+        let helpers = self
+            .executable
+            .parent()
+            .ok_or(io::ErrorKind::InvalidInput)?;
+        cache_directory(self.data.path(DataPath::Cache), create)?;
+        cache_directory(helpers, create)
+    }
+}
+
+fn cache_directory(dir: &Path, create: bool) -> io::Result<()> {
+    if create {
+        fs::create_dir_all(dir)?;
+    }
+    if !is_real_directory(&dir.symlink_metadata()?) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok(())
+}
+
+fn verify_helper(bytes: &[u8], expected: &str) -> io::Result<()> {
+    if bytes.len() > MAX_HELPER || hex::encode(Sha256::digest(bytes)) != expected {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    Ok(())
+}
+
+fn read_helper(path: &Path, expected: &str) -> io::Result<Vec<u8>> {
+    let bytes = bounded(path, MAX_HELPER)?;
+    verify_helper(&bytes, expected)?;
+    Ok(bytes)
+}
+
+fn stage_file(source: &Path, expected: &str, destination: &Path) -> io::Result<()> {
+    let bytes = read_helper(source, expected)?;
+    let mut file = File::create_new(destination)?;
+    file.write_all(&bytes)?;
+    file.sync_all()
+}
 
 pub struct Lease {
     _file: File,
@@ -25,7 +129,7 @@ impl Lease {
     fn claim(paths: &AccountPaths, name: &str) -> io::Result<Self> {
         let root = paths.room_root();
         fs::create_dir_all(&root)?;
-        if !crate::is_real_directory(&fs::symlink_metadata(&root)?) {
+        if !is_real_directory(&fs::symlink_metadata(&root)?) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         #[cfg(unix)]
@@ -66,10 +170,6 @@ impl Lease {
         fs::remove_file(self.journal())
     }
     pub fn stage(&self, source: &Path, expected: &str) -> io::Result<HelperFiles> {
-        let bytes = bounded(source, 64 * 1024 * 1024)?;
-        if hex::encode(Sha256::digest(&bytes)) != expected {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
         let dir = tempfile::Builder::new()
             .prefix("session-")
             .tempdir_in(&self.root)?;
@@ -78,9 +178,7 @@ impl Lease {
         } else {
             "room-helper"
         });
-        let mut file = File::create_new(&executable)?;
-        file.write_all(&bytes)?;
-        file.sync_all()?;
+        stage_file(source, expected, &executable)?;
         Ok(HelperFiles { dir, executable })
     }
 }
@@ -90,6 +188,9 @@ pub struct HelperFiles {
     executable: PathBuf,
 }
 impl HelperFiles {
+    pub fn stage_runtime(&self, source: &Path, expected: &str) -> io::Result<()> {
+        stage_file(source, expected, &self.directory().join("VCRUNTIME140.DLL"))
+    }
     pub fn executable(&self) -> &Path {
         &self.executable
     }
@@ -125,9 +226,7 @@ impl HelperFiles {
 }
 
 fn bounded(path: &Path, max: usize) -> io::Result<Vec<u8>> {
-    if !fs::symlink_metadata(path)?.is_file() {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
+    require_file(path)?;
     let mut bytes = Vec::new();
     File::open(path)?
         .take(max as u64 + 1)
@@ -137,3 +236,7 @@ fn bounded(path: &Path, max: usize) -> io::Result<Vec<u8>> {
     }
     Ok(bytes)
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/storage/src/account_paths/rooms.rs"]
+mod tests;

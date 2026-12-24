@@ -20,6 +20,8 @@ pub enum Phase {
     #[default]
     Idle,
     Preparing,
+    DownloadingTerracotta,
+    DownloadingSakura,
     Probing,
     Opening,
     Active,
@@ -38,6 +40,20 @@ pub struct Snapshot {
     pub active: Option<Active>,
     pub cleanup: bool,
 }
+
+impl Snapshot {
+    pub(in crate::desktop) fn refresh_status(&mut self, status: Option<GameStatus>) {
+        self.phase = if status.is_some() {
+            Phase::Active
+        } else {
+            Phase::Degraded
+        };
+        if let (Some(active), Some(status)) = (&mut self.active, status) {
+            active.status = status;
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Active {
     pub address: String,
@@ -184,6 +200,15 @@ impl Attempt {
 
     pub(in crate::desktop) fn canceled(&self) -> bool {
         *self.signal.borrow()
+    }
+    pub(in crate::desktop) fn probed(&self, probe: Probe) {
+        self.update(|view| view.probes.push(probe));
+    }
+    pub(in crate::desktop) fn activate(&self, active: Active) {
+        self.update(|s| {
+            s.phase = Phase::Active;
+            s.active = Some(active);
+        })
     }
     pub(in crate::desktop) fn update(&self, apply: impl FnOnce(&mut Snapshot)) {
         let mut slot = self.registry.lock();

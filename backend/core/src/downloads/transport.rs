@@ -32,6 +32,25 @@ static ROUTES: Mutex<Vec<((Route, DnsResolution), ReqwestNetwork)>> = Mutex::new
 pub(in crate::desktop) enum Route {
     Mirrors(MirrorSettings),
     Pack(PackOrigins, MirrorSettings),
+    RoomHelper,
+}
+
+fn helper_origin(url: &url::Url) -> bool {
+    url.scheme() == "https"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && matches!(
+            url.host_str(),
+            Some(
+                "github.com"
+                    | "release-assets.githubusercontent.com"
+                    | "objects.githubusercontent.com"
+                    | "gitee.com"
+                    | "foruda.gitee.com"
+                    | "nya.globalslb.net"
+            )
+        )
 }
 
 static CONTENT: Mutex<Option<MirrorSettings>> = Mutex::new(None);
@@ -55,6 +74,12 @@ impl Route {
     fn build(&self, dns: DnsResolution) -> Result<ReqwestNetwork, String> {
         let result = match self {
             Self::Mirrors(settings) => ReqwestNetwork::desktop_with_mirrors(settings.clone(), dns),
+            Self::RoomHelper => ReqwestNetwork::desktop_with_download_policy(
+                dns,
+                helper_origin,
+                None,
+                MirrorSettings::default(),
+            ),
             Self::Pack(origins, settings) => {
                 let allows: fn(&url::Url) -> bool = match origins {
                     PackOrigins::Modrinth => |url| PackOrigins::Modrinth.allows(url, true),

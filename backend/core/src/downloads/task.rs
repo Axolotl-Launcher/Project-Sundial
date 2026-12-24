@@ -224,6 +224,12 @@ impl StageHandle {
         StageDownloader::new(minecraft(options), self.progress())
     }
 
+    pub(in crate::desktop) fn room_downloader(&self) -> StageDownloader {
+        use super::download_transport::{Downloads, Route};
+        StageDownloader::new(Downloads::new(Route::RoomHelper), self.progress())
+            .with_cancellation(self.task.cancellation())
+    }
+
     pub fn pack_downloader(&self, origins: PackOrigins) -> StageDownloader {
         StageDownloader::new(
             super::download_transport::Downloads::new(super::download_transport::Route::pack(

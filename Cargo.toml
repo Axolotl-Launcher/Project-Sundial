@@ -120,8 +120,9 @@ md-5 = "0.11.0"
 sha1_smol = "1.0.1"
 sha2 = "0.11.1"
 
-xz2 = "0.1.7"
 # Archives: native extraction and modpack distribution inputs.
+tar = { version = "0.4.46", default-features = false }
+xz2 = "0.1.7"
 zip = { version = "9.8.1", default-features = false }
 
 fastnbt = "2.6.3"

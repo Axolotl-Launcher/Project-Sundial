@@ -14,14 +14,12 @@ use axlauncher_storage::{
 use serde::Deserialize;
 use std::{
     num::NonZeroU16,
-    path::Path,
+    path::PathBuf,
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
 use tokio::time::sleep;
 
-// Unmodified executable inside the upstream v0.4.2 Windows x86_64 release archive.
-const DIGEST: &str = "74c10568a7fea9c1d38cf8d2d4ca90baf1517f8e5a26c63d3349db70bc449796";
 const POLL: Duration = Duration::from_millis(500);
 
 pub struct Terracotta {
@@ -32,6 +30,11 @@ pub struct Terracotta {
     worker: u32,
     index: u32,
     destination: Option<NonZeroU16>,
+}
+
+pub struct RoomClient {
+    pub executable: PathBuf,
+    pub runtime: Option<PathBuf>,
 }
 
 #[derive(Deserialize)]
@@ -53,9 +56,14 @@ struct Info {
 }
 
 impl Terracotta {
+    /// Unmodified executable inside the upstream v0.4.2 Windows x86_64 archive.
+    pub const SHA256: &str = "74c10568a7fea9c1d38cf8d2d4ca90baf1517f8e5a26c63d3349db70bc449796";
+    pub const RUNTIME_SHA256: &str =
+        "475ab98b7722e965bd38c8fa6ed23502309582ccf294ff1061cb290c7988f0d1";
+
     pub async fn join(
         paths: &AccountPaths,
-        source: &Path,
+        source: &RoomClient,
         invite: &Invite,
         player: &str,
         probes: &Probes,
@@ -86,12 +94,19 @@ impl Terracotta {
         Ok((session, format!("127.0.0.1:{port}"), status))
     }
 
-    async fn start(paths: &AccountPaths, source: &Path) -> Result<Self, Failure> {
+    async fn start(paths: &AccountPaths, source: &RoomClient) -> Result<Self, Failure> {
         let lease = Lease::terracotta(paths).map_err(|_| Failure::Busy)?;
         if HelperFiles::other_terracotta().map_err(|_| Failure::Busy)? {
             return Err(Failure::Busy);
         }
-        let files = lease.stage(source, DIGEST).map_err(|_| Failure::Helper)?;
+        let files = lease
+            .stage(&source.executable, Self::SHA256)
+            .map_err(|_| Failure::Helper)?;
+        if let Some(runtime) = &source.runtime {
+            files
+                .stage_runtime(runtime, Self::RUNTIME_SHA256)
+                .map_err(|_| Failure::Helper)?;
+        }
         let mut command = Command::new(files.executable());
         command
             .arg("--hmcl")

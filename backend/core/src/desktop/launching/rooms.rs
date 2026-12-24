@@ -10,9 +10,14 @@ use super::{
 use axlauncher_accounts::rooms::{Access, Error, Forward};
 pub use axlauncher_accounts::rooms::{Recovery, Selection};
 pub use axlauncher_multiplayer::{Failure, Invite, Node, Probe, ProbeFailure, World};
-use axlauncher_multiplayer::{GameStatus, Terracotta, join_sakura, local_game, public_game};
+use axlauncher_multiplayer::{
+    GameStatus, RoomClient, Terracotta, join_sakura, local_game, public_game,
+};
 use axlauncher_storage::{AccountPaths, rooms::Lease};
 use std::{num::NonZeroU16, path::PathBuf, sync::Arc, time::Duration};
+
+#[path = "rooms/helpers.rs"]
+mod helpers;
 
 pub enum Request {
     Discover {
@@ -25,7 +30,7 @@ pub enum Request {
     Host {
         directory: PathBuf,
         world: World,
-        source: PathBuf,
+        source: Option<PathBuf>,
         selection: Selection,
         protected: bool,
     },
@@ -100,12 +105,6 @@ async fn access(accounts: Option<&DesktopAccounts>) -> Result<Access, Failure> {
         .map_err(service)
 }
 
-fn ensure_target(world: &World, directory: &std::path::Path) -> Result<(), Failure> {
-    world
-        .belongs_to(directory)
-        .then_some(())
-        .ok_or(Failure::Ownership)
-}
 impl Attempt {
     async fn run(
         &self,
@@ -116,11 +115,12 @@ impl Attempt {
         if self.canceled() {
             return Ok(());
         }
+        let client = self.prepare_client(&request, accounts).await?;
         let publishing = matches!(request, Request::Host { .. });
         let opening = tokio::select! {
             biased;
             _ = stop.changed() => Err(Failure::Interrupted),
-            opened = tokio::time::timeout(Duration::from_secs(90), self.open(request, accounts)) => {
+            opened = tokio::time::timeout(Duration::from_secs(90), self.open(request, accounts, client)) => {
                 opened.unwrap_or(Err(Failure::Timeout))
             }
         };
@@ -150,6 +150,7 @@ impl Attempt {
         &self,
         request: Request,
         accounts: Option<&DesktopAccounts>,
+        client: Option<RoomClient>,
     ) -> Result<Option<Connection>, Failure> {
         match request {
             Request::Probe => {
@@ -172,13 +173,11 @@ impl Attempt {
             Request::Recover(mode) => self.recover(accounts, mode).await?,
             Request::Host {
                 world,
-                directory,
-                source,
                 selection,
                 protected,
+                ..
             } => {
-                self.update(|s| s.world = None);
-                ensure_target(&world, &directory)?;
+                let source = client.ok_or(Failure::Helper)?.executable;
                 let access = access(accounts).await?;
                 let target = self.worlds.target(&world)?;
                 self.update(|s| s.phase = Phase::Opening);
@@ -190,21 +189,15 @@ impl Attempt {
             Request::Join {
                 invite,
                 player,
-                source,
                 node,
+                ..
             } => {
                 self.update(|s| s.phase = Phase::Opening);
-                return self
-                    .join(accounts, invite, player, source, node)
-                    .await
-                    .map(Some);
+                let connection = self.join(accounts, invite, player, client, node).await?;
+                return Ok(Some(connection));
             }
         }
         Ok(None)
-    }
-
-    fn probed(&self, probe: Probe) {
-        self.update(|view| view.probes.push(probe));
     }
 
     async fn recover(
@@ -226,6 +219,7 @@ impl Attempt {
     }
 
     async fn host(&self, world: World, forward: Forward) -> Result<Connection, Failure> {
+        self.update(|s| s.world = None);
         if let Err(reason) = self.worlds.verify(&world) {
             forward.stop().await.map_err(service)?;
             return Err(reason);
@@ -239,18 +233,12 @@ impl Attempt {
         Ok(Connection::Host(Box::new(forward), world))
     }
 
-    fn activate(&self, active: Active) {
-        self.update(|s| {
-            s.phase = Phase::Active;
-            s.active = Some(active);
-        })
-    }
     async fn join(
         &self,
         accounts: Option<&DesktopAccounts>,
         invite: Invite,
         player: String,
-        source: Option<PathBuf>,
+        source: Option<RoomClient>,
         node: Option<Node>,
     ) -> Result<Connection, Failure> {
         if let Invite::Sakura { ref host, port, .. } = invite {
@@ -303,7 +291,7 @@ impl Attempt {
             Connection::Direct(..) => true,
         };
         if !healthy {
-            self.update(|s| refreshed(s, None));
+            self.update(|s| s.refresh_status(None));
             return Ok(());
         }
         if !refresh {
@@ -313,7 +301,7 @@ impl Attempt {
         if matches!(connection, Connection::Host(..)) {
             misses.observe(status.is_some(), Failure::Lost)?;
         }
-        self.update(|s| refreshed(s, status));
+        self.update(|s| s.refresh_status(status));
         Ok(())
     }
     async fn monitor(&self, connection: &mut Connection) -> Result<(), Failure> {
@@ -354,17 +342,6 @@ impl Misses {
             return Err(failure);
         }
         Ok(healthy)
-    }
-}
-
-fn refreshed(s: &mut Snapshot, status: Option<GameStatus>) {
-    s.phase = if status.is_some() {
-        Phase::Active
-    } else {
-        Phase::Degraded
-    };
-    if let (Some(active), Some(status)) = (&mut s.active, status) {
-        active.status = status;
     }
 }
 

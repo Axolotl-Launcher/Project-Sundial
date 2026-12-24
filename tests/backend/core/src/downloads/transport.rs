@@ -6,6 +6,18 @@ use axlauncher_download_spi::DownloadPurpose;
 use super::*;
 
 #[test]
+fn room_transfers_follow_only_official_https_redirects() {
+    let allowed = |raw: &str| helper_origin(&url::Url::parse(raw).unwrap());
+    assert!(allowed("https://release-assets.githubusercontent.com/file"));
+    assert!(allowed("https://foruda.gitee.com/file"));
+    assert!(allowed("https://nya.globalslb.net/natfrp/client/frpc/test"));
+    assert!(!allowed("http://github.com/file"));
+    assert!(!allowed("https://github.com.example.net/file"));
+    assert!(!allowed("https://user@github.com/file"));
+    assert!(!allowed("https://github.com:8443/file"));
+}
+
+#[test]
 fn dropping_a_transfer_waits_for_the_engine_to_release_its_request() {
     let (sender, result) = tokio::sync::oneshot::channel();
     let (drained, wait) = mpsc::channel();

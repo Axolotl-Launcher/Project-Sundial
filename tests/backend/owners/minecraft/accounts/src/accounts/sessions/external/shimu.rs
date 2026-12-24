@@ -115,6 +115,7 @@ async fn protocol_callback_persists_only_after_consent_and_keeps_sakura_separate
     let store = CredentialMemory::default();
     let service = open(&root, &store);
     let sakura = connect(&service).await;
+    let _room = axlauncher_storage::rooms::Lease::sakura(&service.file.paths).unwrap();
     let id = verify(&service, true).await;
     assert_eq!(shimu(&service).await.status, Status::Disconnected);
     assert_eq!(store.values.lock().unwrap().len(), 1);

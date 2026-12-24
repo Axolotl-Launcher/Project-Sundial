@@ -59,6 +59,19 @@ fn with_connections(
 }
 
 #[test]
+fn cancelling_room_sign_in_does_not_request_any_nodes() -> gpui::Result<()> {
+    with_connections(None, |window, view| {
+        let mut login = view.update_in(window, |view, w, cx| view.login_for_room(w, cx));
+        settle(window, view);
+        assert!(view.read_with(window, |view, _| matches!(view.step, Some(Step::Key(_)))));
+        window.simulate_keystrokes("escape");
+        settle(window, view);
+        assert!(login.try_recv().is_err());
+        assert!(view.read_with(window, |view, _| view.sakura_id().is_none()));
+    })
+}
+
+#[test]
 fn a_service_error_stops_loading_and_shows_the_storage_failure() -> gpui::Result<()> {
     with_connections(Some(br#"{"schema_version":99}"#), |window, view| {
         view.read_with(window, |view, _| {

@@ -56,11 +56,29 @@ fn a_room_preview_needs_no_live_account_or_network() -> gpui::Result<()> {
     window.update(|w, cx| w.draw(cx).clear(cx));
     let bounds = window.debug_bounds("rooms-page").unwrap();
     assert!(bounds.left() > px(0.) && bounds.right() <= px(720.));
+    assert!(window.debug_bounds("room-password").is_none());
     view.update_in(&mut window, |v, w, cx| {
-        v.rooms.role = Role::Guest;
         v.rooms
             .code
-            .update(cx, |s, cx| s.set_value("bad url", w, cx));
+            .update(cx, |s, cx| s.set_value("a.natfrp.io:25566", w, cx));
+    });
+    draw(&mut window);
+    assert!(window.debug_bounds("room-password").is_some());
+    assert!(window.debug_bounds("room-node-panel").is_none());
+    view.update_in(&mut window, |v, w, cx| {
+        v.rooms
+            .password
+            .update(cx, |s, cx| s.set_value("previous", w, cx));
+    });
+    view.update_in(&mut window, |v, w, cx| {
+        v.rooms.role = Role::Guest;
+        v.rooms.code.update(cx, |s, cx| {
+            s.set_value("bad url", w, cx);
+            cx.emit(InputEvent::Change);
+        });
+    });
+    view.update_in(&mut window, |v, w, cx| {
+        assert!(v.rooms.password.read(cx).value().is_empty());
         v.parse_invite(w, cx);
         assert_eq!(v.rooms.problem, Some(Failure::Invite));
         v.rooms
@@ -76,6 +94,8 @@ fn a_room_preview_needs_no_live_account_or_network() -> gpui::Result<()> {
     });
     window.update(|w, cx| w.draw(cx).clear(cx));
     assert!(window.debug_bounds("rooms-page").unwrap().right() <= px(720.));
+    assert!(window.debug_bounds("room-helper-options").is_none());
+    assert!(window.debug_bounds("room-password").is_none());
     app.quit();
     Ok(())
 }
@@ -156,15 +176,15 @@ fn node_selection_survives_preview_and_a_failed_join() -> gpui::Result<()> {
             .update(cx, |s, cx| s.set_value("et2#U/YNZE-U61D-2206-HXRG", w, cx));
         v.parse_invite(w, cx);
         assert!(v.rooms.join_invite().is_some());
-        v.rooms.observe_room(&Snapshot {
-            phase: Phase::Failed,
-            failure: Some(Failure::Node),
-            ..Snapshot::default()
-        });
-        assert!(v.rooms.invite.is_some());
+        assert!(v.rooms.terra.is_none());
+        check_retry(&mut v.rooms);
         cx.notify();
     });
     draw(&mut window);
+    assert_eq!(
+        window.debug_bounds("room-helper-options").is_some(),
+        cfg!(all(windows, target_arch = "x86_64"))
+    );
     assert!(selected_node(&mut window).contains("et1"));
     click_node(&mut window, "auto");
     assert_eq!(selected_node(&mut window), auto);
@@ -180,6 +200,18 @@ fn node_selection_survives_preview_and_a_failed_join() -> gpui::Result<()> {
     });
     app.quit();
     Ok(())
+}
+
+fn check_retry(form: &mut Form) {
+    for error in [Failure::Download, Failure::Node] {
+        form.observe_room(&Snapshot {
+            phase: Phase::Failed,
+            failure: Some(error),
+            ..Snapshot::default()
+        });
+        assert!(form.invite.is_some());
+        assert_eq!(form.chosen_node(), Node::lookup("et1"));
+    }
 }
 
 fn focus_next_node(w: &mut Window, cx: &mut App) -> bool {

@@ -4,6 +4,10 @@
 use super::*;
 
 impl Form {
+    fn entering_address(&self, cx: &App) -> bool {
+        self.code.read(cx).value().contains(':')
+    }
+
     pub(super) fn join_invite(&mut self) -> Option<Invite> {
         let invite = self.invite.as_ref()?;
         self.manual = matches!(invite, Invite::Sakura { host, .. } if host.ends_with(".natfrp.io"));
@@ -41,7 +45,11 @@ impl RootView {
         let group = library::settings_group(tr(cx, "rooms.invite"), DesignIcon::Link, cx)
             .debug_selector(|| "room-invite-panel".into())
             .child(content);
-        if matches!(self.rooms.invite, Some(Invite::Sakura { .. })) {
+        if matches!(self.rooms.invite, Some(Invite::Sakura { .. }))
+            || self.rooms.invite.is_none()
+                && self.rooms.entering_address(cx)
+                && view.phase != Phase::Probing
+        {
             return group.into_any_element();
         }
         Self::room_columns(group, self.room_candidates(view, cx), wide)
@@ -49,11 +57,19 @@ impl RootView {
 
     pub(super) fn invite_input(
         &mut self,
-        _: &Entity<InputState>,
+        input: &Entity<InputState>,
         event: &InputEvent,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if matches!(event, InputEvent::Change)
+            && input == &self.rooms.code
+            && !self.rooms.password.read(cx).value().is_empty()
+        {
+            self.rooms
+                .password
+                .update(cx, |s, cx| s.set_value("", window, cx));
+        }
         if matches!(event, InputEvent::Change) {
             self.rooms.problem = self
                 .rooms
@@ -81,6 +97,8 @@ impl RootView {
     }
 
     fn invite_fields(&self, testing: bool, cx: &Context<'_, Self>) -> AnyElement {
+        let address = self.rooms.entering_address(cx);
+        let separate = address && !self.rooms.code.read(cx).value().contains('#');
         let review = Self::room_action("rooms.review", true, cx)
             .icon(DesignIcon::ArrowRight)
             .disabled(testing || self.rooms.code.read(cx).value().trim().is_empty())
@@ -89,11 +107,17 @@ impl RootView {
             .gap_4()
             .child(Self::room_note("rooms.formats", cx))
             .child(Self::room_field(&self.rooms.code, "rooms.code-label", cx))
-            .child(Self::room_field(
-                &self.rooms.password,
-                "rooms.password-label",
-                cx,
-            ))
+            .when(separate, |col| {
+                col.child(
+                    div()
+                        .debug_selector(|| "room-password".into())
+                        .child(Self::room_field(
+                            &self.rooms.password,
+                            "rooms.password-label",
+                            cx,
+                        )),
+                )
+            })
             .child(self.room_instance(cx))
             .child(h_flex().justify_end().child(review))
             .into_any_element()
@@ -144,6 +168,7 @@ impl RootView {
             "rooms.join"
         };
         let join = Self::room_action(key, true, cx)
+            .debug_selector(|| "room-confirm-join".into())
             .disabled(!ready || view.phase == Phase::Probing)
             .on_click(cx.listener(|v, _, _, cx| v.confirm_join(cx)));
         details
@@ -183,7 +208,8 @@ impl RootView {
                     .child(self.room_file(Provider::Terracotta, cx));
                 (
                     col,
-                    self.rooms.terra.is_some() && self.accounts.read(cx).selected().is_some(),
+                    cfg!(all(windows, target_arch = "x86_64"))
+                        && self.accounts.read(cx).selected().is_some(),
                 )
             }
             Invite::Sakura { password, .. } => {

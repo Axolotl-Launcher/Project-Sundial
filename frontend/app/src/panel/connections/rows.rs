@@ -4,6 +4,54 @@
 use super::*;
 
 impl Connections {
+    pub(in crate::panel) fn room_button(&self, login: bool, cx: &App) -> axlauncher_ui::Button {
+        let key = if login {
+            "rooms.login-nodes"
+        } else {
+            "rooms.login"
+        };
+        button(key, if login { Tone::Primary } else { Tone::Plain }, cx)
+            .debug_selector(move || key.into())
+            .label(tr(cx, key))
+            .icon(DesignIcon::User)
+            .track_focus(&self.trigger)
+            .disabled(self.pending.is_some() || self.service.is_none())
+    }
+
+    pub(in crate::panel) fn room_status(&self, cx: &App) -> String {
+        let account = &self.rows[0];
+        if let Some(request) = &self.pending {
+            return tr(cx, request.progress).to_owned();
+        }
+        let status = self
+            .message
+            .filter(|_| self.active == Provider::SakuraFrp)
+            .unwrap_or_else(|| Self::status(account));
+        let status = tr(cx, status);
+        account
+            .name
+            .as_ref()
+            .map_or_else(|| status.to_owned(), |name| format!("{name} · {status}"))
+    }
+
+    pub(super) fn clear_active_row(&mut self) {
+        let index = match self.active {
+            Provider::SakuraFrp => 0,
+            Provider::Shimu => 1,
+        };
+        self.rows[index] = Connection::empty(self.active);
+    }
+
+    fn status(connection: &Connection) -> &'static str {
+        match connection.status {
+            Status::Disconnected => "connections.off",
+            Status::Connected => "connections.on",
+            Status::Restricted => "connections.restricted",
+            Status::Expired => "connections.expired",
+            Status::CredentialUnavailable => "connections.credential",
+        }
+    }
+
     fn actions(&self, id: ConnectionId, cx: &Context<'_, Self>) -> AnyElement {
         let view = cx.weak_entity();
         let trigger = button(
@@ -25,6 +73,28 @@ impl Connections {
             move |menu, _, cx| Self::menu(menu, &view, id, cx),
         )
     }
+
+    pub(in crate::panel) fn sakura_id(&self) -> Option<ConnectionId> {
+        let sakura = &self.rows[0];
+        sakura.id.filter(|_| sakura.status == Status::Connected)
+    }
+
+    pub(in crate::panel) fn login_for_room(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> oneshot::Receiver<ConnectionId> {
+        let (send, done) = oneshot::channel();
+        if self.pending.is_some() || self.step.is_some() {
+            return done;
+        }
+        self.request(Command::Begin(Provider::SakuraFrp), window, cx);
+        if self.pending.is_some() {
+            self.room_login = Some(send);
+        }
+        done
+    }
+
     pub(super) fn choose(
         &mut self,
         key: &'static str,
@@ -69,13 +139,7 @@ impl Connections {
                 DesignIcon::Boxes,
             )
         };
-        let status = match connection.status {
-            Status::Disconnected => "connections.off",
-            Status::Connected => "connections.on",
-            Status::Restricted => "connections.restricted",
-            Status::Expired => "connections.expired",
-            Status::CredentialUnavailable => "connections.credential",
-        };
+        let status = Self::status(connection);
         let active = self.active == connection.provider;
         let progress = self.pending.as_ref().filter(|_| active).map(|p| p.progress);
         let label = v_flex()

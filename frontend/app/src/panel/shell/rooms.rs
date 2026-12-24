@@ -5,6 +5,8 @@
 use super::{Page, RootView};
 use crate::event_subscriptions::PanelSubscriptions;
 use crate::i18n::tr;
+use crate::panel::accounts::{AccountPlacement, account_block};
+use axlauncher_core::desktop::accounts::external::ConnectionId;
 use axlauncher_core::desktop::events::{EventScope, EventView};
 use axlauncher_core::desktop::rooms::{self, Failure, Invite, Node, Phase, Request, Snapshot};
 use axlauncher_ui::prelude::*;
@@ -52,7 +54,8 @@ pub(in crate::panel) struct Form {
     terra: Option<PathBuf>,
     frpc: Option<PathBuf>,
     candidate: NodeChoice,
-    selected: Option<u32>,
+    selected: Option<(ConnectionId, u32)>,
+    loading_nodes: bool,
     protected: bool,
     returning: bool,
     ending: bool,
@@ -80,10 +83,18 @@ impl Form {
             frpc: None,
             candidate: NodeChoice::Invitation,
             selected: None,
+            loading_nodes: false,
             protected: true,
             returning: false,
             ending: false,
             problem: None,
+        }
+    }
+
+    fn observe_sakura(&mut self, current: Option<ConnectionId>) {
+        if self.selected.is_some_and(|(id, _)| Some(id) != current) {
+            self.selected = None;
+            self.protected = true;
         }
     }
 }
@@ -120,12 +131,23 @@ impl RootView {
         self.rooms
             .subscriptions
             .subscribe(&self.events, "room-changed", Self::room_changed, cx);
+        let connections = self.accounts.read(cx).connections();
+        cx.observe(&connections, |v, panel, cx| {
+            v.rooms.observe_sakura(panel.read(cx).sakura_id());
+            cx.notify();
+        })
+        .detach();
         if self.accounts.read(cx).desktop().is_some() {
             self.room_request(Request::Recover(rooms::Recovery::Automatic), cx);
         }
     }
     fn room_changed(&mut self, _: &EventView<rooms::Changed>, cx: &mut Context<'_, Self>) {
-        self.rooms.observe_room(&rooms::snapshot(&self.events));
+        let view = rooms::snapshot(&self.events);
+        self.rooms.observe_room(&view);
+        if self.rooms.loading_nodes && matches!(view.phase, Phase::Idle | Phase::Failed) {
+            self.rooms.loading_nodes = false;
+            self.select_available_node(&view, cx);
+        }
         self.accounts
             .read(cx)
             .connections()
@@ -143,6 +165,7 @@ impl RootView {
             Self::room_action("rooms.back", false, cx).on_click(cx.listener(|v, _, window, cx| {
                 v.rooms.returning = false;
                 v.select_page(Page::Rooms, window, cx);
+                v.load_missing_nodes(cx);
             }));
         v_flex()
             .gap_3()
@@ -159,11 +182,13 @@ impl RootView {
         let layout = PageLayout::new(window);
         let mut tools = h_flex().justify_end();
         let content = match view.phase {
-            Phase::Preparing | Phase::Opening | Phase::Stopping => {
-                self.room_progress(view.phase, cx)
-            }
+            Phase::Preparing if !self.rooms.loading_nodes => self.room_progress(view.phase, cx),
+            Phase::DownloadingTerracotta
+            | Phase::DownloadingSakura
+            | Phase::Opening
+            | Phase::Stopping => self.room_progress(view.phase, cx),
             Phase::Active | Phase::Degraded => self.room_active(&view, cx),
-            Phase::Idle | Phase::Failed | Phase::Probing => {
+            Phase::Idle | Phase::Failed | Phase::Probing | Phase::Preparing => {
                 tools = tools.child(self.room_roles(cx));
                 self.room_draft(&view, layout, cx)
             }
@@ -248,6 +273,9 @@ impl RootView {
 
     fn room_progress(&self, phase: Phase, cx: &Context<'_, Self>) -> AnyElement {
         let key = match phase {
+            Phase::Preparing if self.rooms.loading_nodes => "rooms.loading-nodes",
+            Phase::DownloadingTerracotta => "rooms.downloading-terra",
+            Phase::DownloadingSakura => "rooms.downloading-frpc",
             Phase::Opening => "rooms.opening",
             Phase::Stopping => "rooms.stopping",
             _ => "rooms.preparing",
@@ -278,12 +306,14 @@ impl RootView {
     }
     fn room_instance(&self, cx: &Context<'_, Self>) -> AnyElement {
         let instance = self.instances.selected();
-        let player = self
-            .accounts
-            .read(cx)
-            .selected()
-            .map_or(tr(cx, "rooms.choose-player"), |a| a.name())
-            .to_owned();
+        let player =
+            account_block(&self.accounts, AccountPlacement::Pinned, cx).unwrap_or_else(|| {
+                Self::room_action("rooms.choose-player", false, cx)
+                    .icon(DesignIcon::User)
+                    .disabled(self.account_selection_pending(cx))
+                    .on_click(cx.listener(|v, _, w, cx| v.select_page(Page::Accounts, w, cx)))
+                    .into_any_element()
+            });
         let trigger = Self::room_action("rooms.select", false, cx)
             .icon(DesignIcon::Boxes)
             .max_w_full()
@@ -317,14 +347,7 @@ impl RootView {
             .justify_between()
             .gap_2()
             .child(picker)
-            .child(
-                button("room-player", Tone::Plain, cx)
-                    .icon(DesignIcon::User)
-                    .label(player)
-                    .on_click(
-                        cx.listener(|v, _, window, cx| v.select_page(Page::Accounts, window, cx)),
-                    ),
-            )
+            .child(player)
             .into_any_element()
     }
 
@@ -332,7 +355,7 @@ impl RootView {
         if self.rooms.role == role {
             return;
         }
-        if rooms::snapshot(&self.events).phase == Phase::Probing {
+        if self.rooms.loading_nodes || rooms::snapshot(&self.events).phase == Phase::Probing {
             rooms::stop(&self.events);
         }
         self.rooms.role = role;
@@ -345,6 +368,7 @@ impl RootView {
         self.rooms
             .password
             .update(cx, |s, cx| s.set_value("", window, cx));
+        self.load_missing_nodes(cx);
         cx.notify();
     }
 }

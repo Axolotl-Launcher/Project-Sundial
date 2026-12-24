@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Restricted operations for one temporary SakuraFrp tunnel. No arbitrary URLs or token export.
-use crate::external::Failure;
+use crate::external::{ConnectionId, Failure, Provider};
 use axlauncher_network::{DnsResolution, auth::AuthHttp};
 use axlauncher_network_spi::auth::{ApiKey, AuthNetwork, Body, Request};
 use axlauncher_storage::{AccountPaths, rooms::Lease};
@@ -124,6 +124,12 @@ impl Access {
 pub struct Selection {
     pub node: Node,
     generation: Uuid,
+}
+
+impl Selection {
+    pub fn connection(&self) -> ConnectionId {
+        ConnectionId(Provider::SakuraFrp, self.generation)
+    }
 }
 
 enum Resource {

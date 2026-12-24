@@ -34,6 +34,7 @@ in `state` for Java preferences.
 | Shared game tree | `meta` under the workspace | `DataDir::game()` |
 | Historical native archive cache | `meta/minecraft-natives` under the workspace | `GameDir::native_classifier_archive()` |
 | Third-party authentication agent | `authlib-injector/authlib-injector-1.2.8.jar` under the machine cache | `DataDir::path(DataPath::AuthAgent)` |
+| Multiplayer clients | `room-helpers/<sha256>` under the machine cache, one entry per verified executable or runtime | `rooms::HelperCache` |
 | Launcher temporary directory | A private `AXLauncher-*` directory per operation in system temporary storage | `DataDir::scratch(ScratchSpace::Task)` |
 | Worker library temporary directory | A private `AXLauncher-*` directory per worker under machine cache `workers` | `DataDir::scratch(ScratchSpace::Worker)` |
 

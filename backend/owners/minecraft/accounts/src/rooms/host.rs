@@ -12,9 +12,6 @@ use std::{
 };
 use uuid::Uuid;
 
-// frpc_windows_amd64 0.51.0-sakura-15.1, obtained from the official v4 client catalog.
-const DIGEST: &str = "64234a5178af28df1a91d416d5cd26012447eb74d0856d06febfb1c8606b0b5f";
-
 pub struct Forward {
     child: ContainedChild,
     _files: HelperFiles,
@@ -95,8 +92,14 @@ impl Forward {
     }
 }
 impl Access {
+    /// frpc_windows_amd64 0.51.0-sakura-15.1 from the official v4 client catalog.
+    pub const FRPC_SHA256: &str =
+        "64234a5178af28df1a91d416d5cd26012447eb74d0856d06febfb1c8606b0b5f";
+
     fn stage(&self, source: &Path) -> Result<HelperFiles, Error> {
-        self.lease.stage(source, DIGEST).map_err(|_| Error::Client)
+        self.lease
+            .stage(source, Self::FRPC_SHA256)
+            .map_err(|_| Error::Client)
     }
     async fn reconcile(&self, error: Error) -> Error {
         if self.recover().await.is_err() {
