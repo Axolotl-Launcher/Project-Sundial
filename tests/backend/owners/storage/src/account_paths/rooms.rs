@@ -8,6 +8,56 @@ fn digest(bytes: &[u8]) -> String {
 }
 
 #[test]
+fn the_public_certificate_must_belong_to_this_node_and_session() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
+    let lease = Lease::sakura(&AccountPaths::for_data(&data)?)?;
+    let source = root.path().join("client.exe");
+    fs::write(&source, b"helper")?;
+    let stage = || lease.stage(&source, &digest(b"helper"));
+    let first = stage()?;
+    let second = stage()?;
+    let host = "node.natfrp.io";
+    assert!(first.sakura_certificate(host)?.is_none());
+    let path = first.directory().join("node.natfrp.io.crt");
+    fs::write(&path, b"public certificate")?;
+    assert_eq!(
+        first.sakura_certificate(host)?.unwrap(),
+        b"public certificate"
+    );
+    assert!(second.sakura_certificate(host)?.is_none());
+    assert!(first.sakura_certificate("other.natfrp.io")?.is_none());
+    for invalid in [
+        "",
+        "..",
+        "../node.io",
+        r"..\node.io",
+        "name.io:stream",
+        "node..io",
+    ] {
+        assert_eq!(
+            first.sakura_certificate(invalid).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
+    fs::write(&path, vec![0; MAX_CERTIFICATE + 1])?;
+    assert_eq!(
+        first.sakura_certificate(host).unwrap_err().kind(),
+        io::ErrorKind::InvalidData
+    );
+    fs::remove_file(&path)?;
+    fs::create_dir(&path)?;
+    assert!(first.sakura_certificate(host).is_err());
+    #[cfg(unix)]
+    {
+        fs::remove_dir(&path)?;
+        std::os::unix::fs::symlink(&source, &path)?;
+        assert!(first.sakura_certificate(host).is_err());
+    }
+    Ok(())
+}
+
+#[test]
 fn sakura_sessions_use_a_fixed_verified_executable() -> io::Result<()> {
     let root = tempfile::tempdir()?;
     let data = DataDir::isolated(root.path())?.with_isolated_accounts();

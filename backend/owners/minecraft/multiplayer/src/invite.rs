@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::{Failure, Node};
-use axlauncher_network::minecraft_status::rooms::{sakura_host, valid_hostname};
+use axlauncher_network::minecraft_status::rooms::valid_hostname;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use std::num::NonZeroU16;
 
@@ -21,6 +21,7 @@ pub enum Invite {
         host: String,
         port: NonZeroU16,
         password: Option<String>,
+        pin: Option<[u8; 32]>,
     },
 }
 
@@ -83,7 +84,19 @@ impl Invite {
         if combined.is_some() && !separate.is_empty() {
             return Err(Failure::Invite);
         }
-        let pw = combined.or_else(|| (!separate.is_empty()).then_some(separate));
+        let (pw, pin) = match combined.and_then(|value| value.split_once('#')) {
+            Some((pw, encoded)) => {
+                let digest = URL_SAFE_NO_PAD
+                    .decode(encoded)
+                    .map_err(|_| Failure::Invite)?;
+                let pin = digest.try_into().map_err(|_| Failure::Invite)?;
+                (Some(pw), Some(pin))
+            }
+            None => (
+                combined.or_else(|| (!separate.is_empty()).then_some(separate)),
+                None,
+            ),
+        };
         if pw.is_some_and(|s| {
             s.is_empty() || s.len() > 96 || !s.bytes().all(|b| b.is_ascii_graphic() && b != b'#')
         }) {
@@ -93,11 +106,8 @@ impl Invite {
             host: host.to_ascii_lowercase(),
             port,
             password: pw.map(str::to_owned),
+            pin,
         })
-    }
-
-    pub fn can_retry_sakura(&self) -> bool {
-        matches!(self, Self::Sakura { host, .. } if sakura_host(host).is_some())
     }
 
     pub fn destination(&self) -> String {

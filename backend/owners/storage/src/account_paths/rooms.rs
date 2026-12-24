@@ -15,6 +15,7 @@ const TERRACOTTA: &str = "terracotta/terracotta.exe";
 const SAKURA: &str = "sakurafrp/frpc.exe";
 
 const MAX_HELPER: usize = 64 * 1024 * 1024;
+const MAX_CERTIFICATE: usize = 64 * 1024;
 const RUNTIME_DLL: &str = "VCRUNTIME140.DLL";
 
 fn client_root(installation: &DataDir) -> PathBuf {
@@ -300,6 +301,20 @@ impl HelperFiles {
     }
     pub fn directory(&self) -> &Path {
         self.dir.path()
+    }
+    pub fn sakura_certificate(&self, host: &str) -> io::Result<Option<Vec<u8>>> {
+        let valid =
+            |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+        if host.len() > 247 || !host.contains('.') || !host.split('.').all(valid) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        cache_directory(self.directory(), false)?;
+        let cert = self.directory().join(format!("{host}.crt"));
+        match bounded(&cert, MAX_CERTIFICATE) {
+            Ok(pem) => Ok(Some(pem)),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
     }
     pub fn port_file(&self) -> PathBuf {
         self.dir.path().join("port.json")

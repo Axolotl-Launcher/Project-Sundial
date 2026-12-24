@@ -3,7 +3,10 @@
 
 use super::{Access, Error, Intent, SakuraNode, Tunnel};
 use axlauncher_launch::{contained::ContainedChild, listener::GamePort};
+use axlauncher_network::minecraft_status::rooms::certificate_pin;
 use axlauncher_storage::rooms::HelperFiles;
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use rustls_pki_types::{CertificateDer, pem::PemObject};
 use std::{
     num::NonZeroU16,
     path::Path,
@@ -14,13 +17,36 @@ use uuid::Uuid;
 
 pub struct Forward {
     child: ContainedChild,
-    _files: HelperFiles,
+    files: HelperFiles,
     access: Access,
     intent: Intent,
     target: GamePort,
-    password: Option<String>,
+    protection: Option<Protection>,
     address: String,
     remote: NonZeroU16,
+}
+
+struct Protection {
+    password: String,
+    pin: String,
+}
+
+impl Protection {
+    fn from_certificate(host: &str, password: String, pem: &[u8]) -> Result<Self, Error> {
+        let leaf = CertificateDer::from_pem_slice(pem).map_err(|_| Error::Client)?;
+        let digest = certificate_pin(host, leaf.as_ref()).ok_or(Error::Client)?;
+        Ok(Self {
+            password,
+            pin: URL_SAFE_NO_PAD.encode(digest),
+        })
+    }
+}
+
+fn invitation(address: &str, protection: Option<&Protection>) -> String {
+    match protection {
+        Some(auth) => format!("{address}#{}#{}", auth.password, auth.pin),
+        None => address.to_owned(),
+    }
 }
 
 fn directives(password: Option<&str>) -> String {
@@ -65,18 +91,21 @@ impl Forward {
         };
         let mut forward = Forward {
             child,
-            _files: files,
+            files,
             access,
             intent,
             target,
-            password,
+            protection: None,
             address: format!("{}:{remote}", node.host()),
             remote,
         };
-        if let Err(error) = forward.ready().await {
-            forward.stop().await?;
-            return Err(error);
-        }
+        forward.protection = match forward.ready(node.host(), password, &extra).await {
+            Ok(protection) => protection,
+            Err(error) => {
+                forward.stop().await?;
+                return Err(error);
+            }
+        };
         Ok(forward)
     }
 }
@@ -146,20 +175,19 @@ impl Forward {
         &self.address
     }
     pub fn invitation(&self) -> String {
-        match &self.password {
-            Some(pw) => format!("{}#{pw}", self.address),
-            None => self.address.clone(),
-        }
+        invitation(&self.address, self.protection.as_ref())
     }
     pub fn live(&mut self) -> Result<(), Error> {
         check_process(&self.target, &mut self.child)
     }
     pub async fn check(&mut self) -> Result<bool, Error> {
+        let extra = directives(self.protection.as_ref().map(|auth| auth.password.as_str()));
+        self.check_tunnel(&extra).await
+    }
+    async fn check_tunnel(&mut self, extra: &str) -> Result<bool, Error> {
         self.live()?;
         let list = self.checked_tunnels().await?;
-        let tunnel = self
-            .intent
-            .exact(&list, &directives(self.password.as_deref()))?;
+        let tunnel = self.intent.exact(&list, extra)?;
         if remote(tunnel)? != self.remote {
             return Err(Error::Changed);
         }
@@ -176,16 +204,37 @@ impl Forward {
             }
         }
     }
-    async fn ready(&mut self) -> Result<(), Error> {
-        let mut polls = 0;
-        while polls < 8 && !self.check().await? {
+    async fn ready(
+        &mut self,
+        host: &str,
+        password: Option<String>,
+        extra: &str,
+    ) -> Result<Option<Protection>, Error> {
+        let mut remaining = 8;
+        while remaining > 0 && !self.check_tunnel(extra).await? {
             tokio::time::sleep(Duration::from_millis(750)).await;
-            polls += 1;
+            remaining -= 1;
         }
-        if polls == 8 {
+        if remaining == 0 {
             return Err(Error::Client);
         }
-        Ok(())
+        let Some(password) = password else {
+            return Ok(None);
+        };
+        let certificate = || {
+            self.files
+                .sakura_certificate(host)
+                .map_err(|_| Error::Client)
+        };
+        let mut pem = certificate()?;
+        while pem.is_none() && remaining > 1 {
+            tokio::time::sleep(Duration::from_millis(750)).await;
+            check_process(&self.target, &mut self.child)?;
+            remaining -= 1;
+            pem = certificate()?;
+        }
+        let pem = pem.ok_or(Error::Client)?;
+        Protection::from_certificate(host, password, &pem).map(Some)
     }
     pub async fn stop(mut self) -> Result<(), Error> {
         self.child.stop_tree().map_err(|_| Error::Cleanup)?;
@@ -200,3 +249,7 @@ fn check_process(target: &GamePort, child: &mut ContainedChild) -> Result<(), Er
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/backend/owners/minecraft/accounts/src/rooms/host.rs"]
+mod tests;

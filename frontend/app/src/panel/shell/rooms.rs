@@ -47,8 +47,6 @@ pub(in crate::panel) struct Form {
     discovery: Option<world::Discovery>,
     code: Entity<InputState>,
     advanced: bool,
-    invite: Option<Invite>,
-    manual: bool,
     terra: Option<PathBuf>,
     frpc: Option<PathBuf>,
     provider: Provider,
@@ -76,8 +74,6 @@ impl Form {
                     .placeholder(tr(cx, "rooms.code"))
             }),
             advanced: false,
-            invite: None,
-            manual: false,
             terra: None,
             frpc: None,
             provider: Provider::Terracotta,
@@ -91,9 +87,8 @@ impl Form {
         }
     }
 
-    fn clear_invite(&mut self) {
-        self.invite = None;
-        self.manual = false;
+    fn clear_invite(&self, window: &mut Window, cx: &mut App) {
+        self.code.update(cx, |s, cx| s.set_value("", window, cx));
     }
 
     fn observe_sakura(&mut self, current: Option<ConnectionId>) {
@@ -265,7 +260,7 @@ impl RootView {
         let wide = layout.content_width() >= axlauncher_ui::px(900.);
         let form = match self.rooms.role {
             Role::Host => self.host_form(view, cx),
-            Role::Guest => self.guest_form(view, wide, cx),
+            Role::Guest => self.guest_form(wide, cx),
         };
         v_flex()
             .gap_3()
@@ -324,12 +319,15 @@ impl RootView {
             Self::room_action("rooms.cancel", false, cx)
                 .debug_selector(|| "room-cancel".into())
                 .disabled(phase == Phase::Stopping)
-                .on_click(cx.listener(|v, _, _, cx| v.cancel_room_request(cx))),
+                .on_click(cx.listener(|v, _, window, cx| v.cancel_room_request(window, cx))),
             cx,
         )
         .into_any_element()
     }
-    fn cancel_room_request(&mut self, cx: &mut Context<'_, Self>) {
+    fn cancel_room_request(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.rooms.role == Role::Guest {
+            self.rooms.clear_invite(window, cx);
+        }
         if self.rooms.loading_nodes {
             self.rooms.advanced = false;
         }

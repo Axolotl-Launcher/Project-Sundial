@@ -105,3 +105,26 @@ fn malformed_or_ambiguous_invites_are_rejected_locally() {
         assert!(Invite::parse(bad, "").is_err(), "{bad}");
     }
 }
+
+#[test]
+fn protected_codes_bind_the_password_to_a_single_certificate() {
+    let digest = [0xff; 32];
+    let pin = URL_SAFE_NO_PAD.encode(digest);
+    let endpoint = "frp-oil.com:25565";
+    let code = Invite::sakura_code(&format!("{endpoint}#sample#{pin}"));
+    let invite = Invite::parse(&code, "").unwrap();
+    assert_eq!(invite.destination(), endpoint);
+    assert!(matches!(invite, Invite::Sakura {
+        password: Some(pw), pin: Some(parsed), ..
+    } if parsed == digest && pw == "sample"));
+    for invalid in [
+        "sample#",
+        "sample#wrong",
+        &format!("#{pin}"),
+        &format!("pw#{pin}="),
+        &format!("pw#{pin}#{pin}"),
+    ] {
+        let code = Invite::sakura_code(&format!("{endpoint}#{invalid}"));
+        assert!(Invite::parse(&code, "").is_err());
+    }
+}

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Attempt, Error, Failure, Forward, Terracotta, World, service};
-use axlauncher_multiplayer::{GameStatus, local_game, public_game};
-use std::{num::NonZeroU16, time::Duration};
+use axlauncher_multiplayer::{GameStatus, SakuraGuest, local_game};
+use std::time::Duration;
 
 impl Attempt {
     async fn poll(
@@ -95,7 +95,7 @@ pub(super) enum Connection {
     Sakura(Box<Forward>, World),
     Terracotta(Box<Terracotta>, World),
     Guest(Box<Terracotta>),
-    Direct(String, NonZeroU16),
+    Direct(SakuraGuest),
 }
 impl Connection {
     async fn status(&mut self) -> Result<Option<GameStatus>, Failure> {
@@ -106,7 +106,7 @@ impl Connection {
                 Err(error) => Err(service(error)),
             },
             Self::Terracotta(helper, _) | Self::Guest(helper) => Ok(helper.status().await),
-            Self::Direct(host, port) => Ok(public_game(host, port.get()).await),
+            Self::Direct(guest) => Ok(guest.status().await),
         }
     }
     pub(super) async fn stop(self) -> Result<(), Failure> {

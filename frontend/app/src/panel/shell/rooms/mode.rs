@@ -139,10 +139,7 @@ impl RootView {
         }
         self.rooms.advanced = false;
         self.rooms.problem = None;
-        self.rooms.clear_invite();
-        self.rooms
-            .code
-            .update(cx, |s, cx| s.set_value("", window, cx));
+        self.rooms.clear_invite(window, cx);
         self.room_page_changed(cx);
         cx.notify();
     }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+
 #[test]
 fn status_requires_a_game_protocol_but_counts_are_optional() {
     assert!(decode(br#"{"players":{"online":1,"max":2}}"#).is_none());
@@ -29,7 +30,7 @@ fn local_and_special_destinations_are_never_public() {
         assert!(!public(address.parse().unwrap()));
     }
     assert!(public("1.1.1.1".parse().unwrap()));
-    assert!(!gate_page("<form name=\"pw\">"));
+    assert!(form::authorization(b"<form name=\"pw\">", "sample").is_none());
 }
 
 #[tokio::test]
@@ -86,52 +87,6 @@ async fn a_node_list_requires_a_safe_nonempty_downstream() {
         prober.probe("tcp://198.18.1.128:11010").await,
         Err(ProbeFailure::NonPublic)
     );
-}
-
-#[test]
-fn automatic_authentication_requires_a_verified_sakura_domain() {
-    for host in [
-        "node.natfrp.io",
-        "frp-act.com",
-        "frp-oil.com",
-        "frp-way.com",
-    ] {
-        assert!(
-            matches!(sakura_host(host), Some(SakuraHost::Verified)),
-            "{host}"
-        );
-    }
-    for host in ["frp-xyz.com", "frp-aid.com"] {
-        assert!(
-            matches!(sakura_host(host), Some(SakuraHost::Manual)),
-            "{host}"
-        );
-    }
-}
-
-#[tokio::test]
-async fn guest_rejects_an_unrelated_destination_before_resolution() {
-    for host in [
-        "natfrp.io",
-        "natfrp.io.invalid",
-        "node..natfrp.io",
-        "-node.natfrp.io",
-        "frp-act.com.invalid",
-        "sub.frp-act.com",
-        "other-frp-act.com",
-        "frp-act.com.",
-        "frp-a1t.com",
-        "frp-ACT.com",
-        "frp-ac.com",
-        "frp-acts.com",
-        "frp-act.net",
-    ] {
-        assert!(sakura_host(host).is_none(), "{host}");
-        assert!(matches!(
-            guest(host, 1234, Some("secret")).await,
-            Err(Gate::Untrusted)
-        ));
-    }
 }
 
 #[tokio::test]

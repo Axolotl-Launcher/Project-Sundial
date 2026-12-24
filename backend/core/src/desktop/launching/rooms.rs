@@ -317,15 +317,15 @@ impl Attempt {
         player: &str,
         source: Option<&RoomClient>,
     ) -> Result<Connection, Failure> {
-        if let Invite::Sakura { host, port, .. } = invite {
-            join_sakura(invite).await?;
+        let dns = axlauncher_worker::dns_resolution();
+        if let Invite::Sakura { .. } = invite {
+            let guest = join_sakura(invite, dns).await?;
             self.activate(Active::Guest {
                 address: invite.destination(),
             });
-            return Ok(Connection::Direct(host.clone(), *port));
+            return Ok(Connection::Direct(guest));
         }
         let source = source.ok_or(Failure::Helper)?;
-        let dns = axlauncher_worker::dns_resolution();
         let joined = Terracotta::join(
             &paths(accounts)?,
             source,

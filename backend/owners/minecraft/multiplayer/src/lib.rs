@@ -9,7 +9,7 @@ mod world;
 
 use axlauncher_network::minecraft_status::rooms::{self, Gate};
 pub use axlauncher_network::minecraft_status::rooms::{
-    GameStatus, ProbeFailure, local_game, public_game,
+    GameStatus, ProbeFailure, SakuraGuest, local_game,
 };
 pub use invite::Invite;
 pub use nodes::{Node, Probe, Probes};
@@ -53,16 +53,20 @@ pub enum Failure {
     Client,
 }
 
-pub async fn join_sakura(invite: &Invite) -> Result<GameStatus, Failure> {
+pub async fn join_sakura(
+    invite: &Invite,
+    dns: axlauncher_network::DnsResolution,
+) -> Result<SakuraGuest, Failure> {
     let Invite::Sakura {
         host,
         port,
         password,
+        pin,
     } = invite
     else {
         return Err(Failure::Invite);
     };
-    rooms::guest(host, port.get(), password.as_deref())
+    rooms::guest(host, port.get(), password.as_deref(), *pin, dns)
         .await
         .map_err(|gate| match gate {
             Gate::Untrusted => Failure::Untrusted,

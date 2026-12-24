@@ -10,38 +10,6 @@ mod guest;
 #[path = "rooms/terracotta.rs"]
 mod terracotta;
 
-#[test]
-fn protected_retries_keep_the_password_only_until_join_succeeds() -> gpui::Result<()> {
-    let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
-        Palette::Dark.install(cx);
-        kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| kit::Empty))
-    })?;
-    let mut window = VisualTestContext::from_window(handle, &app);
-    window.update(|window, cx| {
-        let mut form = Form::new(window, cx);
-        form.invite = Some(Invite::parse("frp-act.com:25566#sample", "").unwrap());
-        let manual = Snapshot {
-            phase: Phase::Failed,
-            failure: Some(Failure::Manual),
-            ..Snapshot::default()
-        };
-        for _ in 0..2 {
-            let invite = form.join_invite().unwrap();
-            assert_eq!(invite.destination(), "frp-act.com:25566");
-            assert!(matches!(invite, Invite::Sakura { password: Some(pw), .. } if pw == "sample"));
-            form.observe_room(&manual);
-        }
-        form.observe_room(&Snapshot {
-            phase: Phase::Active,
-            ..Snapshot::default()
-        });
-        assert!(form.join_invite().is_none());
-    });
-    app.quit();
-    Ok(())
-}
-
 fn wait_for_room_setup(app: &TestAppContext, view: &Entity<RootView>) {
     use std::time::{Duration, Instant};
     let deadline = Instant::now() + Duration::from_secs(8);
@@ -85,8 +53,7 @@ fn a_room_preview_needs_no_live_account_or_network() -> gpui::Result<()> {
         v.rooms
             .code
             .update(cx, |s, cx| s.set_value(code.clone(), w, cx));
-        assert!(v.prepare_join(w, cx).is_none());
-        assert!(v.rooms.invite.is_none());
+        assert!(v.prepare_join(cx).is_none());
     });
     assert_guest_form(&mut window);
     assert!(window.debug_bounds("room-preview").is_none());
@@ -96,16 +63,18 @@ fn a_room_preview_needs_no_live_account_or_network() -> gpui::Result<()> {
         v.rooms
             .code
             .update(cx, |s, cx| s.set_value("bad url", w, cx));
-        assert!(v.prepare_join(w, cx).is_none());
+        assert!(v.prepare_join(cx).is_none());
         assert_eq!(v.rooms.problem, Some(Failure::Invite));
-        v.rooms.code.update(cx, |s, cx| s.set_value(code, w, cx));
+        v.rooms
+            .code
+            .update(cx, |s, cx| s.replace_all(code.clone(), w, cx));
         cx.notify();
     });
     assert_guest_form(&mut window);
     assert!(window.debug_bounds("room-preview").is_some());
-    view.update_in(&mut window, |v, w, cx| {
-        let invite = v.prepare_join(w, cx).unwrap();
-        assert!(v.rooms.code.read(cx).value().is_empty());
+    view.update_in(&mut window, |v, _, cx| {
+        let invite = v.prepare_join(cx).unwrap();
+        assert_eq!(v.rooms.code.read(cx).value().as_ref(), code);
         assert_eq!(invite.destination(), "a.natfrp.io:25566");
         assert!(matches!(invite, Invite::Sakura {password: Some(p), ..} if p == "sample"));
         assert_eq!(rooms::snapshot(&v.events).phase, Phase::Idle);
@@ -114,9 +83,13 @@ fn a_room_preview_needs_no_live_account_or_network() -> gpui::Result<()> {
     assert!(window.debug_bounds("rooms-page").unwrap().right() <= px(720.));
     assert!(window.debug_bounds("room-helper-options").is_none());
     assert!(window.debug_bounds("room-password").is_none());
-    view.update_in(&mut window, |v, _, cx| {
-        v.rooms.problem = Some(Failure::Unreachable);
-        cx.notify();
+    view.update_in(&mut window, |v, w, cx| {
+        v.cancel_room_request(w, cx);
+        assert!(v.rooms.code.read(cx).value().is_empty());
+        v.rooms.code.update(cx, |s, cx| s.set_value(code, w, cx));
+        v.change_role(Role::Host, w, cx);
+        assert!(v.rooms.code.read(cx).value().is_empty());
+        v.change_role(Role::Guest, w, cx);
     });
     assert_guest_form(&mut window);
     app.quit();
