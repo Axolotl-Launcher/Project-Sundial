@@ -1,0 +1,196 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Rejects direct UI misuse that clips outward focus rings or bypasses the
+//! quiet dialog helpers. Broad clipping growth is tracked by the ratchet.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use syn::spanned::Spanned;
+use syn::visit::{self, Visit};
+use syn::{Expr, ExprCall, ExprLit, ExprMethodCall, ExprStruct, FieldValue, Lit, LitBool, Member};
+
+const WORKSPACE_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+const DIALOG_HELPERS: [&str; 2] = [
+    "frontend/ui/src/overlays.rs",
+    "frontend/content-render/src/image_preview.rs",
+];
+const CLIPPING_METHODS: [&str; 6] = [
+    "overflow_hidden",
+    "overflow_y_scrollbar",
+    "overflow_y_scroll",
+    "overflow_x_scrollbar",
+    "overflow_x_scroll",
+    "overflow_scroll",
+];
+const FOCUS_METHODS: [&str; 3] = ["focus_visible", "focus_ring_style", "focus_ring"];
+const FOCUSABLE_ROOTS: [&str; 17] = [
+    "Button",
+    "Input",
+    "Checkbox",
+    "Switch",
+    "QuietSwitch",
+    "SelectState",
+    "QuietMenu",
+    "QuietFilterMenu",
+    "library",
+    "primary_button",
+    "secondary_button",
+    "compact_secondary_button",
+    "icon_button",
+    "square_icon_button",
+    "quiet_dropdown",
+    "quiet_popover",
+    "quiet_view_popover",
+];
+const RAW_DIALOG_METHODS: [&str; 2] = ["open_dialog", "open_alert_dialog"];
+
+#[test]
+fn frontend_controls_keep_outward_focus_rings() {
+    let root = Path::new(WORKSPACE_ROOT).join("frontend");
+    let mut offences = Vec::new();
+    let mut scanned = 0;
+
+    for file in rust_files(&root) {
+        let relative = file
+            .strip_prefix(Path::new(WORKSPACE_ROOT))
+            .unwrap_or(&file)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let source = fs::read_to_string(&file).expect("read frontend source");
+        let parsed = syn::parse_file(&source).expect("parse frontend source");
+        scanned += 1;
+        let mut visitor = FocusRingVisitor {
+            file: &relative,
+            allow_raw_dialog: DIALOG_HELPERS.contains(&relative.as_str()),
+            offences: &mut offences,
+        };
+        visitor.visit_file(&parsed);
+    }
+
+    assert!(scanned > 0, "scanned no frontend files");
+    assert!(
+        offences.is_empty(),
+        "frontend focus-ring or dialog helper misuse:\n{}",
+        offences.join("\n")
+    );
+}
+
+fn rust_files(root: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    collect_rust_files(root, &mut files);
+    files.sort();
+    files
+}
+
+fn collect_rust_files(dir: &Path, files: &mut Vec<PathBuf>) {
+    for entry in fs::read_dir(dir).expect("read frontend directory") {
+        let path = entry.expect("read frontend entry").path();
+        if path.is_dir() {
+            collect_rust_files(&path, files);
+        } else if path.extension().is_some_and(|extension| extension == "rs") {
+            files.push(path);
+        }
+    }
+}
+
+struct FocusRingVisitor<'a> {
+    file: &'a str,
+    allow_raw_dialog: bool,
+    offences: &'a mut Vec<String>,
+}
+
+impl FocusRingVisitor<'_> {
+    fn offence(&mut self, line: usize, message: &str) {
+        self.offences
+            .push(format!("{}:{}: {message}", self.file, line));
+    }
+}
+
+impl<'ast> Visit<'ast> for FocusRingVisitor<'_> {
+    fn visit_expr_method_call(&mut self, node: &'ast ExprMethodCall) {
+        let method = node.method.to_string();
+        let line = node.method.span().start().line;
+        if method == "focus_ring" && has_false_argument(&node.args) {
+            self.offence(line, "focus_ring(false) disables keyboard focus feedback");
+        }
+        if CLIPPING_METHODS.contains(&method.as_str()) && chain_is_focusable(&node.receiver) {
+            self.offence(
+                line,
+                &format!(".{method}() clips a focusable control's outward focus ring"),
+            );
+        }
+        if !self.allow_raw_dialog && RAW_DIALOG_METHODS.contains(&method.as_str()) {
+            self.offence(
+                line,
+                &format!(".{method}() bypasses the quiet dialog helpers"),
+            );
+        }
+        visit::visit_expr_method_call(self, node);
+    }
+
+    fn visit_expr_struct(&mut self, node: &'ast ExprStruct) {
+        for field in node
+            .fields
+            .iter()
+            .filter(|field| disables_focus_ring(field))
+        {
+            self.offence(
+                field.span().start().line,
+                "focus_ring_enabled: false disables keyboard focus feedback",
+            );
+        }
+        visit::visit_expr_struct(self, node);
+    }
+}
+
+fn disables_focus_ring(field: &FieldValue) -> bool {
+    let Member::Named(name) = &field.member else {
+        return false;
+    };
+    name == "focus_ring_enabled" && is_false_literal(&field.expr)
+}
+
+fn is_false_literal(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::Lit(ExprLit {
+            lit: Lit::Bool(LitBool { value: false, .. }),
+            ..
+        })
+    )
+}
+
+fn has_false_argument(args: &syn::punctuated::Punctuated<Expr, syn::Token![,]>) -> bool {
+    args.iter().any(is_false_literal)
+}
+
+fn chain_is_focusable(expr: &Expr) -> bool {
+    match expr {
+        Expr::MethodCall(call) => {
+            let method = call.method.to_string();
+            FOCUS_METHODS.contains(&method.as_str()) || chain_is_focusable(&call.receiver)
+        }
+        Expr::Call(call) => call_is_focusable(call),
+        Expr::Path(path) => path_is_focusable(&path.path),
+        Expr::Paren(paren) => chain_is_focusable(&paren.expr),
+        Expr::Try(try_expr) => chain_is_focusable(&try_expr.expr),
+        Expr::Field(field) => chain_is_focusable(&field.base),
+        _ => false,
+    }
+}
+
+fn call_is_focusable(call: &ExprCall) -> bool {
+    match &*call.func {
+        Expr::Path(path) => path_is_focusable(&path.path),
+        other => chain_is_focusable(other),
+    }
+}
+
+fn path_is_focusable(path: &syn::Path) -> bool {
+    path.segments.iter().any(|segment| {
+        let name = segment.ident.to_string();
+        FOCUSABLE_ROOTS.contains(&name.as_str())
+    })
+}

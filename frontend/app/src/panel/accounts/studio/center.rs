@@ -34,6 +34,7 @@ impl Render for AccountsPanel {
             .min_w_0()
             .h_full()
             .overflow_hidden()
+            .pt_1()
             .gap_3()
             .child(self.sections(layout, cx))
             .when_some(error, |panel, error| {
@@ -95,7 +96,7 @@ impl AccountsPanel {
             scroll_id,
             v_flex()
                 .debug_selector(move || scroll_id.into())
-                .pr(inset)
+                .px(inset)
                 .pb_4()
                 .child(body),
         )
