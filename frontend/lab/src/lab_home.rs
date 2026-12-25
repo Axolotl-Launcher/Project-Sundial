@@ -5,7 +5,7 @@
 
 mod view;
 
-use super::lab::Lab;
+use super::seed_map::SeedMap;
 use crate::cover;
 use crate::i18n::tr;
 use crate::picker::{OptionLabel, Picker};
@@ -16,7 +16,7 @@ use axlauncher_ui::{
 };
 use std::{collections::BTreeSet, sync::Arc};
 
-const COVER: &[u8] = include_bytes!("lab/icons/seed-map-cover.webp");
+const COVER: &[u8] = include_bytes!("seed_map/icons/seed-map-cover.webp");
 const COVER_WIDTH: f32 = 224.;
 const COVER_HEIGHT: f32 = 112.;
 const FILTER_WIDTH: f32 = 192.;
@@ -84,7 +84,7 @@ fn category_key(category: Option<Category>) -> &'static str {
 
 pub struct LabHome {
     tool: Option<Tool>,
-    seed_map: Entity<Lab>,
+    seed_map: Entity<SeedMap>,
     workshop: Entity<Workshop>,
     last: Tool,
     root: Option<DataRoot>,
@@ -133,7 +133,7 @@ impl LabHome {
         cx.subscribe(&search, Self::search_event).detach();
         Self {
             tool: None,
-            seed_map: cx.new(|cx| Lab::new(window, cx)),
+            seed_map: cx.new(|cx| SeedMap::new(window, cx)),
             root: None,
             search,
             category: picker(category_options(cx), window, cx),
@@ -182,7 +182,7 @@ impl LabHome {
     }
 
     pub fn close(&mut self, cx: &mut App) {
-        self.seed_map.update(cx, Lab::close);
+        self.seed_map.update(cx, SeedMap::close);
         self.workshop.update(cx, Workshop::close);
     }
 

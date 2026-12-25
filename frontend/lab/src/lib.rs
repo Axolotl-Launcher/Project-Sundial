@@ -1,9 +1,9 @@
 //! Desktop Lab tools and their retained view state.
 
 mod i18n;
-mod lab;
 mod lab_home;
 mod picker;
+mod seed_map;
 mod vector;
 mod workshop;
 

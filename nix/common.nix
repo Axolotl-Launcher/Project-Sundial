@@ -12,7 +12,7 @@ let
       ../Cargo.lock
       ../vendor/cubiomes
       ../backend/owners/lab/seed_map/src/assets
-      ../frontend/lab/src/lab/icons
+      ../frontend/lab/src/seed_map/icons
       ../frontend/lab/src/workshop/assets
       ../backend/workers/host/seed-map
       ../.cargo/config.toml
