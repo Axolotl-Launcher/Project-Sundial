@@ -87,7 +87,7 @@ fn retained_documents_reload_evicted_images_with_their_original_base_url() {
             move |url| {
                 assert_eq!(url, "https://example.com/projects/images/badge.svg");
                 requests.fetch_add(1, Ordering::Relaxed);
-                async { Ok(SVG_BADGE.to_vec()) }
+                std::future::ready(Ok(SVG_BADGE.to_vec()))
             },
             format,
             source,
