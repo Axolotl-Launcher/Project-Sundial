@@ -96,6 +96,36 @@ fn a_room_preview_needs_no_live_account_or_network() -> gpui::Result<()> {
     Ok(())
 }
 
+#[test]
+fn room_projection_is_ready_without_accounts_and_survives_repeated_visits() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let mut startup = crate::Startup::from_snapshot(snapshot);
+    startup.loaded.paths = None;
+    let app = TestAppContext::single();
+    let (mut window, view) = rooms_window(&app, startup)?;
+    let input = app.read(|cx| {
+        let v = view.read(cx);
+        assert!(v.accounts.read(cx).desktop().is_none());
+        assert_eq!(v.rooms.subscriptions.len(), 1);
+        assert_eq!(rooms::snapshot(&v.events).phase, Phase::Idle);
+        v.rooms.code.entity_id()
+    });
+    for page in [Page::Rooms, Page::Home, Page::Rooms] {
+        view.update_in(&mut window, |v, w, cx| v.select_page(page, w, cx));
+        draw(&mut window);
+        app.read(|cx| {
+            let v = view.read(cx);
+            assert_eq!(v.rooms.subscriptions.len(), 1);
+            assert_eq!(v.rooms.code.entity_id(), input);
+            assert!(v.rooms.discovery.is_none());
+        });
+    }
+    app.quit();
+    Ok(())
+}
+
 fn draw(window: &mut VisualTestContext) {
     window.update(|w, cx| w.draw(cx).clear(cx));
 }
