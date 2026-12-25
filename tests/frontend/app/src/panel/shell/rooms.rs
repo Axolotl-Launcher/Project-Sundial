@@ -133,6 +133,80 @@ fn click(window: &mut VisualTestContext, id: &'static str) {
 }
 
 #[test]
+fn node_filter_keeps_selection_by_identity_and_resets_on_reopen() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (mut window, view) = rooms_window(&app, crate::Startup::from_snapshot(snapshot))?;
+    window.simulate_resize(size(px(720.), px(980.)));
+    terracotta::open_host(&mut window, &view);
+    click(&mut window, "room-node-search");
+    window.simulate_input("ZK");
+    draw(&mut window);
+    assert!(window.debug_bounds("et1").is_none());
+    assert!(window.debug_bounds("zk1").is_some());
+    click(&mut window, "zk2");
+    assert_eq!(
+        app.read(|cx| view.read(cx).rooms.candidate),
+        Node::lookup("zk2")
+    );
+    click(&mut window, "room-advanced");
+    assert!(window.debug_bounds("room-node-panel").is_none());
+    click(&mut window, "room-advanced");
+    draw(&mut window);
+    assert!(window.debug_bounds("et1").is_some());
+    window.update(|w, _| {
+        let rows = axlauncher_ui::accessibility_snapshots(w);
+        assert!(rows.iter().any(|row| row.checked() == Some(true)
+            && row.role() == Some(axlauncher_ui::Role::RadioButton)
+            && row.label().is_some_and(|label| label.contains("zk2"))));
+    });
+    click(&mut window, "auto");
+    assert!(app.read(|cx| view.read(cx).rooms.candidate.is_none()));
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn node_disclosure_reverses_in_place_without_moving_host_actions() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (mut window, view) = rooms_window(&app, crate::Startup::from_snapshot(snapshot))?;
+    window.simulate_resize(size(px(1080.), px(820.)));
+    terracotta::open_host(&mut window, &view);
+    let toggle = window.debug_bounds("room-advanced").unwrap();
+    let create = window.debug_bounds("room-create-terracotta").unwrap();
+    let frame = |window: &mut VisualTestContext, ms| {
+        app.executor()
+            .advance_clock(std::time::Duration::from_millis(ms));
+        draw(window);
+        draw(window);
+        assert_eq!(window.debug_bounds("room-advanced"), Some(toggle));
+        assert_eq!(window.debug_bounds("room-create-terracotta"), Some(create));
+        window
+            .debug_bounds("room-terracotta-panel")
+            .unwrap()
+            .bottom()
+    };
+    let expanded = frame(&mut window, 0);
+    click(&mut window, "room-advanced");
+    let collapsed = frame(&mut window, 0);
+    app.update(|cx| cx.set_reduce_motion(false));
+    click(&mut window, "room-advanced");
+    let middle = frame(&mut window, 65);
+    assert!(collapsed < middle && middle < expanded);
+    click(&mut window, "room-advanced");
+    assert_eq!(frame(&mut window, 0), middle);
+    assert_eq!(frame(&mut window, 750), collapsed);
+    assert!(window.debug_bounds("room-node-panel").is_none());
+    app.quit();
+    Ok(())
+}
+
+#[test]
 fn sakura_discovers_worlds_until_switching_roles_or_leaving_rooms() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
@@ -189,9 +263,8 @@ struct RoomSession {
 
 impl axlauncher_ui::Render for RoomSession {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        self.root.update(cx, |v, cx| {
-            v.rooms_view(&self.session, PageLayout::new(window), cx)
-        })
+        self.root
+            .update(cx, |v, cx| v.rooms_view(&self.session, window, cx))
     }
 }
 

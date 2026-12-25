@@ -134,7 +134,7 @@ impl RootView {
     }
 
     fn reset_draft(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.rooms.loading_nodes || rooms::snapshot(&self.events).phase == Phase::Probing {
+        if self.rooms.node_request {
             rooms::stop(&self.events);
         }
         self.rooms.advanced = false;

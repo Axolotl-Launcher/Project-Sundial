@@ -179,7 +179,7 @@ fn selected_node(window: &mut VisualTestContext) -> String {
     })
 }
 
-fn open_host(window: &mut VisualTestContext, view: &Entity<RootView>) {
+pub(super) fn open_host(window: &mut VisualTestContext, view: &Entity<RootView>) {
     view.update_in(window, |v, w, cx| v.select_page(Page::Rooms, w, cx));
     assert_guest_form(window);
     assert_provider_mark(window);
@@ -201,13 +201,17 @@ fn expand_nodes(window: &mut VisualTestContext) {
     assert!(window.debug_bounds("auto").is_none());
     assert_automatic_label(window);
     click(window, "room-advanced");
+    draw(window);
     assert_provider_layout(window, "room-terracotta-panel");
-    assert_credit_below(window, "room-node-panel");
+    assert_credit_below(window, "room-terracotta-panel");
     let nodes = window.debug_bounds("room-node-panel").unwrap();
     let host = window.debug_bounds("room-terracotta-panel").unwrap();
-    assert!(nodes.top() > host.bottom());
-    assert_eq!(host.left(), nodes.left());
-    assert_eq!(host.right(), nodes.right());
+    let toggle = window.debug_bounds("room-advanced").unwrap();
+    let create = window.debug_bounds("room-create-terracotta").unwrap();
+    assert!(nodes.top() >= toggle.bottom().max(create.bottom()));
+    assert!(nodes.bottom() < host.bottom());
+    assert_eq!(nodes.left(), toggle.left());
+    assert_eq!(nodes.right(), create.right());
     assert!(window.debug_bounds("room-probe").is_some());
     assert_eq!(
         selected_node(window),
