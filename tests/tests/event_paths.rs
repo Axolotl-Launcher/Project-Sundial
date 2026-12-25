@@ -180,7 +180,8 @@ fn only_core_composes_and_publishes_the_desktop_bus() {
 #[test]
 fn desktop_startup_requires_the_event_bus() {
     assert!(HOST_BOOTSTRAP.contains("DesktopLifecycle::start()?"));
-    assert!(HOST_ENTRY.contains("bootstrap::start(paths)?"));
+    assert!(HOST_ENTRY.contains("bootstrap::start(paths)"));
+    assert!(HOST_ENTRY.contains("axlauncher_frontend::prepare("));
     assert!(HOST_ENTRY.contains("axlauncher_frontend::run("));
     assert!(HOST_ENTRY.contains("std::process::ExitCode::FAILURE"));
     for source in [HOST_BOOTSTRAP, HOST_ENTRY] {

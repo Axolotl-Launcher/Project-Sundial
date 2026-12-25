@@ -8,12 +8,15 @@
 //! GPUI entities; components stay stateless recipes.
 
 use std::cell::{Cell, RefCell};
+use std::io;
 use std::rc::Rc;
 use std::thread::JoinHandle;
 
 use axlauncher_core::desktop::bootstrap::StartupSnapshot;
 use axlauncher_core::desktop::content::ContentClient;
-use axlauncher_core::desktop::events::{DesktopEvents, DesktopLifecycle, Stage, StageStatus};
+use axlauncher_core::desktop::events::{
+    DesktopEventStartupError, DesktopEvents, DesktopLifecycle, Stage, StageStatus,
+};
 use axlauncher_core::desktop::instance_model::{InstanceDiscovery, InstanceRoot};
 use axlauncher_core::desktop::modpacks::ModpackClient;
 use axlauncher_core::desktop::settings::{
@@ -89,39 +92,80 @@ impl Startup {
 
 type FontFaces = std::io::Result<Vec<Vec<u8>>>;
 
-fn prepare_ui<T>(
-    load: impl Fn() -> FontFaces + Sync,
+/// Prepared on the main thread before the host hands off its lifecycle.
+pub struct PreparedDesktop {
+    app: kit::Application,
+    snapshot: StartupSnapshot,
+    faces: FontFaces,
+}
+
+/// Run the host's bootstrap and font preparation alongside platform creation.
+/// GPUI stays on the calling thread and no window opens until both are ready.
+pub fn prepare(
+    start: impl FnOnce() -> Result<(StartupSnapshot, DesktopLifecycle), DesktopEventStartupError> + Send,
+) -> io::Result<(PreparedDesktop, DesktopLifecycle)> {
+    let (app, (snapshot, lifecycle, faces)) = prepare_ui(
+        || load_desktop(start()),
+        || {
+            kit::application()
+                .with_assets(axlauncher_ui::LauncherAssets)
+                .with_quit_mode(kit::QuitMode::LastWindowClosed)
+        },
+    )?;
+    Ok((
+        PreparedDesktop {
+            app,
+            snapshot,
+            faces,
+        },
+        lifecycle,
+    ))
+}
+
+fn load_desktop(
+    startup: Result<(StartupSnapshot, DesktopLifecycle), DesktopEventStartupError>,
+) -> io::Result<(StartupSnapshot, DesktopLifecycle, FontFaces)> {
+    let (snapshot, lifecycle) = startup.map_err(io::Error::other)?;
+    let faces = snapshot.state.load_fonts(fonts::DIGESTS, fonts::decode);
+    Ok((snapshot, lifecycle, faces))
+}
+
+fn prepare_ui<T, S: Send>(
+    load: impl FnOnce() -> io::Result<S> + Send,
     create: impl FnOnce() -> T,
-) -> (T, FontFaces) {
-    std::thread::scope(|scope| {
-        let fonts = std::thread::Builder::new()
-            .name("ui-fonts".into())
-            .spawn_scoped(scope, &load);
+) -> io::Result<(T, S)> {
+    // Borrow the job so a failure to spawn leaves it available for synchronous startup.
+    let mut job = Some(load);
+    let (app, result) = std::thread::scope(|scope| {
+        let worker = std::thread::Builder::new()
+            .name("desktop-startup".into())
+            .spawn_scoped(scope, || job.take().map(|load| load()));
         let app = create();
-        let faces = match fonts {
-            Ok(worker) => worker
-                .join()
-                .unwrap_or_else(|_| Err(std::io::Error::other("UI font preparation panicked"))),
-            Err(error) => {
-                tracing::warn!(%error, "Preparing fonts on the main thread");
-                load()
-            }
-        };
-        (app, faces)
-    })
+        (app, worker.map(|worker| worker.join()))
+    });
+    let loaded = match result {
+        Ok(result) => result.ok().flatten(),
+        Err(error) => {
+            tracing::warn!(%error, "Preparing the desktop on the main thread");
+            job.map(|load| load())
+        }
+    };
+    let loaded = loaded.ok_or_else(|| io::Error::other("Desktop preparation panicked"))??;
+    Ok((app, loaded))
 }
 
 /// Opens the Axolotl-2.0 window and runs the GPUI event loop.
-///
-/// The host initializes logging, the event bus and the startup snapshot. This
-/// function owns GPUI state and window execution only.
 pub fn run(
-    snapshot: StartupSnapshot,
+    desktop: PreparedDesktop,
     lifecycle: Rc<RefCell<DesktopLifecycle>>,
     shutdown: Rc<Cell<Option<JoinHandle<()>>>>,
     flush_logs: impl Fn() + 'static,
 ) {
-    let mut snapshot = snapshot;
+    let PreparedDesktop {
+        app,
+        mut snapshot,
+        faces,
+    } = desktop;
     let relocation = snapshot.relocation.take();
     let startup = Startup::from_snapshot(snapshot);
     let flush_logs: Rc<dyn Fn()> = Rc::new(flush_logs);
@@ -129,14 +173,6 @@ pub fn run(
     let on_quit = Rc::clone(&shutdown);
     let window_flush = Rc::clone(&flush_logs);
 
-    let (app, faces) = prepare_ui(
-        || startup.loaded.load_fonts(fonts::DIGESTS, fonts::decode),
-        || {
-            kit::application()
-                .with_assets(axlauncher_ui::LauncherAssets)
-                .with_quit_mode(kit::QuitMode::LastWindowClosed)
-        },
-    );
     app.on_open_urls(open_links);
     app.run(move |cx| {
         let stopping = Rc::clone(&running);

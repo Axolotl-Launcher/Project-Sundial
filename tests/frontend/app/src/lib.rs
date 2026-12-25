@@ -22,8 +22,7 @@ fn a_second_start_loads_every_bundled_weight_without_decoding() -> std::io::Resu
         settings: None,
         notice: None,
     };
-    let ((), faces) = prepare_ui(|| startup.load_fonts(fonts::DIGESTS, fonts::decode), || ());
-    let faces = faces?;
+    let ((), faces) = prepare_ui(|| startup.load_fonts(fonts::DIGESTS, fonts::decode), || ())?;
     assert_eq!(faces.len(), fonts::DIGESTS.len());
     drop(faces);
     let cached = startup.load_fonts(fonts::DIGESTS, || {
@@ -34,17 +33,16 @@ fn a_second_start_loads_every_bundled_weight_without_decoding() -> std::io::Resu
 }
 
 #[test]
-fn font_preparation_overlaps_main_thread_setup_and_preserves_load_errors() {
+fn desktop_preparation_overlaps_main_thread_setup_and_preserves_font_errors() {
     let main = std::thread::current().id();
     let (started, worker) = mpsc::channel();
     let (created, ready) = mpsc::channel();
-    let ready = std::sync::Mutex::new(ready);
     let timeout = std::time::Duration::from_secs(5);
     let (thread, faces) = prepare_ui(
-        || {
+        move || {
             started.send(std::thread::current().id()).unwrap();
-            ready.lock().unwrap().recv_timeout(timeout).unwrap();
-            Err(std::io::ErrorKind::InvalidData.into())
+            ready.recv_timeout(timeout).unwrap();
+            Ok(FontFaces::Err(io::ErrorKind::InvalidData.into()))
         },
         || {
             let worker = worker.recv_timeout(timeout).unwrap();
@@ -52,9 +50,26 @@ fn font_preparation_overlaps_main_thread_setup_and_preserves_load_errors() {
             created.send(()).unwrap();
             worker
         },
-    );
+    )
+    .unwrap();
     assert_ne!(thread, main);
     assert_eq!(faces.unwrap_err().kind(), std::io::ErrorKind::InvalidData);
+}
+
+#[test]
+fn desktop_startup_errors_survive_the_handoff_without_opening_a_window() {
+    let error = DesktopEventStartupError::Runtime;
+    let result = prepare_ui(|| load_desktop(Err(error)), || ());
+    let Err(failure) = result else {
+        panic!("startup should fail")
+    };
+    assert_eq!(
+        failure
+            .get_ref()
+            .unwrap()
+            .downcast_ref::<DesktopEventStartupError>(),
+        Some(&error)
+    );
 }
 
 pub(crate) fn commit_profile_rename(data: &DataDir, events: &DesktopEvents, name: &str) {
@@ -118,13 +133,12 @@ fn pending_workspace_move_opens_the_main_window_after_in_memory_font_setup() -> 
         });
         Ok(())
     })?;
-    let (snapshot, lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let (app, (snapshot, lifecycle, faces)) = prepare_ui(
+        move || load_desktop(axlauncher_core::host_bootstrap::start(Ok(data))),
+        TestAppContext::single,
+    )?;
     let client = snapshot.relocation.unwrap();
     assert!(snapshot.state.paths.is_none());
-    let (app, faces) = prepare_ui(
-        || snapshot.state.load_fonts(fonts::DIGESTS, fonts::decode),
-        TestAppContext::single,
-    );
     assert_eq!(faces.as_ref().unwrap().len(), fonts::DIGESTS.len());
     let lifecycle = Rc::new(RefCell::new(lifecycle));
     let initial = app.update(|cx| {
