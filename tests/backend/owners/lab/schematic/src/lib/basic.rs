@@ -284,7 +284,7 @@ fn edits_refresh_materials_and_export_to_supported_formats() {
     assert_eq!(exported.manifest.format, "schem_v3");
     assert_eq!(palette_at(&exported, 0, [-3, 8, 2]).name, "minecraft:stone");
 
-    let bytes = export_litematic(&session).unwrap();
+    let bytes = export_litematic(&session, "Test").unwrap();
     let root = read_root(&bytes).unwrap();
     let exported = parse_litematic(
         root,
@@ -323,7 +323,7 @@ fn check_version(data_version: i32) {
     session.refresh_manifest();
     for (bytes, litematic) in [
         (export_sponge_v3(&session).unwrap(), false),
-        (export_litematic(&session).unwrap(), true),
+        (export_litematic(&session, "Test").unwrap(), true),
     ] {
         let root = read_root(&bytes).unwrap();
         let exported = if litematic {

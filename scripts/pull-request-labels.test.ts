@@ -55,6 +55,7 @@ void test("Lab and seed map changes map to their owning areas", () => {
   assert.deepEqual(modulesForPaths(["frontend/lab/src/lib.rs"]), ["frontend"]);
   assert.deepEqual(modulesForPaths(["backend/owners/minecraft/instances/src/lib.rs"]), ["domain"]);
   assert.deepEqual(modulesForPaths(["backend/owners/lab/seed_map/src/lib.rs"]), ["domain"]);
+  assert.deepEqual(modulesForPaths(["backend/owners/lab/schematic/src/lib.rs"]), ["domain"]);
 });
 
 void test("tests, scripts and CI map to repository", () => {

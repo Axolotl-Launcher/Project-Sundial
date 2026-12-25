@@ -23,6 +23,7 @@ members = [
   "backend/owners/installation/install_runtime",
   "backend/owners/installation/loader",
   "backend/owners/java_discovery",
+  "backend/owners/lab/schematic",
   "backend/owners/lab/seed_map",
   "backend/owners/launch",
   "backend/owners/log_share",
@@ -197,6 +198,7 @@ axlauncher_observability = { path = "backend/owners/observability" }
 axlauncher_render = { path = "frontend/render" }
 axlauncher_scheduler = { path = "shared/scheduler" }
 axlauncher_scheduler_backend = { path = "shared/scheduler-backend" }
+axlauncher_schematic = { path = "backend/owners/lab/schematic" }
 axlauncher_seed_map = { path = "backend/owners/lab/seed_map" }
 axlauncher_spi = { path = "backend/contracts/spi" }
 axlauncher_state = { path = "backend/owners/state" }

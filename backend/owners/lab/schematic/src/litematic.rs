@@ -39,7 +39,10 @@ pub(super) fn pack_litematic_values(values: &[u32], bits: usize) -> Vec<i64> {
     packed.into_iter().map(|value| value as i64).collect()
 }
 
-pub(super) fn export_litematic(session: &PreviewSession) -> Result<Vec<u8>, String> {
+pub(super) fn export_litematic(
+    session: &PreviewSession,
+    default_author: &str,
+) -> Result<Vec<u8>, String> {
     let mut regions = NbtCompound::new();
     let mut total_volume = 0;
     for region in &session.regions {
@@ -64,11 +67,7 @@ pub(super) fn export_litematic(session: &PreviewSession) -> Result<Vec<u8>, Stri
     );
     metadata.put(
         "Author",
-        session
-            .manifest
-            .author
-            .as_deref()
-            .unwrap_or(crate::BRAND_NAME),
+        session.manifest.author.as_deref().unwrap_or(default_author),
     );
     metadata.put(
         "Description",

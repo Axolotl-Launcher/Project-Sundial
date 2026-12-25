@@ -53,7 +53,7 @@ fn assert_preserved_litematic(root: &NbtCompound) {
 #[test]
 fn litematic_roundtrip_preserves_container_entity_and_tick_data() {
     let session = container_session();
-    let exported = read_root(&export_litematic(&session).unwrap()).unwrap();
+    let exported = read_root(&export_litematic(&session, "Test").unwrap()).unwrap();
     assert_preserved_litematic(&exported);
     let reimported = parse_litematic(
         exported,
@@ -90,7 +90,7 @@ fn editing_an_ordinary_block_keeps_container_entity_and_tick_data() {
             },
         )
         .unwrap();
-    let exported = read_root(&export_litematic(&session).unwrap()).unwrap();
+    let exported = read_root(&export_litematic(&session, "Test").unwrap()).unwrap();
     assert_preserved_litematic(&exported);
     let reimported = parse_litematic(
         exported,
@@ -145,7 +145,7 @@ fn transforms_move_preserved_data_with_the_blocks() {
     ] {
         let mut session = container_session();
         session.apply_transform(transform).unwrap();
-        let exported = read_root(&export_litematic(&session).unwrap()).unwrap();
+        let exported = read_root(&export_litematic(&session, "Test").unwrap()).unwrap();
         let reimported = parse_litematic(
             exported.clone(),
             "exported.litematic".into(),

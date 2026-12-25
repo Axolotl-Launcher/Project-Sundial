@@ -3,22 +3,12 @@
 
 use super::*;
 pub(super) fn parse_schematic(
+    input: impl Read,
     path: &Path,
-
     cancellation: Option<&AtomicBool>,
 ) -> Result<PreviewSession, String> {
     ensure_not_cancelled(cancellation)?;
-    let metadata = std::fs::metadata(path).map_err(|error| error.to_string())?;
-    if metadata.len() > MAX_FILE_SIZE {
-        return Err("The schematic is larger than the 256 MiB limit".to_string());
-    }
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .and_then(|f| f.take(MAX_FILE_SIZE + 1).read_to_end(&mut bytes))
-        .map_err(|e| e.to_string())?;
-    if bytes.len() as u64 > MAX_FILE_SIZE {
-        return Err("File exceeds 256 MiB".into());
-    }
+    let bytes = read_input(input, MAX_FILE_SIZE)?;
     ensure_not_cancelled(cancellation)?;
     let root = read_root(&bytes)?;
     ensure_not_cancelled(cancellation)?;
@@ -44,9 +34,21 @@ pub(super) fn parse_schematic(
     }
 }
 
+pub(super) fn read_input(input: impl Read, limit: u64) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    input
+        .take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() as u64 > limit {
+        return Err("File exceeds 256 MiB".into());
+    }
+    Ok(bytes)
+}
+
 pub(super) fn read_root(bytes: &[u8]) -> Result<NbtCompound, String> {
     let mut decoded = Vec::new();
-    if bytes.starts_with(&[0x1f, 0x8b]) {
+    let data = if bytes.starts_with(&[0x1f, 0x8b]) {
         let mut reader = GzDecoder::new(bytes).take(MAX_DECOMPRESSED_SIZE + 1);
         reader
             .read_to_end(&mut decoded)
@@ -54,10 +56,11 @@ pub(super) fn read_root(bytes: &[u8]) -> Result<NbtCompound, String> {
         if decoded.len() as u64 > MAX_DECOMPRESSED_SIZE {
             return Err("The decompressed schematic exceeds the 512 MiB limit".to_string());
         }
+        decoded.as_slice()
     } else {
-        decoded.extend_from_slice(bytes);
-    }
-    fastnbt::from_bytes(&decoded).map_err(|error| format!("Unable to read schematic NBT: {error}"))
+        bytes
+    };
+    fastnbt::from_bytes(data).map_err(|error| format!("Unable to read schematic NBT: {error}"))
 }
 
 pub(super) fn parse_litematic(

@@ -20,7 +20,14 @@ fn replace(doc: &PreviewSession, position: [i32; 3], target: &str) -> PreviewSes
 }
 
 fn round_trip(doc: &PreviewSession, litematic: bool) -> PreviewSession {
-    let root = read_root(&export(doc, litematic).unwrap()).unwrap();
+    let format = if litematic {
+        ExportFormat::Litematic {
+            default_author: "Test",
+        }
+    } else {
+        ExportFormat::SpongeV3
+    };
+    let root = read_root(&export(doc, format).unwrap()).unwrap();
     if litematic {
         parse_litematic(root, String::new(), String::new(), None)
     } else {

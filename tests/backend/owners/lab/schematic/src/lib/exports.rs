@@ -20,7 +20,7 @@ fn version_2_payloads_that_contain_data_are_still_wrapped() {
     let data = entity.compound("Data").unwrap();
     assert_eq!(data.text("CustomName").unwrap(), "Cart");
     assert_eq!(data.compound("Data").unwrap().int("value").unwrap(), 1);
-    let litematic = read_root(&export_litematic(&session).unwrap()).unwrap();
+    let litematic = read_root(&export_litematic(&session, "Test").unwrap()).unwrap();
     let region = litematic
         .compound("Regions")
         .unwrap()
@@ -40,7 +40,7 @@ fn sign_text_and_nested_item_data_survive_litematic_exports() {
         None,
     )
     .unwrap();
-    let exported = read_root(&export_litematic(&session).unwrap()).unwrap();
+    let exported = read_root(&export_litematic(&session, "Test").unwrap()).unwrap();
     let tiles = exported
         .compound("Regions")
         .unwrap()
@@ -100,7 +100,7 @@ fn sign_text_and_nested_item_data_survive_sponge_exports() {
             .unwrap(),
     );
 
-    let litematic = read_root(&export_litematic(&session).unwrap()).unwrap();
+    let litematic = read_root(&export_litematic(&session, "Test").unwrap()).unwrap();
     let tiles = litematic
         .compound("Regions")
         .unwrap()
@@ -125,7 +125,7 @@ fn sponge_block_entities_with_a_float_position_keep_their_payload() {
     }
     chest.put("Pos", position);
     let session = parse_sponge(root, "fixture.schem".into(), "fixture.schem".into(), None).unwrap();
-    let litematic = read_root(&export_litematic(&session).unwrap()).unwrap();
+    let litematic = read_root(&export_litematic(&session, "Test").unwrap()).unwrap();
     let tiles = litematic
         .compound("Regions")
         .unwrap()
@@ -237,7 +237,7 @@ fn distant_litematic_regions_only_count_the_gap_on_sponge_export() {
     other.put("Position", vec3(1_010, 1_002, 996));
     regions.put("Other", other);
     let session = parse_litematic(root, String::new(), String::new(), None).unwrap();
-    let exported = read_root(&export_litematic(&session).unwrap()).unwrap();
+    let exported = read_root(&export_litematic(&session, "Test").unwrap()).unwrap();
     let metadata = exported.compound("Metadata").unwrap();
     assert_eq!(metadata.long("TotalVolume").unwrap(), 12);
     assert_eq!(
@@ -271,7 +271,7 @@ fn invalid_litematic_headers_fail_before_volume_validation() {
 }
 
 #[test]
-fn open_rejects_litematic_volume_beyond_u64_before_reading_blocks() {
+fn decode_rejects_litematic_volume_beyond_u64_before_reading_blocks() {
     let mut root = container_litematic_fixture();
     root.compound_mut("Regions")
         .unwrap()
@@ -279,10 +279,14 @@ fn open_rejects_litematic_volume_beyond_u64_before_reading_blocks() {
         .unwrap()
         .put("Size", vec3(1 << 22, 1 << 21, 1 << 21));
     let bytes = fastnbt::to_bytes(&root).unwrap();
-    let temp = tempfile::NamedTempFile::new().unwrap();
-    std::fs::write(temp.path(), bytes).unwrap();
     assert_eq!(
-        open(temp.path(), &AtomicBool::new(false)).err().as_deref(),
+        decode(
+            bytes.as_slice(),
+            Path::new("volume.litematic"),
+            &AtomicBool::new(false)
+        )
+        .err()
+        .as_deref(),
         Some("Schematic region volume 18446744073709551616 exceeds the 128000000 block limit")
     );
 }

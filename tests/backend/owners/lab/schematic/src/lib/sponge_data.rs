@@ -12,7 +12,7 @@ fn sponge_container_and_entity_data_survive_litematic_export() {
             None,
         )
         .unwrap();
-        let exported = read_root(&export_litematic(&session).unwrap()).unwrap();
+        let exported = read_root(&export_litematic(&session, "Test").unwrap()).unwrap();
         // Sponge sources still produce a plain version 6 skeleton root.
         assert_eq!(exported.int("Version").unwrap(), 6);
         assert_eq!(exported.int("SubVersion").unwrap(), 1);
@@ -156,7 +156,7 @@ fn conversion_keeps_source_metadata() {
         None,
     )
     .unwrap();
-    let root = read_root(&export_litematic(&session).unwrap()).unwrap();
+    let root = read_root(&export_litematic(&session, "Test").unwrap()).unwrap();
     let metadata = root.compound("Metadata").unwrap();
     assert_eq!(metadata.long("Date").unwrap(), 1234);
     assert_eq!(metadata.text("CustomField").unwrap(), "keep me");
@@ -203,7 +203,7 @@ fn transforms_move_sponge_container_and_entity_data() {
         )
         .unwrap();
         session.apply_transform(transform).unwrap();
-        let exported = read_root(&export_litematic(&session).unwrap()).unwrap();
+        let exported = read_root(&export_litematic(&session, "Test").unwrap()).unwrap();
         let reimported = parse_litematic(
             exported.clone(),
             "exported.litematic".into(),
@@ -259,7 +259,7 @@ fn transforms_rotate_preserved_entity_orientation() {
         )
         .unwrap();
         session.apply_transform(transform).unwrap();
-        let exported = read_root(&export_litematic(&session).unwrap()).unwrap();
+        let exported = read_root(&export_litematic(&session, "Test").unwrap()).unwrap();
         let region = exported
             .compound("Regions")
             .unwrap()
