@@ -200,18 +200,6 @@ impl Discover {
         self.submit(window, cx);
     }
 
-    fn release_idle_cache(&mut self, cx: &mut Context<'_, Self>) {
-        self.images.clear(cx);
-        let results = self
-            .stashed
-            .as_ref()
-            .and_then(|stash| stash.output.as_ref())
-            .or(self.output.as_ref());
-        if let Some(Output::Search { images, .. }) = results {
-            images.clear(cx);
-        }
-    }
-
     fn clear_results(&mut self, cx: &mut Context<'_, Self>) {
         self.cancel_lookup();
         self.dismiss_preview(cx);
