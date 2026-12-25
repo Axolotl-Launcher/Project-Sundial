@@ -34,7 +34,7 @@ pub(super) async fn resolve(
         pinned: HashMap::new(),
     };
     Ok(assemble(dependencies, prefetched, target, async |project| {
-        releases(project, target)
+        list(project, target, true)
             .await
             .map_err(|error| error.to_string())
     })
@@ -46,6 +46,14 @@ pub(super) async fn releases(
     project: &str,
     target: &SearchTarget,
 ) -> Result<Vec<VersionSummary>, CatalogError> {
+    list(project, target, false).await
+}
+
+async fn list(
+    project: &str,
+    target: &SearchTarget,
+    required: bool,
+) -> Result<Vec<VersionSummary>, CatalogError> {
     let project = parse_id(project)?;
     let loaders = target.curseforge_loaders();
     if loaders.is_empty() {
@@ -53,7 +61,16 @@ pub(super) async fn releases(
     }
     let mut releases = Vec::new();
     for loader in loaders {
-        releases.extend(files(project, target, Some(loader)).await?);
+        let mut page = files(project, target, Some(loader)).await?;
+        if required {
+            let name = axlauncher_instance_content::targets::loader_name(loader);
+            for version in &mut page {
+                if version.loaders.is_empty() {
+                    version.loaders.push(name.into());
+                }
+            }
+        }
+        releases.extend(page);
     }
     Ok(releases)
 }

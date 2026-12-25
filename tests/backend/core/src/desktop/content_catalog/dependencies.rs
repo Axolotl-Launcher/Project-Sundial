@@ -5,6 +5,9 @@ use std::sync::Mutex;
 
 use super::*;
 
+#[path = "dependencies/selection.rs"]
+mod selection;
+
 fn version(id: &str, project: &str, game: &str, loader: &str, day: u8) -> VersionSummary {
     VersionSummary {
         id: id.into(),

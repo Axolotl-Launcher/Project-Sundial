@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 
 use axlauncher_content_index::{Channel, Target};
+use axlauncher_instance_content::operations::DependencyRank;
 use axlauncher_instance_content::targets::{GameTarget, target as loader_target};
 use futures::{StreamExt, stream};
 
@@ -240,6 +241,40 @@ pub(super) async fn assemble(
         .collect()
 }
 
+#[derive(Default)]
+struct RequiredVersions(Option<(DependencyRank, VersionSummary)>);
+
+impl RequiredVersions {
+    fn consider(&mut self, version: VersionSummary, target: &SearchTarget, provider: Provider) {
+        if !target.matches_release(provider, &version, false) {
+            return;
+        }
+        let channel = version.channel.map(|channel| match channel {
+            ReleaseChannel::Release => Channel::Release,
+            ReleaseChannel::Beta => Channel::Beta,
+            ReleaseChannel::Alpha => Channel::Alpha,
+        });
+        let published = version
+            .date
+            .as_deref()
+            .and_then(|date| date.parse::<jiff::Timestamp>().ok())
+            .and_then(|date| date.as_nanosecond().try_into().ok());
+        let primary = version.files.len() == 1 || version.files.iter().any(VersionFile::is_primary);
+        let rank = DependencyRank::new(channel, &target.0, &version.loaders, primary, published);
+        if self
+            .0
+            .as_ref()
+            .is_none_or(|(best, current)| rank.key(&version.id) < best.key(&current.id))
+        {
+            self.0 = Some((rank, version));
+        }
+    }
+
+    fn best(self) -> Option<VersionSummary> {
+        self.0.map(|(_, version)| version)
+    }
+}
+
 async fn release(
     dependency: &RequiredDependency,
     pinned: &HashMap<String, VersionSummary>,
@@ -262,10 +297,19 @@ async fn release(
             });
     }
     match releases(project).await {
-        Ok(candidates) => newest_compatible(candidates, target, dependency.provider)
-            .map_or(DependencyRelease::Unavailable, |version| {
-                DependencyRelease::Compatible(Box::new(version))
-            }),
+        Ok(candidates) => {
+            let mut versions = RequiredVersions::default();
+            for version in candidates
+                .into_iter()
+                .filter(|version| version.project_id == project)
+            {
+                versions.consider(version, target, dependency.provider);
+            }
+            versions.best()
+        }
+        .map_or(DependencyRelease::Unavailable, |version| {
+            DependencyRelease::Compatible(Box::new(version))
+        }),
         Err(error) => DependencyRelease::Failed(error),
     }
 }
