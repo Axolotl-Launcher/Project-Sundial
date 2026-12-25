@@ -139,21 +139,29 @@ pub(super) fn normalize_bytes(
     encode(image)
 }
 
-pub(super) fn decode(bytes: &[u8], allow_gif: bool) -> io::Result<image::DynamicImage> {
+fn decode(bytes: &[u8], allow_gif: bool) -> io::Result<image::DynamicImage> {
+    reader(bytes, allow_gif)?
+        .decode()
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+pub(super) fn reader(bytes: &[u8], allow_gif: bool) -> io::Result<ImageReader<Cursor<&[u8]>>> {
     let mut reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     match reader.format() {
         Some(ImageFormat::Png | ImageFormat::Jpeg | ImageFormat::WebP) => {}
         Some(ImageFormat::Gif) if allow_gif => {}
         _ => return Err(io::ErrorKind::InvalidData.into()),
     }
+    reader.limits(limits());
+    Ok(reader)
+}
+
+pub(super) fn limits() -> Limits {
     let mut limits = Limits::default();
     limits.max_image_width = Some(8192);
     limits.max_image_height = Some(8192);
     limits.max_alloc = Some(128 * 1024 * 1024);
-    reader.limits(limits);
-    reader
-        .decode()
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+    limits
 }
 
 pub(super) fn encode(image: image::DynamicImage) -> io::Result<Vec<u8>> {
