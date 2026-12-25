@@ -14,13 +14,13 @@ const COMPACT_TITLE_SIZE: Pixels = px(20.);
 pub(crate) const SEARCH_HEIGHT: Pixels = px(52.);
 
 /// One reversible spring drives both the chevron and the measured group height.
-pub fn settings_disclosure(
+pub fn settings_disclosure<V, T: IntoElement>(
     key: &'static str,
     expanded: bool,
-    trigger: impl FnOnce(Icon) -> crate::Button,
-    links: Div,
+    trigger: impl FnOnce(Icon) -> T,
+    content: impl FnOnce(&crate::Context<'_, V>) -> Div,
     window: &mut Window,
-    cx: &mut App,
+    cx: &mut crate::Context<'_, V>,
 ) -> Div {
     let open = spring(
         (key, "openness"),
@@ -39,7 +39,7 @@ pub fn settings_disclosure(
     group.child(MotionReveal::new(
         (crate::ElementId::from(key), "links"),
         open,
-        links.opacity(open).into_any_element(),
+        content(cx).opacity(open).into_any_element(),
     ))
 }
 

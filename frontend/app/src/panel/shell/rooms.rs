@@ -12,7 +12,7 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, AnyWindowHandle, App, AppContext, Button, Context, DesignIcon,
     Disableable, Entity, FontWeight, Icon, InputEvent, InputState, IntoElement, PageLayout,
-    QuietTabs, Window, div, h_flex,
+    QuietTabs, ScrollHandle, Window, div, h_flex,
     library::{self, Tone, button},
     page_scroll, quiet_dropdown, text_input, v_flex,
 };
@@ -47,12 +47,14 @@ pub(in crate::panel) struct Form {
     discovery: Option<world::Discovery>,
     code: Entity<InputState>,
     advanced: bool,
+    node_search: Entity<InputState>,
+    node_scroll: ScrollHandle,
     terra: Option<PathBuf>,
     frpc: Option<PathBuf>,
     provider: Provider,
     candidate: Option<Node>,
     selected: Option<(ConnectionId, u32)>,
-    loading_nodes: bool,
+    node_request: bool,
     protected: bool,
     returning: bool,
     ending: bool,
@@ -74,12 +76,15 @@ impl Form {
                     .placeholder(tr(cx, "rooms.code"))
             }),
             advanced: false,
+            node_search: cx
+                .new(|cx| InputState::new(window, cx).placeholder(tr(cx, "rooms.search"))),
+            node_scroll: ScrollHandle::new(),
             terra: None,
             frpc: None,
             provider: Provider::Terracotta,
             candidate: None,
             selected: None,
-            loading_nodes: false,
+            node_request: false,
             protected: true,
             returning: false,
             ending: false,
@@ -134,6 +139,8 @@ impl RootView {
             .detach();
         cx.subscribe_in(&self.rooms.code, window, Self::invite_input)
             .detach();
+        cx.subscribe(&self.rooms.node_search, Self::node_search_changed)
+            .detach();
         self.rooms
             .subscriptions
             .subscribe(&self.events, "room-changed", Self::room_changed, cx);
@@ -154,8 +161,8 @@ impl RootView {
         }
         self.observe_room(&view, cx);
         self.watch_world(cx);
-        if self.rooms.loading_nodes && matches!(view.phase, Phase::Idle | Phase::Failed) {
-            self.rooms.loading_nodes = false;
+        if matches!(view.phase, Phase::Idle | Phase::Failed) {
+            self.rooms.node_request = false;
         }
         if view.phase == Phase::Idle {
             self.load_missing_nodes(cx);
@@ -168,8 +175,12 @@ impl RootView {
     }
     fn room_request(&mut self, request: Request, cx: &mut Context<'_, Self>) {
         self.rooms.ending = false;
+        let nodes = matches!(request, Request::Nodes | Request::Probe);
         self.rooms.problem =
             rooms::start(&self.events, self.accounts.read(cx).desktop(), request).err();
+        if self.rooms.problem.is_none() {
+            self.rooms.node_request = nodes;
+        }
         cx.notify();
     }
     pub(in crate::panel) fn room_connections(&self, cx: &mut Context<'_, Self>) -> AnyElement {
@@ -186,30 +197,32 @@ impl RootView {
     }
     pub(in crate::panel) fn rooms_page(
         &self,
-        window: &Window,
-        cx: &Context<'_, Self>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        self.rooms_view(&rooms::snapshot(&self.events), PageLayout::new(window), cx)
+        self.rooms_view(&rooms::snapshot(&self.events), window, cx)
     }
 
     fn rooms_view(
         &self,
         view: &Snapshot,
-        layout: PageLayout,
-        cx: &Context<'_, Self>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
     ) -> AnyElement {
+        let layout = PageLayout::new(window);
         let mut drafting = false;
         let content = match view.phase {
-            Phase::Preparing if !self.rooms.loading_nodes => self.room_progress(view.phase, cx),
+            Phase::Preparing | Phase::Stopping if !self.rooms.node_request => {
+                self.room_progress(view.phase, cx)
+            }
             Phase::DownloadingTerracotta
             | Phase::DownloadingSakura
             | Phase::Opening
-            | Phase::Retrying(_)
-            | Phase::Stopping => self.room_progress(view.phase, cx),
+            | Phase::Retrying(_) => self.room_progress(view.phase, cx),
             Phase::Active | Phase::Degraded => self.room_active(view, cx),
-            Phase::Idle | Phase::Failed | Phase::Probing | Phase::Preparing => {
+            Phase::Idle | Phase::Failed | Phase::Probing | Phase::Preparing | Phase::Stopping => {
                 drafting = true;
-                self.room_draft(view, layout, cx)
+                self.room_draft(view, layout, window, cx)
             }
         };
         let tools = h_flex()
@@ -255,11 +268,12 @@ impl RootView {
         &self,
         view: &Snapshot,
         layout: PageLayout,
-        cx: &Context<'_, Self>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
     ) -> AnyElement {
         let wide = layout.content_width() >= axlauncher_ui::px(900.);
         let form = match self.rooms.role {
-            Role::Host => self.host_form(view, cx),
+            Role::Host => self.host_form(view, window, cx),
             Role::Guest => self.guest_form(wide, cx),
         };
         v_flex()
@@ -301,7 +315,7 @@ impl RootView {
 
     fn room_progress(&self, phase: Phase, cx: &Context<'_, Self>) -> AnyElement {
         let message: axlauncher_ui::SharedString = match phase {
-            Phase::Preparing if self.rooms.loading_nodes => tr(cx, "rooms.loading-nodes").into(),
+            Phase::Preparing if self.rooms.node_request => tr(cx, "rooms.loading-nodes").into(),
             Phase::DownloadingTerracotta => tr(cx, "rooms.downloading-terra").into(),
             Phase::DownloadingSakura => tr(cx, "rooms.downloading-frpc").into(),
             Phase::Opening => tr(cx, "rooms.opening").into(),
@@ -328,7 +342,7 @@ impl RootView {
         if self.rooms.role == Role::Guest {
             self.rooms.clear_invite(window, cx);
         }
-        if self.rooms.loading_nodes {
+        if self.rooms.node_request {
             self.rooms.advanced = false;
         }
         rooms::stop(&self.events);
