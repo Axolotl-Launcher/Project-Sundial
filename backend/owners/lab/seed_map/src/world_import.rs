@@ -180,7 +180,7 @@ pub fn read_world(folder: &Path) -> io::Result<ImportedWorld> {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/backend/owners/minecraft/seed_map/src/world_import.rs"]
+#[path = "../../../../../tests/backend/owners/lab/seed_map/src/world_import.rs"]
 mod tests;
 
 #[derive(Deserialize)]

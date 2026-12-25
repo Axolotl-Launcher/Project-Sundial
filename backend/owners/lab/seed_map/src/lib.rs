@@ -324,5 +324,5 @@ impl Renderer {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/backend/owners/minecraft/seed_map/src/lib.rs"]
+#[path = "../../../../../tests/backend/owners/lab/seed_map/src/lib.rs"]
 mod tests;

@@ -151,6 +151,8 @@ void test("a mirrored test resolves to its crate", () => {
     mirroredCrate("tests/backend/owners/download_engine/src/lib/retry_tests.rs"),
     "backend/owners/download_engine",
   );
+  assert.equal(mirroredCrate("tests/backend/owners/lab/seed_map/src/lib.rs"), "backend/owners/lab/seed_map");
+  assert.equal(moduleOf("tests/backend/owners/lab/seed_map/src/lib.rs"), "domain");
   assert.equal(mirroredCrate("tests/host/entry/src/lib.rs"), "host/entry");
   assert.equal(
     mirroredCrate("tests/shared/scheduler/src/reply.rs"),

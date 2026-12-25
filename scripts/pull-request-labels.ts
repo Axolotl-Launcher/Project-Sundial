@@ -27,6 +27,7 @@ export const MODULE_ROUTES: readonly ModuleRoute[] = [
   { prefix: "backend/owners/network/", module: "network" },
   { prefix: "backend/owners/observability/", module: "observability" },
   { prefix: "backend/owners/installation/loader/", module: "domain" },
+  { prefix: "backend/owners/lab/", module: "domain" },
   { prefix: "backend/owners/minecraft/", module: "domain" },
   { prefix: "backend/contracts/", module: "domain" },
   { prefix: "backend/workers/", module: "domain" },

@@ -295,7 +295,7 @@ queueing and transfer.
 | `axlauncher_download_engine` | [download_engine](../../backend/owners/download_engine/src/lib.rs) | Execution and progress reporting for file downloads. |
 | `axlauncher_java_discovery` | [java_discovery](../../backend/owners/java_discovery/src/lib.rs) | Read-only system Java candidate enumeration that Core runs on a blocking thread. |
 | `axlauncher_worker` | [worker](../../backend/workers/host/src/lib.rs) | Verified native loading, request framing, and shared process lifetime. |
-| `axlauncher_seed_map` | [seed_map](../../backend/owners/minecraft/seed_map/src/lib.rs) | Java Edition seed map queries over the embedded worker, structure interpretation, and Minecraft world import. Core binds these operations to the desktop data root. |
+| `axlauncher_seed_map` | [seed_map](../../backend/owners/lab/seed_map/src/lib.rs) | Java Edition seed map queries over the embedded worker, structure interpretation, and Minecraft world import. Core binds these operations to the desktop data root for Lab and Quick Play. |
 | `axlauncher_install` | [install](../../backend/owners/installation/install/src/lib.rs) | Game catalogs, shared install models, file plans, local readiness and authentication agent preparation. |
 | `axlauncher_install_runtime` | [installation](../../backend/owners/installation/install_runtime/src/lib.rs) | Game file preparation, loader installer download and placement, Java provisioning and processor execution. Core runs `session::install` in process with its stage downloader; the crate does not link the download engine. |
 | `axlauncher_game_window` | [game_window](../../backend/owners/game_window/src/lib.rs) | Native game-window enumeration and close requests used by launch. |

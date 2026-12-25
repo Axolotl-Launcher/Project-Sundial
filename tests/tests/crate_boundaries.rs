@@ -67,6 +67,7 @@ fn provider_contract(package: &str) -> bool {
 
 fn core_system(directory: &Path) -> bool {
     directory == Path::new("backend/workers/host")
+        || directory == Path::new("backend/owners/lab/seed_map")
         || directory.parent().is_some_and(|parent| {
             [
                 "backend/contracts",
