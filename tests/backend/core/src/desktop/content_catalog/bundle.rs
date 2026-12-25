@@ -63,7 +63,19 @@ async fn save(
     target: &SaveTarget,
 ) -> Result<SaveReport, CatalogDownloadError> {
     let scratch = tempfile::tempdir().unwrap();
-    let fetched = fetch(files, scratch.path(), |_| FakeTransfer).await;
+    let requests = std::cell::Cell::new(0);
+    let fetched = fetch(files, scratch.path(), |_| {
+        requests.set(requests.get() + 1);
+        FakeTransfer
+    })
+    .await;
+    assert_eq!(
+        requests.get(),
+        files
+            .iter()
+            .filter(|file| file.suggested_name().is_some())
+            .count()
+    );
     let (center, owner) = task();
     let result = output::publish(files, fetched, target, &owner.stages());
     if result.as_ref().is_ok_and(SaveReport::is_complete) {
@@ -97,6 +109,71 @@ async fn cancellation_after_fetch_prevents_folder_and_archive_publication() {
 
 fn outcomes(report: &SaveReport) -> Vec<&SaveOutcome> {
     report.files.iter().map(|file| &file.outcome).collect()
+}
+
+#[tokio::test]
+async fn invalid_components_are_rejected_before_transfer_in_both_destinations() {
+    for invalid in [
+        "CON.jar",
+        "nul.zip",
+        "LPT1.txt",
+        "CoM¹.bin",
+        "CON .jar",
+        "conin$.a.b",
+        "",
+        ".",
+        "..",
+        "a/b",
+        "a\\b",
+        "a:b",
+        "a\nb",
+        "a.",
+        "a ",
+    ] {
+        let files = [
+            catalog_file("console.jar", "first"),
+            catalog_file(invalid, "invalid"),
+            catalog_file("COM10.zip", "last"),
+        ];
+        assert_eq!(files[1].suggested_name(), None, "{invalid:?}");
+        let folder = tempfile::tempdir().unwrap();
+        let target = SaveTarget::Folder(folder.path().to_owned());
+        let report = save(&files, &target).await.unwrap();
+        assert!(matches!(outcomes(&report).as_slice(),
+            [SaveOutcome::Saved(first), SaveOutcome::Failed(_), SaveOutcome::Saved(last)]
+            if first.ends_with("console.jar") && last.ends_with("COM10.zip")));
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 2);
+        let path = folder.path().join("bundle.zip");
+        for existing in [false, true] {
+            if existing {
+                fs::write(&path, "original").unwrap();
+            }
+            let report = save(&files, &SaveTarget::Archive(path.clone()))
+                .await
+                .unwrap();
+            assert!(matches!(
+                outcomes(&report).as_slice(),
+                [
+                    SaveOutcome::Discarded,
+                    SaveOutcome::Failed(_),
+                    SaveOutcome::Discarded
+                ]
+            ));
+            assert_eq!(report.archive, None);
+            if existing {
+                assert_eq!(fs::read(&path).unwrap(), b"original");
+            } else {
+                assert!(!path.exists());
+            }
+        }
+    }
+}
+
+#[test]
+fn portable_names_are_suggested_verbatim() {
+    for name in ["console.jar", "COM10.zip", ".hidden", "客户端 + 1.0.jar"] {
+        assert_eq!(catalog_file(name, "valid").suggested_name(), Some(name));
+    }
 }
 
 #[tokio::test]
