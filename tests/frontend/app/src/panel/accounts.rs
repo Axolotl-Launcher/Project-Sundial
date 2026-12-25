@@ -63,6 +63,44 @@ fn pending_sign_in_methods_keep_the_row_size_and_close_button() -> gpui::Result<
     Ok(())
 }
 
+#[cfg(debug_assertions)]
+#[test]
+fn sign_in_controls_keep_room_for_outward_focus_rings() -> gpui::Result<()> {
+    use axlauncher_ui::{Palette, WindowOptions, kit, px, size};
+    use gpui::{TestAppContext, VisualTestContext};
+
+    let lifecycle = DesktopLifecycle::start()?;
+    let app = TestAppContext::single();
+    let (handle, panel) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| AccountsPanel::new(None, None, lifecycle.events(), window, cx))
+        })
+    })?;
+    let mut test = VisualTestContext::from_window(handle, &app);
+    test.simulate_resize(size(px(1250.), px(950.)));
+    test.update(|w, cx| {
+        panel.update(cx, |panel, _| {
+            panel.error = None;
+            panel.snapshot = Some(AccountSnapshot::new(0, vec![], None));
+            panel.adding = true;
+        });
+        show_dialog(panel.clone(), &dialog::ShowDialog, w, cx);
+    });
+    test.run_until_parked();
+    test.update(|w, cx| {
+        w.draw(cx).clear(cx);
+    });
+    let body = test.debug_bounds("account-dialog-body").unwrap();
+    let close = test.debug_bounds("account-dialog-close").unwrap();
+    let microsoft = test.debug_bounds("add-microsoft-account").unwrap();
+    assert!(close.top() - body.top() >= px(3.));
+    assert!(body.bottom() - microsoft.bottom() >= px(3.));
+    app.quit();
+    Ok(())
+}
+
 #[test]
 fn an_empty_store_has_no_launch_identity() {
     let snapshot = AccountSnapshot::new(0, vec![], None);
