@@ -304,5 +304,5 @@ fn write_document(path: &Path, document: &impl Serialize) -> Result<(), SidecarE
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/backend/owners/minecraft_instances/src/sidecar.rs"]
+#[path = "../../../../../tests/backend/owners/minecraft/instances/src/sidecar.rs"]
 mod tests;

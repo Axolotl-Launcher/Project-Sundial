@@ -164,5 +164,5 @@ fn same_folder(game: &GameDir, candidate: &str, folder: &str) -> io::Result<bool
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/backend/owners/minecraft_instances/src/mutations.rs"]
+#[path = "../../../../../tests/backend/owners/minecraft/instances/src/mutations.rs"]
 mod tests;

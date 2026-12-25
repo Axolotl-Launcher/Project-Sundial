@@ -224,5 +224,5 @@ fn source_changed() -> io::Error {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/backend/owners/minecraft_instances/src/upgrade.rs"]
+#[path = "../../../../../tests/backend/owners/minecraft/instances/src/upgrade.rs"]
 mod tests;

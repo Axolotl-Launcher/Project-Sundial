@@ -95,5 +95,5 @@ fn root_error(path: &Path, reason: &str) -> io::Error {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/backend/owners/minecraft_instances/src/root.rs"]
+#[path = "../../../../../tests/backend/owners/minecraft/instances/src/root.rs"]
 mod tests;

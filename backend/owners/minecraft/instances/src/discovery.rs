@@ -188,5 +188,5 @@ fn read_instance(root: &GameDir, folder: String, directory: PathBuf) -> Option<I
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/backend/owners/minecraft_instances/src/discovery.rs"]
+#[path = "../../../../../tests/backend/owners/minecraft/instances/src/discovery.rs"]
 mod tests;

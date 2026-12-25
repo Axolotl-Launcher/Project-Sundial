@@ -201,5 +201,5 @@ fn require_vacant(path: &Path) -> io::Result<()> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/backend/owners/minecraft_instances/src/publication.rs"]
+#[path = "../../../../../tests/backend/owners/minecraft/instances/src/publication.rs"]
 mod tests;

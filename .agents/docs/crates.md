@@ -280,7 +280,7 @@ queueing and transfer.
 | `axlauncher_content_catalog` | [content_catalog](../../backend/owners/content/catalog/src/lib.rs) | Remote Modrinth and CurseForge lookups using Network transport and shared SPI types. Core wires the CurseForge client and the anonymous Modrinth client. |
 | `axlauncher_loader` | [loader](../../backend/owners/installation/loader/src/lib.rs) | `ModLoader` providers that list versions and resolve profiles, currently Fabric, Legacy Fabric, Quilt, Forge and NeoForge. |
 | `axlauncher_mc_version` | [mc_version](../../backend/owners/minecraft/version/src/lib.rs) | Pure version classification, build matching and ordering. It does not read foreign launcher data or decide how to install or launch a version. |
-| `axlauncher_minecraft_instances` | [instances](../../backend/owners/minecraft_instances/src/lib.rs) | Native root validation, discovery and Axolotl sidecars for Minecraft instances. |
+| `axlauncher_minecraft_instances` | [instances](../../backend/owners/minecraft/instances/src/lib.rs) | Native root validation, discovery and Axolotl sidecars for Minecraft instances. |
 | `axlauncher_mod_metadata` | [mod_metadata](../../backend/owners/content/mod_metadata/src/lib.rs) | Mod loader types and pure processing of local mod bytes, including file digests, fingerprints and manifest parsing. Game launch rules belong to launch. |
 | `axlauncher_crash_analysis` | [crash_analysis](../../backend/owners/crash_analysis/src/lib.rs) | Bounded parsing, local crash rules, evidence resolution and diagnostic redaction with no I/O. |
 | `axlauncher_log_share` | [log_share](../../backend/owners/log_share/src/lib.rs) | Validated LogShare request and response models over the authenticated network SPI. |
