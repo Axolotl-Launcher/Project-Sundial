@@ -14,7 +14,7 @@ mod upgrade;
 mod version_document;
 
 pub use content::ContentLocation;
-pub use discovery::{Discovery, Instance, SettingsState, discover};
+pub use discovery::{Discovery, Instance, SettingsState, discover, discover_candidates};
 pub use identification::{Game, Loader, LoaderKind};
 pub use mutations::{FolderEdits, record_playtime, record_session};
 pub use publication::{StagedInstance, check_writable_tree};

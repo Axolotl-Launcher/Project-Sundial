@@ -33,6 +33,14 @@ impl InstanceDirectorySnapshot {
         Self(Arc::new(DirectoryStamp::minecraft(tree).ok()))
     }
 
+    /// Only a complete enumeration can replace a fresh scan by the layout owner.
+    pub(super) fn candidates(&self) -> Option<impl Iterator<Item = &OsStr>> {
+        let Some(DirectoryStamp::Present(_, children)) = self.0.as_ref() else {
+            return None;
+        };
+        Some(children.keys().map(OsString::as_os_str))
+    }
+
     /// Other directories keep their previous stamps until a full scan reads their rows.
     pub(super) fn apply_workspace_entry(&mut self, directory: &Path, stamp: WorkspaceEntryStamp) {
         let Some(DirectoryStamp::Present(_, children)) = Arc::make_mut(&mut self.0) else {

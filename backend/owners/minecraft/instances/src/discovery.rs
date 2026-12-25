@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
@@ -99,20 +100,37 @@ impl Discovery {
 
 /// A read-only scan of a Minecraft root. An unavailable root stays an error.
 pub fn discover(game: &GameDir) -> io::Result<Discovery> {
-    let tree = version_tree(game)?;
-    Ok(scan_entries(game, tree.into_iter().flatten()))
+    let Some(tree) = version_tree(game)? else {
+        return Ok(Discovery::default());
+    };
+    let entries = fs::read_dir(tree)?.map(|entry| entry.map(|e| e.path()));
+    Ok(scan_entries(game, entries))
+}
+
+/// Recheck a captured set of version folders against the current Minecraft tree.
+pub fn discover_candidates<'a>(
+    game: &GameDir,
+    names: impl IntoIterator<Item = &'a OsStr>,
+) -> io::Result<Discovery> {
+    let Some(tree) = version_tree(game)? else {
+        return Ok(Discovery::default());
+    };
+    let entries = names
+        .into_iter()
+        .filter(|name| Path::new(name).file_name() == Some(*name))
+        .map(|name| Ok(tree.join(name)));
+    Ok(scan_entries(game, entries))
 }
 
 fn scan_entries(
     game: &GameDir,
-    entries: impl IntoIterator<Item = io::Result<fs::DirEntry>>,
+    entries: impl IntoIterator<Item = io::Result<PathBuf>>,
 ) -> Discovery {
     let mut scan = Discovery::default();
     for entry in entries {
-        let Ok(entry) = entry.map_err(|error| scan.record_issue(game.versions(), error)) else {
+        let Ok(path) = entry.map_err(|error| scan.record_issue(game.versions(), error)) else {
             continue;
         };
-        let path = entry.path();
         match read_entry(game, &path) {
             Ok(Some(instance)) => scan.instances.push(instance),
             Ok(None) => (),
@@ -134,7 +152,7 @@ fn read_entry(game: &GameDir, path: &Path) -> io::Result<Option<Instance>> {
     Ok(read_instance(game, folder.to_owned(), path.to_owned()))
 }
 
-fn version_tree(game: &GameDir) -> io::Result<Option<fs::ReadDir>> {
+fn version_tree(game: &GameDir) -> io::Result<Option<&Path>> {
     if !matches!(game.layout(), GameLayout::Minecraft { .. }) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -147,7 +165,7 @@ fn version_tree(game: &GameDir) -> io::Result<Option<fs::ReadDir>> {
     match game.versions().symlink_metadata() {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
-        Ok(metadata) if is_real_directory(&metadata) => fs::read_dir(game.versions()).map(Some),
+        Ok(metadata) if is_real_directory(&metadata) => Ok(Some(game.versions())),
         Ok(_) => Err(io::ErrorKind::NotADirectory.into()),
     }
 }

@@ -4,6 +4,7 @@
 //! Directory-backed discovery of portable instances.
 
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
 use std::io;
@@ -82,25 +83,42 @@ pub struct DiscoveredProfile {
 
 /// The direct children with readable `.axlprofile` files, ordered by name.
 pub fn discover(profiles: &Path) -> ProfileDiscovery {
+    match fs::read_dir(profiles) {
+        Ok(entries) => scan_entries(profiles, entries.map(|entry| entry.map(|e| e.path()))),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => ProfileDiscovery::default(),
+        Err(error) => scan_entries(profiles, [Err(error)]),
+    }
+}
+
+/// Recheck the direct children captured by a workspace scan, including active moves.
+pub fn discover_candidates<'a>(
+    profiles: &Path,
+    names: impl IntoIterator<Item = &'a OsStr>,
+) -> ProfileDiscovery {
+    match profiles.symlink_metadata() {
+        Ok(metadata) if metadata.is_dir() && !is_link(&metadata) => (),
+        Ok(_) => return scan_entries(profiles, [Err(io::ErrorKind::NotADirectory.into())]),
+        Err(error) => return scan_entries(profiles, [Err(error)]),
+    }
+    let entries = names
+        .into_iter()
+        .filter(|name| Path::new(name).file_name() == Some(*name))
+        .map(|name| Ok(profiles.join(name)));
+    scan_entries(profiles, entries)
+}
+
+fn scan_entries(
+    profiles: &Path,
+    entries: impl IntoIterator<Item = io::Result<PathBuf>>,
+) -> ProfileDiscovery {
     let mut result = ProfileDiscovery::default();
-    let entries = match fs::read_dir(profiles) {
-        Ok(entries) => entries,
-        Err(source) if source.kind() == io::ErrorKind::NotFound => return result,
-        Err(source) => {
-            result.issues.push(DiscoveryError::Read {
-                path: profiles.to_path_buf(),
-                source,
-            });
-            return result;
-        }
-    };
     for entry in entries {
         let discovered = entry
             .map_err(|source| DiscoveryError::Read {
                 path: profiles.to_path_buf(),
                 source,
             })
-            .and_then(discover_entry);
+            .and_then(|path| discover_directory(&path));
         match discovered {
             Ok(Some(entry)) => result.instances.push(entry),
             Ok(None) => (),
@@ -110,10 +128,6 @@ pub fn discover(profiles: &Path) -> ProfileDiscovery {
     result.instances.sort_by(discovery_order);
     report_duplicate_ids(&result.instances, &mut result.issues);
     result
-}
-
-fn discover_entry(entry: fs::DirEntry) -> Result<Option<DiscoveredProfile>, DiscoveryError> {
-    discover_directory(&entry.path())
 }
 
 /// Reads one instance directory the way [`discover`] reads each child.

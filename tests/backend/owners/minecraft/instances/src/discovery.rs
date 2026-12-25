@@ -204,7 +204,7 @@ fn entry_errors_leave_the_rest_of_the_root_visible() {
         &game,
         [Err(unreadable)]
             .into_iter()
-            .chain(entries.into_iter().map(Ok)),
+            .chain(entries.into_iter().map(|entry| Ok(entry.path()))),
     )
     .into_parts();
     assert_eq!(
