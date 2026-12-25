@@ -6,7 +6,9 @@
 
 use std::path::PathBuf;
 
-use axlauncher_core::desktop::content_catalog::{SaveTarget, VersionFile, save_files};
+use axlauncher_core::desktop::content_catalog::{
+    SaveTarget, VersionFile, save_files, suggested_archive_name,
+};
 use axlauncher_ui::{Context, PathPromptOptions, Window, WindowExt};
 
 use super::ManualDownload;
@@ -61,7 +63,8 @@ impl ManualDownload {
         let label = self.bundle_name();
         let center = self.events.download_center();
         let chooser = if archive {
-            let selection = cx.prompt_for_new_path(paths.identity(), Some(&format!("{label}.zip")));
+            let selection =
+                cx.prompt_for_new_path(paths.identity(), suggested_archive_name(&label).as_deref());
             futures::future::Either::Left(archive_choice(selection))
         } else {
             futures::future::Either::Right(folder_choice(cx.prompt_for_paths(FOLDER_PROMPT)))

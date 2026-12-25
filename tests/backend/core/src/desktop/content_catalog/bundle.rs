@@ -170,6 +170,16 @@ async fn invalid_components_are_rejected_before_transfer_in_both_destinations() 
 }
 
 #[test]
+fn archive_hints_require_a_portable_component() {
+    assert_eq!(suggested_archive_name("a/b 1"), None);
+    assert_eq!(suggested_archive_name("NUL.pack 1"), None);
+    assert_eq!(
+        suggested_archive_name("Pack 1").as_deref(),
+        Some("Pack 1.zip")
+    );
+}
+
+#[test]
 fn portable_names_are_suggested_verbatim() {
     for name in ["console.jar", "COM10.zip", ".hidden", "客户端 + 1.0.jar"] {
         assert_eq!(catalog_file(name, "valid").suggested_name(), Some(name));
