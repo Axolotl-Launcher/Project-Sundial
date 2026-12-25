@@ -57,6 +57,7 @@ pub use workers::WorkerEvent;
 /// An application-owned event context shared by desktop services.
 #[derive(Clone)]
 pub struct DesktopEvents {
+    subscriber: Option<Uuid>,
     rooms: rooms::Registry,
     worlds: axlauncher_multiplayer::Worlds,
     accounts: axlauncher_accounts::AccountRuntime,
@@ -138,6 +139,7 @@ impl DesktopEvents {
         instrumentation: Arc<Instrumentation>,
     ) -> Self {
         Self {
+            subscriber: None,
             rooms: rooms::Registry::default(),
             worlds: axlauncher_multiplayer::Worlds::default(),
             accounts: axlauncher_accounts::AccountRuntime::default(),

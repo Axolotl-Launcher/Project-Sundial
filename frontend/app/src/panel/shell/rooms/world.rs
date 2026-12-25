@@ -235,3 +235,7 @@ impl RoomsPanel {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/frontend/app/src/panel/shell/rooms/world.rs"]
+mod tests;

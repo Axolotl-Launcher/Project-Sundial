@@ -72,8 +72,9 @@ impl RoomsPanel {
             }));
         let pick = QuietMenuItem::new(tr(cx, "rooms.pick"))
             .checked(!managed)
-            .on_click(Self::menu_action(root, move |_, _, cx| {
-                Self::pick_helper(provider, cx)
+            .on_click(Self::menu_action(root, move |panel, _, cx| {
+                let pick = axlauncher_ui::choose_file(tr(cx, "rooms.pick"), cx);
+                panel.pick_helper(provider, pick, cx)
             }));
         [automatic, pick]
     }
@@ -84,6 +85,7 @@ impl RoomsPanel {
         path: Option<PathBuf>,
         cx: &mut Context<'_, Self>,
     ) {
+        self.helper_choice = None;
         match provider {
             Provider::Terracotta => self.terra = path,
             Provider::Sakura => self.frpc = path,
@@ -91,14 +93,17 @@ impl RoomsPanel {
         self.problem = None;
         cx.notify();
     }
-    fn pick_helper(provider: Provider, cx: &mut Context<'_, Self>) {
-        let pick = axlauncher_ui::choose_file(tr(cx, "rooms.pick"), cx);
-        cx.spawn(async move |view, cx| {
+    fn pick_helper(
+        &mut self,
+        provider: Provider,
+        pick: impl Future<Output = Result<Option<PathBuf>, String>> + 'static,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.helper_choice = Some(cx.spawn(async move |view, cx| {
             let result = pick.await;
             view.update(cx, |v, cx| v.accept_helper(provider, result, cx))
                 .ok();
-        })
-        .detach();
+        }));
     }
     fn accept_helper(
         &mut self,
@@ -106,6 +111,7 @@ impl RoomsPanel {
         result: Result<Option<PathBuf>, String>,
         cx: &mut Context<'_, Self>,
     ) {
+        self.helper_choice = None;
         match result {
             Ok(Some(path)) => self.set_helper(provider, Some(path), cx),
             Ok(None) => {}
@@ -116,3 +122,7 @@ impl RoomsPanel {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/frontend/app/src/panel/shell/rooms/helper.rs"]
+mod tests;

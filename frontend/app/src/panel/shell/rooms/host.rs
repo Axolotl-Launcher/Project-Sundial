@@ -125,11 +125,12 @@ impl RoomsPanel {
     fn sign_in_for_room(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let panel = self.accounts.read(cx).connections();
         let login = panel.update(cx, |panel, cx| panel.login_for_room(window, cx));
-        cx.spawn(async move |root, cx| {
+        self.login = Some(cx.spawn(async move |panel, cx| {
             let id = login.await.ok()?;
-            root.update(cx, |v, cx| v.room_signed_in(id, cx)).ok()
-        })
-        .detach();
+            panel
+                .update(cx, |view, cx| view.room_signed_in(id, cx))
+                .ok()
+        }));
     }
 
     fn room_signed_in(&mut self, id: ConnectionId, cx: &mut Context<'_, Self>) {
@@ -257,3 +258,7 @@ impl RoomsPanel {
         self.watch_world(cx);
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/frontend/app/src/panel/shell/rooms/host.rs"]
+mod tests;

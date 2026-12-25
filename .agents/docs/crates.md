@@ -548,7 +548,10 @@ Subscriptions are created while the panel is constructed or after its data
 root scope changes, never from `render`. Rebinding to a different scope or
 resetting the owner drops the previous generation before the next one starts;
 dropping the panel drops every subscription and its foreground projection.
-Registration labels make repeated binding idempotent. A panel subscribes only
+Each window takes one `DesktopEvents::for_window` handle. Its clones share a
+subscriber identity so the same label in a second window has an independent
+registration and drop guard. Registration labels make repeated binding
+idempotent within the panel. A panel subscribes only
 to the exact scope it displays, so one window or data root cannot receive
 another scope's account, instance, install or launch events. A stale envelope
 that was already queued is checked against the current scope before it changes

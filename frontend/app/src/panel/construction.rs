@@ -19,6 +19,7 @@ impl RootView {
             modpacks,
             content,
         } = startup;
+        let events = events.for_window();
         cx.set_global(super::instances::crash_dialog::LogShareRuntime(
             events.runtime(),
         ));

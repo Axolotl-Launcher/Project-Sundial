@@ -51,6 +51,8 @@ pub(in crate::panel) struct RoomsPanel {
     manual_port: bool,
     confirmed_port: Option<NonZeroU16>,
     discovery: Option<world::Discovery>,
+    helper_choice: Option<axlauncher_ui::Task<()>>,
+    login: Option<axlauncher_ui::Task<Option<()>>>,
     code: Entity<InputState>,
     advanced: bool,
     node_search: Entity<InputState>,
@@ -82,6 +84,8 @@ impl RoomsPanel {
             manual_port: false,
             confirmed_port: None,
             discovery: None,
+            helper_choice: None,
+            login: None,
             port: cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "rooms.port"))),
             code: cx.new(|cx| {
                 InputState::new(window, cx)
