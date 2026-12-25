@@ -12,9 +12,13 @@ use syn::visit::{self, Visit};
 use syn::{Expr, ExprCall, ExprLit, ExprMethodCall, ExprStruct, FieldValue, Lit, LitBool, Member};
 
 const WORKSPACE_ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
-const DIALOG_HELPERS: [&str; 2] = [
-    "frontend/ui/src/overlays.rs",
-    "frontend/content-render/src/image_preview.rs",
+/// The only functions allowed to open a raw dialog: the quiet dialog
+/// helpers themselves and the fullscreen image preview. A raw call anywhere
+/// else, including elsewhere in these files, is an offence.
+const RAW_DIALOG_SITES: [(&str, &str); 3] = [
+    ("frontend/ui/src/overlays.rs", "open_quiet_dialog"),
+    ("frontend/ui/src/overlays.rs", "open_quiet_confirmation"),
+    ("frontend/content-render/src/image_preview.rs", "open"),
 ];
 const CLIPPING_METHODS: [&str; 6] = [
     "overflow_hidden",
@@ -25,7 +29,7 @@ const CLIPPING_METHODS: [&str; 6] = [
     "overflow_scroll",
 ];
 const FOCUS_METHODS: [&str; 3] = ["focus_visible", "focus_ring_style", "focus_ring"];
-const FOCUSABLE_ROOTS: [&str; 17] = [
+const FOCUSABLE_ROOTS: [&str; 27] = [
     "Button",
     "Input",
     "Checkbox",
@@ -38,8 +42,18 @@ const FOCUSABLE_ROOTS: [&str; 17] = [
     "primary_button",
     "secondary_button",
     "compact_secondary_button",
+    "launch_button",
+    "add_button",
+    "play_button",
+    "prepend_icon_button",
+    "tonal_button",
+    "glass_button",
+    "outlined_button",
     "icon_button",
     "square_icon_button",
+    "filled_icon_button",
+    "active_filter_button",
+    "filter_button",
     "quiet_dropdown",
     "quiet_popover",
     "quiet_view_popover",
@@ -61,12 +75,7 @@ fn frontend_controls_keep_outward_focus_rings() {
         let source = fs::read_to_string(&file).expect("read frontend source");
         let parsed = syn::parse_file(&source).expect("parse frontend source");
         scanned += 1;
-        let mut visitor = FocusRingVisitor {
-            file: &relative,
-            allow_raw_dialog: DIALOG_HELPERS.contains(&relative.as_str()),
-            offences: &mut offences,
-        };
-        visitor.visit_file(&parsed);
+        offences.extend(offences_in(&relative, &parsed));
     }
 
     assert!(scanned > 0, "scanned no frontend files");
@@ -75,6 +84,64 @@ fn frontend_controls_keep_outward_focus_rings() {
         "frontend focus-ring or dialog helper misuse:\n{}",
         offences.join("\n")
     );
+}
+
+fn offences_in(file: &str, parsed: &syn::File) -> Vec<String> {
+    let mut offences = Vec::new();
+    let mut visitor = FocusRingVisitor {
+        file,
+        functions: Vec::new(),
+        offences: &mut offences,
+    };
+    visitor.visit_file(parsed);
+    offences
+}
+
+#[test]
+fn clipping_on_button_helpers_is_an_offence() {
+    for helper in [
+        "tonal_button",
+        "prepend_icon_button",
+        "glass_button",
+        "launch_button",
+        "add_button",
+        "play_button",
+        "outlined_button",
+        "filled_icon_button",
+        "active_filter_button",
+        "filter_button",
+    ] {
+        let source = format!("fn view() {{ let _ = {helper}(id).overflow_hidden(); }}");
+        let parsed = syn::parse_file(&source).expect("parse snippet");
+        let offences = offences_in("frontend/app/src/example.rs", &parsed);
+        assert_eq!(offences.len(), 1, "{helper}: {offences:?}");
+    }
+}
+
+#[test]
+fn raw_dialog_outside_helper_functions_is_an_offence() {
+    let source =
+        "fn sneaky(window: &mut Window, cx: &mut App) { window.open_dialog(cx, |_, _, _| {}); }";
+    let parsed = syn::parse_file(source).expect("parse snippet");
+    for file in [
+        "frontend/ui/src/overlays.rs",
+        "frontend/content-render/src/image_preview.rs",
+    ] {
+        let offences = offences_in(file, &parsed);
+        assert_eq!(offences.len(), 1, "{file}: {offences:?}");
+    }
+}
+
+#[test]
+fn raw_dialog_inside_helper_functions_is_allowed() {
+    for (file, function) in RAW_DIALOG_SITES {
+        let source = format!(
+            "fn {function}(window: &mut Window, cx: &mut App) {{ window.open_dialog(cx, |_, _, _| {{}}); }}"
+        );
+        let parsed = syn::parse_file(&source).expect("parse snippet");
+        let offences = offences_in(file, &parsed);
+        assert!(offences.is_empty(), "{file}::{function}: {offences:?}");
+    }
 }
 
 fn rust_files(root: &Path) -> Vec<PathBuf> {
@@ -97,11 +164,17 @@ fn collect_rust_files(dir: &Path, files: &mut Vec<PathBuf>) {
 
 struct FocusRingVisitor<'a> {
     file: &'a str,
-    allow_raw_dialog: bool,
+    functions: Vec<String>,
     offences: &'a mut Vec<String>,
 }
 
 impl FocusRingVisitor<'_> {
+    fn raw_dialog_allowed(&self) -> bool {
+        self.functions
+            .last()
+            .is_some_and(|function| RAW_DIALOG_SITES.contains(&(self.file, function.as_str())))
+    }
+
     fn offence(&mut self, line: usize, message: &str) {
         self.offences
             .push(format!("{}:{}: {message}", self.file, line));
@@ -109,6 +182,24 @@ impl FocusRingVisitor<'_> {
 }
 
 impl<'ast> Visit<'ast> for FocusRingVisitor<'_> {
+    fn visit_item_fn(&mut self, node: &'ast syn::ItemFn) {
+        self.functions.push(node.sig.ident.to_string());
+        visit::visit_item_fn(self, node);
+        self.functions.pop();
+    }
+
+    fn visit_impl_item_fn(&mut self, node: &'ast syn::ImplItemFn) {
+        self.functions.push(node.sig.ident.to_string());
+        visit::visit_impl_item_fn(self, node);
+        self.functions.pop();
+    }
+
+    fn visit_trait_item_fn(&mut self, node: &'ast syn::TraitItemFn) {
+        self.functions.push(node.sig.ident.to_string());
+        visit::visit_trait_item_fn(self, node);
+        self.functions.pop();
+    }
+
     fn visit_expr_method_call(&mut self, node: &'ast ExprMethodCall) {
         let method = node.method.to_string();
         let line = node.method.span().start().line;
@@ -121,7 +212,7 @@ impl<'ast> Visit<'ast> for FocusRingVisitor<'_> {
                 &format!(".{method}() clips a focusable control's outward focus ring"),
             );
         }
-        if !self.allow_raw_dialog && RAW_DIALOG_METHODS.contains(&method.as_str()) {
+        if !self.raw_dialog_allowed() && RAW_DIALOG_METHODS.contains(&method.as_str()) {
             self.offence(
                 line,
                 &format!(".{method}() bypasses the quiet dialog helpers"),
