@@ -41,10 +41,10 @@ pub(super) fn pack_litematic_values(values: &[u32], bits: usize) -> Vec<i64> {
 
 pub(super) fn export_litematic(session: &PreviewSession) -> Result<Vec<u8>, String> {
     let mut regions = NbtCompound::new();
-    let mut total_volume = 0u64;
+    let mut total_volume = 0;
     for region in &session.regions {
-        let region_volume = volume(region.manifest.size);
-        total_volume = total_volume.saturating_add(region_volume);
+        let region_volume = validate_volume(region.manifest.size)?;
+        total_volume = add_region_volume(total_volume, region_volume)?;
         let exported_region = export_region(session, region, region_volume);
         regions.put(region.manifest.name.as_str(), exported_region);
     }
@@ -102,11 +102,11 @@ pub(super) fn export_litematic(session: &PreviewSession) -> Result<Vec<u8>, Stri
 fn export_region(
     session: &PreviewSession,
     region: &SessionRegion,
-    region_volume: u64,
+    region_volume: usize,
 ) -> NbtCompound {
     let mut local_palette = vec![0u32];
     let mut local_lookup = HashMap::from([(0u32, 0u32)]);
-    let mut block_states = Vec::with_capacity(region_volume as usize);
+    let mut block_states = Vec::with_capacity(region_volume);
     for position in positions(region.manifest.min, region.manifest.max) {
         let global_index = region.block_at(position);
         let local_index = local_lookup.entry(global_index).or_insert_with(|| {

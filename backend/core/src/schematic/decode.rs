@@ -89,18 +89,15 @@ pub(super) fn parse_litematic(
     let regions = root
         .compound("Regions")
         .map_err(|_| "Litematic has no Regions compound".to_string())?;
-    validate_litematic_regions(regions)?;
+    let regions = validate_litematic_regions(regions)?;
     let mut builder = SessionBuilder::new();
     let mut entity_count = 0;
     let mut block_entity_count = 0;
-    for (index, (region_name, tag)) in regions.iter().enumerate() {
+    for header in regions {
         ensure_not_cancelled(cancellation)?;
-        let NbtTag::Compound(region) = tag else {
-            continue;
-        };
-        let session_region = decode_region(&mut builder, region, index, region_name, cancellation)?;
-        entity_count += nbt_list_len(region, "Entities") as u64;
-        block_entity_count += nbt_list_len(region, "TileEntities") as u64;
+        entity_count += nbt_list_len(header.region, "Entities") as u64;
+        block_entity_count += nbt_list_len(header.region, "TileEntities") as u64;
+        let session_region = decode_region(&mut builder, header, cancellation)?;
         builder.finish_region(session_region);
     }
     let mut session = builder.finish(ManifestMetadata {
@@ -140,25 +137,71 @@ pub(super) fn preserved_litematic_root(mut root: NbtCompound) -> NbtCompound {
     root
 }
 
+#[derive(Debug)]
+pub(super) struct RegionHeader<'a> {
+    index: usize,
+    region_name: &'a str,
+    region: &'a NbtCompound,
+    position: [i32; 3],
+    size: [u32; 3],
+    min: [i32; 3],
+    volume: usize,
+}
+
+/// The combined volume must fit before the first block stream is expanded.
+pub(super) fn validate_litematic_regions(
+    regions: &NbtCompound,
+) -> Result<Vec<RegionHeader<'_>>, String> {
+    if regions.len() > 4096 {
+        return Err("Schematic exceeds the 4096 region limit".into());
+    }
+    let mut headers = Vec::with_capacity(regions.len());
+    let mut declared_volume = 0;
+    for (index, (region_name, tag)) in regions.iter().enumerate() {
+        let NbtTag::Compound(region) = tag else {
+            continue;
+        };
+        let position = compound_vec3(
+            region
+                .compound("Position")
+                .map_err(|_| format!("Region {region_name} has no Position"))?,
+        )?;
+        let signed_size = compound_vec3(
+            region
+                .compound("Size")
+                .map_err(|_| format!("Region {region_name} has no Size"))?,
+        )?;
+        let size = signed_size.map(i32::unsigned_abs);
+        let volume = validate_volume(size)?;
+        let (min, _) = signed_region_bounds(position, signed_size)?;
+        declared_volume = add_region_volume(declared_volume, volume)?;
+        headers.push(RegionHeader {
+            index,
+            region_name,
+            region,
+            position,
+            size,
+            min,
+            volume,
+        });
+    }
+    Ok(headers)
+}
+
 fn decode_region(
     builder: &mut SessionBuilder,
-    region: &NbtCompound,
-    index: usize,
-    region_name: &str,
+    header: RegionHeader<'_>,
     cancellation: Option<&AtomicBool>,
 ) -> Result<SessionRegion, String> {
-    let position = compound_vec3(
-        region
-            .compound("Position")
-            .map_err(|_| format!("Region {region_name} has no Position"))?,
-    )?;
-    let signed_size = compound_vec3(
-        region
-            .compound("Size")
-            .map_err(|_| format!("Region {region_name} has no Size"))?,
-    )?;
-    let size = signed_size.map(i32::unsigned_abs);
-    let (min, _) = signed_region_bounds(position, signed_size)?;
+    let RegionHeader {
+        index,
+        region_name,
+        region,
+        position,
+        size,
+        min,
+        volume,
+    } = header;
     let palette_list = region
         .list("BlockStatePalette")
         .map_err(|_| format!("Region {region_name} has no block palette"))?;
@@ -168,7 +211,6 @@ fn decode_region(
     let packed = region
         .longs("BlockStates")
         .map_err(|_| format!("Region {region_name} has no BlockStates"))?;
-    let volume = volume(size) as usize;
     let bits = if local_palette.len() <= 1 {
         2
     } else {

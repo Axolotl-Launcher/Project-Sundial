@@ -193,6 +193,29 @@ fn extreme_palette_and_coordinate_declarations_are_rejected() {
     assert!(validate_palette_size(MAX_PALETTE_ENTRIES + 1).is_err());
     assert!(signed_region_bounds([i32::MAX, 0, 0], [2, 1, 1]).is_err());
     assert!(checked_region_max([i32::MAX, 0, 0], [2, 1, 1]).is_err());
+}
+
+#[test]
+fn region_volume_checks_the_limit_before_narrowing() {
+    assert_eq!(validate_volume([800, 400, 400]).unwrap(), 128_000_000);
+    assert_eq!(
+        validate_volume([128_000_001, 1, 1]).unwrap_err(),
+        "Schematic region volume 128000001 exceeds the 128000000 block limit"
+    );
+    for size in [[0, 1, 1], [1, 0, 1], [1, 1, 0]] {
+        assert_eq!(
+            validate_volume(size).unwrap_err(),
+            "Schematic regions cannot have a zero dimension"
+        );
+    }
+    assert_eq!(
+        validate_volume([1 << 22, 1 << 21, 1 << 21]).unwrap_err(),
+        "Schematic region volume 18446744073709551616 exceeds the 128000000 block limit"
+    );
+}
+
+#[test]
+fn litematic_volume_limit_applies_to_the_sum_of_regions() {
     let mut regions = NbtCompound::new();
     for name in ["First", "Second"] {
         let mut region = NbtCompound::new();
@@ -200,15 +223,66 @@ fn extreme_palette_and_coordinate_declarations_are_rejected() {
         region.put("Size", vec3(4_000, 4_000, 5));
         regions.put(name, region);
     }
-    assert!(validate_litematic_regions(&regions).is_err());
-    let mut region = NbtCompound::new();
-    region.put("Size", vec3(i32::MAX, i32::MAX, i32::MAX));
-    let mut regions = NbtCompound::new();
-    regions.put("huge", region);
-    let mut root = NbtCompound::new();
-    root.put("Regions", regions);
+    assert_eq!(
+        validate_litematic_regions(&regions).unwrap_err(),
+        "Schematic volume 160000000 exceeds the 128000000 block limit"
+    );
+}
+
+#[test]
+fn distant_litematic_regions_only_count_the_gap_on_sponge_export() {
+    let mut root = container_litematic_fixture();
+    let regions = root.compound_mut("Regions").unwrap();
+    let mut other = regions.compound("Storage").unwrap().clone();
+    other.put("Position", vec3(1_010, 1_002, 996));
+    regions.put("Other", other);
+    let session = parse_litematic(root, String::new(), String::new(), None).unwrap();
+    let exported = read_root(&export_litematic(&session).unwrap()).unwrap();
+    let metadata = exported.compound("Metadata").unwrap();
+    assert_eq!(metadata.long("TotalVolume").unwrap(), 12);
+    assert_eq!(
+        export_sponge_v3(&session).unwrap_err(),
+        format!(
+            "Schematic region volume {} exceeds the 128000000 block limit",
+            1_003 * 1_001 * 1_002
+        )
+    );
+}
+
+#[test]
+fn invalid_litematic_headers_fail_before_volume_validation() {
+    let mut root = container_litematic_fixture();
+    root.remove("Version");
+    let parse = |root| parse_litematic(root, String::new(), String::new(), None).err();
+    assert_eq!(
+        parse(root.clone()).as_deref(),
+        Some("Unsupported Litematic format version 0")
+    );
+    root.put("Version", 7i32);
+    root.compound_mut("Regions")
+        .unwrap()
+        .compound_mut("Storage")
+        .unwrap()
+        .remove("Position");
+    assert_eq!(
+        parse(root).as_deref(),
+        Some("Region Storage has no Position")
+    );
+}
+
+#[test]
+fn open_rejects_litematic_volume_beyond_u64_before_reading_blocks() {
+    let mut root = container_litematic_fixture();
+    root.compound_mut("Regions")
+        .unwrap()
+        .compound_mut("Storage")
+        .unwrap()
+        .put("Size", vec3(1 << 22, 1 << 21, 1 << 21));
     let bytes = fastnbt::to_bytes(&root).unwrap();
     let temp = tempfile::NamedTempFile::new().unwrap();
     std::fs::write(temp.path(), bytes).unwrap();
-    assert!(open(temp.path(), &AtomicBool::new(false)).is_err());
+    assert_eq!(
+        open(temp.path(), &AtomicBool::new(false)).err().as_deref(),
+        Some("Schematic region volume 18446744073709551616 exceeds the 128000000 block limit")
+    );
 }

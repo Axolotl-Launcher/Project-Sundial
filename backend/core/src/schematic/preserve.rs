@@ -165,7 +165,7 @@ pub(super) fn transform_biome_container(
         NbtTag::ByteArray(values) => values,
         _ => return None,
     };
-    let total = usize::try_from(volume(size)).ok()?;
+    let total = validate_volume(size).ok()?;
     let bytes = data.iter().map(|value| *value as u8).collect::<Vec<_>>();
     let mut reader = bytes.as_slice();
     let mut entries = Vec::with_capacity(total);

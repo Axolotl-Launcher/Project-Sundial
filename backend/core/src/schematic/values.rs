@@ -16,40 +16,6 @@ pub(super) fn compound_vec3(compound: &NbtCompound) -> Result<[i32; 3], String> 
     ])
 }
 
-pub(super) fn validate_litematic_regions(regions: &NbtCompound) -> Result<(), String> {
-    if regions.len() > 4096 {
-        return Err("Schematic exceeds the 4096 region limit".into());
-    }
-    let mut declared_volume = 0u64;
-    for (region_name, tag) in regions {
-        let NbtTag::Compound(region) = tag else {
-            continue;
-        };
-        let position = compound_vec3(
-            region
-                .compound("Position")
-                .map_err(|_| format!("Region {region_name} has no Position"))?,
-        )?;
-        let signed_size = compound_vec3(
-            region
-                .compound("Size")
-                .map_err(|_| format!("Region {region_name} has no Size"))?,
-        )?;
-        let size = signed_size.map(i32::unsigned_abs);
-        validate_volume(size)?;
-        signed_region_bounds(position, signed_size)?;
-        declared_volume = declared_volume
-            .checked_add(volume(size))
-            .ok_or_else(|| "Schematic volume overflowed".to_string())?;
-        if declared_volume > MAX_VOLUME {
-            return Err(format!(
-                "Schematic volume {declared_volume} exceeds the {MAX_VOLUME} block limit"
-            ));
-        }
-    }
-    Ok(())
-}
-
 pub(super) fn normalize_block_name(value: &str) -> String {
     let name = value.trim().to_ascii_lowercase();
     if name.contains(':') {
@@ -154,10 +120,6 @@ pub(super) fn nbt_list_len(compound: &NbtCompound, key: &str) -> usize {
     compound.list(key).map(NbtList::len).unwrap_or(0)
 }
 
-pub(super) fn volume(size: [u32; 3]) -> u64 {
-    size[0] as u64 * size[1] as u64 * size[2] as u64
-}
-
 pub(super) fn signed_region_bounds(
     origin: [i32; 3],
     signed_size: [i32; 3],
@@ -198,17 +160,30 @@ pub(super) fn validate_palette_size(size: usize) -> Result<(), String> {
     Ok(())
 }
 
-pub(super) fn validate_volume(size: [u32; 3]) -> Result<(), String> {
+pub(super) fn validate_volume(size: [u32; 3]) -> Result<usize, String> {
     if size.contains(&0) {
         return Err("Schematic regions cannot have a zero dimension".to_string());
     }
-    let volume = volume(size);
-    if volume > MAX_VOLUME {
+    let [width, height, depth] = size.map(u128::from);
+    let volume = width * height * depth;
+    if volume > MAX_VOLUME as u128 {
         return Err(format!(
             "Schematic region volume {volume} exceeds the {MAX_VOLUME} block limit"
         ));
     }
-    Ok(())
+    Ok(volume as usize)
+}
+
+pub(super) fn add_region_volume(total: usize, volume: usize) -> Result<usize, String> {
+    let total = total
+        .checked_add(volume)
+        .ok_or_else(|| "Schematic volume overflowed".to_string())?;
+    if total > MAX_VOLUME {
+        return Err(format!(
+            "Schematic volume {total} exceeds the {MAX_VOLUME} block limit"
+        ));
+    }
+    Ok(total)
 }
 
 pub(super) fn write_varint(mut value: u32, output: &mut Vec<i8>) {

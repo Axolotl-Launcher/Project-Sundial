@@ -22,6 +22,7 @@ pub(super) fn parse_sponge(
         ));
     }
     let size = sponge_size(schematic)?;
+    let total = validate_volume(size)?;
     let offset = schematic
         .ints("Offset")
         .ok()
@@ -31,8 +32,7 @@ pub(super) fn parse_sponge(
     let block_container = schematic
         .compound("Blocks")
         .map_err(|_| "Sponge schematic has no Blocks compound")?;
-    let local_palette = sponge_palette(block_container)?;
-    let builder = sponge_blocks(block_container, local_palette, size, offset, cancellation)?;
+    let builder = sponge_blocks(block_container, size, total, offset, cancellation)?;
     let metadata = schematic.compound("Metadata").ok();
     let mut session = builder.finish(ManifestMetadata {
         source_path,
@@ -166,11 +166,12 @@ fn sponge_palette(block_container: &NbtCompound) -> Result<Vec<PreviewBlockState
 
 fn sponge_blocks(
     block_container: &NbtCompound,
-    local_palette: Vec<PreviewBlockState>,
     size: [u32; 3],
+    total: usize,
     offset: [i32; 3],
     cancellation: Option<&AtomicBool>,
 ) -> Result<SessionBuilder, String> {
+    let local_palette = sponge_palette(block_container)?;
     let mut builder = SessionBuilder::new();
     let local_to_global = palette_indices(&mut builder, &local_palette);
     let block_data = block_container
@@ -189,7 +190,6 @@ fn sponge_blocks(
         size,
         offset,
     )?;
-    let total = volume(size) as usize;
     for index in 0..total {
         if index % CHUNK_VOLUME == 0 {
             ensure_not_cancelled(cancellation)?;
@@ -243,8 +243,5 @@ fn sponge_size(schematic: &NbtCompound) -> Result<[u32; 3], String> {
     if dimensions.iter().any(|value| *value <= 0) {
         return Err("Sponge schematic dimensions must be positive".to_string());
     }
-    let size = dimensions.map(|value| value as u32);
-    validate_volume(size)?;
-
-    Ok(size)
+    Ok(dimensions.map(|value| value as u32))
 }
