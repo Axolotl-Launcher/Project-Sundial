@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use axlauncher_spi::modrinth::{
-    CatalogError, ProjectKey, ProjectVersions, VersionFilters, VersionId,
+    CatalogError, ProjectKey, ProjectVersions, Version, VersionFilters, VersionId,
 };
 
 use super::super::modrinth::{project_summary, version_summary};
@@ -12,7 +12,7 @@ use super::super::modrinth_service::DesktopModrinth;
 use super::{Prefetched, RequiredDependency, ResolvedDependency, SearchTarget, assemble};
 use crate::desktop::content_catalog::Provider;
 
-/// Enough releases for one game version and loader to include a stable one behind prereleases.
+use super::{RequiredVersions, VersionSummary};
 const RELEASE_WINDOW: u8 = 50;
 
 pub(super) async fn resolve(
@@ -23,9 +23,11 @@ pub(super) async fn resolve(
         .await
         .map_err(|error| error.to_string())?;
     Ok(assemble(dependencies, prefetched, target, async |project| {
-        releases(project, target)
-            .await
-            .map_err(|error| error.to_string())
+        required(project, target, async |query| {
+            DesktopModrinth.list_versions(query).await
+        })
+        .await
+        .map_err(|error| error.to_string())
     })
     .await)
 }
@@ -82,26 +84,65 @@ fn identify_projects(
     }
 }
 
+fn query(project: &str, target: &SearchTarget) -> Result<ProjectVersions, CatalogError> {
+    Ok(ProjectVersions {
+        project: ProjectKey::new(project)?,
+        filters: VersionFilters {
+            game_versions: vec![target.minecraft().to_owned()],
+            loaders: target.loaders().to_vec(),
+            limit: Some(RELEASE_WINDOW),
+            ..VersionFilters::default()
+        },
+    })
+}
+
 pub(super) async fn releases(
     project: &str,
     target: &SearchTarget,
-) -> Result<Vec<crate::desktop::content_catalog::VersionSummary>, CatalogError> {
-    let versions = DesktopModrinth
-        .list_versions(ProjectVersions {
-            project: ProjectKey::new(project)?,
-            filters: VersionFilters {
-                game_versions: vec![target.minecraft().to_owned()],
-                loaders: target.loaders().to_vec(),
-                limit: Some(RELEASE_WINDOW),
-                ..VersionFilters::default()
-            },
-        })
-        .await?;
-    Ok(versions
+) -> Result<Vec<VersionSummary>, CatalogError> {
+    Ok(DesktopModrinth
+        .list_versions(query(project, target)?)
+        .await?
         .into_iter()
         .filter(|version| version.project_id == project)
         .map(version_summary)
         .collect())
+}
+
+async fn required(
+    project: &str,
+    target: &SearchTarget,
+    fetch: impl AsyncFn(ProjectVersions) -> Result<Vec<Version>, CatalogError>,
+) -> Result<Option<VersionSummary>, CatalogError> {
+    let mut query = query(project, target)?;
+    let mut seen = BTreeSet::new();
+    let mut versions = RequiredVersions::default();
+    loop {
+        let page = fetch(query.clone()).await?;
+        let count = u8::try_from(page.len()).map_err(|_| CatalogError::InvalidResponse)?;
+        let previous = seen.len();
+        seen.extend(page.iter().map(|version| version.id.clone()));
+        for version in page
+            .into_iter()
+            .filter(|version| version.project_id == project)
+        {
+            versions.consider(version_summary(version), target, Provider::Modrinth);
+        }
+        if count < RELEASE_WINDOW {
+            return Ok(versions.best());
+        }
+        if count > RELEASE_WINDOW || previous == seen.len() {
+            return Err(CatalogError::InvalidResponse);
+        }
+        query.filters.offset = Some(
+            query
+                .filters
+                .offset
+                .unwrap_or_default()
+                .checked_add(u32::from(count))
+                .ok_or(CatalogError::InvalidResponse)?,
+        );
+    }
 }
 
 #[cfg(test)]

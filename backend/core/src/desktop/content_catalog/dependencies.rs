@@ -202,7 +202,7 @@ pub(super) async fn assemble(
     dependencies: Vec<RequiredDependency>,
     prefetched: Prefetched,
     target: &SearchTarget,
-    releases: impl AsyncFn(&str) -> Result<Vec<VersionSummary>, String>,
+    releases: impl AsyncFn(&str) -> Result<Option<VersionSummary>, String>,
 ) -> Vec<ResolvedDependency> {
     let Prefetched { projects, pinned } = prefetched;
     let releases = &releases;
@@ -264,7 +264,7 @@ impl RequiredVersions {
         if self
             .0
             .as_ref()
-            .is_none_or(|(best, current)| rank.key(&version.id) < best.key(&current.id))
+            .is_none_or(|(best, current)| rank.key(&version.id) <= best.key(&current.id))
         {
             self.0 = Some((rank, version));
         }
@@ -279,7 +279,7 @@ async fn release(
     dependency: &RequiredDependency,
     pinned: &HashMap<String, VersionSummary>,
     target: &SearchTarget,
-    releases: &impl AsyncFn(&str) -> Result<Vec<VersionSummary>, String>,
+    releases: &impl AsyncFn(&str) -> Result<Option<VersionSummary>, String>,
 ) -> DependencyRelease {
     let Some(project) = dependency.project_id.as_deref() else {
         return DependencyRelease::Unavailable;
@@ -297,17 +297,7 @@ async fn release(
             });
     }
     match releases(project).await {
-        Ok(candidates) => {
-            let mut versions = RequiredVersions::default();
-            for version in candidates
-                .into_iter()
-                .filter(|version| version.project_id == project)
-            {
-                versions.consider(version, target, dependency.provider);
-            }
-            versions.best()
-        }
-        .map_or(DependencyRelease::Unavailable, |version| {
+        Ok(version) => version.map_or(DependencyRelease::Unavailable, |version| {
             DependencyRelease::Compatible(Box::new(version))
         }),
         Err(error) => DependencyRelease::Failed(error),

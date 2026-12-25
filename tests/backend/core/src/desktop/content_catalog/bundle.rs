@@ -143,28 +143,31 @@ async fn invalid_components_are_rejected_before_transfer_in_both_destinations() 
             [SaveOutcome::Saved(first), SaveOutcome::Failed(_), SaveOutcome::Saved(last)]
             if first.ends_with("console.jar") && last.ends_with("COM10.zip")));
         assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 2);
-        let path = folder.path().join("bundle.zip");
-        for existing in [false, true] {
-            if existing {
-                fs::write(&path, "original").unwrap();
-            }
-            let report = save(&files, &SaveTarget::Archive(path.clone()))
-                .await
-                .unwrap();
-            assert!(matches!(
-                outcomes(&report).as_slice(),
-                [
-                    SaveOutcome::Discarded,
-                    SaveOutcome::Failed(_),
-                    SaveOutcome::Discarded
-                ]
-            ));
-            assert_eq!(report.archive, None);
-            if existing {
-                assert_eq!(fs::read(&path).unwrap(), b"original");
-            } else {
-                assert!(!path.exists());
-            }
+        assert_archive_unchanged(&files, folder.path().join("bundle.zip")).await;
+    }
+}
+
+async fn assert_archive_unchanged(files: &[VersionFile], path: PathBuf) {
+    for existing in [false, true] {
+        if existing {
+            fs::write(&path, "original").unwrap();
+        }
+        let report = save(files, &SaveTarget::Archive(path.clone()))
+            .await
+            .unwrap();
+        assert!(matches!(
+            outcomes(&report).as_slice(),
+            [
+                SaveOutcome::Discarded,
+                SaveOutcome::Failed(_),
+                SaveOutcome::Discarded
+            ]
+        ));
+        assert_eq!(report.archive, None);
+        if existing {
+            assert_eq!(fs::read(&path).unwrap(), b"original");
+        } else {
+            assert!(!path.exists());
         }
     }
 }

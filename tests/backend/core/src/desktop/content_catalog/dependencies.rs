@@ -7,6 +7,7 @@ use super::*;
 
 #[path = "dependencies/selection.rs"]
 mod selection;
+use selection::assemble_listing;
 
 fn version(id: &str, project: &str, game: &str, loader: &str, day: u8) -> VersionSummary {
     VersionSummary {
@@ -130,7 +131,7 @@ async fn shared_requirements_and_cycles_are_visited_once_in_breadth_first_order(
         Ok(vec![release])
     };
     let rows = graph::resolve(Provider::Modrinth, &root, async |needs| {
-        Ok(assemble(needs, prefetched(), &target, &releases).await)
+        Ok(assemble_listing(needs, prefetched(), &target, &releases).await)
     })
     .await
     .unwrap();
@@ -182,7 +183,7 @@ async fn every_dependency_is_reported_with_a_pin_newest_release_or_reason() {
         required("offline", None),
         required("stale-pin", Some("deleted")),
     ];
-    let resolved = assemble(dependencies, prefetched(), &target, async |project| {
+    let resolved = assemble_listing(dependencies, prefetched(), &target, async |project| {
         listed.lock().unwrap().push(project.to_owned());
         listing(project)
     })
@@ -224,7 +225,7 @@ async fn wrong_target_or_wrong_project_never_substitutes_a_pinned_release() {
         ("1.21.1", "fabric", "other"),
     ] {
         let target = search_target(game, Some(loader));
-        let rows = assemble(
+        let rows = assemble_listing(
             vec![required(project, Some("pin-1"))],
             prefetched(),
             &target,
@@ -249,7 +250,7 @@ async fn an_indirect_pin_replaces_a_default_and_prunes_its_obsolete_requirements
         };
         Ok(vec![release])
     };
-    let resolve = async |needs| Ok(assemble(needs, prefetched(), &target, &releases).await);
+    let resolve = async |needs| Ok(assemble_listing(needs, prefetched(), &target, &releases).await);
     let rows = graph::resolve(Provider::Modrinth, &root, &resolve)
         .await
         .unwrap();
@@ -293,7 +294,7 @@ async fn replaced_releases_cannot_conflict_with_the_root_or_another_pin() {
             projects: HashMap::new(),
             pinned: pinned.clone(),
         };
-        Ok(assemble(needs, data, &target, &releases).await)
+        Ok(assemble_listing(needs, data, &target, &releases).await)
     };
     let rows = graph::resolve(Provider::Modrinth, &root, &lookup)
         .await
