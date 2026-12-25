@@ -14,10 +14,8 @@ struct TempRoot(PathBuf);
 impl TempRoot {
     fn new() -> Self {
         let unique = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!(
-            "superlogical-chain-{}-{unique}",
-            std::process::id()
-        ));
+        let path =
+            std::env::temp_dir().join(format!("axlauncher-chain-{}-{unique}", std::process::id()));
         fs::create_dir_all(&path).expect("temp root");
         Self(path)
     }

@@ -101,21 +101,6 @@ impl InstancesState {
         state
     }
 
-    pub(in crate::panel) fn replace(
-        &mut self,
-        roots: Vec<(InstanceRoot, InstanceDiscovery)>,
-        preserve_selection: bool,
-    ) {
-        self.directory_check = None;
-        self.directory_check_pending = false;
-        let previous = self
-            .selected()
-            .filter(|_| preserve_selection)
-            .map(|entry| (entry.id(), entry.location().directory().to_path_buf()));
-        self.roots = roots;
-        self.restore(previous);
-    }
-
     pub(in crate::panel) fn rebind(
         &mut self,
         roots: impl Iterator<Item = InstanceRoot>,

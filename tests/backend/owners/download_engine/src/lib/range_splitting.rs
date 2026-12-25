@@ -243,3 +243,20 @@ impl DownloadBody for PacedBody {
 fn pattern(start: u64, end: u64) -> Vec<u8> {
     (start..end).map(|offset| (offset % 251) as u8).collect()
 }
+
+#[test]
+fn medium_files_do_not_wait_for_more_than_four_ranges() {
+    paused(async {
+        let root = test_tempfile::tempdir().unwrap();
+        let dest = root.path().join("medium");
+        let network = PacedNetwork::new(7 * MIB);
+        let engine = DownloadEngine::default();
+        let mut file = engine
+            .download(&network, job(&dest, &[PRIMARY], network.total))
+            .boxed_local();
+        poll_until(&mut file, || network.requests.borrow().len() == 4).await;
+        assert_eq!(engine.stats().active_connections, 4);
+        file.await.unwrap();
+        assert_eq!(fs::read(dest).unwrap(), pattern(0, network.total));
+    });
+}

@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A zoomable modal view of a decoded document image.
+//! A zoomable image surface for document dialogs and embedded previews.
+
+mod toolbar;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -10,10 +12,10 @@ use std::sync::Arc;
 use axlauncher_ui::kit::Size;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, AvailableSpace, Bounds, Button, ButtonVariants, ClickEvent, Context,
-    CursorStyle, DialogEntrance, Disableable, DragMoveEvent, FocusHandle, IconName, IntoElement,
-    KeyDownEvent, MouseButton, MouseDownEvent, PinchEvent, Pixels, Point, Render, RenderImage,
-    Role, ScrollEvent, SharedString, Sizable, Window, WindowExt, canvas, div, h_flex, img, point,
+    ActiveTheme, App, AvailableSpace, Bounds, ClickEvent, Context, CursorStyle, DialogEntrance,
+    DragMoveEvent, FocusHandle, IntoElement, KeyDownEvent, MouseButton, MouseDownEvent, PinchEvent,
+    Pixels, Point, Render, RenderImage, Role, ScrollEvent, SharedString, Window, WindowExt, canvas,
+    div, img, point,
 };
 
 const MIN_ZOOM: f32 = 0.25;
@@ -46,8 +48,18 @@ pub(super) fn open(image: Arc<RenderImage>, name: SharedString, window: &mut Win
     focus.focus(window, cx);
 }
 
-struct ImageViewer {
+/// Zoom commands for a host toolbar or keyboard shortcut.
+#[derive(Clone, Copy)]
+pub enum ZoomAction {
+    In,
+    Out,
+    Fit,
+}
+
+/// A preview owns the transform for a single image.
+pub struct ImageViewer {
     image: Arc<RenderImage>,
+    embedded: bool,
     name: SharedString,
     intrinsic: Size<Pixels>,
     layout: Rc<Cell<ImageLayout>>,
@@ -58,17 +70,42 @@ struct ImageViewer {
 
 impl ImageViewer {
     fn new(image: Arc<RenderImage>, name: SharedString, cx: &mut Context<'_, Self>) -> Self {
+        Self::from_image(image, name, false, cx)
+    }
+
+    /// Fit a host-owned preview to the frame and release its atlas entry on dismissal.
+    pub fn embedded(
+        image: Arc<RenderImage>,
+        name: SharedString,
+        cx: &mut Context<'_, Self>,
+    ) -> Self {
+        cx.on_release(|view, cx| axlauncher_ui::defer_drop_image(view.image.clone(), cx))
+            .detach();
+        Self::from_image(image, name, true, cx)
+    }
+
+    fn from_image(
+        image: Arc<RenderImage>,
+        name: SharedString,
+        embedded: bool,
+        cx: &mut Context<'_, Self>,
+    ) -> Self {
         let intrinsic = image
             .size(0)
             .map(|pixels| Pixels::from(i32::from(pixels) as f32));
         Self {
             image,
+            embedded,
             name: name.trim().to_owned().into(),
             intrinsic,
             layout: Rc::default(),
-            transform: ViewTransform::default(),
+            transform: if embedded {
+                ViewTransform::fitted()
+            } else {
+                ViewTransform::default()
+            },
             drag_origin: None,
-            focus: cx.focus_handle().tab_stop(true),
+            focus: cx.focus_handle().tab_stop(!embedded),
         }
     }
 
@@ -77,13 +114,18 @@ impl ImageViewer {
         cx.notify();
     }
 
-    fn zoom_at_center(&mut self, factor: f32, cx: &mut Context<'_, Self>) {
+    pub fn zoom(&mut self, action: ZoomAction, cx: &mut Context<'_, Self>) {
+        let factor = match action {
+            ZoomAction::In => BUTTON_ZOOM_STEP,
+            ZoomAction::Out => 1. / BUTTON_ZOOM_STEP,
+            ZoomAction::Fit => {
+                self.transform = ViewTransform::fitted();
+                self.drag_origin = None;
+                cx.notify();
+                return;
+            }
+        };
         self.zoom_at(factor, self.layout.get().stage.center(), cx);
-    }
-
-    fn fit(&mut self, cx: &mut Context<'_, Self>) {
-        self.transform = ViewTransform::fitted();
-        cx.notify();
     }
 
     fn start_pan(&mut self, event: &MouseDownEvent, _: &mut Window, _: &mut Context<'_, Self>) {
@@ -137,77 +179,6 @@ impl ImageViewer {
         }
     }
 
-    fn toolbar(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
-        let theme = cx.theme();
-        let layout = self.layout.get();
-        let zoom = self.transform.level(layout);
-        h_flex()
-            .id("image-preview-toolbar")
-            .occlude()
-            .absolute()
-            .top_2()
-            .right_2()
-            .gap_1()
-            .p_1()
-            .rounded(theme.radius_lg)
-            .bg(theme.popover)
-            .text_color(theme.popover_foreground)
-            .child(
-                toolbar_button("zoom-out", IconName::Minus, "Zoom out")
-                    .disabled(zoom <= layout.minimum_zoom())
-                    .on_click(
-                        cx.listener(|view, _, _, cx| {
-                            view.zoom_at_center(1. / BUTTON_ZOOM_STEP, cx)
-                        }),
-                    ),
-            )
-            .child(
-                Button::new("fit-image")
-                    .small()
-                    .ghost()
-                    .label("Fit")
-                    .tooltip("Fit image to window")
-                    .on_click(cx.listener(|view, _, _, cx| view.fit(cx))),
-            )
-            .child(
-                toolbar_button("zoom-in", IconName::Plus, "Zoom in")
-                    .disabled(zoom >= MAX_ZOOM)
-                    .on_click(
-                        cx.listener(|view, _, _, cx| view.zoom_at_center(BUTTON_ZOOM_STEP, cx)),
-                    ),
-            )
-            .child(
-                toolbar_button(
-                    "close-image-preview",
-                    IconName::Close,
-                    "Close image preview",
-                )
-                .on_click(|_, window, cx| window.close_dialog(cx)),
-            )
-    }
-
-    fn caption(&self, cx: &App) -> impl IntoElement + use<> {
-        let theme = cx.theme();
-        h_flex()
-            .absolute()
-            .bottom_2()
-            .left_2()
-            .right_2()
-            .justify_center()
-            .child(
-                div()
-                    .min_w_0()
-                    .truncate()
-                    .rounded(theme.radius)
-                    .bg(theme.popover)
-                    .text_color(theme.popover_foreground)
-                    .text_sm()
-                    .px_2()
-                    .py_1()
-                    .child(self.name.clone()),
-            )
-    }
-
     fn image_canvas(&self) -> impl IntoElement + use<> {
         let layout = self.layout.clone();
         let transform = self.transform;
@@ -221,6 +192,7 @@ impl ImageViewer {
                 let bounds = transform.bounds(image_layout);
                 let mut image = img(image)
                     .id("preview-image")
+                    .debug_selector(|| "preview-image".into())
                     .w(bounds.size.width)
                     .h(bounds.size.height)
                     .into_any_element();
@@ -240,7 +212,11 @@ impl ImageViewer {
     fn stage(&self, cx: &mut Context<'_, Self>) -> impl IntoElement + use<> {
         let ring = cx.theme().ring;
         div()
-            .id("markdown-image-preview")
+            .id(if self.embedded {
+                "embedded-image-preview"
+            } else {
+                "markdown-image-preview"
+            })
             .absolute()
             .inset_0()
             .track_focus(&self.focus)
@@ -253,11 +229,14 @@ impl ImageViewer {
             } else {
                 self.name.clone()
             })
-            .aria_description("Use the arrow keys to pan the zoomed image")
+            .when(!self.embedded, |stage| {
+                stage
+                    .aria_description("Use the arrow keys to pan the zoomed image")
+                    .on_click(cx.listener(Self::click))
+            })
             .when(self.transform.can_pan(), |stage| {
                 stage.cursor(CursorStyle::OpenHand)
             })
-            .on_click(cx.listener(Self::click))
             .on_scroll(cx.listener(|view, event: &ScrollEvent, window, cx| {
                 let delta = event.delta.pixel_delta(window.rem_size()).y / window.rem_size();
                 view.zoom_at(WHEEL_ZOOM_STEP.powf(delta), event.position, cx);
@@ -284,10 +263,12 @@ impl Render for ImageViewer {
             .relative()
             .size_full()
             .overflow_hidden()
-            .on_key_down(cx.listener(Self::pan_with_keyboard))
             .child(self.stage(cx))
-            .when(!self.name.is_empty(), |view| view.child(self.caption(cx)))
-            .child(self.toolbar(cx))
+            .when(!self.embedded, |view| {
+                view.on_key_down(cx.listener(Self::pan_with_keyboard))
+                    .when(!self.name.is_empty(), |view| view.child(self.caption(cx)))
+                    .child(self.toolbar(cx))
+            })
     }
 }
 
@@ -297,15 +278,6 @@ impl Render for PanImage {
     fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
         div().size_0()
     }
-}
-
-fn toolbar_button(id: &'static str, icon: IconName, label: &'static str) -> Button {
-    Button::new(id)
-        .small()
-        .ghost()
-        .icon(icon)
-        .accessibility_label(label)
-        .tooltip(label)
 }
 
 #[derive(Clone, Copy, Default)]

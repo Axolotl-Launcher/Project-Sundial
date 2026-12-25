@@ -19,12 +19,19 @@ const DIRECTORY_READ: CallbackOptions =
 
 #[path = "artwork.rs"]
 mod artwork;
-pub use artwork::{load_artwork, save_artwork};
+pub(super) use artwork::normalize_pack_artwork;
+pub use artwork::{ArtworkImage, load_artwork, save_artwork};
 pub use axlauncher_storage::InstanceArt;
+
+#[path = "wallpaper.rs"]
+mod wallpaper;
+pub use wallpaper::{WallpaperCover, download_wallpaper, save_wallpaper};
 
 #[path = "browser.rs"]
 mod browser;
 pub use browser::{BrowseError, BrowserItem, FolderLocation};
+#[path = "screenshots.rs"]
+pub mod screenshots;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstanceFolder {

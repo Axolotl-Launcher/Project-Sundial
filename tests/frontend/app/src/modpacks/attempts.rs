@@ -24,6 +24,38 @@ use gpui::TestAppContext;
 use super::*;
 use crate::test_zip as zip;
 
+impl ModpackAttempts {
+    pub(crate) fn finish_test_import(
+        &mut self,
+        name: &str,
+        instance: InstanceId,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.next_key += 1;
+        let key = AttemptKey(self.next_key);
+        self.attempts.insert(
+            key,
+            Attempt {
+                folder: name.into(),
+                task: None,
+                discover: None,
+                import_name: Some(name.into()),
+                upgrade: None,
+                phase: Phase::Finished,
+                _watcher: axlauncher_ui::Task::ready(()),
+            },
+        );
+        self.finished(
+            key,
+            ModpackTerminalOutcome::Installed {
+                instance,
+                root_data_packs: false,
+            },
+            cx,
+        );
+    }
+}
+
 #[test]
 fn the_same_catalog_version_conflicts() {
     let release = catalog(Provider::Modrinth, "example", "v1");
@@ -275,7 +307,6 @@ impl Fixture {
 }
 
 fn write_pack(path: &Path) {
-    // The test desktop has no installation worker, so a valid local pack pauses for retry.
     let mut archive = zip::ZipWriter::new(File::create(path).unwrap());
     archive
         .start_file(

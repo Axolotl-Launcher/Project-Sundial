@@ -34,12 +34,30 @@ pub fn recycle_file(path: &Path) -> io::Result<()> {
     recycle_regular_file(path, |path| recycle(path, false))
 }
 
+pub(super) fn regular(metadata: &fs::Metadata) -> bool {
+    metadata.is_file() && !is_reparse_point(metadata)
+}
+
+pub(super) fn require_file(path: &Path) -> io::Result<()> {
+    optional_file(path)?
+        .then_some(())
+        .ok_or_else(|| io::ErrorKind::NotFound.into())
+}
+
+pub(super) fn optional_file(path: &Path) -> io::Result<bool> {
+    match path.symlink_metadata() {
+        Ok(metadata) if regular(&metadata) => Ok(true),
+        Ok(_) => Err(io::ErrorKind::InvalidInput.into()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 fn recycle_regular_file(
     path: &Path,
     recycle: impl FnOnce(&Path) -> io::Result<()>,
 ) -> io::Result<()> {
-    let metadata = fs::symlink_metadata(path)?;
-    if !metadata.file_type().is_file() || is_reparse_point(&metadata) {
+    if !regular(&fs::symlink_metadata(path)?) {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     recycle(path)

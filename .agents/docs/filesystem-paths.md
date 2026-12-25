@@ -16,6 +16,8 @@ in `state` for Java preferences.
 | Launcher configuration root | `%LOCALAPPDATA%\AXLauncher` | `DataDir::path(DataPath::Config)` |
 | Launcher documents | `settings/*.json` and matching locks | `DataDir::document()` and `DataDir::lock_document()` |
 | Workspace and registrations | `settings/locations.json` | `Document::Locations` |
+| Partial download registry | `partial-downloads.json` under the machine cache | `DataDir::path(DataPath::PartialDownloads)` and `Document::PartialDownloads` |
+| Partial file and range journal | `<destination>.axl-part` and `<destination>.axl-part.json` beside the destination | `ManagedFile::PartialDownload` and `ManagedFile::PartialDownloadJournal` |
 | Shared content metadata cache | `content.db` under the machine cache | `DataDir::path(DataPath::ContentIndex)` |
 | Managed Java runtimes | `meta/runtimes` under the workspace | `DataDir::path(DataPath::JavaVersions)` |
 | Minecraft instance content | `AXLauncher/content-cache` and `AXLauncher/content-staging` under the physical game directory | `minecraft_instances::ContentLocation` and `ManagedFile` |
@@ -25,12 +27,15 @@ in `state` for Java preferences.
 | Content replacement backup | `<old name>.axl-old` beside the old mod | `ManagedFile::ReplacedContent` |
 | Content project icons | An index-specific directory under `content-icon` in the machine cache | `DataDir::path(DataPath::ContentIcons)` |
 | Launcher cache | `AXLauncher` under the platform cache | `DataDir::path(DataPath::Cache)` |
+| Desktop UI fonts | `fonts/<slot>.ttf` under the machine cache, verified against the embedded font pack | `StartupState::load_fonts` via `axlauncher_storage::cached_fonts` |
 | Launcher logs | `logs` under the configuration root | `DataDir::path(DataPath::Logs)` |
 | Axolotl workspace | `.axolotl` under configuration, or the portable root | `DataDir::path(DataPath::Workspace)` |
 | Axolotl instances | `profiles` under the workspace | `DataDir::path(DataPath::Profiles)` |
 | Shared game tree | `meta` under the workspace | `DataDir::game()` |
 | Historical native archive cache | `meta/minecraft-natives` under the workspace | `GameDir::native_classifier_archive()` |
 | Third-party authentication agent | `authlib-injector/authlib-injector-1.2.8.jar` under the machine cache | `DataDir::path(DataPath::AuthAgent)` |
+| Terracotta and EasyTier | `AXLauncher/.axolotl/multiplayer/terracotta` under the user base | `rooms::HelperCache::terracotta`, `rooms::Lease::stage` |
+| SakuraFrp client | `AXLauncher/.axolotl/multiplayer/sakurafrp` under the user base | `rooms::HelperCache::sakura`, `rooms::Lease::stage` |
 | Launcher temporary directory | A private `AXLauncher-*` directory per operation in system temporary storage | `DataDir::scratch(ScratchSpace::Task)` |
 | Worker library temporary directory | A private `AXLauncher-*` directory per worker under machine cache `workers` | `DataDir::scratch(ScratchSpace::Worker)` |
 
@@ -70,13 +75,50 @@ and retry on the next start. Startup reports an unavailable active
 custom workspace as a storage failure. Workers reconstruct the resolved roots
 received from the host.
 
-Settings, accounts, Java preferences and locations use documents under
+Settings, Java preferences and locations use documents under
 `<Config>/settings`. Resolve their paths and writer locks through `DataDir`.
-The account worker scopes records to the current device and OS principal. The
-device-user binding lives at `<Config>/device-users` in Installed and Isolated
-modes. Portable mode keeps the binding under the host's
-`%LOCALAPPDATA%\AXLauncher\device-users`, independent of the copied launcher.
-The account document follows the active configuration root.
+
+Storage resolves `AccountPaths` independently of the workspace, run mode and
+`AXLAUNCHER_DATA_DIR`. The user base is `%LOCALAPPDATA%` on Windows,
+`$XDG_CONFIG_HOME` (default `~/.config`) on Linux and
+`~/Library/Application Support` on macOS. Keep `AXLauncher/settings/accounts.json`,
+`accounts.lock` and the private recovery files there. Storage keeps room leases,
+private session directories and the atomic `rooms/sakura.json` recovery journal
+under those user settings. The journal holds ownership markers, target metadata
+and cleanup state only. Credentials, invitations and raw provider configuration
+stay out of it. The platform credential store holds secrets. Never package
+these files with a workspace or export. Tests explicitly provision temporary
+user storage.
+
+Terracotta and SakuraFrp run from fixed executable paths independent of the
+selected workspace. Keep the port file, logs and each helper's temporary
+root in a private session directory. On Windows, Storage verifies the bundled
+EasyTier files and connects the helper's extraction directory to the persistent
+`terracotta/easytier` directory with an NTFS junction before opening a room.
+Removing the session directory must leave the installed images intact.
+During a workspace move, Storage temporarily sets the managed client directory
+aside under the exclusive workspace lock and restores it to the default path.
+An active client holds shared access to that same lock.
+
+Close older launchers before upgrading. The in-place schema upgrade preserves
+`accounts.pre-v5.json` and the old credential entries. Other sources remain in
+place. Importing an older file manually requires signing in again. For offline
+rollback, close all writers, preserve the new document and its credentials, then
+restore the matching original file and credential set together.
+
+## Partial downloads
+
+Storage resolves both siblings and preallocates the file under an exclusive lock.
+Use `ResumableStage` for [resumable downloads](downloads.md#resuming-a-file).
+Only Storage constructs the suffixes. The document lock serializes registry
+changes across jobs and processes. Commit and discard remove the entry.
+Dropping the stage releases its lock and leaves the data available for reuse.
+
+After the Storage startup stage, Core calls `sweep_partial_downloads`. The sweep
+prunes missing entries, skips locked files, removes files older than seven days
+and evicts the oldest remaining unlocked files until at most 4 GiB remain or
+only locked files are left. Removing an abandoned modpack staging directory
+also removes its partial files. The next sweep prunes their entries.
 
 ## Layout and filesystem operations
 

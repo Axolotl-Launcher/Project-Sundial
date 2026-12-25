@@ -106,10 +106,6 @@ impl<Reply> Running<Reply> {
         }
     }
 
-    pub(super) fn is_reaped(&self) -> bool {
-        self.reaped.try_lock().is_ok_and(|reaped| reaped.is_some())
-    }
-
     fn stop_expired(&self) -> bool {
         self.state
             .lock()
@@ -119,7 +115,7 @@ impl<Reply> Running<Reply> {
     }
 
     pub(super) fn stop_if_idle(&self, state: &mut State<Reply>) -> bool {
-        state.requests.is_empty() && !state.retained && state.leases == 0 && self.stop_locked(state)
+        state.requests.is_empty() && state.leases == 0 && self.stop_locked(state)
     }
 
     pub(super) fn stop(&self) {

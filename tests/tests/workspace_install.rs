@@ -1,0 +1,279 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Workspace installation exercises system access in its own test binary.
+
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use axlauncher_core::desktop::{
+    downloads::TaskState,
+    events::{DesktopLifecycle, ScopedSubscription, UiDelivery},
+    installation::{
+        InstallEvent, InstallOutcome, InstallRequest, InstallState, InstallTarget, InstallTerminal,
+    },
+    instance_discovery::discover_root,
+    instance_model::InstanceRoot,
+    launching::{LaunchAttempt, LaunchFailure, LaunchJob, Player},
+    settings::SettingsSnapshot,
+    system_access,
+};
+use axlauncher_state::profile::{self, Game};
+use axlauncher_storage::{DataDir, DataPath, GameAccess, VersionPath};
+
+const VERSION: &str = "fixture-vanilla";
+const DEADLINE: Duration = Duration::from_secs(15);
+
+struct Fixture {
+    lifecycle: DesktopLifecycle,
+    data: DataDir,
+    _root: tempfile::TempDir,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        system_access::enable();
+        let root = tempfile::tempdir().unwrap();
+        Self {
+            lifecycle: DesktopLifecycle::start().unwrap(),
+            data: DataDir::isolated(root.path()).unwrap(),
+            _root: root,
+        }
+    }
+
+    fn client(&self) -> PathBuf {
+        self.data
+            .game()
+            .version_path(VERSION, VersionPath::ClientJar)
+    }
+
+    fn request(&self) -> InstallRequest {
+        InstallRequest::new(
+            &self.data,
+            InstallTarget::for_game(&Game::new(VERSION)).unwrap(),
+            SettingsSnapshot::download_options(None),
+            &self.lifecycle.events(),
+        )
+        .unwrap()
+    }
+
+    fn observe(&self, request: &InstallRequest) -> Observation {
+        let events = self.lifecycle.events();
+        let (progress, states) = mpsc::channel();
+        let (terminal, outcomes) = mpsc::channel();
+        let progress = events
+            .subscribe::<InstallEvent>(
+                request.scope(),
+                "workspace-install-progress",
+                move |event| {
+                    progress.send(event.payload().state).unwrap();
+                    UiDelivery::Delivered
+                },
+            )
+            .unwrap();
+        let completion = events
+            .subscribe_terminal::<InstallTerminal>(
+                request.terminal_id(),
+                "workspace-install-result",
+                move |event| {
+                    terminal.send(event.payload().clone()).unwrap();
+                    UiDelivery::Delivered
+                },
+            )
+            .unwrap();
+        Observation {
+            _subscriptions: [progress, completion],
+            states,
+            outcomes,
+        }
+    }
+
+    fn serve(&self) -> TcpListener {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let path = self
+            .data
+            .game()
+            .version_path(VERSION, VersionPath::Document);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let manifest = serde_json::json!({
+            "id": VERSION,
+            "downloads": {"client": {
+                "url": format!("http://{}/client.jar", listener.local_addr().unwrap()),
+                "size": 3, "sha1": "a9993e364706816aba3e25717850c26c9cd0d89d"
+            }}
+        });
+        fs::write(path, manifest.to_string()).unwrap();
+        listener
+    }
+
+    fn launch(&self, directory: &Path) {
+        let discovered = discover_root(&self.data, &InstanceRoot::Workspace);
+        let entry = discovered
+            .instances
+            .iter()
+            .find(|entry| entry.location().directory() == directory)
+            .unwrap();
+        let job = LaunchJob::for_instance(&self.data, entry, "Fixture".into(), None).unwrap();
+        let attempt = LaunchAttempt::begin(job, &self.lifecycle.events()).unwrap();
+        // This fixture cannot run a game. Only the preceding repair can succeed.
+        let result = attempt.run(
+            Player::offline("Fixture"),
+            SettingsSnapshot::download_options(None),
+        );
+        assert!(
+            matches!(
+                result,
+                Err(LaunchFailure::Failed(_)
+                    | LaunchFailure::StartupFailed(_)
+                    | LaunchFailure::JavaRequired(_))
+            ),
+            "{result:?}"
+        );
+    }
+
+    fn assert_unpublished(&self) {
+        assert!(
+            profile::discover(self.data.path(DataPath::Profiles))
+                .instances
+                .is_empty()
+        );
+        assert!(!self.client().exists());
+    }
+}
+
+struct Observation {
+    _subscriptions: [ScopedSubscription; 2],
+    states: mpsc::Receiver<InstallState>,
+    outcomes: mpsc::Receiver<InstallTerminal>,
+}
+
+impl Observation {
+    fn assert_outcome(&self, expected: InstallOutcome) {
+        assert_eq!(
+            self.states.recv_timeout(DEADLINE).unwrap(),
+            InstallState::Requested { retry: false }
+        );
+        assert_eq!(
+            self.states.recv_timeout(DEADLINE).unwrap(),
+            InstallState::Started
+        );
+        let terminal = self.outcomes.recv_timeout(DEADLINE).unwrap();
+        assert_eq!(terminal.outcome(), expected, "{terminal:?}");
+    }
+}
+
+fn client_request(listener: &TcpListener) -> TcpStream {
+    let deadline = Instant::now() + DEADLINE;
+    let mut stream = loop {
+        match listener.accept() {
+            Ok((stream, _)) => break stream,
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                assert!(Instant::now() < deadline, "no client download request");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(error) => panic!("accept fixture request: {error}"),
+        }
+    };
+    stream.set_nonblocking(false).unwrap();
+    stream.set_read_timeout(Some(DEADLINE)).unwrap();
+    let mut request = BufReader::new(&stream).lines().map(Result::unwrap);
+    assert_eq!(request.next().as_deref(), Some("GET /client.jar HTTP/1.1"));
+    assert!(request.any(|line| line.is_empty()));
+    stream
+        .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\n")
+        .unwrap();
+    stream
+}
+
+#[test]
+fn successful_install_publishes_the_resolved_workspace_profile() {
+    let fixture = Fixture::new();
+    let server = fixture.serve();
+    let request = fixture.request();
+    let observed = fixture.observe(&request);
+    let directory = std::thread::scope(|scope| {
+        let install = scope.spawn(move || request.install_new_workspace("Fresh instance"));
+        let mut client = client_request(&server);
+        fixture.assert_unpublished();
+        client.write_all(b"abc").unwrap();
+        install.join().unwrap().unwrap()
+    });
+    observed.assert_outcome(InstallOutcome::Ready);
+    let profile = profile::read(&directory).unwrap().unwrap();
+    assert_eq!(profile.game().unwrap().version_id.as_deref(), Some(VERSION));
+    assert_eq!(fs::read(fixture.client()).unwrap(), b"abc");
+}
+
+#[test]
+fn locked_game_files_prevent_workspace_publication() {
+    let fixture = Fixture::new();
+    let _lock = fixture.data.game().lock(GameAccess::Launch).unwrap();
+    let request = fixture.request();
+    let observed = fixture.observe(&request);
+    let error = request
+        .install_new_workspace("Blocked instance")
+        .unwrap_err();
+    assert!(error.contains("Cannot lock shared game files"), "{error}");
+    observed.assert_outcome(InstallOutcome::Failed);
+    fixture.assert_unpublished();
+}
+
+#[test]
+fn launch_repairs_a_missing_client_only_once() {
+    let fixture = Fixture::new();
+    let server = fixture.serve();
+    let directory = profile::create(
+        fixture.data.path(DataPath::Profiles),
+        "Imported",
+        Game::new(VERSION),
+    )
+    .unwrap();
+    let events = fixture.lifecycle.events();
+    let center = events.download_center();
+    let before = center.snapshot().1.len();
+    std::thread::scope(|scope| {
+        scope.spawn(|| client_request(&server).write_all(b"abc").unwrap());
+        fixture.launch(&directory);
+    });
+    drop(server);
+    assert_eq!(fs::read(fixture.client()).unwrap(), b"abc");
+    let profile = profile::read(&directory).unwrap().unwrap();
+    assert_eq!(profile.game().unwrap().version_id.as_deref(), Some(VERSION));
+    assert_eq!(center.snapshot().1.len(), before + 1);
+    fixture.launch(&directory);
+    assert_eq!(center.snapshot().1.len(), before + 1);
+}
+
+#[test]
+fn cancelling_an_inflight_download_releases_the_game_lock() {
+    let fixture = Fixture::new();
+    let server = fixture.serve();
+    let request = fixture.request();
+    let observed = fixture.observe(&request);
+    let events = fixture.lifecycle.events();
+    let center = events.download_center();
+    let error = std::thread::scope(|scope| {
+        let install = scope.spawn(move || request.install_new_workspace("Cancelled instance"));
+        let _stalled = client_request(&server);
+        let (_, tasks) = center.snapshot();
+        let task = tasks.iter().find(|task| task.cancellable()).unwrap();
+        assert!(center.cancel(task.id()));
+        install.join().unwrap().unwrap_err()
+    });
+    assert_eq!(error, "Installation cancelled.");
+    observed.assert_outcome(InstallOutcome::Canceled);
+    assert!(
+        center
+            .snapshot()
+            .1
+            .iter()
+            .any(|task| task.state() == TaskState::Cancelled)
+    );
+    fixture.assert_unpublished();
+    assert!(fixture.data.game().lock(GameAccess::Launch).is_ok());
+}

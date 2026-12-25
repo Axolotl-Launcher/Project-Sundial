@@ -10,8 +10,8 @@ use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::events::{EventOrigin, EventScope, EventView};
 use axlauncher_core::desktop::instance_model::{Instance, InstanceId, InstanceRoot};
 use axlauncher_core::desktop::instances::{
-    InstanceChange, InstanceCommit, InstanceCommitted, InstanceCreation, InstanceFolderMove,
-    InstanceSelectionSlot, InstanceSessionApplied, RootUpdate,
+    InstanceChange, InstanceCommit, InstanceCommitted, InstanceFolderMove, InstanceSelectionSlot,
+    InstanceSessionApplied, RootUpdate,
 };
 use axlauncher_core::desktop::settings::SettingsSnapshot;
 use axlauncher_ui::Context;
@@ -187,6 +187,9 @@ impl RootView {
     ) {
         self.sync_modpack_context(cx);
         self.refresh_java_after_folder_change(root, change, cx);
+        if !matches!(change, InstanceChange::HeapChanged(_)) {
+            self.instance_selection_changed(cx);
+        }
         if refresh_content {
             self.defer_content_index(cx);
         }
@@ -243,11 +246,14 @@ impl RootView {
         if !relevant {
             return;
         }
+        // The install attempt owns the actionable modpack toast, regardless of selection.
+        let created = matches!(commit.change(), InstanceChange::Created(_));
         if let Some(moved) = moved {
-            self.select_moved(commit.instance(), |path| moved.moved_to(path));
+            self.select_committed_instance(commit.instance(), |path| moved.moved_to(path));
+        } else if created && select_created {
+            self.select_committed_instance(commit.instance(), |_| true);
         }
-        let origin = if let InstanceChange::Created(source) = commit.change() {
-            self.instance_created(source, commit.instance(), select_created);
+        let origin = if created {
             EventOrigin::User
         } else {
             EventOrigin::System
@@ -263,22 +269,6 @@ impl RootView {
         {
             #[cfg(feature = "dev-tools")]
             self.invalidate_inspection();
-        }
-    }
-
-    fn instance_created(&mut self, source: InstanceCreation, id: Option<InstanceId>, select: bool) {
-        let Some(entry) = id.and_then(|id| self.instances.entries().find(|entry| entry.id() == id))
-        else {
-            return;
-        };
-        let message =
-            (source == InstanceCreation::Modpack).then(|| format!("Installed {}", entry.name()));
-        if select {
-            let directory = entry.location().directory().to_path_buf();
-            self.instances.select(&directory);
-        }
-        if let Some(message) = message {
-            self.show_operation_success(message);
         }
     }
 
@@ -315,7 +305,7 @@ impl RootView {
             .then_some(moved)
     }
 
-    fn select_moved(
+    fn select_committed_instance(
         &mut self,
         id: Option<InstanceId>,
         matches_folder: impl Fn(&std::path::Path) -> bool,

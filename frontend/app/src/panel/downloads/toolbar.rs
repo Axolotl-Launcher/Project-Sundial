@@ -48,8 +48,9 @@ impl DownloadsPanel {
             .when(has_history, |row| row.child(clear))
             .child(limits)
     }
-    fn toggle_history(&mut self, cx: &mut Context<'_, Self>) {
+    pub(super) fn toggle_history(&mut self, cx: &mut Context<'_, Self>) {
         self.history = !self.history;
+        self.refresh_sources();
         self.located = None;
         self.scroll.scroll_to_item(0);
         cx.notify();

@@ -10,6 +10,7 @@ use std::{
     path::{Component, Path, PathBuf},
 };
 
+use crate::folders::{optional_file, regular, require_file};
 use crate::{AtomicFile, ManagedFile, is_real_directory, move_file};
 
 /// File operations relative to a validated instance directory.
@@ -28,6 +29,14 @@ impl<'a> InstanceFiles<'a> {
     }
 
     pub fn set_artwork(&self, kind: crate::InstanceArt, bytes: Option<&[u8]>) -> io::Result<()> {
+        self.write_artwork(&kind.path(self.0), bytes)
+    }
+
+    pub fn set_pack_artwork(&self, kind: crate::InstanceArt, bytes: &[u8]) -> io::Result<()> {
+        self.write_artwork(&kind.pack_path(self.0), Some(bytes))
+    }
+
+    fn write_artwork(&self, path: &Path, bytes: Option<&[u8]>) -> io::Result<()> {
         use std::io::Write;
         if !ensure_directory(self.0, false)? {
             return Err(io::ErrorKind::NotFound.into());
@@ -36,12 +45,11 @@ impl<'a> InstanceFiles<'a> {
         if !ensure_directory(&folder, bytes.is_some())? {
             return Ok(());
         }
-        let path = kind.path(self.0);
-        let exists = optional_file(&path)?;
+        let exists = optional_file(path)?;
         if let Some(bytes) = bytes {
-            let mut file = AtomicFile::new(&path)?;
+            let mut file = AtomicFile::new(path)?;
             file.file().write_all(bytes)?;
-            file.commit(&path)?;
+            file.commit(path)?;
         } else if exists {
             fs::remove_file(path)?;
         }
@@ -231,10 +239,6 @@ fn remove_empty_tree(directory: PathBuf) -> io::Result<()> {
     directories.into_iter().rev().try_for_each(fs::remove_dir)
 }
 
-fn regular(metadata: &fs::Metadata) -> bool {
-    metadata.is_file() && !axlauncher_storage_layout::portable::is_reparse_point(metadata)
-}
-
 fn ensure_directory(path: &Path, create: bool) -> io::Result<bool> {
     match path.symlink_metadata() {
         Ok(metadata) if is_real_directory(&metadata) => Ok(true),
@@ -242,21 +246,6 @@ fn ensure_directory(path: &Path, create: bool) -> io::Result<bool> {
         Err(error) if error.kind() == io::ErrorKind::NotFound && create => {
             fs::create_dir(path).map(|()| true)
         }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
-    }
-}
-
-fn require_file(path: &Path) -> io::Result<()> {
-    optional_file(path)?
-        .then_some(())
-        .ok_or_else(|| io::ErrorKind::NotFound.into())
-}
-
-fn optional_file(path: &Path) -> io::Result<bool> {
-    match path.symlink_metadata() {
-        Ok(metadata) if regular(&metadata) => Ok(true),
-        Ok(_) => Err(io::ErrorKind::InvalidInput.into()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error),
     }

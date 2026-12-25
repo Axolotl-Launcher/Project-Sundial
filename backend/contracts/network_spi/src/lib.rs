@@ -8,11 +8,33 @@ pub mod auth;
 mod sources;
 mod transfer;
 
-pub use sources::{DownloadMirror, FetchKind, ServiceHost};
+pub use sources::{
+    DownloadCandidate, DownloadObservation, Estimate, FetchKind, Gate, Role, ServiceHost, Tier,
+};
 pub use transfer::{
     ByteRange, DownloadBody, DownloadEtag, DownloadProtocol, DownloadRepresentation,
     DownloadResponse, RangeRequest, ResponseRange,
 };
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DownloadEvent {
+    HedgeStarted,
+    HedgeWon,
+    Rescue,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HostKind {
+    Mojang,
+    Mcim,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct DownloadHost {
+    pub kind: HostKind,
+    pub limit: std::num::NonZeroUsize,
+}
 
 /// Fetches bytes over the network.
 pub trait Network {
@@ -29,14 +51,49 @@ pub trait Network {
         async move { accept(self.fetch(url).await) }
     }
 
-    /// Supplies a mirror for a file transfer with the given integrity guarantee.
-    fn download_mirror(&self, _url: &str, _has_digest: bool) -> Option<DownloadMirror> {
-        None
+    fn download_candidates(
+        &self,
+        originals: &[&str],
+        _trusted: bool,
+        _size_hint: Option<u64>,
+    ) -> Vec<DownloadCandidate> {
+        originals
+            .iter()
+            .map(|url| DownloadCandidate::from(*url))
+            .collect()
     }
+    /// Keep this lease until the speculative request finishes.
+    const TRY_COLD_RACE: fn() -> Option<Box<dyn Send>> = || Some(Box::new(()));
+    const DOWNLOAD_EVENT: fn(&Self, DownloadEvent) = |_, _| {};
+    /// Warms the file pool without fetching the artifact. Only a warm origin can win a race.
+    fn preconnect(&self, _url: &str, _protocol: DownloadProtocol) -> impl Future<Output = bool> {
+        async { false }
+    }
+    fn download_estimate(&self, _url: &str) -> Estimate {
+        Estimate::default()
+    }
+    fn observe_download(&self, _url: &str, _sample: DownloadObservation) {}
 
     /// Caps active file requests to a host, including requests using byte ranges.
-    fn download_connection_limit(&self, _host: &str) -> std::num::NonZeroUsize {
-        std::num::NonZeroUsize::MAX
+    fn download_host(&self, _host: &str) -> DownloadHost {
+        DownloadHost {
+            kind: HostKind::Other,
+            limit: std::num::NonZeroUsize::MAX,
+        }
+    }
+
+    /// Publish the circuit generation only once the request is admitted.
+    fn open_attempt(
+        &self,
+        url: &str,
+        protocol: DownloadProtocol,
+        range: Option<RangeRequest<'_>>,
+        generation: Option<&std::sync::OnceLock<u64>>,
+    ) -> impl Future<Output = Result<DownloadResponse<impl DownloadBody>, FetchError>> {
+        if let Some(sent) = generation {
+            sent.get_or_init(|| 0);
+        }
+        self.open_download(url, protocol, range)
     }
 
     /// Opens a file transfer. Providers that only fetch bodies may return a full response.
@@ -58,9 +115,29 @@ pub trait Network {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    Connect,
+    Response,
+    Body,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TransportFailure {
+    Dns,
+    Connect,
+    Tls,
+    Reset,
+    Timeout(Phase),
+    Protocol,
+}
+
 /// Why a fetch failed, reduced to what a caller can act on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FetchError {
+    Transport {
+        kind: TransportFailure,
+        detail: String,
+    },
     /// Worth retrying: a timeout, a 5xx, a dropped connection.
     Retryable(String),
     /// A temporary HTTP failure with an optional server-supplied minimum delay.
@@ -83,10 +160,20 @@ pub enum FetchError {
     },
 }
 
+impl FetchError {
+    pub fn is_retryable(&self) -> bool {
+        matches!(
+            self,
+            Self::Transport { .. } | Self::Retryable(_) | Self::HttpRetryable { .. }
+        )
+    }
+}
 impl std::fmt::Display for FetchError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Retryable(reason) => write!(formatter, "retryable: {reason}"),
+            Self::Transport { detail: reason, .. } | Self::Retryable(reason) => {
+                write!(formatter, "retryable: {reason}")
+            }
             Self::HttpRetryable { status, .. } => write!(formatter, "HTTP {status}"),
             Self::Fatal(reason) => formatter.write_str(reason),
             Self::Rejected { status, body } if body.is_empty() => {

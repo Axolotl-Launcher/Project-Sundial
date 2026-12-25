@@ -7,11 +7,16 @@ use axlauncher_event::{
 use axlauncher_scheduler_backend::{Reply, SchedulerError};
 use uuid::Uuid;
 
-use super::content_catalog::{
-    LocalSuggestion, Lookup, Query, SearchScope, read_lookup, suggestions,
-};
+use super::content_catalog::{Lookup, Query, read_lookup};
 use super::data::DataRoot;
 use super::events::DesktopEvents;
+
+/// The bundled names can be rebuilt on the next lookup after Discover goes idle.
+pub fn release_unused_names() {
+    if let Err(error) = axlauncher_content_names::release_unused_index() {
+        tracing::warn!(%error, "could not release catalog names");
+    }
+}
 
 /// Catalog requests release their work when the view cancels.
 pub fn lookup(
@@ -34,28 +39,6 @@ pub fn lookup(
     })
 }
 
-/// Local name suggestions for the selected search scope, scheduled beside catalog lookup.
-pub fn suggest(
-    events: &DesktopEvents,
-    paths: Option<DataRoot>,
-    scope: SearchScope,
-    term: String,
-) -> Reply<Vec<LocalSuggestion>, LookupError> {
-    let event = EventEnvelope::new(
-        EventScope::Installation(Uuid::new_v4()),
-        EventOrigin::User,
-        SuggestRequest { paths, scope, term },
-    );
-    let options = CallbackOptions::new("content-suggestions", 0, Duration::from_secs(5));
-    events.query(event, options, |request| async move {
-        tokio::task::spawn_blocking(move || {
-            suggestions(request.paths.as_ref(), &request.term, request.scope, 5)
-        })
-        .await
-        .map_err(|_| SchedulerError::Interrupted.into())
-    })
-}
-
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
 pub struct LookupError(String);
@@ -72,58 +55,8 @@ struct LookupRequest {
     query: Query,
 }
 
-#[derive(Clone)]
-struct SuggestRequest {
-    paths: Option<DataRoot>,
-    scope: SearchScope,
-    term: String,
-}
-
-impl EventPayload for SuggestRequest {
-    const CATEGORY: EventCategory = EventCategory::Instance;
-    const PHASE: LifecyclePhase = LifecyclePhase::Requested;
-    const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
-}
-
 impl EventPayload for LookupRequest {
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
-}
-
-#[derive(Clone)]
-struct ArtworkRequest(super::content_catalog::Provider, String);
-
-impl EventPayload for ArtworkRequest {
-    const CATEGORY: EventCategory = EventCategory::Instance;
-    const PHASE: LifecyclePhase = LifecyclePhase::Requested;
-    const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
-}
-
-pub struct PackArtwork {
-    pub cover: Option<String>,
-    pub icon: Option<String>,
-}
-
-/// Fetch only the linked pack's summary, without its version list or dependencies.
-pub fn pack_artwork(
-    events: &DesktopEvents,
-    provider: super::content_catalog::Provider,
-    project: String,
-) -> Reply<PackArtwork, LookupError> {
-    let event = EventEnvelope::new(
-        EventScope::Installation(Uuid::new_v4()),
-        EventOrigin::User,
-        ArtworkRequest(provider, project),
-    );
-    let options = CallbackOptions::new("instance-artwork", 0, Duration::from_secs(15));
-    events.query(event, options, |request| async move {
-        let project = super::content_catalog::lookup_summary(request.0, &request.1)
-            .await
-            .map_err(LookupError)?;
-        Ok(PackArtwork {
-            cover: project.cover_url,
-            icon: project.icon_url,
-        })
-    })
 }

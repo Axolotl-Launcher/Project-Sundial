@@ -6,9 +6,8 @@
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Div, Hsla, Pixels, QuietMenuItem,
-    TagKind, Window, div, h_flex, library, linear_color_stop, linear_gradient, px, quiet_dropdown,
-    tag, v_flex,
+    Anchor, AnyElement, App, Context, DesignIcon, Div, Pixels, QuietMenuItem, TagKind, div, h_flex,
+    home_backdrop, library, px, quiet_dropdown, tag, v_flex,
 };
 
 use crate::i18n::tr;
@@ -19,16 +18,11 @@ use super::launch::{self, HERO};
 use super::picker::Placement;
 use super::{Geometry, RootView};
 
-const FADE_HEIGHT: Pixels = px(300.);
-/// Opacity of the page color at the fade's five evenly spaced stops.
-const FADE_STOPS: [f32; 5] = [0., 0.2, 0.6, 0.9, 1.];
-
 impl RootView {
     pub(super) fn home_hero(
         &self,
         geometry: Geometry,
         progress: f32,
-        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
         let frame = div()
@@ -40,13 +34,16 @@ impl RootView {
         let instance = self.instances.selected();
         let leaving = (1. - progress / 0.55).clamp(0., 1.);
 
+        let frame = frame.child(home_backdrop(
+            instance.and_then(|entry| self.instance_cover(entry)),
+            cx,
+        ));
         if instance.is_none() && leaving == 0. {
             return frame;
         }
         let Some(instance) = instance else {
             return frame.child(self.home_empty(geometry, cx).opacity(leaving));
         };
-        let frame = cover(frame, self.instance_cover(instance, window, cx), cx);
         if leaving == 0. {
             return frame;
         }
@@ -58,14 +55,14 @@ impl RootView {
             .pt(px(if compact { 40. } else { 84. }))
             .pb(px(if compact { 24. } else { 42. }))
             .gap(px(if compact { 28. } else { 64. }))
-            .child(self.hero_heading(instance, geometry.name, window, cx))
+            .child(self.hero_heading(instance, geometry.name, cx))
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
                     .overflow_hidden()
                     .when(compact, |v| v.pr(px(110.)))
-                    .child(self.home_recent(window, cx)),
+                    .child(self.home_recent(cx)),
             )
             .child(self.hero_dock(instance, compact, cx))
             .opacity(leaving);
@@ -73,13 +70,7 @@ impl RootView {
     }
 
     /// The instance's icon, its name as the instance picker, and its version tags.
-    fn hero_heading(
-        &self,
-        instance: &Instance,
-        size: Pixels,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> Div {
+    fn hero_heading(&self, instance: &Instance, size: Pixels, cx: &mut Context<'_, Self>) -> Div {
         let kind = loader_kind(instance);
         let version = instance
             .game()
@@ -102,7 +93,7 @@ impl RootView {
             .children(self.quick_summary(cx));
         let id = instance.id();
         let icon = self
-            .instance_icon(instance, true, window, cx)
+            .instance_icon(instance, true, cx)
             .id("home-instance-icon")
             .cursor_pointer()
             .on_click(cx.listener(move |view, _, window, cx| {
@@ -211,41 +202,4 @@ impl RootView {
             )
             .child(div().children(account_block(&self.accounts, AccountPlacement::Home, cx)))
     }
-}
-
-fn cover(frame: Div, artwork: AnyElement, cx: &App) -> Div {
-    frame
-        .child(div().absolute().inset_0().child(artwork))
-        .child(cover_shade(cx))
-        .child(page_fade(cx))
-}
-
-/// Darkens the cover toward the start edge, where the text sits.
-fn cover_shade(cx: &App) -> Div {
-    let page = cx.theme().background;
-    div().absolute().inset_0().bg(linear_gradient(
-        90.,
-        linear_color_stop(page.opacity(0.78), 0.),
-        linear_color_stop(page.opacity(0.18), 0.75),
-    ))
-}
-
-/// Fades the cover into the page color so the next section starts without a seam.
-fn page_fade(cx: &App) -> Div {
-    let page = cx.theme().background;
-    let band = FADE_HEIGHT / (FADE_STOPS.len() - 1) as f32;
-    let bands = FADE_STOPS.windows(2).map(|stops| {
-        let (from, to): (Hsla, Hsla) = (page.opacity(stops[0]), page.opacity(stops[1]));
-        div().w_full().h(band).bg(linear_gradient(
-            180.,
-            linear_color_stop(from, 0.),
-            linear_color_stop(to, 1.),
-        ))
-    });
-    v_flex()
-        .absolute()
-        .left_0()
-        .right_0()
-        .bottom_0()
-        .children(bands)
 }

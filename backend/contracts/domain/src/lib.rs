@@ -80,20 +80,6 @@ pub fn normalize_game_language(value: &str) -> Option<String> {
     Some(value.replace('-', "_").to_ascii_lowercase())
 }
 
-/// A stable identifier for anything the launcher persists.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Id(u64);
-
-impl Id {
-    pub fn new(raw: u64) -> Self {
-        Self(raw)
-    }
-
-    pub fn get(self) -> u64 {
-        self.0
-    }
-}
-
 #[cfg(test)]
 #[path = "../../../../tests/backend/contracts/domain/src/lib.rs"]
 mod tests;

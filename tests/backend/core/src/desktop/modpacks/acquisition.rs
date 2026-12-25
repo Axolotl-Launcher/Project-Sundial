@@ -381,7 +381,7 @@ fn cancellation_stops_pending_pack_downloads() {
     assert_eq!(result.unwrap_err(), "Modpack installation cancelled.");
 }
 
-fn test_owner() -> crate::desktop::downloads::TaskOwner {
+pub(super) fn test_owner() -> crate::desktop::downloads::TaskOwner {
     let lifecycle = crate::desktop::events::DesktopLifecycle::start().unwrap();
     super::super::install::begin_task(&lifecycle.events().download_center(), "Fixture").unwrap()
 }

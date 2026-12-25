@@ -73,3 +73,42 @@ async fn a_failed_first_request_lets_the_next_request_establish_the_connection()
     assert!(warmup.admit(async { Ok::<_, ()>(()) }).await.is_ok());
     assert!(warmup.ready.load(Ordering::Acquire));
 }
+
+#[tokio::test]
+async fn preconnect_retries_failures_and_warms_each_protocol_once() {
+    use DownloadProtocol::{Automatic, Http1, Http2};
+    let files = FileClients::ready(FileTransports {
+        resolver: None,
+        auto: pool(),
+        http1: Client::new(),
+        http2: pool(),
+    });
+    let origin = "https://example.org";
+    let calls = AtomicUsize::new(0);
+    let head = async |result| {
+        calls.fetch_add(1, Ordering::Relaxed);
+        result
+    };
+    assert!(!files.warm_once(origin, Http1, head(Err(()))).await);
+    for protocol in [Http1, Automatic, Http2, Http1, Http2, Automatic] {
+        assert!(files.warm_once(origin, protocol, head(Ok(()))).await);
+    }
+    assert_eq!(calls.load(Ordering::Relaxed), 4);
+}
+
+#[tokio::test]
+async fn cancellation_releases_the_preconnect_slot() {
+    let files = FileClients::ready(FileTransports {
+        resolver: None,
+        auto: pool(),
+        http1: Client::new(),
+        http2: pool(),
+    });
+    let warm = |request| files.warm_once("https://example.org", DownloadProtocol::Http1, request);
+    let pending = std::future::pending::<Result<(), ()>>;
+    let mut first = Box::pin(warm(pending()));
+    assert!(futures::poll!(&mut first).is_pending());
+    assert!(futures::poll!(Box::pin(warm(pending()))).is_ready());
+    drop(first);
+    assert!(futures::poll!(Box::pin(warm(pending()))).is_pending());
+}

@@ -172,6 +172,63 @@ fn check_feed_scroll(
 
 #[cfg(debug_assertions)]
 #[test]
+fn overflowing_recent_rows_own_the_wheel_until_the_list_fits() -> gpui::Result<()> {
+    use axlauncher_state::profile::{self, Game};
+    use axlauncher_storage::{DataDir, DataPath};
+    let root = crate::test_tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?;
+    let profiles = data.path(DataPath::Profiles);
+    for name in ["One", "Two", "Three", "Four", "Five"] {
+        profile::create(profiles, name, Game::new("1.21.1"))?;
+    }
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (handle, view) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
+        })
+    })?;
+    let mut test = VisualTestContext::from_window(handle, &app);
+    let draw = |test: &mut VisualTestContext| {
+        test.run_until_parked();
+        test.update(|w, cx| w.draw(cx).clear(cx));
+    };
+    test.simulate_resize(axlauncher_ui::size(px(720.), px(560.)));
+    draw(&mut test);
+    let rows = test.debug_bounds("home-recent-content").unwrap();
+    let position = rows.origin + gpui::point(px(50.), px(30.));
+    for delta in [
+        gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
+        gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-500.))),
+        gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
+    ] {
+        test.simulate_event(gpui::ScrollEvent {
+            position,
+            delta,
+            ..Default::default()
+        });
+        draw(&mut test);
+        assert_eq!(view.read_with(&test, |v, _| v.home.scroll.offset()), px(0.));
+        assert!(test.debug_bounds("home-recent-content").unwrap().top() < rows.top());
+    }
+    test.simulate_resize(axlauncher_ui::size(px(1250.), px(1050.)));
+    draw(&mut test);
+    let position = test.debug_bounds("home-recent-content").unwrap().center();
+    test.simulate_event(gpui::ScrollEvent {
+        position,
+        delta: gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
+        ..Default::default()
+    });
+    draw(&mut test);
+    assert!(view.read_with(&test, |v, _| v.home.scroll.offset()) > px(0.));
+    app.quit();
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+#[test]
 fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
     use axlauncher_state::profile::{self, Game};
     use axlauncher_storage::{DataDir, DataPath};

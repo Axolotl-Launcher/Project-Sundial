@@ -15,20 +15,22 @@ use crate::stage::Stage;
 use crate::transfer::{RangeValidator, Transfer, TransferError};
 
 mod download;
+mod peers;
+mod persistent;
 mod schedule;
 mod segments;
 
 use download::RangePolicy;
 use schedule::Schedule;
 
-pub(crate) const MIN_RANGE_BYTES: u64 = 16 * 1024;
-const RANGE_THRESHOLD: u64 = 4 * 1024 * 1024;
+const RANGE_THRESHOLD: u64 = 1024 * 1024 + 1;
 const PROBE: ByteRange = ByteRange { start: 0, end: 1 };
 
 #[derive(Default)]
 pub(crate) enum TransferMode {
     #[default]
     Discover,
+    Probed(u64),
     Ranged(u64),
     Paused(Box<RangeProgress>),
     Whole,
@@ -81,12 +83,15 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             let result = self.continue_ranges(stage, progress, wait).await;
             return restore_mode(mode, total, result);
         }
+        if let TransferMode::Probed(total) = *mode {
+            return self.after_probe(stage, mode, wait, total).await;
+        }
         if let TransferMode::Ranged(total) = *mode {
             return self
                 .ranged(stage, total, mode, wait, self.is_recovery())
                 .await;
         }
-        if let Some(total) = size.filter(|&total| total >= self.range_threshold()) {
+        if let Some(total) = size.filter(|&total| total >= RANGE_THRESHOLD) {
             *mode = TransferMode::Ranged(total);
             return self
                 .ranged(stage, total, mode, wait, self.is_recovery())
@@ -110,19 +115,36 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             .open_for_range(PROBE, None, self.is_recovery(), None)
             .await?;
         let Some(range) = connection.response.range else {
+            self.transfer.network.observe_download(
+                self.transfer.source,
+                axlauncher_network_spi::DownloadObservation::RangeUnsupported,
+            );
             *mode = TransferMode::Whole;
             return self.transfer.whole(connection, stage).await;
         };
         if range.interval != PROBE
-            || range.total < self.range_threshold()
             || (!self.has_digest
                 && RangeValidator::from_response(&connection.response, false).is_none())
         {
             return Err(TransferError::RangeUnavailable);
         }
         drop(connection);
-        *mode = TransferMode::Ranged(range.total);
-        self.ranged(stage, range.total, mode, wait, false).await
+        self.after_probe(stage, mode, wait, range.total).await
+    }
+
+    async fn after_probe(
+        &self,
+        stage: &Stage,
+        mode: &mut TransferMode,
+        wait: &mut WaitBudget,
+        total: u64,
+    ) -> Result<(), TransferError> {
+        if total < RANGE_THRESHOLD {
+            *mode = TransferMode::Whole;
+            return self.transfer.open_whole(stage, false).await;
+        }
+        *mode = TransferMode::Ranged(total);
+        self.ranged(stage, total, mode, wait, false).await
     }
 
     async fn ranged(
@@ -145,9 +167,14 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             .open_for_range(interval, None, recovery, None)
             .await?;
         let Some(range) = connection.response.range else {
+            self.transfer.network.observe_download(
+                self.transfer.source,
+                axlauncher_network_spi::DownloadObservation::RangeUnsupported,
+            );
             *mode = TransferMode::Whole;
             return self.transfer.whole(connection, stage).await;
         };
+        self.transfer.check_total(range.total, total)?;
         let validator = RangeValidator::from_response(&connection.response, self.has_digest);
         if range.interval != interval
             || range.total != total
@@ -155,6 +182,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         {
             return Err(TransferError::RangeUnavailable);
         }
+        self.transfer.signal.ranged.store(true, Ordering::Relaxed);
         let source = RangeSource { total, validator };
         let mut progress = RangeProgress {
             source,
@@ -197,14 +225,6 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
 
     fn is_recovery(&self) -> bool {
         self.transfer.attempts.request_count() != 0
-    }
-
-    fn range_threshold(&self) -> u64 {
-        if self.transfer.share.is_some() {
-            2 * MIN_RANGE_BYTES
-        } else {
-            RANGE_THRESHOLD
-        }
     }
 
     fn range_policy(&self) -> RangePolicy {

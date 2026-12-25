@@ -9,6 +9,7 @@ use axlauncher_scheduler_backend::{CommandContext, SchedulerError};
 use axlauncher_storage::{DataDir, ScratchSpace};
 use tempfile::TempDir;
 
+pub(super) mod artwork;
 pub(super) mod catalog;
 use super::{ModpackInstallError, ModpackPackState, ModpackProgressEvent, blocking};
 use crate::desktop::downloads::{StageKind, TaskOwner};
@@ -16,6 +17,7 @@ use catalog::ArchiveSource;
 
 pub(super) struct CatalogInstall {
     pub(super) link: axlauncher_domain::pack::PackLink,
+    pub(super) artwork: artwork::ArtworkSource,
     pub(super) archive: PackArchive,
 }
 
@@ -72,7 +74,11 @@ fn fetch<'a>(
         let client = stage
             .pack_downloader(source.file.origins)
             .with_cancellation(signal.clone());
-        let operation = source.file.download(&client, destination);
+        let operation = source.file.download_for(
+            &client,
+            destination,
+            axlauncher_download_spi::DownloadPurpose::PackArchive,
+        );
         tokio::pin!(operation);
         let mut sampling = tokio::time::interval(Duration::from_millis(150));
         let result = loop {

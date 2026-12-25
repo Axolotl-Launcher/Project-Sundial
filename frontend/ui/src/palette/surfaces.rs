@@ -20,6 +20,7 @@ const WINDOW_MARGIN: Pixels = px(8.);
 #[derive(Clone, Copy)]
 pub struct SurfaceLevels {
     pub floor: Hsla,
+    pub plate: Hsla,
     pub card: Hsla,
     pub raised: Hsla,
     pub overlay: Hsla,
@@ -33,6 +34,7 @@ impl SurfaceLevels {
         let colors = Palette::current(cx).colors();
         Self {
             floor: cx.theme().background,
+            plate: rgb(colors.plate).into(),
             card: rgb(colors.card).into(),
             raised: rgb(colors.toolbar).into(),
             overlay: rgb(colors.menu_bg).into(),
@@ -46,6 +48,65 @@ impl SurfaceLevels {
     pub fn float_shadow(self, cx: &App) -> Vec<BoxShadow> {
         Palette::current(cx).colors().menu_elevation()
     }
+}
+
+// Spread draws the outline outside the surface without changing its layout.
+fn shadow(color: u32, y: f32, blur: f32, spread: f32) -> BoxShadow {
+    BoxShadow {
+        spread_radius: px(spread),
+        ..tokens::shadow_offset(color, px(y), px(blur / 2.), false)
+    }
+}
+
+/// Panels resting on the workspace, including settings groups and instance cards.
+pub fn panel_shadow(cx: &App) -> Vec<BoxShadow> {
+    if cx.theme().is_dark() {
+        vec![
+            shadow(0xFFFFFF0D, 0., 0., 0.6),
+            shadow(0x00000011, 3., 5., 0.),
+            shadow(0x00000044, 10., 18., -8.),
+        ]
+    } else {
+        vec![
+            shadow(0x191A250F, 0., 0., 0.6),
+            shadow(0x20223105, 2., 3., 0.),
+            shadow(0x2022311A, 8., 14., -8.),
+        ]
+    }
+}
+
+/// Compact controls raised one step above their track or parent.
+pub fn control_shadow(cx: &App) -> Vec<BoxShadow> {
+    if cx.theme().is_dark() {
+        vec![
+            shadow(0xFFFFFF12, 0., 0., 0.6),
+            shadow(0x00000022, 2., 4., 0.),
+        ]
+    } else {
+        vec![
+            shadow(0x14162410, 0., 0., 0.6),
+            shadow(0x15192712, 1., 3., 0.),
+        ]
+    }
+}
+
+pub fn artwork_shadow(cx: &App) -> Vec<BoxShadow> {
+    if cx.theme().is_dark() {
+        vec![
+            shadow(0x00000022, 2., 6., 0.),
+            shadow(0x00000077, 5., 16., -5.),
+        ]
+    } else {
+        vec![
+            shadow(0x2215250F, 1., 3., 0.),
+            shadow(0x1A102322, 4., 14., -4.),
+        ]
+    }
+}
+
+pub(crate) fn track_outline(cx: &App) -> Vec<BoxShadow> {
+    let color = Palette::current(cx).colors().menu_separator;
+    vec![shadow(color, 0., 0., 0.6)]
 }
 
 pub(crate) fn menu_surface(cx: &App) -> Div {

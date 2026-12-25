@@ -5,18 +5,123 @@
 
 use crate::prelude::*;
 use crate::{ActiveTheme, App, Div, FontWeight, Pixels, Window, div, h_flex, px, tokens, v_flex};
+use crate::{DesignIcon, Icon, IntoElement, SurfaceLevels, motion, percentage};
+use gpui_kit::base::{MotionReveal, Spring, Transition, spring, transition};
 
 const COMPACT_WIDTH: Pixels = px(900.);
 const TITLE_SIZE: Pixels = px(25.);
 const COMPACT_TITLE_SIZE: Pixels = px(20.);
 pub(crate) const SEARCH_HEIGHT: Pixels = px(52.);
 
+/// One reversible spring drives both the chevron and the measured group height.
+pub fn settings_disclosure<V, T: IntoElement>(
+    key: &'static str,
+    expanded: bool,
+    trigger: impl FnOnce(Icon) -> T,
+    content: impl FnOnce(&crate::Context<'_, V>) -> Div,
+    window: &mut Window,
+    cx: &mut crate::Context<'_, V>,
+) -> Div {
+    let open = spring(
+        (key, "openness"),
+        if expanded { 1_f32 } else { 0. },
+        Spring::new(motion::ENTER_DURATION),
+        window,
+        cx,
+    );
+    let arrow = Icon::new(DesignIcon::ChevronRight)
+        .size_4()
+        .rotate(percentage(open * 0.25));
+    let group = v_flex().w_full().flex_shrink_0().child(trigger(arrow));
+    if open <= 0. {
+        return group;
+    }
+    group.child(MotionReveal::new(
+        (crate::ElementId::from(key), "links"),
+        open,
+        content(cx).opacity(open).into_any_element(),
+    ))
+}
+
 #[derive(Clone, Copy)]
 pub struct PageLayout {
     width: Pixels,
 }
 
+/// Slide each settings section in the direction of the selected category.
+pub fn settings_transition(
+    layout: PageLayout,
+    titles: impl Iterator<Item = (DesignIcon, &'static str)>,
+    selected: usize,
+    body: Div,
+    window: &mut Window,
+    cx: &mut App,
+) -> (Div, Div) {
+    let direction = motion::ordered_slide("settings-order", selected, window, cx);
+    let mut heading = div()
+        .relative()
+        .flex_1()
+        .min_w_0()
+        .h(tokens::TAB_HEIGHT)
+        .overflow_hidden();
+    let mut content = body;
+    for (index, (icon, title)) in titles.enumerate() {
+        let active = index == selected;
+        let visible = transition(
+            crate::ElementId::named_usize("settings-visibility", index),
+            if active { 1_f32 } else { 0. },
+            Transition::new(motion::ENTER_DURATION).easing(tokens::DECELERATE_MIN),
+            window,
+            cx,
+        );
+        let above = index < selected || (active && matches!(direction, motion::PageSlide::Back));
+        let offset = (1. - visible) * if above { -1. } else { 1. };
+        if active {
+            content = content.relative().top(px(44.) * offset).opacity(visible);
+        }
+        if visible > 0. {
+            heading = heading.child(layout.moving_title(icon, title, offset, cx));
+        }
+    }
+    (heading, content)
+}
+
 impl PageLayout {
+    fn moving_title(self, icon: DesignIcon, title: &'static str, offset: f32, cx: &App) -> Div {
+        let blur = offset.abs();
+        let layer = |dy: f32, alpha: f32| {
+            h_flex()
+                .absolute()
+                .w_full()
+                .gap_3()
+                .top(px(22.) * offset + px(dy) * blur)
+                .opacity(alpha * (1. - blur))
+                .child(
+                    Icon::new(icon)
+                        .size_6()
+                        .text_color(SurfaceLevels::current(cx).accent_text),
+                )
+                .child(self.title(title, cx).min_w_0().flex_1())
+        };
+        let title = div().absolute().inset_0();
+        if blur == 0. {
+            return title.child(layer(0., 1.));
+        }
+        // Fade the outer samples into a single sharp layer as the title settles.
+        let spread = (blur * 4.).min(1.) / 64.;
+        let samples = [
+            (-6., 1.),
+            (-4., 6.),
+            (-2., 15.),
+            (2., 15.),
+            (4., 6.),
+            (6., 1.),
+        ];
+        title
+            .children(samples.map(|(dy, weight)| layer(dy, weight * spread)))
+            .child(layer(0., 1. - 44. * spread))
+    }
+
     pub fn new(window: &Window) -> Self {
         Self {
             width: window.viewport_size().width,
@@ -35,9 +140,8 @@ impl PageLayout {
         self.width - tokens::SIDEBAR_WIDTH - self.inset() * 2.
     }
 
-    /// Keep the title on the first line even when the controls wrap.
-    pub fn header(self, title: &'static str, tools: Div, cx: &App) -> Div {
-        let title = div()
+    pub fn title(self, title: &'static str, cx: &App) -> Div {
+        div()
             .debug_selector(|| "page-title".into())
             .flex_shrink_0()
             .text_size(if self.width < COMPACT_WIDTH {
@@ -48,13 +152,17 @@ impl PageLayout {
             .line_height(tokens::TAB_HEIGHT)
             .font_weight(FontWeight::BOLD)
             .text_color(cx.theme().foreground)
-            .child(title);
+            .child(title)
+    }
+
+    /// Keep the title on the first line even when the controls wrap.
+    pub fn header(self, title: &'static str, tools: Div, cx: &App) -> Div {
         let row = h_flex()
             .debug_selector(|| "page-heading".into())
             .w_full()
             .items_start()
             .gap_5()
-            .child(title)
+            .child(self.title(title, cx))
             .child(tools.flex_1().min_w_0().min_h(tokens::TAB_HEIGHT));
         v_flex()
             .w_full()

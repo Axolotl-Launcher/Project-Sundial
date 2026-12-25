@@ -1,9 +1,21 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_download_spi::DownloadMode;
+use axlauncher_download_spi::DownloadPurpose;
 
 use super::*;
+
+#[test]
+fn room_transfers_follow_only_official_https_redirects() {
+    let allowed = |raw: &str| helper_origin(&url::Url::parse(raw).unwrap());
+    assert!(allowed("https://release-assets.githubusercontent.com/file"));
+    assert!(allowed("https://foruda.gitee.com/file"));
+    assert!(allowed("https://nya.globalslb.net/natfrp/client/frpc/test"));
+    assert!(!allowed("http://github.com/file"));
+    assert!(!allowed("https://github.com.example.net/file"));
+    assert!(!allowed("https://user@github.com/file"));
+    assert!(!allowed("https://github.com:8443/file"));
+}
 
 #[test]
 fn dropping_a_transfer_waits_for_the_engine_to_release_its_request() {
@@ -41,7 +53,7 @@ async fn files_sharing_a_task_signal_leave_its_final_commit_available() {
             sha1: None,
             sha1_alternatives: &[],
             size: Some(2),
-            mode: DownloadMode::Standalone,
+            purpose: DownloadPurpose::Diagnostic { batch: false },
         };
         tokio::time::timeout(
             std::time::Duration::from_secs(5),
@@ -83,10 +95,10 @@ fn a_curseforge_route_adds_its_alternate_cdns_once() {
         sha1: None,
         sha1_alternatives: &[],
         size: Some(3),
-        mode: DownloadMode::Standalone,
+        purpose: DownloadPurpose::Diagnostic { batch: false },
     };
     assert_eq!(
-        Route::Pack(PackOrigins::CurseForge).sources(&job),
+        Route::pack(PackOrigins::CurseForge).sources(&job),
         [edge, media, mediafilez]
     );
     assert_eq!(
@@ -97,7 +109,7 @@ fn a_curseforge_route_adds_its_alternate_cdns_once() {
 
 #[test]
 fn routes_reuse_one_network_per_policy() {
-    let route = Route::Pack(PackOrigins::Modrinth);
+    let route = Route::pack(PackOrigins::Modrinth);
     route.network().unwrap();
     route.network().unwrap();
     let cached = ROUTES

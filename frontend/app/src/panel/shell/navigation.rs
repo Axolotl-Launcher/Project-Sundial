@@ -5,27 +5,53 @@
 
 use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{ActiveTheme, Context, Div, ElementId, Window, div, motion, v_flex};
+use axlauncher_ui::{
+    ActiveTheme, Context, Div, ElementId, PAGE_RADIUS, Window, div, motion, v_flex,
+};
 
-use super::{PAGE_RADIUS, Page, RootView};
+use super::{Page, RootView};
 use crate::panel::instances::Workflow;
 use axlauncher_ui::{
     AnyElement, AnyView, DismissEvent, Entity, EventEmitter, Focusable, IntoElement, Render,
     WindowExt,
 };
 
-#[derive(Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum SettingsSection {
-    #[default]
     General,
-    Runtime,
     Directories,
+    Connections,
+    Runtime,
     Network,
+}
+
+pub(super) const GROUPS: [(&str, &[SettingsSection]); 2] = {
+    use SettingsSection::{Connections, Directories, General, Network, Runtime};
+    [
+        ("settings.launcher", &[General, Directories, Connections]),
+        ("settings.game", &[Runtime, Network]),
+    ]
+};
+
+pub(super) struct SettingsNavigation {
+    pub(super) current: SettingsSection,
+    pub(super) os_version: Option<String>,
+    pub(super) collapsed: [bool; GROUPS.len()],
+}
+
+impl Default for SettingsNavigation {
+    fn default() -> Self {
+        Self {
+            current: SettingsSection::General,
+            os_version: axlauncher_core::desktop::settings::SettingsClient::os_version(),
+            collapsed: [false; GROUPS.len()],
+        }
+    }
 }
 
 #[derive(Default)]
 pub(in crate::panel) struct Navigation {
-    pub(super) settings: SettingsSection,
+    pub(super) settings: SettingsNavigation,
     workflow: Option<MountedWorkflow>,
     pending: Option<(Page, motion::PageSlide)>,
     entrance: motion::PageSlide,
@@ -56,7 +82,28 @@ impl Page {
     }
 }
 
+impl EventEmitter<Page> for RootView {}
+
 impl RootView {
+    pub(in crate::panel) fn bind_back_shortcut(window: &Window, cx: &mut Context<'_, Self>) {
+        let owner = window.window_handle();
+        cx.observe_keystrokes(move |view, event, window, cx| {
+            let key = &event.keystroke;
+            let active = window.window_handle() == owner;
+            let alt = key.modifiers == axlauncher_ui::Modifiers::alt();
+            let editing = event
+                .context_stack
+                .iter()
+                .any(|context| context.contains("Input"));
+            let available = active && alt && !editing && event.action.is_none();
+            match key.key.as_str() {
+                "left" if available => view.go_back(window, cx),
+                _ => (),
+            }
+        })
+        .detach();
+    }
+
     pub(in crate::panel) fn enter_workflow(
         &mut self,
         workflow: Workflow,
@@ -118,10 +165,25 @@ impl RootView {
 
     pub(super) fn selected_page(&self) -> Page {
         match self.navigation.pending.map_or(self.page, |(page, _)| page) {
+            Page::Article => Page::Home,
             Page::InstanceContent(_) | Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
                 Page::Instances
             }
             page => page,
+        }
+    }
+
+    pub(super) fn open_article(
+        &mut self,
+        url: &str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.page == Page::Home
+            && self.navigation.pending.is_none()
+            && self.prepare_article(url, cx)
+        {
+            self.navigate(Page::Article, window, cx);
         }
     }
 
@@ -131,6 +193,9 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.page == Page::Article && page == Page::Home {
+            return self.navigate(page, window, cx);
+        }
         if self.page == page || cx.reduce_motion() {
             self.activate_page(page, motion::PageSlide::Still, window, cx);
             return;
@@ -144,6 +209,25 @@ impl RootView {
         if let Some((page, slide)) = self.navigation.pending.take() {
             self.activate_page(page, slide, window, cx);
         }
+    }
+
+    pub(super) fn go_back(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.navigation.pending.is_some() || window.has_active_dialog(cx) {
+            return;
+        }
+        match self.page {
+            Page::Article => self.navigate(Page::Home, window, cx),
+            Page::InstanceContent(_) => self.navigate(Page::Instances, window, cx),
+            Page::InstanceUpgrade(_) | Page::InstanceExport(_) => self.leave_workflow(window, cx),
+            Page::Lab if self.lab.read(cx).tool_title(cx).is_some() => {
+                self.lab.update(cx, axlauncher_lab::LabHome::back);
+            }
+            Page::Discover => self
+                .discover
+                .update(cx, |view, cx| view.back_from_project(window, cx)),
+            _ => return,
+        }
+        cx.stop_propagation();
     }
 
     pub(in crate::panel) fn return_to_instance_content(
@@ -163,31 +247,40 @@ impl RootView {
         self.activate_page(destination, motion::PageSlide::Back, window, cx);
     }
 
+    pub(in crate::panel) fn leave_deleted_instance(
+        &mut self,
+        id: InstanceId,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.page == Page::InstanceContent(id) && self.navigation.pending.is_none() {
+            self.activate_page(Page::Instances, motion::PageSlide::Back, window, cx);
+        }
+    }
+
     pub(in crate::panel) fn navigate(
         &mut self,
         page: Page,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let slide = match (self.page, page) {
-            (from, _) if from.is_workflow() => motion::PageSlide::Back,
-            (_, to) if to.is_workflow() => motion::PageSlide::Forward,
-            (Page::InstanceContent(_), Page::Instances) => motion::PageSlide::Back,
-            (_, Page::InstanceContent(_)) | (Page::InstanceContent(_), Page::Discover) => {
-                motion::PageSlide::Forward
+        use motion::PageSlide::{Back, Forward, Up};
+        let (slide, wait_for_exit) = match (self.page, page) {
+            (from, _) if from.is_workflow() => (Back, true),
+            (_, to) if to.is_workflow() => (Forward, true),
+            (Page::Article, Page::Home) | (Page::InstanceContent(_), Page::Instances) => {
+                (Back, true)
             }
-            _ => motion::PageSlide::Up,
+            (Page::Home, Page::Article) | (Page::Instances, Page::InstanceContent(_)) => {
+                (Forward, true)
+            }
+            // Discover callers bind a specific project or instance immediately after navigation.
+            (_, Page::InstanceContent(_)) | (Page::InstanceContent(_), Page::Discover) => {
+                (Forward, false)
+            }
+            _ => (Up, false),
         };
-        // Discover callers bind a specific project or instance immediately after navigation.
-        if !cx.reduce_motion()
-            && (self.page.is_workflow()
-                || page.is_workflow()
-                || matches!(
-                    (self.page, page),
-                    (Page::Instances, Page::InstanceContent(_))
-                        | (Page::InstanceContent(_), Page::Instances)
-                ))
-        {
+        if wait_for_exit && !cx.reduce_motion() {
             self.navigation.pending = Some((page, slide));
             cx.notify();
             return;
@@ -204,6 +297,13 @@ impl RootView {
     ) {
         self.navigation.pending = None;
         let page_changed = self.page != page;
+        let returning_to_feed = self.page == Page::Article && page == Page::Home;
+        if self.home_page_is_open() && page != Page::Article {
+            self.close_article();
+        }
+        if (self.page == Page::Screenshots) != (page == Page::Screenshots) {
+            self.set_screenshots_visible(page == Page::Screenshots, cx);
+        }
         if page_changed {
             self.accounts.update(cx, |panel, cx| panel.dismiss_menu(cx));
         }
@@ -212,7 +312,11 @@ impl RootView {
             self.check_instance_directories(cx);
         }
         if page_changed && matches!(page, Page::Instances | Page::InstanceContent(_)) {
-            self.load_pack_artwork(cx);
+            self.load_instance_artwork(cx);
+        }
+        if (self.page == Page::Downloads) != (page == Page::Downloads) {
+            self.downloads
+                .update(cx, |view, cx| view.set_visible(page == Page::Downloads, cx));
         }
         if page_changed && page == Page::Lab {
             self.lab
@@ -223,14 +327,15 @@ impl RootView {
         let content_was_open = self.content_surface_is_open();
         let discover_changed =
             page_changed && (self.page == Page::Discover || page == Page::Discover);
-        if page_changed {
-            self.navigation.entrance = slide;
-        }
         let studio_changed = (self.page == Page::Accounts) != (page == Page::Accounts);
         self.page = page;
-        if page_changed && page == Page::Home {
+        if page_changed {
+            self.navigation.entrance = slide;
+            cx.emit(page);
+        }
+        if page_changed && page == Page::Home && !returning_to_feed {
             self.home.reset_scroll();
-            self.refresh_home(cx);
+            self.refresh_home(true, cx);
         }
         if studio_changed {
             self.accounts
@@ -278,6 +383,15 @@ impl RootView {
             .rounded_tl(PAGE_RADIUS)
             .overflow_hidden()
             .child(page)
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded_tl(PAGE_RADIUS)
+                    .border_t_1()
+                    .border_l_1()
+                    .border_color(cx.theme().sidebar_border),
+            )
             .when(exit.is_some(), |host| {
                 host.child(div().absolute().inset_0().occlude())
             })

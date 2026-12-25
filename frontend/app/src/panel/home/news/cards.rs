@@ -2,6 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+
+fn body_height(lead: bool) -> Pixels {
+    px(if lead { 148. } else { 162. })
+}
+
 pub(super) fn news_heading(cx: &App) -> Div {
     let title = v_flex()
         .gap_1()
@@ -25,32 +30,105 @@ pub(super) fn news_heading(cx: &App) -> Div {
         )
 }
 
-pub(super) fn skeleton(tile: Pixels, cols: usize, first: bool, cx: &App) -> Div {
-    let mut rows = v_flex().gap(GAP);
-    if first && cols == 3 {
-        rows = rows.child(
+pub(super) struct Grid {
+    width: Pixels,
+    tile: Pixels,
+    cols: usize,
+}
+
+impl Grid {
+    pub(super) fn new(width: Pixels) -> Self {
+        let cols = if width >= px(900.) {
+            3
+        } else if width >= px(560.) {
+            2
+        } else {
+            1
+        };
+        let tile = ((width + GAP) / cols as f32 - GAP).floor();
+        Self { width, cols, tile }
+    }
+
+    fn hero(&self) -> Pixels {
+        if self.cols == 3 {
+            self.tile * 2. + GAP
+        } else {
+            self.width
+        }
+    }
+
+    pub(super) fn skeleton(&self, first: bool, cx: &App) -> axlauncher_ui::Stateful<Div> {
+        let Self { cols, tile, .. } = *self;
+        let mut rows =
+            axlauncher_ui::skeleton_group("news-loading", tr(cx, "news.loading")).gap(GAP);
+        let card = |slot: usize, width, height| {
+            div()
+                .id(("news-placeholder", slot))
+                .w(width)
+                .h(height)
+                .child(
+                    axlauncher_ui::skeleton_block(cx)
+                        .size_full()
+                        .rounded(px(18.)),
+                )
+        };
+        if first && cols == 3 {
+            let hero = self.hero();
+            let height = hero / 2.34 + body_height(true);
+            rows = rows.child(
+                h_flex()
+                    .gap(GAP)
+                    .child(card(cols, hero, height))
+                    .child(card(cols + 1, tile, height)),
+            );
+        }
+        rows.child(
             h_flex()
                 .gap(GAP)
-                .child(Skeleton::new().w(tile * 2. + GAP).h(px(400.)))
-                .child(Skeleton::new().w(tile).h(px(400.))),
-        );
+                .children((0..cols).map(|slot| card(slot, tile, tile / 2.34 + body_height(false)))),
+        )
     }
-    rows.child(
-        h_flex()
-            .gap(GAP)
-            .children((0..cols).map(|_| Skeleton::new().w(tile).h(tile / 2.34 + px(155.)))),
-    )
-    .child(div().text_center().text_sm().child(tr(cx, "news.loading")))
 }
 
 impl Feed {
-    pub(super) fn card(
+    pub(super) fn grid(
+        &self,
+        mut section: Div,
+        size: &Grid,
+        window: &mut Window,
+        cx: &mut App,
+        toggle: impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + 'static,
+        open: OpenArticle,
+    ) -> Div {
+        let Grid { width, tile, cols } = *size;
+        let hero = size.hero();
+        let mut first = h_flex().items_start().gap(GAP).flex_wrap();
+        if let Some(article) = self.stories.first() {
+            first = first.child(self.card(article, hero, true, window, cx, open.clone()));
+        }
+        let side = if cols == 3 && !self.stories.is_empty() {
+            tile
+        } else {
+            width
+        };
+        section = section.child(first.child(self.logs(side, cx, toggle, open.clone())));
+        let cards = self
+            .stories
+            .iter()
+            .skip(1)
+            .map(|a| self.card(a, tile, false, window, cx, open.clone()));
+        section = section.child(h_flex().gap(GAP).flex_wrap().items_start().children(cards));
+        section
+    }
+
+    fn card(
         &self,
         article: &Article,
         width: Pixels,
         lead: bool,
         window: &mut Window,
         cx: &mut App,
+        open: OpenArticle,
     ) -> axlauncher_ui::Stateful<Div> {
         let url = article.url.clone();
         let image = article
@@ -78,7 +156,7 @@ impl Feed {
             .font_weight(FontWeight::BOLD)
             .child(article.title.clone());
         let meta = byline(article, lead, cx);
-        let mut body = v_flex().p_4().gap_1().h(px(if lead { 148. } else { 162. }));
+        let mut body = v_flex().p_4().gap_1().h(body_height(lead));
         if lead {
             body = body.child(meta);
         }
@@ -99,23 +177,25 @@ impl Feed {
         }
         v_flex()
             .id(axlauncher_ui::ElementId::Name(url.clone().into()))
+            .when(lead, |card| card.debug_selector(|| "news-lead".into()))
             .w(width)
             .flex_shrink_0()
             .overflow_hidden()
             .rounded(px(18.))
             .bg(levels.card)
-            .hover(move |style| style.bg(levels.raised))
+            .hover(|style| style.bg(cx.theme().secondary_hover))
             .cursor_pointer()
-            .on_click(move |_, _, cx| cx.open_url(&url))
+            .on_click(move |_, window, cx| open(&url, window, cx))
             .child(banner)
             .child(body)
     }
 
-    pub(super) fn logs(
+    fn logs(
         &self,
         width: Pixels,
         cx: &App,
         toggle: impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + 'static,
+        open: OpenArticle,
     ) -> Div {
         let count = self.releases.len();
         let heading = h_flex()
@@ -138,7 +218,7 @@ impl Feed {
             .rounded(px(18.))
             .child(heading);
         for article in self.releases.iter().take(limit) {
-            card = card.child(log_row(article, cx));
+            card = card.child(log_row(article, cx, open.clone()));
         }
         if count <= 6 {
             return card;
@@ -157,7 +237,7 @@ impl Feed {
     }
 }
 
-fn log_row(article: &Article, cx: &App) -> axlauncher_ui::Stateful<Div> {
+fn log_row(article: &Article, cx: &App, open: OpenArticle) -> axlauncher_ui::Stateful<Div> {
     let url = article.url.clone();
     let badge = div()
         .w(px(54.))
@@ -181,13 +261,14 @@ fn log_row(article: &Article, cx: &App) -> axlauncher_ui::Stateful<Div> {
         .child(byline(article, false, cx));
     h_flex()
         .id(axlauncher_ui::ElementId::Name(url.clone().into()))
+        .debug_selector(|| "news-release".into())
         .rounded(px(10.))
         .px_2()
         .gap_2()
         .h(px(54.))
-        .hover(|style| style.bg(SurfaceLevels::current(cx).raised))
+        .hover(|style| style.bg(cx.theme().secondary_hover))
         .cursor_pointer()
-        .on_click(move |_, _, cx| cx.open_url(&url))
+        .on_click(move |_, window, cx| open(&url, window, cx))
         .child(badge)
         .child(name)
 }
@@ -221,7 +302,7 @@ fn byline(article: &Article, lead: bool, cx: &App) -> Div {
                 .truncate()
                 .child(parts.join(tr(cx, "modpack-install.detail-separator"))),
         )
-        .child(Icon::new(DesignIcon::ArrowUpRight).size(px(14.)))
+        .child(Icon::new(DesignIcon::ChevronRight).size(px(14.)))
 }
 
 fn date(time: u64, cx: &App) -> String {
@@ -229,11 +310,5 @@ fn date(time: u64, cx: &App) -> String {
     if now.saturating_sub(time) < 7 * 86400 {
         return recent::Ago::since(Some(time), now).text(cx);
     }
-    let Ok(stamp) = jiff::Timestamp::from_second(time as i64) else {
-        return String::new();
-    };
-    stamp
-        .to_zoned_datetime(jiff::tz::TimeZone::system())
-        .strftime(tr(cx, "news.date"))
-        .to_string()
+    formatted_date(time, tr(cx, "news.date")).unwrap_or_default()
 }

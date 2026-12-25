@@ -3,7 +3,6 @@
 
 //! The steps of the add-account dialog: sign-in methods and their forms.
 
-use axlauncher_core::desktop::accounts::LauncherId;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, ClipboardItem, Context, DesignIcon, Disableable, Div,
@@ -39,7 +38,7 @@ impl DialogStep {
 impl AccountsPanel {
     /// The dialog's current step, or none while no sign-in surface is open.
     pub(in crate::panel) fn dialog_step(&self) -> Option<DialogStep> {
-        if self.add_offline.is_some() {
+        if self.add_offline {
             Some(DialogStep::Offline)
         } else if self.third_party.is_open() {
             Some(DialogStep::ThirdParty)
@@ -50,13 +49,8 @@ impl AccountsPanel {
         }
     }
 
-    fn open_offline_form(
-        &mut self,
-        launcher: LauncherId,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.add_offline = Some(launcher);
+    fn open_offline_form(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.add_offline = true;
         self.custom_uuid = false;
         for input in [&self.name, &self.uuid] {
             input.update(cx, |input, cx| input.set_value("", window, cx));
@@ -69,13 +63,13 @@ impl AccountsPanel {
         if self.offline_scope.contains_focused(window, cx) {
             self.offline_trigger.focus(window, cx);
         }
-        self.add_offline = None;
+        self.add_offline = false;
         self.error = None;
         cx.notify();
     }
 
     fn submit_offline_form(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some(launcher) = self.add_offline else {
+        if !self.add_offline {
             return;
         };
         if self.is_busy() {
@@ -87,15 +81,7 @@ impl AccountsPanel {
         } else {
             String::new()
         };
-        self.start_account_action(
-            AccountAction::AddOffline {
-                launcher,
-                name,
-                uuid,
-            },
-            Some(window),
-            cx,
-        );
+        self.start_account_action(AccountAction::AddOffline { name, uuid }, Some(window), cx);
     }
 
     pub(super) fn offline_form_input(
@@ -105,7 +91,7 @@ impl AccountsPanel {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.add_offline.is_some()
+        if self.add_offline
             && matches!(
                 event,
                 InputEvent::PressEnter {
@@ -118,27 +104,21 @@ impl AccountsPanel {
         }
     }
 
-    pub(super) fn methods(&self, launcher: LauncherId, cx: &Context<'_, Self>) -> AnyElement {
+    pub(super) fn methods(&self, cx: &Context<'_, Self>) -> AnyElement {
         let disabled = self.service.is_none() || self.is_busy();
-        let microsoft =
-            method_tile("add-microsoft-account", microsoft_mark(), cx)
-                .label_text(tr(cx, "accounts.microsoft.account"), cx)
-                .disabled(disabled)
-                .on_click(cx.listener(move |view, _, _, cx| {
-                    view.sign_in(launcher, Method::Browser, None, cx)
-                }));
-        let third_party =
-            method_tile(
-                "third-party-sign-in",
-                Icon::new(DesignIcon::Globe).size(px(24.)),
-                cx,
-            )
-            .label_text(tr(cx, "accounts.third-party.account"), cx)
-            .track_focus(&self.third_party_trigger())
+        let microsoft = method_tile("add-microsoft-account", microsoft_mark(), cx)
+            .label_text(tr(cx, "accounts.microsoft.account"), cx)
             .disabled(disabled)
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.open_third_party(launcher, None, window, cx)
-            }));
+            .on_click(cx.listener(move |view, _, _, cx| view.sign_in(Method::Browser, None, cx)));
+        let third_party = method_tile(
+            "third-party-sign-in",
+            Icon::new(DesignIcon::Globe).size(px(24.)),
+            cx,
+        )
+        .label_text(tr(cx, "accounts.third-party.account"), cx)
+        .track_focus(&self.third_party_trigger())
+        .disabled(disabled)
+        .on_click(cx.listener(move |view, _, window, cx| view.open_third_party(None, window, cx)));
         let offline = method_tile(
             "add-offline-account",
             Icon::new(DesignIcon::UserRound).size(px(24.)),
@@ -147,9 +127,7 @@ impl AccountsPanel {
         .label_text(tr(cx, "accounts.offline.account"), cx)
         .track_focus(&self.offline_trigger)
         .disabled(disabled)
-        .on_click(
-            cx.listener(move |view, _, window, cx| view.open_offline_form(launcher, window, cx)),
-        );
+        .on_click(cx.listener(move |view, _, window, cx| view.open_offline_form(window, cx)));
         h_flex()
             .id("account-methods")
             .debug_selector(|| "account-methods".into())

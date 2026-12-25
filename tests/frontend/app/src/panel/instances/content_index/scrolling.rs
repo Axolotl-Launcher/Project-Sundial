@@ -34,6 +34,7 @@ fn the_parent_scrolls_all_rows_below_the_fixed_instance_header() {
     let (handle, _) = app.update(|cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
+        cx.set_reduce_motion(false);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| content_with_rows(startup, window, cx))
         })
@@ -43,7 +44,7 @@ fn the_parent_scrolls_all_rows_below_the_fixed_instance_header() {
     for height in [800., 1232.] {
         window.simulate_resize(size(px(1150.), px(height)));
         window.update(|window, cx| window.draw(cx).clear(cx));
-        verify_table_scrolling(&mut window);
+        verify_table_scrolling(&app, &mut window);
     }
     window.update(|window, _| verify_instance_navigation(window));
     verify_row_actions(&mut window);
@@ -97,22 +98,19 @@ fn verify_row_actions(window: &mut gpui::VisualTestContext) {
 }
 
 fn verify_toolbar_layout(window: &mut gpui::VisualTestContext) {
-    let actions = [
-        "instance-detail-folder",
-        "instance-detail-settings",
-        "instance-more",
-    ]
-    .map(|id| window.debug_bounds(id).unwrap());
+    let actions = ["instance-detail-folder", "instance-detail-settings"]
+        .map(|id| window.debug_bounds(id).unwrap());
     for action in actions {
         assert_eq!(
             action.size,
             axlauncher_ui::size(axlauncher_ui::px(38.), axlauncher_ui::px(38.))
         );
     }
-    let [folder, settings, more] = actions;
-    assert!(folder.right() < settings.left() && settings.right() < more.left());
+    let [folder, settings] = actions;
+    assert!(window.debug_bounds("instance-more").is_none());
+    assert!(folder.right() < settings.left());
     assert!(
-        more.right()
+        settings.right()
             <= window
                 .debug_bounds("instance-detail-header")
                 .unwrap()
@@ -146,7 +144,7 @@ fn verify_toolbar_layout(window: &mut gpui::VisualTestContext) {
     }
 }
 
-fn verify_table_scrolling(window: &mut gpui::VisualTestContext) {
+fn verify_table_scrolling(app: &gpui::TestAppContext, window: &mut gpui::VisualTestContext) {
     use axlauncher_ui::{point, px};
     use gpui::{Modifiers, ScrollDelta, ScrollEvent};
 
@@ -173,6 +171,8 @@ fn verify_table_scrolling(window: &mut gpui::VisualTestContext) {
         delta: ScrollDelta::Lines(point(0., -500.)),
         ..Default::default()
     });
+    app.executor()
+        .advance_clock(std::time::Duration::from_millis(200));
     window.update(|window, cx| window.draw(cx).clear(cx));
     let last = window
         .debug_bounds("content-index-row:mods/example-9.jar")

@@ -12,14 +12,21 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use axlauncher_spi::{Storage, StorageError};
-
 mod atomic_file;
+#[path = "atomic_file/fonts.rs"]
+mod fonts;
 pub use atomic_file::AtomicFile;
+pub use atomic_file::partial::{
+    PartialIdentity, PartialPolicy, ResumableStage, sweep_partial_downloads,
+};
+pub use fonts::cached_fonts;
 mod credentials;
 pub use credentials::{CURSEFORGE_API_KEY, SystemCredentials, sanitize_child_environment};
-mod device_user;
-pub use device_user::DeviceUserId;
+mod account_paths;
+pub use account_paths::protocol;
+#[path = "account_paths/rooms.rs"]
+pub mod rooms;
+pub use account_paths::{AccountPaths, AccountSource};
 mod folders;
 pub use folders::{
     FolderRemoval, is_real_directory, move_file, open_folder, recycle_file,
@@ -32,7 +39,7 @@ pub use instance_files::{
 };
 mod game_marker;
 mod relocation;
-pub use game_marker::{GameMarker, workspace_games_running};
+pub use game_marker::{GameMarker, helper_parent, process_start, workspace_games_running};
 mod workspace_use;
 pub use instance_folders::{
     InstanceFolderSnapshot, MinecraftStaging, copy_instance_folder, instance_move_is_active,
@@ -41,7 +48,8 @@ pub use instance_folders::{
 pub use relocation::{
     RelocationOutcome, RelocationPhase, RelocationProgress, WorkspaceDestination,
     check_workspace_destination_writable, cleanup_relocated_tree, finish_relocation_receipt,
-    prepare_workspace, relocate_tree, workspace_destination, workspace_move_published,
+    prepare_workspace, preserve_room_clients, relocate_tree, workspace_destination,
+    workspace_move_published,
 };
 pub use workspace_use::{WorkspaceAccess, lock_workspace};
 
@@ -98,7 +106,7 @@ pub use java_paths::java_search_roots;
 mod host_identity;
 mod memory;
 pub use axlauncher_storage_layout::processor_marker;
-pub use host_identity::{HostIdentity, host_identity, processor_name};
+pub use host_identity::{HostIdentity, host_identity, os_version, processor_name};
 pub use memory::PhysicalMemory;
 mod worker_library;
 pub use worker_library::WorkerLibrary;
@@ -155,34 +163,6 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
         "atomic write committed"
     );
     Ok(())
-}
-
-/// Stores blobs under a caller-supplied root.
-#[derive(Debug)]
-pub struct RootedStorage {
-    root: PathBuf,
-}
-
-impl RootedStorage {
-    pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
-    }
-}
-
-impl Storage for RootedStorage {
-    fn read(&self, path: &str) -> Result<Vec<u8>, StorageError> {
-        std::fs::read(self.root.join(path))
-            .map_err(|error| StorageError::NotFound(error.to_string()))
-    }
-
-    fn write(&self, path: &str, bytes: &[u8]) -> Result<(), StorageError> {
-        let target = self.root.join(path);
-        if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|error| StorageError::Denied(error.to_string()))?;
-        }
-        std::fs::write(&target, bytes).map_err(|error| StorageError::Denied(error.to_string()))
-    }
 }
 
 #[cfg(test)]

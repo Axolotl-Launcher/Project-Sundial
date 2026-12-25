@@ -31,11 +31,6 @@ impl PostHook<InstanceCommitted> for Commits {
 
 const DEADLINE: Duration = Duration::from_secs(5);
 
-fn create_profile(instances: &DesktopInstances, name: &str) -> PathBuf {
-    futures::executor::block_on(instances.submit_create(name.into(), profile::Game::new("1.21.11")))
-        .unwrap()
-}
-
 #[test]
 fn concurrent_rename_checks_the_original_value_and_reports_only_the_winner() {
     let root = tempfile::tempdir().unwrap();
@@ -53,7 +48,7 @@ fn concurrent_rename_checks_the_original_value_and_reports_only_the_winner() {
             ),
         )
         .unwrap();
-    let directory = create_profile(&instances, "Original");
+    let directory = instances.create_fixture("Original").unwrap();
     assert_eq!(
         updates.recv_timeout(DEADLINE).unwrap().1.change(),
         InstanceChange::Created(InstanceCreation::New)
@@ -106,7 +101,7 @@ fn unchanged_instance_edits_publish_no_commit_and_release_capacity() {
             ),
         )
         .unwrap();
-    create_profile(&instances, "Original");
+    instances.create_fixture("Original").unwrap();
     assert_eq!(
         updates.recv_timeout(DEADLINE).unwrap().1.change(),
         InstanceChange::Created(InstanceCreation::New)
@@ -206,7 +201,7 @@ fn java_preference_observations_follow_changes_and_registration_removal() {
             ),
         )
         .unwrap();
-    let directory = create_profile(&instances, "Instance");
+    let directory = instances.create_fixture("Instance").unwrap();
     assert_eq!(
         updates.recv_timeout(DEADLINE).unwrap().1.change(),
         InstanceChange::Created(InstanceCreation::New)
@@ -246,14 +241,17 @@ fn an_in_place_rename_patches_only_its_row_and_leaves_external_changes_detectabl
     use crate::desktop::instance_discovery::{discover_changed_root, discover_root};
     use crate::desktop::instance_model::InstanceRoot;
     use crate::desktop::instances::RootUpdate;
+    use axlauncher_state::profile::Game;
 
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
     let events = lifecycle.events();
     let data = DataDir::isolated(root.path()).unwrap();
     let instances = DesktopInstances::new(data.clone(), &events);
-    let other = create_profile(&instances, "Other");
-    let directory = create_profile(&instances, "Original");
+    // Seed the files without queuing creation events for the rename observer.
+    let profiles = data.path(DataPath::Profiles);
+    let other = profile::create(profiles, "Other", Game::new("1.21.11")).unwrap();
+    let directory = profile::create(profiles, "Original", Game::new("1.21.11")).unwrap();
     let before = discover_root(&data, &InstanceRoot::Workspace);
     let previous_scan = before.directory_snapshot().clone();
     let other_profile = axlauncher_storage::DirectoryDocument::Profile.path(&other);
@@ -272,7 +270,7 @@ fn an_in_place_rename_patches_only_its_row_and_leaves_external_changes_detectabl
         )
         .unwrap();
     let target = InstanceTarget::new(
-        &profile::discover(data.path(DataPath::Profiles))
+        &profile::discover(profiles)
             .instances
             .into_iter()
             .find(|entry| entry.directory == directory)

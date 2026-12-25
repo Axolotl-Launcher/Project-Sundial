@@ -12,11 +12,28 @@ use axlauncher_ui::{AnyElement, App, DesignIcon, Icon, IntoElement, TagKind, tag
 
 use crate::i18n::{language, tr};
 
+pub(in crate::discover) fn loader_label(loader: &str) -> &str {
+    match loader {
+        "cauldron" => "Cauldron",
+        "fabric" => "Fabric",
+        "legacy-fabric" => "Legacy Fabric",
+        "liteloader" => "LiteLoader",
+        "forge" => "Forge",
+        "neoforge" => "NeoForge",
+        "quilt" => "Quilt",
+        "iris" => "Iris",
+        "optifine" => "OptiFine",
+        _ => loader,
+    }
+}
+
 /// The project name in the launcher language, when the index knows one.
 pub(super) fn primary_name<'a>(project: &'a ProjectSummary, cx: &App) -> &'a str {
     match language(cx) {
         LauncherLanguage::English => project.name_en.as_deref(),
-        LauncherLanguage::SimplifiedChinese => project.name_zh.as_deref(),
+        LauncherLanguage::SimplifiedChinese | LauncherLanguage::TraditionalChinese => {
+            project.name_zh.as_deref()
+        }
     }
     .unwrap_or(&project.name)
 }

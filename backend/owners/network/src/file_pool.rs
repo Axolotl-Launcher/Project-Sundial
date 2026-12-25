@@ -12,12 +12,14 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use axlauncher_network_spi::FetchError;
+use crate::dns::download::FileResolver;
+use axlauncher_network_spi::{DownloadProtocol, FetchError};
 use reqwest::{Client, ClientBuilder};
 use url::Url;
 
 /// Connection pools per multiplexed file client.
 const SHARDS: usize = 8;
+
 /// Large enough for about 100 MiB/s per connection at a 150 ms round trip.
 const CONNECTION_WINDOW: u32 = 16 * 1024 * 1024;
 const STREAM_WINDOW: u32 = 4 * 1024 * 1024;
@@ -28,9 +30,9 @@ const KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(5);
 /// The shared client configuration for one network provider.
 #[derive(Clone)]
 pub(super) struct ClientFactory {
-    pub(super) resolver: Arc<super::dns::DohResolver>,
+    pub(super) resolver: Arc<FileResolver>,
     pub(super) user_agent: String,
-    pub(super) allow: Option<fn(&Url) -> bool>,
+    pub(super) policy: super::redirects::Policy,
 }
 
 impl ClientFactory {
@@ -38,9 +40,9 @@ impl ClientFactory {
         Client::builder()
             .dns_resolver(self.resolver.clone())
             .user_agent(&self.user_agent)
-            .redirect(super::redirect_policy(self.allow))
+            .redirect(self.policy.redirects())
             .pool_idle_timeout(Duration::from_secs(15 * 60))
-            .connect_timeout(Duration::from_secs(15))
+            .connect_timeout(Duration::from_secs(8))
     }
 }
 
@@ -53,6 +55,7 @@ pub(super) fn build_client(builder: ClientBuilder) -> Result<Client, FetchError>
 /// Clients for each file transfer protocol.
 #[derive(Debug)]
 pub(super) struct FileTransports {
+    pub(super) resolver: Option<Arc<FileResolver>>,
     pub(super) auto: FilePool,
     pub(super) http1: Client,
     pub(super) http2: FilePool,
@@ -64,7 +67,15 @@ impl FileTransports {
             auto: FilePool::build(|| factory.builder())?,
             http1: build_client(factory.builder().http1_only())?,
             http2: FilePool::build(|| factory.builder().http2_prior_knowledge())?,
+            resolver: Some(factory.resolver.clone()),
         })
+    }
+
+    pub(super) fn sample(
+        &self,
+        response: &reqwest::Response,
+    ) -> Option<crate::dns::download::Sample> {
+        self.resolver.as_ref()?.sample(response)
     }
 }
 
@@ -75,11 +86,13 @@ impl FileTransports {
 pub(super) struct FileClients {
     factory: Option<ClientFactory>,
     transports: OnceLock<Result<FileTransports, String>>,
+    warmed: Mutex<HashMap<(String, DownloadProtocol), Arc<Warmup>>>,
 }
 
 impl FileClients {
     pub(super) fn ready(transports: FileTransports) -> Self {
         Self {
+            warmed: Mutex::default(),
             factory: None,
             transports: OnceLock::from(Ok(transports)),
         }
@@ -87,6 +100,7 @@ impl FileClients {
 
     pub(super) fn lazy(factory: ClientFactory) -> Self {
         Self {
+            warmed: Mutex::default(),
             factory: Some(factory),
             transports: OnceLock::new(),
         }
@@ -105,6 +119,63 @@ impl FileClients {
             .map_err(|error| FetchError::Fatal(error.clone()))
     }
 
+    pub(super) async fn preconnect(&self, origin: &str, protocol: DownloadProtocol) -> bool {
+        if self.factory.is_none() {
+            return false;
+        }
+        let Ok(files) = self.get() else { return false };
+        // A bounded HEAD primes the actual transfer pool without copying paths or queries.
+        let head = async |client: &Client| {
+            let response = client
+                .head(origin)
+                .timeout(Duration::from_secs(2))
+                .send()
+                .await
+                .map_err(|_| ())?;
+            // CDN roots can deny listings even when individual files are public.
+            match response.status().as_u16() {
+                408 | 429 | 500..=599 => Err(()),
+                _ => Ok(()),
+            }
+        };
+        let request = async {
+            match protocol {
+                DownloadProtocol::Http1 => head(&files.http1).await,
+                DownloadProtocol::Automatic => files.auto.next_shard().send(origin, head).await,
+                DownloadProtocol::Http2 => files.http2.next_shard().send(origin, head).await,
+            }
+        };
+        self.warm_once(
+            origin,
+            protocol,
+            crate::redirects::PRECONNECT.scope((), request),
+        )
+        .await
+    }
+
+    async fn warm_once<T, E>(
+        &self,
+        origin: &str,
+        protocol: DownloadProtocol,
+        request: impl Future<Output = Result<T, E>>,
+    ) -> bool {
+        let warmup = self
+            .warmed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .entry((origin.to_owned(), protocol))
+            .or_default()
+            .clone();
+        let Ok(_guard) = warmup.first.try_lock() else {
+            return false;
+        };
+        if warmup.ready.load(Ordering::Acquire) {
+            return true;
+        }
+        let ready = request.await.is_ok();
+        warmup.ready.store(ready, Ordering::Release);
+        ready
+    }
     pub(super) fn is_built(&self) -> bool {
         self.transports.get().is_some()
     }
@@ -165,6 +236,11 @@ impl FilePool {
             shards,
             next: Arc::default(),
         }
+    }
+
+    // Warming a connection should leave its shard next in line for the file.
+    fn next_shard(&self) -> &Shard {
+        &self.shards[self.next.load(Ordering::Relaxed) % self.shards.len()]
     }
 
     /// Sends a request on the next shard after its origin has a live connection.

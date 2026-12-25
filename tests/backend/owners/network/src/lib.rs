@@ -3,9 +3,9 @@
 
 use super::*;
 use std::cell::RefCell;
+use std::io;
 use std::sync::Mutex;
 
-use axlauncher_network_spi::ServiceHost;
 use reqwest::dns::{Name, Resolve, Resolving};
 
 use super::mirrors::fetch_alternate;
@@ -61,7 +61,7 @@ fn a_server_error_is_retryable_and_does_not_keep_its_page() {
 async fn buffered_fallback_checks_content_and_keeps_the_upstream_error_on_total_failure() {
     let calls = RefCell::new(Vec::new());
     let mirror = |preferred| {
-        Some(DownloadMirror {
+        Some(mirrors::Alternate {
             url: "mirror".into(),
             preferred,
         })
@@ -94,7 +94,7 @@ async fn buffered_fallback_checks_content_and_keeps_the_upstream_error_on_total_
 }
 
 #[tokio::test]
-async fn a_connection_failure_reaches_the_mirror_without_retrying_the_same_host() {
+async fn each_failed_round_reaches_the_mirror_before_retrying_the_same_host() {
     let upstream = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json";
     let mirror = "bmclapi.example.invalid";
     let resolver = Arc::new(FailingResolver::default());
@@ -106,23 +106,29 @@ async fn a_connection_failure_reaches_the_mirror_without_retrying_the_same_host(
         .unwrap();
     let mut network = ReqwestNetwork::new(client);
     network.metadata_timeout = Some(METADATA_TIMEOUT);
-    network.mirrors = Some(Arc::new(mirrors::Mirrors::new(MirrorSettings {
+    let mirrors = mirrors::Mirrors::new(MirrorSettings {
         hosts: MirrorHosts {
-            bmclapi: ServiceHost::parse(mirror),
+            bmclapi: mirror.parse().ok(),
             ..MirrorHosts::default()
         },
         ..MirrorSettings::default()
-    })));
+    });
     assert!(
-        !network
+        !mirrors
             .alternate(upstream, FetchKind::Metadata)
             .unwrap()
             .preferred
     );
+    network.mirrors = Some(Arc::new(mirrors));
     assert!(network.fetch(upstream).await.is_err());
     assert_eq!(
         resolver.hosts.lock().unwrap().as_slice(),
-        ["piston-meta.mojang.com", mirror]
+        [
+            "piston-meta.mojang.com",
+            mirror,
+            "piston-meta.mojang.com",
+            mirror
+        ]
     );
 }
 
@@ -153,4 +159,15 @@ async fn file_clients_are_built_on_the_first_transfer_and_shared_by_clones() {
     );
     assert!(network.files.is_built());
     assert!(clone.files.is_built());
+}
+
+#[test]
+fn adaptive_download_deadlines_are_bounded() {
+    assert_eq!(header_timeout(None), Duration::from_secs(15));
+    for (observed, seconds) in [(1, 4), (3, 12), (30, 20)] {
+        assert_eq!(
+            header_timeout(Some(Duration::from_secs(observed))),
+            Duration::from_secs(seconds)
+        );
+    }
 }

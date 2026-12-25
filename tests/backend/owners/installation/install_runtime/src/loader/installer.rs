@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use axlauncher_download_engine::Direct;
 use axlauncher_install::prepare::Progress;
 use axlauncher_launch::Target;
-use axlauncher_network_spi::{DownloadMirror, FetchError, Network};
+use axlauncher_network_spi::{DownloadCandidate, FetchError, Network};
 use axlauncher_spi::{
     Java, JavaMode, LoaderError, LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution,
     LoaderVersion, ModLoader,
@@ -248,11 +248,22 @@ impl Network for HistoricalNetwork {
         }
     }
 
-    fn download_mirror(&self, url: &str, _: bool) -> Option<DownloadMirror> {
-        (url == URL && self.mirror.is_some()).then(|| DownloadMirror {
-            url: MIRROR_URL.into(),
-            preferred: false,
-        })
+    fn download_candidates(
+        &self,
+        urls: &[&str],
+        _trusted: bool,
+        _: Option<u64>,
+    ) -> Vec<DownloadCandidate> {
+        let mut result: Vec<_> = urls
+            .iter()
+            .map(|&url| DownloadCandidate::from(url))
+            .collect();
+        if urls.contains(&URL) && self.mirror.is_some() {
+            let mut item = DownloadCandidate::from(MIRROR_URL);
+            item.role = axlauncher_network_spi::Role::Mirror;
+            result.push(item);
+        }
+        result
     }
 }
 

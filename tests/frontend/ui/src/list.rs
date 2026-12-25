@@ -17,16 +17,16 @@ fn rows_alternate_tiers_and_selection_overrides_the_tier() {
 }
 
 #[test]
-fn rows_use_blue_gray_surfaces_and_a_distinct_selected_fill() {
+fn rows_use_neutral_surfaces_and_a_distinct_selected_fill() {
     let dark = Palette::Dark.list_colors();
     assert_eq!(
         (dark.odd, dark.even, dark.selected),
-        (0x2B3043, 0x303649, 0x44374C)
+        (0x202126, 0x222329, 0x31222B)
     );
     let light = Palette::Light.list_colors();
     assert_eq!(
         (light.odd, light.even, light.selected),
-        (0xF4F6FA, 0xE7EDF6, 0xF3DFEA)
+        (0xFFFFFF, 0xFAFAFC, 0xFFF6F9)
     );
 }
 

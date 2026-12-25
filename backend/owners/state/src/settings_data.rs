@@ -41,6 +41,7 @@ pub enum DownloadSource {
     MinecraftMetadata,
     MinecraftFiles,
     MavenCentral,
+    ContentFiles,
 }
 
 /// A single preference change that leaves other settings untouched.
@@ -83,12 +84,6 @@ pub struct SettingsData {
     /// Shared transfer cap in bytes per second.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     download_speed_limit: Option<NonZeroU64>,
-    /// The page the launcher opens on.
-    #[serde(default)]
-    pub default_page: String,
-    /// Whether the launcher may send usage data.
-    #[serde(default)]
-    pub telemetry: bool,
     /// Where the game's metadata comes from.
     #[serde(default)]
     minecraft_metadata_source: SourcePreference,
@@ -98,13 +93,15 @@ pub struct SettingsData {
     /// Where artifacts and metadata from Maven Central come from.
     #[serde(default)]
     maven_central_source: SourcePreference,
+    #[serde(default)]
+    content_file_source: SourcePreference,
     /// Whether to forward Microsoft-account Minecraft services through Fallen-Proxy.
     #[serde(default)]
     use_fallen_proxy: bool,
     /// Whether direct connections resolve public names through DNS over HTTPS.
     #[serde(default = "default_use_doh")]
     use_doh: bool,
-    /// Fields a newer build wrote; saving keeps them for that build.
+    /// Preserve unrecognized preferences across edits by different builds.
     #[serde(flatten, default)]
     pub extra: BTreeMap<String, serde_json::Value>,
 }
@@ -117,6 +114,8 @@ pub enum LauncherLanguage {
     English,
     #[serde(rename = "zh-CN")]
     SimplifiedChinese,
+    #[serde(rename = "zh-TW")]
+    TraditionalChinese,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -186,6 +185,7 @@ impl SettingsData {
             DownloadSource::MinecraftMetadata => self.minecraft_metadata_source,
             DownloadSource::MinecraftFiles => self.minecraft_file_source,
             DownloadSource::MavenCentral => self.maven_central_source,
+            DownloadSource::ContentFiles => self.content_file_source,
         }
     }
 
@@ -228,6 +228,7 @@ impl SettingsData {
             DownloadSource::MinecraftMetadata => self.minecraft_metadata_source = preference,
             DownloadSource::MinecraftFiles => self.minecraft_file_source = preference,
             DownloadSource::MavenCentral => self.maven_central_source = preference,
+            DownloadSource::ContentFiles => self.content_file_source = preference,
         }
     }
 }
@@ -255,11 +256,10 @@ impl Default for SettingsData {
             default_game_language: String::new(),
             download_connections: default_download_connections(),
             download_speed_limit: None,
-            default_page: "home".into(),
-            telemetry: false,
             minecraft_metadata_source: SourcePreference::default(),
             minecraft_file_source: SourcePreference::default(),
             maven_central_source: SourcePreference::default(),
+            content_file_source: SourcePreference::default(),
             use_fallen_proxy: false,
             use_doh: default_use_doh(),
             favorite_instances: BTreeSet::new(),

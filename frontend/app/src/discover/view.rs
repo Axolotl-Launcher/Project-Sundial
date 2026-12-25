@@ -3,21 +3,19 @@
 
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, ButtonVariants, CAPSULE_BOTTOM, CAPSULE_HEIGHT, Context,
-    Disableable, ElementId, Focusable, IntoElement, KeyDownEvent, Label, PageLayout, Render,
-    ScrollableElement, Sizable, Skeleton, Window, div, h_flex, motion, px, relative, v_flex,
+    ActiveTheme, AnyElement, App, Button, CAPSULE_BOTTOM, CAPSULE_HEIGHT, Context, Disableable,
+    ElementId, Focusable, IntoElement, KeyDownEvent, Label, PageLayout, Render, Sizable, Window,
+    div, h_flex, motion, page_scroll, px, v_flex,
 };
 
 use axlauncher_content_render::ContentImages;
-use axlauncher_core::desktop::content_catalog::{
-    LocalSuggestion, ProjectSummary, Provider, SourceStatus,
-};
+use axlauncher_core::desktop::content_catalog::{ProjectSummary, Provider, SourceStatus};
 
 use crate::i18n::interpolate;
 
 use super::pagination::{Pages, SearchBatch};
 use super::presentation::ResultLayout;
-use super::preview::{PageChange, PreviewOrigin};
+use super::preview::PageChange;
 use super::{Discover, Output, ProjectOutput, provider_label, tr};
 
 #[path = "view/bbsmc_download.rs"]
@@ -189,35 +187,26 @@ impl Discover {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> impl IntoElement + use<> {
-        let notices = v_flex()
-            .gap_2()
-            .when(self.has_notices(), |notices| notices.pb_3())
-            .children(self.suggestion_list(cx))
-            .children(self.error.as_ref().map(|error| error_label(error, cx)));
         let full_page = self.stashed.is_some();
         let scroll = self.catalog_scroll();
         let body = PageLayout::new(window)
             .body()
-            .child(notices)
-            .children(self.result_surface(window, cx));
-        let content = v_flex()
-            .id(if full_page {
-                "discover-project-scroll"
-            } else {
-                "discover-results"
+            .when_some(self.error.as_ref(), |body, error| {
+                body.child(div().pb_3().child(error_label(error, cx)))
             })
-            .size_full()
-            .overflow_y_scroll()
-            .track_scroll(scroll)
-            .on_click(cx.listener(|view, _, window, cx| window.focus(&view.focus, cx)))
-            .child(body)
-            .when(reserve_capsule, |column| {
-                column.child(
-                    div()
-                        .flex_shrink_0()
-                        .h(CAPSULE_HEIGHT + CAPSULE_BOTTOM + CAPSULE_CLEARANCE),
-                )
-            });
+            .children(self.result_surface(window, cx));
+        let scroll_id = if full_page {
+            "discover-project-scroll"
+        } else {
+            "discover-results"
+        };
+        let content = v_flex().child(body).when(reserve_capsule, |column| {
+            column.child(
+                div()
+                    .flex_shrink_0()
+                    .h(CAPSULE_HEIGHT + CAPSULE_BOTTOM + CAPSULE_CLEARANCE),
+            )
+        });
         let page = v_flex()
             .size_full()
             .min_w_0()
@@ -227,52 +216,13 @@ impl Discover {
             .when(full_page, |page| page.pt_4())
             .child(
                 div()
-                    .relative()
+                    .id("discover-catalog")
                     .flex_1()
                     .min_h_0()
-                    .child(content)
-                    .vertical_scrollbar(scroll),
+                    .on_click(cx.listener(|view, _, window, cx| window.focus(&view.focus, cx)))
+                    .child(page_scroll(scroll_id, content).track_scroll(scroll)),
             );
         motion::drill_in(page, "discover-project", full_page)
-    }
-
-    fn has_notices(&self) -> bool {
-        !self.suggestions.is_empty() || self.error.is_some()
-    }
-
-    fn suggestion_list(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        if self.suggestions.is_empty() {
-            return None;
-        }
-        let buttons = self
-            .suggestions
-            .iter()
-            .map(|suggestion| Self::suggestion_button(suggestion, cx));
-        Some(v_flex().gap_1().children(buttons).into_any_element())
-    }
-
-    fn suggestion_button(suggestion: &LocalSuggestion, cx: &Context<'_, Self>) -> Button {
-        let origin = PreviewOrigin {
-            source: suggestion.provider,
-            id: suggestion.project_id.clone(),
-            name: suggestion.name.clone(),
-            summary: None,
-        };
-        Button::new(ElementId::Name(
-            format!(
-                "discover-suggest-{}-{}",
-                provider_label(origin.source),
-                origin.id
-            )
-            .into(),
-        ))
-        .ghost()
-        .small()
-        .label(suggestion.name.clone())
-        .on_click(cx.listener(move |view, _, window, cx| {
-            view.suggestions.clear();
-            view.open_preview(origin.clone(), window, cx);
-        }))
     }
 
     fn render_results(
@@ -356,15 +306,6 @@ impl Discover {
             )
             .into_any_element()
     }
-}
-
-fn skeleton_line(id: &'static str, width: f32, cx: &App) -> impl IntoElement + use<> {
-    div().id(id).w(relative(width)).child(
-        Skeleton::new()
-            .h_3()
-            .rounded_md()
-            .bg(cx.theme().secondary_hover),
-    )
 }
 
 // Labels derive their default accessibility ID from the caller's location.

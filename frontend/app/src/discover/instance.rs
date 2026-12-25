@@ -151,6 +151,7 @@ impl Discover {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.idle_release = None;
         self.clear_results(cx);
         let scope = match self.scope {
             super::SearchScope::Only(super::Provider::BbsMc) => super::SearchScope::All,
@@ -184,6 +185,12 @@ impl Discover {
             self.restore_catalog(cx);
         }
         self.open_catalog(cx);
+        let delay = cx.background_executor().timer(super::CACHE_GRACE);
+        self.idle_release = Some(cx.spawn(async move |view, cx| {
+            delay.await;
+            view.update(cx, Self::release_idle_cache)
+                .unwrap_or_else(|error| tracing::debug!(%error, "Discover closed"));
+        }));
     }
 
     /// Refresh installed files when the user returns from another application.
@@ -194,6 +201,7 @@ impl Discover {
     /// Opens unbound browsing; with nothing shown yet, an empty query lists
     /// popular projects.
     pub(crate) fn browse(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
+        self.idle_release = None;
         self.open_catalog(cx);
         if self.stashed.is_none() && self.output.is_none() && self.request.is_none() {
             self.submit(window, cx);
@@ -368,17 +376,4 @@ fn preferred_target(
         .position(|(target, _)| ProjectKind::for_resource(*target) == Some(preferred))
 }
 
-pub(in crate::discover) fn loader_label(loader: &str) -> &str {
-    match loader {
-        "cauldron" => "Cauldron",
-        "fabric" => "Fabric",
-        "legacy-fabric" => "Legacy Fabric",
-        "liteloader" => "LiteLoader",
-        "forge" => "Forge",
-        "neoforge" => "NeoForge",
-        "quilt" => "Quilt",
-        "iris" => "Iris",
-        "optifine" => "OptiFine",
-        _ => loader,
-    }
-}
+pub(super) use super::project_labels::loader_label;

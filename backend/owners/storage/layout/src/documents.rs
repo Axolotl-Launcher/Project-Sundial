@@ -9,12 +9,12 @@ use crate::minecraft;
 /// A launcher document with a separately locked read-modify-write operation.
 #[derive(Clone, Copy)]
 pub enum Document {
-    Accounts,
     Settings,
     Locations,
     JavaCatalog,
     SeedMap,
     Schematics,
+    PartialDownloads,
 }
 
 impl Document {
@@ -29,12 +29,12 @@ impl Document {
 
     fn stem(self) -> &'static str {
         match self {
-            Self::Accounts => "accounts",
             Self::Settings => "settings",
             Self::Locations => "locations",
             Self::JavaCatalog => "javas",
             Self::SeedMap => "seed-map",
             Self::Schematics => "schematics",
+            Self::PartialDownloads => "partial-downloads",
         }
     }
 }
@@ -83,10 +83,22 @@ impl InstanceArt {
         self.path(Path::new(""))
     }
 
+    pub fn pack_relative_path(self) -> PathBuf {
+        self.pack_path(Path::new(""))
+    }
+
     pub fn path(self, directory: &Path) -> PathBuf {
         let name = match self {
             Self::Icon => "icon.png",
             Self::Cover => "cover.png",
+        };
+        minecraft::private_path(directory, name)
+    }
+
+    pub fn pack_path(self, directory: &Path) -> PathBuf {
+        let name = match self {
+            Self::Icon => "pack-icon.png",
+            Self::Cover => "pack-cover.png",
         };
         minecraft::private_path(directory, name)
     }
@@ -95,6 +107,8 @@ impl InstanceArt {
 /// A fixed launcher location relative to the directory owned by a workflow.
 #[derive(Clone, Copy)]
 pub enum ManagedFile<'name> {
+    PartialDownload(&'name std::ffi::OsStr),
+    PartialDownloadJournal(&'name std::ffi::OsStr),
     SettingsQuarantine(usize),
     InstanceContentCache,
     InstanceContentStaging,
@@ -168,6 +182,8 @@ impl ManagedFile<'_> {
 
     pub fn path(self, directory: &Path) -> PathBuf {
         match self {
+            Self::PartialDownload(name) => partial_path(directory, name, false),
+            Self::PartialDownloadJournal(name) => partial_path(directory, name, true),
             Self::SettingsQuarantine(index) => quarantined_settings(directory, index),
             Self::InstanceContentCache => directory.join(".axlcache"),
             Self::InstanceContentStaging => directory.join(".axl-staging"),
@@ -181,12 +197,8 @@ impl ManagedFile<'_> {
             Self::MinecraftLocks => minecraft::locks(directory),
             Self::MinecraftStaging => minecraft::staging(directory),
             Self::MinecraftStagedFolder(name) => minecraft::staged_folder(directory, name),
-            Self::MinecraftStagedVersion(name) => {
-                minecraft::staged_folder(directory, name).join(format!("{name}.json"))
-            }
-            Self::MinecraftStagedClient(name) => {
-                minecraft::staged_folder(directory, name).join(format!("{name}.jar"))
-            }
+            Self::MinecraftStagedVersion(name) => minecraft::staged_file(directory, name, "json"),
+            Self::MinecraftStagedClient(name) => minecraft::staged_file(directory, name, "jar"),
             Self::MinecraftStagedInputs => minecraft::inputs(directory),
             Self::MinecraftUpgradePayload => directory.join("pack-payload"),
             Self::MinecraftVanillaInput => minecraft::inputs(directory).join("vanilla.json"),
@@ -228,6 +240,16 @@ impl ManagedFile<'_> {
             Self::DownloadBatchOutput(line) => directory.join(format!("{line}.bin")),
         }
     }
+}
+
+fn partial_path(directory: &Path, name: &std::ffi::OsStr, journal: bool) -> PathBuf {
+    let mut leaf = name.to_os_string();
+    leaf.push(if journal {
+        ".axl-part.json"
+    } else {
+        ".axl-part"
+    });
+    directory.join(leaf)
 }
 
 fn quarantined_settings(directory: &Path, index: usize) -> PathBuf {

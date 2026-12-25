@@ -14,8 +14,9 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use axlauncher_core::desktop::accounts::AccountRequestSettled;
 use axlauncher_core::desktop::events::{
-    DesktopEvents, EventPayload, EventScope, EventView, ScopedSubscription,
+    DesktopEvents, EventPayload, EventScope, EventView, ReserveError, ScopedSubscription,
 };
 use axlauncher_ui::{AsyncApp, Context, Subscription, Task, WeakEntity};
 use tokio::sync::mpsc;
@@ -28,6 +29,26 @@ pub(crate) use inbox::{
     LatestReceiver, LatestSubscription, SubscriptionInbox, close_inbox, close_latest, subscribe,
     subscribe_event, subscribe_latest, subscribe_mapped,
 };
+
+pub(crate) fn start_account_request<T: Send + 'static, V: 'static>(
+    events: &DesktopEvents,
+    request: impl Future<Output = Result<T, String>> + Send + 'static,
+    cx: &mut Context<'_, V>,
+) -> Result<Task<Result<T, String>>, ReserveError> {
+    let operation = AccountRequestSettled::reserve(events)?;
+    let (registration, mut settled) =
+        subscribe_event::<AccountRequestSettled>(events, operation.id(), "account-request-settled");
+    let task = operation.start(events.runtime(), request);
+    Ok(cx.spawn(async move |_, _| {
+        let _registration = registration;
+        let result = task.await?;
+        settled
+            .recv()
+            .await
+            .ok_or_else(|| "Account event delivery interrupted.".to_owned())?;
+        result
+    }))
+}
 
 /// Subscriptions owned by one panel or entity lifetime.
 ///

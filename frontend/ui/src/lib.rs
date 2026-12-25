@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Axolotl Launcher UI layer: design tokens and the component vocabulary the
+//! Axolotl-2.0 UI layer: design tokens and the component vocabulary the
 //! frontend is allowed to use.
 //!
 //! Presentation comes from [GPUI Kit](https://gpui-kit.com) — its `gpui-base`
@@ -28,6 +28,8 @@ mod discover_card;
 #[path = "discover/overlay.rs"]
 mod discover_overlay;
 mod feedback;
+#[path = "palette/fonts.rs"]
+pub mod fonts;
 #[path = "shell/library.rs"]
 pub mod library;
 mod list;
@@ -39,6 +41,8 @@ pub mod motion;
 mod overlays;
 #[path = "shell/page.rs"]
 mod page;
+#[path = "shell/page_scroll.rs"]
+mod page_scroll;
 mod palette;
 #[path = "palette/colors.rs"]
 mod palette_colors;
@@ -53,7 +57,9 @@ pub mod workflow;
 #[cfg(feature = "test-support")]
 use gpui_component as _;
 
-pub use asset_source::{CatalogMark, DesignIcon, LauncherAssets, LoaderMark, loader_mark};
+pub use asset_source::{
+    CatalogMark, DesignIcon, LauncherAssets, LoaderMark, RoomMark, loader_mark,
+};
 pub use card::{
     card_art, card_body, card_footer, card_loader, gallery_badge, gallery_body, gallery_cover,
     gallery_favorite, instance_card, new_instance_card,
@@ -101,7 +107,10 @@ pub use discover_overlay::{
     drawer_header, drawer_header_rule, drawer_icon, drawer_icon_button, drawer_name,
     drawer_release, drawer_rule, drawer_section, drawer_summary, preview_drawer,
 };
-pub use feedback::{ProgressState, QuietProgress, quiet_progress, quiet_toast, quiet_toast_action};
+pub use feedback::{
+    ProgressState, QuietProgress, quiet_progress, quiet_toast, quiet_toast_action, skeleton_block,
+    skeleton_group, skeleton_line,
+};
 
 pub use list::{
     ListColumn, ListRowKind, ListSort, list_action_spacer, list_actions, list_art, list_cell,
@@ -121,37 +130,42 @@ pub use overlays::{
     ConfirmationKind, dialog_smoke, open_quiet_confirmation, open_quiet_dialog, quiet_popover,
     quiet_popover_at, quiet_view_popover,
 };
-pub use page::PageLayout;
-pub use palette::Palette;
+pub use page::{PageLayout, settings_disclosure, settings_transition};
+pub use page_scroll::{PageScroll, page_scroll};
+pub use palette::{Palette, cover_fallback_background};
 pub use shell::{
-    QuietTabs, TITLE_BAR_HEIGHT, TagKind, breadcrumb, breadcrumb_item, category_chip, edge_tabs,
-    folder_trail, home_account, home_dock, home_dock_actions, home_stat, home_stats,
-    home_version_block, home_version_loader, navigation_rail, navigation_tile,
-    navigation_tile_with_art, shell_title_bar, shell_window_options, tag, title_account_capsule,
-    title_count_badge, title_download_active, title_download_idle, title_popup, title_popup_detail,
-    title_popup_detail_line, title_popup_empty, title_popup_footer, title_popup_header,
-    title_popup_row, title_popup_row_name,
+    PAGE_RADIUS, QuietTabs, TITLE_BAR_HEIGHT, TagKind, TitleNavigation, breadcrumb,
+    breadcrumb_item, category_chip, edge_tabs, folder_trail, home_account, home_backdrop,
+    home_dock, home_dock_actions, home_stat, home_stats, home_version_block, home_version_loader,
+    navigation_rail, navigation_tile, navigation_tile_with_art, shell_title_bar,
+    shell_window_options, tag, title_account_capsule, title_count_badge, title_download_active,
+    title_download_idle, title_popup, title_popup_detail, title_popup_detail_line,
+    title_popup_empty, title_popup_footer, title_popup_header, title_popup_row,
+    title_popup_row_name,
 };
-pub use surfaces::SurfaceLevels;
+pub use surfaces::{SurfaceLevels, artwork_shadow, control_shadow, panel_shadow};
 
 #[cfg(feature = "test-support")]
 pub use gpui_kit::base::test_support::snapshots as accessibility_snapshots;
 
 pub use gpui_kit::component::{
     ActiveTheme, Disableable, Icon, IconName, IndexPath, Placement, Sizable, Size, StyledExt,
-    WindowExt,
+    VirtualListScrollHandle, WindowExt,
     button::ButtonVariants,
     checkbox::Checkbox,
     dialog::{Dialog, DialogEntrance, DialogFooter},
     group_box::{GroupBox, GroupBoxVariants},
     h_flex,
-    input::{Input, InputEvent, InputState, NumberInput, Textarea, TextareaState},
+    input::{
+        Input, InputEvent, InputState, NumberInput, NumberInputEvent, StepAction, Textarea,
+        TextareaState,
+    },
     label::Label,
     link::Link,
     notification::NotificationType,
     pagination::Pagination,
     progress::Progress,
-    radio::RadioGroup,
+    radio::{Radio, RadioGroup},
     resizable::{HandleEdge, resize_handle},
     scroll::{ScrollableElement, ScrollableMask, Scrollbar, ScrollbarMode},
     select::{SearchableVec, SelectDelegate, SelectItem},
@@ -163,15 +177,21 @@ pub use gpui_kit::component::{
     tab::{Tab, TabBar},
     text::{MarkdownExtensions, MarkdownNode, TextView, TextViewState},
     tooltip::Tooltip,
-    v_flex,
+    v_flex, v_virtual_list,
 };
 pub use gpui_kit::{self as kit, *};
+
+/// GPUI temporarily removes the window being updated from the app's window list.
+/// Wait until it is back so its atlas also releases the image.
+pub fn defer_drop_image(image: std::sync::Arc<RenderImage>, cx: &mut App) {
+    cx.defer(move |cx| cx.drop_image(image, None));
+}
 
 /// Decodes the embedded application icon for the X11 window backend.
 #[cfg(target_os = "linux")]
 pub fn application_icon() -> std::sync::Arc<image::RgbaImage> {
     let png = include_bytes!("../../../packaging/icons/axolotl-launcher.png");
     let image = image::load_from_memory_with_format(png, image::ImageFormat::Png)
-        .expect("decode the embedded Axolotl Launcher icon");
+        .expect("decode the embedded Axolotl-2.0 icon");
     std::sync::Arc::new(image.into_rgba8())
 }

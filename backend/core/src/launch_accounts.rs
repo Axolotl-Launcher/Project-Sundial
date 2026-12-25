@@ -3,14 +3,14 @@
 
 //! Turns resolved accounts into launch sessions without handling sign-in or storage.
 
+#[cfg(feature = "dev-tools")]
+use axlauncher_accounts::model::Account;
+use axlauncher_accounts::model::{AccountId, Identity};
 use axlauncher_download_spi::FileDownloader;
 use axlauncher_launch::plan::{Session, YggdrasilAgent};
 use axlauncher_storage::DataDir;
 #[cfg(feature = "dev-tools")]
 use axlauncher_storage::DataPath;
-#[cfg(feature = "dev-tools")]
-use axlauncher_worker::accounts::Account;
-use axlauncher_worker::accounts::{AccountId, Identity};
 
 /// A session ready for Minecraft, with the verified third-party agent when needed.
 pub(crate) async fn prepare(

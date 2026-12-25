@@ -18,31 +18,16 @@ impl AccountsPanel {
         {
             return;
         }
-        if self
-            .snapshot
-            .as_ref()
-            .is_some_and(|s| s.other_players().any(|(other, _)| other == key))
-        {
-            self.change_accounts(AccountAction::SwitchPlayer(key), cx);
-            return;
-        }
         if !self.has_player(key) {
             return;
         }
-        self.change_accounts(
-            AccountAction::Select {
-                launcher: key.launcher(),
-                id: Some(key.id()),
-            },
-            cx,
-        );
+        self.change_accounts(AccountAction::Select(Some(key)), cx);
     }
 
     fn has_player(&self, key: AccountKey) -> bool {
-        self.snapshot.as_ref().is_some_and(|snapshot| {
-            snapshot.launcher() == key.launcher()
-                && snapshot.iter().any(|account| account.id() == key.id())
-        })
+        self.snapshot
+            .as_ref()
+            .is_some_and(|snapshot| snapshot.iter().any(|a| a.key() == key))
     }
 
     pub(super) fn confirm_remove(
@@ -76,7 +61,7 @@ impl AccountsPanel {
     pub(super) fn reauthenticate(
         &mut self,
         key: AccountKey,
-        server: Option<(AccountId, String)>,
+        server: Option<(AccountKey, String)>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -84,12 +69,8 @@ impl AccountsPanel {
             return;
         }
         match key.id() {
-            AccountId::Microsoft(_) => {
-                self.sign_in(key.launcher(), Method::Browser, Some(key.id()), cx)
-            }
-            AccountId::Yggdrasil { .. } => {
-                self.open_third_party(key.launcher(), server, window, cx)
-            }
+            AccountId::Microsoft(_) => self.sign_in(Method::Browser, Some(key), cx),
+            AccountId::Yggdrasil { .. } => self.open_third_party(server, window, cx),
             AccountId::Offline(_) => return,
         }
         if self.dialog_step().is_some() {

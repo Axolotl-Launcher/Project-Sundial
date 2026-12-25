@@ -10,24 +10,17 @@ use crate::{
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, Div, ElementId, FontWeight,
-    QuietMenuItem, Window, card_loader, div, h_flex,
+    ActiveTheme, Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, Div, ElementId,
+    FontWeight, QuietMenuItem, Window, card_loader, div, h_flex,
     library::{self, Tone, button},
     list_meta, px, quiet_dropdown, v_flex,
 };
 
 impl RootView {
-    pub(super) fn instance_tile(
-        &self,
-        entry: &Instance,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
+    pub(super) fn instance_tile(&self, entry: &Instance, cx: &mut Context<'_, Self>) -> AnyElement {
         let path = entry.location().directory().to_owned();
-        let name = entry.name().to_owned();
-        let (cover, badge) = self.library.art.instance_art(entry, false, window, cx);
+        let (cover, badge) = self.library.art.instance_art(entry, false, cx);
         let launch = self.library_play(entry, false, cx);
-        let more = self.tile_actions(entry, cx);
         let title = h_flex()
             .w_full()
             .gap_1()
@@ -38,9 +31,9 @@ impl RootView {
                     .truncate()
                     .text_size(px(16.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(name),
+                    .child(entry.name().to_owned()),
             )
-            .child(more);
+            .child(self.tile_actions(entry, cx));
         let foot = v_flex()
             .w_full()
             .min_w_0()
@@ -57,12 +50,13 @@ impl RootView {
             .relative()
             .w_full()
             .min_w_0()
-            .rounded(px(17.))
+            .rounded(px(19.))
             .p(px(5.))
             .pb(px(15.))
             .bg(library::surface(cx))
+            .shadow(axlauncher_ui::panel_shadow(cx))
             .cursor_pointer()
-            .hover(|s| s.bg(axlauncher_ui::SurfaceLevels::current(cx).raised))
+            .hover(|s| s.bg(cx.theme().secondary_hover))
             .on_click(
                 cx.listener(move |view, _, window, cx| view.open_tile(&path, false, window, cx)),
             )
@@ -150,6 +144,7 @@ impl RootView {
         };
         button(id, if large { Tone::Strong } else { Tone::Normal }, cx)
             .disabled(disabled)
+            .when(!stopping && !disabled, |b| b.icon_color(cx.theme().link))
             .icon(icon)
             .label(tr(cx, label))
             .rounded_full()
@@ -290,13 +285,12 @@ impl RootView {
         &self,
         index: usize,
         entry: &Instance,
-        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
         use axlauncher_ui::{ListRowKind, list_meta_line, list_primary, list_row, list_title};
         let path = entry.location().directory().to_owned();
         let kind = ListRowKind::Instance;
-        let badge = self.library.art.instance_badge(entry, false, window, cx);
+        let badge = self.library.art.instance_badge(entry, false, cx);
         let title = list_title(kind, entry.name().to_owned(), false, cx);
         let root = entry.location().label(tr(cx, "settings.workspace.label"));
         let status = self.launches.get(&path).and_then(|(version, status)| {
@@ -333,7 +327,7 @@ impl RootView {
         )
         .debug_selector(|| format!("instance-row:{}", entry.name()))
         .cursor_pointer()
-        .hover(|s| s.bg(axlauncher_ui::SurfaceLevels::current(cx).raised))
+        .hover(|s| s.bg(cx.theme().list_hover))
         .on_click(cx.listener(move |view, _, window, cx| view.open_tile(&path, false, window, cx)))
         .child(
             badge

@@ -24,8 +24,8 @@ mod title_popup;
 mod title_tools;
 
 pub use home::{
-    home_account, home_dock, home_dock_actions, home_stat, home_stats, home_version_block,
-    home_version_loader,
+    home_account, home_backdrop, home_dock, home_dock_actions, home_stat, home_stats,
+    home_version_block, home_version_loader,
 };
 pub use indicators::{
     TagKind, category_chip, edge_tabs, navigation_rail, navigation_tile, navigation_tile_with_art,
@@ -55,6 +55,8 @@ use crate::{
 };
 
 pub const TITLE_BAR_HEIGHT: crate::Pixels = px(44.);
+/// Corner where the page surface meets the title bar and navigation rail.
+pub const PAGE_RADIUS: crate::Pixels = px(10.);
 const TITLE_BAR_START: crate::Pixels = px(18.);
 /// Room the macOS traffic lights take at the start of the bar.
 const TRAFFIC_LIGHT_INSET: crate::Pixels = px(80.);
@@ -70,7 +72,7 @@ const BRAND_MARK_SIZE: crate::Pixels = px(28.);
 const BRAND_TEXT: crate::Pixels = px(18.);
 const BRAND_LINE: crate::Pixels = px(24.);
 
-static BRAND_MARK: LazyLock<Arc<Image>> = LazyLock::new(|| {
+pub(crate) static BRAND_MARK: LazyLock<Arc<Image>> = LazyLock::new(|| {
     Arc::new(Image::from_bytes(
         ImageFormat::Png,
         include_bytes!("../../../packaging/icons/axolotl-launcher.png").to_vec(),
@@ -104,12 +106,17 @@ fn client_decorations() -> Option<crate::WindowDecorations> {
     cfg!(target_os = "linux").then_some(crate::WindowDecorations::Client)
 }
 
+pub struct TitleNavigation {
+    pub back: Option<Button>,
+    pub trail: Div,
+}
+
 /// Builds the 44px title bar with the brand mark and name and the window controls.
 ///
 /// `tools` sit before the window controls, in reading order.
 pub fn shell_title_bar(
     brand: impl Into<SharedString>,
-    trail: Div,
+    navigation: TitleNavigation,
     tools: Vec<AnyElement>,
     close_label: &'static str,
     exit_fullscreen_label: &'static str,
@@ -147,7 +154,7 @@ pub fn shell_title_bar(
                 .flex_shrink_0()
                 .child(brand_mark(brand, cx)),
         )
-        .child(title_path(trail, cx))
+        .child(breadcrumb::title_path(navigation, window, cx))
         .child(
             drag_region("shell-title-bar-drag", &dragging, window)
                 .min_w(px(54.))
@@ -236,23 +243,6 @@ fn drag_region(id: &'static str, dragging: &Entity<bool>, window: &Window) -> cr
                 window.show_window_menu(event.position);
             })
         })
-}
-fn title_path(trail: Div, cx: &App) -> Div {
-    h_flex()
-        .h_full()
-        .min_w_0()
-        .flex_shrink_1()
-        .mx_2()
-        .gap_2()
-        .child(
-            div()
-                .w(px(1.))
-                .h(px(17.))
-                .bg(cx.theme().border)
-                .flex_shrink_0(),
-        )
-        // Centering the top margin lowers the smaller glyphs by one logical pixel.
-        .child(trail.mt(px(2.)))
 }
 
 fn brand_mark(brand: impl Into<SharedString>, cx: &App) -> impl IntoElement {

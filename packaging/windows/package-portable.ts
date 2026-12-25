@@ -5,6 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "nod
 import { basename, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
+import { fontLicenses } from "../font-licenses.ts";
 
 const NODE_ARGUMENT_OFFSET = 2;
 
@@ -18,7 +19,12 @@ function packagePortable(executable: string, outputDirectory: string): void {
     copyFileSync(source, join(staging, basename(source)));
     mkdirSync(join(staging, ".axolotl"));
     writeFileSync(join(staging, ".axolotl", ".keep"), "");
-    const result = spawnSync("tar.exe", ["-a", "-cf", archive, "-C", staging, basename(source), ".axolotl"], {
+    mkdirSync(join(staging, "licenses"));
+    for (const { name, source: license } of fontLicenses) {
+      copyFileSync(license, join(staging, "licenses", name));
+    }
+    const entries = [basename(source), ".axolotl", "licenses"];
+    const result = spawnSync("tar.exe", ["-a", "-cf", archive, "-C", staging, ...entries], {
       stdio: "inherit",
       windowsHide: true,
     });

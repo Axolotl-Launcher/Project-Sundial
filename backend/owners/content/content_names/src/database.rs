@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::{
+    collections::{HashMap, hash_map::Entry},
     io::{self, Read},
     path::Path,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
 };
 
 use axlauncher_domain::content::ProjectRef;
@@ -14,7 +15,15 @@ use xz2::read::XzDecoder;
 
 use super::{NameIndex, Row};
 
-static INDEX: Mutex<Option<Arc<NameIndex>>> = Mutex::new(None);
+struct IndexCache {
+    live: Weak<NameIndex>,
+    retained: Option<Arc<NameIndex>>,
+}
+
+static INDEX: Mutex<IndexCache> = Mutex::new(IndexCache {
+    live: Weak::new(),
+    retained: None,
+});
 
 #[derive(Debug, thiserror::Error)]
 pub enum NameIndexError {
@@ -32,13 +41,29 @@ pub enum NameIndexError {
 
 /// The bundled index is decoded on the first lookup and shared by all data roots.
 pub fn embedded() -> Result<Arc<NameIndex>, NameIndexError> {
-    let mut index = INDEX.lock().map_err(|_| NameIndexError::Lock)?;
-    if let Some(index) = index.as_ref() {
-        return Ok(Arc::clone(index));
-    }
-    let loaded = Arc::new(load_embedded()?);
-    *index = Some(Arc::clone(&loaded));
-    Ok(loaded)
+    let mut cache = INDEX.lock().map_err(|_| NameIndexError::Lock)?;
+    let index = match cache.live.upgrade() {
+        Some(index) => index,
+        None => {
+            let index = Arc::new(load_embedded()?);
+            cache.live = Arc::downgrade(&index);
+            index
+        }
+    };
+    cache.retained = Some(Arc::clone(&index));
+    Ok(index)
+}
+
+/// Active requests keep their index until the last reader finishes. A new lookup
+/// can still share that index while it is alive.
+pub fn release_unused_index() -> Result<(), NameIndexError> {
+    let retained = INDEX
+        .lock()
+        .map_err(|_| NameIndexError::Lock)?
+        .retained
+        .take();
+    drop(retained);
+    Ok(())
 }
 
 impl NameIndex {
@@ -54,26 +79,7 @@ impl NameIndex {
             return Err(NameIndexError::Schema(version));
         }
         let mut index = Self::default();
-        let mut names = connection
-            .prepare(
-                "SELECT project.reference, name.zh, name.en, name.abbreviations,
-                COALESCE((SELECT group_concat(tag.value, '|') FROM tag WHERE tag.name_id = name.id), '')
-                FROM project JOIN name ON name.id = project.name_id ORDER BY project.reference",
-            )?;
-        let rows = names.query_map([], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, String>(3)?,
-                row.get::<_, String>(4)?,
-            ))
-        })?;
-        for row in rows {
-            let (reference, zh, en, aliases, tags) = row?;
-            let project = ProjectRef::parse(&reference).ok_or(NameIndexError::InvalidData)?;
-            index.add_row(project, Row::new(zh, en, &aliases, &tags));
-        }
+        index.load_rows(connection)?;
         let mut pairs = connection
             .prepare("SELECT modrinth_ref, curseforge_ref FROM project_pair ORDER BY 1")?;
         let rows = pairs.query_map([], |row| {
@@ -86,6 +92,37 @@ impl NameIndex {
             index.add_pair(modern, forge)?;
         }
         Ok(index)
+    }
+
+    fn load_rows(&mut self, connection: &Connection) -> Result<(), NameIndexError> {
+        let mut names = connection.prepare(
+            "SELECT project.reference, name.id, name.zh, name.en, name.abbreviations,
+             COALESCE((SELECT group_concat(tag.value, '|') FROM tag WHERE tag.name_id = name.id), '')
+             FROM project JOIN name ON name.id = project.name_id ORDER BY project.reference",
+        )?;
+        let mut by_id = HashMap::new();
+        let mut rows = names.query([])?;
+        while let Some(row) = rows.next()? {
+            let reference = row.get::<_, String>(0)?;
+            let project = ProjectRef::parse(&reference).ok_or(NameIndexError::InvalidData)?;
+            let name = match by_id.entry(row.get::<_, i64>(1)?) {
+                Entry::Occupied(entry) => entry.into_mut(),
+                Entry::Vacant(entry) => entry.insert(self.read_name(row)?),
+            };
+            self.add_row(project, Arc::clone(name));
+        }
+        Ok(())
+    }
+
+    fn read_name(&mut self, row: &rusqlite::Row<'_>) -> Result<Arc<Row>, NameIndexError> {
+        let name = Row::new(
+            row.get(2)?,
+            row.get(3)?,
+            &row.get::<_, String>(4)?,
+            &row.get::<_, String>(5)?,
+        );
+        self.terms.extend(name.terms().cloned());
+        Ok(Arc::new(name))
     }
 }
 

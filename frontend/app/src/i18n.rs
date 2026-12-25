@@ -6,6 +6,8 @@
 //! Catalog embedding, locale-tag lookup and interpolation belong to
 //! `axlauncher_i18n`. The UI crate shares the active locale across features.
 
+pub(crate) mod ago;
+
 use axlauncher_core::desktop::settings::LauncherLanguage;
 use axlauncher_i18n::SOURCE_LOCALE;
 use axlauncher_ui::{App, interface_locale, set_interface_locale};
@@ -16,12 +18,14 @@ fn locale(language: LauncherLanguage) -> &'static str {
     match language {
         LauncherLanguage::English => SOURCE_LOCALE,
         LauncherLanguage::SimplifiedChinese => "zh-CN",
+        LauncherLanguage::TraditionalChinese => "zh-TW",
     }
 }
 
 pub(crate) fn language(cx: &App) -> LauncherLanguage {
     match interface_locale(cx) {
         Some("zh-CN") => LauncherLanguage::SimplifiedChinese,
+        Some("zh-TW") => LauncherLanguage::TraditionalChinese,
         _ => LauncherLanguage::English,
     }
 }

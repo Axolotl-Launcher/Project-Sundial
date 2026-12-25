@@ -7,7 +7,8 @@ use axlauncher_core::desktop::settings::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, Button, Context, Disableable, IntoElement, Label, Sizable, Window, h_flex, v_flex,
+    ActiveTheme, AnyElement, Button, Context, Disableable, IntoElement, Label, Sizable, Window,
+    h_flex,
 };
 use std::path::{Path, PathBuf};
 
@@ -25,8 +26,13 @@ impl RootView {
     ) -> AnyElement {
         let roots = self
             .settings
-            .iter()
-            .flat_map(SettingsSnapshot::minecraft_roots);
+            .as_ref()
+            .map(SettingsSnapshot::minecraft_roots);
+        let message = match &roots {
+            Some(roots) if roots.len() == 0 => Some("settings.minecraft-roots.empty"),
+            None => Some("settings.load-error"),
+            _ => None,
+        };
         let disabled = read_only || self.root_editing;
         let add = axlauncher_ui::library::button(
             "add-minecraft-root",
@@ -37,11 +43,25 @@ impl RootView {
         .label(tr(cx, "settings.minecraft-roots.add"))
         .disabled(disabled)
         .on_click(cx.listener(|view, _, window, cx| view.choose_minecraft_root(window, cx)));
-        v_flex()
-            .gap_1()
-            .children(roots.map(|root| Self::minecraft_root_row(root, disabled, cx)))
-            .child(h_flex().child(add))
-            .into_any_element()
+        axlauncher_ui::library::settings_group_with_actions(
+            tr(cx, "settings.minecraft-roots.title"),
+            axlauncher_ui::DesignIcon::Boxes,
+            Some(add),
+            cx,
+        )
+        .children(message.map(|key| {
+            Label::new(tr(cx, key))
+                .id("minecraft-roots-status")
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+        }))
+        .children(
+            roots
+                .into_iter()
+                .flatten()
+                .map(|root| Self::minecraft_root_row(root, disabled, cx)),
+        )
+        .into_any_element()
     }
 
     fn minecraft_root_row(

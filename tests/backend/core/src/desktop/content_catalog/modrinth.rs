@@ -13,14 +13,12 @@ fn data_pack_filter_survives_pagination_as_a_project_type_facet() {
         16,
     )
     .unwrap();
-    assert_eq!(request.parameters(), ("terralith", 16, PAGE_SIZE));
-    assert_eq!(request.facets.len(), 1);
-    assert_eq!(request.facets[0].len(), 1);
-    assert_eq!(
-        request.facets[0][0].expression(request.method),
-        "project_type:datapack"
-    );
-    assert_eq!(request.sort().as_str(), "downloads");
+    let parameters = request.parameters();
+    assert_eq!(parameters.query, "terralith");
+    assert_eq!(parameters.offset, 16);
+    assert_eq!(parameters.limit, PAGE_SIZE);
+    assert_eq!(parameters.facets, [vec!["project_type:datapack"]]);
+    assert_eq!(parameters.index, "downloads");
 }
 
 #[test]
@@ -40,18 +38,8 @@ fn instance_search_requires_the_exact_version_and_any_supported_loader() {
         0,
     )
     .unwrap();
-    let facets: Vec<Vec<_>> = request
-        .facets
-        .iter()
-        .map(|group| {
-            group
-                .iter()
-                .map(|facet| facet.expression(request.method))
-                .collect()
-        })
-        .collect();
     assert_eq!(
-        facets,
+        request.parameters().facets,
         [
             vec!["project_type:mod"],
             vec!["versions:1.21.1"],

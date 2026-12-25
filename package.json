@@ -8,6 +8,7 @@
   },
   "scripts": {
     "build": "node scripts/desktop.ts build",
+    "build:release": "node scripts/desktop.ts build:release",
     "dev": "node scripts/turbo.ts dev",
     "dev:windows": "turbo run dev --filter=@axlauncher/platform-windows",
     "dev:linux": "turbo run dev --filter=@axlauncher/platform-linux",

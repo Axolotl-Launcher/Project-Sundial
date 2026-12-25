@@ -28,6 +28,7 @@ use self::content::{ContentTasks, DirectoryHold, FOLDER_RELEASE_TIMEOUT};
 use self::pipeline::command_pipeline;
 use super::downloads::DownloadCenter;
 
+pub(super) mod accounts;
 mod completion;
 pub mod content;
 mod delivery;
@@ -35,6 +36,7 @@ mod launch_access;
 mod lifecycle;
 mod observability;
 mod pipeline;
+pub(super) mod rooms;
 mod subscription;
 mod workers;
 
@@ -55,6 +57,9 @@ pub use workers::WorkerEvent;
 /// An application-owned event context shared by desktop services.
 #[derive(Clone)]
 pub struct DesktopEvents {
+    rooms: rooms::Registry,
+    worlds: axlauncher_multiplayer::Worlds,
+    accounts: axlauncher_accounts::AccountRuntime,
     bus: EventBus,
     downloads: DownloadCenter,
     network_root: Arc<Mutex<Option<EventScope>>>,
@@ -84,6 +89,7 @@ pub(super) struct RootEvents {
 
 #[derive(PartialEq, Eq, Hash)]
 enum EventRoot {
+    Accounts(Option<PathBuf>),
     Data(PathBuf),
     Profiles(PathBuf),
 }
@@ -132,6 +138,9 @@ impl DesktopEvents {
         instrumentation: Arc<Instrumentation>,
     ) -> Self {
         Self {
+            rooms: rooms::Registry::default(),
+            worlds: axlauncher_multiplayer::Worlds::default(),
+            accounts: axlauncher_accounts::AccountRuntime::default(),
             commands: BackendScheduler::new(runtime.clone(), Limits::default()),
             downloads: DownloadCenter::new(bus.clone(), runtime),
             network_root: Arc::default(),
@@ -294,6 +303,16 @@ impl DesktopEvents {
         self.events_for_root(EventRoot::Data(path.to_path_buf()))
     }
 
+    pub(super) fn account_runtime(&self) -> axlauncher_accounts::AccountRuntime {
+        self.accounts.clone()
+    }
+    pub(super) fn stop_accounts(&self) -> Option<std::thread::JoinHandle<()>> {
+        self.accounts.shutdown()
+    }
+
+    pub(super) fn account_events(&self, home: Option<&Path>) -> Arc<RootEvents> {
+        self.events_for_root(EventRoot::Accounts(home.map(Path::to_owned)))
+    }
     pub(super) fn profile_events(&self, path: &Path) -> Arc<RootEvents> {
         self.events_for_root(EventRoot::Profiles(path.to_path_buf()))
     }

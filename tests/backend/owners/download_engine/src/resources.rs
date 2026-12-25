@@ -22,3 +22,16 @@ fn simultaneous_reads_share_one_bandwidth_budget() {
             assert!(started.elapsed() >= Duration::from_millis(250));
         });
 }
+
+#[test]
+fn host_admission_shares_usage_but_respects_each_purpose_limit() {
+    let hosts = super::Quotas::default();
+    let narrow = hosts.for_key("official", std::num::NonZeroUsize::MIN);
+    let wide = hosts.for_key("official", std::num::NonZeroUsize::new(2).unwrap());
+    let first = wide.try_lease().unwrap();
+    assert!(narrow.full());
+    let second = wide.try_lease().unwrap();
+    assert!(wide.full());
+    drop((first, second));
+    assert!(!narrow.full());
+}

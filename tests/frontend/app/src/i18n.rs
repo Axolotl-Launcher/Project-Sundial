@@ -24,6 +24,15 @@ fn the_active_language_global_decides_which_catalog_tr_reads() {
         cx.update(|cx| language(cx)),
         LauncherLanguage::SimplifiedChinese
     );
+    cx.update(|cx| set_language(LauncherLanguage::TraditionalChinese, cx));
+    assert_eq!(
+        cx.update(|cx| language(cx)),
+        LauncherLanguage::TraditionalChinese
+    );
+    assert_eq!(
+        cx.update(|cx| tr(cx, "screenshots.search")),
+        "搜尋檔名或執行個體"
+    );
     cx.quit();
 }
 

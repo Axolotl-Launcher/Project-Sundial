@@ -55,22 +55,30 @@ fn desktop(cx: &TestAppContext, data: DataDir, events: DesktopEvents) -> Entity<
 }
 
 #[test]
-fn profile_creation_failure_reaches_the_normal_page_feedback() {
+fn operation_toasts_merge_repeats_and_keep_errors_until_dismissed() {
+    use axlauncher_ui::{ActiveTheme, Anchor, WindowExt};
     let fixture = tempfile::tempdir().unwrap();
     let data = DataDir::isolated(fixture.path()).unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
     let app = TestAppContext::single();
-    let view = desktop(&app, data, lifecycle.events());
-    app.update(|cx| {
-        view.update(cx, |view, cx| {
+    let (handle, view) = desktop_window(&app, data, lifecycle.events());
+    let mut window = VisualTestContext::from_window(handle, &app);
+    view.update(&mut window, |view, cx| {
+        for _ in 0..2 {
             view.show_creation("Fixture", Err("Profile could not be created".into()), cx);
-            assert_eq!(
-                view.operation_feedback,
-                Some(Err("Profile could not be created".into()))
-            );
-        });
+        }
+        view.show_operation_success("Saved".into());
     });
-    app.run_until_parked();
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    window.run_until_parked();
+    window.update(|w, cx| {
+        assert_eq!(cx.theme().notification.placement, Anchor::BottomRight);
+        assert_eq!(cx.theme().notification.max_items, 3);
+        assert_eq!(w.notifications(cx).len(), 2);
+    });
+    app.executor().advance_clock(Duration::from_secs(7));
+    window.run_until_parked();
+    window.update(|w, cx| assert_eq!(w.notifications(cx).len(), 1));
     app.quit();
 }
 
@@ -101,6 +109,7 @@ fn entering_instances_and_reactivating_the_window_discover_external_profiles() {
     visual.update(|window, _| window.activate_window());
     wait_for_instance(&cx, &view, &second);
     assert_selection(&cx, &view, Some(&first));
+    drop(view);
     cx.quit();
 }
 
@@ -108,10 +117,19 @@ fn wait_for_instance(cx: &TestAppContext, view: &Entity<RootView>, directory: &P
     let deadline = Instant::now() + DEADLINE;
     loop {
         cx.run_until_parked();
-        if cx.read(|cx| view.read(cx).instances.find(directory).is_some()) {
+        // Discovery starts two artwork queries. A late reply can wake GPUI during quit.
+        if cx.read(|cx| {
+            let root = view.read(cx);
+            root.instances
+                .find(directory)
+                .is_some_and(|entry| root.artwork_loaded(entry))
+        }) {
             return;
         }
-        assert!(Instant::now() < deadline, "instance was not discovered");
+        assert!(
+            Instant::now() < deadline,
+            "discovery or artwork did not finish for {directory:?}"
+        );
         std::thread::sleep(Duration::from_millis(10));
     }
 }
@@ -173,15 +191,13 @@ fn committed_removal_refreshes_the_list_once_and_ignores_older_delivery() {
             ),
         )
         .unwrap();
-    let first = create(&instances, "First");
-    let last = create(&instances, "Second");
-    let foreign = DesktopInstances::new(
-        DataDir::isolated(root.path().join("foreign")).unwrap(),
-        &events,
-    );
-    let foreign_profile = create(&foreign, "Other");
+    let first = create(&data, "First");
+    let last = create(&data, "Second");
+    let foreign_data = DataDir::isolated(root.path().join("foreign")).unwrap();
+    let foreign = DesktopInstances::new(foreign_data.clone(), &events);
+    let foreign_profile = create(&foreign_data, "Other");
     let cx = TestAppContext::single();
-    let view = desktop(&cx, data, events.clone());
+    let view = desktop(&cx, data.clone(), events.clone());
     cx.run_until_parked();
     assert!(instances.delete(&first, id(&foreign_profile)).is_err());
     assert_selection(&cx, &view, Some(&first));
@@ -203,7 +219,7 @@ fn committed_removal_refreshes_the_list_once_and_ignores_older_delivery() {
     let recent = remove(&instances, &last, &received);
     cx.run_until_parked();
     assert_selection(&cx, &view, None);
-    let unrelated = create(&instances, "Unrelated");
+    let unrelated = create(&data, "Unrelated");
     let foreign = (foreign.scope(), NonZeroU64::MAX, recent.2);
     assert_ignores_deliveries(&cx, &view, &unrelated, [recent, old, foreign]);
     cx.quit();
@@ -304,12 +320,12 @@ fn workspace_commit(data: &DataDir, events: &DesktopEvents) -> Change {
             ),
         )
         .unwrap();
-    create(&workspace, "Fixture");
+    crate::commit_profile_rename(data, events, "Fixture");
     received.recv_timeout(DEADLINE).unwrap()
 }
 
-fn create(instances: &DesktopInstances, name: &str) -> std::path::PathBuf {
-    futures::executor::block_on(instances.submit_create(name.into(), Game::new("1.21.11"))).unwrap()
+fn create(data: &DataDir, name: &str) -> std::path::PathBuf {
+    profile::create(data.path(DataPath::Profiles), name, Game::new("1.21.11")).unwrap()
 }
 
 fn register_minecraft(
@@ -428,5 +444,5 @@ fn a_folder_move_keeps_the_selected_row_when_a_sibling_shares_its_uuid() {
 }
 
 fn select_moved(view: &mut RootView, id: Option<InstanceId>, destination: &std::path::Path) {
-    view.select_moved(id, |path| path == destination);
+    view.select_committed_instance(id, |path| path == destination);
 }

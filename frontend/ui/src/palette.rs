@@ -1,17 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::{borrow::Cow, rc::Rc};
+use std::{borrow::Cow, io, rc::Rc};
 
-use crate::{ActiveTheme, App, Hsla, kit, palette_colors, rgb, tokens};
+use crate::{ActiveTheme, App, Hsla, SharedString, fonts, kit, palette_colors, rgb, tokens};
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode, ThemeRegistry};
-
-// Linux installations may have no CJK fonts available to the text system.
-#[cfg(target_os = "linux")]
-const BUNDLED_UI_FONT: Option<(&str, &[u8])> =
-    Some(("Noto Sans SC", include_bytes!("../assets/NotoSansSC.ttf")));
-#[cfg(not(target_os = "linux"))]
-const BUNDLED_UI_FONT: Option<(&str, &[u8])> = None;
 
 /// Axolotl's desktop appearance modes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,31 +21,51 @@ impl Palette {
         }
     }
 
-    /// Initialises every kit layer and installs this palette before rendering.
+    /// Initialises Kit with the platform font for views that do not need bundled faces.
     pub fn install(self, cx: &mut App) {
         kit::init(cx);
-        if let Some((_, bytes)) = BUNDLED_UI_FONT
-            && let Err(error) = cx.text_system().add_fonts(vec![Cow::Borrowed(bytes)])
-        {
-            tracing::warn!(%error, "failed to register the bundled UI font");
-        }
         self.apply(cx);
+    }
+
+    /// Both the main and relocation windows inherit these faces on their first draw.
+    pub fn install_with_fonts(self, cx: &mut App, faces: io::Result<Vec<Vec<u8>>>) {
+        kit::init(cx);
+        let registered = faces.map_err(Into::into).and_then(|fonts| {
+            cx.text_system()
+                .add_fonts(fonts.into_iter().map(Cow::Owned).collect())
+        });
+        let family = match registered {
+            Ok(()) => fonts::FAMILY.into(),
+            Err(error) => {
+                tracing::warn!(%error, "could not load the bundled UI fonts, keeping the platform font");
+                cx.theme().font_family.clone()
+            }
+        };
+        self.apply_with_font(cx, family);
     }
 
     /// Applies this palette and refreshes existing windows without replacing their state.
     pub fn apply(self, cx: &mut App) {
+        self.apply_with_font(cx, cx.theme().font_family.clone());
+    }
+
+    fn apply_with_font(self, cx: &mut App, family: SharedString) {
         let registry = ThemeRegistry::global(cx);
         let base = match self {
             Self::Dark => registry.default_dark_theme(),
             Self::Light => registry.default_light_theme(),
         };
-        let config = Rc::new(self.configure(base));
+        let mut config = self.configure(base);
+        config.font_family = Some(family);
+        let config = Rc::new(config);
         Theme::update(cx, |theme| {
             theme.apply_config(&config);
             theme.motion.duration_normal = std::time::Duration::from_millis(200);
             theme.motion.distance_short = crate::rems(0.75);
             theme.motion.easing_enter = tokens::DECELERATE_MIN;
             theme.notification.width = tokens::TOAST_WIDTH;
+            theme.notification.placement = crate::Anchor::BottomRight;
+            theme.notification.max_items = 3;
         });
     }
 
@@ -81,30 +94,27 @@ impl Palette {
     fn configure(self, base: &ThemeConfig) -> ThemeConfig {
         let mut config = base.clone();
         config.name = match self {
-            Self::Dark => "Axolotl Dark",
-            Self::Light => "Axolotl Light",
+            Self::Dark => "Axolotl-2.0 Dark",
+            Self::Light => "Axolotl-2.0 Light",
         }
         .into();
-        if let Some((family, _)) = BUNDLED_UI_FONT {
-            config.font_family = Some(family.into());
-        }
         config.radius = Some(8);
         config.radius_lg = Some(14);
         let colors = self.colors();
         let list = self.list_colors();
         let theme = &mut config.colors;
-        theme.background = Some(colors.workspace.into());
+        theme.background = solid(colors.workspace);
         theme.title_bar = Some(colors.chrome().into());
-        theme.title_bar_border = Some(colors.border.into());
+        theme.title_bar_border = solid(colors.panel_edge);
         theme.sidebar = Some(colors.chrome().into());
-        theme.sidebar_border = Some(colors.border.into());
+        theme.sidebar_border = solid(colors.panel_edge);
         theme.sidebar_foreground = solid(colors.icon_button_foreground);
         theme.sidebar_accent = solid(colors.nav_selected);
-        theme.sidebar_accent_foreground = Some(colors.foreground.into());
+        theme.sidebar_accent_foreground = solid(colors.accent_text);
         theme.foreground = Some(colors.foreground.into());
-        theme.muted = solid(colors.card);
+        theme.muted = solid(colors.tag);
         theme.muted_foreground = Some(colors.muted_text.into());
-        theme.group_box = solid(colors.card);
+        theme.group_box = solid(colors.pane);
         theme.group_box_foreground = Some(colors.foreground.into());
         theme.group_box_title_foreground = Some(colors.foreground.into());
         theme.border = Some(colors.border.into());
@@ -141,10 +151,10 @@ impl Palette {
         let colors = self.colors();
         let theme = &mut config.colors;
         theme.tab_bar = Some(colors.chrome().into());
-        theme.tab_active = Some(colors.workspace.into());
+        theme.tab_active = theme.background.clone();
         theme.tab_active_foreground = Some(colors.foreground.into());
         theme.tab_foreground = Some(colors.muted_text.into());
-        theme.tab_bar_segmented = Some(colors.field().into());
+        theme.tab_bar_segmented = solid(colors.menu_picker_well);
         theme.switch = Some(colors.switch_track.into());
         theme.switch_thumb = Some(tokens::SWITCH_ON_THUMB.into());
         theme.popover = solid(colors.menu_bg);
@@ -154,11 +164,11 @@ impl Palette {
         theme.accent = solid(colors.menu_selected_bg);
         theme.accent_foreground = Some(colors.foreground.into());
         theme.success = solid(colors.teal);
-        theme.success_foreground = Some(colors.workspace.into());
+        theme.success_foreground = solid(colors.on_teal);
         theme.list = solid(list.odd);
         theme.list_even = solid(list.even);
         theme.list_active = solid(list.selected);
-        theme.list_head = solid(colors.card);
+        theme.list_head = solid(colors.pane);
         theme.list_hover = Some(colors.secondary_hover.into());
         theme.list_active_border = Some(colors.border.into());
         theme.table = theme.list.clone();
@@ -173,6 +183,17 @@ impl Palette {
 
 fn solid(color: u32) -> Option<crate::SharedString> {
     Some(format!("#{color:06x}").into())
+}
+
+/// Opaque background behind missing-cover fallbacks, as RGB bytes.
+/// Blurred icon backdrops flatten transparent pixels over this color.
+pub fn cover_fallback_background(cx: &App) -> [u8; 3] {
+    let color = Palette::current(cx).colors().project_cover;
+    [
+        ((color >> 16) & 0xff) as u8,
+        ((color >> 8) & 0xff) as u8,
+        (color & 0xff) as u8,
+    ]
 }
 
 pub(crate) fn overlay_surface(cx: &App) -> Hsla {

@@ -33,6 +33,21 @@ pub struct StartupState {
     pub notice: Option<String>,
 }
 
+impl StartupState {
+    /// Loads cached fonts when data paths are available. If startup could not
+    /// resolve them, decode in memory so the error notice is still readable.
+    pub fn load_fonts(
+        &self,
+        digests: &[[u8; 32]],
+        unpack: impl FnOnce() -> io::Result<Vec<Vec<u8>>>,
+    ) -> io::Result<Vec<Vec<u8>>> {
+        match &self.paths {
+            Some(paths) => axlauncher_storage::cached_fonts(&paths.0, digests, unpack),
+            None => unpack(),
+        }
+    }
+}
+
 /// Everything the frontend needs from a completed desktop bootstrap.
 pub struct StartupSnapshot {
     pub state: StartupState,
@@ -332,19 +347,31 @@ fn finish_startup(
         state.paths.as_ref().map(|data| &data.0),
         SettingsSnapshot::instance_roots(state.settings.as_ref()),
     );
-    let (storage, account) = match state.paths {
-        None => (StageStatus::Failed, StageStatus::Unavailable),
+    let storage = match state.paths {
+        None => StageStatus::Failed,
         Some(_)
             if instances
                 .iter()
                 .any(|(_, result)| !result.issues.is_empty()) =>
         {
-            (StageStatus::Partial, StageStatus::Deferred)
+            StageStatus::Partial
         }
-        Some(_) => (StageStatus::Ready, StageStatus::Deferred),
+        Some(_) => StageStatus::Ready,
     };
     lifecycle.observe(Stage::Storage, storage);
-    lifecycle.observe(Stage::Identity, account);
+    if let Some(paths) = &state.paths
+        && let Err(error) = axlauncher_storage::sweep_partial_downloads(
+            &paths.0,
+            axlauncher_storage::PartialPolicy::default(),
+        )
+    {
+        tracing::warn!(%error, "could not sweep partial downloads");
+    }
+    let account = if axlauncher_storage::AccountPaths::context().is_ok() {
+        StageStatus::Deferred
+    } else {
+        StageStatus::Unavailable
+    };
     lifecycle.observe(Stage::Accounts, account);
     lifecycle.observe(Stage::ContentProviders, StageStatus::Deferred);
     let modpacks = modpack_client(&events);
@@ -370,6 +397,7 @@ fn activate_network_settings(
     };
     let root = events.root_events(paths.identity());
     events.activate_network_settings(&root, version, || {
+        axlauncher_download_engine::DownloadEngine::shared().initialize_storage(paths.0.clone());
         SettingsSnapshot::apply_network_settings(state.settings.as_ref());
     })
 }

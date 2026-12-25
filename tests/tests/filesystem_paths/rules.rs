@@ -1,4 +1,26 @@
+use std::path::Path;
 use syn::UseTree;
+
+#[test]
+fn partial_download_suffixes_are_owned_by_storage_layout() {
+    use std::process::Command;
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let output = Command::new("git")
+        .current_dir(root)
+        .args(["grep", "-l"])
+        .arg([".axl", "-part"].concat())
+        .args(["--", "*.rs"])
+        .output()
+        .expect("search tracked Rust sources");
+    assert!(output.status.success());
+    let files = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        files
+            .lines()
+            .all(|path| path.starts_with("backend/owners/storage/layout/src/")),
+        "partial-download suffix escaped storage layout: {files}"
+    );
+}
 
 pub(super) const SOURCE_ROOTS: [&str; 7] = [
     "backend",

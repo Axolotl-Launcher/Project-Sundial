@@ -10,7 +10,7 @@ use axlauncher_network_spi::auth::ApiKey;
 
 #[test]
 fn fallen_proxy_preserves_minecraft_methods_paths_and_queries() {
-    let host = ServiceHost::parse("proxy.example.invalid").unwrap();
+    let host = "proxy.example.invalid".parse::<ServiceHost>().unwrap();
     for (path, body) in [
         ("/launcher/login", Some(Body::Json("{}".into()))),
         ("/entitlements/license?requestId=test", None),
@@ -30,7 +30,7 @@ fn fallen_proxy_preserves_minecraft_methods_paths_and_queries() {
 
 #[test]
 fn fallen_proxy_only_accepts_marked_official_minecraft_service_requests() {
-    let host = ServiceHost::parse("proxy.example.invalid").unwrap();
+    let host = "proxy.example.invalid".parse::<ServiceHost>().unwrap();
     let unmarked = Request::new(
         "https://api.minecraftservices.com/minecraft/profile",
         "test",
@@ -77,7 +77,7 @@ async fn sends_api_key_and_user_agent_and_only_returns_safe_error_metadata() {
     let expected = key.clone();
     let (url, server) =
         serve_once(move |stream, _, headers| reject_request(stream, headers, &expected));
-    let request = Request::keyed(&url, "Axolotl-Launcher/test", &key);
+    let request = Request::keyed(&url, "Axolotl-2.0/test", &key);
     let response = loopback(Duration::from_secs(3))
         .send(request)
         .await
@@ -96,7 +96,7 @@ fn reject_request(stream: &mut TcpStream, headers: Vec<(String, String)>, key: &
     };
     let echo = key.expose_secret();
     assert!(has_header("x-api-key", echo));
-    assert!(has_header("user-agent", "Axolotl-Launcher/test"));
+    assert!(has_header("user-agent", "Axolotl-2.0/test"));
     write!(
         stream,
         "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 12\r\n\

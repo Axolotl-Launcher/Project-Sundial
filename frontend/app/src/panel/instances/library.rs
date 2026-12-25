@@ -8,7 +8,7 @@ use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, Div, Entity, InputEvent, InputState, IntoElement, Label,
-    PageLayout, ScrollableElement, Window, div, motion, v_flex,
+    PageLayout, Window, div, motion, page_scroll, v_flex,
 };
 use std::collections::BTreeMap;
 
@@ -19,6 +19,7 @@ mod browser;
 mod cards;
 mod settings;
 mod toolbar;
+mod wallpapers;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Sort {
@@ -45,6 +46,7 @@ pub(in crate::panel) struct Library {
     creating: bool,
     browser: Option<Entity<browser::Browser>>,
     art: artwork_cache::Artwork,
+    wallpapers: wallpapers::Gallery,
     scroll: axlauncher_ui::ScrollHandle,
 }
 
@@ -60,7 +62,8 @@ impl RootView {
             filters: Filters::default(),
             creating: false,
             browser: None,
-            art: artwork_cache::Artwork::new(cx),
+            art: artwork_cache::Artwork::default(),
+            wallpapers: wallpapers::Gallery::new(cx),
             scroll: axlauncher_ui::ScrollHandle::new(),
         }
     }
@@ -161,7 +164,7 @@ impl RootView {
         for (group, entries) in groups {
             body = body
                 .children((!group.is_empty()).then(|| Label::new(group).text_sm()))
-                .child(self.library_group(entries, width, window, cx));
+                .child(self.library_group(entries, width, cx));
         }
         let empty = if self.instances.entries().next().is_none() {
             "instances.empty"
@@ -178,14 +181,7 @@ impl RootView {
             }))
             .child(self.library_header(count, window, cx))
             .child(
-                v_flex()
-                    .id("instance-library-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .track_scroll(&self.library.scroll)
-                    .vertical_scrollbar(&self.library.scroll)
-                    .child(content),
+                page_scroll("instance-library-scroll", content).track_scroll(&self.library.scroll),
             )
             .into_any_element()
     }
@@ -226,7 +222,6 @@ impl RootView {
         &self,
         entries: Vec<&Instance>,
         width: f32,
-        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
         if self.library.filters.list {
@@ -239,7 +234,7 @@ impl RootView {
                     entries
                         .iter()
                         .enumerate()
-                        .map(|(index, entry)| self.render_instance(index, entry, window, cx)),
+                        .map(|(index, entry)| self.render_instance(index, entry, cx)),
                 );
         }
         let columns = ((width / 313.).floor() as u16).max(1);
@@ -250,7 +245,7 @@ impl RootView {
             .gap_3()
             .flex_shrink_0();
         for entry in entries {
-            grid = grid.child(self.instance_tile(entry, window, cx));
+            grid = grid.child(self.instance_tile(entry, cx));
         }
         grid
     }
@@ -259,7 +254,7 @@ impl RootView {
         self.library.browser = None;
     }
 
-    fn open_tile(
+    pub(super) fn open_tile(
         &mut self,
         path: &std::path::Path,
         settings: bool,

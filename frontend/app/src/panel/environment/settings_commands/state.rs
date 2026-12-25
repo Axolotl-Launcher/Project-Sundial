@@ -3,9 +3,8 @@
 
 //! Applying a settings snapshot to the panels that render it.
 
-use axlauncher_core::desktop::bootstrap::{DataRoot, LoadedDataRoot};
+use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::events::EventView;
-use axlauncher_core::desktop::instance_model::{InstanceDiscovery, InstanceRoot};
 use axlauncher_core::desktop::settings::{SettingsClient, SettingsCommitted, SettingsSnapshot};
 use axlauncher_ui::{Context, Window};
 
@@ -94,48 +93,10 @@ impl RootView {
         self.reload_sources(window, cx);
     }
 
-    pub(in crate::panel) fn apply_loaded(
-        &mut self,
-        loaded: LoadedDataRoot,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> bool {
-        let scope = loaded.scope();
-        let version = loaded.state_version();
-        if self
-            .last_settings_commit
-            .is_some_and(|(applied_scope, applied)| {
-                scope == applied_scope && version < Some(applied)
-            })
-        {
-            return false;
-        }
-        if !loaded.activate_network_settings(&self.events) {
-            return false;
-        }
-        let (state, settings, instances) = loaded.into_parts();
-        self.update_loaded(state, Some(settings), Some(instances), window, cx);
-        self.last_settings_commit = version.map(|version| (scope, version));
-        self.check_instance_directories(cx);
-        true
-    }
-
     fn apply_paths(
         &mut self,
         loaded: Loaded,
         settings_client: Option<SettingsClient>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.update_loaded(loaded, settings_client, None, window, cx);
-        self.check_instance_directories(cx);
-    }
-
-    fn update_loaded(
-        &mut self,
-        loaded: Loaded,
-        settings_client: Option<SettingsClient>,
-        instances: Option<Vec<(InstanceRoot, InstanceDiscovery)>>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -171,9 +132,8 @@ impl RootView {
         self.configure_instance_destinations(window, cx);
         self.bind_instance_events(cx);
         self.apply_launcher_language(language, window, cx);
-        self.accounts.update(cx, |accounts, cx| {
-            accounts.reload(self.paths.as_ref(), same_data, window, cx)
-        });
+        self.accounts
+            .update(cx, |accounts, cx| accounts.reload(self.paths.as_ref(), cx));
         self.reload_sources(window, cx);
         self.notice = loaded.notice;
         self.theme = self
@@ -190,14 +150,10 @@ impl RootView {
             .map(|settings| settings.default_game_language().to_owned())
             .unwrap_or_default();
         self.game_language.set_value(game_language, window, cx);
-        if let Some(instances) = instances {
-            self.instances
-                .replace(instances, same_instances || same_data);
-        } else {
-            let roots = SettingsSnapshot::instance_roots(self.settings.as_ref());
-            self.instances.rebind(roots, same_data, same_instances);
-        }
+        let roots = SettingsSnapshot::instance_roots(self.settings.as_ref());
+        self.instances.rebind(roots, same_data, same_instances);
         self.finish_loaded(previous_selection, window, cx);
+        self.check_instance_directories(cx);
     }
 
     fn finish_loaded(

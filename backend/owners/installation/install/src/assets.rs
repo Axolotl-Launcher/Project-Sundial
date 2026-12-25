@@ -118,9 +118,8 @@ impl AssetIndexDocument {
 /// The library artifacts `libraries` names for `target` that are absent or the
 /// wrong size under `game_root`.
 ///
-/// The list includes jars that are never classpath entries, such as the native
-/// classifier archives a modern manifest declares: the game still needs them
-/// extracted, so an install that skipped them would leave `natives/` empty.
+/// Include archives needed for native extraction even when the manifest
+/// excludes them from the runtime classpath.
 pub fn missing_libraries(
     game_root: &GameDir,
     libraries: &[Library],
@@ -157,7 +156,7 @@ pub(crate) fn missing_library_files(
             }
             (missing_artifact(&path, &artifact) && destinations.insert(path.clone())).then(|| {
                 MissingFile {
-                    mode: axlauncher_download_spi::DownloadMode::Batch,
+                    purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
                     // An artifact without a URL stays in the plan, so the download
                     // reports it instead of the plan hiding it.
                     url: artifact.url.clone().unwrap_or_default(),
@@ -239,7 +238,7 @@ pub fn client_jar(
         Path::to_path_buf,
     );
     needs_download(&path, download.size).then(|| MissingFile {
-        mode: axlauncher_download_spi::DownloadMode::Batch,
+        purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
         url: download.url.clone(),
         path,
         sha1: download.sha1.clone(),
@@ -260,7 +259,7 @@ pub fn log_config(
     let client = version.logging.as_ref()?.client.as_ref()?;
     let path = game_root.version_path(&client.file.id, VersionPath::LogConfig);
     needs_download(&path, client.file.size).then(|| MissingFile {
-        mode: axlauncher_download_spi::DownloadMode::Batch,
+        purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
         url: client.file.url.clone(),
         path,
         sha1: client.file.sha1.clone(),
@@ -284,7 +283,7 @@ pub fn missing_assets(game_root: &GameDir, index: &AssetIndexDocument) -> Vec<Mi
             }
             let path = game_root.asset_object(hash)?;
             needs_download(&path, Some(object.size)).then(|| MissingFile {
-                mode: axlauncher_download_spi::DownloadMode::MinecraftAsset,
+                purpose: axlauncher_download_spi::DownloadPurpose::GameAsset,
                 url: format!("{ASSET_OBJECT_BASE}/{prefix}/{hash}"),
                 path,
                 sha1: Some(hash.clone()),

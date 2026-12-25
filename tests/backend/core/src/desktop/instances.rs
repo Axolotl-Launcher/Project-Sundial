@@ -12,6 +12,7 @@ use axlauncher_event::{
 use super::*;
 use crate::desktop::events::publish_reserved;
 use crate::desktop::instance_model::InstanceKey;
+use axlauncher_state::profile::Game;
 use std::num::NonZeroU64;
 use uuid::Uuid;
 
@@ -56,42 +57,8 @@ fn versioned_commit(event: &EventEnvelope<InstanceCommitted>) -> (u64, InstanceC
     )
 }
 
-#[test]
-fn instance_commands_deliver_one_scoped_terminal_for_success_and_failure() {
-    let lifecycle = crate::desktop::events::DesktopLifecycle::start().unwrap();
-    let events = lifecycle.events();
-    let temporary = tempfile::tempdir().unwrap();
-    let data = DataDir::isolated(temporary.path()).unwrap();
-    let instances = DesktopInstances::new(data, &events);
-    let other = DesktopInstances::new(
-        DataDir::isolated(temporary.path().join("other")).unwrap(),
-        &events,
-    );
-    let terminal = |event: &EventEnvelope<InstanceRequestSettled>| event.payload().succeeded();
-    let (_observe, settled) = observe(&events, instances.scope(), "instance-terminal", terminal);
-    let (_other, foreign) = observe(&events, other.scope(), "foreign-terminal", terminal);
-    let (_commits, commits) = observe(
-        &events,
-        instances.scope(),
-        "versioned-commit",
-        versioned_commit,
-    );
-    let created = futures::executor::block_on(
-        instances.submit_create("New instance".into(), Game::new("1.21.11")),
-    )
-    .unwrap();
-    assert!(created.is_dir());
-    assert_eq!(settled.try_recv(), Ok(true));
-    assert_eq!(commits.try_recv().unwrap().0, 1);
-
-    let failure =
-        futures::executor::block_on(instances.submit_create(String::new(), Game::new("1.21.11")));
-    assert!(failure.is_err());
-    assert_eq!(settled.try_recv(), Ok(false));
-    assert!(settled.try_recv().is_err());
-    assert!(foreign.try_recv().is_err());
-    assert!(commits.try_recv().is_err());
-}
+#[path = "instances/rename.rs"]
+mod rename;
 
 #[tokio::test]
 async fn profile_publication_and_session_selection_are_isolated_by_root() {
@@ -143,10 +110,31 @@ async fn profile_publication_and_session_selection_are_isolated_by_root() {
     assert!(other_commits.try_recv().is_err());
 }
 
+impl DesktopInstances {
+    pub(in crate::desktop) fn create_fixture(
+        &self,
+        name: &str,
+    ) -> Result<PathBuf, InstanceWriteError<ProfileWriteError>> {
+        let commits = self.begin_change(CommitSelection::MayChange)?;
+        let directory = profile::create(
+            self.data.path(DataPath::Profiles),
+            name,
+            Game::new("1.21.11"),
+        )
+        .map_err(InstanceWriteError::Write)?;
+        let id = directory.file_name().unwrap().to_str().unwrap();
+        commits.publish(
+            Some(profile_id(id)),
+            InstanceChange::Created(InstanceCreation::New),
+        );
+        Ok(directory)
+    }
+}
+
 fn create_profiles(instances: &DesktopInstances) -> (PathBuf, Profile) {
     let game = Game::new("1.21.11");
-    assert!(instances.create(" ", game.clone()).is_err());
-    let first = instances.create("First", game.clone()).unwrap();
+    assert!(instances.create_fixture(" ").is_err());
+    let first = instances.create_fixture("First").unwrap();
     let staged = StagedProfile::new(instances.data.path(DataPath::Profiles)).unwrap();
     let folder = ProfileFolderName::new("imported").unwrap();
     let second = instances
@@ -271,19 +259,14 @@ async fn reservation_timeout_cannot_create_an_instance() {
     let events = DesktopEvents::with_bus(bus.clone(), &tokio::runtime::Handle::current());
     let instances = DesktopInstances::new(data.clone(), &events);
     let slot = bus.reserve(instances.scope(), Duration::ZERO).unwrap();
-    let result = instances.create("No capacity", Game::new("1.21.11"));
+    let result = instances.create_fixture("No capacity");
     assert!(matches!(
         result,
         Err(InstanceWriteError::Admission(ReserveError::TimedOut))
     ));
     assert!(!data.path(DataPath::Profiles).exists());
     drop(slot);
-    assert!(
-        instances
-            .create("Available", Game::new("1.21.11"))
-            .unwrap()
-            .exists()
-    );
+    assert!(instances.create_fixture("Available").unwrap().exists());
     bus.shutdown().await;
 }
 
@@ -328,7 +311,7 @@ async fn committed_profile_transfers_selection_capacity_through_shutdown() {
         "projected-selection",
         |event: &EventEnvelope<InstanceSessionApplied>| *event.payload(),
     );
-    let directory = instances.create("Selected", Game::new("1.21.11")).unwrap();
+    let directory = instances.create_fixture("Selected").unwrap();
     let id = directory.file_name().unwrap().to_str().unwrap();
     assert!(matches!(
         bus.reserve(scope, Duration::ZERO),
@@ -339,57 +322,4 @@ async fn committed_profile_transfers_selection_capacity_through_shutdown() {
     assert!(slot.applied(None, Some(profile_id(id)), EventOrigin::User));
     bus.shutdown().await;
     assert_eq!(session.try_recv().unwrap().selected(), Some(profile_id(id)));
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_rename_commit_exposes_only_opaque_folder_identity() {
-    use std::num::{NonZeroU8, NonZeroUsize};
-
-    let limit = NonZeroUsize::new(2).unwrap();
-    let bus = EventBus::new(BusConfig::new(limit, limit, limit, limit, NonZeroU8::MIN)).unwrap();
-    let events = DesktopEvents::with_bus(bus.clone(), &tokio::runtime::Handle::current());
-    let root = tempfile::tempdir().unwrap();
-    let data = DataDir::isolated(root.path()).unwrap();
-    let instances = DesktopInstances::new(data.clone(), &events);
-    let profiles = data.path(DataPath::Profiles);
-    let source = profiles.join("SecretSourceName");
-    let destination = profiles.join("SecretDestinationName");
-    std::fs::create_dir_all(&source).unwrap();
-    let (_registration, commits) = observe(
-        &events,
-        instances.scope(),
-        "opaque-folders",
-        |event: &EventEnvelope<InstanceCommitted>| event.payload().commit(),
-    );
-    let moved = InstanceFolderMove::new(&source, &destination);
-    assert!(moved.moved_from(&source));
-    assert!(moved.moved_to(&destination));
-    assert!(!moved.moved_from(&destination));
-    instances
-        .begin_change(CommitSelection::MayChange)
-        .unwrap()
-        .publish(
-            Some(InstanceKey::Profile(Uuid::new_v4()).id()),
-            InstanceChange::Renamed {
-                display_name_changed: true,
-                folder: Some(moved),
-            },
-        );
-    let commit = commits.recv_timeout(DEADLINE).unwrap();
-    assert!(matches!(
-        commit.change(),
-        InstanceChange::Renamed {
-            folder: Some(_),
-            ..
-        }
-    ));
-    let rendered = format!("{commit:?}");
-    for hidden in [
-        "SecretSourceName",
-        "SecretDestinationName",
-        root.path().to_str().unwrap(),
-    ] {
-        assert!(!rendered.contains(hidden), "commit exposed {hidden}");
-    }
-    bus.shutdown().await;
 }

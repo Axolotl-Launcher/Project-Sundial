@@ -48,6 +48,7 @@ fn run() -> Result<PathBuf> {
     };
     let input = PathBuf::from(input);
     let data = DataDir::isolated(data)?;
+    axlauncher_download_engine::DownloadEngine::shared().initialize_storage(data.clone());
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?;

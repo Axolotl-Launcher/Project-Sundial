@@ -10,27 +10,19 @@ impl MarkedChild {
         #[cfg(windows)]
         let mut command = {
             let mut command = Command::new("cmd");
-            command.args([
-                "/C",
-                "ping",
-                "-n",
-                "30",
-                "127.0.0.1",
-                ">NUL",
-                "&",
-                "rem",
-                marker,
-            ]);
+            command.args(["/D", "/Q", "/K", "rem", marker]);
             command
         };
         #[cfg(unix)]
         let mut command = {
             let mut command = Command::new("/bin/sh");
-            command.args(["-c", "sleep 30", marker]);
+            // A shell can exec its last external command and lose the marker in argv.
+            command.args(["-c", "read -r line", marker]);
             command
         };
         Self(
             command
+                .stdin(Stdio::piped())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
                 .spawn()

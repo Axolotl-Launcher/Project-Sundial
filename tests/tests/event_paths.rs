@@ -208,8 +208,8 @@ fn desktop_startup_requires_the_event_bus() {
 fn frontend_receives_bootstrap_instead_of_owning_it() {
     assert!(!FRONTEND_LIB.contains("init_from_environment"));
     assert!(!FRONTEND_LIB.contains("images.dispatch"));
-    assert!(HOST_ENTRY.contains("images.dispatch()"));
-    assert!(HOST_ENTRY.contains("axlauncher_worker::Images as WorkerImages"));
+    assert!(HOST_ENTRY.contains("Images.dispatch()"));
+    assert!(HOST_ENTRY.contains("axlauncher_worker::Images"));
     assert!(HOST_ENTRY.contains("bootstrap::initialize_logging"));
 }
 

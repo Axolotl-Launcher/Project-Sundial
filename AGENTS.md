@@ -1,9 +1,9 @@
 <!-- SPDX-FileCopyrightText: 2026 Axolotl Team -->
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 
-# Working in Axolotl Launcher
+# Working in Axolotl-2.0
 
-Follow the user's request within higher-priority constraints. Axolotl is a fresh
+Follow the user's request within higher-priority constraints. Axolotl-2.0 is a fresh
 Rust and GPUI Kit implementation. Write original code in the owning crate's style.
 Keep agent-facing documentation in English. Reply in the user's language.
 

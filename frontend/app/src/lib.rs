@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Axolotl Launcher desktop views and window wiring.
+//! Axolotl-2.0 desktop views and window wiring.
 //!
 //! This crate owns the root view platform shells open, and is the only crate
 //! that combines `axlauncher_core` with `axlauncher_ui`. State lives here in
@@ -11,7 +11,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::thread::JoinHandle;
 
-use axlauncher_core::BRAND_NAME;
 use axlauncher_core::desktop::bootstrap::StartupSnapshot;
 use axlauncher_core::desktop::content::ContentClient;
 use axlauncher_core::desktop::events::{DesktopEvents, DesktopLifecycle, Stage, StageStatus};
@@ -21,7 +20,7 @@ use axlauncher_core::desktop::settings::{
     SETTINGS_SCHEMA_VERSION, SettingsClient, SettingsOriginView, ThemeChoice,
 };
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{Bounds, Palette, WindowBounds, WindowOptions, kit, px, size};
+use axlauncher_ui::{Bounds, Palette, WindowBounds, WindowOptions, fonts, kit, px, size};
 
 use crate::i18n::tr;
 
@@ -51,11 +50,12 @@ const WINDOW_HEIGHT: f32 = 820.;
 const WINDOW_MIN_WIDTH: f32 = 720.;
 const WINDOW_MIN_HEIGHT: f32 = 560.;
 const APP_ID: &str = "com.axolotl.axlauncher";
+const DISPLAY_NAME: &str = "Axolotl 2";
 
 pub(crate) use axlauncher_core::desktop::bootstrap::StartupState as Loaded;
 
 #[cfg(test)]
-pub(crate) use tests::scan_instances;
+pub(crate) use tests::{commit_profile_rename, scan_instances};
 
 pub(crate) struct Startup {
     pub(crate) palette: Palette,
@@ -87,7 +87,7 @@ impl Startup {
     }
 }
 
-/// Opens the Axolotl Launcher window and runs the GPUI event loop.
+/// Opens the Axolotl-2.0 window and runs the GPUI event loop.
 ///
 /// The host initializes logging, the event bus and the startup snapshot. This
 /// function owns GPUI state and window execution only.
@@ -100,35 +100,45 @@ pub fn run(
     let mut snapshot = snapshot;
     let relocation = snapshot.relocation.take();
     let startup = Startup::from_snapshot(snapshot);
+    let faces = startup.loaded.load_fonts(fonts::DIGESTS, fonts::decode);
     let flush_logs: Rc<dyn Fn()> = Rc::new(flush_logs);
     let running = Rc::clone(&lifecycle);
     let on_quit = Rc::clone(&shutdown);
     let window_flush = Rc::clone(&flush_logs);
 
-    kit::application()
+    let app = kit::application()
         .with_assets(axlauncher_ui::LauncherAssets)
-        .with_quit_mode(kit::QuitMode::LastWindowClosed)
-        .run(move |cx| {
-            let stopping = Rc::clone(&running);
-            let quit_flush = Rc::clone(&flush_logs);
-            cx.on_app_quit(move |cx| stop_workers(cx, &stopping, &on_quit, &quit_flush))
-                .detach();
-            startup.palette.install(cx);
-            i18n::set_language(
-                startup
-                    .loaded
-                    .settings
-                    .as_ref()
-                    .map(|settings| settings.launcher_language())
-                    .unwrap_or_default(),
-                cx,
-            );
-            if let Some(relocation) = relocation {
-                workspace_relocation::open(cx, relocation, &startup.events, running, window_flush);
-            } else {
-                open_main_window(cx, startup, &running, &window_flush);
-            }
-        });
+        .with_quit_mode(kit::QuitMode::LastWindowClosed);
+    app.on_open_urls(open_links);
+    app.run(move |cx| {
+        let stopping = Rc::clone(&running);
+        let quit_flush = Rc::clone(&flush_logs);
+        cx.on_app_quit(move |cx| stop_workers(cx, &stopping, &on_quit, &quit_flush))
+            .detach();
+        startup.palette.install_with_fonts(cx, faces);
+        i18n::set_language(
+            startup
+                .loaded
+                .settings
+                .as_ref()
+                .map(|settings| settings.launcher_language())
+                .unwrap_or_default(),
+            cx,
+        );
+        if let Some(relocation) = relocation {
+            workspace_relocation::open(cx, relocation, &startup.events, running, window_flush);
+        } else {
+            open_main_window(cx, startup, &running, &window_flush);
+        }
+    });
+}
+
+fn open_links(links: Vec<String>) {
+    for link in links {
+        if !axlauncher_core::desktop::accounts::external::forward_callback(&link) {
+            tracing::debug!("Ignored an unrecognized or expired application link");
+        }
+    }
 }
 
 /// AppKit may exit without returning from the event loop. Hide the UI before its final wait.
@@ -170,40 +180,41 @@ fn finish_app_exit(reaper: Option<JoinHandle<()>>, shutdown_logs: impl FnOnce())
     shutdown_logs();
 }
 
+fn main_window_options(cx: &kit::App) -> WindowOptions {
+    let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
+    axlauncher_ui::shell_window_options(
+        DISPLAY_NAME,
+        WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_min_size: Some(size(px(WINDOW_MIN_WIDTH), px(WINDOW_MIN_HEIGHT))),
+            app_id: Some(APP_ID.to_owned()),
+            #[cfg(target_os = "linux")]
+            icon: Some(axlauncher_ui::application_icon()),
+            ..Default::default()
+        },
+    )
+}
+
 fn open_main_window(
     cx: &mut kit::App,
     startup: Startup,
     lifecycle: &RefCell<DesktopLifecycle>,
     flush_logs: &Rc<dyn Fn()>,
 ) {
-    let bounds = Bounds::centered(None, size(px(WINDOW_WIDTH), px(WINDOW_HEIGHT)), cx);
-
-    let window = kit::open_window(
-        axlauncher_ui::shell_window_options(
-            BRAND_NAME,
-            WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(WINDOW_MIN_WIDTH), px(WINDOW_MIN_HEIGHT))),
-                app_id: Some(APP_ID.to_owned()),
-                #[cfg(target_os = "linux")]
-                icon: Some(axlauncher_ui::application_icon()),
-                ..Default::default()
-            },
-        ),
-        cx,
-        move |window, cx| cx.new(|cx| RootView::new(startup, window, cx)),
-    );
+    let window = kit::open_window(main_window_options(cx), cx, move |window, cx| {
+        cx.new(|cx| RootView::new(startup, window, cx))
+    });
     let mut lifecycle = lifecycle.borrow_mut();
     if window.is_ok() {
         lifecycle.observe(Stage::Ready, StageStatus::Ready);
     } else {
         lifecycle.observe(Stage::Ready, StageStatus::Failed);
         if let Some(reaper) = lifecycle.begin_shutdown() {
-            tracing::error!("failed to open the Axolotl Launcher window");
+            tracing::error!("failed to open the Axolotl-2.0 window");
             finish_app_exit(Some(reaper), || flush_logs());
         }
     }
-    window.expect("failed to open the Axolotl Launcher window");
+    window.expect("failed to open the Axolotl-2.0 window");
 }
 
 pub(crate) fn palette_for(theme: ThemeChoice) -> Palette {
@@ -228,22 +239,6 @@ pub(crate) fn settings_notice(origin: &SettingsOriginView, cx: &kit::App) -> Opt
                 ("supported", &SETTINGS_SCHEMA_VERSION.to_string()),
             ],
         )),
-    }
-}
-
-/// A short description of where the loaded settings came from.
-pub(crate) fn describe_origin(origin: &SettingsOriginView, cx: &kit::App) -> String {
-    match origin {
-        SettingsOriginView::Created => tr(cx, "settings.origin.created").to_string(),
-        SettingsOriginView::Stored => tr(cx, "settings.origin.stored").to_string(),
-        SettingsOriginView::Quarantined { path } => i18n::interpolate(
-            tr(cx, "settings.origin.quarantined"),
-            &[("path", &path.display().to_string())],
-        ),
-        SettingsOriginView::ReadOnlyOtherSchema { found } => i18n::interpolate(
-            tr(cx, "settings.origin.read-only"),
-            &[("schema", &found.to_string())],
-        ),
     }
 }
 

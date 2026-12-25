@@ -370,9 +370,7 @@ fn environment_and_source_commands_commit_once() {
 #[test]
 fn a_closed_bus_rejects_before_the_write() {
     let mut fixture = fixture();
-    let settings_file = SettingsClient::data_directory_summary(&fixture.data.clone().into())
-        .settings_file()
-        .to_owned();
+    let settings_file = fixture.data.document(Document::Settings);
     let reaper = fixture.lifecycle.begin_shutdown().unwrap();
     reaper.join().unwrap();
 
@@ -439,17 +437,6 @@ fn shutdown_drains_queued_settings_while_the_terminal_bus_is_open() {
 }
 #[path = "roots.rs"]
 mod roots;
-
-#[test]
-fn the_data_directory_summary_matches_the_bound_directory() {
-    let fixture = fixture();
-    let summary = SettingsClient::data_directory_summary(&fixture.data.clone().into());
-    assert_eq!(summary.root(), fixture.data.identity());
-    assert_eq!(
-        summary.settings_file(),
-        fixture.data.document(Document::Settings)
-    );
-}
 
 #[test]
 fn a_quarantined_document_is_reported_as_a_view_origin() {

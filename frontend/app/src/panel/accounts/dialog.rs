@@ -6,7 +6,8 @@
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DesignIcon, Entity, FontWeight, IntoElement, Render,
-    WeakEntity, Window, WindowExt, div, h_flex, library, open_quiet_dialog, px, v_flex,
+    WeakEntity, Window, WindowExt, div, h_flex, library, open_quiet_dialog, px, skeleton_block,
+    skeleton_group, v_flex,
 };
 
 use crate::i18n::tr;
@@ -96,7 +97,7 @@ impl AccountsPanel {
     /// Abandons every open sign-in step so the dialog can close.
     fn dismiss_dialog(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.adding = false;
-        if self.add_offline.is_some() {
+        if self.add_offline {
             self.close_offline_form(window, cx);
         }
         if self.third_party.is_open() {
@@ -118,12 +119,6 @@ impl AccountsPanel {
     fn dialog_body(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         let Some(step) = self.dialog_step() else {
             return div().into_any_element();
-        };
-        let Some(launcher) = self.snapshot.as_ref().map(|snapshot| snapshot.launcher()) else {
-            return div()
-                .text_color(cx.theme().muted_foreground)
-                .child(tr(cx, "accounts.status.loading"))
-                .into_any_element();
         };
         let back = library::icon_button(
             "account-dialog-back",
@@ -154,7 +149,11 @@ impl AccountsPanel {
             )
             .child(close);
         let content = match step {
-            DialogStep::Methods => self.methods(launcher, cx),
+            DialogStep::Methods => match &self.snapshot {
+                Some(_) => self.methods(cx),
+                None if self.error.is_some() => div().into_any_element(),
+                None => method_placeholders(cx),
+            },
             DialogStep::Microsoft => self.microsoft_form(cx),
             DialogStep::ThirdParty => self.render_third_party(cx),
             DialogStep::Offline => self.offline_form(cx),
@@ -169,4 +168,21 @@ impl AccountsPanel {
             .child(content)
             .into_any_element()
     }
+}
+
+fn method_placeholders(cx: &App) -> AnyElement {
+    let methods = (0..3usize).map(|slot| {
+        div()
+            .id(("account-method", slot))
+            .flex_1()
+            .min_w(px(132.))
+            .child(skeleton_block(cx).h(px(150.)).rounded(px(16.)))
+    });
+    skeleton_group("account-methods-loading", tr(cx, "accounts.status.loading"))
+        .w_full()
+        .flex_row()
+        .flex_wrap()
+        .gap_3()
+        .children(methods)
+        .into_any_element()
 }

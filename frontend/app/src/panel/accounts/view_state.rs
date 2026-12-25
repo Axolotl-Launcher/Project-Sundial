@@ -3,39 +3,24 @@
 
 //! Applies account snapshots after the request's terminal event.
 
-use axlauncher_core::desktop::accounts::{
-    AccountRequestSettled, AccountSessionApplied, LaunchAccountSettled, root_scope,
-};
+use axlauncher_core::desktop::accounts::{AccountSessionApplied, LaunchAccountSettled};
 use axlauncher_core::desktop::events::{EventScope, EventView, ReserveError, RootScope};
-use axlauncher_ui::{AppContext, Context, Task};
+use axlauncher_ui::{Context, Task};
 
 use super::{AccountRootSession, AccountSnapshot, AccountSnapshotSlot, AccountsPanel};
-use crate::event_subscriptions::subscribe_event;
+use crate::event_subscriptions::start_account_request;
 use crate::panel::RootView;
 
 impl AccountsPanel {
     pub(super) fn run_account_task<T: Send + 'static>(
         &mut self,
-        request: impl Future<Output = T> + Send + 'static,
+        request: impl Future<Output = Result<T, String>> + Send + 'static,
         cx: &mut Context<'_, Self>,
-    ) -> Option<Task<T>> {
+    ) -> Option<Task<Result<T, String>>> {
         let slot = self.check_admission(AccountRootSession::reserve_snapshot(&self.events), cx)?;
-        let operation = self.check_admission(AccountRequestSettled::reserve(&self.events), cx)?;
+        let task = self.check_admission(start_account_request(&self.events, request, cx), cx)?;
         self.pending_snapshot = Some(slot);
-        let (registration, mut settled) = subscribe_event::<AccountRequestSettled>(
-            &self.events,
-            operation.id(),
-            "account-request-settled",
-        );
-        let task = cx.background_spawn(operation.run(request));
-        Some(cx.spawn(async move |_, _| {
-            let _registration = registration;
-            settled
-                .recv()
-                .await
-                .expect("live account completion subscription");
-            task.await
-        }))
+        Some(task)
     }
 
     fn check_admission<T>(
@@ -59,16 +44,26 @@ pub(super) fn accept_account_snapshot(
     snapshot: &mut Option<AccountSnapshot>,
     session: &mut AccountRootSession,
     root: RootScope,
-    root_loaded: bool,
     slot: AccountSnapshotSlot,
 ) {
     let Some(next) = next else { return };
+    let revision = next.revision();
+    if snapshot
+        .as_ref()
+        .is_some_and(|old| old.revision() > revision)
+    {
+        return;
+    }
     let changed = snapshot.as_ref() != Some(&next);
     *snapshot = Some(next);
-    slot.applied(session, root, root_loaded, changed);
+    slot.applied(session, root, revision, changed);
 }
 
 impl RootView {
+    pub(in crate::panel) fn account_selection_pending(&self, cx: &Context<'_, Self>) -> bool {
+        self.accounts.read(cx).account_selection_pending()
+    }
+
     pub(in crate::panel) fn bind_account_events(&mut self, cx: &mut Context<'_, Self>) {
         self.account_events.reset();
         self.account_events.rebind(EventScope::System);
@@ -88,12 +83,13 @@ impl RootView {
         event: &EventView<AccountSessionApplied>,
         cx: &mut Context<'_, Self>,
     ) {
-        let (AccountSessionApplied::RootChanged { root }
-        | AccountSessionApplied::Snapshot { root }) = *event.payload();
+        let (AccountSessionApplied::Initialized { root, .. }
+        | AccountSessionApplied::Snapshot { root, .. }) = *event.payload();
         if self
-            .paths
-            .as_ref()
-            .is_some_and(|paths| root == root_scope(paths.identity(), &self.events))
+            .accounts
+            .read(cx)
+            .desktop()
+            .is_some_and(|service| service.root() == root)
         {
             #[cfg(feature = "dev-tools")]
             self.invalidate_inspection();

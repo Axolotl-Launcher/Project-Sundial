@@ -11,7 +11,7 @@ use axlauncher_state::{
     self as state, DownloadSource, LauncherLanguage, MinecraftRoot, SettingsData, SettingsError,
     SettingsOrigin, SourcePreference, ThemeChoice,
 };
-use axlauncher_storage::{DataDir, DataPath, Document};
+use axlauncher_storage::DataDir;
 
 /// Where the loaded settings came from, without the owner's private types.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -44,12 +44,13 @@ impl From<SettingsOrigin> for SettingsOriginView {
     }
 }
 
-/// The three download categories and the account proxy preference.
+/// The download categories and the account proxy preference.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ServiceSourceOptions {
     metadata: SourcePreference,
     files: SourcePreference,
     maven_central: SourcePreference,
+    content_files: SourcePreference,
     fallen_proxy: bool,
 }
 
@@ -59,58 +60,12 @@ impl ServiceSourceOptions {
             DownloadSource::MinecraftMetadata => self.metadata,
             DownloadSource::MinecraftFiles => self.files,
             DownloadSource::MavenCentral => self.maven_central,
+            DownloadSource::ContentFiles => self.content_files,
         }
     }
 
     pub const fn fallen_proxy(&self) -> bool {
         self.fallen_proxy
-    }
-}
-
-/// The resolved launcher paths shown by the settings environment panel.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DataDirectorySummary {
-    root: PathBuf,
-    workspace: PathBuf,
-    profiles: PathBuf,
-    game_root: PathBuf,
-    versions: PathBuf,
-    libraries: PathBuf,
-    assets: PathBuf,
-    settings_file: PathBuf,
-}
-
-impl DataDirectorySummary {
-    pub fn root(&self) -> &Path {
-        &self.root
-    }
-
-    pub fn workspace(&self) -> &Path {
-        &self.workspace
-    }
-
-    pub fn profiles(&self) -> &Path {
-        &self.profiles
-    }
-
-    pub fn game_root(&self) -> &Path {
-        &self.game_root
-    }
-
-    pub fn versions(&self) -> &Path {
-        &self.versions
-    }
-
-    pub fn libraries(&self) -> &Path {
-        &self.libraries
-    }
-
-    pub fn assets(&self) -> &Path {
-        &self.assets
-    }
-
-    pub fn settings_file(&self) -> &Path {
-        &self.settings_file
     }
 }
 
@@ -130,6 +85,7 @@ impl SettingsSnapshot {
             sources.preference(DownloadSource::MinecraftMetadata),
             sources.preference(DownloadSource::MinecraftFiles),
             sources.preference(DownloadSource::MavenCentral),
+            sources.preference(DownloadSource::ContentFiles),
         )
     }
 
@@ -206,6 +162,7 @@ impl SettingsSnapshot {
         crate::desktop::download_transport::configure_limits(
             settings.download_connections(),
             settings.download_speed_limit(),
+            Self::download_options(Some(settings)).mirrors(),
         );
         axlauncher_worker::configure_dns(if settings.use_doh() {
             axlauncher_network::DnsResolution::Doh
@@ -219,6 +176,7 @@ impl SettingsSnapshot {
             metadata: self.data.download_source(DownloadSource::MinecraftMetadata),
             files: self.data.download_source(DownloadSource::MinecraftFiles),
             maven_central: self.data.download_source(DownloadSource::MavenCentral),
+            content_files: self.data.download_source(DownloadSource::ContentFiles),
             fallen_proxy: self.data.use_fallen_proxy(),
         }
     }
@@ -262,19 +220,4 @@ pub fn load(data: &DataDir) -> Result<SettingsSnapshot, SettingsError> {
         loaded.origin,
         locations,
     ))
-}
-
-/// Resolves the paths the settings environment panel displays.
-pub(crate) fn summarize(data: &DataDir) -> DataDirectorySummary {
-    let game = data.game();
-    DataDirectorySummary {
-        root: data.identity().to_owned(),
-        workspace: data.path(DataPath::Workspace).to_owned(),
-        profiles: data.path(DataPath::Profiles).to_owned(),
-        game_root: game.root().to_owned(),
-        versions: game.versions().to_owned(),
-        libraries: game.libraries().to_owned(),
-        assets: game.assets().to_owned(),
-        settings_file: data.document(Document::Settings),
-    }
 }

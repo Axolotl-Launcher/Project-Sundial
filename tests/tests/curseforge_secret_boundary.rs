@@ -35,9 +35,24 @@ fn frontend_and_plugin_do_not_receive_or_resolve_the_key() {
     ] {
         for_rust_file(&root.join(directory), &assert_credential_free);
     }
-    let operations = include_str!("../../backend/contracts/spi/src/desktop/operations/content.rs");
-    assert!(!operations.contains("curseforge_set_api_key"));
-    assert!(!operations.contains("curseforge_api_key_override"));
+}
+
+#[test]
+fn catalog_interfaces_do_not_expose_key_overrides() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for directory in [
+        "backend/contracts/spi/src",
+        "backend/core/src/desktop",
+        "frontend/app/src",
+    ] {
+        for_rust_file(&root.join(directory), &assert_no_key_override);
+    }
+}
+
+fn assert_no_key_override(path: &Path, source: &str) {
+    for banned in ["curseforge_set_api_key", "curseforge_api_key_override"] {
+        assert!(!source.contains(banned), "key override in {path:?}");
+    }
 }
 
 #[test]

@@ -6,7 +6,7 @@ name = "axlauncher_ui"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Axolotl Launcher UI layer: palette and the allowed gpui-kit vocabulary"
+description = "Axolotl-2.0 UI layer: palette and the allowed gpui-kit vocabulary"
 repository.workspace = true
 license.workspace = true
 
@@ -17,6 +17,10 @@ test-support = ["dep:gpui-component"]
 gpui-component = { workspace = true, features = ["test-support"], optional = true }
 gpui-kit = { workspace = true }
 tracing = { workspace = true }
+xz2 = { workspace = true, features = ["static"] }
+
+[dev-dependencies]
+skrifa = { workspace = true }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 image = { workspace = true }

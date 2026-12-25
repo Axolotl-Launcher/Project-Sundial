@@ -16,16 +16,20 @@ use super::RootView;
 
 mod hero;
 mod info;
+mod inventory;
 mod launch;
 mod news;
 mod picker;
 mod quick;
+mod quick_play;
 mod recent;
 mod scroll;
 mod servers;
 mod stats;
 mod sticky;
 mod widgets;
+
+pub(super) type OpenArticle = std::rc::Rc<dyn Fn(&str, &mut Window, &mut axlauncher_ui::App)>;
 
 /// The page's content inset on either side.
 const INSET: Pixels = px(72.);
@@ -58,13 +62,13 @@ impl Section {
     fn button(self, active: bool, cx: &axlauncher_ui::App) -> Button {
         let (fill, text) = if active {
             (
-                SurfaceLevels::current(cx).accent_soft,
-                cx.theme().foreground,
+                cx.theme().sidebar_accent,
+                cx.theme().sidebar_accent_foreground,
             )
         } else {
             (
                 axlauncher_ui::transparent_black(),
-                cx.theme().muted_foreground,
+                cx.theme().sidebar_foreground,
             )
         };
         let label = tr(cx, self.label());
@@ -101,11 +105,13 @@ struct WidgetLayout {
     table: bool,
 }
 
-/// The current instance's Quick Play data, page content and scroll position.
+/// Quick Play data, page content and scroll position.
 pub(super) struct HomeState {
     news: news::Feed,
+    reader: Option<axlauncher_ui::Entity<news::Reader>>,
     failed_installs: std::collections::HashSet<std::path::PathBuf>,
     quick: quick::Quick,
+    inventories: inventory::Inventories,
     widgets: WidgetLayout,
     stats: stats::Stats,
     scroll: scroll::Scroll,
@@ -119,8 +125,10 @@ impl HomeState {
     pub(super) fn new(cx: &mut axlauncher_ui::App) -> Self {
         Self {
             news: news::Feed::new(cx),
+            reader: None,
             failed_installs: std::collections::HashSet::new(),
             quick: quick::Quick::default(),
+            inventories: inventory::Inventories::default(),
             widgets: WidgetLayout::default(),
             stats: stats::Stats::default(),
             scroll: scroll::Scroll::default(),
@@ -208,6 +216,7 @@ impl RootView {
     /// Lays the three sections out in one scroll area under the pinned bar and switcher.
     pub(super) fn render_home(
         &mut self,
+        open: OpenArticle,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
@@ -218,9 +227,9 @@ impl RootView {
             sections,
         } = self.home.scroll.frame(window, cx);
         let sections = sections
-            .child(self.home_hero(geometry, progress, window, cx))
+            .child(self.home_hero(geometry, progress, cx))
             .child(self.home_info(geometry, window, cx))
-            .child(self.home_news(geometry, window, cx));
+            .child(self.home_news(open, geometry, window, cx));
         div()
             .relative()
             .size_full()
@@ -229,7 +238,7 @@ impl RootView {
                 view.home_wheel(event, geometry, window, cx);
             }))
             .child(sections)
-            .children(self.home_sticky(geometry, progress, window, cx))
+            .children(self.home_sticky(geometry, progress, cx))
             .child(self.home_switcher(geometry, current, cx))
             .into_any_element()
     }
@@ -244,7 +253,7 @@ impl RootView {
             .bg(surfaces.card)
             .border_1()
             .border_color(surfaces.border)
-            .shadow(surfaces.float_shadow(cx));
+            .shadow(axlauncher_ui::artwork_shadow(cx));
         for section in Section::ALL {
             let button = section.button(section == current, cx);
             column = column.child(button.on_click(

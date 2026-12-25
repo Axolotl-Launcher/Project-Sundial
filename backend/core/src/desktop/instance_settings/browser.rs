@@ -115,7 +115,7 @@ impl FolderLocation {
         query(events, move || location.entries())
     }
 
-    fn entries(&self) -> io::Result<Vec<BrowserItem>> {
+    pub(super) fn entries(&self) -> io::Result<Vec<BrowserItem>> {
         let folder = match self.directory() {
             Ok(dir) => dir,
             Err(e)
@@ -158,6 +158,14 @@ impl BrowserItem {
     pub fn artwork(&self) -> Option<&Path> {
         self.artwork.as_deref()
     }
+    pub(super) fn modified_time(&self) -> Option<SystemTime> {
+        self.modified
+    }
+
+    pub(super) fn open_file(&self) -> io::Result<std::fs::File> {
+        self.location.directory()?.file(Path::new(&self.name))
+    }
+
     pub fn modified(&self) -> String {
         self.modified
             .and_then(|t| jiff::Timestamp::try_from(t).ok())
@@ -204,7 +212,9 @@ impl BrowserItem {
         match self.location.section() {
             InstanceFolder::Files => true,
             InstanceFolder::Worlds => self.world(folder),
-            InstanceFolder::Screenshots => self.file_ends_with(&[".jpg", ".jpeg", ".png", ".webp"]),
+            InstanceFolder::Screenshots => {
+                self.size.is_some() && axlauncher_state::profile::is_screenshot_name(&self.name)
+            }
             InstanceFolder::Logs => self.file_ends_with(&[".log", ".txt", ".log.gz"]),
         }
     }
@@ -236,7 +246,7 @@ impl BrowserItem {
         if self.location.section != InstanceFolder::Logs {
             return Err(io::ErrorKind::InvalidInput.into());
         }
-        let mut file = self.location.directory()?.file(Path::new(&self.name))?;
+        let mut file = self.open_file()?;
         if self.name.to_ascii_lowercase().ends_with(".gz") {
             return tail(flate2::read::GzDecoder::new(file));
         }

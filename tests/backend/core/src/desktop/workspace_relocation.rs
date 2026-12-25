@@ -2,8 +2,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use crate::desktop::{bootstrap, events::DesktopLifecycle, java::test_runtime};
-use axlauncher_storage::DataPath;
+use crate::desktop::{
+    bootstrap,
+    events::DesktopLifecycle,
+    java::test_runtime,
+    settings::{SettingsClient, SettingsRequest},
+};
+use axlauncher_storage::{DataPath, WorkspaceDestination, workspace_destination};
 use std::fs;
 use std::path::PathBuf;
 
@@ -45,6 +50,89 @@ impl Fixture {
             _directory: directory,
         }
     }
+
+    fn complete_move(&self, destination: &Path) -> DataDir {
+        let mut lifecycle = DesktopLifecycle::start().unwrap();
+        let startup = bootstrap::initialize(&mut lifecycle, Ok(self.data.clone()));
+        let client = startup.relocation.unwrap();
+        assert_eq!(client.destination(), destination);
+        let result = futures::executor::block_on(client.start(Arc::default())).unwrap();
+        let WorkspaceRelocationResult::Completed { data, notice } = result else {
+            panic!("workspace move was cancelled");
+        };
+        assert_eq!(notice, None);
+        assert_eq!(data.path(DataPath::Workspace), destination);
+        assert!(load_locations(&data).unwrap().pending_workspace().is_none());
+        data
+    }
+}
+
+const CLIENTS: [&str; 2] = [
+    "multiplayer/terracotta/terracotta.exe",
+    "multiplayer/sakurafrp/frpc.exe",
+];
+
+fn install_clients(workspace: &Path) {
+    for name in CLIENTS {
+        let image = workspace.join(name);
+        fs::create_dir_all(image.parent().unwrap()).unwrap();
+        fs::write(image, name).unwrap();
+    }
+}
+
+#[test]
+fn moving_away_and_back_keeps_both_multiplayer_clients_in_the_default_workspace() {
+    let fixture = Fixture::new(WorkspaceAction::Move);
+    install_clients(&fixture.from);
+    let profile = "profiles/solo/profile.json";
+    fs::create_dir(fixture.from.join("profiles/solo")).unwrap();
+    fs::write(fixture.from.join(profile), b"{}").unwrap();
+
+    let data = fixture.complete_move(&fixture.to);
+    assert!(!fixture.from.join("profiles").exists());
+    assert_eq!(fs::read(fixture.to.join(profile)).unwrap(), b"{}");
+    assert!(!fixture.to.join("multiplayer").exists());
+    for name in CLIENTS {
+        assert_eq!(fs::read_to_string(fixture.from.join(name)).unwrap(), name);
+    }
+    assert!(matches!(
+        workspace_destination(&data, &fixture.from),
+        Ok(WorkspaceDestination::Move)
+    ));
+
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let settings = SettingsClient::new(data, &lifecycle.events());
+    let request = settings.submit(SettingsRequest::Workspace(None));
+    let commit = futures::executor::block_on(request).unwrap().unwrap();
+    let pending = commit.payload().snapshot().pending_workspace().unwrap();
+    assert_eq!(pending.action(), WorkspaceAction::Move);
+    assert_eq!(pending.from(), fixture.to);
+    assert_eq!(pending.to(), fixture.from);
+
+    fixture.complete_move(&fixture.from);
+    assert!(!fixture.to.exists());
+    assert_eq!(fs::read(fixture.from.join(profile)).unwrap(), b"{}");
+    for name in CLIENTS {
+        assert_eq!(fs::read_to_string(fixture.from.join(name)).unwrap(), name);
+    }
+}
+
+#[test]
+fn only_the_default_workspace_can_receive_a_move_alongside_multiplayer_clients() {
+    let fixture = Fixture::new(WorkspaceAction::Move);
+    fs::remove_dir(fixture.from.join("profiles")).unwrap();
+    install_clients(&fixture.from);
+    fs::create_dir(fixture.from.join("unrelated")).unwrap();
+    assert!(workspace_destination(&fixture.data, &fixture.from).is_err());
+    fs::rename(
+        fixture.from.join("unrelated"),
+        fixture.from.join("multiplayer/unrelated"),
+    )
+    .unwrap();
+    assert!(workspace_destination(&fixture.data, &fixture.from).is_err());
+
+    install_clients(&fixture.to);
+    assert!(workspace_destination(&fixture.data, &fixture.to).is_err());
 }
 
 #[test]

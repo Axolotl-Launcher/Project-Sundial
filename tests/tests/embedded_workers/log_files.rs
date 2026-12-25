@@ -75,30 +75,6 @@ fn packaged_logging_smoke_requires_an_active_file_sink() {
     );
 }
 
-#[test]
-#[ignore = "run node scripts/desktop.ts smoke to supply the packaged desktop executable"]
-fn packaged_worker_writes_an_isolated_worker_log_and_flushes() {
-    let fixture = Fixture::new();
-    let worker = fixture.accounts();
-    let hold = worker.hold();
-    let snapshot = account_snapshot(&fixture, &worker);
-    assert!(snapshot.selected().is_none());
-    drop(hold);
-    worker.close_and_wait();
-    fixture.wait_for_cleanup();
-
-    let logs = fixture.data.path(DataPath::Logs);
-    let files = relative_files(logs);
-    assert_eq!(files.len(), 1, "{files:?}");
-    let file = &files[0];
-    assert!(file.starts_with("accounts/worker-accounts-"), "{file}");
-    let text = std::fs::read_to_string(logs.join(file)).unwrap();
-    assert!(text.contains("embedded worker started"));
-    assert!(text.contains("worker request started"));
-    assert!(text.contains("embedded worker stopped"));
-    assert!(!files.iter().any(|file| file.contains("/main-")));
-}
-
 fn is_flat_main_file(file: &str) -> bool {
     let Some((module, name)) = file.split_once('/') else {
         return false;

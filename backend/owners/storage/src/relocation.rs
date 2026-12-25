@@ -13,9 +13,12 @@ use crate::folders::classify_file_removal;
 use crate::{DataDir, DataPath, Directory, Document};
 
 mod checkpoint;
+mod clients;
 mod copy;
 mod scan;
 
+pub(crate) use clients::lock_clients;
+pub use clients::preserve_room_clients;
 pub use scan::{RelocationPhase, RelocationProgress};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,28 +50,28 @@ pub fn prepare_workspace(data: &mut DataDir, selected: Option<&Path>) -> io::Res
     Ok(())
 }
 
-pub fn workspace_destination(path: &Path) -> io::Result<WorkspaceDestination> {
+pub fn workspace_destination(data: &DataDir, path: &Path) -> io::Result<WorkspaceDestination> {
     match fs::symlink_metadata(path) {
-        Ok(metadata) if crate::is_real_directory(&metadata) => classify_directory(path),
+        Ok(metadata) if crate::is_real_directory(&metadata) => classify_directory(data, path),
         Ok(_) => Err(io::ErrorKind::NotADirectory.into()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(WorkspaceDestination::Move),
         Err(error) => Err(error),
     }
 }
 
-fn classify_directory(path: &Path) -> io::Result<WorkspaceDestination> {
+fn classify_directory(data: &DataDir, path: &Path) -> io::Result<WorkspaceDestination> {
     if ["profiles", "meta"]
         .iter()
         .any(|directory| path.join(directory).is_dir())
     {
         return Ok(WorkspaceDestination::Switch);
     }
-    if fs::read_dir(path)?.next().transpose()?.is_none() {
+    if clients::empty_destination(data, path)? {
         return Ok(WorkspaceDestination::Move);
     }
     Err(io::Error::new(
         io::ErrorKind::AlreadyExists,
-        "Choose an empty directory or an existing Axolotl workspace.",
+        "Choose an empty directory or an existing Axolotl-2.0 workspace.",
     ))
 }
 

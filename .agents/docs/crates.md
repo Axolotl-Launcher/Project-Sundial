@@ -12,10 +12,11 @@ doubles and instantiate concrete providers to verify their SPI contracts.
 | Resource | Direct access belongs to | Entry point for callers |
 | --- | --- | --- |
 | HTTP and DNS | `network` owns HTTP clients, DNS routing, the OAuth loopback listener and transport error classification. | Inject `network_spi::Network` for metadata and transfers or `network_spi::auth::AuthNetwork` for credential-bearing exchanges. Core's `DesktopModrinth` calls the catalog client in `content_catalog`, which owns Network's bounded metadata client and reads HTTP rate-limit headers. |
-| Launcher data paths, blob storage and atomic writes | `storage` resolves Installed, Portable and Isolated roots, and owns `DataDir`, `GameDir`, `RootedStorage`, `launcher_executable` and `write_atomic`. | Use the [filesystem policy](filesystem-paths.md) and the storage path APIs rather than discovering or constructing managed locations. Use `Storage` for blobs and `write_atomic` for owned documents. |
-| Launcher accounts, Minecraft accounts and system credentials | `accounts` owns the device-user hierarchy, Microsoft and Yggdrasil authentication, and session refresh. `storage` owns the device-user digest and platform credential store. | Use `core::desktop::accounts::DesktopAccounts`. The worker receives the data directory, derives its own device-user scope, and returns only that scope's launcher summaries and selected launcher's Minecraft accounts, without credential references. |
-| Settings, locations, instance manifests and local resources | `state` owns settings, `locations.json`, `.axlprofile` creation and discovery, install status, runtime selections and local resource listing. State owns the file rules for enabling, disabling, removing and replacing individual mods under a storage writer lock. State checks Axolotl profile identity and the Minecraft instances crate checks native instance identity. | Use the injected `SettingsClient` from `core::desktop::settings` for asynchronous settings commands, including workspace and Minecraft-root registration. The scheduler finalizer validates root changes inside the `locations.json` writer lock. Desktop callers use `core::desktop::instances` for creation, staged publication and removal, `core::desktop::instance_settings` for heap and name edits, and `core::desktop::java` for per-instance Java preferences. Core sequences the owning State writes and observes successful commits. Use `profile::discover` for instance discovery and `profile::scan_resources` or `profile::scan_kind` for local entries with modification times when available. Use `profile::toggle_state` for suffix-derived state and the corresponding path. Use `profile::mark_installed` or `profile::mark_failed` for install outcomes. Standalone tools can use State directly. `StateStore` serves the separate ID-based `InstanceRecord` API. |
-| File downloads | `download_engine` schedules connections and ranges, manages shared bandwidth and buffers, tries alternate sources and verifies files before promotion. | Inject `download_spi::FileDownloader`. The desktop client uses Core's download thread through the [download task control plane](downloads.md); the standalone converter explicitly injects `download_engine::Direct`. |
+| Launcher data paths and atomic writes | `storage` resolves Installed, Portable and Isolated roots, and owns `DataDir`, `GameDir`, `launcher_executable` and `write_atomic`. | Use the [filesystem policy](filesystem-paths.md) and the storage path APIs rather than discovering or constructing managed locations. Use `write_atomic` for owned documents. |
+| Minecraft players, external connections and system credentials | `accounts` owns user records, authentication and session refresh. `storage` owns user paths, file locks, legacy binding evidence and platform credentials. | Use `core::desktop::accounts::DesktopAccounts`. Public snapshots identify saved records separately from game UUIDs and omit credential references. |
+| Settings, locations, instance manifests and local resources | `state` owns settings, `locations.json`, `.axlprofile` creation and discovery, install status, runtime selections and local resource listing. State owns the file rules for enabling, disabling, removing and replacing individual mods under a storage writer lock. State checks Axolotl profile identity and the Minecraft instances crate checks native instance identity. | Use the injected `SettingsClient` from `core::desktop::settings` for asynchronous settings commands, including workspace and Minecraft-root registration. The scheduler finalizer validates root changes inside the `locations.json` writer lock. Desktop callers use `core::desktop::installation::InstallRequest` for new instances, `core::desktop::instances` for removal, `core::desktop::instance_settings` for heap and name edits, and `core::desktop::java` for per-instance Java preferences. Core sequences the owning State writes and observes successful commits. Use `profile::discover` for instance discovery and `profile::scan_resources` or `profile::scan_kind` for local entries with modification times when available. Use `profile::toggle_state` for suffix-derived state and the corresponding path. Use `profile::mark_installed` or `profile::mark_failed` for install outcomes. Standalone tools can use State directly. |
+| Private Java Edition rooms | `multiplayer` validates invites, associates a world with a launch and manages Terracotta. Network owns discovery, probes, status and guest authorization. Launch checks socket ownership and contains helpers. Accounts alone configures a SakuraFrp tunnel and injects its service key. | Use `core::desktop::rooms` for a single cancellable attempt. Events carry only generation, attempt, phase and failure. Fetch private details from the current snapshot. |
+| File downloads | `download_engine` schedules connections and ranges, manages shared bandwidth and buffers, tries alternate sources and verifies files before promotion. | Network owns origin health, mirror selection and redirect checks. Inject `download_spi::FileDownloader`. The desktop client uses Core's download workers through the [download task control plane](downloads.md); the standalone converter explicitly injects `download_engine::Direct`. |
 | Installation files and asset indexes | `install` plans missing files, exposes the game catalog and local readiness, and prepares the pinned third-party authentication agent. `install_runtime` performs game-file preparation, loader placement and managed Java provisioning. It acquires loader installers and Java objects through the injected `FileDownloader`. | Desktop callers use `desktop::installation`; the standalone converter injects its `Network` and `FileDownloader` directly into `install_runtime` under the storage lock. `auth_agent::prepare` remains on the host. |
 | Embedded service libraries and processes | `worker` owns native loading, process and request lifetimes, and the local wire protocol. `storage` owns the scratch layout. | Host shells embed the worker artifacts and dispatch worker mode before GPUI. Desktop clients share the same process manager and never link to the implementations. |
 | Seed map queries and world interpretation | `seed_map` owns Java seed and version rules, structure assets and loot interpretation, and Minecraft world import. The worker host runs Cubiomes in its embedded process. State owns the seed history document. | Desktop callers use `core::desktop::seed_map` for queries and `core::desktop::seed_history` for history. Both use the resolved data root. The seed map owner uses the worker and storage APIs directly. |
@@ -23,7 +24,7 @@ doubles and instantiate concrete providers to verify their SPI contracts.
 | CurseForge catalog | `content_catalog::curseforge` owns the fixed API routes, query validation and batch policy. `network::auth` sends bounded authenticated requests. | Use `core::desktop::curseforge::DesktopCurseForge` for project and file metadata. The desktop adapter supplies the modpack planner's `ModpackCatalog` port through the same public lookup methods. |
 | Instance content cache and local file identification | `content_index` owns the inventory cache format, synchronization planning and file hashing for instance content. `mod_metadata` supplies pure SHA-1, SHA-512 and CurseForge-compatible MurmurHash2 functions, and reads loader manifests from caller-provided JAR bytes. | Core uses `state::profile::scan_kind` for inventory and the index for file synchronization. `instance_content` uses the index for hashes and cached metadata. The desktop instance supplies the cache location. `content_index` uses `storage` for atomic publication and `mod_metadata` for digest algorithms. The desktop workflow rechecks the owning instance under the content writer lock before saving the index. Crash analysis reads selected local mod manifests through `mod_metadata`. |
 | Instance content workflows | `instance_content` owns identification, update candidate and author rules, the content read model, resolution batching and version planning. It accesses catalogs and icons through injected ports. | Core's event-scoped content service supplies the ports over `DesktopModrinth`, `DesktopCurseForge` and `content_catalog::images`, runs remote work on a dedicated thread, sequences State inventory and writes, and publishes lifecycle events. |
-| CurseForge application secret | `core::secrets` resolves the launcher's `.env*`, process environment and optional build-time default. | Application wiring injects a typed key into the catalog for requests to `api.curseforge.com`. File downloads use the public CurseForge CDNs. Use `storage::sanitize_child_environment` for subprocess commands so they cannot inherit the runtime key. |
+| CurseForge application secret | `core::secrets` resolves the launcher's `.env*`, process environment and optional build-time default. | Application wiring injects a typed key into the catalog for requests to `api.curseforge.com`. File downloads use public CDNs and may use the digest-gated MCIM route. The key never goes to mirrors. Use `storage::sanitize_child_environment` for subprocess commands so they cannot inherit the runtime key. |
 | Mod loader metadata services | `loader` lists versions and resolves profiles or installer locations through an injected `Network`. It reads downloaded installer bytes. | `loader::provider` supplies the `ModLoader` implementation. `install_runtime` downloads installers using their published SHA-1 when available and places the resulting profile. |
 | Minecraft version naming | `mc_version` classifies Mojang catalog entries and matches the Maven versions published for each Forge or NeoForge game line. It has no I/O. | Call `core::mc_version::classify_java` for catalog classification. The loader uses `MavenTarget` for listings and pinned Maven coordinates. `is_path_safe_version` validates pins used in profile URLs. Standalone tools may explicitly wrap `BuiltinJavaVersionParser` with the SPI fallback; the launcher installs no fallback parser. |
 | Native Minecraft instances | `minecraft_instances` validates registered roots, reads instances in the version tree, identifies games and loaders, and owns staged publication, native folder edits, content locations and the sidecar schema. State stores root registrations. | Core combines native discovery with State's profiles through `desktop::instance_model`. Desktop services dispatch native installation, edits and content access to the owning crate. The instances crate uses Storage for paths, Launch for version documents and inheritance, and the Maven rules in `mc_version` for Forge and NeoForge identification. |
@@ -68,10 +69,9 @@ State persists the Java catalog in `settings/javas.json`, with per-major
 preferences and machine-local preferences keyed by portable profile ID. Managed
 Java runtimes live at `<workspace>/meta/runtimes`. Portable startup rebases moved
 paths after verifying the runtime major version. Launch and installation check the
-listed executables before use. The desktop Java catalog requests the discovery
-worker explicitly or at application startup if the saved list is empty. The
-worker only returns candidate paths. Core merges them with configured and
-managed candidates through `SystemJava` after the scan succeeds. Listed
+listed executables before use. Core scans for Java on a blocking thread when the
+user requests discovery or the saved list is empty at startup. It merges the
+candidate paths with configured and managed candidates through `SystemJava`. Listed
 entries have the same operations regardless of how they were added. Storage
 resolves discovery roots, Windows registry locations and the catalog paths.
 Installation registers the specific runtime it provisions for Minecraft. Every
@@ -96,70 +96,146 @@ validation.
 
 ## Download protocol behavior
 
-File transfers use HTTP/1.1 by default, including range requests. HTTP/2 is
-available through an explicit download policy. Metadata negotiates HTTP normally.
-Minecraft asset objects negotiate HTTP. Their request quota caps them at 256
-concurrent transfers within the shared host and global quotas. The asset queue keeps more jobs ready so retries
-can wait without occupying a request slot, and it starts the largest objects
-first. Objects up to 64 KiB with a known length and one SHA-1 use the shared
-buffer budget, verify before staging, and promote atomically. Without a speed
-cap, such an object that has not arrived two seconds after admission gets one
-duplicate request, within a global limit of 32, and the first verified copy
-wins. Each admitted attempt fails as retryable after eight seconds. Larger
-objects from the original source use ranged transfers and the same weighted
-connection shares as HTTP/1.1 files, so the last large objects of a batch split
-across free connections. Assets from a mirror source stay whole-object
-transfers, one request per attempt, because mirror rate limits count each
-request for an object.
-Negotiated and HTTP/2 file transfers rotate across eight independent connection
-pools. Each pool lets one request per origin establish its connection before
-the rest of a burst, uses 16 MiB connection and 4 MiB stream windows, and closes
-a connection that misses a keepalive ping for five seconds.
-Modpack payloads and other transfers alternate new connection admissions when
-both are ready. Either queue may use the full shared limit on its own.
-Ranged transfers start with one range covering the entire file. The threshold
-is 32 KiB for files with a weighted share and 4 MiB for other HTTP/2 or
-negotiated transfers.
-Only standalone jobs probe for an unknown size. When files compete for
-connections, the scheduler reserves one connection per admitted file and
-allocates spare capacity by remaining bytes. When a file can open another
-connection, it splits the range with the longest estimated time left. The cut
-is proportional to the measured rates. Both parts keep at least 512 KiB by
-default, or two seconds of work at the original connection's measured rate,
-whichever is larger.
-A ranged transfer uses a strong ETag with `If-Range`, or a trusted whole-file
-digest. A range retry covers only the unwritten portion up to the segment's
-current end. It validates the returned interval, total and any established ETag.
-A conditional partial response may omit its ETag.
-Without a trusted whole-file digest, the effective resource must also remain
-the same across requests. Unsupported or inconsistent ranges
-trigger a whole-file transfer from a clean stage. Whole-file transfers read
-to EOF and check the manifest digest, or the expected size when only size is
-supplied, before atomically publishing the staging file. A verification
-mismatch allows one clean whole-file retry per source within the shared
-request budget, after trying ready alternate sources.
+### Admission and limits
 
-CurseForge file downloads add the other approved ForgeCDN hosts as sources.
-If the edge returns a 404 for a byte range, the transport makes a plain GET
-to discover a redirect and requests the original range from the approved target.
+Core submits desktop file jobs to the shared engine. `DownloadPurpose` selects
+the admission lane. Loader installers, pack archives and individual content
+files have priority. When both other lanes have waiters, regular downloads
+and pack files alternate. Diagnostics use the regular lane.
 
-Each file has three recovery requests per source across probes, ranges and
-whole-file transfers. A recovery uses its budget when dispatched. New split
-tails use no recovery budget. Adjacent
-failed intervals can share one recovery request after backoff. HTTP 429 and
-503 with `Retry-After` cool down the submitted origin across jobs. HTTP 429
-without a usable hint uses a short local cooldown. The engine tries ready
-alternate sources and can resume a paused source from its own staging file.
-Jittered exponential backoff uses the Tokio time driver and budgets up to
-30 seconds of scheduled wait per file. Paused requests release connection
-capacity while retaining their written prefixes.
-The shared engine defaults to
-256 connections globally and 16 per file. The desktop setting controls how
-many files may be queued at once.
+The default ceiling is 256 requests. The shared window starts at 32 and
+the first asset batch raises the initial window to 64 during slow start,
+subject to the ceiling. Count completed files for batches dominated by tiny
+files and bytes otherwise. Evaluate once a second, or after 250 ms and at
+least 32 tiny completions during asset slow start. Remember saturation
+between evaluations. A busy error-free window can trial more slots even
+at a steady rate. Revert gains below 5% and hold for five seconds.
+Isolated asset errors go to the origin circuit while work continues.
+Failures across origins or a loss of progress can reduce the global window.
+A speed limit freezes the window at one slot per 256 KiB/s, bounded to 4–64
+and capped by the configured ceiling. All file bodies share the bandwidth
+bucket. A cap disables preconnect, speculative requests and throughput
+learning.
+
+Network supplies host identity and capacity separately. Only game assets on
+the official asset CDN can use up to 256 requests. Other Mojang traffic
+allows 64, other hosts 16, BMCLAPI and Aliyun 16 each, and MCIM four.
+HTTP/2 streams count separately even when they share a connection.
+The engine acquires a file share when applicable, then host, asset and global
+capacity in that order. Minecraft assets also share a 256-request quota.
+No connection slot is held during retry delays or rescue parking.
+
+### Profiles and ranges
+
+These are the defaults for known sizes. The per-file setting can lower any
+width. An explicit HTTP/2 policy selects that protocol.
+
+| Size | Default protocol | Maximum parallel requests per file |
+| --- | --- | --- |
+| Up to 1 MiB | Negotiated | 1 primary, whole file |
+| Above 1 MiB and below 8 MiB | Negotiated on Mojang, HTTP/1.1 elsewhere | 4, or 2 on MCIM |
+| At least 8 MiB | HTTP/1.1 | 16, or 2 on MCIM |
+
+Objects up to 64 KiB with one SHA-1 and no additional verifier can use a
+shared buffer and verify before staging. Mirror assets stay whole. For an
+unknown length, installers, pack archives, individual content downloads and
+single-file diagnostics can probe byte zero when parallelism permits. Reuse
+the probe result when switching to temporary staging. Preconnect uses
+an HTTPS HEAD at the origin root, without file paths, query parameters or
+redirects. A successful warmup is shared per origin and protocol. Failure
+and cancellation release the warmup slot.
+
+Weighted shares reserve capacity for other files. Range splitting targets
+the segment with the most estimated time left. The normal minimum is
+512 KiB, or 4 MiB for large MCIM files. Large non-MCIM transfers may reduce
+the minimum to 64 KiB when the lane has no waiter and fewer than half the
+window's slots are active. Measured segment speed also constrains the cut.
+
+### Source selection and recovery
+
+Network ranks eligible candidates by tier, circuit state, estimated response
+time, throughput and failure history. Health belongs to the requested
+origin even across redirects. Headers supply latency and the body outcome
+settles success or failure. An open circuit blocks admission. If all
+candidates are open, the earliest to recover may probe. An eligible second
+metadata source can race the first after a stagger. Cold races share four
+slots across metadata and file downloads.
+
+When multiple ready file primaries have no throughput history, race their
+distinct origins for up to two seconds within host and connection limits.
+For files up to 1 MiB, existing latency measurements also skip the race.
+Recheck the winner against current eligibility before starting the transfer.
+Keep the ranked order if no connection wins, a mirror is preferred, a
+circuit needs a probe, or a real transfer supplies measurements during the race.
+Preconnect outcomes never count as transfer failures. For empirical routes with an
+eligible alternate, limit cold original admissions to four or half the window
+when smaller. A missed tiny-file deadline counts as a transport failure even
+when it cancels the network timer. Report the generation from the actual
+admission so late results cannot settle another circuit round.
+
+A dispatched race loser gets a temporary ranking penalty. It contributes
+no failure sample. If all cold attempts lose before a latency measurement,
+one independent asset request can wait up to 1.5 seconds for headers.
+An origin trips on five consecutive failures or at least 50% failures
+after ten samples. For a previously responsive official asset CDN, first
+restrict admission to probes and require an independent failure. Its
+initial backoff is three seconds. Other origins start at 15 seconds.
+Double the delay to a five-minute base with 20% jitter. Two integrity
+mismatches within ten minutes use a separate ten-minute interval.
+
+Only the head of the waiting asset queue watches host releases and the
+earliest circuit or cooldown expiry. Reconsider unsent jobs at admission.
+A ready slower primary can take work when a faster host fills up. A
+recovering asset source gets one whole-object probe from pending work
+without speculative competition. Keep a promoted fallback eligible until a successful probe restores normal
+selection. Keep the network maximum of two concurrent official probes
+and one per mirror across routes.
+
+In automatic mode, Minecraft and loader sources can compete with approved
+mirrors for verified downloads. Files and metadata without verification
+stay on official sources in this mode. Modrinth and CurseForge file requests prefer
+official CDNs. MCIM requires an approved path and a trusted SHA-1 or SHA-512
+under every preference. It remains a fallback until eligible transport or
+server failure, a slow transfer hedge or an official circuit opening. Official-only
+disables the mirror. Mirror preference changes ranking without relaxing
+verification, redirect checks or quotas. Catalog credentials never go to
+mirrors. CurseForge edge range 404s may trigger a separate redirect lookup.
+A mirror cannot redirect through an open circuit.
+
+A body without progress for 1.25 seconds, or 750 ms in the endgame,
+can trigger a hedge. After one second, a rate below 32 KiB/s with more than
+128 KiB outstanding can also qualify. With at least four live rate samples
+in the same group, require the transfer to fall below a quarter of the
+median rate, or half in the endgame. The median includes up to four bodies
+of at least 256 KiB completed in the last three seconds so that fast peers
+remain visible after they finish. This relative threshold also replaces
+the 16 KiB/s floor for sustained slowdowns. Latency and throughput inform
+ranking without disqualifying a ready peer. Slow transfers prefer a different ready primary
+before a fallback. A non-cold whole-file hedge may duplicate the original
+when no alternative is ready. Community mirrors never receive same-origin duplicates. Each file
+allows one active hedge and two in total. The engine permits eight at once,
+including at most two targeting MCIM and eight targeting BMCLAPI. Whole-file
+copies have separate progress and staging. Only a verified winner can commit.
+Trusted ranges can hand off an unwritten suffix or race the final buffered
+tail. See [range verification and resume](downloads.md#resuming-a-file).
+
+Each source has three recoveries. Writing 1 MiB between recoveries refreshes
+that allowance. The hard ceiling is 12 requests per file per source, including
+probes and split ranges. The first round reserves the last request for rescue.
+HTTP 429 cools down the submitted origin across jobs, using local backoff
+when no usable hint exists. HTTP 503 does so when it includes `Retry-After`. Ready alternatives can
+proceed during cooldown. After transient exhaustion, the engine waits for the
+lane to drain or ten seconds, refreshes candidates and allows one rescue round
+with a new 30-second scheduled-wait budget. A second transient exhaustion
+produces `DownloadFailure::Unavailable`. For pack files, a 403 or 404
+from one replica leaves other transient failures eligible for rescue. Keep
+the rejecting replica retired for the rest of the engine attempt.
+
+### Name resolution
 
 The `use_doh` setting, on by default, selects name resolution. The host applies
 it with the transfer limits and attaches it to each download, installation and
-account worker request; turning it off sends every lookup to the operating
+account request; turning it off sends every lookup to the operating
 system resolver. With DoH, direct lookups race weighted upstreams, with two
 active per address family. Concurrent lookups for one name share a single
 query, and answers stay cached for at least 60 seconds. If neither family
@@ -167,6 +243,23 @@ resolves within the DoH budget, the operating system resolves the name. Single-l
 resolver directly. Applications can supply more suffixes through `DohConfig`.
 The transport handles IP literals and proxy requests without a DNS-over-HTTPS
 lookup for the destination.
+
+For direct file downloads from the official CurseForge and Modrinth CDNs,
+the file client also queries system DNS so a local proxy can route by domain.
+It collects unique IPv4 and IPv6 answers from the system and all configured
+DoH providers within a bounded window. Concurrent transfers share the result.
+The first verified TLS handshake determines the initial preference. New
+connections use observed body throughput and occasionally try an unmeasured
+address with a real request. The probes send no HTTP requests. A bandwidth
+cap disables speculative handshakes and learning. Metadata, account requests
+and room probes keep their own resolution policies.
+
+Modpack icons and covers follow the launcher's DNS setting. Their separate
+connection pools keep a DNS setting change effective on the next request.
+Only HTTPS URLs on the approved provider CDNs are eligible, including on
+redirects. Check all DNS answers for public addresses before connecting,
+including system answers returned when DoH is unavailable.
+
 Project description images use the system resolver so their external hosts follow
 the user's network routing. Their desktop service shares an HTTP connection pool
 and runtime, with up to eight active requests and a 15-second deadline covering
@@ -176,8 +269,8 @@ queueing and transfer.
 
 | Cargo package | Source | Owns |
 | --- | --- | --- |
-| `axlauncher_domain` | [domain](../../backend/contracts/domain/src/lib.rs) | Shared domain values such as the stable `Id`. Keep these free of I/O. |
-| `axlauncher_spi` | [spi](../../backend/contracts/spi/src/lib.rs) | Launcher provider contracts for credentials, storage, content, loaders, version naming, Java, process launch and telemetry. |
+| `axlauncher_domain` | [domain](../../backend/contracts/domain/src/lib.rs) | Shared resource types, pack identities and validation rules. Keep these free of I/O. |
+| `axlauncher_spi` | [spi](../../backend/contracts/spi/src/lib.rs) | Launcher provider contracts for credentials, catalogs, loaders, version naming, Java, process launch and telemetry. |
 | `axlauncher_install_marker` | [install_marker](../../backend/contracts/install_marker/src/lib.rs) | The `.axolotl-install.json` wire contract shared with the Axolotl installer: the document and its schema version, the 4096-byte read cap, the macOS bundle path rule, the channel and installer-kind token rules, and the Linux launcher-executable rule. The installer uses the contract independently of desktop startup and owns publication. |
 | `axlauncher_network_spi` | [network SPI](../../backend/contracts/network_spi/src/lib.rs) | Buffered network requests, incremental HTTP transfers and authenticated HTTP exchanges. This crate has no workspace dependencies. |
 | `axlauncher_download_spi` | [download SPI](../../backend/contracts/download_spi/src/lib.rs) | Integrity-checked file and batch downloads. Uses network SPI for the transfer protocol. |
@@ -196,8 +289,9 @@ queueing and transfer.
 | `axlauncher_network` | [network](../../backend/owners/network/src/lib.rs) | HTTP transport, retry classification and the shared download digest check. |
 | `axlauncher_storage` | [storage](../../backend/owners/storage/src/lib.rs) | Public storage entry point, filesystem primitives, platform credentials and host discovery. Document owners define schemas. |
 | `axlauncher_storage_layout` | [layout](../../backend/owners/storage/layout/src/lib.rs) | Storage-private implementation of directories, managed file locations and locks. Only storage may depend on it. |
-| `axlauncher_state` | [state](../../backend/owners/state/src/lib.rs) | Launcher settings and instance persistence, plus the in-memory `StateStore` implementation. |
-| `axlauncher_accounts` | [accounts](../../backend/workers/accounts/src/lib.rs) | The account document, authentication and credential lifecycle. |
+| `axlauncher_state` | [state](../../backend/owners/state/src/lib.rs) | Launcher settings, instance manifests and local resource state. |
+| `axlauncher_multiplayer` | [multiplayer](../../backend/owners/minecraft/multiplayer/src/lib.rs) | World verification, guest sessions, node selection and invitation parsing. |
+| `axlauncher_accounts` | [accounts](../../backend/owners/minecraft/accounts/src/lib.rs) | The account document, authentication and credential lifecycle. |
 | `axlauncher_download_engine` | [download_engine](../../backend/owners/download_engine/src/lib.rs) | Execution and progress reporting for file downloads. |
 | `axlauncher_java_discovery` | [java_discovery](../../backend/owners/java_discovery/src/lib.rs) | Read-only system Java candidate enumeration that Core runs on a blocking thread. |
 | `axlauncher_worker` | [worker](../../backend/workers/host/src/lib.rs) | Verified native loading, request framing, and shared process lifetime. |
@@ -215,9 +309,9 @@ queueing and transfer.
 | `axlauncher_lab` | [Lab](../../frontend/lab/src/lib.rs) | Tool selection, the seed map view, and map-specific UI state. It uses the desktop seed map facade, the shared translation catalogs and the UI crate's locale and file picker. |
 | `axlauncher_modpack` | [modpack](../../backend/owners/modpack/src/lib.rs) | Pure readers for modpack distribution inputs, plus file selection and override planning. It uses provider contracts and pure pack types from domain. Core owns acquisition, staging and publication. |
 | `axlauncher_mmc_convert` | [mmc-convert](../../tools/mmc-convert/src/main.rs) | Standalone conversion of selected MultiMC exports into native, isolated profiles. It uses the archive reader and backend owners directly, without Core, the desktop scheduler or the event bus. |
-| `axlauncher_platform_windows` | [Windows](../../host/windows/src/main.rs) | Windows executable shell. Embeds the account worker image and delegates to `axlauncher_host::run`. |
-| `axlauncher_platform_linux` | [Linux](../../host/linux/src/main.rs) | Linux executable shell. Embeds the account worker image and delegates to `axlauncher_host::run`. |
-| `axlauncher_platform_macos` | [macOS](../../host/macos/src/main.rs) | macOS executable shell. Embeds the account worker image and delegates to `axlauncher_host::run`. |
+| `axlauncher_platform_windows` | [Windows](../../host/windows/src/main.rs) | Windows executable shell. Delegates to `axlauncher_host::run`. |
+| `axlauncher_platform_linux` | [Linux](../../host/linux/src/main.rs) | Linux executable shell. Delegates to `axlauncher_host::run`. |
+| `axlauncher_platform_macos` | [macOS](../../host/macos/src/main.rs) | macOS executable shell. Delegates to `axlauncher_host::run`. |
 | `axlauncher_attributes` | [attributes](../../shared/attributes/src/lib.rs) | Zero-dependency compile-time `#[compat]` and `#[compat_scope]` proc-macro markers for tracked compatibility branches. |
 | `axlauncher_i18n` | [i18n](../../shared/i18n/src/lib.rs) | Embedded desktop translation catalogs, locale-tag lookup with source-catalog and key fallback, and interpolation. It has no launcher, settings, UI or GPUI dependency, so the package can move to its own repository unchanged. The frontend maps `LauncherLanguage` to a locale tag and the UI crate applies it across windows. This is the one package whose tests live inside the crate (`src/tests.rs`) rather than under `tests/`, because a moved crate must still compile and test on its own; the move and its proof are recorded in the pull request that created it. |
 | `axlauncher_policy_tests` | [tests](../../tests/tests) | Repository policies, architecture checks and cross-crate SPI contract tests. |
@@ -253,7 +347,7 @@ queueing and transfer.
    or atomic write operation in its owning crate.
 3. Core systems normally depend only on domain and the SPI crates they use.
    Any crate that owns a compatibility branch may depend on `axlauncher_attributes` for compile-time marker macros; `axlauncher_attributes` itself has no dependencies.
-   Launcher SPI uses domain and network SPI; download SPI uses network SPI.
+   Launcher SPI and download SPI both use network SPI.
    Modpack, State and Minecraft instances share the pack values and relative-path
    validation in `axlauncher_domain::pack`.
    Instance content uses launcher SPI, download SPI and the content index, with Core supplying the desktop adapters.
@@ -270,7 +364,7 @@ queueing and transfer.
    callback path for event-covered state.
    State and launch may depend on storage for managed paths and atomic writes. Only
    storage may depend on its internal layout crate. The account
-   worker uses storage, network, and the shared worker protocol.
+   service uses storage and network, plus launch for contained forwarding. Core links it directly.
    Java discovery uses storage for system locations and launch for executable
    probes and validation. Core calls it directly on a blocking thread.
    Core validates heap and display name edits in process with the
@@ -300,12 +394,10 @@ queueing and transfer.
    with replaceable providers.
 
 `unsafe_code` is denied throughout the workspace. The only exceptions are the
-verified image loader, the versioned account C ABI export,
+verified image loader,
 contained processor trees and game process-tree containment in launch, and native game-window enumeration and close requests in game_window; a policy test checks each exact
-file and function. Account workers remain live for in-flight work,
-a pending profile selection, or sessions that have no recoverable credential
-in the system store. Otherwise the last request closes the child and releases
-its scratch files. Download batches queue files at a bounded width on Core's download thread. The engine admits connections and applies shared bandwidth limits.
+file and function. The account service keeps pending profile choices and
+session-only tokens in memory. Download batches queue files at a bounded width on Core's download workers. The engine admits connections and applies shared bandwidth limits.
 Modrinth lookups share one in-process client and one provider cooldown.
 Installation runs in process: Java registration returns the refreshed
 selection before a loader retry, and the installation's own runtime lock
@@ -326,14 +418,14 @@ bypasses desktop bootstrap because it never composes a desktop bus.
 Initialize worker file logging inside the loaded worker library's `serve`
 boundary; do not install a second worker sink in the host bootstrap.
 
-The system scope observes `Boot → Config → Secrets → Storage → Identity →
+The system scope observes `Boot → Config → Secrets → Storage →
 Accounts → ContentProviders → Ready`. Boot follows worker image configuration.
 Config observes settings loading and Storage observes discovery through the
 resolved paths. Recovered or read-only settings and incomplete discovery
-report a partial stage. Secrets, device identity, accounts and content providers keep
+report a partial stage. Secrets, accounts and content providers keep
 their existing lazy initialization. Their startup events say `Deferred` when
 available on demand. If data paths cannot be resolved, Storage reports a failure
-and Identity and Accounts report unavailability. Ready records the main
+while Accounts checks its independent user directory. Ready records the main
 window's construction outcome. Stages are recorded at most once. An early
 shutdown drains whichever startup events were already admitted. Shutdown is not
 a startup stage; it is admitted once through `close_with`.
@@ -374,14 +466,11 @@ the last delivered commit. Only a finalizer that panics during reservation,
 commit or publication is fatal. Lifecycle telemetry and installation progress
 are best-effort.
 
-The account worker sends a typed `AccountCommit` before reading its next
-snapshot. The desktop pipe reader consumes the reserved slot in commit order
-even if the caller changes view or drops the request. A lost pipe during a
-write without a commit receipt is a fatal consistency error. An ordinary
+The account service calls Core's reserved commit observer before reading its
+next snapshot. The observer survives a dropped request receiver. An ordinary
 snapshot read failure still returns an error after the commit has been sent.
-`AccountCommitted` carries the operation and any selection change. Switching
-launchers carries the destination launcher's Minecraft selection. Creating a
-launcher selects it, adding or signing in a Minecraft account can select it,
+`AccountCommitted` carries the operation and any selection change. Adding
+or signing in a Minecraft account can select it,
 and removing the selected account deselects it. A removal can still report
 pending credential deletion through its existing notice. Reads and repeated
 selections publish no commit. The Accounts view applies the request result
@@ -389,9 +478,9 @@ after `AccountRequestSettled`. Its private snapshot and error remain in the
 request result. `LaunchAccountSettled` requests a fresh snapshot for the
 matching active service even when launch account resolution fails.
 
-`AccountSessionApplied::RootChanged` observes the desktop data-root selection
-in the system scope after settings load and the current account snapshot is
-accepted. The OS determines the device root user. `InstanceSessionApplied`
+`AccountSessionApplied::Initialized` observes the first accepted user snapshot
+in the system scope. Updates carry its revision. Changing workspaces keeps the
+user scope and any pending sign-in. `InstanceSessionApplied`
 observes selection after the view applies it in the profile root's scope.
 These selections are session state. Failed, cancelled and unchanged
 selections emit no session observation. Names, paths, device-user digests,
@@ -420,13 +509,13 @@ The Java panel applies its catalog request result after `JavaRequestSettled`.
 
 Each desktop install attempt has an opaque installation scope and carries the
 instance UUID when the request comes from a saved profile. Core observes
-preparation, start, progress and one `InstallTerminal` outcome after worker
-cleanup and any required loader profile write. Worker replies for progress,
-cancellation and Java provisioning retries are typed. An explicit retry
-creates a new attempt.
+preparation, start, progress and one `InstallTerminal` outcome after the
+installation session finishes and any required loader profile write completes.
+The session reports progress, cancellation and Java provisioning retries via
+`session::Update`. An explicit retry creates a new attempt.
 Progress observations are sampled at most once per 250 ms per attempt and
 identical consecutive samples are skipped. The existing progress channel gets
-every original worker update. The install reserves its terminal event in the
+every original progress update. The install reserves its terminal event in the
 shared system scope before starting and the view subscribes to that event
 identity, so an attempt does not hold a scope lane of its own. The states name
 request and retry, preparation, download transfer, loader and processor work,
@@ -497,7 +586,7 @@ durable account, instance, install, launch or worker state:
 
 - The sign-in stage callback in `DesktopAccounts::sign_in` carries a transient
   browser URL or device code to the panel that owns the request. It is a UI
-  prompt, not committed account state; `AccountCommitted` records the worker
+  prompt, not committed account state; `AccountCommitted` records the account
   commit, and `AccountRequestSettled` plus `AccountSessionApplied` carry the
   view's durable facts.
 - Initial settings, path, account and profile discovery loads at startup or an

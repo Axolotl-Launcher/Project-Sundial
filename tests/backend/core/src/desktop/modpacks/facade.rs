@@ -25,6 +25,8 @@ use crate::desktop::{
     settings::{DownloadOptions, SettingsSnapshot},
 };
 
+#[path = "artwork.rs"]
+mod artwork;
 #[path = "catalog_admission.rs"]
 mod catalog_admission;
 #[path = "inspect.rs"]
@@ -83,14 +85,19 @@ impl Fixture {
     }
 
     fn pack(&self) -> ModpackInspectView {
+        self.pack_with_override("marker")
+    }
+
+    fn pack_with_override(&self, path: &str) -> ModpackInspectView {
         let archive = self.root.path().join("fixture.mrpack");
-        zip(
+        zip_with_override(
             &archive,
             "modrinth.index.json",
             r#"{
             "formatVersion": 1, "game": "minecraft", "name": "Fixture",
             "versionId": "1", "dependencies": {"minecraft": "1.20.1"}, "files": []
         }"#,
+            path,
         );
         block_on(self.client.inspect(archive)).unwrap()
     }
@@ -266,6 +273,34 @@ fn successful_install_promotes_bundled_files_and_versions_the_correlated_profile
     assert_eq!(discover(fixture.profiles()).instances.len(), 1);
     assert!(terminals.try_recv().is_err());
     assert!(commits.try_recv().is_err());
+}
+
+#[test]
+fn installing_a_bundled_data_pack_reports_world_setup() {
+    let fixture = Fixture::new(game_ready);
+    let request = ModpackRequest::install(
+        fixture.data.clone(),
+        fixture.pack_with_override("datapacks/fixture.zip"),
+        BTreeSet::new(),
+        true,
+        "Fixture".into(),
+        options(),
+        None,
+    );
+    let result = fixture.attempt(request);
+    assert!(matches!(
+        result.outcome(),
+        ModpackTerminalOutcome::Installed {
+            root_data_packs: true,
+            ..
+        }
+    ));
+    assert!(
+        fixture
+            .profiles()
+            .join("Fixture/datapacks/fixture.zip")
+            .is_file()
+    );
 }
 
 #[test]

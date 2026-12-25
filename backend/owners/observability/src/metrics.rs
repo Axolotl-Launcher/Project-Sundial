@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -40,7 +40,7 @@ pub struct Metrics(Arc<MetricsInner>);
 struct MetricsInner {
     counters: Mutex<BTreeMap<&'static str, Arc<AtomicU64>>>,
     gauges: Mutex<BTreeMap<&'static str, Arc<AtomicI64>>>,
-    histograms: Mutex<BTreeMap<&'static str, Arc<HistogramState>>>,
+    histograms: Mutex<BTreeMap<String, Arc<HistogramState>>>,
 }
 
 static GLOBAL: OnceLock<Metrics> = OnceLock::new();
@@ -72,13 +72,30 @@ impl Metrics {
     }
 
     pub fn histogram(&self, name: &'static str) -> Histogram {
-        let mut histograms = self.0.histograms.lock().expect("metrics histograms");
+        let mut histograms = self
+            .0
+            .histograms
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         let value = histograms
-            .entry(name)
+            .entry(name.to_owned())
             .or_insert_with(|| Arc::new(HistogramState::default()));
         Histogram {
             value: Arc::clone(value),
         }
+    }
+
+    /// Bound cardinality even for arbitrary third-party pack URLs.
+    pub fn download_ttfb(&self, origin: u64, duration: Duration) {
+        let mut histograms = self.0.histograms.lock().expect("metrics histograms");
+        let mut key = format!("{}.{origin:016x}", crate::metric::DOWNLOAD_TTFB);
+        if histograms.len() >= 256 && !histograms.contains_key(&key) {
+            key = format!("{}.other", crate::metric::DOWNLOAD_TTFB);
+        }
+        Histogram {
+            value: histograms.entry(key).or_default().clone(),
+        }
+        .observe(duration);
     }
 
     pub fn snapshot(&self) -> MetricsSnapshot {

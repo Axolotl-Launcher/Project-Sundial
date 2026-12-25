@@ -5,7 +5,7 @@ use futures::executor::block_on;
 use futures::{FutureExt, poll};
 
 use super::*;
-use crate::ranges::MIN_RANGE_BYTES;
+const MIN_RANGE_BYTES: u64 = 16 * 1024;
 
 #[test]
 fn contending_files_receive_proportional_shares_and_unused_slots_are_reclaimed() {

@@ -5,9 +5,102 @@ use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::TcpListener;
 use std::time::Duration;
 
+use reqwest::dns::Resolve;
 use url::Url;
 
-use super::{MAX_IMAGE_BYTES, ProjectImageError, allows_image, project_image};
+use super::{
+    DnsResolution, DohConfig, DohResolver, ImageKind, MAX_IMAGE_BYTES, PackResolver,
+    ProjectImageError, allows_image, allows_pack_image, download, image_client, pack_addresses,
+};
+
+#[tokio::test]
+async fn automatic_pack_images_require_the_provider_cdns() {
+    for url in [
+        "https://cdn.modrinth.com/data/project/icon.png",
+        "https://media.forgecdn.net/attachments/546/809/6.gif",
+        "https://mediafilez.forgecdn.net/avatars/1/2/3.png",
+        "https://edge.forgecdn.net/attachments/1/2/3.png",
+    ] {
+        assert!(allows_pack_image(&Url::parse(url).unwrap()), "{url}");
+    }
+    for url in [
+        "http://cdn.modrinth.com/image",
+        "https://cdn.modrinth.com:8443/image",
+        "https://user@cdn.modrinth.com/image",
+        "https://cdn.modrinth.com.example.org/image",
+        "https://127.0.0.1/image",
+        "https://10.0.0.1/image",
+        "https://[::1]/image",
+    ] {
+        assert_eq!(
+            ImageKind::Pack(DnsResolution::Doh).download(url).await,
+            Err(ProjectImageError::InvalidUrl),
+            "{url}"
+        );
+    }
+}
+
+#[test]
+fn pack_connections_only_use_public_dns_answers() {
+    let answers = [
+        "127.0.0.1",
+        "10.1.0.1",
+        "172.16.0.1",
+        "192.168.1.1",
+        "169.254.1.1",
+        "100.64.0.1",
+        "::1",
+        "::ffff:192.168.1.1",
+        "fc00::2",
+        "fe80::1",
+        "2002:7f00:1::",
+        "2001:db8::1",
+        "1.1.1.1",
+        "2606:4700:4700::1111",
+    ];
+    let addresses = answers
+        .into_iter()
+        .map(|ip| std::net::SocketAddr::new(ip.parse().unwrap(), 443));
+    assert!(pack_addresses(addresses.clone().take(12)).is_err());
+    let allowed: Vec<_> = pack_addresses(addresses)
+        .unwrap()
+        .map(|addr| addr.ip().to_string())
+        .collect();
+    assert_eq!(allowed, ["1.1.1.1", "2606:4700:4700::1111"]);
+}
+
+#[tokio::test]
+async fn artwork_uses_public_doh_answers_and_filters_fake_addresses_before_connecting() {
+    let host = "media.forgecdn.net";
+    let resolver = PackResolver(DohResolver::new(DohConfig::default()).unwrap());
+    let fake = [
+        "198.18.0.7:0".parse().unwrap(),
+        "[fdfe:dcba:9876::7]:0".parse().unwrap(),
+    ];
+    let public = "1.1.1.1:0".parse().unwrap();
+    resolver
+        .0
+        .cache_answer(host, fake.into_iter().chain([public]).collect());
+    let answers = resolver.resolve(host.parse().unwrap()).await.unwrap();
+    assert_eq!(answers.collect::<Vec<_>>(), [public]);
+    resolver.0.cache_answer(host, fake.to_vec());
+    assert!(resolver.resolve(host.parse().unwrap()).await.is_err());
+}
+
+#[tokio::test]
+async fn automatic_pack_images_reject_private_redirects() {
+    let headers =
+        "HTTP/1.1 302 Found\r\nLocation: https://192.168.1.1/image\r\nContent-Length: 0\r\n\r\n";
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/image", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || serve_response(listener, headers, 0));
+    let client = image_client(ImageKind::Pack(DnsResolution::System), allows_pack_image).unwrap();
+    assert!(matches!(
+        download(&client, &url).await,
+        Err(ProjectImageError::Redirect(_))
+    ));
+    server.join().unwrap();
+}
 
 #[test]
 fn accepts_web_images_without_an_origin_allowlist() {
@@ -39,7 +132,7 @@ fn rejects_non_web_urls_and_embedded_credentials() {
 #[tokio::test]
 async fn reports_rejected_addresses_and_redirects_separately() {
     assert_eq!(
-        project_image("file:///image.png").await,
+        ImageKind::Description.download("file:///image.png").await,
         Err(ProjectImageError::InvalidUrl)
     );
     let response = "HTTP/1.1 302 Found\r\nLocation: http://user@127.0.0.1:1/image\r\nContent-Length: 0\r\n\r\n";
@@ -86,7 +179,11 @@ async fn fetch_response(headers: &str, body_bytes: usize) -> Result<Vec<u8>, Pro
     let url = format!("http://{}/image", listener.local_addr().unwrap());
     let headers = headers.to_owned();
     let server = std::thread::spawn(move || serve_response(listener, &headers, body_bytes));
-    let result = tokio::time::timeout(Duration::from_secs(5), project_image(&url)).await;
+    let result = tokio::time::timeout(
+        Duration::from_secs(5),
+        ImageKind::Description.download(&url),
+    )
+    .await;
     let result = result.expect("local image request completes");
     server.join().unwrap();
     result

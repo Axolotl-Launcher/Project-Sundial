@@ -30,7 +30,7 @@ const GROUP: &str = "AABBCCFF";
 const WRONG_HASH: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const FILE_URL: &str = "https://cdn.modrinth.com/data/AABBCCDD/versions/installed/test.jar";
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn curseforge_identification_finishes_when_modrinth_is_offline() {
     let root = tempfile::tempdir().unwrap();
     let data = DataDir::isolated(root.path()).unwrap();

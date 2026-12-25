@@ -189,7 +189,7 @@ fn archive(png: &[u8], format: [u32; 2]) -> io::Result<Vec<u8>> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     zip.set_raw_comment(MARK.into())?;
     let options = SimpleFileOptions::default();
-    let mut metadata = json!({"description":"Axolotl · Offline skin"});
+    let mut metadata = json!({"description":"Axolotl-2.0 · Offline skin"});
     if format[0] >= RANGE_FORMAT {
         metadata["min_format"] = json!(format);
         metadata["max_format"] = json!(format);

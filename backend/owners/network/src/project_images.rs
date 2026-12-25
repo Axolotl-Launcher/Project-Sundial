@@ -1,17 +1,21 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Bounded retrieval of remote images embedded in project descriptions.
+//! Bounded retrieval of project descriptions' images and installed pack artwork.
 
 use std::fmt;
-use std::sync::OnceLock;
+use std::net::{IpAddr, SocketAddr};
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use axlauncher_network_spi::FetchError;
-use reqwest::Client;
+use reqwest::{
+    Client,
+    dns::{Addrs, Name, Resolve, Resolving},
+};
 use url::Url;
 
-use crate::{redirect_policy, transfer};
+use crate::{DnsResolution, DohConfig, dns::DohResolver, redirect_policy, transfer};
 use transfer::TransferError;
 
 const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
@@ -20,6 +24,13 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 // Reuse a few connections to each CDN without retaining the full request concurrency when idle.
 const MAX_IDLE_CONNECTIONS_PER_HOST: usize = 4;
 static CLIENT: OnceLock<Result<Client, ProjectImageError>> = OnceLock::new();
+static PACK_DOH: OnceLock<Result<Client, ProjectImageError>> = OnceLock::new();
+static PACK_SYSTEM: OnceLock<Result<Client, ProjectImageError>> = OnceLock::new();
+
+pub enum ImageKind {
+    Description,
+    Pack(DnsResolution),
+}
 
 /// A failure while retrieving an image for a project description.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,8 +93,13 @@ impl From<TransferError> for ProjectImageError {
     fn from(error: TransferError) -> Self {
         match error {
             TransferError::Redirect(detail) => Self::Redirect(detail),
-            TransferError::Timeout(detail) => Self::Timeout(detail),
-            TransferError::Fetch(FetchError::Retryable(detail)) => Self::TemporaryTransport(detail),
+            TransferError::Fetch(FetchError::Transport {
+                kind: axlauncher_network_spi::TransportFailure::Timeout(_),
+                detail,
+            }) => Self::Timeout(detail),
+            TransferError::Fetch(
+                FetchError::Retryable(detail) | FetchError::Transport { detail, .. },
+            ) => Self::TemporaryTransport(detail),
             TransferError::Fetch(FetchError::HttpRetryable {
                 status,
                 retry_after,
@@ -103,16 +119,87 @@ fn allows_image(url: &Url) -> bool {
         && url.password().is_none()
 }
 
-/// Reads a bounded response and validates every request URL, including redirects.
-pub async fn project_image(url: &str) -> Result<Vec<u8>, ProjectImageError> {
-    if !Url::parse(url).is_ok_and(|url| allows_image(&url)) {
-        return Err(ProjectImageError::InvalidUrl);
+fn allows_pack_image(url: &Url) -> bool {
+    allows_image(url)
+        && url.scheme() == "https"
+        && url.port().is_none()
+        && matches!(
+            url.host_str(),
+            Some(
+                "cdn.modrinth.com"
+                    | "media.forgecdn.net"
+                    | "mediafilez.forgecdn.net"
+                    | "edge.forgecdn.net"
+            )
+        )
+}
+
+struct PackResolver(DohResolver);
+
+impl Resolve for PackResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        // Filter before any connection, including when DoH falls back to system DNS.
+        let lookup = self.0.resolve(name);
+        Box::pin(async move { Ok(pack_addresses(lookup.await?)?) })
     }
-    let client = CLIENT
-        .get_or_init(image_client)
-        .as_ref()
-        .map_err(Clone::clone)?;
-    let response = transfer::open(client, url, None, None, None, || {}).await?;
+}
+
+fn pack_addresses(addresses: impl Iterator<Item = SocketAddr>) -> std::io::Result<Addrs> {
+    let addresses: Vec<_> = addresses.filter(|addr| public_address(addr.ip())).collect();
+    if addresses.is_empty() {
+        return Err(std::io::ErrorKind::PermissionDenied.into());
+    }
+    Ok(Box::new(addresses.into_iter()))
+}
+
+fn public_address(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => {
+            !v4.is_private()
+                && !v4.is_loopback()
+                && !v4.is_link_local()
+                && !v4.is_documentation()
+                && !matches!(
+                    v4.octets(),
+                    [0 | 224..=255, ..]
+                        | [100, 64..=127, ..]
+                        | [192, 0, 0, _]
+                        | [192, 88, 99, _]
+                        | [198, 18 | 19, ..]
+                )
+        }
+        // Only global unicast, excluding protocol assignments, documentation and 6to4.
+        IpAddr::V6(v6) => {
+            matches!(v6.segments(), [0x2000..=0x3fff, ..])
+                && !matches!(
+                    v6.segments(),
+                    [0x2001, 0..=0x1ff | 0xdb8, ..] | [0x2002 | 0x3fff, ..]
+                )
+        }
+    }
+}
+
+impl ImageKind {
+    /// Apply the same destination policy initially and at every redirect.
+    pub async fn download(self, url: &str) -> Result<Vec<u8>, ProjectImageError> {
+        let (cache, allow): (_, fn(&Url) -> bool) = match self {
+            Self::Description => (&CLIENT, allows_image),
+            Self::Pack(DnsResolution::Doh) => (&PACK_DOH, allows_pack_image),
+            Self::Pack(DnsResolution::System) => (&PACK_SYSTEM, allows_pack_image),
+        };
+        if !Url::parse(url).is_ok_and(|url| allow(&url)) {
+            return Err(ProjectImageError::InvalidUrl);
+        }
+        let client = cache
+            .get_or_init(|| image_client(self, allow))
+            .as_ref()
+            .map_err(Clone::clone)?;
+        download(client, url).await
+    }
+}
+
+async fn download(client: &Client, url: &str) -> Result<Vec<u8>, ProjectImageError> {
+    let response = transfer::open(client, url, None, None, None).await?;
     if response
         .length
         .is_some_and(|size| size > MAX_IMAGE_BYTES as u64)
@@ -131,11 +218,21 @@ pub async fn project_image(url: &str) -> Result<Vec<u8>, ProjectImageError> {
     Ok(bytes)
 }
 
-fn image_client() -> Result<Client, ProjectImageError> {
-    // External image hosts follow the configured system resolver and proxy.
-    Client::builder()
-        .user_agent(concat!("Axolotl-Launcher/", env!("CARGO_PKG_VERSION")))
-        .redirect(redirect_policy(Some(allows_image)))
+fn image_client(kind: ImageKind, allow: fn(&Url) -> bool) -> Result<Client, ProjectImageError> {
+    let builder = match kind {
+        ImageKind::Description => Client::builder(),
+        // A proxy could resolve the hostname again after filtering the actual connection targets.
+        ImageKind::Pack(dns) => {
+            let resolver = DohResolver::new(DohConfig::for_resolution(dns))
+                .map_err(|error| ProjectImageError::Internal(error.to_string()))?;
+            Client::builder()
+                .no_proxy()
+                .dns_resolver(Arc::new(PackResolver(resolver)))
+        }
+    };
+    builder
+        .user_agent(concat!("Axolotl-2.0/", env!("CARGO_PKG_VERSION")))
+        .redirect(redirect_policy(Some(allow)))
         .connect_timeout(CONNECT_TIMEOUT)
         .pool_max_idle_per_host(MAX_IDLE_CONNECTIONS_PER_HOST)
         .build()

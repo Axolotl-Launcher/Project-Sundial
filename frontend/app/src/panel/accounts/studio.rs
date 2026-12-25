@@ -76,20 +76,6 @@ impl Appearance {
             cx.drop_image(old, None);
         }
     }
-
-    pub(super) fn reset(&mut self, cx: &mut App) {
-        self.lookup = None;
-        self.lookup_failed = false;
-        self.key = None;
-        self.library.clear(cx);
-        self.capes.clear(cx);
-        Arc::make_mut(&mut self.equipment).cape = model::Cape::Profile;
-        self.discard_head(cx);
-        self.studio.update(cx, |studio, cx| {
-            studio.wear(self.equipment.clone(), cx);
-            studio.profile(None, Arc::new(Skin::fallback(None)), true, cx)
-        });
-    }
 }
 
 impl AccountsPanel {
@@ -335,7 +321,7 @@ impl Studio {
 
     fn discard_frame(&mut self, cx: &mut App) {
         if let Some(frame) = self.image.take() {
-            cx.drop_image(frame, None);
+            axlauncher_ui::defer_drop_image(frame, cx);
         }
     }
 

@@ -5,8 +5,9 @@
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, Button, ButtonVariants, Context, DesignIcon, ElementId,
-    FontWeight, Icon, Pixels, QuietMenu, QuietMenuItem, Window, div, h_flex, px, quiet_dropdown,
+    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, ElementId,
+    FontWeight, Icon, Pixels, QuietMenu, QuietMenuItem, WeakEntity, Window, div, h_flex, px,
+    quiet_dropdown,
 };
 
 use super::{RootView, recent::version_text};
@@ -52,13 +53,14 @@ impl Placement {
             .flex_shrink_0()
             .justify_center()
             .rounded_full()
-            .bg(cx.theme().foreground.opacity(0.12))
+            .bg(axlauncher_ui::SurfaceLevels::current(cx).card)
+            .shadow(axlauncher_ui::control_shadow(cx))
             .border_1()
             .border_color(cx.theme().border)
             .child(
                 Icon::new(DesignIcon::ChevronDown)
                     .size(px(glyph))
-                    .text_color(cx.theme().foreground),
+                    .text_color(cx.theme().sidebar_foreground),
             );
         Button::new(id)
             .ghost()
@@ -93,7 +95,7 @@ impl RootView {
     }
 
     fn open_picker(
-        root: &axlauncher_ui::WeakEntity<Self>,
+        root: &WeakEntity<Self>,
         menu: QuietMenu,
         window: &mut Window,
         cx: &mut Context<'_, QuietMenu>,
@@ -101,20 +103,12 @@ impl RootView {
         let Some(view) = root.upgrade() else {
             return menu;
         };
-        let menu = if view.read(cx).instances.entries().count() > 6 {
+        let mut menu = if view.read(cx).instances.entries().count() > 6 {
             menu.searchable(tr(cx, "library.search"), window, cx)
         } else {
             menu
         };
-        view.update(cx, |panel, cx| panel.picker_menu(menu, window, cx))
-    }
-
-    fn picker_menu(
-        &self,
-        mut menu: QuietMenu,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> QuietMenu {
+        let panel = view.read(cx);
         let width = px(356.).min(window.viewport_size().width - px(32.));
         let height = px(400.).min(window.viewport_size().height * 0.6);
         menu = menu
@@ -122,25 +116,19 @@ impl RootView {
             .max_w(width)
             .max_h(height)
             .scrollable(true);
-        for entry in self.instances.entries() {
-            menu = menu.item(self.picker_item(entry, window, cx));
+        for entry in panel.instances.entries() {
+            menu = menu.item(panel.picker_item(entry, root.clone(), cx));
         }
         menu
     }
 
-    fn picker_item(
-        &self,
-        entry: &Instance,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> QuietMenuItem {
+    fn picker_item(&self, entry: &Instance, owner: WeakEntity<Self>, cx: &App) -> QuietMenuItem {
         let path = entry.location().directory().to_owned();
-        let owner = cx.weak_entity();
         QuietMenuItem::new(entry.name().to_owned())
             .id(ElementId::Name(
                 format!("home-choice:{}", path.display()).into(),
             ))
-            .artwork(self.instance_picker_art(entry, window, cx))
+            .artwork(self.instance_picker_art(entry))
             .subtitle(version_text(entry, cx))
             .checked(self.instances.is_selected(&path))
             .on_click(Self::tile_handler(owner, move |view, _, cx| {

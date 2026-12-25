@@ -321,7 +321,6 @@ impl Discover {
             return;
         }
         self.page_turn = PageTurn::Idle;
-        self.suggestions.clear();
         self.error = None;
         if let Some(Output::Search { images, .. }) = &mut self.output {
             *images = self.renderer.images(cx);

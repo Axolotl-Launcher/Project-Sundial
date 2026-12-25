@@ -25,6 +25,7 @@ impl SelectItem for LanguageOption {
         match self.0 {
             LauncherLanguage::English => "English",
             LauncherLanguage::SimplifiedChinese => "简体中文",
+            LauncherLanguage::TraditionalChinese => "繁體中文",
         }
         .into()
     }
@@ -34,9 +35,10 @@ impl SelectItem for LanguageOption {
     }
 }
 
-const OPTIONS: [LanguageOption; 2] = [
+const OPTIONS: [LanguageOption; 3] = [
     LanguageOption(LauncherLanguage::English),
     LanguageOption(LauncherLanguage::SimplifiedChinese),
+    LanguageOption(LauncherLanguage::TraditionalChinese),
 ];
 
 pub(in crate::panel) type LanguagePicker = Entity<SelectState<Vec<LanguageOption>>>;
@@ -69,13 +71,14 @@ impl RootView {
 
     pub(in crate::panel) fn render_language_picker(&self, cx: &App) -> impl IntoElement + use<> {
         let label = tr(cx, "settings.launcher-language.label");
-        axlauncher_ui::library::settings_row(
+        axlauncher_ui::library::preference_row(
             label,
             compact_select(&self.language_picker, self.settings_readonly(), cx)
                 .id("launcher-language")
                 .accessibility_label(label)
                 .w_48()
                 .menu_width(rems(12.)),
+            cx,
         )
     }
 
@@ -131,8 +134,13 @@ impl RootView {
             return;
         }
         set_language(selected, cx);
+        self.settings_search.update(cx, |input, cx| {
+            input.set_placeholder(tr(cx, "settings.search"), window, cx);
+        });
         self.download_sources.refresh_language(window, cx);
         self.refresh_library_language(window, cx);
+        self.screenshots
+            .update(cx, |gallery, cx| gallery.refresh_language(window, cx));
         self.content_index
             .update(cx, |panel, cx| panel.refresh_language(window, cx));
         self.profile_creation.update(cx, |form, cx| {

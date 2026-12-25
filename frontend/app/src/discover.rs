@@ -6,15 +6,16 @@
 use axlauncher_content_render::{ContentDocument, ContentImages, ContentRenderer};
 use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::content_catalog::{
-    LocalSuggestion, ProjectKind, ProjectSummary, Provider, Query, SearchOrder, SearchScope,
-    VersionSummary,
+    ProjectKind, ProjectSummary, Provider, Query, SearchOrder, SearchScope, VersionSummary,
 };
-use axlauncher_core::desktop::discovery::suggest;
+use axlauncher_core::desktop::discovery::release_unused_names;
 use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{Context, Entity, FocusHandle, InputEvent, InputState, ScrollHandle, Window};
+use axlauncher_ui::{
+    Context, Entity, FocusHandle, InputEvent, InputState, ScrollHandle, Task, Window,
+};
 use futures::channel::oneshot;
 
 use crate::i18n::tr;
@@ -23,6 +24,8 @@ use crate::ui_scheduler::{submit_latest_window_reply, ui_scheduler};
 
 mod checkout;
 mod download;
+#[path = "discover/preview/history.rs"]
+mod history;
 mod instance;
 #[path = "discover/toolbar/kind_picker.rs"]
 mod kind_picker;
@@ -38,13 +41,14 @@ mod project_labels;
 #[path = "discover/toolbar/scope.rs"]
 mod scope;
 mod selection;
+mod sidebar;
 #[path = "discover/toolbar/target.rs"]
 mod target;
 mod toolbar;
 mod view;
 
 const LOOKUP: UiKey = "discover.lookup";
-const SUGGESTIONS: UiKey = "discover.suggestions";
+const CACHE_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ProjectTab {
@@ -70,6 +74,7 @@ pub(super) struct Discover {
     /// Icons and covers for the preview and the pending list, kept across frames
     /// so their loads can finish.
     images: ContentImages,
+    idle_release: Option<Task<()>>,
     request: Option<PendingLookup>,
     page_turn: pagination::PageTurn,
     scheduler: FrontendScheduler,
@@ -82,14 +87,14 @@ pub(super) struct Discover {
     output: Option<Output>,
     error: Option<String>,
     choosing_file: bool,
-    suggestions: Vec<LocalSuggestion>,
     linked_packs: Vec<LinkedPack>,
     presentation: presentation::Presentation,
     preview: Option<preview::Preview>,
+    open_related: sidebar::Open,
     pending_page: Option<preview::PageChange>,
     preview_scheduler: FrontendScheduler,
     /// Search results kept aside while a project is open as a full page.
-    stashed: Option<preview::Stash>,
+    stashed: Option<history::Stash>,
     /// The install review grown out of the capsule, while it is shown.
     checkout: Option<checkout::Checkout>,
     focus: FocusHandle,
@@ -107,6 +112,8 @@ enum Output {
 }
 
 struct ProjectOutput {
+    related: sidebar::Related,
+    safety: Option<Entity<sidebar::Safety>>,
     project: ProjectSummary,
     profile: axlauncher_core::desktop::content_catalog::ProjectProfile,
     counterpart: Option<ProjectSummary>,
@@ -138,6 +145,7 @@ impl Discover {
             input,
             renderer,
             images,
+            idle_release: None,
             request: None,
             page_turn: pagination::PageTurn::Idle,
             scheduler: ui_scheduler(cx),
@@ -150,10 +158,10 @@ impl Discover {
             output: None,
             error: None,
             choosing_file: false,
-            suggestions: Vec::new(),
             linked_packs: Vec::new(),
             presentation: presentation::Presentation::new(ScrollHandle::new()),
             preview: None,
+            open_related: Self::related_navigation(cx),
             pending_page: None,
             preview_scheduler: ui_scheduler(cx),
             stashed: None,
@@ -193,6 +201,20 @@ impl Discover {
         self.submit(window, cx);
     }
 
+    fn release_idle_cache(&mut self, cx: &mut Context<'_, Self>) {
+        cx.background_spawn(async { release_unused_names() })
+            .detach();
+        self.images.clear(cx);
+        let results = self
+            .stashed
+            .as_ref()
+            .and_then(|stash| stash.output.as_ref())
+            .or(self.output.as_ref());
+        if let Some(Output::Search { images, .. }) = results {
+            images.clear(cx);
+        }
+    }
+
     fn clear_results(&mut self, cx: &mut Context<'_, Self>) {
         self.cancel_lookup();
         self.dismiss_preview(cx);
@@ -200,7 +222,6 @@ impl Discover {
         self.stashed = None;
         self.output = None;
         self.error = None;
-        self.suggestions.clear();
         cx.notify();
     }
 
@@ -211,9 +232,6 @@ impl Discover {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if matches!(event, InputEvent::Change) {
-            self.schedule_suggestions(window, cx);
-        }
         if matches!(
             event,
             InputEvent::PressEnter {
@@ -223,32 +241,6 @@ impl Discover {
         ) {
             self.submit(window, cx);
         }
-    }
-
-    fn schedule_suggestions(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
-        if self.request.is_some() || self.scope == SearchScope::Only(Provider::BbsMc) {
-            return;
-        }
-        let query = self.input.read(cx).value();
-        self.suggestions.clear();
-        cx.notify();
-        let reply = suggest(
-            &self.events,
-            self.paths.clone(),
-            self.scope,
-            query.to_string(),
-        );
-        submit_latest_window_reply(
-            &self.scheduler,
-            SUGGESTIONS,
-            reply,
-            |view, result, _, _| match result {
-                Ok(suggestions) => view.suggestions = suggestions,
-                Err(error) => tracing::debug!(%error, "could not read content suggestions"),
-            },
-            window,
-            cx,
-        );
     }
 
     fn submit(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
@@ -295,7 +287,6 @@ impl Discover {
     fn start(&mut self, mut query: Query, window: &Window, cx: &mut Context<'_, Self>) {
         self.scheduler.cancel_pending();
         self.page_turn = pagination::PageTurn::Idle;
-        self.suggestions.clear();
         if let Query::Search { target, kind, .. } = &mut query
             && let Some(instance_kind) = self
                 .target()
@@ -340,6 +331,7 @@ impl Discover {
     ) {
         use preview::ProjectOrigin;
 
+        self.idle_release = None;
         self.open_catalog(cx);
         let origin = instance.map_or(ProjectOrigin::Catalog, ProjectOrigin::InstanceContent);
         self.enter_full_page(origin, cx);

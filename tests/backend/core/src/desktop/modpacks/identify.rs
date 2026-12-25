@@ -39,6 +39,10 @@ fn local_curseforge_matching_checks_the_client_file_size_and_hash() {
 #[test]
 fn link_persists_verified_archive_digest_and_the_option_choices() {
     let found = ArchiveMatch {
+        artwork: ArtworkSource::Urls {
+            icon: None,
+            cover: None,
+        },
         project: ProjectRef::new(Platform::Modrinth, "project"),
         version: VersionRef::new(Platform::Modrinth, "v1"),
         label: "Release".into(),
@@ -46,7 +50,7 @@ fn link_persists_verified_archive_digest_and_the_option_choices() {
     };
     let sha1 = "a".repeat(40);
     let options = BTreeSet::from(["mods/optional.jar".into()]);
-    let link = found.into_link(sha1.clone(), options.clone()).unwrap();
+    let (link, _) = found.into_link(sha1.clone(), options.clone()).unwrap();
     assert_eq!(link.archive_sha1, sha1);
     assert_eq!(link.options, options);
 }

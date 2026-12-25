@@ -26,7 +26,7 @@ fn a_probe_saves_the_http1_response_under_the_data_root() {
         &downloader,
         &url,
         &destination,
-        DownloadMode::Standalone,
+        DownloadPurpose::Diagnostic { batch: false },
     ))
     .unwrap()
     .unwrap();
@@ -171,4 +171,19 @@ impl FileDownloader for CancelAfterFirst {
     ) -> impl futures::Stream<Item = axlauncher_download_spi::DownloadOutcome> + 'a {
         axlauncher_download_spi::batch(self, files, concurrency)
     }
+}
+
+#[test]
+fn probe_stats_preserve_window_and_transfer_counters() {
+    let sample = ProbeStats(axlauncher_download_spi::TransferStats {
+        window: 17,
+        hedges_active: 2,
+        hedges_won: 9,
+        resumed_bytes: 12345,
+        ..Default::default()
+    });
+    assert_eq!(sample.window(), 17);
+    assert_eq!(sample.hedges_active(), 2);
+    assert_eq!(sample.hedges_won(), 9);
+    assert_eq!(sample.resumed_bytes(), 12345);
 }

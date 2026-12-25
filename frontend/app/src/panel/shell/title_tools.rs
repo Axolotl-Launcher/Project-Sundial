@@ -18,17 +18,17 @@ impl RootView {
         let page = match request {
             crate::panel::downloads::PageRequest::Tasks => Page::Downloads,
             crate::panel::downloads::PageRequest::Limits => {
-                self.navigation.settings = super::navigation::SettingsSection::Network;
+                self.reveal_setting(super::navigation::SettingsSection::Network, window, cx);
                 Page::Settings
             }
         };
         self.select_page(page, window, cx);
     }
 
-    /// The download center, then the account capsule on every page but Home.
+    /// The download center, then the account capsule outside Home and its reader.
     pub(super) fn title_tools(&self, cx: &Context<'_, Self>) -> Vec<AnyElement> {
         let mut tools = vec![self.download_indicator.clone().into_any_element()];
-        if self.page != Page::Home {
+        if !self.home_page_is_open() {
             let current = self.page == Page::Accounts;
             tools.extend(crate::panel::accounts::account_capsule(
                 &self.accounts,

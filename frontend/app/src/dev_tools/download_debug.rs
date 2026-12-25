@@ -232,23 +232,39 @@ impl DownloadDebug {
         }
     }
 
-    fn render_stats(&self) -> impl IntoElement + use<> {
+    fn render_stats(&self, cx: &App) -> impl IntoElement + use<> {
         let stats = self.stats;
-        h_flex()
-            .flex_wrap()
-            .gap_4()
-            .child(Label::new(stats.protocol()).text_sm())
-            .child(
-                Label::new(format!(
-                    "{} / {} active streams",
+        let values = [
+            (
+                "download-debug.connections",
+                format!(
+                    "{} / {}",
                     stats.active_connections(),
                     stats.connection_limit()
-                ))
-                .text_sm(),
-            )
-            .child(
-                Label::new(format!("{} streams per file", stats.connections_per_file())).text_sm(),
-            )
+                ),
+            ),
+            (
+                "download-debug.per-file",
+                stats.connections_per_file().to_string(),
+            ),
+            ("download-debug.window", stats.window().to_string()),
+            (
+                "download-debug.hedges-active",
+                stats.hedges_active().to_string(),
+            ),
+            ("download-debug.hedges-won", stats.hedges_won().to_string()),
+            (
+                "download-debug.resumed",
+                format!("{:.2} MiB", stats.resumed_bytes() as f64 / 1048576.),
+            ),
+        ];
+        h_flex()
+            .flex_wrap()
+            .gap_3()
+            .child(Label::new(stats.protocol()).text_sm())
+            .children(values.into_iter().map(|(key, value)| {
+                Label::new(crate::i18n::interpolate(tr(cx, key), &[("value", &value)])).text_sm()
+            }))
     }
 
     fn status_color(&self, cx: &App) -> Hsla {
@@ -302,7 +318,7 @@ impl Render for DownloadDebug {
         let status_color = self.status_color(cx);
         v_flex()
             .gap_3()
-            .child(self.render_stats())
+            .child(self.render_stats(cx))
             .child(self.render_download_probe(cx))
             .when_some(self.status.message(cx), |column, message| {
                 column.child(Label::new(message).text_sm().text_color(status_color))

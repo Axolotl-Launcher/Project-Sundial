@@ -66,6 +66,10 @@ impl RootView {
         let Some(notice) = notice else {
             return;
         };
+        #[cfg(feature = "dev-tools")]
+        if matches!(outcome, ModpackTerminalOutcome::Installed { .. }) {
+            self.activity.success(notice.1.clone());
+        }
         Self::show_attempt_toast(outcome, notice, cx.entity().downgrade(), *key, window, cx);
     }
 
@@ -77,7 +81,7 @@ impl RootView {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let toast = quiet_toast(tone, message, cx);
+        let toast = quiet_toast(tone, message, cx).id1::<AttemptKey>(key);
         let toast = match *outcome {
             ModpackTerminalOutcome::NeedsOptions { .. } => quiet_toast_action(
                 toast,
@@ -177,7 +181,7 @@ fn attempt_notice(
         } => reason,
         _ => "",
     };
-    let message = interpolate(
+    let mut message = interpolate(
         tr(cx, key_name),
         &[
             ("name", name),
@@ -186,6 +190,16 @@ fn attempt_notice(
             ("reason", reason),
         ],
     );
+    if matches!(
+        outcome,
+        ModpackTerminalOutcome::Installed {
+            root_data_packs: true,
+            ..
+        }
+    ) {
+        message.push('\n');
+        message.push_str(tr(cx, "modpacks.datapacks"));
+    }
     Some((tone, message))
 }
 
@@ -248,3 +262,7 @@ fn notice_kind(
     };
     Some((tone, key_name, count))
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/frontend/app/src/panel/discover_modpacks.rs"]
+mod tests;

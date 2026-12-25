@@ -10,12 +10,25 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, ButtonVariants, Context, DesignIcon, Disableable, Div, FontWeight,
-    ScrollableElement, Window, choose_file, div, h_flex,
+    ActiveTheme, App, ButtonVariants, Context, DesignIcon, Disableable, Div, FocusHandle,
+    FontWeight, ScrollableElement, Window, WindowExt, choose_file, div, h_flex,
     library::{self, Tone, button},
     open_quiet_dialog, px, v_flex,
 };
-use std::path::Path;
+use std::{cell::OnceCell, path::Path, rc::Rc};
+
+fn removed_instance_body(focus: Option<&FocusHandle>, window: &mut Window, cx: &mut App) -> Div {
+    let Some(focus) = focus.cloned() else {
+        return div();
+    };
+    // A nested editor or a newer dialog may now own the top of the stack.
+    window.defer(cx, move |window, cx| {
+        if focus.contains_focused(window, cx) {
+            window.close_dialog(cx);
+        }
+    });
+    div()
+}
 
 impl RootView {
     pub(in crate::panel) fn open_instance_settings(
@@ -30,17 +43,20 @@ impl RootView {
         let root = cx.weak_entity();
         let id = entry.id();
         let path = path.to_owned();
+        let owner = Rc::new(OnceCell::<FocusHandle>::new());
+        let scope = owner.clone();
         open_quiet_dialog(window, cx, move |dialog, window, cx| {
             let width = px(620.).min(window.viewport_size().width - px(48.));
             let height = (window.viewport_size().height - px(160.)).max(px(140.));
             let content = root
-                .update(cx, |view, cx| view.settings_body(&path, id, window, cx))
+                .update(cx, |view, cx| view.settings_body(&path, id, cx))
                 .ok()
                 .flatten()
-                .unwrap_or_else(|| div().child(tr(cx, "content-index.no-instance")));
+                .unwrap_or_else(|| removed_instance_body(scope.get(), window, cx));
             dialog
                 .width(width)
-                .title(tr(cx, "instance-settings.title"))
+                .close_button(false)
+                .title(settings_title(cx))
                 .child(
                     div()
                         .id("instance-settings")
@@ -50,17 +66,19 @@ impl RootView {
                         .child(content),
                 )
         });
+        if let Some(focus) = window.focused(cx) {
+            owner.get_or_init(|| focus);
+        }
     }
 
     fn settings_body(
         &self,
         path: &Path,
         id: InstanceId,
-        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Option<Div> {
         let entry = self.instances.find(path).filter(|entry| entry.id() == id)?;
-        let (cover, badge) = self.library.art.instance_art(entry, false, window, cx);
+        let (cover, badge) = self.library.art.instance_art(entry, false, cx);
         let identity = v_flex()
             .min_w_0()
             .flex_1()
@@ -134,7 +152,7 @@ impl RootView {
             InstanceArt::Icon => ("instance-settings.icon", "instance-settings.reset-icon"),
             InstanceArt::Cover => ("instance-settings.cover", "instance-settings.reset-cover"),
         };
-        let art = self.library.art.custom((entry.id(), kind));
+        let art = self.library.art.state(entry, kind);
         let busy = self.paths.is_none()
             || art.is_some_and(|art| art.busy())
             || self.instance_folder_is_busy(entry.location().directory());
@@ -146,7 +164,7 @@ impl RootView {
             .on_click(cx.listener(move |view, _, _, cx| {
                 view.change_art(target.clone(), kind, Some(label), cx)
             }));
-        let mut group = h_flex().gap_1().child(change);
+        let mut group = h_flex().flex_wrap().gap_1().child(change);
         let target = entry.clone();
         let restore =
             cx.listener(move |view, _, _, cx| view.change_art(target.clone(), kind, None, cx));
@@ -156,6 +174,9 @@ impl RootView {
                     .disabled(busy)
                     .on_click(restore),
             );
+        }
+        if kind == InstanceArt::Cover {
+            group = group.child(Self::wallpaper_button(entry.clone(), cx).disabled(busy));
         }
         let error = art.and_then(|art| art.error()).map(|error| {
             div()
@@ -176,10 +197,9 @@ impl RootView {
         let Some(data) = self.paths.clone() else {
             return;
         };
-        let key = (entry.id(), kind);
-        if !self.library.art.begin_edit(key) {
+        let Some(key) = self.library.art.begin_edit(&entry, kind) else {
             return;
-        }
+        };
         let selection = prompt.map(|label| choose_file(tr(cx, label), cx));
         let events = self.events.clone();
         cx.notify();
@@ -210,6 +230,7 @@ impl RootView {
         let [open, remove] = self.instance_folder_buttons(entry, cx);
         let open = open.secondary().icon(DesignIcon::FolderOpen);
         let remove = remove
+            .debug_selector(|| "instance-settings-delete".into())
             .ghost()
             .icon(DesignIcon::Trash)
             .text_color(cx.theme().danger);
@@ -228,6 +249,26 @@ impl RootView {
             .child(div().flex_1())
             .child(remove)
     }
+}
+
+fn settings_title(cx: &App) -> Div {
+    let close = library::icon_button(
+        "instance-settings-close",
+        DesignIcon::X,
+        tr(cx, "instance-settings.close"),
+        cx,
+    )
+    .on_click(|_, window, cx| window.close_dialog(cx));
+    h_flex()
+        .w_full()
+        .gap_3()
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(tr(cx, "instance-settings.title")),
+        )
+        .child(close)
 }
 
 fn pack_meta(entry: &Instance, cx: &App) -> Option<Div> {

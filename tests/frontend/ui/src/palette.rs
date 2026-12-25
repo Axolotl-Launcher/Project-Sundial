@@ -5,30 +5,86 @@ use super::*;
 use crate::{Rgba, rgb};
 use gpui_kit::component::try_parse_color;
 
+#[cfg(feature = "test-support")]
+#[derive(Default)]
+struct FontProbe(Vec<crate::SharedString>);
+
+#[cfg(feature = "test-support")]
+impl kit::Render for FontProbe {
+    fn render(
+        &mut self,
+        window: &mut kit::Window,
+        _: &mut kit::Context<'_, Self>,
+    ) -> impl kit::IntoElement {
+        use kit::ParentElement as _;
+        self.0.push(window.text_style().font_family);
+        kit::div().child("Axolotl 启动器")
+    }
+}
+
+#[cfg(feature = "test-support")]
 #[test]
-fn config_applies_the_platform_font_and_palette_in_both_modes() {
+fn installing_a_palette_without_bundled_faces_keeps_the_platform_font() {
+    let app = kit::TestAppContext::single();
+    app.update(|cx| {
+        Palette::Light.install(cx);
+        assert_eq!(cx.theme().font_family, Theme::default().font_family);
+    });
+    app.quit();
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn first_frame_and_theme_switch_use_the_same_ui_family() -> kit::Result<()> {
+    use crate::AppContext as _;
+
+    for (initial, next) in [
+        (Palette::Dark, Palette::Light),
+        (Palette::Light, Palette::Dark),
+    ] {
+        let app = kit::TestAppContext::single();
+        let (_, probe) = app.update(|cx| {
+            initial.install_with_fonts(cx, fonts::decode());
+            let options = crate::WindowOptions::default();
+            kit::open_window(options, cx, |_, cx| cx.new(|_| FontProbe::default()))
+        })?;
+        let first_frames = app.read(|cx| probe.read(cx).0.len());
+        assert!(first_frames > 0);
+        app.update(|cx| next.apply(cx));
+        app.read(|cx| {
+            let families = &probe.read(cx).0;
+            assert!(families.len() > first_frames);
+            assert!(
+                families.iter().all(|name| name.as_str() == fonts::FAMILY),
+                "{families:?}"
+            );
+        });
+        app.quit();
+    }
+    Ok(())
+}
+
+#[test]
+fn config_applies_the_palette_in_both_modes() {
     for (palette, workspace, chrome, primary, secondary) in [
-        (Palette::Dark, 0x1F2231, 0x191A24, 0xF56DA6, 0x3B4159),
-        (Palette::Light, 0xEDF1F7, 0xDEE5F0, 0xD6538C, 0xE1E7F0),
+        (Palette::Dark, 0x111215, 0x1D1E22, 0xFF76A7, 0x2E3036),
+        (Palette::Light, 0xF1F2F5, 0xFFFFFF, 0xC6215D, 0xFFFFFF),
     ] {
         let mut base = ThemeConfig::default();
         base.mode = palette.mode();
         let mut theme = Theme::default();
         theme.apply_config(&Rc::new(palette.configure(&base)));
         assert_eq!(theme.is_dark(), palette == Palette::Dark);
-        let expected_font = if cfg!(target_os = "linux") {
-            "Noto Sans SC"
-        } else {
-            ".SystemUIFont"
-        };
-        assert_eq!(theme.font_family.as_str(), expected_font);
         assert_eq!(theme.tokens.background.color, rgb(workspace).into());
         assert_eq!(theme.overlay.a, 0.);
         assert_eq!(theme.tokens.title_bar.color, rgb(chrome).into());
         assert_eq!(theme.tokens.sidebar.color, theme.tokens.title_bar.color);
+        assert_eq!(theme.title_bar_border, theme.sidebar_border);
+        assert_ne!(theme.list_hover, theme.group_box);
+        assert!(contrast(rgb(workspace), rgb(palette.colors().pane)) >= 1.1);
         assert_eq!(
             theme.tokens.group_box.color,
-            rgb(palette.colors().card).into()
+            rgb(palette.colors().pane).into()
         );
         assert_eq!(
             theme.tokens.popover.color,
@@ -77,10 +133,13 @@ fn normal_control_text_has_readable_contrast() {
             ) >= 3.
         );
         assert!(contrast(rgb(colors.accent_soft), rgb(colors.accent_text)) >= 4.5);
+        assert!(contrast(rgb(colors.nav_selected), rgb(colors.accent_text)) >= 4.5);
         assert!(contrast(rgb(colors.menu_selected_bg), rgb(colors.accent_text)) >= 4.5);
         assert!(contrast(rgb(colors.preview_surface), rgb(colors.teal)) >= 4.5);
         for surface in [
             colors.card,
+            colors.pane,
+            colors.plate,
             colors.menu_bg,
             colors.preview_surface,
             colors.project_selected,

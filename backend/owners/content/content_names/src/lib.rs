@@ -6,12 +6,13 @@
 #![forbid(unsafe_code)]
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use axlauncher_domain::content::{Platform, ProjectRef};
-use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfkc_quick};
 
 mod database;
-pub use database::{NameIndexError, embedded};
+pub use database::{NameIndexError, embedded, release_unused_index};
 
 const MAX_AMBIGUOUS: usize = 20;
 const MAX_SEGMENT_BYTES: usize = 512;
@@ -60,12 +61,12 @@ impl<'a> Hit<'a> {
 }
 
 struct Row {
-    zh_name: Option<String>,
-    en_name: Option<String>,
-    zh: String,
-    en: String,
-    aliases: Vec<String>,
-    tags: Vec<String>,
+    zh_name: Option<Box<str>>,
+    en_name: Option<Box<str>>,
+    zh: Arc<str>,
+    en: Arc<str>,
+    aliases: Box<[Arc<str>]>,
+    tags: Box<[Arc<str>]>,
 }
 
 impl Row {
@@ -79,15 +80,17 @@ impl Row {
 
 #[derive(Default)]
 pub struct NameIndex {
-    rows: BTreeMap<ProjectRef, Vec<Row>>,
+    rows: BTreeMap<ProjectRef, Vec<Arc<Row>>>,
     pairs: Vec<(ProjectRef, ProjectRef)>,
-    terms: BTreeSet<String>,
+    terms: BTreeSet<Arc<str>>,
 }
 
 impl NameIndex {
-    fn add_row(&mut self, project: ProjectRef, row: Row) {
-        self.terms.extend(row.terms().cloned());
-        self.rows.entry(project).or_default().push(row);
+    fn add_row(&mut self, project: ProjectRef, row: Arc<Row>) {
+        self.rows
+            .entry(project)
+            .or_insert_with(|| Vec::with_capacity(1))
+            .push(row);
     }
 
     fn add_pair(&mut self, modern: ProjectRef, forge: ProjectRef) -> Result<(), NameIndexError> {
@@ -104,7 +107,7 @@ impl NameIndex {
 
     /// Bilingual names for a provider project.
     pub fn names(&self, project: &ProjectRef) -> Option<Names<'_>> {
-        self.rows.get(project)?.first().map(Row::names)
+        Some(self.rows.get(project)?.first()?.names())
     }
 
     /// Each Modrinth and CurseForge pair from the names database appears once.
@@ -140,14 +143,6 @@ impl NameIndex {
             !abbreviation || abbreviations <= MAX_AMBIGUOUS
         });
         hits
-    }
-
-    /// Prefix suggestions use the same ranking as catalog search.
-    pub fn suggest(&self, query: &str, provider: Option<Platform>, limit: usize) -> Vec<Hit<'_>> {
-        self.search(query, provider)
-            .into_iter()
-            .take(limit)
-            .collect()
     }
 
     /// Rewrites unambiguous recognized names and abbreviations for provider text search.
@@ -203,7 +198,7 @@ impl NameIndex {
 
     fn is_known_segment(&self, word: &str) -> bool {
         let word = normalize(word);
-        !word.is_empty() && self.terms.contains(&word)
+        !word.is_empty() && self.terms.contains(word.as_str())
     }
 }
 
@@ -218,24 +213,26 @@ fn append_query_segment(mut query: String, segment: &str) -> String {
 impl Row {
     fn new(zh: String, en: String, aliases: &str, tags: &str) -> Self {
         Self {
-            zh: normalize(&zh),
-            en: normalize(&en),
-            zh_name: (!zh.is_empty()).then_some(zh),
-            en_name: (!en.is_empty()).then_some(en),
+            zh: normalize(&zh).into(),
+            en: normalize(&en).into(),
+            zh_name: (!zh.is_empty()).then(|| zh.into_boxed_str()),
+            en_name: (!en.is_empty()).then(|| en.into_boxed_str()),
             aliases: aliases
                 .split(['/', '|', ',', '，'])
                 .map(normalize)
                 .filter(|alias| !alias.is_empty())
+                .map(Arc::from)
                 .collect(),
             tags: tags
                 .split('|')
                 .map(normalize)
                 .filter(|tag| !tag.is_empty())
+                .map(Arc::from)
                 .collect(),
         }
     }
 
-    fn terms(&self) -> impl Iterator<Item = &String> {
+    fn terms(&self) -> impl Iterator<Item = &Arc<str>> {
         [&self.zh, &self.en]
             .into_iter()
             .chain(&self.aliases)
@@ -244,16 +241,16 @@ impl Row {
     }
 
     fn matching_tier(&self, query: &str) -> Option<Tier> {
-        if self.aliases.iter().any(|alias| alias == query) {
+        if self.aliases.iter().any(|alias| alias.as_ref() == query) {
             return Some(Tier::Abbreviation);
         }
-        if self.zh == query || self.en == query {
+        if self.zh.as_ref() == query || self.en.as_ref() == query {
             return Some(Tier::Name);
         }
         if self.zh.starts_with(query) {
             return Some(Tier::ChinesePrefix);
         }
-        if self.tags.iter().any(|tag| tag == query) {
+        if self.tags.iter().any(|tag| tag.as_ref() == query) {
             return Some(Tier::Tag);
         }
         (self.zh.contains(query) || self.en.contains(query)).then_some(Tier::Contains)
@@ -264,19 +261,25 @@ fn best_match<'a>(
     query: &str,
     segments: &[String],
     project: &'a ProjectRef,
-    rows: &'a [Row],
+    rows: &'a [Arc<Row>],
 ) -> Option<Hit<'a>> {
-    rows.iter()
-        .filter_map(|row| {
-            Some(Hit {
+    let mut best: Option<Hit<'_>> = None;
+    for row in rows {
+        let Some(tier) = row
+            .matching_tier(query)
+            .or_else(|| mixed_tier(row, segments))
+        else {
+            continue;
+        };
+        if best.is_none_or(|hit| tier < hit.tier) {
+            best = Some(Hit {
                 project,
                 names: row.names(),
-                tier: row
-                    .matching_tier(query)
-                    .or_else(|| mixed_tier(row, segments))?,
-            })
-        })
-        .min_by_key(|hit| hit.tier)
+                tier,
+            });
+        }
+    }
+    best
 }
 
 fn mixed_tier(row: &Row, segments: &[String]) -> Option<Tier> {
@@ -285,15 +288,20 @@ fn mixed_tier(row: &Row, segments: &[String]) -> Option<Tier> {
     }
     segments
         .iter()
-        .map(|segment| row.matching_tier(segment))
-        .collect::<Option<Vec<_>>>()?
-        .into_iter()
-        .max()
+        .try_fold(Tier::Abbreviation, |tier, segment| {
+            Some(tier.max(row.matching_tier(segment)?))
+        })
 }
 
 fn normalize(value: &str) -> String {
-    value
-        .nfkc()
+    if is_nfkc_quick(value.chars()) == IsNormalized::Yes {
+        return normalized_term(value.chars());
+    }
+    normalized_term(value.nfkc())
+}
+
+fn normalized_term(chars: impl Iterator<Item = char>) -> String {
+    chars
         .flat_map(char::to_lowercase)
         .filter(|ch| ch.is_alphanumeric())
         .collect()

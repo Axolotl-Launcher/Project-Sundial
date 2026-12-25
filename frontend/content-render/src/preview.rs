@@ -17,7 +17,7 @@ use super::blocks::{Block, ImageBlock, parse_block};
 use super::html::ImageLinks;
 use super::image_cache::{self, ImageCache, ImageFetchError, ImageFetcher};
 use super::image_preview;
-use super::images::ImageState;
+use super::images::{BackdropRequest, IconBackdrop, ImageState};
 use super::picture::picture;
 
 const MARKDOWN_BLOCK: &str = "markdown-html-block";
@@ -32,6 +32,7 @@ pub enum ContentType {
 /// Native document rendering with cached images loaded on demand.
 pub struct ContentRenderer {
     fetch: ImageFetcher,
+    video_label: fn(&App) -> &'static str,
 }
 
 impl ContentRenderer {
@@ -45,8 +46,15 @@ impl ContentRenderer {
         Request: Future<Output = Result<Vec<u8>, ImageFetchError>> + Send + 'static,
     {
         Self {
+            video_label: |_| "YouTube video",
             fetch: std::sync::Arc::new(move |url| Box::pin(fetch(url))),
         }
+    }
+
+    /// Localize the label used for YouTube embeds when a document is opened.
+    pub fn video_label(mut self, label: fn(&App) -> &'static str) -> Self {
+        self.video_label = label;
+        self
     }
 
     /// Image resources and their cache live as long as the returned handle.
@@ -63,13 +71,14 @@ impl ContentRenderer {
         cx: &mut App,
     ) -> ContentDocument {
         let resources = DocumentResources {
+            video_label: (self.video_label)(cx),
             base_url: base_url.filter(is_web_url).map(std::sync::Arc::new),
             images: ImageCache::new(self.fetch.clone(), cx),
         };
         // TextViewState::set_text may reparse only the tail and miss references
         // whose definitions were appended after earlier paragraphs.
         let html = (content_type == ContentType::Html)
-            .then(|| ImageLinks::prepare(source))
+            .then(|| ImageLinks::prepare(source, resources.video_label))
             .flatten();
         let state = cx.new(|cx| match content_type {
             ContentType::Markdown => TextViewState::markdown(source, cx),
@@ -93,13 +102,46 @@ impl ContentRenderer {
 pub struct ContentImages(Entity<ImageCache>);
 
 impl ContentImages {
+    /// Evict decoded images and pending loads for every handle sharing this collection.
+    pub fn clear(&self, cx: &mut App) {
+        self.0.update(cx, |cache, cx| cache.clear(cx));
+    }
+
     /// The current view redraws when the image finishes loading.
     pub fn load(&self, url: &str, window: &mut Window, cx: &mut App) -> Option<Arc<RenderImage>> {
-        let uri = image_uri(web_url(url.trim(), None)?);
-        match ImageCache::state(&self.0, uri, window, cx) {
+        match self.load_state(Some(url), window, cx) {
             ImageState::Ready(image) => Some(image),
             ImageState::Loading | ImageState::Unavailable => None,
         }
+    }
+
+    /// Distinguishes pending images from missing or failed ones before building a fallback.
+    pub fn load_state(&self, url: Option<&str>, window: &mut Window, cx: &mut App) -> ImageState {
+        let Some(url) = url.and_then(|url| web_url(url.trim(), None)) else {
+            return ImageState::Unavailable;
+        };
+        ImageCache::state(&self.0, image_uri(url), window, cx)
+    }
+
+    /// Derives a small, dimmed Gaussian-blurred backdrop from a loaded icon.
+    /// The returned raster carries a hidden replicated gutter; callers place it
+    /// with the exported `BLURRED_BACKDROP_*` style multipliers. Returns `None`
+    /// while the backdrop is being prepared or if the icon cannot be read;
+    /// callers keep their unblurred fallback until it is ready.
+    pub fn blurred_backdrop(
+        &self,
+        image: &Arc<RenderImage>,
+        background: [u8; 3],
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Arc<RenderImage>> {
+        let request = BackdropRequest {
+            image: Arc::clone(image),
+            background,
+        };
+        self.0
+            .update(cx, |cache, _| cache.track_backdrop(request.clone()));
+        window.use_asset::<IconBackdrop>(&request, cx).flatten()
     }
 }
 
@@ -135,6 +177,7 @@ impl ContentDocument {
 
 #[derive(Clone)]
 struct DocumentResources {
+    video_label: &'static str,
     base_url: Option<std::sync::Arc<Url>>,
     images: Entity<ImageCache>,
 }
@@ -155,10 +198,12 @@ fn image_uri(mut url: Url) -> SharedUri {
 }
 
 fn extensions(resources: DocumentResources) -> MarkdownExtensions {
+    let label = resources.video_label;
     MarkdownExtensions::default()
-        .block_parser(|node, context| {
-            let block = parse_block(node, context.source())?;
-            let text = block_text(&block);
+        .plugin(super::youtube::InlineVideo { label })
+        .block_parser(move |node, context| {
+            let block = parse_block(node, context.source(), label)?;
+            let text = block.text(label);
             Some(
                 MarkdownNode::new(MARKDOWN_BLOCK, block)
                     .text(text)
@@ -168,17 +213,6 @@ fn extensions(resources: DocumentResources) -> MarkdownExtensions {
         .block_renderer(MARKDOWN_BLOCK, move |node, window, cx| {
             render_block(node, &resources, window, cx)
         })
-}
-
-fn block_text(block: &Block) -> String {
-    match block {
-        Block::CenteredHtml(_) => String::new(),
-        Block::Image(image) => image.alt().to_owned(),
-        Block::Superscript(notes) => notes
-            .iter()
-            .flat_map(|note| note.text().chars().chain(std::iter::once('\n')))
-            .collect(),
-    }
 }
 
 fn text_view(view: TextView, resources: &DocumentResources) -> TextView {
@@ -269,6 +303,24 @@ fn render_block(
     };
     let start = node.source_range().map_or(0, |range| range.start);
     match block {
+        Block::Video(url) => {
+            let url = url.clone();
+            axlauncher_ui::library::button(
+                ("youtube-video", start),
+                axlauncher_ui::library::Tone::Plain,
+                cx,
+            )
+            .icon(axlauncher_ui::DesignIcon::Play)
+            .label(resources.video_label)
+            .on_click(move |_, _, cx| cx.open_url(&url))
+            .into_any_element()
+        }
+        Block::EmbeddedHtml { html, .. } => text_view(
+            TextView::html(("embedded-html", start), html.clone()),
+            resources,
+        )
+        .max_w_full()
+        .into_any_element(),
         Block::CenteredHtml(html) => v_flex()
             .w_full()
             .items_center()

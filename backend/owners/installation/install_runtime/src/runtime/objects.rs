@@ -107,7 +107,7 @@ async fn place(
         })?;
         let packed = ManagedFile::RuntimePackedObject(&name).path(directory);
         download(files, &packed, &lzma).await?;
-        // Finish the decode and publication in the locked worker poll. A detached
+        // Decode and publish while the runtime lock is held. A detached
         // decoder can outlive cancellation and write into a later installation.
         decode_packed(&packed, &target, &raw)?;
     } else if let Some(raw) = downloads.raw {
@@ -132,7 +132,7 @@ async fn download(
                 sha1: Some(&object.sha1),
                 sha1_alternatives: &[],
                 size: object.size,
-                mode: axlauncher_download_spi::DownloadMode::Batch,
+                purpose: axlauncher_download_spi::DownloadPurpose::JavaRuntime,
             },
             None,
         )

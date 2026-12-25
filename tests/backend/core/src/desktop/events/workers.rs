@@ -32,7 +32,7 @@ async fn host_observations_become_typed_worker_scope_events() {
     let observed = Arc::new(Mutex::new(Vec::new()));
     let _subscription = bus
         .register(
-            EventScope::Worker(uuid::Uuid::from_u64_pair(11, WorkerKind::Accounts.code())),
+            EventScope::Worker(uuid::Uuid::from_u64_pair(11, WorkerKind::SeedMap.code())),
             Registration::post_hook(
                 CallbackOptions::new(
                     "worker-lifecycle-test",
@@ -45,13 +45,13 @@ async fn host_observations_become_typed_worker_scope_events() {
         .unwrap();
     let worker_events = WorkerEvents::install(events);
     worker_events.observe(WorkerLifecycle {
-        kind: WorkerKind::Accounts,
+        kind: WorkerKind::SeedMap,
         worker: 11,
         state: WorkerState::Ready,
     });
     worker_events.close();
     worker_events.observe(WorkerLifecycle {
-        kind: WorkerKind::Accounts,
+        kind: WorkerKind::SeedMap,
         worker: 11,
         state: WorkerState::Reap { clean: true },
     });
@@ -59,7 +59,7 @@ async fn host_observations_become_typed_worker_scope_events() {
     assert_eq!(
         *observed.lock().unwrap(),
         [WorkerEvent {
-            kind: WorkerKind::Accounts,
+            kind: WorkerKind::SeedMap,
             worker: 11,
             state: WorkerState::Ready,
         }]
@@ -69,7 +69,7 @@ async fn host_observations_become_typed_worker_scope_events() {
 #[test]
 fn worker_observations_use_a_worker_scope() {
     let event = WorkerEvent {
-        kind: WorkerKind::Accounts,
+        kind: WorkerKind::SeedMap,
         worker: 4,
         state: WorkerState::Busy,
     };
@@ -90,7 +90,7 @@ async fn lifecycle_intake_closes_before_bus_shutdown() {
     let worker_events = WorkerEvents::install(events);
     worker_events.close();
     worker_events.observe(WorkerLifecycle {
-        kind: WorkerKind::Accounts,
+        kind: WorkerKind::SeedMap,
         worker: 2,
         state: WorkerState::Spawn { pid: 1 },
     });

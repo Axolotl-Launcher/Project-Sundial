@@ -21,13 +21,35 @@ use crate::gpui::{
     relative,
 };
 use crate::{
-    ActiveTheme, AnyElement, App, ElementId, Hsla, IntoElement, NotificationType, Palette,
-    ParentElement, Pixels, RenderOnce, SharedString, Styled, StyledExt as _, Window, px, rgb,
-    tokens,
+    ActiveTheme, AnyElement, App, Div, ElementId, Hsla, InteractiveElement, IntoElement,
+    NotificationType, Palette, ParentElement, Pixels, RenderOnce, Role, SharedString, Skeleton,
+    Stateful, StatefulInteractiveElement, Styled, StyledExt as _, Window, div, px, rgb, tokens,
+    v_flex,
 };
 
 const INDETERMINATE_WIDTH: f32 = 0.38;
 const INDETERMINATE_DURATION: Duration = Duration::from_millis(1350);
+
+/// Announce loading once for a group of placeholders.
+pub fn skeleton_group(id: &'static str, label: &'static str) -> Stateful<Div> {
+    v_flex()
+        .id(id)
+        .debug_selector(move || id.into())
+        .role(Role::Status)
+        .aria_label(label)
+        .min_w_0()
+}
+
+pub fn skeleton_block(cx: &App) -> Skeleton {
+    Skeleton::new().rounded_md().bg(cx.theme().secondary_hover)
+}
+
+pub fn skeleton_line(id: &'static str, width: f32, cx: &App) -> impl IntoElement + use<> {
+    div()
+        .id(id)
+        .w(relative(width))
+        .child(skeleton_block(cx).h_3())
+}
 
 /// Progress percentages are provided on a 0–100 scale by the operation owner.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -224,7 +246,9 @@ pub fn quiet_toast(
     message: impl Into<SharedString>,
     cx: &App,
 ) -> Notification {
+    let message = message.into();
     Notification::new()
+        .id1::<NotificationType>((message.clone(), kind as usize))
         .message(message)
         .with_type(kind)
         .autohide(!matches!(kind, NotificationType::Error))

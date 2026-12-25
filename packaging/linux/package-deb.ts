@@ -10,6 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { fontLicenses } from "../font-licenses.ts";
 import {
   EXECUTABLE,
   READABLE,
@@ -50,11 +51,9 @@ try {
     join(stage, "usr/share/doc/axlauncher/copyright"),
     READABLE,
   );
-  copyInto(
-    join(repoRoot, "frontend/ui/assets/NotoSansSC-OFL.txt"),
-    join(stage, "usr/share/doc/axlauncher/NotoSansSC-OFL.txt"),
-    READABLE,
-  );
+  for (const { name, source } of fontLicenses) {
+    copyInto(source, join(stage, "usr/share/doc/axlauncher", name), READABLE);
+  }
 
   const usage = execFileSync("du", ["-sk", "--exclude=DEBIAN", stage], { encoding: "utf8" });
   const installedSize = /^(\d+)/.exec(usage)?.[1] ?? "0";
@@ -74,7 +73,7 @@ Depends: libc6 (>= 2.35), libgcc-s1, libxcb1, libxkbcommon0, libxkbcommon-x11-0,
 Maintainer: Axolotl Team <xastronot233@gmail.com>
 Homepage: https://github.com/Axolotl-Launcher/Axolotl-2.0
 Description: Minecraft launcher
- Axolotl Launcher installs, launches and manages Minecraft instances. It reads
+ Axolotl-2.0 installs, launches and manages Minecraft instances. It reads
  the upstream manifests, bundles no Mojang code, and keeps its own data under
  AXLauncher in the system data directory.
 `,

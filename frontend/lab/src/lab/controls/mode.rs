@@ -47,6 +47,9 @@ impl Lab {
         if mode == Mode::Ores && self.dimension == Dimension::End {
             self.select_dimension(Dimension::Overworld, window, cx);
         }
+        if mode == Mode::Ores {
+            self.load_items(cx);
+        }
         if mode != Mode::Underground {
             self.surface_mode = mode;
         }

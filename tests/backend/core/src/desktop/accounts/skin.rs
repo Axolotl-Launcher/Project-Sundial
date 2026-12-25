@@ -7,7 +7,14 @@ use serde_json::json;
 #[test]
 fn public_skin_is_bound_to_the_selected_online_identity() {
     let id = Uuid::new_v4();
-    let account = |id| Account::new(id, "Player".into(), None, None);
+    let account = |id| {
+        Account::new(
+            AccountKey::new(Uuid::new_v4(), id),
+            "Player".into(),
+            None,
+            None,
+        )
+    };
     assert!(SkinRequest::for_account(&account(AccountId::Offline(id))).is_none());
     let request = SkinRequest::for_account(&account(AccountId::Microsoft(id))).unwrap();
     let url = "http://textures.minecraft.net/texture/abcd";

@@ -11,11 +11,7 @@ use std::path::{Path, PathBuf};
 use axlauncher_network_spi::{
     ByteRange, DownloadBody, DownloadProtocol, FetchError, Network, RangeRequest,
 };
-use axlauncher_spi::{
-    ContentProvider, ContentSummary, InstanceRecord, Java, JavaMode, StateStore, Storage,
-    StorageError, Telemetry,
-};
-use axlauncher_state::MemoryState;
+use axlauncher_spi::{Java, JavaMode, Telemetry};
 
 struct EchoNetwork;
 
@@ -25,30 +21,10 @@ impl Network for EchoNetwork {
     }
 }
 
-struct InMemoryStorage;
-
-impl Storage for InMemoryStorage {
-    fn read(&self, _path: &str) -> Result<Vec<u8>, StorageError> {
-        Err(StorageError::NotFound("in-memory store is empty".into()))
-    }
-
-    fn write(&self, _path: &str, _bytes: &[u8]) -> Result<(), StorageError> {
-        Ok(())
-    }
-}
-
 struct CountingTelemetry;
 
 impl Telemetry for CountingTelemetry {
     fn record(&self, _event: axlauncher_spi::Event) {}
-}
-
-struct StaticContentProvider(Vec<ContentSummary>);
-
-impl ContentProvider for StaticContentProvider {
-    async fn list(&self) -> Result<Vec<ContentSummary>, FetchError> {
-        Ok(self.0.clone())
-    }
 }
 
 /// Written against the port, not against a provider.
@@ -84,50 +60,14 @@ fn a_body_only_provider_returns_the_full_body_for_a_conditional_range() {
 }
 
 #[test]
-fn the_ports_are_object_safe_enough_to_store_together() {
-    // Storage and Telemetry are synchronous, so they can be held as trait
-    // objects; the async ports are generic instead, which is why the caller
-    // above takes `&impl Network`.
-    let storage: &dyn Storage = &InMemoryStorage;
-    assert!(storage.read("missing").is_err());
-
+fn telemetry_can_be_used_as_a_trait_object() {
     let telemetry: &dyn Telemetry = &CountingTelemetry;
     telemetry.record(axlauncher_spi::Event {
         name: "test".into(),
     });
 }
 
-#[test]
-fn the_state_provider_satisfies_the_state_port() {
-    let mut store = MemoryState::default();
-    let record = InstanceRecord {
-        id: axlauncher_spi::Id::new(1),
-        name: "Test".into(),
-    };
-    store.save_instance(&record).unwrap();
-    assert_eq!(
-        store.load_instance(record.id).unwrap().as_ref(),
-        Some(&record)
-    );
-}
-
-#[test]
-fn a_content_provider_lists_through_the_port() {
-    let provider = StaticContentProvider(vec![ContentSummary {
-        id: axlauncher_spi::Id::new(7),
-        name: "Example Mod".into(),
-    }]);
-
-    let items = futures_lite_block_on(provider.list()).unwrap();
-    assert_eq!(items.len(), 1);
-    assert_eq!(items[0].name, "Example Mod");
-}
-
 /// Runs a future to completion on the current thread.
-///
-/// The async ports are plain futures with no runtime of their own, so a test
-/// needs only a minimal executor. Pulling in a full runtime for four tests
-/// would add a dependency this crate does not otherwise need.
 fn futures_lite_block_on<F: std::future::Future>(future: F) -> F::Output {
     use std::task::{Context, Poll, Waker};
 
@@ -269,5 +209,76 @@ fn a_loader_kind_is_read_back_from_its_stored_spelling() {
     assert_eq!(
         axlauncher_spi::LoaderKind::parse("quilt"),
         Some(axlauncher_spi::LoaderKind::Quilt)
+    );
+}
+
+#[test]
+fn content_mirror_requires_a_trusted_digest_and_an_approved_provider() {
+    use axlauncher_network::{DnsResolution, MirrorPreference, MirrorSettings, ReqwestNetwork};
+    use axlauncher_network_spi::{Role, Tier};
+    let url = "https://cdn.modrinth.com/data/pack/artifact.jar";
+    let plain = EchoNetwork.download_candidates(&[url], true, None);
+    assert_eq!(plain.len(), 1);
+    assert_eq!(plain[0].tier, Tier::Primary);
+    for pref in [
+        MirrorPreference::Auto,
+        MirrorPreference::MirrorPreferred,
+        MirrorPreference::OfficialOnly,
+    ] {
+        let mut settings = MirrorSettings {
+            content_files: pref,
+            ..Default::default()
+        };
+        settings.hosts.mcim = Some("mcim.test".parse().unwrap());
+        let network = ReqwestNetwork::desktop_with_download_policy(
+            DnsResolution::System,
+            |url| axlauncher_download_spi::PackOrigins::Modrinth.allows(url, true),
+            None,
+            settings,
+        )
+        .unwrap();
+        assert_eq!(network.download_candidates(&[url], false, None), plain);
+        assert!(
+            network
+                .download_candidates(
+                    &["https://edge.forgecdn.net/files/1/2/test.jar"],
+                    true,
+                    None
+                )
+                .is_empty()
+        );
+        assert!(
+            network
+                .download_candidates(&["https://mcim.test/data/unsafe"], false, None)
+                .is_empty()
+        );
+        let items = network.download_candidates(&[url], true, None);
+        let host = network.download_host("mcim.test");
+        assert_eq!(host.limit.get(), 4);
+        assert_eq!(host.kind, axlauncher_network_spi::HostKind::Mcim);
+        match pref {
+            MirrorPreference::Auto => {
+                assert_eq!(items[0].role, Role::Original);
+                assert_eq!(items[1].tier, Tier::Fallback);
+            }
+            MirrorPreference::MirrorPreferred => {
+                assert_eq!(items[0].role, Role::Mirror);
+                assert_eq!(items[0].tier, Tier::Primary);
+            }
+            MirrorPreference::OfficialOnly => assert_eq!(items, plain),
+        }
+    }
+}
+
+#[test]
+fn transfer_stats_default_new_hedge_counters() {
+    use axlauncher_download_spi::TransferStats;
+    let mut snapshot = serde_json::to_value(TransferStats::default()).unwrap();
+    let fields = snapshot.as_object_mut().unwrap();
+    fields.remove("hedges_active");
+    fields.remove("hedges_won");
+    assert_eq!(
+        serde_json::from_value::<TransferStats>(snapshot).unwrap(),
+        TransferStats::default()
     );
 }

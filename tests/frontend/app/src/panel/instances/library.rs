@@ -9,6 +9,15 @@ use axlauncher_storage::{DataDir, DataPath};
 use axlauncher_ui::{Palette, WindowOptions, kit, px, size};
 use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
+#[path = "library/browser.rs"]
+mod browser;
+#[path = "library/deletion.rs"]
+mod deletion;
+#[path = "library/screenshots.rs"]
+mod screenshots;
+#[path = "library/tiles.rs"]
+mod tiles;
+
 fn startup(data: DataDir, lifecycle: &DesktopLifecycle) -> crate::Startup {
     let profiles = data.path(DataPath::Profiles);
     for name in ["Alpha", "Beta", "Gamma", "Delta"] {
@@ -37,14 +46,13 @@ fn library_root(
     view
 }
 
-fn library_window(
+pub(super) fn library_window(
     root: &std::path::Path,
     lifecycle: &DesktopLifecycle,
 ) -> (TestAppContext, Entity<RootView>, VisualTestContext) {
     let startup = startup(DataDir::isolated(root).unwrap(), lifecycle);
     let app = TestAppContext::single();
     let (handle, view) = app.update(|cx| {
-        kit::init(cx);
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
@@ -130,120 +138,30 @@ fn assert_library_layout(window: &mut VisualTestContext, width: f32) {
     }
 }
 
-#[test]
-fn instance_sections_browse_real_data_and_settings_dismisses_in_place() {
-    let root = tempfile::tempdir().unwrap();
-    let lifecycle = DesktopLifecycle::start().unwrap();
-    let (app, view, mut window) = library_window(root.path(), &lifecycle);
-    window.simulate_resize(size(px(1080.), px(800.)));
-    let directory = app.read(|cx| {
-        view.read(cx)
-            .instances
-            .entries()
-            .find(|e| e.name() == "Alpha")
-            .unwrap()
-            .location()
-            .working_directory()
-            .to_owned()
+pub(super) fn wait_for(window: &mut VisualTestContext, selector: &'static str) {
+    wait_until(window, selector, |window| {
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        window.debug_bounds(selector).is_some()
     });
-    seed_browser(&directory);
-    click(&mut window, "tile-cover:Alpha");
-    let page = app.read(|cx| view.read(cx).page);
-    click(&mut window, "library.files");
-    verify_deep_path(&mut window);
-    click(&mut window, "browser-entry:logs");
-    wait_for(&mut window, "browser-parent");
-    wait_for(&mut window, "browser-entry:latest.log");
-    click(&mut window, "browser-parent");
-    wait_for(&mut window, "browser-entry:logs");
-    click(&mut window, "library.worlds");
-    click(&mut window, "browser-entry:First");
-    wait_for(&mut window, "browser-entry:level.dat");
-    click(&mut window, "browser-trail-0");
-    wait_for(&mut window, "browser-entry:First");
-    click(&mut window, "library.screenshots");
-    click(&mut window, "browser-entry:Frame.png");
-    wait_for(&mut window, "instance-shot-preview");
-    window.simulate_keystrokes("escape");
-    window.run_until_parked();
-    click(&mut window, "library.logs");
-    wait_for(&mut window, "log-preview");
-    click(&mut window, "instance-detail-settings");
-    wait_for(&mut window, "instance-settings");
-    window.simulate_keystrokes("escape");
-    window.run_until_parked();
-    wait_for(&mut window, "log-preview");
-    assert!(window.debug_bounds("instance-settings").is_none());
-    click(&mut window, "instances.content");
-    wait_for(&mut window, "content-index-toolbar");
-    assert_eq!(app.read(|cx| view.read(cx).page), page);
-    app.quit();
 }
 
-fn verify_deep_path(window: &mut VisualTestContext) {
-    for id in [
-        "browser-entry:first",
-        "browser-entry:second",
-        "browser-entry:third",
-        "browser-entry:fourth",
-        "browser-entry:fifth",
-    ] {
-        click(window, id);
-    }
-    wait_for(window, "browser-trail-5");
-    assert!(window.debug_bounds("browser-trail-1").is_none());
-    click(window, "browser-trail-more");
-    window.update(|w, cx| w.draw(cx).clear(cx));
-    let second = window.update(|w, _| {
-        axlauncher_ui::accessibility_snapshots(w)
-            .into_iter()
-            .find(|node| {
-                node.visible()
-                    && node.role() == Some(gpui::Role::MenuItem)
-                    && node.label() == Some("second")
-            })
-            .unwrap()
-            .bounds()
-    });
-    window.simulate_click(second.center(), Modifiers::default());
-    wait_for(window, "browser-entry:third");
-    click(window, "browser-trail-0");
-    wait_for(window, "browser-entry:logs");
-}
-
-fn seed_browser(root: &std::path::Path) {
-    use std::fs;
-    for folder in [
-        "logs",
-        "saves/First",
-        "screenshots",
-        "first/second/third/fourth/fifth",
-    ] {
-        fs::create_dir_all(root.join(folder)).unwrap();
-    }
-    fs::write(root.join("logs/latest.log"), "INFO Ready\nWARN Slow\n").unwrap();
-    fs::write(root.join("saves/First/level.dat"), "level").unwrap();
-    fs::write(
-        root.join("screenshots/Frame.png"),
-        include_bytes!("../../../../../../frontend/ui/assets/loaders/fabric.png"),
-    )
-    .unwrap();
-}
-
-fn wait_for(window: &mut VisualTestContext, selector: &'static str) {
+fn wait_until(
+    window: &mut VisualTestContext,
+    expected: &str,
+    ready: impl Fn(&mut VisualTestContext) -> bool,
+) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
         window.run_until_parked();
-        window.update(|w, cx| w.draw(cx).clear(cx));
-        if window.debug_bounds(selector).is_some() {
-            break;
+        if ready(window) {
+            return;
         }
-        assert!(std::time::Instant::now() < deadline, "Missing {selector}");
+        assert!(std::time::Instant::now() < deadline, "Missing {expected}");
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
 }
 
-fn click(window: &mut VisualTestContext, selector: &'static str) {
+pub(super) fn click(window: &mut VisualTestContext, selector: &'static str) {
     wait_for(window, selector);
     let bounds = window.debug_bounds(selector).unwrap();
     assert!(
@@ -251,6 +169,33 @@ fn click(window: &mut VisualTestContext, selector: &'static str) {
         "{selector}: {bounds:?}"
     );
     window.simulate_click(bounds.center(), Modifiers::default());
+}
+
+#[test]
+fn settings_close_button_stays_above_the_scroll_area_at_both_window_sizes() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    click(&mut window, "tile-cover:Alpha");
+    let page = app.read(|cx| view.read(cx).page);
+    for (width, height) in [(720., 560.), (1080., 900.)] {
+        window.simulate_resize(size(px(width), px(height)));
+        click(&mut window, "instance-detail-settings");
+        wait_for(&mut window, "instance-settings-close");
+        window.simulate_keystrokes("alt-left");
+        assert_eq!(app.read(|cx| view.read(cx).page), page);
+        let close = window.debug_bounds("instance-settings-close").unwrap();
+        let body = window.debug_bounds("instance-settings").unwrap();
+        assert_eq!(close.size, size(px(38.), px(38.)));
+        assert!(close.bottom() <= body.top());
+        assert_eq!(close.right(), body.right());
+        window.simulate_click(close.center(), Modifiers::default());
+        window.run_until_parked();
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        assert!(window.debug_bounds("instance-settings").is_none());
+        assert_eq!(app.read(|cx| view.read(cx).page), page);
+    }
+    app.quit();
 }
 
 #[test]
@@ -275,7 +220,7 @@ fn upgrade_reviews_before_applying_and_keeps_the_original_by_default() {
     );
     click(&mut window, "upgrade-version-mode");
     click(&mut window, "manual-game-version");
-    window.simulate_keystrokes("ctrl-a 1 . 2 1 . 5");
+    window.simulate_keystrokes("secondary-a 1 . 2 1 . 5");
     click(&mut window, "upgrade-check");
     click(&mut window, "upgrade-next");
     wait_for(&mut window, "upgrade-copy-name");
@@ -340,7 +285,7 @@ fn export_page_writes_the_archive_and_returns_to_the_same_instance() {
     wait_for(&mut window, "export-result");
     assert!(std::fs::metadata(archive).unwrap().len() > 0);
     check_title_layout(&mut window);
-    click(&mut window, "workflow-back");
+    click(&mut window, "navigate-back");
     wait_for(&mut window, "instance-detail-header");
     assert_eq!(app.read(|cx| view.read(cx).page), origin);
     app.quit();
@@ -354,6 +299,7 @@ fn check_title_layout(window: &mut VisualTestContext) {
         "{path:?} {drag:?}"
     );
     assert!(drag.size.width >= px(54.), "{drag:?}");
+    assert!(window.debug_bounds("workflow-back").unwrap().size.width >= px(44.));
 }
 
 #[test]

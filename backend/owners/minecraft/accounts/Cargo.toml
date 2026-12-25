@@ -1,0 +1,37 @@
+# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-License-Identifier: GPL-3.0-only
+
+[package]
+name = "axlauncher_accounts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+description = "Minecraft identity persistence and sign-in"
+repository.workspace = true
+license.workspace = true
+
+[dependencies]
+axlauncher_attributes = { workspace = true }
+axlauncher_launch = { workspace = true }
+axlauncher_network = { workspace = true }
+axlauncher_network_spi = { workspace = true }
+axlauncher_spi = { workspace = true }
+axlauncher_storage = { workspace = true }
+base64 = { workspace = true }
+md-5 = { workspace = true }
+rustls-pki-types = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }
+tracing = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+rcgen = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

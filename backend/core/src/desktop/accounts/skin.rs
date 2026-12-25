@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use super::accounts::{Account, AccountId, AccountKey, DesktopAccounts, SignInProxy};
 use crate::desktop::DesktopRuntime;
-pub use axlauncher_worker::accounts::{SavedSkin, SkinEdit, Wardrobe};
+pub use axlauncher_accounts::model::{SavedSkin, SkinEdit, Wardrobe};
 use futures::{StreamExt, stream};
 
 pub fn read_skin(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
@@ -74,7 +74,7 @@ impl SkinRequest {
     ) -> Result<Vec<CapeTexture>, String> {
         runtime.block_on(async {
             let capes = service.capes(key, proxy).await?;
-            let client = MetadataHttp::desktop("Axolotl Launcher").map_err(|_| "cape client")?;
+            let client = MetadataHttp::desktop(crate::BRAND_NAME).map_err(|_| "cape client")?;
             let requests = capes
                 .into_iter()
                 .map(|cape| self.cape_texture(&client, cape));
@@ -85,7 +85,7 @@ impl SkinRequest {
     async fn cape_texture(
         &self,
         client: &MetadataHttp,
-        cape: axlauncher_worker::accounts::Cape,
+        cape: axlauncher_accounts::model::Cape,
     ) -> CapeTexture {
         let png = self
             .fetch_texture(client, &cape.url)
@@ -107,7 +107,7 @@ impl SkinRequest {
     }
 
     async fn fetch(self) -> Result<PlayerTextures, &'static str> {
-        let client = MetadataHttp::desktop("Axolotl Launcher").map_err(|_| "skin client")?;
+        let client = MetadataHttp::desktop(crate::BRAND_NAME).map_err(|_| "skin client")?;
         let data = get(&client, self.endpoint.clone(), "application/json").await?;
         let textures = self.parse(&data)?;
         let slim = textures["SKIN"]["metadata"]["model"] == "slim";

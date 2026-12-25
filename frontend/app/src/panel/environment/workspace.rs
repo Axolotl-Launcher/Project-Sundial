@@ -82,11 +82,13 @@ impl RootView {
     ) -> AnyElement {
         h_flex()
             .gap_3()
+            .flex_wrap()
+            .justify_end()
             .child(
                 axlauncher_ui::text_input(&self.workspace_input, read_only, cx)
                     .id("workspace-input")
                     .aria_label(label)
-                    .min_w_0()
+                    .min_w_32()
                     .flex_1(),
             )
             .child(

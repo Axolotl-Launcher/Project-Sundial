@@ -63,7 +63,7 @@ in
     args
     // {
       cargoArtifacts = deps;
-      buildPhase = common.buildPhase { patchImages = false; };
+      buildPhase = common.buildPhase { };
       outputs = [
         "out"
         "workerProbe"
@@ -73,7 +73,7 @@ in
         patchelf --add-rpath '${storeRpath}' "$out/bin/axlauncher"
         # Install the probe after fixup so it keeps the exact bytes embedded
         # in the platform binary.
-        install -Dm644 libaccounts.so "$workerProbe/accounts-image"
+        install -Dm644 libseed-map.so "$workerProbe/seed-map-image"
         # The install hooks rewrite toolchain and vendored-source paths in the
         # platform binary, including the embedded worker bytes. Normalize the
         # standalone image the same way so the launcher can verify it byte for

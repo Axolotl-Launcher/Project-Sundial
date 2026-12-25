@@ -1,0 +1,81 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+use super::*;
+#[tokio::test(start_paused = true)]
+async fn window_starts_bounded_and_freezes_to_speed_cap() {
+    let mut w = Window::new(256);
+    assert_eq!(w.size, 32);
+    w.set_rate(Some(NonZeroU64::new(1024 * 1024).unwrap()));
+    assert_eq!(w.size, 4);
+    w.set_rate(None);
+    assert_eq!(w.size, 32);
+}
+
+#[tokio::test(start_paused = true)]
+async fn grows_reverts_holds_and_backs_off_only_under_load() {
+    let mut w = Window::new(256);
+    for (bytes, failures, queue, expected) in [
+        (100, 0, true, 32),
+        (130, 0, true, 64),
+        (132, 0, true, 32),
+        (150, 0, true, 32),
+        (180, 0, true, 32),
+        (210, 0, true, 32),
+        (250, 0, true, 32),
+        (275, 0, true, 36),
+        (300, 3, true, 25),
+        (310, 5, false, 25),
+    ] {
+        tokio::time::advance(Duration::from_secs(1)).await;
+        w.record_bytes(bytes);
+        w.failures = failures;
+        w.evaluate(w.size, queue);
+        assert_eq!(w.size, expected);
+    }
+}
+#[tokio::test(start_paused = true)]
+async fn tiny_work_uses_completions_and_respects_the_user_cap() {
+    let mut w = Window::new(40);
+    for files in [10, 13] {
+        tokio::time::advance(Duration::from_secs(1)).await;
+        w.tiny = files;
+        w.completed = files;
+        w.evaluate(32, true);
+    }
+    assert_eq!(w.size, 40);
+    w.set_rate(NonZeroU64::new(4 * 1024 * 1024));
+    assert_eq!(w.size, 16);
+    w.set_cap(5);
+    assert_eq!(w.size, 5);
+}
+
+#[tokio::test(start_paused = true)]
+async fn steady_asset_load_trials_more_slots_and_reverts_without_a_gain() {
+    let mut w = Window::new(256);
+    assert!(w.begin_assets());
+    for (completed, expected) in [(100, 64), (100, 128), (195, 256), (196, 128)] {
+        tokio::time::advance(Duration::from_secs(1)).await;
+        (0..completed).for_each(|_| w.record_complete(true));
+        w.evaluate(w.size, true);
+        assert_eq!(w.size, expected);
+        assert!(!w.begin_assets());
+    }
+    w.set_rate(NonZeroU64::new(4 * 1024 * 1024));
+    assert!(!w.begin_assets());
+    assert_eq!(w.size, 16);
+}
+
+#[tokio::test(start_paused = true)]
+async fn one_asset_outage_does_not_reduce_a_productive_global_window() {
+    let mut w = Window::new(256);
+    w.begin_assets();
+    let origin = url::Url::parse("https://official.test").unwrap().origin();
+    for _ in 0..8 {
+        w.record_failure(Some(origin.clone()));
+    }
+    w.record_complete(true);
+    tokio::time::advance(Duration::from_secs(1)).await;
+    w.evaluate(w.size, true);
+    assert_eq!(w.size, 64);
+}

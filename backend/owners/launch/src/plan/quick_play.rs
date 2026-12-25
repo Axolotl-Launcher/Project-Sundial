@@ -3,10 +3,10 @@
 
 //! Validated destinations and Minecraft Quick Play command line arguments.
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Destination(Target);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 enum Target {
     World(String),
     Server(String),
@@ -85,3 +85,16 @@ fn named_endpoint(address: &str) -> Option<(&str, Option<&str>)> {
     }
     Some((host, port))
 }
+
+impl std::fmt::Debug for Destination {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self.0 {
+            Target::World(_) => "World",
+            Target::Server(_) => "Server",
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/launch/src/plan/quick_play.rs"]
+mod tests;

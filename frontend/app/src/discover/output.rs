@@ -156,6 +156,9 @@ impl Discover {
             self.page_turn = pages.skip_empty(versions.next);
             return;
         }
+        project
+            .related
+            .include_page(&project.project.id, &versions.items, cx);
         if append && let Ok(pages) = &mut project.versions {
             pages.append(versions.items, versions.next);
         } else {
@@ -193,10 +196,23 @@ impl Discover {
         details: ProjectDetails,
         cx: &mut Context<'_, Self>,
     ) -> ProjectOutput {
+        let related = super::sidebar::Related::load(
+            &details,
+            self.events.runtime(),
+            self.images.clone(),
+            self.open_related.clone(),
+            cx,
+        );
         let description = details
             .description
             .map(|description| project_content::document(&self.renderer, description, cx));
+        let safety = super::sidebar::Safety::load(&details.project, self.events.runtime(), cx);
+        if let Some(state) = &safety {
+            cx.observe(state, |_, _, cx| cx.notify()).detach();
+        }
         ProjectOutput {
+            related,
+            safety,
             project: details.project,
             profile: details.profile,
             counterpart: details.counterpart,

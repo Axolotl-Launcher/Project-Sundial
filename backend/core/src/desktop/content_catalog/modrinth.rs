@@ -83,19 +83,14 @@ pub(super) fn search_request(
 ) -> Result<Search, CatalogError> {
     let mut request = Search::new(term, offset, PAGE_SIZE)?;
     let project_type = kind.modrinth_type().ok_or(CatalogError::InvalidRequest)?;
-    request
-        .facets
-        .push(vec![equals(FacetField::ProjectType, project_type)]);
+    request.require_any([equals(FacetField::ProjectType, project_type)]);
     if let Some(target) = target {
-        request
-            .facets
-            .push(vec![equals(FacetField::Versions, target.minecraft())]);
-        request.facets.push(
+        request.require_any([equals(FacetField::Versions, target.minecraft())]);
+        request.require_any(
             target
                 .loaders()
                 .iter()
-                .map(|loader| equals(FacetField::Categories, loader))
-                .collect(),
+                .map(|loader| equals(FacetField::Categories, loader)),
         );
     }
     Ok(request.with_sort(match order {
@@ -104,7 +99,7 @@ pub(super) fn search_request(
     }))
 }
 
-fn equals(field: FacetField, value: &str) -> Facet {
+pub(super) fn equals(field: FacetField, value: &str) -> Facet {
     Facet {
         field,
         comparison: Comparison::Equal,
@@ -243,7 +238,7 @@ pub(super) fn project_summary(project: Project, source: Provider) -> ProjectSumm
 }
 
 /// The featured gallery image, or the first one when none is featured.
-fn gallery_cover(gallery: &[ProjectGalleryImage]) -> Option<String> {
+pub(in crate::desktop) fn gallery_cover(gallery: &[ProjectGalleryImage]) -> Option<String> {
     gallery
         .iter()
         .find(|image| image.featured)
@@ -278,6 +273,7 @@ async fn project(
             Ok::<_, CatalogError>(list_versions(service, project_key, 0).await)
         })?;
     Ok(ProjectDetails {
+        preview_target: None,
         matching_release: Ok(None),
         profile,
         description: Ok(description),
@@ -369,8 +365,9 @@ async fn list_versions(
 }
 
 pub(super) fn version_summary(version: Version) -> VersionSummary {
-    let dependencies = super::model::modrinth_required(&version.dependencies);
+    let relations = super::model::Relations::modrinth(&version.dependencies);
     VersionSummary {
+        relations: relations.all,
         id: version.id,
         project_id: version.project_id,
         number: version.version_number,
@@ -384,7 +381,7 @@ pub(super) fn version_summary(version: Version) -> VersionSummary {
             .map(VersionFile::modrinth)
             .collect(),
         external_downloads: Vec::new(),
-        dependencies,
+        dependencies: relations.required,
     }
 }
 

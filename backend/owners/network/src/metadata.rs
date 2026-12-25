@@ -13,6 +13,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(12);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const RETRY_DELAY: Duration = Duration::from_millis(200);
 const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+const MAX_ARCHIVE_BYTES: usize = 64 * 1024 * 1024;
+const ARCHIVE_TIMEOUT: Duration = Duration::from_secs(90);
 const DEFAULT_COOLDOWN_SECONDS: u32 = 60;
 
 /// A metadata client that does not redirect, use mirrors, or send credentials.
@@ -23,6 +25,8 @@ pub struct MetadataHttp {
 
 pub enum MetadataMethod {
     Get,
+    /// A user-selected catalog archive can exceed the metadata budget.
+    GetArchive,
     Head,
     PostJson(Vec<u8>),
 }
@@ -95,8 +99,14 @@ impl MetadataHttp {
         url: Url,
         accept: &'static str,
     ) -> Result<(Option<u32>, Result<MetadataResponse, MetadataError>), MetadataError> {
+        let limit = if matches!(method, MetadataMethod::GetArchive) {
+            MAX_ARCHIVE_BYTES
+        } else {
+            MAX_BODY_BYTES
+        };
         let request = match method {
             MetadataMethod::Get => self.client.get(url),
+            MetadataMethod::GetArchive => self.client.get(url).timeout(ARCHIVE_TIMEOUT),
             MetadataMethod::Head => self.client.head(url),
             MetadataMethod::PostJson(body) => self
                 .client
@@ -109,7 +119,7 @@ impl MetadataHttp {
             .map_err(request_error)?;
         let status = response.status();
         let cooldown = cooldown_seconds(status, response.headers());
-        Ok((cooldown, metadata(response).await))
+        Ok((cooldown, metadata(response, limit).await))
     }
 }
 
@@ -149,10 +159,10 @@ fn retryable_read_error(error: &reqwest::Error) -> bool {
     error.is_connect() || (error.is_request() && !error.is_timeout())
 }
 
-async fn metadata(response: Response) -> Result<MetadataResponse, MetadataError> {
+async fn metadata(response: Response, limit: usize) -> Result<MetadataResponse, MetadataError> {
     let status = response.status();
     if status.is_success() {
-        return read_body(response).await.map(MetadataResponse::Body);
+        return read_body(response, limit).await.map(MetadataResponse::Body);
     }
     if status.is_redirection()
         && let Some(location) = response.headers().get(LOCATION)
@@ -175,7 +185,11 @@ fn request_error(error: reqwest::Error) -> MetadataError {
 
 fn cooldown_seconds(status: StatusCode, headers: &HeaderMap) -> Option<u32> {
     let number = |name: &str| headers.get(name)?.to_str().ok()?.parse::<u32>().ok();
-    if status != StatusCode::TOO_MANY_REQUESTS && number("x-ratelimit-remaining") != Some(0) {
+    let busy = status == StatusCode::SERVICE_UNAVAILABLE && headers.contains_key(RETRY_AFTER);
+    if !busy
+        && status != StatusCode::TOO_MANY_REQUESTS
+        && number("x-ratelimit-remaining") != Some(0)
+    {
         return None;
     }
     let retry_after = headers
@@ -198,16 +212,16 @@ fn cooldown_seconds(status: StatusCode, headers: &HeaderMap) -> Option<u32> {
     )
 }
 
-async fn read_body(mut response: Response) -> Result<Vec<u8>, MetadataError> {
+async fn read_body(mut response: Response, limit: usize) -> Result<Vec<u8>, MetadataError> {
     if response
         .content_length()
-        .is_some_and(|length| length > MAX_BODY_BYTES as u64)
+        .is_some_and(|length| length > limit as u64)
     {
         return Err(MetadataError::BodyTooLarge);
     }
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(request_error)? {
-        if chunk.len() > MAX_BODY_BYTES - body.len() {
+        if chunk.len() > limit - body.len() {
             return Err(MetadataError::BodyTooLarge);
         }
         body.extend_from_slice(&chunk);

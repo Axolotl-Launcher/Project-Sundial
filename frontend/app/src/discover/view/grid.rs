@@ -4,14 +4,19 @@
 //! Search results as a grid of cover cards. The column count follows the
 //! measured width, so a floating drawer never reflows the grid.
 
-use axlauncher_content_render::ContentImages;
+use std::sync::Arc;
+
+use axlauncher_content_render::{
+    BLURRED_BACKDROP_OFFSET_X, BLURRED_BACKDROP_OFFSET_Y, BLURRED_BACKDROP_SCALE_X,
+    BLURRED_BACKDROP_SCALE_Y, ContentImages, ImageState,
+};
 use axlauncher_core::desktop::content_catalog::{PAGE_SIZE, ProjectSummary};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, Context, DesignIcon, IntoElement, MouseButton, Window, canvas,
-    card_action_slot, card_author, card_facts, card_separator, card_stat, card_summary, card_text,
-    card_title, cover_fallback, div, img, picked_marker, project_badge, project_card,
-    project_card_skeleton, project_cover,
+    AnyElement, App, Context, DesignIcon, Div, IntoElement, MouseButton, ObjectFit, RenderImage,
+    Window, canvas, card_action_slot, card_author, card_facts, card_separator, card_stat,
+    card_summary, card_text, card_title, cover_fallback, cover_fallback_background, div, img,
+    picked_marker, project_badge, project_card, project_card_skeleton, project_cover, relative,
 };
 
 use super::super::Discover;
@@ -86,12 +91,8 @@ impl Discover {
             .icon_url
             .as_deref()
             .and_then(|url| images.load(url, window, cx));
-        let cover = project
-            .cover_url
-            .as_deref()
-            .and_then(|url| images.load(url, window, cx))
-            .map(img);
-        let fallback = cover.is_none();
+        let cover = images.load_state(project.cover_url.as_deref(), window, cx);
+        let cover = card_cover(cover, icon.as_ref(), images, window, cx);
         let origin = PreviewOrigin::of(project, name.clone());
         project_card(
             result_id("catalog-project-card", project),
@@ -104,9 +105,7 @@ impl Discover {
         .on_click(cx.listener(move |view, _, window, cx| {
             view.open_preview(origin.clone(), window, cx);
         }))
-        .child(project_cover(cover, cx).when(fallback, |well| {
-            well.child(cover_fallback(icon.clone().map(img), cx))
-        }))
+        .child(cover)
         .child(project_badge(picked, icon.map(img), cx))
         .children(picked.then(|| picked_marker(tr(cx, "discover.picked"), cx)))
         .child(card_action_slot().child(self.result_action(project, Surface::Card, cx)))
@@ -132,6 +131,37 @@ impl Discover {
             .collect();
         self.measured_grid(placeholders)
     }
+}
+
+fn card_cover(
+    cover: ImageState,
+    icon: Option<&Arc<RenderImage>>,
+    images: &ContentImages,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let backdrop = match cover {
+        ImageState::Ready(image) => return project_cover(Some(img(image)), cx),
+        ImageState::Loading => None,
+        ImageState::Unavailable => icon
+            .and_then(|image| {
+                images.blurred_backdrop(image, cover_fallback_background(cx), window, cx)
+            })
+            .map(blurred_backdrop),
+    };
+    project_cover(None, cx).child(cover_fallback(icon.cloned().map(img), backdrop, cx))
+}
+
+/// Keep the gutter outside the clip and center-crop the interior as columns reflow.
+fn blurred_backdrop(raster: Arc<RenderImage>) -> AnyElement {
+    img(raster)
+        .absolute()
+        .top(relative(BLURRED_BACKDROP_OFFSET_Y))
+        .left(relative(BLURRED_BACKDROP_OFFSET_X))
+        .w(relative(BLURRED_BACKDROP_SCALE_X))
+        .h(relative(BLURRED_BACKDROP_SCALE_Y))
+        .object_fit(ObjectFit::Cover)
+        .into_any_element()
 }
 
 /// Stores the measured results width and redraws when it changes the column count.
@@ -170,3 +200,7 @@ fn card_facts_line(project: &ProjectSummary, cx: &App) -> impl IntoElement + use
         })
         .children(stats)
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/frontend/app/src/discover/view/grid.rs"]
+mod tests;

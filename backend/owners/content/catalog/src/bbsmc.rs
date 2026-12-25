@@ -9,13 +9,10 @@ use axlauncher_spi::modrinth::{
 use serde::{Deserialize, de::DeserializeOwned};
 use url::Url;
 
+use crate::USER_AGENT;
+
 const API_ORIGIN: &str = "https://api.bbsmc.net/";
 const MODPACK_NOT_FOUND: &str = "BBSMC modpack not found.";
-const USER_AGENT: &str = concat!(
-    "Axolotl-Launcher/",
-    env!("CARGO_PKG_VERSION"),
-    " (https://github.com/Axolotl-Launcher/Project-Sundial)"
-);
 
 /// BBSMC metadata requests belonging to one desktop lookup and its I/O runtime.
 pub struct Catalog(MetadataHttp);
@@ -29,7 +26,7 @@ impl Catalog {
 
     /// Searches BBSMC's catalog with the modpack facet on every request.
     pub async fn search(&self, mut search: Search) -> Result<SearchPage, String> {
-        search.facets.push(vec![Facet {
+        search.require_any([Facet {
             field: FacetField::ProjectType,
             comparison: Comparison::Equal,
             value: "modpack".into(),

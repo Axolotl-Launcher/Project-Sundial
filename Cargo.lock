@@ -606,19 +606,22 @@ name = "axlauncher_accounts"
 version = "0.1.0"
 dependencies = [
  "axlauncher_attributes",
+ "axlauncher_launch",
  "axlauncher_network",
  "axlauncher_network_spi",
  "axlauncher_spi",
  "axlauncher_storage",
- "axlauncher_worker",
  "base64 0.23.1",
  "md-5 0.11.0",
+ "rcgen",
+ "rustls-pki-types",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
  "url",
  "uuid",
 ]
@@ -635,11 +638,14 @@ dependencies = [
  "axlauncher_network_spi",
  "axlauncher_spi",
  "futures",
+ "html5ever 0.40.1",
+ "markup5ever_rcdom 0.40.1+unofficial",
  "quick-xml 0.42.0",
  "reqwest",
  "serde",
  "serde_json",
  "tokio",
+ "tracing",
  "url",
 ]
 
@@ -693,6 +699,7 @@ dependencies = [
 name = "axlauncher_core"
 version = "0.1.0"
 dependencies = [
+ "axlauncher_accounts",
  "axlauncher_attributes",
  "axlauncher_content_catalog",
  "axlauncher_content_index",
@@ -713,6 +720,7 @@ dependencies = [
  "axlauncher_minecraft_instances",
  "axlauncher_mod_metadata",
  "axlauncher_modpack",
+ "axlauncher_multiplayer",
  "axlauncher_network",
  "axlauncher_network_spi",
  "axlauncher_observability",
@@ -726,9 +734,11 @@ dependencies = [
  "fastnbt",
  "flate2",
  "futures",
+ "hex",
  "image",
  "jiff",
  "serde_json",
+ "tar",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -770,6 +780,7 @@ dependencies = [
  "bytes",
  "fastrand",
  "futures",
+ "sha1_smol",
  "tempfile",
  "tokio",
  "url",
@@ -971,6 +982,7 @@ dependencies = [
  "axlauncher_spi",
  "axlauncher_storage",
  "dunce",
+ "listeners",
  "rustix 1.1.6",
  "serde",
  "serde_json",
@@ -1087,6 +1099,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "axlauncher_multiplayer"
+version = "0.1.0"
+dependencies = [
+ "axlauncher_launch",
+ "axlauncher_network",
+ "axlauncher_storage",
+ "base64 0.23.1",
+ "futures",
+ "serde",
+ "serde_json",
+ "tokio",
+ "uuid",
+]
+
+[[package]]
 name = "axlauncher_network"
 version = "0.1.0"
 dependencies = [
@@ -1098,14 +1125,23 @@ dependencies = [
  "futures",
  "hex",
  "hickory-proto",
+ "html5ever 0.40.1",
  "http-body-util",
  "httpdate",
  "hyper",
  "hyper-util",
+ "if-addrs",
+ "rcgen",
  "reqwest",
+ "rustls",
+ "rustls-platform-verifier",
  "serde",
+ "serde_json",
  "sha1_smol",
+ "sha2 0.11.3",
+ "socket2",
  "tokio",
+ "tokio-rustls",
  "tracing",
  "url",
 ]
@@ -1235,12 +1271,12 @@ name = "axlauncher_spi"
 version = "0.1.0"
 dependencies = [
  "axlauncher_attributes",
- "axlauncher_domain",
  "axlauncher_network_spi",
  "jiff",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
@@ -1249,7 +1285,6 @@ version = "0.1.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
- "axlauncher_spi",
  "axlauncher_storage",
  "dunce",
  "serde",
@@ -1267,19 +1302,25 @@ dependencies = [
  "axlauncher_attributes",
  "axlauncher_spi",
  "axlauncher_storage_layout",
+ "block2 0.6.2",
  "cap-fs-ext",
  "cap-std",
  "dirs 7.0.0",
  "dunce",
  "hex",
+ "junction",
  "keyring",
  "libc",
+ "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "open",
  "rustix 1.1.6",
+ "serde",
+ "serde_json",
  "sha2 0.11.3",
  "sysinfo 0.40.5",
  "tempfile",
+ "tokio",
  "tracing",
  "trash",
  "uuid",
@@ -1307,7 +1348,9 @@ dependencies = [
  "gpui-component",
  "gpui-kit",
  "image",
+ "skrifa 0.49.0",
  "tracing",
+ "xz2",
 ]
 
 [[package]]
@@ -1315,8 +1358,8 @@ name = "axlauncher_worker"
 version = "0.1.0"
 dependencies = [
  "axlauncher_network",
- "axlauncher_network_spi",
  "axlauncher_observability",
+ "axlauncher_spi",
  "axlauncher_storage",
  "cc",
  "hex",
@@ -2693,6 +2736,16 @@ dependencies = [
  "libc",
  "thiserror 1.0.69",
  "winapi",
+]
+
+[[package]]
+name = "filetime"
+version = "0.2.29"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5c287a33c7f0a620c38e641e7f60827713987b3c0f26e8ddc9462cc69cf75759"
+dependencies = [
+ "cfg-if",
+ "libc",
 ]
 
 [[package]]
@@ -4418,6 +4471,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "if-addrs"
+version = "0.16.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66e27d2dfde140aa27f47efd755d684f7149e8144084b1ccca0c09870b1fca05"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "ignore"
 version = "0.4.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4770,6 +4833,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "junction"
+version = "1.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8cfc352a66ba903c23239ef51e809508b6fc2b0f90e3476ac7a9ff47e863ae95"
+dependencies = [
+ "scopeguard",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "keyring"
 version = "4.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4953,6 +5026,19 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+
+[[package]]
+name = "listeners"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "504c4ecfa20498c07ae4ff19b632d212e1fdcef83195b8e9eb2552306c42205f"
+dependencies = [
+ "byteorder",
+ "cc",
+ "libc",
+ "rustix 1.1.6",
+ "windows 0.62.2",
+]
 
 [[package]]
 name = "litemap"
@@ -6156,6 +6242,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pem"
+version = "3.0.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1d30c53c26bc5b31a98cd02d20f25a7c8567146caf63ed593a9d87b2775291be"
+dependencies = [
+ "base64 0.22.1",
+ "serde_core",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6911,6 +7007,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rcgen"
+version = "0.14.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5fae430c6b28f1ad601274e78b7dffa0546de0b73b4cd32f46723c0c2a16f7a5"
+dependencies = [
+ "pem",
+ "ring",
+ "rustls-pki-types",
+ "time",
+ "yasna",
+]
+
+[[package]]
 name = "read-fonts"
 version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7618,7 +7727,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8050abb251097357e24aff63ba2c52a6309ecb7d23a5474023df960a02694d8"
 dependencies = [
  "annotate-snippets",
- "base64 0.23.1",
+ "base64 0.22.1",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
@@ -8225,6 +8334,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "tar"
+version = "0.4.46"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f6221d9a6003c78398e3b239969f352578258df48c8eb051caadae0015bc840"
+dependencies = [
+ "filetime",
+ "libc",
+]
+
+[[package]]
 name = "target-features"
 version = "0.1.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8248,7 +8367,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.4.3",
+ "getrandom 0.3.4",
  "once_cell",
  "rustix 1.1.6",
  "windows-sys 0.61.2",
@@ -10403,6 +10522,15 @@ name = "y4m"
 version = "0.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7a5a4b21e1a62b67a2970e6831bc091d7b87e119e7f9791aef9702e3bef04448"
+
+[[package]]
+name = "yasna"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e17bb3549cc1321ae1296b9cdc2698e2b6cb1992adfa19a8c72e5b7a738f44cd"
+dependencies = [
+ "time",
+]
 
 [[package]]
 name = "yazi"

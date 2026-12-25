@@ -6,8 +6,8 @@ use super::{AccountsPanel, Section};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Context, Div, FontWeight, IntoElement, PageLayout, Render,
-    ScrollableElement, Window, div, h_flex, motion, px, v_flex,
+    ActiveTheme, AnyElement, Context, Div, FontWeight, IntoElement, PageLayout, Render, Window,
+    div, h_flex, motion, page_scroll, px, v_flex,
 };
 
 const TAB_TEXT: axlauncher_ui::Pixels = px(22.);
@@ -33,6 +33,7 @@ impl Render for AccountsPanel {
             .flex_1()
             .min_w_0()
             .h_full()
+            .overflow_hidden()
             .gap_3()
             .child(self.sections(layout, cx))
             .when_some(error, |panel, error| {
@@ -90,21 +91,15 @@ impl AccountsPanel {
             Section::Skins => "skins",
             Section::Armor => "armor",
         };
-        v_flex()
-            .id(scroll_id)
-            .debug_selector(move || scroll_id.into())
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scrollbar()
-            .child(
-                v_flex()
-                    .w_full()
-                    .pr(inset)
-                    .pb_4()
-                    .flex_shrink_0()
-                    .child(body),
-            )
-            .into_any_element()
+        page_scroll(
+            scroll_id,
+            v_flex()
+                .debug_selector(move || scroll_id.into())
+                .pr(inset)
+                .pb_4()
+                .child(body),
+        )
+        .into_any_element()
     }
 
     fn player_column(&self, layout: PageLayout, cx: &Context<'_, Self>) -> Div {
