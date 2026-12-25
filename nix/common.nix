@@ -68,41 +68,36 @@ in
   # legacy build may be linked against.
   glibcFloor = "2.35";
 
-  # The platform binary embeds the worker libraries with include_bytes!, so
-  # their bytes are final before it links.
   buildPhase =
     {
-      # Strip the store rpath from the worker images: a worker runs under the
-      # target loader.
-      patchImages,
       # The legacy dependency stage compiles a dummy launcher, so it cannot
       # execute the worker handshake. The real artifacts run it where supported.
       smoke ? true,
     }:
+    let
+      report = lib.optionalString smoke " --message-format=json-render-diagnostics > cargo-messages.jsonl";
+    in
     ''
       runHook preBuild
 
-      cargo rustc --locked --offline --release -p axlauncher_accounts \
-        --lib --crate-type cdylib
-
-      ${lib.optionalString patchImages ''
-        patchelf --set-rpath "" target/release/libaxlauncher_accounts.so
-      ''}
-
-      cp "$PWD/target/release/libaxlauncher_accounts.so" "$PWD/libaccounts.so"
-
-      export AXLAUNCHER_ACCOUNT_IMAGE="$PWD/libaccounts.so"
-
-      # include_bytes! does not fingerprint the image contents, so a cached
-      # platform binary can retain an older worker image. Invalidate the
-      # platform entry that embeds them before relinking.
-      touch host/linux/src/main.rs
-      rm -f target/release/axlauncher
-      cargo build --locked --offline --release -p axlauncher_platform_linux --bin axlauncher
+      cargo build --locked --offline --release -p axlauncher_platform_linux --bin axlauncher${report}
 
       ${lib.optionalString smoke ''
+        # Use the image selected by include_bytes! even when Cargo has cached multiple builds.
+        image=$(perl -MJSON::PP -ne '
+          my $message = decode_json($_);
+          next unless $message->{reason} eq "build-script-executed";
+          for my $entry (@{$message->{env}}) {
+            print "$entry->[1]\n" if $entry->[0] eq "AXLAUNCHER_SEED_MAP_IMAGE";
+          }
+        ' cargo-messages.jsonl)
+        if [ ! -f "$image" ]; then
+          echo "Cargo did not report a unique Seed Map worker image." >&2
+          exit 1
+        fi
+        cp "$image" libseed-map.so
         ${smokeWorker}
-        smoke_worker "$PWD/target/release/axlauncher" accounts "$PWD/libaccounts.so"
+        smoke_worker "$PWD/target/release/axlauncher" seed-map "$PWD/libseed-map.so"
       ''}
 
       runHook postBuild

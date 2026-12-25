@@ -53,12 +53,11 @@ fn observe(
     (registration, receive)
 }
 
-const STARTUP: [Stage; 8] = [
+const STARTUP: [Stage; 7] = [
     Stage::Boot,
     Stage::Config,
     Stage::Secrets,
     Stage::Storage,
-    Stage::Identity,
     Stage::Accounts,
     Stage::ContentProviders,
     Stage::Ready,

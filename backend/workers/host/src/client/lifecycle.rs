@@ -5,16 +5,14 @@ use std::sync::{Arc, Mutex};
 /// The embedded service an observation belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WorkerKind {
-    Accounts,
     SeedMap,
 }
 
 impl WorkerKind {
-    pub const ALL: [Self; 2] = [Self::Accounts, Self::SeedMap];
+    pub const ALL: [Self; 1] = [Self::SeedMap];
 
     pub const fn code(self) -> u64 {
         match self {
-            Self::Accounts => 2,
             Self::SeedMap => 3,
         }
     }

@@ -22,8 +22,9 @@ pub use atomic_file::partial::{
 pub use fonts::cached_fonts;
 mod credentials;
 pub use credentials::{CURSEFORGE_API_KEY, SystemCredentials, sanitize_child_environment};
-mod device_user;
-pub use device_user::DeviceUserId;
+mod account_paths;
+pub use account_paths::protocol;
+pub use account_paths::{AccountPaths, AccountSource};
 mod folders;
 pub use folders::{
     FolderRemoval, is_real_directory, move_file, open_folder, recycle_file,

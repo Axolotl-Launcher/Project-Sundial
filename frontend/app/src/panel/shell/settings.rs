@@ -19,6 +19,7 @@ impl Section {
         match self {
             Self::General => "settings.general",
             Self::Directories => "settings.directories",
+            Self::Connections => "connections.title",
             Self::Runtime => "settings.runtime",
             Self::Network => "settings.network",
         }
@@ -28,6 +29,7 @@ impl Section {
         match self {
             Self::General => DesignIcon::Palette,
             Self::Directories => DesignIcon::Folder,
+            Self::Connections => DesignIcon::UserRound,
             Self::Runtime => DesignIcon::Coffee,
             Self::Network => DesignIcon::Download,
         }
@@ -35,6 +37,24 @@ impl Section {
 
     fn matches(self, query: &str, cx: &App) -> bool {
         if query.is_empty() {
+            return true;
+        }
+        if self == Self::Connections
+            && [
+                "account",
+                "账户",
+                "帳戶",
+                "賬戶",
+                "sakurafrp",
+                "shimu space",
+                "拾木空间",
+                "拾木空間",
+                "樱花内网穿透",
+                "櫻花內網穿透",
+            ]
+            .iter()
+            .any(|term| term.contains(query))
+        {
             return true;
         }
         let fields: &[&str] = match self {
@@ -48,6 +68,7 @@ impl Section {
                 "settings.game-language.label",
             ],
             Self::Directories => &["settings.workspace.label", "settings.minecraft-roots.title"],
+            Self::Connections => &["connections.sakura", "connections.shimu"],
             Self::Runtime => &[
                 "instance-settings.runtime",
                 "settings.memory.title",
@@ -126,7 +147,7 @@ impl RootView {
         let query = self.settings_search.read(cx).value().trim().to_lowercase();
         let matches = GROUPS
             .into_iter()
-            .flat_map(|(_, sections)| sections)
+            .flat_map(|(_, sections)| sections.iter().copied())
             .filter(|section| section.matches(&query, cx))
             .collect::<Vec<_>>();
         let current = matches
@@ -189,7 +210,10 @@ impl RootView {
         }
         for (ix, (key, sections)) in GROUPS.into_iter().enumerate() {
             let expanded = !self.navigation.settings.collapsed[ix];
-            let buttons = sections.map(|s| link(s, cx).tab_stop(expanded));
+            let buttons = sections
+                .iter()
+                .copied()
+                .map(|s| link(s, cx).tab_stop(expanded));
             let links = v_flex().w_full().gap_1().pt_1().children(buttons);
             let toggle = self.settings_group_toggle(key, ix, cx);
             list = list.child(settings_disclosure(
@@ -293,15 +317,13 @@ impl RootView {
             .min_h_0()
             .debug_selector(|| "settings-body".into())
             .child(page_scroll(("settings-scroll", index), content));
-        let titles = GROUPS.map(|(_, sections)| sections.map(|s| (s.icon(), tr(cx, s.title()))));
-        let (title, body) = settings_transition(
-            layout,
-            titles.into_iter().flatten(),
-            index,
-            body,
-            window,
-            cx,
-        );
+        let titles = GROUPS
+            .into_iter()
+            .flat_map(|(_, sections)| sections.iter())
+            .map(|s| (s.icon(), tr(cx, s.title())))
+            .collect::<Vec<_>>();
+        let (title, body) =
+            settings_transition(layout, titles.into_iter(), index, body, window, cx);
         let heading = h_flex()
             .debug_selector(|| "settings-heading".into())
             .flex_shrink_0()
@@ -321,6 +343,7 @@ impl RootView {
         match section {
             Section::General => self.render_environment(cx),
             Section::Directories => self.render_directories(cx),
+            Section::Connections => self.accounts.read(cx).connections().into_any_element(),
             Section::Runtime => v_flex()
                 .gap_3()
                 .child(self.render_memory(cx))

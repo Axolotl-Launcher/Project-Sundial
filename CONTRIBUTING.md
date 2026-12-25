@@ -44,8 +44,7 @@ pnpm dev
 The seed map builds the pinned [xpple/cubiomes](https://github.com/xpple/cubiomes) source. Windows builds require a matching MinGW GCC on PATH or `AXOLOTL_CUBIOMES_CC` pointing to the compiler.
 
 `pnpm build` runs [`scripts/desktop.ts`](scripts/desktop.ts) to build the
-current OS's release launcher. The script builds the host worker libraries
-for embedding, then Cargo builds the desktop shell and its dependencies in
+current OS's release launcher. Cargo builds the desktop shell and its dependencies in
 one invocation. `pnpm dev` uses [`scripts/turbo.ts`](scripts/turbo.ts) to select
 the current OS's platform shell. To start a specific development shell on its
 matching OS, use a command such as `pnpm dev:windows`. The three platform
@@ -58,11 +57,8 @@ longer than `pnpm build`. Both commands write to `target/release`. The workflow
 packages the portable ZIP in a separate step.
 
 Direct Cargo invocations such as `cargo check --workspace --locked` build
-the account worker automatically using Node.js. The first invocation builds
-its dependencies in an isolated Cargo output directory to avoid holding the
-same build lock twice. `node scripts/desktop.ts exec` shares the existing
-desktop build cache. Packaging can supply a signed worker through
-`AXLAUNCHER_ACCOUNT_IMAGE`. The standalone converter needs no worker image.
+the Seed Map worker and link the account library directly. The standalone
+converter needs no worker image.
 The Debug page and its diagnostic commands are not included by default. Use
 `node scripts/desktop.ts dev --features dev-tools` to opt in on your platform.
 Downloads and Instance Content are available in either build.
@@ -229,7 +225,7 @@ tweakers, or refers to an external artifact requires additional translation.
 | `backend/core` | Typed desktop facades, command coordination, and the Host bootstrap port |
 | `backend/event` | In-process event envelopes and dispatch primitives |
 | `backend/owners` | Crates that own installation, launch, persistence, networking, and other launcher resources |
-| `backend/workers` | Worker process host and the six embedded worker libraries |
+| `backend/workers` | Seed Map worker host and native bridge |
 | `frontend/ui` | Palette, theme installation, and the GPUI Kit components used by the launcher |
 | `frontend/content-render` | Native Markdown and HTML rendering |
 | `frontend/app` | Application state, layouts, windows, and provider selection |

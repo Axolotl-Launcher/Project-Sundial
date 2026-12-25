@@ -6,8 +6,6 @@
 //! The macOS bundle layout (Info.plist, icon, code signing) is produced around
 //! this binary; see `packaging/macos`.
 
-const IMAGES: axlauncher_host::WorkerImages = axlauncher_host::worker_images!();
-
 fn main() -> std::process::ExitCode {
-    axlauncher_host::run(IMAGES)
+    axlauncher_host::run()
 }

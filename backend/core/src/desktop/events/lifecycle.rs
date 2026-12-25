@@ -34,7 +34,6 @@ pub enum Stage {
     Config,
     Secrets,
     Storage,
-    Identity,
     Accounts,
     ContentProviders,
     Ready,
@@ -47,8 +46,7 @@ impl Stage {
             Self::Boot => Self::Config,
             Self::Config => Self::Secrets,
             Self::Secrets => Self::Storage,
-            Self::Storage => Self::Identity,
-            Self::Identity => Self::Accounts,
+            Self::Storage => Self::Accounts,
             Self::Accounts => Self::ContentProviders,
             Self::ContentProviders => Self::Ready,
             Self::Ready => Self::Shutdown,
@@ -168,8 +166,10 @@ impl DesktopLifecycle {
         self.events.close_downloads();
         self.events.close_content();
         let dispatch = self.dispatch.take().expect("active desktop event runtime");
+        let accounts = self.events.stop_accounts();
         let workers = begin_workers();
         Some(thread::spawn(move || {
+            join_accounts(accounts);
             dispatch.drain(after_flush);
             reap_workers(workers);
         }))
@@ -185,12 +185,24 @@ impl Drop for DesktopLifecycle {
         let Some(dispatch) = self.dispatch.take() else {
             return;
         };
-        thread::spawn(move || dispatch.drain(|_| {}))
+        let accounts = self.events.stop_accounts();
+        thread::spawn(move || drain_on_drop(accounts, dispatch))
             .join()
             .expect("finish desktop event dispatch");
     }
 }
 
+fn drain_on_drop(accounts: Option<JoinHandle<()>>, dispatch: Dispatch) {
+    join_accounts(accounts);
+    dispatch.drain(|_| {});
+}
+fn join_accounts(thread: Option<JoinHandle<()>>) {
+    if let Some(thread) = thread
+        && thread.join().is_err()
+    {
+        tracing::error!("Account service failed during shutdown");
+    }
+}
 struct Dispatch {
     runtime: Runtime,
     bus: EventBus,

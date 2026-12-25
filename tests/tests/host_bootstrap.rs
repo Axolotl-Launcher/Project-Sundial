@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The host owns process bootstrap and the platform shells only embed images.
+//! The host owns process bootstrap and the platform shells delegate to it.
 
 use std::fs;
 use std::path::Path;
@@ -9,8 +9,6 @@ use std::path::Path;
 const HOST_ENTRY: &str = include_str!("../../host/entry/src/lib.rs");
 const CORE_BOOTSTRAP: &str = include_str!("../../backend/core/src/bootstrap.rs");
 const HOST_BOOTSTRAP: &str = include_str!("../../backend/core/src/host_bootstrap.rs");
-
-const HOST_BUILD: &str = include_str!("../../host/entry/build.rs");
 
 const PLATFORM_MAINS: [(&str, &str); 3] = [
     ("windows", include_str!("../../host/windows/src/main.rs")),
@@ -21,7 +19,7 @@ const PLATFORM_MAINS: [(&str, &str); 3] = [
 #[test]
 fn host_dispatches_workers_before_desktop_logging() {
     let dispatch = HOST_ENTRY
-        .find("images.dispatch()")
+        .find("Images.dispatch()")
         .expect("host dispatches worker mode");
     let logging = HOST_ENTRY
         .find("bootstrap::initialize_logging")
@@ -44,7 +42,6 @@ fn host_owns_bootstrap_and_frontend_handoff() {
         "Stage::Config",
         "Stage::Secrets",
         "Stage::Storage",
-        "Stage::Identity",
         "Stage::Accounts",
         "Stage::ContentProviders",
     ] {
@@ -83,23 +80,15 @@ fn desktop_startup_keeps_valid_preferences_and_leaves_unused_fields_untouched() 
 }
 
 #[test]
-fn platform_shells_delegate_to_the_host_with_all_worker_images() {
-    assert!(HOST_BUILD.contains("cargo::rerun-if-env-changed=AXLAUNCHER_ACCOUNT_IMAGE"));
-    assert!(HOST_ENTRY.contains("WorkerImages::new(include_bytes!($image))"));
-    assert!(!HOST_ENTRY.contains("env!(\"AXLAUNCHER_ACCOUNT_IMAGE\""));
+fn platform_shells_delegate_to_the_host() {
     for (platform, main) in PLATFORM_MAINS {
         assert!(
-            main.contains("axlauncher_host::run(IMAGES)"),
+            main.contains("axlauncher_host::run()"),
             "{platform} delegates to the host"
         );
         assert!(
             !main.contains("axlauncher_frontend"),
             "{platform} must not name the frontend"
-        );
-        assert_eq!(
-            main.matches("axlauncher_host::worker_images!()").count(),
-            1,
-            "{platform} uses the shared worker image macro"
         );
         assert!(
             !main.contains("include_bytes!"),

@@ -49,7 +49,7 @@ pkgs.runCommand "axlauncher-portable-${version}"
     # Workers are loaded after the platform binary and can need libraries the
     # binary itself does not list. Collect those dependencies before dropping
     # the store rpaths.
-    for image in "${newest.workerProbe}/accounts-image"; do
+    for image in "${newest.workerProbe}/seed-map-image"; do
       "$loader" --library-path "$libdirs" --list "$image" > worker-store.txt
       if grep -q 'not found' worker-store.txt; then
         cat worker-store.txt >&2
@@ -104,21 +104,21 @@ pkgs.runCommand "axlauncher-portable-${version}"
     # The bogus-worker probe above already covers exec without a shell.
     # The probe image is a build input only, not part of the portable tree.
     scratch=$(mktemp -d)
-    cp ${newest.workerProbe}/accounts-image "$scratch/libaccounts.so"
+    cp ${newest.workerProbe}/seed-map-image "$scratch/libseed-map.so"
     status=0
     printf '\012\000\000\000"Shutdown"' |
       AXLAUNCHER_LOG_FILE=off AXLAUNCHER_LOG_ROOT="$scratch/logs" \
-        AXLAUNCHER_LOG_KIND=accounts \
-        "$out/bin/axlauncher" --axlauncher-worker accounts \
-        "$scratch/libaccounts.so" > "$scratch/accounts.frame" || status=$?
+        AXLAUNCHER_LOG_KIND=seed-map \
+        "$out/bin/axlauncher" --axlauncher-worker seed-map \
+        "$scratch/libseed-map.so" > "$scratch/seed-map.frame" || status=$?
     if [ "$status" -ne 0 ]; then
-      echo "The accounts worker exited with status $status." >&2
-      od -An -tx1 "$scratch/accounts.frame" >&2
+      echo "The seed-map worker exited with status $status." >&2
+      od -An -tx1 "$scratch/seed-map.frame" >&2
       exit 1
     fi
-    if ! printf '\007\000\000\000"Ready"' | cmp - "$scratch/accounts.frame"; then
-      echo "The accounts worker did not return the expected Ready frame." >&2
-      od -An -tx1 "$scratch/accounts.frame" >&2
+    if ! printf '\007\000\000\000"Ready"' | cmp - "$scratch/seed-map.frame"; then
+      echo "The seed-map worker did not return the expected Ready frame." >&2
+      od -An -tx1 "$scratch/seed-map.frame" >&2
       exit 1
     fi
 

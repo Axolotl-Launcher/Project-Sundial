@@ -6,8 +6,7 @@
 use std::sync::Arc;
 
 use axlauncher_core::desktop::accounts::{
-    AccountId, AccountSnapshot, ChoiceId, LauncherId, Profile, SignInCommit, SignInOutcome,
-    SignInRequest,
+    AccountKey, AccountSnapshot, ChoiceId, Profile, SignInCommit, SignInOutcome, SignInRequest,
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -44,10 +43,10 @@ pub(super) struct Form {
     password: Entity<InputState>,
     focus_scope: FocusHandle,
     trigger: FocusHandle,
-    launcher: Option<LauncherId>,
+    open: bool,
     request: Option<Attempt>,
     choice: Option<ProfileChoice>,
-    expected: Option<AccountId>,
+    expected: Option<AccountKey>,
 }
 
 impl Form {
@@ -69,7 +68,7 @@ impl Form {
             password,
             focus_scope: cx.focus_handle(),
             trigger: cx.focus_handle(),
-            launcher: None,
+            open: false,
             request: None,
             choice: None,
             expected: None,
@@ -77,7 +76,7 @@ impl Form {
     }
 
     pub(super) fn reset(&mut self, window: &mut Window, cx: &mut App) {
-        self.launcher = None;
+        self.open = false;
         self.finish_attempt();
         self.choice = None;
         self.expected = None;
@@ -85,7 +84,7 @@ impl Form {
     }
 
     pub(super) fn is_open(&self) -> bool {
-        self.launcher.is_some()
+        self.open
     }
 
     pub(super) fn is_working(&self) -> bool {
@@ -195,15 +194,9 @@ impl Form {
             self.focus_scope.focus(window, cx);
         }
     }
-    fn open(
-        &mut self,
-        launcher: LauncherId,
-        server: Option<(AccountId, String)>,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
+    fn open(&mut self, server: Option<(AccountKey, String)>, window: &mut Window, cx: &mut App) {
         self.reset(window, cx);
-        self.launcher = Some(launcher);
+        self.open = true;
         let (expected, url) =
             server.map_or_else(|| (None, String::new()), |(id, url)| (Some(id), url));
         self.expected = expected;
@@ -242,7 +235,6 @@ impl Form {
             return None;
         }
         let request = SignInRequest::Yggdrasil {
-            launcher: self.launcher?,
             url: self.url.read(cx).value().to_string(),
             username: self.username.read(cx).value().to_string(),
             password: self.password.read(cx).value().to_string(),
@@ -309,17 +301,16 @@ impl AccountsPanel {
 
     pub(super) fn open_third_party(
         &mut self,
-        launcher: LauncherId,
-        server: Option<(AccountId, String)>,
+        server: Option<(AccountKey, String)>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
         if self.is_busy() {
             return;
         }
-        self.add_offline = None;
+        self.add_offline = false;
         self.error = None;
-        self.third_party.open(launcher, server, window, cx);
+        self.third_party.open(server, window, cx);
         cx.notify();
     }
 

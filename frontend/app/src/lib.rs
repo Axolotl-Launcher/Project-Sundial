@@ -106,30 +106,39 @@ pub fn run(
     let on_quit = Rc::clone(&shutdown);
     let window_flush = Rc::clone(&flush_logs);
 
-    kit::application()
+    let app = kit::application()
         .with_assets(axlauncher_ui::LauncherAssets)
-        .with_quit_mode(kit::QuitMode::LastWindowClosed)
-        .run(move |cx| {
-            let stopping = Rc::clone(&running);
-            let quit_flush = Rc::clone(&flush_logs);
-            cx.on_app_quit(move |cx| stop_workers(cx, &stopping, &on_quit, &quit_flush))
-                .detach();
-            startup.palette.install_with_fonts(cx, faces);
-            i18n::set_language(
-                startup
-                    .loaded
-                    .settings
-                    .as_ref()
-                    .map(|settings| settings.launcher_language())
-                    .unwrap_or_default(),
-                cx,
-            );
-            if let Some(relocation) = relocation {
-                workspace_relocation::open(cx, relocation, &startup.events, running, window_flush);
-            } else {
-                open_main_window(cx, startup, &running, &window_flush);
-            }
-        });
+        .with_quit_mode(kit::QuitMode::LastWindowClosed);
+    app.on_open_urls(open_links);
+    app.run(move |cx| {
+        let stopping = Rc::clone(&running);
+        let quit_flush = Rc::clone(&flush_logs);
+        cx.on_app_quit(move |cx| stop_workers(cx, &stopping, &on_quit, &quit_flush))
+            .detach();
+        startup.palette.install_with_fonts(cx, faces);
+        i18n::set_language(
+            startup
+                .loaded
+                .settings
+                .as_ref()
+                .map(|settings| settings.launcher_language())
+                .unwrap_or_default(),
+            cx,
+        );
+        if let Some(relocation) = relocation {
+            workspace_relocation::open(cx, relocation, &startup.events, running, window_flush);
+        } else {
+            open_main_window(cx, startup, &running, &window_flush);
+        }
+    });
+}
+
+fn open_links(links: Vec<String>) {
+    for link in links {
+        if !axlauncher_core::desktop::accounts::external::forward_callback(&link) {
+            tracing::debug!("Ignored an unrecognized or expired application link");
+        }
+    }
 }
 
 /// AppKit may exit without returning from the event loop. Hide the UI before its final wait.

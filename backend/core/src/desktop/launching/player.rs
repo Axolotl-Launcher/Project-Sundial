@@ -42,7 +42,7 @@ pub(super) async fn resolve_session(
     .await
     .map_err(|error| match error {
         AccountRequestError::Admission(error) => LaunchFailure::Admission(error),
-        AccountRequestError::Worker(error) => LaunchFailure::Failed(error),
+        AccountRequestError::Service(error) => LaunchFailure::Failed(error),
     })
 }
 

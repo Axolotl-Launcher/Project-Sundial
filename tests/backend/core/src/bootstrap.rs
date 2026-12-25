@@ -46,8 +46,8 @@ fn startup_reports_path_failure_and_partial_discovery_without_changing_loaded_st
     assert_eq!(failed.state.notice.as_deref(), Some("fixture path failure"));
     assert_eq!(events[0].status, StageStatus::Failed);
     assert_eq!(events[2].status, StageStatus::Failed);
-    assert_eq!(events[3].status, StageStatus::Unavailable);
-    assert_eq!(events[4].status, StageStatus::Unavailable);
+    assert_eq!(events[3].status, StageStatus::Deferred);
+    assert_eq!(events[4].status, StageStatus::Deferred);
 }
 
 #[test]
@@ -214,7 +214,6 @@ fn observe_startup(paths: std::io::Result<DataDir>) -> (StartupSnapshot, Vec<Lif
         Stage::Config,
         Stage::Secrets,
         Stage::Storage,
-        Stage::Identity,
         Stage::Accounts,
         Stage::ContentProviders,
     ];

@@ -3,59 +3,16 @@
 
 use std::sync::mpsc;
 
+use super::*;
+use axlauncher_core::desktop::accounts::Change;
 use axlauncher_core::desktop::accounts::{
-    AccountCommit, AccountCommitted, CommittedChange, LauncherId, SelectionChange, for_root,
-    root_scope,
+    AccountCommit, AccountCommitted, CommittedChange, SelectionChange, for_root,
 };
 use axlauncher_core::desktop::events::{DesktopEvents, DesktopLifecycle, RootScope};
 use axlauncher_event::{
     CallbackError, CallbackOptions, DispatchOutcome, EventEnvelope, PostHook, Registration,
     ScopedRegistration,
 };
-use axlauncher_worker::accounts::{AccountSnapshot, Identity};
-
-use super::*;
-
-async fn assert_added(request: &mut Request<Reply>, launcher: LauncherId) {
-    assert!(matches!(
-        request.next().await,
-        Some(Event::Reply(Reply::Saving))
-    ));
-    assert!(matches!(
-        request.next().await,
-        Some(Event::Reply(Reply::Committed(commit)))
-            if matches!(commit.change(), CommittedChange::OfflineAdded(key) if key.launcher() == launcher)
-    ));
-    assert_account(request).await;
-}
-
-async fn assert_account(read: &mut Request<Reply>) {
-    let Some(Event::Reply(Reply::Snapshot {
-        snapshot, notice, ..
-    })) = read.next().await
-    else {
-        panic!("expected account snapshot");
-    };
-    assert!(notice.is_none());
-    assert_eq!(snapshot.iter().len(), 1);
-    assert_eq!(snapshot.selected().unwrap().name(), "Notch");
-    finish(read).await.unwrap();
-}
-
-pub(super) fn account_snapshot(fixture: &Fixture, worker: &Service<Reply>) -> AccountSnapshot {
-    let mut read = fixture.account(worker, Action::Change(Change::Read));
-    run(async {
-        let Some(Event::Reply(Reply::Snapshot {
-            snapshot,
-            notice: None,
-        })) = read.next().await
-        else {
-            panic!("expected account snapshot");
-        };
-        finish(&mut read).await.unwrap();
-        snapshot
-    })
-}
 
 struct AccountEvents(mpsc::Sender<AccountCommit>);
 
@@ -71,45 +28,65 @@ impl PostHook<AccountCommitted> for AccountEvents {
 }
 
 #[test]
-#[ignore = "run node scripts/desktop.ts smoke to supply the packaged desktop executable"]
-fn desktop_account_events_report_only_committed_changes_in_their_root() {
-    let fixture = Fixture::new();
-    fixture
-        .images
-        .configure_for_executable(fixture.source_executable.clone());
+fn account_events_follow_the_user_across_workspaces() {
+    let dir = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
     let events = lifecycle.events();
-    let scope = root_scope(fixture.data.identity(), &events);
-    let service = for_root(fixture.data.clone(), &events);
-    let (_observer, received) = observe(&events, scope);
-
-    let (initial, notice) = run(service.change(Change::Read)).unwrap();
+    let connect = |workspace: &str, user: &str| {
+        for_root(
+            DataDir::isolated(dir.path().join(workspace))
+                .unwrap()
+                .with_account_home(dir.path().join(user))
+                .unwrap(),
+            &events,
+        )
+    };
+    let service = connect("game", "one");
+    let shared = connect("other", "one");
+    let other = connect("game", "two");
+    assert_eq!(service.root(), shared.root());
+    let (_observer, received) = observe(&events, service.root());
+    let (_other_observer, other_events) = observe(&events, other.root());
+    let (initial, _) = run(service.change(Change::Read)).unwrap();
+    assert!(initial.selected().is_none());
+    let (snapshot, notice) = run(service.change(Change::AddOffline {
+        name: "FixturePlayer".into(),
+        uuid: String::new(),
+    }))
+    .unwrap();
     assert!(notice.is_none());
-    let second_path = fixture.root.path().join("other user data");
-    let second = DataDir::isolated(second_path).unwrap();
-    let second_scope = root_scope(second.identity(), &events);
-    let (_other_observer, other_events) = observe(&events, second_scope);
-    let other = for_root(second, &events);
-    let (other_root, _) = run(other.change(Change::Read)).unwrap();
-
-    assert_launcher_changes(
-        &service,
-        initial.launcher(),
-        other_root.launcher(),
+    let key = snapshot.selected_key().unwrap();
+    assert_change(
         &received,
+        CommittedChange::OfflineAdded(key),
+        SelectionChange(Some(key)),
     );
-    assert_offline_changes(&service, initial.launcher(), &received);
-    assert!(matches!(
-        received.try_recv(),
-        Err(mpsc::TryRecvError::Empty)
-    ));
-    assert!(matches!(
-        other_events.try_recv(),
-        Err(mpsc::TryRecvError::Empty)
-    ));
-    drop(service);
-    drop(other);
-    fixture.wait_for_cleanup();
+    assert_eq!(
+        run(shared.change(Change::Read)).unwrap().0.selected_key(),
+        Some(key)
+    );
+    assert!(
+        run(other.change(Change::Read))
+            .unwrap()
+            .0
+            .selected()
+            .is_none()
+    );
+    run(service.change(Change::Select(Some(key)))).unwrap();
+    assert!(
+        run(other.change(Change::Select(Some(key))))
+            .unwrap()
+            .1
+            .is_some()
+    );
+    run(shared.change(Change::Remove(key))).unwrap();
+    assert_change(
+        &received,
+        CommittedChange::Removed(key),
+        SelectionChange(None),
+    );
+    assert!(received.try_recv().is_err());
+    assert!(other_events.try_recv().is_err());
 }
 
 fn observe(
@@ -127,45 +104,6 @@ fn observe(
     (observer, received)
 }
 
-fn assert_launcher_changes(
-    service: &axlauncher_core::desktop::accounts::DesktopAccounts,
-    initial: LauncherId,
-    foreign: LauncherId,
-    events: &mpsc::Receiver<AccountCommit>,
-) {
-    let (created, notice) = run(service.change(Change::CreateLauncher {
-        name: "Fixture Launcher".to_owned(),
-    }))
-    .unwrap();
-    assert!(notice.is_none());
-    let (unchanged, failure) = run(service.change(Change::SelectLauncher(foreign))).unwrap();
-    assert!(failure.is_some());
-    assert_eq!(created.launcher(), unchanged.launcher());
-    let (unchanged, notice) =
-        run(service.change(Change::SelectLauncher(created.launcher()))).unwrap();
-    assert!(notice.is_none());
-    assert_eq!(created.launcher(), unchanged.launcher());
-    let (changed, notice) = run(service.change(Change::SelectLauncher(initial))).unwrap();
-    assert!(notice.is_none());
-    assert_eq!(initial, changed.launcher());
-    assert_change(
-        events,
-        CommittedChange::LauncherCreated(created.launcher()),
-        SelectionChange::Launcher {
-            launcher: created.launcher(),
-            minecraft: None,
-        },
-    );
-    assert_change(
-        events,
-        CommittedChange::LauncherSelected(initial),
-        SelectionChange::Launcher {
-            launcher: initial,
-            minecraft: None,
-        },
-    );
-}
-
 fn assert_change(
     events: &mpsc::Receiver<AccountCommit>,
     change: CommittedChange,
@@ -179,189 +117,71 @@ fn assert_change(
     assert_eq!(commit, AccountCommit::new(change, Some(selection)));
 }
 
-fn assert_offline_changes(
-    service: &axlauncher_core::desktop::accounts::DesktopAccounts,
-    launcher: LauncherId,
-    events: &mpsc::Receiver<AccountCommit>,
-) {
-    let (snapshot, notice) = run(service.change(Change::AddOffline {
-        launcher,
-        name: "FixturePlayer".into(),
+fn isolated_service(
+    dir: &tempfile::TempDir,
+    events: &DesktopEvents,
+) -> std::sync::Arc<axlauncher_core::desktop::accounts::DesktopAccounts> {
+    for_root(
+        DataDir::isolated(dir.path())
+            .unwrap()
+            .with_isolated_accounts(),
+        events,
+    )
+}
+
+#[test]
+fn in_process_accounts_need_no_worker_cache_or_executable() {
+    let dir = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let service = isolated_service(&dir, &lifecycle.events());
+    run(service.change(Change::Read)).unwrap();
+    assert!(!service.data_dir().path(DataPath::Cache).exists());
+    assert!(!dir.path().join("device-users").exists());
+}
+
+#[test]
+fn a_closed_desktop_rejects_account_reads_and_mutations() {
+    let dir = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let service = isolated_service(&dir, &lifecycle.events());
+    run(service.change(Change::Read)).unwrap();
+    drop(lifecycle);
+    assert!(run(service.change(Change::Read)).is_err());
+    assert!(run(service.change(Change::Select(None))).is_err());
+}
+
+#[test]
+fn independent_desktops_serialize_writes_to_one_user_document() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = DesktopLifecycle::start().unwrap();
+    let b = DesktopLifecycle::start().unwrap();
+    let first = isolated_service(&dir, &a.events());
+    let second = isolated_service(&dir, &b.events());
+    let create = |name: &str| Change::AddOffline {
+        name: name.to_owned(),
         uuid: String::new(),
-    }))
-    .unwrap();
-    assert!(notice.is_none());
-    let key = snapshot.selected_key().unwrap();
-    let selected = SelectionChange::Minecraft {
-        launcher,
-        selected: Some(key.id()),
     };
-    let cleared = SelectionChange::Minecraft {
-        launcher,
-        selected: None,
-    };
-    assert_change(events, CommittedChange::OfflineAdded(key), selected);
-    let other = LauncherId::new("8779c06c-5598-4e84-acc2-6fcadc4545be".parse().unwrap());
-    let (_, failure) = run(service.change(Change::Select {
-        launcher: other,
-        id: Some(key.id()),
-    }))
-    .unwrap();
-    assert!(failure.is_some());
-    let (_, notice) = run(service.change(Change::Select {
-        launcher,
-        id: Some(key.id()),
-    }))
-    .unwrap();
-    assert!(notice.is_none());
-    let (snapshot, notice) = run(service.change(Change::Select { launcher, id: None })).unwrap();
-    assert!(notice.is_none());
-    assert!(snapshot.selected().is_none());
-    assert_change(
-        events,
-        CommittedChange::MinecraftSelected {
-            launcher,
-            selected: None,
-        },
-        cleared,
-    );
-    let (_, notice) = run(service.change(Change::Select {
-        launcher,
-        id: Some(key.id()),
-    }))
-    .unwrap();
-    assert!(notice.is_none());
-    assert_change(
-        events,
-        CommittedChange::MinecraftSelected {
-            launcher,
-            selected: Some(key.id()),
-        },
-        selected,
-    );
-    assert_launcher_restores_minecraft_selection(service, key, events);
-    let (_, notice) = run(service.change(Change::Remove(key))).unwrap();
-    assert!(notice.is_none());
-    assert_change(events, CommittedChange::Removed(key), cleared);
-}
-
-fn assert_launcher_restores_minecraft_selection(
-    service: &axlauncher_core::desktop::accounts::DesktopAccounts,
-    key: axlauncher_core::desktop::accounts::AccountKey,
-    events: &mpsc::Receiver<AccountCommit>,
-) {
-    let (other, notice) = run(service.change(Change::CreateLauncher {
-        name: "Other".into(),
-    }))
-    .unwrap();
-    assert!(notice.is_none());
-    assert_change(
-        events,
-        CommittedChange::LauncherCreated(other.launcher()),
-        SelectionChange::Launcher {
-            launcher: other.launcher(),
-            minecraft: None,
-        },
-    );
-    let (snapshot, notice) = run(service.change(Change::SelectLauncher(key.launcher()))).unwrap();
-    assert!(notice.is_none());
-    assert_eq!(snapshot.selected_key(), Some(key));
-    assert_change(
-        events,
-        CommittedChange::LauncherSelected(key.launcher()),
-        SelectionChange::Launcher {
-            launcher: key.launcher(),
-            minecraft: Some(key.id()),
-        },
-    );
+    std::thread::scope(|scope| {
+        let writer = scope.spawn(|| run(first.change(create("First"))).unwrap());
+        assert!(run(second.change(create("Second"))).unwrap().1.is_none());
+        assert!(writer.join().unwrap().1.is_none());
+    });
+    let (snapshot, _) = run(first.change(Change::Read)).unwrap();
+    assert_eq!(snapshot.iter().len(), 2);
+    assert_eq!(snapshot.revision(), 2);
 }
 
 #[test]
-#[ignore = "run node scripts/desktop.ts smoke to supply the packaged desktop executable"]
-fn one_executable_loads_accounts_and_seed_map_on_demand() {
-    let fixture = Fixture::new();
-    let worker = fixture.accounts();
-    assert!(!fixture.has_extracted_libraries());
-    let hold = worker.hold();
-    let empty = account_snapshot(&fixture, &worker);
-    assert!(empty.selected().is_none());
-    assert_eq!(empty.launchers().len(), 1);
-    assert!(empty.launchers().next().unwrap().name().is_none());
-    let mut add = fixture.account(
-        &worker,
-        Action::Change(Change::AddOffline {
-            launcher: empty.launcher(),
-            name: "Notch".into(),
-            uuid: String::new(),
-        }),
-    );
-    let pid = worker.running_id().unwrap();
-    run(finish(&mut add)).unwrap();
-    let mut read = fixture.account(&worker, Action::Change(Change::Read));
-    assert_eq!(worker.running_id(), Some(pid));
-    run(assert_account(&mut read));
-    let selected = account_snapshot(&fixture, &worker).selected_key().unwrap();
-    let mut resolve = fixture.account(
-        &worker,
-        Action::Resolve {
-            key: selected,
-            proxy: None,
-        },
-    );
-    run(async {
-        assert!(matches!(
-            resolve.next().await,
-            Some(Event::Reply(Reply::Identity(Identity::Offline { name, skin: None }))) if name == "Notch"
-        ));
-        finish(&mut resolve).await.unwrap();
-    });
-    drop(hold);
-    fixture.wait_for_cleanup();
-    assert!(worker.running_id().is_none());
-
-    let mut read = fixture.account(&worker, Action::Change(Change::Read));
-    run(assert_account(&mut read));
-    fixture.wait_for_cleanup();
-    super::assert_seed_map(&fixture);
-}
-
-#[test]
-#[ignore = "run node scripts/desktop.ts smoke to supply the packaged desktop executable"]
-fn account_worker_never_reuses_sessions_across_data_roots() {
-    let fixture = Fixture::new();
-    let worker = fixture.accounts();
-    let hold = worker.hold();
-    let launcher = account_snapshot(&fixture, &worker).launcher();
-    let mut add = fixture.account(
-        &worker,
-        Action::Change(Change::AddOffline {
-            launcher,
-            name: "Notch".into(),
-            uuid: String::new(),
-        }),
-    );
-    run(assert_added(&mut add, launcher));
-
-    let other = DataDir::isolated(fixture.root.path().join("other profile")).unwrap();
-    let action = || Command::new(&other, Action::Change(Change::Read));
-    let mut wrong_root = worker.request(&other, action()).unwrap();
-    assert!(
-        run(finish(&mut wrong_root))
-            .unwrap_err()
-            .contains("different data directory")
-    );
-    drop(hold);
-    worker.close_and_wait();
-    fixture.wait_for_cleanup();
-
-    let worker = fixture.accounts();
-    let mut read = worker.request(&other, action()).unwrap();
-    run(async {
-        let Some(Event::Reply(Reply::Snapshot { snapshot, .. })) = read.next().await else {
-            panic!("expected a snapshot of the new data root");
-        };
-        assert!(snapshot.selected().is_none());
-        finish(&mut read).await.unwrap();
-    });
-    worker.close_and_wait();
+fn a_failed_import_preserves_the_live_snapshot_and_sends_no_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let events = lifecycle.events();
+    let service = isolated_service(&dir, &events);
+    let (_watch, received) = observe(&events, service.root());
+    let old = run(service.change(Change::Read)).unwrap().0;
+    let (next, error) =
+        run(service.change(Change::Import(dir.path().join("missing.json")))).unwrap();
+    assert!(error.is_some());
+    assert!(old == next);
+    assert!(received.try_recv().is_err());
 }

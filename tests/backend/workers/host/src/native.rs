@@ -9,7 +9,7 @@ use axlauncher_storage::{CURSEFORGE_API_KEY, WorkerLibrary};
 use super::*;
 #[test]
 fn worker_command_carries_the_log_root_and_sanitizes_credentials() {
-    let image = Image::new(WorkerLibrary::Accounts, b"");
+    let image = Image::new(WorkerLibrary::SeedMap, b"");
     let command = image.command(
         Path::new("/launcher"),
         Path::new("/worker/library.so"),
@@ -20,7 +20,7 @@ fn worker_command_carries_the_log_root_and_sanitizes_credentials() {
         arguments,
         [
             OsStr::new(WORKER_ARGUMENT),
-            OsStr::new("accounts"),
+            OsStr::new("seed-map"),
             OsStr::new("/worker/library.so"),
         ]
     );
@@ -29,7 +29,7 @@ fn worker_command_carries_the_log_root_and_sanitizes_credentials() {
         *key == OsStr::new(LOG_ROOT_VARIABLE) && *value == Some(OsStr::new("/data/logs"))
     }));
     assert!(environment.iter().any(|(key, value)| {
-        *key == OsStr::new(LOG_KIND_VARIABLE) && *value == Some(OsStr::new("accounts"))
+        *key == OsStr::new(LOG_KIND_VARIABLE) && *value == Some(OsStr::new("seed-map"))
     }));
     assert!(
         environment

@@ -36,7 +36,6 @@ pub(super) enum Output<Reply> {
         #[serde(default)]
         trace: Option<TraceContext>,
     },
-    Retain(bool),
     Status(Reply),
 }
 

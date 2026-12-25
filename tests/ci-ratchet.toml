@@ -5,19 +5,19 @@
 # Never edit a number by hand without the matching code change.
 schema_version = 1
 counter_version = 15
-measured_at = "1d408ca069e79e954cb5956f5f4c4004a536eb7a"
+measured_at = "401aa1b1b62380e1d287daac640ccbf60ffcd720"
 
 # --- ceiling: must stay <= baseline ---
-allow_expect_total = 15
-allow_expect_prod = 15
+allow_expect_total = 14
+allow_expect_prod = 14
 allow_expect_test = 0
 expect_total = 0
-compat_branches = 132
-unsafe_code_tokens = 25
-unsafe_attributes = 1
+compat_branches = 129
+unsafe_code_tokens = 24
+unsafe_attributes = 0
 unsafe_blocks = 24
 unsafe_fn_impl_trait = 0
-unsafe_allowlist_entries = 16
+unsafe_allowlist_entries = 15
 deslop_allow_entries = 0
 path_policy_exceptions = 11
 cargo_shear_ignored_deps = 10
@@ -25,17 +25,17 @@ workspace_lint_allows = 1
 cargo_lint_inheritance_exceptions = 0
 deny_exceptions = 1
 prod_unwrap = 13
-prod_expect = 165
+prod_expect = 154
 prod_panic = 1
 prod_todo = 0
 prod_unimplemented = 0
-panic_family_total = 179
+panic_family_total = 168
 prod_unreachable = 4
-ignored_tests = 9
+ignored_tests = 5
 todo_markers = 0
-files_at_or_above_400 = 44
-files_at_or_above_450 = 17
-files_at_or_above_480 = 5
+files_at_or_above_400 = 43
+files_at_or_above_450 = 16
+files_at_or_above_480 = 4
 files_over_500 = 0
 duplicate_crate_names = 113
 duplicate_extra_versions = 150
@@ -45,10 +45,10 @@ ts_ignore = 0
 ts_any = 0
 
 # --- floor: must stay >= baseline ---
-rust_test_count = 2152
+rust_test_count = 2180
 node_test_count = 204
 policy_test_count = 87
-frontend_test_count = 316
+frontend_test_count = 324
 ui_component_test_count = 62
 
 # --- coverage: disabled until the first measured run ---

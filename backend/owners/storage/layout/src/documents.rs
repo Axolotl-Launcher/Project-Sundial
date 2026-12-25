@@ -9,7 +9,6 @@ use crate::minecraft;
 /// A launcher document with a separately locked read-modify-write operation.
 #[derive(Clone, Copy)]
 pub enum Document {
-    Accounts,
     Settings,
     Locations,
     JavaCatalog,
@@ -30,7 +29,6 @@ impl Document {
 
     fn stem(self) -> &'static str {
         match self {
-            Self::Accounts => "accounts",
             Self::Settings => "settings",
             Self::Locations => "locations",
             Self::JavaCatalog => "javas",

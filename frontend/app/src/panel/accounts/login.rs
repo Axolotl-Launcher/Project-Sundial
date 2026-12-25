@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use axlauncher_core::desktop::accounts::{
-    AccountId, LauncherId, SignInCommit, SignInOutcome, SignInRequest, SignInStage,
+    AccountKey, SignInCommit, SignInOutcome, SignInRequest, SignInStage,
 };
 use axlauncher_ui::{AsyncApp, Context, Task, WeakEntity};
 use tokio::sync::mpsc;
@@ -21,8 +21,7 @@ pub(super) struct Attempt {
     pub(super) stage: Stage,
     pub(super) cancellation: SignInCancellation,
     pub(super) method: Method,
-    launcher: LauncherId,
-    expected: Option<AccountId>,
+    expected: Option<AccountKey>,
     /// The method to restart with once this attempt has been cancelled.
     restart: Option<Method>,
 }
@@ -36,9 +35,8 @@ pub(super) enum Stage {
 impl AccountsPanel {
     pub(super) fn sign_in(
         &mut self,
-        launcher: LauncherId,
         method: Method,
-        expected: Option<AccountId>,
+        expected: Option<AccountKey>,
         cx: &mut Context<'_, Self>,
     ) {
         let Some(service) = self.service.clone() else {
@@ -52,7 +50,6 @@ impl AccountsPanel {
         let (sender, events) = mpsc::unbounded_channel();
         let worker = Arc::clone(&service);
         let request = SignInRequest::Microsoft {
-            launcher,
             method,
             expected,
             proxy: self.proxy.clone(),
@@ -67,7 +64,6 @@ impl AccountsPanel {
             stage: Stage::Starting,
             cancellation,
             method,
-            launcher,
             expected,
             restart: None,
         });
@@ -91,10 +87,13 @@ impl AccountsPanel {
         let Some(attempt) = &mut self.login else {
             return;
         };
-        if attempt.cancellation.0.is_pending()
-            && let Stage::Browser { url } = &stage
-        {
-            cx.open_url(url);
+        if !attempt.cancellation.0.is_pending() {
+            return;
+        }
+        match &stage {
+            Stage::Browser { url } => cx.open_url(url),
+            Stage::Device { .. } => attempt.method = Method::Device,
+            Stage::Starting => (),
         }
         attempt.stage = stage;
         cx.notify();
@@ -109,25 +108,20 @@ impl AccountsPanel {
         if !self.is_current(service) {
             return;
         }
-        let finished = self.login.take();
+        if let Some(attempt) = self.login.take()
+            && let Some(method) = attempt.restart
+            && !attempt.cancellation.0.is_saving()
+        {
+            self.finish_account_change(None, None, cx);
+            self.sign_in(method, attempt.expected, cx);
+            return;
+        }
         match result {
             Ok(snapshot) => {
                 self.adding = self.adding && snapshot.is_none();
-                let cancelled = snapshot.is_none();
                 self.finish_account_change(snapshot, None, cx);
-                self.restart_sign_in(finished.filter(|_| cancelled), cx);
             }
             Err(error) => self.finish_account_change(None, Some(error), cx),
-        }
-    }
-
-    /// Starts the method the user switched to while `cancelled` was running.
-    fn restart_sign_in(&mut self, cancelled: Option<Attempt>, cx: &mut Context<'_, Self>) {
-        let Some(attempt) = cancelled else {
-            return;
-        };
-        if let Some(method) = attempt.restart {
-            self.sign_in(attempt.launcher, method, attempt.expected, cx);
         }
     }
 
@@ -188,6 +182,10 @@ async fn run(
     {
         Some(SignInOutcome::Saved(snapshot)) => Ok(Some(snapshot)),
         None => Ok(None),
-        _ => Err("The account worker sent an invalid sign-in result.".into()),
+        _ => Err("The account service sent an invalid sign-in result.".into()),
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/frontend/app/src/panel/accounts/login.rs"]
+mod tests;

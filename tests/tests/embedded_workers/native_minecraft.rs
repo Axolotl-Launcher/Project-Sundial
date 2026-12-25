@@ -31,9 +31,7 @@ fn native_minecraft_forge_install_and_repair() {
         return;
     }
     let fixture = Fixture::new();
-    fixture
-        .images
-        .configure_for_executable(fixture.source_executable.clone());
+    axlauncher_worker::Images.configure_for_executable(fixture.source_executable.clone());
     let data = DataDir::isolated(fixture.root.path().join("launcher")).unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
     let events = lifecycle.events();

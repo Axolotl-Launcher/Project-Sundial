@@ -14,14 +14,12 @@ use crate::process::Process;
 use crate::protocol::{self, Event, Input, Output};
 use axlauncher_observability::TraceContext;
 
-mod cancellation;
 mod diagnostics;
 mod handshake;
 mod lifecycle;
 mod lifetime;
 mod pending;
 mod pipe;
-pub use cancellation::Cancellation;
 use handshake::{read_handshake, wait_for_ready};
 pub use lifecycle::{
     LifecycleObserver, LifecycleSubscription, WorkerKind, WorkerLifecycle, WorkerState,
@@ -33,7 +31,6 @@ use pipe::{WriteFrame, write_requests};
 
 const START_TIMEOUT: Duration = Duration::from_secs(10);
 type Handshake = mpsc::Receiver<io::Result<()>>;
-pub(crate) type ReplyObserver<Reply> = Box<dyn FnMut(&Event<Reply>) + Send>;
 
 /// A single on-demand process slot for an embedded service.
 pub struct Service<Reply> {
@@ -89,25 +86,6 @@ impl<Reply: DeserializeOwned + Send + 'static> Service<Reply> {
         command: impl Serialize,
         trace: Option<TraceContext>,
     ) -> Result<Request<Reply>, String> {
-        self.request_observed_traced(data, command, None, trace)
-    }
-
-    pub(crate) fn request_observed(
-        &self,
-        data: &DataDir,
-        command: impl Serialize,
-        observe: Option<ReplyObserver<Reply>>,
-    ) -> Result<Request<Reply>, String> {
-        self.request_observed_traced(data, command, observe, None)
-    }
-
-    fn request_observed_traced(
-        &self,
-        data: &DataDir,
-        command: impl Serialize,
-        mut observe: Option<ReplyObserver<Reply>>,
-        trace: Option<TraceContext>,
-    ) -> Result<Request<Reply>, String> {
         let mut slot = self.slot.lock().expect("worker slot");
         if self.closed.load(Ordering::Acquire) {
             return Err("The worker is closed.".into());
@@ -116,7 +94,7 @@ impl<Reply: DeserializeOwned + Send + 'static> Service<Reply> {
             return Err(error.clone());
         }
         if let Some(running) = &slot.running
-            && let Some(request) = running.enqueue(&command, &mut observe, trace)?
+            && let Some(request) = running.enqueue(&command, trace)?
         {
             return Ok(request);
         }
@@ -144,22 +122,11 @@ impl<Reply: DeserializeOwned + Send + 'static> Service<Reply> {
             running.stop();
             return Err("The worker is closed.".into());
         }
-        let request = running.enqueue(&command, &mut observe, trace);
+        let request = running.enqueue(&command, trace);
         if !matches!(&request, Ok(Some(_))) {
             running.stop();
         }
         request?.ok_or_else(|| "The worker exited during startup.".into())
-    }
-
-    /// Schedules a request only if the original process can still receive it.
-    pub fn notify_if_running(&self, command: impl Serialize) {
-        if !self.closed.load(Ordering::Acquire)
-            && let Ok(slot) = self.slot.try_lock()
-            && let Some(running) = &slot.running
-            && let Ok(Some(mut request)) = running.enqueue(&command, &mut None, None)
-        {
-            request.finished = true;
-        }
     }
 }
 
@@ -228,18 +195,6 @@ impl<Reply> Service<Reply> {
         running.stop();
         running.wait_for_exit()
     }
-
-    pub(crate) fn closed_and_reaped(&self) -> bool {
-        self.closed.load(Ordering::Acquire) && self.is_reaped()
-    }
-
-    pub(crate) fn is_reaped(&self) -> bool {
-        self.slot.try_lock().is_ok_and(|slot| {
-            slot.running
-                .as_ref()
-                .is_none_or(|running| running.is_reaped())
-        })
-    }
 }
 
 pub struct Lease<'a, Reply>(&'a Service<Reply>);
@@ -271,7 +226,6 @@ struct Running<Reply> {
 struct State<Reply> {
     requests: HashMap<u64, Pending<Reply>>,
     next_id: u64,
-    retained: bool,
     leases: usize,
     status: Option<Reply>,
     stopping: Option<Instant>,
@@ -308,7 +262,6 @@ impl<Reply: DeserializeOwned + Send + 'static> Running<Reply> {
             state: Mutex::new(State {
                 requests: HashMap::new(),
                 next_id: 0,
-                retained: false,
                 leases,
                 status: None,
                 stopping: None,
@@ -355,12 +308,11 @@ impl<Reply: DeserializeOwned + Send + 'static> Running<Reply> {
     fn enqueue(
         &self,
         command: &impl Serialize,
-        observe: &mut Option<ReplyObserver<Reply>>,
         trace: Option<TraceContext>,
     ) -> Result<Option<Request<Reply>>, String> {
         let prepared = {
             let mut state = self.state.lock().expect("worker state");
-            self.prepare_request(&mut state, command, observe, trace)?
+            self.prepare_request(&mut state, command, trace)?
         };
         let Some((id, receiver)) = prepared else {
             return Ok(None);
@@ -379,7 +331,6 @@ impl<Reply: DeserializeOwned + Send + 'static> Running<Reply> {
         &self,
         state: &mut State<Reply>,
         command: &impl Serialize,
-        observe: &mut Option<ReplyObserver<Reply>>,
         trace: Option<TraceContext>,
     ) -> Result<Option<(u64, tokio::sync::mpsc::UnboundedReceiver<Event<Reply>>)>, String> {
         if state.stopping.is_some() {
@@ -390,13 +341,7 @@ impl<Reply: DeserializeOwned + Send + 'static> Running<Reply> {
         let frame = protocol::encode(&Input::Request { id, command, trace })
             .map_err(|error| error.to_string())?;
         let (sender, receiver) = unbounded_channel();
-        state.requests.insert(
-            id,
-            Pending {
-                sender,
-                observe: observe.take(),
-            },
-        );
+        state.requests.insert(id, Pending { sender });
         if self.writer.send(WriteFrame::Data(frame)).is_err() {
             state.requests.remove(&id);
             return Err("The worker pipe is closed.".into());

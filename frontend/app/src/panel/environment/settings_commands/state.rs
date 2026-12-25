@@ -132,9 +132,8 @@ impl RootView {
         self.configure_instance_destinations(window, cx);
         self.bind_instance_events(cx);
         self.apply_launcher_language(language, window, cx);
-        self.accounts.update(cx, |accounts, cx| {
-            accounts.reload(self.paths.as_ref(), same_data, window, cx)
-        });
+        self.accounts
+            .update(cx, |accounts, cx| accounts.reload(self.paths.as_ref(), cx));
         self.reload_sources(window, cx);
         self.notice = loaded.notice;
         self.theme = self

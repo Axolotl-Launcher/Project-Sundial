@@ -97,7 +97,7 @@ impl AccountsPanel {
     /// Abandons every open sign-in step so the dialog can close.
     fn dismiss_dialog(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.adding = false;
-        if self.add_offline.is_some() {
+        if self.add_offline {
             self.close_offline_form(window, cx);
         }
         if self.third_party.is_open() {
@@ -150,7 +150,7 @@ impl AccountsPanel {
             .child(close);
         let content = match step {
             DialogStep::Methods => match &self.snapshot {
-                Some(snapshot) => self.methods(snapshot.launcher(), cx),
+                Some(_) => self.methods(cx),
                 None if self.error.is_some() => div().into_any_element(),
                 None => method_placeholders(cx),
             },

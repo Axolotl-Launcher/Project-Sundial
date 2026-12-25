@@ -9,7 +9,6 @@ fn scoped_documents_lock_beside_their_files() {
     let root = tempfile::tempdir().unwrap();
     let data = DataDir::isolated(root.path()).unwrap();
     for (document, file_name, lock_name) in [
-        (Document::Accounts, "accounts.json", "accounts.lock"),
         (Document::JavaCatalog, "javas.json", "javas.lock"),
         (Document::Schematics, "schematics.json", "schematics.lock"),
         (Document::SeedMap, "seed-map.json", "seed-map.lock"),

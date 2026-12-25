@@ -17,8 +17,6 @@ mod dev_tools;
 #[path = "event_paths/dependency_graph.rs"]
 mod event_graph;
 
-const WORKER_IMPLEMENTATIONS: [&str; 1] = ["axlauncher_accounts"];
-
 #[derive(Deserialize)]
 struct Workspace {
     packages: Vec<Package>,
@@ -193,7 +191,7 @@ fn implementation_edge(owner: &str, dependency: &str) -> bool {
         "axlauncher_worker" => {
             matches!(
                 owner,
-                "axlauncher_accounts" | "axlauncher_download_engine" | "axlauncher_install_runtime"
+                "axlauncher_download_engine" | "axlauncher_install_runtime"
             )
         }
         "axlauncher_mc_version" => owner == "axlauncher_loader",
@@ -289,39 +287,18 @@ fn production_dependencies_respect_crate_boundaries() {
 }
 
 #[test]
-fn direct_cargo_build_tracks_account_worker_sources() {
+fn core_links_the_account_owner_directly() {
     let workspace = workspace();
-    let build = include_str!("../../host/entry/build.rs");
-    let mut pending = vec!["axlauncher_accounts"];
-    let mut visited = std::collections::HashSet::new();
-    while let Some(name) = pending.pop() {
-        if !visited.insert(name) {
-            continue;
-        }
-        let package = workspace
-            .packages
+    let core = workspace
+        .packages
+        .iter()
+        .find(|p| p.name == "axlauncher_core")
+        .unwrap();
+    assert!(
+        core.dependencies
             .iter()
-            .find(|pkg| pkg.name == name)
-            .unwrap();
-        let directory = package.manifest_path.parent().unwrap();
-        let relative = directory.strip_prefix(&workspace.workspace_root).unwrap();
-        assert!(
-            relative.ancestors().any(|input| {
-                let path = input.to_string_lossy().replace('\\', "/");
-                !path.is_empty() && build.contains(&format!("\"{path}\""))
-            }),
-            "The account image build does not track {}",
-            relative.display()
-        );
-        pending.extend(
-            package
-                .dependencies
-                .iter()
-                .filter(|dep| dep.kind.as_deref() != Some("dev"))
-                .filter(|dep| dep.name.starts_with("axlauncher_"))
-                .map(|dep| dep.name.as_str()),
-        );
-    }
+            .any(|d| d.name == "axlauncher_accounts" && d.kind.is_none())
+    );
 }
 
 #[test]
@@ -339,35 +316,6 @@ fn the_frontend_does_not_link_modpack_acquisition() {
             .all(|dependency| dependency.name != "axlauncher_modpack"),
         "axlauncher_frontend -> axlauncher_modpack must go through axlauncher_core"
     );
-}
-
-#[test]
-fn production_crates_do_not_link_worker_implementations() {
-    let workspace = workspace();
-    for package in &workspace.packages {
-        // The standalone converter injects the installation and download
-        // implementations directly; it is the documented tool exception.
-        if WORKER_IMPLEMENTATIONS.contains(&package.name.as_str())
-            || matches!(
-                package.name.as_str(),
-                "axlauncher_mmc_convert" | "axlauncher_policy_tests"
-            )
-        {
-            continue;
-        }
-        for dependency in package
-            .dependencies
-            .iter()
-            .filter(|dependency| dependency.kind.as_deref() != Some("dev"))
-        {
-            assert!(
-                !WORKER_IMPLEMENTATIONS.contains(&dependency.name.as_str()),
-                "{} -> {} links a worker implementation",
-                package.name,
-                dependency.name
-            );
-        }
-    }
 }
 
 #[test]

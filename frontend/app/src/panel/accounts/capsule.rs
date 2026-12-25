@@ -15,7 +15,7 @@ use axlauncher_ui::{
 use crate::i18n::tr;
 
 use super::AccountsPanel;
-use super::players::{account_action_label, account_detail, account_kind};
+use super::players::{account_action_label, account_detail};
 
 const MENU_WIDTH: axlauncher_ui::Pixels = px(340.);
 const MENU_LIST_MAX: axlauncher_ui::Pixels = px(372.);
@@ -55,14 +55,13 @@ struct Row {
     name: String,
     detail: String,
     selected: bool,
-    /// Present for accounts saved under the current launcher, which can be managed here.
-    managed: Option<Managed>,
+    managed: Managed,
 }
 
 struct Managed {
     remove_title: String,
     sign_in_required: bool,
-    server: Option<(AccountId, String)>,
+    server: Option<(AccountKey, String)>,
 }
 
 impl AccountMenu {
@@ -85,24 +84,17 @@ impl AccountsPanel {
         };
         let selected = snapshot.selected_key();
         let saved = snapshot.iter().map(|account| {
-            let key = AccountKey::new(snapshot.launcher(), account.id());
-            let persistence = snapshot.persistence(account.id());
+            let key = account.key();
+            let persistence = snapshot.persistence(key);
             Row {
                 key,
                 name: account.name().to_owned(),
                 detail: account_detail(account, persistence, cx),
                 selected: selected == Some(key),
-                managed: Some(managed(account, persistence, cx)),
+                managed: managed(account, persistence, cx),
             }
         });
-        let others = snapshot.other_players().map(|(key, name)| Row {
-            key,
-            name: name.to_owned(),
-            detail: account_kind(key.id(), cx).to_owned(),
-            selected: false,
-            managed: None,
-        });
-        saved.chain(others).collect()
+        saved.collect()
     }
 }
 
@@ -116,7 +108,7 @@ impl AccountMenu {
     fn sign_in_button(
         &self,
         key: AccountKey,
-        server: Option<(AccountId, String)>,
+        server: Option<(AccountKey, String)>,
         disabled: bool,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
@@ -135,7 +127,7 @@ impl AccountMenu {
     fn sign_in_again(
         &mut self,
         key: AccountKey,
-        server: Option<(AccountId, String)>,
+        server: Option<(AccountKey, String)>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
@@ -147,9 +139,8 @@ impl AccountMenu {
 
     fn row(&self, row: Row, disabled: bool, cx: &Context<'_, Self>) -> AnyElement {
         let key = row.key;
-        let group =
-            ElementId::Name(format!("account-row:{}:{:?}", key.launcher(), key.id()).into());
-        let portrait = self.panel.read(cx).portrait(key.id());
+        let group = ElementId::Name(format!("account-row:{}", key.record()).into());
+        let portrait = self.panel.read(cx).portrait(key);
         let trailing = self.trailing(&row, &group, disabled, cx);
         let identity = v_flex()
             .min_w_0()
@@ -189,7 +180,7 @@ impl AccountMenu {
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
         let key = row.key;
-        let managed = row.managed.as_ref()?;
+        let managed = &row.managed;
         let retry = managed.sign_in_required && key.id().is_online();
         let check = row.selected.then(|| {
             Icon::new(DesignIcon::Check)
@@ -263,7 +254,7 @@ fn managed(account: &Account, persistence: Option<Persistence>, cx: &App) -> Man
         sign_in_required: persistence == Some(Persistence::SignInRequired),
         server: account
             .server()
-            .map(|server| (account.id(), server.url().to_owned())),
+            .map(|server| (account.key(), server.url().to_owned())),
     }
 }
 

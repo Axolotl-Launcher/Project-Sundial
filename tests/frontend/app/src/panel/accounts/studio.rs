@@ -78,22 +78,17 @@ fn fitting_room_equips_and_clears_individual_pieces() -> gpui::Result<()> {
 
 #[cfg(debug_assertions)]
 fn check_account_switch(window: &mut gpui::VisualTestContext, accounts: &Entity<AccountsPanel>) {
-    use axlauncher_core::desktop::accounts::{Account, AccountId, AccountSnapshot, LauncherId};
-    let launcher = LauncherId::new("ac623055-ddf7-4b0c-bf84-add27126654f".parse().unwrap());
+    use axlauncher_core::desktop::accounts::{Account, AccountId, AccountSnapshot};
     let first = AccountId::Offline("00000000-0000-0000-0000-000000000000".parse().unwrap());
     let second = AccountId::Offline("00000000-0000-0000-0000-000000000001".parse().unwrap());
     accounts.update(window, |panel, cx| {
         for id in [first, second] {
+            let id = AccountKey::new(id.uuid(), id);
             let account = Account::new(id, "LongPlayerName16".into(), None, None);
-            panel.snapshot = Some(AccountSnapshot::new(
-                vec![],
-                launcher,
-                vec![account],
-                Some(id),
-            ));
+            panel.snapshot = Some(AccountSnapshot::new(1, vec![account], Some(id)));
             panel.appearance_changed(cx);
         }
-        let old = AccountKey::new(launcher, first);
+        let old = AccountKey::new(first.uuid(), first);
         panel.finish_lookup(old, Ok(Skin::preset("Steve", false)), cx);
         let face = panel.head().unwrap();
         assert_eq!(

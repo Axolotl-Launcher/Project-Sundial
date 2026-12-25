@@ -610,7 +610,6 @@ dependencies = [
  "axlauncher_network_spi",
  "axlauncher_spi",
  "axlauncher_storage",
- "axlauncher_worker",
  "base64 0.23.1",
  "md-5 0.11.0",
  "serde",
@@ -619,6 +618,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tracing",
  "url",
  "uuid",
 ]
@@ -696,6 +696,7 @@ dependencies = [
 name = "axlauncher_core"
 version = "0.1.0"
 dependencies = [
+ "axlauncher_accounts",
  "axlauncher_attributes",
  "axlauncher_content_catalog",
  "axlauncher_content_index",
@@ -1244,6 +1245,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
@@ -1269,6 +1271,7 @@ dependencies = [
  "axlauncher_attributes",
  "axlauncher_spi",
  "axlauncher_storage_layout",
+ "block2 0.6.2",
  "cap-fs-ext",
  "cap-std",
  "dirs 7.0.0",
@@ -1276,6 +1279,7 @@ dependencies = [
  "hex",
  "keyring",
  "libc",
+ "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "open",
  "rustix 1.1.6",
@@ -1284,6 +1288,7 @@ dependencies = [
  "sha2 0.11.3",
  "sysinfo 0.40.5",
  "tempfile",
+ "tokio",
  "tracing",
  "trash",
  "uuid",
@@ -1321,8 +1326,8 @@ name = "axlauncher_worker"
 version = "0.1.0"
 dependencies = [
  "axlauncher_network",
- "axlauncher_network_spi",
  "axlauncher_observability",
+ "axlauncher_spi",
  "axlauncher_storage",
  "cc",
  "hex",

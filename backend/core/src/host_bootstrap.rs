@@ -10,6 +10,19 @@ use crate::desktop::{
     events::{DesktopEventStartupError, DesktopLifecycle},
 };
 
+pub use axlauncher_storage::protocol::register as register_protocol;
+
+/// Consume protocol launches before desktop startup and logging.
+pub fn protocol_activation() -> Option<bool> {
+    let mut args = std::env::args_os().skip(1);
+    let value = args.next()?;
+    let link = value.to_str()?;
+    if !link.get(..8)?.eq_ignore_ascii_case("axolotl:") {
+        return None;
+    }
+    Some(args.next().is_none() && axlauncher_accounts::external::forward_callback(link))
+}
+
 /// The resolved launcher data directory passed through the bootstrap boundary.
 pub type DataDirectory = DataDir;
 

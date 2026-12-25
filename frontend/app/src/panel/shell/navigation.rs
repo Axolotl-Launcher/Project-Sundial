@@ -20,20 +20,18 @@ use axlauncher_ui::{
 pub(super) enum SettingsSection {
     General,
     Directories,
+    Connections,
     Runtime,
     Network,
 }
 
-pub(super) const GROUPS: [(&str, [SettingsSection; 2]); 2] = [
-    (
-        "settings.launcher",
-        [SettingsSection::General, SettingsSection::Directories],
-    ),
-    (
-        "settings.game",
-        [SettingsSection::Runtime, SettingsSection::Network],
-    ),
-];
+pub(super) const GROUPS: [(&str, &[SettingsSection]); 2] = {
+    use SettingsSection::{Connections, Directories, General, Network, Runtime};
+    [
+        ("settings.launcher", &[General, Directories, Connections]),
+        ("settings.game", &[Runtime, Network]),
+    ]
+};
 
 pub(super) struct SettingsNavigation {
     pub(super) current: SettingsSection,

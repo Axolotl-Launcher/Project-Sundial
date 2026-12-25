@@ -102,7 +102,7 @@ let
       buildPhase =
         environment
         + common.buildPhase {
-          patchImages = false;
+
           smoke = false;
         };
 
@@ -129,7 +129,7 @@ in
         chmod -R u+w target
       ''
       + environment
-      + common.buildPhase { patchImages = true; };
+      + common.buildPhase { };
 
       installPhase = common.installPhase + ''
         patchelf --set-interpreter ${target.interpreter} \

@@ -365,6 +365,7 @@ fn settings_categories_keep_the_theme_draft_and_fit_narrow_windows() -> gpui::Re
     for (tab, item) in [
         ("instance-settings.runtime", "configure-global-memory"),
         ("settings.directories", "minecraft-roots-status"),
+        ("connections.title", "connections.sakura"),
         ("settings.network", "download-connections"),
         ("settings.general", "settings-save"),
     ] {

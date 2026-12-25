@@ -26,6 +26,7 @@ members = [
   "backend/owners/launch",
   "backend/owners/log_share",
   "backend/owners/minecraft_instances",
+  "backend/owners/minecraft/accounts",
   "backend/owners/minecraft/seed_map",
   "backend/owners/minecraft/version",
   "backend/owners/modpack",
@@ -34,7 +35,6 @@ members = [
   "backend/owners/state",
   "backend/owners/storage",
   "backend/owners/storage/layout",
-  "backend/workers/accounts",
   "backend/workers/host",
   "frontend/app",
   "frontend/content-render",
@@ -126,7 +126,9 @@ zip = { version = "9.8.1", default-features = false }
 fastnbt = "2.6.3"
 quick-xml = "0.42.0"
 
+block2 = "0.6.2"
 dunce = "1.0.5"
+objc2-app-kit = { version = "0.3.2", default-features = false }
 objc2-foundation = { version = "0.3.2", default-features = false }
 open = "5.4.5"
 same-file = "1.0.6"
@@ -153,6 +155,7 @@ uuid = { version = "1.29.3", features = ["serde", "v4"] }
 # Credentials in the platform store, for accounts.
 keyring = "4.2.0"
 
+axlauncher_accounts = { path = "backend/owners/minecraft/accounts" }
 axlauncher_attributes = { path = "shared/attributes" }
 axlauncher_content_catalog = { path = "backend/owners/content/catalog" }
 axlauncher_content_index = { path = "backend/owners/content/content_index" }
