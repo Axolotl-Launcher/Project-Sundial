@@ -54,7 +54,7 @@ impl RootView {
             Some("home.world-busy")
         } else if !quick::supported(instance) {
             Some("home.old-game")
-        } else if self.launch_button_disabled(instance, cx) {
+        } else if self.launch_block(instance, cx).is_some() {
             Some("home.game-busy")
         } else {
             None
@@ -162,7 +162,7 @@ impl RootView {
             cx.notify();
             return;
         };
-        if self.launch_button_disabled(entry, cx) {
+        if self.launch_block(entry, cx).is_some() {
             self.show_operation_error(tr(cx, "home.game-busy"));
             cx.notify();
             return;

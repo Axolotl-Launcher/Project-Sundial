@@ -20,7 +20,7 @@ use axlauncher_ui::{
 
 use crate::i18n::tr;
 use crate::launches::Launch;
-use crate::panel::instances::InstanceOperation;
+use crate::panel::instances::{InstanceOperation, LaunchBlock};
 
 use super::RootView;
 
@@ -28,6 +28,7 @@ use super::RootView;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Phase {
     Ready,
+    MissingVersion,
     /// The instance's files are being changed by another operation.
     Busy,
     Install,
@@ -41,17 +42,18 @@ pub(super) enum Phase {
 }
 
 impl Phase {
-    /// Reads the phase from the launch record and whether the files are busy.
-    pub(super) fn of(launch: Option<&Launch>, blocked: bool) -> Self {
-        match launch {
-            Some(Launch::Installing) => Self::Installing,
-            Some(Launch::Starting) => Self::Starting,
-            Some(Launch::Ready { .. } | Launch::SlowStart { .. }) => Self::Running,
-            Some(Launch::Stopping) => Self::Stopping,
-            _ if blocked => Self::Busy,
-            Some(Launch::StartupFailed { .. } | Launch::Crashed { .. } | Launch::Failed(_)) => {
-                Self::Retry
-            }
+    pub(super) fn of(launch: Option<&Launch>, blocked: Option<LaunchBlock>) -> Self {
+        match (launch, blocked) {
+            (Some(Launch::Installing), _) => Self::Installing,
+            (Some(Launch::Starting), _) => Self::Starting,
+            (Some(Launch::Ready { .. } | Launch::SlowStart { .. }), _) => Self::Running,
+            (Some(Launch::Stopping), _) => Self::Stopping,
+            (_, Some(LaunchBlock::Busy)) => Self::Busy,
+            (_, Some(LaunchBlock::MissingVersion)) => Self::MissingVersion,
+            (
+                Some(Launch::StartupFailed { .. } | Launch::Crashed { .. } | Launch::Failed(_)),
+                _,
+            ) => Self::Retry,
             _ => Self::Ready,
         }
     }
@@ -75,7 +77,7 @@ impl Phase {
             .icon(icon)
             .label(tr(cx, self.label()))
             .loading(self.waiting())
-            .disabled(self.waiting())
+            .disabled(self.waiting() || self == Self::MissingVersion)
     }
 
     fn label(self) -> &'static str {
@@ -83,6 +85,7 @@ impl Phase {
             Self::Install => "home.install",
             Self::RetryInstall => "home.launch.retry",
             Self::Ready => "home.launch",
+            Self::MissingVersion => "instances.no-version",
             Self::Busy => "home.launch.busy",
             Self::Installing => "home.launch.installing",
             Self::Starting => "launch.starting",
@@ -124,14 +127,13 @@ impl RootView {
     pub(super) fn home_phase(&self, instance: &Instance, cx: &Context<'_, Self>) -> Phase {
         let directory = instance.location().directory();
         let launch = self.launches.get(directory).map(|(_, launch)| launch);
-        let active = launch.is_some_and(Launch::is_active);
         if self
             .instance_operations
             .is(directory, InstanceOperation::Install)
         {
             return Phase::Installing;
         }
-        let phase = Phase::of(launch, !active && self.launch_button_disabled(instance, cx));
+        let phase = Phase::of(launch, self.launch_block(instance, cx));
         if phase != Phase::Ready || !quick::needs_install(instance) {
             return phase;
         }
@@ -157,7 +159,11 @@ impl RootView {
                 Phase::Install | Phase::RetryInstall => view.install_home(&directory, cx),
                 Phase::Running => view.stop(&directory, cx),
                 Phase::Ready | Phase::Retry => view.launch(&directory, window, cx),
-                Phase::Busy | Phase::Installing | Phase::Starting | Phase::Stopping => (),
+                Phase::MissingVersion
+                | Phase::Busy
+                | Phase::Installing
+                | Phase::Starting
+                | Phase::Stopping => (),
             }))
             .into_any_element()
     }

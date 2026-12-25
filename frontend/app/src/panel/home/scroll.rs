@@ -143,6 +143,10 @@ impl Scroll {
         }
     }
 
+    pub(super) fn news_visible(&self, geometry: Geometry) -> bool {
+        self.offset() + geometry.page > self.stops(geometry).news
+    }
+
     fn wheel(&self, delta: Pixels, geometry: Geometry, initial: bool) -> (Wheel, bool) {
         let stops = self.stops(geometry);
         let movement = stops.destination(self.offset(), delta, self.glide);
