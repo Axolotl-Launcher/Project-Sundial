@@ -19,7 +19,7 @@ use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
 
 use super::{Answer, DohResolver, MIN_CACHE_TTL, Name, RecordType, Resolver, system_addresses};
-use crate::{mirrors::content_host, race::download_cap_active};
+use crate::{download_cap_active, mirrors::content_host};
 
 // Don't wait for a stalled provider after another has supplied usable addresses.
 const ANSWER_GRACE: Duration = Duration::from_millis(500);
@@ -216,6 +216,13 @@ struct History {
 }
 
 impl History {
+    fn record(&mut self, peer: IpAddr, rate: f64) {
+        self.rates
+            .entry(peer)
+            .and_modify(|old| *old = if rate == 0. { 0. } else { (*old + rate) / 2. })
+            .or_insert(rate);
+    }
+
     fn rank(&mut self, addresses: &mut [SocketAddr]) {
         self.connections += 1;
         // A failed body ranks below unmeasured peers. Stable ties keep the TLS winner first.
@@ -285,10 +292,7 @@ impl Routes {
         self.history
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .rates
-            .entry(peer)
-            .and_modify(|old| *old = if rate == 0. { 0. } else { (*old + rate) / 2. })
-            .or_insert(rate);
+            .record(peer, rate);
     }
 }
 
