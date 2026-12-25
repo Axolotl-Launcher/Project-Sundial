@@ -360,6 +360,7 @@ fn a_bundle_needs_a_downloadable_root_and_every_required_file() {
         release: DependencyRelease::Compatible(Box::new(library.clone())),
     };
     root.files.push(catalog_file("main.jar", "root"));
+    assert_eq!(bundle_files(&root, &[]).unwrap()[0].name(), "main.jar");
     assert!(bundle_files(&root, std::slice::from_ref(&dependency)).is_none());
     library.files.push(catalog_file("lib.jar", "lib"));
     dependency.release = DependencyRelease::Compatible(Box::new(library));
@@ -370,4 +371,23 @@ fn a_bundle_needs_a_downloadable_root_and_every_required_file() {
     );
     root.files.clear();
     assert!(bundle_files(&root, &[dependency]).is_none());
+}
+
+#[tokio::test]
+async fn cancellation_wins_even_when_the_dependency_lookup_is_ready() {
+    use crate::desktop::content_catalog::{Query, read_lookup};
+    let query = Query::Dependencies(DependencyRequest {
+        provider: Provider::Modrinth,
+        root: Box::new(version("main", "root", "1.21.1", "fabric", 1)),
+        game_version: "1.21.1".into(),
+        loader: Some("fabric".into()),
+    });
+    tokio::task::spawn_blocking(move || {
+        let result = read_lookup(None, query.clone(), std::future::ready(()));
+        assert_eq!(result.err().as_deref(), Some("Lookup cancelled."));
+        let result = read_lookup(None, query, std::future::pending());
+        assert!(matches!(result, Ok(Lookup::Dependencies(rows)) if rows.is_empty()));
+    })
+    .await
+    .unwrap();
 }

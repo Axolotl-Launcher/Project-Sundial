@@ -93,11 +93,15 @@ impl ManualDownload {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if let Ok(Some(target)) = answer {
-            start_download(move || save(target), window, cx);
+        if !std::mem::take(&mut self.choosing) {
             return;
         }
-        self.choosing = false;
+        if let Ok(Some(target)) = answer {
+            self.dismiss(cx);
+            download::submit(move || save(target), window, cx);
+            window.close_dialog(cx);
+            return;
+        }
         if let Err(error) = answer {
             download::failed(&error, window, cx);
         }
@@ -111,15 +115,6 @@ impl ManualDownload {
             None => self.name.clone(),
         }
     }
-}
-
-fn start_download(
-    save: impl FnOnce() -> download::Outcome + Send + 'static,
-    window: &mut Window,
-    cx: &mut axlauncher_ui::App,
-) {
-    download::submit(save, window, cx);
-    window.close_dialog(cx);
 }
 
 /// The zip path the save chooser returned, when it returned one.
