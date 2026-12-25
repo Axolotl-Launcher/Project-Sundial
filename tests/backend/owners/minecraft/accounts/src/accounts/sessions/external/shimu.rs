@@ -73,17 +73,19 @@ async fn begin(service: &Service<'_>) -> (Authorization, String, Shimu) {
 
 async fn verify(service: &Service<'_>, auto: bool) -> AttemptId {
     let (auth, link, network) = begin(service).await;
-    if auto {
-        assert!(forward_callback(&link));
-    } else {
-        assert!(auth.submit(&link));
-    }
     let cancel = SignInCommit::default();
     let wait = service.external(Command::Wait(auth.attempt), &network, &cancel);
-    let (result, changed) = tokio::time::timeout(Duration::from_secs(4), wait)
-        .await
-        .unwrap()
-        .unwrap();
+    let submit = async {
+        if auto {
+            assert!(forward_callback(&link));
+        } else {
+            assert!(auth.submit(&link));
+        }
+    };
+    // Start listening before submission so a manual link cancels a pending receive.
+    let (result, ()) =
+        tokio::join!(biased; tokio::time::timeout(Duration::from_secs(4), wait), submit);
+    let (result, changed) = result.unwrap().unwrap();
     assert!(!changed);
     assert!(matches!(result,Outcome::Review{ref name,..} if name=="Builder"));
     assert!(!format!("{result:?}").contains("shimu-secret"));
