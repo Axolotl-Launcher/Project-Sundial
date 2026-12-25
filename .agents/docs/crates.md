@@ -232,6 +232,17 @@ resolves within the DoH budget, the operating system resolves the name. Single-l
 resolver directly. Applications can supply more suffixes through `DohConfig`.
 The transport handles IP literals and proxy requests without a DNS-over-HTTPS
 lookup for the destination.
+
+For direct file downloads from the official CurseForge and Modrinth CDNs,
+the file client also queries system DNS so a local proxy can route by domain.
+It collects unique IPv4 and IPv6 answers from the system and all configured
+DoH providers within a bounded window. Concurrent transfers share the result.
+The first verified TLS handshake determines the initial preference. New
+connections use observed body throughput and occasionally try an unmeasured
+address with a real request. The probes send no HTTP requests. A bandwidth
+cap disables speculative handshakes and learning. Metadata, account requests
+and room probes keep their own resolution policies.
+
 Project description images use the system resolver so their external hosts follow
 the user's network routing. Their desktop service shares an HTTP connection pool
 and runtime, with up to eight active requests and a 15-second deadline covering

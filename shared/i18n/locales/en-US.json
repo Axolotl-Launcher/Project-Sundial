@@ -1284,7 +1284,7 @@
   "settings.save": "Save settings",
   "settings.saved": "Settings saved.",
   "settings.sources.automatic": "Automatic",
-  "settings.sources.doh.description": "Use encrypted DNS for downloads, sign-in and public node tests. Turn this off to use your system resolver.",
+  "settings.sources.doh.description": "Use encrypted DNS for downloads, sign-in and public node tests. CurseForge and Modrinth file downloads also query system DNS. Turn off to use only system DNS.",
   "settings.sources.doh.label": "Resolve addresses with DNS over HTTPS",
   "settings.sources.fallen-proxy.description": "Forwards Minecraft sign-in and in-game session requests through a third-party service.",
   "settings.sources.fallen-proxy.label": "Use Fallen-Proxy for Minecraft authentication",

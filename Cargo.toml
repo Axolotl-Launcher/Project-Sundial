@@ -155,6 +155,7 @@ rusqlite = { version = "0.43.0", default-features = false, features = ["bundled"
 rustix = "1.1.6"
 rustls = { version = "0.23.46", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rustls-pki-types = { version = "1.16.0", features = ["std"] }
+rustls-platform-verifier = "0.7.1"
 skrifa = "0.49.0"
 socket2 = "0.6.5"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }

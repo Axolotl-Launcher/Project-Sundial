@@ -115,6 +115,9 @@ static COLD: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 pub fn set_download_cap_active(active: bool) {
     CAPPED.store(active, Ordering::Relaxed);
 }
+pub(super) fn download_cap_active() -> bool {
+    CAPPED.load(Ordering::Relaxed)
+}
 pub fn cold_race() -> Option<tokio::sync::SemaphorePermit<'static>> {
     COLD.try_acquire().ok()
 }
@@ -212,7 +215,7 @@ async fn stagger<T, E>(
         () = sleep(delay) => {}
     }
     let permit = cold.then(cold_race);
-    if CAPPED.load(Ordering::Relaxed) || matches!(permit, Some(None)) {
+    if download_cap_active() || matches!(permit, Some(None)) {
         return match primary.await {
             Ok(v) => Ok(v),
             Err(e) => fetch(second, &alternate).await.map_err(|_| e),

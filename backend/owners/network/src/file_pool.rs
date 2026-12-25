@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use crate::dns::download::FileResolver;
 use axlauncher_network_spi::{DownloadProtocol, FetchError};
 use reqwest::{Client, ClientBuilder};
 use url::Url;
@@ -29,7 +30,7 @@ const KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(5);
 /// The shared client configuration for one network provider.
 #[derive(Clone)]
 pub(super) struct ClientFactory {
-    pub(super) resolver: Arc<super::dns::DohResolver>,
+    pub(super) resolver: Arc<FileResolver>,
     pub(super) user_agent: String,
     pub(super) policy: super::redirects::Policy,
 }
@@ -54,6 +55,7 @@ pub(super) fn build_client(builder: ClientBuilder) -> Result<Client, FetchError>
 /// Clients for each file transfer protocol.
 #[derive(Debug)]
 pub(super) struct FileTransports {
+    pub(super) resolver: Option<Arc<FileResolver>>,
     pub(super) auto: FilePool,
     pub(super) http1: Client,
     pub(super) http2: FilePool,
@@ -65,7 +67,15 @@ impl FileTransports {
             auto: FilePool::build(|| factory.builder())?,
             http1: build_client(factory.builder().http1_only())?,
             http2: FilePool::build(|| factory.builder().http2_prior_knowledge())?,
+            resolver: Some(factory.resolver.clone()),
         })
+    }
+
+    pub(super) fn sample(
+        &self,
+        response: &reqwest::Response,
+    ) -> Option<crate::dns::download::Sample> {
+        self.resolver.as_ref()?.sample(response)
     }
 }
 

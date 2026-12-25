@@ -70,6 +70,7 @@ impl ReqwestNetwork {
         Self {
             health: Arc::default(),
             files: Arc::new(file_pool::FileClients::ready(file_pool::FileTransports {
+                resolver: None,
                 auto: file_pool::FilePool::single(client.clone()),
                 http1: client.clone(),
                 http2: file_pool::FilePool::single(client.clone()),
@@ -125,8 +126,9 @@ impl ReqwestNetwork {
     ) -> Result<Self, FetchError> {
         let health = health::shared();
         let mirrors = Arc::new(mirrors::Mirrors::new(settings));
+        let resolver = Arc::new(dns::DohResolver::new(config)?);
         let factory = file_pool::ClientFactory {
-            resolver: Arc::new(dns::DohResolver::new(config)?),
+            resolver: Arc::new(dns::download::FileResolver::new(resolver.clone())),
             user_agent: format!(
                 "Axolotl-2.0/{} ({})",
                 env!("CARGO_PKG_VERSION"),
@@ -151,7 +153,12 @@ impl ReqwestNetwork {
             .transpose()?;
         Ok(Self {
             health,
-            client: file_pool::build_client(factory.builder().timeout(METADATA_TIMEOUT))?,
+            client: file_pool::build_client(
+                factory
+                    .builder()
+                    .dns_resolver(resolver)
+                    .timeout(METADATA_TIMEOUT),
+            )?,
             metadata_timeout: Some(METADATA_TIMEOUT),
             files: Arc::new(file_pool::FileClients::lazy(factory)),
             mirrors: Some(mirrors),

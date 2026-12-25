@@ -42,6 +42,7 @@ pub(super) async fn open_download_inner(
         }
     };
     let mut response = response.map_err(FetchError::from)?;
+    response.body.sample = files.sample(&response.body.response);
     response.body._permit = permit;
     Ok(response)
 }
@@ -221,6 +222,7 @@ async fn describe(response: Response) -> Result<DownloadResponse<ResponseBody>, 
         representation,
         body: ResponseBody {
             response,
+            sample: None,
             timeout,
             _permit: None,
         },
@@ -323,13 +325,18 @@ fn parse_range(value: &str) -> Option<ResponseRange> {
 
 pub(super) struct ResponseBody {
     response: Response,
+    sample: Option<crate::dns::download::Sample>,
     timeout: Duration,
     _permit: Option<tokio::sync::SemaphorePermit<'static>>,
 }
 
 impl DownloadBody for ResponseBody {
     async fn next_chunk(&mut self) -> Result<Option<Bytes>, FetchError> {
-        Ok(self.read().await?)
+        let result = self.read().await.map_err(FetchError::from);
+        if let Some(sample) = &mut self.sample {
+            sample.observe(&result);
+        }
+        result
     }
 }
 

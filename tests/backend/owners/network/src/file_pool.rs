@@ -78,6 +78,7 @@ async fn a_failed_first_request_lets_the_next_request_establish_the_connection()
 async fn preconnect_retries_failures_and_warms_each_protocol_once() {
     use DownloadProtocol::{Automatic, Http1, Http2};
     let files = FileClients::ready(FileTransports {
+        resolver: None,
         auto: pool(),
         http1: Client::new(),
         http2: pool(),
@@ -98,6 +99,7 @@ async fn preconnect_retries_failures_and_warms_each_protocol_once() {
 #[tokio::test]
 async fn cancellation_releases_the_preconnect_slot() {
     let files = FileClients::ready(FileTransports {
+        resolver: None,
         auto: pool(),
         http1: Client::new(),
         http2: pool(),

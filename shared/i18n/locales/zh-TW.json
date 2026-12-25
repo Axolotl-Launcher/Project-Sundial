@@ -1284,7 +1284,7 @@
   "settings.save": "儲存設定",
   "settings.saved": "已儲存設定。",
   "settings.sources.automatic": "自動",
-  "settings.sources.doh.description": "使用加密 DNS 解析下載、登入和公共節點測試的位址。關閉後使用系統解析。",
+  "settings.sources.doh.description": "下載、登入和公用節點測試使用加密 DNS。下載 CurseForge 和 Modrinth 檔案時也會查詢系統 DNS。關閉後僅使用系統 DNS。",
   "settings.sources.doh.label": "使用 DNS over HTTPS 解析地址",
   "settings.sources.fallen-proxy.description": "透過第三方服務轉發 Minecraft 登入和遊戲會話請求。",
   "settings.sources.fallen-proxy.label": "使用 Fallen-Proxy 進行 Minecraft 身份驗證",

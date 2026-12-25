@@ -18,6 +18,8 @@ use hickory_proto::rr::{Name, RData, RecordType};
 use reqwest::dns::{Addrs, Name as HttpName, Resolve, Resolving};
 use reqwest::{Client, Url};
 
+pub(super) mod download;
+
 const DOH_CONTENT_TYPE: &str = "application/dns-message";
 const MAX_DNS_MESSAGE: usize = u16::MAX as usize;
 const UPSTREAM_TIMEOUT: Duration = Duration::from_secs(4);
