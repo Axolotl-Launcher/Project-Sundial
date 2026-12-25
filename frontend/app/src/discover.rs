@@ -8,7 +8,6 @@ use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::content_catalog::{
     ProjectKind, ProjectSummary, Provider, Query, SearchOrder, SearchScope, VersionSummary,
 };
-use axlauncher_core::desktop::discovery::release_unused_names;
 use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_scheduler::{FrontendScheduler, UiKey};
@@ -202,8 +201,6 @@ impl Discover {
     }
 
     fn release_idle_cache(&mut self, cx: &mut Context<'_, Self>) {
-        cx.background_spawn(async { release_unused_names() })
-            .detach();
         self.images.clear(cx);
         let results = self
             .stashed

@@ -11,13 +11,6 @@ use super::content_catalog::{Lookup, Query, read_lookup};
 use super::data::DataRoot;
 use super::events::DesktopEvents;
 
-/// The bundled names can be rebuilt on the next lookup after Discover goes idle.
-pub fn release_unused_names() {
-    if let Err(error) = axlauncher_content_names::release_unused_index() {
-        tracing::warn!(%error, "could not release catalog names");
-    }
-}
-
 /// Catalog requests release their work when the view cancels.
 pub fn lookup(
     events: &DesktopEvents,
