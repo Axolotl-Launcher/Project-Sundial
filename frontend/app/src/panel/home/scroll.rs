@@ -6,14 +6,23 @@
 use std::time::{Duration, Instant};
 
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{
-    App, Context, Div, Pixels, ScrollEvent, ScrollHandle, Stateful, Window, point, px, v_flex,
-};
+use axlauncher_ui::{App, Div, Pixels, ScrollHandle, Stateful, Window, point, px, v_flex};
 
-use super::{Geometry, RootView, Section, sticky};
+use super::{Geometry, Section, sticky};
 
 const SNAP: Duration = Duration::from_millis(320);
 const SCROLL: Duration = Duration::from_millis(155);
+
+#[derive(Clone, Copy)]
+pub(super) enum Input {
+    Wheel(Pixels),
+    Section(Section),
+}
+
+pub(super) struct Update {
+    pub(super) load_news: bool,
+    pub(super) changed: bool,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Wheel {
@@ -85,6 +94,7 @@ pub(super) struct Frame {
     pub(super) geometry: Geometry,
     pub(super) progress: f32,
     pub(super) current: Section,
+    pub(super) news_visible: bool,
     pub(super) sections: Stateful<Div>,
 }
 
@@ -92,10 +102,21 @@ impl Scroll {
     pub(super) fn frame(&mut self, window: &Window, cx: &App) -> Frame {
         let geometry = Geometry::new(window);
         self.advance(window, cx);
+        let stops = self.stops(geometry);
+        let offset = self.offset();
+        let middle = offset + geometry.page / 2.;
+        let current = if middle < stops.info {
+            Section::Instance
+        } else if middle < stops.news {
+            Section::Info
+        } else {
+            Section::News
+        };
         Frame {
             geometry,
             progress: self.progress(geometry),
-            current: self.section(geometry),
+            current,
+            news_visible: offset + geometry.page > stops.news,
             sections: self.sections(),
         }
     }
@@ -131,20 +152,24 @@ impl Scroll {
         (self.offset() / (geometry.page - sticky::HEIGHT)).clamp(0., 1.)
     }
 
-    pub(super) fn section(&self, geometry: Geometry) -> Section {
-        let stops = self.stops(geometry);
-        let middle = self.offset() + geometry.page / 2.;
-        if middle < stops.info {
-            Section::Instance
-        } else if middle < stops.news {
-            Section::Info
-        } else {
-            Section::News
+    pub(super) fn navigate(
+        &mut self,
+        input: Input,
+        geometry: Geometry,
+        initial: bool,
+        cx: &App,
+    ) -> Update {
+        let (movement, load_news) = match input {
+            Input::Wheel(delta) => self.wheel(delta, geometry, initial),
+            Input::Section(section) => (
+                self.target(section, geometry),
+                initial && section == Section::News,
+            ),
+        };
+        Update {
+            load_news,
+            changed: self.glide(movement, cx),
         }
-    }
-
-    pub(super) fn news_visible(&self, geometry: Geometry) -> bool {
-        self.offset() + geometry.page > self.stops(geometry).news
     }
 
     fn wheel(&self, delta: Pixels, geometry: Geometry, initial: bool) -> (Wheel, bool) {
@@ -159,13 +184,13 @@ impl Scroll {
         (movement, delta > px(0.) && near_news)
     }
 
-    fn target(&self, section: Section, geometry: Geometry) -> Pixels {
+    fn target(&self, section: Section, geometry: Geometry) -> Wheel {
         let stops = self.stops(geometry);
-        match section {
+        Wheel::Glide(match section {
             Section::Instance => px(0.),
             Section::Info => stops.info,
             Section::News => stops.news,
-        }
+        })
     }
 
     pub(super) fn reset(&mut self) {
@@ -210,50 +235,6 @@ impl Scroll {
         } else {
             self.handle.set_offset(point(px(0.), -offset));
             window.request_animation_frame();
-        }
-    }
-}
-
-impl RootView {
-    pub(super) fn home_wheel(
-        &mut self,
-        event: &ScrollEvent,
-        geometry: Geometry,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let delta = -event.delta.pixel_delta(window.line_height()).y;
-        if delta == px(0.) {
-            return;
-        }
-        cx.stop_propagation();
-        let (movement, load_news) =
-            self.home
-                .scroll
-                .wheel(delta, geometry, self.home.news.initial());
-        if load_news {
-            self.load_news(cx);
-        }
-        self.home_glide(movement, cx);
-    }
-
-    pub(super) fn home_glide_to(
-        &mut self,
-        section: Section,
-        geometry: Geometry,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if section == Section::News && self.home.news.initial() {
-            self.load_news(cx);
-        }
-        let target = self.home.scroll.target(section, geometry);
-        self.home_glide(Wheel::Glide(target), cx);
-    }
-
-    fn home_glide(&mut self, movement: Wheel, cx: &mut Context<'_, Self>) {
-        self.accounts.update(cx, |panel, cx| panel.dismiss_menu(cx));
-        if self.home.scroll.glide(movement, cx) {
-            cx.notify();
         }
     }
 }

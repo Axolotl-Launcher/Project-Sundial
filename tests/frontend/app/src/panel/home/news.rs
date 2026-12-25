@@ -205,7 +205,11 @@ fn go_to(
 ) {
     test.update(|window, cx| {
         view.update(cx, |root, cx| {
-            root.home_glide_to(section, Geometry::new(window), cx)
+            root.home_scroll(
+                super::super::scroll::Input::Section(section),
+                Geometry::new(window),
+                cx,
+            )
         });
     });
 }

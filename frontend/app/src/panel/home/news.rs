@@ -135,6 +135,7 @@ impl RootView {
         &self,
         open: OpenArticle,
         g: Geometry,
+        visible: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
@@ -146,21 +147,32 @@ impl RootView {
             view.home.news.toggle_releases();
             cx.notify();
         });
-        let feed = &self.home.news;
         let (section, width) = g.section(window);
         let size = Grid::new(width);
-        let mut section = section.gap(GAP).child(news_heading(cx));
-        if !feed.seen.is_empty() {
-            section = feed.grid(section, &size, window, cx, toggle, open);
-        }
-        if let Some(error) = &feed.error {
+        let section = section.gap(GAP).child(news_heading(cx));
+        let feed = &self.home.news;
+        let section = feed.grid(section, &size, window, cx, toggle, open);
+        feed.footer(section, &size, visible, cx, load)
+    }
+}
+
+impl Feed {
+    fn footer(
+        &self,
+        section: Div,
+        size: &Grid,
+        visible: bool,
+        cx: &App,
+        load: impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Div {
+        if let Some(error) = &self.error {
             return Feed::failure(section, error, cx, load);
         }
-        if feed.loading || feed.seen.is_empty() && feed.next.is_some() {
-            let active = feed.loading && self.home.scroll.news_visible(g);
-            return section.child(size.placeholders(feed.seen.is_empty(), active, cx));
+        if self.loading || self.seen.is_empty() && self.next.is_some() {
+            let active = self.loading && visible;
+            return section.child(size.placeholders(self.seen.is_empty(), active, cx));
         }
-        if feed.next.is_none() {
+        if self.next.is_none() {
             return section.child(
                 div()
                     .text_center()
@@ -174,9 +186,7 @@ impl RootView {
                 .on_click(load),
         )
     }
-}
 
-impl Feed {
     fn failure(
         section: Div,
         error: &NewsError,

@@ -114,6 +114,9 @@ impl Feed {
         toggle: impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + 'static,
         open: OpenArticle,
     ) -> Div {
+        if self.seen.is_empty() {
+            return section;
+        }
         let Grid { width, tile, cols } = *size;
         let hero = size.hero();
         let mut first = h_flex().items_start().gap(GAP).flex_wrap();
