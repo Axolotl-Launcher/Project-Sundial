@@ -15,6 +15,8 @@ mod browser;
 mod deletion;
 #[path = "library/screenshots.rs"]
 mod screenshots;
+#[path = "library/settings.rs"]
+mod settings;
 #[path = "library/tiles.rs"]
 mod tiles;
 
@@ -198,6 +200,31 @@ fn settings_close_button_stays_above_the_scroll_area_at_both_window_sizes() {
     app.quit();
 }
 
+fn open_settings_action(window: &mut VisualTestContext, selector: &'static str) {
+    click(window, "instance-detail-settings");
+    wait_for(window, selector);
+    let center = window.update(|w, _| w.viewport_size().height / 2.);
+    let action = window.debug_bounds(selector).unwrap();
+    window.simulate_event(gpui::ScrollEvent {
+        position: gpui::point(action.center().x, center),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), center - action.center().y)),
+        ..Default::default()
+    });
+    wait_for(window, selector);
+    let visible = window.debug_bounds(selector).unwrap();
+    window.update(|w, _| {
+        assert!(
+            axlauncher_ui::accessibility_snapshots(w)
+                .iter()
+                .any(|node| {
+                    node.visible() && node.bounds() == visible && node.disabled() != Some(true)
+                }),
+            "{visible:?}"
+        );
+    });
+    click(window, selector);
+}
+
 #[test]
 fn upgrade_reviews_before_applying_and_keeps_the_original_by_default() {
     let root = tempfile::tempdir().unwrap();
@@ -205,8 +232,7 @@ fn upgrade_reviews_before_applying_and_keeps_the_original_by_default() {
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
     window.simulate_resize(size(px(720.), px(620.)));
     click(&mut window, "tile-cover:Alpha");
-    click(&mut window, "instance-detail-settings");
-    click(&mut window, "instance-upgrade-open");
+    open_settings_action(&mut window, "instance-upgrade-open");
     wait_for(&mut window, "upgrade-profile-form");
     assert!(matches!(
         app.read(|cx| view.read(cx).page),
@@ -264,8 +290,7 @@ fn export_page_writes_the_archive_and_returns_to_the_same_instance() {
     std::fs::write(directory.join("config/example.toml"), "enabled = true").unwrap();
     click(&mut window, "tile-cover:Alpha");
     let origin = app.read(|cx| view.read(cx).page);
-    click(&mut window, "instance-detail-settings");
-    click(&mut window, "instance-export-open");
+    open_settings_action(&mut window, "instance-export-open");
     wait_for(&mut window, "instance-export-page");
     assert!(matches!(
         app.read(|cx| view.read(cx).page),

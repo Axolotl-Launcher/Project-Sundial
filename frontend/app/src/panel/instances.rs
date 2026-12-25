@@ -16,15 +16,11 @@ use axlauncher_core::desktop::{
     instances::{DesktopInstances, InstanceSelection},
     launching::LaunchJob,
 };
-use axlauncher_ui::{App, Button, Context, Disableable, ElementId, Sizable, WeakEntity, Window};
+use axlauncher_ui::{Context, Entity, Window};
 
-use crate::i18n::{interpolate, tr};
+use crate::i18n::tr;
 
-use super::{
-    RootView,
-    java::memory::{MemoryEditorTarget, open_editor},
-    memory_edits::MemoryScope,
-};
+use super::{RootView, java::memory::MemoryEditor, memory_edits::MemoryScope};
 
 mod actions;
 pub(super) mod crash_dialog;
@@ -62,11 +58,11 @@ pub(super) enum Workflow {
 
 pub(super) use instance_row::RowAction;
 
-#[derive(Clone)]
 struct InstanceMemoryEdit {
     paths: DataRoot,
     scope: MemoryScope,
-    target: Arc<InstanceTarget>,
+    directory: PathBuf,
+    id: InstanceId,
 }
 
 pub(super) type InstanceBindings = HashMap<EventScope, changes::InstanceSubscriptions>;
@@ -233,93 +229,67 @@ impl RootView {
         )
     }
 
-    fn instance_memory_button(
+    fn instance_memory_editor(
         &self,
         entry: &Instance,
-        cx: &mut Context<'_, Self>,
-    ) -> Option<Button> {
-        let directory = entry.location().directory().to_path_buf();
-        let label = match entry.game()?.memory() {
-            Some(heap) => interpolate(
-                tr(cx, "settings.memory.maximum"),
-                &[("heap", &heap.mib().to_string())],
-            ),
-            None => tr(cx, "instances.memory.inherit").to_owned(),
-        };
-        let button =
-            Button::new(ElementId::Name(
-                format!("instance-memory:{}", directory.display()).into(),
-            ))
-            .label(label)
-            .accessibility_label(interpolate(
-                tr(cx, "instances.memory.configure-name"),
-                &[("name", entry.name())],
-            ))
-            .small()
-            .disabled(self.instance_folder_is_busy(&directory))
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.open_instance_memory(&directory, window, cx)
-            }));
-        Some(button)
-    }
-
-    fn open_instance_memory(
-        &mut self,
-        directory: &Path,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
-    ) {
-        let Some((entry, paths)) = self.instances.find(directory).zip(self.paths.clone()) else {
-            return;
-        };
-        let Some(target) = InstanceTarget::for_root(entry, &paths).map(Arc::new) else {
-            return;
-        };
-        let scope = self.memory_edits.scope();
-        let expected = entry.game().and_then(|game| game.memory());
-        let settings = self.settings.as_ref();
-        let suggested = settings
-            .and_then(|saved| saved.memory().manual_heap())
-            .unwrap_or_default();
-        let view = cx.weak_entity();
+    ) -> Option<Entity<MemoryEditor>> {
+        let saved = entry.game()?.memory();
         let edit = InstanceMemoryEdit {
-            paths,
-            scope,
-            target,
+            paths: self.paths.clone()?,
+            scope: self.memory_edits.scope(),
+            directory: entry.location().directory().to_owned(),
+            id: entry.id(),
         };
-        open_editor(
-            MemoryEditorTarget::Instance(entry.name().to_owned()),
-            expected,
-            suggested,
-            settings.map_or(0, SettingsSnapshot::physical_memory_mib),
+        let view = cx.weak_entity();
+        Some(MemoryEditor::instance(
+            saved,
+            self.settings.as_ref(),
             window,
             cx,
-            move |heap, _, cx| {
-                Self::start_instance_memory_edit(view.clone(), edit.clone(), heap, cx)
+            move |expected, heap, cx| {
+                Self::start_instance_memory_edit(&edit, &view, expected, heap, cx)
             },
-        );
+        ))
+    }
+
+    fn start_instance_memory_edit(
+        edit: &InstanceMemoryEdit,
+        view: &axlauncher_ui::WeakEntity<RootView>,
+        expected: Option<MaximumHeap>,
+        heap: Option<MaximumHeap>,
+        cx: &mut axlauncher_ui::App,
+    ) -> Result<super::memory_edits::MemorySave, String> {
+        view.update(cx, |view, cx| {
+            view.commit_instance_memory_edit(edit, expected, heap, cx)
+        })
+        .map_err(|error| error.to_string())?
     }
 
     fn commit_instance_memory_edit(
         &mut self,
-        edit: InstanceMemoryEdit,
+        edit: &InstanceMemoryEdit,
+        expected: Option<MaximumHeap>,
         heap: Option<MaximumHeap>,
         cx: &mut Context<'_, Self>,
     ) -> Result<super::memory_edits::MemorySave, String> {
-        let InstanceMemoryEdit {
-            paths,
-            scope,
-            target,
-        } = edit;
-        if self.instance_folder_is_busy(target.directory())
-            || !scope.matches(&self.memory_edits.scope())
-            || self
-                .instances
-                .find(target.directory())
-                .is_none_or(|entry| !target.matches(entry))
+        if self.settings_readonly()
+            || self.instance_folder_is_busy(&edit.directory)
+            || !edit.scope.matches(&self.memory_edits.scope())
         {
             return Err(tr(cx, "instances.memory.instance-changed").into());
         }
+        // Each save in the open dialog needs the last committed heap as its baseline.
+        let target = self
+            .instances
+            .find(&edit.directory)
+            .filter(|entry| entry.id() == edit.id)
+            .filter(|entry| entry.game().is_some_and(|game| game.memory() == expected))
+            .and_then(|entry| InstanceTarget::for_root(entry, &edit.paths))
+            .map(Arc::new)
+            .ok_or_else(|| tr(cx, "instances.memory.instance-changed").to_owned())?;
+        let paths = edit.paths.clone();
         let choice = heap.map_or(InstanceHeap::Inherit, |heap| {
             InstanceHeap::ManualMib(heap.mib())
         });
@@ -327,34 +297,26 @@ impl RootView {
         let edited = target;
         let events = self.events.clone();
         Ok(self.save_memory(
-            scope,
+            edit.scope.clone(),
             cx,
             move |cancel| async move {
                 submit_heap(selected, paths, events, choice, cancel)
                     .await
                     .map_err(|error| error.to_string())
             },
-            move |view, _, _| view.verify_instance_memory(&edited),
+            move |view, _, cx| view.verify_instance_memory(&edited, cx),
         ))
     }
 
-    fn verify_instance_memory(&self, target: &InstanceTarget) -> Result<(), String> {
+    fn verify_instance_memory(
+        &self,
+        target: &InstanceTarget,
+        cx: &axlauncher_ui::App,
+    ) -> Result<(), String> {
         self.instances
             .find(target.directory())
             .filter(|entry| target.matches(entry))
             .map(|_| ())
-            .ok_or_else(|| "This instance changed. Reopen the editor to continue.".into())
-    }
-
-    fn start_instance_memory_edit(
-        view: WeakEntity<Self>,
-        edit: InstanceMemoryEdit,
-        heap: Option<MaximumHeap>,
-        cx: &mut App,
-    ) -> Result<super::memory_edits::MemorySave, String> {
-        view.update(cx, |view, cx| {
-            view.commit_instance_memory_edit(edit, heap, cx)
-        })
-        .map_err(|error| error.to_string())?
+            .ok_or_else(|| tr(cx, "instances.memory.instance-changed").into())
     }
 }

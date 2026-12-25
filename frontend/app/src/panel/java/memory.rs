@@ -21,7 +21,7 @@ use super::super::RootView;
 use super::super::memory_edits::{MemoryCancel, MemorySave, MemoryScope};
 
 mod editor;
-pub(in crate::panel) use editor::{MemoryEditorTarget, open as open_editor};
+pub(in crate::panel) use editor::MemoryEditor;
 
 impl RootView {
     pub(in crate::panel) fn render_memory(&self, cx: &mut Context<'_, Self>) -> AnyElement {
@@ -55,10 +55,8 @@ impl RootView {
         let view = cx.weak_entity();
         let expected = settings.memory();
         let saved = settings.memory().manual_heap();
-        open_editor(
-            MemoryEditorTarget::Global,
+        editor::open(
             saved,
-            MaximumHeap::default(),
             settings.physical_memory_mib(),
             window,
             cx,

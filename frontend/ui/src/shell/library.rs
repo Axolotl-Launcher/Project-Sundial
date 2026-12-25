@@ -153,13 +153,35 @@ pub fn settings_group_with_actions(
         .child(heading)
 }
 
-pub fn settings_row(label: &'static str, control: impl crate::IntoElement) -> Div {
+pub fn settings_row(
+    title: &'static str,
+    hint: &'static str,
+    control: impl crate::IntoElement,
+    cx: &App,
+) -> Div {
     h_flex()
-        .w_full()
-        .min_w_0()
         .gap_3()
-        .justify_between()
-        .child(div().text_sm().min_w_0().flex_1().child(label))
+        .min_w_0()
+        .w_full()
+        .border_t_1()
+        .border_color(cx.theme().border)
+        .pt_3()
+        .child(
+            crate::v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_1()
+                .text_sm()
+                .child(title)
+                .when(!hint.is_empty(), |row| {
+                    row.child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(hint),
+                    )
+                }),
+        )
         .child(control)
 }
 

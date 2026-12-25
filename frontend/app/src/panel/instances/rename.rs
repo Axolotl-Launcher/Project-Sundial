@@ -27,7 +27,7 @@ impl RootView {
         Some(
             Button::new(id)
                 .small()
-                .label(crate::i18n::tr(cx, "instance-settings.rename"))
+                .tooltip(crate::i18n::tr(cx, "instance-settings.rename"))
                 .accessibility_label(format!(
                     "{} · {}",
                     crate::i18n::tr(cx, "instance-settings.rename"),
