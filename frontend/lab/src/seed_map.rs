@@ -99,7 +99,7 @@ pub(super) struct SeedMap {
     root: Option<DataRoot>,
     layers: Layers,
     icons: icons::Icons,
-    icons_loading: bool,
+    icons_loading: Option<Task<()>>,
     chrome: Chrome,
     details: Option<Entity<details::Inspector>>,
     terrain: bool,
@@ -226,7 +226,7 @@ impl SeedMap {
             drafting: false,
             layers: features::default_layers(),
             icons: icons::Icons::default(),
-            icons_loading: false,
+            icons_loading: None,
             chrome: Chrome::default(),
             details: None,
             terrain: true,
@@ -295,6 +295,7 @@ impl SeedMap {
         self.request_sharp(cx);
         self.ores.release();
         self.release_items(cx);
+        self.release_icons(cx);
         self.drag = None;
         self.pointer = None;
         self.zoom_target = None;

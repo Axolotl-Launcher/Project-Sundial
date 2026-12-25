@@ -215,6 +215,7 @@ fn workshop_box_selection_and_history_restore_the_document() -> gpui::Result<()>
             editor.expand("material", "minecraft:stone", cx);
         })
     });
+    operations::check_asset_lifetime(&app, &view);
     check_replacement(&mut window, &view);
     app.quit();
     Ok(())
@@ -338,7 +339,7 @@ fn portal_surface_matches_the_frame_and_has_no_vertical_walls() {
     let frame = assets.geometry(&block_state("end_portal_frame", &[("eye", "false")]));
     assert_eq!(frame.len(), 6);
     assert_eq!(frame[2].origin[1], faces[0].origin[1]);
-    let ring = portal_ring(assets);
+    let ring = portal_ring(&assets);
     assert_eq!(ring.len(), 12 * 11 + 9 * 2);
     assert!(ring.iter().all(|f| f.uv[0] >= 0.));
     let pixels = assets.raster([128, 128], portal_view(128), ring.iter());
@@ -379,7 +380,7 @@ fn gpu_portal_draws_a_continuous_star_field() {
     assert!(Viewport::initialize_for_test());
     let assets = Assets::get().unwrap();
     let mut model = assets.gpu().unwrap();
-    model.update(&portal_ring(assets)).unwrap();
+    model.update(&portal_ring(&assets)).unwrap();
     let pixels = model
         .draw(&mut Viewport::default(), [512, 512], &portal_view(512), &[])
         .unwrap();

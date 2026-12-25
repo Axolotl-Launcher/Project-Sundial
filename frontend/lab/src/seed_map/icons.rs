@@ -246,26 +246,35 @@ fn poi_art(bytes: &[u8]) -> image::ImageResult<Art> {
 }
 
 impl SeedMap {
-    /// Artwork decoding resizes and shadows every icon, so it runs off the UI thread once.
+    pub(super) fn release_icons(&mut self, cx: &mut Context<'_, Self>) {
+        self.icons_loading = None;
+        let icons = std::mem::take(&mut self.icons);
+        let markers = icons
+            .poi
+            .into_values()
+            .flat_map(|art| [art.plain, art.shadowed, art.faded]);
+        for image in markers.chain(icons.biomes.into_values()) {
+            axlauncher_ui::defer_drop_image(image, cx);
+        }
+    }
+
     pub(super) fn load_icons(&mut self, cx: &mut Context<'_, Self>) {
-        if self.icons.is_loaded() || self.icons_loading {
+        if self.icons.is_loaded() || self.icons_loading.is_some() {
             return;
         }
-        self.icons_loading = true;
         let job = cx.background_spawn(async move {
             let mut icons = Icons::default();
             icons.load().map(|()| icons)
         });
         let biomes = cx.background_spawn(async move { Icons::load_biomes() });
-        cx.spawn(async move |view, cx| {
+        self.icons_loading = Some(cx.spawn(async move |view, cx| {
             let loaded = job.await;
             let update = view.update(cx, |lab, cx| lab.icons_loaded(loaded, cx));
             update.unwrap_or_else(|error| tracing::debug!(%error, "Seed map closed"));
             let biomes = biomes.await;
             let update = view.update(cx, |lab, cx| lab.biomes_loaded(biomes, cx));
             update.unwrap_or_else(|error| tracing::debug!(%error, "Seed map closed"));
-        })
-        .detach();
+        }));
     }
 
     fn biomes_loaded(
@@ -273,6 +282,7 @@ impl SeedMap {
         loaded: Result<HashMap<u8, Arc<RenderImage>>, image::ImageError>,
         cx: &mut Context<'_, Self>,
     ) {
+        self.icons_loading = None;
         self.icons.install_biomes(loaded);
         cx.notify();
     }
@@ -282,7 +292,6 @@ impl SeedMap {
         loaded: Result<Icons, image::ImageError>,
         cx: &mut Context<'_, Self>,
     ) {
-        self.icons_loading = false;
         match loaded {
             Ok(icons) => self.icons = icons,
             Err(error) => self.error = Some(InvalidSlice::Engine(error.to_string())),

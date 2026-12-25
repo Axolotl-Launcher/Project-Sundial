@@ -36,6 +36,7 @@ fn map_loads_items_only_for_open_panels_and_discards_pending_work_on_close() -> 
             assert!(lab.area.panel.is_some());
             assert!(lab.items_loading.is_some());
             lab.mode = Mode::Ores;
+            lab.load_icons(cx);
             lab.close(cx);
         });
     });
@@ -45,6 +46,8 @@ fn map_loads_items_only_for_open_panels_and_discards_pending_work_on_close() -> 
         assert!(lab.items_loading.is_none());
         assert!(!lab.items.read(cx).is_loaded());
         assert!(lab.ores.progress().is_none());
+        assert!(!lab.icons.is_loaded());
+        assert!(lab.icons_loading.is_none());
     });
     app.quit();
     Ok(())
@@ -113,4 +116,41 @@ fn start_pending_run(panel: &mut AreaPanel, cx: &mut Context<'_, AreaPanel>, run
         std::future::pending::<()>().await;
         drop(running);
     }));
+}
+
+#[test]
+fn map_releases_marker_variants_and_biomes_and_reloads_them() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (_, lab) = app.update(|cx| {
+        kit::init(cx);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| SeedMap::new(window, cx))
+        })
+    })?;
+    let marker = crate::seed_map::Marker {
+        kind: Feature::Spawn,
+        at: [0, 0],
+        ship: None,
+    };
+    for _ in 0..2 {
+        app.update(|cx| lab.update(cx, SeedMap::load_icons));
+        app.run_until_parked();
+        let images = app.read(|cx| {
+            let lab = lab.read(cx);
+            assert!(lab.icons_loading.is_none());
+            [
+                lab.icons.get(marker),
+                lab.icons.poi(marker, false),
+                lab.icons.poi(marker, true),
+                lab.icons.biome(crate::seed_map::biomes::BIOMES[0].id),
+            ]
+            .map(|image| std::sync::Arc::downgrade(&image.unwrap()))
+        });
+        app.update(|cx| lab.update(cx, SeedMap::close));
+        app.read(|cx| assert!(!lab.read(cx).icons.is_loaded()));
+        app.run_until_parked();
+        assert!(images.iter().all(|image| image.upgrade().is_none()));
+    }
+    app.quit();
+    Ok(())
 }

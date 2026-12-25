@@ -102,6 +102,8 @@ struct Stage {
     tick: Option<Instant>,
 }
 pub(crate) struct Workshop {
+    assets: Option<Arc<Assets>>,
+    asset_task: Option<axlauncher_ui::Task<()>>,
     cottage: Option<Entity<Cover>>,
     swatches: std::cell::RefCell<BTreeMap<String, Arc<RenderImage>>>,
     sliders: Option<[Entity<axlauncher_ui::SliderState>; 2]>,
@@ -130,6 +132,8 @@ impl Workshop {
             cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "workshop.search")));
         cx.subscribe(&search, Self::search_event).detach();
         Self {
+            assets: None,
+            asset_task: None,
             cottage: None,
             swatches: std::cell::RefCell::default(),
             sliders: None,
@@ -164,6 +168,7 @@ impl Workshop {
             self.history_epoch += 1;
         }
         self.root = root;
+        self.resume_assets(cx);
         self.start_cover(cx);
         self.history(None, cx);
     }
@@ -179,6 +184,7 @@ impl Workshop {
 
     pub fn close(&mut self, cx: &mut Context<'_, Self>) {
         self.cottage = None;
+        self.retire_assets(cx);
         self.drop_frame(cx);
         self.stage = Stage {
             scene: Some(Scene::default()),

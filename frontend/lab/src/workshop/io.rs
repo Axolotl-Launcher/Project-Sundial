@@ -109,10 +109,11 @@ impl Workshop {
             cx,
             move |flag| {
                 let doc = axlauncher_core::desktop::schematic::open(&path, flag)?;
-                Assets::get()?;
-                Ok((path, doc))
+                Ok((path, doc, Assets::get()?))
             },
-            |this, (path, doc), cx| {
+            |this, (path, doc, assets), cx| {
+                this.asset_task = None;
+                this.assets = Some(assets);
                 this.cottage = None;
                 let doc = Arc::new(doc);
                 this.editor = Editor {
@@ -252,7 +253,7 @@ impl Workshop {
             }
         };
         let saved = matches!(ext, "litematic" | "schem").then(|| Arc::downgrade(&doc));
-        let snapshot = (ext == "png").then(|| self.snapshot());
+        let snapshot = if ext == "png" { self.snapshot() } else { None };
         self.job(
             cx,
             move |flag| {
@@ -297,5 +298,56 @@ pub(super) fn csv_name(name: &str) -> String {
         format!("\"{}\"", name.replace('"', "\"\""))
     } else {
         name.to_owned()
+    }
+}
+
+impl Workshop {
+    pub(super) fn resume_assets(&mut self, cx: &mut Context<'_, Self>) {
+        if self.editor.doc.is_none() {
+            return;
+        }
+        self.asset_task = None;
+        if self.assets.is_some() {
+            return;
+        }
+        let load = cx.background_spawn(async { Assets::get() });
+        self.asset_task = Some(cx.spawn(async move |view, cx| {
+            let result = load.await;
+            view.update(cx, |this, cx| this.assets_loaded(result, cx))
+                .unwrap_or_else(|error| tracing::debug!(%error, "Workshop closed"));
+        }));
+    }
+
+    fn assets_loaded(&mut self, result: Result<Arc<Assets>, String>, cx: &mut Context<'_, Self>) {
+        self.asset_task = None;
+        match result {
+            Ok(assets) => self.assets = Some(assets),
+            Err(error) => self.error = Some(error),
+        }
+        cx.notify();
+    }
+
+    fn release_assets(&mut self, cx: &mut Context<'_, Self>) {
+        self.asset_task = None;
+        let assets = self.assets.take();
+        cx.background_spawn(async move { drop(assets) }).detach();
+    }
+
+    pub(super) fn retire_assets(&mut self, cx: &mut Context<'_, Self>) {
+        if self.assets.is_none() {
+            self.asset_task = None;
+            return;
+        }
+        if self.asset_task.is_some() {
+            return;
+        }
+        let delay = cx
+            .background_executor()
+            .timer(std::time::Duration::from_secs(30));
+        self.asset_task = Some(cx.spawn(async move |view, cx| {
+            delay.await;
+            view.update(cx, Self::release_assets)
+                .unwrap_or_else(|error| tracing::debug!(%error, "Workshop closed"));
+        }));
     }
 }
