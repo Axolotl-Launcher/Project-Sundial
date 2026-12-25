@@ -5,11 +5,12 @@ use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::TcpListener;
 use std::time::Duration;
 
+use reqwest::dns::Resolve;
 use url::Url;
 
 use super::{
-    ImageKind, MAX_IMAGE_BYTES, ProjectImageError, allows_image, allows_pack_image, download,
-    image_client, pack_addresses,
+    DnsResolution, DohConfig, DohResolver, ImageKind, MAX_IMAGE_BYTES, PackResolver,
+    ProjectImageError, allows_image, allows_pack_image, download, image_client, pack_addresses,
 };
 
 #[tokio::test]
@@ -32,7 +33,7 @@ async fn automatic_pack_images_require_the_provider_cdns() {
         "https://[::1]/image",
     ] {
         assert_eq!(
-            ImageKind::Pack.download(url).await,
+            ImageKind::Pack(DnsResolution::Doh).download(url).await,
             Err(ProjectImageError::InvalidUrl),
             "{url}"
         );
@@ -69,13 +70,31 @@ fn pack_connections_only_use_public_dns_answers() {
 }
 
 #[tokio::test]
+async fn artwork_uses_public_doh_answers_and_filters_fake_addresses_before_connecting() {
+    let host = "media.forgecdn.net";
+    let resolver = PackResolver(DohResolver::new(DohConfig::default()).unwrap());
+    let fake = [
+        "198.18.0.7:0".parse().unwrap(),
+        "[fdfe:dcba:9876::7]:0".parse().unwrap(),
+    ];
+    let public = "1.1.1.1:0".parse().unwrap();
+    resolver
+        .0
+        .cache_answer(host, fake.into_iter().chain([public]).collect());
+    let answers = resolver.resolve(host.parse().unwrap()).await.unwrap();
+    assert_eq!(answers.collect::<Vec<_>>(), [public]);
+    resolver.0.cache_answer(host, fake.to_vec());
+    assert!(resolver.resolve(host.parse().unwrap()).await.is_err());
+}
+
+#[tokio::test]
 async fn automatic_pack_images_reject_private_redirects() {
     let headers =
         "HTTP/1.1 302 Found\r\nLocation: https://192.168.1.1/image\r\nContent-Length: 0\r\n\r\n";
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/image", listener.local_addr().unwrap());
     let server = std::thread::spawn(move || serve_response(listener, headers, 0));
-    let client = image_client(ImageKind::Pack, allows_pack_image).unwrap();
+    let client = image_client(ImageKind::Pack(DnsResolution::System), allows_pack_image).unwrap();
     assert!(matches!(
         download(&client, &url).await,
         Err(ProjectImageError::Redirect(_))

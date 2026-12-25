@@ -26,7 +26,7 @@ pub async fn project_image(url: String) -> Result<Vec<u8>, ProjectImageError> {
 }
 
 pub(in crate::desktop) async fn pack_image(url: String) -> Result<Vec<u8>, ProjectImageError> {
-    download(url, ImageKind::Pack).await
+    download(url, ImageKind::Pack(axlauncher_worker::dns_resolution())).await
 }
 
 async fn download(url: String, kind: ImageKind) -> Result<Vec<u8>, ProjectImageError> {

@@ -254,6 +254,12 @@ address with a real request. The probes send no HTTP requests. A bandwidth
 cap disables speculative handshakes and learning. Metadata, account requests
 and room probes keep their own resolution policies.
 
+Modpack icons and covers follow the launcher's DNS setting. Their separate
+connection pools keep a DNS setting change effective on the next request.
+Only HTTPS URLs on the approved provider CDNs are eligible, including on
+redirects. Check all DNS answers for public addresses before connecting,
+including system answers returned when DoH is unavailable.
+
 Project description images use the system resolver so their external hosts follow
 the user's network routing. Their desktop service shares an HTTP connection pool
 and runtime, with up to eight active requests and a 15-second deadline covering
