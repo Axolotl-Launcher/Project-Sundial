@@ -127,7 +127,45 @@ fn primary_tiles(tile: impl Fn(Page) -> AnyElement) -> [AnyElement; 6] {
 }
 
 impl RootView {
-    pub(super) fn room_login(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn sync_panel_visibility(&mut self, page: Page, cx: &mut Context<'_, Self>) {
+        if (self.page == Page::Screenshots) != (page == Page::Screenshots) {
+            self.set_screenshots_visible(page == Page::Screenshots, cx);
+        }
+        if (self.page == Page::Rooms) != (page == Page::Rooms) {
+            self.rooms
+                .update(cx, |rooms, cx| rooms.set_visible(page == Page::Rooms, cx));
+        }
+        if (self.page == Page::Downloads) != (page == Page::Downloads) {
+            self.downloads
+                .update(cx, |view, cx| view.set_visible(page == Page::Downloads, cx));
+        }
+    }
+
+    fn room_connections(&self, cx: &mut Context<'_, Self>) -> AnyElement {
+        let back =
+            axlauncher_ui::library::button("rooms.back", axlauncher_ui::library::Tone::Normal, cx)
+                .label(tr(cx, "rooms.back"))
+                .debug_selector(|| "room-return".into())
+                .on_click(cx.listener(|v, _, window, cx| {
+                    v.navigation.return_to_rooms = false;
+                    v.select_page(Page::Rooms, window, cx);
+                }));
+        v_flex()
+            .gap_3()
+            .child(self.accounts.read(cx).connections())
+            .when(self.navigation.return_to_rooms, |col| {
+                col.child(h_flex().child(back))
+            })
+            .into_any_element()
+    }
+    pub(super) fn manage_room_connections(
+        &mut self,
+        _: &axlauncher_ui::Entity<rooms::RoomsPanel>,
+        _: &rooms::ManageConnections,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.navigation.return_to_rooms = true;
         self.reveal_setting(navigation::SettingsSection::Connections, window, cx);
         self.select_page(Page::Settings, window, cx);
     }
@@ -243,7 +281,7 @@ impl RootView {
             }
             Page::InstanceContent(_) => vec![self.render_instance_content(window, cx)],
             Page::Discover => vec![self.discover.clone().into_any_element()],
-            Page::Rooms => vec![self.rooms_page(window, cx)],
+            Page::Rooms => vec![self.rooms.clone().into_any_element()],
             Page::Lab => vec![self.lab.clone().into_any_element()],
             Page::Downloads => vec![self.downloads.clone().into_any_element()],
             Page::Accounts => vec![self.accounts.clone().into_any_element()],

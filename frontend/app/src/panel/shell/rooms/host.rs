@@ -7,14 +7,14 @@ use axlauncher_ui::{QuietSwitch, settings_disclosure};
 
 const HOST_SUPPORTED: bool = cfg!(all(windows, target_arch = "x86_64"));
 
-impl RootView {
+impl RoomsPanel {
     pub(super) fn host_form(
         &self,
         view: &Snapshot,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        let settings = match self.rooms.provider {
+        let settings = match self.provider {
             Provider::Terracotta => self.terracotta_host(view, window, cx),
             Provider::Sakura => self.sakura_host(view, window, cx),
         };
@@ -28,7 +28,7 @@ impl RootView {
     fn host_world(&self, view: &Snapshot) -> Option<&World> {
         if !HOST_SUPPORTED
             || !matches!(view.phase, Phase::Idle | Phase::Failed)
-            || self.rooms.provider == Provider::Sakura && view.cleanup
+            || self.provider == Provider::Sakura && view.cleanup
         {
             return None;
         }
@@ -43,7 +43,7 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        let advanced = self.rooms.advanced;
+        let advanced = self.advanced;
         let choice = chosen.unwrap_or_else(|| tr(cx, "rooms.auto"));
         let label = format!("{} · {choice}", tr(cx, "rooms.node-selection"));
         let toggle = button("room-advanced", Tone::Plain, cx)
@@ -53,7 +53,7 @@ impl RootView {
             .label(label)
             .toggled(advanced)
             .on_click(cx.listener(|v, _, window, cx| v.toggle_nodes(window, cx)));
-        let key = match self.rooms.provider {
+        let key = match self.provider {
             Provider::Terracotta => "terracotta-nodes",
             Provider::Sakura => "sakura-nodes",
         };
@@ -77,16 +77,13 @@ impl RootView {
     }
 
     fn toggle_nodes(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.rooms.advanced = !self.rooms.advanced;
-        if self.rooms.advanced {
-            self.rooms
-                .node_search
+        self.advanced = !self.advanced;
+        if self.advanced {
+            self.node_search
                 .update(cx, |input, cx| input.set_value("", window, cx));
-            self.rooms
-                .node_scroll
-                .set_offset(axlauncher_ui::Point::default());
+            self.node_scroll.set_offset(axlauncher_ui::Point::default());
             self.load_missing_nodes(cx);
-        } else if self.rooms.node_request {
+        } else if self.node_request {
             rooms::stop(&self.events);
         }
         cx.notify();
@@ -106,13 +103,7 @@ impl RootView {
             .debug_selector(|| "room-terracotta-panel".into())
             .child(self.peer_notice(cx))
             .child(self.room_file(Provider::Terracotta, cx))
-            .child(self.host_controls(
-                create,
-                self.rooms.candidate.map(|node| node.id),
-                view,
-                window,
-                cx,
-            ))
+            .child(self.host_controls(create, self.candidate.map(|node| node.id), view, window, cx))
             .into_any_element()
     }
 
@@ -124,8 +115,8 @@ impl RootView {
             Request::HostTerracotta {
                 world,
                 player: self.room_player(cx),
-                source: self.rooms.terra.clone(),
-                node: self.rooms.candidate,
+                source: self.terra.clone(),
+                node: self.candidate,
             },
             cx,
         );
@@ -143,7 +134,7 @@ impl RootView {
 
     fn room_signed_in(&mut self, id: ConnectionId, cx: &mut Context<'_, Self>) {
         if self.sakura_id(cx) == Some(id) {
-            self.rooms.problem = None;
+            self.problem = None;
             self.load_missing_nodes(cx);
             cx.notify();
         }
@@ -153,17 +144,17 @@ impl RootView {
         if login {
             self.sign_in_for_room(window, cx);
         } else {
-            self.rooms.returning = true;
-            self.room_login(window, cx);
+            cx.emit(ManageConnections);
         }
     }
 
     pub(super) fn load_missing_nodes(&mut self, cx: &mut Context<'_, Self>) {
         if !HOST_SUPPORTED
-            || self.page != Page::Rooms
-            || !self.rooms.advanced
-            || self.rooms.role != Role::Host
-            || self.rooms.provider != Provider::Sakura
+            || self.node_request
+            || !self.visible
+            || !self.advanced
+            || self.role != Role::Host
+            || self.provider != Provider::Sakura
         {
             return;
         }
@@ -185,7 +176,7 @@ impl RootView {
     ) -> AnyElement {
         let panel = self.accounts.read(cx).connections();
         let account = panel.read(cx);
-        let login = account.sakura_id().is_none() || self.rooms.problem == Some(Failure::Login);
+        let login = account.sakura_id().is_none() || self.problem == Some(Failure::Login);
         let action = account
             .room_button(login, cx)
             .on_click(cx.listener(move |v, _, w, cx| v.room_account(login, w, cx)));
@@ -219,11 +210,11 @@ impl RootView {
 
     fn room_protection(&self, selected: Option<&Selection>, cx: &Context<'_, Self>) -> AnyElement {
         let required = selected.is_some_and(Selection::requires_password);
-        let protected = required || self.rooms.protected;
+        let protected = required || self.protected;
         let switch = QuietSwitch::new("room-protection", tr(cx, "rooms.protect"), protected)
-            .disabled(required || self.rooms.node_request)
+            .disabled(required || self.node_request)
             .on_change(cx.listener(|v, on, _, cx| {
-                v.rooms.protected = *on;
+                v.protected = *on;
                 cx.notify();
             }));
         let help = if required {
@@ -249,15 +240,15 @@ impl RootView {
             return;
         };
         let selected = self.selected_sakura(&view, cx);
-        let protected = self.rooms.protected || selected.is_some_and(Selection::requires_password);
+        let protected = self.protected || selected.is_some_and(Selection::requires_password);
         let selection = selected
             .cloned()
             .map_or(SakuraNode::Automatic(owner), SakuraNode::Explicit);
-        self.rooms.protected = true;
+        self.protected = true;
         self.room_request(
             Request::HostSakura {
                 world,
-                source: self.rooms.frpc.clone(),
+                source: self.frpc.clone(),
                 selection,
                 protected,
             },

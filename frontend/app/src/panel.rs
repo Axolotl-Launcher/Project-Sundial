@@ -105,7 +105,7 @@ pub(crate) struct RootView {
     environment_feedback: environment::EnvironmentFeedback,
     language_picker: environment::LanguagePicker,
     activity: activity::ActivityLog,
-    rooms: shell::rooms::Form,
+    rooms: Entity<shell::rooms::RoomsPanel>,
     account_events: PanelSubscriptions,
     launch_controls: HashMap<PathBuf, axlauncher_core::desktop::launching::LaunchControl>,
     launch_watchers: HashMap<PathBuf, Task<()>>,

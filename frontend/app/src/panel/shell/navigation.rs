@@ -52,6 +52,7 @@ impl Default for SettingsNavigation {
 #[derive(Default)]
 pub(in crate::panel) struct Navigation {
     pub(super) settings: SettingsNavigation,
+    pub(super) return_to_rooms: bool,
     workflow: Option<MountedWorkflow>,
     pending: Option<(Page, motion::PageSlide)>,
     entrance: motion::PageSlide,
@@ -301,9 +302,7 @@ impl RootView {
         if self.home_page_is_open() && page != Page::Article {
             self.close_article();
         }
-        if (self.page == Page::Screenshots) != (page == Page::Screenshots) {
-            self.set_screenshots_visible(page == Page::Screenshots, cx);
-        }
+        self.sync_panel_visibility(page, cx);
         if page_changed {
             self.accounts.update(cx, |panel, cx| panel.dismiss_menu(cx));
         }
@@ -313,10 +312,6 @@ impl RootView {
         }
         if page_changed && matches!(page, Page::Instances | Page::InstanceContent(_)) {
             self.load_instance_artwork(cx);
-        }
-        if (self.page == Page::Downloads) != (page == Page::Downloads) {
-            self.downloads
-                .update(cx, |view, cx| view.set_visible(page == Page::Downloads, cx));
         }
         if page_changed && page == Page::Lab {
             self.lab

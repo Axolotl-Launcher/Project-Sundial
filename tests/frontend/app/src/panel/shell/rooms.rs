@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::super::{Page, RootView};
 use super::*;
 use axlauncher_ui::{AppContext, Palette, WindowOptions, kit, px, size};
 use gpui::{TestAppContext, VisualTestContext};
@@ -49,32 +50,28 @@ fn a_room_preview_needs_no_live_account_or_network() -> gpui::Result<()> {
     let bounds = window.debug_bounds("rooms-page").unwrap();
     assert!(bounds.left() > px(0.) && bounds.right() <= px(720.));
     let code = Invite::sakura_code("a.natfrp.io:25566#sample");
-    view.update_in(&mut window, |v, w, cx| {
-        v.rooms
-            .code
-            .update(cx, |s, cx| s.set_value(code.clone(), w, cx));
+    let panel = app.read(|cx| view.read(cx).rooms.clone());
+    panel.update_in(&mut window, |v, w, cx| {
+        v.code.update(cx, |s, cx| s.set_value(code.clone(), w, cx));
         assert!(v.prepare_join(cx).is_none());
     });
     assert_guest_form(&mut window);
     assert!(window.debug_bounds("room-preview").is_none());
-    view.update_in(&mut window, |v, w, cx| {
+    panel.update_in(&mut window, |v, w, cx| {
         v.change_provider(Provider::Sakura, w, cx);
-        assert!(v.rooms.code.read(cx).value().is_empty());
-        v.rooms
-            .code
-            .update(cx, |s, cx| s.set_value("bad url", w, cx));
+        assert!(v.code.read(cx).value().is_empty());
+        v.code.update(cx, |s, cx| s.set_value("bad url", w, cx));
         assert!(v.prepare_join(cx).is_none());
-        assert_eq!(v.rooms.problem, Some(Failure::Invite));
-        v.rooms
-            .code
+        assert_eq!(v.problem, Some(Failure::Invite));
+        v.code
             .update(cx, |s, cx| s.replace_all(code.clone(), w, cx));
         cx.notify();
     });
     assert_guest_form(&mut window);
     assert!(window.debug_bounds("room-preview").is_some());
-    view.update_in(&mut window, |v, _, cx| {
+    panel.update_in(&mut window, |v, _, cx| {
         let invite = v.prepare_join(cx).unwrap();
-        assert_eq!(v.rooms.code.read(cx).value().as_ref(), code);
+        assert_eq!(v.code.read(cx).value().as_ref(), code);
         assert_eq!(invite.destination(), "a.natfrp.io:25566");
         assert!(matches!(invite, Invite::Sakura {password: Some(p), ..} if p == "sample"));
         assert_eq!(rooms::snapshot(&v.events).phase, Phase::Idle);
@@ -83,12 +80,12 @@ fn a_room_preview_needs_no_live_account_or_network() -> gpui::Result<()> {
     assert!(window.debug_bounds("rooms-page").unwrap().right() <= px(720.));
     assert!(window.debug_bounds("room-helper-options").is_none());
     assert!(window.debug_bounds("room-password").is_none());
-    view.update_in(&mut window, |v, w, cx| {
+    panel.update_in(&mut window, |v, w, cx| {
         v.cancel_room_request(w, cx);
-        assert!(v.rooms.code.read(cx).value().is_empty());
-        v.rooms.code.update(cx, |s, cx| s.set_value(code, w, cx));
+        assert!(v.code.read(cx).value().is_empty());
+        v.code.update(cx, |s, cx| s.set_value(code, w, cx));
         v.change_role(Role::Host, w, cx);
-        assert!(v.rooms.code.read(cx).value().is_empty());
+        assert!(v.code.read(cx).value().is_empty());
         v.change_role(Role::Guest, w, cx);
     });
     assert_guest_form(&mut window);
@@ -108,18 +105,18 @@ fn room_projection_is_ready_without_accounts_and_survives_repeated_visits() -> g
     let input = app.read(|cx| {
         let v = view.read(cx);
         assert!(v.accounts.read(cx).desktop().is_none());
-        assert_eq!(v.rooms.subscriptions.len(), 1);
+        assert_eq!(v.rooms.read(cx).subscriptions.len(), 1);
         assert_eq!(rooms::snapshot(&v.events).phase, Phase::Idle);
-        v.rooms.code.entity_id()
+        v.rooms.read(cx).code.entity_id()
     });
     for page in [Page::Rooms, Page::Home, Page::Rooms] {
         view.update_in(&mut window, |v, w, cx| v.select_page(page, w, cx));
         draw(&mut window);
         app.read(|cx| {
             let v = view.read(cx);
-            assert_eq!(v.rooms.subscriptions.len(), 1);
-            assert_eq!(v.rooms.code.entity_id(), input);
-            assert!(v.rooms.discovery.is_none());
+            assert_eq!(v.rooms.read(cx).subscriptions.len(), 1);
+            assert_eq!(v.rooms.read(cx).code.entity_id(), input);
+            assert!(v.rooms.read(cx).discovery.is_none());
         });
     }
     app.quit();
@@ -178,7 +175,7 @@ fn node_filter_keeps_selection_by_identity_and_resets_on_reopen() -> gpui::Resul
     assert!(window.debug_bounds("zk1").is_some());
     click(&mut window, "zk2");
     assert_eq!(
-        app.read(|cx| view.read(cx).rooms.candidate),
+        app.read(|cx| view.read(cx).rooms.read(cx).candidate),
         Node::lookup("zk2")
     );
     click(&mut window, "room-advanced");
@@ -193,7 +190,7 @@ fn node_filter_keeps_selection_by_identity_and_resets_on_reopen() -> gpui::Resul
             && row.label().is_some_and(|label| label.contains("zk2"))));
     });
     click(&mut window, "auto");
-    assert!(app.read(|cx| view.read(cx).rooms.candidate.is_none()));
+    assert!(app.read(|cx| view.read(cx).rooms.read(cx).candidate.is_none()));
     app.quit();
     Ok(())
 }
@@ -244,44 +241,43 @@ fn sakura_discovers_worlds_until_switching_roles_or_leaving_rooms() -> gpui::Res
     let app = TestAppContext::single();
     let (mut window, view) = rooms_window(&app, crate::Startup::from_snapshot(snapshot))?;
     window.simulate_resize(size(px(720.), px(850.)));
-    view.update_in(&mut window, |v, w, cx| {
-        v.select_page(Page::Rooms, w, cx);
-        assert!(v.rooms.discovery.is_none());
-        v.rooms.provider = Provider::Sakura;
+    view.update_in(&mut window, |v, w, cx| v.select_page(Page::Rooms, w, cx));
+    let panel = app.read(|cx| view.read(cx).rooms.clone());
+    panel.update_in(&mut window, |v, w, cx| {
+        assert!(v.discovery.is_none());
+        v.provider = Provider::Sakura;
         v.change_role(Role::Host, w, cx);
     });
     draw(&mut window);
     assert!(window.debug_bounds("room-sakura-panel").is_some());
     assert!(window.debug_bounds("room-node-panel").is_none());
-    assert!(app.read(|cx| view.read(cx).rooms.discovery.is_some()));
+    assert!(app.read(|cx| panel.read(cx).discovery.is_some()));
     assert!(window.debug_bounds("room-port-input").is_none());
     click(&mut window, "room-manual-port");
     assert!(window.debug_bounds("room-port-input").is_some());
-    view.update_in(&mut window, |v, w, cx| {
-        v.rooms
-            .port
-            .update(cx, |s, cx| s.replace_all("70000", w, cx));
+    panel.update_in(&mut window, |v, w, cx| {
+        v.port.update(cx, |s, cx| s.replace_all("70000", w, cx));
     });
     draw(&mut window);
     assert!(window.debug_bounds("room-port-error").is_some());
-    assert!(app.read(|cx| view.read(cx).rooms.discovery.is_none()));
-    view.update_in(&mut window, |v, w, cx| {
-        v.rooms.port.update(cx, |s, cx| s.replace_all("", w, cx));
+    assert!(app.read(|cx| panel.read(cx).discovery.is_none()));
+    panel.update_in(&mut window, |v, w, cx| {
+        v.port.update(cx, |s, cx| s.replace_all("", w, cx));
     });
     draw(&mut window);
     assert!(window.debug_bounds("room-port-error").is_none());
-    assert!(app.read(|cx| view.read(cx).rooms.discovery.is_some()));
+    assert!(app.read(|cx| panel.read(cx).discovery.is_some()));
 
-    view.update_in(&mut window, |v, w, cx| v.change_role(Role::Guest, w, cx));
+    panel.update_in(&mut window, |v, w, cx| v.change_role(Role::Guest, w, cx));
     draw(&mut window);
-    assert!(app.read(|cx| view.read(cx).rooms.discovery.is_none()));
+    assert!(app.read(|cx| panel.read(cx).discovery.is_none()));
     assert!(window.debug_bounds("room-invite-panel").is_some());
-    view.update_in(&mut window, |v, w, cx| v.change_role(Role::Host, w, cx));
-    assert!(app.read(|cx| view.read(cx).rooms.discovery.is_some()));
+    panel.update_in(&mut window, |v, w, cx| v.change_role(Role::Host, w, cx));
+    assert!(app.read(|cx| panel.read(cx).discovery.is_some()));
     view.update_in(&mut window, |v, w, cx| v.select_page(Page::Settings, w, cx));
-    assert!(app.read(|cx| view.read(cx).rooms.discovery.is_none()));
+    assert!(app.read(|cx| panel.read(cx).discovery.is_none()));
     view.update_in(&mut window, |v, w, cx| v.select_page(Page::Rooms, w, cx));
-    assert!(app.read(|cx| view.read(cx).rooms.discovery.is_some()));
+    assert!(app.read(|cx| panel.read(cx).discovery.is_some()));
     app.quit();
     Ok(())
 }
@@ -294,6 +290,9 @@ struct RoomSession {
 impl axlauncher_ui::Render for RoomSession {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         self.root
+            .read(cx)
+            .rooms
+            .clone()
             .update(cx, |v, cx| v.rooms_view(&self.session, window, cx))
     }
 }

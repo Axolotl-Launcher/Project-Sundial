@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Local draft for the room controlled by the desktop session.
-use super::{Page, RootView};
 use crate::event_subscriptions::PanelSubscriptions;
 use crate::i18n::tr;
+use crate::panel::accounts::AccountsPanel;
 use axlauncher_core::desktop::accounts::external::ConnectionId;
-use axlauncher_core::desktop::events::{EventScope, EventView};
+use axlauncher_core::desktop::events::{DesktopEvents, EventScope, EventView};
 use axlauncher_core::desktop::rooms::{self, Failure, Invite, Node, Phase, Request, Snapshot};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -37,7 +37,13 @@ enum Role {
     Guest,
 }
 
-pub(in crate::panel) struct Form {
+pub(in crate::panel) struct ManageConnections;
+impl axlauncher_ui::EventEmitter<ManageConnections> for RoomsPanel {}
+
+pub(in crate::panel) struct RoomsPanel {
+    events: DesktopEvents,
+    accounts: Entity<AccountsPanel>,
+    visible: bool,
     subscriptions: PanelSubscriptions,
     window: AnyWindowHandle,
     role: Role,
@@ -56,13 +62,20 @@ pub(in crate::panel) struct Form {
     selected: Option<(ConnectionId, u32)>,
     node_request: bool,
     protected: bool,
-    returning: bool,
     ending: bool,
     problem: Option<Failure>,
 }
-impl Form {
-    pub(in crate::panel) fn new(window: &mut Window, cx: &mut App) -> Self {
-        Self {
+impl RoomsPanel {
+    pub(in crate::panel) fn create(
+        events: &DesktopEvents,
+        accounts: &Entity<AccountsPanel>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Entity<Self> {
+        cx.new(|cx| Self {
+            events: events.clone(),
+            accounts: accounts.clone(),
+            visible: false,
             subscriptions: PanelSubscriptions::new(EventScope::System),
             window: window.window_handle(),
             role: Role::Guest,
@@ -86,10 +99,9 @@ impl Form {
             selected: None,
             node_request: false,
             protected: true,
-            returning: false,
             ending: false,
             problem: None,
-        }
+        })
     }
 
     fn clear_invite(&self, window: &mut Window, cx: &mut App) {
@@ -103,7 +115,7 @@ impl Form {
         }
     }
 }
-impl RootView {
+impl RoomsPanel {
     fn room_player(&self, cx: &App) -> String {
         self.accounts
             .read(cx)
@@ -132,21 +144,19 @@ impl RootView {
             .child(tr(cx, key))
             .into_any_element()
     }
-    pub(in crate::panel) fn bind_rooms(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        cx.subscribe_self(|v, _: &Page, cx| v.room_page_changed(cx))
+    pub(in crate::panel) fn initialize(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        cx.observe(&self.accounts, |_, _, cx| cx.notify()).detach();
+        cx.subscribe_in(&self.port, window, Self::port_input)
             .detach();
-        cx.subscribe_in(&self.rooms.port, window, Self::port_input)
+        cx.subscribe_in(&self.code, window, Self::invite_input)
             .detach();
-        cx.subscribe_in(&self.rooms.code, window, Self::invite_input)
+        cx.subscribe(&self.node_search, Self::node_search_changed)
             .detach();
-        cx.subscribe(&self.rooms.node_search, Self::node_search_changed)
-            .detach();
-        self.rooms
-            .subscriptions
+        self.subscriptions
             .subscribe(&self.events, "room-changed", Self::room_changed, cx);
         let connections = self.accounts.read(cx).connections();
         cx.observe(&connections, |v, panel, cx| {
-            v.rooms.observe_sakura(panel.read(cx).sakura_id());
+            v.observe_sakura(panel.read(cx).sakura_id());
             cx.notify();
         })
         .detach();
@@ -162,7 +172,7 @@ impl RootView {
         self.observe_room(&view, cx);
         self.watch_world(cx);
         if matches!(view.phase, Phase::Idle | Phase::Failed) {
-            self.rooms.node_request = false;
+            self.node_request = false;
         }
         if view.phase == Phase::Idle {
             self.load_missing_nodes(cx);
@@ -174,33 +184,27 @@ impl RootView {
         cx.notify();
     }
     fn room_request(&mut self, request: Request, cx: &mut Context<'_, Self>) {
-        self.rooms.ending = false;
+        self.ending = false;
         let nodes = matches!(request, Request::Nodes | Request::Probe);
-        self.rooms.problem =
-            rooms::start(&self.events, self.accounts.read(cx).desktop(), request).err();
-        if self.rooms.problem.is_none() {
-            self.rooms.node_request = nodes;
+        self.problem = rooms::start(&self.events, self.accounts.read(cx).desktop(), request).err();
+        if self.problem.is_none() {
+            self.node_request = nodes;
         }
         cx.notify();
     }
-    pub(in crate::panel) fn room_connections(&self, cx: &mut Context<'_, Self>) -> AnyElement {
-        let back =
-            Self::room_action("rooms.back", false, cx).on_click(cx.listener(|v, _, window, cx| {
-                v.rooms.returning = false;
-                v.select_page(Page::Rooms, window, cx);
-            }));
-        v_flex()
-            .gap_3()
-            .child(self.accounts.read(cx).connections())
-            .when(self.rooms.returning, |col| col.child(h_flex().child(back)))
-            .into_any_element()
+    pub(in crate::panel) fn set_visible(&mut self, visible: bool, cx: &mut Context<'_, Self>) {
+        self.visible = visible;
+        self.room_page_changed(cx);
+        cx.notify();
     }
-    pub(in crate::panel) fn rooms_page(
-        &self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
-        self.rooms_view(&rooms::snapshot(&self.events), window, cx)
+
+    fn menu_action(
+        owner: axlauncher_ui::WeakEntity<Self>,
+        apply: impl Fn(&mut Self, &mut Window, &mut Context<'_, Self>) + 'static,
+    ) -> impl Fn(&mut Window, &mut App) {
+        move |window, cx| {
+            owner.update(cx, |view, cx| apply(view, window, cx)).ok();
+        }
     }
 
     fn rooms_view(
@@ -212,7 +216,7 @@ impl RootView {
         let layout = PageLayout::new(window);
         let mut drafting = false;
         let content = match view.phase {
-            Phase::Preparing | Phase::Stopping if !self.rooms.node_request => {
+            Phase::Preparing | Phase::Stopping if !self.node_request => {
                 self.room_progress(view.phase, cx)
             }
             Phase::DownloadingTerracotta
@@ -236,10 +240,9 @@ impl RootView {
         let body = layout
             .body()
             .gap_3()
-            .when(
-                view.cleanup && self.rooms.provider == Provider::Sakura,
-                |col| col.child(self.cleanup_notice(view, cx)),
-            )
+            .when(view.cleanup && self.provider == Provider::Sakura, |col| {
+                col.child(self.cleanup_notice(view, cx))
+            })
             .child(content);
         v_flex()
             .debug_selector(|| "rooms-page".into())
@@ -248,7 +251,7 @@ impl RootView {
             .min_h_0()
             .child(heading)
             .child(page_scroll("rooms-scroll", body))
-            .when(self.rooms.provider == Provider::Terracotta, |page| {
+            .when(self.provider == Provider::Terracotta, |page| {
                 page.child(Self::terracotta_credit(cx))
             })
             .into_any_element()
@@ -258,7 +261,7 @@ impl RootView {
         QuietTabs::segmented("room-role")
             .tab(None, tr(cx, "rooms.guest"))
             .tab(None, tr(cx, "rooms.host"))
-            .selected_index(usize::from(self.rooms.role == Role::Host))
+            .selected_index(usize::from(self.role == Role::Host))
             .on_change(cx.listener(|v, ix, w, cx| {
                 v.change_role([Role::Guest, Role::Host][*ix], w, cx);
             }))
@@ -272,16 +275,15 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
         let wide = layout.content_width() >= axlauncher_ui::px(900.);
-        let form = match self.rooms.role {
+        let form = match self.role {
             Role::Host => self.host_form(view, window, cx),
             Role::Guest => self.guest_form(wide, cx),
         };
         v_flex()
             .gap_3()
             .when_some(
-                self.rooms.problem.filter(|err| {
-                    *err != Failure::Cleanup || self.rooms.provider == Provider::Sakura
-                }),
+                self.problem
+                    .filter(|err| *err != Failure::Cleanup || self.provider == Provider::Sakura),
                 |col, err| {
                     col.child(
                         h_flex()
@@ -315,7 +317,7 @@ impl RootView {
 
     fn room_progress(&self, phase: Phase, cx: &Context<'_, Self>) -> AnyElement {
         let message: axlauncher_ui::SharedString = match phase {
-            Phase::Preparing if self.rooms.node_request => tr(cx, "rooms.loading-nodes").into(),
+            Phase::Preparing if self.node_request => tr(cx, "rooms.loading-nodes").into(),
             Phase::DownloadingTerracotta => tr(cx, "rooms.downloading-terra").into(),
             Phase::DownloadingSakura => tr(cx, "rooms.downloading-frpc").into(),
             Phase::Opening => tr(cx, "rooms.opening").into(),
@@ -339,11 +341,11 @@ impl RootView {
         .into_any_element()
     }
     fn cancel_room_request(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.rooms.role == Role::Guest {
-            self.rooms.clear_invite(window, cx);
+        if self.role == Role::Guest {
+            self.clear_invite(window, cx);
         }
-        if self.rooms.node_request {
-            self.rooms.advanced = false;
+        if self.node_request {
+            self.advanced = false;
         }
         rooms::stop(&self.events);
         cx.notify();
@@ -364,6 +366,12 @@ impl RootView {
     fn room_page_changed(&mut self, cx: &mut Context<'_, Self>) {
         self.watch_world(cx);
         self.load_missing_nodes(cx);
+    }
+}
+
+impl axlauncher_ui::Render for RoomsPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        self.rooms_view(&rooms::snapshot(&self.events), window, cx)
     }
 }
 
