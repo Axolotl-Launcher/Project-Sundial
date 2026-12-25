@@ -38,14 +38,14 @@ fn duplicate_profile_ids_keep_images_and_edits_in_their_own_directories() -> gpu
     let lifecycle = DesktopLifecycle::start()?;
     let mut art = super::Artwork::default();
     let app = TestAppContext::single();
-    for entry in entries.iter().rev() {
+    for (index, entry) in entries.iter().rev().enumerate() {
         let request = art.begin_edit(entry, cover).unwrap();
         let image =
             futures::executor::block_on(load_artwork(cover, &lifecycle.events(), entry)).unwrap();
         app.update(|cx| {
             let decoded =
                 image.map(|image| super::CachedImage::decode(image, cx.svg_renderer()).unwrap());
-            assert!(art.complete(request, Some(Ok(decoded)), cx));
+            assert_eq!(art.complete(request, Some(Ok(decoded)), cx), index == 0);
         });
     }
     for entry in &entries {
@@ -60,6 +60,7 @@ fn duplicate_profile_ids_keep_images_and_edits_in_their_own_directories() -> gpu
             super::Image::from_bytes(super::ImageFormat::Png, expected.to_vec()).id()
         );
     }
+    art.begin_frame();
     let edit = art.begin_edit(&entries[0], cover).unwrap();
     assert!(!art.state(&entries[1], cover).unwrap().busy());
     app.update(|cx| assert!(art.complete(edit, Some(Ok(None)), cx)));
@@ -225,16 +226,17 @@ fn shared_pixels_outlive_a_reset_but_not_the_last_visible_owner() -> gpui::Resul
         super::ArtworkImage::Custom(png.to_vec()),
         super::ArtworkImage::Pack(png.to_vec()),
     ];
-    for (entry, source) in entries.iter().zip(sources) {
+    for (index, (entry, source)) in entries.iter().zip(sources).enumerate() {
         let key = art.begin_edit(entry, cover).unwrap();
         app.update(|cx| {
             let image = super::CachedImage::decode(source, cx.svg_renderer()).unwrap();
-            assert!(art.complete(key, Some(Ok(Some(image))), cx));
+            assert_eq!(art.complete(key, Some(Ok(Some(image))), cx), index == 0);
         });
     }
     assert!(art.state(&entries[0], cover).unwrap().can_reset());
     assert!(!art.state(&entries[1], cover).unwrap().can_reset());
     let pixels = std::sync::Arc::downgrade(&art.image(&entries[0], cover).unwrap());
+    art.begin_frame();
     let reset = art.begin_edit(&entries[0], cover).unwrap();
     app.update(|cx| assert!(art.complete(reset, Some(Ok(None)), cx)));
     assert!(pixels.upgrade().is_some());

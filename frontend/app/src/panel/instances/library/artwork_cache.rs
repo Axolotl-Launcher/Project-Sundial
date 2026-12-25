@@ -9,9 +9,7 @@ use axlauncher_ui::{
     AnyElement, App, Div, FontWeight, Image, ImageFormat, Img, IntoElement, ObjectFit, Pixels, div,
     img, library, project_cover, px,
 };
-use axlauncher_ui::{
-    RenderImage, Task, WeakEntity, defer_drop_image, kit::base::ElementExt as _, prelude::*,
-};
+use axlauncher_ui::{RenderImage, Task, defer_drop_image, kit::base::ElementExt as _, prelude::*};
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
@@ -64,7 +62,7 @@ impl ArtKey {
 pub(super) struct Artwork {
     entries: HashMap<ArtKey, ArtState>,
     visible: Rc<RefCell<Vec<ArtKey>>>,
-    pub(super) notified: bool,
+    notified: bool,
 }
 
 #[derive(Default)]
@@ -159,6 +157,11 @@ impl Artwork {
         Some(Request { key, token })
     }
 
+    pub(super) fn begin_frame(&mut self) {
+        self.notified = false;
+    }
+
+    /// Only the first accepted completion in a frame needs to request another draw.
     pub(super) fn complete(
         &mut self,
         request: Request,
@@ -189,7 +192,7 @@ impl Artwork {
                 state.image = image;
             }
         }
-        true
+        !std::mem::replace(&mut self.notified, true)
     }
 
     fn share(&self, image: &mut CachedImage) {
@@ -326,26 +329,14 @@ impl Artwork {
         self.track(badge, entry, InstanceArt::Icon)
     }
 
-    pub(super) fn picker_art(
-        owner: WeakEntity<super::RootView>,
-        entry: &Instance,
-    ) -> impl Fn(&App) -> AnyElement + use<> {
+    pub(super) fn picker_art(entry: &Instance) -> impl Fn(&Self, &App) -> AnyElement + use<> {
         let key = ArtKey::new(entry, InstanceArt::Icon);
         let letters = initials(entry);
-        move |cx| Self::picker_tile(&owner, &key, &letters, cx)
+        move |art, cx| art.picker_tile(&key, &letters, cx)
     }
 
-    fn picker_tile(
-        owner: &WeakEntity<super::RootView>,
-        key: &ArtKey,
-        letters: &str,
-        cx: &App,
-    ) -> AnyElement {
-        let Some(root) = owner.upgrade() else {
-            return div().into_any_element();
-        };
-        let art = &root.read(cx).library.art;
-        let icon = art
+    fn picker_tile(&self, key: &ArtKey, letters: &str, cx: &App) -> AnyElement {
+        let icon = self
             .entries
             .get(key)
             .and_then(|state| state.image.as_ref())
@@ -362,7 +353,7 @@ impl Artwork {
             .text_sm()
             .when(icon.is_none(), |well| well.child(letters.to_owned()))
             .children(icon.map(|image| rounded_image(img(image), px(9.))));
-        art.watch(tile, key.clone()).into_any_element()
+        self.watch(tile, key.clone()).into_any_element()
     }
 }
 

@@ -32,7 +32,7 @@ impl RootView {
         window: &Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.library.art.notified = false;
+        self.library.art.begin_frame();
         // Dialogs, menus and the underlying page contribute to the same frame.
         cx.defer_in(window, |view, _, cx| view.load_visible_artwork(cx));
     }
@@ -81,9 +81,7 @@ impl RootView {
         result: ArtworkResult<CachedImage>,
         cx: &mut Context<'_, Self>,
     ) {
-        let art = &mut self.library.art;
-        if art.complete(request, result, cx) && !art.notified {
-            art.notified = true;
+        if self.library.art.complete(request, result, cx) {
             cx.notify();
         }
     }

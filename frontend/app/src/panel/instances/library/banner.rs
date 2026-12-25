@@ -40,7 +40,13 @@ impl RootView {
         owner: axlauncher_ui::WeakEntity<Self>,
         entry: &Instance,
     ) -> impl Fn(&axlauncher_ui::App) -> AnyElement + use<> {
-        super::artwork_cache::Artwork::picker_art(owner, entry)
+        let tile = super::artwork_cache::Artwork::picker_art(entry);
+        move |cx| {
+            owner.upgrade().map_or_else(
+                || div().into_any_element(),
+                |root| tile(&root.read(cx).library.art, cx),
+            )
+        }
     }
 
     pub(in crate::panel) fn instance_banner(
