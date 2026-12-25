@@ -43,6 +43,13 @@ export const DEBT_MARKERS =
   "\\b(?:" +
   ["TO" + "DO", "FIX" + "ME", "HA" + "CK", "X" + "XX"].join("|") +
   ")\\b";
+export const FRONTEND_CLIPPING_CALL =
+  "\\.(?:overflow_hidden|overflow_y_scrollbar|overflow_y_scroll|overflow_x_scrollbar|overflow_x_scroll|overflow_scroll)\\s*\\(";
+export const RAW_DIALOG_OPEN = "\\.(?:open_dialog|open_alert_dialog)\\s*\\(";
+const DIALOG_HELPER_FILES = new Set([
+  "frontend/ui/src/overlays.rs",
+  "frontend/content-render/src/image_preview.rs",
+]);
 
 export const FILE_THRESHOLD_400 = 400;
 export const FILE_THRESHOLD_450 = 450;
@@ -85,6 +92,23 @@ export function productMetric(
   source: string,
 ): (snapshot: RepositorySnapshot) => MetricValue {
   return (snapshot) => scan(snapshot, productionRustFiles(snapshot), source, true);
+}
+
+export function frontendClippingCalls(
+  snapshot: RepositorySnapshot,
+): MetricValue {
+  const files = productionRustFiles(snapshot).filter((file) =>
+    file.startsWith("frontend/"),
+  );
+  return scan(snapshot, files, FRONTEND_CLIPPING_CALL, true);
+}
+
+export function rawDialogOpens(snapshot: RepositorySnapshot): MetricValue {
+  const files = productionRustFiles(snapshot).filter(
+    (file) =>
+      file.startsWith("frontend/") && !DIALOG_HELPER_FILES.has(file),
+  );
+  return scan(snapshot, files, RAW_DIALOG_OPEN, true);
 }
 
 export function panicFamily(snapshot: RepositorySnapshot): MetricValue {

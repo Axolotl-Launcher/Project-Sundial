@@ -382,6 +382,7 @@ fn node_viewport(list: Div, scroll: ScrollHandle) -> Div {
         .w_full()
         .max_h(px(320.))
         .overflow_y_scroll()
+        .py_1()
         .restrict_scroll_to_axis()
         .track_scroll(&scroll);
     div()

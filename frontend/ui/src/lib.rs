@@ -127,8 +127,8 @@ pub use menu::{
     quiet_filter_dropdown,
 };
 pub use overlays::{
-    ConfirmationKind, dialog_smoke, open_quiet_confirmation, open_quiet_dialog, quiet_popover,
-    quiet_popover_at, quiet_view_popover,
+    ConfirmationKind, DIALOG_RING_ROOM, QuietDialog, dialog_smoke, open_quiet_confirmation,
+    open_quiet_dialog, quiet_dialog_body, quiet_popover, quiet_popover_at, quiet_view_popover,
 };
 pub use page::{PageLayout, settings_disclosure, settings_transition};
 pub use page_scroll::{PageScroll, page_scroll};

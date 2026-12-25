@@ -92,7 +92,7 @@ fn sign_in_controls_keep_room_for_outward_focus_rings() -> gpui::Result<()> {
     test.update(|w, cx| {
         w.draw(cx).clear(cx);
     });
-    let body = test.debug_bounds("account-dialog-body").unwrap();
+    let body = test.debug_bounds("quiet-dialog-body").unwrap();
     let close = test.debug_bounds("account-dialog-close").unwrap();
     let microsoft = test.debug_bounds("add-microsoft-account").unwrap();
     assert!(close.top() - body.top() >= px(3.));

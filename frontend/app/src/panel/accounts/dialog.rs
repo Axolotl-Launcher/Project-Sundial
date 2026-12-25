@@ -161,10 +161,6 @@ impl AccountsPanel {
         v_flex()
             .w_full()
             .gap_4()
-            // Outward focus rings need room inside the dialog's scrolling body,
-            // which clips at its own bounds.
-            .py_1()
-            .debug_selector(|| "account-dialog-body".into())
             .child(header)
             .when_some(self.error.clone(), |body, error| {
                 body.child(div().text_sm().text_color(cx.theme().danger).child(error))

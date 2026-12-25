@@ -63,6 +63,7 @@ impl RootView {
                         .debug_selector(|| "instance-settings".into())
                         .max_h(height)
                         .overflow_y_scrollbar()
+                        .py_1()
                         .child(content),
                 )
         });

@@ -38,9 +38,11 @@ import {
   allRust,
   filesAtLeast,
   filesOver,
+  frontendClippingCalls,
   nonCommentLines,
   panicFamily,
   productMetric,
+  rawDialogOpens,
   rustTestsUnder,
   scanMetric,
   testRust,
@@ -52,7 +54,7 @@ import { typeScriptMetric } from "./ratchet-typescript.ts";
 import type { Direction, MetricValue } from "./ratchet-types.ts";
 
 export const SCHEMA_VERSION = 1;
-export const COUNTER_VERSION = 15;
+export const COUNTER_VERSION = 16;
 
 export interface MetricDefinition {
   readonly name: string;
@@ -280,6 +282,18 @@ export const METRIC_DEFINITIONS: readonly MetricDefinition[] = [
     "ceiling",
     "Explicit any uses in tracked TypeScript types and assertions.",
     typeScriptMetric("ts_any"),
+  ),
+  metric(
+    "ui_overflow_clipping",
+    "ceiling",
+    "Clipping calls (overflow_hidden and overflow_*scroll*) in production frontend Rust; each site can clip an outward focus ring.",
+    frontendClippingCalls,
+  ),
+  metric(
+    "ui_raw_dialog_opens",
+    "ceiling",
+    "Raw window.open_dialog/open_alert_dialog calls in production frontend Rust outside the quiet dialog helpers.",
+    rawDialogOpens,
   ),
   metric(
     "rust_test_count",

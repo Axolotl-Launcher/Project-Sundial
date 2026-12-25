@@ -83,7 +83,7 @@ impl UpgradeEditor {
     }
 
     fn body(&self, cx: &mut Context<'_, Self>) -> Div {
-        let body = v_flex().size_full().min_h_0().gap_3();
+        let body = v_flex().size_full().min_h_0().gap_3().px_1();
         match &self.phase {
             Phase::Choose(error) => body.child(self.choose(error.as_deref(), cx)),
             Phase::Planning(target) => body
