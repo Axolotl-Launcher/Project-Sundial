@@ -155,3 +155,41 @@ fn sparse_regions_and_overflowing_indices_are_rejected() {
         u32::MAX
     );
 }
+
+fn counts(doc: &PreviewSession) -> Vec<(&str, u64)> {
+    doc.materials()
+        .iter()
+        .map(|m| (m.name.as_str(), m.count))
+        .collect()
+}
+
+#[test]
+fn material_lists_merge_states_and_keep_a_stable_order_across_edits() {
+    use PreviewTransform::{RotateClockwise, RotateCounterClockwise};
+    let original = container_session();
+    assert_eq!(
+        counts(&original),
+        [("minecraft:stone", 4), ("minecraft:chest", 1)]
+    );
+    let same = replace(&original, [9, 2, -4], "minecraft:stone");
+    assert_eq!(counts(&same), counts(&original));
+    let a = replace(&same, [9, 2, -4], "minecraft:oak_log[axis=x]");
+    let b = replace(&a, [10, 2, -4], "minecraft:oak_log[axis=z]");
+    let expected = [
+        ("minecraft:oak_log", 2),
+        ("minecraft:stone", 2),
+        ("minecraft:chest", 1),
+    ];
+    assert_eq!(counts(&b), expected);
+    let rotated = b.transform(RotateClockwise).unwrap();
+    let restored = rotated.transform(RotateCounterClockwise).unwrap();
+    for doc in [&b, &rotated, &restored] {
+        assert_eq!(counts(doc), expected);
+        assert_eq!(doc.metadata().block_count, 5);
+        assert_eq!(counts(&round_trip(doc, true)), expected);
+        assert_eq!(counts(&round_trip(doc, false)), expected);
+    }
+    let deleted = replace(&restored, [8, 2, -4], "minecraft:air");
+    assert_eq!(counts(&deleted), expected[..2]);
+    assert_eq!(deleted.metadata().block_count, 4);
+}

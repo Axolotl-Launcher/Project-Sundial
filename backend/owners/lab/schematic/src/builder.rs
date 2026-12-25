@@ -193,26 +193,6 @@ pub(super) fn bounds(regions: &[SessionRegion]) -> Result<([i32; 3], [i32; 3], [
     Ok((min, max, size))
 }
 
-fn materials(palette: &[PreviewBlockState], counts: &HashMap<u32, u64>) -> Vec<PreviewMaterial> {
-    let mut materials_by_name = HashMap::<String, u64>::new();
-    for (index, count) in counts {
-        if let Some(state) = palette.get(*index as usize) {
-            *materials_by_name.entry(state.name.clone()).or_default() += count;
-        }
-    }
-    let mut materials = materials_by_name
-        .into_iter()
-        .map(|(name, count)| PreviewMaterial { name, count })
-        .collect::<Vec<_>>();
-    materials.sort_by(|left, right| {
-        right
-            .count
-            .cmp(&left.count)
-            .then_with(|| left.name.cmp(&right.name))
-    });
-
-    materials
-}
 impl SessionRegion {
     fn remove(&mut self, position: [i32; 3], index: usize) -> bool {
         let Some(chunk) = self.chunks.get_mut(&position) else {

@@ -4,7 +4,7 @@
 use super::*;
 impl PreviewSession {
     pub(super) fn refresh_manifest(&mut self) {
-        let mut material_counts = HashMap::<String, u64>::new();
+        let mut material_counts = HashMap::new();
         let mut block_count = 0u64;
         for region in &mut self.regions {
             region.manifest.block_count = region
@@ -26,7 +26,7 @@ impl PreviewSession {
                 .manifest
                 .chunks
                 .sort_by_key(|chunk| (chunk.position[1], chunk.position[2], chunk.position[0]));
-            count_materials(region, &self.manifest.palette, &mut material_counts);
+            count_materials(region, &mut material_counts);
         }
         self.manifest.block_count = block_count;
         self.manifest.regions = self
@@ -34,16 +34,7 @@ impl PreviewSession {
             .iter()
             .map(|region| region.manifest.clone())
             .collect();
-        self.manifest.materials = material_counts
-            .into_iter()
-            .map(|(name, count)| PreviewMaterial { name, count })
-            .collect();
-        self.manifest.materials.sort_by(|left, right| {
-            right
-                .count
-                .cmp(&left.count)
-                .then_with(|| left.name.cmp(&right.name))
-        });
+        self.manifest.materials = materials(&self.manifest.palette, &material_counts);
     }
 
     pub(super) fn litematic_root(&self) -> Option<&NbtCompound> {
@@ -216,21 +207,4 @@ fn move_region(
     ];
 
     Ok(transformed)
-}
-
-fn count_materials(
-    region: &SessionRegion,
-    palette: &[PreviewBlockState],
-    material_counts: &mut HashMap<String, u64>,
-) {
-    for &index in region
-        .chunks
-        .values()
-        .flat_map(|c| c.blocks.iter())
-        .filter(|&&v| v != 0)
-    {
-        *material_counts
-            .entry(palette[index as usize].name.clone())
-            .or_default() += 1;
-    }
 }

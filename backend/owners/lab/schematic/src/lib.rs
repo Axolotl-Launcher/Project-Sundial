@@ -377,6 +377,8 @@ mod decode;
 use decode::*;
 mod sponge;
 use sponge::*;
+mod materials;
+use materials::{count_materials, materials};
 mod builder;
 use builder::palette_indices;
 mod orientation;
