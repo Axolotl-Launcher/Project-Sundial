@@ -315,6 +315,7 @@ impl RootView {
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         self.flush_toasts(window, cx);
+        self.collect_artwork(window, cx);
         let navigation = self.page_trail(cx);
         // A client-decorated Linux window rounds its corners; every fill that
         // touches one follows the radius.

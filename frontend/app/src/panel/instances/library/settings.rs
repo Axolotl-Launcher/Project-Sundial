@@ -78,6 +78,8 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> Option<Div> {
         let entry = self.instances.find(path).filter(|entry| entry.id() == id)?;
+        self.library.art.require(entry, InstanceArt::Cover);
+        self.library.art.require(entry, InstanceArt::Icon);
         let (cover, badge) = self.library.art.instance_art(entry, false, cx);
         let identity = v_flex()
             .min_w_0()
@@ -218,12 +220,7 @@ impl RootView {
                 Err(error) => Some(Err(error)),
             }
         };
-        cx.spawn(async move |view, cx| {
-            let result = edit.await;
-            view.update(cx, |view, cx| view.finish_art(key, result, cx))
-                .unwrap_or_else(|error| tracing::debug!(%error, "Instance settings closed"));
-        })
-        .detach();
+        Self::art_task(key, edit, cx).detach();
     }
 
     fn manage_actions(&self, entry: &Instance, cx: &Context<'_, Self>) -> Div {

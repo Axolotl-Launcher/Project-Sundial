@@ -138,7 +138,7 @@ impl RootView {
             .id(ElementId::Name(
                 format!("world-instance:{}", directory.display()).into(),
             ))
-            .artwork(self.instance_picker_art(entry))
+            .artwork(Self::instance_picker_art(view.clone(), entry))
             .subtitle(version_text(entry, cx))
             .disabled(!quick::supported(entry) || self.instance_files_busy(directory))
             .on_click(Self::tile_handler(

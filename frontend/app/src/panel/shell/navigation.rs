@@ -310,9 +310,6 @@ impl RootView {
             self.reset_instance_browser();
             self.check_instance_directories(cx);
         }
-        if page_changed && matches!(page, Page::Instances | Page::InstanceContent(_)) {
-            self.load_instance_artwork(cx);
-        }
         if page_changed && page == Page::Lab {
             self.lab
                 .update(cx, |lab, cx| lab.open(self.paths.clone(), cx));

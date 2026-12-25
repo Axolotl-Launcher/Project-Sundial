@@ -228,6 +228,7 @@ impl RootView {
         if self.page == shell::Page::Screenshots {
             self.refresh_screenshots(cx);
         }
+        self.invalidate_artwork(cx);
         self.record_loaded_selection(old);
         #[cfg(feature = "dev-tools")]
         self.invalidate_inspection();
