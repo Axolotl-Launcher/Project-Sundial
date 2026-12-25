@@ -297,14 +297,11 @@ impl<'a> Source<'a> {
         })
     }
 
-    pub(super) fn not_found(&self) -> bool {
-        matches!(
-            self.error,
-            Some(TransferError::Open(FetchError::Rejected {
-                status: 404,
-                ..
-            }))
-        )
+    pub(super) fn rejection(&self) -> Option<u16> {
+        match self.error {
+            Some(TransferError::Open(FetchError::Rejected { status, .. })) => Some(status),
+            _ => None,
+        }
     }
 
     fn is_original(&self, originals: &[&str]) -> bool {
@@ -312,7 +309,7 @@ impl<'a> Source<'a> {
     }
 
     fn permits_missing(&self, originals: &[&str]) -> bool {
-        self.not_found()
+        self.rejection() == Some(404)
             || (!self.is_original(originals)
                 && !self.integrity_retry_used
                 && mirror_unavailable(self.error.as_ref()))
@@ -342,7 +339,7 @@ pub(super) fn source_failure(sources: &[Source<'_>], originals: &[&str]) -> Down
     // A caller can explicitly list the same URL that the mirror policy supplies.
     let missing = sources
         .iter()
-        .find(|source| source.is_original(originals) && source.not_found());
+        .find(|source| source.is_original(originals) && source.rejection() == Some(404));
     if let Some(missing) = missing
         && sources
             .iter()

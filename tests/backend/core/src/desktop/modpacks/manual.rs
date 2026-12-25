@@ -1,10 +1,9 @@
 use std::cell::Cell;
 
-use crate::desktop::modpacks::{
-    ManualFilePrompt, ModpackResume, acquisition::StagedPack, install::begin_task,
-};
+use crate::desktop::modpacks::{ModpackResume, acquisition::StagedPack, install::begin_task};
 use axlauncher_download_spi::{DownloadFailure, DownloadJob, ExtraDigest, FileDownloader};
 use axlauncher_modpack::{InstallPlan, PlanOptions};
+use axlauncher_network_spi::{DownloadCandidate, FetchError, Network};
 use axlauncher_spi::curseforge::{CatalogError, File, FileHash, Links, Mod, ModpackCatalog};
 use axlauncher_worker::Cancellation;
 
@@ -114,7 +113,7 @@ async fn restricted_attempt(fixture: &Fixture) -> ModpackResume {
 
 struct Outage {
     attempts: Cell<usize>,
-    recovers: bool,
+    recover_at: usize,
 }
 
 impl FileDownloader for Outage {
@@ -125,7 +124,7 @@ impl FileDownloader for Outage {
     ) -> Result<(), DownloadFailure> {
         let attempt = self.attempts.get() + 1;
         self.attempts.set(attempt);
-        if self.recovers && attempt == 2 {
+        if attempt == self.recover_at {
             fs::create_dir_all(job.destination.parent().unwrap()).unwrap();
             fs::write(job.destination, b"abc").unwrap();
             return Ok(());
@@ -134,37 +133,97 @@ impl FileDownloader for Outage {
     }
 }
 
-async fn curseforge_after_outage(recovers: bool) -> Vec<ManualFilePrompt> {
-    let fixture = Fixture::new(game_ready);
+async fn automatic_download(
+    fixture: &Fixture,
+    downloader: &impl FileDownloader,
+) -> Result<(), String> {
     let owner = begin_task(&fixture.events.download_center(), "Fixture").unwrap();
-    let plan = restricted_plan(&fixture, true);
+    let plan = restricted_plan(fixture, true);
+    assert!(plan.downloads()[0].manual_url().is_some());
     let mut pack = StagedPack::new(plan, &fixture.data, None, owner.stages()).unwrap();
+    let result = pack
+        .download_remaining(downloader, 1, &Cancellation::default(), &|_| {})
+        .await;
+    assert!(pack.manual_files().is_empty());
+    result?;
+    let jar = pack.staging_directory().join("mods/example.jar");
+    assert_eq!(fs::read(jar).unwrap(), b"abc");
+    Ok(())
+}
+
+async fn curseforge_after_outage(recover_at: usize) -> std::time::Duration {
+    let fixture = Fixture::new(game_ready);
     let server = Outage {
         attempts: Cell::new(0),
-        recovers,
+        recover_at,
     };
-    pack.download_remaining(&server, 1, &Cancellation::default(), &|_| {})
+    let start = tokio::time::Instant::now();
+    automatic_download(&fixture, &server).await.unwrap();
+    assert_eq!(server.attempts.get(), recover_at);
+    start.elapsed()
+}
+
+#[tokio::test(start_paused = true)]
+async fn curseforge_recovery_needs_no_manual_file() {
+    assert_eq!(curseforge_after_outage(2).await.as_secs(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn curseforge_retries_automatically_through_an_extended_outage() {
+    assert_eq!(
+        curseforge_after_outage(8).await.as_secs(),
+        2 + 4 + 8 + 16 + 32 + 60 + 60
+    );
+}
+
+struct Missing;
+
+impl Network for Missing {
+    async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
+        Err(FetchError::Rejected {
+            status: 404,
+            body: Vec::new(),
+        })
+    }
+}
+
+#[tokio::test]
+async fn permanent_curseforge_failures_keep_the_file_out_of_the_manual_queue() {
+    let fixture = Fixture::new(game_ready);
+    let error = automatic_download(&fixture, &axlauncher_download_engine::Direct(&Missing))
+        .await
+        .unwrap_err();
+    assert!(error.contains("example.jar") && error.contains("404"));
+}
+
+struct RateLimited(Cell<Option<tokio::time::Instant>>);
+
+impl Network for RateLimited {
+    fn download_candidates(&self, _: &[&str], _: bool, _: Option<u64>) -> Vec<DownloadCandidate> {
+        vec![DownloadCandidate::from("https://throttled.invalid/file")]
+    }
+
+    async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
+        let delay = std::time::Duration::from_secs(90);
+        if let Some(start) = self.0.get() {
+            assert!(start.elapsed() >= delay);
+            return Ok(b"abc".to_vec());
+        }
+        self.0.set(Some(tokio::time::Instant::now()));
+        Err(FetchError::HttpRetryable {
+            status: 429,
+            retry_after: Some(delay),
+        })
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn curseforge_waits_out_retry_after_across_engine_attempts() {
+    let fixture = Fixture::new(game_ready);
+    let server = RateLimited(Cell::new(None));
+    automatic_download(&fixture, &axlauncher_download_engine::Direct(&server))
         .await
         .unwrap();
-    assert_eq!(server.attempts.get(), 2);
-    assert_eq!(
-        pack.staging_directory().join("mods/example.jar").exists(),
-        recovers
-    );
-    pack.manual_files()
-}
-
-#[tokio::test]
-async fn curseforge_recovery_needs_no_manual_file() {
-    assert!(curseforge_after_outage(true).await.is_empty());
-}
-
-#[tokio::test]
-async fn curseforge_offers_manual_download_only_after_the_automatic_retry_fails() {
-    let prompts = curseforge_after_outage(false).await;
-    assert_eq!(prompts.len(), 1);
-    assert_eq!(prompts[0].path(), "mods/example.jar");
-    assert_eq!(prompts[0].reason(), Some("timeout 2"));
 }
 
 #[tokio::test]

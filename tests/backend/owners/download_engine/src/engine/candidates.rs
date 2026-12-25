@@ -268,6 +268,29 @@ fn slower_responses_do_not_exclude_a_ready_source_when_the_leader_is_full() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_missing_replica_does_not_hide_a_temporarily_suspended_pack_source() {
+    let engine = DownloadEngine::default();
+    let network = Recovery {
+        deadline: tokio::time::Instant::now() + std::time::Duration::from_secs(3),
+        recovered: std::cell::Cell::default(),
+    };
+    let r = resources(&engine);
+    let mut set = Candidates::new(job(), true);
+    let (index, _) = set.select(&r, &network, pair(Tier::Primary)).unwrap();
+    assert_eq!(set.sources[index].url, MIRROR);
+    set.failed(
+        index,
+        TransferError::Open(FetchError::Rejected {
+            status: 404,
+            body: Vec::new(),
+        }),
+    );
+    // The previously ready origin has opened its circuit while the mirror was in flight.
+    let result = set.round(&r, &network, None, &Arc::default()).await;
+    assert!(matches!(result, Err(DownloadFailure::Unavailable(_))));
+}
+
+#[tokio::test(start_paused = true)]
 async fn queued_assets_probe_at_expiry_and_spill_to_the_slower_origin() {
     use std::time::Duration;
     let engine = DownloadEngine::default();

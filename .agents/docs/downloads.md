@@ -198,7 +198,14 @@ only when a single source supplied the failing file.
 | ContentFiles | content, catalog and diagnostic flows | the request |
 | Publish | the owner's final commit | none |
 
-A modpack task can wait for optional choices or for manual files. The
-Downloads page routes actions by task ID to the session's modpack attempt
+A modpack task can wait for optional choices, a retry or manual files.
+Automatically retry temporarily unavailable files after the batch, with
+at most four concurrent files. Start at two seconds, doubling to a minute
+when the pending count does not shrink. Reset the delay after progress.
+Keep the same task and staging directory until success or cancellation.
+Permanent errors keep their files and diagnostics for a later attempt.
+Only files with no automatic source and a verifiable manual page enter
+the manual list. Show that list once automatic preparation succeeds.
+The Downloads page routes actions by task ID to the session's modpack attempt
 registry. Skipping resumes without the missing files. Abandoning releases
 the staging lease and cancels the task.

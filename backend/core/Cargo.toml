@@ -63,5 +63,8 @@ url = { workspace = true }
 uuid = { workspace = true }
 zip = { workspace = true, features = ["deflate"] }
 
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
+
 [lints]
 workspace = true

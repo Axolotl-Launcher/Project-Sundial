@@ -64,7 +64,10 @@ impl<'a> Candidates<'a> {
         let _active = lane.enter();
         (Net::DOWNLOAD_EVENT)(network, axlauncher_network_spi::DownloadEvent::Rescue);
         resources.begin_rescue();
-        self.sources.iter_mut().for_each(Source::restart);
+        self.sources
+            .iter_mut()
+            .filter(|s| s.transient())
+            .for_each(Source::restart);
         let result = self.round(resources, network, verify, written).await;
         if self.rescuable(&result) {
             return result.map_err(|e| DownloadFailure::Unavailable(e.to_string()));
@@ -99,10 +102,17 @@ impl<'a> Candidates<'a> {
         None
     }
     fn rescuable(&self, result: &Result<Staged, DownloadFailure>) -> bool {
+        // A missing replica must not stop another CDN from resuming a pack file.
+        let pack = self.job.purpose == axlauncher_download_spi::DownloadPurpose::PackFile;
         result.is_err()
-            && !self.sources.is_empty()
-            && self.sources.iter().any(|s| s.failure_rank().is_some())
-            && self.sources.iter().all(Source::transient)
+            && self
+                .sources
+                .iter()
+                .any(|s| s.transient() && s.failure_rank().is_some())
+            && self
+                .sources
+                .iter()
+                .all(|s| s.transient() || pack && matches!(s.rejection(), Some(403 | 404)))
     }
     async fn round(
         &mut self,
@@ -124,6 +134,17 @@ impl<'a> Candidates<'a> {
             };
             self.cold = None;
             self.failed(index, error);
+        }
+        if job.purpose == axlauncher_download_spi::DownloadPurpose::PackFile
+            && self.reopen.is_some()
+            && self
+                .sources
+                .iter()
+                .all(|s| s.failure_rank().is_none() || matches!(s.rejection(), Some(403 | 404)))
+        {
+            return Err(DownloadFailure::Unavailable(
+                "A download source is temporarily suspended.".into(),
+            ));
         }
         Err(super::source::source_failure(&self.sources, job.sources))
     }

@@ -227,7 +227,9 @@ when no usable hint exists. HTTP 503 does so when it includes `Retry-After`. Rea
 proceed during cooldown. After transient exhaustion, the engine waits for the
 lane to drain or ten seconds, refreshes candidates and allows one rescue round
 with a new 30-second scheduled-wait budget. A second transient exhaustion
-produces `DownloadFailure::Unavailable`.
+produces `DownloadFailure::Unavailable`. For pack files, a 403 or 404
+from one replica leaves other transient failures eligible for rescue. Keep
+the rejecting replica retired for the rest of the engine attempt.
 
 ### Name resolution
 
