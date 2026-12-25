@@ -9,6 +9,7 @@ use tokio::{
 };
 
 use windows_registry::{CURRENT_USER, Key};
+use windows_sys::Win32::Foundation::ERROR_PIPE_NOT_CONNECTED;
 
 const PROG_ID: &str = "Axolotl2.OAuth";
 const CAPABILITIES: &str = r"Software\Axolotl-2.0\Capabilities";
@@ -86,6 +87,17 @@ impl Inbox {
         .await;
         self.0.disconnect()?;
         Ok(result.ok().and_then(Result::ok).unwrap_or(0))
+    }
+}
+
+impl Drop for Inbox {
+    fn drop(&mut self) {
+        // Cancelling a pending connect can keep the pipe handle alive until the next I/O poll.
+        if let Err(error) = self.0.disconnect()
+            && error.raw_os_error().map(i32::cast_unsigned) != Some(ERROR_PIPE_NOT_CONNECTED)
+        {
+            tracing::debug!(%error, "Could not disconnect the local callback pipe");
+        }
     }
 }
 
