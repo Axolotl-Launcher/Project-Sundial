@@ -7,10 +7,15 @@ mod operations;
 use axlauncher_ui::{Palette, WindowOptions, kit, set_interface_locale};
 use gpui::{TestAppContext, VisualTestContext};
 
-fn fixture() -> Doc {
+pub(crate) fn schematic_file() -> tempfile::NamedTempFile {
     let temp = tempfile::NamedTempFile::with_suffix(".schem").unwrap();
     let bytes=b"\x0a\0\0\x03\0\x07Version\0\0\0\x02\x02\0\x05Width\0\x02\x02\0\x06Height\0\x01\x02\0\x06Length\0\x01\x0a\0\x07Palette\x03\0\x0fminecraft:stone\0\0\0\x01\0\x07\0\x09BlockData\0\0\0\x02\x01\x01\0";
     std::fs::write(temp.path(), bytes).unwrap();
+    temp
+}
+
+fn fixture() -> Doc {
+    let temp = schematic_file();
     axlauncher_core::desktop::schematic::open(temp.path(), &AtomicBool::new(false)).unwrap()
 }
 #[test]
@@ -238,12 +243,25 @@ fn check_layout(window: &mut VisualTestContext) {
 }
 
 fn check_start(window: &mut VisualTestContext, view: &Entity<Workshop>) {
+    view.update(&mut *window, |tool, cx| {
+        assert!(tool.cottage.is_none());
+        tool.open(None, cx);
+        tool.recent = vec![PathBuf::from(format!(
+            "schematics/{}.litematic",
+            "city".repeat(60)
+        ))];
+    });
+    window.run_until_parked();
+    window.update(|_, cx| {
+        let cover = view.read(cx).cottage.as_ref().unwrap();
+        assert!(cover.read(cx).pixels().upgrade().is_some());
+    });
     for width in [720., 1440.] {
         window.simulate_resize(axlauncher_ui::size(
             axlauncher_ui::px(width),
             axlauncher_ui::px(640.),
         ));
-        set_recent(view, window);
+        window.update(|window, cx| window.draw(cx).clear(cx));
         let drop = window.debug_bounds("workshop-drop").unwrap();
         assert!(drop.right() <= axlauncher_ui::px(width));
     }
@@ -373,17 +391,4 @@ fn assert_logs(doc: &Doc) {
         let state = &doc.palette()[doc.block(0, [x, 0, 0]) as usize];
         assert_eq!(state.key(), "minecraft:oak_log[axis=z]");
     }
-}
-
-fn set_recent(view: &Entity<Workshop>, window: &mut VisualTestContext) {
-    window.update(|window, cx| {
-        view.update(cx, |tool, _| {
-            assert!(tool.cottage.is_some());
-            tool.recent = vec![PathBuf::from(format!(
-                "schematics/{}.litematic",
-                "city".repeat(60)
-            ))];
-        });
-        window.draw(cx).clear(cx);
-    });
 }

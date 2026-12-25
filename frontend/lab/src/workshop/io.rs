@@ -102,7 +102,8 @@ impl Workshop {
     }
     fn switch_document(&mut self, action: DocumentAction, cx: &mut Context<'_, Self>) {
         let DocumentAction::Open(path) = action else {
-            return self.unload(cx);
+            self.unload(cx);
+            return self.start_cover(cx);
         };
         self.job(
             cx,
@@ -112,6 +113,7 @@ impl Workshop {
                 Ok((path, doc))
             },
             |this, (path, doc), cx| {
+                this.cottage = None;
                 let doc = Arc::new(doc);
                 this.editor = Editor {
                     saved: Arc::downgrade(&doc),

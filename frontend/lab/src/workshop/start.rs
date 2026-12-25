@@ -4,8 +4,7 @@
 use super::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, DesignIcon, Div, FontWeight, Icon, IconName, PageLayout,
-    SurfaceLevels, div, h_flex, img, library, page_scroll, prelude::*, px, square_icon_button,
-    v_flex,
+    SurfaceLevels, div, h_flex, library, page_scroll, prelude::*, px, square_icon_button, v_flex,
 };
 impl Workshop {
     pub(super) fn start(&self, layout: PageLayout, cx: &mut Context<'_, Self>) -> AnyElement {
@@ -41,12 +40,13 @@ impl Workshop {
             .border_color(levels.border)
             .gap(if compact { px(20.) } else { px(48.) })
             .py(if empty { px(48.) } else { px(20.) })
-            .children(self.cottage.clone().map(|art| {
-                img(art)
+            .child(
+                div()
                     .w(px(width))
                     .h(px(width * 448. / 494.))
                     .flex_shrink_0()
-            }))
+                    .children(self.cottage.clone()),
+            )
             .child(
                 v_flex()
                     .gap_2()

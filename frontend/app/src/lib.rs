@@ -87,6 +87,30 @@ impl Startup {
     }
 }
 
+type FontFaces = std::io::Result<Vec<Vec<u8>>>;
+
+fn prepare_ui<T>(
+    load: impl Fn() -> FontFaces + Sync,
+    create: impl FnOnce() -> T,
+) -> (T, FontFaces) {
+    std::thread::scope(|scope| {
+        let fonts = std::thread::Builder::new()
+            .name("ui-fonts".into())
+            .spawn_scoped(scope, &load);
+        let app = create();
+        let faces = match fonts {
+            Ok(worker) => worker
+                .join()
+                .unwrap_or_else(|_| Err(std::io::Error::other("UI font preparation panicked"))),
+            Err(error) => {
+                tracing::warn!(%error, "Preparing fonts on the main thread");
+                load()
+            }
+        };
+        (app, faces)
+    })
+}
+
 /// Opens the Axolotl-2.0 window and runs the GPUI event loop.
 ///
 /// The host initializes logging, the event bus and the startup snapshot. This
@@ -100,15 +124,19 @@ pub fn run(
     let mut snapshot = snapshot;
     let relocation = snapshot.relocation.take();
     let startup = Startup::from_snapshot(snapshot);
-    let faces = startup.loaded.load_fonts(fonts::DIGESTS, fonts::decode);
     let flush_logs: Rc<dyn Fn()> = Rc::new(flush_logs);
     let running = Rc::clone(&lifecycle);
     let on_quit = Rc::clone(&shutdown);
     let window_flush = Rc::clone(&flush_logs);
 
-    let app = kit::application()
-        .with_assets(axlauncher_ui::LauncherAssets)
-        .with_quit_mode(kit::QuitMode::LastWindowClosed);
+    let (app, faces) = prepare_ui(
+        || startup.loaded.load_fonts(fonts::DIGESTS, fonts::decode),
+        || {
+            kit::application()
+                .with_assets(axlauncher_ui::LauncherAssets)
+                .with_quit_mode(kit::QuitMode::LastWindowClosed)
+        },
+    );
     app.on_open_urls(open_links);
     app.run(move |cx| {
         let stopping = Rc::clone(&running);

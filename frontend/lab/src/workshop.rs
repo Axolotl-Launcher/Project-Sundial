@@ -18,9 +18,12 @@ mod start;
 #[cfg(test)]
 #[path = "../../../tests/frontend/lab/src/workshop.rs"]
 mod tests;
+#[cfg(test)]
+pub(crate) use tests::schematic_file;
 mod toolbar;
 mod view;
 
+use crate::cover::Cover;
 use crate::i18n::tr;
 use assets::Assets;
 use axlauncher_core::desktop::{
@@ -99,7 +102,7 @@ struct Stage {
     tick: Option<Instant>,
 }
 pub(crate) struct Workshop {
-    cottage: Option<Arc<RenderImage>>,
+    cottage: Option<Entity<Cover>>,
     swatches: std::cell::RefCell<BTreeMap<String, Arc<RenderImage>>>,
     sliders: Option<[Entity<axlauncher_ui::SliderState>; 2]>,
     root: Option<DataRoot>,
@@ -127,7 +130,7 @@ impl Workshop {
             cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "workshop.search")));
         cx.subscribe(&search, Self::search_event).detach();
         Self {
-            cottage: crate::cover(include_bytes!("workshop/assets/cottage.webp")),
+            cottage: None,
             swatches: std::cell::RefCell::default(),
             sliders: None,
             root: None,
@@ -161,9 +164,21 @@ impl Workshop {
             self.history_epoch += 1;
         }
         self.root = root;
+        self.start_cover(cx);
         self.history(None, cx);
     }
+    fn start_cover(&mut self, cx: &mut Context<'_, Self>) {
+        if self.editor.doc.is_none() && self.cottage.is_none() {
+            self.cottage = Some(Cover::load(
+                include_bytes!("workshop/assets/cottage.webp"),
+                cx,
+            ));
+            cx.notify();
+        }
+    }
+
     pub fn close(&mut self, cx: &mut Context<'_, Self>) {
+        self.cottage = None;
         self.drop_frame(cx);
         self.stage = Stage {
             scene: Some(Scene::default()),
