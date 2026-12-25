@@ -29,7 +29,7 @@ const CLIPPING_METHODS: [&str; 6] = [
     "overflow_scroll",
 ];
 const FOCUS_METHODS: [&str; 3] = ["focus_visible", "focus_ring_style", "focus_ring"];
-const FOCUSABLE_ROOTS: [&str; 27] = [
+const FOCUSABLE_ROOTS: [&str; 41] = [
     "Button",
     "Input",
     "Checkbox",
@@ -57,6 +57,20 @@ const FOCUSABLE_ROOTS: [&str; 27] = [
     "quiet_dropdown",
     "quiet_popover",
     "quiet_view_popover",
+    "compact_select",
+    "active_select",
+    "text_input",
+    "search_input",
+    "bare_search_input",
+    "quiet_checkbox",
+    "quiet_row_checkbox",
+    "drawer_action",
+    "card_action",
+    "card_action_shape",
+    "capsule_count",
+    "capsule_next",
+    "file_action",
+    "checkout_action",
 ];
 const RAW_DIALOG_METHODS: [&str; 2] = ["open_dialog", "open_alert_dialog"];
 
@@ -114,6 +128,31 @@ fn clipping_on_button_helpers_is_an_offence() {
         let source = format!("fn view() {{ let _ = {helper}(id).overflow_hidden(); }}");
         let parsed = syn::parse_file(&source).expect("parse snippet");
         let offences = offences_in("frontend/app/src/example.rs", &parsed);
+        assert_eq!(offences.len(), 1, "{helper}: {offences:?}");
+    }
+}
+
+#[test]
+fn clipping_on_focusable_helpers_is_an_offence() {
+    for helper in [
+        "compact_select",
+        "active_select",
+        "text_input",
+        "search_input",
+        "bare_search_input",
+        "quiet_checkbox",
+        "quiet_row_checkbox",
+        "drawer_action",
+        "card_action",
+        "card_action_shape",
+        "capsule_count",
+        "capsule_next",
+        "file_action",
+        "checkout_action",
+    ] {
+        let source = format!("fn view() {{ let _ = {helper}(id).overflow_hidden(); }}");
+        let parsed = syn::parse_file(&source).expect("parse snippet");
+        let offences = offences_in("frontend/ui/src/example.rs", &parsed);
         assert_eq!(offences.len(), 1, "{helper}: {offences:?}");
     }
 }
