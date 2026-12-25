@@ -36,7 +36,7 @@ fn save_enabled(window: &mut VisualTestContext) -> bool {
 
 fn edit_heap(window: &mut VisualTestContext, digits: &str) {
     choose(window, "settings.memory.editor.input-name");
-    window.simulate_keystrokes("ctrl-a");
+    window.simulate_keystrokes("secondary-a");
     window.simulate_keystrokes(digits);
     window.run_until_parked();
 }
