@@ -113,6 +113,11 @@ impl ExitFacts {
             ConsoleFact::ReloadStarted => self.loading_at = None,
             ConsoleFact::LoadingResources => self.loading_at = Some(Instant::now()),
             ConsoleFact::Ready => self.mark_ready(observer),
+            ConsoleFact::WorldStarted => {
+                observer(GameSignal::WorldStarted);
+                self.mark_ready(observer);
+            }
+            ConsoleFact::LanPort(port) => observer(GameSignal::LanPort(port)),
         }
     }
 

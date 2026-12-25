@@ -82,6 +82,8 @@ impl Page {
     }
 }
 
+impl EventEmitter<Page> for RootView {}
+
 impl RootView {
     pub(in crate::panel) fn bind_back_shortcut(window: &Window, cx: &mut Context<'_, Self>) {
         let owner = window.window_handle();
@@ -325,11 +327,12 @@ impl RootView {
         let content_was_open = self.content_surface_is_open();
         let discover_changed =
             page_changed && (self.page == Page::Discover || page == Page::Discover);
-        if page_changed {
-            self.navigation.entrance = slide;
-        }
         let studio_changed = (self.page == Page::Accounts) != (page == Page::Accounts);
         self.page = page;
+        if page_changed {
+            self.navigation.entrance = slide;
+            cx.emit(page);
+        }
         if page_changed && page == Page::Home && !returning_to_feed {
             self.home.reset_scroll();
             self.refresh_home(true, cx);

@@ -174,6 +174,7 @@ fn kind_icon(kind: DownloadTaskKind) -> DesignIcon {
         | DownloadTaskKind::ContentInstall
         | DownloadTaskKind::ContentUpgrade
         | DownloadTaskKind::CatalogFile => DesignIcon::Puzzle,
+        DownloadTaskKind::RoomHelper => DesignIcon::Network,
         DownloadTaskKind::Diagnostic => DesignIcon::Activity,
     }
 }
@@ -337,6 +338,7 @@ fn kind_key(kind: DownloadTaskKind) -> &'static str {
         DownloadTaskKind::ContentInstall => "downloads.kind.content-install",
         DownloadTaskKind::ContentUpgrade => "downloads.kind.upgrade",
         DownloadTaskKind::CatalogFile => "downloads.kind.catalog",
+        DownloadTaskKind::RoomHelper => "downloads.kind.room-helper",
         DownloadTaskKind::Diagnostic => "downloads.kind.diagnostic",
     }
 }

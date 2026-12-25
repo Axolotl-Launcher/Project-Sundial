@@ -24,6 +24,8 @@ mod credentials;
 pub use credentials::{CURSEFORGE_API_KEY, SystemCredentials, sanitize_child_environment};
 mod account_paths;
 pub use account_paths::protocol;
+#[path = "account_paths/rooms.rs"]
+pub mod rooms;
 pub use account_paths::{AccountPaths, AccountSource};
 mod folders;
 pub use folders::{
@@ -37,7 +39,7 @@ pub use instance_files::{
 };
 mod game_marker;
 mod relocation;
-pub use game_marker::{GameMarker, workspace_games_running};
+pub use game_marker::{GameMarker, helper_parent, process_start, workspace_games_running};
 mod workspace_use;
 pub use instance_folders::{
     InstanceFolderSnapshot, MinecraftStaging, copy_instance_folder, instance_move_is_active,
@@ -46,7 +48,8 @@ pub use instance_folders::{
 pub use relocation::{
     RelocationOutcome, RelocationPhase, RelocationProgress, WorkspaceDestination,
     check_workspace_destination_writable, cleanup_relocated_tree, finish_relocation_receipt,
-    prepare_workspace, relocate_tree, workspace_destination, workspace_move_published,
+    prepare_workspace, preserve_room_clients, relocate_tree, workspace_destination,
+    workspace_move_published,
 };
 pub use workspace_use::{WorkspaceAccess, lock_workspace};
 

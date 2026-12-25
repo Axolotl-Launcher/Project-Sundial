@@ -132,7 +132,15 @@ async fn a_failed_check_retains_the_identity_but_definitive_rejection_expires_it
     let store = CredentialMemory::default();
     let service = open(&root, &store);
     let id = connect(&service).await;
-    for fixture in [Fixture(500, KEY), Fixture(302, ""), Fixture(200, "{}")] {
+    for fixture in [
+        Fixture(500, KEY),
+        Fixture(500, "[401]"),
+        Fixture(500, r#"{"code":503,"msg":"401"}"#),
+        Fixture(500, r#"{"code":"401"}"#),
+        Fixture(503, r#"{"code":401}"#),
+        Fixture(302, ""),
+        Fixture(200, "{}"),
+    ] {
         assert_eq!(
             service
                 .external(Command::Check(id), &fixture, &SignInCommit::default())
@@ -151,6 +159,31 @@ async fn a_failed_check_retains_the_identity_but_definitive_rejection_expires_it
         .unwrap();
     assert_eq!(current(&service).await.status, Status::Expired);
     assert_eq!(current(&service).await.name.as_deref(), Some("First"));
+}
+
+#[tokio::test]
+async fn sakura_reports_an_expired_key_in_an_http_500_response() {
+    let root = TempRoot::new();
+    let store = CredentialMemory::default();
+    let service = open(&root, &store);
+    let denied = Fixture(500, r#"{"code":401,"msg":"sentinel-credential-123"}"#);
+    let attempt = start(&service).await;
+    assert_eq!(
+        service
+            .external(
+                Command::Submit(attempt, KEY.into()),
+                &denied,
+                &SignInCommit::default()
+            )
+            .await,
+        Err(Failure::InvalidKey)
+    );
+    let id = connect(&service).await;
+    service
+        .external(Command::Check(id), &denied, &SignInCommit::default())
+        .await
+        .unwrap();
+    assert_eq!(current(&service).await.status, Status::Expired);
 }
 
 #[tokio::test]
@@ -249,3 +282,59 @@ async fn a_corrupt_grant_is_not_exposed_or_silently_reset() {
 
 #[path = "external/shimu.rs"]
 mod shimu_tests;
+
+#[tokio::test]
+async fn pending_cleanup_keeps_the_original_grant_available_for_recovery() {
+    let root = TempRoot::new();
+    let store = CredentialMemory::default();
+    let service = open(&root, &store);
+    let id = connect(&service).await;
+    let replacement = verify_key(&service, true).await;
+    store.fail_write.store(true, Ordering::Relaxed);
+    assert_eq!(
+        apply(&service, Command::Confirm(replacement)).await,
+        Outcome::OfferTemporary(replacement)
+    );
+    store.fail_write.store(false, Ordering::Relaxed);
+    let lease = axlauncher_storage::rooms::Lease::sakura(&service.file.paths).unwrap();
+    let pending = serde_json::json!({
+        "user": "123", "attempt": Uuid::new_v4(), "marker": Uuid::new_v4(),
+        "node": 5, "port": 12345, "protected": true, "phase": "Creating", "created": 1
+    });
+    lease.save(&serde_json::to_vec(&pending).unwrap()).unwrap();
+    drop(lease);
+    for command in [
+        Command::Temporary(replacement),
+        Command::Confirm(replacement),
+        Command::Disconnect(id),
+    ] {
+        let result = service
+            .external(command, &Fixture(0, ""), &SignInCommit::default())
+            .await;
+        assert_eq!(result, Err(Failure::Cleanup));
+        assert_eq!(current(&service).await.id, Some(id));
+    }
+    assert_ne!(connect(&service).await, id);
+    assert!(axlauncher_storage::rooms::Lease::pending(&service.file.paths).unwrap());
+}
+
+#[tokio::test]
+async fn a_live_tunnel_blocks_account_replacement_and_disconnect_across_instances() {
+    let root = TempRoot::new();
+    let store = CredentialMemory::default();
+    let service = open(&root, &store);
+    let id = connect(&service).await;
+    let other = open(&root, &store);
+    let replacement = verify_key(&other, true).await;
+    let lease = axlauncher_storage::rooms::Lease::sakura(&service.file.paths).unwrap();
+    for command in [Command::Confirm(replacement), Command::Disconnect(id)] {
+        let result = other
+            .external(command, &Fixture(0, ""), &SignInCommit::default())
+            .await;
+        assert!(matches!(result, Err(Failure::Hosting)));
+    }
+    assert_eq!(current(&other).await.id, Some(id));
+    drop(lease);
+    apply(&other, Command::Disconnect(id)).await;
+    assert_eq!(current(&service).await.status, Status::Disconnected);
+}

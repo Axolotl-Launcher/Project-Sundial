@@ -217,7 +217,12 @@ impl RootView {
             let links = v_flex().w_full().gap_1().pt_1().children(buttons);
             let toggle = self.settings_group_toggle(key, ix, cx);
             list = list.child(settings_disclosure(
-                key, expanded, toggle, links, window, cx,
+                key,
+                expanded,
+                toggle,
+                |_| links,
+                window,
+                cx,
             ));
         }
         list
@@ -343,7 +348,7 @@ impl RootView {
         match section {
             Section::General => self.render_environment(cx),
             Section::Directories => self.render_directories(cx),
-            Section::Connections => self.accounts.read(cx).connections().into_any_element(),
+            Section::Connections => self.room_connections(cx),
             Section::Runtime => v_flex()
                 .gap_3()
                 .child(self.render_memory(cx))

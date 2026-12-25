@@ -20,6 +20,7 @@ use super::RootView;
 mod breadcrumbs;
 mod instance_content;
 mod navigation;
+pub(super) mod rooms;
 mod settings;
 mod title_tools;
 pub(super) use navigation::Navigation;
@@ -36,6 +37,7 @@ pub(super) enum Page {
     Discover,
     Downloads,
     Lab,
+    Rooms,
     Accounts,
     Settings,
     #[cfg(feature = "dev-tools")]
@@ -56,6 +58,7 @@ impl Page {
             Self::InstanceExport(_) => tr(cx, "instance-export.title"),
             Self::Discover => tr(cx, "navigation.discover"),
             Self::Downloads => tr(cx, "navigation.downloads"),
+            Self::Rooms => tr(cx, "navigation.rooms"),
             Self::Lab => tr(cx, "navigation.lab"),
             Self::Accounts => tr(cx, "navigation.accounts"),
             Self::Settings => tr(cx, "navigation.settings"),
@@ -77,6 +80,7 @@ impl Page {
             Self::Screenshots => "navigate-screenshots",
             Self::Discover => "navigate-discover",
             Self::Downloads => "navigate-downloads",
+            Self::Rooms => "navigate-rooms",
             Self::Lab => "navigate-lab",
             Self::Accounts => "navigate-accounts",
             Self::Settings => "navigate-settings",
@@ -97,6 +101,7 @@ impl Page {
             Self::Screenshots => DesignIcon::Image.into(),
             Self::Discover => DesignIcon::Compass.into(),
             Self::Downloads => DesignIcon::Download.into(),
+            Self::Rooms => DesignIcon::Network.into(),
             Self::Lab => IconName::Globe.into(),
             Self::Accounts => IconName::User.into(),
             Self::Settings => IconName::Settings.into(),
@@ -110,17 +115,22 @@ impl Page {
 
 // Erase each button before collecting it: a full array of styled buttons
 // exhausts the Windows main-thread stack during an unoptimized first paint.
-fn primary_tiles(tile: impl Fn(Page) -> AnyElement) -> [AnyElement; 5] {
+fn primary_tiles(tile: impl Fn(Page) -> AnyElement) -> [AnyElement; 6] {
     [
         tile(Page::Home),
         tile(Page::Discover),
         tile(Page::Instances),
         tile(Page::Screenshots),
+        tile(Page::Rooms),
         tile(Page::Lab),
     ]
 }
 
 impl RootView {
+    pub(super) fn room_login(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.reveal_setting(navigation::SettingsSection::Connections, window, cx);
+        self.select_page(Page::Settings, window, cx);
+    }
     fn render_sidebar(&self, cx: &Context<'_, Self>) -> AnyElement {
         let primary = primary_tiles(|page| self.navigation_button(page, cx).into_any_element());
         let footer = [
@@ -194,6 +204,7 @@ impl RootView {
         matches!(
             self.page,
             Page::Lab
+                | Page::Rooms
                 | Page::Home
                 | Page::Article
                 | Page::Downloads
@@ -232,6 +243,7 @@ impl RootView {
             }
             Page::InstanceContent(_) => vec![self.render_instance_content(window, cx)],
             Page::Discover => vec![self.discover.clone().into_any_element()],
+            Page::Rooms => vec![self.rooms_page(window, cx)],
             Page::Lab => vec![self.lab.clone().into_any_element()],
             Page::Downloads => vec![self.downloads.clone().into_any_element()],
             Page::Accounts => vec![self.accounts.clone().into_any_element()],

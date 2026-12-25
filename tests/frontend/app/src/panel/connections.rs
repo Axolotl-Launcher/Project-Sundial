@@ -49,6 +49,9 @@ fn with_connections(
     window.simulate_resize(size(px(720.), px(560.)));
     settle(&mut window, &view);
     check(&mut window, &view);
+    // Escape detaches the cancellation request. Drain its desktop wakeups before GPUI blocks on quit.
+    drop(lifecycle);
+    window.run_until_parked();
     if let Some(bytes) = document {
         assert_eq!(std::fs::read(path)?, bytes);
     } else {
@@ -56,6 +59,19 @@ fn with_connections(
     }
     app.quit();
     Ok(())
+}
+
+#[test]
+fn cancelling_room_sign_in_does_not_request_any_nodes() -> gpui::Result<()> {
+    with_connections(None, |window, view| {
+        let mut login = view.update_in(window, |view, w, cx| view.login_for_room(w, cx));
+        settle(window, view);
+        assert!(view.read_with(window, |view, _| matches!(view.step, Some(Step::Key(_)))));
+        window.simulate_keystrokes("escape");
+        settle(window, view);
+        assert!(login.try_recv().is_err());
+        assert!(view.read_with(window, |view, _| view.sakura_id().is_none()));
+    })
 }
 
 #[test]
@@ -228,6 +244,7 @@ fn automatic_callback_reaches_the_collapsed_browser_prompt() -> gpui::Result<()>
         window.update(|w, cx| {
             let panel = view.read(cx);
             assert_eq!(panel.message, Some("connections.denied"));
+            assert!(panel.room_notice().is_none());
             assert!(panel.step.is_none());
             assert!(panel.shimu_trigger.is_focused(w));
         });

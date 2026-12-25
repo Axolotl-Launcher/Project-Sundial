@@ -20,6 +20,8 @@ pub(super) enum ConsoleFact {
     ReloadStarted,
     LoadingResources,
     Ready,
+    WorldStarted,
+    LanPort(std::num::NonZeroU16),
 }
 
 const MAX_MESSAGE: usize = 16 * 1024;
@@ -156,14 +158,16 @@ fn stage(line: &str) -> Option<ConsoleFact> {
     if line.trim_end().ends_with("Stopping!") {
         return Some(ConsoleFact::Stopping);
     }
-    if line.contains("Starting integrated minecraft server version ")
-        || line
-            .split_once("Connecting to ")
-            .is_some_and(|(_, address)| {
-                address.rsplit_once(", ").is_some_and(|(host, port)| {
-                    !host.is_empty() && port.trim().parse::<u16>().is_ok()
-                })
-            })
+    if line.contains("Starting integrated minecraft server version ") {
+        return Some(ConsoleFact::WorldStarted);
+    }
+    if line
+        .split_once("Connecting to ")
+        .is_some_and(|(_, address)| {
+            address
+                .rsplit_once(", ")
+                .is_some_and(|(host, port)| !host.is_empty() && port.trim().parse::<u16>().is_ok())
+        })
     {
         return Some(ConsoleFact::Ready);
     }
@@ -173,7 +177,29 @@ fn stage(line: &str) -> Option<ConsoleFact> {
     if line.contains("Created: ") && line.trim_end().ends_with("-atlas") {
         return Some(ConsoleFact::LoadingResources);
     }
-    None
+    lan_port(line).map(ConsoleFact::LanPort)
+}
+
+fn lan_port(line: &str) -> Option<std::num::NonZeroU16> {
+    let (prefix, raw) = line.trim_end().rsplit_once(char::is_whitespace)?;
+    let digits = raw.strip_suffix(['.', '!']).unwrap_or(raw);
+    if digits.len() > 5 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let port = digits.parse().ok()?;
+    let message = prefix
+        .rsplit_once(']')
+        .map_or(prefix, |(_, text)| text.trim_start_matches(':'))
+        .trim();
+    [
+        "Local game hosted on port",
+        "Started serving on",
+        "Started serving on port",
+        "Successfully opened port",
+    ]
+    .iter()
+    .any(|marker| message.eq_ignore_ascii_case(marker))
+    .then_some(port)
 }
 
 #[cfg(test)]

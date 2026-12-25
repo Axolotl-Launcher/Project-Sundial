@@ -76,7 +76,7 @@ impl Connections {
                 key,
                 expanded,
                 trigger,
-                self.callback_field(expanded, cx),
+                |cx| self.callback_field(expanded, cx),
                 window,
                 cx,
             ))

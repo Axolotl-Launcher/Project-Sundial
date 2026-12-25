@@ -57,7 +57,9 @@ pub mod workflow;
 #[cfg(feature = "test-support")]
 use gpui_component as _;
 
-pub use asset_source::{CatalogMark, DesignIcon, LauncherAssets, LoaderMark, loader_mark};
+pub use asset_source::{
+    CatalogMark, DesignIcon, LauncherAssets, LoaderMark, RoomMark, loader_mark,
+};
 pub use card::{
     card_art, card_body, card_footer, card_loader, gallery_badge, gallery_body, gallery_cover,
     gallery_favorite, instance_card, new_instance_card,
@@ -163,7 +165,7 @@ pub use gpui_kit::component::{
     notification::NotificationType,
     pagination::Pagination,
     progress::Progress,
-    radio::RadioGroup,
+    radio::{Radio, RadioGroup},
     resizable::{HandleEdge, resize_handle},
     scroll::{ScrollableElement, ScrollableMask, Scrollbar, ScrollbarMode},
     select::{SearchableVec, SelectDelegate, SelectItem},

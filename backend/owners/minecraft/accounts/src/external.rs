@@ -116,6 +116,8 @@ pub enum Failure {
     Credential,
     Denied,
     TimedOut,
+    Hosting,
+    Cleanup,
     Storage,
 }
 

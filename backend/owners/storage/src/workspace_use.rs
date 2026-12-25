@@ -38,7 +38,7 @@ pub fn lock_workspace(data: &DataDir, access: WorkspaceAccess) -> io::Result<Fil
     Ok(lock)
 }
 
-fn workspace_use_dir(data: &DataDir) -> PathBuf {
+pub(crate) fn workspace_use_dir(data: &DataDir) -> PathBuf {
     data.document(Document::Locations)
         .with_file_name("workspace-use")
 }

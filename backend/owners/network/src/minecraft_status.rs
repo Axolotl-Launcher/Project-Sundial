@@ -2,23 +2,28 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Java Edition's status request for a saved multiplayer destination.
-use std::{io, time::Duration};
+pub mod lan;
+pub mod rooms;
+use std::{io, net::SocketAddr, time::Duration};
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
     net::TcpStream,
 };
 
 pub async fn status(host: &str, port: u16) -> io::Result<Vec<u8>> {
-    tokio::time::timeout(Duration::from_secs(4), request(host, port))
+    tokio::time::timeout(Duration::from_secs(4), request(host, port, None))
         .await
         .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
 }
 
-async fn request(host: &str, port: u16) -> io::Result<Vec<u8>> {
+async fn request(host: &str, port: u16, pinned: Option<SocketAddr>) -> io::Result<Vec<u8>> {
     if host.is_empty() || host.len() > 255 {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    let mut socket = TcpStream::connect((host, port)).await?;
+    let mut socket = match pinned {
+        Some(addr) => TcpStream::connect(addr).await?,
+        None => TcpStream::connect((host, port)).await?,
+    };
     // Packet ID, protocol -1 (status only), host, big-endian port and next state.
     let mut handshake = vec![0, 255, 255, 255, 255, 15];
     varint(host.len(), &mut handshake);

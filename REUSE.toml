@@ -249,6 +249,17 @@ path = "frontend/ui/assets/catalog/bbsmc.ico"
 SPDX-FileCopyrightText = "BBSMC"
 SPDX-License-Identifier = "LicenseRef-Catalog-Marks"
 
+# Provider artwork from Axolotl's multiplayer assets and https://www.natfrp.com/favicon.ico.
+[[annotations]]
+path = "frontend/ui/assets/rooms/terracotta.webp"
+SPDX-FileCopyrightText = "Respective provider copyright holders"
+SPDX-License-Identifier = "LicenseRef-Third-Party-Assets"
+
+[[annotations]]
+path = "frontend/ui/assets/rooms/sakurafrp.ico"
+SPDX-FileCopyrightText = "SakuraFrp"
+SPDX-License-Identifier = "LicenseRef-Third-Party-Assets"
+
 # Official loader marks, used to identify the mod loaders an instance runs.
 [[annotations]]
 path = "frontend/ui/assets/loaders/fabric.png"

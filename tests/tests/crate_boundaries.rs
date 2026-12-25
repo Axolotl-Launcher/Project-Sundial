@@ -129,6 +129,10 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
             matches!(dependency, "axlauncher_spi" | "axlauncher_storage_layout")
         }
         "axlauncher_core" => core_system(target_dir),
+        "axlauncher_multiplayer" => matches!(
+            dependency,
+            "axlauncher_launch" | "axlauncher_storage" | "axlauncher_network"
+        ),
         "axlauncher_seed_map" => matches!(dependency, "axlauncher_storage" | "axlauncher_worker"),
         "axlauncher_content_render" => dependency == "axlauncher_ui",
         "axlauncher_lab" | "axlauncher_frontend" => {
@@ -182,7 +186,10 @@ fn implementation_edge(owner: &str, dependency: &str) -> bool {
         "axlauncher_mod_metadata" => owner == "axlauncher_crash_analysis",
         "axlauncher_game_window" => owner == "axlauncher_launch",
         "axlauncher_launch" => {
-            matches!(owner, "axlauncher_install" | "axlauncher_install_runtime")
+            matches!(
+                owner,
+                "axlauncher_accounts" | "axlauncher_install" | "axlauncher_install_runtime"
+            )
         }
         "axlauncher_install" => {
             matches!(owner, "axlauncher_worker" | "axlauncher_install_runtime")
@@ -214,6 +221,8 @@ fn resource_owners(dependency: &str) -> Option<&'static [&'static str]> {
     match dependency {
         "axlauncher_event" => None,
         "x11rb" => Some(&["axlauncher_game_window"]),
+        "listeners" => Some(&["axlauncher_launch"]),
+        "if-addrs" => Some(&["axlauncher_network"]),
         "reqwest" => Some(&["axlauncher_network"]),
         "libloading" => Some(&["axlauncher_worker"]),
         "keyring" | "sysinfo" | "windows-registry" => Some(&["axlauncher_storage"]),

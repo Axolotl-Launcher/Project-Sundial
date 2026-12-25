@@ -64,6 +64,7 @@ pub enum DownloadTaskKind {
     ContentSwitch,
     ContentUpgrade,
     CatalogFile,
+    RoomHelper,
     Diagnostic,
 }
 

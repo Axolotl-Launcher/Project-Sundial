@@ -5,6 +5,53 @@ use super::*;
 use std::sync::atomic::AtomicBool;
 
 #[test]
+fn installed_clients_survive_a_failed_commit_and_the_move_retry() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
+    let source = data.path(DataPath::DefaultWorkspace);
+    let to = root.path().join("destination");
+    let client = source.join("multiplayer/sakurafrp/frpc.exe");
+    fs::create_dir_all(source.join("multiplayer/sakurafrp"))?;
+    fs::write(&client, b"client")?;
+    fs::write(source.join("world"), b"save")?;
+    let lease = crate::rooms::Lease::sakura(&crate::AccountPaths::for_data(&data)?)?;
+    assert!(crate::lock_workspace(&data, crate::WorkspaceAccess::Relocate).is_err());
+    drop(lease);
+    let _lock = crate::lock_workspace(&data, crate::WorkspaceAccess::Relocate)?;
+    let publish = || relocate_tree(source, &to, |_| {}, &AtomicBool::new(false));
+    let result = preserve_room_clients(&data, source, &to, || {
+        publish()?;
+        Err::<(), _>(io::Error::other("locations write failed"))
+    });
+    assert!(result.is_err());
+    assert_eq!(fs::read(&client)?, b"client");
+    assert_eq!(fs::read(to.join("world"))?, b"save");
+    assert_eq!(
+        preserve_room_clients(&data, source, &to, publish)?,
+        RelocationOutcome::Renamed
+    );
+    assert_eq!(fs::read(client)?, b"client");
+    assert!(!to.join("multiplayer").try_exists()?);
+    Ok(())
+}
+
+#[test]
+fn first_session_recovers_clients_left_aside_by_an_interrupted_move() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
+    let parked = crate::workspace_use::workspace_use_dir(&data).join("multiplayer/terracotta");
+    fs::create_dir_all(&parked)?;
+    fs::write(parked.join("terracotta.exe"), b"client")?;
+    let _lease = crate::rooms::Lease::terracotta(&crate::AccountPaths::for_data(&data)?)?;
+    let client = data
+        .path(DataPath::DefaultWorkspace)
+        .join("multiplayer/terracotta/terracotta.exe");
+    assert_eq!(fs::read(client)?, b"client");
+    assert!(!parked.try_exists()?);
+    Ok(())
+}
+
+#[test]
 fn same_volume_relocation_renames_the_workspace() {
     let root = tempfile::tempdir().unwrap();
     let source = root.path().join("source");

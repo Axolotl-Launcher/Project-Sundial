@@ -81,7 +81,7 @@ fn request_workspace(
         return Err(invalid_location("Workspace paths must be separate."));
     }
     validate_target(paths, locations, &to)?;
-    let destination = axlauncher_storage::workspace_destination(&to)?;
+    let destination = axlauncher_storage::workspace_destination(paths, &to)?;
     if matches!(destination, axlauncher_storage::WorkspaceDestination::Move) {
         axlauncher_storage::check_workspace_destination_writable(&to)?;
     }

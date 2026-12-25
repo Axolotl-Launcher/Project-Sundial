@@ -60,6 +60,10 @@ pub(super) fn accept_account_snapshot(
 }
 
 impl RootView {
+    pub(in crate::panel) fn account_selection_pending(&self, cx: &Context<'_, Self>) -> bool {
+        self.accounts.read(cx).account_selection_pending()
+    }
+
     pub(in crate::panel) fn bind_account_events(&mut self, cx: &mut Context<'_, Self>) {
         self.account_events.reset();
         self.account_events.rebind(EventScope::System);

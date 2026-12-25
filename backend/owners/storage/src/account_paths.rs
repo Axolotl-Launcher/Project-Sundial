@@ -21,6 +21,11 @@ pub struct AccountPaths {
     mode: RunMode,
 }
 
+pub(crate) struct RoomPaths {
+    pub sessions: PathBuf,
+    pub installation: DataDir,
+}
+
 fn installed_root() -> io::Result<PathBuf> {
     dirs::data_local_dir()
         .filter(|p| p.is_absolute())
@@ -47,7 +52,7 @@ impl AccountPaths {
     }
 
     pub fn context() -> io::Result<DataDir> {
-        DataDir::isolated(Self::current()?.installed)
+        Self::current()?.installed_data()
     }
     pub fn for_data(data: &DataDir) -> io::Result<Self> {
         let mut paths = if let Some(home) = data.account_home() {
@@ -65,6 +70,15 @@ impl AccountPaths {
         Ok(paths)
     }
 
+    pub(crate) fn room_paths(&self) -> io::Result<RoomPaths> {
+        Ok(RoomPaths {
+            sessions: self.settings.join("rooms"),
+            installation: self.installed_data()?,
+        })
+    }
+    fn installed_data(&self) -> io::Result<DataDir> {
+        DataDir::isolated(&self.installed)
+    }
     pub fn document(&self) -> PathBuf {
         self.settings.join("accounts.json")
     }

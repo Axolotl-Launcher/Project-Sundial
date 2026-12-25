@@ -20,6 +20,7 @@ use axlauncher_ui::{
     library::{self, Tone, button},
     open_quiet_dialog, px, quiet_dropdown, v_flex,
 };
+use futures::channel::oneshot;
 use std::sync::Arc;
 
 mod dialog;
@@ -40,6 +41,7 @@ pub(super) struct Connections {
     callback_trigger: FocusHandle,
     active: Provider,
     step: Option<Step>,
+    room_login: Option<oneshot::Sender<ConnectionId>>,
 }
 
 struct Pending {
@@ -104,11 +106,12 @@ impl Connections {
             message: None,
             pending: None,
             input,
-            trigger: cx.focus_handle(),
+            trigger: cx.focus_handle().tab_stop(true),
             shimu_trigger: cx.focus_handle(),
             callback_trigger: cx.focus_handle(),
             active: Provider::SakuraFrp,
             step: None,
+            room_login: None,
         };
         panel.request(Command::List, window, cx);
         panel
@@ -190,7 +193,7 @@ impl Connections {
             return;
         }
         match result {
-            Outcome::Connections(rows) => self.rows = rows,
+            Outcome::Connections(rows) => self.show_connections(rows),
             Outcome::Key(id) => self.dialog(Step::Key(id), cx),
             Outcome::Browser(auth) => {
                 let id = auth.attempt;
@@ -221,9 +224,7 @@ impl Connections {
             }
             Outcome::OfferTemporary(id) => self.step = Some(Step::Temporary(id)),
             Outcome::Finished { cleanup_pending } => {
-                self.complete(window, cx);
-                self.message = cleanup_pending.then_some("connections.cleanup");
-                self.request(Command::List, window, cx);
+                self.refresh_after_change(cleanup_pending, window, cx);
             }
             Outcome::Failed(failure) => {
                 self.message = Some(match failure {
@@ -234,13 +235,46 @@ impl Connections {
                     Failure::Credential => "connections.credential",
                     Failure::Denied => "connections.denied",
                     Failure::TimedOut => "connections.timeout",
+                    Failure::Hosting => "rooms.busy",
+                    Failure::Cleanup => "rooms.cleanup",
                     Failure::Storage => "connections.storage",
                 });
                 self.reconcile_failure(failure, window, cx);
             }
-            Outcome::Cancelled => {}
+            Outcome::Cancelled => self.room_login = None,
         }
         cx.notify();
+    }
+
+    fn show_connections(&mut self, rows: [Connection; 2]) {
+        self.rows = rows;
+        if let (Some(reply), Some(id)) = (self.room_login.take(), self.sakura_id())
+            && reply.send(id).is_err()
+        {
+            tracing::debug!("Room closed before SakuraFrp sign-in finished");
+        }
+    }
+
+    fn refresh_after_change(
+        &mut self,
+        cleanup_pending: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.step.is_some() {
+            self.clear_active_row();
+        }
+        if self.active == Provider::SakuraFrp
+            && let Some(service) = &self.service
+        {
+            axlauncher_core::desktop::rooms::retry_cleanup(service);
+        }
+        self.complete(window, cx);
+        self.message = cleanup_pending.then_some("connections.cleanup");
+        self.request(Command::List, window, cx);
+        if self.pending.is_none() {
+            self.room_login = None;
+        }
     }
 
     fn complete(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -256,10 +290,16 @@ impl Connections {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if failure == Failure::Changed {
+            self.clear_active_row();
+        }
         if failure == Failure::Changed || matches!(self.step, Some(Step::Browser { .. })) {
             self.clear(window, cx);
+            self.room_login = None;
             self.complete(window, cx);
             self.request(Command::List, window, cx);
+        } else if self.step.is_none() {
+            self.room_login = None;
         }
     }
 
@@ -273,6 +313,7 @@ impl Connections {
     fn dismiss(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.clear(window, cx);
         let Some(step) = self.step.take() else { return };
+        self.room_login = None;
         if let Some(pending) = &mut self.pending {
             pending.cancel.cancel();
             pending.dismissed = !pending.cancel.is_saving();

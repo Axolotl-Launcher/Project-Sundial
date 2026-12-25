@@ -18,6 +18,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 use crate::external::*;
+use crate::rooms::grant_lease;
 impl From<AccountError> for Failure {
     fn from(_: AccountError) -> Self {
         Self::Storage
@@ -82,6 +83,23 @@ impl<S: CredentialStore> AccountService<S> {
         tx: &mut Transaction<'_>,
         cancel: &Cancellation,
     ) -> Result<(Outcome, bool)> {
+        let _lease = match command {
+            Command::Disconnect(id) if id.provider() == Provider::SakuraFrp => {
+                Some(grant_lease(&self.file.paths, None)?)
+            }
+            Command::Temporary(id) | Command::Confirm(id) if id.0 == Provider::SakuraFrp => {
+                let candidate = state
+                    .pending(id)?
+                    .candidate
+                    .as_ref()
+                    .ok_or(Failure::Changed)?;
+                Some(grant_lease(
+                    &self.file.paths,
+                    Some(&candidate.grant.user_id),
+                )?)
+            }
+            _ => None,
+        };
         match command {
             Command::Begin(provider) => Ok((state.begin(provider, tx.current())?, false)),
             Command::Cancel(id) => {
@@ -169,6 +187,29 @@ impl<S: CredentialStore> AccountService<S> {
             status,
             temporary,
         }
+    }
+
+    pub(crate) fn room_access(
+        &self,
+        dns: axlauncher_network::DnsResolution,
+    ) -> std::result::Result<crate::rooms::Access, crate::rooms::Error> {
+        use crate::rooms::{Access, Error};
+        let lease =
+            axlauncher_storage::rooms::Lease::sakura(&self.file.paths).map_err(|_| Error::Busy)?;
+        let (user, generation, key) = self
+            .with_grants(|state, tx| {
+                let grant = state
+                    .sakura
+                    .current(tx.current(), Provider::SakuraFrp)
+                    .ok_or(Failure::Credential)?;
+                let key = match &state.sakura.temporary {
+                    Some(candidate) => candidate.key.clone(),
+                    None => self.stored_key(grant)?,
+                };
+                Ok((grant.user_id.clone(), grant.generation, key))
+            })
+            .map_err(|_| Error::Login)?;
+        Access::new(lease, user, generation, key, dns)
     }
 
     fn stored_key(&self, grant: &Grant) -> Result<ApiKey> {

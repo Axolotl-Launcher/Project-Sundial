@@ -36,6 +36,7 @@ mod launch_access;
 mod lifecycle;
 mod observability;
 mod pipeline;
+pub(super) mod rooms;
 mod subscription;
 mod workers;
 
@@ -56,6 +57,8 @@ pub use workers::WorkerEvent;
 /// An application-owned event context shared by desktop services.
 #[derive(Clone)]
 pub struct DesktopEvents {
+    rooms: rooms::Registry,
+    worlds: axlauncher_multiplayer::Worlds,
     accounts: axlauncher_accounts::AccountRuntime,
     bus: EventBus,
     downloads: DownloadCenter,
@@ -135,6 +138,8 @@ impl DesktopEvents {
         instrumentation: Arc<Instrumentation>,
     ) -> Self {
         Self {
+            rooms: rooms::Registry::default(),
+            worlds: axlauncher_multiplayer::Worlds::default(),
             accounts: axlauncher_accounts::AccountRuntime::default(),
             commands: BackendScheduler::new(runtime.clone(), Limits::default()),
             downloads: DownloadCenter::new(bus.clone(), runtime),

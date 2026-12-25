@@ -48,7 +48,7 @@ pub(in crate::desktop) fn apply_switch(
             });
         }
         validate_pending_destination(data, pending, locations)?;
-        let destination = axlauncher_storage::workspace_destination(pending.to())?;
+        let destination = axlauncher_storage::workspace_destination(data, pending.to())?;
         if use_default {
             axlauncher_storage::prepare_workspace(&mut data.clone(), None)?;
         } else if matches!(destination, axlauncher_storage::WorkspaceDestination::Move) {

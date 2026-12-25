@@ -27,10 +27,11 @@ pub(super) async fn profile(network: &impl AuthNetwork, key: &ApiKey) -> Result<
         .send(request)
         .await
         .map_err(|_| Failure::Unavailable)?;
-    match response.status {
-        200 => {}
-        401 => return Err(Failure::InvalidKey),
-        _ => return Err(Failure::Unavailable),
+    if crate::rooms::invalid_key(&response) {
+        return Err(Failure::InvalidKey);
+    }
+    if response.status != 200 {
+        return Err(Failure::Unavailable);
     }
     let info: UserInfo =
         serde_json::from_slice(&response.body).map_err(|_| Failure::Unavailable)?;

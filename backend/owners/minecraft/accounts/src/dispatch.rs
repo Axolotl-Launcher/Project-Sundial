@@ -76,6 +76,10 @@ impl<Store: CredentialStore + Send + Sync + 'static> Accounts<Store> {
     ) -> Result<(), String> {
         let commit = &cancel;
         match action {
+            Action::SakuraRoom => {
+                let grant = blocking(move || self.service.room_access(self.dns)).await?;
+                reply.send(Reply::SakuraRoom(grant.map(Box::new)))
+            }
             Action::External(command) => self.external(command, reply, cancel).await,
             Action::Change(change) => self.change(change, &reply, &cancel).await,
             Action::Microsoft {
