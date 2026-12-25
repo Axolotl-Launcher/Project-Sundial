@@ -91,7 +91,7 @@ fn score(book: &Book, items: Vec<Candidate>, size: Option<u64>, prefer: bool) ->
     for mut candidate in items {
         let health = book.snapshot(&candidate.url);
         candidate.gate = health.gate;
-        if candidate.role == Role::Original && (health.degraded || health.gate != Gate::Ready) {
+        if candidate.role == Role::Original && health.gate != Gate::Ready {
             promote = true;
         }
         let cost = health.cost(size)

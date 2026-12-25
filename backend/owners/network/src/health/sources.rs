@@ -78,7 +78,7 @@ impl Entry {
             HostSample {
                 name: display_name(&host.to_string()),
                 gate,
-                degraded: self.degraded,
+                degraded: self.degraded(now),
                 latency: self.latency,
                 bytes_per_second: self.rate.map(|rate| rate.round() as u64),
             },

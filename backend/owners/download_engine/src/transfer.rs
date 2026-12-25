@@ -136,6 +136,17 @@ pub(crate) struct Admission<'a> {
 
 impl<Net: Network> Transfer<'_, Net> {
     fn transport_error(&self, error: &FetchError) {
+        if self.plan.job.purpose == axlauncher_download_spi::DownloadPurpose::PackFile
+            && matches!(
+                error,
+                FetchError::Rejected {
+                    status: 403 | 404,
+                    ..
+                }
+            )
+        {
+            self.plan.budget.exclude(self.source);
+        }
         if matches!(error, FetchError::Transport { .. }) {
             self.resources
                 .connections

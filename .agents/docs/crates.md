@@ -140,9 +140,10 @@ Objects up to 64 KiB with one SHA-1 and no additional verifier can use a
 shared buffer and verify before staging. Mirror assets stay whole. For an
 unknown length, installers, pack archives, individual content downloads and
 single-file diagnostics can probe byte zero when parallelism permits. Reuse
-the probe result when switching to temporary staging. Preconnect targets
-only a ready primary, with a separate successful warmup per origin and
-protocol. Failure and cancellation release the warmup slot.
+the probe result when switching to temporary staging. Preconnect uses
+an HTTPS HEAD at the origin root, without file paths, query parameters or
+redirects. A successful warmup is shared per origin and protocol. Failure
+and cancellation release the warmup slot.
 
 Weighted shares reserve capacity for other files. Range splitting targets
 the segment with the most estimated time left. The normal minimum is
@@ -158,7 +159,15 @@ origin even across redirects. Headers supply latency and the body outcome
 settles success or failure. An open circuit blocks admission. If all
 candidates are open, the earliest to recover may probe. An eligible second
 metadata source can race the first after a stagger. Cold races share four
-slots across metadata and file downloads. For empirical routes with an
+slots across metadata and file downloads.
+
+When multiple ready file primaries have no throughput history, race their
+distinct origins for up to two seconds within host and connection limits.
+For files up to 1 MiB, existing latency measurements also skip the race.
+Recheck the winner against current eligibility before starting the transfer.
+Keep the ranked order if no connection wins, a mirror is preferred, a
+circuit needs a probe, or a real transfer supplies measurements during the race.
+Preconnect outcomes never count as transfer failures. For empirical routes with an
 eligible alternate, limit cold original admissions to four or half the window
 when smaller. A missed tiny-file deadline counts as a transport failure even
 when it cancels the network timer. Report the generation from the actual
@@ -187,7 +196,7 @@ mirrors for verified downloads. Files and metadata without verification
 stay on official sources in this mode. Modrinth and CurseForge file requests prefer
 official CDNs. MCIM requires an approved path and a trusted SHA-1 or SHA-512
 under every preference. It remains a fallback until eligible transport or
-server failure, slowness or official-source degradation. Official-only
+server failure, a slow transfer hedge or an official circuit opening. Official-only
 disables the mirror. Mirror preference changes ranking without relaxing
 verification, redirect checks or quotas. Catalog credentials never go to
 mirrors. CurseForge edge range 404s may trigger a separate redirect lookup.
@@ -200,8 +209,8 @@ in the same group, require the transfer to fall below a quarter of the
 median rate, or half in the endgame. The median includes up to four bodies
 of at least 256 KiB completed in the last three seconds so that fast peers
 remain visible after they finish. This relative threshold also replaces
-the 16 KiB/s floor for sustained slowdowns. Known slow alternatives
-lose priority to faster peers. Slow transfers prefer a different ready primary
+the 16 KiB/s floor for sustained slowdowns. Latency and throughput inform
+ranking without disqualifying a ready peer. Slow transfers prefer a different ready primary
 before a fallback. A non-cold whole-file hedge may duplicate the original
 when no alternative is ready. Community mirrors never receive same-origin duplicates. Each file
 allows one active hedge and two in total. The engine permits eight at once,
@@ -218,7 +227,9 @@ when no usable hint exists. HTTP 503 does so when it includes `Retry-After`. Rea
 proceed during cooldown. After transient exhaustion, the engine waits for the
 lane to drain or ten seconds, refreshes candidates and allows one rescue round
 with a new 30-second scheduled-wait budget. A second transient exhaustion
-produces `DownloadFailure::Unavailable`.
+produces `DownloadFailure::Unavailable`. For pack files, a 403 or 404
+from one replica leaves other transient failures eligible for rescue. Keep
+the rejecting replica retired for the rest of the engine attempt.
 
 ### Name resolution
 
@@ -232,6 +243,23 @@ resolves within the DoH budget, the operating system resolves the name. Single-l
 resolver directly. Applications can supply more suffixes through `DohConfig`.
 The transport handles IP literals and proxy requests without a DNS-over-HTTPS
 lookup for the destination.
+
+For direct file downloads from the official CurseForge and Modrinth CDNs,
+the file client also queries system DNS so a local proxy can route by domain.
+It collects unique IPv4 and IPv6 answers from the system and all configured
+DoH providers within a bounded window. Concurrent transfers share the result.
+The first verified TLS handshake determines the initial preference. New
+connections use observed body throughput and occasionally try an unmeasured
+address with a real request. The probes send no HTTP requests. A bandwidth
+cap disables speculative handshakes and learning. Metadata, account requests
+and room probes keep their own resolution policies.
+
+Modpack icons and covers follow the launcher's DNS setting. Their separate
+connection pools keep a DNS setting change effective on the next request.
+Only HTTPS URLs on the approved provider CDNs are eligible, including on
+redirects. Check all DNS answers for public addresses before connecting,
+including system answers returned when DoH is unavailable.
+
 Project description images use the system resolver so their external hosts follow
 the user's network routing. Their desktop service shares an HTTP connection pool
 and runtime, with up to eight active requests and a 15-second deadline covering

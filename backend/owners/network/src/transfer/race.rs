@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Only a response accepted by the caller can settle a race.
-use super::{ReqwestNetwork, download_metrics, metadata, status_error, transfer};
+use super::{
+    ReqwestNetwork, download_cap_active, download_metrics, metadata, status_error, transfer,
+};
 use axlauncher_network_spi::{
     DownloadObservation, FetchError, FetchKind, Gate, Phase, Tier, TransportFailure,
 };
@@ -15,28 +17,8 @@ use std::{
 };
 use tokio::time::{sleep, timeout};
 use tracing::Instrument;
-use url::Url;
 
 impl ReqwestNetwork {
-    pub(super) async fn mirror_permit(
-        &self,
-        url: &str,
-    ) -> Result<Option<tokio::sync::SemaphorePermit<'static>>, FetchError> {
-        Ok(
-            match self.mirrors.as_ref().and_then(|mirrors| {
-                let parsed = Url::parse(url).ok()?;
-                mirrors.buffered_quota(parsed.host_str()?)
-            }) {
-                Some(quota) => Some(
-                    quota
-                        .acquire()
-                        .await
-                        .map_err(|_| FetchError::Fatal("mirror quota closed".into()))?,
-                ),
-                None => None,
-            },
-        )
-    }
     pub(super) async fn fetch_exact(
         &self,
         url: &str,
@@ -109,12 +91,9 @@ impl ReqwestNetwork {
         Err(status_error(status, bytes))
     }
 }
-static CAPPED: AtomicBool = AtomicBool::new(false);
+
 static COLD: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 
-pub fn set_download_cap_active(active: bool) {
-    CAPPED.store(active, Ordering::Relaxed);
-}
 pub fn cold_race() -> Option<tokio::sync::SemaphorePermit<'static>> {
     COLD.try_acquire().ok()
 }
@@ -212,7 +191,7 @@ async fn stagger<T, E>(
         () = sleep(delay) => {}
     }
     let permit = cold.then(cold_race);
-    if CAPPED.load(Ordering::Relaxed) || matches!(permit, Some(None)) {
+    if download_cap_active() || matches!(permit, Some(None)) {
         return match primary.await {
             Ok(v) => Ok(v),
             Err(e) => fetch(second, &alternate).await.map_err(|_| e),

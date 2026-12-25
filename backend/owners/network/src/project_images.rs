@@ -15,7 +15,7 @@ use reqwest::{
 };
 use url::Url;
 
-use crate::{redirect_policy, transfer};
+use crate::{DnsResolution, DohConfig, dns::DohResolver, redirect_policy, transfer};
 use transfer::TransferError;
 
 const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
@@ -24,11 +24,12 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 // Reuse a few connections to each CDN without retaining the full request concurrency when idle.
 const MAX_IDLE_CONNECTIONS_PER_HOST: usize = 4;
 static CLIENT: OnceLock<Result<Client, ProjectImageError>> = OnceLock::new();
-static PACK_CLIENT: OnceLock<Result<Client, ProjectImageError>> = OnceLock::new();
+static PACK_DOH: OnceLock<Result<Client, ProjectImageError>> = OnceLock::new();
+static PACK_SYSTEM: OnceLock<Result<Client, ProjectImageError>> = OnceLock::new();
 
 pub enum ImageKind {
     Description,
-    Pack,
+    Pack(DnsResolution),
 }
 
 /// A failure while retrieving an image for a project description.
@@ -133,14 +134,13 @@ fn allows_pack_image(url: &Url) -> bool {
         )
 }
 
-struct PackResolver;
+struct PackResolver(DohResolver);
 
 impl Resolve for PackResolver {
     fn resolve(&self, name: Name) -> Resolving {
-        Box::pin(async move {
-            let addresses = tokio::net::lookup_host((name.as_str(), 0)).await?;
-            Ok(pack_addresses(addresses)?)
-        })
+        // Filter before any connection, including when DoH falls back to system DNS.
+        let lookup = self.0.resolve(name);
+        Box::pin(async move { Ok(pack_addresses(lookup.await?)?) })
     }
 }
 
@@ -184,7 +184,8 @@ impl ImageKind {
     pub async fn download(self, url: &str) -> Result<Vec<u8>, ProjectImageError> {
         let (cache, allow): (_, fn(&Url) -> bool) = match self {
             Self::Description => (&CLIENT, allows_image),
-            Self::Pack => (&PACK_CLIENT, allows_pack_image),
+            Self::Pack(DnsResolution::Doh) => (&PACK_DOH, allows_pack_image),
+            Self::Pack(DnsResolution::System) => (&PACK_SYSTEM, allows_pack_image),
         };
         if !Url::parse(url).is_ok_and(|url| allow(&url)) {
             return Err(ProjectImageError::InvalidUrl);
@@ -221,9 +222,13 @@ fn image_client(kind: ImageKind, allow: fn(&Url) -> bool) -> Result<Client, Proj
     let builder = match kind {
         ImageKind::Description => Client::builder(),
         // A proxy could resolve the hostname again after filtering the actual connection targets.
-        ImageKind::Pack => Client::builder()
-            .no_proxy()
-            .dns_resolver(Arc::new(PackResolver)),
+        ImageKind::Pack(dns) => {
+            let resolver = DohResolver::new(DohConfig::for_resolution(dns))
+                .map_err(|error| ProjectImageError::Internal(error.to_string()))?;
+            Client::builder()
+                .no_proxy()
+                .dns_resolver(Arc::new(PackResolver(resolver)))
+        }
     };
     builder
         .user_agent(concat!("Axolotl-2.0/", env!("CARGO_PKG_VERSION")))

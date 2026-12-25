@@ -104,6 +104,13 @@ pub(super) fn download_host(
     }
 }
 
+pub(super) fn content_host(host: &str) -> bool {
+    matches!(
+        host,
+        "cdn.modrinth.com" | "edge.forgecdn.net" | "media.forgecdn.net" | "mediafilez.forgecdn.net"
+    )
+}
+
 impl Mirrors {
     pub(super) fn new(settings: MirrorSettings) -> Self {
         Self {
@@ -182,17 +189,7 @@ impl Mirrors {
         upstream.set_host(Some(official)).is_ok() && allow(&upstream)
     }
     pub(super) fn content(&self, url: &str) -> bool {
-        Url::parse(url).is_ok_and(|url| {
-            matches!(
-                url.host_str(),
-                Some(
-                    "cdn.modrinth.com"
-                        | "edge.forgecdn.net"
-                        | "media.forgecdn.net"
-                        | "mediafilez.forgecdn.net"
-                )
-            )
-        })
+        Url::parse(url).is_ok_and(|url| url.host_str().is_some_and(content_host))
     }
     pub(super) fn empirical(&self, url: &str) -> bool {
         if self.content(url)

@@ -106,19 +106,20 @@ async fn each_failed_round_reaches_the_mirror_before_retrying_the_same_host() {
         .unwrap();
     let mut network = ReqwestNetwork::new(client);
     network.metadata_timeout = Some(METADATA_TIMEOUT);
-    network.mirrors = Some(Arc::new(mirrors::Mirrors::new(MirrorSettings {
+    let mirrors = mirrors::Mirrors::new(MirrorSettings {
         hosts: MirrorHosts {
             bmclapi: mirror.parse().ok(),
             ..MirrorHosts::default()
         },
         ..MirrorSettings::default()
-    })));
+    });
     assert!(
-        !network
+        !mirrors
             .alternate(upstream, FetchKind::Metadata)
             .unwrap()
             .preferred
     );
+    network.mirrors = Some(Arc::new(mirrors));
     assert!(network.fetch(upstream).await.is_err());
     assert_eq!(
         resolver.hosts.lock().unwrap().as_slice(),

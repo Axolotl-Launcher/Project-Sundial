@@ -46,13 +46,15 @@ impl<'a> Candidates<'a> {
     ) -> Result<Staged, DownloadFailure> {
         let active = lane.enter();
         let job = self.job;
-        let ranked = network.download_candidates(job.sources, self.trusted, job.size);
-        let primary = ready_primaries(&ranked).next().map(|c| c.url.clone());
-        self.initial = Some(ranked);
-        let warm = resources.preconnect(job, primary, network);
+        let primary = self.initial_order(resources, network).await;
+        let warm = futures::future::OptionFuture::from(
+            primary
+                .as_deref()
+                .map(|url| resources.preconnect(job, url, network)),
+        );
         let mut round = Box::pin(self.round(resources, network, verify, written));
         let first =
-            tokio::select! {biased; result=&mut round=>result, ()=warm=>round.as_mut().await};
+            tokio::select! {biased; result=&mut round=>result, _=warm=>round.as_mut().await};
         drop(round);
         if !self.rescuable(&first) {
             return first;
@@ -62,18 +64,55 @@ impl<'a> Candidates<'a> {
         let _active = lane.enter();
         (Net::DOWNLOAD_EVENT)(network, axlauncher_network_spi::DownloadEvent::Rescue);
         resources.begin_rescue();
-        self.sources.iter_mut().for_each(Source::restart);
+        self.sources
+            .iter_mut()
+            .filter(|s| s.transient())
+            .for_each(Source::restart);
         let result = self.round(resources, network, verify, written).await;
         if self.rescuable(&result) {
             return result.map_err(|e| DownloadFailure::Unavailable(e.to_string()));
         }
         result
     }
+    async fn initial_order(
+        &mut self,
+        engine: &SourceResources<'_>,
+        network: &impl Network,
+    ) -> Option<String> {
+        let job = self.job;
+        let ranked = network.download_candidates(job.sources, self.trusted, job.size);
+        if !engine.can_compare() || !cold_start(network, &ranked, job.size) {
+            let primary = ready_primaries(&ranked).next().map(|c| c.url.clone());
+            self.initial = Some(ranked);
+            return primary;
+        }
+        let urls = ready_primaries(&ranked).map(|c| c.url.as_str());
+        let winner = engine.race_connections(job, urls, network).await?;
+        // A different transfer may have opened a circuit or established a rate while we waited.
+        let mut current = network.download_candidates(job.sources, self.trusted, job.size);
+        if engine.can_compare()
+            && cold_start(network, &current, job.size)
+            && let Some(index) = current
+                .iter()
+                .position(|c| c.url == winner && ready_primary(c))
+        {
+            current[..=index].rotate_right(1);
+        }
+        self.initial = Some(current);
+        None
+    }
     fn rescuable(&self, result: &Result<Staged, DownloadFailure>) -> bool {
+        // A missing replica must not stop another CDN from resuming a pack file.
+        let pack = self.job.purpose == axlauncher_download_spi::DownloadPurpose::PackFile;
         result.is_err()
-            && !self.sources.is_empty()
-            && self.sources.iter().any(|s| s.failure_rank().is_some())
-            && self.sources.iter().all(Source::transient)
+            && self
+                .sources
+                .iter()
+                .any(|s| s.transient() && s.failure_rank().is_some())
+            && self
+                .sources
+                .iter()
+                .all(|s| s.transient() || pack && matches!(s.rejection(), Some(403 | 404)))
     }
     async fn round(
         &mut self,
@@ -95,6 +134,17 @@ impl<'a> Candidates<'a> {
             };
             self.cold = None;
             self.failed(index, error);
+        }
+        if job.purpose == axlauncher_download_spi::DownloadPurpose::PackFile
+            && self.reopen.is_some()
+            && self
+                .sources
+                .iter()
+                .all(|s| s.failure_rank().is_none() || matches!(s.rejection(), Some(403 | 404)))
+        {
+            return Err(DownloadFailure::Unavailable(
+                "A download source is temporarily suspended.".into(),
+            ));
         }
         Err(super::source::source_failure(&self.sources, job.sources))
     }
@@ -166,23 +216,20 @@ fn choose(
     let mut best = None;
     let assets = set.job.purpose == axlauncher_download_spi::DownloadPurpose::GameAsset
         && candidates.len() > 1;
-    set.reopen = candidates
-        .iter()
-        .filter_map(|c| match c.gate {
-            Gate::Open(d) => Some(d),
-            _ => None,
-        })
-        .min();
-    let leader = leader(engine, network, &candidates);
+    set.reopen = None;
+    let compare = engine.can_compare() && ready_primaries(&candidates).nth(1).is_some();
     for candidate in candidates {
         if engine.excluded(&candidate.url)
             || engine.remaining(&candidate.url) == 0
-            || matches!(candidate.gate, Gate::Open(_))
             || candidate.tier == Tier::Fallback && !set.fallback
         {
             continue;
         }
-        let preference = preference(engine, network, &candidate, leader, assets);
+        if let Gate::Open(delay) = candidate.gate {
+            set.reopen = Some(set.reopen.map_or(delay, |d| d.min(delay)));
+            continue;
+        }
+        let preference = preference(engine, network, &candidate, compare, assets);
         let index = set
             .sources
             .iter()
@@ -206,7 +253,6 @@ fn choose(
             priority.delay,
             preference.restricted,
             full,
-            preference.defer,
             priority.used,
             candidate.tier,
         );
@@ -220,27 +266,28 @@ fn choose(
     best.map(|(_, index, priority)| (index, priority))
 }
 fn ready_primaries(candidates: &[DownloadCandidate]) -> impl Iterator<Item = &DownloadCandidate> {
-    candidates
-        .iter()
-        .filter(|c| c.tier == Tier::Primary && c.gate == Gate::Ready)
+    candidates.iter().filter(|c| ready_primary(c))
 }
-fn leader(
-    engine: &SourceResources<'_>,
-    network: &impl Network,
-    candidates: &[DownloadCandidate],
-) -> Option<axlauncher_network_spi::Estimate> {
-    if !engine.can_compare() {
-        return None;
-    }
+fn ready_primary(candidate: &DownloadCandidate) -> bool {
+    candidate.tier == Tier::Primary && candidate.gate == Gate::Ready
+}
+fn cold_start(network: &impl Network, candidates: &[DownloadCandidate], size: Option<u64>) -> bool {
     let mut ready = ready_primaries(candidates);
-    let first = ready.next()?;
-    ready.next()?;
-    Some(network.download_estimate(&first.url))
+    // Keep explicit mirror preference and circuit probes ahead of speculative work.
+    ready
+        .next()
+        .is_some_and(|c| c.role == axlauncher_network_spi::Role::Original)
+        && ready.next().is_some()
+        && !candidates.iter().any(|c| c.gate == Gate::Probe)
+        && ready_primaries(candidates).all(|c| {
+            let estimate = network.download_estimate(&c.url);
+            estimate.bytes_per_second.is_none()
+                && (!crate::profile::tiny(size) || estimate.ttfb.is_none())
+        })
 }
 #[derive(Default)]
 struct Preference {
     restricted: bool,
-    defer: bool,
     probing: bool,
     lease: Option<crate::resources::Lease>,
 }
@@ -249,10 +296,10 @@ fn preference(
     engine: &SourceResources<'_>,
     network: &impl Network,
     candidate: &DownloadCandidate,
-    leader: Option<axlauncher_network_spi::Estimate>,
+    compare: bool,
     assets: bool,
 ) -> Preference {
-    let estimate = leader.map(|_| network.download_estimate(&candidate.url));
+    let estimate = compare.then(|| network.download_estimate(&candidate.url));
     // After a cold race a single independent request distinguishes a slow handshake from a dead origin.
     let sample = candidate.role == axlauncher_network_spi::Role::Original
         && estimate.is_some_and(|e| e.cold_loss && !e.unresponsive);
@@ -262,18 +309,14 @@ fn preference(
             restricted: lease.is_none(),
             probing: true,
             lease,
-            ..Preference::default()
         };
     }
-    let Some((first, estimate)) = leader.zip(estimate) else {
+    let Some(estimate) = estimate else {
         return Preference::default();
     };
     let (cold, lease) = engine.cold_admission(&candidate.url, estimate, candidate.role);
-    let lag = crate::profile::lags(estimate, first);
-    let throttled = lag && estimate.bytes_per_second.is_some_and(|rate| rate < 32768.);
     Preference {
-        restricted: cold || throttled || estimate.cold_loss || !assets && lag,
-        defer: lag,
+        restricted: cold || estimate.cold_loss,
         lease,
         probing: false,
     }

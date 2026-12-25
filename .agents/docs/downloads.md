@@ -90,9 +90,14 @@ of this contract. Missing measurements display as a dash.
 | State | Meaning |
 | --- | --- |
 | `Ready` | The circuit admits normal requests. |
-| `Degraded` | The source is available but its recent performance affects selection. |
+| `Degraded` | The source still admits requests but has a high recent failure rate. |
 | `Open` | The circuit temporarily blocks requests. |
 | `Probe` | A limited probe may test whether the source has recovered. |
+
+The warning requires at least ten outcomes, more than two failures after
+decay and a failure rate of at least 30%. It clears after 30 seconds below
+10%. Response latency, low throughput and losing a connection race do not
+trigger the warning. The warning itself never promotes a fallback.
 
 The developer panel reads `ProbeStats` while its probe or batch runs.
 `window` is current admission capacity. `hedges_active` counts leased backup
@@ -152,10 +157,13 @@ final check.
 ## Sharing ranges between sources
 
 Only a trusted digest permits splitting a file across origins. Fresh ranges
-can use ready `Primary` candidates with available host capacity. In automatic mode, a healthy
+can use ready `Primary` candidates with available host capacity. The first
+round shares distinct ranges across sources. Without a speed cap, later
+splits prefer measured sources ranked for the size of the new range. The
+initial source handles unsampled work after the first round. In automatic mode, a healthy
 content CDN keeps MCIM in `Fallback`, including during range discovery.
 [Source policy](crates.md#download-protocol-behavior) governs failover, slow
-hedges and health-based promotion. Mirror assets use whole requests.
+hedges and circuit-based promotion. Mirror assets use whole requests.
 
 Reject unsolicited partial responses to whole-file requests. Check the
 exact interval and total on every range response before writing. Exclude a
@@ -190,7 +198,14 @@ only when a single source supplied the failing file.
 | ContentFiles | content, catalog and diagnostic flows | the request |
 | Publish | the owner's final commit | none |
 
-A modpack task can wait for optional choices or for manual files. The
-Downloads page routes actions by task ID to the session's modpack attempt
+A modpack task can wait for optional choices, a retry or manual files.
+Automatically retry temporarily unavailable files after the batch, with
+at most four concurrent files. Start at two seconds, doubling to a minute
+when the pending count does not shrink. Reset the delay after progress.
+Keep the same task and staging directory until success or cancellation.
+Permanent errors keep their files and diagnostics for a later attempt.
+Only files with no automatic source and a verifiable manual page enter
+the manual list. Show that list once automatic preparation succeeds.
+The Downloads page routes actions by task ID to the session's modpack attempt
 registry. Skipping resumes without the missing files. Abandoning releases
 the staging lease and cancels the task.

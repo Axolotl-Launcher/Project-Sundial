@@ -10,7 +10,9 @@ use futures::{StreamExt, stream};
 
 use super::{ManualFilePrompt, ModpackPackState, StageKind, StagedPack, offer_manual};
 
-const RETRY_DELAY: Duration = Duration::from_secs(2);
+const FIRST_RETRY: Duration = Duration::from_secs(2);
+const MAX_RETRY_DELAY: Duration = Duration::from_secs(60);
+const RETRY_CONCURRENCY: usize = 4;
 const CANCELLED: &str = "Modpack installation cancelled.";
 
 struct Batch<'a> {
@@ -69,21 +71,25 @@ impl StagedPack {
             });
         };
         progress(0, 0);
-        batch
-            .download_pass(downloader, Pass::Initial, &progress)
-            .await?;
-        if !batch.pending.is_empty() {
+        batch.download_pass(downloader, &progress).await?;
+        batch.limit = batch.limit.min(RETRY_CONCURRENCY);
+        let mut delay = FIRST_RETRY;
+        while !batch.pending.is_empty() {
+            let pending = batch.pending.len();
             self.stages
                 .stage(StageKind::PackFiles)
-                .requeue_failed(batch.pending.len(), batch.pending_bytes());
+                .requeue_failed(pending, batch.pending_bytes());
             tracing::info!(
-                files = batch.pending.len(),
+                files = pending,
+                delay_seconds = delay.as_secs(),
                 "Retrying temporarily unavailable modpack files"
             );
-            tokio::time::sleep(RETRY_DELAY).await;
-            batch
-                .download_pass(downloader, Pass::Retry, &progress)
-                .await?;
+            tokio::time::sleep(delay).await;
+            batch.download_pass(downloader, &progress).await?;
+            delay = match batch.pending.len() < pending {
+                true => FIRST_RETRY,
+                false => (delay * 2).min(MAX_RETRY_DELAY),
+            };
         }
         batch.failure.map_or(Ok(()), Err)
     }
@@ -93,7 +99,6 @@ impl Batch<'_> {
     async fn download_pass(
         &mut self,
         downloader: &impl FileDownloader,
-        pass: Pass,
         progress: &impl Fn(usize, u64),
     ) -> Result<(), String> {
         let files = self.files;
@@ -102,7 +107,7 @@ impl Batch<'_> {
         pending.sort_by_key(|&index| Reverse(files[index].size_hint().unwrap_or(0)));
         let mut jobs = stream::iter(pending)
             .map(|index| async move {
-                let result = acquire(downloader, directory, &files[index], pass).await;
+                let result = acquire(downloader, directory, &files[index]).await;
                 (index, result)
             })
             .buffer_unordered(self.limit);
@@ -147,12 +152,6 @@ impl Batch<'_> {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Pass {
-    Initial,
-    Retry,
-}
-
 enum Transfer {
     Downloaded,
     Retry,
@@ -161,22 +160,15 @@ enum Transfer {
     Cancelled,
 }
 
-async fn acquire(
-    downloader: &impl FileDownloader,
-    directory: &Path,
-    file: &Download,
-    pass: Pass,
-) -> Transfer {
-    let manual =
-        |reason| offer_manual(file, reason).map_or_else(Transfer::Failed, Transfer::Manual);
+async fn acquire(downloader: &impl FileDownloader, directory: &Path, file: &Download) -> Transfer {
     if file.urls().is_empty() {
-        return manual(None);
+        return offer_manual(file).map_or_else(Transfer::Failed, Transfer::Manual);
     }
     match download(downloader, &directory.join(file.path()), file).await {
         Ok(()) => Transfer::Downloaded,
         Err(DownloadFailure::Cancelled) => Transfer::Cancelled,
-        Err(DownloadFailure::Unavailable(_)) if pass == Pass::Initial => Transfer::Retry,
-        Err(error) => manual(Some(error.to_string())),
+        Err(DownloadFailure::Unavailable(_)) => Transfer::Retry,
+        Err(error) => Transfer::Failed(format!("{}: {error}", file.path())),
     }
 }
 

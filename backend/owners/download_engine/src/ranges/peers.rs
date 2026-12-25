@@ -10,7 +10,9 @@ use crate::{
     transfer::{Connection, SegmentActivity, Transfer, TransferError},
     watch::Signal,
 };
-use axlauncher_network_spi::{DownloadBody, Gate, Network, ResponseRange, Role, Tier};
+use axlauncher_network_spi::{
+    DownloadBody, DownloadCandidate, Gate, Network, ResponseRange, Role, Tier,
+};
 use std::time::Duration;
 use url::{Origin, Url};
 
@@ -21,11 +23,17 @@ struct Peer {
 }
 
 impl<Net: Network> Transfer<'_, Net> {
-    fn peer(&self, total: u64, index: usize) -> Option<Peer> {
+    fn peer(&self, size: u64, index: usize) -> Option<Peer> {
         let plan = self.plan;
-        let candidates = self
+        let mut candidates = self
             .network
-            .download_candidates(plan.job.sources, true, Some(total));
+            .download_candidates(plan.job.sources, true, Some(size));
+        candidates.retain(|c| c.tier == Tier::Primary && c.gate == Gate::Ready);
+        // Give peers a real range to measure. Later splits can follow the fastest
+        // measured route for the remaining bytes, even if it lost the handshake.
+        if !self.resources.limited() && index >= candidates.len() {
+            return self.measured_peer(candidates);
+        }
         let ready: Vec<_> = candidates
             .into_iter()
             .filter_map(|c| self.ready_peer(c))
@@ -33,14 +41,21 @@ impl<Net: Network> Transfer<'_, Net> {
         let slot = index % (ready.len() + 1);
         ready.into_iter().nth(slot.checked_sub(1)?)
     }
-    fn ready_peer(&self, c: axlauncher_network_spi::DownloadCandidate) -> Option<Peer> {
+    fn measured_peer(&self, candidates: Vec<DownloadCandidate>) -> Option<Peer> {
+        candidates
+            .into_iter()
+            .filter(|c| {
+                self.network
+                    .download_estimate(&c.url)
+                    .bytes_per_second
+                    .is_some()
+            })
+            .take_while(|c| c.url != self.source || self.host.full())
+            .find_map(|c| self.ready_peer(c))
+    }
+    fn ready_peer(&self, c: DownloadCandidate) -> Option<Peer> {
         let plan = self.plan;
-        if c.tier != Tier::Primary
-            || c.gate != Gate::Ready
-            || crate::profile::lags(
-                self.network.download_estimate(&c.url),
-                self.network.download_estimate(self.source),
-            )
+        if self.network.download_estimate(&c.url).unresponsive
             || self.asset && c.role == Role::Mirror
             || plan.budget.excluded(&c.url)
             || plan.budget.whole_only(&c.url)
@@ -77,7 +92,7 @@ impl<Net: Network> Transfer<'_, Net> {
             && index != 0
             && !recovery
             && initial.is_none()
-            && let Some(peer) = self.peer(source.total, index)
+            && let Some(peer) = self.peer(activity.unwritten(), index)
             && let Some(result) = self.try_peer(&peer, stage, source.total, activity).await
         {
             return result;

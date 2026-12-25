@@ -66,15 +66,65 @@ fn decay_and_recovery_require_a_stable_window() {
     for _ in 0..3 {
         e.update(now, None);
     }
-    assert!(e.degraded);
+    assert!(e.degraded(now));
     now += Duration::from_secs(240);
     for _ in 0..3 {
-        e.update(now, Some(Duration::from_millis(200)));
+        e.update(now, Some(Duration::from_secs(4)));
     }
-    assert!(e.degraded);
-    e.degrade(now + Duration::from_secs(30));
-    assert!(!e.degraded);
+    assert!(e.degraded(now));
+    assert!(!e.degraded(now + Duration::from_secs(30)));
 }
+#[test]
+fn successful_transfers_stay_ready_despite_jitter_and_low_throughput() {
+    let book = Book::default();
+    for ms in [4200, 30, 300, 15, 20, 1200, 35, 25, 10, 200] {
+        book.record(A, Duration::from_millis(ms), None);
+        book.observe(
+            A,
+            Observation::Throughput {
+                bytes: 8192,
+                active: Duration::from_secs(1),
+            },
+        );
+        assert!(!book.snapshot(A).degraded);
+    }
+    let sample = book.recent(Instant::now()).pop().unwrap();
+    assert_eq!(sample.gate, Gate::Ready);
+    assert!(!sample.degraded);
+    assert_eq!(sample.bytes_per_second, Some(8192));
+}
+#[test]
+fn file_ranking_can_favor_throughput_over_connection_latency() {
+    let book = Book::default();
+    let fast_body = "https://alternate.test/pack";
+    let mirrors = crate::mirrors::Mirrors::default();
+    let first = |size| {
+        mirrors.candidates(
+            &book,
+            &[A, fast_body],
+            axlauncher_network_spi::FetchKind::File,
+            Some(size),
+        )[0]
+        .url
+        .clone()
+    };
+    book.record(A, Duration::from_millis(10), None);
+    book.record(fast_body, Duration::from_millis(350), None);
+    assert_eq!(first(32 << 20), A);
+    for (url, bytes) in [(A, 1 << 20), (fast_body, 15 << 20)] {
+        book.observe(
+            url,
+            Observation::Throughput {
+                bytes,
+                active: Duration::from_secs(1),
+            },
+        );
+    }
+    assert_eq!(first(32 << 20), fast_body);
+    assert_eq!(first(4096), A);
+    assert!(!book.snapshot(A).degraded);
+}
+
 #[test]
 fn throughput_excludes_short_samples() {
     let book = Book::default();

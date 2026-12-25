@@ -48,21 +48,14 @@ fn supply_file(
     }
 }
 
-pub(super) fn offer_manual(
-    file: &Download,
-    reason: Option<String>,
-) -> Result<ManualFilePrompt, String> {
+pub(super) fn offer_manual(file: &Download) -> Result<ManualFilePrompt, String> {
     let Some(url) = file.manual_url() else {
-        return Err(format!(
-            "{}: {}",
-            file.path(),
-            reason.as_deref().unwrap_or("no download source")
-        ));
+        return Err(format!("{}: no download source", file.path()));
     };
     Ok(ManualFilePrompt {
         path: file.path().into(),
         url: url.into(),
-        reason,
+        reason: None,
     })
 }
 

@@ -57,39 +57,74 @@ impl<'a> SourceResources<'a> {
             .persistent(data, &self.resume, check, mode, wait)
             .await
     }
+    pub(super) async fn race_connections<'u, Net: Network>(
+        &self,
+        job: DownloadJob<'_>,
+        urls: impl Iterator<Item = &'u str>,
+        network: &Net,
+    ) -> Option<&'u str> {
+        use futures::{StreamExt, stream::FuturesUnordered};
+        let (active, _, window) = self.resources.connection_usage();
+        if window.saturating_sub(active) < 2 {
+            return None;
+        }
+        let mut origins = std::collections::HashSet::new();
+        let pending: FuturesUnordered<_> = urls
+            .filter_map(|url| {
+                let parsed = url::Url::parse(url).ok()?;
+                (parsed.scheme() == "https" && origins.insert(parsed.origin())).then_some(url)
+            })
+            .take(window - active)
+            .zip(std::iter::from_fn(Net::TRY_COLD_RACE))
+            .map(|(url, permit)| async move {
+                let _permit = permit;
+                self.preconnect(job, url, network).await.then_some(url)
+            })
+            .collect();
+        if pending.len() < 2 {
+            return None;
+        }
+        let mut connected = pending.filter_map(std::future::ready);
+        tokio::select! {
+            biased;
+            winner = connected.next() => winner,
+            () = async { tokio::time::sleep(std::time::Duration::from_secs(2)).await } => None,
+        }
+    }
     pub(super) async fn preconnect(
         &self,
         job: DownloadJob<'_>,
-        primary: Option<String>,
+        primary: &str,
         network: &impl Network,
-    ) {
+    ) -> bool {
         use futures::FutureExt;
         if self.resources.limited() || self.resources.connections.usage().2 < 2 {
-            return;
+            return false;
         }
-        let Some(primary) = primary else { return };
-        let Ok(url) = url::Url::parse(&primary) else {
-            return;
+        let Ok(url) = url::Url::parse(primary) else {
+            return false;
         };
-        let Some(key) = url.host_str() else { return };
+        let Some(key) = url.host_str() else {
+            return false;
+        };
         if self
             .resources
             .cooldown(&url.origin(), std::time::Duration::ZERO)
             .is_some()
         {
-            return;
+            return false;
         }
         let host = self.host(key, network, job.purpose);
         let Some(_host) = host.try_lease() else {
-            return;
+            return false;
         };
         let lane = crate::connections::Lane::for_purpose(job.purpose);
         let Some(_global) = self.resources.connections.acquire(lane).now_or_never() else {
-            return;
+            return false;
         };
         let profile =
             crate::profile::Profile::for_job(job, self.policy, network.download_host(key).kind);
-        network.preconnect(&primary, profile.protocol).await;
+        network.preconnect(primary, profile.protocol).await
     }
     pub(super) fn host(
         &self,

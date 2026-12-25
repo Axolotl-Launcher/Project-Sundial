@@ -134,18 +134,21 @@ impl Entry {
             Some(_) => Gate::Probe,
         }
     }
-    fn degrade(&mut self, now: Instant) {
-        let first = self.estimate(now).ttfb.unwrap_or_default().as_secs_f64();
+    fn degraded(&self, now: Instant) -> bool {
+        self.degraded
+            && self
+                .recovering
+                .is_none_or(|start| now.saturating_duration_since(start) < Duration::from_secs(30))
+    }
+    fn update_reliability(&mut self, now: Instant) {
         let fail = self.ratio();
-        if (self.samples >= 10 && fail >= 0.3)
-            || first > 3.0
-            || (self.samples >= 5 && self.rate.is_some_and(|v| v < 65536.0))
-        {
+        self.degraded = self.degraded(now);
+        // A single error after a long idle period can dominate the decayed ratio.
+        if self.samples >= 10 && self.failures > 2.0 && fail >= 0.3 {
             self.degraded = true;
             self.recovering = None;
-        } else if self.degraded && fail < 0.1 && first < 1.5 {
-            self.degraded =
-                now.duration_since(*self.recovering.get_or_insert(now)) < Duration::from_secs(30);
+        } else if self.degraded && fail < 0.1 {
+            self.recovering.get_or_insert(now);
         } else {
             self.recovering = None;
         }
@@ -167,7 +170,7 @@ impl Entry {
         } else {
             self.failure(now);
         }
-        self.degrade(now);
+        self.update_reliability(now);
     }
     fn success(&mut self, now: Instant, time: Duration) {
         if matches!(self.gate(now), Gate::Probe) {
@@ -239,7 +242,6 @@ impl Entry {
                 self.seen = Some(now);
                 let rate = bytes as f64 / active.as_secs_f64();
                 self.rate = Some(self.rate.map_or(rate, |old| old * 0.7 + 0.3 * rate));
-                self.degrade(now);
             }
             Observation::Throughput { .. } => {}
             Observation::AttemptTimeout(generation) => {
@@ -274,16 +276,13 @@ impl Book {
         )
     }
     pub fn snapshot(&self, url: &str) -> Snapshot {
-        self.with(url, |entry, now| {
-            entry.degrade(now);
-            Snapshot {
-                gate: entry.gate(now),
-                estimate: entry.estimate(now),
-                failure_rate: entry.ratio(),
-                race_penalty: 1.0 + f64::from(entry.recent_loss(now)),
-                degraded: entry.degraded,
-                range_unsupported: entry.unsupported,
-            }
+        self.with(url, |entry, now| Snapshot {
+            gate: entry.gate(now),
+            estimate: entry.estimate(now),
+            failure_rate: entry.ratio(),
+            race_penalty: 1.0 + f64::from(entry.recent_loss(now)),
+            degraded: entry.degraded(now),
+            range_unsupported: entry.unsupported,
         })
     }
     pub fn observe(&self, url: &str, sample: Observation) {

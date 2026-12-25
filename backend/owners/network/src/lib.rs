@@ -6,6 +6,7 @@
 mod digest;
 pub use digest::{verify, verify_reader, verify_reader_any};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use axlauncher_network_spi::{
@@ -13,6 +14,7 @@ use axlauncher_network_spi::{
     Network, RangeRequest,
 };
 use axlauncher_observability::{Metrics, metric, redact_url};
+use tokio::sync::SemaphorePermit;
 use tracing::Instrument;
 use url::Url;
 
@@ -29,7 +31,6 @@ pub mod project_images;
 #[path = "transfer/race.rs"]
 mod race;
 mod ranking;
-pub use race::set_download_cap_active;
 mod redirects;
 #[path = "transfer/tracked.rs"]
 mod tracked;
@@ -39,6 +40,16 @@ pub use dns::{DnsResolution, DohConfig, DohUpstream};
 pub use mirrors::{MirrorHosts, MirrorPreference, MirrorSettings};
 
 const METADATA_TIMEOUT: Duration = Duration::from_secs(120);
+static DOWNLOAD_CAP_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+/// Pause route probing and throughput sampling while downloads are rate limited.
+pub fn set_download_cap_active(active: bool) {
+    DOWNLOAD_CAP_ACTIVE.store(active, Ordering::Relaxed);
+}
+
+fn download_cap_active() -> bool {
+    DOWNLOAD_CAP_ACTIVE.load(Ordering::Relaxed)
+}
 
 /// A network provider that has not been given a transport yet.
 ///
@@ -70,6 +81,7 @@ impl ReqwestNetwork {
         Self {
             health: Arc::default(),
             files: Arc::new(file_pool::FileClients::ready(file_pool::FileTransports {
+                resolver: None,
                 auto: file_pool::FilePool::single(client.clone()),
                 http1: client.clone(),
                 http2: file_pool::FilePool::single(client.clone()),
@@ -125,8 +137,9 @@ impl ReqwestNetwork {
     ) -> Result<Self, FetchError> {
         let health = health::shared();
         let mirrors = Arc::new(mirrors::Mirrors::new(settings));
+        let resolver = Arc::new(dns::DohResolver::new(config)?);
         let factory = file_pool::ClientFactory {
-            resolver: Arc::new(dns::DohResolver::new(config)?),
+            resolver: Arc::new(dns::download::FileResolver::new(resolver.clone())),
             user_agent: format!(
                 "Axolotl-2.0/{} ({})",
                 env!("CARGO_PKG_VERSION"),
@@ -151,7 +164,12 @@ impl ReqwestNetwork {
             .transpose()?;
         Ok(Self {
             health,
-            client: file_pool::build_client(factory.builder().timeout(METADATA_TIMEOUT))?,
+            client: file_pool::build_client(
+                factory
+                    .builder()
+                    .dns_resolver(resolver)
+                    .timeout(METADATA_TIMEOUT),
+            )?,
             metadata_timeout: Some(METADATA_TIMEOUT),
             files: Arc::new(file_pool::FileClients::lazy(factory)),
             mirrors: Some(mirrors),
@@ -177,8 +195,21 @@ impl ReqwestNetwork {
         Ok(())
     }
 
-    fn alternate(&self, url: &str, kind: FetchKind) -> Option<mirrors::Alternate> {
-        self.mirrors.as_ref()?.alternate(url, kind)
+    async fn mirror_permit(
+        &self,
+        url: &str,
+    ) -> Result<Option<SemaphorePermit<'static>>, FetchError> {
+        let Some(quota) = self.mirrors.as_ref().and_then(|mirrors| {
+            let parsed = Url::parse(url).ok()?;
+            mirrors.buffered_quota(parsed.host_str()?)
+        }) else {
+            return Ok(None);
+        };
+        quota
+            .acquire()
+            .await
+            .map(Some)
+            .map_err(|_| FetchError::Fatal("mirror quota closed".into()))
     }
 }
 fn redirect_policy(allow: Option<fn(&Url) -> bool>) -> reqwest::redirect::Policy {
@@ -214,18 +245,13 @@ impl Network for ReqwestNetwork {
         if matches!(kind, FetchKind::Metadata | FetchKind::UnverifiedMetadata) {
             return self.race(url, kind, accept).await;
         }
-        let mirror = self.alternate(url, kind).filter(|m| {
-            m.preferred
-                || !self
-                    .mirrors
-                    .as_ref()
-                    .is_some_and(|mirrors| mirrors.content(url))
+        let mirror = self.mirrors.as_ref().and_then(|mirrors| {
+            mirrors
+                .alternate(url, kind)
+                .filter(|m| m.preferred || !mirrors.content(url))
         });
         mirrors::fetch_alternate(url, mirror, async |source| {
-            accept(
-                self.fetch_exact(source, None, &std::sync::atomic::AtomicBool::default())
-                    .await,
-            )
+            accept(self.fetch_exact(source, None, &AtomicBool::default()).await)
         })
         .await
     }
@@ -260,22 +286,25 @@ impl Network for ReqwestNetwork {
     const TRY_COLD_RACE: fn() -> Option<Box<dyn Send>> = || Some(Box::new(race::cold_race()?));
     const DOWNLOAD_EVENT: fn(&Self, axlauncher_network_spi::DownloadEvent) =
         |_, event| download_metrics::record(event);
-    async fn preconnect(&self, url: &str, protocol: DownloadProtocol) {
-        if self.check_target(url).is_err()
+    async fn preconnect(&self, url: &str, protocol: DownloadProtocol) -> bool {
+        if download_cap_active()
+            || self.check_target(url).is_err()
             || self.health.snapshot(url).gate != axlauncher_network_spi::Gate::Ready
         {
-            return;
+            return false;
         }
-        let Ok(parsed) = Url::parse(url) else { return };
+        let Ok(parsed) = Url::parse(url) else {
+            return false;
+        };
         if parsed.scheme() != "https" {
-            return;
+            return false;
         }
         let Ok(_permit) = self.mirror_permit(url).await else {
-            return;
+            return false;
         };
         self.files
             .preconnect(&parsed.origin().ascii_serialization(), protocol)
-            .await;
+            .await
     }
     fn download_estimate(&self, url: &str) -> axlauncher_network_spi::Estimate {
         let mut estimate = self.health.snapshot(url).estimate;
