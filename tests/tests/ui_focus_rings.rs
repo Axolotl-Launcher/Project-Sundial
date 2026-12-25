@@ -144,6 +144,38 @@ fn raw_dialog_inside_helper_functions_is_allowed() {
     }
 }
 
+#[test]
+fn raw_dialog_in_nested_function_is_an_offence() {
+    for nested in ["sneaky", "open_quiet_dialog"] {
+        let source = format!(
+            "fn open_quiet_dialog(window: &mut Window, cx: &mut App) {{ \
+             fn {nested}(window: &mut Window, cx: &mut App) {{ window.open_dialog(cx, |_, _, _| {{}}); }} \
+             {nested}(window, cx); }}"
+        );
+        let parsed = syn::parse_file(&source).expect("parse snippet");
+        let offences = offences_in("frontend/ui/src/overlays.rs", &parsed);
+        assert_eq!(offences.len(), 1, "nested {nested}: {offences:?}");
+    }
+}
+
+#[test]
+fn qualified_raw_dialog_outside_helper_functions_is_an_offence() {
+    let source = "fn sneaky(window: &mut Window, cx: &mut App) { \
+                  WindowExt::open_dialog(window, cx, |_, _, _| {}); }";
+    let parsed = syn::parse_file(source).expect("parse snippet");
+    let offences = offences_in("frontend/ui/src/overlays.rs", &parsed);
+    assert_eq!(offences.len(), 1, "{offences:?}");
+}
+
+#[test]
+fn qualified_raw_dialog_inside_helper_functions_is_allowed() {
+    let source = "fn open_quiet_dialog(window: &mut Window, cx: &mut App) { \
+                  WindowExt::open_dialog(window, cx, |_, _, _| {}); }";
+    let parsed = syn::parse_file(source).expect("parse snippet");
+    let offences = offences_in("frontend/ui/src/overlays.rs", &parsed);
+    assert!(offences.is_empty(), "{offences:?}");
+}
+
 fn rust_files(root: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     collect_rust_files(root, &mut files);
@@ -170,9 +202,17 @@ struct FocusRingVisitor<'a> {
 
 impl FocusRingVisitor<'_> {
     fn raw_dialog_allowed(&self) -> bool {
-        self.functions
-            .last()
-            .is_some_and(|function| RAW_DIALOG_SITES.contains(&(self.file, function.as_str())))
+        // Only a call directly in an approved helper counts. A nested
+        // function inside the helper (even one reusing the helper's name)
+        // is a different function and stays an offence.
+        self.functions.len() == 1
+            && RAW_DIALOG_SITES.contains(&(self.file, self.functions[0].as_str()))
+    }
+
+    fn check_raw_dialog(&mut self, name: &str, line: usize) {
+        if !self.raw_dialog_allowed() && RAW_DIALOG_METHODS.contains(&name) {
+            self.offence(line, &format!("{name}() bypasses the quiet dialog helpers"));
+        }
     }
 
     fn offence(&mut self, line: usize, message: &str) {
@@ -212,13 +252,21 @@ impl<'ast> Visit<'ast> for FocusRingVisitor<'_> {
                 &format!(".{method}() clips a focusable control's outward focus ring"),
             );
         }
-        if !self.raw_dialog_allowed() && RAW_DIALOG_METHODS.contains(&method.as_str()) {
-            self.offence(
-                line,
-                &format!(".{method}() bypasses the quiet dialog helpers"),
-            );
-        }
+        self.check_raw_dialog(&method, line);
         visit::visit_expr_method_call(self, node);
+    }
+
+    fn visit_expr_call(&mut self, node: &'ast ExprCall) {
+        // Qualified trait-function syntax (WindowExt::open_dialog(window, ..))
+        // is a plain call, not a method call, and must not evade the gate.
+        let called = match &*node.func {
+            Expr::Path(path) => path.path.segments.last().map(|segment| &segment.ident),
+            _ => None,
+        };
+        if let Some(ident) = called {
+            self.check_raw_dialog(&ident.to_string(), ident.span().start().line);
+        }
+        visit::visit_expr_call(self, node);
     }
 
     fn visit_expr_struct(&mut self, node: &'ast ExprStruct) {

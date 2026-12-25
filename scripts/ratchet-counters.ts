@@ -45,7 +45,10 @@ export const DEBT_MARKERS =
   ")\\b";
 export const FRONTEND_CLIPPING_CALL =
   "\\.(?:overflow_hidden|overflow_y_scrollbar|overflow_y_scroll|overflow_x_scrollbar|overflow_x_scroll|overflow_scroll)\\s*\\(";
-export const RAW_DIALOG_OPEN = "\\.(?:open_dialog|open_alert_dialog)\\s*\\(";
+/// Method syntax (.open_dialog() and qualified trait-function syntax
+/// (WindowExt::open_dialog() both open a raw dialog.
+export const RAW_DIALOG_OPEN =
+  "(?:\\.|::)\\s*(?:open_dialog|open_alert_dialog)\\s*\\(";
 /// The only functions allowed to open a raw dialog: the quiet dialog
 /// helpers themselves and the fullscreen image preview. Raw calls elsewhere
 /// in these files still count, matching the ui_focus_rings policy test.
@@ -126,7 +129,9 @@ export function rawDialogOpens(snapshot: RepositorySnapshot): MetricValue {
   return { actual: offenders.length, offenders };
 }
 
-/// Line ranges (1-based, inclusive) spanned by the named functions' bodies.
+/// Line ranges (1-based, inclusive) spanned by the named functions' bodies,
+/// minus any nested function bodies inside them: only calls directly in an
+/// approved helper are exempt, matching the ui_focus_rings policy test.
 /// Brace counting is safe here because the input is comment/string-stripped.
 function allowedFunctionRanges(
   text: string,
@@ -140,21 +145,45 @@ function allowedFunctionRanges(
   for (const name of functions) {
     const range = functionRange(lines, name);
     if (range !== undefined) {
-      ranges.push(range);
+      ranges.push(...withoutNestedFunctions(lines, range));
     }
   }
   return ranges;
 }
 
-function functionRange(
+const ANY_FUNCTION = /\bfn\s+\w+\s*[(<]/;
+
+function withoutNestedFunctions(
   lines: readonly string[],
-  name: string,
-): readonly [number, number] | undefined {
-  const signature = new RegExp(`\\bfn\\s+${name}\\s*[(<]`);
-  const start = lines.findIndex((line) => signature.test(line));
-  if (start < 0) {
-    return undefined;
+  [start, end]: readonly [number, number],
+): readonly (readonly [number, number])[] {
+  const segments: (readonly [number, number])[] = [];
+  let segmentStart = start;
+  for (let line = start + 1; line <= end; line += 1) {
+    if (!ANY_FUNCTION.test(lines[line - 1] ?? EMPTY_STRING)) {
+      continue;
+    }
+    const nested = braceRange(lines, line - 1);
+    if (nested === undefined || nested[1] > end) {
+      continue;
+    }
+    if (segmentStart < nested[0]) {
+      segments.push([segmentStart, nested[0] - 1]);
+    }
+    segmentStart = Math.max(segmentStart, nested[1] + 1);
+    line = nested[1];
   }
+  if (segmentStart <= end) {
+    segments.push([segmentStart, end]);
+  }
+  return segments;
+}
+
+/// Brace-matched line range starting at the 0-based signature line.
+function braceRange(
+  lines: readonly string[],
+  start: number,
+): readonly [number, number] | undefined {
   let depth = 0;
   let opened = false;
   for (let index = start; index < lines.length; index += 1) {
@@ -171,6 +200,15 @@ function functionRange(
     }
   }
   return undefined;
+}
+
+function functionRange(
+  lines: readonly string[],
+  name: string,
+): readonly [number, number] | undefined {
+  const signature = new RegExp(`\\bfn\\s+${name}\\s*[(<]`);
+  const start = lines.findIndex((line) => signature.test(line));
+  return start < 0 ? undefined : braceRange(lines, start);
 }
 
 export function panicFamily(snapshot: RepositorySnapshot): MetricValue {
