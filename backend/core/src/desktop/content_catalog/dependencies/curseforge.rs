@@ -83,9 +83,10 @@ async fn required(
         let filters = file_filters(target, loader);
         let mut next = Some(PageRequest::new(0, RELEASE_WINDOW)?);
         while let Some(request) = next {
-            let page = fetch(id, request, &filters).await?.validate(request)?;
-            next = continuation(&page, request)?;
-            consider_page(&mut versions, &mut evidence, page, project, target, loader);
+            let page = fetch(id, request, &filters).await?;
+            let (files, continuation) = checked_page(page, request)?;
+            next = continuation;
+            consider_page(&mut versions, &mut evidence, files, project, target, loader);
         }
     }
     Ok(versions.best())
@@ -94,13 +95,13 @@ async fn required(
 fn consider_page(
     versions: &mut RequiredVersions,
     evidence: &mut HashMap<String, Vec<String>>,
-    page: Page<File>,
+    files: Vec<File>,
     project: &str,
     target: &SearchTarget,
     loader: Option<ModLoaderType>,
 ) {
     let queried = loader.map(axlauncher_instance_content::targets::loader_name);
-    for mut version in client_versions(page.into_items()) {
+    for mut version in client_versions(files) {
         if version.project_id != project {
             continue;
         }
@@ -114,16 +115,19 @@ fn consider_page(
     }
 }
 
-fn continuation(
-    page: &Page<File>,
+fn checked_page(
+    page: Page<File>,
     request: PageRequest,
-) -> Result<Option<PageRequest>, CatalogError> {
+) -> Result<(Vec<File>, Option<PageRequest>), CatalogError> {
+    let page = page.validate(request)?;
     let next = page.next_request();
-    let count = u32::try_from(page.items.len()).map_err(|_| CatalogError::InvalidResponse)?;
-    if next.is_none() && request.index() + count < page.total_count() {
+    let total = page.total_count();
+    let files = page.into_items();
+    let count = u32::try_from(files.len()).map_err(|_| CatalogError::InvalidResponse)?;
+    if next.is_none() && request.index() + count < total {
         return Err(CatalogError::InvalidResponse);
     }
-    Ok(next)
+    Ok((files, next))
 }
 
 fn file_filters(target: &SearchTarget, loader: Option<ModLoaderType>) -> FileFilters {
