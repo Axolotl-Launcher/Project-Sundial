@@ -17,6 +17,7 @@ const TOTAL: u64 = 8 * 1024 * 1024;
 #[derive(Clone, Copy, PartialEq)]
 enum Fault {
     Healthy,
+    FasterPeer,
     Conflict,
     BadInterval,
     Tampered,
@@ -41,6 +42,9 @@ impl Network for Routes {
         _: Option<u64>,
     ) -> Vec<DownloadCandidate> {
         let mut list: Vec<_> = urls.iter().copied().map(DownloadCandidate::from).collect();
+        if self.fault == Fault::FasterPeer && self.count(ALTERNATE) > 0 {
+            list.reverse();
+        }
         if self.fault == Fault::Open {
             list[1].gate = Gate::Open(std::time::Duration::from_secs(60));
         }
@@ -53,6 +57,17 @@ impl Network for Routes {
             });
         }
         list
+    }
+    fn download_estimate(&self, url: &str) -> axlauncher_network_spi::Estimate {
+        let measured = self.fault == Fault::FasterPeer && self.count(ALTERNATE) > 0;
+        axlauncher_network_spi::Estimate {
+            bytes_per_second: measured.then_some(if url == ALTERNATE {
+                15. * 1048576.
+            } else {
+                1048576.
+            }),
+            ..Default::default()
+        }
     }
     fn observe_download(&self, url: &str, sample: DownloadObservation) {
         if matches!(sample, DownloadObservation::IntegrityMismatch) {
@@ -136,6 +151,13 @@ async fn healthy_primaries_share_ranges_without_contacting_mcim() {
     let singleton = run(Fault::Healthy, &[PRIMARY]).await;
     assert!(singleton.count(PRIMARY) > 1);
     assert_eq!(singleton.count(MCIM), 0);
+}
+#[tokio::test]
+async fn new_ranges_follow_the_measured_leader_after_the_initial_round() {
+    let routes = run(Fault::FasterPeer, &[PRIMARY, ALTERNATE]).await;
+    assert_eq!(routes.count(PRIMARY), 1);
+    assert!(routes.count(ALTERNATE) > 1);
+    assert_eq!(routes.count(MCIM), 0);
 }
 #[tokio::test]
 async fn conflicting_ranges_are_reassigned_and_the_peer_is_retired_for_this_file() {

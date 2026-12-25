@@ -119,24 +119,30 @@ impl FileClients {
             .map_err(|error| FetchError::Fatal(error.clone()))
     }
 
-    pub(super) async fn preconnect(&self, origin: &str, protocol: DownloadProtocol) {
+    pub(super) async fn preconnect(&self, origin: &str, protocol: DownloadProtocol) -> bool {
         if self.factory.is_none() {
-            return;
+            return false;
         }
-        let Ok(files) = self.get() else { return };
+        let Ok(files) = self.get() else { return false };
         // A bounded HEAD primes the actual transfer pool without copying paths or queries.
         let head = async |client: &Client| {
-            client
+            let response = client
                 .head(origin)
                 .timeout(Duration::from_secs(2))
                 .send()
                 .await
+                .map_err(|_| ())?;
+            // CDN roots can deny listings even when individual files are public.
+            match response.status().as_u16() {
+                408 | 429 | 500..=599 => Err(()),
+                _ => Ok(()),
+            }
         };
         let request = async {
             match protocol {
                 DownloadProtocol::Http1 => head(&files.http1).await,
-                DownloadProtocol::Automatic => files.auto.send(origin, head).await,
-                DownloadProtocol::Http2 => files.http2.send(origin, head).await,
+                DownloadProtocol::Automatic => files.auto.next_shard().send(origin, head).await,
+                DownloadProtocol::Http2 => files.http2.next_shard().send(origin, head).await,
             }
         };
         self.warm_once(
@@ -144,7 +150,7 @@ impl FileClients {
             protocol,
             crate::redirects::PRECONNECT.scope((), request),
         )
-        .await;
+        .await
     }
 
     async fn warm_once<T, E>(
@@ -152,7 +158,7 @@ impl FileClients {
         origin: &str,
         protocol: DownloadProtocol,
         request: impl Future<Output = Result<T, E>>,
-    ) {
+    ) -> bool {
         let warmup = self
             .warmed
             .lock()
@@ -161,11 +167,14 @@ impl FileClients {
             .or_default()
             .clone();
         let Ok(_guard) = warmup.first.try_lock() else {
-            return;
+            return false;
         };
-        if !warmup.ready.load(Ordering::Acquire) && request.await.is_ok() {
-            warmup.ready.store(true, Ordering::Release);
+        if warmup.ready.load(Ordering::Acquire) {
+            return true;
         }
+        let ready = request.await.is_ok();
+        warmup.ready.store(ready, Ordering::Release);
+        ready
     }
     pub(super) fn is_built(&self) -> bool {
         self.transports.get().is_some()
@@ -227,6 +236,11 @@ impl FilePool {
             shards,
             next: Arc::default(),
         }
+    }
+
+    // Warming a connection should leave its shard next in line for the file.
+    fn next_shard(&self) -> &Shard {
+        &self.shards[self.next.load(Ordering::Relaxed) % self.shards.len()]
     }
 
     /// Sends a request on the next shard after its origin has a live connection.

@@ -3,6 +3,10 @@
 
 use super::*;
 use crate::DownloadEngine;
+
+#[path = "candidates/race.rs"]
+mod race;
+
 fn resources(engine: &DownloadEngine) -> SourceResources<'_> {
     SourceResources::new(
         &engine.policy,
@@ -134,8 +138,9 @@ impl Network for Recorder {
     fn download_candidates(&self, _: &[&str], _: bool, _: Option<u64>) -> Vec<DownloadCandidate> {
         pair(Tier::Fallback)
     }
-    async fn preconnect(&self, url: &str, _: crate::DownloadProtocol) {
+    async fn preconnect(&self, url: &str, _: crate::DownloadProtocol) -> bool {
         self.0.borrow_mut().push(url.to_owned());
+        true
     }
 }
 #[tokio::test]
@@ -248,27 +253,18 @@ impl Network for Recovery {
 }
 
 #[test]
-fn comparisons_use_the_first_ready_primary_only_when_it_has_a_peer() {
+fn slower_responses_do_not_exclude_a_ready_source_when_the_leader_is_full() {
     let engine = DownloadEngine::default();
     let network = Recovery {
         deadline: tokio::time::Instant::now(),
         recovered: std::cell::Cell::default(),
     };
-    let ranked = pair(Tier::Primary);
-    let compare = |items: &[DownloadCandidate]| {
-        leader(&resources(&engine), &network, items).and_then(|estimate| estimate.ttfb)
-    };
-    for (tier, gate) in [(Tier::Primary, Gate::Probe), (Tier::Fallback, Gate::Ready)] {
-        let mut first = DownloadCandidate::from("https://other.test/artifact");
-        first.tier = tier;
-        first.gate = gate;
-        let mut items = vec![first];
-        items.extend_from_slice(&ranked);
-        assert_eq!(compare(&items), network.download_estimate(MIRROR).ttfb);
-        assert_eq!(compare(&items[..2]), None);
-    }
-    engine.set_speed_limit(std::num::NonZeroU64::new(4096));
-    assert_eq!(compare(&ranked), None);
+    let r = resources(&engine);
+    let host = r.host("mirror.test", &network, job().purpose);
+    let _busy: Vec<_> = (0..16).map(|_| host.try_lease().unwrap()).collect();
+    let mut set = Candidates::new(job(), true);
+    let (index, _) = set.select(&r, &network, pair(Tier::Primary)).unwrap();
+    assert_eq!(set.sources[index].url, OFFICIAL);
 }
 
 #[tokio::test(start_paused = true)]

@@ -267,22 +267,25 @@ impl Network for ReqwestNetwork {
     const TRY_COLD_RACE: fn() -> Option<Box<dyn Send>> = || Some(Box::new(race::cold_race()?));
     const DOWNLOAD_EVENT: fn(&Self, axlauncher_network_spi::DownloadEvent) =
         |_, event| download_metrics::record(event);
-    async fn preconnect(&self, url: &str, protocol: DownloadProtocol) {
-        if self.check_target(url).is_err()
+    async fn preconnect(&self, url: &str, protocol: DownloadProtocol) -> bool {
+        if race::download_cap_active()
+            || self.check_target(url).is_err()
             || self.health.snapshot(url).gate != axlauncher_network_spi::Gate::Ready
         {
-            return;
+            return false;
         }
-        let Ok(parsed) = Url::parse(url) else { return };
+        let Ok(parsed) = Url::parse(url) else {
+            return false;
+        };
         if parsed.scheme() != "https" {
-            return;
+            return false;
         }
         let Ok(_permit) = self.mirror_permit(url).await else {
-            return;
+            return false;
         };
         self.files
             .preconnect(&parsed.origin().ascii_serialization(), protocol)
-            .await;
+            .await
     }
     fn download_estimate(&self, url: &str) -> axlauncher_network_spi::Estimate {
         let mut estimate = self.health.snapshot(url).estimate;

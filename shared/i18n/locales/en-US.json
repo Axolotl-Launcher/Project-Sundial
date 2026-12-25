@@ -445,7 +445,7 @@
   "downloads.sources.aliyun": "Aliyun",
   "downloads.sources.other": "Other source",
   "downloads.sources.ready": "Ready",
-  "downloads.sources.degraded": "Degraded",
+  "downloads.sources.degraded": "Unstable",
   "downloads.sources.open": "Suspended",
   "downloads.sources.probe": "Probe due",
   "downloads.stage.content": "Content files",

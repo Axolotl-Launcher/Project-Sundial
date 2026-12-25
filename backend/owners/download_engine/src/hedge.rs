@@ -91,10 +91,7 @@ impl<Net: Network> Transfer<'_, Net> {
         if self.plan.budget.excluded(&c.url)
             || range && self.plan.budget.whole_only(&c.url)
             || c.gate != Gate::Ready
-            || crate::profile::lags(
-                self.network.download_estimate(&c.url),
-                self.network.download_estimate(self.source),
-            )
+            || self.network.download_estimate(&c.url).unresponsive
             || same && (c.community || cold || range || c.role == Role::Mirror)
             || cold && c.tier == Tier::Fallback
             || range && self.asset && c.role == Role::Mirror

@@ -445,7 +445,7 @@
   "downloads.sources.aliyun": "阿里云",
   "downloads.sources.other": "其他来源",
   "downloads.sources.ready": "可用",
-  "downloads.sources.degraded": "性能下降",
+  "downloads.sources.degraded": "失败率高",
   "downloads.sources.open": "暂时停用",
   "downloads.sources.probe": "等待探测",
   "downloads.stage.content": "内容文件",

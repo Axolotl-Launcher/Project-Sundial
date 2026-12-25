@@ -45,7 +45,7 @@ ts_ignore = 0
 ts_any = 0
 
 # --- floor: must stay >= baseline ---
-rust_test_count = 2301
+rust_test_count = 2309
 node_test_count = 204
 policy_test_count = 87
 frontend_test_count = 338

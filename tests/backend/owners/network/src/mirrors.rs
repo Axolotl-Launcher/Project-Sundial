@@ -219,6 +219,28 @@ fn metadata_and_files_use_independent_preferences() {
 }
 
 #[test]
+fn repeated_errors_on_an_admitting_origin_do_not_promote_a_fallback() {
+    let book = std::sync::Arc::new(crate::health::Book::default());
+    let mirrors = Mirrors::new(configured());
+    let url = "https://cdn.modrinth.com/data/pack/file";
+    for _ in 0..7 {
+        book.admit(url, false)
+            .unwrap()
+            .record(std::time::Duration::from_secs(4), None);
+    }
+    for _ in 0..3 {
+        book.observe(
+            url,
+            axlauncher_network_spi::DownloadObservation::AttemptTimeout(0),
+        );
+    }
+    assert!(book.snapshot(url).degraded);
+    let items = mirrors.candidates(&book, &[url], FetchKind::File, None);
+    assert_eq!(items[0].gate, Gate::Ready);
+    assert_eq!(items[0].role, Role::Original);
+    assert_eq!(items[1].tier, Tier::Fallback);
+}
+#[test]
 fn opening_an_origin_promotes_its_fallback() {
     let book = crate::health::Book::default();
     let m = Mirrors::new(configured());

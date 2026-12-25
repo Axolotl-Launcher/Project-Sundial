@@ -89,9 +89,9 @@ async fn preconnect_retries_failures_and_warms_each_protocol_once() {
         calls.fetch_add(1, Ordering::Relaxed);
         result
     };
-    files.warm_once(origin, Http1, head(Err(()))).await;
+    assert!(!files.warm_once(origin, Http1, head(Err(()))).await);
     for protocol in [Http1, Automatic, Http2, Http1, Http2, Automatic] {
-        files.warm_once(origin, protocol, head(Ok(()))).await;
+        assert!(files.warm_once(origin, protocol, head(Ok(()))).await);
     }
     assert_eq!(calls.load(Ordering::Relaxed), 4);
 }

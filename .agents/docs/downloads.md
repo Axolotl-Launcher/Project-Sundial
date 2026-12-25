@@ -90,9 +90,14 @@ of this contract. Missing measurements display as a dash.
 | State | Meaning |
 | --- | --- |
 | `Ready` | The circuit admits normal requests. |
-| `Degraded` | The source is available but its recent performance affects selection. |
+| `Degraded` | The source still admits requests but has a high recent failure rate. |
 | `Open` | The circuit temporarily blocks requests. |
 | `Probe` | A limited probe may test whether the source has recovered. |
+
+The warning requires at least ten outcomes, more than two failures after
+decay and a failure rate of at least 30%. It clears after 30 seconds below
+10%. Response latency, low throughput and losing a connection race do not
+trigger the warning. The warning itself never promotes a fallback.
 
 The developer panel reads `ProbeStats` while its probe or batch runs.
 `window` is current admission capacity. `hedges_active` counts leased backup
@@ -152,10 +157,13 @@ final check.
 ## Sharing ranges between sources
 
 Only a trusted digest permits splitting a file across origins. Fresh ranges
-can use ready `Primary` candidates with available host capacity. In automatic mode, a healthy
+can use ready `Primary` candidates with available host capacity. The first
+round shares distinct ranges across sources. Without a speed cap, later
+splits prefer measured sources ranked for the size of the new range. The
+initial source handles unsampled work after the first round. In automatic mode, a healthy
 content CDN keeps MCIM in `Fallback`, including during range discovery.
 [Source policy](crates.md#download-protocol-behavior) governs failover, slow
-hedges and health-based promotion. Mirror assets use whole requests.
+hedges and circuit-based promotion. Mirror assets use whole requests.
 
 Reject unsolicited partial responses to whole-file requests. Check the
 exact interval and total on every range response before writing. Exclude a
