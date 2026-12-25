@@ -6,9 +6,8 @@ use crate::{byte_size::byte_size, i18n::tr};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DesignIcon, Div, ElementId, FontWeight, Icon,
-    IntoElement, ObjectFit, Scrollbar, Skeleton, SurfaceLevels, Window, div, h_flex, img,
-    library::{self, Tone, button},
-    open_quiet_dialog, px, uniform_list, v_flex,
+    IntoElement, ObjectFit, Scrollbar, Skeleton, SurfaceLevels, Window, div, h_flex, img, library,
+    px, uniform_list, v_flex,
 };
 
 fn row_height(section: InstanceFolder) -> axlauncher_ui::Pixels {
@@ -50,6 +49,18 @@ impl Browser {
             "browser-entries",
             count,
             cx.processor(move |panel, range: std::ops::Range<usize>, _, cx| {
+                if let Some(cache) = &panel.thumbnails {
+                    let start = range.start * columns;
+                    let end = (range.end * columns).min(panel.visible.len());
+                    let indices = panel.visible[start..end].iter().copied().collect();
+                    cache.update(cx, |cache, cx| {
+                        cache.prepare(
+                            indices,
+                            |i| panel.items[i].screenshot_thumbnail(&panel.events),
+                            cx,
+                        );
+                    });
+                }
                 range.map(|row| panel.grid_row(row, columns, cx)).collect()
             }),
         )
@@ -82,26 +93,23 @@ impl Browser {
             .w_full()
             .pb(px(8.))
             .pr_2();
-        for item in self
-            .visible
-            .iter()
-            .skip(start)
-            .take(columns)
-            .filter_map(|i| self.items.get(*i))
-        {
-            line = line.child(self.item(item, cx));
+        for position in start..(start + columns).min(self.visible.len()) {
+            let index = self.visible[position];
+            let item = &self.items[index];
+            let contents = match &self.thumbnails {
+                Some(cache) => screenshot(item, cache.read(cx).render(index, position, cx), cx),
+                None => match self.location.section() {
+                    InstanceFolder::Worlds => world(item, cx),
+                    InstanceFolder::Logs => self.log_item(item, cx),
+                    _ => file(item, cx),
+                },
+            };
+            line = line.child(self.item(item, contents, cx));
         }
         line.into_any_element()
     }
 
-    fn item(&self, item: &BrowserItem, cx: &Context<'_, Self>) -> AnyElement {
-        let section = self.location.section();
-        let contents = match section {
-            InstanceFolder::Screenshots => screenshot(item, cx),
-            InstanceFolder::Worlds => world(item, cx),
-            InstanceFolder::Files => file(item, cx),
-            InstanceFolder::Logs => self.log_item(item, cx),
-        };
+    fn item(&self, item: &BrowserItem, contents: Div, cx: &Context<'_, Self>) -> AnyElement {
         let entry = item.clone();
         let selected = self.selected_log(item, cx);
         let hover = cx.theme().list_hover;
@@ -128,7 +136,7 @@ impl Browser {
 
     fn activate(&mut self, item: &BrowserItem, window: &mut Window, cx: &mut Context<'_, Self>) {
         match self.location.section() {
-            InstanceFolder::Screenshots => preview(item, window, cx),
+            InstanceFolder::Screenshots => super::preview::open(item, &self.events, window, cx),
             InstanceFolder::Logs => self.select_log(item, cx),
             _ => match item.enter() {
                 Some(child) => self.navigate(child, window, cx),
@@ -260,7 +268,7 @@ fn caption(item: &BrowserItem, cx: &App) -> Div {
         )
 }
 
-fn screenshot(item: &BrowserItem, cx: &App) -> Div {
+fn screenshot(item: &BrowserItem, thumbnail: AnyElement, cx: &App) -> Div {
     v_flex()
         .p_1()
         .w_full()
@@ -273,7 +281,8 @@ fn screenshot(item: &BrowserItem, cx: &App) -> Div {
                 .rounded(px(10.))
                 .overflow_hidden()
                 .bg(cx.theme().background)
-                .child(img(item.path()).size_full().object_fit(ObjectFit::Cover)),
+                .relative()
+                .child(thumbnail),
         )
         .child(
             h_flex().px_2().gap_2().child(caption(item, cx)).child(
@@ -282,36 +291,6 @@ fn screenshot(item: &BrowserItem, cx: &App) -> Div {
                     .text_color(cx.theme().muted_foreground),
             ),
         )
-}
-
-fn preview(item: &BrowserItem, window: &mut Window, cx: &mut App) {
-    let path = item.path();
-    let name = item.name().to_owned();
-    open_quiet_dialog(window, cx, move |dialog, window, cx| {
-        let size = window.viewport_size();
-        let reveal = path.clone();
-        dialog
-            .width((size.width - px(72.)).min(px(1280.)))
-            .title(name.clone())
-            .child(
-                div()
-                    .w_full()
-                    .debug_selector(|| "instance-shot-preview".into())
-                    .h((size.height - px(220.)).max(px(100.)))
-                    .bg(cx.theme().background)
-                    .rounded_lg()
-                    .overflow_hidden()
-                    .child(img(path.clone()).size_full().object_fit(ObjectFit::Contain)),
-            )
-            .child(
-                h_flex().justify_end().child(
-                    button("reveal-shot", Tone::Normal, cx)
-                        .icon(DesignIcon::FolderOpen)
-                        .label(tr(cx, "content-index.reveal"))
-                        .on_click(move |_, _, cx| cx.reveal_path(&reveal)),
-                ),
-            )
-    });
 }
 
 pub(super) fn skeleton(section: InstanceFolder, cx: &App) -> Div {
