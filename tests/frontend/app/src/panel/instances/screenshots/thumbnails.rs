@@ -5,27 +5,43 @@ use super::*;
 use gpui::TestAppContext;
 
 #[test]
-fn decoded_pixels_leave_with_the_last_visible_row_or_gallery() {
+fn screenshot_cache_releases_evicted_frames_and_cancels_reads_on_close() {
     let app = TestAppContext::single();
-    let mut cache = Thumbnails::default();
-    let image = app.update(|cx| {
-        let bytes = include_bytes!("../../../../../../../frontend/ui/assets/loaders/fabric.png");
-        let png = Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec()));
-        let pixels = png.to_image_data(cx.svg_renderer()).unwrap();
-        assert!(!png.is_asset_cached(cx));
-        pixels
+    let owner = app.update(|cx| cx.new(|cx| Thumbnails::new(cx)));
+    let cache = app.read(|cx| owner.read(cx).clone());
+    let png = include_bytes!("../../../../../../../frontend/ui/assets/loaders/fabric.png");
+    let load = |_| std::future::ready(Ok(png.to_vec()));
+    app.update(|cx| cache.update(cx, |cache, cx| cache.prepare([0, 1].into(), load, cx)));
+    app.run_until_parked();
+    let frame =
+        |index| app.read(|cx| Arc::downgrade(cache.read(cx).ready[&index].as_ref().unwrap()));
+    let evicted = frame(0);
+    let visible = frame(1);
+    for _ in 0..2 {
+        app.update(|cx| cache.update(cx, |cache, cx| cache.prepare([1].into(), load, cx)));
+    }
+    assert!(evicted.upgrade().is_none());
+    assert!(visible.upgrade().is_some());
+
+    let (send, receive) = futures::channel::oneshot::channel::<Vec<u8>>();
+    let receive = std::cell::RefCell::new(Some(receive));
+    app.update(|cx| {
+        cache.update(cx, |cache, cx| {
+            cache.prepare(
+                [1, 2].into(),
+                |_| {
+                    let receiver = receive.take().unwrap();
+                    async move { Ok(receiver.await.unwrap()) }
+                },
+                cx,
+            );
+        })
     });
-    let weak = Arc::downgrade(&image);
-    cache.ready.insert(3, Some(image));
-    cache.previous.insert(3);
-    app.update(|cx| cache.retain(&BTreeSet::new(), cx));
-    assert!(weak.upgrade().is_some());
-    cache.previous.clear();
-    app.update(|cx| cache.retain(&BTreeSet::new(), cx));
-    assert!(weak.upgrade().is_none());
-    cache.pending.insert(1, Task::ready(()));
-    cache.ready.insert(0, None);
-    app.update(|cx| cache.clear(cx));
-    assert!(cache.pending.is_empty() && cache.ready.is_empty());
+    app.run_until_parked();
+    assert!(!send.is_canceled());
+    app.update(|_| drop((cache, owner)));
+    app.run_until_parked();
+    assert!(send.is_canceled());
+    assert!(visible.upgrade().is_none());
     app.quit();
 }
