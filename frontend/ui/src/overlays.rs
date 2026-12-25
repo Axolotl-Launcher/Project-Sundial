@@ -57,7 +57,7 @@ impl QuietDialog {
         inner
     }
 
-    /// Sets the title of the dialog.
+    /// The heading is padded to keep its content clear of the dialog's clipped viewport.
     pub fn title(mut self, title: impl IntoElement) -> Self {
         self.inner = self
             .inner
@@ -65,7 +65,7 @@ impl QuietDialog {
         self
     }
 
-    /// Sets the content builder of the dialog.
+    /// The builder can replace or decorate the content before quiet body padding is applied.
     pub fn content<F>(mut self, builder: F) -> Self
     where
         F: Fn(DialogContent, &mut Window, &mut App) -> DialogContent + 'static,
@@ -74,25 +74,25 @@ impl QuietDialog {
         self
     }
 
-    /// Sets the trigger element for the dialog.
+    /// The supplied element opens the dialog when activated.
     pub fn trigger(mut self, trigger: impl IntoElement) -> Self {
         self.inner = self.inner.trigger(trigger);
         self
     }
 
-    /// Sets the footer of the dialog.
+    /// The supplied element appears in the dialog's footer region.
     pub fn footer(mut self, footer: impl IntoElement) -> Self {
         self.inner = self.inner.footer(footer);
         self
     }
 
-    /// Sets the dialog button props.
+    /// These properties customize the dialog's built-in action buttons.
     pub fn button_props(mut self, button_props: DialogButtonProps) -> Self {
         self.inner = self.inner.button_props(button_props);
         self
     }
 
-    /// Sets the close callback.
+    /// This callback runs after the dialog is dismissed.
     pub fn on_close(
         mut self,
         on_close: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -101,7 +101,7 @@ impl QuietDialog {
         self
     }
 
-    /// Sets the confirm callback.
+    /// This callback handles activation of the dialog's confirm action.
     pub fn on_ok(
         mut self,
         on_ok: impl Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static,
@@ -110,7 +110,7 @@ impl QuietDialog {
         self
     }
 
-    /// Sets the cancel callback.
+    /// This callback handles activation of the dialog's cancel action.
     pub fn on_cancel(
         mut self,
         on_cancel: impl Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static,
@@ -125,7 +125,7 @@ impl QuietDialog {
         self
     }
 
-    /// Sets the top offset of the dialog.
+    /// This distance separates the dialog from the top edge of its window.
     pub fn margin_top(mut self, margin_top: impl Into<Pixels>) -> Self {
         self.inner = self.inner.margin_top(margin_top);
         self
@@ -137,19 +137,19 @@ impl QuietDialog {
         self
     }
 
-    /// Sets the dialog width.
+    /// The requested width constrains the dialog's horizontal size.
     pub fn w(mut self, width: impl Into<Pixels>) -> Self {
         self.inner = self.inner.w(width);
         self
     }
 
-    /// Sets the dialog width.
+    /// The dialog's horizontal size uses this width constraint.
     pub fn width(mut self, width: impl Into<Pixels>) -> Self {
         self.inner = self.inner.width(width);
         self
     }
 
-    /// Sets the dialog maximum width.
+    /// This value caps the dialog's maximum horizontal size.
     pub fn max_w(mut self, max_width: impl Into<Pixels>) -> Self {
         self.inner = self.inner.max_w(max_width);
         self
@@ -173,7 +173,7 @@ impl QuietDialog {
         self
     }
 
-    /// Sets the entrance animation.
+    /// This transition animates the dialog's entrance.
     pub fn entrance(mut self, entrance: DialogEntrance) -> Self {
         self.inner = self.inner.entrance(entrance);
         self

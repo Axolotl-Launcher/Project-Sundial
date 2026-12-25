@@ -96,7 +96,8 @@ impl AccountsPanel {
             scroll_id,
             v_flex()
                 .debug_selector(move || scroll_id.into())
-                .px(inset)
+                .pr(inset)
+                .pl_1()
                 .pb_4()
                 .child(body),
         )
