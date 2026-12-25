@@ -3,15 +3,18 @@
 
 //! Per-instance settings use the same dialog stack as the editors they launch.
 use super::RootView;
-use crate::{i18n::tr, panel::java::InstancePicker};
+use crate::{
+    i18n::tr,
+    panel::java::{InstancePicker, memory::MemoryEditor},
+};
 use axlauncher_core::desktop::{
     instance_model::{Instance, InstanceId},
     instance_queries::{InstanceArt, save_artwork},
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, ButtonVariants, Context, DesignIcon, Disableable, Div, FocusHandle,
-    FontWeight, ScrollableElement, Window, WindowExt, choose_file, div, h_flex,
+    ActiveTheme, App, Button, ButtonVariants, Context, DesignIcon, Disableable, Div, Entity,
+    FocusHandle, FontWeight, ScrollableElement, Window, WindowExt, choose_file, div, h_flex,
     library::{self, Tone, button},
     open_quiet_dialog, px, v_flex,
 };
@@ -40,6 +43,7 @@ impl RootView {
         let Some(entry) = self.instances.find(path) else {
             return;
         };
+        let editor = self.instance_memory_editor(entry, window, cx);
         let root = cx.weak_entity();
         let id = entry.id();
         let path = path.to_owned();
@@ -48,22 +52,26 @@ impl RootView {
         open_quiet_dialog(window, cx, move |dialog, window, cx| {
             let width = px(620.).min(window.viewport_size().width - px(48.));
             let height = (window.viewport_size().height - px(160.)).max(px(140.));
+            let memory = editor.as_ref();
             let content = root
-                .update(cx, |view, cx| view.settings_body(&path, id, cx))
+                .update(cx, |v, cx| v.settings_body(&path, id, memory, cx))
                 .ok()
                 .flatten()
                 .unwrap_or_else(|| removed_instance_body(scope.get(), window, cx));
+            let cancel = editor.clone();
             dialog
+                .on_ok(|_, _, _| false)
+                .on_cancel(move |_, window, cx| allow_close(cancel.as_ref(), window, cx))
                 .width(width)
                 .close_button(false)
-                .title(settings_title(cx))
+                .title(settings_title(editor.clone(), cx))
                 .child(
                     div()
                         .id("instance-settings")
                         .debug_selector(|| "instance-settings".into())
                         .max_h(height)
                         .overflow_y_scrollbar()
-                        .child(content),
+                        .child(content.px_1().pb_2()),
                 )
         });
         if let Some(focus) = window.focused(cx) {
@@ -75,59 +83,83 @@ impl RootView {
         &self,
         path: &Path,
         id: InstanceId,
+        editor: Option<&Entity<MemoryEditor>>,
         cx: &mut Context<'_, Self>,
     ) -> Option<Div> {
         let entry = self.instances.find(path).filter(|entry| entry.id() == id)?;
         let (cover, badge) = self.library.art.instance_art(entry, false, cx);
+        let name = entry.name().to_owned();
         let identity = v_flex()
             .min_w_0()
             .flex_1()
             .gap_1()
             .child(
                 div()
+                    .id("instance-settings-name")
+                    .tooltip(move |window, cx| {
+                        axlauncher_ui::quiet_tooltip(name.clone(), window, cx)
+                    })
                     .truncate()
                     .text_lg()
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(entry.name().to_owned()),
             )
             .child(Self::version_line(entry, cx).children(pack_meta(entry, cx)));
-        let head = h_flex().gap_3().child(badge).child(identity).children(
-            self.rename_instance_button(entry, cx)
-                .map(|b| b.ghost().icon(DesignIcon::Pencil)),
-        );
-        let runtime =
-            library::settings_group(tr(cx, "instance-settings.runtime"), DesignIcon::Cpu, cx)
-                .child(InstancePicker::new(self.java.clone(), entry))
-                .children(self.instance_memory_button(entry, cx).map(|b| {
-                    library::settings_row(
-                        tr(cx, "settings.memory.title"),
-                        b.secondary().icon(DesignIcon::MemoryStick),
-                    )
-                }))
-                .children(
-                    self.instance_isolation_button(entry, cx).map(|b| {
-                        library::settings_row(tr(cx, "settings.paths.game"), b.secondary())
-                    }),
-                );
+        let dirty = editor.is_some_and(|editor| editor.read(cx).has_changes(cx));
+        let head = h_flex()
+            .flex_shrink_0()
+            .gap_3()
+            .child(badge)
+            .child(identity)
+            .children(self.rename_instance_button(entry, cx).map(|b| {
+                self.guard_action(b, dirty, cx)
+                    .ghost()
+                    .icon(DesignIcon::Pencil)
+            }));
+        let runtime = self.runtime_settings(entry, cx);
         let files =
             library::settings_group(tr(cx, "instance-settings.manage"), DesignIcon::Folder, cx)
-                .child(self.manage_actions(entry, cx))
+                .child(self.manage_actions(entry, dirty, cx))
                 .children(self.render_instance_export(entry, cx));
         Some(
             v_flex()
                 .gap_3()
                 .w_full()
                 .child(head)
+                .children(editor.cloned())
                 .child(runtime)
                 .child(files)
                 .child(self.appearance_controls(entry, cover, cx)),
         )
     }
 
+    fn runtime_settings(&self, entry: &Instance, cx: &Context<'_, Self>) -> Div {
+        let isolation = self.instance_isolation_button(entry, cx);
+        let readonly = self.settings_readonly();
+        let key = if entry.location().minecraft_isolated() == Some(true) {
+            "instance-settings.isolated-hint"
+        } else {
+            "instance-settings.shared-hint"
+        };
+        library::settings_group(tr(cx, "instance-settings.runtime"), DesignIcon::Cpu, cx)
+            .child(InstancePicker::new(self.java.clone(), entry, readonly))
+            .children(isolation.map(|button| {
+                library::settings_row(
+                    tr(cx, "settings.paths.game"),
+                    tr(cx, key),
+                    button
+                        .when(readonly, |b| b.disabled(true))
+                        .secondary()
+                        .icon(DesignIcon::Folder),
+                    cx,
+                )
+            }))
+    }
+
     fn appearance_controls(&self, entry: &Instance, cover: Div, cx: &Context<'_, Self>) -> Div {
         let mut actions = h_flex().flex_wrap().gap_2();
         let mut errors = Vec::new();
-        for kind in [InstanceArt::Icon, InstanceArt::Cover] {
+        for kind in [InstanceArt::Cover, InstanceArt::Icon] {
             let (group, error) = self.art_buttons(entry, kind, cx);
             errors.extend(error);
             actions = actions.child(group);
@@ -137,7 +169,7 @@ impl RootView {
             DesignIcon::Image,
             cx,
         )
-        .child(cover.h(px(90.)))
+        .child(cover.h(px(118.)).rounded_b_lg())
         .child(actions)
         .children(errors)
     }
@@ -153,7 +185,7 @@ impl RootView {
             InstanceArt::Cover => ("instance-settings.cover", "instance-settings.reset-cover"),
         };
         let art = self.library.art.state(entry, kind);
-        let busy = self.paths.is_none()
+        let busy = self.settings_readonly()
             || art.is_some_and(|art| art.busy())
             || self.instance_folder_is_busy(entry.location().directory());
         let target = entry.clone();
@@ -226,20 +258,25 @@ impl RootView {
         .detach();
     }
 
-    fn manage_actions(&self, entry: &Instance, cx: &Context<'_, Self>) -> Div {
+    fn manage_actions(&self, entry: &Instance, dirty: bool, cx: &Context<'_, Self>) -> Div {
         let [open, remove] = self.instance_folder_buttons(entry, cx);
         let open = open.secondary().icon(DesignIcon::FolderOpen);
-        let remove = remove
+        let remove = self
+            .guard_action(remove, dirty, cx)
             .debug_selector(|| "instance-settings-delete".into())
             .ghost()
             .icon(DesignIcon::Trash)
             .text_color(cx.theme().danger);
-        let upgrade = self
-            .instance_upgrade_button(entry, cx)
-            .map(|b| b.secondary().icon(DesignIcon::CircleArrowUp));
-        let export = self
-            .instance_export_button(entry, cx)
-            .map(|b| b.secondary().icon(DesignIcon::Package));
+        let upgrade = self.instance_upgrade_button(entry, cx).map(|b| {
+            self.guard_action(b, dirty, cx)
+                .secondary()
+                .icon(DesignIcon::CircleArrowUp)
+        });
+        let export = self.instance_export_button(entry, cx).map(|b| {
+            self.guard_action(b, dirty, cx)
+                .secondary()
+                .icon(DesignIcon::Package)
+        });
         h_flex()
             .flex_wrap()
             .gap_2()
@@ -249,16 +286,35 @@ impl RootView {
             .child(div().flex_1())
             .child(remove)
     }
+
+    fn guard_action(&self, button: Button, dirty: bool, cx: &App) -> Button {
+        if self.settings_readonly() {
+            return button
+                .disabled(true)
+                .tooltip(tr(cx, "instances.memory.readonly"));
+        }
+        button.when(dirty, |b| {
+            b.disabled(true).tooltip(tr(cx, "instances.memory.finish"))
+        })
+    }
 }
 
-fn settings_title(cx: &App) -> Div {
+fn allow_close(editor: Option<&Entity<MemoryEditor>>, window: &mut Window, cx: &mut App) -> bool {
+    editor.is_none_or(|editor| MemoryEditor::allow_close(editor, window, cx))
+}
+
+fn settings_title(editor: Option<Entity<MemoryEditor>>, cx: &App) -> Div {
     let close = library::icon_button(
         "instance-settings-close",
         DesignIcon::X,
         tr(cx, "instance-settings.close"),
         cx,
     )
-    .on_click(|_, window, cx| window.close_dialog(cx));
+    .on_click(move |_, window, cx| {
+        if allow_close(editor.as_ref(), window, cx) {
+            window.close_dialog(cx);
+        }
+    });
     h_flex()
         .w_full()
         .gap_3()

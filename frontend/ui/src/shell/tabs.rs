@@ -189,6 +189,7 @@ fn base_tab(spec: TabSpec, label: SharedString, cx: &App) -> Tab {
         .border_1()
         .border_color(cx.theme().transparent)
         .focus_visible(move |style| style.border_color(ring))
+        .disabled(on_change.is_none())
         .selected(selected)
         .accessibility_label(label)
         .set_position(index + 1, size)

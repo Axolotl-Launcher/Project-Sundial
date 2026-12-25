@@ -10,9 +10,9 @@ use axlauncher_core::desktop::java::JavaCatalog;
 use axlauncher_ui as gpui;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, ElementId, Entity,
-    IconName, IntoElement, Label, QuietMenu, QuietMenuItem, RenderOnce, WeakEntity, Window, h_flex,
-    quiet_dropdown, skeleton_block, skeleton_group, v_flex,
+    Anchor, AnyElement, App, Button, ButtonVariants, Context, ElementId, Entity, IconName,
+    IntoElement, QuietMenu, QuietMenuItem, RenderOnce, WeakEntity, Window, h_flex, quiet_dropdown,
+    skeleton_block, skeleton_group, v_flex,
 };
 
 use super::operation::preference_owner;
@@ -23,19 +23,25 @@ use crate::i18n::tr;
 pub(in crate::panel) struct InstancePicker {
     panel: Entity<JavaPanel>,
     instance: Instance,
+    readonly: bool,
 }
 
 impl InstancePicker {
-    pub(in crate::panel) fn new(panel: Entity<JavaPanel>, entry: &Instance) -> Self {
+    pub(in crate::panel) fn new(
+        panel: Entity<JavaPanel>,
+        entry: &Instance,
+        readonly: bool,
+    ) -> Self {
         Self {
             panel,
             instance: entry.clone(),
+            readonly,
         }
     }
 
     fn render_control(&self, panel: &JavaPanel, label: String, cx: &App) -> AnyElement {
         let Some(catalog) = panel.snapshot() else {
-            return java_picker_placeholder(panel.busy(), cx);
+            return self.placeholder(panel.busy(), cx);
         };
         let selected = catalog.instance_preference(&self.instance);
         let title = selection_title(&catalog, selected, cx);
@@ -59,7 +65,7 @@ impl InstancePicker {
         quiet_dropdown(
             trigger,
             Anchor::TopLeft,
-            panel.busy(),
+            self.readonly || panel.busy(),
             move |menu, _, cx| target.menu(menu, &catalog, cx),
         )
     }
@@ -69,6 +75,14 @@ impl RenderOnce for InstancePicker {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let panel = self.panel.read(cx);
         let label = tr(cx, "settings.java.title").to_owned();
+        let hint = match panel.snapshot() {
+            Some(catalog) if catalog.instance_preference(&self.instance).is_some() => {
+                tr(cx, "instance-settings.java-pinned")
+            }
+            Some(_) => tr(cx, "instance-settings.java-auto"),
+            None if panel.busy() => "",
+            None => tr(cx, "instance-settings.java-unavailable"),
+        };
         v_flex()
             .id(java_id(
                 "instance-java-picker",
@@ -77,11 +91,13 @@ impl RenderOnce for InstancePicker {
             .gap_1()
             .child(gpui::library::settings_row(
                 tr(cx, "settings.java.title"),
+                hint,
                 h_flex()
                     .w_56()
                     .min_w_0()
                     .justify_end()
                     .child(self.render_control(panel, label, cx)),
+                cx,
             ))
             .children(java_feedback(
                 panel,
@@ -91,20 +107,26 @@ impl RenderOnce for InstancePicker {
     }
 }
 
-fn java_picker_placeholder(busy: bool, cx: &App) -> AnyElement {
-    if busy {
-        return skeleton_group(
-            "instance-java-loading",
-            tr(cx, "instance-settings.java-loading"),
-        )
-        .w_full()
-        .child(skeleton_block(cx).h(gpui::px(34.)).rounded(gpui::px(9.)))
-        .into_any_element();
+impl InstancePicker {
+    fn placeholder(&self, busy: bool, cx: &App) -> AnyElement {
+        if busy {
+            return skeleton_group(
+                "instance-java-loading",
+                tr(cx, "instance-settings.java-loading"),
+            )
+            .w_full()
+            .child(skeleton_block(cx).h(gpui::px(34.)).rounded(gpui::px(9.)))
+            .into_any_element();
+        }
+        let panel = self.panel.clone();
+        Button::new("instance-java-retry")
+            .secondary()
+            .label(tr(cx, "instance-settings.java-retry"))
+            .on_click(move |_, _, cx| {
+                panel.update(cx, JavaPanel::refresh);
+            })
+            .into_any_element()
     }
-    Label::new(tr(cx, "instance-settings.java-unavailable"))
-        .text_xs()
-        .text_color(cx.theme().muted_foreground)
-        .into_any_element()
 }
 
 fn selection_title(catalog: &JavaCatalog, selected: Option<&Path>, cx: &App) -> String {
