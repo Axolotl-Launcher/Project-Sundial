@@ -265,10 +265,11 @@ impl ProfileCreation {
         let list = uniform_list(
             "creation-catalog",
             self.versions.rows.len(),
-            cx.processor(|form, range: std::ops::Range<usize>, _, cx| {
+            cx.processor(|form, range: std::ops::Range<usize>, window, cx| {
+                let show_category = window.viewport_size().width >= px(960.);
                 range
                     .filter_map(|index| form.versions.rows.get(index))
-                    .map(|(id, kind)| form.version_row(id.clone(), *kind, cx))
+                    .map(|(id, kind)| form.version_row(id.clone(), *kind, show_category, cx))
                     .collect::<Vec<_>>()
             }),
         )
@@ -289,6 +290,7 @@ impl ProfileCreation {
         &self,
         id: SharedString,
         kind: MinecraftVersionKind,
+        show_category: bool,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let selected = self.minecraft.read(cx).selected_value() == Some(&id);
@@ -307,12 +309,14 @@ impl ProfileCreation {
                     .text_sm()
                     .child(id.clone()),
             )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(category),
-            )
+            .when(show_category, |row| {
+                row.child(
+                    div()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(category),
+                )
+            })
             .child(div().size_4().when(selected, |slot| {
                 slot.child(
                     Icon::new(DesignIcon::Check)

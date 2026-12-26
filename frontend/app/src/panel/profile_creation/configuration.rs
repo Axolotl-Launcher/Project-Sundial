@@ -95,6 +95,7 @@ impl ProfileCreation {
             _ => loader,
         };
         let radius = px(14.);
+        let height = if compact { px(68.) } else { px(104.) };
         let description = v_flex()
             .absolute()
             .inset_0()
@@ -115,12 +116,17 @@ impl ProfileCreation {
             .relative()
             .w_full()
             .flex_shrink_0()
-            .h(if compact { px(68.) } else { px(104.) })
+            .h(height)
             .rounded(radius)
             .bg(cx.theme().primary)
             .child(
                 img(VALLEY.clone())
-                    .size_full()
+                    .absolute()
+                    .inset_0()
+                    .w_full()
+                    .h(height)
+                    .max_h(height)
+                    .max_w_full()
                     .object_fit(ObjectFit::Cover)
                     .rounded(radius),
             )
