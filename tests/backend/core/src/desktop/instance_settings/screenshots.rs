@@ -180,6 +180,12 @@ fn oversized_screenshots_fail_before_reading_pixels_on_every_attempt() {
     let gallery = workspace(&data);
     assert_eq!(gallery.screenshots.len(), 2);
     for shot in gallery.screenshots {
+        if shot.name() == "34032x21728.png" {
+            assert_eq!(
+                shot.item.image_bytes().unwrap_err().kind(),
+                io::ErrorKind::FileTooLarge
+            );
+        }
         for _ in 0..3 {
             let error = shot.item.picture().err().unwrap();
             assert_eq!(error.kind(), io::ErrorKind::FileTooLarge);

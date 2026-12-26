@@ -235,7 +235,17 @@ impl BrowserItem {
         }
         let mut bytes = Vec::new();
         let mut file = self.open()?;
-        file.by_ref().take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
+        let mut input = file.by_ref().take(MAX_BYTES + 1);
+        // Reject oversized PNGs before buffering IDAT. The decoder still validates all formats.
+        input.by_ref().take(24).read_to_end(&mut bytes)?;
+        if let Some(header) = bytes.strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
+            && let [width, height] = header.as_chunks::<4>().0
+        {
+            artwork::limits()
+                .check_dimensions(u32::from_be_bytes(*width), u32::from_be_bytes(*height))
+                .map_err(image_error)?;
+        }
+        input.read_to_end(&mut bytes)?;
         self.verify(&file)?;
         if bytes.len() as u64 > MAX_BYTES {
             return Err(io::ErrorKind::FileTooLarge.into());
