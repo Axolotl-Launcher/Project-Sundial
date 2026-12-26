@@ -135,14 +135,10 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             .transfer
             .open_for_range(PROBE, None, self.transfer.attempts.is_recovery(), None)
             .await?;
-        let Some(range) = connection
-            .response
-            .range
-            .filter(|r| r.interval == PROBE && job.size.is_none_or(|size| size == r.total))
-        else {
+        let Some(range) = connection.response.range.filter(|r| r.interval == PROBE) else {
             return Err(TransferError::RangeUnavailable);
         };
-        let total = range.total;
+        let total = job.size.unwrap_or(range.total);
         *mode = TransferMode::Probed(total);
         if total < LARGE {
             return Ok(None);

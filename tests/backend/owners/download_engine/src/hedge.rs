@@ -154,7 +154,7 @@ impl Network for Tail {
             length: Some(length),
             range: Some(axlauncher_network_spi::ResponseRange {
                 interval,
-                total: self.total,
+                total: self.total + u64::from(!stall),
             }),
             representation: None,
             body: Body {

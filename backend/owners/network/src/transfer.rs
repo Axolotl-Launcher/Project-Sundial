@@ -311,8 +311,11 @@ fn parse_range(value: &str) -> Option<ResponseRange> {
     let (start, last) = span.split_once('-')?;
     let start = start.parse().ok()?;
     let end = last.parse::<u64>().ok()?.checked_add(1)?;
-    let total = total.parse().ok()?;
-    (start < end && end <= total).then_some(ResponseRange {
+    let total = match total {
+        "*" => 0,
+        value => value.parse().ok()?,
+    };
+    (start < end).then_some(ResponseRange {
         interval: ByteRange { start, end },
         total,
     })

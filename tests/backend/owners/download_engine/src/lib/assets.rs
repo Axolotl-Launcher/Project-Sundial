@@ -136,6 +136,31 @@ async fn download_fixture(
 }
 
 #[test]
+fn a_buffered_asset_uses_its_digest_despite_stale_length_hints() {
+    for (size, header) in [(3, Some(2)), (3, Some(4)), (2, None), (4, Some(4))] {
+        paused(check_asset_length_hint(size, header));
+    }
+}
+
+async fn check_asset_length_hint(size: u64, header: Option<u64>) {
+    let root = test_tempfile::tempdir().unwrap();
+    let path = root.path().join("asset");
+    let requests = Cell::new(0);
+    let network = Script(|_: &str, _: Option<RangeRequest<'_>>| {
+        requests.set(requests.get() + 1);
+        let mut response = whole(b"abc".as_slice(), false);
+        response.length = header;
+        Ok(response)
+    });
+    DownloadEngine::default()
+        .download(&network, asset(&path, size, ABC_SHA1))
+        .await
+        .unwrap();
+    assert_eq!(requests.get(), 1);
+    assert_eq!(std::fs::read(path).unwrap(), b"abc");
+}
+
+#[test]
 fn buffered_asset_retries_bad_content_and_never_commits_it() {
     paused(async {
         let root = test_tempfile::tempdir().unwrap();
@@ -144,7 +169,6 @@ fn buffered_asset_retries_bad_content_and_never_commits_it() {
         let requests = Cell::new(0);
         let network = Script(|_: &str, _: Option<RangeRequest<'_>>| {
             requests.set(requests.get() + 1);
-            // Exercise the streaming length check without a Content-Length.
             let bytes: &[u8] = match requests.get() {
                 1 => b"oversize",
                 _ => b"bad",

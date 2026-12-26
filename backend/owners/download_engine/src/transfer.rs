@@ -9,7 +9,6 @@ use std::time::Duration;
 use axlauncher_download_spi::DEFAULT_CONCURRENCY;
 use axlauncher_network_spi::{
     ByteRange, DownloadBody, DownloadProtocol, DownloadResponse, FetchError, Network, RangeRequest,
-    ResponseRange,
 };
 
 use url::Origin;
@@ -292,61 +291,42 @@ impl<Net: Network> Transfer<'_, Net> {
     pub(crate) async fn segment<Body: DownloadBody>(
         &self,
         stage: &Stage,
-        total: u64,
         validator: Option<&RangeValidator>,
         recovery: bool,
         activity: &SegmentActivity,
         initial: Option<Connection<'_, Body>>,
     ) -> Result<(), TransferError> {
         let interval = activity.request();
-        let expected = ResponseRange { interval, total };
         if let Some(connection) = initial {
             return self
-                .copy_segment(stage, expected, validator, activity, connection)
+                .copy_segment(stage, validator, activity, connection)
                 .await;
         }
         let tag = validator.map(RangeValidator::tag);
         let connection = self
             .open_for_range(interval, tag, recovery, Some(activity))
             .await?;
-        self.copy_segment(stage, expected, validator, activity, connection)
+        self.copy_segment(stage, validator, activity, connection)
             .await
     }
 
-    pub(crate) fn check_total(&self, actual: u64, expected: u64) -> Result<(), TransferError> {
-        if actual != expected && self.plan.trusted {
-            self.plan.budget.exclude(self.source);
-            return Err(TransferError::Invalid(
-                "source reported a conflicting file length".into(),
-            ));
-        }
-        Ok(())
-    }
     pub(crate) async fn copy_segment(
         &self,
         stage: &Stage,
-        expected: ResponseRange,
         validator: Option<&RangeValidator>,
         activity: &SegmentActivity,
         mut connection: Connection<'_, impl DownloadBody>,
     ) -> Result<(), TransferError> {
         let response = &mut connection.response;
-        if let Some(range) = response.range {
-            self.check_total(range.total, expected.total)?;
-        }
-        if response.range != Some(expected)
+        let interval = activity.request();
+        if response.range.map(|range| range.interval) != Some(interval)
             || !validator
                 .is_none_or(|validator| validator.matches(response.representation.as_ref()))
         {
             return Err(TransferError::RangeUnavailable);
         }
-        self.copy_body(
-            &mut response.body,
-            stage,
-            activity,
-            Some(expected.interval.start),
-        )
-        .await
+        self.copy_body(&mut response.body, stage, activity, Some(interval.start))
+            .await
     }
 }
 mod budget;

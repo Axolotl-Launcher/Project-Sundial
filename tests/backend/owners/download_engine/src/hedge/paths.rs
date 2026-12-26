@@ -21,6 +21,7 @@ enum Case {
     Eager,
     IgnoreRange,
     SlowCdn,
+    StaleTotal,
     ThrottleFirst,
     WrongFirst,
     BusyBatch,
@@ -78,6 +79,7 @@ impl Network for Fixture<'_> {
                     | Case::IgnoreRange
                     | Case::BusyBatch
                     | Case::SlowCdn
+                    | Case::StaleTotal
                     | Case::ThrottleFirst
                     | Case::WrongFirst
             ) {
@@ -139,7 +141,11 @@ impl Network for Fixture<'_> {
         Ok(DownloadResponse {
             range: range.map(|_| ResponseRange {
                 interval: returned,
-                total,
+                total: match self.mode {
+                    Case::StaleTotal if first => total + 1,
+                    Case::StaleTotal | Case::SlowCdn => total - 1,
+                    _ => total,
+                },
             }),
             length: Some(interval.end - interval.start),
             representation: None,
@@ -237,6 +243,13 @@ fn assert_single_range(trace: &Trace) {
         trace.calls
     );
     assert_eq!(trace.peak, 1);
+}
+
+#[test]
+fn stale_cdn_totals_keep_verified_stripes_parallel() {
+    let trace = paused(scenario(Case::StaleTotal, 2 * MIB, 64));
+    assert_eq!(trace.peak, 8);
+    disjoint(&trace.calls, 8, 2 * MIB);
 }
 
 #[test]

@@ -9,7 +9,7 @@ use super::{
 };
 use crate::transfer::SegmentActivity;
 use crate::transfer::{Ahead, Connection};
-use axlauncher_network_spi::{DownloadBody, RangeRequest, ResponseRange};
+use axlauncher_network_spi::{ByteRange, DownloadBody, RangeRequest};
 
 struct PreparedRange<'a, B> {
     connection: Connection<'a, B>,
@@ -22,29 +22,28 @@ impl<Net: Network> Transfer<'_, Net> {
     // the headers, and keep the original request if the backup fails.
     pub(crate) async fn open_first_range(
         &self,
-        expected: ResponseRange,
+        interval: ByteRange,
         recovery: bool,
         parallel: bool,
     ) -> Result<Connection<'_, impl DownloadBody>, TransferError> {
-        let mut first =
-            std::pin::pin!(self.open_for_range(expected.interval, None, recovery, None));
+        let mut first = std::pin::pin!(self.open_for_range(interval, None, recovery, None));
         if !parallel || !self.hedges_allowed() {
             return first.await;
         }
         let cold = tokio::select! {
             biased;
             response = &mut first => return response,
-            cold = self.slow(&self.signal, Some(expected.total)) => cold,
+            cold = self.slow(&self.signal, self.plan.job.size) => cold,
         };
         let Some(_lease) = self.header_backup(cold) else {
             return first.await;
         };
-        let retry = self.open_for_range(expected.interval, None, false, None);
+        let retry = self.open_for_range(interval, None, false, None);
         tokio::select! {
             biased;
             response = &mut first => response,
             response = retry => match response {
-                Ok(connection) if connection.response.range.is_none_or(|r| r == expected) => {
+                Ok(connection) if connection.response.range.is_none_or(|r| r.interval == interval) => {
                     self.hedge_won();
                     Ok(connection)
                 }
@@ -107,7 +106,6 @@ impl<Net: Network> Transfer<'_, Net> {
         &self,
         copy: impl Future<Output = Result<(), TransferError>>,
         stage: &Stage,
-        total: u64,
         activity: &SegmentActivity,
     ) -> Result<(), TransferError> {
         if !self.plan.trusted || !self.hedges_allowed() {
@@ -134,7 +132,7 @@ impl<Net: Network> Transfer<'_, Net> {
                 other.lost_race();
                 return result;
             }
-            reply = other.prepare_range(total, activity) => reply,
+            reply = other.prepare_range(activity) => reply,
         })
         else {
             drop(target);
@@ -163,7 +161,6 @@ impl<Net: Network> Transfer<'_, Net> {
 
     async fn prepare_range<'a>(
         &'a self,
-        total: u64,
         activity: &SegmentActivity,
     ) -> Option<PreparedRange<'a, impl DownloadBody>> {
         // Snapshot the offset only after admission. The primary keeps making progress while queued.
@@ -183,18 +180,14 @@ impl<Net: Network> Transfer<'_, Net> {
         }
         let lease = self.resources.hedges.try_lease()?;
         (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeStarted);
-        let expected = ResponseRange { interval, total };
         let range = RangeRequest {
             interval,
             if_range: None,
         };
         let mut connection = Box::pin(self.dispatch(admission, Some(range))).await.ok()?;
-        let received = connection.response.range;
-        if received.is_some_and(|range| range.total != total) {
-            self.plan.budget.exclude(self.source);
-        }
+        let received = connection.response.range.map(|range| range.interval);
         let live = activity.remaining();
-        if received != Some(expected) || live.end != interval.end || small && live != interval {
+        if received != Some(interval) || live.end != interval.end || small && live != interval {
             return None;
         }
         if small {

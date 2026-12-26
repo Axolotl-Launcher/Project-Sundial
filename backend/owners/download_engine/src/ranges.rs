@@ -7,7 +7,7 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 
-use axlauncher_network_spi::{ByteRange, DownloadBody, Network, ResponseRange};
+use axlauncher_network_spi::{ByteRange, DownloadBody, Network};
 use axlauncher_storage::AtomicFile;
 
 use crate::profile::Profile;
@@ -224,21 +224,17 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             |item| item.interval(),
         );
         let connection = transfer
-            .open_first_range(ResponseRange { interval, total }, recovery, parallel)
+            .open_first_range(interval, recovery, parallel)
             .await?;
         let Some(range) = connection.response.range else {
             return self.ignored_range(connection, stage, mode).await;
         };
-        transfer.check_total(range.total, total)?;
         let validator = if parallel {
             None
         } else {
             RangeValidator::from_response(&connection.response, transfer.plan.trusted)
         };
-        if range.interval != interval
-            || range.total != total
-            || (!transfer.plan.trusted && validator.is_none())
-        {
+        if range.interval != interval || (!transfer.plan.trusted && validator.is_none()) {
             return Err(TransferError::RangeUnavailable);
         }
         transfer.signal.ranged.store(true, Ordering::Relaxed);

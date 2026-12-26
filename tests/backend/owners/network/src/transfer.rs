@@ -17,6 +17,22 @@ mod faults;
 mod http2;
 
 #[test]
+fn content_range_preserves_the_interval_despite_a_stale_or_unknown_total() {
+    for value in ["bytes 2-4/3", "bytes 2-4/0", "bytes 2-4/*"] {
+        let range = parse_range(value).unwrap();
+        assert_eq!(range.interval, ByteRange { start: 2, end: 5 });
+    }
+    for value in [
+        "bytes 4-2/9",
+        "bytes 0-18446744073709551615/8",
+        "bytes */9",
+        "bytes 2-4/oops",
+    ] {
+        assert_eq!(parse_range(value), None);
+    }
+}
+
+#[test]
 fn reqwest_reports_a_partial_response_without_sending_a_validator() {
     for response_version in ["HTTP/1.1", "HTTP/1.0"] {
         assert_partial_response(response_version);

@@ -22,7 +22,6 @@ pub(crate) struct SmallAsset<'a> {
     destination: &'a Path,
     sha1: &'a str,
     size: usize,
-    strict: bool,
 }
 
 impl<'a> SmallAsset<'a> {
@@ -35,18 +34,11 @@ impl<'a> SmallAsset<'a> {
             destination: job.destination,
             sha1: job.sha1?,
             size,
-            strict: job.purpose == axlauncher_download_spi::DownloadPurpose::GameAsset,
         })
     }
 
     fn integrity_error(&self, reason: &str) -> TransferError {
         TransferError::IntegrityMismatch(format!("{reason} for {}", self.destination.display()))
-    }
-
-    fn require_size(&self, matches: bool) -> Result<(), TransferError> {
-        (!self.strict || matches)
-            .then_some(())
-            .ok_or_else(|| self.integrity_error("size mismatch"))
     }
 }
 
@@ -87,12 +79,6 @@ impl<Net: Network> Transfer<'_, Net> {
                 "unsolicited partial download".into(),
             ));
         }
-        asset.require_size(
-            connection
-                .response
-                .length
-                .is_none_or(|length| length == asset.size as u64),
-        )?;
         let bytes = self
             .read_asset(&mut connection.response.body, asset, received)
             .await?;
@@ -118,7 +104,6 @@ impl<Net: Network> Transfer<'_, Net> {
             (chunk.len() <= BUFFER_BYTES - bytes.len())
                 .then_some(())
                 .ok_or_else(|| asset.integrity_error("buffered response too large"))?;
-            asset.require_size(chunk.len() <= asset.size.saturating_sub(bytes.len()))?;
             self.resources.bandwidth.acquire(chunk.len()).await;
             self.signal
                 .bytes
@@ -126,7 +111,6 @@ impl<Net: Network> Transfer<'_, Net> {
             bytes.extend_from_slice(&chunk);
             received.store(bytes.len() as u64, Ordering::Relaxed);
         }
-        asset.require_size(bytes.len() == asset.size)?;
         if !axlauncher_network::verify(&bytes, asset.sha1) {
             return Err(asset.integrity_error("SHA-1 mismatch"));
         }

@@ -175,9 +175,11 @@ content CDN keeps MCIM in `Fallback`, including during range discovery.
 hedges and circuit-based promotion. Mirror assets use whole requests.
 
 Reject unsolicited partial responses to whole-file requests. Check the
-exact interval and total on every range response before writing. Exclude a
-source reporting a conflicting total for the rest of that file. Never send
-another origin's ETag to a peer. A failed digest on mixed bytes isolates the
+exact byte interval before writing. A CDN can report a stale Content-Length
+or Content-Range total. Use the total only to plan transfers of unknown
+size. Verify the received bytes against the requested digest or, without
+a verifier, the caller's expected size. Never send another origin's ETag
+to a peer. A failed digest on mixed bytes isolates the
 contributors for clean whole-file attempts. Attribute an integrity failure
 only when a single source supplied the failing file.
 
