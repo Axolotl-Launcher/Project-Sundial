@@ -256,3 +256,29 @@ fn a_throttle_joins_unstarted_ranges_to_cancelled_siblings_only_when_ready() {
     );
     assert_eq!(plan.unwritten(), 10);
 }
+
+#[test]
+fn a_large_gap_can_top_up_every_lane_after_a_five_request_throttle() {
+    let mut end = 0;
+    let done = [8816, 2208, 1440, 1232, 1232].map(|length| {
+        let start = end;
+        end += length + 1;
+        [start, start + 1]
+    });
+    let mut plan = Schedule::missing(end, &done);
+    let left = plan.unwritten();
+    plan.balance_gaps(9, 5, 512);
+    let mut loads = [0; 5];
+    while let Some(item) = plan.next() {
+        let interval = item.interval();
+        let size = interval.end - interval.start;
+        assert!(size >= 512);
+        assert!(
+            done.iter()
+                .all(|&[a, b]| interval.end <= a || interval.start >= b)
+        );
+        *loads.iter_mut().min().unwrap() += size;
+    }
+    assert_eq!(loads.iter().sum::<u64>(), left);
+    assert_eq!(*loads.iter().max().unwrap(), left.div_ceil(5));
+}

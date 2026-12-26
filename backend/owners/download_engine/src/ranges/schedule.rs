@@ -169,6 +169,17 @@ impl Schedule {
         let mut loads = vec![0; lanes];
         let mut gaps = std::mem::take(&mut self.pending);
         gaps.sort_unstable_by_key(Pending::length);
+        // With one gap per lane, let the largest fill the exact deficits
+        // left by the others. Each top-up must fit the split floor.
+        if gaps.len() == lanes
+            && slots >= lanes * 2 - 1
+            && !gaps[lanes - 1].work.is_recovery()
+            && gaps[..lanes - 1]
+                .iter()
+                .all(|gap| gap.length() <= target.saturating_sub(minimum))
+        {
+            gaps.rotate_right(1);
+        }
         while let Some(load) = loads.iter_mut().min()
             && let Some(mut gap) = gaps.pop()
         {
@@ -248,13 +259,7 @@ impl Schedule {
     }
 
     pub(super) fn unwritten(&self) -> u64 {
-        self.pending
-            .iter()
-            .map(|pending| {
-                let interval = pending.work.interval;
-                interval.end - interval.start
-            })
-            .sum()
+        self.pending.iter().map(Pending::length).sum()
     }
 
     pub(super) fn completed(
@@ -353,13 +358,10 @@ impl Pending {
         let gap = &mut self.work.interval;
         let end = gap.end;
         gap.end = gap.start + bytes;
-        let rest = Self {
-            work: Work::fresh(ByteRange {
-                start: gap.end,
-                end,
-            }),
-            delay: Delay::new(Duration::ZERO),
-        };
+        let rest = Self::fresh(ByteRange {
+            start: gap.end,
+            end,
+        });
         let index = gaps.partition_point(|p| p.length() < rest.length());
         gaps.insert(index, rest);
     }
