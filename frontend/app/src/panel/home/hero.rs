@@ -6,8 +6,8 @@
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, Context, DesignIcon, Div, Pixels, QuietMenuItem, TagKind, div, h_flex,
-    home_backdrop, library, px, quiet_dropdown, tag, v_flex,
+    Anchor, AnyElement, App, Context, DesignIcon, Div, Pixels, QuietMenuItem, TagKind, Window, div,
+    h_flex, home_backdrop, library, px, quiet_dropdown, tag, v_flex,
 };
 
 use crate::i18n::tr;
@@ -20,11 +20,13 @@ use super::{Geometry, RootView};
 
 impl RootView {
     pub(super) fn home_hero(
-        &self,
+        &mut self,
         geometry: Geometry,
         progress: f32,
+        window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
+        let titles = self.title_frame(window, cx);
         let frame = div()
             .relative()
             .w_full()
@@ -40,39 +42,67 @@ impl RootView {
                 instance.and_then(|entry| self.instance_cover(entry)),
                 cx,
             ));
-        if instance.is_none() && leaving == 0. {
+        if leaving == 0. {
             return frame;
         }
         let Some(instance) = instance else {
             return frame.child(self.home_empty(geometry, cx).opacity(leaving));
         };
-        if leaving == 0. {
-            return frame;
-        }
+        let previous = titles
+            .previous
+            .as_ref()
+            .and_then(|(path, opacity)| Some((self.instances.find(path)?, *opacity)));
+        let frame = frame.when_some(previous, |frame, (old, opacity)| {
+            self.track_cover(frame, old)
+                .child(home_backdrop(self.instance_cover(old), cx).opacity(opacity))
+        });
         let compact = geometry.inset < super::INSET;
+        let gap = px(if compact { 28. } else { 64. });
+        let quick_play = self.hero_quick_play(compact, titles.reveal, cx);
+        let body = v_flex()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .gap(gap)
+            .child(self.hero_heading(instance, geometry.name, titles.reveal, previous, cx))
+            .child(quick_play)
+            .child(self.title_column(geometry, &titles, cx));
         let content = v_flex()
             .absolute()
             .inset_0()
             .px(geometry.inset)
-            .pt(px(if compact { 40. } else { 84. }))
+            .pt(geometry.heading_top())
             .pb(px(if compact { 24. } else { 42. }))
-            .gap(px(if compact { 28. } else { 64. }))
-            .child(self.hero_heading(instance, geometry.name, cx))
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_hidden()
-                    .when(compact, |v| v.pr(px(110.)))
-                    .child(self.home_recent(cx)),
-            )
+            .gap(gap)
+            .child(body)
             .child(self.hero_dock(instance, compact, cx))
             .opacity(leaving);
         frame.child(content)
     }
 
+    fn hero_quick_play(&self, compact: bool, reveal: f32, cx: &mut Context<'_, Self>) -> Div {
+        div()
+            .flex_1()
+            .min_h_0()
+            .relative()
+            .when(compact, |v| v.pr(px(110.)))
+            .when(reveal < 1., |v| {
+                v.opacity(1. - reveal).child(self.home_quick_play(cx))
+            })
+            .when(reveal > 0., |v| {
+                v.child(div().absolute().inset_0().occlude())
+            })
+    }
+
     /// The instance's icon, its name as the instance picker, and its version tags.
-    fn hero_heading(&self, instance: &Instance, size: Pixels, cx: &mut Context<'_, Self>) -> Div {
+    fn hero_heading(
+        &self,
+        instance: &Instance,
+        size: Pixels,
+        reveal: f32,
+        previous: Option<(&Instance, f32)>,
+        cx: &mut Context<'_, Self>,
+    ) -> Div {
         let kind = loader_kind(instance);
         let version = instance
             .game()
@@ -94,8 +124,19 @@ impl RootView {
             .child(tag("home-version", TagKind::Primary, version, cx))
             .children(self.quick_summary(cx));
         let id = instance.id();
-        let icon = self
-            .instance_icon(instance, true, cx)
+        let icon = div()
+            .relative()
+            .flex_shrink_0()
+            .child(self.instance_icon(instance, true, cx))
+            .when_some(previous, |icon, (old, opacity)| {
+                icon.child(
+                    self.instance_icon(old, true, cx)
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .opacity(opacity),
+                )
+            })
             .id("home-instance-icon")
             .cursor_pointer()
             .on_click(cx.listener(move |view, _, window, cx| {
@@ -103,6 +144,7 @@ impl RootView {
             }));
         h_flex().items_start().gap_5().child(icon).child(
             v_flex()
+                .opacity(1. - reveal)
                 .min_w_0()
                 .gap_2()
                 .flex_1()

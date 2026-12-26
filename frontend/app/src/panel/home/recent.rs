@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Recently played instances and the wording of how long ago they were played.
+//! Quick Play rows, version labels and play statistics.
 
 pub(super) use crate::i18n::ago::{Ago, elapsed, now};
 
@@ -12,18 +12,15 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, DesignIcon, Div, ElementId, FontWeight, Icon,
-    IntoElement, SurfaceLevels, TagKind, div, h_flex, img, px, skeleton_block, skeleton_group,
-    skeleton_line, tag, v_flex,
+    ActiveTheme, AnyElement, App, DesignIcon, Div, FontWeight, Icon, IntoElement, SurfaceLevels,
+    TagKind, div, h_flex, img, px, skeleton_block, skeleton_group, skeleton_line, tag, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
 use crate::panel::instances::{loader_kind, loader_label};
 
-use super::RootView;
-
-/// Rows the first section lists before sending the reader to the library.
-pub(super) const RECENT_LIMIT: usize = 5;
+/// Rows shown before opening the full list.
+pub(super) const QUICK_LIMIT: usize = 5;
 
 pub(super) fn placeholder(cx: &App) -> impl IntoElement + use<> {
     let rows = [0.64, 0.48, 0.56]
@@ -31,7 +28,7 @@ pub(super) fn placeholder(cx: &App) -> impl IntoElement + use<> {
         .enumerate()
         .map(|(slot, width)| {
             h_flex()
-                .id(("recent-placeholder", slot))
+                .id(("quick-placeholder", slot))
                 .h(px(70.))
                 .px_3()
                 .gap_4()
@@ -46,7 +43,7 @@ pub(super) fn placeholder(cx: &App) -> impl IntoElement + use<> {
                 )
                 .child(skeleton_line("time", 0.14, cx))
         });
-    skeleton_group("home-recent-loading", tr(cx, "home.loading"))
+    skeleton_group("home-quick-loading", tr(cx, "home.loading"))
         .w_full()
         .gap_1()
         .children(rows)
@@ -65,77 +62,6 @@ pub(super) fn version_text(instance: &Instance, cx: &App) -> String {
         .and_then(|game| game.base().map(str::to_owned))
         .unwrap_or_else(|| tr(cx, "instances.no-version").to_owned());
     format!("{loader} {version}")
-}
-
-impl RootView {
-    pub(super) fn home_recent_row(
-        &self,
-        instance: &Instance,
-        time: u64,
-        cx: &mut Context<'_, Self>,
-    ) -> axlauncher_ui::Stateful<Div> {
-        let directory = instance.location().directory().to_owned();
-        let group: axlauncher_ui::SharedString =
-            format!("home-recent:{}", directory.display()).into();
-        let selected = self.instances.is_selected(&directory);
-        let raised = SurfaceLevels::current(cx).raised.opacity(0.72);
-        let play = self.library_play(instance, false, cx);
-        let identity = row_identity(instance, cx);
-        let ago = elapsed(instance.play_history().1, time, cx);
-        let chosen = directory;
-        h_flex()
-            .id(ElementId::Name(group.clone()))
-            .group(group.clone())
-            .h(px(70.))
-            .px_3()
-            .gap_4()
-            .rounded(px(16.))
-            .cursor_pointer()
-            .when(selected, |row| row.bg(raised))
-            .hover(move |style| style.bg(raised))
-            .on_click(cx.listener(move |view, _, _, cx| view.select_instance(chosen.clone(), cx)))
-            .child(self.instance_icon(instance, false, cx).size(px(48.)))
-            .child(identity)
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .text_sm()
-                    .text_color(cx.theme().foreground)
-                    .child(ago),
-            )
-            .child(
-                div()
-                    .invisible()
-                    .group_hover(group, |style| style.visible())
-                    .child(play),
-            )
-    }
-}
-
-/// The instance's name with its kind tag, above its loader and version.
-fn row_identity(instance: &Instance, cx: &App) -> Div {
-    let kind = tag(
-        "home-recent-kind",
-        TagKind::Neutral,
-        tr(cx, "home.recent.instance"),
-        cx,
-    );
-    let name = div()
-        .min_w_0()
-        .truncate()
-        .font_weight(FontWeight::BOLD)
-        .child(instance.name().to_owned());
-    v_flex()
-        .min_w_0()
-        .flex_1()
-        .child(h_flex().gap_2().child(name).child(kind))
-        .child(
-            div()
-                .truncate()
-                .text_sm()
-                .text_color(cx.theme().sidebar_foreground)
-                .child(version_text(instance, cx)),
-        )
 }
 
 pub(super) fn play_stats(instance: &Instance, cx: &App) -> Div {
@@ -230,7 +156,7 @@ impl QuickTarget<'_> {
             return div().child(name.clone()).into_any_element();
         };
         let id = format!(
-            "recent-{}-{:?}",
+            "quick-{}-{:?}",
             owner.location().directory().display(),
             target.arguments()
         );

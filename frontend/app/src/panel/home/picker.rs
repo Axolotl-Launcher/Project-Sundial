@@ -19,7 +19,7 @@ pub(super) enum Placement {
 }
 
 impl Placement {
-    fn trigger(self, instance: &Instance, cx: &axlauncher_ui::App) -> Button {
+    fn trigger(self, instance: &Instance, name: axlauncher_ui::Div, cx: &App) -> Button {
         let (id, size, weight, side, glyph, gap) = match self {
             Self::Hero(size) => (
                 "home-instance-picker",
@@ -38,7 +38,7 @@ impl Placement {
                 8.,
             ),
         };
-        let name = div()
+        let name = name
             .debug_selector(|| "home-instance-name".into())
             .min_w_0()
             .truncate()
@@ -86,7 +86,13 @@ impl RootView {
         placement: Placement,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        let trigger = placement.trigger(instance, cx);
+        let name = match placement {
+            Placement::Hero(_) => div()
+                .cursor_pointer()
+                .on_mouse_move(cx.listener(|view, _, _, cx| view.open_titles(cx))),
+            Placement::Pinned => div(),
+        };
+        let trigger = placement.trigger(instance, name, cx);
         let root = cx.weak_entity();
         let dropdown = quiet_dropdown(trigger, Anchor::TopLeft, false, move |menu, window, cx| {
             Self::open_picker(&root, menu, window, cx)

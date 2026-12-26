@@ -122,7 +122,7 @@ fn wait_for_instance(cx: &TestAppContext, view: &Entity<RootView>, directory: &P
             let root = view.read(cx);
             root.instances
                 .find(directory)
-                .is_some_and(|entry| root.artwork_loaded(entry))
+                .is_some_and(|entry| root.instance_art_ready(entry))
         }) {
             return;
         }

@@ -4,12 +4,37 @@
 //! Shared instance artwork, launch controls and directory shortcuts.
 use super::{Instance, RootView};
 use crate::i18n::tr;
+use axlauncher_core::desktop::instance_queries::InstanceArt;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     AnyElement, Context, DesignIcon, Div, FontWeight, Window, div, h_flex, library, px, v_flex,
 };
 
 impl RootView {
+    pub(in crate::panel) fn preload_nearby_art(&self, entries: &[&Instance], index: usize) {
+        let (before, after) = entries.split_at(index);
+        let nearby = after
+            .iter()
+            .take(1)
+            .chain(before.last())
+            .chain(after.iter().skip(1));
+        for entry in nearby {
+            self.library.art.require(entry, InstanceArt::Cover);
+            self.library.art.require(entry, InstanceArt::Icon);
+        }
+    }
+
+    pub(in crate::panel) fn instance_art_ready(&self, entry: &Instance) -> bool {
+        [InstanceArt::Cover, InstanceArt::Icon]
+            .into_iter()
+            .all(|kind| {
+                self.library
+                    .art
+                    .state(entry, kind)
+                    .is_some_and(|state| !state.busy())
+            })
+    }
+
     pub(in crate::panel) fn instance_cover(&self, entry: &Instance) -> Option<axlauncher_ui::Img> {
         self.library.art.cover(entry)
     }
@@ -19,11 +44,7 @@ impl RootView {
         tile: E,
         entry: &Instance,
     ) -> E {
-        self.library.art.track(
-            tile,
-            entry,
-            axlauncher_core::desktop::instance_queries::InstanceArt::Cover,
-        )
+        self.library.art.track(tile, entry, InstanceArt::Cover)
     }
 
     /// The instance's icon tile, or its initials when it has no icon.

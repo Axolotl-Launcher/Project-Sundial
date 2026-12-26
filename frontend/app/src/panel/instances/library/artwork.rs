@@ -86,7 +86,3 @@ impl RootView {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "../../../../../../tests/frontend/app/src/panel/instances/library/artwork.rs"]
-mod tests;

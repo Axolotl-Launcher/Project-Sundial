@@ -44,8 +44,8 @@ fn village(root: &Path, last: i64) {
 
 fn click_world(test: &mut VisualTestContext, owner: &Path, action: &'static str) {
     let target = Destination::world("Village").unwrap();
-    let id = format!("recent-{}-{:?}", owner.display(), target.arguments());
-    let row = test.debug_bounds("home-recent-content").unwrap();
+    let id = format!("quick-{}-{:?}", owner.display(), target.arguments());
+    let row = test.debug_bounds("home-quick-content").unwrap();
     test.simulate_event(gpui::MouseMoveEvent {
         position: row.origin + gpui::point(px(50.), px(30.)),
         ..Default::default()
@@ -67,7 +67,7 @@ fn click_world(test: &mut VisualTestContext, owner: &Path, action: &'static str)
 }
 
 #[test]
-fn recent_worlds_keep_their_own_instance_and_local_tabs_follow_selection() {
+fn worlds_are_the_default_and_follow_the_selected_instance() {
     let tmp = crate::test_tempfile::tempdir().unwrap();
     let data = DataDir::isolated(tmp.path()).unwrap();
     let profiles = data.path(DataPath::Profiles);
@@ -79,22 +79,18 @@ fn recent_worlds_keep_their_own_instance_and_local_tabs_follow_selection() {
         view.update(test, |root, cx| {
             root.select_instance(first.clone(), cx);
             assert!(!root.home.inventories.loading());
-            assert!(matches!(root.entries().as_slice(),
-                [Entry::World(a, _), Entry::World(b, _), Entry::Instance(_), Entry::Instance(_)]
-                if a.name() == "Second" && b.name() == "First"));
-            root.home.quick.tab = Tab::Worlds;
             assert!(matches!(root.entries().as_slice(), [Entry::World(owner, _)] if owner.name() == "First"));
-            root.home.quick.tab = Tab::Recent;
+            root.select_instance(second.clone(), cx);
+            assert!(matches!(root.entries().as_slice(), [Entry::World(owner, _)] if owner.name() == "Second"));
         });
         test.run_until_parked();
         click_world(test, &second, "quick-play");
-        // With no account, the launch flow selects the target before opening account setup.
         assert!(view.read_with(test, |root, _| root.instances.is_selected(&second)));
     });
 }
 
 #[test]
-fn recent_servers_use_the_last_visiting_instance_without_pinning_the_address() {
+fn server_history_alone_does_not_add_an_unsaved_server() {
     let tmp = crate::test_tempfile::tempdir().unwrap();
     let data = DataDir::isolated(tmp.path()).unwrap();
     for (name, end, address) in [("First", 100, "HOST.test"), ("Second", 300, "host.test")] {
@@ -104,20 +100,11 @@ fn recent_servers_use_the_last_visiting_instance_without_pinning_the_address() {
         profile::record_playtime(&dir, id, end, 10, Some(address)).unwrap();
     }
     with_home(data, |test, view| {
-        view.update(test, |root, _| check_visits(root));
+        view.update(test, |root, _| {
+            root.home.quick.tab = Tab::Servers;
+            assert!(root.entries().is_empty());
+        });
     });
-}
-
-fn check_visits(root: &mut RootView) {
-    let entries = root.entries();
-    let mut visits = entries.iter().filter_map(|entry| match entry {
-        Entry::Server(owner, server, last) => Some((owner.name(), server.address.as_str(), *last)),
-        _ => None,
-    });
-    assert_eq!(visits.next(), Some(("Second", "host.test", Some(290))));
-    assert!(visits.next().is_none());
-    root.home.quick.tab = Tab::Servers;
-    assert!(root.entries().is_empty());
 }
 
 fn shared_versions(data: &DataDir, root: &Path) {
@@ -152,7 +139,20 @@ fn shared_saves_appear_once_and_offer_only_versions_using_that_directory() {
     shared_versions(&data, &root);
     village(&root, 500);
     with_home(data, |test, view| {
-        let owner = view.read_with(test, |panel, _| shared_owner(panel));
+        let owner = view.update(test, |panel, cx| {
+            let directory = panel
+                .instances
+                .entries()
+                .find(|entry| entry.name() == "1.21.1")
+                .unwrap()
+                .location()
+                .directory()
+                .to_owned();
+            panel.select_instance(directory.clone(), cx);
+            directory
+        });
+        test.run_until_parked();
+        assert_eq!(view.read_with(test, |panel, _| panel.entries().len()), 1);
         click_world(test, &owner, "choose-world-instance");
         let row = version_item(test);
         test.simulate_click(row.center(), Modifiers::default());
@@ -161,20 +161,6 @@ fn shared_saves_appear_once_and_offer_only_versions_using_that_directory() {
             assert_eq!(panel.instances.selected().unwrap().name(), "1.21.4");
         });
     });
-}
-
-fn shared_owner(panel: &RootView) -> PathBuf {
-    let entries = panel.entries();
-    let [
-        Entry::World(owner, _),
-        Entry::Instance(_),
-        Entry::Instance(_),
-        Entry::Instance(_),
-    ] = entries.as_slice()
-    else {
-        panic!("expected one world shared by two of the three instances");
-    };
-    owner.location().directory().to_owned()
 }
 
 fn version_item(test: &mut VisualTestContext) -> gpui::Bounds<gpui::Pixels> {

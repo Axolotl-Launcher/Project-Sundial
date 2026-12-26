@@ -172,14 +172,20 @@ fn check_feed_scroll(
 
 #[cfg(debug_assertions)]
 #[test]
-fn overflowing_recent_rows_own_the_wheel_until_the_list_fits() -> gpui::Result<()> {
+fn overflowing_world_rows_own_the_wheel_until_the_list_fits() -> gpui::Result<()> {
     use axlauncher_state::profile::{self, Game};
     use axlauncher_storage::{DataDir, DataPath};
     let root = crate::test_tempfile::tempdir()?;
     let data = DataDir::isolated(root.path())?;
     let profiles = data.path(DataPath::Profiles);
+    let instance = profile::create(profiles, "Game", Game::new("1.21.1"))?;
     for name in ["One", "Two", "Three", "Four", "Five"] {
-        profile::create(profiles, name, Game::new("1.21.1"))?;
+        let save = instance.join("saves").join(name);
+        std::fs::create_dir_all(&save)?;
+        std::fs::write(
+            save.join("level.dat"),
+            b"\x0a\x00\x00\x0a\x00\x04Data\x00\x00",
+        )?;
     }
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
@@ -197,7 +203,7 @@ fn overflowing_recent_rows_own_the_wheel_until_the_list_fits() -> gpui::Result<(
     };
     test.simulate_resize(axlauncher_ui::size(px(720.), px(560.)));
     draw(&mut test);
-    let rows = test.debug_bounds("home-recent-content").unwrap();
+    let rows = test.debug_bounds("home-quick-content").unwrap();
     let position = rows.origin + gpui::point(px(50.), px(30.));
     for delta in [
         gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
@@ -211,11 +217,11 @@ fn overflowing_recent_rows_own_the_wheel_until_the_list_fits() -> gpui::Result<(
         });
         draw(&mut test);
         assert_eq!(view.read_with(&test, |v, _| v.home.scroll.offset()), px(0.));
-        assert!(test.debug_bounds("home-recent-content").unwrap().top() < rows.top());
+        assert!(test.debug_bounds("home-quick-content").unwrap().top() < rows.top());
     }
     test.simulate_resize(axlauncher_ui::size(px(1250.), px(1050.)));
     draw(&mut test);
-    let position = test.debug_bounds("home-recent-content").unwrap().center();
+    let position = test.debug_bounds("home-quick-content").unwrap().center();
     test.simulate_event(gpui::ScrollEvent {
         position,
         delta: gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
