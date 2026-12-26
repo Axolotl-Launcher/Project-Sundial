@@ -43,8 +43,13 @@ impl BannerImages {
 
 fn build(design: &BannerDesign, scale: u32) -> Arc<RenderImage> {
     let pixels = render_banner_pixels(design);
-    let source = RgbaImage::from_raw(BANNER_FACE_WIDTH, BANNER_FACE_HEIGHT, pixels)
-        .expect("banner renderer produces a full RGBA face");
+    let Some(source) = RgbaImage::from_raw(BANNER_FACE_WIDTH, BANNER_FACE_HEIGHT, pixels) else {
+        tracing::warn!("Banner renderer returned an incomplete RGBA face");
+        return Arc::new(RenderImage::new(vec![Frame::new(RgbaImage::new(
+            BANNER_FACE_WIDTH,
+            BANNER_FACE_HEIGHT,
+        ))]));
+    };
     let mut frame = if scale > 1 {
         image::imageops::resize(
             &source,

@@ -108,6 +108,7 @@ impl BannerDesigner {
         let import_text = cx.new(|cx| {
             TextareaState::new(window, cx).placeholder(tr(cx, "banner-designer.import.placeholder"))
         });
+        cx.subscribe(&import_text, Self::textarea_changed).detach();
         Self {
             root: None,
             loaded_root: None,
@@ -117,6 +118,7 @@ impl BannerDesigner {
             writes: persist::WriteQueue {
                 pending: std::collections::VecDeque::new(),
                 running: false,
+                active_root: None,
             },
             sequence: 0,
             design: None,
@@ -156,6 +158,17 @@ impl BannerDesigner {
         }
     }
 
+    fn textarea_changed<T>(
+        _: &mut BannerDesigner,
+        _: Entity<T>,
+        event: &InputEvent,
+        cx: &mut Context<'_, BannerDesigner>,
+    ) {
+        if matches!(event, InputEvent::Change) {
+            cx.notify();
+        }
+    }
+
     fn input_changed(
         &mut self,
         _: Entity<InputState>,
@@ -183,6 +196,8 @@ impl BannerDesigner {
             self.dialog = None;
             self.drag = None;
             self.recent.clear();
+            self.export_format = BannerExportFormat::default();
+            self.export_version = BannerGameVersion::default();
             self.loaded_root = None;
         }
         self.root = root;

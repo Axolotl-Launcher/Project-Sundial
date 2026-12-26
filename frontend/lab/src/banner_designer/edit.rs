@@ -38,6 +38,9 @@ impl BannerDesigner {
         let Some(current) = &self.design else {
             return;
         };
+        if current == &next {
+            return;
+        }
         self.history.record(current.clone());
         self.design = Some(next);
         self.images.clear(cx);

@@ -53,17 +53,20 @@ fn show_import_dialog(
             view.clone(),
             cx,
         );
-        let confirm = primary_button(
-            "banner-import-confirm",
-            this.import_text.read(cx).value().trim().is_empty(),
-            cx,
-        )
-        .icon(DesignIcon::Download)
-        .label(tr(cx, "banner-designer.import.confirm"))
-        .on_click({
-            let view = view.clone();
-            move |_, window, cx| submit_import_view(&view, window, cx)
-        });
+        let disabled = this.import_text.read(cx).value().trim().is_empty();
+        let selector = if disabled {
+            "banner-import-confirm-disabled"
+        } else {
+            "banner-import-confirm"
+        };
+        let confirm = primary_button("banner-import-confirm", disabled, cx)
+            .debug_selector(move || selector.into())
+            .icon(DesignIcon::Download)
+            .label(tr(cx, "banner-designer.import.confirm"))
+            .on_click({
+                let view = view.clone();
+                move |_, window, cx| submit_import_view(&view, window, cx)
+            });
         let actions = h_flex()
             .w_full()
             .justify_between()
@@ -127,7 +130,8 @@ impl BannerDesigner {
                 }));
                 cx.notify();
             }
-            Err(ImportFileError::Unreadable(_)) => {
+            Err(ImportFileError::Unreadable(message)) => {
+                tracing::warn!(%message, "Could not read the selected banner design file");
                 self.import_error = Some(ImportMessage::File);
                 cx.notify();
             }
@@ -185,7 +189,10 @@ fn choose_import_file(view: &WeakEntity<BannerDesigner>, window: &mut Window, cx
         let result = match selection.await {
             Ok(Some(path)) => cx.background_spawn(async move { read_import(&path) }).await,
             Ok(None) => return,
-            Err(_) => Err(ImportFileError::Unreadable(String::new())),
+            Err(error) => {
+                tracing::warn!(%error, "Could not choose a banner design file");
+                Err(ImportFileError::Unreadable(error))
+            }
         };
         let _ = weak.update_in(cx, |this, window, cx| {
             this.apply_file_result(request, result, window, cx)
