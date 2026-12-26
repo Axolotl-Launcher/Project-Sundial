@@ -67,6 +67,7 @@ fn provider_contract(package: &str) -> bool {
 
 fn core_system(directory: &Path) -> bool {
     directory == Path::new("backend/workers/host")
+        || directory == Path::new("backend/owners/lab/banner")
         || directory == Path::new("backend/owners/lab/schematic")
         || directory == Path::new("backend/owners/lab/seed_map")
         || directory.parent().is_some_and(|parent| {
@@ -204,6 +205,7 @@ fn implementation_edge(owner: &str, dependency: &str) -> bool {
                 "axlauncher_download_engine" | "axlauncher_install_runtime"
             )
         }
+        "axlauncher_banner" => owner == "axlauncher_state",
         "axlauncher_mc_version" => owner == "axlauncher_loader",
         "axlauncher_network" => {
             matches!(

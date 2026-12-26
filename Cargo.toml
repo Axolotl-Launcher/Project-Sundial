@@ -23,6 +23,7 @@ members = [
   "backend/owners/installation/install_runtime",
   "backend/owners/installation/loader",
   "backend/owners/java_discovery",
+  "backend/owners/lab/banner",
   "backend/owners/lab/schematic",
   "backend/owners/lab/seed_map",
   "backend/owners/launch",
@@ -168,6 +169,7 @@ keyring = "4.2.0"
 
 axlauncher_accounts = { path = "backend/owners/minecraft/accounts" }
 axlauncher_attributes = { path = "shared/attributes" }
+axlauncher_banner = { path = "backend/owners/lab/banner" }
 axlauncher_content_catalog = { path = "backend/owners/content/catalog" }
 axlauncher_content_index = { path = "backend/owners/content/content_index" }
 axlauncher_content_names = { path = "backend/owners/content/content_names" }
