@@ -128,6 +128,7 @@ path = [
   "backend/contracts/network_spi/src/lib.rs",
   "backend/contracts/spi/src/credentials.rs",
   "host/entry/**",
+  "backend/owners/lab/banner/Cargo.toml",
   "backend/owners/lab/schematic/Cargo.toml",
   "backend/owners/lab/seed_map/Cargo.toml",
   "backend/core/src/desktop/seed_map.rs",
@@ -273,11 +274,22 @@ SPDX-FileCopyrightText = "NeoForged contributors"
 SPDX-License-Identifier = "LicenseRef-Loader-Marks"
 
 [[annotations]]
-path = ["frontend/lab/src/seed_map/icons/**", "frontend/lab/src/workshop/assets/cover.webp"]
+path = [
+  "frontend/lab/src/seed_map/icons/**",
+  "frontend/lab/src/workshop/assets/cover.webp",
+]
 SPDX-FileCopyrightText = ["Mojang Studios / Microsoft", "MinecraftSearch and respective artwork creators"]
 SPDX-License-Identifier = "LicenseRef-Third-Party-Assets"
 
 [[annotations]]
-path = ["backend/owners/lab/seed_map/src/assets/**", "frontend/app/assets/player/**", "frontend/lab/src/workshop/assets/*.json", "frontend/lab/src/workshop/assets/cottage.webp", "frontend/lab/src/workshop/assets/texture-atlas.webp", "frontend/lab/src/workshop/assets/particle-bubble.png"]
+path = [
+  "backend/owners/lab/seed_map/src/assets/**",
+  "backend/owners/lab/banner/assets/**",
+  "frontend/app/assets/player/**",
+  "frontend/lab/src/workshop/assets/*.json",
+  "frontend/lab/src/workshop/assets/cottage.webp",
+  "frontend/lab/src/workshop/assets/texture-atlas.webp",
+  "frontend/lab/src/workshop/assets/particle-bubble.png",
+]
 SPDX-FileCopyrightText = "Mojang Studios / Microsoft"
 SPDX-License-Identifier = "LicenseRef-Minecraft-Resources"

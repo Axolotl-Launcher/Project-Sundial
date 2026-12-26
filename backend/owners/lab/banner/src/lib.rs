@@ -14,6 +14,7 @@ mod presets;
 mod presets_data;
 mod recolor;
 mod render;
+mod serialization;
 
 pub use colors::DyeColor;
 pub use design::{BannerDesign, BannerLayer};
@@ -31,6 +32,12 @@ pub use recolor::{
     BannerColorReplaceOptions, BannerColorUsage, describe_color_usage, replace_banner_colors,
 };
 pub use render::{render_banner_pixels, render_layer_pixels};
+pub use serialization::{
+    BANNER_CLASSIC_MAX_VERSION, BANNER_DESIGN_FORMAT, BANNER_DESIGN_VERSION,
+    BANNER_ITEM_NBT_MAX_VERSION, BannerCommandOptions, BannerExportFormat, BannerGameVersion,
+    BannerParseError, BannerParseErrorCode, MAX_IMPORT_BYTES, parse_banner_text, to_design_json,
+    to_give_command, to_item_data, to_patterns_component, unsupported_patterns,
+};
 
 #[cfg(test)]
 #[path = "../../../../../tests/backend/owners/lab/banner/src/lib.rs"]
