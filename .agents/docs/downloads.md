@@ -136,8 +136,10 @@ temporary conditional range may omit the ETag. Never persist
 the original URL or its signed query string.
 
 Record merged half-open intervals after the data write. Checkpoint every
-4 MiB or two seconds and flush on pause, failure and cancellation. Without a
-trusted digest, sync data before replacing the journal. Cancellation drains
+4 MiB or two seconds and flush on pause, failure and cancellation. Keep
+polling active writers while the checkpoint waits for disk access. Finish
+any checkpoint in progress before returning. Without a trusted digest,
+sync data before replacing the journal. Cancellation drains
 submitted disk work before the final checkpoint. Progress starts at the
 covered byte count. `TransferStats.resumed_bytes` counts reused bytes separately
 from bytes received over the network.
