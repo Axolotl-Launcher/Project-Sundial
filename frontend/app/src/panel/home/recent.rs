@@ -294,7 +294,6 @@ impl axlauncher_ui::RenderOnce for RecentRow {
             )
             .on_hover(move |over, window, cx| {
                 hover.update(cx, |value, _| *value = *over);
-                window.request_animation_frame();
                 window.refresh();
             })
     }
