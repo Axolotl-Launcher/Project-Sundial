@@ -3,7 +3,7 @@
 
 use super::{BrowserItem, DesktopEvents};
 use crate::i18n::tr;
-use crate::panel::instances::library::screenshot_images::decode_preview;
+use crate::panel::instances::library::screenshot_images::{Decoded, decode_preview};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, App, Context, DesignIcon, ObjectFit, Render, RenderImage, Task, Window,
@@ -41,25 +41,28 @@ struct Preview {
 
 impl Preview {
     fn new(item: &BrowserItem, events: &DesktopEvents, cx: &mut Context<'_, Self>) -> Self {
-        cx.on_release(|preview, cx| {
-            if let Ok(image) = &preview.image {
-                defer_drop_image(image.clone(), cx);
-            }
-        })
-        .detach();
+        cx.on_release(Self::release).detach();
         let decoded = decode_preview(item.screenshot_preview(events), cx);
         let task = cx.spawn(async move |view, cx| {
             let result = decoded.await;
-            view.update(cx, |view, cx| {
-                view.loading = None;
-                view.image = result.map(|(_, rendered)| rendered);
-                cx.notify();
-            })
-            .unwrap_or_else(|error| tracing::debug!(%error, "Screenshot preview closed"));
+            view.update(cx, |view, cx| view.loaded(result, cx))
+                .unwrap_or_else(|error| tracing::debug!(%error, "Screenshot preview closed"));
         });
         Self {
             loading: Some(task),
             image: Err("screenshots.loading"),
+        }
+    }
+
+    fn loaded(&mut self, result: Decoded, cx: &mut Context<'_, Self>) {
+        self.loading = None;
+        self.image = result.map(|(_, rendered)| rendered);
+        cx.notify();
+    }
+
+    fn release(&mut self, cx: &mut App) {
+        if let Ok(image) = &self.image {
+            defer_drop_image(image.clone(), cx);
         }
     }
 }

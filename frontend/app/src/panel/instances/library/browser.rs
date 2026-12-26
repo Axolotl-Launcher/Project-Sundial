@@ -233,10 +233,14 @@ impl Browser {
         event: &InputEvent,
         cx: &mut Context<'_, Self>,
     ) {
-        if matches!(event, InputEvent::Change) {
-            self.filter(cx);
-            self.filter_log(cx);
+        if !matches!(event, InputEvent::Change) {
+            return;
         }
+        self.filter(cx);
+        if self.visible.is_empty() && self.thumbnails.is_some() {
+            self.thumbnails = Some(Thumbnails::new(cx));
+        }
+        self.filter_log(cx);
     }
 
     fn filter(&mut self, cx: &mut Context<'_, Self>) {

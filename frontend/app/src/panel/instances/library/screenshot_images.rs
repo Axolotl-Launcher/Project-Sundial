@@ -29,6 +29,16 @@ enum Purpose {
 }
 
 impl Purpose {
+    fn failure(&self, error: BrowseError) -> &'static str {
+        self.report(&error);
+        match error {
+            BrowseError::Io(error) if error.kind() == std::io::ErrorKind::FileTooLarge => {
+                "screenshots.too-large"
+            }
+            _ => "screenshots.broken",
+        }
+    }
+
     fn report(&self, error: &dyn std::fmt::Display) {
         match self {
             Self::Preview => tracing::warn!(%error, "Could not preview screenshot"),
@@ -45,15 +55,7 @@ fn decode_png(
 ) -> Task<Decoded> {
     let renderer = cx.svg_renderer();
     cx.background_spawn(async move {
-        let bytes = reply.await.map_err(|error| {
-            purpose.report(&error);
-            match error {
-                BrowseError::Io(error) if error.kind() == std::io::ErrorKind::FileTooLarge => {
-                    "screenshots.too-large"
-                }
-                _ => "screenshots.broken",
-            }
-        })?;
+        let bytes = reply.await.map_err(|error| purpose.failure(error))?;
         let image = Arc::new(Image::from_bytes(ImageFormat::Png, bytes));
         let rendered = image.to_image_data(renderer).map_err(|error| {
             purpose.report(&error);
@@ -73,16 +75,17 @@ pub(in crate::panel::instances) struct Thumbnails {
 impl Thumbnails {
     pub(in crate::panel::instances) fn new<T: 'static>(cx: &mut Context<'_, T>) -> Entity<Self> {
         let cache = cx.new(|cx| {
-            cx.on_release(|cache: &mut Self, cx| {
-                for image in cache.ready.values().flatten() {
-                    defer_drop_image(image.clone(), cx);
-                }
-            })
-            .detach();
+            cx.on_release(Self::release).detach();
             Self::default()
         });
         cx.observe(&cache, |_, _, cx| cx.notify()).detach();
         cache
+    }
+
+    fn release(&mut self, cx: &mut App) {
+        for image in self.ready.values().flatten() {
+            defer_drop_image(image.clone(), cx);
+        }
     }
 
     pub(in crate::panel::instances) fn prepare<F>(
@@ -94,38 +97,40 @@ impl Thumbnails {
         F: Future<Output = Result<Vec<u8>, BrowseError>> + Send + 'static,
     {
         // Virtual lists request the measurement row and the viewport separately.
-        let keep = |i: &usize| indices.contains(i) || self.previous.contains(i);
-        self.pending.retain(|i, _| keep(i));
-        self.ready.retain(|i, image| {
-            if keep(i) {
-                return true;
-            }
-            if let Ok(image) = image {
-                defer_drop_image(image.clone(), cx);
-            }
-            false
-        });
-        for &index in &indices {
-            if self.pending.len() >= 2 {
-                break;
-            }
-            if self.ready.contains_key(&index) || self.pending.contains_key(&index) {
-                continue;
-            }
+        let keep = |index: &usize| indices.contains(index) || self.previous.contains(index);
+        self.pending.retain(|index, _| keep(index));
+        let evicted = self.ready.extract_if(.., |index, _| !keep(index));
+        for image in evicted.filter_map(|(_, result)| result.ok()) {
+            defer_drop_image(image, cx);
+        }
+        let needed: Vec<_> = indices
+            .iter()
+            .copied()
+            .filter(|index| !self.ready.contains_key(index) && !self.pending.contains_key(index))
+            .take(2_usize.saturating_sub(self.pending.len()))
+            .collect();
+        for index in needed {
             let decoded = decode_png(request(index), Purpose::Thumbnail, cx);
-            let task = cx.spawn(async move |cache, cx| {
-                let image = decoded.await.map(|(_, rendered)| rendered);
-                cache
-                    .update(cx, |cache, cx| {
-                        cache.pending.remove(&index);
-                        cache.ready.insert(index, image);
-                        cx.notify();
-                    })
-                    .unwrap_or_else(|error| tracing::debug!(%error, "Gallery closed"));
-            });
+            let task = Self::load(index, decoded, cx);
             self.pending.insert(index, task);
         }
         self.previous = indices;
+    }
+
+    fn load(index: usize, decoded: Task<Decoded>, cx: &Context<'_, Self>) -> Task<()> {
+        cx.spawn(async move |cache, cx| {
+            let result = decoded.await;
+            cache
+                .update(cx, |cache, cx| cache.loaded(index, result, cx))
+                .unwrap_or_else(|error| tracing::debug!(%error, "Gallery closed"));
+        })
+    }
+
+    fn loaded(&mut self, index: usize, result: Decoded, cx: &mut Context<'_, Self>) {
+        self.pending.remove(&index);
+        self.ready
+            .insert(index, result.map(|(_, rendered)| rendered));
+        cx.notify();
     }
 
     pub(in crate::panel::instances) fn render(

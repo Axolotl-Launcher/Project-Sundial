@@ -101,6 +101,10 @@ fn screenshot_arrows_slide_the_image_in_both_directions_and_reset_zoom() {
 
 #[test]
 fn screenshot_gallery_releases_thumbnails_and_recovers_from_oversized_replacements() {
+    use crate::panel::instances::{
+        library::screenshot_images::Thumbnails, screenshots::PreviewFrame,
+    };
+
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
@@ -115,30 +119,29 @@ fn screenshot_gallery_releases_thumbnails_and_recovers_from_oversized_replacemen
     window.simulate_keystrokes("escape");
     window.run_until_parked();
 
-    let canvas = std::rc::Rc::new(std::cell::RefCell::new(None));
-    let observed = canvas.clone();
+    let thumbnails = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let observed = thumbnails.clone();
     let _observer = app.read(|cx| {
-        cx.observe_new::<axlauncher_content_render::ImageViewer>(move |_, _, cx| {
+        cx.observe_new::<Thumbnails>(move |_, _, cx| {
             observed.replace(Some(cx.weak_entity()));
         })
     });
     image::RgbaImage::new(50, 30).save(&path).unwrap();
     click(&mut window, "screenshots-refresh");
     wait_for(&mut window, "thumbnail-0");
+    let cache = thumbnails.take().unwrap();
+    let thumbnail = app.read(|cx| cache.upgrade().unwrap().read(cx).frame(0));
+    assert!(thumbnail.upgrade().is_some());
     click(&mut window, "screenshot:Frame.png");
     wait_for(&mut window, "instance-shot-preview");
-    let canvas = canvas.take().unwrap();
-    assert!(canvas.upgrade().is_some());
-    click(&mut window, "screenshot-copy");
-    let clipboard = app.read_from_clipboard().unwrap();
-    let [gpui::ClipboardEntry::Image(image)] = clipboard.entries() else {
-        panic!("Expected the viewer's encoded image");
-    };
-    let encoded = std::sync::Arc::new(image.clone());
+    let preview = app.read(|cx| cx.global::<PreviewFrame>().0.clone());
+    assert!(preview.upgrade().is_some());
     window.simulate_keystrokes("escape");
+    window.run_until_parked();
+    assert!(preview.upgrade().is_none());
+    assert!(thumbnail.upgrade().is_some());
     click(&mut window, "navigate-instances");
     window.run_until_parked();
-    assert!(canvas.upgrade().is_none());
-    assert!(!app.read(|cx| encoded.is_asset_cached(cx)));
+    assert!(thumbnail.upgrade().is_none());
     app.quit();
 }

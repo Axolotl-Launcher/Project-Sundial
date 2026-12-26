@@ -49,18 +49,7 @@ impl Browser {
             "browser-entries",
             count,
             cx.processor(move |panel, range: std::ops::Range<usize>, _, cx| {
-                if let Some(cache) = &panel.thumbnails {
-                    let start = range.start * columns;
-                    let end = (range.end * columns).min(panel.visible.len());
-                    let indices = panel.visible[start..end].iter().copied().collect();
-                    cache.update(cx, |cache, cx| {
-                        cache.prepare(
-                            indices,
-                            |i| panel.items[i].screenshot_thumbnail(&panel.events),
-                            cx,
-                        );
-                    });
-                }
+                panel.prepare_thumbnails(range.clone(), columns, cx);
                 range.map(|row| panel.grid_row(row, columns, cx)).collect()
             }),
         )
@@ -81,6 +70,22 @@ impl Browser {
                     .w(Scrollbar::width())
                     .child(Scrollbar::vertical(&self.scroll).viewport_from_layout()),
             )
+    }
+
+    fn prepare_thumbnails(&self, rows: std::ops::Range<usize>, columns: usize, cx: &mut App) {
+        let Some(cache) = &self.thumbnails else {
+            return;
+        };
+        let start = rows.start * columns;
+        let end = (rows.end * columns).min(self.visible.len());
+        let indices = self.visible[start..end].iter().copied().collect();
+        cache.update(cx, |cache, cx| {
+            cache.prepare(
+                indices,
+                |index| self.items[index].screenshot_thumbnail(&self.events),
+                cx,
+            );
+        });
     }
 
     fn grid_row(&self, row: usize, columns: usize, cx: &Context<'_, Self>) -> AnyElement {

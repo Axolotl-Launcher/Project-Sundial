@@ -138,6 +138,8 @@ impl Viewer {
         self.loading = None;
         self.position = position;
         self.preview = result.map(|(image, rendered)| {
+            #[cfg(test)]
+            cx.set_global(super::PreviewFrame(Arc::downgrade(&rendered)));
             let size = rendered.size(0);
             let name = self.items[position].name().to_owned();
             Preview {

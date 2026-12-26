@@ -21,11 +21,16 @@ mod host;
 mod hover;
 mod marquee;
 mod selection;
-
 mod timeline;
 mod viewer;
 
 use timeline::Grouping;
+
+#[cfg(test)]
+pub(super) struct PreviewFrame(pub(super) std::sync::Weak<axlauncher_ui::RenderImage>);
+
+#[cfg(test)]
+impl axlauncher_ui::Global for PreviewFrame {}
 
 const CARD_RADIUS: axlauncher_ui::Pixels = px(12.);
 
@@ -181,6 +186,9 @@ impl Screenshots {
     fn filter_screenshots(&mut self, cx: &mut Context<'_, Self>) {
         self.scroll = VirtualListScrollHandle::new();
         self.filter(cx);
+        if self.visible.is_empty() {
+            self.thumbnails = Thumbnails::new(cx);
+        }
         cx.notify();
     }
 
