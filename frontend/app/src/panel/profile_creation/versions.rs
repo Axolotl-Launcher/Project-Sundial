@@ -159,7 +159,10 @@ impl ProfileCreation {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if event.keystroke.modifiers != Modifiers::none() || self.disabled() {
+        if event.keystroke.modifiers != Modifiers::none()
+            || self.disabled()
+            || !self.versions.search.read(cx).value().is_empty()
+        {
             return;
         }
         let current = self

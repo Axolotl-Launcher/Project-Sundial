@@ -26,6 +26,10 @@ fn new_instance_opens_and_returns_from_home_and_library_at_minimum_size() -> gpu
         let entry = element_bounds(&mut window, action);
         click_point(&mut window, entry.center());
         let submit = element_bounds(&mut window, "new-profile-create");
+        assert_eq!(
+            view.read_with(&window, |root, _| root.selected_page()),
+            origin
+        );
         let versions = window.debug_bounds("creation-versions").unwrap();
         let config = window.debug_bounds("creation-configuration").unwrap();
         assert_eq!(versions.top(), config.top());

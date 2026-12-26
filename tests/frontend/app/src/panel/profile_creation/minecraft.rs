@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::super::ProfileRequested;
+use super::super::{CatalogStatus, ProfileRequested};
 use super::{LauncherLanguage, MinecraftCatalog, ProfileCreation, choices, initial_value};
 use axlauncher_core::desktop::{events::DesktopLifecycle, settings::SettingsSnapshot};
 use axlauncher_ui::{
@@ -87,6 +87,7 @@ fn with_catalog(
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, open)
     })?;
+    drop(lifecycle);
     let mut window = VisualTestContext::from_window(handle, &app);
     check(&app, &mut window, form);
     app.quit();
@@ -122,12 +123,58 @@ fn browsing_filters_without_changing_the_game_until_the_user_selects() -> gpui::
         assert_eq!(selected(), "26.3");
         window.simulate_keystrokes("1 . 2 0");
         assert_eq!(selected(), "26.3");
+        window.simulate_keystrokes("down up");
+        assert_eq!(selected(), "26.3");
         window.simulate_keystrokes("enter");
         assert_eq!(selected(), "1.20.1");
         click(window, "new-profile-version-mode");
         assert_eq!(selected(), "1.20.1");
         click(window, "new-profile-version-mode");
         assert_eq!(selected(), "1.20.1");
+    })
+}
+
+fn check_catalog_retry(
+    window: &mut VisualTestContext,
+    form: &Entity<ProfileCreation>,
+    result: Result<MinecraftCatalog, String>,
+) {
+    window.update(|win, cx| {
+        form.update(cx, |editor, cx| {
+            editor.set_minecraft_versions(result, win, cx)
+        });
+    });
+    click(window, "minecraft-versions-retry");
+    form.read_with(window, |editor, _| match &editor.minecraft_status {
+        CatalogStatus::Loading => {}
+        CatalogStatus::Failed(error) => assert_ne!(error, "offline"),
+        _ => panic!("retry did not start a new request"),
+    });
+}
+
+#[test]
+fn retry_is_available_after_an_empty_or_failed_catalog() -> gpui::Result<()> {
+    with_catalog(|_, window, form| {
+        window.simulate_resize(size(px(720.), px(560.)));
+        let empty = MinecraftCatalog::new(String::new(), std::iter::empty());
+        check_catalog_retry(window, &form, Ok(empty));
+        check_catalog_retry(window, &form, Err("offline".to_owned()));
+    })
+}
+
+#[test]
+fn each_changed_selection_restarts_the_loader_catalog_once() -> gpui::Result<()> {
+    with_catalog(|app, window, form| {
+        window.simulate_resize(size(px(1080.), px(820.)));
+        let revision = || app.read(|cx| form.read(cx).loader_catalog.revision);
+        let initial = revision();
+        click(window, "creation-loader-fabric");
+        assert_eq!(revision(), initial + 1);
+        click(window, "creation-version-1.20.1");
+        assert_eq!(revision(), initial + 2);
+        click(window, "creation-version-1.20.1");
+        click(window, "creation-loader-fabric");
+        assert_eq!(revision(), initial + 2);
     })
 }
 

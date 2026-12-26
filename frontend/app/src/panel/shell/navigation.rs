@@ -160,7 +160,7 @@ impl RootView {
     pub(super) fn selected_page(&self) -> Page {
         match self.navigation.pending.map_or(self.page, |(page, _)| page) {
             Page::Article => Page::Home,
-            Page::NewInstance(_) => Page::Instances,
+            Page::NewInstance(origin) => origin.into(),
             Page::InstanceContent(_) | Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
                 Page::Instances
             }

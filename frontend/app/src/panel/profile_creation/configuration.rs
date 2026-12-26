@@ -70,6 +70,14 @@ impl ProfileCreation {
             .unwrap_or_else(|| tr(cx, "instances.create.minecraft.choose").to_owned())
     }
 
+    fn loader_build(&self, cx: &App) -> Option<SharedString> {
+        if self.manual {
+            Some(self.manual_build.read(cx).value())
+        } else {
+            self.loader_version.read(cx).selected_value().cloned()
+        }
+    }
+
     fn summary(&self, compact: bool, cx: &App) -> Div {
         let input = self.name.read(cx).value();
         let name = nonempty(&input)
@@ -80,7 +88,12 @@ impl ProfileCreation {
             .find(|option| Some(option.value()) == selected)
             .map(|option| option.title())
             .unwrap_or_default();
-        let version = format!("{} · {loader}", self.version_label(cx));
+        let loader = match self.loader_build(cx) {
+            Some(build) if self.loader_kind(cx).is_some() && !build.trim().is_empty() => {
+                format!("{loader} {}", build.trim()).into()
+            }
+            _ => loader,
+        };
         let radius = px(14.);
         let description = v_flex()
             .absolute()
@@ -96,7 +109,7 @@ impl ProfileCreation {
                     .truncate()
                     .child(name),
             )
-            .child(div().text_sm().truncate().child(version));
+            .child(div().text_sm().truncate().child(loader));
         div()
             .debug_selector(|| "creation-summary".into())
             .relative()
@@ -129,11 +142,7 @@ impl ProfileCreation {
         let Some(kind) = self.loader_kind(cx) else {
             return Some(game);
         };
-        let build = if self.manual {
-            self.manual_build.read(cx).value()
-        } else {
-            self.loader_version.read(cx).selected_value()?.clone()
-        };
+        let build = self.loader_build(cx)?;
         Some(game.with_loader(kind.as_str(), nonempty(&build).map(str::to_owned)))
     }
 

@@ -142,29 +142,30 @@ impl ProfileCreation {
         status: &CatalogStatus,
         cx: &mut Context<'_, Self>,
     ) -> Option<AnyElement> {
-        match status {
-            CatalogStatus::Loading => Some(
-                Label::new(tr(cx, "instances.create.status.loading"))
-                    .text_sm()
-                    .into_any_element(),
-            ),
-            CatalogStatus::Empty => Some(
-                Label::new(tr(cx, "instances.create.minecraft.empty"))
-                    .text_sm()
-                    .into_any_element(),
-            ),
-            CatalogStatus::Failed(error) => Some(retry_row(
-                "minecraft-versions-error",
-                interpolate(tr(cx, "upgrade.minecraft-error"), &[("error", error)]),
-                Button::new("minecraft-versions-retry")
-                    .label(tr(cx, "instances.create.minecraft.retry"))
-                    .on_click(
-                        cx.listener(|view, _, window, cx| view.load_minecraft_versions(window, cx)),
-                    ),
-                cx,
-            )),
-            _ => None,
-        }
+        let message = match status {
+            CatalogStatus::Loading => {
+                return Some(
+                    Label::new(tr(cx, "instances.create.status.loading"))
+                        .text_sm()
+                        .into_any_element(),
+                );
+            }
+            CatalogStatus::Empty => tr(cx, "instances.create.minecraft.empty").to_owned(),
+            CatalogStatus::Failed(error) => {
+                interpolate(tr(cx, "upgrade.minecraft-error"), &[("error", error)])
+            }
+            CatalogStatus::Idle | CatalogStatus::Ready => return None,
+        };
+        Some(retry_row(
+            "minecraft-versions-error",
+            message,
+            Button::new("minecraft-versions-retry")
+                .label(tr(cx, "instances.create.minecraft.retry"))
+                .on_click(
+                    cx.listener(|view, _, window, cx| view.load_minecraft_versions(window, cx)),
+                ),
+            cx,
+        ))
     }
 
     pub(super) fn loader_feedback(
