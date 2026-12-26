@@ -12,6 +12,9 @@ use axlauncher_network_spi::ByteRange;
 const GROUP: usize = 5;
 const QUICK: usize = 8;
 const KIB: u64 = 1024;
+const PAIR_MIN: u64 = 48 * KIB;
+const BURST: u64 = 320 * KIB;
+const FOURTH_SAMPLE: Duration = Duration::from_millis(1200);
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Decision {
@@ -110,14 +113,14 @@ impl Opening {
         }
         let moved = std::array::from_fn(|i| group[i].copied());
         let decision = self.classify(moved, elapsed);
-        self.previous = [moved[0], moved[1]];
         let Decision::Expand(width) = decision else {
+            self.previous = [moved[0], moved[1]];
             return decision;
         };
         // Allow for the slow start of a cold connection as well as the
         // wait for the preceding group. Bound the lead on very fast paths.
         let step = (moved[0] as f64 * 1.25 / elapsed.as_secs_f64()) as u64;
-        let lead = if faster_group(elapsed, moved[0].max(moved[1])) {
+        let lead = if self.faster_group(elapsed, moved[0].max(moved[1])) {
             600 * KIB
         } else {
             216 * KIB
@@ -132,10 +135,13 @@ impl Opening {
 
     // Two slow connections with comparable progress can justify
     // the next group. New requests still wait for positive response headers.
-    fn early(self, elapsed: Duration, fastest: u64, other: u64) -> Decision {
-        if elapsed >= Duration::from_millis(600)
-            && (48 * KIB..=128 * KIB).contains(&fastest)
-            && other >= 48 * KIB
+    fn early(self, elapsed: Duration, fastest: u64, other: u64, cold: u64) -> Decision {
+        // Once a cold peer has delivered data, wait for a sample that
+        // compares the streams launched together.
+        if cold == 0
+            && elapsed >= Duration::from_millis(600)
+            && (PAIR_MIN..=128 * KIB).contains(&fastest)
+            && other >= PAIR_MIN
         {
             Decision::Expand(self.width)
         } else {
@@ -150,7 +156,23 @@ impl Opening {
         let x = head.saturating_sub(self.previous[0]);
         let y = warm.saturating_sub(self.previous[1]);
         let high = x.max(y);
-        (1..=320 * KIB).contains(&high) && x.min(y) * 3 >= high * 2
+        (1..=BURST).contains(&high) && x.min(y) * 3 >= high * 2
+    }
+
+    // Only the third sample can rely on the leaders while the cold
+    // connections are still behind. A late handshake or an earlier burst
+    // makes similar byte counts on the new streams unreliable.
+    fn leading_pair(self, elapsed: Duration, fastest: u64) -> bool {
+        elapsed < FOURTH_SAMPLE
+            && (fastest < 192 * KIB
+                || self
+                    .previous
+                    .into_iter()
+                    .all(|n| (PAIR_MIN..=BURST).contains(&n)))
+    }
+
+    fn faster_group(self, elapsed: Duration, fastest: u64) -> bool {
+        (384 * KIB..640 * KIB).contains(&fastest) && self.leading_pair(elapsed, fastest)
     }
 
     fn expand(self, fastest: u64, fast: bool) -> Decision {
@@ -166,20 +188,21 @@ impl Opening {
 
     fn classify(self, [head, warm, a, b, c]: [u64; GROUP], elapsed: Duration) -> Decision {
         let fastest = head.max(warm);
+        let high = a.max(b).max(c);
         if elapsed < Duration::from_millis(900) {
-            return self.early(elapsed, fastest, head.min(warm));
+            return self.early(elapsed, fastest, head.min(warm), high);
         }
         let low = a.min(b).min(c);
-        let high = a.max(b).max(c);
         // Compare peers launched together. On a fast shared path they may
         // all be slow while the first connection is still accelerating.
         let uniform = low > 0 && high - low <= (low / 2).max(24 * KIB);
         // At the third sample the cold peers may have received only a
         // few records. Let a steady leading pair unlock the next group.
-        let fast =
-            faster_group(elapsed, fastest) && low >= fastest / 16 && self.steady_pair(head, warm);
-        let close =
-            head.min(warm) >= fastest / 2 && (fast || fastest < 384 * KIB || low >= fastest / 3);
+        let fast = self.faster_group(elapsed, fastest)
+            && low >= fastest / 16
+            && self.steady_pair(head, warm);
+        let slow = fastest < 384 * KIB && self.leading_pair(elapsed, fastest);
+        let close = head.min(warm) >= fastest / 2 && (fast || slow || low >= fastest / 3);
         let late = elapsed >= Duration::from_secs(2);
         let caught_up = fastest < 128 * KIB && low >= fastest / 4;
         if uniform && fastest >= 64 * KIB && (close || caught_up || late && low >= fastest / 3) {
@@ -196,10 +219,6 @@ impl Opening {
         }
         Decision::Sample
     }
-}
-
-fn faster_group(elapsed: Duration, fastest: u64) -> bool {
-    elapsed < Duration::from_millis(1200) && (384 * KIB..640 * KIB).contains(&fastest)
 }
 
 // Leave the head start on the active connection. Only publish the suffix

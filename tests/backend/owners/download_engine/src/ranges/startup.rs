@@ -97,6 +97,62 @@ fn bursts_pauses_and_uneven_growth_do_not_trigger_early_expansion() {
 }
 
 #[test]
+fn late_first_records_on_a_narrow_uplink_do_not_unlock_a_large_group() {
+    // 16 MiB over a 250 kbps return path. At 1.2 s the two leaders
+    // were still accelerating. The old rule opened 28 ranges here.
+    let mut plan = Opening::new(&policy(32), 16 * MIB).unwrap();
+    let samples = [
+        [47, 0, 0, 0, 0],
+        [47, 15, 0, 0, 0],
+        [143, 63, 15, 0, 0],
+        [287, 159, 63, 63, 47],
+    ];
+    for (i, sample) in samples.into_iter().enumerate() {
+        let elapsed = Duration::from_millis(300 * (i as u64 + 1));
+        let moved = sample.map(|n| n * KIB);
+        assert_eq!(plan.classify(moved, elapsed), Decision::Sample);
+        plan.previous = [moved[0], moved[1]];
+    }
+    // Let a genuinely limited path expand once the cold peers catch up.
+    assert_eq!(
+        plan.classify(
+            [352, 256, 144, 128, 128].map(|n| n * KIB),
+            Duration::from_millis(1500)
+        ),
+        Decision::Expand(23)
+    );
+}
+
+#[test]
+fn a_late_warm_peer_or_a_shared_burst_needs_another_sample() {
+    let mut plan = Opening::new(&policy(64), 32 * MIB).unwrap();
+    let elapsed = Duration::from_millis(900);
+    for (previous, sample) in [
+        ([112, 32], [368, 208, 32, 32, 32]),
+        ([335, 143], [623, 463, 79, 79, 79]),
+    ] {
+        plan.previous = previous.map(|n| n * KIB);
+        assert_eq!(
+            plan.classify(sample.map(|n| n * KIB), elapsed),
+            Decision::Sample
+        );
+    }
+    plan.previous = [175 * KIB, 95 * KIB];
+    let limited = [319, 223, 63, 63, 63].map(|n| n * KIB);
+    assert_eq!(plan.classify(limited, elapsed), Decision::Expand(51));
+}
+
+#[test]
+fn compare_cold_peers_once_they_have_started_moving() {
+    let plan = Opening::new(&policy(64), 32 * MIB).unwrap();
+    let moved = [111, 95, 15, 15, 0].map(|n| n * KIB);
+    assert_eq!(
+        plan.classify(moved, Duration::from_millis(600)),
+        Decision::Sample
+    );
+}
+
+#[test]
 fn group_progress_prevents_another_round_of_splits_on_a_narrow_uplink() {
     let plan = Opening::new(&policy(32), 16 * MIB).unwrap();
     let elapsed = Duration::from_millis(2100);

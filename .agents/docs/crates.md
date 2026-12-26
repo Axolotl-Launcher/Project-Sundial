@@ -180,6 +180,9 @@ On the third sample, compare the last interval on the leading pair as
 well. If they advance at similar rates and the next three streams are
 moving together, expand before all five have similar byte counts.
 A stalled pair or a burst on one connection cannot trigger this shortcut.
+Once the fourth sample arrives, require the later streams to catch up.
+A few TLS records arriving together on an upstream bottleneck can
+otherwise look like a per-connection limit.
 Give larger pieces to earlier groups to compensate for connection setup.
 Keep new stripes at least a third of the normal minimum size for a
 single file at the end of a batch. A warm connection can still help
