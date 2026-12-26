@@ -57,6 +57,38 @@ fn crash_markers_inside_xml_and_plain_chat_are_ignored() {
 }
 
 #[test]
+fn indented_log4j_events_preserve_message_text_and_report_later_stages() {
+    use axlauncher_spi::game::Stream;
+
+    let mut scanner = ConsoleScanner::default();
+    for line in [
+        r#"  <log4j:Event level="INFO" thread="Render thread">"#,
+        "    <log4j:Message><![CDATA[first line",
+        "    indented text]]></log4j:Message>",
+        "  </log4j:Event>",
+    ] {
+        assert!(scanner.observe(line).is_none());
+    }
+    let record = scanner.record("  </log4j:Event>", Stream::Stdout).unwrap();
+    assert_eq!(record.text, "first line\n    indented text");
+    assert_eq!(record.thread.as_deref(), Some("Render thread"));
+
+    let event = concat!(
+        "  <log4j:Event>\n",
+        "    <log4j:Message><![CDATA[Starting integrated minecraft server version 26.2]]></log4j:Message>\n",
+        "  </log4j:Event>",
+    );
+    assert!(matches!(
+        event.lines().find_map(|line| scanner.observe(line)),
+        Some(ConsoleFact::WorldStarted)
+    ));
+    assert!(matches!(
+        scanner.observe("Stopping!"),
+        Some(ConsoleFact::Stopping)
+    ));
+}
+
+#[test]
 fn readiness_uses_late_game_markers() {
     let mut scanner = ConsoleScanner::default();
     assert!(scanner.observe("LWJGL Version: 3").is_none());

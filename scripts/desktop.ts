@@ -1,6 +1,8 @@
 import { spawn, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createInterface } from "node:readline";
+import { parseEnv } from "node:util";
 
 const root = resolve(import.meta.dirname, "..");
 const NODE_ARGUMENT_OFFSET = 2;
@@ -60,16 +62,44 @@ function runEmbeddedSmoke(executable: string, env: NodeJS.ProcessEnv, rest: stri
   ], { ...env, AXLAUNCHER_EXECUTABLE: executable, AXLAUNCHER_SMOKE_EXE: executable });
 }
 
-function configureBuildMode(mode: string | undefined): string | undefined {
-  if (mode !== "build:release") return mode;
-  process.env.CARGO_PROFILE_RELEASE_LTO = "fat";
-  process.env.CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "1";
-  return "build";
+function productionKey(directory: string): string | undefined {
+  let contents: string;
+  try {
+    contents = readFileSync(resolve(directory, ".env.prod"), "utf8");
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return undefined;
+    throw error;
+  }
+  return parseEnv(contents.trimStart()).CURSEFORGE_API_KEY?.trim();
+}
+
+export function configureBuildMode(
+  mode: string | undefined,
+  directory: string,
+  inherited: NodeJS.ProcessEnv,
+): { mode: string | undefined; env: NodeJS.ProcessEnv } {
+  if (mode !== "build" && mode !== "build:release") return { mode, env: inherited };
+  const env = { ...inherited };
+  if (mode === "build:release") {
+    env.CARGO_PROFILE_RELEASE_LTO = "fat";
+    env.CARGO_PROFILE_RELEASE_CODEGEN_UNITS = "1";
+  }
+  const override = inherited.CURSEFORGE_API_KEY?.trim();
+  const key = override || productionKey(directory);
+  if (key) {
+    if (!/^[!-~]+$/.test(key)) throw new Error("CURSEFORGE_API_KEY must contain only visible ASCII characters");
+    env.CURSEFORGE_API_KEY = key;
+    console.error(`CurseForge build key supplied by ${override ? "the environment" : ".env.prod"}`);
+  } else {
+    delete env.CURSEFORGE_API_KEY;
+    console.error("Building without a CurseForge key");
+  }
+  return { mode: "build", env };
 }
 
 async function main(args: string[]): Promise<number> {
   const [requestedMode, ...rest] = args;
-  const mode = configureBuildMode(requestedMode);
+  const { mode, env } = configureBuildMode(requestedMode, root, process.env);
   const platform = platforms[process.platform];
   if (!platform) throw new Error(`Unsupported desktop host: ${process.platform}`);
   const desktop = `axlauncher_platform_${platform}`;
@@ -83,7 +113,6 @@ async function main(args: string[]): Promise<number> {
   if (!mode || !(mode in commands || mode === "exec" || mode === "smoke")) {
     throw new Error("Usage: node scripts/desktop.ts <build|build:release|dev|lint|test|smoke|exec command ...>");
   }
-  const env = process.env;
   if (mode === "exec") {
     const [command, ...parameters] = rest;
     if (!command) throw new Error("Provide the command to run for the desktop");
@@ -109,12 +138,13 @@ async function main(args: string[]): Promise<number> {
   const command = commands[mode];
   if (!command) throw new Error(`Unknown desktop command: ${mode}`);
   return exec("cargo", [...command, ...rest], env);
-
 }
 
-main(process.argv.slice(NODE_ARGUMENT_OFFSET)).then((result) => {
-  process.exitCode = result;
-}).catch((error: unknown) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (import.meta.main) {
+  main(process.argv.slice(NODE_ARGUMENT_OFFSET)).then((result) => {
+    process.exitCode = result;
+  }).catch((error: unknown) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

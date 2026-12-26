@@ -147,6 +147,13 @@ impl NameIndex {
 
     /// Rewrites unambiguous recognized names and abbreviations for provider text search.
     pub fn rewrite(&self, query: &str) -> String {
+        let query = query.trim();
+        // Ordinary title words such as "and" can also be project abbreviations.
+        if !query.contains(is_han)
+            && (query.contains(char::is_whitespace) || !self.is_known_segment(query))
+        {
+            return query.to_owned();
+        }
         self.segment(query)
             .into_iter()
             .map(|segment| {
@@ -165,7 +172,7 @@ impl NameIndex {
             .fold(String::new(), append_query_segment)
     }
 
-    /// Splits a mixed search at known aliases for the remote query rewrite.
+    /// Keeps words intact while matching names and aliases adjacent to Chinese text.
     pub fn segment<'query>(&self, query: &'query str) -> Vec<&'query str> {
         if query.len() > MAX_SEGMENT_BYTES {
             return query.split_whitespace().collect();
@@ -189,8 +196,10 @@ impl NameIndex {
 
     fn longest_segment(&self, word: &str) -> Option<usize> {
         word.char_indices()
+            .filter(|&(offset, next)| {
+                offset != 0 && (is_han(next) || word[..offset].ends_with(is_han))
+            })
             .map(|(offset, _)| offset)
-            .filter(|offset| *offset != 0)
             .chain(std::iter::once(word.len()))
             .rev()
             .find(|offset| self.is_known_segment(&word[..*offset]))
@@ -200,6 +209,17 @@ impl NameIndex {
         let word = normalize(word);
         !word.is_empty() && self.terms.contains(word.as_str())
     }
+}
+
+fn is_han(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{3400}'..='\u{4dbf}'
+            | '\u{4e00}'..='\u{9fff}'
+            | '\u{f900}'..='\u{faff}'
+            | '\u{20000}'..='\u{2fa1f}'
+            | '\u{30000}'..='\u{3347f}'
+    )
 }
 
 fn append_query_segment(mut query: String, segment: &str) -> String {
