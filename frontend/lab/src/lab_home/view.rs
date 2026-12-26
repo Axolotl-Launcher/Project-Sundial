@@ -180,6 +180,7 @@ impl LabHome {
         match self.last {
             Tool::SeedMap => self.seed_map.clone().into_any_element(),
             Tool::Workshop => self.workshop.clone().into_any_element(),
+            Tool::BannerDesigner => self.banner_designer.clone().into_any_element(),
         }
     }
 

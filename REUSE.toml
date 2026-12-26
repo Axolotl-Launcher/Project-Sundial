@@ -277,6 +277,7 @@ SPDX-License-Identifier = "LicenseRef-Loader-Marks"
 path = [
   "frontend/lab/src/seed_map/icons/**",
   "frontend/lab/src/workshop/assets/cover.webp",
+  "frontend/lab/src/banner_designer/assets/cover.webp",
 ]
 SPDX-FileCopyrightText = ["Mojang Studios / Microsoft", "MinecraftSearch and respective artwork creators"]
 SPDX-License-Identifier = "LicenseRef-Third-Party-Assets"
