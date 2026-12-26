@@ -10,63 +10,78 @@ use axlauncher_core::desktop::banner_designer::{BannerDesign, BannerLayer};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, CursorStyle, DesignIcon, Div, FontWeight, Icon,
-    MouseButton, MouseDownEvent, SurfaceLevels, div, h_flex, px, square_icon_button, v_flex,
+    MouseButton, MouseDownEvent, Pixels, Point, SurfaceLevels, Window, div, h_flex, px,
+    square_icon_button, v_flex,
 };
 
-pub(super) fn layer_slots(
-    this: &BannerDesigner,
-    design: &BannerDesign,
-    cx: &Context<'_, BannerDesigner>,
-) -> Vec<AnyElement> {
-    let total = design.layers.len();
-    let display = design
-        .layers
-        .iter()
-        .enumerate()
-        .rev()
-        .enumerate()
-        .map(|(display_index, (application_index, layer))| {
-            (display_index, application_index, *layer)
-        })
-        .collect::<Vec<_>>();
-    let Some(drag) = this.drag.filter(|drag| drag.from < total) else {
-        return display
-            .into_iter()
-            .map(|(display_index, application_index, layer)| {
-                layer_card(
-                    this,
-                    design,
-                    layer,
-                    application_index,
-                    display_index,
-                    total - display_index,
-                    cx,
-                )
-            })
-            .collect();
-    };
-    let mut remaining = display
-        .into_iter()
-        .filter(|(display_index, _, _)| *display_index != drag.from);
-    let mut slots = Vec::with_capacity(total);
-    for slot in 0..total {
-        if slot == drag.target {
-            slots.push(drop_placeholder(cx));
-            continue;
-        }
-        if let Some((display_index, application_index, layer)) = remaining.next() {
-            slots.push(layer_card(
-                this,
-                design,
-                layer,
-                application_index,
-                display_index,
-                total - display_index,
-                cx,
-            ));
-        }
+impl BannerDesigner {
+    pub(super) fn begin_layer_drag(
+        &mut self,
+        display_index: usize,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        window.focus(&self.focus, cx);
+        self.start_layer_drag(display_index, position, cx);
     }
-    slots
+}
+
+impl BannerDesigner {
+    pub(crate) fn layer_slots(
+        this: &Self,
+        design: &BannerDesign,
+        cx: &Context<'_, Self>,
+    ) -> Vec<AnyElement> {
+        let total = design.layers.len();
+        let display = design
+            .layers
+            .iter()
+            .enumerate()
+            .rev()
+            .enumerate()
+            .map(|(display_index, (application_index, layer))| {
+                (display_index, application_index, *layer)
+            })
+            .collect::<Vec<_>>();
+        let Some(drag) = this.drag.filter(|drag| drag.from < total) else {
+            return display
+                .into_iter()
+                .map(|entry| Self::slot_element(Some(entry), this, design, total, cx))
+                .collect();
+        };
+        let mut entries = display
+            .into_iter()
+            .filter(|(display_index, _, _)| *display_index != drag.from)
+            .map(Some)
+            .collect::<Vec<_>>();
+        entries.insert(drag.target.min(entries.len()), None);
+        entries
+            .into_iter()
+            .map(|entry| Self::slot_element(entry, this, design, total, cx))
+            .collect()
+    }
+
+    fn slot_element(
+        entry: Option<(usize, usize, BannerLayer)>,
+        this: &Self,
+        design: &BannerDesign,
+        total: usize,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let Some((display_index, application_index, layer)) = entry else {
+            return drop_placeholder(cx);
+        };
+        Self::layer_card(
+            this,
+            design,
+            layer,
+            application_index,
+            display_index,
+            total - display_index,
+            cx,
+        )
+    }
 }
 
 fn drop_placeholder(cx: &App) -> AnyElement {
@@ -84,85 +99,91 @@ fn drop_placeholder(cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-fn layer_card(
-    this: &BannerDesigner,
-    design: &BannerDesign,
-    layer: BannerLayer,
-    application_index: usize,
-    display_index: usize,
-    order: usize,
-    cx: &Context<'_, BannerDesigner>,
-) -> AnyElement {
-    let surfaces = SurfaceLevels::current(cx);
-    let single = BannerDesign {
-        base_color: design.base_color,
-        layers: vec![layer],
-    };
-    h_flex()
-        .id(("banner-layer", application_index))
-        .h(px(96.))
-        .flex_shrink_0()
-        .items_center()
-        .gap_2()
-        .p_2()
-        .rounded_lg()
-        .border_1()
-        .border_color(surfaces.border)
-        .bg(surfaces.raised)
-        .child(
-            div()
-                .id(("banner-grip", application_index))
-                .flex()
-                .items_center()
-                .justify_center()
-                .p(px(2.))
-                .rounded_sm()
-                .cursor(CursorStyle::OpenHand)
-                .hover(move |style| style.bg(surfaces.overlay))
-                .child(
-                    Icon::new(DesignIcon::GripVertical)
-                        .size(px(16.))
-                        .text_color(cx.theme().muted_foreground),
-                )
-                .on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                        this.begin_layer_drag(display_index, event.position, window, cx)
-                    }),
-                ),
-        )
-        .child(framed_preview(&this.images, &single, 2, cx))
-        .child(layer_text(design, layer, order, cx))
-        .child(layer_actions(application_index, cx))
-        .into_any_element()
+impl BannerDesigner {
+    fn layer_card(
+        this: &Self,
+        design: &BannerDesign,
+        layer: BannerLayer,
+        application_index: usize,
+        display_index: usize,
+        order: usize,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let surfaces = SurfaceLevels::current(cx);
+        let single = BannerDesign {
+            base_color: design.base_color,
+            layers: vec![layer],
+        };
+        h_flex()
+            .id(("banner-layer", application_index))
+            .h(px(96.))
+            .flex_shrink_0()
+            .items_center()
+            .gap_2()
+            .p_2()
+            .rounded_lg()
+            .border_1()
+            .border_color(surfaces.border)
+            .bg(surfaces.raised)
+            .child(
+                div()
+                    .id(("banner-grip", application_index))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .p(px(2.))
+                    .rounded_sm()
+                    .cursor(CursorStyle::OpenHand)
+                    .hover(move |style| style.bg(surfaces.overlay))
+                    .child(
+                        Icon::new(DesignIcon::GripVertical)
+                            .size(px(16.))
+                            .text_color(cx.theme().muted_foreground),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                            this.begin_layer_drag(display_index, event.position, window, cx)
+                        }),
+                    ),
+            )
+            .child(framed_preview(&this.images, &single, 2, cx))
+            .child(layer_text(design, layer, order, cx))
+            .child(BannerDesigner::layer_actions(application_index, cx))
+            .into_any_element()
+    }
 }
 
-fn layer_actions(application_index: usize, cx: &Context<'_, BannerDesigner>) -> Div {
-    h_flex()
-        .flex_shrink_0()
-        .gap_1()
-        .child(
-            square_icon_button(
-                ("banner-edit", application_index),
-                DesignIcon::Pencil,
-                tr(cx, "banner-designer.layer.edit"),
-                false,
-                cx,
+impl BannerDesigner {
+    fn layer_actions(application_index: usize, cx: &Context<'_, Self>) -> Div {
+        h_flex()
+            .flex_shrink_0()
+            .gap_1()
+            .child(
+                square_icon_button(
+                    ("banner-edit", application_index),
+                    DesignIcon::Pencil,
+                    tr(cx, "banner-designer.layer.edit"),
+                    false,
+                    cx,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.show_layer_editor(Some(application_index), window, cx)
+                })),
             )
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.show_layer_editor(Some(application_index), window, cx)
-            })),
-        )
-        .child(
-            square_icon_button(
-                ("banner-remove", application_index),
-                DesignIcon::Trash,
-                tr(cx, "banner-designer.layer.remove"),
-                false,
-                cx,
+            .child(
+                square_icon_button(
+                    ("banner-remove", application_index),
+                    DesignIcon::Trash,
+                    tr(cx, "banner-designer.layer.remove"),
+                    false,
+                    cx,
+                )
+                .on_click(
+                    cx.listener(move |this, _, _, cx| this.remove_layer(application_index, cx)),
+                ),
             )
-            .on_click(cx.listener(move |this, _, _, cx| this.remove_layer(application_index, cx))),
-        )
+    }
 }
 
 fn layer_text(design: &BannerDesign, layer: BannerLayer, order: usize, cx: &App) -> Div {
@@ -215,70 +236,72 @@ fn layer_text(design: &BannerDesign, layer: BannerLayer, order: usize, cx: &App)
         )
 }
 
-/// The floating copy of the dragged layer card that follows the pointer.
-pub(super) fn ghost_card(
-    this: &BannerDesigner,
-    design: &BannerDesign,
-    layer: BannerLayer,
-    order: usize,
-    width: f32,
-    cx: &App,
-) -> AnyElement {
-    let surfaces = SurfaceLevels::current(cx);
-    let single = BannerDesign {
-        base_color: design.base_color,
-        layers: vec![layer],
-    };
-    h_flex()
-        .debug_selector(|| "banner-drag-ghost".into())
-        .h(px(96.))
-        .w(px(width))
-        .items_center()
-        .gap_2()
-        .p_2()
-        .rounded_lg()
-        .border_1()
-        .border_color(cx.theme().primary)
-        .bg(surfaces.raised)
-        .opacity(0.96)
-        .shadow(surfaces.float_shadow(cx))
-        .child(
-            Icon::new(DesignIcon::GripVertical)
-                .size(px(16.))
-                .flex_shrink_0()
-                .ml(px(2.))
-                .text_color(cx.theme().muted_foreground),
-        )
-        .child(framed_preview(&this.images, &single, 2, cx))
-        .child(layer_text(design, layer, order, cx))
-        .child(
-            h_flex()
-                .flex_shrink_0()
-                .gap_1()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(px(34.))
-                        .child(
-                            Icon::new(DesignIcon::Pencil)
-                                .size(px(15.))
-                                .text_color(cx.theme().muted_foreground),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(px(34.))
-                        .child(
-                            Icon::new(DesignIcon::Trash)
-                                .size(px(15.))
-                                .text_color(cx.theme().muted_foreground),
-                        ),
-                ),
-        )
-        .into_any_element()
+impl BannerDesigner {
+    /// The floating copy of the dragged layer card that follows the pointer.
+    pub(crate) fn ghost_card(
+        this: &Self,
+        design: &BannerDesign,
+        layer: BannerLayer,
+        order: usize,
+        width: f32,
+        cx: &App,
+    ) -> AnyElement {
+        let surfaces = SurfaceLevels::current(cx);
+        let single = BannerDesign {
+            base_color: design.base_color,
+            layers: vec![layer],
+        };
+        h_flex()
+            .debug_selector(|| "banner-drag-ghost".into())
+            .h(px(96.))
+            .w(px(width))
+            .items_center()
+            .gap_2()
+            .p_2()
+            .rounded_lg()
+            .border_1()
+            .border_color(cx.theme().primary)
+            .bg(surfaces.raised)
+            .opacity(0.96)
+            .shadow(surfaces.float_shadow(cx))
+            .child(
+                Icon::new(DesignIcon::GripVertical)
+                    .size(px(16.))
+                    .flex_shrink_0()
+                    .ml(px(2.))
+                    .text_color(cx.theme().muted_foreground),
+            )
+            .child(framed_preview(&this.images, &single, 2, cx))
+            .child(layer_text(design, layer, order, cx))
+            .child(
+                h_flex()
+                    .flex_shrink_0()
+                    .gap_1()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(34.))
+                            .child(
+                                Icon::new(DesignIcon::Pencil)
+                                    .size(px(15.))
+                                    .text_color(cx.theme().muted_foreground),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(px(34.))
+                            .child(
+                                Icon::new(DesignIcon::Trash)
+                                    .size(px(15.))
+                                    .text_color(cx.theme().muted_foreground),
+                            ),
+                    ),
+            )
+            .into_any_element()
+    }
 }

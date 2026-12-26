@@ -3,7 +3,6 @@
 
 //! Export dialog: give command, item data and design JSON in three game dialects.
 
-use super::{cancel_button, dialog_closed};
 mod body;
 use crate::banner_designer::{BannerDesigner, Dialog};
 use crate::i18n::tr;
@@ -13,10 +12,9 @@ use axlauncher_core::desktop::banner_designer::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, ClipboardItem, Context, DesignIcon, DialogFooter, WeakEntity, Window, div,
-    h_flex, open_quiet_dialog, px, secondary_button,
+    AnyElement, App, AsyncApp, ClipboardItem, Context, DesignIcon, DialogFooter, QuietDialog,
+    WeakEntity, Window, div, h_flex, open_quiet_dialog, px, secondary_button,
 };
-use body::export_body;
 use std::{path::PathBuf, time::Duration};
 
 const FORMATS: [BannerExportFormat; 3] = [
@@ -32,7 +30,7 @@ const VERSIONS: [BannerGameVersion; 3] = [
 
 impl BannerDesigner {
     pub(crate) fn show_export(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        show_export_dialog(self, window, cx);
+        BannerDesigner::show_export_dialog(self, window, cx);
     }
 
     fn export_code(&self, design: &BannerDesign) -> String {
@@ -110,21 +108,27 @@ impl BannerDesigner {
     }
 }
 
-fn show_export_dialog(
-    this: &mut BannerDesigner,
-    window: &mut Window,
-    cx: &mut Context<'_, BannerDesigner>,
-) {
-    if this.design.is_none() {
-        return;
+impl BannerDesigner {
+    fn show_export_dialog(this: &mut Self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if this.design.is_none() {
+            return;
+        }
+        this.dialog = Some(Dialog::Export);
+        this.reset_export_feedback();
+        this.export_timer += 1;
+        let view = cx.entity().downgrade();
+        let closed = view.clone();
+        open_quiet_dialog(window, cx, move |dialog, _, cx| {
+            Self::build_export_dialog(dialog, &view, &closed, cx)
+        });
     }
-    this.dialog = Some(Dialog::Export);
-    this.reset_export_feedback();
-    this.export_timer += 1;
-    let view = cx.entity().downgrade();
-    let closed = view.clone();
-    open_quiet_dialog(window, cx, move |dialog, _, cx| {
-        let closed = closed.clone();
+
+    fn build_export_dialog(
+        dialog: QuietDialog,
+        view: &WeakEntity<Self>,
+        closed: &WeakEntity<Self>,
+        cx: &mut App,
+    ) -> QuietDialog {
         let Some(entity) = view.upgrade() else {
             return dialog;
         };
@@ -133,7 +137,7 @@ fn show_export_dialog(
             return dialog;
         };
         let code = this.export_code(&design);
-        let close = cancel_button(
+        let close = Self::cancel_button(
             "banner-export-close",
             "banner-designer.export.close",
             view.clone(),
@@ -144,67 +148,84 @@ fn show_export_dialog(
             .justify_between()
             .items_center()
             .gap_2()
-            .child(save_button(this, &code, view.clone(), cx))
+            .child(Self::save_button(this, &code, view.clone(), cx))
             .child(close);
+        let closed = closed.clone();
         dialog
             .title(tr(cx, "banner-designer.export.title"))
             .w(px(800.))
-            .child(export_body(this, &design, &code, view.clone(), cx))
+            .child(Self::export_body(this, &design, &code, view.clone(), cx))
             .footer(DialogFooter::new().child(actions))
-            .on_close(move |_, _, cx| dialog_closed(&closed, cx))
-    });
+            .on_close(move |_, _, cx| Self::close_dialog_view(&closed, cx))
+    }
 }
 
-fn save_button(
-    this: &BannerDesigner,
-    code: &str,
-    view: WeakEntity<BannerDesigner>,
-    cx: &App,
-) -> AnyElement {
-    if code.is_empty() {
-        return div().into_any_element();
+impl BannerDesigner {
+    fn save_button(this: &Self, code: &str, view: WeakEntity<Self>, cx: &App) -> AnyElement {
+        if code.is_empty() {
+            return div().into_any_element();
+        }
+        let (key, icon) = if this.export_saved {
+            ("banner-designer.export.saved", DesignIcon::Check)
+        } else {
+            ("banner-designer.export.save-file", DesignIcon::Save)
+        };
+        let format = this.export_format;
+        let text = code.to_owned();
+        let Some(root) = &this.root else {
+            return div().into_any_element();
+        };
+        let start = root.workspace().to_path_buf();
+        if !start.is_dir() {
+            return div().into_any_element();
+        }
+        secondary_button("banner-export-save", false, cx)
+            .debug_selector(|| "banner-export-save".into())
+            .icon(icon)
+            .label(tr(cx, key))
+            .on_click(move |_, window, cx| {
+                BannerDesigner::choose_export_path(
+                    &view,
+                    start.clone(),
+                    format,
+                    text.clone(),
+                    window,
+                    cx,
+                )
+            })
+            .into_any_element()
     }
-    let (key, icon) = if this.export_saved {
-        ("banner-designer.export.saved", DesignIcon::Check)
-    } else {
-        ("banner-designer.export.save-file", DesignIcon::Save)
-    };
-    let format = this.export_format;
-    let text = code.to_owned();
-    let Some(root) = &this.root else {
-        return div().into_any_element();
-    };
-    let start = root.workspace().to_path_buf();
-    if !start.is_dir() {
-        return div().into_any_element();
-    }
-    secondary_button("banner-export-save", false, cx)
-        .debug_selector(|| "banner-export-save".into())
-        .icon(icon)
-        .label(tr(cx, key))
-        .on_click(move |_, window, cx| {
-            choose_export_path(&view, start.clone(), format, text.clone(), window, cx)
-        })
-        .into_any_element()
 }
 
-fn choose_export_path(
-    view: &WeakEntity<BannerDesigner>,
-    start: PathBuf,
-    format: BannerExportFormat,
-    text: String,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let name = if format == BannerExportFormat::Json {
-        "banner-design.json"
-    } else {
-        "banner-item-data.txt"
-    };
-    let prompt = cx.prompt_for_new_path(&start, Some(name));
-    let view = view.clone();
-    let task = window.spawn(cx, async move |cx| {
-        let chosen = prompt.await.ok().and_then(Result::ok).flatten();
+impl BannerDesigner {
+    fn choose_export_path(
+        view: &WeakEntity<Self>,
+        start: PathBuf,
+        format: BannerExportFormat,
+        text: String,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let name = if format == BannerExportFormat::Json {
+            "banner-design.json"
+        } else {
+            "banner-item-data.txt"
+        };
+        let prompt = cx.prompt_for_new_path(&start, Some(name));
+        let view = view.clone();
+        let task = window.spawn(cx, async move |cx| {
+            let chosen = prompt.await.ok().and_then(Result::ok).flatten();
+            Self::write_chosen_export(view, chosen, text, cx).await;
+        });
+        task.detach();
+    }
+
+    async fn write_chosen_export(
+        view: WeakEntity<Self>,
+        chosen: Option<PathBuf>,
+        text: String,
+        cx: &mut AsyncApp,
+    ) {
         let Some(path) = chosen else {
             return;
         };
@@ -212,24 +233,29 @@ fn choose_export_path(
             .background_spawn(async move { save_export(&path, &text) })
             .await;
         let _ = view.update_in(cx, |this, _, cx| this.finish_save(result, cx));
-    });
-    task.detach();
-}
-
-fn change_format(view: &WeakEntity<BannerDesigner>, index: usize, cx: &mut App) {
-    if let Some(entity) = view.upgrade() {
-        entity.update(cx, |this, cx| this.change_export_format(index, cx));
     }
 }
 
-fn change_version(view: &WeakEntity<BannerDesigner>, index: usize, cx: &mut App) {
-    if let Some(entity) = view.upgrade() {
-        entity.update(cx, |this, cx| this.change_export_version(index, cx));
+impl BannerDesigner {
+    fn change_format(view: &WeakEntity<Self>, index: usize, cx: &mut App) {
+        if let Some(entity) = view.upgrade() {
+            entity.update(cx, |this, cx| this.change_export_format(index, cx));
+        }
     }
 }
 
-fn copy_code(view: &WeakEntity<BannerDesigner>, text: String, cx: &mut App) {
-    if let Some(entity) = view.upgrade() {
-        entity.update(cx, |this, cx| this.copy_export(text, cx));
+impl BannerDesigner {
+    fn change_version(view: &WeakEntity<Self>, index: usize, cx: &mut App) {
+        if let Some(entity) = view.upgrade() {
+            entity.update(cx, |this, cx| this.change_export_version(index, cx));
+        }
+    }
+}
+
+impl BannerDesigner {
+    fn copy_code(view: &WeakEntity<Self>, text: String, cx: &mut App) {
+        if let Some(entity) = view.upgrade() {
+            entity.update(cx, |this, cx| this.copy_export(text, cx));
+        }
     }
 }

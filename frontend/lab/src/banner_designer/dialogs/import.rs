@@ -3,7 +3,6 @@
 
 //! Import dialog: paste a give command, item data or design JSON, or open a file.
 
-use super::{cancel_button, dialog_closed};
 use crate::banner_designer::{BannerDesigner, Dialog, ImportMessage};
 use crate::i18n::tr;
 use axlauncher_core::desktop::banner_designer::{
@@ -11,43 +10,47 @@ use axlauncher_core::desktop::banner_designer::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, Context, DesignIcon, DialogFooter, Div, SurfaceLevels, Textarea, WeakEntity,
-    Window, WindowExt, choose_file, div, h_flex, open_quiet_dialog, primary_button, px, relative,
-    secondary_button, v_flex,
+    ActiveTheme, App, AsyncApp, Context, DesignIcon, DialogFooter, Div, QuietDialog, SurfaceLevels,
+    Textarea, WeakEntity, Window, WindowExt, choose_file, div, h_flex, open_quiet_dialog,
+    primary_button, px, relative, secondary_button, v_flex,
 };
 
 impl BannerDesigner {
     pub(crate) fn show_import(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        show_import_dialog(self, window, cx);
+        BannerDesigner::show_import_dialog(self, window, cx);
     }
-}
 
-fn show_import_dialog(
-    this: &mut BannerDesigner,
-    window: &mut Window,
-    cx: &mut Context<'_, BannerDesigner>,
-) {
-    this.dialog = Some(Dialog::Import);
-    this.import_error = None;
-    this.import_request += 1;
-    this.import_text
-        .update(cx, |input, cx| input.set_value("", window, cx));
-    let view = cx.entity().downgrade();
-    let closed = view.clone();
-    open_quiet_dialog(window, cx, move |dialog, _, cx| {
-        let closed = closed.clone();
+    fn show_import_dialog(this: &mut Self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        this.dialog = Some(Dialog::Import);
+        this.import_error = None;
+        this.import_request += 1;
+        this.import_text
+            .update(cx, |input, cx| input.set_value("", window, cx));
+        let view = cx.entity().downgrade();
+        let closed = view.clone();
+        open_quiet_dialog(window, cx, move |dialog, _, cx| {
+            Self::build_import_dialog(dialog, &view, &closed, cx)
+        });
+    }
+
+    fn build_import_dialog(
+        dialog: QuietDialog,
+        view: &WeakEntity<Self>,
+        closed: &WeakEntity<Self>,
+        cx: &mut App,
+    ) -> QuietDialog {
         let Some(entity) = view.upgrade() else {
             return dialog;
         };
+        let closed = closed.clone();
+        let file_view = view.clone();
+        let confirm_view = view.clone();
         let this = entity.read(cx);
         let open_file = secondary_button("banner-import-file", false, cx)
             .icon(DesignIcon::FileArchive)
             .label(tr(cx, "banner-designer.import.choose-file"))
-            .on_click({
-                let view = view.clone();
-                move |_, window, cx| choose_import_file(&view, window, cx)
-            });
-        let cancel = cancel_button(
+            .on_click(move |_, window, cx| Self::choose_import_file(&file_view, window, cx));
+        let cancel = Self::cancel_button(
             "banner-import-cancel",
             "banner-designer.import.cancel",
             view.clone(),
@@ -63,10 +66,7 @@ fn show_import_dialog(
             .debug_selector(move || selector.into())
             .icon(DesignIcon::Download)
             .label(tr(cx, "banner-designer.import.confirm"))
-            .on_click({
-                let view = view.clone();
-                move |_, window, cx| submit_import_view(&view, window, cx)
-            });
+            .on_click(move |_, window, cx| Self::submit_import_view(&confirm_view, window, cx));
         let actions = h_flex()
             .w_full()
             .justify_between()
@@ -77,15 +77,17 @@ fn show_import_dialog(
         dialog
             .title(tr(cx, "banner-designer.import.title"))
             .w(px(704.))
-            .child(import_body(this, cx))
+            .child(Self::import_body(this, cx))
             .footer(DialogFooter::new().child(actions))
-            .on_close(move |_, _, cx| dialog_closed(&closed, cx))
-    });
+            .on_close(move |_, _, cx| Self::close_dialog_view(&closed, cx))
+    }
 }
 
-fn submit_import_view(view: &WeakEntity<BannerDesigner>, window: &mut Window, cx: &mut App) {
-    if let Some(entity) = view.upgrade() {
-        entity.update(cx, |this, cx| this.submit_import(window, cx));
+impl BannerDesigner {
+    fn submit_import_view(view: &WeakEntity<Self>, window: &mut Window, cx: &mut App) {
+        if let Some(entity) = view.upgrade() {
+            entity.update(cx, |this, cx| this.submit_import(window, cx));
+        }
     }
 }
 
@@ -139,92 +141,117 @@ impl BannerDesigner {
     }
 }
 
-fn import_body(this: &BannerDesigner, cx: &App) -> Div {
-    let surfaces = SurfaceLevels::current(cx);
-    let description = tr(cx, "banner-designer.import.description");
-    let mut body = v_flex()
-        .gap_3()
-        .child(
-            div()
-                .text_sm()
-                .text_color(cx.theme().muted_foreground)
-                .child(description),
-        )
-        .child(
-            div()
-                .w_full()
-                .h(px(160.))
-                .rounded_md()
-                .border_1()
-                .border_color(surfaces.border)
-                .bg(surfaces.raised)
-                .overflow_hidden()
-                .child(
-                    Textarea::new(&this.import_text)
-                        .accessibility_id("banner-import-text")
-                        .aria_label(description)
-                        .w_full()
-                        .h(relative(1.)),
-                ),
-        );
-    if let Some(message) = &this.import_error {
-        body = body.child(
-            div()
-                .text_sm()
-                .text_color(cx.theme().danger)
-                .child(import_error_text(message.clone(), cx)),
-        );
+impl BannerDesigner {
+    fn import_body(this: &Self, cx: &App) -> Div {
+        let surfaces = SurfaceLevels::current(cx);
+        let description = tr(cx, "banner-designer.import.description");
+        let mut body = v_flex()
+            .gap_3()
+            .child(
+                div()
+                    .text_sm()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(description),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .h(px(160.))
+                    .rounded_md()
+                    .border_1()
+                    .border_color(surfaces.border)
+                    .bg(surfaces.raised)
+                    .overflow_hidden()
+                    .child(
+                        Textarea::new(&this.import_text)
+                            .accessibility_id("banner-import-text")
+                            .aria_label(description)
+                            .w_full()
+                            .h(relative(1.)),
+                    ),
+            );
+        if let Some(message) = &this.import_error {
+            body = body.child(
+                div()
+                    .text_sm()
+                    .text_color(cx.theme().danger)
+                    .child(BannerDesigner::import_error_text(message.clone(), cx)),
+            );
+        }
+        body
     }
-    body
 }
 
-fn choose_import_file(view: &WeakEntity<BannerDesigner>, window: &mut Window, cx: &mut App) {
-    let request = view
-        .upgrade()
-        .map(|entity| entity.read(cx).import_request)
-        .unwrap_or_default();
-    let selection = choose_file(tr(cx, "banner-designer.import.choose-file"), cx);
-    let weak = view.clone();
-    let task = window.spawn(cx, async move |cx| {
-        let result = match selection.await {
-            Ok(Some(path)) => cx.background_spawn(async move { read_import(&path) }).await,
+impl BannerDesigner {
+    fn choose_import_file(view: &WeakEntity<Self>, window: &mut Window, cx: &mut App) {
+        let request = view
+            .upgrade()
+            .map(|entity| entity.read(cx).import_request)
+            .unwrap_or_default();
+        let selection = choose_file(tr(cx, "banner-designer.import.choose-file"), cx);
+        let weak = view.clone();
+        let task = window.spawn(cx, async move |cx| {
+            let selection = selection.await;
+            Self::apply_selected_import(&weak, request, selection, cx).await;
+        });
+        task.detach();
+    }
+
+    async fn apply_selected_import(
+        view: &WeakEntity<Self>,
+        request: u64,
+        selection: Result<Option<std::path::PathBuf>, String>,
+        cx: &mut AsyncApp,
+    ) {
+        let result = match selection {
+            Ok(Some(path)) => Self::read_import_file(path, cx).await,
             Ok(None) => return,
             Err(error) => {
                 tracing::warn!(%error, "Could not choose a banner design file");
                 Err(ImportFileError::Unreadable(error))
             }
         };
-        let _ = weak.update_in(cx, |this, window, cx| {
+        let _ = view.update_in(cx, |this, window, cx| {
             this.apply_file_result(request, result, window, cx)
         });
-    });
-    task.detach();
+    }
+
+    async fn read_import_file(
+        path: std::path::PathBuf,
+        cx: &mut AsyncApp,
+    ) -> Result<String, ImportFileError> {
+        cx.background_spawn(async move { read_import(&path) }).await
+    }
 }
 
-fn import_error_text(message: ImportMessage, cx: &App) -> String {
-    match message {
-        ImportMessage::File => tr(cx, "banner-designer.import.error.file").to_owned(),
-        ImportMessage::Parse(error) => match error.code {
-            BannerParseErrorCode::Empty => tr(cx, "banner-designer.import.error.empty").to_owned(),
-            BannerParseErrorCode::Unsupported => {
-                tr(cx, "banner-designer.import.error.unsupported").to_owned()
-            }
-            BannerParseErrorCode::TooLarge => {
-                tr(cx, "banner-designer.import.error.too-large").to_owned()
-            }
-            BannerParseErrorCode::InvalidColor => crate::i18n::tr_args(
-                cx,
-                "banner-designer.import.error.color",
-                &[("value", error.detail.as_deref().unwrap_or(""))],
-            ),
-            BannerParseErrorCode::InvalidPattern => crate::i18n::tr_args(
-                cx,
-                "banner-designer.import.error.pattern",
-                &[("value", error.detail.as_deref().unwrap_or(""))],
-            ),
-            BannerParseErrorCode::InvalidData => {
-                tr(cx, "banner-designer.import.error.data").to_owned()
-            }
-        },
+impl BannerDesigner {
+    pub(crate) fn import_error_text(message: ImportMessage, cx: &App) -> String {
+        match message {
+            ImportMessage::File => tr(cx, "banner-designer.import.error.file").to_owned(),
+            ImportMessage::Parse(error) => match error.code {
+                BannerParseErrorCode::Empty => {
+                    tr(cx, "banner-designer.import.error.empty").to_owned()
+                }
+                BannerParseErrorCode::Unsupported => {
+                    tr(cx, "banner-designer.import.error.unsupported").to_owned()
+                }
+                BannerParseErrorCode::TooLarge => {
+                    tr(cx, "banner-designer.import.error.too-large").to_owned()
+                }
+                BannerParseErrorCode::InvalidColor => crate::i18n::tr_args(
+                    cx,
+                    "banner-designer.import.error.color",
+                    &[("value", error.detail.as_deref().unwrap_or(""))],
+                ),
+                BannerParseErrorCode::InvalidPattern => crate::i18n::tr_args(
+                    cx,
+                    "banner-designer.import.error.pattern",
+                    &[("value", error.detail.as_deref().unwrap_or(""))],
+                ),
+                BannerParseErrorCode::InvalidData => {
+                    tr(cx, "banner-designer.import.error.data").to_owned()
+                }
+            },
+        }
     }
 }

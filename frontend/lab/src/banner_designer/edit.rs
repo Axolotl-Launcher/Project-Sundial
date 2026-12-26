@@ -22,6 +22,14 @@ impl BannerDesigner {
         cx.notify();
     }
 
+    pub(super) fn open_recent(&mut self, index: usize, cx: &mut Context<'_, Self>) {
+        let Some(record) = self.recent.get(index) else {
+            return;
+        };
+        let design = record.design.clone();
+        self.open_design(design, cx);
+    }
+
     pub(super) fn exit_editor(&mut self, cx: &mut Context<'_, Self>) {
         self.remember_design(cx);
         self.design = None;

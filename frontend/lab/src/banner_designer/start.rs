@@ -116,7 +116,7 @@ impl BannerDesigner {
         let Some(record) = self.recent.get(index) else {
             return div();
         };
-        let main = recent_main(self, index, &record.design, cx);
+        let main = BannerDesigner::recent_main(self, index, &record.design, cx);
         let remove_id = record.id.clone();
         h_flex()
             .px_3()
@@ -142,52 +142,54 @@ impl BannerDesigner {
     }
 }
 
-fn recent_main(
-    this: &BannerDesigner,
-    index: usize,
-    design: &axlauncher_core::desktop::banner_designer::BannerDesign,
-    cx: &Context<'_, BannerDesigner>,
-) -> AnyElement {
-    let base = design.base_color;
-    let color_name = tr(cx, super::names::color_key(base));
-    h_flex()
-        .id(("banner-recent", index))
-        .flex_1()
-        .min_w_0()
-        .py_2()
-        .gap_3()
-        .items_center()
-        .cursor_pointer()
-        .child(banner_preview(&this.images, design, 1, cx))
-        .child(
-            v_flex()
-                .flex_1()
-                .min_w_0()
-                .gap(px(2.))
-                .child(
-                    h_flex()
-                        .gap_2()
-                        .items_center()
-                        .child(color_swatch(base, 12., cx))
-                        .child(
-                            div()
-                                .truncate()
-                                .text_sm()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(color_name),
-                        ),
-                )
-                .child(
-                    div()
-                        .truncate()
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(BannerDesigner::pattern_count_label(design.layers.len(), cx)),
-                ),
-        )
-        .on_click(cx.listener(move |this, _, window, cx| {
-            this.open_recent(index, cx);
-            window.focus(&this.focus, cx);
-        }))
-        .into_any_element()
+impl BannerDesigner {
+    fn recent_main(
+        this: &Self,
+        index: usize,
+        design: &axlauncher_core::desktop::banner_designer::BannerDesign,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let base = design.base_color;
+        let color_name = tr(cx, super::names::color_key(base));
+        h_flex()
+            .id(("banner-recent", index))
+            .flex_1()
+            .min_w_0()
+            .py_2()
+            .gap_3()
+            .items_center()
+            .cursor_pointer()
+            .child(banner_preview(&this.images, design, 1, cx))
+            .child(
+                v_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .gap(px(2.))
+                    .child(
+                        h_flex()
+                            .gap_2()
+                            .items_center()
+                            .child(color_swatch(base, 12., cx))
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_sm()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child(color_name),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .truncate()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(Self::pattern_count_label(design.layers.len(), cx)),
+                    ),
+            )
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.open_recent(index, cx);
+                window.focus(&this.focus, cx);
+            }))
+            .into_any_element()
+    }
 }

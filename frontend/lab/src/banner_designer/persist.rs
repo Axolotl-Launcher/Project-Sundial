@@ -69,34 +69,38 @@ impl WriteQueue {
     }
 }
 
-fn apply_loaded<C: AppContext>(
-    view: axlauncher_ui::WeakEntity<BannerDesigner>,
-    epoch: u64,
-    local: u64,
-    read_root: DataRoot,
-    result: Result<
-        axlauncher_core::desktop::banner_designer::BannerDesignerState,
-        axlauncher_core::desktop::banner_designer::BannerDesignerError,
-    >,
-    cx: &mut C,
-) {
-    view.update(cx, |this, cx| {
-        this.recent_loaded(epoch, local, read_root, result, cx)
-    })
-    .unwrap_or_else(|error| tracing::debug!(%error, "Banner designer closed"));
+impl BannerDesigner {
+    fn apply_loaded<C: AppContext>(
+        view: axlauncher_ui::WeakEntity<Self>,
+        epoch: u64,
+        local: u64,
+        read_root: DataRoot,
+        result: Result<
+            axlauncher_core::desktop::banner_designer::BannerDesignerState,
+            axlauncher_core::desktop::banner_designer::BannerDesignerError,
+        >,
+        cx: &mut C,
+    ) {
+        view.update(cx, |this, cx| {
+            this.recent_loaded(epoch, local, read_root, result, cx)
+        })
+        .unwrap_or_else(|error| tracing::debug!(%error, "Banner designer closed"));
+    }
 }
 
-fn apply_written<C: AppContext>(
-    view: axlauncher_ui::WeakEntity<BannerDesigner>,
-    root: DataRoot,
-    result: Result<
-        axlauncher_core::desktop::banner_designer::BannerDesignerState,
-        axlauncher_core::desktop::banner_designer::BannerDesignerError,
-    >,
-    cx: &mut C,
-) {
-    view.update(cx, |this, cx| this.finish_write(root, result, cx))
-        .unwrap_or_else(|error| tracing::debug!(%error, "Banner designer closed"));
+impl BannerDesigner {
+    fn apply_written<C: AppContext>(
+        view: axlauncher_ui::WeakEntity<Self>,
+        root: DataRoot,
+        result: Result<
+            axlauncher_core::desktop::banner_designer::BannerDesignerState,
+            axlauncher_core::desktop::banner_designer::BannerDesignerError,
+        >,
+        cx: &mut C,
+    ) {
+        view.update(cx, |this, cx| this.finish_write(root, result, cx))
+            .unwrap_or_else(|error| tracing::debug!(%error, "Banner designer closed"));
+    }
 }
 
 impl BannerDesigner {
@@ -117,7 +121,7 @@ impl BannerDesigner {
             );
         cx.spawn(async move |view, cx| {
             let result = task.await;
-            apply_loaded(view, epoch, local, read_root, result, cx);
+            BannerDesigner::apply_loaded(view, epoch, local, read_root, result, cx);
         })
         .detach();
     }
@@ -189,7 +193,7 @@ impl BannerDesigner {
         let task = cx.background_spawn(async move { apply_write(root, write) });
         cx.spawn(async move |view, cx| {
             let result = task.await;
-            apply_written(view, root_for_result, result, cx);
+            BannerDesigner::apply_written(view, root_for_result, result, cx);
         })
         .detach();
     }
@@ -256,14 +260,6 @@ impl BannerDesigner {
             },
             cx,
         );
-    }
-
-    pub(super) fn open_recent(&mut self, index: usize, cx: &mut Context<'_, Self>) {
-        let Some(record) = self.recent.get(index) else {
-            return;
-        };
-        let design = record.design.clone();
-        self.open_design(design, cx);
     }
 
     pub(super) fn remove_recent(&mut self, id: String, cx: &mut Context<'_, Self>) {

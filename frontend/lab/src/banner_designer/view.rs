@@ -4,7 +4,6 @@
 //! Page frame: header actions, the large preview and the sidebar.
 
 use super::BannerDesigner;
-use super::drag::ghost_card;
 use super::widgets;
 use crate::i18n::tr;
 use axlauncher_core::desktop::banner_designer::BannerDesign;
@@ -139,7 +138,9 @@ impl BannerDesigner {
                 .absolute()
                 .left(left)
                 .top(top)
-                .child(ghost_card(self, design, *layer, order, width, cx))
+                .child(BannerDesigner::ghost_card(
+                    self, design, *layer, order, width, cx,
+                ))
                 .into_any_element(),
         )
     }
