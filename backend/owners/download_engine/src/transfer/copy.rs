@@ -23,10 +23,10 @@ impl Ahead {
     fn push(&mut self, chunk: Bytes, lease: Lease, activity: &SegmentActivity) -> Option<()> {
         let next = self.position.checked_add(chunk.len() as u64)?;
         let live = activity.remaining();
-        let allowance = ((self.interval.end - self.interval.start) / 4).min(256 * 1024);
+        let allowance = (live.end.checked_sub(self.interval.start)? / 4).min(256 * 1024);
         if chunk.is_empty()
             || next > self.interval.end
-            || live.end != self.interval.end
+            || live.end > self.interval.end
             || live.start >= live.end
             || live.start.checked_sub(self.interval.start)? > allowance
         {

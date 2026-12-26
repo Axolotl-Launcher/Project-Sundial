@@ -175,3 +175,34 @@ fn only_the_initial_unmeasured_range_gets_an_extra_tick_for_its_handshake() {
         }
     });
 }
+
+#[test]
+fn a_slow_last_buffer_needs_a_sustained_slowdown_and_an_empty_queue() {
+    paused(async {
+        let signal = Signal::default();
+        signal.sent();
+        signal.received();
+        signal.bytes.store(384 * 1024, Relaxed);
+        let rates = Rates::default();
+        let closing = std::cell::Cell::new(false);
+        let mut watch = std::pin::pin!(lagging(
+            &rates,
+            &signal,
+            || 48 * 1024,
+            || closing.get(),
+            true
+        ));
+        assert!(futures::poll!(&mut watch).is_pending());
+        for _ in 0..6 {
+            signal.bytes.fetch_add(1024, Relaxed);
+            tokio::time::advance(Duration::from_millis(201)).await;
+            assert!(futures::poll!(&mut watch).is_pending());
+        }
+        closing.set(true);
+        for ready in [false, true] {
+            signal.bytes.fetch_add(1024, Relaxed);
+            tokio::time::advance(Duration::from_millis(201)).await;
+            assert_eq!(futures::poll!(&mut watch).is_ready(), ready);
+        }
+    });
+}

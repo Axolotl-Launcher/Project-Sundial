@@ -143,3 +143,131 @@ fn stalled_backup_headers_do_not_cancel_a_moving_primary() {
 fn a_mismatched_partial_response_cannot_replace_the_original() {
     paused(check(&[PRIMARY, ALTERNATE], Reply::WrongRange));
 }
+
+const KIB: u64 = 1024;
+
+struct TailBody {
+    data: Bytes,
+    step: usize,
+    fast_prefix: usize,
+}
+
+impl DownloadBody for TailBody {
+    async fn next_chunk(&mut self) -> Result<Option<Bytes>, FetchError> {
+        if self.data.is_empty() {
+            return Ok(None);
+        }
+        let n = if self.fast_prefix > 0 {
+            std::mem::take(&mut self.fast_prefix)
+        } else {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            self.step
+        };
+        Ok(Some(self.data.split_to(n.min(self.data.len()))))
+    }
+}
+
+struct TailServer {
+    data: Bytes,
+    calls: RefCell<Vec<axlauncher_network_spi::ByteRange>>,
+}
+
+impl Network for TailServer {
+    async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
+        unreachable!()
+    }
+
+    fn download_host(&self, _: &str) -> axlauncher_network_spi::DownloadHost {
+        axlauncher_network_spi::DownloadHost {
+            kind: axlauncher_network_spi::HostKind::Mojang,
+            limit: NonZeroUsize::MAX,
+        }
+    }
+
+    async fn open_download(
+        &self,
+        _: &str,
+        _: DownloadProtocol,
+        range: Option<RangeRequest<'_>>,
+    ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
+        let interval = range.unwrap().interval;
+        self.calls.borrow_mut().push(interval);
+        let data = self
+            .data
+            .slice(interval.start as usize..interval.end as usize);
+        let mut step = data.len();
+        let mut fast_prefix = 0;
+        if interval.start == 0 {
+            fast_prefix = data.len() - 48 * 1024;
+            step = 256;
+        } else if interval.start < 512 * KIB {
+            // The primary keeps writing while the same-origin backup connects.
+            tokio::time::sleep(Duration::from_millis(350)).await;
+        }
+        Ok(DownloadResponse {
+            range: Some(ResponseRange {
+                interval,
+                total: self.data.len() as u64,
+            }),
+            length: Some(interval.end - interval.start),
+            representation: None,
+            body: TailBody {
+                data,
+                step,
+                fast_prefix,
+            },
+        })
+    }
+}
+
+async fn tail_case() {
+    let size = 4 * 1024 * KIB;
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("download");
+    let server = TailServer {
+        data: (0..251)
+            .map(|i| i as u8)
+            .cycle()
+            .take(size as usize)
+            .collect::<Vec<_>>()
+            .into(),
+        calls: RefCell::default(),
+    };
+    let hash = sha1_smol::Sha1::from(&server.data).digest().to_string();
+    let engine = DownloadEngine::new(DownloadPolicy {
+        connections_per_file: NonZeroUsize::new(8).unwrap(),
+        ..DownloadPolicy::default()
+    });
+    let mut request = job(&dest, &[PRIMARY], size);
+    request.sha1 = Some(&hash);
+    let written = std::sync::Arc::default();
+    let download = engine.download_cancellable(
+        &server,
+        request,
+        None,
+        std::future::pending(),
+        || true,
+        &written,
+    );
+    let deadline = Duration::from_secs(8);
+    let result = tokio::time::timeout(deadline, download).await;
+    let calls = server.calls.into_inner();
+    result
+        .unwrap_or_else(|_| panic!("rescue did not finish: {calls:?}"))
+        .unwrap();
+    assert_eq!(std::fs::read(dest).unwrap(), server.data);
+    assert_eq!(written.load(std::sync::atomic::Ordering::Relaxed), size);
+    assert_eq!(engine.stats().hedges_won, 1);
+    assert_eq!(engine.stats().active_connections, 0);
+    assert_eq!(engine.stats().hedges_active, 0);
+    assert!(
+        calls
+            .iter()
+            .any(|r| r.start > 464 * KIB && r.end == 512 * KIB)
+    );
+}
+
+#[test]
+fn a_fast_prefix_cannot_hide_a_trickling_last_buffer() {
+    paused(tail_case());
+}

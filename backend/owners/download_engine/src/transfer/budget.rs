@@ -69,12 +69,14 @@ impl Budget {
         &self,
         signal: &crate::watch::Signal,
         segment: &super::SegmentActivity,
+        same_source: bool,
     ) {
         crate::watch::lagging(
             &self.segments,
             signal,
             || segment.unwritten(),
             || self.closing(),
+            same_source,
         )
         .await;
     }

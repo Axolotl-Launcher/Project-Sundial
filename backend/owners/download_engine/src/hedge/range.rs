@@ -74,18 +74,17 @@ impl<Net: Network> Transfer<'_, Net> {
     }
 
     async fn range_target(&self, activity: &SegmentActivity) -> Option<Target<'_>> {
-        let mut lag = std::pin::pin!(self.plan.budget.lagging(&self.signal, activity));
+        let lagging = || {
+            self.plan
+                .budget
+                .lagging(&self.signal, activity, self.plan.job.sources.len() == 1)
+        };
+        let mut lag = std::pin::pin!(lagging());
         let mut slow = std::pin::pin!(self.slow(&self.signal, Some(activity.unwritten())));
         let cold = tokio::select! {
             cold = &mut slow => Some(cold),
             () = &mut lag => None,
         };
-        // Warm streams can briefly outrun newer ones on a shared link.
-        // Keep watching for an actual stall before duplicating a moving
-        // request at the same source. Independent sources can still race.
-        if cold.is_none() && self.plan.job.sources.len() == 1 && self.signal.moving() {
-            return self.target(slow.await, true, None);
-        }
         let target = self.target(cold.unwrap_or(false), true, None);
         if target.is_some() {
             return target;
@@ -93,7 +92,7 @@ impl<Net: Network> Transfer<'_, Net> {
         if self.plan.budget.reserve_for_tail() {
             self.plan.budget.wait_for_tail().await;
             // Recheck current speed after the earlier burst of congestion has cleared.
-            self.plan.budget.lagging(&self.signal, activity).await;
+            lagging().await;
         } else if cold.is_some() && !self.signal.has_headers() {
             lag.await;
         } else {
@@ -187,10 +186,14 @@ impl<Net: Network> Transfer<'_, Net> {
         let mut connection = Box::pin(self.dispatch(admission, Some(range))).await.ok()?;
         let received = connection.response.range.map(|range| range.interval);
         let live = activity.remaining();
-        if received != Some(interval) || live.end != interval.end || small && live != interval {
+        // A split can shorten the live range during dispatch. The response
+        // must still match the exact request. Writes stop at the new cut.
+        if received != Some(interval) || live.end > interval.end {
             return None;
         }
-        if small {
+        // A moving primary can advance while the backup negotiates.
+        // Keep the original offsets and let the backup catch up first.
+        if small && live == interval {
             return Some(PreparedRange {
                 connection,
                 ahead: None,
@@ -249,7 +252,8 @@ impl<Net: Network> Transfer<'_, Net> {
                 let Ok(Some(tail)) = result else {
                     return primary.await;
                 };
-                if activity.remaining() != interval {
+                let live = activity.remaining();
+                if live.end != interval.end || live.start != activity.committed() {
                     return primary.await;
                 }
                 self.network.observe_download(loser, DownloadObservation::LostRace);

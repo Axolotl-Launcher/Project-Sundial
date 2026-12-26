@@ -110,10 +110,12 @@ pub(crate) async fn lagging(
     signal: &Signal,
     remaining: impl Fn() -> u64,
     closing: impl Fn() -> bool,
+    same_source: bool,
 ) {
     let own = rates.register();
     let mut samples = VecDeque::new();
     let mut windows = 0;
+    let mut trickle = false;
     loop {
         sleep(Duration::from_millis(200)).await;
         if signal.waiting_for_headers() && rates.fast_peer() {
@@ -122,21 +124,28 @@ pub(crate) async fn lagging(
         let Some(headers) = signal.headers.get() else {
             continue;
         };
-        let now = Instant::now();
         let bytes = signal.bytes.load(Relaxed);
-        samples.push_back((now, bytes));
-        if samples.len() > 4 {
-            samples.pop_front();
-        }
-        let (at, earlier) = samples[0];
-        let elapsed = now.saturating_duration_since(at);
-        if elapsed < Duration::from_millis(190) {
+        let Some((elapsed, rate)) = recent_rate(&mut samples, bytes) else {
             continue;
-        }
-        let rate = bytes.saturating_sub(earlier) as f64 / elapsed.as_secs_f64();
+        };
         own.store(rate as u64, Relaxed);
         let left = remaining() as f64;
+        // A fast prefix can hide a slow last chunk in the lifetime average.
+        // Confirm the slowdown twice and only when queued work has drained.
         let other = rates.other_rate(&own);
+        let recent_slowdown = closing()
+            && elapsed >= Duration::from_millis(550)
+            && trickling(bytes, headers.elapsed(), rate, left, other);
+        if recent_slowdown && trickle {
+            return;
+        }
+        trickle = recent_slowdown;
+        // Warm connections can briefly outrun new ones on a shared path.
+        // Keep sampling a moving same-source request until it really slows.
+        if same_source && signal.moving() {
+            windows = 0;
+            continue;
+        }
         if headers.elapsed() >= Duration::from_millis(500)
             && left > 128. * 1024.
             && bytes as f64 / headers.elapsed().as_secs_f64() < 32. * 1024.
@@ -163,6 +172,30 @@ pub(crate) async fn lagging(
             return;
         }
     }
+}
+
+fn recent_rate(samples: &mut VecDeque<(Instant, u64)>, bytes: u64) -> Option<(Duration, f64)> {
+    let now = Instant::now();
+    samples.push_back((now, bytes));
+    if samples.len() > 4 {
+        samples.pop_front();
+    }
+    let (at, earlier) = samples[0];
+    let elapsed = now.saturating_duration_since(at);
+    if elapsed < Duration::from_millis(190) {
+        return None;
+    }
+    let rate = bytes.saturating_sub(earlier) as f64 / elapsed.as_secs_f64();
+    Some((elapsed, rate))
+}
+
+fn trickling(bytes: u64, age: Duration, rate: f64, left: f64, other: Option<f64>) -> bool {
+    bytes >= 96 * 1024
+        && rate > 0.
+        && rate < 64. * 1024.
+        && left > 1.5 * rate
+        && (other.is_some_and(|peer| peer > 2. * rate)
+            || bytes as f64 / age.as_secs_f64() > 2. * rate)
 }
 
 fn can_save_time(left: f64, rate: f64, peer: f64) -> bool {
