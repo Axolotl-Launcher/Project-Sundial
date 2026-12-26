@@ -7,7 +7,7 @@ use super::{
     Profile,
     schedule::Schedule,
     segments::{Pace, Segments},
-    startup::{Decision, Opening},
+    startup::{Decision, Opening, medium},
 };
 use crate::transfer::Transfer;
 use axlauncher_network_spi::{ByteRange, Network};
@@ -51,7 +51,8 @@ impl Ramp {
             && budget.unsplit()
             && transfer.resources.capped_window(transfer.origin).is_none()
             && max > INITIAL
-            && total / max as u64 >= policy.min_split
+            && (total / max as u64 >= policy.min_split
+                || initial.is_some() && medium(policy, total))
             && transfer.share.is_none_or(|share| share.target() >= INITIAL);
         let opening = (staged && initial.is_some())
             .then(|| Opening::new(policy, total))

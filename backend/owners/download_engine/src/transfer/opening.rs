@@ -73,7 +73,7 @@ impl Window {
 
     fn new(size: Option<u64>) -> Self {
         // A short object can finish before another TLS handshake completes.
-        let width = if size.is_some_and(|n| n < crate::profile::LARGE) {
+        let width = if size.is_some_and(|n| n < crate::profile::MEDIUM) {
             SHORT
         } else {
             FIRST

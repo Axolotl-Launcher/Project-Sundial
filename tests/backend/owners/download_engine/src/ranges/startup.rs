@@ -295,3 +295,29 @@ fn a_missing_initial_stream_preserves_the_schedule() {
     );
     assert!(work.next().is_none());
 }
+
+#[test]
+fn medium_files_keep_five_useful_ranges_while_testing_the_path() {
+    let p = policy(16);
+    for total in [4 * MIB, 6 * MIB, 8 * MIB - 1] {
+        let mut work = opening(&p, total, 16);
+        let mut parts: Vec<_> = std::iter::from_fn(|| work.next())
+            .map(|item| item.interval())
+            .collect();
+        assert_eq!(parts.len(), 5);
+        assert_eq!(parts[0].end, total / 16 * 7 + (total % 16).min(7));
+        assert!(parts.iter().all(|r| r.end - r.start >= p.min_split));
+        parts.sort_by_key(|r| r.start);
+        assert_eq!(parts[0].start, 0);
+        assert!(parts.windows(2).all(|w| w[0].end == w[1].start));
+        assert_eq!(parts[4].end, total);
+    }
+    let mut limited = policy(16);
+    limited.min_split = MIB;
+    assert!(Opening::new(&limited, 6 * MIB).is_none());
+    assert!(Opening::new(&policy(8), 6 * MIB).is_none());
+    assert!(Opening::new(&p, 8 * MIB).is_none());
+    let mut explicit = policy(16);
+    explicit.protocol = DownloadProtocol::Http2;
+    assert!(Opening::new(&explicit, 6 * MIB).is_none());
+}

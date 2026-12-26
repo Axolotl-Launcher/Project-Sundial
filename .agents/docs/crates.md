@@ -133,7 +133,7 @@ quota. No connection slot is held during retry delays or rescue parking.
 
 Files, ranges and backup requests share an opening window by origin.
 The first request starts a group of five, or nine for a known file below
-8 MiB. Successful response headers count until the corresponding bodies
+4 MiB. Successful response headers count until the corresponding bodies
 close. A full group releases the next group at 9, 17, 33 or 65 slots,
 subject to all other limits. Each step tests one slot beyond a power of
 two. Short responses that finish before the rest of the group can still
@@ -151,8 +151,7 @@ width. An explicit HTTP/2 policy selects that protocol.
 | Up to 1 MiB | Negotiated | 1 primary, whole file |
 | Above 1 MiB and below 2 MiB | Negotiated on Mojang, HTTP/1.1 elsewhere | 4 |
 | 2 MiB to below 4 MiB | Negotiated on Mojang, HTTP/1.1 elsewhere | 8 |
-| 4 MiB to below 8 MiB | Negotiated on Mojang, HTTP/1.1 elsewhere | 16 |
-| 8 MiB to below 16 MiB | HTTP/1.1 | 16 |
+| 4 MiB to below 16 MiB | HTTP/1.1 | 16 |
 | 16 MiB to below 24 MiB | HTTP/1.1 | 32 |
 | 24 MiB to below 32 MiB | HTTP/1.1 | 48 |
 | At least 32 MiB | HTTP/1.1 | 64 |
@@ -171,7 +170,14 @@ the existing hedge and request limits. On an unmeasured path, allow
 shorter probe for a cold mirror. Keep saved intervals on resume.
 
 Sample committed bytes every 300 ms during startup. A live bandwidth
-cap suspends sampling. For a verified parallel start with at least 32
+cap suspends sampling. A 4 to 8 MiB file with 16 HTTP/1.1 slots can
+start with five ranges if each fits the configured minimum. Assign
+seven sixteenths to the first response, three to the preconnected
+peer and two to each remaining peer. Expand to at most 16 when the
+measurements indicate a per-connection cap. Explicit HTTP/2 and
+automatic protocol choices remain in effect.
+
+For a verified parallel start with at least 32
 full-sized slots, keep longer ranges on the first response and its warm
 peer. Start five disjoint ranges, or eight when the first headers arrive
 within 450 ms. Compare progress among connections started together.

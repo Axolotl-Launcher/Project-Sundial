@@ -39,15 +39,25 @@ pub(super) fn opening(profile: &Profile, total: u64, count: usize) -> Schedule {
     opening.layout()
 }
 
+// With sixteen slots the smallest of the five initial ranges is
+// one eighth of the file. Never undercut a custom split floor.
+pub(super) fn medium(profile: &Profile, total: u64) -> bool {
+    profile.parallelism == 16
+        && profile.protocol == axlauncher_network_spi::DownloadProtocol::Http1
+        && (crate::profile::MEDIUM..crate::profile::LARGE).contains(&total)
+        && total / 8 >= profile.min_split
+}
+
 impl Opening {
     pub(super) fn new(profile: &Profile, total: u64) -> Option<Self> {
         let width = profile.parallelism;
-        (width >= 32 && total / width as u64 >= profile.min_split).then_some(Self {
-            width,
-            total,
-            size: GROUP,
-            previous: [0; 2],
-        })
+        (medium(profile, total) || width >= 32 && total / width as u64 >= profile.min_split)
+            .then_some(Self {
+                width,
+                total,
+                size: GROUP,
+                previous: [0; 2],
+            })
     }
 
     pub(super) fn size(self) -> usize {
@@ -55,7 +65,7 @@ impl Opening {
     }
 
     pub(super) fn confirm(mut self, work: &mut Schedule, quick: bool) -> Self {
-        if quick {
+        if quick && self.width >= 32 {
             // The connection was ready before the second sample. Spread
             // work more widely without changing the validated first range.
             self.size = QUICK;
@@ -83,6 +93,11 @@ impl Opening {
     }
 
     fn shares(self, width: usize) -> [usize; QUICK] {
+        if self.width == 16 && width == 16 {
+            // Two stripes per cold peer leave ten to share between
+            // the first response and the preconnected peer.
+            return [7, 3, 2, 2, 2, 0, 0, 0];
+        }
         let mut parts = [0; QUICK];
         let peers = self.size - 2;
         parts[0] = width * 9 / 16;
@@ -120,7 +135,11 @@ impl Opening {
         // Allow for the slow start of a cold connection as well as the
         // wait for the preceding group. Bound the lead on very fast paths.
         let step = (moved[0] as f64 * 1.25 / elapsed.as_secs_f64()) as u64;
-        let lead = if self.faster_group(elapsed, moved[0].max(moved[1])) {
+        let lead = if self.width == 16 {
+            // The initial ranges already contain a large share of a
+            // medium file. Leave the remaining connections useful work.
+            96 * KIB
+        } else if self.faster_group(elapsed, moved[0].max(moved[1])) {
             600 * KIB
         } else {
             216 * KIB

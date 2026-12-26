@@ -75,6 +75,7 @@ pub fn rate_group(purpose: DownloadPurpose) -> usize {
     }
 }
 
+pub const MEDIUM: u64 = 4 * 1024 * 1024;
 pub const LARGE: u64 = 8 * 1024 * 1024;
 pub fn tiny(size: Option<u64>) -> bool {
     size.is_some_and(|n| n <= 1024 * 1024)
@@ -99,7 +100,9 @@ impl Profile {
                 _ => 4,
             }
         };
-        let negotiated = small || !large && host == HostKind::Mojang;
+        // Sixteen stripes can use independent connections instead of
+        // competing for the same multiplexed pools.
+        let negotiated = small || host == HostKind::Mojang && job.size.is_none_or(|n| n < MEDIUM);
         Self {
             parallel_start: matches!(host, HostKind::Mojang | HostKind::ContentCdn),
             endgame: large && !mcim,

@@ -69,3 +69,20 @@ async fn short_files_share_the_first_group_with_long_files_on_the_same_origin() 
     let small = origins.admit(&origin, Some(65536));
     assert!(poll!(std::pin::pin!(small)).is_pending());
 }
+
+#[tokio::test]
+async fn a_four_mib_file_probes_before_admitting_more_than_five_requests() {
+    let origins = Origins::default();
+    let origin = Url::parse("https://files.invalid/medium").unwrap().origin();
+    let mut held = Vec::new();
+    for _ in 0..5 {
+        held.push(origins.admit(&origin, Some(4 << 20)).await);
+    }
+    let sixth = origins.admit(&origin, Some(4 << 20));
+    let mut sixth = std::pin::pin!(sixth);
+    assert!(poll!(&mut sixth).is_pending());
+    for slot in &mut held {
+        slot.received();
+    }
+    assert!(poll!(&mut sixth).is_ready());
+}
