@@ -107,6 +107,22 @@ impl<Net: Network> Transfer<'_, Net> {
         );
         self.steal(copying, stage, source.total, activity).await
     }
+    // A slow handshake must not hold the final interval after the primary has
+    // already completed a range. The caller retries the same interval once.
+    async fn ready_before_peer(&self) {
+        tokio::time::sleep(Duration::from_millis(350)).await;
+        while !self.plan.budget.has_fast_peer()
+            || self.host.full()
+            || self.resources.limited()
+            || self
+                .resources
+                .cooldown(self.origin, Duration::ZERO)
+                .is_some()
+        {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
     async fn try_peer(
         &self,
         peer: &Peer,
@@ -129,16 +145,18 @@ impl<Net: Network> Transfer<'_, Net> {
         if self.plan.budget.excluded(&peer.url) {
             return None;
         }
-        let opened = other
-            .dispatch(
-                admission,
-                Some(axlauncher_network_spi::RangeRequest {
-                    interval,
-                    if_range: None,
-                }),
-            )
-            .await;
-        let connection = opened.ok()?;
+        let request = axlauncher_network_spi::RangeRequest {
+            interval,
+            if_range: None,
+        };
+        let connection = tokio::select! {
+            biased;
+            opened = other.dispatch(admission,Some(request)) => opened.ok()?,
+            () = self.ready_before_peer(), if self.hedges_allowed() => {
+                other.lost_race();
+                return None;
+            }
+        };
         if connection.response.range != Some(expected) {
             self.plan.budget.exclude(&peer.url);
             return None;

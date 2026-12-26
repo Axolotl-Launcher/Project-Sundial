@@ -9,10 +9,12 @@ use std::sync::{
 
 #[derive(Default)]
 pub(crate) struct Budget {
+    segments: crate::watch::Rates,
     peers: std::sync::Mutex<PeerState>,
     requests: crate::retry::Requests,
     splits: OnceLock<Splits>,
     hedges: tokio::sync::Mutex<usize>,
+    tail: tokio::sync::watch::Sender<bool>,
 }
 
 struct Splits {
@@ -30,9 +32,58 @@ struct PeerState {
     whole: std::collections::HashSet<String>,
 }
 impl Budget {
-    pub(crate) fn try_hedge(&self) -> Option<tokio::sync::MutexGuard<'_, usize>> {
-        self.hedges.try_lock().ok().filter(|used| **used < 2)
+    pub(crate) fn try_hedge(&self, range: bool) -> Option<tokio::sync::MutexGuard<'_, usize>> {
+        let cap = match (range, self.closing()) {
+            (false, _) => 2,
+            (true, false) => 4,
+            (true, true) => 8,
+        };
+        self.hedges.try_lock().ok().filter(|used| **used < cap)
     }
+
+    pub(crate) fn update_tail(&self, active: usize, queue_empty: bool) {
+        let tail = self.splits.get().is_some() && queue_empty && (1..=4).contains(&active);
+        self.tail
+            .send_if_modified(|state| std::mem::replace(state, tail) != tail);
+    }
+
+    fn closing(&self) -> bool {
+        *self.tail.borrow()
+    }
+
+    pub(crate) fn completed_segment(&self, bytes: u64, elapsed: std::time::Duration) {
+        self.segments.completed(bytes, elapsed);
+    }
+
+    pub(crate) fn has_fast_peer(&self) -> bool {
+        self.segments.fast_peer()
+    }
+
+    pub(crate) async fn lagging(
+        &self,
+        signal: &crate::watch::Signal,
+        segment: &super::SegmentActivity,
+    ) {
+        crate::watch::lagging(
+            &self.segments,
+            signal,
+            || segment.unwritten(),
+            || self.closing(),
+        )
+        .await;
+    }
+
+    pub(crate) fn reserve_for_tail(&self) -> bool {
+        self.splits.get().is_some()
+            && !self.closing()
+            && self.hedges.try_lock().is_ok_and(|n| (4..8).contains(&*n))
+    }
+
+    pub(crate) async fn wait_for_tail(&self) {
+        // The sender lives for this entire attempt. Cancellation drops this wait with it.
+        drop(self.tail.subscribe().wait_for(|&tail| tail).await);
+    }
+
     pub(crate) fn unsplit(&self) -> bool {
         self.splits.get().is_none()
     }

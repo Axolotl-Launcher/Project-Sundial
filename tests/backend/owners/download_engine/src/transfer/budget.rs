@@ -27,6 +27,42 @@ fn initial_splits_never_replenish_retries_or_credits_across_origins() {
     assert!(!budget.reserve(PRIMARY));
 }
 
+#[tokio::test]
+async fn only_the_last_outstanding_ranges_can_use_the_reserved_hedges() {
+    let budget = Budget::default();
+    budget.allow_splits(PRIMARY, 64);
+    for _ in 0..4 {
+        *budget.try_hedge(true).unwrap() += 1;
+    }
+    budget.update_tail(3, false);
+    assert!(budget.reserve_for_tail());
+    assert!(budget.try_hedge(true).is_none());
+    let mut waiting = std::pin::pin!(budget.wait_for_tail());
+    assert!(futures::poll!(&mut waiting).is_pending());
+    budget.update_tail(5, true);
+    assert!(futures::poll!(&mut waiting).is_pending());
+    budget.update_tail(3, true);
+    waiting.await;
+    for _ in 0..4 {
+        *budget.try_hedge(true).unwrap() += 1;
+    }
+    assert!(budget.try_hedge(true).is_none());
+    assert!(!budget.reserve_for_tail());
+    budget.update_tail(0, true);
+    assert!(!budget.closing());
+}
+
+#[test]
+fn whole_files_still_allow_one_active_race_and_two_launches() {
+    let budget = Budget::default();
+    for _ in 0..2 {
+        let mut race = budget.try_hedge(false).unwrap();
+        *race += 1;
+        assert!(budget.try_hedge(false).is_none());
+    }
+    assert!(budget.try_hedge(false).is_none());
+}
+
 #[test]
 fn only_one_cancelled_wave_can_reuse_its_split_slots() {
     let budget = Budget::default();

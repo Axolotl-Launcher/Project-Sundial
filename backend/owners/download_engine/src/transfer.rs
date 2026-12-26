@@ -384,6 +384,7 @@ impl<Net: Network> Transfer<'_, Net> {
 }
 mod budget;
 mod copy;
+pub(crate) use copy::Ahead;
 mod deadline;
 pub(crate) use budget::Budget;
 

@@ -108,6 +108,7 @@ where
             dispatch(work, &mut segments, &active, capacity, now, &start);
         }
         let queued = work.next_delay();
+        budget.update_tail(active.len(), queued.is_none());
         let hungry = parallelism.min(slots) > active.len()
             && cooldown.is_none()
             && active.len() >= allowed

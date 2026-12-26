@@ -239,14 +239,19 @@ median rate, or half in the endgame. The median includes up to four bodies
 of at least 256 KiB completed in the last three seconds so that fast peers
 remain visible after they finish. This relative threshold also replaces
 the 16 KiB/s floor for sustained slowdowns. Latency and throughput inform
-ranking without disqualifying a ready peer. Slow transfers prefer a different ready primary
-before a fallback. A non-cold whole-file hedge may duplicate the original
-when no alternative is ready. Community mirrors never receive same-origin duplicates. Each file
-allows one active hedge and two in total. The engine permits eight at once,
-including at most two targeting MCIM and eight targeting BMCLAPI. Whole-file
-copies have separate progress and staging. Only a verified winner can commit.
-Trusted ranges can hand off an unwritten suffix or race the final buffered
-tail. See [range verification and resume](downloads.md#resuming-a-file).
+ranking without disqualifying a ready peer. Slow transfers prefer a
+different ready primary before a fallback. A non-cold whole-file hedge
+may duplicate the original when no alternative is ready. For tiny content
+and pack batches, defer same-origin duplicates while the host has more
+than eight active requests. Community mirrors never receive same-origin
+duplicates. Whole files allow one active hedge and two in total. Trusted
+ranges can use four attempts, with up to four more when a wide transfer
+has no gaps queued and at most four ranges left. The engine permits eight
+hedges at once, including at most two targeting MCIM and eight targeting
+BMCLAPI. Whole-file copies have separate progress and staging. Only a
+verified winner can commit. A replacement for a moving range must catch up
+before taking over its unwritten suffix. Final buffered tails may race.
+See [range verification and resume](downloads.md#resuming-a-file).
 
 Each source has three recoveries. Writing 1 MiB between recoveries refreshes
 that allowance. Each source has 12 requests per file, including probes,

@@ -42,6 +42,40 @@ impl Rates {
         recent.push_back((Instant::now(), (bytes as f64 / active.as_secs_f64()) as u64));
     }
 
+    pub(crate) fn fast_peer(&self) -> bool {
+        self.completed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .any(|(at, rate)| at.elapsed() < WINDOW && *rate >= 128 * 1024)
+    }
+
+    fn other_rate(&self, own: &Arc<AtomicU64>) -> Option<f64> {
+        let mut values: Vec<_> = self
+            .active
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .iter()
+            .filter_map(Weak::upgrade)
+            .filter(|v| !Arc::ptr_eq(v, own))
+            .map(|v| v.load(Relaxed))
+            .filter(|v| *v > 0)
+            .collect();
+        values.extend(
+            self.completed
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .iter()
+                .filter(|(t, _)| t.elapsed() < WINDOW)
+                .map(|(_, r)| *r),
+        );
+        if values.len() < 2 {
+            return None;
+        }
+        values.sort_unstable();
+        let m = values.len() / 2;
+        Some((values[m] as f64 + values[(values.len() - 1) / 2] as f64) * 0.5)
+    }
     fn median(&self) -> Option<f64> {
         let mut rates: Vec<_> = self
             .active
@@ -71,6 +105,73 @@ impl Rates {
         Some((rates[i] as f64 + rates[(rates.len() - 1) / 2] as f64) * 0.5)
     }
 }
+pub(crate) async fn lagging(
+    rates: &Rates,
+    signal: &Signal,
+    remaining: impl Fn() -> u64,
+    closing: impl Fn() -> bool,
+) {
+    let own = rates.register();
+    let mut samples = VecDeque::new();
+    let mut windows = 0;
+    loop {
+        sleep(Duration::from_millis(200)).await;
+        if signal.waiting_for_headers() && rates.fast_peer() {
+            return;
+        }
+        let Some(headers) = signal.headers.get() else {
+            continue;
+        };
+        let now = Instant::now();
+        let bytes = signal.bytes.load(Relaxed);
+        samples.push_back((now, bytes));
+        if samples.len() > 4 {
+            samples.pop_front();
+        }
+        let (at, earlier) = samples[0];
+        let elapsed = now.saturating_duration_since(at);
+        if elapsed < Duration::from_millis(190) {
+            continue;
+        }
+        let rate = bytes.saturating_sub(earlier) as f64 / elapsed.as_secs_f64();
+        own.store(rate as u64, Relaxed);
+        let left = remaining() as f64;
+        let other = rates.other_rate(&own);
+        if headers.elapsed() >= Duration::from_millis(500)
+            && left > 128. * 1024.
+            && bytes as f64 / headers.elapsed().as_secs_f64() < 32. * 1024.
+            && other.is_none_or(|peer| peer > 128. * 1024.)
+        {
+            return;
+        }
+        if closing()
+            && headers.elapsed() >= Duration::from_millis(1100)
+            && left > 96. * 1024.
+            && rate < 128. * 1024.
+            && left / rate.max(1.) > 1.2
+        {
+            return;
+        }
+        let behind = headers.elapsed() >= Duration::from_millis(500)
+            && other.is_some_and(|peer| can_save_time(left, rate, peer));
+        if behind {
+            windows += 1;
+        } else {
+            windows = 0;
+        }
+        if windows >= 2 {
+            return;
+        }
+    }
+}
+
+fn can_save_time(left: f64, rate: f64, peer: f64) -> bool {
+    left > 128. * 1024.
+        && peer >= 128. * 1024.
+        && rate * 3. < peer
+        && left / rate.max(1.) - left / peer > 0.65
+}
+
 const TICK: Duration = Duration::from_millis(250);
 const WINDOW: Duration = Duration::from_secs(3);
 
@@ -115,6 +216,13 @@ impl Signal {
     }
     pub(crate) fn dispatched(&self) -> bool {
         self.generation.get().is_some()
+    }
+    fn waiting_for_headers(&self) -> bool {
+        self.headers.get().is_none()
+            && self
+                .start
+                .get()
+                .is_some_and(|at| at.elapsed() >= Duration::from_millis(900))
     }
     pub(crate) fn has_headers(&self) -> bool {
         self.headers.get().is_some()
