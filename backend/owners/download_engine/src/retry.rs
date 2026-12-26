@@ -138,8 +138,10 @@ impl Cooldowns {
             Some(old) if old.same_wave() => (old.cap, old.peak.clone()),
             Some(old) => (recovery_width(old.ceiling().min(active)), None),
             None if status == TOO_MANY_REQUESTS && peak.is_some() => {
-                let below = active.saturating_sub(1).max(1);
-                (1 << below.ilog2(), peak)
+                // A file or a host quota can stop halfway through a group.
+                // The live peak already excludes rejections, including those
+                // which arrived before the accepted headers.
+                (active.saturating_sub(1).max(1), peak)
             }
             None => (recovery_width(active), None),
         };

@@ -133,3 +133,26 @@ async fn late_headers_refine_a_probe_but_cannot_override_further_throttling() {
     accepted.record(16);
     assert_eq!(limits.cap(&origin), 4);
 }
+
+#[tokio::test(start_paused = true)]
+async fn partial_probe_capacity_excludes_the_rejection_and_stale_peaks() {
+    let origin = url::Url::parse("https://files.invalid/a").unwrap().origin();
+    let limits = Cooldowns::default();
+    let accepted = super::Accepted::default();
+    accepted.record(9);
+    limits.observe(
+        &origin,
+        &FetchError::HttpRetryable {
+            status: 429,
+            retry_after: Some(Duration::from_secs(1)),
+        },
+        &Attempts::default(),
+        13,
+        Some(accepted.clone()),
+    );
+    assert_eq!(limits.cap(&origin), 9);
+    accepted.record(12);
+    assert_eq!(limits.cap(&origin), 12);
+    accepted.record(20);
+    assert_eq!(limits.cap(&origin), 12);
+}

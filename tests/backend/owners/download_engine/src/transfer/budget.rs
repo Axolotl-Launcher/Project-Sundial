@@ -99,3 +99,18 @@ fn cancelled_siblings_never_raise_split_capacity_above_the_original_width() {
     assert_eq!(budget.resumed_slots(PRIMARY), 63);
     assert_eq!(budget.remaining(PRIMARY), 11);
 }
+
+#[test]
+fn a_second_throttle_can_restore_all_siblings_without_capping_a_fresh_source() {
+    let budget = Budget::default();
+    for width in [8, 13, 32, 64] {
+        assert_eq!(budget.recoverable_width(PRIMARY, width), width);
+    }
+    budget.allow_splits(PRIMARY, 32);
+    budget.pause_splits(PRIMARY, 31);
+    assert_eq!(budget.recoverable_width(PRIMARY, 12), 12);
+    assert_eq!(budget.recoverable_width(PRIMARY, 31), 16);
+    assert_eq!(budget.recoverable_width(ALTERNATE, 31), 31);
+    budget.pause_splits(PRIMARY, 15);
+    assert_eq!(budget.recoverable_width(PRIMARY, 15), 8);
+}

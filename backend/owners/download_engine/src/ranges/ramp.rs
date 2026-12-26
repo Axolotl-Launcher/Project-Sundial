@@ -40,14 +40,15 @@ impl Ramp {
         total: u64,
         initial: Option<ByteRange>,
     ) -> Self {
-        let max = policy.parallelism;
+        let budget = transfer.plan.budget;
+        let max = budget.recoverable_width(transfer.source, policy.parallelism);
         let fresh = initial.map_or_else(
             || work.untouched(total),
             |first| first.start == 0 && first.end < total,
         );
         let staged = fresh
             && transfer.plan.trusted
-            && transfer.plan.budget.unsplit()
+            && budget.unsplit()
             && transfer.resources.capped_window(transfer.origin).is_none()
             && max > INITIAL
             && total / max as u64 >= policy.min_split
@@ -62,7 +63,7 @@ impl Ramp {
                 .is_some_and(|time| time < SAMPLE);
             plan.confirm(work, quick)
         });
-        let slots = transfer.plan.budget.resumed_slots(transfer.source);
+        let slots = budget.resumed_slots(transfer.source);
         work.resume_siblings(slots);
         let resumed = slots > 0 && initial.is_none();
         let start = Instant::now();

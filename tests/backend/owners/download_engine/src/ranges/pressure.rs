@@ -18,6 +18,7 @@ struct Origin {
     active: Cell<usize>,
     recovered: Cell<usize>,
     rejected: Cell<Option<Instant>>,
+    rejections: Cell<usize>,
 }
 
 struct Response<'a> {
@@ -84,7 +85,8 @@ impl Network for Origin {
         if active > self.limit {
             // A zero-length 429 can beat the accepted response headers.
             sleep(Duration::from_millis(10)).await;
-            assert!(self.rejected.replace(Some(Instant::now())).is_none());
+            self.rejections.set(self.rejections.get() + 1);
+            self.rejected.set(Some(Instant::now()));
             return Err(FetchError::HttpRetryable {
                 status: 429,
                 retry_after: Some(Duration::from_secs(1)),
@@ -117,7 +119,18 @@ fn strict_origins_receive_one_excess_probe_then_reuse_the_accepted_capacity() {
     let data = Bytes::from(vec![7; 16 * 1024 * 1024]);
     let digest = sha1_smol::Sha1::from(&data).digest().to_string();
     for limit in [4, 8, 16] {
-        paused(check_origin(limit, &data, &digest));
+        let (_, rejected) = paused(check_origin(limit, &data, &digest));
+        assert_eq!(rejected, 1);
+    }
+}
+
+#[test]
+fn a_partial_group_keeps_the_capacity_confirmed_during_retry_after() {
+    let data = Bytes::from(vec![7; 16 * 1024 * 1024]);
+    let digest = sha1_smol::Sha1::from(&data).digest().to_string();
+    for (limit, excess) in [(3, 2), (6, 3), (12, 5)] {
+        let (_, rejected) = paused(check_origin(limit, &data, &digest));
+        assert!((1..=excess).contains(&rejected));
     }
 }
 
@@ -125,11 +138,12 @@ fn strict_origins_receive_one_excess_probe_then_reuse_the_accepted_capacity() {
 fn a_tail_stall_after_the_cooldown_does_not_probe_a_full_origin_again() {
     let data = Bytes::from(vec![7; 32 * 1024 * 1024]);
     let digest = sha1_smol::Sha1::from(&data).digest().to_string();
-    let elapsed = paused(check_origin(4, &data, &digest));
+    let (elapsed, rejected) = paused(check_origin(4, &data, &digest));
+    assert_eq!(rejected, 1);
     assert!(elapsed > Duration::from_secs(34));
 }
 
-async fn check_origin(limit: usize, data: &Bytes, digest: &str) -> Duration {
+async fn check_origin(limit: usize, data: &Bytes, digest: &str) -> (Duration, usize) {
     let root = tempfile::tempdir().unwrap();
     let dest = root.path().join(limit.to_string());
     let mut request = job(&dest, &[PRIMARY], data.len() as u64);
@@ -140,6 +154,7 @@ async fn check_origin(limit: usize, data: &Bytes, digest: &str) -> Duration {
         active: Cell::default(),
         recovered: Cell::default(),
         rejected: Cell::default(),
+        rejections: Cell::default(),
     };
     let engine = DownloadEngine::default();
     tokio::time::timeout(Duration::from_secs(120), engine.download(&server, request))
@@ -150,5 +165,8 @@ async fn check_origin(limit: usize, data: &Bytes, digest: &str) -> Duration {
     assert_eq!(server.active.get(), 0);
     assert_eq!(engine.stats().active_connections, 0);
     assert!(std::fs::read(dest).unwrap().as_slice() == data.as_ref());
-    server.rejected.get().unwrap().elapsed()
+    (
+        server.rejected.get().unwrap().elapsed(),
+        server.rejections.get(),
+    )
 }

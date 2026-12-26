@@ -128,6 +128,13 @@ impl Budget {
         self.splits(url).is_some_and(Splits::interrupted)
     }
 
+    // Keep enough credit for every sibling if another request is rejected.
+    // The rejected range itself can spend one ordinary recovery.
+    pub(crate) fn recoverable_width(&self, url: &str, width: usize) -> usize {
+        self.splits(url)
+            .map_or(width, |slots| width.min(slots.reclaim.load(Relaxed) + 1))
+    }
+
     pub(crate) fn resumed_slots(&self, url: &str) -> usize {
         self.splits(url)
             .filter(|slots| slots.interrupted())
