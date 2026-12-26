@@ -18,20 +18,11 @@ use axlauncher_ui::{
     library::{self, Tone, button},
     open_quiet_dialog, px, v_flex,
 };
-use std::{cell::OnceCell, path::Path, rc::Rc};
-
-fn removed_instance_body(focus: Option<&FocusHandle>, window: &mut Window, cx: &mut App) -> Div {
-    let Some(focus) = focus.cloned() else {
-        return div();
-    };
-    // A nested editor or a newer dialog may now own the top of the stack.
-    window.defer(cx, move |window, cx| {
-        if focus.contains_focused(window, cx) {
-            window.close_dialog(cx);
-        }
-    });
-    div()
-}
+use std::{
+    cell::{Cell, OnceCell},
+    path::Path,
+    rc::Rc,
+};
 
 impl RootView {
     pub(in crate::panel) fn open_instance_settings(
@@ -48,6 +39,7 @@ impl RootView {
         let id = entry.id();
         let path = path.to_owned();
         let owner = Rc::new(OnceCell::<FocusHandle>::new());
+        let prompted = Rc::new(Cell::new(false));
         let scope = owner.clone();
         open_quiet_dialog(window, cx, move |dialog, window, cx| {
             let width = px(620.).min(window.viewport_size().width - px(48.));
@@ -56,8 +48,8 @@ impl RootView {
             let content = root
                 .update(cx, |v, cx| v.settings_body(&path, id, memory, cx))
                 .ok()
-                .flatten()
-                .unwrap_or_else(|| removed_instance_body(scope.get(), window, cx));
+                .flatten();
+            let content = dialog_body(content, scope.get(), &prompted, memory, window, cx);
             let cancel = editor.clone();
             dialog
                 .on_ok(|_, _, _| false)
@@ -144,7 +136,7 @@ impl RootView {
         library::settings_group(tr(cx, "instance-settings.runtime"), DesignIcon::Cpu, cx)
             .child(InstancePicker::new(self.java.clone(), entry, readonly))
             .children(isolation.map(|button| {
-                library::settings_row(
+                library::settings_row_with_hint(
                     tr(cx, "settings.paths.game"),
                     tr(cx, key),
                     button
@@ -297,6 +289,45 @@ impl RootView {
             b.disabled(true).tooltip(tr(cx, "instances.memory.finish"))
         })
     }
+}
+
+fn dialog_body(
+    content: Option<Div>,
+    focus: Option<&FocusHandle>,
+    prompted: &Rc<Cell<bool>>,
+    editor: Option<&Entity<MemoryEditor>>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    if let Some(content) = content {
+        prompted.set(false);
+        return content;
+    }
+    let body = v_flex()
+        .gap_3()
+        .child(
+            axlauncher_ui::Label::new(tr(cx, "instances.memory.instance-changed"))
+                .id("instance-changed"),
+        )
+        .children(editor.cloned());
+    let Some(focus) = focus.cloned() else {
+        return body;
+    };
+    if prompted.get() || editor.is_some_and(|editor| editor.read(cx).saving()) {
+        return body;
+    }
+    let prompted = prompted.clone();
+    let editor = editor.cloned();
+    // A nested editor or a newer dialog may now own the top of the stack.
+    window.defer(cx, move |window, cx| {
+        if focus.contains_focused(window, cx)
+            && !prompted.replace(true)
+            && allow_close(editor.as_ref(), window, cx)
+        {
+            window.close_dialog(cx);
+        }
+    });
+    body
 }
 
 fn allow_close(editor: Option<&Entity<MemoryEditor>>, window: &mut Window, cx: &mut App) -> bool {

@@ -153,7 +153,17 @@ pub fn settings_group_with_actions(
         .child(heading)
 }
 
-pub fn settings_row(
+pub fn settings_row(label: &'static str, control: impl crate::IntoElement) -> Div {
+    h_flex()
+        .w_full()
+        .min_w_0()
+        .gap_3()
+        .justify_between()
+        .child(div().text_sm().min_w_0().flex_1().child(label))
+        .child(control)
+}
+
+pub fn settings_row_with_hint(
     title: &'static str,
     hint: &'static str,
     control: impl crate::IntoElement,

@@ -89,7 +89,7 @@ impl RenderOnce for InstancePicker {
                 self.instance.location().directory(),
             ))
             .gap_1()
-            .child(gpui::library::settings_row(
+            .child(gpui::library::settings_row_with_hint(
                 tr(cx, "settings.java.title"),
                 hint,
                 h_flex()

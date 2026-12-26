@@ -8,7 +8,7 @@ use crate::i18n::{interpolate, tr};
 use axlauncher_core::desktop::settings::{MaximumHeap, MemoryAllocation, SettingsSnapshot};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, ConfirmationKind, Context, DesignIcon, Disableable, Div, Entity, Icon,
+    ActiveTheme, App, ConfirmationKind, Context, DesignIcon, Disableable, Div, Entity, Icon, Label,
     NotificationType, QuietTabs, Window, WindowExt, div, h_flex,
     library::{self, Tone, button},
     open_quiet_confirmation, quiet_toast,
@@ -41,6 +41,33 @@ impl MemoryEditor {
                 cx,
             )
         })
+    }
+
+    pub(in crate::panel) fn sync_instance(
+        &mut self,
+        current: Option<MemoryAllocation>,
+        locked: bool,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Target::Instance { global, readonly } = &mut self.target else {
+            return;
+        };
+        if *global == current && *readonly == locked {
+            return;
+        }
+        let refresh_default = *global != current && !self.manual && self.saved.is_none();
+        *global = current;
+        *readonly = locked;
+        if refresh_default && self.pending.is_none() {
+            self.reset(window, cx);
+        } else {
+            cx.notify();
+        }
+    }
+
+    pub(in crate::panel) fn saving(&self) -> bool {
+        self.pending.is_some()
     }
 
     pub(super) fn dirty(&self, cx: &App) -> bool {
@@ -155,7 +182,13 @@ impl MemoryEditor {
             .text_xs()
             .text_color(color)
             .child(Icon::new(icon).size_4())
-            .child(div().flex_1().min_w_0().child(message))
+            .child(
+                Label::new(message)
+                    .id("instance-memory-hint")
+                    .text_color(color)
+                    .flex_1()
+                    .min_w_0(),
+            )
     }
 
     fn cancel_clicked(
@@ -200,7 +233,8 @@ impl MemoryEditor {
             .pt_3()
             .gap_2()
             .child(
-                div()
+                Label::new(status)
+                    .id("instance-memory-status")
                     .min_w_0()
                     .flex_1()
                     .text_xs()
@@ -208,8 +242,7 @@ impl MemoryEditor {
                         cx.theme().primary
                     } else {
                         cx.theme().muted_foreground
-                    })
-                    .child(status),
+                    }),
             )
             .when(dirty, |row| {
                 row.child(

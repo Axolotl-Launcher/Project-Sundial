@@ -243,7 +243,7 @@ impl RootView {
             id: entry.id(),
         };
         let view = cx.weak_entity();
-        Some(MemoryEditor::instance(
+        let editor = MemoryEditor::instance(
             saved,
             self.settings.as_ref(),
             window,
@@ -251,7 +251,24 @@ impl RootView {
             move |expected, heap, cx| {
                 Self::start_instance_memory_edit(&edit, &view, expected, heap, cx)
             },
-        ))
+        );
+        let root = cx.entity();
+        let id = entry.id();
+        let directory = entry.location().directory().to_owned();
+        let sync = move |editor: &mut MemoryEditor,
+                         root: Entity<Self>,
+                         window: &mut Window,
+                         cx: &mut Context<'_, MemoryEditor>| {
+            let view = root.read(cx);
+            let present = view
+                .instances
+                .find(&directory)
+                .is_some_and(|entry| entry.id() == id);
+            let global = view.settings.as_ref().map(SettingsSnapshot::memory);
+            editor.sync_instance(global, !present || view.settings_readonly(), window, cx);
+        };
+        editor.update(cx, |_, cx| cx.observe_in(&root, window, sync).detach());
+        Some(editor)
     }
 
     fn start_instance_memory_edit(

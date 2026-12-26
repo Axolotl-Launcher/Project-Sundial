@@ -289,6 +289,7 @@ impl RootView {
             accounts.configure_sign_in(settings.as_ref())
         });
         self.settings = settings;
+        cx.notify();
     }
 }
 

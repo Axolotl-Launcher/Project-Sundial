@@ -5,8 +5,13 @@ use super::{
     DesktopLifecycle, Modifiers, VisualTestContext, click, library_window, profile, px, size, tr,
     wait_for, wait_until,
 };
-use axlauncher_core::desktop::settings::MaximumHeap;
-use axlauncher_ui::{ElementId, accessibility_snapshots};
+use axlauncher_core::desktop::{
+    instance_settings::{InstanceTarget, submit_rename},
+    settings::{GlobalHeap, MaximumHeap, MemoryAllocation},
+};
+use axlauncher_ui::{
+    ElementId, NotificationType, SharedString, WindowExt, accessibility_snapshots,
+};
 
 fn choose(window: &mut VisualTestContext, key: &'static str) {
     window.run_until_parked();
@@ -39,6 +44,128 @@ fn edit_heap(window: &mut VisualTestContext, digits: &str) {
     window.simulate_keystrokes("secondary-a");
     window.simulate_keystrokes(digits);
     window.run_until_parked();
+}
+
+fn visible_text(window: &mut VisualTestContext, text: &str) -> bool {
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        accessibility_snapshots(w).iter().any(|node| {
+            node.visible() && (node.label() == Some(text) || node.value() == Some(text))
+        })
+    })
+}
+
+#[test]
+fn instance_memory_external_rename_keeps_the_draft_until_discarded() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    click(&mut window, "tile-cover:Alpha");
+    click(&mut window, "navigate-home");
+    choose(&mut window, "home.more");
+    window.run_until_parked();
+    let settings = window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        accessibility_snapshots(w)
+            .into_iter()
+            .find(|node| {
+                node.visible()
+                    && node.role() == Some(gpui::Role::MenuItem)
+                    && node.label() == Some(tr(cx, "navigation.settings"))
+            })
+            .unwrap()
+            .bounds()
+    });
+    window.simulate_click(settings.center(), Modifiers::default());
+    wait_for(&mut window, "save-memory");
+    choose(&mut window, "instances.memory.manual");
+    edit_heap(&mut window, "1 5 3 6");
+    let rename = app.read(|cx| {
+        let view = view.read(cx);
+        let paths = view.paths.clone().unwrap();
+        let target = InstanceTarget::for_root(view.instances.selected().unwrap(), &paths).unwrap();
+        submit_rename(
+            target.into(),
+            paths,
+            lifecycle.events(),
+            "Renamed".into(),
+            Some("Renamed".into()),
+        )
+    });
+    let renamed = futures::executor::block_on(rename).unwrap();
+    let keep = app.read(|cx| tr(cx, "instances.memory.keep"));
+    wait_until(
+        &mut window,
+        "discard prompt after folder rename",
+        |window| visible_text(window, keep),
+    );
+    choose(&mut window, "instances.memory.keep");
+    window.run_until_parked();
+    let changed = app.read(|cx| tr(cx, "instances.memory.instance-changed"));
+    assert!(visible_text(&mut window, changed));
+    assert!(visible_text(&mut window, "1536"));
+    assert!(!visible_text(&mut window, keep));
+    assert!(!save_enabled(&mut window));
+    click(&mut window, "instance-settings-close");
+    choose(&mut window, "instances.memory.discard");
+    window.run_until_parked();
+    assert!(window.debug_bounds("instance-settings").is_none());
+    assert_eq!(profile::read(&renamed).unwrap().unwrap().memory(), None);
+    app.quit();
+}
+
+#[test]
+fn instance_memory_uses_live_global_value_without_replacing_manual_input() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    click(&mut window, "tile-cover:Alpha");
+    click(&mut window, "instance-detail-settings");
+    choose(&mut window, "instances.memory.manual");
+    edit_heap(&mut window, "1 5 3 6");
+    let client = app.read(|cx| view.read(cx).settings_client.clone().unwrap());
+    let (reply, _cancel) =
+        client.submit_global_heap(MemoryAllocation::Automatic, GlobalHeap::ManualMib(3072));
+    let commit = futures::executor::block_on(reply).unwrap().unwrap();
+    window.update(|w, cx| {
+        view.update(cx, |view, cx| {
+            view.apply_settings_commit(Some(&commit), w, cx)
+        });
+    });
+    let message =
+        |key| app.read(|cx| crate::i18n::interpolate(tr(cx, key), &[("value", "3072 MiB")]));
+    window.run_until_parked();
+    assert!(visible_text(
+        &mut window,
+        &message("instances.memory.override-hint")
+    ));
+    assert!(visible_text(&mut window, "1536"));
+    click(&mut window, "save-memory");
+    wait_until(&mut window, "manual save", |window| {
+        !save_enabled(window) && window.debug_bounds("cancel-memory").is_none()
+    });
+    choose(&mut window, "instances.memory.inherit");
+    click(&mut window, "save-memory");
+    wait_until(&mut window, "current inherited allocation", |window| {
+        visible_text(window, &message("instances.memory.inherited"))
+    });
+    assert!(visible_text(
+        &mut window,
+        &message("instances.memory.inherit-hint")
+    ));
+    let inherited = SharedString::from(message("instances.memory.inherited"));
+    window.update(|w, cx| {
+        assert_eq!(w.notifications(cx).len(), 2);
+        w.remove_notification1::<NotificationType>(
+            (inherited, NotificationType::Success as usize),
+            cx,
+        );
+    });
+    app.executor()
+        .advance_clock(std::time::Duration::from_secs(1));
+    window.run_until_parked();
+    window.update(|w, cx| assert_eq!(w.notifications(cx).len(), 1));
+    app.quit();
 }
 
 #[test]
