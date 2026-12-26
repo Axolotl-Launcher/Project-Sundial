@@ -321,3 +321,54 @@ fn medium_files_keep_five_useful_ranges_while_testing_the_path() {
     explicit.protocol = DownloadProtocol::Http2;
     assert!(Opening::new(&explicit, 6 * MIB).is_none());
 }
+
+#[test]
+fn one_cold_outlier_cannot_lock_four_similarly_paced_streams_at_five() {
+    let plan = Opening::new(&policy(32), 16 * MIB).unwrap();
+    let elapsed = Duration::from_millis(2100);
+    for sample in [
+        [196384, 98072, 98072, 98072, 0],
+        [245536, 98072, 98072, 0, 98073],
+        [196384, 196376, 65304, 32536, 98073],
+        [212768, 130840, 34412, 98072, 98072],
+    ] {
+        assert_eq!(plan.classify(sample, elapsed), Decision::Expand(32));
+    }
+    // This group has already committed over 1/16 of the file. Keeping
+    // the opening layout would leave more than half the file on one peer.
+    assert_eq!(
+        plan.classify([425760, 392984, 212760, 212760, 0], elapsed),
+        Decision::Expand(19)
+    );
+}
+
+#[test]
+fn one_healthy_cold_stream_is_not_enough_on_a_shared_link() {
+    let plan = Opening::new(&policy(32), 16 * MIB).unwrap();
+    for (sample, expected) in [
+        ([224, 208, 96, 16, 0], Decision::Reuse),
+        ([224, 32, 96, 96, 0], Decision::Reuse),
+        ([800, 480, 176, 144, 64], Decision::Keep),
+        ([720, 368, 48, 32, 48], Decision::Keep),
+    ] {
+        assert_eq!(
+            plan.classify(sample.map(|n| n * KIB), Duration::from_millis(2100)),
+            expected
+        );
+    }
+}
+
+#[test]
+fn a_missing_cold_stream_and_a_moving_one_get_different_probe_windows() {
+    let plan = Opening::new(&policy(32), 16 * MIB).unwrap();
+    let sample = |ms, bytes| {
+        plan.classify(
+            [212768, 196376, 114456, 114456, bytes],
+            Duration::from_millis(ms),
+        )
+    };
+    assert_eq!(sample(1200, 0), Decision::Sample);
+    assert_eq!(sample(1500, 0), Decision::Expand(32));
+    assert_eq!(sample(1500, 19664), Decision::Sample);
+    assert_eq!(sample(2100, 34412), Decision::Expand(32));
+}

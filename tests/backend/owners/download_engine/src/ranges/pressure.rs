@@ -120,7 +120,7 @@ impl Network for Origin {
 fn strict_origins_receive_one_excess_probe_then_reuse_the_accepted_capacity() {
     let data = Bytes::from(vec![7; 16 * 1024 * 1024]);
     let digest = sha1_smol::Sha1::from(&data).digest().to_string();
-    for limit in [4, 8, 16] {
+    for limit in [4, 5, 8, 16] {
         let (_, rejected, _) = paused(check_origin(limit, &data, &digest));
         assert_eq!(rejected, 1);
     }

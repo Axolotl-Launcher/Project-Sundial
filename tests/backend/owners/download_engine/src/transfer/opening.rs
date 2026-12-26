@@ -11,7 +11,7 @@ async fn each_wave_needs_successful_responses_before_another_can_start() {
     let origin = Url::parse("https://files.invalid/a").unwrap().origin();
     let other = Url::parse("https://files.invalid:8443/b").unwrap().origin();
     let mut slots = Vec::new();
-    for width in [5, 9, 17, 33, 65] {
+    for width in [5, 6, 9, 17, 33, 65] {
         fill(&origins, &origin, &mut slots, width).await;
         assert!(poll!(std::pin::pin!(origins.admit(&origin, None))).is_pending());
         assert!(poll!(std::pin::pin!(origins.admit(&other, None))).is_ready());

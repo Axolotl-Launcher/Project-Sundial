@@ -227,6 +227,21 @@ impl Opening {
         if uniform && fastest >= 64 * KIB && (close || caught_up || late && low >= fastest / 3) {
             return self.expand(fastest, fast);
         }
+        // One late handshake can outlive the entire sampling window. Require
+        // both leaders and two comparable cold streams before discounting it.
+        // A moving outlier may already be racing a backup. Give that
+        // request the full window before admitting the next group.
+        let missing = low == 0 && elapsed >= Duration::from_millis(1500);
+        // A partial record can put a peer just below either ratio.
+        let middle = a + b + c - high - low;
+        if (late || missing)
+            && (64 * KIB..1024 * KIB).contains(&fastest)
+            && head.min(warm).min(middle) + KIB >= fastest / 3
+            && high - middle <= (middle / 2).max(24 * KIB) + KIB
+            && high <= fastest + 24 * KIB
+        {
+            return self.expand(fastest, false);
+        }
         // A slow return path delays ACKs on every stream. Repeatedly
         // splitting the tail then crowds out the ACKs of the first group.
         let progressing = head + warm + a + b + c >= self.total / 16;

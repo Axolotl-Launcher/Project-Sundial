@@ -95,7 +95,13 @@ impl Window {
         state.received += 1;
         self.peak.record(state.responding);
         let step = if state.responding == state.width {
-            state.width - 1
+            // A full first group only proves five requests are safe. Let
+            // the sixth test the limit before releasing its three peers.
+            match state.width {
+                FIRST => 1,
+                6 => SHORT - state.width,
+                width => width - 1,
+            }
         } else if state.received >= state.width {
             // Small bodies may be gone by the time their peers get headers.
             // Increase more slowly when only cumulative evidence is available.

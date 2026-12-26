@@ -169,6 +169,7 @@ impl DownloadBody for TailBody {
 
 struct TailServer {
     data: Bytes,
+    split: bool,
     calls: RefCell<Vec<axlauncher_network_spi::ByteRange>>,
 }
 
@@ -197,10 +198,23 @@ impl Network for TailServer {
             .slice(interval.start as usize..interval.end as usize);
         let mut step = data.len();
         let mut fast_prefix = 0;
-        if interval.start == 0 {
+        // Keep the initial five ranges live until the last startup sample.
+        let slow = 9 * 1024 * KIB;
+        let initial = self.split && self.calls.borrow().len() <= 5;
+        if initial && interval.start == 0 {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+        if initial && interval.start == slow {
+            step = 1024;
+        } else if initial {
+            step = 16384;
+        } else if self.split && interval.start > slow && interval.start < slow + 64 * KIB {
+            // Return the requested interval only after startup has cut it.
+            tokio::time::sleep(Duration::from_millis(1700)).await;
+        } else if !self.split && interval.start == 0 {
             fast_prefix = data.len() - 48 * 1024;
             step = 256;
-        } else if interval.start < 512 * KIB {
+        } else if !self.split && interval.start < 512 * KIB {
             // The primary keeps writing while the same-origin backup connects.
             tokio::time::sleep(Duration::from_millis(350)).await;
         }
@@ -220,8 +234,8 @@ impl Network for TailServer {
     }
 }
 
-async fn tail_case() {
-    let size = 4 * 1024 * KIB;
+async fn tail_case(split: bool) {
+    let size = if split { 16 } else { 4 } * 1024 * KIB;
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("download");
     let server = TailServer {
@@ -232,10 +246,11 @@ async fn tail_case() {
             .collect::<Vec<_>>()
             .into(),
         calls: RefCell::default(),
+        split,
     };
     let hash = sha1_smol::Sha1::from(&server.data).digest().to_string();
     let engine = DownloadEngine::new(DownloadPolicy {
-        connections_per_file: NonZeroUsize::new(8).unwrap(),
+        connections_per_file: NonZeroUsize::new(if split { 32 } else { 8 }).unwrap(),
         ..DownloadPolicy::default()
     });
     let mut request = job(&dest, &[PRIMARY], size);
@@ -249,7 +264,9 @@ async fn tail_case() {
         || true,
         &written,
     );
-    let deadline = Duration::from_secs(8);
+    // The largest healthy stripe can take over nine seconds at 160 KiB/s.
+    // The orphaned prefix takes over a minute at 10 KiB/s.
+    let deadline = Duration::from_secs(if split { 20 } else { 8 });
     let result = tokio::time::timeout(deadline, download).await;
     let calls = server.calls.into_inner();
     result
@@ -260,14 +277,32 @@ async fn tail_case() {
     assert_eq!(engine.stats().hedges_won, 1);
     assert_eq!(engine.stats().active_connections, 0);
     assert_eq!(engine.stats().hedges_active, 0);
-    assert!(
-        calls
+    if split {
+        let first = calls[4];
+        let hedge = calls
             .iter()
-            .any(|r| r.start > 464 * KIB && r.end == 512 * KIB)
-    );
+            .position(|r| r.start > first.start && r.end == first.end)
+            .unwrap();
+        assert!(
+            calls[hedge + 1..]
+                .iter()
+                .any(|r| r.start > calls[hedge].start && r.start < first.end)
+        );
+    } else {
+        assert!(
+            calls
+                .iter()
+                .any(|r| r.start > 464 * KIB && r.end == 512 * KIB)
+        );
+    }
 }
 
 #[test]
 fn a_fast_prefix_cannot_hide_a_trickling_last_buffer() {
-    paused(tail_case());
+    paused(tail_case(false));
+}
+
+#[test]
+fn a_split_during_backup_dispatch_does_not_orphan_the_slow_prefix() {
+    paused(tail_case(true));
 }
