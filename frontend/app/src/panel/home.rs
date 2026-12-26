@@ -14,6 +14,9 @@ use crate::i18n::tr;
 
 use super::RootView;
 
+mod calendar;
+mod scroll_list;
+use scroll_list::{scroll_list, scrollbar};
 mod hero;
 mod info;
 mod inventory;
@@ -101,8 +104,10 @@ impl Section {
 struct WidgetLayout {
     saving: bool,
     editing: bool,
-    month: Option<jiff::civil::Date>,
+    calendar_day: Option<jiff::civil::Date>,
     table: bool,
+    pinned_list: bool,
+    pinned_scroll: axlauncher_ui::ScrollHandle,
 }
 
 /// Quick Play data, page content and scroll position.
@@ -149,15 +154,14 @@ struct Geometry {
 impl Geometry {
     fn section(self, window: &Window) -> (Div, Pixels) {
         let layout = axlauncher_ui::PageLayout::new(window);
-        let right = self.inset + px(68.);
-        let width = layout.content_width() + layout.inset() * 2. - self.inset - right;
+        let inset = self.inset.max(SWITCHER_END + SWITCHER_CELL + px(16.));
+        let width = layout.content_width() + layout.inset() * 2. - inset * 2.;
         let section = v_flex()
             .w_full()
             .min_h(self.page)
             .flex_shrink_0()
             .pt(sticky::HEIGHT + px(36.))
-            .pl(self.inset)
-            .pr(right)
+            .px(inset)
             .pb_8();
         (section, width)
     }
@@ -305,6 +309,24 @@ impl RootView {
             cx.notify();
         }
     }
+}
+
+fn hero_button(button: Button) -> Button {
+    dock_button(button)
+        .h(px(48.))
+        .px(px(23.))
+        .icon_size(px(20.))
+        .text_size(px(17.))
+}
+
+pub(super) fn dock_button(button: Button) -> Button {
+    button
+        .h(px(44.))
+        .rounded(px(12.))
+        .px(px(20.))
+        .text_size(px(15.))
+        .icon_size(px(17.))
+        .content_gap(px(8.))
 }
 
 /// A section's large heading.

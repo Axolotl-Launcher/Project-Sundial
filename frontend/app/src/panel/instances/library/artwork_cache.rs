@@ -7,7 +7,7 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::{
     AnyElement, App, Div, FontWeight, Image, ImageFormat, Img, IntoElement, ObjectFit, Pixels, div,
-    img, library, project_cover, px,
+    h_flex, img, library, project_cover, px,
 };
 use axlauncher_ui::{RenderImage, Task, defer_drop_image, kit::base::ElementExt as _, prelude::*};
 use std::{
@@ -18,6 +18,8 @@ use std::{
     sync::Arc,
 };
 
+use super::cube_cover::default_cover;
+
 const BANNER_RADIUS: Pixels = px(13.);
 
 fn rounded_image(image: Img, radius: Pixels) -> Img {
@@ -27,18 +29,15 @@ fn rounded_image(image: Img, radius: Pixels) -> Img {
         .rounded(radius)
 }
 
-fn banner_cover(image: Option<Img>) -> Div {
+fn banner_cover(image: Img) -> Div {
     div()
         .relative()
         .w_full()
         .rounded(BANNER_RADIUS)
         .overflow_hidden()
-        .when_some(image, |frame, image| {
-            frame
-                .text_color(library::banner_text())
-                .child(rounded_image(image, BANNER_RADIUS))
-                .child(library::banner_shade().rounded(BANNER_RADIUS))
-        })
+        .text_color(library::banner_text())
+        .child(rounded_image(image, BANNER_RADIUS))
+        .child(library::banner_shade().rounded(BANNER_RADIUS))
 }
 
 #[derive(Clone, PartialEq, Eq, Hash)]
@@ -285,11 +284,11 @@ impl Artwork {
     }
 
     pub(super) fn instance_art(&self, entry: &Instance, large: bool, cx: &App) -> (Div, Div) {
-        let image = self.image(entry, InstanceArt::Cover).map(img);
+        let image = self.cover(entry);
         let cover = if large {
             banner_cover(image)
         } else {
-            project_cover(image, cx)
+            project_cover(Some(image), cx)
         };
         (
             self.track(cover, entry, InstanceArt::Cover),
@@ -297,9 +296,12 @@ impl Artwork {
         )
     }
 
-    pub(super) fn cover(&self, entry: &Instance) -> Option<Img> {
-        self.image(entry, InstanceArt::Cover)
-            .map(|image| img(image).size_full().object_fit(ObjectFit::Cover))
+    pub(super) fn cover(&self, entry: &Instance) -> Img {
+        let image = self
+            .image(entry, InstanceArt::Cover)
+            .map(img)
+            .unwrap_or_else(|| img(default_cover(entry)));
+        image.size_full().object_fit(ObjectFit::Cover)
     }
 
     pub(super) fn instance_badge(&self, entry: &Instance, large: bool, cx: &App) -> Div {
@@ -326,6 +328,21 @@ impl Artwork {
             .text_size(px(if large { 28. } else { 19. }))
             .when(icon.is_none(), |v| v.child(initials))
             .children(icon.map(|image| rounded_image(image, radius - px(2.))));
+        self.track(badge, entry, InstanceArt::Icon)
+    }
+
+    pub(super) fn calendar_icon(&self, entry: &Instance, cx: &App) -> Div {
+        let icon = self.image(entry, InstanceArt::Icon);
+        let badge = h_flex()
+            .size(px(28.))
+            .flex_shrink_0()
+            .justify_center()
+            .rounded(px(6.))
+            .bg(axlauncher_ui::SurfaceLevels::current(cx).card)
+            .text_xs()
+            .font_weight(FontWeight::BOLD)
+            .when(icon.is_none(), |v| v.child(initials(entry)))
+            .children(icon.map(|image| rounded_image(img(image), px(6.))));
         self.track(badge, entry, InstanceArt::Icon)
     }
 

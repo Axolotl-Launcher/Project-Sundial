@@ -11,7 +11,7 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::{
     Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, ElementId, QuietMenu,
-    QuietMenuItem, WeakEntity, Window, WindowExt, library, px, quiet_dropdown,
+    QuietMenuItem, Styled, WeakEntity, Window, WindowExt, library, px, quiet_dropdown,
 };
 
 use super::{RootView, recent::version_text};
@@ -68,6 +68,7 @@ impl RootView {
         library::button("quick-play", library::Tone::Strong, cx)
             .icon(DesignIcon::Play)
             .label(tr(cx, action))
+            .rounded_full()
             .tooltip(tr(cx, reason.unwrap_or(action)))
             .disabled(reason.is_some())
             .on_click(cx.listener(move |view, _, window, cx| {

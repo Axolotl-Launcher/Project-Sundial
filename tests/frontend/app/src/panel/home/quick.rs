@@ -94,6 +94,25 @@ fn recent_worlds_keep_their_own_instance_and_local_tabs_follow_selection() {
 }
 
 #[test]
+fn switching_to_a_saved_world_keeps_the_tabs_in_place() {
+    let tmp = crate::test_tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(tmp.path()).unwrap();
+    let profiles = data.path(DataPath::Profiles);
+    let empty = profile::create(profiles, "Empty", Game::new("1.21.1")).unwrap();
+    let saved = profile::create(profiles, "Saved", Game::new("1.21.4")).unwrap();
+    village(&saved, 200);
+    with_home(data, |test, view| {
+        let mut position = |directory| {
+            view.update(test, |root, cx| root.select_instance(directory, cx));
+            test.run_until_parked();
+            test.update(|w, cx| w.draw(cx).clear(cx));
+            test.debug_bounds("home-tabs-track").unwrap().origin
+        };
+        assert_eq!(position(empty), position(saved));
+    });
+}
+
+#[test]
 fn recent_servers_use_the_last_visiting_instance_without_pinning_the_address() {
     let tmp = crate::test_tempfile::tempdir().unwrap();
     let data = DataDir::isolated(tmp.path()).unwrap();

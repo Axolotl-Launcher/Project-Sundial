@@ -41,6 +41,7 @@ struct Item {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Shape {
     Segmented,
+    Capsule,
     Folder,
 }
 
@@ -61,6 +62,11 @@ impl QuietTabs {
     /// An inset selector whose selected segment shows its caption beside the icon.
     pub fn segmented(id: impl Into<ElementId>) -> Self {
         Self::new(id, Shape::Segmented)
+    }
+
+    /// A translucent, borderless selector for tabs over cover artwork.
+    pub fn capsule(id: impl Into<ElementId>) -> Self {
+        Self::new(id, Shape::Capsule)
     }
 
     /// A row of folder tabs whose selected tab merges into the surface below.
@@ -142,7 +148,7 @@ impl RenderOnce for QuietTabs {
                     on_change: on_change.clone(),
                 };
                 match shape {
-                    Shape::Segmented => segment(tab, item, &indicator, cx),
+                    Shape::Segmented | Shape::Capsule => segment(tab, item, &indicator, shape, cx),
                     Shape::Folder => folder_tab(tab, item, cx),
                 }
             })
@@ -154,6 +160,17 @@ impl RenderOnce for QuietTabs {
                     indicator,
                     SEGMENT_RADIUS,
                     SEGMENT_TRACK_PADDING,
+                    1.,
+                    None,
+                ))
+                .children(tabs)
+                .into_any_element(),
+            Shape::Capsule => capsule_track(list, cx)
+                .child(selection_indicator(
+                    indicator,
+                    SEGMENT_HEIGHT / 2.,
+                    CAPSULE_INSET,
+                    0.76,
                     None,
                 ))
                 .children(tabs)
@@ -210,11 +227,31 @@ fn segmented_track(list: Tabs, cx: &App) -> Tabs {
         .border_color(theme.border)
 }
 
-fn segment(spec: TabSpec, item: Item, indicator: &SelectionBounds, cx: &App) -> AnyElement {
+const CAPSULE_INSET: crate::Pixels = px(3.);
+
+fn capsule_track(list: Tabs, cx: &App) -> Tabs {
+    list.items_center()
+        .gap(SEGMENT_GAP)
+        .h(SEGMENT_TRACK_HEIGHT)
+        .p(CAPSULE_INSET)
+        .rounded_full()
+        .bg(cx.theme().tab_bar_segmented.opacity(0.46))
+}
+
+fn segment(
+    spec: TabSpec,
+    item: Item,
+    indicator: &SelectionBounds,
+    shape: Shape,
+    cx: &App,
+) -> AnyElement {
+    let capsule = shape == Shape::Capsule;
     let colors = Palette::current(cx).colors();
     let selected = spec.selected;
     let foreground = if selected {
         cx.theme().foreground
+    } else if capsule {
+        cx.theme().sidebar_foreground
     } else {
         cx.theme().muted_foreground
     };
@@ -238,11 +275,16 @@ fn segment(spec: TabSpec, item: Item, indicator: &SelectionBounds, cx: &App) -> 
         });
     base_tab(spec, item.label, cx)
         .h(SEGMENT_HEIGHT)
-        .px(SEGMENT_INSET)
-        .rounded(SEGMENT_RADIUS)
+        .px(if capsule { px(12.) } else { SEGMENT_INSET })
+        .rounded(if capsule {
+            SEGMENT_HEIGHT / 2.
+        } else {
+            SEGMENT_RADIUS
+        })
         .when(selected, |tab| {
             let indicator = indicator.clone();
-            tab.on_prepaint(move |bounds, _, _| indicator.set(Some(bounds.dilate(px(1.)))))
+            let expansion = if capsule { px(0.) } else { px(1.) };
+            tab.on_prepaint(move |bounds, _, _| indicator.set(Some(bounds.dilate(expansion))))
         })
         .when(!selected, |tab| tab.hover(move |style| style.bg(hover)))
         .child(content)

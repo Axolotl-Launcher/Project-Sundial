@@ -7,7 +7,8 @@ use gpui::{TestAppContext, VisualTestContext};
 
 #[cfg(debug_assertions)]
 #[test]
-fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
+fn welcome_cover_leads_to_the_instance_library_and_discover() -> gpui::Result<()> {
+    use crate::panel::shell::Page;
     let root = crate::test_tempfile::tempdir()?;
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
@@ -20,6 +21,67 @@ fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
         })
     })?;
     let mut test = VisualTestContext::from_window(handle, &app);
+    for (width, palette) in [(1200., Palette::Dark), (720., Palette::Light)] {
+        test.simulate_resize(axlauncher_ui::size(px(width), px(640.)));
+        test.run_until_parked();
+        test.update(|w, cx| {
+            palette.apply(cx);
+            w.draw(cx).clear(cx);
+        });
+        let cover = test.debug_bounds("home-welcome-cover").unwrap();
+        let button = test.debug_bounds("home-empty-primary").unwrap();
+        let browse = test.debug_bounds("home-empty-browse").unwrap();
+        let account = test.debug_bounds("home-add-account").unwrap();
+        assert_eq!(button.size.height, px(44.));
+        assert_eq!(
+            account.center().y,
+            browse.center().y,
+            "{width}: {account:?} {browse:?} {button:?}"
+        );
+        assert_eq!(account.size.height, px(56.));
+        assert!(account.right() < browse.left());
+        assert!(browse.left() >= cover.left() && browse.right() < button.left());
+        assert_eq!(browse.top(), button.top());
+        assert_eq!(browse.size.height, button.size.height);
+        assert!(button.left() > cover.center().x && button.top() > cover.center().y);
+        assert!(button.right() <= cover.right() && button.bottom() <= cover.bottom());
+        assert!(test.debug_bounds("home-play").is_none());
+    }
+    let action = test.debug_bounds("home-empty-primary").unwrap();
+    test.simulate_click(action.center(), gpui::Modifiers::default());
+    test.run_until_parked();
+    app.read(|cx| assert!(view.read(cx).instances_page_is_open()));
+    let home = test.debug_bounds("navigate-home").unwrap();
+    test.simulate_click(home.center(), gpui::Modifiers::default());
+    test.run_until_parked();
+    test.update(|w, cx| w.draw(cx).clear(cx));
+    let browse = test.debug_bounds("home-empty-browse").unwrap();
+    test.simulate_click(browse.center(), gpui::Modifiers::default());
+    app.read(|cx| assert_eq!(view.read(cx).page, Page::Discover));
+    app.quit();
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let day = calendar::tests::seed_calendar(&data);
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (handle, view) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
+        })
+    })?;
+    let mut test = VisualTestContext::from_window(handle, &app);
+    view.update(&mut test, |root, cx| {
+        root.home.widgets.calendar_day = Some(day);
+        root.refresh_home(false, cx);
+    });
     test.simulate_resize(axlauncher_ui::size(px(1512.), px(1050.)));
     test.run_until_parked();
     test.update(|w, cx| w.draw(cx).clear(cx));
@@ -37,6 +99,7 @@ fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
             |n| n.path().last() == Some(&axlauncher_ui::ElementId::from("navigate-downloads"))
         ));
     });
+    calendar::tests::check_calendar(&mut test, &view);
     check_upward_scroll(&mut test, &app, &view);
     check_feed_scroll(&mut test, &app, &view);
     app.quit();
@@ -263,7 +326,23 @@ fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
     });
     test.run_until_parked();
     test.update(|w, cx| w.draw(cx).clear(cx));
-    assert!(test.debug_bounds("home-instance-arrow").unwrap().size.width >= px(44.));
+    let picker = test.debug_bounds("home-instance-picker").unwrap();
+    assert_tab_alignment(&mut test);
+    let arrow = test.debug_bounds("home-instance-arrow").unwrap();
+    let name = test.debug_bounds("home-instance-name").unwrap();
+    assert!(arrow.size.width >= px(44.));
+    assert!(name.left() - picker.left() >= px(12.));
+    assert!(name.top() - picker.top() >= px(5.));
+    assert!(picker.right() - arrow.right() >= px(7.));
+    let play = test.debug_bounds("home-play").unwrap();
+    let content = test.debug_bounds("home-instance-content").unwrap();
+    let account = test.debug_bounds("home-add-account").unwrap();
+    assert_eq!(play.size.height, px(48.));
+    assert_eq!(play.left() - content.right(), px(12.));
+    assert_eq!(account.size.height, px(56.));
+    assert_eq!(content.size.height, play.size.height);
+    assert_eq!(content.top(), play.top());
+    assert!((account.center().y - play.center().y).abs() <= px(1.));
     for (trigger, label, path) in [
         ("home-instance-name", "Second", second),
         ("home-instance-arrow", "First", first),
@@ -272,6 +351,14 @@ fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
     }
     app.quit();
     Ok(())
+}
+
+#[cfg(debug_assertions)]
+fn assert_tab_alignment(test: &mut VisualTestContext) {
+    let tabs = test.debug_bounds("home-tabs-track").unwrap();
+    let rows = test.debug_bounds("home-recent-content").unwrap();
+    assert_eq!(tabs.left(), rows.left());
+    assert_eq!(tabs.size.height, px(38.));
 }
 
 #[cfg(debug_assertions)]

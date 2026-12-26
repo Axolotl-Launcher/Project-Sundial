@@ -10,6 +10,7 @@ use axlauncher_core::desktop::{
     launching::quick::{Destination, World},
     settings::Server,
 };
+use axlauncher_ui as gpui;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DesignIcon, Div, ElementId, FontWeight, Icon,
@@ -73,17 +74,18 @@ impl RootView {
         instance: &Instance,
         time: u64,
         cx: &mut Context<'_, Self>,
-    ) -> axlauncher_ui::Stateful<Div> {
+    ) -> AnyElement {
         let directory = instance.location().directory().to_owned();
         let group: axlauncher_ui::SharedString =
             format!("home-recent:{}", directory.display()).into();
         let selected = self.instances.is_selected(&directory);
-        let raised = SurfaceLevels::current(cx).raised.opacity(0.72);
-        let play = self.library_play(instance, false, cx);
+        let play = self
+            .library_play_with_tone(instance, false, axlauncher_ui::library::Tone::Primary, cx)
+            .font_weight(FontWeight::BOLD);
         let identity = row_identity(instance, cx);
         let ago = elapsed(instance.play_history().1, time, cx);
         let chosen = directory;
-        h_flex()
+        let row = h_flex()
             .id(ElementId::Name(group.clone()))
             .group(group.clone())
             .h(px(70.))
@@ -91,8 +93,6 @@ impl RootView {
             .gap_4()
             .rounded(px(16.))
             .cursor_pointer()
-            .when(selected, |row| row.bg(raised))
-            .hover(move |style| style.bg(raised))
             .on_click(cx.listener(move |view, _, _, cx| view.select_instance(chosen.clone(), cx)))
             .child(self.instance_icon(instance, false, cx).size(px(48.)))
             .child(identity)
@@ -103,12 +103,13 @@ impl RootView {
                     .text_color(cx.theme().foreground)
                     .child(ago),
             )
-            .child(
-                div()
-                    .invisible()
-                    .group_hover(group, |style| style.visible())
-                    .child(play),
-            )
+            .child(row_action(group.clone(), play));
+        RecentRow {
+            row,
+            group,
+            selected,
+        }
+        .into_any_element()
     }
 }
 
@@ -204,11 +205,13 @@ impl QuickTarget<'_> {
         cx: &App,
         button: impl FnOnce(Destination, bool) -> AnyElement,
     ) -> AnyElement {
-        let (name, detail, kind, art, destination, busy, last) = match self {
+        let (name, detail, kind, mode, art, destination, busy, last) = match self {
             Self::World(w) => (
                 &w.name,
-                mode(w, cx),
+                w.day
+                    .map(|day| interpolate(tr(cx, "home.day"), &[("day", &day.to_string())])),
                 "home.world",
+                world_mode(w),
                 world_icon(w),
                 Destination::world(&w.folder),
                 w.busy,
@@ -216,8 +219,9 @@ impl QuickTarget<'_> {
             ),
             Self::Server(s, last, detail) => (
                 &s.name,
-                detail,
+                Some(detail),
                 "home.server",
+                None,
                 Icon::new(DesignIcon::Server)
                     .size(px(22.))
                     .into_any_element(),
@@ -234,15 +238,61 @@ impl QuickTarget<'_> {
             owner.location().directory().display(),
             target.arguments()
         );
-        let detail = match hint {
-            Some(hint) => format!("{hint}  ·  {detail}"),
-            None => detail,
+        let detail = match (hint, detail) {
+            (Some(hint), Some(detail)) => Some(format!("{hint}  ·  {detail}")),
+            (hint, detail) => hint.or(detail),
         };
         let play = button(target, busy);
-        let identity = identity(name, kind, detail, cx);
+        let identity = identity(name, kind, mode, detail, cx);
         let last = last.map(|last| elapsed(Some(last), time, cx));
         quick_row(id, art, identity, last, play, cx)
     }
+}
+
+#[derive(IntoElement)]
+struct RecentRow {
+    row: axlauncher_ui::Stateful<Div>,
+    group: axlauncher_ui::SharedString,
+    selected: bool,
+}
+
+impl axlauncher_ui::RenderOnce for RecentRow {
+    fn render(self, window: &mut axlauncher_ui::Window, cx: &mut App) -> impl IntoElement {
+        use axlauncher_ui::kit::base::{Transition, transition};
+        let hover = window.use_keyed_state(
+            (ElementId::Name(self.group.clone()), "hover"),
+            cx,
+            |_, _| false,
+        );
+        let amount = transition(
+            (self.group, "fill"),
+            f32::from(*hover.read(cx)),
+            Transition::new(std::time::Duration::from_millis(140)),
+            window,
+            cx,
+        );
+        let opacity = if self.selected {
+            0.52 + 0.10 * amount
+        } else {
+            0.72 * amount
+        };
+        self.row
+            .bg(SurfaceLevels::current(cx).raised.opacity(opacity))
+            .on_hover(move |over, window, cx| {
+                hover.update(cx, |value, _| *value = *over);
+                window.refresh();
+            })
+    }
+}
+
+fn row_action(group: axlauncher_ui::SharedString, play: impl IntoElement) -> Div {
+    h_flex()
+        .w(px(108.))
+        .flex_shrink_0()
+        .justify_end()
+        .invisible()
+        .group_hover(group, |style| style.visible())
+        .child(play)
 }
 
 fn quick_row(
@@ -254,7 +304,7 @@ fn quick_row(
     cx: &App,
 ) -> AnyElement {
     let group: axlauncher_ui::SharedString = id.into();
-    h_flex()
+    let row = h_flex()
         .id(axlauncher_ui::ElementId::Name(group.clone()))
         .group(group.clone())
         .gap_4()
@@ -262,7 +312,6 @@ fn quick_row(
         .h(px(70.))
         .flex_shrink_0()
         .rounded(px(16.))
-        .hover(|s| s.bg(SurfaceLevels::current(cx).raised.opacity(0.8)))
         .child(
             h_flex()
                 .size(px(48.))
@@ -273,46 +322,46 @@ fn quick_row(
                 .child(art),
         )
         .child(identity)
-        .children(last.map(|text| div().text_sm().child(text)))
-        .child(
-            div()
-                .invisible()
-                .group_hover(group, |s| s.visible())
-                .child(play),
-        )
-        .into_any_element()
+        .children(last.map(|text| div().flex_shrink_0().text_sm().child(text)))
+        .child(row_action(group.clone(), play));
+    RecentRow {
+        row,
+        group,
+        selected: false,
+    }
+    .into_any_element()
 }
 
 fn world_icon(world: &World) -> AnyElement {
     match &world.icon {
-        Some(path) => img(path.clone()).size_full().into_any_element(),
+        Some(path) => img(path.clone())
+            .size_full()
+            .rounded(px(10.))
+            .into_any_element(),
         None => Icon::new(DesignIcon::Globe)
             .size(px(22.))
             .into_any_element(),
     }
 }
 
-fn mode(world: &World, cx: &App) -> String {
-    let key = match world.mode {
+fn world_mode(world: &World) -> Option<&'static str> {
+    Some(match world.mode {
         _ if world.hardcore => "home.hardcore",
         Some(0) => "home.survival",
         Some(1) => "home.creative",
         Some(2) => "home.adventure",
         Some(3) => "home.spectator",
-        _ => "home.world",
-    };
-    let mut text = tr(cx, key).to_owned();
-    if let Some(day) = world.day {
-        text.push_str("  ·  ");
-        text.push_str(&interpolate(
-            tr(cx, "home.day"),
-            &[("day", &day.to_string())],
-        ));
-    }
-    text
+        _ => return None,
+    })
 }
 
-fn identity(name: &str, kind: &'static str, detail: String, cx: &App) -> Div {
+fn identity(
+    name: &str,
+    kind: &'static str,
+    mode: Option<&'static str>,
+    detail: Option<String>,
+    cx: &App,
+) -> Div {
     let title = h_flex()
         .gap_2()
         .child(
@@ -322,12 +371,19 @@ fn identity(name: &str, kind: &'static str, detail: String, cx: &App) -> Div {
                 .font_weight(FontWeight::BOLD)
                 .child(name.to_owned()),
         )
-        .child(tag("kind", TagKind::Neutral, tr(cx, kind), cx));
-    v_flex().flex_1().min_w_0().child(title).child(
-        div()
-            .truncate()
-            .text_sm()
-            .text_color(cx.theme().muted_foreground)
-            .child(detail),
-    )
+        .child(tag("kind", TagKind::Neutral, tr(cx, kind), cx).flex_shrink_0())
+        .children(
+            mode.map(|key| tag("world-mode", TagKind::Neutral, tr(cx, key), cx).flex_shrink_0()),
+        );
+    v_flex()
+        .flex_1()
+        .min_w_0()
+        .child(title)
+        .children(detail.map(|detail| {
+            div()
+                .truncate()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .child(detail)
+        }))
 }

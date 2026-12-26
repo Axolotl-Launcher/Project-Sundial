@@ -250,6 +250,11 @@ path = "frontend/ui/assets/catalog/bbsmc.ico"
 SPDX-FileCopyrightText = "BBSMC"
 SPDX-License-Identifier = "LicenseRef-Catalog-Marks"
 
+[[annotations]]
+path = ["frontend/ui/assets/home-cubes.webp", "frontend/app/assets/cube-covers/*.webp"]
+SPDX-FileCopyrightText = "2026 Axolotl Team"
+SPDX-License-Identifier = "GPL-3.0-only"
+
 # Provider artwork from Axolotl's multiplayer assets and https://www.natfrp.com/favicon.ico.
 [[annotations]]
 path = "frontend/ui/assets/rooms/terracotta.webp"

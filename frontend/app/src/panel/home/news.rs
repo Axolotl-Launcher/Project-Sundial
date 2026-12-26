@@ -39,6 +39,7 @@ pub(super) struct Feed {
     loading: bool,
     error: Option<NewsError>,
     expanded: bool,
+    release_scroll: axlauncher_ui::ScrollHandle,
 }
 
 impl Feed {
@@ -52,6 +53,7 @@ impl Feed {
             loading: false,
             error: None,
             expanded: false,
+            release_scroll: axlauncher_ui::ScrollHandle::new(),
         }
     }
 

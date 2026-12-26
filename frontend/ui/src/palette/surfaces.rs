@@ -62,7 +62,7 @@ fn shadow(color: u32, y: f32, blur: f32, spread: f32) -> BoxShadow {
 pub fn panel_shadow(cx: &App) -> Vec<BoxShadow> {
     if cx.theme().is_dark() {
         vec![
-            shadow(0xFFFFFF0D, 0., 0., 0.6),
+            shadow(0xDEE2EC0D, 0., 0., 0.6),
             shadow(0x00000011, 3., 5., 0.),
             shadow(0x00000044, 10., 18., -8.),
         ]
@@ -79,7 +79,7 @@ pub fn panel_shadow(cx: &App) -> Vec<BoxShadow> {
 pub fn control_shadow(cx: &App) -> Vec<BoxShadow> {
     if cx.theme().is_dark() {
         vec![
-            shadow(0xFFFFFF12, 0., 0., 0.6),
+            shadow(0xDEE2EC12, 0., 0., 0.6),
             shadow(0x00000022, 2., 4., 0.),
         ]
     } else {

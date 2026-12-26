@@ -47,16 +47,15 @@ impl Placement {
             .font_weight(weight)
             .text_color(cx.theme().foreground)
             .child(instance.name().to_owned());
+        let hero = matches!(self, Self::Hero(_));
+        let fill = axlauncher_ui::SurfaceLevels::current(cx).card;
         let arrow = h_flex()
             .debug_selector(|| "home-instance-arrow".into())
             .size(px(side))
             .flex_shrink_0()
             .justify_center()
             .rounded_full()
-            .bg(axlauncher_ui::SurfaceLevels::current(cx).card)
-            .shadow(axlauncher_ui::control_shadow(cx))
-            .border_1()
-            .border_color(cx.theme().border)
+            .bg(if hero { fill.opacity(0.48) } else { fill })
             .child(
                 Icon::new(DesignIcon::ChevronDown)
                     .size(px(glyph))
@@ -70,11 +69,12 @@ impl Placement {
                 instance.name()
             ))
             .debug_selector(move || id.into())
-            .h((size * 1.2).max(px(side)))
+            .h((size * 1.2).max(px(side)) + px(if hero { 12. } else { 0. }))
             .min_w_0()
             .max_w_full()
             .p_0()
-            .rounded(px(12.))
+            .when(hero, |button| button.pl(px(14.)).pr(px(8.)))
+            .rounded(px(if hero { 16. } else { 12. }))
             .child(h_flex().min_w_0().gap(px(gap)).child(name).child(arrow))
     }
 }
@@ -86,12 +86,17 @@ impl RootView {
         placement: Placement,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
+        let hero = matches!(placement, Placement::Hero(_));
         let trigger = placement.trigger(instance, cx);
         let root = cx.weak_entity();
         let dropdown = quiet_dropdown(trigger, Anchor::TopLeft, false, move |menu, window, cx| {
             Self::open_picker(&root, menu, window, cx)
         });
-        h_flex().min_w_0().child(dropdown).into_any_element()
+        h_flex()
+            .min_w_0()
+            .when(hero, |row| row.ml(px(-14.)).mt(px(-6.)))
+            .child(dropdown)
+            .into_any_element()
     }
 
     fn open_picker(

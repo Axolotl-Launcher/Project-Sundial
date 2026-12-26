@@ -3,11 +3,21 @@
 
 //! Home's launch dock and the current instance's version block.
 
+use std::sync::{Arc, LazyLock};
+
 use crate::{
-    ActiveTheme, App, Div, FontWeight, Hsla, Img, InteractiveElement, IntoElement, Palette,
-    ParentElement, SharedString, Styled, SurfaceLevels, div, h_flex, linear_color_stop,
-    linear_gradient, px, relative, rgb, tokens, v_flex,
+    ActiveTheme, App, Div, FontWeight, Hsla, Image, ImageFormat, Img, InteractiveElement,
+    IntoElement, ObjectFit, Palette, ParentElement, SharedString, Styled, StyledImage as _,
+    SurfaceLevels, div, h_flex, img, linear_color_stop, linear_gradient, px, relative, rgb, tokens,
+    v_flex,
 };
+
+static WELCOME_COVER: LazyLock<Arc<Image>> = LazyLock::new(|| {
+    Arc::new(Image::from_bytes(
+        ImageFormat::Webp,
+        include_bytes!("../../assets/home-cubes.webp").to_vec(),
+    ))
+});
 
 const DARK_WASH: &[(f32, f32)] = &[
     (0., 0.94),
@@ -43,14 +53,27 @@ const LIGHT_FADE: &[(f32, f32)] = &[
     (1., 1.),
 ];
 
+fn home_artwork(artwork: Option<Img>, empty_library: bool) -> Option<(Img, &'static str)> {
+    if empty_library {
+        Some((
+            img(WELCOME_COVER.clone())
+                .size_full()
+                .object_fit(ObjectFit::Cover),
+            "home-welcome-cover",
+        ))
+    } else {
+        artwork.map(|image| (image, "home-instance-cover"))
+    }
+}
+
 /// A horizontal wash protects the text while the far edge retains the artwork.
 /// The lower fade gives the launch controls an almost opaque background.
-pub fn home_backdrop(artwork: Option<Img>, cx: &App) -> Div {
+pub fn home_backdrop(artwork: Option<Img>, empty_library: bool, cx: &App) -> Div {
     let corner = super::PAGE_RADIUS;
     let dark = cx.theme().is_dark();
     let layer = div().absolute().inset_0();
-    let Some(image) = artwork else {
-        let top = if dark { 0x18191E } else { 0xFFFFFF };
+    let Some((image, selector)) = home_artwork(artwork, empty_library) else {
+        let top = if dark { 0x151923 } else { 0xFFFFFF };
         let middle = SurfaceLevels::current(cx).plate;
         return layer
             .rounded_tl(corner)
@@ -67,8 +90,8 @@ pub fn home_backdrop(artwork: Option<Img>, cx: &App) -> Div {
                     )),
             );
     };
-    let wash: Hsla = rgb(if dark { 0x0D0D11 } else { 0xFFFFFF }).into();
-    let fade: Hsla = rgb(if dark { 0x131418 } else { 0xFFFFFF }).into();
+    let wash: Hsla = rgb(if dark { 0x0F1119 } else { 0xFFFFFF }).into();
+    let fade: Hsla = rgb(if dark { 0x12141D } else { 0xFFFFFF }).into();
     let (horizontal, vertical) = if dark {
         (DARK_WASH, DARK_FADE)
     } else {
@@ -97,7 +120,7 @@ pub fn home_backdrop(artwork: Option<Img>, cx: &App) -> Div {
             div()
                 .absolute()
                 .inset_0()
-                .debug_selector(|| "home-instance-cover".into())
+                .debug_selector(move || selector.into())
                 .child(image.rounded_tl(corner)),
         )
         .child(h_flex().absolute().inset_0().children(side))

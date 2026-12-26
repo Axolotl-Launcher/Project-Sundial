@@ -1,0 +1,5 @@
+<!-- SPDX-FileCopyrightText: 2026 Axolotl Team -->
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <path d="M2 11Q2 9.8 3 9L10.4 2.9Q12 1.6 13.6 2.9L21 9Q22 9.8 22 11V19A3 3 0 0 1 19 22H15V15A1 1 0 0 0 14 14H10A1 1 0 0 0 9 15V22H5A3 3 0 0 1 2 19Z"/>
+</svg>
