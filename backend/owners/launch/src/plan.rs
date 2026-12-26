@@ -265,10 +265,13 @@ pub fn build(
     let values = version_values(version, layout, &classpath, target)
         .with("primary_jar", client_jar.display().to_string());
     let values = account_values(values, session);
+    // Loader JVM arguments may use this name to exclude the inherited client
+    // jar from the module path. Game arguments still name the installed profile.
+    let jvm_values = values.clone().with("version_name", version.jar_id());
     let empty = crate::version::Arguments::default();
     let arguments = version.arguments.as_ref().unwrap_or(&empty);
 
-    let mut args = jvm_arguments(arguments, target, &values);
+    let mut args = jvm_arguments(arguments, target, &jvm_values);
     if let Some(heap) = heap {
         let defaults = crate::java::memory::jvm_defaults(&args, heap);
         args.splice(..0, defaults.into_iter().flatten());
