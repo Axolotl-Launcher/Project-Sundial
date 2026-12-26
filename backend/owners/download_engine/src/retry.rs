@@ -105,8 +105,8 @@ impl Cooldowns {
         let cap = match limits.get(origin) {
             Some(old) if old.retry.remaining() > duration => return,
             Some(old) if old.same_wave() => old.cap,
-            Some(old) => (old.cap.min(active) / 2).max(1),
-            None => (active / 2).max(1),
+            Some(old) => recovery_width(old.cap.min(active)),
+            None => recovery_width(active),
         };
         limits.insert(
             origin.clone(),
@@ -117,6 +117,13 @@ impl Cooldowns {
             },
         );
     }
+}
+
+// Round down to a full ramp step. A 32-stream probe with two speculative
+// requests in flight must not restart at 17 against a 16-stream origin.
+fn recovery_width(active: usize) -> usize {
+    let half = (active / 2).max(1);
+    1 << half.ilog2()
 }
 
 pub(crate) fn origin_throttle(error: &FetchError) -> Option<(u16, Option<Duration>)> {

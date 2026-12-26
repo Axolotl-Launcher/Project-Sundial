@@ -258,9 +258,10 @@ that allowance. Each source has 12 requests per file, including probes,
 hedges and retries. Reserve the last request for rescue. A verified file
 with at least eight slots gets additional requests for fresh ranges
 starting after byte zero on the first eligible source. Their number is
-bounded by the file width minus one. Only the first origin throttle can
-restore split slots for cancelled siblings, up to the original allowance.
-It cannot replenish the ordinary retry budget.
+bounded by the file width minus one. A throttle can restore split slots
+for cancelled siblings, keeping at most the original allowance available.
+The restoration limit halves after each wave until it reaches zero.
+Throttling cannot replenish the ordinary retry budget.
 Changing sources does not grant more split slots. On recovery, divide
 large fresh gaps within the remaining allowance before sending requests.
 Do not shorten active ranges during this recovery. A cancelled response
@@ -268,8 +269,9 @@ may still count toward the server's concurrency limit.
 
 HTTP 429 cools down the submitted origin across jobs, using local backoff
 when no usable hint exists. HTTP 503 does so when it includes `Retry-After`.
-Halve the origin's active concurrency once per rejection wave and keep the
-reduced ceiling for 30 seconds after cooldown. Ready alternatives can
+Halve the origin's active concurrency once per rejection wave and round
+down to a power of two, with a floor of one. Keep this reduced ceiling for
+30 seconds after cooldown. Ready alternatives can
 proceed during cooldown. After transient exhaustion, the engine waits for the
 lane to drain or ten seconds, refreshes candidates and allows one rescue round
 with a new 30-second scheduled-wait budget. A second transient exhaustion

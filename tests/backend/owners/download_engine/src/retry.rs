@@ -92,3 +92,16 @@ async fn overlapping_limits_keep_the_longest_wait_and_cut_once() {
     tokio::time::advance(Duration::from_secs(6)).await;
     assert_eq!(limits.cap(&origin), usize::MAX);
 }
+
+#[test]
+fn extra_requests_in_flight_cannot_inflate_the_recovery_window() {
+    let limits = Cooldowns::default();
+    let attempts = Attempts::default();
+    let origin = url::Url::parse("https://one.invalid/a").unwrap().origin();
+    let pressure = FetchError::HttpRetryable {
+        status: 429,
+        retry_after: Some(Duration::from_secs(1)),
+    };
+    limits.observe(&origin, &pressure, &attempts, 34);
+    assert_eq!(limits.cap(&origin), 16);
+}

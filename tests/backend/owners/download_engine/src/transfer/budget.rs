@@ -64,7 +64,7 @@ fn whole_files_still_allow_one_active_race_and_two_launches() {
 }
 
 #[test]
-fn only_one_cancelled_wave_can_reuse_its_split_slots() {
+fn cancelled_waves_have_a_finite_decreasing_allowance() {
     let budget = Budget::default();
     budget.allow_splits(PRIMARY, 16);
     for _ in 0..12 {
@@ -72,15 +72,27 @@ fn only_one_cancelled_wave_can_reuse_its_split_slots() {
     }
     assert_eq!(budget.resumed_slots(PRIMARY), 0);
     budget.pause_splits(ALTERNATE, 100);
-    budget.pause_splits(PRIMARY, 8);
-    assert_eq!(budget.resumed_slots(PRIMARY), 8);
-    assert_eq!(budget.resumed_slots(ALTERNATE), 0);
-    for _ in 0..8 {
-        assert!(budget.take_split(PRIMARY));
+    let remaining = budget.remaining(PRIMARY);
+    for (siblings, expected) in [(8, 11), (16, 7), (16, 3), (16, 1), (16, 0)] {
+        budget.pause_splits(PRIMARY, siblings);
+        assert_eq!(budget.resumed_slots(PRIMARY), expected);
+        assert_eq!(budget.resumed_slots(ALTERNATE), 0);
+        assert_eq!(budget.remaining(PRIMARY), remaining);
+        for _ in 0..expected {
+            assert!(budget.take_split(PRIMARY));
+        }
+        assert!(!budget.take_split(PRIMARY));
     }
-    budget.pause_splits(PRIMARY, 16);
-    assert_eq!(budget.resumed_slots(PRIMARY), 0);
-    assert!(!budget.take_split(PRIMARY));
     assert!(!budget.take_split(ALTERNATE));
+    assert_eq!(budget.remaining(PRIMARY), 11);
+}
+
+#[test]
+fn cancelled_siblings_never_raise_split_capacity_above_the_original_width() {
+    let budget = Budget::default();
+    budget.allow_splits(PRIMARY, 64);
+    assert!(budget.take_split(PRIMARY));
+    budget.pause_splits(PRIMARY, usize::MAX);
+    assert_eq!(budget.resumed_slots(PRIMARY), 63);
     assert_eq!(budget.remaining(PRIMARY), 11);
 }

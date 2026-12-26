@@ -21,7 +21,7 @@ struct Splits {
     source: String,
     limit: usize,
     left: AtomicUsize,
-    interrupted: OnceLock<()>,
+    reclaim: AtomicUsize,
 }
 
 #[derive(Default)]
@@ -94,7 +94,7 @@ impl Budget {
             source: url.to_owned(),
             limit,
             left: AtomicUsize::new(limit),
-            interrupted: OnceLock::new(),
+            reclaim: AtomicUsize::new(limit),
         });
     }
 
@@ -106,16 +106,19 @@ impl Budget {
         let Some(slots) = self.splits(url) else {
             return;
         };
-        // A throttle cancels the entire wave. Only its first interruption can
-        // replace cancelled siblings, without refilling the retry budget.
-        slots.interrupted.get_or_init(|| {
-            slots.left.fetch_max(siblings.min(slots.limit), Relaxed);
-        });
+        // A rejection cancels its siblings. Replace their slots in addition
+        // to the unused ones. Each later wave can restore at most half as
+        // many, so even repeated throttles cannot keep a transfer alive forever.
+        let allowance = slots.reclaim.update(Relaxed, Relaxed, |n| n / 2);
+        let cancelled = siblings.min(allowance);
+        slots
+            .left
+            .update(Relaxed, Relaxed, |left| (left + cancelled).min(slots.limit));
     }
 
     pub(crate) fn resumed_slots(&self, url: &str) -> usize {
         self.splits(url)
-            .filter(|slots| slots.interrupted.get().is_some())
+            .filter(|slots| slots.reclaim.load(Relaxed) < slots.limit)
             .map_or(0, |slots| slots.left.load(Relaxed))
     }
 
