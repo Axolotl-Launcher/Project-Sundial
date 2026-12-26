@@ -301,6 +301,6 @@ SPDX-FileCopyrightText = "Mojang Studios / Microsoft"
 SPDX-License-Identifier = "LicenseRef-Minecraft-Resources"
 
 [[annotations]]
-path = ["frontend/ui/assets/loaders/quilt-light.svg", "frontend/ui/assets/loaders/quilt-dark.svg"]
+path = ["frontend/ui/assets/loaders/quilt.svg"]
 SPDX-FileCopyrightText = "2021 Quilt Project"
 SPDX-License-Identifier = "Apache-2.0"

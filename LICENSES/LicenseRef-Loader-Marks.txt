@@ -3,8 +3,8 @@ ships the Fabric and NeoForge marks unmodified and the Forge anvil
 cut from its wordmark, recolored for light surfaces, only to identify the
 mod loader of an instance. The project owners' terms for these marks apply.
 
-The Quilt marks are separately licensed under Apache-2.0 (see Apache-2.0.txt).
-Copyright 2021 Quilt Project. Axolotl uses the unmodified logo.svg and
-logo-white.svg to identify Quilt, without implying endorsement.
+The Quilt mark is separately licensed under Apache-2.0 (see Apache-2.0.txt).
+Copyright 2021 Quilt Project. Axolotl uses the unmodified logo.svg to
+identify Quilt, without implying endorsement.
 Source: https://github.com/QuiltMC/quiltmc.org/tree/ddb7b0b9a9fde61a4f22933de4a4b2482b2cb206/public/assets/img
 License: https://github.com/QuiltMC/quiltmc.org/blob/ddb7b0b9a9fde61a4f22933de4a4b2482b2cb206/LICENSE.md

@@ -20,7 +20,6 @@ pub struct PageScroll {
     content: Div,
     handle: Option<ScrollHandle>,
     scrollbar: bool,
-    wheel_duration: Duration,
 }
 
 /// Fill the space below a fixed header and keep the scrollbar at the viewport edge.
@@ -30,18 +29,12 @@ pub fn page_scroll(id: impl Into<ElementId>, content: Div) -> PageScroll {
         content,
         handle: None,
         scrollbar: true,
-        wheel_duration: WHEEL_DURATION,
     }
 }
 
 impl PageScroll {
     pub fn track_scroll(mut self, handle: &ScrollHandle) -> Self {
         self.handle = Some(handle.clone());
-        self
-    }
-
-    pub fn wheel_duration(mut self, duration: Duration) -> Self {
-        self.wheel_duration = duration;
         self
     }
 
@@ -93,13 +86,7 @@ impl Glide {
         cx.stop_propagation();
     }
 
-    fn advance(
-        mut self,
-        handle: &ScrollHandle,
-        duration: Duration,
-        window: &Window,
-        cx: &App,
-    ) -> Option<Self> {
+    fn advance(mut self, handle: &ScrollHandle, window: &Window, cx: &App) -> Option<Self> {
         let mut offset = handle.offset();
         // A scrollbar drag, page reset or layout clamp supersedes the wheel.
         if offset.y != self.last {
@@ -110,10 +97,10 @@ impl Glide {
             .now()
             .saturating_duration_since(self.started);
         self.target = self.target.clamp(-handle.max_offset().y, Pixels::ZERO);
-        self.last = if cx.reduce_motion() || elapsed >= duration {
+        self.last = if cx.reduce_motion() || elapsed >= WHEEL_DURATION {
             self.target
         } else {
-            let progress = elapsed.as_secs_f32() / duration.as_secs_f32();
+            let progress = elapsed.as_secs_f32() / WHEEL_DURATION.as_secs_f32();
             self.start + (self.target - self.start) * DECELERATE_MID.sample(progress)
         };
         offset.y = self.last;
@@ -139,7 +126,7 @@ impl RenderOnce for PageScroll {
         motion.update(cx, |glide, cx| {
             *glide = glide
                 .take()
-                .and_then(|active| active.advance(&handle, self.wheel_duration, window, cx));
+                .and_then(|active| active.advance(&handle, window, cx));
         });
         let scroll = handle.clone();
         let content = self

@@ -27,23 +27,9 @@ use super::results::{Surface, result_id};
 const MAX_LOADER_MARKS: usize = 3;
 
 impl Discover {
-    pub(super) fn render_grid(
-        &self,
-        projects: &[ProjectSummary],
-        images: &ContentImages,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
-        let cards: Vec<_> = projects
-            .iter()
-            .map(|project| self.render_card(project, images, window, cx))
-            .collect();
-        self.measured_grid(cards)
-    }
-
     /// A grid whose column count follows the width it measures, so cards and
     /// their loading placeholders share the same columns.
-    fn measured_grid(&self, children: Vec<AnyElement>) -> AnyElement {
+    pub(super) fn measured_grid(&self, children: Vec<AnyElement>) -> AnyElement {
         let columns = self.presentation.columns();
         let width = self.presentation.width();
         div()
@@ -74,7 +60,7 @@ impl Discover {
             .into_any_element()
     }
 
-    fn render_card(
+    pub(super) fn render_card(
         &self,
         project: &ProjectSummary,
         images: &ContentImages,

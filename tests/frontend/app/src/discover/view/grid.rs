@@ -8,6 +8,7 @@ use std::time::Duration;
 use axlauncher_content_render::{ContentImages, ContentRenderer, ImageFetchError};
 use axlauncher_core::desktop::content_catalog::{Provider, SearchScope};
 use axlauncher_core::desktop::events::DesktopLifecycle;
+use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     Context, IntoElement, Palette, Render, RenderImage, Window, WindowOptions,
     cover_fallback_background, kit, project_cover_height, px, size,
@@ -20,6 +21,59 @@ use image::{Frame, RgbaImage};
 use super::{card_cover, visible_loaders, visible_source};
 use crate::discover::presentation::{LIST_ROW_HEIGHT, ResultLayout};
 use crate::discover::tests::{pending_lookup, test_discover};
+
+struct ScrollCards(gpui::ScrollHandle);
+
+fn scroll_slot(index: usize, window: &mut Window, cx: &mut gpui::App) -> gpui::Div {
+    use axlauncher_ui::{project_card, project_cover};
+    let visible = window.use_keyed_state(("test-slot", index), cx, |_, _| true);
+    let slot =
+        super::super::result_slot(axlauncher_ui::project_card_height(false), visible.clone());
+    if !*visible.read(cx) {
+        return slot;
+    }
+    let card = project_card(("test-card", index), false, false, window, cx);
+    slot.child(
+        card.frame
+            .size_full()
+            .debug_selector(move || format!("card-{index}"))
+            .child(card.surface.child(project_cover(None, cx))),
+    )
+}
+
+impl Render for ScrollCards {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        use axlauncher_ui::{page_scroll, v_flex};
+        let slots = (0..8).map(|index| scroll_slot(index, window, cx));
+        let body = v_flex().children(slots);
+        v_flex()
+            .size(px(300.))
+            .child(page_scroll("card-scroll", body).track_scroll(&self.0))
+    }
+}
+
+#[test]
+fn offscreen_cards_keep_the_scroll_extent_and_remount_after_a_jump() {
+    let mut app = TestAppContext::single();
+    app.update(|cx| Palette::Dark.install(cx));
+    let scroll = gpui::ScrollHandle::new();
+    let (_, window) = app.add_window_view(|_, _| ScrollCards(scroll.clone()));
+    let draw = |window: &mut VisualTestContext| {
+        window.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            window.draw(cx).clear(cx);
+        });
+        scroll.max_offset().y
+    };
+    let extent = draw(window);
+    assert!(window.debug_bounds("card-0").is_some());
+    assert!(window.debug_bounds("card-7").is_none());
+    scroll.set_offset(point(px(0.), -extent));
+    assert_eq!(draw(window), extent);
+    assert!(window.debug_bounds("card-0").is_none());
+    assert!(window.debug_bounds("card-7").is_some());
+    app.quit();
+}
 
 fn first_placeholder(window: &mut VisualTestContext, layout: ResultLayout) -> Bounds<Pixels> {
     let height = match layout {
@@ -61,8 +115,8 @@ fn assert_wheel_glide(app: &TestAppContext, window: &mut VisualTestContext, layo
         ..ScrollEvent::default()
     });
     let moving = frame(window, 50);
-    let gliding = frame(window, 100);
-    let settled = frame(window, 150);
+    let gliding = frame(window, 50);
+    let settled = frame(window, 50);
     assert!(
         start > moving && moving > gliding && gliding > settled,
         "{start:?} → {moving:?} → {gliding:?} → {settled:?}"

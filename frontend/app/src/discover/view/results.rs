@@ -76,22 +76,7 @@ impl ResultCommand {
 }
 
 impl Discover {
-    pub(super) fn render_list(
-        &self,
-        projects: &[ProjectSummary],
-        images: &ContentImages,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
-        let rows: Vec<_> = projects
-            .iter()
-            .enumerate()
-            .map(|(index, project)| self.render_row(index, project, images, window, cx))
-            .collect();
-        list_surface(rows, cx)
-    }
-
-    fn render_row(
+    pub(super) fn render_row(
         &self,
         index: usize,
         project: &ProjectSummary,
