@@ -7,13 +7,13 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 
-use axlauncher_network_spi::{ByteRange, Network};
+use axlauncher_network_spi::{ByteRange, DownloadBody, Network, ResponseRange};
 use axlauncher_storage::AtomicFile;
 
 use crate::profile::Profile;
 use crate::retry::WaitBudget;
 use crate::stage::Stage;
-use crate::transfer::{RangeValidator, Transfer, TransferError};
+use crate::transfer::{Connection, RangeValidator, Transfer, TransferError};
 
 mod download;
 mod peers;
@@ -98,16 +98,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
                 )
                 .await;
         }
-        let known = size.filter(|&total| total >= RANGE_THRESHOLD);
-        if let Some(total) = known.filter(|_| {
-            self.profile.parallel_start
-                && self.profile.parallelism > 1
-                && !self.transfer.attempts.is_recovery()
-        }) {
-            *mode = TransferMode::Ranged(total);
-            return self.parallel_start(stage, total, mode, wait).await;
-        }
-        if let Some(total) = known {
+        if let Some(total) = size.filter(|&total| total >= RANGE_THRESHOLD) {
             *mode = TransferMode::Ranged(total);
             return self
                 .ranged(
@@ -128,26 +119,11 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             .await
     }
 
-    async fn parallel_start(
-        &self,
-        stage: &Stage,
-        total: u64,
-        mode: &mut TransferMode,
-        wait: &mut WaitBudget,
-    ) -> Result<(), TransferError> {
-        let mut progress = RangeProgress {
-            source: RangeSource {
-                total,
-                validator: None,
-            },
-            work: Schedule::missing(total, &[]),
-        };
-        self.transfer.signal.ranged.store(true, Ordering::Relaxed);
-        let result = self.continue_ranges(stage, &mut progress, wait).await;
-        if result.as_ref().is_err_and(TransferError::origin_throttle) {
-            *mode = TransferMode::Paused(Box::new(progress));
-        }
-        result
+    fn parallel_start(&self, total: u64) -> bool {
+        self.profile.parallel_start
+            && self.profile.parallelism > 1
+            && self.transfer.plan.job.size == Some(total)
+            && !self.transfer.attempts.is_recovery()
     }
 
     async fn probe(
@@ -161,12 +137,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             .open_for_range(PROBE, None, self.transfer.attempts.is_recovery(), None)
             .await?;
         let Some(range) = connection.response.range else {
-            self.transfer.network.observe_download(
-                self.transfer.source,
-                axlauncher_network_spi::DownloadObservation::RangeUnsupported,
-            );
-            *mode = TransferMode::Whole;
-            return self.transfer.whole(connection, stage).await;
+            return self.ignored_range(connection, stage, mode).await;
         };
         if range.interval != PROBE
             || (!self.transfer.plan.trusted
@@ -201,53 +172,100 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         wait: &mut WaitBudget,
         recovery: bool,
     ) -> Result<(), TransferError> {
-        if let Some(share) = self.transfer.share {
-            share.set_remaining(Some(total));
-        }
-        let interval = ByteRange {
-            start: 0,
-            end: total,
-        };
-        let connection = self
-            .transfer
-            .open_for_range(interval, None, recovery, None)
-            .await?;
-        let Some(range) = connection.response.range else {
-            self.transfer.network.observe_download(
-                self.transfer.source,
-                axlauncher_network_spi::DownloadObservation::RangeUnsupported,
-            );
-            *mode = TransferMode::Whole;
-            return self.transfer.whole(connection, stage).await;
-        };
-        self.transfer.check_total(range.total, total)?;
-        let validator =
-            RangeValidator::from_response(&connection.response, self.transfer.plan.trusted);
-        if range.interval != interval
-            || range.total != total
-            || (!self.transfer.plan.trusted && validator.is_none())
-        {
-            return Err(TransferError::RangeUnavailable);
-        }
-        self.transfer.signal.ranged.store(true, Ordering::Relaxed);
-        let source = RangeSource { total, validator };
         let mut progress = RangeProgress {
-            source,
-            work: Schedule::default(),
+            source: RangeSource {
+                total,
+                validator: None,
+            },
+            work: Schedule::missing(total, &[]),
         };
-        let result = download::download(
-            self.transfer,
-            &self.profile,
-            stage,
-            &mut progress,
-            Some((interval, connection)),
-            wait,
-        )
-        .await;
-        if result.as_ref().is_err_and(TransferError::origin_throttle) {
+        let result = self
+            .open_ranges(stage, &mut progress, mode, wait, recovery)
+            .await;
+        if result.as_ref().is_err_and(TransferError::origin_throttle)
+            && !progress.work.untouched(total)
+        {
             *mode = TransferMode::Paused(Box::new(progress));
         }
         result
+    }
+
+    async fn open_ranges(
+        &self,
+        stage: &Stage,
+        progress: &mut RangeProgress,
+        mode: &mut TransferMode,
+        wait: &mut WaitBudget,
+        recovery: bool,
+    ) -> Result<(), TransferError> {
+        let transfer = self.transfer;
+        let total = progress.source.total;
+        if let Some(share) = transfer.share {
+            share.set_remaining(Some(total));
+        }
+        let parallel = self.parallel_start(total);
+        let mut work = if parallel {
+            // Confirm range support with the first stripe. Even an origin
+            // advertising Accept-Ranges can return a whole response.
+            transfer.signal.ranged.store(true, Ordering::Relaxed);
+            let tail = transfer.plan.endgame && transfer.resources.endgame(transfer.lane);
+            let minimum = segments::minimum(self.profile.min_split, tail);
+            let count = (total / minimum).clamp(1, self.profile.parallelism as u64);
+            Schedule::stripes(total, count as usize)
+        } else {
+            Schedule::default()
+        };
+        let interval = work.next().map_or(
+            ByteRange {
+                start: 0,
+                end: total,
+            },
+            |item| item.interval(),
+        );
+        let connection = transfer
+            .open_first_range(ResponseRange { interval, total }, recovery, parallel)
+            .await?;
+        let Some(range) = connection.response.range else {
+            return self.ignored_range(connection, stage, mode).await;
+        };
+        transfer.check_total(range.total, total)?;
+        let validator = if parallel {
+            None
+        } else {
+            RangeValidator::from_response(&connection.response, transfer.plan.trusted)
+        };
+        if range.interval != interval
+            || range.total != total
+            || (!transfer.plan.trusted && validator.is_none())
+        {
+            return Err(TransferError::RangeUnavailable);
+        }
+        transfer.signal.ranged.store(true, Ordering::Relaxed);
+        progress.source.validator = validator;
+        progress.work = work;
+        download::download(
+            transfer,
+            &self.profile,
+            stage,
+            progress,
+            Some((interval, connection)),
+            wait,
+        )
+        .await
+    }
+
+    async fn ignored_range(
+        &self,
+        connection: Connection<'_, impl DownloadBody>,
+        stage: &Stage,
+        mode: &mut TransferMode,
+    ) -> Result<(), TransferError> {
+        self.transfer.network.observe_download(
+            self.transfer.source,
+            axlauncher_network_spi::DownloadObservation::RangeUnsupported,
+        );
+        *mode = TransferMode::Whole;
+        self.transfer.whole(connection, stage).await
     }
 
     async fn continue_ranges(

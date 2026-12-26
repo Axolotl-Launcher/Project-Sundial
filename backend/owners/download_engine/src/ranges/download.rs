@@ -29,8 +29,8 @@ pub(super) async fn download<Net: Network, Body: DownloadBody>(
     wait: &mut WaitBudget,
 ) -> Result<(), TransferError> {
     let RangeProgress { source, work } = progress;
-    let ramp = Ramp::new(transfer, policy, work, source.total, initial.is_none());
-    // Persistent staging starts with a schedule of gaps and no open response.
+    let first = initial.as_ref().map(|(interval, _)| *interval);
+    let ramp = Ramp::new(transfer, policy, work, source.total, first);
     let budget = transfer.plan.budget;
     if transfer.plan.trusted && ramp.max >= 8 {
         budget.allow_splits(transfer.source, ramp.max);

@@ -231,3 +231,28 @@ fn a_failed_probe_also_reduces_the_number_of_remaining_requests() {
     assert_eq!(work.unwritten(), 48 * MIB);
     assert_eq!(std::iter::from_fn(|| work.next()).count(), 8);
 }
+
+#[test]
+fn a_preopened_stripe_does_not_distort_the_peer_sample() {
+    let total = 32 * MIB;
+    let mut ramp = ramp(total, 32);
+    let mut work = Schedule::stripes(total, 32);
+    let mut active = Segments::new(512 * 1024);
+    let streams: Vec<_> = (0..8)
+        .map(|i| {
+            let part = work.next().unwrap().interval();
+            (active.start(part, i == 0), part.start)
+        })
+        .collect();
+    let mut sample = |ms, progress: [u64; 8]| {
+        for ((stream, start), kib) in streams.iter().zip(progress).filter(|(_, kib)| *kib > 0) {
+            stream.record_written_for_test(start + kib * 1024);
+        }
+        let at = ramp.start + Duration::from_millis(ms);
+        ramp.width(&mut work, &active, at, None)
+    };
+    assert_eq!(sample(300, [96, 0, 0, 0, 0, 0, 0, 0]), 8);
+    assert_eq!(sample(900, [288, 192, 64, 64, 64, 64, 64, 64]), 8);
+    assert_eq!(sample(1200, [368, 264, 128, 128, 128, 128, 128, 128]), 32);
+    assert_eq!(ramp.startup.unwrap().0, Duration::from_millis(900));
+}

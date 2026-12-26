@@ -150,13 +150,21 @@ MCIM allows at most two requests per file. Below 8 MiB, widths above four
 require a trusted digest, a Mojang or recognized content host and no speed
 limit. Apply file, host and live connection limits before scheduling.
 
+For a fresh, verified file of known size on Mojang or a recognized content
+CDN, confirm range support with the first stripe before sending the others.
+Reuse a whole response when the server ignores Range. A valid partial
+response releases the other stripes as soon as its headers arrive. If
+headers stall, one same-origin request can race the first stripe within
+the existing hedge and request limits. Keep saved intervals on resume.
+
 Fresh trusted files with enough room for more than eight full-sized ranges
 can start with eight disjoint requests. Sample committed bytes every 300 ms
-during startup. Once three sample intervals have passed since the first
-body data, use sustained throughput to smooth out bursts. Uniform progress
-across slow streams favors early expansion. On a slow link, check all
-streams for agreement and reuse warm connections if progress stays
-uneven. Also reuse them when startup dominates the estimated time left.
+during startup. Include the first stripe in total throughput, but compare
+progress only among streams that started together. After three sample
+intervals of body data, use sustained throughput to smooth out bursts.
+Uniform progress across slow streams favors early expansion. Reuse warm
+connections when progress stays uneven on a slow link or when startup
+dominates the estimated time left.
 For widths above 32, try 32 requests if streams appear individually
 capped and 16 otherwise. On a slow uncertain link, probe with up to 16.
 A throughput gain above 25% doubles the probe width up to the file limit.

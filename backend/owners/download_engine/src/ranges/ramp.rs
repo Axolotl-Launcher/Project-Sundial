@@ -9,7 +9,7 @@ use super::{
     segments::{Pace, Segments},
 };
 use crate::transfer::Transfer;
-use axlauncher_network_spi::Network;
+use axlauncher_network_spi::{ByteRange, Network};
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -36,22 +36,25 @@ impl Ramp {
         policy: &Profile,
         work: &mut Schedule,
         total: u64,
-        unopened: bool,
+        initial: Option<ByteRange>,
     ) -> Self {
         let max = policy.parallelism;
-        let staged = unopened
+        let fresh = initial.map_or_else(
+            || work.untouched(total),
+            |first| first.start == 0 && first.end < total,
+        );
+        let staged = fresh
             && transfer.plan.trusted
             && transfer.plan.budget.unsplit()
             && transfer.resources.capped_window(transfer.origin).is_none()
             && max > INITIAL
             && total / max as u64 >= policy.min_split
-            && work.untouched(total)
             && transfer.share.is_none_or(|share| share.target() >= INITIAL);
         let slots = transfer.plan.budget.resumed_slots(transfer.source);
         work.resume_siblings(slots);
-        let resumed = slots > 0 && unopened;
+        let resumed = slots > 0 && initial.is_none();
         let start = Instant::now();
-        if staged {
+        if staged && initial.is_none() {
             *work = Schedule::stripes(total, max);
         } else if resumed {
             work.balance_gaps(slots, max, policy.min_split);
@@ -89,6 +92,13 @@ impl Ramp {
         self.measured = now;
         self.next = None;
         let elapsed = now - self.start;
+        if self.startup.is_none()
+            && segments.waiting_for_peers()
+            && elapsed < Duration::from_secs(3)
+        {
+            self.next = Some(now + SAMPLE);
+            return self.width;
+        }
         if rate > 0. {
             self.startup.get_or_insert((elapsed, left));
         }

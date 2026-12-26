@@ -19,6 +19,10 @@ enum Case {
     SlowHeader,
     WholeRace,
     Eager,
+    IgnoreRange,
+    SlowCdn,
+    ThrottleFirst,
+    WrongFirst,
     BusyBatch,
 }
 
@@ -68,7 +72,15 @@ impl Network for Fixture<'_> {
     fn download_host(&self, _: &str) -> axlauncher_network_spi::DownloadHost {
         use axlauncher_network_spi::{DownloadHost, HostKind};
         DownloadHost {
-            kind: if matches!(self.mode, Case::Eager | Case::BusyBatch) {
+            kind: if matches!(
+                self.mode,
+                Case::Eager
+                    | Case::IgnoreRange
+                    | Case::BusyBatch
+                    | Case::SlowCdn
+                    | Case::ThrottleFirst
+                    | Case::WrongFirst
+            ) {
                 HostKind::ContentCdn
             } else {
                 HostKind::Other
@@ -91,7 +103,13 @@ impl Network for Fixture<'_> {
         if self.mode == Case::BusyBatch {
             tokio::time::sleep(Duration::from_secs(3)).await;
         }
-        if first && self.mode == Case::SlowHeader {
+        if first && self.mode == Case::ThrottleFirst {
+            return Err(FetchError::HttpRetryable {
+                status: 429,
+                retry_after: Some(Duration::from_secs(1)),
+            });
+        }
+        if first && matches!(self.mode, Case::SlowHeader | Case::SlowCdn) {
             tokio::time::sleep(Duration::from_secs(25)).await;
         }
         if first && self.mode == Case::WholeRace {
@@ -102,6 +120,7 @@ impl Network for Fixture<'_> {
             tokio::time::sleep(Duration::from_millis(250)).await;
             self.whole_ready.set(true);
         }
+        let range = range.filter(|_| self.mode != Case::IgnoreRange);
         let total = self.data.len() as u64;
         let interval = range.map_or(
             ByteRange {
@@ -113,8 +132,15 @@ impl Network for Fixture<'_> {
         let data = self
             .data
             .slice(interval.start as usize..interval.end as usize);
+        let mut returned = interval;
+        if first && self.mode == Case::WrongFirst {
+            returned.start += 1;
+        }
         Ok(DownloadResponse {
-            range: range.map(|_| ResponseRange { interval, total }),
+            range: range.map(|_| ResponseRange {
+                interval: returned,
+                total,
+            }),
             length: Some(interval.end - interval.start),
             representation: None,
             body: TimedBody(Some(data)),
@@ -143,10 +169,10 @@ async fn scenario(case: Case, size: u64, width: usize) -> Trace {
         .unwrap()
         .unwrap();
     assert_eq!(std::fs::read(dest).unwrap(), server.data);
-    assert!(!server.whole_ready.get());
+    assert_eq!(server.whole_ready.get(), case == Case::WrongFirst);
     assert_eq!(engine.stats().active_connections, 0);
     assert_eq!(engine.stats().hedges_active, 0);
-    if case == Case::SlowHeader {
+    if matches!(case, Case::SlowHeader | Case::SlowCdn) {
         assert_eq!(engine.stats().hedges_won, 1);
     }
     server.trace.into_inner()
@@ -190,6 +216,46 @@ fn recognized_hosts_can_start_a_verified_medium_file_with_disjoint_requests() {
     let trace = paused(scenario(Case::Eager, 2 * MIB, 64));
     assert_eq!(trace.peak, 8);
     disjoint(&trace.calls, 8, 2 * MIB);
+}
+
+#[test]
+fn an_ignored_range_reuses_the_whole_response_before_fanning_out() {
+    let trace = paused(scenario(Case::IgnoreRange, 6 * MIB, 64));
+    assert_single_range(&trace);
+}
+
+#[test]
+fn a_fresh_persistent_download_reuses_an_ignored_range() {
+    let trace = paused(scenario(Case::IgnoreRange, 8 * MIB, 64));
+    assert_single_range(&trace);
+}
+
+fn assert_single_range(trace: &Trace) {
+    assert!(
+        matches!(trace.calls.as_slice(), [Some(r)] if r.start == 0),
+        "{:?}",
+        trace.calls
+    );
+    assert_eq!(trace.peak, 1);
+}
+
+#[test]
+fn slow_initial_cdn_headers_do_not_block_every_stripe() {
+    let trace = paused(scenario(Case::SlowCdn, 8 * MIB, 16));
+    assert_eq!(trace.calls[0], trace.calls[1]);
+    disjoint(&trace.calls[1..], 16, 8 * MIB);
+}
+
+#[test]
+fn a_rejected_first_stripe_is_still_pending_after_the_throttle() {
+    let trace = paused(scenario(Case::ThrottleFirst, 6 * MIB, 64));
+    assert_eq!(trace.calls[1].unwrap().start, 0);
+}
+
+#[test]
+fn wrong_initial_range_headers_do_not_release_the_other_stripes() {
+    let trace = paused(scenario(Case::WrongFirst, 6 * MIB, 64));
+    assert!(matches!(trace.calls.as_slice(), [Some(_), None]));
 }
 
 #[test]

@@ -75,7 +75,9 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         let stage = Stage::persistent(saved.file, self.written, resume.clone());
         let result = resume
             .checkpoint_during(async {
-                Ok(self.continue_ranges(&stage, &mut progress, wait).await)
+                Ok(self
+                    .receive_persistent(&stage, &mut progress, mode, wait)
+                    .await)
             })
             .await?;
         stage.drain().await;
@@ -93,6 +95,20 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             other => other?,
         }
         Ok(Some(Staged::Partial(Box::new(file))))
+    }
+
+    async fn receive_persistent(
+        &self,
+        stage: &Stage,
+        progress: &mut RangeProgress,
+        mode: &mut TransferMode,
+        wait: &mut WaitBudget,
+    ) -> Result<(), TransferError> {
+        let total = progress.source.total;
+        if progress.work.untouched(total) && self.parallel_start(total) {
+            return self.open_ranges(stage, progress, mode, wait, false).await;
+        }
+        self.continue_ranges(stage, progress, wait).await
     }
 
     async fn identity(

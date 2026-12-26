@@ -18,6 +18,62 @@ struct PreparedRange<'a, B> {
 }
 
 impl<Net: Network> Transfer<'_, Net> {
+    // A lost first response must not hold every other stripe. Race only
+    // the headers, and keep the original request if the backup fails.
+    pub(crate) async fn open_first_range(
+        &self,
+        expected: ResponseRange,
+        recovery: bool,
+        parallel: bool,
+    ) -> Result<Connection<'_, impl DownloadBody>, TransferError> {
+        let mut first =
+            std::pin::pin!(self.open_for_range(expected.interval, None, recovery, None));
+        if !parallel || !self.hedges_allowed() {
+            return first.await;
+        }
+        let cold = tokio::select! {
+            biased;
+            response = &mut first => return response,
+            cold = self.slow(&self.signal, Some(expected.total)) => cold,
+        };
+        let Some(_lease) = self.header_backup(cold) else {
+            return first.await;
+        };
+        let retry = self.open_for_range(expected.interval, None, false, None);
+        tokio::select! {
+            biased;
+            response = &mut first => response,
+            response = retry => match response {
+                Ok(connection) if connection.response.range.is_none_or(|r| r == expected) => {
+                    self.hedge_won();
+                    Ok(connection)
+                }
+                _ => first.await,
+            }
+        }
+    }
+
+    fn header_backup(&self, cold: bool) -> Option<Lease> {
+        let plan = self.plan;
+        if self.resources.limited()
+            || self.resources.capped_window(self.origin).is_some()
+            || plan.budget.remaining(self.source) <= 2
+        {
+            return None;
+        }
+        let origin = self
+            .network
+            .download_candidates(plan.job.sources, plan.trusted, plan.job.size)
+            .into_iter()
+            .find(|c| c.url == self.source)?;
+        self.available(origin, cold, false)?;
+        let mut count = plan.budget.try_hedge(true)?;
+        let lease = self.resources.hedges.try_lease()?;
+        *count += 1;
+        (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeStarted);
+        Some(lease)
+    }
+
     async fn range_target(&self, activity: &SegmentActivity) -> Option<Target<'_>> {
         let mut lag = std::pin::pin!(self.plan.budget.lagging(&self.signal, activity));
         let cold = tokio::select! {
