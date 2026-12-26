@@ -54,6 +54,12 @@ mod profile_creation;
 mod service_sources;
 mod shell;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CreationOrigin {
+    Home,
+    Library,
+}
+
 pub(crate) struct RootView {
     page: shell::Page,
     home: home::HomeState,
@@ -170,6 +176,15 @@ impl RootView {
         matches!(self.page, shell::Page::Home | shell::Page::Article)
     }
 
+    fn show_new_instance(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        let origin = if self.page == shell::Page::Home {
+            CreationOrigin::Home
+        } else {
+            CreationOrigin::Library
+        };
+        self.navigate(shell::Page::NewInstance(origin), window, cx);
+    }
+
     fn show_instances(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.select_page(shell::Page::Instances, window, cx);
     }
@@ -193,20 +208,6 @@ impl RootView {
     #[cfg(feature = "dev-tools")]
     fn invalidate_inspection(&mut self) {
         self.inspection = instances::launch::Inspection::default();
-    }
-
-    fn create_profile(
-        &mut self,
-        _: Entity<profile_creation::ProfileCreation>,
-        request: &profile_creation::ProfileRequested,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.install_new_instance(
-            request.root.clone(),
-            request.name.clone(),
-            &request.game,
-            cx,
-        );
     }
 
     fn show_creation(

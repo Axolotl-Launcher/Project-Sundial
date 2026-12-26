@@ -1,17 +1,31 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Loader and build choices for the instance form.
+//! Minecraft labels and loader choices for the instance form.
 
 use axlauncher_core::desktop::{
     data::GameSelection,
-    launching::{self, LoaderBuild, LoaderKind},
+    launching::{self, LoaderBuild, LoaderKind, MinecraftVersionKind},
     settings::LauncherLanguage,
 };
 use axlauncher_ui::{SearchableVec, SelectItem, SharedString};
 
 use super::AUTOMATIC;
 use crate::i18n::text;
+
+pub(super) fn category_key(kind: MinecraftVersionKind) -> &'static str {
+    match kind {
+        MinecraftVersionKind::Release => "instances.create.minecraft.type.release",
+        MinecraftVersionKind::Snapshot => "instances.create.minecraft.type.snapshot",
+        MinecraftVersionKind::PreRelease => "instances.create.minecraft.type.pre-release",
+        MinecraftVersionKind::ReleaseCandidate => {
+            "instances.create.minecraft.type.release-candidate"
+        }
+        MinecraftVersionKind::OldBeta => "instances.create.minecraft.type.old_beta",
+        MinecraftVersionKind::OldAlpha => "instances.create.minecraft.type.old_alpha",
+        MinecraftVersionKind::Other => "instances.create.minecraft.type.other",
+    }
+}
 
 #[derive(Clone)]
 pub(super) struct Choice {
@@ -41,11 +55,15 @@ impl SelectItem for Choice {
 }
 
 pub(super) fn loader_choices(language: LauncherLanguage) -> SearchableVec<Choice> {
-    let mut choices = SearchableVec::new(vec![Choice::new(
+    SearchableVec::new(loader_options(language).collect::<Vec<_>>())
+}
+
+pub(super) fn loader_options(language: LauncherLanguage) -> impl Iterator<Item = Choice> {
+    std::iter::once(Choice::new(
         GameSelection::VANILLA_KIND,
         text(language, "instances.create.loader.vanilla"),
-    )]);
-    for kind in launching::supported_loaders() {
+    ))
+    .chain(launching::supported_loaders().map(|kind| {
         let label = match kind {
             LoaderKind::Fabric => "Fabric",
             LoaderKind::LegacyFabric => "Legacy Fabric",
@@ -54,9 +72,8 @@ pub(super) fn loader_choices(language: LauncherLanguage) -> SearchableVec<Choice
             LoaderKind::NeoForge => "NeoForge",
             LoaderKind::OptiFine => "OptiFine",
         };
-        choices.push(Choice::new(kind.as_str(), label));
-    }
-    choices
+        Choice::new(kind.as_str(), label)
+    }))
 }
 
 pub(super) fn loader_build_choices(

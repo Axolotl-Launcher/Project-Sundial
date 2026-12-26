@@ -129,7 +129,7 @@ impl Destination {
         self.roots = roots;
     }
 
-    pub(super) fn observe<View: 'static>(&self, cx: &mut Context<'_, View>) {
+    pub(crate) fn observe<View: 'static>(&self, cx: &mut Context<'_, View>) {
         cx.observe(&self.picker, |_, _, cx| cx.refresh_windows())
             .detach();
     }

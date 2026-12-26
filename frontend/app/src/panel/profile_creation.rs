@@ -10,17 +10,20 @@ use axlauncher_core::desktop::launching::{self, LoaderBuild, LoaderKind, Minecra
 use axlauncher_core::desktop::settings::{DownloadOptions, LauncherLanguage, MinecraftRoot};
 use axlauncher_ui::component::IndexPath;
 use axlauncher_ui::{
-    App, AppContext, AsyncWindowContext, Context, Entity, EventEmitter, InputEvent, InputState,
-    SearchableVec, SelectEvent, SelectState, SharedString, Task, WeakEntity, Window,
+    App, AppContext, AsyncWindowContext, Context, Entity, EventEmitter, Focusable, InputEvent,
+    InputState, SearchableVec, SelectEvent, SelectState, SharedString, Task, WeakEntity, Window,
 };
 
 use crate::i18n::{language, text};
 use crate::modpacks::destination::Destination;
 
 mod choices;
+mod configuration;
 mod destination;
+mod layout;
 mod minecraft;
 mod modpack_import;
+mod versions;
 mod view;
 
 use choices::{Choice, loader_build_choices, loader_choices};
@@ -105,6 +108,7 @@ pub(super) struct BrowseCreationDirectory;
 pub(super) struct ProfileCreation {
     name: Entity<InputState>,
     minecraft: Entity<Picker>,
+    versions: versions::VersionBrowser,
     loader: Entity<Picker>,
     loader_version: Entity<Picker>,
     manual_game: Entity<InputState>,
@@ -133,6 +137,18 @@ impl ProfileCreation {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
+        let mut form = Self::empty(enabled, options, events, window, cx);
+        form.load_minecraft_versions(window, cx);
+        form
+    }
+
+    fn empty(
+        enabled: bool,
+        options: DownloadOptions,
+        events: DesktopEvents,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Self {
         let name = cx.new(|cx| InputState::new(window, cx));
         let manual_game = cx.new(|cx| InputState::new(window, cx).placeholder("e.g. 1.21.11"));
         let manual_build = cx.new(|cx| {
@@ -154,20 +170,22 @@ impl ProfileCreation {
             SelectState::new(SearchableVec::new(vec![]), None, window, cx).searchable(true)
         });
         let destination = Destination::new(window, cx);
+        destination.observe(cx);
         for input in [&name, &manual_build] {
             cx.subscribe(input, Self::profile_text_changed).detach();
         }
         cx.subscribe_in(&manual_game, window, Self::manual_game_changed)
             .detach();
-        for picker in [&minecraft, &loader] {
-            cx.subscribe_in(picker, window, Self::profile_version_changed)
-                .detach();
-        }
+        cx.subscribe_in(&minecraft, window, Self::picker_changed)
+            .detach();
+        cx.subscribe_in(&loader, window, Self::picker_changed)
+            .detach();
         cx.subscribe(&loader_version, |_, _, _: &ChoiceEvent, cx| cx.notify())
             .detach();
-        let mut form = Self {
+        Self {
             name,
             minecraft,
+            versions: Self::version_browser_state(window, cx),
             loader,
             loader_version,
             manual_game,
@@ -183,9 +201,7 @@ impl ProfileCreation {
             upgrading: false,
             options,
             events,
-        };
-        form.load_minecraft_versions(window, cx);
-        form
+        }
     }
 
     pub(super) fn configure_upgrade(
@@ -224,46 +240,12 @@ impl ProfileCreation {
         self.destination.select(root, window, cx)
     }
 
+    fn disabled(&self) -> bool {
+        !self.enabled || self.install_progress.is_some()
+    }
+
     fn loader_kind(&self, cx: &App) -> Option<LoaderKind> {
         LoaderKind::parse(self.loader.read(cx).selected_value()?.as_ref())
-    }
-
-    fn profile(&self, cx: &App) -> Option<(String, GameSelection)> {
-        let name = self.name.read(cx).value();
-        let name = nonempty(&name)?.to_owned();
-        Some((name, self.game_selection(cx)?))
-    }
-
-    pub(in crate::panel) fn game_selection(&self, cx: &App) -> Option<GameSelection> {
-        let minecraft = if self.manual {
-            self.manual_game.read(cx).value()
-        } else {
-            self.minecraft.read(cx).selected_value()?.clone()
-        };
-        let game = GameSelection::new(nonempty(&minecraft)?);
-        let Some(kind) = self.loader_kind(cx) else {
-            return Some(game);
-        };
-        let build = if self.manual {
-            self.manual_build.read(cx).value()
-        } else {
-            self.loader_version.read(cx).selected_value()?.clone()
-        };
-        Some(game.with_loader(kind.as_str(), nonempty(&build).map(str::to_owned)))
-    }
-
-    fn submit(&self, cx: &mut Context<'_, Self>) {
-        if self.enabled
-            && self.install_progress.is_none()
-            && !self.directory_editing
-            && let Some((name, game)) = self.profile(cx)
-        {
-            cx.emit(ProfileRequested {
-                name,
-                game,
-                root: self.destination.selected(cx),
-            });
-        }
     }
 
     fn profile_text_changed(
@@ -277,7 +259,7 @@ impl ProfileCreation {
         }
     }
 
-    pub(super) fn refresh_language(&self, window: &mut Window, cx: &mut App) {
+    pub(super) fn refresh_language(&mut self, window: &mut Window, cx: &mut App) {
         let language = language(cx);
         self.loader.update(cx, |picker, cx| {
             picker.set_items(loader_choices(language), window, cx);
@@ -290,6 +272,14 @@ impl ProfileCreation {
             );
         });
         self.refresh_minecraft_labels(language, window, cx);
+        self.versions.search.update(cx, |input, cx| {
+            input.set_placeholder(
+                text(language, "instances.create.minecraft.search"),
+                window,
+                cx,
+            );
+        });
+        self.filter_versions(cx);
         self.refresh_loader_build_labels(language, window, cx);
         self.destination.refresh_labels(window, cx);
     }
@@ -311,13 +301,17 @@ impl ProfileCreation {
         });
     }
 
-    fn profile_version_changed(
+    fn picker_changed(
         &mut self,
         _: &Entity<Picker>,
         _: &ChoiceEvent,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.version_changed(window, cx);
+    }
+
+    fn version_changed(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.manual {
             self.clear_manual_loader_build(window, cx);
             return;
@@ -397,6 +391,7 @@ impl ProfileCreation {
         if self.manual {
             copy_selection(&self.minecraft, &self.manual_game, window, cx);
             copy_selection(&self.loader_version, &self.manual_build, window, cx);
+            self.manual_game.read(cx).focus_handle(cx).focus(window, cx);
             self.load_loader_versions(window, cx);
             return;
         }
@@ -404,6 +399,9 @@ impl ProfileCreation {
             self.load_minecraft_versions(window, cx);
         }
         self.restore_manual_game(window, cx);
+        if !self.upgrading {
+            self.reveal_version(window, cx);
+        }
         self.load_loader_versions(window, cx);
     }
 
