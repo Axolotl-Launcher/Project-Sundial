@@ -24,6 +24,12 @@ struct Splits {
     reclaim: AtomicUsize,
 }
 
+impl Splits {
+    fn interrupted(&self) -> bool {
+        self.reclaim.load(Relaxed) < self.limit
+    }
+}
+
 #[derive(Default)]
 struct PeerState {
     next: usize,
@@ -116,9 +122,15 @@ impl Budget {
             .update(Relaxed, Relaxed, |left| (left + cancelled).min(slots.limit));
     }
 
+    // A long transfer can outlive the origin's cooldown. Its resumed
+    // requests already fill the accepted window, even without split credit.
+    pub(crate) fn interrupted(&self, url: &str) -> bool {
+        self.splits(url).is_some_and(Splits::interrupted)
+    }
+
     pub(crate) fn resumed_slots(&self, url: &str) -> usize {
         self.splits(url)
-            .filter(|slots| slots.reclaim.load(Relaxed) < slots.limit)
+            .filter(|slots| slots.interrupted())
             .map_or(0, |slots| slots.left.load(Relaxed))
     }
 

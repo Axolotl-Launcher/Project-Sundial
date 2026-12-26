@@ -141,43 +141,25 @@ impl Schedule {
     pub(super) fn balance_gaps(&mut self, slots: usize, width: usize, minimum: u64) {
         let lanes = width.min(slots).max(1);
         let target = self.unwritten().div_ceil(lanes as u64).max(minimum);
-        while self.pending.len() < slots
-            && let Some(suffix) = self.split_gap(target, minimum)
+        let mut loads = vec![0; lanes];
+        let mut gaps = std::mem::take(&mut self.pending);
+        gaps.sort_unstable_by_key(Pending::length);
+        while let Some(load) = loads.iter_mut().min()
+            && let Some(mut gap) = gaps.pop()
         {
-            self.pending.push(suffix);
+            // The least loaded connection is expected to become free first.
+            // Fill its remaining share even when the next gap is smaller
+            // than a full share. Each cut consumes one more request.
+            let room = target.saturating_sub(*load);
+            let spare = self.pending.len() + gaps.len() + 1 < slots;
+            gap.fill(room, minimum, spare, &mut gaps);
+            *load += gap.length();
+            self.pending.push(gap);
         }
-        // Start the longest gaps first. With swap_remove(0) the next
-        // available item comes from the end of the vector.
-        self.pending.sort_unstable_by_key(|p| {
-            let range = p.work.interval();
-            range.end - range.start
-        });
-        if !self.pending.is_empty() {
-            self.pending.rotate_right(1);
+        // next() swaps the last item into position zero after each dispatch.
+        if let Some((_, rest)) = self.pending.split_first_mut() {
+            rest.reverse();
         }
-    }
-
-    fn split_gap(&mut self, target: u64, minimum: u64) -> Option<Pending> {
-        let gap = self
-            .pending
-            .iter_mut()
-            .filter(|p| !p.work.is_recovery() && p.delay.remaining().is_zero())
-            .map(|p| &mut p.work.interval)
-            .max_by_key(|r| r.end - r.start)?;
-        let length = gap.end - gap.start;
-        if length.saturating_sub(target) < minimum {
-            return None;
-        }
-        let end = gap.end;
-        gap.end = gap.start + target;
-        let interval = ByteRange {
-            start: gap.end,
-            end,
-        };
-        Some(Pending {
-            work: Work::fresh(interval),
-            delay: Delay::new(Duration::ZERO),
-        })
     }
 
     pub(super) fn missing(total: u64, done: &[[u64; 2]]) -> Self {
@@ -305,6 +287,33 @@ impl Schedule {
 }
 
 impl Pending {
+    fn length(&self) -> u64 {
+        self.work.interval.end - self.work.interval.start
+    }
+
+    fn fill(&mut self, bytes: u64, minimum: u64, spare: bool, gaps: &mut Vec<Self>) {
+        if !spare
+            || self.work.is_recovery()
+            || !self.delay.remaining().is_zero()
+            || bytes < minimum
+            || self.length().saturating_sub(bytes) < minimum
+        {
+            return;
+        }
+        let gap = &mut self.work.interval;
+        let end = gap.end;
+        gap.end = gap.start + bytes;
+        let rest = Self {
+            work: Work::fresh(ByteRange {
+                start: gap.end,
+                end,
+            }),
+            delay: Delay::new(Duration::ZERO),
+        };
+        let index = gaps.partition_point(|p| p.length() < rest.length());
+        gaps.insert(index, rest);
+    }
+
     fn suspended(&self) -> bool {
         matches!(self.work.failure, Some(TransferError::CoolingDown(_)))
     }

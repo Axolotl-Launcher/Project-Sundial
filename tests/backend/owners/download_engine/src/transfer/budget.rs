@@ -72,6 +72,7 @@ fn cancelled_waves_have_a_finite_decreasing_allowance() {
     }
     assert_eq!(budget.resumed_slots(PRIMARY), 0);
     budget.pause_splits(ALTERNATE, 100);
+    assert!(!budget.interrupted(PRIMARY));
     let remaining = budget.remaining(PRIMARY);
     for (siblings, expected) in [(8, 11), (16, 7), (16, 3), (16, 1), (16, 0)] {
         budget.pause_splits(PRIMARY, siblings);
@@ -82,6 +83,8 @@ fn cancelled_waves_have_a_finite_decreasing_allowance() {
             assert!(budget.take_split(PRIMARY));
         }
         assert!(!budget.take_split(PRIMARY));
+        assert!(budget.interrupted(PRIMARY));
+        assert!(!budget.interrupted(ALTERNATE));
     }
     assert!(!budget.take_split(ALTERNATE));
     assert_eq!(budget.remaining(PRIMARY), 11);

@@ -24,6 +24,7 @@ struct Response<'a> {
     origin: &'a Origin,
     bytes: Bytes,
     hold: bool,
+    stalled: bool,
 }
 
 impl Drop for Response<'_> {
@@ -40,9 +41,18 @@ impl DownloadBody for Response<'_> {
         if self.hold {
             return std::future::pending().await;
         }
+        // Stall the tail only after the shared origin has left its cooldown.
+        if !self.stalled
+            && let Some(at) = self.origin.rejected.get()
+            && at.elapsed() >= Duration::from_secs(32)
+        {
+            self.stalled = true;
+            sleep(Duration::from_secs(2)).await;
+        }
         sleep(Duration::from_millis(200)).await;
         self.hold = self.origin.rejected.get().is_none();
-        let size = self.bytes.len().min(128 * 1024);
+        let size = if self.hold { 128 } else { 32 };
+        let size = self.bytes.len().min(size * 1024);
         Ok(Some(self.bytes.split_to(size)))
     }
 }
@@ -84,6 +94,7 @@ impl Network for Origin {
         let body = Response {
             origin: self,
             hold: false,
+            stalled: false,
             bytes: self
                 .data
                 .slice(interval.start as usize..interval.end as usize),
@@ -110,7 +121,15 @@ fn strict_origins_receive_one_excess_probe_then_reuse_the_accepted_capacity() {
     }
 }
 
-async fn check_origin(limit: usize, data: &Bytes, digest: &str) {
+#[test]
+fn a_tail_stall_after_the_cooldown_does_not_probe_a_full_origin_again() {
+    let data = Bytes::from(vec![7; 32 * 1024 * 1024]);
+    let digest = sha1_smol::Sha1::from(&data).digest().to_string();
+    let elapsed = paused(check_origin(4, &data, &digest));
+    assert!(elapsed > Duration::from_secs(34));
+}
+
+async fn check_origin(limit: usize, data: &Bytes, digest: &str) -> Duration {
     let root = tempfile::tempdir().unwrap();
     let dest = root.path().join(limit.to_string());
     let mut request = job(&dest, &[PRIMARY], data.len() as u64);
@@ -123,9 +142,13 @@ async fn check_origin(limit: usize, data: &Bytes, digest: &str) {
         rejected: Cell::default(),
     };
     let engine = DownloadEngine::default();
-    engine.download(&server, request).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(120), engine.download(&server, request))
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(server.recovered.get(), limit);
     assert_eq!(server.active.get(), 0);
     assert_eq!(engine.stats().active_connections, 0);
     assert!(std::fs::read(dest).unwrap().as_slice() == data.as_ref());
+    server.rejected.get().unwrap().elapsed()
 }

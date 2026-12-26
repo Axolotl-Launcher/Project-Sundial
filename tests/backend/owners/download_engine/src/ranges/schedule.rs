@@ -205,3 +205,25 @@ fn charging_a_wave_prefers_the_interval_that_cannot_spend_split_credit() {
         .collect();
     assert_eq!(recoveries, [0]);
 }
+
+#[test]
+fn recovery_fills_partially_loaded_connections_with_smaller_fragments() {
+    let lengths = [778, 778, 778, 588, 586, 578, 578, 578, 489, 382, 111];
+    let mut end = 0;
+    let done = lengths.map(|length| {
+        let start = end;
+        end += length + 1;
+        [start, start + 1]
+    });
+    let mut plan = Schedule::missing(end, &done);
+    let target = plan.unwritten().div_ceil(8);
+    plan.balance_gaps(32, 8, 50);
+    let mut loads = [0; 8];
+    while let Some(item) = plan.next() {
+        let interval = item.interval();
+        assert!(interval.end - interval.start >= 50);
+        *loads.iter_mut().min().unwrap() += interval.end - interval.start;
+    }
+    assert_eq!(loads.iter().sum::<u64>(), lengths.iter().sum::<u64>());
+    assert!(loads.into_iter().all(|n| n <= target + 50));
+}

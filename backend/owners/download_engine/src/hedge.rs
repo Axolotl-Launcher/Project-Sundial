@@ -105,7 +105,8 @@ impl<Net: Network> Transfer<'_, Net> {
                     || cold
                     || c.role == Role::Mirror
                     || range
-                        && (!self.signal.has_headers() && !self.plan.budget.has_fast_peer()
+                        && (self.plan.budget.interrupted(self.source)
+                            || !self.signal.has_headers() && !self.plan.budget.has_fast_peer()
                             || self.plan.budget.remaining(&c.url) <= 2))
             || cold && c.tier == Tier::Fallback
             || range && self.asset && c.role == Role::Mirror
