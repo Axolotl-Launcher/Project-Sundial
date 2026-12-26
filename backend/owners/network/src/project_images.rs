@@ -4,7 +4,7 @@
 //! Bounded retrieval of project descriptions' images and installed pack artwork.
 
 use std::fmt;
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -15,7 +15,11 @@ use reqwest::{
 };
 use url::Url;
 
-use crate::{DnsResolution, DohConfig, dns::DohResolver, redirect_policy, transfer};
+use crate::{
+    DnsResolution, DohConfig,
+    dns::{DohResolver, address::is_public},
+    redirect_policy, transfer,
+};
 use transfer::TransferError;
 
 const MAX_IMAGE_BYTES: usize = 8 * 1024 * 1024;
@@ -145,38 +149,11 @@ impl Resolve for PackResolver {
 }
 
 fn pack_addresses(addresses: impl Iterator<Item = SocketAddr>) -> std::io::Result<Addrs> {
-    let addresses: Vec<_> = addresses.filter(|addr| public_address(addr.ip())).collect();
+    let addresses: Vec<_> = addresses.filter(|addr| is_public(addr.ip())).collect();
     if addresses.is_empty() {
         return Err(std::io::ErrorKind::PermissionDenied.into());
     }
     Ok(Box::new(addresses.into_iter()))
-}
-
-fn public_address(ip: IpAddr) -> bool {
-    match ip.to_canonical() {
-        IpAddr::V4(v4) => {
-            !v4.is_private()
-                && !v4.is_loopback()
-                && !v4.is_link_local()
-                && !v4.is_documentation()
-                && !matches!(
-                    v4.octets(),
-                    [0 | 224..=255, ..]
-                        | [100, 64..=127, ..]
-                        | [192, 0, 0, _]
-                        | [192, 88, 99, _]
-                        | [198, 18 | 19, ..]
-                )
-        }
-        // Only global unicast, excluding protocol assignments, documentation and 6to4.
-        IpAddr::V6(v6) => {
-            matches!(v6.segments(), [0x2000..=0x3fff, ..])
-                && !matches!(
-                    v6.segments(),
-                    [0x2001, 0..=0x1ff | 0xdb8, ..] | [0x2002 | 0x3fff, ..]
-                )
-        }
-    }
 }
 
 impl ImageKind {

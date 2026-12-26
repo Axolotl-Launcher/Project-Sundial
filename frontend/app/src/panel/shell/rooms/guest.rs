@@ -3,28 +3,26 @@
 
 use super::*;
 
-impl RootView {
+impl RoomsPanel {
     pub(super) fn observe_room(&mut self, view: &Snapshot, cx: &mut App) {
-        self.rooms.problem = view.failure;
+        self.problem = view.failure;
         if !matches!(view.phase, Phase::Active | Phase::Degraded)
-            || self.rooms.code.read(cx).value().is_empty()
+            || self.code.read(cx).value().is_empty()
         {
             return;
         }
-        if let Err(error) = cx.update_window(self.rooms.window, |_, window, cx| {
-            self.rooms.clear_invite(window, cx);
+        if let Err(error) = cx.update_window(self.window, |_, window, cx| {
+            self.clear_invite(window, cx);
         }) {
             tracing::debug!(%error, "Room joined after its window closed");
         }
     }
 
     pub(super) fn guest_form(&self, wide: bool, cx: &Context<'_, Self>) -> AnyElement {
-        let terra = self.rooms.provider == Provider::Terracotta;
-        let entered = self.rooms.code.read(cx).value();
+        let terra = self.provider == Provider::Terracotta;
+        let entered = self.code.read(cx).value();
         let invite = Invite::parse(&entered, "").ok();
-        let mismatch = invite
-            .as_ref()
-            .is_some_and(|i| !self.rooms.provider.accepts(i));
+        let mismatch = invite.as_ref().is_some_and(|i| !self.provider.accepts(i));
         let ready = !entered.trim().is_empty();
         let supported = !terra || cfg!(all(windows, target_arch = "x86_64"));
         let join = Self::room_action("rooms.join", true, cx)
@@ -56,7 +54,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) {
         if matches!(event, InputEvent::Change) {
-            self.rooms.problem = None;
+            self.problem = None;
             cx.notify();
             return;
         }
@@ -66,8 +64,8 @@ impl RootView {
                 secondary: false,
                 shift: false
             }
-        ) && self.page == Page::Rooms
-            && self.rooms.role == Role::Guest
+        ) && self.visible
+            && self.role == Role::Guest
             && matches!(
                 rooms::snapshot(&self.events).phase,
                 Phase::Idle | Phase::Failed
@@ -78,7 +76,7 @@ impl RootView {
     }
 
     fn invite_fields(&self, join: Button, wide: bool, cx: &App) -> AnyElement {
-        let input = text_input(&self.rooms.code, false, cx)
+        let input = text_input(&self.code, false, cx)
             .id("rooms.code")
             .aria_label(tr(cx, "rooms.code"))
             .w_full();
@@ -115,10 +113,10 @@ impl RootView {
     }
 
     pub(super) fn prepare_join(&mut self, cx: &mut Context<'_, Self>) -> Option<Invite> {
-        match Invite::parse(&self.rooms.code.read(cx).value(), "") {
-            Ok(invite) => self.rooms.provider.accepts(&invite).then_some(invite),
+        match Invite::parse(&self.code.read(cx).value(), "") {
+            Ok(invite) => self.provider.accepts(&invite).then_some(invite),
             Err(error) => {
-                self.rooms.problem = Some(error);
+                self.problem = Some(error);
                 cx.notify();
                 None
             }
@@ -126,9 +124,7 @@ impl RootView {
     }
 
     fn confirm_join(&mut self, cx: &mut Context<'_, Self>) {
-        if self.rooms.provider == Provider::Terracotta
-            && !cfg!(all(windows, target_arch = "x86_64"))
-        {
+        if self.provider == Provider::Terracotta && !cfg!(all(windows, target_arch = "x86_64")) {
             return;
         }
         let Some(invite) = self.prepare_join(cx) else {
@@ -138,7 +134,7 @@ impl RootView {
             Request::Join {
                 invite,
                 player: self.room_player(cx),
-                source: self.rooms.terra.clone(),
+                source: self.terra.clone(),
             },
             cx,
         );

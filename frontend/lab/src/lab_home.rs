@@ -5,18 +5,18 @@
 
 mod view;
 
-use super::lab::Lab;
-use crate::cover;
+use super::seed_map::SeedMap;
+use crate::cover::Cover;
 use crate::i18n::tr;
 use crate::picker::{OptionLabel, Picker};
 use axlauncher_core::desktop::data::DataRoot;
 use axlauncher_ui::{
-    App, AppContext, Context, Entity, IndexPath, InputEvent, InputState, RenderImage, SelectEvent,
-    SelectState, Window,
+    App, AppContext, Context, Entity, IndexPath, InputEvent, InputState, SelectEvent, SelectState,
+    Window,
 };
-use std::{collections::BTreeSet, sync::Arc};
+use std::collections::BTreeSet;
 
-const COVER: &[u8] = include_bytes!("lab/icons/seed-map-cover.webp");
+const COVER: &[u8] = include_bytes!("seed_map/icons/seed-map-cover.webp");
 const COVER_WIDTH: f32 = 224.;
 const COVER_HEIGHT: f32 = 112.;
 const FILTER_WIDTH: f32 = 192.;
@@ -84,7 +84,7 @@ fn category_key(category: Option<Category>) -> &'static str {
 
 pub struct LabHome {
     tool: Option<Tool>,
-    seed_map: Entity<Lab>,
+    seed_map: Entity<SeedMap>,
     workshop: Entity<Workshop>,
     last: Tool,
     root: Option<DataRoot>,
@@ -92,7 +92,7 @@ pub struct LabHome {
     category: Picker<Option<Category>>,
     favorite_filter: Picker<FavoriteFilter>,
     favorites: BTreeSet<Tool>,
-    covers: [Option<Arc<RenderImage>>; 2],
+    covers: Option<[Entity<Cover>; 2]>,
 }
 
 fn category_options(cx: &App) -> Vec<OptionLabel<Option<Category>>> {
@@ -133,16 +133,13 @@ impl LabHome {
         cx.subscribe(&search, Self::search_event).detach();
         Self {
             tool: None,
-            seed_map: cx.new(|cx| Lab::new(window, cx)),
+            seed_map: cx.new(|cx| SeedMap::new(window, cx)),
             root: None,
             search,
             category: picker(category_options(cx), window, cx),
             favorite_filter: picker(favorite_options(cx), window, cx),
             favorites: BTreeSet::new(),
-            covers: [
-                cover(COVER),
-                cover(include_bytes!("workshop/assets/cover.webp")),
-            ],
+            covers: None,
             last: Tool::SeedMap,
             workshop: cx.new(|cx| Workshop::new(window, cx)),
         }
@@ -177,12 +174,27 @@ impl LabHome {
         match self.tool {
             Some(Tool::SeedMap) => self.seed_map.update(cx, |lab, cx| lab.open(root, cx)),
             Some(Tool::Workshop) => self.workshop.update(cx, |view, cx| view.open(root, cx)),
-            None => {}
+            None => self.load_covers(cx),
+        }
+    }
+
+    fn load_covers(&mut self, cx: &mut Context<'_, Self>) {
+        if self.covers.is_none() {
+            self.covers = Some(
+                [COVER, include_bytes!("workshop/assets/cover.webp")]
+                    .map(|bytes| Cover::load(bytes, cx)),
+            );
+            cx.notify();
         }
     }
 
     pub fn close(&mut self, cx: &mut App) {
-        self.seed_map.update(cx, Lab::close);
+        self.covers = None;
+        self.close_tools(cx);
+    }
+
+    fn close_tools(&mut self, cx: &mut App) {
+        self.seed_map.update(cx, SeedMap::close);
         self.workshop.update(cx, Workshop::close);
     }
 
@@ -211,7 +223,8 @@ impl LabHome {
 
     pub fn back(&mut self, cx: &mut Context<'_, Self>) {
         self.tool = None;
-        self.close(cx);
+        self.close_tools(cx);
+        self.load_covers(cx);
         cx.notify();
     }
 

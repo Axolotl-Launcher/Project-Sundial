@@ -68,6 +68,14 @@ pub enum UiDelivery {
 const CALLBACK_TIMEOUT: Duration = Duration::from_secs(1);
 
 impl DesktopEvents {
+    /// A window shares the desktop session and has its own subscription lifetime.
+    pub fn for_window(&self) -> Self {
+        Self {
+            subscriber: Some(uuid::Uuid::new_v4()),
+            ..self.clone()
+        }
+    }
+
     /// A registration belongs to one exact scope.
     pub fn register(
         &self,
@@ -99,7 +107,7 @@ impl DesktopEvents {
         label: &'static str,
         receive: impl Fn(EventView<E>) -> UiDelivery + Send + Sync + 'static,
     ) -> Result<ScopedSubscription, RegistrationError> {
-        let registration = self.register(scope, observe(label, receive))?;
+        let registration = self.register(scope, observe(label, receive, self.subscriber))?;
         Ok(ScopedSubscription {
             _registration: registration,
         })
@@ -112,21 +120,27 @@ impl DesktopEvents {
         label: &'static str,
         receive: impl Fn(EventView<E>) -> UiDelivery + Send + Sync + 'static,
     ) -> Result<ScopedSubscription, RegistrationError> {
-        let registration = self.register_event(event, observe(label, receive))?;
+        let registration = self.register_event(event, observe(label, receive, self.subscriber))?;
         Ok(ScopedSubscription {
             _registration: registration,
         })
     }
 }
 
-fn observe<E: EventPayload + Clone, F>(label: &'static str, receive: F) -> Registration
+fn observe<E: EventPayload + Clone, F>(
+    label: &'static str,
+    receive: F,
+    subscriber: Option<uuid::Uuid>,
+) -> Registration
 where
     F: Fn(EventView<E>) -> UiDelivery + Send + Sync + 'static,
 {
-    Registration::post_hook(
-        CallbackOptions::new(label, 0, CALLBACK_TIMEOUT),
-        DesktopObserver(receive),
-    )
+    let options = CallbackOptions::new(label, 0, CALLBACK_TIMEOUT);
+    let observer = DesktopObserver(receive);
+    match subscriber {
+        Some(id) => Registration::subscriber(options, observer, id),
+        None => Registration::post_hook(options, observer),
+    }
 }
 
 struct DesktopObserver<F>(F);

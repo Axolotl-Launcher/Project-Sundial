@@ -136,3 +136,62 @@ fn assert_picker_title(window: &mut VisualTestContext, id: &'static str, title: 
         );
     });
 }
+
+#[test]
+fn the_picker_loads_covers_on_open_and_releases_them_on_close() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (handle, home) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| LabHome::new(window, cx))
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    for _ in 0..2 {
+        home.update(&mut window, |lab, cx| {
+            assert!(lab.covers.is_none());
+            lab.open(None, cx);
+        });
+        window.run_until_parked();
+        let pixels = app.read(|cx| {
+            let covers = home.read(cx).covers.as_ref().unwrap();
+            covers.each_ref().map(|cover| cover.read(cx).pixels())
+        });
+        assert!(pixels.iter().all(|image| image.upgrade().is_some()));
+        home.update(&mut window, |lab, cx| lab.close(cx));
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        window.run_until_parked();
+        assert!(pixels.iter().all(|image| image.upgrade().is_none()));
+    }
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn opening_a_schematic_directly_defers_picker_images_until_back() -> gpui::Result<()> {
+    let source = crate::workshop::schematic_file();
+    let app = TestAppContext::single();
+    let (handle, home) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| LabHome::new(window, cx))
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    home.update(&mut window, |lab, cx| {
+        lab.open_schematic(source.path().to_path_buf(), None, cx)
+    });
+    window.run_until_parked();
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        assert!(home.read(cx).covers.is_none());
+    });
+    assert!(window.debug_bounds("workshop-stage").is_some());
+    return_from_tool(&mut window, &home);
+    window.run_until_parked();
+    app.read(|cx| assert!(home.read(cx).covers.is_some()));
+    app.quit();
+    Ok(())
+}

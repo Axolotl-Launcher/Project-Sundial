@@ -10,6 +10,12 @@ use super::RootView;
 use axlauncher_ui::Window;
 use std::path::Path;
 
+#[derive(Clone, Copy)]
+pub(in crate::panel) enum LaunchBlock {
+    Busy,
+    MissingVersion,
+}
+
 impl RootView {
     pub(crate) fn launch(
         &mut self,
@@ -50,16 +56,20 @@ impl RootView {
         self.start_launch(directory, job, player, window, cx);
     }
 
-    pub(in crate::panel) fn launch_button_disabled(
+    pub(in crate::panel) fn launch_block(
         &self,
         entry: &Instance,
         cx: &Context<'_, Self>,
-    ) -> bool {
-        self.instance_files_busy(entry.location().directory())
+    ) -> Option<LaunchBlock> {
+        if self.instance_files_busy(entry.location().directory())
             || self.account_selection_pending(cx)
             || self.java_write_pending(entry, cx)
-            || !entry
-                .game()
-                .is_some_and(|game| game.version().or_else(|| game.base()).is_some())
+        {
+            return Some(LaunchBlock::Busy);
+        }
+        let version = entry
+            .game()
+            .and_then(|game| game.version().or_else(|| game.base()));
+        version.is_none().then_some(LaunchBlock::MissingVersion)
     }
 }

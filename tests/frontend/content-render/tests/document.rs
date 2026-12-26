@@ -71,6 +71,39 @@ impl Render for ImageList {
 }
 
 #[test]
+fn retained_documents_reload_evicted_images_with_their_original_base_url() {
+    for (format, source) in [
+        (ContentType::Markdown, "![Badge](images/badge.svg)"),
+        (
+            ContentType::Html,
+            r#"<p><img src="images/badge.svg" alt="Badge"></p>"#,
+        ),
+    ] {
+        let cx = TestAppContext::single();
+        let fetches = Arc::new(AtomicUsize::new(0));
+        let requests = fetches.clone();
+        let (handle, view) = mount(
+            &cx,
+            move |url| {
+                assert_eq!(url, "https://example.com/projects/images/badge.svg");
+                requests.fetch_add(1, Ordering::Relaxed);
+                std::future::ready(Ok(SVG_BADGE.to_vec()))
+            },
+            format,
+            source,
+        );
+        let mut window = VisualTestContext::from_window(handle, &cx);
+        window.run_until_parked();
+        assert_eq!(fetches.load(Ordering::Relaxed), 1);
+        cx.update(|cx| view.update(cx, |view, cx| view.0.clear_images(cx)));
+        window.update(|window, cx| window.draw(cx).clear(cx));
+        window.run_until_parked();
+        assert_eq!(fetches.load(Ordering::Relaxed), 2);
+        cx.quit();
+    }
+}
+
+#[test]
 fn retries_a_failed_relative_image_then_opens_the_preview() {
     let cx = TestAppContext::single();
     let (handle, view) = mount(

@@ -133,7 +133,7 @@ impl RootView {
         } else {
             (
                 "instances.launch",
-                self.launch_button_disabled(entry, cx),
+                self.launch_block(entry, cx).is_some(),
                 DesignIcon::Play,
             )
         };

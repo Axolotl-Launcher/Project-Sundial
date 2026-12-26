@@ -128,7 +128,7 @@ impl RootView {
             .id(ElementId::Name(
                 format!("home-choice:{}", path.display()).into(),
             ))
-            .artwork(self.instance_picker_art(entry))
+            .artwork(Self::instance_picker_art(owner.clone(), entry))
             .subtitle(version_text(entry, cx))
             .checked(self.instances.is_selected(&path))
             .on_click(Self::tile_handler(owner, move |view, _, cx| {

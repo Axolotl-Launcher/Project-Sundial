@@ -188,6 +188,12 @@ async fn fetch_one<D: FileDownloader>(
     }
 }
 
+/// The archive chooser can omit the hint while retaining the original task label.
+pub fn suggested_archive_name(label: &str) -> Option<String> {
+    let name = format!("{label}.zip");
+    axlauncher_domain::is_portable_directory_name(&name).then_some(name)
+}
+
 #[cfg(test)]
 #[path = "../../../../../tests/backend/core/src/desktop/content_catalog/bundle.rs"]
 pub(super) mod tests;

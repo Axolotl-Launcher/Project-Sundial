@@ -112,12 +112,14 @@ pub(crate) struct RegistrationKey {
     pub(crate) event: TypeId,
     pub(crate) stage: CallbackStage,
     pub(crate) id: &'static str,
+    subscriber: Option<uuid::Uuid>,
 }
 
 /// Type-checked callback ready for scoped runtime registration.
 pub struct Registration {
     event: TypeId,
     options: CallbackOptions,
+    subscriber: Option<uuid::Uuid>,
     callback: Callback,
     observer: Option<Arc<dyn CallbackObserver>>,
 }
@@ -138,11 +140,23 @@ impl Registration {
         Self::new::<E>(options, post_callback(hook))
     }
 
+    /// Independent subscribers may use the same source label without sharing a drop guard.
+    pub fn subscriber<E: EventPayload>(
+        options: CallbackOptions,
+        hook: impl PostHook<E>,
+        id: uuid::Uuid,
+    ) -> Self {
+        let mut registration = Self::post_hook(options, hook);
+        registration.subscriber = Some(id);
+        registration
+    }
+
     fn new<E: EventPayload>(options: CallbackOptions, callback: Callback) -> Self {
         Self {
             event: TypeId::of::<EventEnvelope<E>>(),
             options,
             callback,
+            subscriber: None,
             observer: None,
         }
     }
@@ -158,6 +172,7 @@ impl Registration {
             event: self.event,
             stage: self.callback.stage(),
             id: self.options.id,
+            subscriber: self.subscriber,
         }
     }
 

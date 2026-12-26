@@ -10,45 +10,30 @@ fn status_requires_a_game_protocol_but_counts_are_optional() {
     assert_eq!(reply.protocol, 767);
     assert!(reply.players.is_none());
 }
-#[test]
-fn local_and_special_destinations_are_never_public() {
-    for address in [
-        "0.0.0.0",
-        "127.0.0.1",
-        "10.0.0.1",
-        "100.64.0.1",
-        "169.254.169.254",
-        "198.18.1.128",
-        "fdfe:dcba:9876::17f",
-        "224.0.0.1",
-        "::1",
-        "::ffff:127.0.0.1",
-        "fe80::1",
-        "2001:db8::1",
-        "fc00::1",
-    ] {
-        assert!(!public(address.parse().unwrap()));
-    }
-    assert!(public("1.1.1.1".parse().unwrap()));
-    assert!(form::authorization(b"<form name=\"pw\">", "sample").is_none());
-}
 
 #[tokio::test]
 async fn node_resolution_uses_the_selected_resolver_and_pins_all_public_answers() {
     let v4 = "1.1.1.1:0".parse().unwrap();
     let v6 = "[2606:4700:4700::1111]:0".parse().unwrap();
+    let mapped = "[::ffff:1.1.1.1]:0".parse().unwrap();
     let url = node_url("tcp://relay.invalid:11010").unwrap();
     let prober = NodeProber::new(DnsResolution::Doh).unwrap();
-    prober.0.cache_answer("relay.invalid", vec![v4, v6]);
+    prober.0.cache_answer("relay.invalid", vec![v4, v6, mapped]);
     assert_eq!(public_nodes([], 11010), Err(ProbeFailure::Dns));
     assert_eq!(
         prober.addresses(&url).await.unwrap(),
         [
             "1.1.1.1:11010".parse::<SocketAddr>().unwrap(),
             "[2606:4700:4700::1111]:11010".parse().unwrap(),
+            "[::ffff:1.1.1.1]:11010".parse().unwrap(),
         ],
     );
-    for ip in ["198.18.1.128", "fdfe:dcba:9876::17f", "192.168.0.1"] {
+    for ip in [
+        "198.18.1.128",
+        "fdfe:dcba:9876::17f",
+        "192.168.0.1",
+        "::ffff:192.168.1.1",
+    ] {
         let blocked = SocketAddr::new(ip.parse().unwrap(), 0);
         prober.0.cache_answer("relay.invalid", vec![v4, blocked]);
         assert_eq!(prober.addresses(&url).await, Err(ProbeFailure::NonPublic));

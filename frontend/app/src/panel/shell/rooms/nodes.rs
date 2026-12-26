@@ -8,7 +8,7 @@ use axlauncher_ui::{
 };
 use rooms::{Probe, ProbeFailure, Selection};
 
-impl RootView {
+impl RoomsPanel {
     fn probe_failure(reason: ProbeFailure) -> &'static str {
         match reason {
             ProbeFailure::Dns => "rooms.dns",
@@ -98,7 +98,7 @@ impl RootView {
             .text_color(cx.theme().muted_foreground)
             .children(marker)
             .child(status.clone());
-        Self::node_option(node.id, self.rooms.candidate == Some(node), cx)
+        Self::node_option(node.id, self.candidate == Some(node), cx)
             .debug_selector(move || node.id.into())
             .accessibility_label(format!("{label} · {status}"))
             .tooltip(Self::probe_details(node, probe, cx))
@@ -145,9 +145,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) {
         if matches!(event, InputEvent::Change) {
-            self.rooms
-                .node_scroll
-                .set_offset(axlauncher_ui::Point::default());
+            self.node_scroll.set_offset(axlauncher_ui::Point::default());
             cx.notify();
         }
     }
@@ -159,24 +157,18 @@ impl RootView {
             .min_w_0()
             .pt_2()
             .gap_2();
-        if self.rooms.provider == Provider::Sakura && self.rooms.node_request {
+        if self.provider == Provider::Sakura && self.node_request {
             return panel.child(self.room_progress(view.phase, cx));
         }
-        let query = self
-            .rooms
-            .node_search
-            .read(cx)
-            .value()
-            .trim()
-            .to_lowercase();
-        match self.rooms.provider {
+        let query = self.node_search.read(cx).value().trim().to_lowercase();
+        match self.provider {
             Provider::Terracotta => self.public_nodes(panel, &query, view, cx),
             Provider::Sakura => self.sakura_nodes(panel, &query, view, cx),
         }
     }
 
     fn node_toolbar(&self, action: Button, cx: &App) -> Div {
-        let search = search_input(&self.rooms.node_search, true, !self.rooms.advanced, cx)
+        let search = search_input(&self.node_search, true, !self.advanced, cx)
             .id("room-node-search")
             .aria_label(tr(cx, "rooms.search"))
             .cleanable(true);
@@ -190,7 +182,7 @@ impl RootView {
                     .debug_selector(|| "room-node-search".into())
                     .child(search),
             )
-            .child(action.flex_shrink_0().tab_stop(self.rooms.advanced))
+            .child(action.flex_shrink_0().tab_stop(self.advanced))
     }
 
     fn node_list<T: Copy + Eq + 'static>(
@@ -218,7 +210,7 @@ impl RootView {
         let options = RadioGroup::vertical("room-nodes")
             .flex_none()
             .w_full()
-            .disabled(!self.rooms.advanced)
+            .disabled(!self.advanced)
             .child(auto)
             .children(rows)
             .selected_index(index)
@@ -229,7 +221,7 @@ impl RootView {
         let list = v_flex().child(options).when(empty, |col| {
             col.child(Self::room_note("library.no-results", cx))
         });
-        node_viewport(list, self.rooms.node_scroll.clone())
+        node_viewport(list, self.node_scroll.clone())
     }
 
     fn public_nodes(
@@ -250,11 +242,11 @@ impl RootView {
             .map(|node| (node, self.public_node(node, view, cx)))
             .collect();
         let options = self.node_list(
-            self.rooms.candidate,
+            self.candidate,
             choices,
             |v, node, _| {
-                v.rooms.candidate = node;
-                v.rooms.problem = v.rooms.problem.filter(|e| *e != Failure::Node);
+                v.candidate = node;
+                v.problem = v.problem.filter(|e| *e != Failure::Node);
             },
             cx,
         );
@@ -265,7 +257,7 @@ impl RootView {
         panel
             .child(self.node_toolbar(self.test_button(view, cx), cx))
             .child(options)
-            .when(self.rooms.candidate.is_some(), |group| {
+            .when(self.candidate.is_some(), |group| {
                 group.child(Self::room_note("rooms.candidates", cx))
             })
             .when(non_public, |group| {
@@ -278,7 +270,7 @@ impl RootView {
     }
 
     pub(super) fn load_nodes(&mut self, cx: &mut Context<'_, Self>) {
-        self.rooms.protected = true;
+        self.protected = true;
         self.room_request(Request::Nodes, cx);
     }
 
@@ -287,7 +279,7 @@ impl RootView {
         view: &'a Snapshot,
         cx: &App,
     ) -> Option<&'a Selection> {
-        let (owner, selected) = self.rooms.selected?;
+        let (owner, selected) = self.selected?;
         if self.sakura_id(cx) != Some(owner) {
             return None;
         }
@@ -343,8 +335,8 @@ impl RootView {
         if self.sakura_id(cx) != Some(owner) {
             return;
         }
-        self.rooms.selected = id.map(|id| (owner, id));
-        self.rooms.protected = true;
+        self.selected = id.map(|id| (owner, id));
+        self.protected = true;
     }
 
     fn sakura_option(node: &Selection, selected: bool, cx: &App) -> Radio {

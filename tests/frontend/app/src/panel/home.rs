@@ -30,8 +30,8 @@ fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
     test.run_until_parked();
     test.update(|w, cx| {
         w.draw(cx).clear(cx);
-        let g = Geometry::new(w);
-        assert_eq!(view.read(cx).home.scroll.section(g), Section::Info);
+        let frame = view.update(cx, |view, cx| view.home.scroll.frame(w, cx));
+        assert_eq!(frame.current, Section::Info);
         let nodes = axlauncher_ui::accessibility_snapshots(w);
         assert!(!nodes.iter().any(
             |n| n.path().last() == Some(&axlauncher_ui::ElementId::from("navigate-downloads"))
