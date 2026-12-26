@@ -8,7 +8,7 @@ use super::{
     preview::{PreviewDetails, PreviewOrigin, ProjectOrigin},
 };
 use crate::discover::sidebar::Open;
-use axlauncher_ui::{Context, ScrollAnchor, ScrollHandle, Window};
+use axlauncher_ui::{App, Context, ScrollAnchor, ScrollHandle, Window};
 
 /// Keep the catalog state independent of where the project was opened.
 pub(super) struct Stash {
@@ -25,7 +25,32 @@ struct Visit {
     drawer: bool,
 }
 
+impl ProjectOutput {
+    fn clear_images(&self, cx: &mut App) {
+        if let Ok(Some(document)) = &self.description {
+            document.clear_images(cx);
+        }
+    }
+}
+
 impl Discover {
+    pub(super) fn release_idle_cache(&mut self, cx: &mut Context<'_, Self>) {
+        self.images.clear(cx);
+        let stash = self.stashed.as_ref();
+        for output in [self.output.as_ref(), stash.and_then(|s| s.output.as_ref())]
+            .into_iter()
+            .flatten()
+        {
+            match output {
+                Output::Search { images, .. } => images.clear(cx),
+                Output::Project(project) => project.clear_images(cx),
+            }
+        }
+        if let Some(PreviewDetails::Ready(project)) = self.preview.as_ref().map(|p| &p.details) {
+            project.clear_images(cx);
+        }
+    }
+
     /// The projects in result order, including results kept aside by a full page.
     pub(super) fn result_projects(&self) -> &[ProjectSummary] {
         let output = self
@@ -110,6 +135,8 @@ impl Discover {
         let Some(Output::Project(project)) = self.output.take() else {
             return;
         };
+        // History keeps navigation and parsed text. Only the visible document needs pixels.
+        project.clear_images(cx);
         let scroll = self.swap_project_scroll(ScrollHandle::new());
         let visit = Visit {
             project,

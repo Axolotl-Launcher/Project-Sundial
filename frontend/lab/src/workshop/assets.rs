@@ -5,10 +5,8 @@ use super::containers::{self, SIDES, plane};
 use super::{State, camera::*};
 use axlauncher_render::structure::Face;
 use serde_json::Value;
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::OnceLock,
-};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, Weak};
 
 pub(super) struct Assets {
     atlas: image::RgbaImage,
@@ -73,9 +71,15 @@ impl Assets {
     pub fn opaque(&self, face: Face, u: f32, v: f32) -> bool {
         super::software::sample(&self.atlas, face, u, v).is_some()
     }
-    pub fn get() -> Result<&'static Self, String> {
-        static DATA: OnceLock<Result<Assets, String>> = OnceLock::new();
-        DATA.get_or_init(Self::load).as_ref().map_err(Clone::clone)
+    pub(super) fn get() -> Result<Arc<Self>, String> {
+        static LIVE: Mutex<Weak<Assets>> = Mutex::new(Weak::new());
+        let mut live = LIVE.lock().map_err(|e| e.to_string())?;
+        if let Some(assets) = live.upgrade() {
+            return Ok(assets);
+        }
+        let assets = Arc::new(Self::load()?);
+        *live = Arc::downgrade(&assets);
+        Ok(assets)
     }
     fn load() -> Result<Self, String> {
         let json = |bytes: &[u8]| serde_json::from_slice::<Value>(bytes).map_err(|e| e.to_string());

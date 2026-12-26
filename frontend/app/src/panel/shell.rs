@@ -144,10 +144,32 @@ fn primary_tiles(tile: impl Fn(Page) -> AnyElement) -> [AnyElement; 6] {
 }
 
 impl RootView {
-    pub(super) fn room_login(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn sync_panel_visibility(&mut self, page: Page, cx: &mut Context<'_, Self>) {
+        if (self.page == Page::Screenshots) != (page == Page::Screenshots) {
+            self.set_screenshots_visible(page == Page::Screenshots, cx);
+        }
+        if (self.page == Page::Rooms) != (page == Page::Rooms) {
+            self.rooms
+                .update(cx, |rooms, cx| rooms.set_visible(page == Page::Rooms, cx));
+        }
+        if (self.page == Page::Downloads) != (page == Page::Downloads) {
+            self.downloads
+                .update(cx, |view, cx| view.set_visible(page == Page::Downloads, cx));
+        }
+    }
+
+    pub(super) fn manage_room_connections(
+        &mut self,
+        _: &axlauncher_ui::Entity<rooms::RoomsPanel>,
+        _: &rooms::ManageConnections,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.navigation.return_to_rooms = true;
         self.reveal_setting(navigation::SettingsSection::Connections, window, cx);
         self.select_page(Page::Settings, window, cx);
     }
+
     fn render_sidebar(&self, cx: &Context<'_, Self>) -> AnyElement {
         let primary = primary_tiles(|page| self.navigation_button(page, cx).into_any_element());
         let footer = [
@@ -261,7 +283,7 @@ impl RootView {
             }
             Page::InstanceContent(_) => vec![self.render_instance_content(window, cx)],
             Page::Discover => vec![self.discover.clone().into_any_element()],
-            Page::Rooms => vec![self.rooms_page(window, cx)],
+            Page::Rooms => vec![self.rooms.clone().into_any_element()],
             Page::Lab => vec![self.lab.clone().into_any_element()],
             Page::Downloads => vec![self.downloads.clone().into_any_element()],
             Page::Accounts => vec![self.accounts.clone().into_any_element()],
@@ -295,6 +317,7 @@ impl RootView {
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         self.flush_toasts(window, cx);
+        self.collect_artwork(window, cx);
         let navigation = self.page_trail(cx);
         // A client-decorated Linux window rounds its corners; every fill that
         // touches one follows the radius.

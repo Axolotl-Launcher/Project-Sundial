@@ -1,13 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use crate::{DnsResolution, DohConfig, dns::DohResolver};
+use crate::{
+    DnsResolution, DohConfig,
+    dns::{DohResolver, address::is_public},
+};
 use futures::{StreamExt, stream};
 use reqwest::{Client, dns::Resolve, redirect::Policy};
 use serde::Deserialize;
 use std::{
     io,
-    net::{IpAddr, Ipv4Addr, SocketAddr},
+    net::{Ipv4Addr, SocketAddr},
     num::NonZeroU16,
     time::Duration,
 };
@@ -74,29 +77,6 @@ fn decode(bytes: &[u8]) -> Option<GameStatus> {
 
 pub async fn local_game(port: u16) -> Option<GameStatus> {
     decode(&super::status("127.0.0.1", port).await.ok()?)
-}
-
-fn public(ip: IpAddr) -> bool {
-    match ip.to_canonical() {
-        IpAddr::V4(v) => {
-            let [a, b, c, _] = v.octets();
-            !(v.is_private()
-                || v.is_loopback()
-                || v.is_link_local()
-                || v.is_documentation()
-                || a == 0
-                || a >= 224
-                || (a == 100 && (64..=127).contains(&b))
-                || (a == 192 && ((b == 0 && c == 0) || (b == 88 && c == 99)))
-                || (a == 198 && matches!(b, 18 | 19)))
-        }
-        IpAddr::V6(v) => {
-            let [a, b, ..] = v.segments();
-            (0x2000..0x4000).contains(&a)
-                && !matches!(a, 0x2002 | 0x3fff)
-                && !(a == 0x2001 && (b < 0x200 || b == 0xdb8))
-        }
-    }
 }
 
 async fn resolve(
@@ -259,7 +239,7 @@ fn public_nodes(
 ) -> Result<Vec<SocketAddr>, ProbeFailure> {
     let mut targets = Vec::new();
     for mut addr in addresses {
-        if !public(addr.ip()) {
+        if !is_public(addr.ip()) {
             return Err(ProbeFailure::NonPublic);
         }
         addr.set_port(port);

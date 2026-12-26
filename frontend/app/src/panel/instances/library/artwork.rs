@@ -1,61 +1,90 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{RootView, artwork_cache::ArtKey};
-use axlauncher_core::desktop::{
-    instance_model::Instance,
-    instance_queries::{ArtworkImage, load_artwork},
+use super::{
+    RootView,
+    artwork_cache::{ArtKey, CachedImage, Request},
 };
-use axlauncher_ui::Context;
-use futures::{StreamExt, stream};
+use axlauncher_core::desktop::instance_queries::{ArtworkImage, load_artwork};
+use axlauncher_ui::{AppContext, AsyncApp, Context, SvgRenderer, Task, Window};
 
-impl RootView {
-    pub(super) fn finish_art(
-        &mut self,
-        key: ArtKey,
-        result: Option<Result<Option<ArtworkImage>, String>>,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.library.art.complete(key, result);
-        cx.notify();
-    }
+type ArtworkResult<T> = Option<Result<Option<T>, String>>;
 
-    pub(in crate::panel) fn load_instance_artwork(&mut self, cx: &mut Context<'_, Self>) {
-        let requests = self.library.art.requests(self.instances.entries());
-        if requests.is_empty() {
-            return;
-        }
-        let events = self.events.clone();
-        cx.spawn(async move |view, cx| Self::fetch_artwork(view, cx, requests, events).await)
-            .detach();
-    }
-
-    async fn fetch_artwork(
-        view: axlauncher_ui::WeakEntity<RootView>,
-        cx: &mut axlauncher_ui::AsyncApp,
-        requests: Vec<(ArtKey, Instance)>,
-        events: axlauncher_core::desktop::events::DesktopEvents,
-    ) -> Option<()> {
-        let mut pending = stream::iter(requests)
-            .map(|(key, entry)| request_artwork(&events, key, entry))
-            .buffer_unordered(4);
-        while let Some((key, result)) = pending.next().await {
-            view.update(cx, |view, cx| view.finish_art(key, Some(result), cx))
-                .ok()?;
-        }
-        Some(())
-    }
+async fn decode(
+    result: ArtworkResult<ArtworkImage>,
+    renderer: SvgRenderer,
+    cx: &AsyncApp,
+) -> ArtworkResult<CachedImage> {
+    let image = match result? {
+        Ok(Some(image)) => image,
+        Ok(None) => return Some(Ok(None)),
+        Err(error) => return Some(Err(error)),
+    };
+    Some(
+        cx.background_spawn(async move { CachedImage::decode(image, renderer).map(Some) })
+            .await,
+    )
 }
 
-async fn request_artwork(
-    events: &axlauncher_core::desktop::events::DesktopEvents,
-    key: ArtKey,
-    entry: Instance,
-) -> (ArtKey, Result<Option<ArtworkImage>, String>) {
-    let result = load_artwork(key.kind, events, &entry)
-        .await
-        .map_err(|error| error.to_string());
-    (key, result)
+impl RootView {
+    pub(in crate::panel) fn collect_artwork(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.library.art.begin_frame();
+        // Dialogs, menus and the underlying page contribute to the same frame.
+        cx.defer_in(window, |view, _, cx| view.load_visible_artwork(cx));
+    }
+
+    fn load_visible_artwork(&mut self, cx: &mut Context<'_, Self>) {
+        for key in self.library.art.reconcile(cx) {
+            self.load_art_key(key, cx);
+        }
+    }
+
+    fn load_art_key(&mut self, key: ArtKey, cx: &Context<'_, Self>) {
+        let Some(entry) = self
+            .instances
+            .find(&key.directory)
+            .filter(|e| e.id() == key.id)
+        else {
+            return;
+        };
+        let reply = load_artwork(key.kind, &self.events, entry);
+        let operation = async move { Some(reply.await.map_err(|e| e.to_string())) };
+        self.library.art.read(entry, key.kind, |request| {
+            Self::art_task(request, operation, cx)
+        });
+    }
+
+    pub(in crate::panel) fn invalidate_artwork(&mut self, cx: &mut axlauncher_ui::App) {
+        self.library.art.invalidate(cx);
+    }
+
+    pub(super) fn art_task(
+        request: Request,
+        operation: impl Future<Output = ArtworkResult<ArtworkImage>> + 'static,
+        cx: &Context<'_, Self>,
+    ) -> Task<()> {
+        let renderer = cx.svg_renderer();
+        cx.spawn(async move |view, cx| {
+            let result = decode(operation.await, renderer, cx).await;
+            view.update(cx, |view, cx| view.finish_art(request, result, cx))
+                .unwrap_or_else(|error| tracing::debug!(%error, "Artwork owner closed"));
+        })
+    }
+
+    fn finish_art(
+        &mut self,
+        request: Request,
+        result: ArtworkResult<CachedImage>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.library.art.complete(request, result, cx) {
+            cx.notify();
+        }
+    }
 }
 
 #[cfg(test)]

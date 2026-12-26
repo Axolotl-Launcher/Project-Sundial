@@ -219,11 +219,11 @@ impl RootView {
         let save = save_wallpaper(&self.events, data, current.clone(), cover);
         self.library.wallpapers.set(Status::Idle, cx);
         window.close_dialog(cx);
-        cx.spawn(async move |view, cx| {
-            let result = save.await.map_err(|error| error.to_string());
-            view.update(cx, |view, cx| view.finish_art(key, Some(result), cx))
-                .unwrap_or_else(|error| tracing::debug!(%error, "Instance settings closed"));
-        })
+        Self::art_task(
+            key,
+            async move { Some(save.await.map_err(|error| error.to_string())) },
+            cx,
+        )
         .detach();
     }
 }

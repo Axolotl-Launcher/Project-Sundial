@@ -57,21 +57,22 @@ impl Grid {
         }
     }
 
-    pub(super) fn skeleton(&self, first: bool, cx: &App) -> axlauncher_ui::Stateful<Div> {
+    pub(super) fn placeholders(
+        &self,
+        first: bool,
+        active: bool,
+        cx: &App,
+    ) -> axlauncher_ui::Stateful<Div> {
         let Self { cols, tile, .. } = *self;
-        let mut rows =
-            axlauncher_ui::skeleton_group("news-loading", tr(cx, "news.loading")).gap(GAP);
-        let card = |slot: usize, width, height| {
-            div()
-                .id(("news-placeholder", slot))
-                .w(width)
-                .h(height)
-                .child(
-                    axlauncher_ui::skeleton_block(cx)
-                        .size_full()
-                        .rounded(px(18.)),
-                )
-        };
+        let mut rows = if active {
+            axlauncher_ui::skeleton_group("news-loading", tr(cx, "news.loading"))
+        } else {
+            v_flex()
+                .id("news-placeholder")
+                .debug_selector(|| "news-placeholder".into())
+        }
+        .gap(GAP);
+        let card = |slot: usize, width, height| placeholder(slot, active, cx).w(width).h(height);
         if first && cols == 3 {
             let hero = self.hero();
             let height = hero / 2.34 + body_height(true);
@@ -90,6 +91,19 @@ impl Grid {
     }
 }
 
+fn placeholder(slot: usize, active: bool, cx: &App) -> axlauncher_ui::Stateful<Div> {
+    let card = div().id(("news-placeholder", slot));
+    if active {
+        card.child(
+            axlauncher_ui::skeleton_block(cx)
+                .size_full()
+                .rounded(px(18.)),
+        )
+    } else {
+        card.rounded(px(18.)).bg(cx.theme().secondary_hover)
+    }
+}
+
 impl Feed {
     pub(super) fn grid(
         &self,
@@ -100,6 +114,9 @@ impl Feed {
         toggle: impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + 'static,
         open: OpenArticle,
     ) -> Div {
+        if self.seen.is_empty() {
+            return section;
+        }
         let Grid { width, tile, cols } = *size;
         let hero = size.hero();
         let mut first = h_flex().items_start().gap(GAP).flex_wrap();

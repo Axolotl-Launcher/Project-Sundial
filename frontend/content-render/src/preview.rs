@@ -163,6 +163,13 @@ impl ContentDocument {
         })
     }
 
+    /// Release pending and decoded images while keeping text and links for a later visit.
+    pub fn clear_images(&self, cx: &mut App) {
+        self.resources
+            .images
+            .update(cx, |cache, cx| cache.clear(cx));
+    }
+
     /// Invalidates retryable image failures whose minimum delay has elapsed.
     pub fn retry_images(&self, cx: &mut App) {
         let changed = self

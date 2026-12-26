@@ -34,10 +34,12 @@ impl RootView {
         let instance = self.instances.selected();
         let leaving = (1. - progress / 0.55).clamp(0., 1.);
 
-        let frame = frame.child(home_backdrop(
-            instance.and_then(|entry| self.instance_cover(entry)),
-            cx,
-        ));
+        let frame = frame
+            .when_some(instance, |frame, entry| self.track_cover(frame, entry))
+            .child(home_backdrop(
+                instance.and_then(|entry| self.instance_cover(entry)),
+                cx,
+            ));
         if instance.is_none() && leaving == 0. {
             return frame;
         }

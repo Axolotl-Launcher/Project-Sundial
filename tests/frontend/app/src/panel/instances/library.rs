@@ -145,7 +145,7 @@ pub(super) fn wait_for(window: &mut VisualTestContext, selector: &'static str) {
     });
 }
 
-fn wait_until(
+pub(super) fn wait_until(
     window: &mut VisualTestContext,
     expected: &str,
     ready: impl Fn(&mut VisualTestContext) -> bool,

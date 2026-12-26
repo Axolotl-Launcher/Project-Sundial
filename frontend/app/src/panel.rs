@@ -111,7 +111,7 @@ pub(crate) struct RootView {
     environment_feedback: environment::EnvironmentFeedback,
     language_picker: environment::LanguagePicker,
     activity: activity::ActivityLog,
-    rooms: shell::rooms::Form,
+    rooms: Entity<shell::rooms::RoomsPanel>,
     account_events: PanelSubscriptions,
     launch_controls: HashMap<PathBuf, axlauncher_core::desktop::launching::LaunchControl>,
     launch_watchers: HashMap<PathBuf, Task<()>>,
@@ -229,6 +229,7 @@ impl RootView {
         if self.page == shell::Page::Screenshots {
             self.refresh_screenshots(cx);
         }
+        self.invalidate_artwork(cx);
         self.record_loaded_selection(old);
         #[cfg(feature = "dev-tools")]
         self.invalidate_inspection();

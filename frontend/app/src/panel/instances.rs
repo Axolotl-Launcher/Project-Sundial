@@ -27,6 +27,7 @@ use super::{
 };
 
 mod actions;
+pub(super) use actions::LaunchBlock;
 pub(super) mod crash_dialog;
 mod discovery;
 mod launch_session;

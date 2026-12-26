@@ -3,6 +3,35 @@
 
 use super::*;
 
+#[path = "dependency_cases.rs"]
+mod dependency_cases;
+
+#[tokio::test]
+async fn checkout_resolves_the_default_dependency_for_quilt() {
+    for (expected, versions) in dependency_cases::cases() {
+        let mut catalog = Catalog::default();
+        let mut root = version(
+            "root",
+            "root-version",
+            vec![edge(Some("dep"), None, "required")],
+        );
+        root["loaders"] = json!(["quilt"]);
+        catalog.versions.insert("root".into(), vec![root]);
+        catalog.versions.insert("dep".into(), versions);
+        let mut query = request(&["root"]);
+        query.target = Target::new(
+            vec!["quilt".into(), "fabric".into()],
+            GAME.into(),
+            Channel::Release,
+        );
+        let result = plan(Some(&catalog), &catalog, query).await.unwrap();
+        assert!(result.unresolved().is_empty());
+        let chosen = &result.install()[0].record;
+        assert_eq!(chosen.reference.id(), expected);
+        assert_eq!(chosen.file_name, Some(format!("{expected}.jar")));
+    }
+}
+
 fn preview(project: &str, id: &str, channel: &str) -> serde_json::Value {
     let mut item = version(project, id, Vec::new());
     item["version_type"] = json!(channel);

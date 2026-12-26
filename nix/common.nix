@@ -11,8 +11,8 @@ let
     fileset = lib.fileset.unions [
       ../Cargo.lock
       ../vendor/cubiomes
-      ../backend/owners/minecraft/seed_map/src/assets
-      ../frontend/lab/src/lab/icons
+      ../backend/owners/lab/seed_map/src/assets
+      ../frontend/lab/src/seed_map/icons
       ../frontend/lab/src/workshop/assets
       ../backend/workers/host/seed-map
       ../.cargo/config.toml

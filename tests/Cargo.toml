@@ -26,6 +26,10 @@ path = "tests/policy/comment_policy.rs"
 name = "ui_focus_rings"
 path = "tests/policy/ui_focus_rings.rs"
 
+[[test]]
+name = "download_pipeline"
+path = "tests/policy/download_pipeline.rs"
+
 [dev-dependencies]
 axlauncher_attributes = { workspace = true }
 axlauncher_core = { workspace = true }

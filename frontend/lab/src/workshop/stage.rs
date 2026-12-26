@@ -14,6 +14,7 @@ pub(super) struct Drag {
     double: bool,
 }
 pub(super) struct Snapshot {
+    assets: Arc<Assets>,
     size: [u32; 2],
     view: axlauncher_render::structure::View,
     filter: Filters,
@@ -39,12 +40,18 @@ impl Snapshot {
             return Err("No frame available".into());
         }
         if rebuild
-            && let Err(error) = scene.build(doc, &self.filter, &self.selection, &self.measure)
+            && let Err(error) = scene.build(
+                &self.assets,
+                doc,
+                &self.filter,
+                &self.selection,
+                &self.measure,
+            )
         {
             *scene = Scene::default();
             return Err(error);
         }
-        let pixels = scene.draw(self.size, self.view)?;
+        let pixels = scene.draw(&self.assets, self.size, self.view);
         let mut pixels =
             image::RgbaImage::from_raw(width, height, pixels).ok_or("Invalid frame")?;
         straighten(&mut pixels);
@@ -52,11 +59,12 @@ impl Snapshot {
     }
 }
 impl Workshop {
-    pub(super) fn snapshot(&self) -> Snapshot {
+    pub(super) fn snapshot(&self) -> Option<Snapshot> {
         let [_, _, w, h] = self.stage.viewport;
         let scale = (1600. / w.max(h)).min(1.);
         let size = [(w * scale) as u32, (h * scale) as u32];
-        Snapshot {
+        Some(Snapshot {
+            assets: self.assets.clone()?,
             size,
             view: self.editor.camera.view(size),
             filter: self.editor.filter.clone(),
@@ -67,9 +75,12 @@ impl Workshop {
                 .pixels
                 .clone()
                 .filter(|_| !self.stage.dirty && self.stage.scene.is_some()),
-        }
+        })
     }
     pub(super) fn schedule(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.asset_task.is_some() {
+            return;
+        }
         self.step(window);
         let [_, _, w, h] = self.stage.viewport;
         if !self.stage.dirty || w < 4. || h < 4. {
@@ -78,11 +89,13 @@ impl Workshop {
         let Some(doc) = self.editor.doc.clone() else {
             return;
         };
+        let Some(snapshot) = self.snapshot() else {
+            return;
+        };
         let Some(mut scene) = self.stage.scene.take() else {
             return;
         };
         let generation = self.stage.generation.clone();
-        let snapshot = self.snapshot();
         let rebuild = self.stage.rebuild;
         self.stage.dirty = false;
         self.stage.rebuild = false;
@@ -222,10 +235,12 @@ impl Workshop {
                 1. - (f32::from(event.position.y) - y) * 2. / height,
             ],
         );
-        let Ok(assets) = Assets::get() else { return };
+        let Some(assets) = self.assets.clone() else {
+            return;
+        };
         let hits = scene.pick_faces();
         let small = hits.len() < 8192;
-        let pick = move || nearest(&hits, assets, eye, dir);
+        let pick = move || nearest(&hits, &assets, eye, dir);
         if small {
             self.pick(pick().map(|(_, block)| block), drag.double, cx);
         } else {

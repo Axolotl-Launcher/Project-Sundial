@@ -33,7 +33,7 @@ pub fn is_version_id(id: &str) -> bool {
     is_portable_directory_name(id)
 }
 
-/// A single directory name usable on Windows, macOS, and Linux.
+/// A single directory or file name usable on Windows, macOS, and Linux.
 pub fn is_portable_directory_name(name: &str) -> bool {
     if name.is_empty()
         || name.ends_with(['.', ' '])

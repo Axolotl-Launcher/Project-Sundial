@@ -5,10 +5,12 @@
 //! see the matching release and its required dependencies, then save one
 //! file, every file separately, or every file in one zip.
 
+use std::rc::Rc;
+
 use axlauncher_content_render::ContentImages;
 use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::content_catalog::{
-    DependencyRequest, Lookup, PageCursor, ProjectSummary, Query, ResolvedDependency, VersionFile,
+    DependencyRequest, Lookup, PageCursor, Provider, Query, ResolvedDependency, VersionFile,
     VersionSummary, bundle_files,
 };
 use axlauncher_core::desktop::discovery::lookup;
@@ -31,9 +33,15 @@ use choices::{default_game, game_choices, loader_choices, pick_release};
 /// Release pages read in the background so the version choices are complete.
 const MAX_PAGES: usize = 6;
 
-pub(super) enum Dependencies {
+type DependencyKey = (String, String, Option<String>);
+
+enum Dependencies {
     Idle,
-    Loading,
+    Loading {
+        marker: Rc<()>,
+        /// Leaving Loading cancels the catalog request, even when the dialog closes.
+        _cancel: oneshot::Sender<()>,
+    },
     Ready(Vec<ResolvedDependency>),
     Failed(String),
 }
@@ -42,7 +50,7 @@ impl Dependencies {
     fn resolved(&self) -> Option<&[ResolvedDependency]> {
         match self {
             Self::Ready(rows) => Some(rows),
-            Self::Idle | Self::Loading | Self::Failed(_) => None,
+            Self::Idle | Self::Loading { .. } | Self::Failed(_) => None,
         }
     }
 }
@@ -50,7 +58,8 @@ impl Dependencies {
 pub(super) struct ManualDownload {
     events: DesktopEvents,
     paths: Option<DataRoot>,
-    project: ProjectSummary,
+    provider: Provider,
+    project_id: String,
     name: String,
     images: ContentImages,
     versions: Vec<VersionSummary>,
@@ -61,23 +70,24 @@ pub(super) struct ManualDownload {
     game: Option<String>,
     loader: Option<String>,
     dependencies: Dependencies,
-    /// The release, game version and loader the dependencies were resolved for.
-    resolved_for: Option<(String, String, String)>,
+    /// The selection deduplicates refreshes. Only the active request can apply a reply.
+    resolved_for: Option<DependencyKey>,
     choosing: bool,
 }
 
 impl ManualDownload {
     pub(super) fn new(
-        project: ProjectSummary,
+        provider: Provider,
+        project_id: String,
         name: String,
         context: (DesktopEvents, Option<DataRoot>, ContentImages),
-        cx: &mut Context<'_, Self>,
     ) -> Self {
         let (events, paths, images) = context;
-        let mut view = Self {
+        Self {
             events,
             paths,
-            project,
+            provider,
+            project_id,
             name,
             images,
             versions: Vec::new(),
@@ -90,24 +100,23 @@ impl ManualDownload {
             dependencies: Dependencies::Idle,
             resolved_for: None,
             choosing: false,
-        };
-        view.load_page(cx);
-        view
+        }
     }
 
-    fn load_page(&mut self, cx: &mut Context<'_, Self>) {
+    pub(super) fn load_page(&mut self, cx: &mut Context<'_, Self>) {
         let (sender, cancellation) = oneshot::channel();
         self.loading = Some(sender);
         let query = Query::Versions {
-            provider: self.project.source,
-            project_id: self.project.id.clone(),
+            provider: self.provider,
+            project_id: self.project_id.clone(),
             cursor: self.next.clone(),
         };
-        let reply = lookup(&self.events, self.paths.clone(), query, async move {
-            match cancellation.await {
-                Ok(()) | Err(oneshot::Canceled) => (),
-            }
-        });
+        let reply = lookup(
+            &self.events,
+            self.paths.clone(),
+            query,
+            cancelled(cancellation),
+        );
         cx.spawn(async move |view, cx| {
             let result = reply.await.map_err(|error| error.to_string());
             view.update(cx, |view, cx| view.finish_page(result, cx))
@@ -118,14 +127,15 @@ impl ManualDownload {
     }
 
     fn finish_page(&mut self, result: Result<Lookup, String>, cx: &mut Context<'_, Self>) {
-        self.loading = None;
+        if self.loading.take().is_none() {
+            return;
+        }
         match result {
             Ok(Lookup::Versions(page)) => {
-                let project = self.project.id.clone();
                 self.versions.extend(
                     page.items
                         .into_iter()
-                        .filter(|version| version.project_id == project),
+                        .filter(|version| version.project_id == self.project_id),
                 );
                 self.next = page.next;
                 self.pages += 1;
@@ -193,38 +203,34 @@ impl ManualDownload {
         cx.notify();
     }
 
+    fn release_index(&self) -> Option<usize> {
+        pick_release(&self.facts(), self.game.as_deref(), self.loader.as_deref())
+    }
+
     /// The newest release for the chosen game version and loader, stable first.
-    pub(super) fn release(&self) -> Option<&VersionSummary> {
-        let index = pick_release(&self.facts(), self.game.as_deref(), self.loader.as_deref())?;
-        self.versions.get(index)
+    fn release(&self) -> Option<&VersionSummary> {
+        self.versions.get(self.release_index()?)
     }
 
     /// Resolves the release's required dependencies for the current choices,
     /// ignoring answers for choices the player has since changed.
     fn refresh_dependencies(&mut self, cx: &mut Context<'_, Self>) {
-        let Some(release) = self.release().cloned() else {
+        let Some(index) = self.release_index() else {
             self.dependencies = Dependencies::Idle;
             self.resolved_for = None;
             return;
         };
+        let release = &self.versions[index];
         let (game, loader) = (self.game.clone().unwrap_or_default(), self.loader.clone());
-        let key = (
-            release.id.clone(),
-            game.clone(),
-            loader.clone().unwrap_or_default(),
-        );
-        if self.resolved_for.as_ref() == Some(&key) {
+        let key = (release.id.clone(), game.clone(), loader.clone());
+        let Some((marker, cancellation)) =
+            self.begin_dependencies(key, !release.dependencies.is_empty())
+        else {
             return;
-        }
-        self.resolved_for = Some(key.clone());
-        if release.dependencies.is_empty() {
-            self.dependencies = Dependencies::Ready(Vec::new());
-            return;
-        }
-        self.dependencies = Dependencies::Loading;
+        };
         let request = DependencyRequest {
-            provider: self.project.source,
-            root: Box::new(release),
+            provider: self.provider,
+            root: Box::new(self.versions[index].clone()),
             game_version: game,
             loader,
         };
@@ -232,23 +238,49 @@ impl ManualDownload {
             &self.events,
             self.paths.clone(),
             Query::Dependencies(request),
-            std::future::pending(),
+            cancelled(cancellation),
         );
         cx.spawn(async move |view, cx| {
             let result = reply.await.map_err(|error| error.to_string());
-            view.update(cx, |view, cx| view.finish_dependencies(&key, result, cx))
+            view.update(cx, |view, cx| view.finish_dependencies(&marker, result, cx))
                 .unwrap_or_else(|error| tracing::debug!(%error, "dependencies arrived after the download dialog closed"));
         })
         .detach();
     }
 
+    fn begin_dependencies(
+        &mut self,
+        key: DependencyKey,
+        required: bool,
+    ) -> Option<(Rc<()>, oneshot::Receiver<()>)> {
+        if self.resolved_for.as_ref() == Some(&key) {
+            return None;
+        }
+        self.resolved_for = Some(key);
+        if !required {
+            self.dependencies = Dependencies::Ready(Vec::new());
+            return None;
+        }
+        // Returning to an earlier choice must not accept its already queued reply.
+        let marker = Rc::new(());
+        let (sender, cancellation) = oneshot::channel();
+        self.dependencies = Dependencies::Loading {
+            marker: marker.clone(),
+            _cancel: sender,
+        };
+        Some((marker, cancellation))
+    }
+
     fn finish_dependencies(
         &mut self,
-        key: &(String, String, String),
+        marker: &Rc<()>,
         result: Result<Lookup, String>,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.resolved_for.as_ref() != Some(key) {
+        if !matches!(
+            &self.dependencies,
+            Dependencies::Loading { marker: current, .. } if Rc::ptr_eq(current, marker)
+        ) {
             return;
         }
         self.dependencies = match result {
@@ -267,8 +299,24 @@ impl ManualDownload {
         self.loading.is_none() && self.paths.is_some() && !self.busy()
     }
 
+    /// GPUI keeps the body mounted during the dialog's exit animation.
+    pub(super) fn dismiss(&mut self, _: &mut Context<'_, Self>) {
+        self.loading = None;
+        self.choosing = false;
+        if matches!(self.dependencies, Dependencies::Loading { .. }) {
+            self.dependencies = Dependencies::Idle;
+            self.resolved_for = None;
+        }
+    }
+
     pub(super) fn busy(&self) -> bool {
         self.choosing
+    }
+}
+
+async fn cancelled(signal: oneshot::Receiver<()>) {
+    match signal.await {
+        Ok(()) | Err(oneshot::Canceled) => (),
     }
 }
 

@@ -167,3 +167,31 @@ async fn duplicate_ids_are_local_to_overlapping_type_stage_and_scope() {
         1
     );
 }
+
+fn subscriber(id: u128, visits: Arc<Mutex<Vec<u128>>>) -> Registration {
+    let hook = SyncPost(move |_| {
+        visits.lock().unwrap().push(id);
+        Ok(())
+    });
+    Registration::subscriber::<Sample>(options("panel", 0), hook, Uuid::from_u128(id))
+}
+
+#[tokio::test]
+async fn subscribers_share_a_label_but_drop_and_deduplicate_independently() {
+    let bus = EventBus::new(BusConfig::default()).unwrap();
+    let scope = EventScope::System;
+    let visits = Arc::new(Mutex::new(Vec::new()));
+    let subscribe = |id| bus.register(scope, subscriber(id, Arc::clone(&visits)));
+    let first = subscribe(1).unwrap();
+    let second = subscribe(2).unwrap();
+    assert!(matches!(
+        subscribe(1),
+        Err(RegistrationError::Duplicate { .. })
+    ));
+    finish(bus.try_publish(event(scope, 1)).unwrap()).await;
+    drop(first);
+    finish(bus.try_publish(event(scope, 2)).unwrap()).await;
+    drop(second);
+    finish(bus.try_publish(event(scope, 3)).unwrap()).await;
+    assert_eq!(*visits.lock().unwrap(), [1, 2, 2]);
+}
