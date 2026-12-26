@@ -7,15 +7,19 @@
 mod colors;
 mod design;
 mod history;
+mod masks;
 mod patterns;
+mod render;
 
 pub use colors::DyeColor;
 pub use design::{BannerDesign, BannerLayer};
 pub use history::{DesignHistory, MAX_HISTORY};
+pub use masks::{BANNER_FACE_HEIGHT, BANNER_FACE_WIDTH};
 pub use patterns::{
     BANNER_PATTERN_CATEGORIES, BannerPattern, BannerPatternCategory, MAX_BANNER_LAYERS,
     normalize_banner_pattern, pattern_definition, patterns_in_category,
 };
+pub use render::{render_banner_pixels, render_layer_pixels};
 
 #[cfg(test)]
 #[path = "../../../../../tests/backend/owners/lab/banner/src/lib.rs"]
