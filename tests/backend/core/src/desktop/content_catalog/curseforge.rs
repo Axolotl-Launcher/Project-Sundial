@@ -4,6 +4,16 @@
 use super::*;
 
 #[test]
+fn tag_filters_use_the_catalog_category_spelling() {
+    assert!(matches_tag("adventure-and-rpg", &["adventure", "magic"]));
+    assert!(matches_tag("small-light", &["lightweight"]));
+    assert!(matches_tag("combat-pvp", &["combat"]));
+    assert!(!matches_tag("tech", &["magic"]));
+    assert_eq!(loader_type("neoforge").unwrap(), ModLoaderType::NeoForge);
+    assert!(loader_type("unsupported").is_err());
+}
+
+#[test]
 fn version_pages_exclude_server_packs_and_preserve_known_channels() {
     let items = client_versions(vec![
         file(1, Some(FileReleaseType::Release), None),

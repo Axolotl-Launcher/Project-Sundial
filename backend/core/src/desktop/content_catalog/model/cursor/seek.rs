@@ -80,20 +80,20 @@ impl SearchCursor {
         if matches!(self.merge, Merge::Rrf(_)) {
             self.skip_ranked_windows(wanted)?;
         } else {
-            self.seek_downloads(wanted, fetch).await;
+            self.seek_ordered(wanted, fetch).await;
         }
         let advanced = self.position().1 - start;
         self.number += advanced / WINDOW;
         Ok(advanced % WINDOW)
     }
 
-    async fn seek_downloads(
+    async fn seek_ordered(
         &mut self,
         wanted: usize,
         fetch: impl AsyncFn(Pending) -> Result<SourceWindow, String>,
     ) {
         let mut trial = self.clone();
-        match trial.skip_downloads(wanted, fetch).await {
+        match trial.skip_ordered(wanted, fetch).await {
             Ok(()) => *self = trial,
             Err((index, error)) => {
                 // Discard speculative ranks, retaining even the failed source's buffered rows.
@@ -145,7 +145,7 @@ impl SearchCursor {
     }
 
     fn lengths(&self) -> Vec<usize> {
-        let Merge::Downloads(queues) = &self.merge else {
+        let Merge::Ordered(_, queues) = &self.merge else {
             return Vec::new();
         };
         let remaining = self
@@ -160,7 +160,7 @@ impl SearchCursor {
             .collect()
     }
 
-    async fn skip_downloads(
+    async fn skip_ordered(
         &mut self,
         wanted: usize,
         fetch: impl AsyncFn(Pending) -> Result<SourceWindow, String>,
@@ -225,14 +225,14 @@ impl SearchCursor {
         index: usize,
         count: usize,
         fetch: &impl AsyncFn(Pending) -> Result<SourceWindow, String>,
-    ) -> Result<(u64, Reverse<usize>, usize), String> {
-        let Merge::Downloads(queues) = &self.merge else {
+    ) -> Result<(i128, Reverse<usize>, usize), String> {
+        let Merge::Ordered(order, queues) = &self.merge else {
             return Err("Invalid ranking".into());
         };
         let queue = &queues[index + 1];
         let rank = count - 1;
         if let Some(row) = queue.get(rank) {
-            return Ok((row.downloads.unwrap_or_default(), Reverse(index), count));
+            return Ok((order.rank(row), Reverse(index), count));
         }
         let source = &self.sources[index];
         let skip = rank - queue.len();
@@ -248,11 +248,11 @@ impl SearchCursor {
             .items
             .first()
             .ok_or("The catalog changed during the page jump.")?;
-        Ok((row.downloads.unwrap_or_default(), Reverse(index), count))
+        Ok((order.rank(row), Reverse(index), count))
     }
 
     fn drop_prefix(&mut self, index: usize, count: usize) -> Result<(), String> {
-        let Merge::Downloads(queues) = &mut self.merge else {
+        let Merge::Ordered(_, queues) = &mut self.merge else {
             return Ok(());
         };
         let queue = &mut queues[index + 1];

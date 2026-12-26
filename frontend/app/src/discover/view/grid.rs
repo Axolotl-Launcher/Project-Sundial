@@ -6,26 +6,25 @@
 
 use std::sync::Arc;
 
-use axlauncher_content_render::{
-    BLURRED_BACKDROP_OFFSET_X, BLURRED_BACKDROP_OFFSET_Y, BLURRED_BACKDROP_SCALE_X,
-    BLURRED_BACKDROP_SCALE_Y, ContentImages, ImageState,
-};
-use axlauncher_core::desktop::content_catalog::{PAGE_SIZE, ProjectSummary};
+use axlauncher_content_render::{ContentImages, ImageState};
+use axlauncher_core::desktop::content_catalog::{PAGE_SIZE, ProjectSummary, Provider, SearchScope};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, Context, DesignIcon, Div, IntoElement, MouseButton, ObjectFit, RenderImage,
-    Window, canvas, card_action_slot, card_author, card_facts, card_separator, card_stat,
-    card_summary, card_text, card_title, cover_fallback, cover_fallback_background, div, img,
-    picked_marker, project_badge, project_card, project_card_skeleton, project_cover, relative,
+    AnyElement, App, CatalogMark, Context, DesignIcon, Div, Icon, IntoElement, LoaderMark,
+    RenderImage, Window, canvas, card_facts, card_info, card_info_item, card_info_separator,
+    card_loader_mark, card_source_mark, card_stat, card_status, card_summary, card_text,
+    card_title, cover_fallback, cover_fallback_background, div, h_flex, img, project_badge,
+    project_card, project_card_height, project_card_skeleton, project_cover, project_cover_height,
+    px,
 };
 
-use super::super::Discover;
 use super::super::instance::InstanceAction;
-use super::super::presentation::{CARD_HEIGHT, GRID_GAP};
-use super::super::preview::PreviewOrigin;
-use super::super::project_labels::{compact_count, primary_name};
+use super::super::presentation::GRID_GAP;
+use super::super::project_labels::{loader_label, primary_name, result_stats};
+use super::super::{Discover, provider_label};
 use super::results::{Surface, result_id};
-use crate::i18n::tr;
+
+const MAX_LOADER_MARKS: usize = 3;
 
 impl Discover {
     pub(super) fn render_grid(
@@ -82,51 +81,73 @@ impl Discover {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
+        let compact = self.presentation.compact();
         let name = primary_name(project, cx).to_owned();
-        let picked = matches!(
-            self.instance_action(project),
-            Some(InstanceAction::Available { selected: true })
+        let action = self.instance_action(project);
+        let picked = matches!(action, Some(InstanceAction::Available { selected: true }));
+        let card = project_card(
+            result_id("catalog-project-card", project),
+            picked,
+            self.is_previewed(project),
+            window,
+            cx,
         );
         let icon = project
             .icon_url
             .as_deref()
             .and_then(|url| images.load(url, window, cx));
         let cover = images.load_state(project.cover_url.as_deref(), window, cx);
-        let cover = card_cover(cover, icon.as_ref(), images, window, cx);
-        let origin = PreviewOrigin::of(project, name.clone());
-        project_card(
-            result_id("catalog-project-card", project),
-            picked,
-            self.is_previewed(project),
-            cx,
-        )
-        .h(CARD_HEIGHT)
-        .on_mouse_down(MouseButton::Left, cx.listener(Self::keep_preview))
-        .on_click(cx.listener(move |view, _, window, cx| {
-            view.open_preview(origin.clone(), window, cx);
-        }))
-        .child(cover)
-        .child(project_badge(picked, icon.map(img), cx))
-        .children(picked.then(|| picked_marker(tr(cx, "discover.picked"), cx)))
-        .child(card_action_slot().child(self.result_action(project, Surface::Card, cx)))
-        .child(
-            card_text()
-                .child(card_title(name, cx))
-                .child(card_facts_line(project, cx))
-                .when(!project.summary.is_empty(), |text| {
-                    text.child(card_summary(project.summary.clone(), cx))
-                }),
-        )
-        .into_any_element()
+        let cover = card_cover(&name, cover, icon.as_ref(), images, window, cx)
+            .h(project_cover_height(compact))
+            .child(self.card_markers(project, action, cx))
+            .children(
+                card.action
+                    .filter(|_| action != Some(InstanceAction::Installed))
+                    .map(|slot| slot.child(self.result_action(project, Surface::Card, cx))),
+            );
+        let surface = card
+            .surface
+            .child(cover)
+            .child(project_badge(&name, icon.map(img), compact, cx))
+            .child(
+                card_text()
+                    .child(card_title(name, cx))
+                    .child(card_summary(project.summary.clone(), cx))
+                    .child(
+                        card_facts().children(result_stats(project, cx).into_iter().filter_map(
+                            |(icon, value)| value.map(|value| card_stat(icon, value, cx)),
+                        )),
+                    ),
+            );
+        let frame = card.frame.h(project_card_height(compact)).child(surface);
+        self.result_interactions(frame, project, cx)
+    }
+
+    fn card_markers(
+        &self,
+        project: &ProjectSummary,
+        action: Option<InstanceAction>,
+        cx: &App,
+    ) -> Div {
+        let status = self.result_status(project, action, cx);
+        let source = visible_source(self.scope, project.source);
+        let loaders = visible_loaders(&project.loaders, self.selected_loader());
+        h_flex()
+            .absolute()
+            .left(px(10.))
+            .right(px(10.))
+            .top(px(10.))
+            .gap_1()
+            .children(status.map(|text| card_status(text, cx)))
+            .child(div().flex_1())
+            .children(info_pill(source, loaders, cx))
     }
 
     /// Card-shaped placeholders in the same measured columns as the results.
     pub(super) fn grid_placeholder(&self, cx: &App) -> AnyElement {
         let placeholders = (0..usize::from(PAGE_SIZE))
             .map(|slot| {
-                project_card_skeleton(slot, cx)
-                    .h(CARD_HEIGHT)
-                    .into_any_element()
+                project_card_skeleton(slot, self.presentation.compact(), cx).into_any_element()
             })
             .collect();
         self.measured_grid(placeholders)
@@ -134,6 +155,7 @@ impl Discover {
 }
 
 fn card_cover(
+    name: &str,
     cover: ImageState,
     icon: Option<&Arc<RenderImage>>,
     images: &ContentImages,
@@ -147,21 +169,9 @@ fn card_cover(
             .and_then(|image| {
                 images.blurred_backdrop(image, cover_fallback_background(cx), window, cx)
             })
-            .map(blurred_backdrop),
+            .map(img),
     };
-    project_cover(None, cx).child(cover_fallback(icon.cloned().map(img), backdrop, cx))
-}
-
-/// Keep the gutter outside the clip and center-crop the interior as columns reflow.
-fn blurred_backdrop(raster: Arc<RenderImage>) -> AnyElement {
-    img(raster)
-        .absolute()
-        .top(relative(BLURRED_BACKDROP_OFFSET_Y))
-        .left(relative(BLURRED_BACKDROP_OFFSET_X))
-        .w(relative(BLURRED_BACKDROP_SCALE_X))
-        .h(relative(BLURRED_BACKDROP_SCALE_Y))
-        .object_fit(ObjectFit::Cover)
-        .into_any_element()
+    project_cover(None, cx).child(cover_fallback(name, icon.cloned().map(img), backdrop, cx))
 }
 
 /// Stores the measured results width and redraws when it changes the column count.
@@ -179,26 +189,49 @@ fn record_width(
     }
 }
 
-/// The author, downloads and popularity under a card's title. A missing
-/// statistic is left out rather than shown as zero.
-fn card_facts_line(project: &ProjectSummary, cx: &App) -> impl IntoElement + use<> {
-    let stats: Vec<_> = [
-        project.downloads.map(|count| (DesignIcon::Download, count)),
-        project.follows.map(|count| (DesignIcon::Heart, count)),
-    ]
-    .into_iter()
-    .flatten()
-    .map(|(icon, count)| card_stat(icon, compact_count(count), cx))
-    .collect();
-    let author = project.author.clone();
-    card_facts()
-        .when_some(author.clone(), |line, author| {
-            line.child(card_author(author, cx))
-        })
-        .when(author.is_some() && !stats.is_empty(), |line| {
-            line.child(card_separator(cx))
-        })
-        .children(stats)
+fn visible_source(scope: SearchScope, source: Provider) -> Option<Provider> {
+    match scope {
+        SearchScope::Only(_) => None,
+        SearchScope::Primary | SearchScope::All => Some(source),
+    }
+}
+
+fn visible_loaders<'a>(loaders: &'a [String], selected: Option<&str>) -> &'a [String] {
+    if selected.is_some() { &[] } else { loaders }
+}
+
+fn info_pill(source: Option<Provider>, loaders: &[String], cx: &App) -> Option<Div> {
+    if source.is_none() && loaders.is_empty() {
+        return None;
+    }
+    let mut pill = card_info();
+    if let Some(source) = source {
+        let mark = match source {
+            Provider::Modrinth => CatalogMark::Modrinth,
+            Provider::CurseForge => CatalogMark::CurseForge,
+            Provider::BbsMc => CatalogMark::BbsMc,
+        };
+        pill = pill.child(card_info_item(
+            card_source_mark(mark, cx),
+            provider_label(source),
+        ));
+        if !loaders.is_empty() {
+            pill = pill.child(card_info_separator());
+        }
+    }
+    for loader in loaders.iter().take(MAX_LOADER_MARKS) {
+        let icon = match LoaderMark::for_kind(loader) {
+            Some(mark) => card_loader_mark(mark).into_any_element(),
+            None => Icon::new(DesignIcon::Layers)
+                .size(px(14.))
+                .into_any_element(),
+        };
+        pill = pill.child(card_info_item(icon, loader_label(loader).to_owned()));
+    }
+    if loaders.len() > MAX_LOADER_MARKS {
+        pill = pill.child(format!("+{}", loaders.len() - MAX_LOADER_MARKS));
+    }
+    Some(pill)
 }
 
 #[cfg(test)]

@@ -207,11 +207,16 @@ impl Discover {
                     .h(CAPSULE_HEIGHT + CAPSULE_BOTTOM + CAPSULE_CLEARANCE),
             )
         });
+        let results = page_scroll(scroll_id, content).track_scroll(scroll);
         let page = v_flex()
             .size_full()
             .min_w_0()
             .when(!full_page, |page| {
-                page.child(self.render_controls(window, cx))
+                let colors = axlauncher_ui::DiscoverColors::current(cx);
+                page.bg(colors.background)
+                    .rounded_tl(axlauncher_ui::PAGE_RADIUS)
+                    .text_color(colors.title)
+                    .child(self.render_controls(window, cx))
             })
             .when(full_page, |page| page.pt_4())
             .child(
@@ -220,7 +225,11 @@ impl Discover {
                     .flex_1()
                     .min_h_0()
                     .on_click(cx.listener(|view, _, window, cx| window.focus(&view.focus, cx)))
-                    .child(page_scroll(scroll_id, content).track_scroll(scroll)),
+                    .child(if full_page {
+                        results
+                    } else {
+                        results.wheel_duration(motion::ENTER_DURATION)
+                    }),
             );
         motion::drill_in(page, "discover-project", full_page)
     }

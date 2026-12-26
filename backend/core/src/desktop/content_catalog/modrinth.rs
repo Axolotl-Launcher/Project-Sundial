@@ -3,9 +3,8 @@
 
 use crate::desktop::modrinth::DesktopModrinth;
 use axlauncher_spi::modrinth::{
-    CatalogError, Comparison, Facet, FacetField, Project, ProjectGalleryImage, ProjectHit,
-    ProjectKey, ProjectVersions, Search, SearchResult, SearchSort as ModrinthSort, Version,
-    VersionFilters,
+    CatalogError, Project, ProjectGalleryImage, ProjectHit, ProjectKey, ProjectVersions,
+    SearchResult, Version, VersionFilters,
 };
 use axlauncher_storage::DataDir;
 use futures::{StreamExt, stream};
@@ -13,13 +12,16 @@ use url::Url;
 
 use super::{
     Cursor, Description, DescriptionFormat, Lookup, PAGE_SIZE, Page, PageCursor, ProjectDetails,
-    ProjectKind, ProjectSummary, Provider, Query, SearchOrder, SearchTarget, VersionFile,
-    VersionSummary, identity::PairMap, lookup_summary, model::SourceWindow,
+    ProjectKind, ProjectSummary, Provider, Query, SearchTarget, VersionFile, VersionSummary,
+    identity::PairMap, lookup_summary, model::SourceWindow,
 };
 
 const ALIAS_CHECK_CONCURRENCY: usize = 8;
 
 mod contributors;
+mod search;
+
+pub(super) use search::{equals, filtered_search, search_request};
 
 pub(super) async fn query(
     paths: Option<&DataDir>,
@@ -54,12 +56,10 @@ fn offset(cursor: Option<PageCursor>) -> Result<u32, String> {
 
 pub(super) async fn search_window(
     term: String,
-    kind: ProjectKind,
-    target: Option<&SearchTarget>,
-    order: SearchOrder,
+    search: &super::SearchRequest,
     offset: u32,
 ) -> Result<SourceWindow, CatalogError> {
-    let request = search_request(term, kind, order, target, offset)?;
+    let request = filtered_search(term, search, offset)?;
     let SearchResult::Offset(page) = DesktopModrinth.search(request).await? else {
         return Err(CatalogError::InvalidResponse);
     };
@@ -72,39 +72,6 @@ pub(super) async fn search_window(
             .map(|hit| project_hit(hit, Provider::Modrinth))
             .collect(),
     })
-}
-
-pub(super) fn search_request(
-    term: String,
-    kind: ProjectKind,
-    order: SearchOrder,
-    target: Option<&SearchTarget>,
-    offset: u32,
-) -> Result<Search, CatalogError> {
-    let mut request = Search::new(term, offset, PAGE_SIZE)?;
-    let project_type = kind.modrinth_type().ok_or(CatalogError::InvalidRequest)?;
-    request.require_any([equals(FacetField::ProjectType, project_type)]);
-    if let Some(target) = target {
-        request.require_any([equals(FacetField::Versions, target.minecraft())]);
-        request.require_any(
-            target
-                .loaders()
-                .iter()
-                .map(|loader| equals(FacetField::Categories, loader)),
-        );
-    }
-    Ok(request.with_sort(match order {
-        SearchOrder::Automatic => ModrinthSort::Relevance,
-        SearchOrder::Downloads => ModrinthSort::Downloads,
-    }))
-}
-
-pub(super) fn equals(field: FacetField, value: &str) -> Facet {
-    Facet {
-        field,
-        comparison: Comparison::Equal,
-        value: value.to_owned(),
-    }
 }
 
 pub(super) fn project_hit(hit: ProjectHit, source: Provider) -> ProjectSummary {
@@ -130,6 +97,24 @@ pub(super) fn project_hit(hit: ProjectHit, source: Provider) -> ProjectSummary {
         downloads: Some(hit.downloads),
         follows: hit.follows,
         updated: hit.date_modified,
+        published: hit.date_created,
+        loaders: hit
+            .categories
+            .into_iter()
+            .filter(|tag| {
+                matches!(
+                    tag.as_str(),
+                    "forge"
+                        | "fabric"
+                        | "quilt"
+                        | "neoforge"
+                        | "iris"
+                        | "optifine"
+                        | "canvas"
+                        | "legacy-fabric"
+                )
+            })
+            .collect(),
         categories: hit.display_categories,
         kinds,
     }
@@ -137,16 +122,30 @@ pub(super) fn project_hit(hit: ProjectHit, source: Provider) -> ProjectSummary {
 
 pub(super) async fn local_projects(
     ids: Vec<String>,
-    kind: ProjectKind,
-    target: Option<&SearchTarget>,
+    search: &super::SearchRequest,
 ) -> Result<Vec<ProjectSummary>, CatalogError> {
+    let target = search.target.as_ref();
+    let filters = &search.filters;
     let keys = ids
         .into_iter()
         .map(ProjectKey::new)
         .collect::<Result<Vec<_>, _>>()?;
     let projects = DesktopModrinth.get_projects_batched(&keys).await?;
     let candidates = projects.into_iter().filter(|project| {
-        kind.modrinth_type() == Some(project.project_type.as_str())
+        search.kind.modrinth_type() == Some(project.project_type.as_str())
+            && filters
+                .version
+                .as_ref()
+                .is_none_or(|game| project.game_versions.contains(game))
+            && filters
+                .loader
+                .is_none_or(|slug| project.loaders.iter().any(|loader| loader == slug))
+            && (filters.tags.is_empty()
+                || project
+                    .categories
+                    .iter()
+                    .chain(&project.additional_categories)
+                    .any(|tag| filters.tags.contains(&tag.as_str())))
             && target.is_none_or(|target| might_match_target(project, target))
     });
     let matched: Vec<_> = stream::iter(candidates)
@@ -230,6 +229,8 @@ pub(super) fn project_summary(project: Project, source: Provider) -> ProjectSumm
         downloads: Some(project.downloads),
         follows: project.followers,
         updated: project.updated,
+        published: project.published,
+        loaders: project.loaders,
         categories: project.categories,
         kinds: ProjectKind::from_modrinth(&project.project_type)
             .into_iter()

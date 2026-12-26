@@ -3,15 +3,112 @@
 
 use std::future::pending;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axlauncher_content_render::{ContentImages, ContentRenderer, ImageFetchError};
+use axlauncher_core::desktop::content_catalog::{Provider, SearchScope};
+use axlauncher_core::desktop::events::DesktopLifecycle;
 use axlauncher_ui::{
-    Context, IntoElement, Palette, Render, RenderImage, Window, cover_fallback_background, px, size,
+    Context, IntoElement, Palette, Render, RenderImage, Window, WindowOptions,
+    cover_fallback_background, kit, project_cover_height, px, size,
 };
-use gpui::{TestAppContext, VisualTestContext};
+use gpui::{
+    Bounds, Modifiers, Pixels, ScrollDelta, ScrollEvent, TestAppContext, VisualTestContext, point,
+};
 use image::{Frame, RgbaImage};
 
-use super::card_cover;
+use super::{card_cover, visible_loaders, visible_source};
+use crate::discover::presentation::{LIST_ROW_HEIGHT, ResultLayout};
+use crate::discover::tests::{pending_lookup, test_discover};
+
+fn first_placeholder(window: &mut VisualTestContext, layout: ResultLayout) -> Bounds<Pixels> {
+    let height = match layout {
+        ResultLayout::Grid => project_cover_height(false),
+        ResultLayout::List => LIST_ROW_HEIGHT,
+    };
+    window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let scale = window.scale_factor();
+        window
+            .painted_quads()
+            .into_iter()
+            .map(|quad| quad.bounds.map(|value| px(value.as_f32() / scale)))
+            .find(|bounds| bounds.size.height == height && bounds.size.width > px(200.))
+            .expect("visible cover or list row placeholder")
+    })
+}
+
+fn assert_wheel_glide(app: &TestAppContext, window: &mut VisualTestContext, layout: ResultLayout) {
+    let clock = app.executor();
+    window.update(|window, cx| window.draw(cx).clear(cx));
+    clock.advance_clock(Duration::from_millis(300));
+    let position = first_placeholder(window, layout).center();
+    window.simulate_mouse_move(position, None, Modifiers::default());
+    let filters = window.debug_bounds("discover-version-filter").unwrap();
+    let start = window.debug_bounds("page-body").unwrap().top();
+    let frame = |window: &mut VisualTestContext, elapsed| {
+        clock.advance_clock(Duration::from_millis(elapsed));
+        window.update(|window, cx| window.draw(cx).clear(cx));
+        assert_eq!(
+            window.debug_bounds("discover-version-filter"),
+            Some(filters)
+        );
+        window.debug_bounds("page-body").unwrap().top()
+    };
+    window.simulate_event(ScrollEvent {
+        position,
+        delta: ScrollDelta::Lines(point(0., -3.)),
+        ..ScrollEvent::default()
+    });
+    let moving = frame(window, 50);
+    let gliding = frame(window, 100);
+    let settled = frame(window, 150);
+    assert!(
+        start > moving && moving > gliding && gliding > settled,
+        "{start:?} → {moving:?} → {gliding:?} → {settled:?}"
+    );
+    assert_eq!(frame(window, 200), settled);
+}
+
+#[test]
+fn grid_and_list_placeholders_glide_under_fixed_filters() -> gpui::Result<()> {
+    let lifecycle = DesktopLifecycle::start()?;
+    let app = TestAppContext::single();
+    let (handle, discover) = app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(false);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            test_discover(lifecycle.events(), window, cx)
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    window.simulate_resize(size(px(1024.), px(680.)));
+    discover.update(&mut window, |view, cx| {
+        view.request = Some(pending_lookup(view.input_query(cx)));
+        cx.notify();
+    });
+    for layout in [ResultLayout::Grid, ResultLayout::List] {
+        discover.update(&mut window, |view, cx| {
+            view.set_layout(layout, cx);
+            view.presentation.scroll_to_top();
+        });
+        assert_wheel_glide(&app, &mut window, layout);
+    }
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn card_info_omits_only_facts_already_known_from_filters() {
+    let loaders = vec!["fabric".to_owned(), "quilt".to_owned()];
+    let source = Provider::Modrinth;
+    for scope in [SearchScope::Primary, SearchScope::All] {
+        assert_eq!(visible_source(scope, source), Some(source));
+    }
+    assert_eq!(visible_source(SearchScope::Only(source), source), None);
+    assert_eq!(visible_loaders(&loaders, None), loaders);
+    assert!(visible_loaders(&loaders, Some("fabric")).is_empty());
+}
 
 struct Cover {
     images: ContentImages,
@@ -24,7 +121,7 @@ struct Cover {
 impl Render for Cover {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let state = self.images.load_state(self.url, window, cx);
-        let cover = card_cover(state, Some(&self.icon), &self.images, window, cx);
+        let cover = card_cover("Example", state, Some(&self.icon), &self.images, window, cx);
         // Sample once after loading settles. A first request can only return None.
         if std::mem::take(&mut self.inspect) {
             self.backdrop =
@@ -63,7 +160,7 @@ fn only_missing_or_failed_showcase_art_produces_a_backdrop() {
         });
         let mut window = VisualTestContext::from_window(*handle, &app);
         for width in [320., 480.] {
-            window.simulate_resize(size(px(width), px(158.)));
+            window.simulate_resize(size(px(width), px(160.)));
             window.update(|window, cx| window.draw(cx).clear(cx));
             app.run_until_parked();
         }

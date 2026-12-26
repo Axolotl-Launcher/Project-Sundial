@@ -7,7 +7,7 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::{
     AnyElement, App, Div, FontWeight, Image, ImageFormat, Img, IntoElement, ObjectFit, Pixels, div,
-    img, library, project_cover, px,
+    img, instance_cover, library, px,
 };
 use axlauncher_ui::{RenderImage, Task, defer_drop_image, kit::base::ElementExt as _, prelude::*};
 use std::{
@@ -289,7 +289,7 @@ impl Artwork {
         let cover = if large {
             banner_cover(image)
         } else {
-            project_cover(image, cx)
+            instance_cover(image, cx)
         };
         (
             self.track(cover, entry, InstanceArt::Cover),

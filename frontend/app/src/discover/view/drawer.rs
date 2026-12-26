@@ -259,15 +259,13 @@ fn drawer_stats(project: &ProjectSummary, cx: &App) -> impl IntoElement + use<> 
         .gap_5()
         .pb_1()
         .pr_2()
+        .children(project.downloads.map(|count| {
+            axlauncher_ui::card_stat(DesignIcon::Download, compact_count(count, cx), cx)
+        }))
         .children(
-            project.downloads.map(|count| {
-                axlauncher_ui::card_stat(DesignIcon::Download, compact_count(count), cx)
+            project.follows.map(|count| {
+                axlauncher_ui::card_stat(DesignIcon::Heart, compact_count(count, cx), cx)
             }),
-        )
-        .children(
-            project
-                .follows
-                .map(|count| axlauncher_ui::card_stat(DesignIcon::Heart, compact_count(count), cx)),
         )
 }
 

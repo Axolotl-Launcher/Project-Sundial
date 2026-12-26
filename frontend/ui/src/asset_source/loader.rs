@@ -13,6 +13,7 @@ pub enum LoaderMark {
     Fabric,
     Forge,
     NeoForge,
+    Quilt,
 }
 
 impl LoaderMark {
@@ -22,16 +23,19 @@ impl LoaderMark {
             "fabric" | "legacy-fabric" => Some(Self::Fabric),
             "forge" => Some(Self::Forge),
             "neoforge" => Some(Self::NeoForge),
+            "quilt" => Some(Self::Quilt),
             _ => None,
         }
     }
 
-    fn image(self, palette: Palette) -> Arc<Image> {
+    pub(crate) fn image(self, palette: Palette) -> Arc<Image> {
         match (self, palette) {
             (Self::Fabric, _) => FABRIC.clone(),
             (Self::NeoForge, _) => NEOFORGE.clone(),
             (Self::Forge, Palette::Dark) => FORGE_DARK.clone(),
             (Self::Forge, Palette::Light) => FORGE_LIGHT.clone(),
+            (Self::Quilt, Palette::Dark) => QUILT_DARK.clone(),
+            (Self::Quilt, Palette::Light) => QUILT_LIGHT.clone(),
         }
     }
 }
@@ -53,6 +57,10 @@ static FORGE_DARK: LazyLock<Arc<Image>> =
     LazyLock::new(|| svg(include_bytes!("../../assets/loaders/forge-dark.svg")));
 static FORGE_LIGHT: LazyLock<Arc<Image>> =
     LazyLock::new(|| svg(include_bytes!("../../assets/loaders/forge-light.svg")));
+static QUILT_DARK: LazyLock<Arc<Image>> =
+    LazyLock::new(|| svg(include_bytes!("../../assets/loaders/quilt-dark.svg")));
+static QUILT_LIGHT: LazyLock<Arc<Image>> =
+    LazyLock::new(|| svg(include_bytes!("../../assets/loaders/quilt-light.svg")));
 
 /// Draws `mark` at `size` in the current theme's colours.
 pub fn loader_mark(mark: LoaderMark, size: Pixels, cx: &App) -> Img {

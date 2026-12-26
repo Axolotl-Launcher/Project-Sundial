@@ -185,7 +185,11 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Entity<Discover> {
-        let discover = cx.new(|cx| Discover::new(loaded.paths.clone(), events.clone(), window, cx));
+        let discover = cx.new(|cx| {
+            let mut view = Discover::new(loaded.paths.clone(), events.clone(), window, cx);
+            view.set_filter_options(SettingsSnapshot::download_options(loaded.settings.as_ref()));
+            view
+        });
         cx.observe(&discover, |root, _, cx| {
             root.refresh_trail(shell::Page::Discover, cx)
         })

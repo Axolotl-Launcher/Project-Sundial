@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::super::SearchOrder;
 use super::*;
 
 #[test]
@@ -104,12 +105,54 @@ fn project_fixture() -> ProjectHit {
         client_side: None,
         server_side: None,
         date_modified: None,
+        date_created: None,
+        categories: Vec::new(),
         featured_gallery: None,
         gallery: Vec::new(),
         follows: None,
         display_categories: Vec::new(),
         versions: Vec::new(),
     }
+}
+
+#[test]
+fn filters_and_order_reach_the_provider_on_later_pages() {
+    use crate::desktop::content_catalog::{SearchFilters, SearchRequest, SearchScope};
+    let search = SearchRequest {
+        scope: SearchScope::Primary,
+        term: String::from("tech"),
+        kind: ProjectKind::Modpack,
+        target: None,
+        filters: SearchFilters {
+            version: Some("1.21.1".into()),
+            loader: Some("fabric"),
+            tags: vec!["technology", "magic"],
+        },
+        order: SearchOrder::Newest,
+    };
+    let request = filtered_search(search.term.clone(), &search, 32).unwrap();
+    let parameters = request.parameters();
+    assert_eq!(parameters.offset, 32);
+    assert_eq!(parameters.index, "newest");
+    assert_eq!(
+        parameters.facets,
+        [
+            vec!["project_type:modpack"],
+            vec!["versions:1.21.1"],
+            vec!["categories:fabric"],
+            vec!["categories:technology", "categories:magic"]
+        ]
+    );
+}
+
+#[test]
+fn search_card_loaders_are_separate_from_display_categories() {
+    let mut hit = project_fixture();
+    hit.categories = vec!["fabric".into(), "magic".into(), "neoforge".into()];
+    hit.display_categories = vec!["magic".into()];
+    let project = project_hit(hit, Provider::Modrinth);
+    assert_eq!(project.loaders, ["fabric", "neoforge"]);
+    assert_eq!(project.categories, ["magic"]);
 }
 
 #[test]

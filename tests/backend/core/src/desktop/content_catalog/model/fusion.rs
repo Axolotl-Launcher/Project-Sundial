@@ -48,13 +48,16 @@ fn downloads_wait_for_every_live_head_and_merge_raw_counts() {
     ];
     let index = |index: &usize| *index;
     assert!(
-        matches!(kway_take(&mut queues, [0, 1], index), Take::Refill(sources) if sources == [1])
+        matches!(kway_take(&mut queues, [0, 1], index, SearchOrder::Downloads), Take::Refill(sources) if sources == [1])
     );
     queues[2].push_back(project(CurseForge, "forge", 31));
     for expected in ["forge", "modern", "local"] {
         assert!(
-            matches!(kway_take(&mut queues, [], index), Take::Item(project) if project.id == expected)
+            matches!(kway_take(&mut queues, [], index, SearchOrder::Downloads), Take::Item(project) if project.id == expected)
         );
     }
-    assert!(matches!(kway_take(&mut queues, [], index), Take::Done));
+    assert!(matches!(
+        kway_take(&mut queues, [], index, SearchOrder::Downloads),
+        Take::Done
+    ));
 }
