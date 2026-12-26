@@ -102,10 +102,11 @@ impl RootView {
                     .text_sm()
                     .text_color(cx.theme().foreground)
                     .child(ago),
-            )
-            .child(row_action(group.clone(), play));
+            );
+        let action = row_action(play);
         RecentRow {
             row,
+            action,
             group,
             selected,
         }
@@ -252,25 +253,33 @@ impl QuickTarget<'_> {
 #[derive(IntoElement)]
 struct RecentRow {
     row: axlauncher_ui::Stateful<Div>,
+    action: Div,
     group: axlauncher_ui::SharedString,
     selected: bool,
 }
 
 impl axlauncher_ui::RenderOnce for RecentRow {
     fn render(self, window: &mut axlauncher_ui::Window, cx: &mut App) -> impl IntoElement {
-        use axlauncher_ui::kit::base::{Transition, transition};
+        use axlauncher_ui::kit::base::{Transition, TransitionState};
         let hover = window.use_keyed_state(
             (ElementId::Name(self.group.clone()), "hover"),
             cx,
             |_, _| false,
         );
-        let amount = transition(
-            (self.group, "fill"),
-            f32::from(*hover.read(cx)),
-            Transition::new(std::time::Duration::from_millis(140)),
-            window,
+        let motion = window.use_keyed_state(
+            (ElementId::Name(self.group.clone()), "motion"),
             cx,
+            |_, _| TransitionState::<f32>::default(),
         );
+        let motion = motion.read(cx).clone();
+        let amount = motion
+            .sample(
+                f32::from(*hover.read(cx)),
+                Transition::new(std::time::Duration::from_millis(160)),
+                window,
+                cx,
+            )
+            .value;
         let opacity = if self.selected {
             0.52 + 0.10 * amount
         } else {
@@ -278,20 +287,24 @@ impl axlauncher_ui::RenderOnce for RecentRow {
         };
         self.row
             .bg(SurfaceLevels::current(cx).raised.opacity(opacity))
+            .child(
+                self.action
+                    .opacity(amount)
+                    .when(amount <= 0., |action| action.invisible()),
+            )
             .on_hover(move |over, window, cx| {
                 hover.update(cx, |value, _| *value = *over);
+                window.request_animation_frame();
                 window.refresh();
             })
     }
 }
 
-fn row_action(group: axlauncher_ui::SharedString, play: impl IntoElement) -> Div {
+fn row_action(play: impl IntoElement) -> Div {
     h_flex()
         .w(px(108.))
         .flex_shrink_0()
         .justify_end()
-        .invisible()
-        .group_hover(group, |style| style.visible())
         .child(play)
 }
 
@@ -322,10 +335,10 @@ fn quick_row(
                 .child(art),
         )
         .child(identity)
-        .children(last.map(|text| div().flex_shrink_0().text_sm().child(text)))
-        .child(row_action(group.clone(), play));
+        .children(last.map(|text| div().flex_shrink_0().text_sm().child(text)));
     RecentRow {
         row,
+        action: row_action(play),
         group,
         selected: false,
     }
