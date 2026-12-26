@@ -15,7 +15,7 @@ use axlauncher_ui::{
 
 use crate::i18n::tr;
 
-use super::RootView;
+use super::{CreationOrigin, RootView};
 
 mod breadcrumbs;
 mod instance_content;
@@ -24,21 +24,6 @@ pub(super) mod rooms;
 mod settings;
 mod title_tools;
 pub(super) use navigation::Navigation;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum CreationOrigin {
-    Home,
-    Library,
-}
-
-impl CreationOrigin {
-    fn page(self) -> Page {
-        match self {
-            Self::Home => Page::Home,
-            Self::Library => Page::Instances,
-        }
-    }
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Page {
@@ -60,6 +45,15 @@ pub(super) enum Page {
     Debug,
     #[cfg(feature = "dev-tools")]
     ComponentPreview,
+}
+
+impl From<CreationOrigin> for Page {
+    fn from(origin: CreationOrigin) -> Self {
+        match origin {
+            CreationOrigin::Home => Self::Home,
+            CreationOrigin::Library => Self::Instances,
+        }
+    }
 }
 
 impl Page {
@@ -150,19 +144,6 @@ fn primary_tiles(tile: impl Fn(Page) -> AnyElement) -> [AnyElement; 6] {
 }
 
 impl RootView {
-    pub(in crate::panel) fn show_new_instance(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let origin = if self.page == Page::Home {
-            CreationOrigin::Home
-        } else {
-            CreationOrigin::Library
-        };
-        self.navigate(Page::NewInstance(origin), window, cx);
-    }
-
     pub(super) fn room_login(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.reveal_setting(navigation::SettingsSection::Connections, window, cx);
         self.select_page(Page::Settings, window, cx);

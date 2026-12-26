@@ -55,7 +55,7 @@ impl RootView {
                 items.push(back);
                 items.push(breadcrumb_item("current-article", title, true, cx));
             }
-            Page::NewInstance(origin) => return Some(self.creation_trail(origin.page(), cx)),
+            Page::NewInstance(origin) => return Some(self.creation_trail(origin.into(), cx)),
             Page::InstanceContent(id) => {
                 items.push(Self::library_link(cx));
                 items.push(breadcrumb_item(

@@ -20,6 +20,7 @@ use crate::modpacks::destination::Destination;
 mod choices;
 mod configuration;
 mod destination;
+mod layout;
 mod minecraft;
 mod modpack_import;
 mod versions;
@@ -184,7 +185,7 @@ impl ProfileCreation {
         Self {
             name,
             minecraft,
-            versions: versions::VersionBrowser::new(window, cx),
+            versions: Self::version_browser_state(window, cx),
             loader,
             loader_version,
             manual_game,
@@ -237,6 +238,10 @@ impl ProfileCreation {
 
     fn select_directory(&self, root: &MinecraftRoot, window: &mut Window, cx: &mut App) -> bool {
         self.destination.select(root, window, cx)
+    }
+
+    fn disabled(&self) -> bool {
+        !self.enabled || self.install_progress.is_some()
     }
 
     fn loader_kind(&self, cx: &App) -> Option<LoaderKind> {

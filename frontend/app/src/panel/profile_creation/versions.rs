@@ -13,8 +13,24 @@ use axlauncher_ui::{
     px, search_input, uniform_list, v_flex,
 };
 
-use super::{ProfileCreation, minecraft::category_key};
+use super::{ProfileCreation, choices::category_key};
 use crate::i18n::tr;
+use axlauncher_ui::{Image, ImageFormat, Pixels, img};
+use std::sync::{Arc, LazyLock};
+
+static MEADOW: LazyLock<Arc<Image>> = LazyLock::new(|| {
+    Arc::new(Image::from_bytes(
+        ImageFormat::Svg,
+        include_bytes!("../../../assets/creation/meadow.svg").to_vec(),
+    ))
+});
+
+pub(super) fn meadow(size: Pixels) -> AnyElement {
+    img(MEADOW.clone())
+        .size(size)
+        .flex_shrink_0()
+        .into_any_element()
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Filter {
@@ -40,8 +56,11 @@ pub(super) struct VersionBrowser {
     scroll: UniformListScrollHandle,
 }
 
-impl VersionBrowser {
-    pub(super) fn new(window: &mut Window, cx: &mut Context<'_, ProfileCreation>) -> Self {
+impl ProfileCreation {
+    pub(super) fn version_browser_state(
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> VersionBrowser {
         let search = cx.new(|cx| {
             InputState::new(window, cx).placeholder(tr(cx, "instances.create.minecraft.search"))
         });
@@ -54,14 +73,16 @@ impl VersionBrowser {
             _ => {}
         })
         .detach();
-        Self {
+        VersionBrowser {
             search,
             filter: Filter::All,
             rows: Vec::new(),
             scroll: UniformListScrollHandle::new(),
         }
     }
+}
 
+impl VersionBrowser {
     fn position(&self, selected: Option<&SharedString>) -> Option<usize> {
         self.rows.iter().position(|(id, _)| Some(id) == selected)
     }
@@ -319,7 +340,7 @@ impl ProfileCreation {
 
 fn version_icon(kind: MinecraftVersionKind, cx: &App) -> AnyElement {
     let icon = match kind {
-        MinecraftVersionKind::Release => return super::configuration::meadow(px(20.)),
+        MinecraftVersionKind::Release => return meadow(px(20.)),
         MinecraftVersionKind::Snapshot => DesignIcon::Camera,
         MinecraftVersionKind::PreRelease | MinecraftVersionKind::ReleaseCandidate => {
             DesignIcon::Package

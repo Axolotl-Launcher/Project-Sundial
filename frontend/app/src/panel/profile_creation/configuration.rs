@@ -5,7 +5,7 @@
 
 use super::{
     BrowseCreationDirectory, Choice, ProfileCreation, ProfileRequested, choices::loader_options,
-    nonempty, view::field,
+    nonempty, versions::meadow, view::field,
 };
 use crate::i18n::{language, tr};
 use axlauncher_core::desktop::{
@@ -28,20 +28,6 @@ static VALLEY: LazyLock<Arc<Image>> = LazyLock::new(|| {
         include_bytes!("../../../assets/creation/valley.svg").to_vec(),
     ))
 });
-
-static MEADOW: LazyLock<Arc<Image>> = LazyLock::new(|| {
-    Arc::new(Image::from_bytes(
-        ImageFormat::Svg,
-        include_bytes!("../../../assets/creation/meadow.svg").to_vec(),
-    ))
-});
-
-pub(super) fn meadow(size: Pixels) -> AnyElement {
-    img(MEADOW.clone())
-        .size(size)
-        .flex_shrink_0()
-        .into_any_element()
-}
 
 fn loader_icon(id: &str, size: Pixels, cx: &App) -> AnyElement {
     if id == GameSelection::VANILLA_KIND {

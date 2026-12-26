@@ -212,7 +212,7 @@ impl RootView {
         }
         match self.page {
             Page::Article => self.navigate(Page::Home, window, cx),
-            Page::NewInstance(origin) => self.navigate(origin.page(), window, cx),
+            Page::NewInstance(origin) => self.navigate(origin.into(), window, cx),
             Page::InstanceContent(_) => self.navigate(Page::Instances, window, cx),
             Page::InstanceUpgrade(_) | Page::InstanceExport(_) => self.leave_workflow(window, cx),
             Page::Lab if self.lab.read(cx).tool_title(cx).is_some() => {
