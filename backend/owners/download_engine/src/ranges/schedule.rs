@@ -115,13 +115,21 @@ impl Schedule {
     // Charge one recovery for a wave. Cancelled siblings can spend the
     // interrupted range allowance, just like gaps in a persistent stage.
     pub(super) fn resume_siblings(&mut self, slots: usize) {
-        let suspended = self
+        // A request at offset zero always spends a recovery. Otherwise
+        // keep the smallest gap intact so we can redistribute longer gaps.
+        let Some(charged) = self
+            .pending
+            .iter()
+            .filter(|p| p.suspended())
+            .map(|p| p.work.interval())
+            .min_by_key(|r| (r.start != 0, r.end - r.start))
+        else {
+            return;
+        };
+        for sibling in self
             .pending
             .iter_mut()
-            .filter(|p| matches!(p.work.failure, Some(TransferError::CoolingDown(_))));
-        for sibling in suspended
-            .skip(1)
-            .filter(|p| p.work.interval.start > 0)
+            .filter(|p| p.suspended() && p.work.interval() != charged)
             .take(slots)
         {
             sibling.work.failure = None;
@@ -131,11 +139,21 @@ impl Schedule {
     // Split fresh gaps before reopening connections after a throttle. Cutting
     // an active range can leave it sending bytes while the next request opens.
     pub(super) fn balance_gaps(&mut self, slots: usize, width: usize, minimum: u64) {
-        let target = self.unwritten().div_ceil(width as u64).max(minimum);
+        let lanes = width.min(slots).max(1);
+        let target = self.unwritten().div_ceil(lanes as u64).max(minimum);
         while self.pending.len() < slots
             && let Some(suffix) = self.split_gap(target, minimum)
         {
             self.pending.push(suffix);
+        }
+        // Start the longest gaps first. With swap_remove(0) the next
+        // available item comes from the end of the vector.
+        self.pending.sort_unstable_by_key(|p| {
+            let range = p.work.interval();
+            range.end - range.start
+        });
+        if !self.pending.is_empty() {
+            self.pending.rotate_right(1);
         }
     }
 
@@ -147,11 +165,11 @@ impl Schedule {
             .map(|p| &mut p.work.interval)
             .max_by_key(|r| r.end - r.start)?;
         let length = gap.end - gap.start;
-        if length <= target || length / 2 < minimum {
+        if length.saturating_sub(target) < minimum {
             return None;
         }
         let end = gap.end;
-        gap.end = gap.start + length / 2;
+        gap.end = gap.start + target;
         let interval = ByteRange {
             start: gap.end,
             end,
@@ -287,6 +305,10 @@ impl Schedule {
 }
 
 impl Pending {
+    fn suspended(&self) -> bool {
+        matches!(self.work.failure, Some(TransferError::CoolingDown(_)))
+    }
+
     fn merge(&mut self, other: &Self) -> bool {
         let left = self.work.interval;
         let right = other.work.interval;

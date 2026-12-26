@@ -134,7 +134,8 @@ fn throttle_balances_a_large_gap_without_reopening_completed_prefixes() {
         .map(|w| w.interval())
         .collect();
     ranges.sort_by_key(|r| r.start);
-    assert_eq!(ranges.len(), 21);
+    // Fourteen full shares of eight plus the five smaller gaps.
+    assert_eq!(ranges.len(), 19);
     assert!(ranges.iter().all(|r| r.end - r.start <= 8));
     assert!(ranges.windows(2).all(|w| w[0].end <= w[1].start));
     for [start, end] in done {
@@ -148,12 +149,17 @@ fn balancing_respects_split_credits_minimum_size_and_retry_backoff() {
     work.balance_gaps(3, 16, 1);
     assert_eq!(work.pending.len(), 3);
     work.balance_gaps(16, 16, 20);
-    assert_eq!(work.pending.len(), 4);
-    assert!(
-        work.pending
-            .iter()
-            .all(|p| p.work.interval.end - p.work.interval.start >= 20)
-    );
+    let mut lengths: Vec<_> = work
+        .pending
+        .iter()
+        .map(|p| {
+            let interval = p.work.interval();
+            interval.end - interval.start
+        })
+        .collect();
+    lengths.sort_unstable();
+    assert_eq!(lengths, [20, 20, 20, 22, 23, 23]);
+
     let mut delayed = Schedule::missing(256, &[[120, 128]]);
     delayed.pending[0].delay = Delay::new(Duration::from_secs(60));
     delayed.pending[1].work.failure = Some(TransferError::CoolingDown(429));
@@ -161,4 +167,41 @@ fn balancing_respects_split_credits_minimum_size_and_retry_backoff() {
     assert_eq!(delayed.pending.len(), 2);
     assert!(delayed.next().unwrap().is_recovery());
     assert!(delayed.next().is_none());
+}
+
+#[test]
+fn recovery_gives_each_connection_an_equal_share_across_uneven_gaps() {
+    let done = [
+        [0, 1],
+        [29, 30],
+        [34, 35],
+        [39, 40],
+        [44, 45],
+        [49, 50],
+        [54, 55],
+        [59, 60],
+    ];
+    let mut plan = Schedule::missing(72, &done);
+    plan.balance_gaps(32, 8, 1);
+    let mut loads = [0; 8];
+    while let Some(item) = plan.next() {
+        let interval = item.interval();
+        *loads.iter_mut().min().unwrap() += interval.end - interval.start;
+    }
+    assert_eq!(loads, [8; 8]);
+}
+
+#[test]
+fn charging_a_wave_prefers_the_interval_that_cannot_spend_split_credit() {
+    let mut plan = Schedule::missing(24, &[[8, 12], [16, 20]]);
+    plan.pending.rotate_left(1);
+    for pending in &mut plan.pending {
+        pending.work.failure = Some(TransferError::CoolingDown(429));
+    }
+    plan.resume_siblings(2);
+    let recoveries: Vec<_> = std::iter::from_fn(|| plan.next())
+        .filter(Work::is_recovery)
+        .map(|w| w.interval().start)
+        .collect();
+    assert_eq!(recoveries, [0]);
 }
