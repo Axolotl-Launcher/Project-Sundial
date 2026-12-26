@@ -204,6 +204,11 @@ impl Screenshot {
     }
 }
 
+#[path = "screenshots/preview.rs"]
+mod preview;
+
+const MAX_BYTES: u64 = 64 * 1024 * 1024;
+
 impl BrowserItem {
     pub fn screenshot_thumbnail(&self, events: &DesktopEvents) -> Reply<Vec<u8>, BrowseError> {
         let shot = self.clone();
@@ -226,7 +231,6 @@ impl BrowserItem {
     }
 
     fn image_bytes(&self) -> io::Result<Vec<u8>> {
-        const MAX_BYTES: u64 = 64 * 1024 * 1024;
         if !self.is_screenshot() {
             return Err(io::ErrorKind::InvalidInput.into());
         }
@@ -236,7 +240,7 @@ impl BrowserItem {
         let mut bytes = Vec::new();
         let mut file = self.open()?;
         let mut input = file.by_ref().take(MAX_BYTES + 1);
-        // Reject oversized PNGs before buffering IDAT. The decoder still validates all formats.
+        // Check PNG dimensions before buffering the image data.
         input.by_ref().take(24).read_to_end(&mut bytes)?;
         if let Some(header) = bytes.strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
             && let [width, height] = header.as_chunks::<4>().0
@@ -262,7 +266,9 @@ impl BrowserItem {
             drop(decoder);
             bytes
         } else {
-            artwork::encode(DynamicImage::from_decoder(decoder).map_err(image_error)?)?
+            let image = DynamicImage::from_decoder(decoder).map_err(image_error)?;
+            drop(bytes);
+            preview::encode_preview(image.into_rgba8(), artwork::MAX_DECODED_BYTES)?
         };
         Ok(Picture { png, width, height })
     }
@@ -287,12 +293,15 @@ fn screenshot_decoder(bytes: &[u8]) -> io::Result<(impl ImageDecoder + '_, bool)
     let is_png = reader.format() == Some(ImageFormat::Png);
     let mut decoder = reader.into_decoder().map_err(image_error)?;
     let (width, height) = decoder.dimensions();
-    // The display buffer is RGBA even for grayscale and indexed screenshots.
-    let rgba = u64::from(width) * u64::from(height) * 4;
+    // Conversion can reuse an RGBA8 frame. Other formats keep both frames alive.
     let mut limits = artwork::limits();
-    limits
-        .reserve(decoder.total_bytes().max(rgba))
-        .map_err(image_error)?;
+    limits.reserve(bytes.len() as u64).map_err(image_error)?;
+    limits.reserve(decoder.total_bytes()).map_err(image_error)?;
+    if decoder.color_type() != image::ColorType::Rgba8 {
+        limits
+            .reserve(u64::from(width) * u64::from(height) * 4)
+            .map_err(image_error)?;
+    }
     decoder.set_limits(limits).map_err(image_error)?;
     Ok((decoder, is_png))
 }

@@ -6,7 +6,7 @@ mod controls;
 
 use super::{OpenInstance, Screenshot, Screenshots};
 use crate::i18n::tr;
-use crate::panel::instances::screenshot_images::{Decoded, decode_png};
+use crate::panel::instances::library::screenshot_images::{Decoded, decode_preview};
 use axlauncher_content_render::{ImageViewer, ZoomAction};
 use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_ui::prelude::*;
@@ -123,8 +123,7 @@ fn open_viewer(viewer: axlauncher_ui::Entity<Viewer>, window: &mut Window, cx: &
 impl Viewer {
     fn load(&mut self, position: usize, cx: &mut Context<'_, Self>) {
         let shot = &self.items[position];
-        let reply = shot.load(&self.events);
-        let decoded = decode_png(async move { Ok(reply.await?.png) }, cx);
+        let decoded = decode_preview(shot.load(&self.events), cx);
         let task = cx.spawn(async move |viewer, cx| {
             let result = decoded.await;
             viewer

@@ -3,6 +3,7 @@
 
 use super::{BrowserItem, DesktopEvents};
 use crate::i18n::tr;
+use crate::panel::instances::library::screenshot_images::decode_preview;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, App, Context, DesignIcon, ObjectFit, Render, RenderImage, Task, Window,
@@ -46,11 +47,7 @@ impl Preview {
             }
         })
         .detach();
-        let reply = item.screenshot_preview(events);
-        let decoded = crate::panel::instances::screenshot_images::decode_png(
-            async move { Ok(reply.await?.png) },
-            cx,
-        );
+        let decoded = decode_preview(item.screenshot_preview(events), cx);
         let task = cx.spawn(async move |view, cx| {
             let result = decoded.await;
             view.update(cx, |view, cx| {

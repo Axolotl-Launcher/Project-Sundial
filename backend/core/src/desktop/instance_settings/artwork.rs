@@ -156,11 +156,13 @@ pub(super) fn reader(bytes: &[u8], allow_gif: bool) -> io::Result<ImageReader<Cu
     Ok(reader)
 }
 
+pub(super) const MAX_DECODED_BYTES: u64 = 128 * 1024 * 1024;
+
 pub(super) fn limits() -> Limits {
     let mut limits = Limits::default();
     limits.max_image_width = Some(8192);
     limits.max_image_height = Some(8192);
-    limits.max_alloc = Some(128 * 1024 * 1024);
+    limits.max_alloc = Some(MAX_DECODED_BYTES);
     limits
 }
 

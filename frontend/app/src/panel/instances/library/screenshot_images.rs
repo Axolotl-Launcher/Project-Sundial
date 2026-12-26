@@ -3,7 +3,7 @@
 
 //! Gallery indices stay stable until a new scan drops the cache and its tasks.
 use crate::i18n::tr;
-use axlauncher_core::desktop::instance_queries::BrowseError;
+use axlauncher_core::desktop::instance_queries::{BrowseError, screenshots::Picture};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     AnyElement, App, Context, Entity, Image, ImageFormat, ObjectFit, Pixels, RenderImage, Task,
@@ -14,17 +14,39 @@ use std::{
     sync::Arc,
 };
 
-pub(super) type Decoded = Result<(Arc<Image>, Arc<RenderImage>), &'static str>;
+pub(in crate::panel::instances) type Decoded = Result<(Arc<Image>, Arc<RenderImage>), &'static str>;
+
+pub(in crate::panel::instances) fn decode_preview(
+    reply: impl Future<Output = Result<Picture, BrowseError>> + Send + 'static,
+    cx: &App,
+) -> Task<Decoded> {
+    decode_png(async move { Ok(reply.await?.png) }, Purpose::Preview, cx)
+}
+
+enum Purpose {
+    Preview,
+    Thumbnail,
+}
+
+impl Purpose {
+    fn report(&self, error: &dyn std::fmt::Display) {
+        match self {
+            Self::Preview => tracing::warn!(%error, "Could not preview screenshot"),
+            Self::Thumbnail => tracing::debug!(%error, "Screenshot thumbnail unavailable"),
+        }
+    }
+}
 
 // RenderImage bypasses GPUI's application-wide path and encoded-image asset caches.
-pub(super) fn decode_png(
+fn decode_png(
     reply: impl Future<Output = Result<Vec<u8>, BrowseError>> + Send + 'static,
+    purpose: Purpose,
     cx: &App,
 ) -> Task<Decoded> {
     let renderer = cx.svg_renderer();
     cx.background_spawn(async move {
         let bytes = reply.await.map_err(|error| {
-            tracing::debug!(%error, "Screenshot unavailable");
+            purpose.report(&error);
             match error {
                 BrowseError::Io(error) if error.kind() == std::io::ErrorKind::FileTooLarge => {
                     "screenshots.too-large"
@@ -34,7 +56,7 @@ pub(super) fn decode_png(
         })?;
         let image = Arc::new(Image::from_bytes(ImageFormat::Png, bytes));
         let rendered = image.to_image_data(renderer).map_err(|error| {
-            tracing::debug!(%error, "Could not decode screenshot");
+            purpose.report(&error);
             "screenshots.broken"
         })?;
         Ok((image, rendered))
@@ -42,14 +64,14 @@ pub(super) fn decode_png(
 }
 
 #[derive(Default)]
-pub(super) struct Thumbnails {
+pub(in crate::panel::instances) struct Thumbnails {
     pending: BTreeMap<usize, Task<()>>,
     ready: BTreeMap<usize, Result<Arc<RenderImage>, &'static str>>,
     previous: BTreeSet<usize>,
 }
 
 impl Thumbnails {
-    pub(super) fn new<T: 'static>(cx: &mut Context<'_, T>) -> Entity<Self> {
+    pub(in crate::panel::instances) fn new<T: 'static>(cx: &mut Context<'_, T>) -> Entity<Self> {
         let cache = cx.new(|cx| {
             cx.on_release(|cache: &mut Self, cx| {
                 for image in cache.ready.values().flatten() {
@@ -63,7 +85,7 @@ impl Thumbnails {
         cache
     }
 
-    pub(super) fn prepare<F>(
+    pub(in crate::panel::instances) fn prepare<F>(
         &mut self,
         indices: BTreeSet<usize>,
         request: impl Fn(usize) -> F,
@@ -90,7 +112,7 @@ impl Thumbnails {
             if self.ready.contains_key(&index) || self.pending.contains_key(&index) {
                 continue;
             }
-            let decoded = decode_png(request(index), cx);
+            let decoded = decode_png(request(index), Purpose::Thumbnail, cx);
             let task = cx.spawn(async move |cache, cx| {
                 let image = decoded.await.map(|(_, rendered)| rendered);
                 cache
@@ -106,7 +128,7 @@ impl Thumbnails {
         self.previous = indices;
     }
 
-    pub(super) fn render(
+    pub(in crate::panel::instances) fn render(
         &self,
         index: usize,
         position: usize,
@@ -134,5 +156,5 @@ impl Thumbnails {
 }
 
 #[cfg(test)]
-#[path = "../../../../../tests/frontend/app/src/panel/instances/screenshot_images.rs"]
+#[path = "../../../../../../tests/frontend/app/src/panel/instances/library/screenshot_images.rs"]
 mod tests;

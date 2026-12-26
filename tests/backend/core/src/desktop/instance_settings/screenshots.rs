@@ -168,6 +168,10 @@ fn oversized_screenshots_fail_before_reading_pixels_on_every_attempt() {
             b"\x00\x00\x84\xf0\x00\x00\x54\xe0\x08\x06\x00\x00\x00\x2d\x21\x60\xb0",
         ),
         (
+            "6144x5120-gray.png",
+            b"\x00\x00\x18\x00\x00\x00\x14\x00\x08\x00\x00\x00\x00\x99\x44\xbe\x9d",
+        ),
+        (
             "8192x8192-gray.png",
             b"\x00\x00\x20\x00\x00\x00\x20\x00\x08\x00\x00\x00\x00\x57\xc1\x95\x85",
         ),
@@ -178,7 +182,7 @@ fn oversized_screenshots_fail_before_reading_pixels_on_every_attempt() {
         fs::write(folder.join(name), png).unwrap();
     }
     let gallery = workspace(&data);
-    assert_eq!(gallery.screenshots.len(), 2);
+    assert_eq!(gallery.screenshots.len(), 3);
     for shot in gallery.screenshots {
         if shot.name() == "34032x21728.png" {
             assert_eq!(
@@ -194,5 +198,30 @@ fn oversized_screenshots_fail_before_reading_pixels_on_every_attempt() {
                 io::ErrorKind::FileTooLarge
             );
         }
+    }
+}
+
+#[test]
+fn jpeg_and_webp_previews_return_decodable_png_data() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(temp.path()).unwrap();
+    let folder = profile_folder(&data, "World");
+    for file in ["frame.jpg", "frame.webp"] {
+        image::RgbImage::new(90, 60)
+            .save(folder.join(file))
+            .unwrap();
+    }
+    let gallery = workspace(&data);
+    assert_eq!(gallery.screenshots.len(), 2);
+    for shot in gallery.screenshots {
+        let picture = shot.item.picture().unwrap();
+        assert_eq!(image::guess_format(&picture.png).unwrap(), ImageFormat::Png);
+        assert_eq!(
+            image::load_from_memory(&picture.png)
+                .unwrap()
+                .into_rgba8()
+                .dimensions(),
+            (90, 60)
+        );
     }
 }

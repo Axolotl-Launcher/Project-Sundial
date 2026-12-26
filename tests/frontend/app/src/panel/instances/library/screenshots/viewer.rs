@@ -115,19 +115,30 @@ fn screenshot_gallery_releases_thumbnails_and_recovers_from_oversized_replacemen
     window.simulate_keystrokes("escape");
     window.run_until_parked();
 
-    // A small RGBA PNG is encoded unchanged for the thumbnail and copied for the viewer.
+    let canvas = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let observed = canvas.clone();
+    let _observer = app.read(|cx| {
+        cx.observe_new::<axlauncher_content_render::ImageViewer>(move |_, _, cx| {
+            observed.replace(Some(cx.weak_entity()));
+        })
+    });
     image::RgbaImage::new(50, 30).save(&path).unwrap();
-    let encoded = std::sync::Arc::new(gpui::Image::from_bytes(
-        gpui::ImageFormat::Png,
-        std::fs::read(&path).unwrap(),
-    ));
     click(&mut window, "screenshots-refresh");
     wait_for(&mut window, "thumbnail-0");
     click(&mut window, "screenshot:Frame.png");
     wait_for(&mut window, "instance-shot-preview");
+    let canvas = canvas.take().unwrap();
+    assert!(canvas.upgrade().is_some());
+    click(&mut window, "screenshot-copy");
+    let clipboard = app.read_from_clipboard().unwrap();
+    let [gpui::ClipboardEntry::Image(image)] = clipboard.entries() else {
+        panic!("Expected the viewer's encoded image");
+    };
+    let encoded = std::sync::Arc::new(image.clone());
     window.simulate_keystrokes("escape");
     click(&mut window, "navigate-instances");
     window.run_until_parked();
+    assert!(canvas.upgrade().is_none());
     assert!(!app.read(|cx| encoded.is_asset_cached(cx)));
     app.quit();
 }

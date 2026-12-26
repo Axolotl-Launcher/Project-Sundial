@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Cross-instance screenshot browser. Visible indices always refer to the current scan.
-use super::{Instance, filters, screenshot_images::Thumbnails};
+use super::{Instance, filters, library::screenshot_images::Thumbnails};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_queries::screenshots::{self, Gallery, Screenshot};
 use axlauncher_core::desktop::{bootstrap::DataRoot, events::DesktopEvents};
