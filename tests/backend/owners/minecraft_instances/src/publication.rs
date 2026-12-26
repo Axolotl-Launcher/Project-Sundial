@@ -120,6 +120,8 @@ fn a_cancelled_or_invalid_stage_leaves_no_version_and_preserves_existing_names()
     let temp = tempfile::tempdir().unwrap();
     let game = tree(&temp);
     let _lock = game.lock(GameAccess::Install).unwrap();
+    assert!(matches!(StagedInstance::new(game.clone(), "test/invalid"),
+        Err(error) if error.kind() == io::ErrorKind::InvalidInput));
     let cancelled = stage(&game, "cancelled", None);
     let held = cancelled.staging().to_owned();
     drop(cancelled);

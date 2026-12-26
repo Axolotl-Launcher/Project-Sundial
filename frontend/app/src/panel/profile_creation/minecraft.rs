@@ -49,6 +49,7 @@ impl ProfileCreation {
                 let items = choices(&catalog, language(cx));
                 set_picker(&self.minecraft, items, &selected, window, cx);
                 self.minecraft_catalog = Some(catalog);
+                self.filter_versions(cx);
                 CatalogStatus::Ready
             }
             Err(error) => CatalogStatus::Failed(error),
@@ -101,7 +102,7 @@ fn initial_value(catalog: &MinecraftCatalog, entered: &str) -> SharedString {
         .into()
 }
 
-fn category_key(kind: MinecraftVersionKind) -> &'static str {
+pub(super) fn category_key(kind: MinecraftVersionKind) -> &'static str {
     match kind {
         MinecraftVersionKind::Release => "instances.create.minecraft.type.release",
         MinecraftVersionKind::Snapshot => "instances.create.minecraft.type.snapshot",

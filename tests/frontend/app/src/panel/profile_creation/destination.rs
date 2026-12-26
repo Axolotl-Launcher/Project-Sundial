@@ -52,6 +52,13 @@ fn creation_shows_the_directory_controls_before_any_roots_are_registered() {
 #[test]
 fn a_directory_added_from_creation_is_registered_and_selected() {
     let fixture = Fixture::new();
+    let mut window = VisualTestContext::from_window(fixture.window, &fixture.app);
+    window.update(|win, cx| {
+        let form = fixture.root.read(cx).profile_creation.clone();
+        let name = form.read(cx).name.clone();
+        name.update(cx, |input, cx| input.set_value("test/invalid", win, cx));
+        assert_eq!(form.read(cx).name_error(cx), None);
+    });
     let directory = fixture.scratch.path().join("external");
     fs::create_dir(&directory).unwrap();
     fixture.choose(directory);
@@ -60,6 +67,10 @@ fn a_directory_added_from_creation_is_registered_and_selected() {
     assert!(selected.path().ends_with("external"));
     fixture.app.update(|cx| {
         let view = fixture.root.read(cx);
+        assert_eq!(
+            view.profile_creation.read(cx).name_error(cx),
+            Some("instances.create.name.folder")
+        );
         assert!(
             view.settings
                 .as_ref()

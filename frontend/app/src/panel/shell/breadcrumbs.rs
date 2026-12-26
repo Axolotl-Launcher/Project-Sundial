@@ -55,14 +55,7 @@ impl RootView {
                 items.push(back);
                 items.push(breadcrumb_item("current-article", title, true, cx));
             }
-            Page::NewInstance(origin) => {
-                let parent = origin.page();
-                let back = breadcrumb_item("creation-back", parent.label(cx), false, cx)
-                    .icon(parent.icon())
-                    .on_click(cx.listener(|view, _, window, cx| view.go_back(window, cx)));
-                items.push(back);
-                items.push(breadcrumb_item("current-page", self.page.label(cx), true, cx));
-            }
+            Page::NewInstance(origin) => return Some(self.creation_trail(origin.page(), cx)),
             Page::InstanceContent(id) => {
                 items.push(Self::library_link(cx));
                 items.push(breadcrumb_item(
@@ -106,6 +99,16 @@ impl RootView {
             _ => return None,
         }
         Some(items)
+    }
+
+    fn creation_trail(&self, parent: Page, cx: &Context<'_, Self>) -> Vec<Button> {
+        let back = breadcrumb_item("creation-back", parent.label(cx), false, cx)
+            .icon(parent.icon())
+            .on_click(cx.listener(|view, _, window, cx| view.go_back(window, cx)));
+        vec![
+            back,
+            breadcrumb_item("current-page", self.page.label(cx), true, cx),
+        ]
     }
 
     fn instance_label(&self, id: InstanceId, cx: &Context<'_, Self>) -> String {

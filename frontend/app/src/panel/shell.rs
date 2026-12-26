@@ -63,6 +63,10 @@ pub(super) enum Page {
 }
 
 impl Page {
+    fn is_workflow(self) -> bool {
+        matches!(self, Self::InstanceUpgrade(_) | Self::InstanceExport(_))
+    }
+
     fn label(self, cx: &axlauncher_ui::App) -> &'static str {
         match self {
             Self::Home => tr(cx, "navigation.home"),
@@ -146,6 +150,19 @@ fn primary_tiles(tile: impl Fn(Page) -> AnyElement) -> [AnyElement; 6] {
 }
 
 impl RootView {
+    pub(in crate::panel) fn show_new_instance(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let origin = if self.page == Page::Home {
+            CreationOrigin::Home
+        } else {
+            CreationOrigin::Library
+        };
+        self.navigate(Page::NewInstance(origin), window, cx);
+    }
+
     pub(super) fn room_login(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.reveal_setting(navigation::SettingsSection::Connections, window, cx);
         self.select_page(Page::Settings, window, cx);
@@ -355,11 +372,13 @@ impl RootView {
                     .children(self.page_sections(window, cx)),
             );
         }
-        let tools = match self.page {
-            Page::NewInstance(_) => h_flex().justify_end().child(self.import_modpack_button(cx)),
-            _ => div(),
-        };
-        let page = page.child(layout.header(self.page.label(cx), tools, cx));
+        if matches!(self.page, Page::NewInstance(_)) {
+            let tools = h_flex().justify_end().child(self.import_modpack_button(cx));
+            return page
+                .child(layout.header(self.page.label(cx), tools, cx))
+                .children(self.page_sections(window, cx));
+        }
+        let page = page.child(layout.header(self.page.label(cx), div(), cx));
         page.child(page_scroll(
             ElementId::Name(format!("page-scroll-{}", self.page.navigation_id()).into()),
             layout

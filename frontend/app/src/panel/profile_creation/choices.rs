@@ -41,11 +41,15 @@ impl SelectItem for Choice {
 }
 
 pub(super) fn loader_choices(language: LauncherLanguage) -> SearchableVec<Choice> {
-    let mut choices = SearchableVec::new(vec![Choice::new(
+    SearchableVec::new(loader_options(language).collect::<Vec<_>>())
+}
+
+pub(super) fn loader_options(language: LauncherLanguage) -> impl Iterator<Item = Choice> {
+    std::iter::once(Choice::new(
         GameSelection::VANILLA_KIND,
         text(language, "instances.create.loader.vanilla"),
-    )]);
-    for kind in launching::supported_loaders() {
+    ))
+    .chain(launching::supported_loaders().map(|kind| {
         let label = match kind {
             LoaderKind::Fabric => "Fabric",
             LoaderKind::LegacyFabric => "Legacy Fabric",
@@ -54,9 +58,8 @@ pub(super) fn loader_choices(language: LauncherLanguage) -> SearchableVec<Choice
             LoaderKind::NeoForge => "NeoForge",
             LoaderKind::OptiFine => "OptiFine",
         };
-        choices.push(Choice::new(kind.as_str(), label));
-    }
-    choices
+        Choice::new(kind.as_str(), label)
+    }))
 }
 
 pub(super) fn loader_build_choices(

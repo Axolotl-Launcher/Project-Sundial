@@ -1,8 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{LauncherLanguage, MinecraftCatalog, choices, initial_value};
-use axlauncher_ui::{SelectDelegate, SelectItem, SharedString};
+use super::super::ProfileRequested;
+use super::{LauncherLanguage, MinecraftCatalog, ProfileCreation, choices, initial_value};
+use axlauncher_core::desktop::{events::DesktopLifecycle, settings::SettingsSnapshot};
+use axlauncher_ui::{
+    AppContext, ElementId, Entity, Palette, SelectDelegate, SelectItem, SharedString,
+    WindowOptions, accessibility_snapshots, kit, px, size,
+};
+use gpui::{Modifiers, TestAppContext, VisualTestContext};
 
 fn catalog() -> MinecraftCatalog {
     MinecraftCatalog::new(
@@ -48,4 +54,119 @@ fn a_catalog_response_uses_the_manual_game_before_the_latest_release() {
         assert_eq!(selected.as_ref(), expected);
         assert_eq!(items.position(&selected).is_some(), listed);
     }
+}
+
+fn click(window: &mut VisualTestContext, name: &'static str) {
+    let target = window.update(|win, cx| {
+        win.draw(cx).clear(cx);
+        accessibility_snapshots(win)
+            .into_iter()
+            .find(|node| node.path().last() == Some(&ElementId::from(name)))
+            .unwrap_or_else(|| panic!("missing {name}"))
+            .bounds()
+    });
+    window.simulate_click(target.center(), Modifiers::default());
+    window.run_until_parked();
+}
+
+fn with_catalog(
+    check: impl FnOnce(&TestAppContext, &mut VisualTestContext, Entity<ProfileCreation>),
+) -> gpui::Result<()> {
+    let lifecycle = DesktopLifecycle::start()?;
+    let app = TestAppContext::single();
+    let open = |window: &mut axlauncher_ui::Window, cx: &mut axlauncher_ui::App| {
+        cx.new(|cx| {
+            let options = SettingsSnapshot::download_options(None);
+            let mut form = ProfileCreation::empty(true, options, lifecycle.events(), window, cx);
+            form.set_minecraft_versions(Ok(catalog()), window, cx);
+            form
+        })
+    };
+    let (handle, form) = app.update(|cx| {
+        kit::init(cx);
+        Palette::Dark.install(cx);
+        kit::open_window(WindowOptions::default(), cx, open)
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    check(&app, &mut window, form);
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn browsing_filters_without_changing_the_game_until_the_user_selects() -> gpui::Result<()> {
+    with_catalog(|app, window, form| {
+        let selected = || {
+            app.read(|cx| form.read(cx).game_selection(cx).unwrap())
+                .minecraft()
+                .to_owned()
+        };
+        for width in [1128., 720.] {
+            window.simulate_resize(size(px(width), px(560.)));
+            window.update(|win, cx| win.draw(cx).clear(cx));
+            let list = window.debug_bounds("creation-version-list").unwrap();
+            let config = window.debug_bounds("creation-configuration").unwrap();
+            assert!(
+                list.size.height > px(150.) && list.right() < config.left(),
+                "{list:?} {config:?}"
+            );
+        }
+        assert_eq!(selected(), "26.3");
+        click(window, "creation-version-1.20.1");
+        assert_eq!(selected(), "1.20.1");
+        click(window, "instances.create.minecraft.type.release");
+        assert_eq!(selected(), "1.20.1");
+        let search = window.debug_bounds("creation-version-search").unwrap();
+        window.simulate_click(search.center(), Modifiers::default());
+        window.simulate_keystrokes("up");
+        assert_eq!(selected(), "26.3");
+        window.simulate_keystrokes("1 . 2 0");
+        assert_eq!(selected(), "26.3");
+        window.simulate_keystrokes("enter");
+        assert_eq!(selected(), "1.20.1");
+        click(window, "new-profile-version-mode");
+        assert_eq!(selected(), "1.20.1");
+        click(window, "new-profile-version-mode");
+        assert_eq!(selected(), "1.20.1");
+    })
+}
+
+#[test]
+fn manual_loader_and_workspace_name_reach_the_create_request() -> gpui::Result<()> {
+    with_catalog(|app, window, form| {
+        window.simulate_resize(size(px(1080.), px(820.)));
+        let (send, receive) = std::sync::mpsc::channel();
+        let record = move |_: Entity<ProfileCreation>,
+                           request: &ProfileRequested,
+                           _: &mut axlauncher_ui::App| {
+            send.send((
+                request.name.clone(),
+                request.game.clone(),
+                request.root.clone(),
+            ))
+            .unwrap();
+        };
+        let _subscription = app.update(|cx| cx.subscribe(&form, record));
+        click(window, "new-profile-create");
+        assert!(receive.try_recv().is_err());
+        click(window, "new-profile-version-mode");
+        click(window, "creation-loader-fabric");
+        window.update(|win, cx| {
+            let editor = form.read(cx);
+            let name = editor.name.clone();
+            let build = editor.manual_build.clone();
+            name.update(cx, |input, cx| input.set_value("test/invalid", win, cx));
+            build.update(cx, |input, cx| input.set_value("0.16.14", win, cx));
+        });
+        click(window, "new-profile-create");
+        let (name, game, root) = receive.try_recv().unwrap();
+        assert_eq!(name, "test/invalid");
+        assert_eq!(game.minecraft(), "26.3");
+        assert_eq!(game.loader(), Some(("fabric", Some("0.16.14"))));
+        assert!(root.is_none());
+        assert!(receive.try_recv().is_err());
+        click(window, "creation-loader-forge");
+        let game = app.read(|cx| form.read(cx).game_selection(cx).unwrap());
+        assert_eq!(game.loader(), Some(("forge", None)));
+    })
 }

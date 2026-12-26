@@ -9,7 +9,7 @@ use axlauncher_ui::{
     ActiveTheme, Context, Div, ElementId, PAGE_RADIUS, Window, div, motion, v_flex,
 };
 
-use super::{CreationOrigin, Page, RootView};
+use super::{Page, RootView};
 use crate::panel::instances::Workflow;
 use axlauncher_ui::{
     AnyElement, AnyView, DismissEvent, Entity, EventEmitter, Focusable, IntoElement, Render,
@@ -73,12 +73,6 @@ impl Navigation {
             .as_ref()
             .map(|workflow| workflow.body.clone().into_any_element())
             .unwrap_or_else(|| div().into_any_element())
-    }
-}
-
-impl Page {
-    fn is_workflow(self) -> bool {
-        matches!(self, Self::InstanceUpgrade(_) | Self::InstanceExport(_))
     }
 }
 
@@ -161,19 +155,6 @@ impl RootView {
         if let Some(workflow) = &self.navigation.workflow {
             workflow.focus.focus(window, cx);
         }
-    }
-
-    pub(in crate::panel) fn show_new_instance(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let origin = if self.page == Page::Home {
-            CreationOrigin::Home
-        } else {
-            CreationOrigin::Library
-        };
-        self.navigate(Page::NewInstance(origin), window, cx);
     }
 
     pub(super) fn selected_page(&self) -> Page {

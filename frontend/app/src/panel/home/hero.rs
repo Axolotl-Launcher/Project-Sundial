@@ -179,15 +179,13 @@ impl RootView {
         } else {
             ("home.empty.unselected", "home.empty.choose")
         };
-        let action = launch::empty_action("home-empty-primary", primary, HERO, cx).on_click(
-            cx.listener(move |view, _, window, cx| {
-                if none {
-                    view.show_new_instance(window, cx);
-                } else {
-                    view.show_instances(window, cx);
-                }
-            }),
-        );
+        let open = if none {
+            Self::show_new_instance
+        } else {
+            Self::show_instances
+        };
+        let action = launch::empty_action("home-empty-primary", primary, HERO, cx)
+            .on_click(cx.listener(move |view, _, window, cx| open(view, window, cx)));
         let browse = library::button("home-empty-browse", library::Tone::Normal, cx)
             .h(HERO.height)
             .rounded(px(13.))
