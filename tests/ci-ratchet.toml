@@ -47,11 +47,11 @@ ui_overflow_clipping = 132
 ui_raw_dialog_opens = 0
 
 # --- floor: must stay >= baseline ---
-rust_test_count = 2327
-node_test_count = 207
-policy_test_count = 95
-frontend_test_count = 341
-ui_component_test_count = 62
+rust_test_count = 2367
+node_test_count = 204
+policy_test_count = 87
+frontend_test_count = 362
+ui_component_test_count = 63
 
 # --- coverage: disabled until the first measured run ---
 coverage_measured = false

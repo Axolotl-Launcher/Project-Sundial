@@ -23,12 +23,13 @@ members = [
   "backend/owners/installation/install_runtime",
   "backend/owners/installation/loader",
   "backend/owners/java_discovery",
+  "backend/owners/lab/schematic",
+  "backend/owners/lab/seed_map",
   "backend/owners/launch",
   "backend/owners/log_share",
-  "backend/owners/minecraft_instances",
   "backend/owners/minecraft/accounts",
+  "backend/owners/minecraft/instances",
   "backend/owners/minecraft/multiplayer",
-  "backend/owners/minecraft/seed_map",
   "backend/owners/minecraft/version",
   "backend/owners/modpack",
   "backend/owners/network",
@@ -187,7 +188,7 @@ axlauncher_lab = { path = "frontend/lab" }
 axlauncher_launch = { path = "backend/owners/launch" }
 axlauncher_loader = { path = "backend/owners/installation/loader" }
 axlauncher_mc_version = { path = "backend/owners/minecraft/version" }
-axlauncher_minecraft_instances = { path = "backend/owners/minecraft_instances" }
+axlauncher_minecraft_instances = { path = "backend/owners/minecraft/instances" }
 axlauncher_mod_metadata = { path = "backend/owners/content/mod_metadata" }
 axlauncher_modpack = { path = "backend/owners/modpack" }
 axlauncher_multiplayer = { path = "backend/owners/minecraft/multiplayer" }
@@ -197,7 +198,8 @@ axlauncher_observability = { path = "backend/owners/observability" }
 axlauncher_render = { path = "frontend/render" }
 axlauncher_scheduler = { path = "shared/scheduler" }
 axlauncher_scheduler_backend = { path = "shared/scheduler-backend" }
-axlauncher_seed_map = { path = "backend/owners/minecraft/seed_map" }
+axlauncher_schematic = { path = "backend/owners/lab/schematic" }
+axlauncher_seed_map = { path = "backend/owners/lab/seed_map" }
 axlauncher_spi = { path = "backend/contracts/spi" }
 axlauncher_state = { path = "backend/owners/state" }
 axlauncher_storage = { path = "backend/owners/storage" }

@@ -11,9 +11,6 @@ impl RootView {
     /// Hands Discover the instances its install list can target.
     pub(in crate::panel) fn sync_content_destinations(&mut self, cx: &mut Context<'_, Self>) {
         self.sync_modpack_context(cx);
-        if self.instances_page_is_open() {
-            self.load_instance_artwork(cx);
-        }
         let choices = self
             .instances
             .entries()

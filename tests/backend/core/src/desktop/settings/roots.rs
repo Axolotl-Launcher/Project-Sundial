@@ -30,14 +30,13 @@ fn root_commands_validate_against_the_latest_committed_workspace() {
     assert_eq!(pending.action(), WorkspaceAction::Switch);
     let error = reply(add_conflicting_root).unwrap_err();
     assert!(error.to_string().contains("Overlaps"));
-    let terminal = fixture.settled.recv_timeout(DEADLINE).unwrap();
+    assert_eq!(fixture.committed().id(), commit.id());
+    let terminal = fixture.settled();
     assert_eq!(
         terminal.metadata().state_version,
         commit.metadata().state_version
     );
-    let failure = fixture.settled.recv_timeout(DEADLINE).unwrap();
-    assert_eq!(failure.payload().outcome(), SettingsOutcome::Failed);
-    assert_eq!(failure.metadata().state_version, None);
+    assert_unversioned_terminal(&fixture, SettingsOutcome::Failed);
     assert_eq!(
         SettingsClient::load(&fixture.data)
             .unwrap()
@@ -90,6 +89,8 @@ fn a_workspace_with_profiles_is_recorded_as_a_switch_and_can_be_overwritten() {
     assert_eq!(pending.to(), canonical_game_path(&first).unwrap());
     assert_eq!(switched.payload().snapshot().workspace(), None);
 
+    let stored = SettingsClient::load(&fixture.data).unwrap();
+    assert_eq!(stored.pending_workspace(), Some(pending));
     let overwritten = reply(
         fixture
             .service

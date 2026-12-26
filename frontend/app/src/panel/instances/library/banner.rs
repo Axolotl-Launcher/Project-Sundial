@@ -14,6 +14,18 @@ impl RootView {
         self.library.art.cover(entry)
     }
 
+    pub(in crate::panel) fn track_cover<E: axlauncher_ui::ParentElement>(
+        &self,
+        tile: E,
+        entry: &Instance,
+    ) -> E {
+        self.library.art.track(
+            tile,
+            entry,
+            axlauncher_core::desktop::instance_queries::InstanceArt::Cover,
+        )
+    }
+
     /// The instance's icon tile, or its initials when it has no icon.
     pub(in crate::panel) fn instance_icon(
         &self,
@@ -25,10 +37,16 @@ impl RootView {
     }
 
     pub(in crate::panel) fn instance_picker_art(
-        &self,
+        owner: axlauncher_ui::WeakEntity<Self>,
         entry: &Instance,
     ) -> impl Fn(&axlauncher_ui::App) -> AnyElement + use<> {
-        self.library.art.picker_art(entry)
+        let tile = super::artwork_cache::Artwork::picker_art(entry);
+        move |cx| {
+            owner.upgrade().map_or_else(
+                || div().into_any_element(),
+                |root| tile(&root.read(cx).library.art, cx),
+            )
+        }
     }
 
     pub(in crate::panel) fn instance_banner(

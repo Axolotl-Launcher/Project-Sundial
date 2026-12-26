@@ -4,7 +4,7 @@
 use super::*;
 use axlauncher_ui::QuietMenuItem;
 
-impl RootView {
+impl RoomsPanel {
     pub(super) fn room_file(&self, provider: Provider, cx: &Context<'_, Self>) -> AnyElement {
         if !cfg!(all(windows, target_arch = "x86_64")) {
             return Self::room_note("rooms.platform", cx);
@@ -13,13 +13,13 @@ impl RootView {
             Provider::Terracotta => (
                 "rooms.terra-file",
                 "rooms.auto-terra",
-                &self.rooms.terra,
+                &self.terra,
                 "https://github.com/burningtnt/Terracotta/releases/tag/v0.4.2",
             ),
             Provider::Sakura => (
                 "rooms.frpc-file",
                 "rooms.auto-frpc",
-                &self.rooms.frpc,
+                &self.frpc,
                 "https://www.natfrp.com/user/download",
             ),
         };
@@ -67,13 +67,14 @@ impl RootView {
         let automatic = QuietMenuItem::new(tr(cx, "rooms.auto-helper"))
             .subtitle(tr(cx, key))
             .checked(managed)
-            .on_click(Self::tile_handler(root.clone(), move |v, _, cx| {
+            .on_click(Self::menu_action(root.clone(), move |v, _, cx| {
                 v.set_helper(provider, None, cx);
             }));
         let pick = QuietMenuItem::new(tr(cx, "rooms.pick"))
             .checked(!managed)
-            .on_click(Self::tile_handler(root, move |_, _, cx| {
-                Self::pick_helper(provider, cx)
+            .on_click(Self::menu_action(root, move |panel, _, cx| {
+                let pick = axlauncher_ui::choose_file(tr(cx, "rooms.pick"), cx);
+                panel.pick_helper(provider, pick, cx)
             }));
         [automatic, pick]
     }
@@ -84,21 +85,25 @@ impl RootView {
         path: Option<PathBuf>,
         cx: &mut Context<'_, Self>,
     ) {
+        self.helper_choice = None;
         match provider {
-            Provider::Terracotta => self.rooms.terra = path,
-            Provider::Sakura => self.rooms.frpc = path,
+            Provider::Terracotta => self.terra = path,
+            Provider::Sakura => self.frpc = path,
         }
-        self.rooms.problem = None;
+        self.problem = None;
         cx.notify();
     }
-    fn pick_helper(provider: Provider, cx: &mut Context<'_, Self>) {
-        let pick = axlauncher_ui::choose_file(tr(cx, "rooms.pick"), cx);
-        cx.spawn(async move |view, cx| {
+    fn pick_helper(
+        &mut self,
+        provider: Provider,
+        pick: impl Future<Output = Result<Option<PathBuf>, String>> + 'static,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.helper_choice = Some(cx.spawn(async move |view, cx| {
             let result = pick.await;
             view.update(cx, |v, cx| v.accept_helper(provider, result, cx))
                 .ok();
-        })
-        .detach();
+        }));
     }
     fn accept_helper(
         &mut self,
@@ -106,13 +111,18 @@ impl RootView {
         result: Result<Option<PathBuf>, String>,
         cx: &mut Context<'_, Self>,
     ) {
+        self.helper_choice = None;
         match result {
             Ok(Some(path)) => self.set_helper(provider, Some(path), cx),
             Ok(None) => {}
             Err(_) => {
-                self.rooms.problem = Some(Failure::Helper);
+                self.problem = Some(Failure::Helper);
                 cx.notify();
             }
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/frontend/app/src/panel/shell/rooms/helper.rs"]
+mod tests;

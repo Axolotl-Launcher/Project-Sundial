@@ -47,21 +47,24 @@ fn mixed_terms_and_rewrites_use_the_same_index() {
 
 #[test]
 fn the_verified_bundled_index_is_reused_until_idle() {
+    use std::time::{Duration, Instant};
+
+    let now = Instant::now();
+    let idle = Duration::from_secs(30);
     let first = embedded().unwrap();
     let cached = Arc::downgrade(&first);
-    release_unused_index().unwrap();
+    assert!(!database::expire(now).unwrap());
+    assert!(!database::expire(now + idle).unwrap());
+    assert!(first.pairs().next().is_some());
+    drop(first);
+    assert!(!database::expire(now + idle).unwrap());
     let repeated = embedded().unwrap();
-    assert!(Arc::ptr_eq(&first, &repeated));
-    drop((first, repeated));
-    assert!(cached.upgrade().is_some());
-    release_unused_index().unwrap();
+    assert!(Arc::ptr_eq(&repeated, &cached.upgrade().unwrap()));
+    drop(repeated);
+    assert!(!database::expire(now + idle * 2).unwrap());
+    assert!(!database::expire(now + idle * 3 - Duration::from_secs(1)).unwrap());
+    assert!(database::expire(now + idle * 3).unwrap());
     assert!(cached.upgrade().is_none());
-    let active = embedded().unwrap();
-    let pending = Arc::downgrade(&active);
-    release_unused_index().unwrap();
-    assert!(active.pairs().next().is_some());
-    drop(active);
-    assert!(pending.upgrade().is_none());
 }
 
 #[test]

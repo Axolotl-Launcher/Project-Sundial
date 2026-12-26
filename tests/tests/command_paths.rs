@@ -7,18 +7,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const SETTINGS_FINALIZE: &str = include_str!("../../backend/core/src/desktop/settings/finalize.rs");
-const SETTINGS_COMMAND: &str = include_str!("../../backend/core/src/desktop/settings/command.rs");
-const SETTINGS_FACADE: &str = include_str!("../../backend/core/src/desktop/settings/facade.rs");
-const ENVIRONMENT: &str = include_str!("../../frontend/app/src/panel/environment.rs");
-const LANGUAGE: &str = include_str!("../../frontend/app/src/panel/environment/language.rs");
-const SOURCES: &str = include_str!("../../frontend/app/src/panel/service_sources.rs");
-const GLOBAL_HEAP: &str = include_str!("../../frontend/app/src/panel/java/memory.rs");
-const INSTANCE_SETTINGS: &str = include_str!("../../backend/core/src/desktop/instance_settings.rs");
-const SETTINGS_COMMANDS: &str =
-    include_str!("../../frontend/app/src/panel/environment/settings_commands.rs");
-const SETTINGS_COMMANDS_STATE: &str =
-    include_str!("../../frontend/app/src/panel/environment/settings_commands/state.rs");
+#[path = "command_paths/settings.rs"]
+mod settings;
+
 const SCHEDULER_LIB: &str = include_str!("../../shared/scheduler/src/lib.rs");
 
 #[test]
@@ -42,79 +33,6 @@ fn assert_pure_scheduler_source(path: &Path, source: &str) {
     ] {
         assert!(!source.contains(banned), "{path:?} names {banned}");
     }
-}
-
-#[test]
-fn settings_finalization_owns_the_commit_and_publication() {
-    let reserve_section = SETTINGS_FINALIZE
-        .split_once("fn reserve(")
-        .expect("settings reserve")
-        .1;
-    let _reserve = reserve_section
-        .find("try_reserve_pair(")
-        .expect("settings reserves a pair");
-    let commit_section = SETTINGS_FINALIZE
-        .split_once("fn commit(")
-        .expect("settings commit")
-        .1;
-    assert!(commit_section.contains("spawn_blocking(move || commit_settings("));
-    let (_, write) = SETTINGS_FINALIZE
-        .split_once("fn commit_settings(")
-        .expect("settings write");
-    assert!(write.contains("state::try_update_settings"));
-    let publish_section = SETTINGS_FINALIZE
-        .split_once("fn publish(")
-        .expect("settings publish")
-        .1;
-    assert!(publish_section.contains("SettingsRequestSettled"));
-    assert!(
-        SETTINGS_FINALIZE.find("fn reserve(").unwrap_or_default()
-            < SETTINGS_FINALIZE.find("fn commit(").unwrap_or_default()
-    );
-    assert!(
-        SETTINGS_FINALIZE.find("fn commit(").unwrap_or_default()
-            < SETTINGS_FINALIZE.find("fn publish(").unwrap_or_default()
-    );
-    assert!(SETTINGS_FINALIZE.contains("tokio::task::spawn_blocking"));
-    assert!(SETTINGS_FINALIZE.contains("fn observe("));
-    assert!(!SETTINGS_COMMAND.contains("publish_reserved"));
-    assert!(!SETTINGS_COMMAND.contains("update_settings"));
-    assert!(!SETTINGS_COMMAND.contains("DesktopEvents"));
-    assert!(!SETTINGS_COMMAND.contains("Reservation"));
-    assert!(!SETTINGS_FACADE.contains("publish_reserved"));
-    assert!(SETTINGS_FACADE.contains("SettingsClient"));
-}
-
-#[test]
-fn settings_frontend_submits_and_never_blocks() {
-    for source in [
-        ENVIRONMENT,
-        LANGUAGE,
-        SOURCES,
-        SETTINGS_COMMANDS,
-        SETTINGS_COMMANDS_STATE,
-        GLOBAL_HEAP,
-    ] {
-        for banned in [
-            "update_settings",
-            "load_settings",
-            "block_on(",
-            "std::sync::Mutex",
-            "DesktopSettings::new",
-        ] {
-            assert!(
-                !source.contains(banned),
-                "settings frontend contains {banned}"
-            );
-        }
-    }
-    assert!(ENVIRONMENT.contains("submit_settings("));
-    assert!(LANGUAGE.contains("submit_settings("));
-    assert!(SOURCES.contains("submit_settings("));
-    assert!(GLOBAL_HEAP.contains("submit_global_heap("));
-    assert!(!INSTANCE_SETTINGS.contains("set_global_heap("));
-    assert!(!INSTANCE_SETTINGS.contains("state::try_update_settings"));
-    assert!(ENVIRONMENT.contains("SettingsRequest"));
 }
 
 #[test]

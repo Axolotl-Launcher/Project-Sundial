@@ -3,7 +3,7 @@ name = "axlauncher_lab"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Lab tool picker and interactive Java Edition seed map"
+description = "Lab tool picker, interactive Java Edition seed map and schematic workshop"
 repository.workspace = true
 license.workspace = true
 

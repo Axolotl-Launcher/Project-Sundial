@@ -8,7 +8,7 @@ use std::rc::Rc;
 use axlauncher_core::desktop::content_catalog::{ProjectKind, ProjectSummary};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, AppContext, Context, DesignIcon, ElementId, Icon,
+    ActiveTheme, Anchor, AnyElement, App, AppContext, Context, DesignIcon, ElementId, Entity, Icon,
     QuietMenu, QuietMenuItem, WeakEntity, Window, WindowExt, captioned_rule, cart_art,
     choice_trigger, h_flex, open_quiet_dialog, px, quiet_dropdown, v_flex,
 };
@@ -34,7 +34,11 @@ impl Discover {
         let discover = cx.weak_entity();
         let title_name = name.clone();
         let images = self.images.clone();
-        let body = cx.new(|cx| ManualDownload::new(project.clone(), name, context, cx));
+        let body = cx.new(|cx| {
+            let mut view = ManualDownload::new(project.source, project.id.clone(), name, context);
+            view.load_page(cx);
+            view
+        });
         let project = Rc::new(project.clone());
         open_quiet_dialog(window, cx, move |surface, window, cx| {
             let icon = icon_image(project.icon_url.as_deref(), &images, window, cx);
@@ -55,6 +59,7 @@ impl Discover {
                 .child(Self::download_target(
                     discover.clone(),
                     Rc::clone(&project),
+                    body.clone(),
                     cx,
                 ))
                 .child(super::muted(
@@ -62,13 +67,19 @@ impl Discover {
                     cx,
                 ))
                 .child(body.clone());
-            surface.width(DIALOG_WIDTH).title(title).child(content)
+            let dismiss = body.clone();
+            surface
+                .width(DIALOG_WIDTH)
+                .title(title)
+                .on_close(move |_, _, cx| dismiss.update(cx, ManualDownload::dismiss))
+                .child(content)
         });
     }
 
     fn download_target(
         discover: WeakEntity<Self>,
         project: Rc<ProjectSummary>,
+        body: Entity<ManualDownload>,
         cx: &App,
     ) -> AnyElement {
         let trigger = choice_trigger(
@@ -78,7 +89,7 @@ impl Discover {
             cx,
         );
         quiet_dropdown(trigger, Anchor::TopLeft, false, move |menu, _, cx| {
-            Self::download_target_menu(menu, &discover, &project, cx)
+            Self::download_target_menu(menu, &discover, &project, &body, cx)
         })
     }
 
@@ -86,6 +97,7 @@ impl Discover {
         mut menu: QuietMenu,
         discover: &WeakEntity<Self>,
         project: &Rc<ProjectSummary>,
+        body: &Entity<ManualDownload>,
         cx: &App,
     ) -> QuietMenu {
         let choices = discover
@@ -97,14 +109,22 @@ impl Discover {
             menu = menu.item(QuietMenuItem::new(tr(cx, "discover.target.empty")).disabled(true));
         }
         for (index, choice) in choices.into_iter().enumerate() {
-            let item =
-                Self::download_target_item(discover.clone(), Rc::clone(project), index, choice, cx);
+            let item = Self::download_target_item(
+                discover.clone(),
+                Rc::clone(project),
+                body.clone(),
+                index,
+                choice,
+                cx,
+            );
             menu = menu.item(item);
         }
         let manager = discover.clone();
+        let dismiss = body.clone();
         let manage =
             QuietMenuItem::new(tr(cx, "discover.target.manage")).icon(DesignIcon::LibraryBig);
         menu.separator().item(manage.on_click(move |window, cx| {
+            dismiss.update(cx, ManualDownload::dismiss);
             window.close_dialog(cx);
             let managed = manager.update(cx, |_, cx| cx.emit(DiscoverEvent::ManageInstances));
             managed.unwrap_or_else(
@@ -116,6 +136,7 @@ impl Discover {
     fn download_target_item(
         target: WeakEntity<Self>,
         project: Rc<ProjectSummary>,
+        body: Entity<ManualDownload>,
         index: usize,
         (name, detail, vanilla): (String, String, bool),
         cx: &App,
@@ -132,6 +153,7 @@ impl Discover {
             .icon(DesignIcon::Box)
             .disabled(unavailable);
         item.on_click(move |window, cx| {
+            body.update(cx, ManualDownload::dismiss);
             let carried = Some(project.as_ref());
             target
                 .update(cx, |view, cx| view.choose_target(index, carried, window, cx))

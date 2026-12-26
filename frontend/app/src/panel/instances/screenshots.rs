@@ -62,11 +62,11 @@ pub(in crate::panel) struct Screenshots {
 }
 
 impl Screenshots {
-    fn close(&mut self) {
+    fn close(&mut self, cx: &mut App) {
         self.instances.clear();
         self.loading = None;
         self.gallery = Gallery::default();
-        self.thumbnails = thumbnails::Thumbnails::default();
+        self.thumbnails.clear(cx);
         self.hover = hover::HoverPreview::default();
         self.visible.clear();
         self.selection = selection::Selection::default();
@@ -138,6 +138,8 @@ impl Screenshots {
     ) -> Screenshots {
         let input =
             cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "screenshots.search")));
+        cx.on_release(|gallery, cx| gallery.thumbnails.clear(cx))
+            .detach();
         cx.subscribe(&input, Self::screenshot_search_changed)
             .detach();
         Self {
@@ -181,6 +183,9 @@ impl Screenshots {
     fn filter_screenshots(&mut self, cx: &mut Context<'_, Self>) {
         self.scroll = VirtualListScrollHandle::new();
         self.filter(cx);
+        if self.visible.is_empty() {
+            self.thumbnails.clear(cx);
+        }
         cx.notify();
     }
 
@@ -203,7 +208,7 @@ impl Screenshots {
         self.loading = None;
         self.failed = result.is_err();
         let previous = self.selection_snapshot();
-        self.thumbnails = thumbnails::Thumbnails::default();
+        self.thumbnails.clear(cx);
         self.gallery = result.unwrap_or_else(|error| {
             tracing::warn!(%error, "Screenshot scan failed");
             Gallery::default()

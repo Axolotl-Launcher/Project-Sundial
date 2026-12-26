@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{Instance, RootView};
+use super::RootView;
+use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_core::desktop::instance_queries::InstanceArt;
 
 impl RootView {

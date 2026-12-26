@@ -12,7 +12,7 @@ use axlauncher_domain::content::{Platform, ProjectRef};
 use unicode_normalization::{IsNormalized, UnicodeNormalization, is_nfkc_quick};
 
 mod database;
-pub use database::{NameIndexError, embedded, release_unused_index};
+pub use database::{NameIndexError, embedded};
 
 const MAX_AMBIGUOUS: usize = 20;
 const MAX_SEGMENT_BYTES: usize = 512;
