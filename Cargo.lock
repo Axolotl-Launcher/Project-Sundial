@@ -1303,6 +1303,7 @@ name = "axlauncher_state"
 version = "0.1.0"
 dependencies = [
  "axlauncher_attributes",
+ "axlauncher_banner",
  "axlauncher_domain",
  "axlauncher_storage",
  "dunce",
