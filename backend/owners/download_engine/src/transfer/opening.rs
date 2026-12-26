@@ -17,6 +17,7 @@ use crate::retry::Accepted;
 
 // One request beyond a full group tests the next step before releasing it.
 const FIRST: usize = 5;
+const SHORT: usize = 9;
 
 #[derive(Default)]
 pub(super) struct Origins(Shared<Origin, Window>);
@@ -41,8 +42,11 @@ pub(super) struct Slot {
 }
 
 impl Origins {
-    async fn admit(&self, origin: &Origin) -> Slot {
-        self.0.get(origin.clone(), Window::new).acquire().await
+    async fn admit(&self, origin: &Origin, size: Option<u64>) -> Slot {
+        self.0
+            .get(origin.clone(), || Window::new(size))
+            .acquire()
+            .await
     }
 }
 
@@ -67,12 +71,18 @@ impl Window {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn new() -> Self {
+    fn new(size: Option<u64>) -> Self {
+        // A short object can finish before another TLS handshake completes.
+        let width = if size.is_some_and(|n| n < crate::profile::LARGE) {
+            SHORT
+        } else {
+            FIRST
+        };
         Self {
-            slots: Arc::new(Semaphore::new(FIRST)),
+            slots: Arc::new(Semaphore::new(width)),
             peak: Accepted::default(),
             state: Mutex::new(State {
-                width: FIRST,
+                width,
                 responding: 0,
                 received: 0,
             }),
@@ -89,7 +99,7 @@ impl Window {
         } else if state.received >= state.width {
             // Small bodies may be gone by the time their peers get headers.
             // Increase more slowly when only cumulative evidence is available.
-            FIRST - 1
+            (state.width - 1).min(SHORT - 1)
         } else {
             return;
         };
@@ -138,7 +148,11 @@ impl<Net: Network> Transfer<'_, Net> {
         let opening = if self.resources.cooldowns.cap(self.origin) != usize::MAX {
             None
         } else {
-            let slot = self.resources.openings.admit(self.origin).await;
+            let slot = self
+                .resources
+                .openings
+                .admit(self.origin, self.plan.job.size)
+                .await;
             self.signal.queued.store(slot.queued, Ordering::Relaxed);
             self.check_cooldown()?;
             Some(slot)
