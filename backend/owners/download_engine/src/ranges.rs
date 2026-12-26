@@ -21,6 +21,7 @@ mod persistent;
 mod ramp;
 mod schedule;
 mod segments;
+mod startup;
 
 use schedule::Schedule;
 
@@ -211,7 +212,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             let tail = transfer.plan.endgame && transfer.resources.endgame(transfer.lane);
             let minimum = segments::minimum(self.profile.min_split, tail);
             let count = (total / minimum).clamp(1, self.profile.parallelism as u64);
-            Schedule::stripes(total, count as usize)
+            startup::opening(&self.profile, total, count as usize)
         } else {
             Schedule::default()
         };

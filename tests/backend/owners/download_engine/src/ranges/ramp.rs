@@ -17,6 +17,7 @@ fn ramp(total: u64, max: usize) -> Ramp {
         measured: start,
         startup: None,
         baseline: None,
+        opening: None,
     }
 }
 

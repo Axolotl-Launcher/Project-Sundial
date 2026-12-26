@@ -50,7 +50,9 @@ fn a_large_verified_download_grows_with_size_but_never_exceeds_the_route() {
         (4 * MIB, 16),
         (16 * MIB - 1, 16),
         (16 * MIB, 32),
-        (32 * MIB - 1, 32),
+        (24 * MIB - 1, 32),
+        (24 * MIB, 48),
+        (32 * MIB - 1, 48),
         (32 * MIB, 64),
         (1024 * MIB, 64),
     ] {

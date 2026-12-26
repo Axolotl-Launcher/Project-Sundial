@@ -59,6 +59,14 @@ impl Segments {
         self.running.retain(|other| !Arc::ptr_eq(other, segment));
     }
 
+    pub(super) fn floor(&self) -> u64 {
+        self.min_split
+    }
+
+    pub(super) fn opening(&self, size: usize) -> Option<&[Arc<SegmentActivity>]> {
+        (self.first_open && self.running.len() == size).then_some(&self.running)
+    }
+
     pub(super) fn unwritten(&self) -> u64 {
         self.running.iter().map(|segment| segment.unwritten()).sum()
     }

@@ -1,0 +1,150 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+use super::*;
+use axlauncher_network_spi::DownloadProtocol;
+
+const MIB: u64 = KIB * KIB;
+
+fn policy(width: usize) -> Profile {
+    Profile {
+        parallelism: width,
+        min_split: MIB / 2,
+        protocol: DownloadProtocol::Http1,
+        parallel_start: true,
+        probe_unknown: false,
+        endgame: true,
+    }
+}
+
+#[test]
+fn a_custom_split_floor_or_connection_limit_bounds_the_opening() {
+    let mut p = policy(32);
+    assert!(Opening::new(&p, 16 * MIB - 1).is_none());
+    assert!(Opening::new(&p, 16 * MIB).is_some());
+    p.min_split = 2 * MIB;
+    assert!(Opening::new(&p, 32 * MIB).is_none());
+    p.parallelism = 24;
+    assert!(Opening::new(&p, 128 * MIB).is_none());
+    assert_eq!(
+        opening(&p, 96 * MIB, 24).next().unwrap().interval().end,
+        4 * MIB
+    );
+}
+
+#[test]
+fn compare_peers_that_started_together_before_expanding() {
+    use Decision::*;
+    let plan = Opening::new(&policy(64), 64 * MIB).unwrap();
+    let classify = |ms, sample: [u64; GROUP]| {
+        plan.classify(sample.map(|n| n * KIB), Duration::from_millis(ms))
+    };
+    assert_eq!(classify(600, [160, 80, 16, 16, 16]), Sample);
+    assert_eq!(classify(600, [112, 64, 0, 0, 0]), Expand(64));
+    assert_eq!(classify(900, [160, 112, 16, 16, 0]), Sample);
+    assert_eq!(classify(900, [160, 112, 32, 32, 16]), Expand(64));
+    assert_eq!(classify(1500, [768, 720, 416, 416, 400]), Expand(42));
+    assert_eq!(classify(1500, [1600, 720, 128, 128, 128]), Keep);
+    assert_eq!(classify(2100, [768, 320, 64, 80, 80]), Reuse);
+    assert_eq!(classify(2100, [192, 96, 96, 96, 96]), Expand(64));
+}
+
+fn group(plan: Opening, p: &Profile) -> (Schedule, Segments) {
+    let mut work = opening(p, plan.total, p.parallelism);
+    let mut segments = Segments::new(p.min_split);
+    let first = work.next().unwrap().interval();
+    let confirmed = plan.confirm(&mut work, plan.size == QUICK);
+    assert_eq!(confirmed.size(), plan.size);
+    let mut ranges =
+        std::iter::once(first).chain(std::iter::from_fn(|| work.next().map(|w| w.interval())));
+    for (i, moved) in [176, 128, 64, 64, 48, 16, 16, 16]
+        .into_iter()
+        .take(plan.size)
+        .enumerate()
+    {
+        let range = ranges.next().unwrap();
+        let stream = segments.start(range, i == 0);
+        stream.request();
+        stream.record_written_for_test(range.start + moved * KIB);
+    }
+    assert!(ranges.next().is_none());
+    (work, segments)
+}
+
+#[test]
+fn a_slow_opening_keeps_every_byte_once_across_odd_sizes_and_widths() {
+    for width in 32..=64 {
+        check_partition(width, width as u64 * MIB / 2, false);
+        check_partition(width, width as u64 * MIB + 173, true);
+        check_partition(width, u64::MAX, true);
+    }
+}
+
+fn check_partition(width: usize, total: u64, tail: bool) {
+    let p = policy(width);
+    for size in [GROUP, QUICK] {
+        let plan = Opening { width, total, size };
+        check_layout(plan, &p, tail);
+    }
+}
+
+fn check_layout(plan: Opening, p: &Profile, tail: bool) {
+    let Opening { width, total, size } = plan;
+    let (mut work, mut segments) = group(plan, p);
+    segments.endgame(tail);
+    let decision = plan.assess(&mut work, &segments, Duration::from_millis(900));
+    assert_eq!(decision, Decision::Expand(width));
+    let mut ranges: Vec<_> = segments
+        .opening(size)
+        .unwrap()
+        .iter()
+        .map(|stream| {
+            let start = stream.request().start;
+            let end = stream.remaining().end;
+            assert!(end > stream.committed());
+            assert!(end <= stream.request().end);
+            ByteRange { start, end }
+        })
+        .collect();
+    ranges.extend(std::iter::from_fn(|| work.next()).map(|w| w.interval()));
+    assert_eq!(ranges.len(), width);
+    ranges.sort_by_key(|r| r.start);
+    let mut offset = 0;
+    for r in ranges {
+        assert_eq!(offset, r.start);
+        assert!(r.end - r.start >= segments.floor());
+        offset = r.end;
+    }
+    assert_eq!(offset, total);
+}
+
+#[test]
+fn no_split_may_reopen_a_protected_prefix_or_race_a_closed_stream() {
+    let p = policy(64);
+    let total = 64 * MIB;
+    let (mut work, segments) = group(Opening::new(&p, total).unwrap(), &p);
+    let group = segments.opening(GROUP).unwrap();
+    let original = group.iter().map(|s| s.request()).collect::<Vec<_>>();
+    group[0].record_written_for_test(4 * MIB);
+    group[1].prevent_split();
+    release(&mut work, &group[0], 32, p.min_split, 128 * KIB, 0);
+    release(&mut work, &group[1], 14, p.min_split, 128 * KIB, 1);
+    assert!(work.next().is_none());
+    assert_eq!(group[0].remaining().end, original[0].end);
+    assert_eq!(group[1].remaining().end, original[1].end);
+}
+
+#[test]
+fn a_missing_initial_stream_preserves_the_schedule() {
+    let p = policy(32);
+    let total = 16 * MIB;
+    let plan = Opening::new(&p, total).unwrap();
+    let (mut work, mut segments) = group(plan, &p);
+    let first = segments.opening(GROUP).unwrap()[0].clone();
+    segments.finish(&first);
+    assert_eq!(
+        plan.assess(&mut work, &segments, Duration::from_secs(1)),
+        Decision::Keep
+    );
+    assert!(work.next().is_none());
+}

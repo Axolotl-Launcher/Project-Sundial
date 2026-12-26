@@ -131,6 +131,7 @@ where
         else {
             continue;
         };
+        ramp.completed();
         segments.finish(&segment);
         work.completed(transfer.attempts, item, result, &mut cooldown)?;
         if let Some(status) = cooldown.as_ref().and_then(TransferError::throttle_status)

@@ -76,10 +76,17 @@ impl<Net: Network> Transfer<'_, Net> {
 
     async fn range_target(&self, activity: &SegmentActivity) -> Option<Target<'_>> {
         let mut lag = std::pin::pin!(self.plan.budget.lagging(&self.signal, activity));
+        let mut slow = std::pin::pin!(self.slow(&self.signal, Some(activity.unwritten())));
         let cold = tokio::select! {
-            cold = self.slow(&self.signal, Some(activity.unwritten())) => Some(cold),
+            cold = &mut slow => Some(cold),
             () = &mut lag => None,
         };
+        // Warm streams can briefly outrun newer ones on a shared link.
+        // Keep watching for an actual stall before duplicating a moving
+        // request at the same source. Independent sources can still race.
+        if cold.is_none() && self.plan.job.sources.len() == 1 && self.signal.moving() {
+            return self.target(slow.await, true, None);
+        }
         let target = self.target(cold.unwrap_or(false), true, None);
         if target.is_some() {
             return target;

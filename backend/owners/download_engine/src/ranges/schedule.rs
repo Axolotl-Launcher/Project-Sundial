@@ -69,18 +69,40 @@ impl Schedule {
     }
 
     pub(super) fn stripes(total: u64, count: usize) -> Self {
+        Self::partition(total, count, 1..=count)
+    }
+
+    pub(super) fn partition(
+        total: u64,
+        count: usize,
+        cuts: impl IntoIterator<Item = usize>,
+    ) -> Self {
         let count = count as u64;
-        let point = |index: u64| total / count * index + (total % count).min(index);
-        let pending = (0..count)
-            .map(|i| Pending {
-                work: Work::fresh(ByteRange {
-                    start: point(i),
-                    end: point(i + 1),
-                }),
-                delay: Delay::new(Duration::ZERO),
+        let mut start = 0;
+        let pending = cuts
+            .into_iter()
+            .map(|i| {
+                let i = i as u64;
+                let end = total / count * i + (total % count).min(i);
+                let interval = ByteRange { start, end };
+                start = end;
+                Pending::fresh(interval)
             })
             .collect();
         Self { pending }
+    }
+
+    pub(super) fn push_range(&mut self, interval: ByteRange) {
+        self.pending.push(Pending::fresh(interval));
+    }
+
+    pub(super) fn add_stripes(&mut self, range: ByteRange, count: usize) {
+        let mut stripes = Self::stripes(range.end - range.start, count);
+        for stripe in &mut stripes.pending {
+            stripe.work.interval.start += range.start;
+            stripe.work.interval.end += range.start;
+        }
+        self.pending.extend(stripes.pending);
     }
 
     // Only redivide a single continuous run of untouched work. In-flight
@@ -105,11 +127,8 @@ impl Schedule {
         }
         let start = intervals[0].start;
         let end = intervals[intervals.len() - 1].end;
-        *self = Self::stripes(end - start, count);
-        for pending in &mut self.pending {
-            pending.work.interval.start += start;
-            pending.work.interval.end += start;
-        }
+        self.pending.clear();
+        self.add_stripes(ByteRange { start, end }, count);
     }
 
     // Charge one recovery for a wave. Cancelled siblings can spend the
@@ -162,6 +181,14 @@ impl Schedule {
         }
     }
 
+    pub(super) fn longest_first(&mut self) {
+        self.pending
+            .sort_unstable_by_key(|p| (p.length(), std::cmp::Reverse(p.work.interval.start)));
+        if !self.pending.is_empty() {
+            self.pending.rotate_right(1);
+        }
+    }
+
     pub(super) fn missing(total: u64, done: &[[u64; 2]]) -> Self {
         let mut cursor = 0;
         let pending = done
@@ -170,10 +197,7 @@ impl Schedule {
             .chain([[total, total]])
             .filter_map(|[end, next]| {
                 let start = std::mem::replace(&mut cursor, next);
-                (start < end).then(|| Pending {
-                    work: Work::fresh(ByteRange { start, end }),
-                    delay: Delay::new(Duration::ZERO),
-                })
+                (start < end).then(|| Pending::fresh(ByteRange { start, end }))
             })
             .collect();
         Self { pending }
@@ -287,6 +311,13 @@ impl Schedule {
 }
 
 impl Pending {
+    fn fresh(interval: ByteRange) -> Self {
+        Self {
+            work: Work::fresh(interval),
+            delay: Delay::new(Duration::ZERO),
+        }
+    }
+
     fn length(&self) -> u64 {
         self.work.interval.end - self.work.interval.start
     }

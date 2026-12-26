@@ -7,6 +7,7 @@ use super::{
     Profile,
     schedule::Schedule,
     segments::{Pace, Segments},
+    startup::{Decision, Opening},
 };
 use crate::transfer::Transfer;
 use axlauncher_network_spi::{ByteRange, Network};
@@ -28,6 +29,7 @@ pub(super) struct Ramp {
     measured: Instant,
     startup: Option<(Duration, u64)>,
     baseline: Option<f64>,
+    opening: Option<Opening>,
 }
 
 impl Ramp {
@@ -50,6 +52,16 @@ impl Ramp {
             && max > INITIAL
             && total / max as u64 >= policy.min_split
             && transfer.share.is_none_or(|share| share.target() >= INITIAL);
+        let opening = (staged && initial.is_some())
+            .then(|| Opening::new(policy, total))
+            .flatten();
+        let opening = opening.map(|plan| {
+            let quick = transfer
+                .signal
+                .header_time()
+                .is_some_and(|time| time < SAMPLE);
+            plan.confirm(work, quick)
+        });
         let slots = transfer.plan.budget.resumed_slots(transfer.source);
         work.resume_siblings(slots);
         let resumed = slots > 0 && initial.is_none();
@@ -62,7 +74,14 @@ impl Ramp {
         Self {
             max,
             staged: staged || resumed,
-            width: if staged { INITIAL } else { max },
+            width: if let Some(plan) = opening {
+                plan.size()
+            } else if staged {
+                INITIAL
+            } else {
+                max
+            },
+            opening,
             start,
             next: staged.then_some(start + SAMPLE),
             left: total,
@@ -85,6 +104,10 @@ impl Ramp {
         }
         if self.next.is_none_or(|t| now < t) {
             return capped.map_or(self.width, |limit| self.width.min(limit));
+        }
+        if let Some(opening) = self.opening {
+            self.apply(opening.assess(work, segments, now - self.start), now);
+            return self.width;
         }
         let left = work.unwritten() + segments.unwritten();
         let rate = self.left.saturating_sub(left) as f64 / (now - self.measured).as_secs_f64();
@@ -130,6 +153,23 @@ impl Ramp {
         };
         self.next = Some(now + delay);
         self.width
+    }
+
+    pub(super) fn completed(&mut self) {
+        // The sample is meaningful only while the original group is intact.
+        if self.opening.take().is_some() {
+            self.next = None;
+        }
+    }
+
+    fn apply(&mut self, decision: Decision, now: Instant) {
+        self.next = None;
+        match decision {
+            Decision::Sample => self.next = Some(now + SAMPLE),
+            Decision::Keep => {}
+            Decision::Reuse => self.staged = false,
+            Decision::Expand(width) => self.width = width,
+        }
     }
 
     fn reset_sample(&mut self, left: u64, now: Instant) {

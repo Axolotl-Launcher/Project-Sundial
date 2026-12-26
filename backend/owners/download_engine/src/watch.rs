@@ -225,6 +225,19 @@ impl Signal {
                 .get()
                 .is_some_and(|at| at.elapsed() >= Duration::from_millis(900))
     }
+    pub(crate) fn header_time(&self) -> Option<Duration> {
+        Some(
+            self.headers
+                .get()?
+                .saturating_duration_since(*self.start.get()?),
+        )
+    }
+    pub(crate) fn moving(&self) -> bool {
+        let bytes = self.bytes.load(Relaxed);
+        self.headers.get().is_some_and(|at| {
+            bytes >= 96 * 1024 && bytes as f64 >= 64. * 1024. * at.elapsed().as_secs_f64()
+        })
+    }
     pub(crate) fn has_headers(&self) -> bool {
         self.headers.get().is_some()
     }

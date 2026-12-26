@@ -135,3 +135,21 @@ fn stalled_endgame_is_detected_within_one_second() {
         assert!(start.elapsed() <= Duration::from_secs(1));
     });
 }
+
+#[test]
+fn opening_time_and_body_pace_exclude_queueing_and_handshakes() {
+    paused(async {
+        let signal = Signal::default();
+        sleep(Duration::from_secs(2)).await;
+        signal.sent();
+        sleep(Duration::from_millis(200)).await;
+        assert!(signal.header_time().is_none());
+        signal.received();
+        signal.bytes.store(128 * 1024, Relaxed);
+        sleep(Duration::from_secs(2)).await;
+        assert!(signal.moving());
+        assert_eq!(signal.header_time(), Some(Duration::from_millis(200)));
+        sleep(Duration::from_millis(1)).await;
+        assert!(!signal.moving());
+    });
+}

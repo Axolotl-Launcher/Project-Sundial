@@ -92,6 +92,7 @@ impl Profile {
         } else {
             match job.size.unwrap_or_default() / (1024 * 1024) {
                 32.. => DEFAULT_FILE_CONNECTIONS,
+                24.. => 48,
                 16.. => 32,
                 4.. => 16,
                 2.. => 8,
