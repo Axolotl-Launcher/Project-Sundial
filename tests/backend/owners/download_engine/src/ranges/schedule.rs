@@ -227,3 +227,32 @@ fn recovery_fills_partially_loaded_connections_with_smaller_fragments() {
     assert_eq!(loads.iter().sum::<u64>(), lengths.iter().sum::<u64>());
     assert!(loads.into_iter().all(|n| n <= target + 50));
 }
+
+#[test]
+fn a_throttle_joins_unstarted_ranges_to_cancelled_siblings_only_when_ready() {
+    let mut plan = Schedule::stripes(80, 8);
+    for index in [0, 2, 4, 7] {
+        plan.pending[index].work.failure = Some(TransferError::CoolingDown(429));
+    }
+    plan.pending[4].work.interval.start += 3;
+    plan.pending[5].delay = Delay::new(Duration::from_secs(60));
+    plan.pending[7].work.failure = Some(TransferError::Body(FetchError::Retryable("reset".into())));
+    plan.pending.reverse();
+    plan.resume_siblings(2);
+
+    let mut ranges: Vec<_> = std::iter::from_fn(|| plan.next())
+        .map(|work| (work.interval.start, work.interval.end, work.is_recovery()))
+        .collect();
+    ranges.sort_unstable();
+    assert_eq!(
+        ranges,
+        [
+            (0, 10, true),
+            (10, 40, false),
+            (43, 50, false),
+            (60, 70, false),
+            (70, 80, true)
+        ]
+    );
+    assert_eq!(plan.unwritten(), 10);
+}

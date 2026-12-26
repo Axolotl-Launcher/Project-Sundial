@@ -17,6 +17,7 @@ struct Origin {
     limit: usize,
     active: Cell<usize>,
     recovered: Cell<usize>,
+    resumed: Cell<usize>,
     rejected: Cell<Option<Instant>>,
     rejections: Cell<usize>,
 }
@@ -81,6 +82,7 @@ impl Network for Origin {
         if let Some(rejected) = self.rejected.get() {
             assert!(rejected.elapsed() >= Duration::from_secs(1));
             self.recovered.set(self.recovered.get().max(active));
+            self.resumed.set(self.resumed.get() + 1);
         }
         if active > self.limit {
             // A zero-length 429 can beat the accepted response headers.
@@ -119,7 +121,7 @@ fn strict_origins_receive_one_excess_probe_then_reuse_the_accepted_capacity() {
     let data = Bytes::from(vec![7; 16 * 1024 * 1024]);
     let digest = sha1_smol::Sha1::from(&data).digest().to_string();
     for limit in [4, 8, 16] {
-        let (_, rejected) = paused(check_origin(limit, &data, &digest));
+        let (_, rejected, _) = paused(check_origin(limit, &data, &digest));
         assert_eq!(rejected, 1);
     }
 }
@@ -129,7 +131,7 @@ fn a_partial_group_keeps_the_capacity_confirmed_during_retry_after() {
     let data = Bytes::from(vec![7; 16 * 1024 * 1024]);
     let digest = sha1_smol::Sha1::from(&data).digest().to_string();
     for (limit, excess) in [(3, 2), (6, 3), (12, 5)] {
-        let (_, rejected) = paused(check_origin(limit, &data, &digest));
+        let (_, rejected, _) = paused(check_origin(limit, &data, &digest));
         assert!((1..=excess).contains(&rejected));
     }
 }
@@ -138,12 +140,24 @@ fn a_partial_group_keeps_the_capacity_confirmed_during_retry_after() {
 fn a_tail_stall_after_the_cooldown_does_not_probe_a_full_origin_again() {
     let data = Bytes::from(vec![7; 32 * 1024 * 1024]);
     let digest = sha1_smol::Sha1::from(&data).digest().to_string();
-    let (elapsed, rejected) = paused(check_origin(4, &data, &digest));
+    let (elapsed, rejected, _) = paused(check_origin(4, &data, &digest));
     assert_eq!(rejected, 1);
     assert!(elapsed > Duration::from_secs(34));
 }
 
-async fn check_origin(limit: usize, data: &Bytes, digest: &str) -> (Duration, usize) {
+#[test]
+fn one_accepted_connection_does_not_retry_every_cancelled_stripe() {
+    let data = Bytes::from(vec![7; 6 * 1024 * 1024]);
+    let digest = sha1_smol::Sha1::from(&data).digest().to_string();
+    let (_, _, resumed) = paused(check_origin(1, &data, &digest));
+    // The charged recovery and the contiguous unused part of the file.
+    assert!(
+        (1..=2).contains(&resumed),
+        "{resumed} requests after cooldown"
+    );
+}
+
+async fn check_origin(limit: usize, data: &Bytes, digest: &str) -> (Duration, usize, usize) {
     let root = tempfile::tempdir().unwrap();
     let dest = root.path().join(limit.to_string());
     let mut request = job(&dest, &[PRIMARY], data.len() as u64);
@@ -153,6 +167,7 @@ async fn check_origin(limit: usize, data: &Bytes, digest: &str) -> (Duration, us
         limit,
         active: Cell::default(),
         recovered: Cell::default(),
+        resumed: Cell::default(),
         rejected: Cell::default(),
         rejections: Cell::default(),
     };
@@ -168,5 +183,6 @@ async fn check_origin(limit: usize, data: &Bytes, digest: &str) -> (Duration, us
     (
         server.rejected.get().unwrap().elapsed(),
         server.rejections.get(),
+        server.resumed.get(),
     )
 }

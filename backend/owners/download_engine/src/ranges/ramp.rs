@@ -70,7 +70,11 @@ impl Ramp {
         if staged && initial.is_none() {
             *work = Schedule::stripes(total, max);
         } else if resumed {
-            work.balance_gaps(slots, max, policy.min_split);
+            let ceiling = transfer
+                .resources
+                .capped_window(transfer.origin)
+                .unwrap_or(max);
+            work.balance_gaps(slots, max.min(ceiling), policy.min_split);
         }
         Self {
             max,

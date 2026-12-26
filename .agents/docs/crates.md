@@ -301,8 +301,10 @@ for cancelled siblings, keeping at most the original allowance available.
 The restoration limit halves after each wave until it reaches zero.
 Throttling cannot replenish the ordinary retry budget.
 Changing sources does not grant more split slots. Charge one ordinary
-recovery per interrupted wave. Reassign longer fresh gaps first and
-balance the remaining work across the accepted connections. Keep the
+recovery per interrupted wave. Join adjacent unstarted ranges and
+restored siblings without crossing any completed bytes or retry delays.
+Distribute the longest gaps first, using the current origin ceiling
+when calculating how much work to give each connection. Keep the
 file width low enough to recover its siblings after another rejection.
 Do not shorten active ranges during recovery or send same-origin range
 backups for this interrupted file, even after the shared ceiling expires.

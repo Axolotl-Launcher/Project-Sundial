@@ -153,6 +153,12 @@ impl Schedule {
         {
             sibling.work.failure = None;
         }
+        // A small origin window can leave many adjacent requests waiting
+        // for admission. Join them to restored siblings before distributing
+        // the work. Keep charged recoveries and delayed requests separate.
+        self.pending.sort_unstable_by_key(|p| p.work.interval.start);
+        self.pending
+            .dedup_by(|next, previous| previous.join_ready(next));
     }
 
     // Split fresh gaps before reopening connections after a throttle. Cutting
@@ -320,6 +326,19 @@ impl Pending {
 
     fn length(&self) -> u64 {
         self.work.interval.end - self.work.interval.start
+    }
+
+    fn join_ready(&mut self, next: &Self) -> bool {
+        if self.work.interval.end != next.work.interval.start
+            || self.work.is_recovery()
+            || next.work.is_recovery()
+            || !self.delay.remaining().is_zero()
+            || !next.delay.remaining().is_zero()
+        {
+            return false;
+        }
+        self.work.interval.end = next.work.interval.end;
+        true
     }
 
     fn fill(&mut self, bytes: u64, minimum: u64, spare: bool, gaps: &mut Vec<Self>) {
