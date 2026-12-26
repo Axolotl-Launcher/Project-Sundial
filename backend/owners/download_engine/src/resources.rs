@@ -42,17 +42,33 @@ impl Quota {
     }
 
     pub(crate) async fn acquire(&self) -> Lease {
-        self.acquire_capped(|| self.1).await
+        self.acquire_capped(|| None).await
     }
 
-    pub(crate) async fn acquire_capped(&self, limit: impl Fn() -> usize) -> Lease {
-        // Recheck origin pressure when the FIFO waiter reaches the head
-        // and whenever a lease is released while it waits.
+    pub(crate) async fn acquire_capped(
+        &self,
+        limit: impl Fn() -> Option<(usize, Duration)>,
+    ) -> Lease {
         let _position = self.0.queue.lock().await;
-        while !self.try_acquire(limit()) {
-            self.0.changed.notified().await;
+        let mut cap = limit();
+        while !self.try_acquire(cap.map_or(self.1, |(width, _)| width)) {
+            self.wait_for_capacity(cap).await;
+            cap = limit();
         }
         Lease(self.clone())
+    }
+
+    async fn wait_for_capacity(&self, cap: Option<(usize, Duration)>) {
+        let released = self.0.changed.notified();
+        let Some((_, remaining)) = cap.filter(|(width, _)| *width < self.1) else {
+            return released.await;
+        };
+        // A long response can outlive the cap. Recheck on expiry in case
+        // another throttle extended the original wait.
+        tokio::select! {
+            () = released => {}
+            () = tokio::time::sleep(remaining) => {}
+        }
     }
 
     /// Takes a free slot without waiting behind queued callers.

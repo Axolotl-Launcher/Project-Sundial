@@ -49,8 +49,12 @@ struct OriginLimit {
 }
 
 impl OriginLimit {
+    fn expires_in(&self) -> Duration {
+        self.retry.remaining_with(Duration::from_secs(30))
+    }
+
     fn active(&self) -> bool {
-        !self.retry.remaining_with(Duration::from_secs(30)).is_zero()
+        !self.expires_in().is_zero()
     }
 
     fn same_wave(&self) -> bool {
@@ -81,10 +85,15 @@ impl Cooldowns {
     }
 
     pub(crate) fn cap(&self, origin: &Origin) -> usize {
-        self.limits()
-            .get(origin)
-            .filter(|limit| limit.active())
-            .map_or(usize::MAX, |limit| limit.cap)
+        self.cap_with_expiry(origin)
+            .map_or(usize::MAX, |(cap, _)| cap)
+    }
+
+    pub(crate) fn cap_with_expiry(&self, origin: &Origin) -> Option<(usize, Duration)> {
+        let limits = self.limits();
+        let limit = limits.get(origin)?;
+        let remaining = limit.expires_in();
+        (!remaining.is_zero()).then_some((limit.cap, remaining))
     }
 
     pub(crate) fn observe(

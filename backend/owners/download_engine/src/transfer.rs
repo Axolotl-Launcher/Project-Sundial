@@ -224,7 +224,7 @@ impl<Net: Network> Transfer<'_, Net> {
         };
         let host = self
             .host
-            .acquire_capped(|| self.resources.cooldowns.cap(self.origin))
+            .acquire_capped(|| self.resources.cooldowns.cap_with_expiry(self.origin))
             .await;
         let asset = if self.asset {
             Some(self.resources.asset_requests.acquire().await)
