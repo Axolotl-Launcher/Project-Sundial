@@ -40,7 +40,17 @@ impl RootView {
             .absolute()
             .inset_0()
             .debug_selector(|| "home-pinned-cover".into())
-            .child(image.rounded_tl(PAGE_RADIUS))
+            .child(
+                image
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+                    .min_w_full()
+                    .max_w_full()
+                    .min_h_full()
+                    .max_h_full()
+                    .rounded_tl(PAGE_RADIUS),
+            )
             .child(
                 h_flex().absolute().inset_0().children(
                     [(edge, center), (center, edge)]
