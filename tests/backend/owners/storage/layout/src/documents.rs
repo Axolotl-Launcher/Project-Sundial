@@ -12,6 +12,11 @@ fn scoped_documents_lock_beside_their_files() {
         (Document::JavaCatalog, "javas.json", "javas.lock"),
         (Document::Schematics, "schematics.json", "schematics.lock"),
         (Document::SeedMap, "seed-map.json", "seed-map.lock"),
+        (
+            Document::BannerDesigner,
+            "banner-designer.json",
+            "banner-designer.lock",
+        ),
     ] {
         let _guard = data.lock_document(document).unwrap();
         assert_eq!(

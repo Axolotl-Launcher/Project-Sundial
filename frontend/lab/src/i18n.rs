@@ -8,3 +8,8 @@ pub(crate) fn tr(cx: &App, key: &'static str) -> &'static str {
 pub(crate) fn language(cx: &App) -> &'static str {
     interface_locale(cx).unwrap_or(SOURCE_LOCALE)
 }
+
+/// Translates `key` and substitutes each `{name}` placeholder.
+pub(crate) fn tr_args(cx: &App, key: &'static str, arguments: &[(&str, &str)]) -> String {
+    axlauncher_i18n::interpolate(tr(cx, key), arguments)
+}
