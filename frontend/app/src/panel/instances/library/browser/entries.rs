@@ -97,7 +97,11 @@ impl Browser {
             let index = self.visible[position];
             let item = &self.items[index];
             let contents = match &self.thumbnails {
-                Some(cache) => screenshot(item, cache.read(cx).render(index, position, cx), cx),
+                Some(cache) => screenshot(
+                    item,
+                    cache.read(cx).render(index, position, px(10.), cx),
+                    cx,
+                ),
                 None => match self.location.section() {
                     InstanceFolder::Worlds => world(item, cx),
                     InstanceFolder::Logs => self.log_item(item, cx),

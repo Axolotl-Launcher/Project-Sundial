@@ -2,57 +2,54 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Gallery indices stay stable until a new scan drops the cache and its tasks.
-use super::{Screenshots, timeline::Row};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_queries::BrowseError;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, Context, Entity, ObjectFit, RenderImage, Task, defer_drop_image, div, img,
+    AnyElement, App, Context, Entity, Image, ImageFormat, ObjectFit, Pixels, RenderImage, Task,
+    defer_drop_image, div, img,
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
 };
 
+pub(super) type Decoded = Result<(Arc<Image>, Arc<RenderImage>), &'static str>;
+
+// RenderImage bypasses GPUI's application-wide path and encoded-image asset caches.
+pub(super) fn decode_png(
+    reply: impl Future<Output = Result<Vec<u8>, BrowseError>> + Send + 'static,
+    cx: &App,
+) -> Task<Decoded> {
+    let renderer = cx.svg_renderer();
+    cx.background_spawn(async move {
+        let bytes = reply.await.map_err(|error| {
+            tracing::debug!(%error, "Screenshot unavailable");
+            match error {
+                BrowseError::Io(error) if error.kind() == std::io::ErrorKind::FileTooLarge => {
+                    "screenshots.too-large"
+                }
+                _ => "screenshots.broken",
+            }
+        })?;
+        let image = Arc::new(Image::from_bytes(ImageFormat::Png, bytes));
+        let rendered = image.to_image_data(renderer).map_err(|error| {
+            tracing::debug!(%error, "Could not decode screenshot");
+            "screenshots.broken"
+        })?;
+        Ok((image, rendered))
+    })
+}
+
 #[derive(Default)]
-pub(in crate::panel::instances) struct Thumbnails {
+pub(super) struct Thumbnails {
     pending: BTreeMap<usize, Task<()>>,
     ready: BTreeMap<usize, Result<Arc<RenderImage>, &'static str>>,
     previous: BTreeSet<usize>,
 }
 
-impl Screenshots {
-    pub(super) fn prepare_thumbnails<'a>(
-        &mut self,
-        rows: impl Iterator<Item = &'a Row>,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let indices: BTreeSet<_> = rows
-            .filter_map(|row| match row {
-                Row::Pictures(span) => self.visible.get(span.clone()),
-                Row::Heading(..) => None,
-            })
-            .flatten()
-            .copied()
-            .collect();
-        self.thumbnails.update(cx, |cache, cx| {
-            cache.prepare(
-                indices,
-                |i| self.gallery.screenshots[i].thumbnail(&self.events),
-                cx,
-            );
-        });
-    }
-
-    pub(super) fn thumbnail(&self, position: usize, cx: &App) -> AnyElement {
-        self.thumbnails
-            .read(cx)
-            .render(self.visible[position], position, cx)
-    }
-}
-
 impl Thumbnails {
-    pub(in crate::panel::instances) fn new<T: 'static>(cx: &mut Context<'_, T>) -> Entity<Self> {
+    pub(super) fn new<T: 'static>(cx: &mut Context<'_, T>) -> Entity<Self> {
         let cache = cx.new(|cx| {
             cx.on_release(|cache: &mut Self, cx| {
                 for image in cache.ready.values().flatten() {
@@ -66,7 +63,7 @@ impl Thumbnails {
         cache
     }
 
-    pub(in crate::panel::instances) fn prepare<F>(
+    pub(super) fn prepare<F>(
         &mut self,
         indices: BTreeSet<usize>,
         request: impl Fn(usize) -> F,
@@ -93,7 +90,7 @@ impl Thumbnails {
             if self.ready.contains_key(&index) || self.pending.contains_key(&index) {
                 continue;
             }
-            let decoded = super::decode_png(request(index), cx);
+            let decoded = decode_png(request(index), cx);
             let task = cx.spawn(async move |cache, cx| {
                 let image = decoded.await.map(|(_, rendered)| rendered);
                 cache
@@ -109,10 +106,11 @@ impl Thumbnails {
         self.previous = indices;
     }
 
-    pub(in crate::panel::instances) fn render(
+    pub(super) fn render(
         &self,
         index: usize,
         position: usize,
+        radius: Pixels,
         cx: &App,
     ) -> AnyElement {
         match self.ready.get(&index) {
@@ -120,7 +118,7 @@ impl Thumbnails {
                 .absolute()
                 .inset_0()
                 .size_full()
-                .rounded(super::CARD_RADIUS)
+                .rounded(radius)
                 .object_fit(ObjectFit::Cover)
                 .debug_selector(move || format!("thumbnail-{position}"))
                 .into_any_element(),
@@ -136,5 +134,5 @@ impl Thumbnails {
 }
 
 #[cfg(test)]
-#[path = "../../../../../../tests/frontend/app/src/panel/instances/screenshots/thumbnails.rs"]
+#[path = "../../../../../tests/frontend/app/src/panel/instances/screenshot_images.rs"]
 mod tests;

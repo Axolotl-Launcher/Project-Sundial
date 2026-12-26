@@ -4,7 +4,7 @@
 //! Instance sections own a cancellable directory read and the current search.
 use super::{RootView, filters};
 use crate::i18n::tr;
-use crate::panel::instances::screenshots::thumbnails::Thumbnails;
+use crate::panel::instances::screenshot_images::Thumbnails;
 use axlauncher_core::desktop::{
     events::DesktopEvents,
     instance_model::Instance,

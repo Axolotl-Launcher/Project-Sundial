@@ -47,7 +47,7 @@ impl Preview {
         })
         .detach();
         let reply = item.screenshot_preview(events);
-        let decoded = crate::panel::instances::screenshots::decode_png(
+        let decoded = crate::panel::instances::screenshot_images::decode_png(
             async move { Ok(reply.await?.png) },
             cx,
         );

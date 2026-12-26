@@ -46,6 +46,7 @@ pub(super) use instance_row::{loader_kind, loader_label};
 #[cfg(feature = "dev-tools")]
 pub(super) mod launch;
 mod library;
+mod screenshot_images;
 mod screenshots;
 pub(super) use library::Library;
 pub(super) use screenshots::Screenshots;

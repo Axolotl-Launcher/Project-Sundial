@@ -9,7 +9,7 @@ fn screenshot_cache_releases_evicted_frames_and_cancels_reads_on_close() {
     let app = TestAppContext::single();
     let owner = app.update(|cx| cx.new(|cx| Thumbnails::new(cx)));
     let cache = app.read(|cx| owner.read(cx).clone());
-    let png = include_bytes!("../../../../../../../frontend/ui/assets/loaders/fabric.png");
+    let png = include_bytes!("../../../../../../frontend/ui/assets/loaders/fabric.png");
     let load = |_| std::future::ready(Ok(png.to_vec()));
     app.update(|cx| cache.update(cx, |cache, cx| cache.prepare([0, 1].into(), load, cx)));
     app.run_until_parked();

@@ -2,21 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Cross-instance screenshot browser. Visible indices always refer to the current scan.
-use super::{Instance, filters};
+use super::{Instance, filters, screenshot_images::Thumbnails};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_queries::screenshots::{self, Gallery, Screenshot};
-use axlauncher_core::desktop::{
-    bootstrap::DataRoot, events::DesktopEvents, instance_queries::BrowseError,
-};
+use axlauncher_core::desktop::{bootstrap::DataRoot, events::DesktopEvents};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, Context, DesignIcon, Div, Entity, FontWeight, Icon, Image, ImageFormat,
-    InputEvent, InputState, IntoElement, Label, PageLayout, Render, RenderImage, Task,
-    VirtualListScrollHandle, Window, div, h_flex,
+    ActiveTheme, App, Context, DesignIcon, Div, Entity, FontWeight, Icon, InputEvent, InputState,
+    IntoElement, Label, PageLayout, Render, Task, VirtualListScrollHandle, Window, div, h_flex,
     library::{self, Tone, button},
     px, v_flex,
 };
-use std::sync::Arc;
 
 mod batch;
 mod card;
@@ -25,38 +21,11 @@ mod host;
 mod hover;
 mod marquee;
 mod selection;
-pub(super) mod thumbnails;
+
 mod timeline;
 mod viewer;
 
 use timeline::Grouping;
-
-type Decoded = Result<(Arc<Image>, Arc<RenderImage>), &'static str>;
-
-// RenderImage bypasses GPUI's application-wide path and encoded-image asset caches.
-pub(super) fn decode_png(
-    reply: impl Future<Output = Result<Vec<u8>, BrowseError>> + Send + 'static,
-    cx: &App,
-) -> Task<Decoded> {
-    let renderer = cx.svg_renderer();
-    cx.background_spawn(async move {
-        let bytes = reply.await.map_err(|error| {
-            tracing::debug!(%error, "Screenshot unavailable");
-            match error {
-                BrowseError::Io(error) if error.kind() == std::io::ErrorKind::FileTooLarge => {
-                    "screenshots.too-large"
-                }
-                _ => "screenshots.broken",
-            }
-        })?;
-        let image = Arc::new(Image::from_bytes(ImageFormat::Png, bytes));
-        let rendered = image.to_image_data(renderer).map_err(|error| {
-            tracing::debug!(%error, "Could not decode screenshot");
-            "screenshots.broken"
-        })?;
-        Ok((image, rendered))
-    })
-}
 
 const CARD_RADIUS: axlauncher_ui::Pixels = px(12.);
 
@@ -79,7 +48,7 @@ pub(in crate::panel) struct Screenshots {
     focus: axlauncher_ui::FocusHandle,
     input: Entity<InputState>,
     gallery: Gallery,
-    thumbnails: Entity<thumbnails::Thumbnails>,
+    thumbnails: Entity<Thumbnails>,
     hover: hover::HoverPreview,
     visible: Vec<usize>,
     timeline: timeline::Timeline,
@@ -97,7 +66,7 @@ impl Screenshots {
         self.instances.clear();
         self.loading = None;
         self.gallery = Gallery::default();
-        self.thumbnails = thumbnails::Thumbnails::new(cx);
+        self.thumbnails = Thumbnails::new(cx);
         self.hover = hover::HoverPreview::default();
         self.visible.clear();
         self.selection = selection::Selection::default();
@@ -178,7 +147,7 @@ impl Screenshots {
             focus: cx.focus_handle(),
             input,
             gallery: Gallery::default(),
-            thumbnails: thumbnails::Thumbnails::new(cx),
+            thumbnails: Thumbnails::new(cx),
             hover: hover::HoverPreview::default(),
             visible: Vec::new(),
             timeline: timeline::Timeline::default(),
@@ -234,7 +203,7 @@ impl Screenshots {
         self.loading = None;
         self.failed = result.is_err();
         let previous = self.selection_snapshot();
-        self.thumbnails = thumbnails::Thumbnails::new(cx);
+        self.thumbnails = Thumbnails::new(cx);
         self.gallery = result.unwrap_or_else(|error| {
             tracing::warn!(%error, "Screenshot scan failed");
             Gallery::default()
