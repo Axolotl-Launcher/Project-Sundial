@@ -26,6 +26,7 @@ pub enum DownloadEvent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HostKind {
     Mojang,
+    ContentCdn,
     Mcim,
     Other,
 }

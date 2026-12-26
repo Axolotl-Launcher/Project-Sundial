@@ -35,9 +35,16 @@ impl Default for DownloadPolicy {
     }
 }
 
+pub(crate) fn batch(purpose: DownloadPurpose) -> bool {
+    matches!(
+        purpose,
+        DownloadPurpose::PackFile | DownloadPurpose::ContentFile { batch: true }
+    )
+}
+
 impl DownloadPolicy {
     pub(crate) fn host_limit(&self, purpose: DownloadPurpose) -> NonZeroUsize {
-        if purpose == DownloadPurpose::GameAsset {
+        if purpose == DownloadPurpose::GameAsset || batch(purpose) {
             self.connections_per_host
         } else {
             self.connections_per_host
@@ -50,6 +57,7 @@ pub(crate) struct Profile {
     pub protocol: DownloadProtocol,
     pub parallelism: usize,
     pub min_split: u64,
+    pub parallel_start: bool,
     pub probe_unknown: bool,
     pub endgame: bool,
 }
@@ -67,6 +75,7 @@ pub fn rate_group(purpose: DownloadPurpose) -> usize {
     }
 }
 
+pub const MEDIUM: u64 = 4 * 1024 * 1024;
 pub const LARGE: u64 = 8 * 1024 * 1024;
 pub fn tiny(size: Option<u64>) -> bool {
     size.is_some_and(|n| n <= 1024 * 1024)
@@ -81,13 +90,21 @@ impl Profile {
             1
         } else if mcim {
             2
-        } else if large {
-            16
         } else {
-            4
+            match job.size.unwrap_or_default() / (1024 * 1024) {
+                32.. => DEFAULT_FILE_CONNECTIONS,
+                24.. => 48,
+                16.. => 32,
+                4.. => 16,
+                2.. => 8,
+                _ => 4,
+            }
         };
-        let negotiated = small || !large && host == HostKind::Mojang;
+        // Sixteen stripes can use independent connections instead of
+        // competing for the same multiplexed pools.
+        let negotiated = small || host == HostKind::Mojang && job.size.is_none_or(|n| n < MEDIUM);
         Self {
+            parallel_start: matches!(host, HostKind::Mojang | HostKind::ContentCdn),
             endgame: large && !mcim,
             protocol: if negotiated && policy.protocol == DownloadProtocol::Http1 {
                 DownloadProtocol::Automatic

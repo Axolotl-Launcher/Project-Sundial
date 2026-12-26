@@ -10,9 +10,7 @@ use crate::{
     transfer::{Connection, SegmentActivity, Transfer, TransferError},
     watch::Signal,
 };
-use axlauncher_network_spi::{
-    DownloadBody, DownloadCandidate, Gate, Network, ResponseRange, Role, Tier,
-};
+use axlauncher_network_spi::{DownloadBody, DownloadCandidate, Gate, Network, Role, Tier};
 use std::time::Duration;
 use url::{Origin, Url};
 
@@ -93,25 +91,39 @@ impl<Net: Network> Transfer<'_, Net> {
             && !recovery
             && initial.is_none()
             && let Some(peer) = self.peer(activity.unwritten(), index)
-            && let Some(result) = self.try_peer(&peer, stage, source.total, activity).await
+            && let Some(result) = self.try_peer(&peer, stage, activity).await
         {
             return result;
         }
         let copying = self.segment(
             stage,
-            source.total,
             source.validator.as_ref(),
             recovery,
             activity,
             initial,
         );
-        self.steal(copying, stage, source.total, activity).await
+        self.steal(copying, stage, activity).await
     }
+    // A slow handshake must not hold the final interval after the primary has
+    // already completed a range. The caller retries the same interval once.
+    async fn ready_before_peer(&self) {
+        tokio::time::sleep(Duration::from_millis(350)).await;
+        while !self.plan.budget.has_fast_peer()
+            || self.host.full()
+            || self.resources.limited()
+            || self
+                .resources
+                .cooldown(self.origin, Duration::ZERO)
+                .is_some()
+        {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
     async fn try_peer(
         &self,
         peer: &Peer,
         stage: &Stage,
-        total: u64,
         activity: &SegmentActivity,
     ) -> Option<Result<(), TransferError>> {
         let attempts = Attempts::default();
@@ -124,28 +136,29 @@ impl<Net: Network> Transfer<'_, Net> {
             ..*self
         };
         let interval = activity.request();
-        let expected = ResponseRange { interval, total };
         let admission = other.admit(false, Some(activity)).await.ok()?;
         if self.plan.budget.excluded(&peer.url) {
             return None;
         }
-        let opened = other
-            .dispatch(
-                admission,
-                Some(axlauncher_network_spi::RangeRequest {
-                    interval,
-                    if_range: None,
-                }),
-            )
-            .await;
-        let connection = opened.ok()?;
-        if connection.response.range != Some(expected) {
+        let request = axlauncher_network_spi::RangeRequest {
+            interval,
+            if_range: None,
+        };
+        let connection = tokio::select! {
+            biased;
+            opened = other.dispatch(admission,Some(request)) => opened.ok()?,
+            () = self.ready_before_peer(), if self.hedges_allowed() => {
+                other.lost_race();
+                return None;
+            }
+        };
+        if connection.response.range.map(|range| range.interval) != Some(interval) {
             self.plan.budget.exclude(&peer.url);
             return None;
         }
         self.plan.budget.contributed(&peer.url);
-        let copy = other.copy_segment(stage, expected, None, activity, connection);
-        Some(other.steal(copy, stage, total, activity).await)
+        let copy = other.copy_segment(stage, None, activity, connection);
+        Some(other.steal(copy, stage, activity).await)
     }
 }
 

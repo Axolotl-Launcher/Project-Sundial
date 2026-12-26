@@ -104,11 +104,14 @@ the admission lane. Loader installers, pack archives and individual content
 files have priority. When both other lanes have waiters, regular downloads
 and pack files alternate. Diagnostics use the regular lane.
 
-The default ceiling is 256 requests. The shared window starts at 32 and
-the first asset batch raises the initial window to 64 during slow start,
-subject to the ceiling. Count completed files for batches dominated by tiny
-files and bytes otherwise. Evaluate once a second, or after 250 ms and at
-least 32 tiny completions during asset slow start. Remember saturation
+The default ceiling is 256 requests. The shared window starts at 32.
+During slow start, assets, content batches on high-capacity hosts and
+files eligible for more than 32 requests can raise it to 64. When saturated,
+an error-free batch can double the window after half a window of tiny
+completions in one interval. Always observe the configured ceiling.
+Count completed files for batches dominated by tiny files and bytes
+otherwise. Evaluate once a second, or after 250 ms and at least 32 tiny
+completions during asset slow start. Remember saturation
 between evaluations. A busy error-free window can trial more slots even
 at a steady rate. Revert gains below 5% and hold for five seconds.
 Isolated asset errors go to the origin circuit while work continues.
@@ -118,24 +121,89 @@ and capped by the configured ceiling. All file bodies share the bandwidth
 bucket. A cap disables preconnect, speculative requests and throughput
 learning.
 
-Network supplies host identity and capacity separately. Only game assets on
-the official asset CDN can use up to 256 requests. Other Mojang traffic
-allows 64, other hosts 16, BMCLAPI and Aliyun 16 each, and MCIM four.
+Network supplies host identity and capacity separately. The official asset
+CDN and recognized Modrinth and CurseForge content CDNs allow up to 256
+requests for assets, pack files and content batches. Individual jobs and
+other Mojang hosts allow up to 64. Other hosts, BMCLAPI and Aliyun allow
+16 each. MCIM allows four.
 HTTP/2 streams count separately even when they share a connection.
-The engine acquires a file share when applicable, then host, asset and global
-capacity in that order. Minecraft assets also share a 256-request quota.
-No connection slot is held during retry delays or rescue parking.
+The engine acquires a file share when applicable, then origin, host, asset
+and global capacity in that order. Minecraft assets also share a 256-request
+quota. No connection slot is held during retry delays or rescue parking.
+
+Files, ranges and backup requests share an opening window by origin.
+The first request starts a group of five, or nine for a known file below
+4 MiB. Successful response headers count until the corresponding bodies
+close. A full group releases the next group at 9, 17, 33 or 65 slots,
+subject to all other limits. Each step tests one slot beyond a power of
+two. Short responses that finish before the rest of the group can still
+grow the window by at most eight slots per group. Cancelled requests
+without headers contribute no evidence. An explicit cooldown ceiling
+takes precedence. The opening window disappears with its last user.
 
 ### Profiles and ranges
 
 These are the defaults for known sizes. The per-file setting can lower any
 width. An explicit HTTP/2 policy selects that protocol.
 
-| Size | Default protocol | Maximum parallel requests per file |
+| Size | Default protocol | Maximum parallel primary requests per file |
 | --- | --- | --- |
 | Up to 1 MiB | Negotiated | 1 primary, whole file |
-| Above 1 MiB and below 8 MiB | Negotiated on Mojang, HTTP/1.1 elsewhere | 4, or 2 on MCIM |
-| At least 8 MiB | HTTP/1.1 | 16, or 2 on MCIM |
+| Above 1 MiB and below 2 MiB | Negotiated on Mojang, HTTP/1.1 elsewhere | 4 |
+| 2 MiB to below 4 MiB | Negotiated on Mojang, HTTP/1.1 elsewhere | 8 |
+| 4 MiB to below 16 MiB | HTTP/1.1 | 16 |
+| 16 MiB to below 24 MiB | HTTP/1.1 | 32 |
+| 24 MiB to below 32 MiB | HTTP/1.1 | 48 |
+| At least 32 MiB | HTTP/1.1 | 64 |
+
+MCIM allows at most two requests per file. Below 8 MiB, widths above four
+require a trusted digest, a Mojang or recognized content host and no speed
+limit. Apply file, host and live connection limits before scheduling.
+
+For a fresh, verified file of known size on Mojang or a recognized content
+CDN, confirm range support with the first stripe before sending the others.
+Reuse a whole response when the server ignores Range. A valid partial
+response releases the other stripes as soon as its headers arrive. If
+headers stall, one same-origin request can race the first stripe within
+the existing hedge and request limits. On an unmeasured path, allow
+1.25 seconds for the first range handshake in the endgame. Keep the
+shorter probe for a cold mirror. Keep saved intervals on resume.
+
+Sample committed bytes every 300 ms during startup. A live bandwidth
+cap suspends sampling. A 4 to 8 MiB file with 16 HTTP/1.1 slots can
+start with five ranges if each fits the configured minimum. Assign
+seven sixteenths to the first response, three to the preconnected
+peer and two to each remaining peer. Expand to at most 16 when the
+measurements indicate a per-connection cap. Explicit HTTP/2 and
+automatic protocol choices remain in effect.
+
+For a verified parallel start with at least 32
+full-sized slots, keep longer ranges on the first response and its warm
+peer. Start five disjoint ranges, or eight when the first headers arrive
+within 450 ms. Compare progress among connections started together.
+When slow streams make similar progress, split the unwritten suffixes.
+On the third sample, compare the last interval on the leading pair as
+well. If they advance at similar rates and the next three streams are
+moving together, expand before all five have similar byte counts.
+A stalled pair or a burst on one connection cannot trigger this shortcut.
+Once the fourth sample arrives, require the later streams to catch up.
+A few TLS records arriving together on an upstream bottleneck can
+otherwise look like a per-connection limit.
+Give larger pieces to earlier groups to compensate for connection setup.
+Keep new stripes at least a third of the normal minimum size for a
+single file at the end of a batch. A warm connection can still help
+with smaller pieces once the opening phase ends.
+A cut must leave every pending write inside its original range. Stop
+using the opening sample as soon as a member finishes. Keep a progressing
+group intact on a shared path. If the group is still slow and uneven after
+two seconds, idle connections can help with stragglers.
+
+Other eligible fresh transfers can start with eight stripes. Estimate
+sustained throughput after three samples. Probe an uncertain path at
+up to 16 requests and a suspected per-stream limit at up to 32. A gain
+above 25% can double the width. A gain below 5% returns to eight and
+combines adjacent unstarted work. Keep saved intervals, delayed retries
+and active ranges intact when combining work.
 
 Objects up to 64 KiB with one SHA-1 and no additional verifier can use a
 shared buffer and verify before staging. Mirror assets stay whole. For an
@@ -148,8 +216,9 @@ and cancellation release the warmup slot.
 
 Weighted shares reserve capacity for other files. Range splitting targets
 the segment with the most estimated time left. The normal minimum is
-512 KiB, or 4 MiB for large MCIM files. Large non-MCIM transfers may reduce
-the minimum to 64 KiB when the lane has no waiter and fewer than half the
+512 KiB, or 4 MiB for large MCIM files. Large non-MCIM transfers and
+verified parallel starts with at least eight slots may reduce the
+minimum to 64 KiB when the lane has no waiter and fewer than half the
 window's slots are active. Measured segment speed also constrains the cut.
 
 ### Source selection and recovery
@@ -211,22 +280,57 @@ median rate, or half in the endgame. The median includes up to four bodies
 of at least 256 KiB completed in the last three seconds so that fast peers
 remain visible after they finish. This relative threshold also replaces
 the 16 KiB/s floor for sustained slowdowns. Latency and throughput inform
-ranking without disqualifying a ready peer. Slow transfers prefer a different ready primary
-before a fallback. A non-cold whole-file hedge may duplicate the original
-when no alternative is ready. Community mirrors never receive same-origin duplicates. Each file
-allows one active hedge and two in total. The engine permits eight at once,
-including at most two targeting MCIM and eight targeting BMCLAPI. Whole-file
-copies have separate progress and staging. Only a verified winner can commit.
-Trusted ranges can hand off an unwritten suffix or race the final buffered
-tail. See [range verification and resume](downloads.md#resuming-a-file).
+ranking without disqualifying a ready peer. Slow transfers prefer a
+different ready primary before a fallback. A non-cold whole-file hedge
+may duplicate the original when no alternative is ready. For tiny content
+and pack batches, defer same-origin duplicates while another request
+is active or the transfer had to queue for origin capacity. For a
+single-source range with at least 96 KiB received at 64 KiB/s or more,
+wait for a sustained slowdown or stall before duplicating it. Community
+mirrors never receive same-origin duplicates. Whole files allow one
+active hedge and two in total. Trusted ranges can use four attempts,
+with up to four more when a wide transfer
+has no gaps queued and at most four ranges left. The engine permits eight
+hedges at once, including at most two targeting MCIM and eight targeting
+BMCLAPI. Whole-file copies have separate progress and staging. Only a
+verified winner can commit. A replacement for a moving range must catch up
+before taking over its unwritten suffix. Final buffered tails may race.
+See [range verification and resume](downloads.md#resuming-a-file).
 
 Each source has three recoveries. Writing 1 MiB between recoveries refreshes
-that allowance. The hard ceiling is 12 requests per file per source, including
-probes and split ranges. The first round reserves the last request for rescue.
+that allowance. Each source has 12 requests per file, including probes,
+hedges and retries. Reserve the last request for rescue. A verified file
+with at least eight slots gets additional requests for fresh ranges
+starting after byte zero on the first eligible source. Their number is
+bounded by the file width minus one. A throttle can restore split slots
+for cancelled siblings, keeping at most the original allowance available.
+The restoration limit halves after each wave until it reaches zero.
+Throttling cannot replenish the ordinary retry budget.
+Changing sources does not grant more split slots. Charge one ordinary
+recovery per interrupted wave. Join adjacent unstarted ranges and
+restored siblings without crossing any completed bytes or retry delays.
+Distribute the longest gaps first, using the current origin ceiling
+when calculating how much work to give each connection. Keep the
+file width low enough to recover its siblings after another rejection.
+Do not shorten active ranges during recovery or send same-origin range
+backups for this interrupted file, even after the shared ceiling expires.
+A cancelled response may still count toward the server's concurrency limit.
+
 HTTP 429 cools down the submitted origin across jobs, using local backoff
-when no usable hint exists. HTTP 503 does so when it includes `Retry-After`. Ready alternatives can
-proceed during cooldown. After transient exhaustion, the engine waits for the
-lane to drain or ten seconds, refreshes candidates and allows one rescue round
+when no usable hint exists. HTTP 503 does so when it includes `Retry-After`.
+For the first 429 during opening, use the peak number of simultaneous
+successful responses, capped below the rejected concurrency and with a
+floor of one. A single-source segmented transfer can observe late headers
+for half the remaining cooldown, up to 600 ms. Other rejection waves
+halve the applicable concurrency and round down to a power of two, with
+a floor of one. Reduce the limit only once per wave. Keep the ceiling
+for 30 seconds after cooldown and wake queued requests at expiry.
+For negotiated and HTTP/2 transfers, prefer pools with successful
+responses on this origin during the same window. A server may still
+count an idle connection and refuse a new one. Other origins keep
+rotating through all pools. Ready alternatives can proceed during cooldown. After transient
+exhaustion, the engine waits for the lane to drain or ten seconds,
+refreshes candidates and allows one rescue round
 with a new 30-second scheduled-wait budget. A second transient exhaustion
 produces `DownloadFailure::Unavailable`. For pack files, a 403 or 404
 from one replica leaves other transient failures eligible for rescue. Keep

@@ -1,0 +1,317 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Keep useful work on the first connections while measuring the path.
+
+use std::time::Duration;
+
+use super::{Profile, schedule::Schedule, segments::Segments};
+use crate::transfer::SegmentActivity;
+use axlauncher_network_spi::ByteRange;
+
+const GROUP: usize = 5;
+const QUICK: usize = 8;
+const KIB: u64 = 1024;
+const PAIR_MIN: u64 = 48 * KIB;
+const BURST: u64 = 320 * KIB;
+const FOURTH_SAMPLE: Duration = Duration::from_millis(1200);
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Decision {
+    Sample,
+    Keep,
+    Reuse,
+    Expand(usize),
+}
+
+#[derive(Clone, Copy)]
+pub(super) struct Opening {
+    width: usize,
+    total: u64,
+    size: usize,
+    previous: [u64; 2],
+}
+
+pub(super) fn opening(profile: &Profile, total: u64, count: usize) -> Schedule {
+    let Some(opening) = Opening::new(profile, total) else {
+        return Schedule::stripes(total, count);
+    };
+    opening.layout()
+}
+
+// With sixteen slots the smallest of the five initial ranges is
+// one eighth of the file. Never undercut a custom split floor.
+pub(super) fn medium(profile: &Profile, total: u64) -> bool {
+    profile.parallelism == 16
+        && profile.protocol == axlauncher_network_spi::DownloadProtocol::Http1
+        && (crate::profile::MEDIUM..crate::profile::LARGE).contains(&total)
+        && total / 8 >= profile.min_split
+}
+
+impl Opening {
+    pub(super) fn new(profile: &Profile, total: u64) -> Option<Self> {
+        let width = profile.parallelism;
+        (medium(profile, total) || width >= 32 && total / width as u64 >= profile.min_split)
+            .then_some(Self {
+                width,
+                total,
+                size: GROUP,
+                previous: [0; 2],
+            })
+    }
+
+    pub(super) fn size(self) -> usize {
+        self.size
+    }
+
+    pub(super) fn confirm(mut self, work: &mut Schedule, quick: bool) -> Self {
+        if quick && self.width >= 32 {
+            // The connection was ready before the second sample. Spread
+            // work more widely without changing the validated first range.
+            self.size = QUICK;
+            let mut plan = self.layout();
+            plan.next();
+            *work = plan;
+        }
+        self
+    }
+
+    fn layout(self) -> Schedule {
+        // The first response and preconnected peer get a head start.
+        // next() takes the first interval, then proceeds from the back.
+        let shares = self.shares(self.width);
+        let order = std::iter::once(&shares[0]).chain(shares[1..self.size].iter().rev());
+        let mut end = 0;
+        Schedule::partition(
+            self.total,
+            self.width,
+            order.map(|&n| {
+                end += n;
+                end
+            }),
+        )
+    }
+
+    fn shares(self, width: usize) -> [usize; QUICK] {
+        if self.width == 16 && width == 16 {
+            // Two stripes per cold peer leave ten to share between
+            // the first response and the preconnected peer.
+            return [7, 3, 2, 2, 2, 0, 0, 0];
+        }
+        let mut parts = [0; QUICK];
+        let peers = self.size - 2;
+        parts[0] = width * 9 / 16;
+        let warm = if self.size == QUICK { 7 } else { 5 };
+        parts[1] = (width * warm / 32).min(width - parts[0] - peers);
+        let tail = width - parts[0] - parts[1];
+        for (i, n) in parts[2..self.size].iter_mut().enumerate() {
+            *n = tail / peers + usize::from(i < tail % peers);
+        }
+        parts
+    }
+
+    pub(super) fn reset_sample(&mut self) {
+        self.previous = [0; 2];
+    }
+
+    pub(super) fn assess(
+        &mut self,
+        work: &mut Schedule,
+        segments: &Segments,
+        elapsed: Duration,
+    ) -> Decision {
+        let Some(group) = segments.opening(self.size) else {
+            return Decision::Keep;
+        };
+        if work.next_delay().is_some() {
+            return Decision::Keep;
+        }
+        let moved = std::array::from_fn(|i| group[i].copied());
+        let decision = self.classify(moved, elapsed);
+        let Decision::Expand(width) = decision else {
+            self.previous = [moved[0], moved[1]];
+            return decision;
+        };
+        // Allow for the slow start of a cold connection as well as the
+        // wait for the preceding group. Bound the lead on very fast paths.
+        let step = (moved[0] as f64 * 1.25 / elapsed.as_secs_f64()) as u64;
+        let lead = if self.width == 16 {
+            // The initial ranges already contain a large share of a
+            // medium file. Leave the remaining connections useful work.
+            96 * KIB
+        } else if self.faster_group(elapsed, moved[0].max(moved[1])) {
+            600 * KIB
+        } else {
+            216 * KIB
+        };
+        let step = step.clamp(96 * KIB, lead);
+        for (i, (stream, count)) in group.iter().zip(self.shares(width)).enumerate() {
+            release(work, stream, count, segments.opening_floor(), step, i);
+        }
+        work.longest_first();
+        decision
+    }
+
+    // Two slow connections with comparable progress can justify
+    // the next group. New requests still wait for positive response headers.
+    fn early(self, elapsed: Duration, fastest: u64, other: u64, cold: u64) -> Decision {
+        // Once a cold peer has delivered data, wait for a sample that
+        // compares the streams launched together.
+        if cold == 0
+            && elapsed >= Duration::from_millis(600)
+            && (PAIR_MIN..=128 * KIB).contains(&fastest)
+            && other >= PAIR_MIN
+        {
+            Decision::Expand(self.width)
+        } else {
+            Decision::Sample
+        }
+    }
+
+    // Similar totals alone can hide one accelerating stream. Compare the
+    // last interval as well. A large burst is still consistent with a
+    // shared path leaving slow start.
+    fn steady_pair(self, head: u64, warm: u64) -> bool {
+        let x = head.saturating_sub(self.previous[0]);
+        let y = warm.saturating_sub(self.previous[1]);
+        let high = x.max(y);
+        (1..=BURST).contains(&high) && x.min(y) * 3 >= high * 2
+    }
+
+    // Only the third sample can rely on the leaders while the cold
+    // connections are still behind. A late handshake or an earlier burst
+    // makes similar byte counts on the new streams unreliable.
+    fn leading_pair(self, elapsed: Duration, fastest: u64) -> bool {
+        elapsed < FOURTH_SAMPLE
+            && (fastest < 192 * KIB
+                || self
+                    .previous
+                    .into_iter()
+                    .all(|n| (PAIR_MIN..=BURST).contains(&n)))
+    }
+
+    fn faster_group(self, elapsed: Duration, fastest: u64) -> bool {
+        (384 * KIB..640 * KIB).contains(&fastest) && self.leading_pair(elapsed, fastest)
+    }
+
+    fn expand(self, fastest: u64, fast: bool) -> Decision {
+        // Earlier expansion gives cold connections more time to
+        // catch up, so they can take smaller shares of the file.
+        let slots = if fast {
+            self.total / (fastest + fastest / 4)
+        } else {
+            self.total / fastest / 2
+        };
+        Decision::Expand(slots.clamp((self.size * 2) as u64, self.width as u64) as usize)
+    }
+
+    fn classify(self, [head, warm, a, b, c]: [u64; GROUP], elapsed: Duration) -> Decision {
+        let fastest = head.max(warm);
+        let high = a.max(b).max(c);
+        if elapsed < Duration::from_millis(900) {
+            return self.early(elapsed, fastest, head.min(warm), high);
+        }
+        let low = a.min(b).min(c);
+        // Compare peers launched together. On a fast shared path they may
+        // all be slow while the first connection is still accelerating.
+        let uniform = low > 0 && high - low <= (low / 2).max(24 * KIB);
+        // At the third sample the cold peers may have received only a
+        // few records. Let a steady leading pair unlock the next group.
+        let fast = self.faster_group(elapsed, fastest)
+            && low >= fastest / 16
+            && self.steady_pair(head, warm);
+        let slow = fastest < 384 * KIB && self.leading_pair(elapsed, fastest);
+        let close = head.min(warm) >= fastest / 2 && (fast || slow || low >= fastest / 3);
+        let late = elapsed >= Duration::from_secs(2);
+        let caught_up = fastest < 128 * KIB && low >= fastest / 4;
+        if uniform && fastest >= 64 * KIB && (close || caught_up || late && low >= fastest / 3) {
+            return self.expand(fastest, fast);
+        }
+        // One late handshake can outlive the entire sampling window. Require
+        // both leaders and two comparable cold streams before discounting it.
+        // A moving outlier may already be racing a backup. Give that
+        // request the full window before admitting the next group.
+        let missing = low == 0 && elapsed >= Duration::from_millis(1500);
+        // A partial record can put a peer just below either ratio.
+        let middle = a + b + c - high - low;
+        if (late || missing)
+            && (64 * KIB..1024 * KIB).contains(&fastest)
+            && head.min(warm).min(middle) + KIB >= fastest / 3
+            && high - middle <= (middle / 2).max(24 * KIB) + KIB
+            && high <= fastest + 24 * KIB
+        {
+            return self.expand(fastest, false);
+        }
+        // A slow return path delays ACKs on every stream. Repeatedly
+        // splitting the tail then crowds out the ACKs of the first group.
+        let progressing = head + warm + a + b + c >= self.total / 16;
+        if fastest >= 1536 * KIB || late && progressing {
+            return Decision::Keep;
+        }
+        if late {
+            return Decision::Reuse;
+        }
+        Decision::Sample
+    }
+}
+
+// Leave the head start on the active connection. Only publish the suffix
+// after split() has checked outstanding writes and shortened the live range.
+fn release(
+    work: &mut Schedule,
+    stream: &SegmentActivity,
+    count: usize,
+    minimum: u64,
+    step: u64,
+    index: usize,
+) {
+    if count < 2 {
+        return;
+    }
+    let range = stream.request();
+    let length = range.end - range.start;
+    let lead = match index {
+        0 => 3 * step,
+        1 => 5 * step / 2,
+        _ => 2 * step,
+    };
+    let retained =
+        (length / count as u64 + lead).min(length.saturating_sub((count - 1) as u64 * minimum));
+    let Some(tail) = stream.split(range.start + retained) else {
+        return;
+    };
+    stagger(work, tail, count - 1, minimum, step * 7 / 8);
+}
+
+// Each successive group waits for the preceding responses. Shift some
+// bytes from late starters to the earlier groups without shrinking any
+// stripe below the active split floor.
+fn stagger(work: &mut Schedule, tail: ByteRange, count: usize, minimum: u64, step: u64) {
+    let length = tail.end - tail.start;
+    let n = count as u64;
+    // The first eighth, third and two thirds start roughly three,
+    // two and one admission rounds ahead of the final group.
+    let weight = |i: u64| match (2 * i + 1) * 12 / n {
+        0..3 => 3,
+        3..8 => 2,
+        8..16 => 1,
+        _ => 0,
+    };
+    let total = (0..n).map(weight).sum::<u64>();
+    let step = step.min((length - minimum * n) / total.max(1));
+    let base = (length - step * total) / n;
+    let mut start = tail.start;
+    for i in 0..n {
+        let end = if i + 1 == n {
+            tail.end
+        } else {
+            start + base + step * weight(i)
+        };
+        work.push_range(ByteRange { start, end });
+        start = end;
+    }
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/download_engine/src/ranges/startup.rs"]
+mod tests;

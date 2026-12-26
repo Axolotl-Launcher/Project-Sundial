@@ -191,7 +191,7 @@ fn range_protocol_errors_trigger_a_single_whole_file_transition() {
     for failure in [
         RangeFailure::Malformed,
         RangeFailure::Unsatisfiable,
-        RangeFailure::WrongTotal,
+        RangeFailure::WrongInterval,
     ] {
         assert_range_protocol_fallback(failure);
     }
@@ -201,7 +201,7 @@ fn range_protocol_errors_trigger_a_single_whole_file_transition() {
 enum RangeFailure {
     Malformed,
     Unsatisfiable,
-    WrongTotal,
+    WrongInterval,
 }
 
 fn assert_range_protocol_fallback(failure: RangeFailure) {
@@ -236,8 +236,8 @@ impl RangeFailure {
         let status = match self {
             Self::Malformed => 206,
             Self::Unsatisfiable => 416,
-            Self::WrongTotal => {
-                response.range.as_mut().unwrap().total += 1;
+            Self::WrongInterval => {
+                response.range.as_mut().unwrap().interval.start += 1;
                 return Ok(response);
             }
         };

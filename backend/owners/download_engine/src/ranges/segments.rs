@@ -9,12 +9,21 @@ use tokio::time::Instant;
 
 use crate::transfer::SegmentActivity;
 
+const MIN_PEERS: usize = 6;
 const SEGMENT_TIME: Duration = Duration::from_secs(2);
+
+#[derive(PartialEq, Eq)]
+pub(super) enum Pace {
+    Unknown,
+    Uniform,
+    Uneven,
+}
 
 pub(super) struct Segments {
     min_split: u64,
     base: u64,
     running: Vec<Arc<SegmentActivity>>,
+    first_open: bool,
 }
 
 impl Segments {
@@ -23,28 +32,87 @@ impl Segments {
             min_split,
             base: min_split,
             running: Vec::new(),
+            first_open: false,
         }
     }
 
     pub(super) fn endgame(&mut self, enabled: bool) {
-        self.min_split = if enabled {
-            self.base.min(64 * 1024)
-        } else {
-            self.base
-        };
+        self.min_split = minimum(self.base, enabled);
     }
     pub(super) fn start(&mut self, interval: ByteRange, opened: bool) -> Arc<SegmentActivity> {
+        if self.running.is_empty() {
+            self.first_open = opened;
+        }
         let segment = Arc::new(SegmentActivity::new(interval, opened));
         self.running.push(segment.clone());
         segment
     }
 
     pub(super) fn finish(&mut self, segment: &Arc<SegmentActivity>) {
+        if self
+            .running
+            .first()
+            .is_some_and(|s| Arc::ptr_eq(s, segment))
+        {
+            self.first_open = false;
+        }
         self.running.retain(|other| !Arc::ptr_eq(other, segment));
+    }
+
+    // The last file in a batch may still be starting. Save the smallest
+    // endgame pieces for idle connections that are already warm.
+    pub(super) fn opening_floor(&self) -> u64 {
+        self.min_split.max(self.base / 3)
+    }
+
+    pub(super) fn opening(&self, size: usize) -> Option<&[Arc<SegmentActivity>]> {
+        (self.first_open && self.running.len() == size).then_some(&self.running)
     }
 
     pub(super) fn unwritten(&self) -> u64 {
         self.running.iter().map(|segment| segment.unwritten()).sum()
+    }
+
+    pub(super) fn request_slots(&self, remaining: usize) -> usize {
+        // The request budget already excludes dispatched ranges. Only
+        // requests still waiting for admission need a credit from it.
+        let active = self.running.iter().filter(|s| s.dispatched()).count();
+        active + remaining.saturating_sub(2)
+    }
+
+    // The first response already had headers when its peers were dispatched.
+    // Count its bytes in total throughput, but compare only peers that started together.
+    fn peers(&self) -> &[Arc<SegmentActivity>] {
+        &self.running[usize::from(self.first_open)..]
+    }
+
+    pub(super) fn waiting_for_peers(&self) -> bool {
+        self.first_open && self.peers().iter().filter(|s| s.copied() != 0).count() < MIN_PEERS
+    }
+
+    pub(super) fn pace(&self, slow: bool) -> Pace {
+        let group = self.peers();
+        if group.len() < MIN_PEERS {
+            return Pace::Unknown;
+        }
+        let mut moved: Vec<_> = group.iter().map(|a| a.copied()).collect();
+        moved.sort_unstable();
+        let first = moved[moved.len() / 4];
+        let third = moved[moved.len() * 3 / 4];
+        // A shared queue can synchronize a burst on most connections.
+        // On a slow link, require agreement across the whole group.
+        let (minimum, spread, tolerance) = if slow {
+            (48 * 1024, moved[moved.len() - 1] - moved[0], first / 8)
+        } else {
+            (96 * 1024, third - first, first / 6)
+        };
+        if first < minimum {
+            Pace::Unknown
+        } else if spread <= tolerance {
+            Pace::Uniform
+        } else {
+            Pace::Uneven
+        }
     }
 
     pub(super) fn can_split(&self, now: Instant) -> bool {
@@ -81,6 +149,10 @@ impl Segments {
             segment.split(cut)
         })
     }
+}
+
+pub(super) fn minimum(base: u64, endgame: bool) -> u64 {
+    if endgame { base.min(64 * 1024) } else { base }
 }
 
 fn seconds(range: &ByteRange, speed: f64) -> f64 {

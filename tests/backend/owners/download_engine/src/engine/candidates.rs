@@ -187,7 +187,11 @@ fn host_kind_selects_the_profile_independently_of_connection_limits() {
         DownloadProtocol::Http1
     );
     assert_eq!(
-        profile(HostKind::Mojang, LARGE - 1).protocol,
+        profile(HostKind::Mojang, 4 << 20).protocol,
+        DownloadProtocol::Http1
+    );
+    assert_eq!(
+        profile(HostKind::Mojang, (4 << 20) - 1).protocol,
         DownloadProtocol::Automatic
     );
 }

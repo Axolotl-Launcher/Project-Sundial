@@ -23,25 +23,20 @@ pub(super) async fn open_download_inner(
     protocol: DownloadProtocol,
     range: Option<RangeRequest<'_>>,
 ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
-    let open =
-        async |client: &reqwest::Client, version| open(client, url, version, range, redirect).await;
-    let response = match protocol {
-        DownloadProtocol::Automatic => {
-            files
-                .auto
-                .send(url, async |client| open(client, None).await)
-                .await
-        }
-        DownloadProtocol::Http1 => open(&files.http1, Some(reqwest::Version::HTTP_11)).await,
-        DownloadProtocol::Http2 => {
-            let version = Some(reqwest::Version::HTTP_2);
-            files
-                .http2
-                .send(url, async |client| open(client, version).await)
-                .await
-        }
+    let (pool, version) = match protocol {
+        DownloadProtocol::Automatic => (Some(&files.auto), None),
+        DownloadProtocol::Http1 => (None, Some(Version::HTTP_11)),
+        DownloadProtocol::Http2 => (Some(&files.http2), Some(Version::HTTP_2)),
     };
-    let mut response = response.map_err(FetchError::from)?;
+    let request = async |client: &Client| {
+        open(client, url, version, range, redirect)
+            .await
+            .map_err(FetchError::from)
+    };
+    let mut response = match pool {
+        Some(pool) => pool.send(url, request).await,
+        None => request(&files.http1).await,
+    }?;
     response.body.sample = files.sample(&response.body.response);
     response.body._permit = permit;
     Ok(response)
@@ -316,8 +311,11 @@ fn parse_range(value: &str) -> Option<ResponseRange> {
     let (start, last) = span.split_once('-')?;
     let start = start.parse().ok()?;
     let end = last.parse::<u64>().ok()?.checked_add(1)?;
-    let total = total.parse().ok()?;
-    (start < end && end <= total).then_some(ResponseRange {
+    let total = match total {
+        "*" => 0,
+        value => value.parse().ok()?,
+    };
+    (start < end).then_some(ResponseRange {
         interval: ByteRange { start, end },
         total,
     })

@@ -42,7 +42,7 @@ impl Network for Routes {
         _: Option<u64>,
     ) -> Vec<DownloadCandidate> {
         let mut list: Vec<_> = urls.iter().copied().map(DownloadCandidate::from).collect();
-        if self.fault == Fault::FasterPeer && self.count(ALTERNATE) > 0 {
+        if matches!(self.fault, Fault::FasterPeer | Fault::Conflict) && self.count(ALTERNATE) > 0 {
             list.reverse();
         }
         if self.fault == Fault::Open {
@@ -59,7 +59,8 @@ impl Network for Routes {
         list
     }
     fn download_estimate(&self, url: &str) -> axlauncher_network_spi::Estimate {
-        let measured = self.fault == Fault::FasterPeer && self.count(ALTERNATE) > 0;
+        let measured =
+            matches!(self.fault, Fault::FasterPeer | Fault::Conflict) && self.count(ALTERNATE) > 0;
         axlauncher_network_spi::Estimate {
             bytes_per_second: measured.then_some(if url == ALTERNATE {
                 15. * 1048576.
@@ -160,20 +161,24 @@ async fn new_ranges_follow_the_measured_leader_after_the_initial_round() {
     assert_eq!(routes.count(MCIM), 0);
 }
 #[tokio::test]
-async fn conflicting_ranges_are_reassigned_and_the_peer_is_retired_for_this_file() {
-    for fault in [Fault::Conflict, Fault::BadInterval] {
-        let routes = run(fault, &[PRIMARY, ALTERNATE]).await;
-        assert_eq!(routes.count(ALTERNATE), 1);
-        assert_eq!(routes.count(MCIM), 0);
-        assert!(routes.calls.borrow().iter().all(|(_, r)| r.is_some()));
-    }
-}
-#[tokio::test]
-async fn a_conflicting_leader_is_never_reused_as_a_peer() {
-    let routes = run(Fault::LeaderConflict, &[PRIMARY, ALTERNATE]).await;
-    assert_eq!(routes.count(PRIMARY), 1);
-    assert!(routes.count(ALTERNATE) > 0);
+async fn a_wrong_interval_retires_the_peer_for_this_file() {
+    let routes = run(Fault::BadInterval, &[PRIMARY, ALTERNATE]).await;
+    assert_eq!(routes.count(ALTERNATE), 1);
     assert_eq!(routes.count(MCIM), 0);
+    assert!(routes.calls.borrow().iter().all(|(_, r)| r.is_some()));
+}
+
+#[tokio::test]
+async fn stale_totals_do_not_retire_a_peer_or_the_only_source() {
+    let routes = run(Fault::Conflict, &[PRIMARY, ALTERNATE]).await;
+    assert!(routes.count(ALTERNATE) > 1);
+    assert_eq!(routes.count(MCIM), 0);
+    assert!(routes.calls.borrow().iter().all(|(_, r)| r.is_some()));
+
+    let routes = run(Fault::LeaderConflict, &[PRIMARY]).await;
+    assert!(routes.count(PRIMARY) > 1);
+    assert_eq!(routes.count(MCIM), 0);
+    assert!(routes.calls.borrow().iter().all(|(_, r)| r.is_some()));
 }
 #[tokio::test]
 async fn same_length_tampering_requires_a_clean_verified_winner() {

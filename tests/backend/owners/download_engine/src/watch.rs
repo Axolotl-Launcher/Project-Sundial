@@ -135,3 +135,74 @@ fn stalled_endgame_is_detected_within_one_second() {
         assert!(start.elapsed() <= Duration::from_secs(1));
     });
 }
+
+#[test]
+fn opening_time_and_body_pace_exclude_queueing_and_handshakes() {
+    paused(async {
+        let signal = Signal::default();
+        sleep(Duration::from_secs(2)).await;
+        signal.sent();
+        sleep(Duration::from_millis(200)).await;
+        assert!(signal.header_time().is_none());
+        signal.received();
+        signal.bytes.store(128 * 1024, Relaxed);
+        sleep(Duration::from_secs(2)).await;
+        assert!(signal.moving());
+        assert_eq!(signal.header_time(), Some(Duration::from_millis(200)));
+        sleep(Duration::from_millis(1)).await;
+        assert!(!signal.moving());
+    });
+}
+
+#[test]
+fn only_the_initial_unmeasured_range_gets_an_extra_tick_for_its_handshake() {
+    paused(async {
+        for (ranged, ttfb, ms) in [
+            (false, None, 1000),
+            (true, None, 1250),
+            (true, Some(100), 1000),
+        ] {
+            let signal = Signal::default();
+            signal.ranged.store(ranged, Relaxed);
+            signal.sent();
+            let start = Instant::now();
+            let estimate = Estimate {
+                ttfb: ttfb.map(Duration::from_millis),
+                ..Estimate::default()
+            };
+            assert!(!slow(&signal, estimate, None, &Rates::default(), || true).await);
+            assert_eq!(start.elapsed(), Duration::from_millis(ms));
+        }
+    });
+}
+
+#[test]
+fn a_slow_last_buffer_needs_a_sustained_slowdown_and_an_empty_queue() {
+    paused(async {
+        let signal = Signal::default();
+        signal.sent();
+        signal.received();
+        signal.bytes.store(384 * 1024, Relaxed);
+        let rates = Rates::default();
+        let closing = std::cell::Cell::new(false);
+        let mut watch = std::pin::pin!(lagging(
+            &rates,
+            &signal,
+            || 48 * 1024,
+            || closing.get(),
+            true
+        ));
+        assert!(futures::poll!(&mut watch).is_pending());
+        for _ in 0..6 {
+            signal.bytes.fetch_add(1024, Relaxed);
+            tokio::time::advance(Duration::from_millis(201)).await;
+            assert!(futures::poll!(&mut watch).is_pending());
+        }
+        closing.set(true);
+        for ready in [false, true] {
+            signal.bytes.fetch_add(1024, Relaxed);
+            tokio::time::advance(Duration::from_millis(201)).await;
+            assert_eq!(futures::poll!(&mut watch).is_ready(), ready);
+        }
+    });
+}

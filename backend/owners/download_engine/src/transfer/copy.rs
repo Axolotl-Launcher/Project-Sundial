@@ -6,10 +6,118 @@ use crate::{
     resources::{BUFFER_BYTES, Lease},
     stage::Stage,
 };
-use axlauncher_network_spi::{DownloadBody, FetchError, Network};
+use axlauncher_network_spi::{ByteRange, DownloadBody, FetchError, Network};
 use bytes::Bytes;
+use std::collections::VecDeque;
 use std::sync::{Arc, atomic::Ordering};
+
+// The first bytes may already be on disk by the time the replacement overtakes
+// the original. Keep offsets so a pending write can settle before the handoff.
+pub(crate) struct Ahead {
+    interval: ByteRange,
+    position: u64,
+    chunks: VecDeque<(u64, Bytes, Lease)>,
+}
+
+impl Ahead {
+    fn push(&mut self, chunk: Bytes, lease: Lease, activity: &SegmentActivity) -> Option<()> {
+        let next = self.position.checked_add(chunk.len() as u64)?;
+        let live = activity.remaining();
+        let allowance = (live.end.checked_sub(self.interval.start)? / 4).min(256 * 1024);
+        if chunk.is_empty()
+            || next > self.interval.end
+            || live.end > self.interval.end
+            || live.start >= live.end
+            || live.start.checked_sub(self.interval.start)? > allowance
+        {
+            return None;
+        }
+        self.discard_written(activity.committed());
+        self.chunks.push_back((self.position, chunk, lease));
+        self.position = next;
+        Some(())
+    }
+
+    fn discard_written(&mut self, committed: u64) {
+        while self
+            .chunks
+            .front()
+            .is_some_and(|(at, bytes, _)| *at + bytes.len() as u64 <= committed)
+        {
+            self.chunks.pop_front();
+        }
+    }
+
+    fn next(&mut self, position: u64) -> Result<Option<(Bytes, Lease)>, TransferError> {
+        self.discard_written(position);
+        let Some((start, data, lease)) = self.chunks.pop_front() else {
+            return Ok(None);
+        };
+        let skip = position
+            .checked_sub(start)
+            .ok_or(TransferError::RangeUnavailable)?;
+        Ok(Some((data.slice(skip as usize..), lease)))
+    }
+
+    fn caught_up(&self, activity: &SegmentActivity) -> bool {
+        let live = activity.remaining();
+        self.position >= live.start.saturating_add(4096).min(live.end)
+    }
+}
+
 impl<Net: Network> Transfer<'_, Net> {
+    fn count_data(&self, length: u64) {
+        self.signal.bytes.fetch_add(length, Ordering::Relaxed);
+        self.resources
+            .connections
+            .observe(crate::connections::Sample::Bytes(length));
+        self.resources
+            .bytes_received
+            .fetch_add(length, Ordering::Relaxed);
+    }
+
+    pub(crate) async fn read_ahead(
+        &self,
+        body: &mut impl DownloadBody,
+        activity: &SegmentActivity,
+        interval: ByteRange,
+    ) -> Option<Ahead> {
+        let mut ahead = Ahead {
+            interval,
+            position: interval.start,
+            chunks: VecDeque::new(),
+        };
+        while !ahead.caught_up(activity) && ahead.chunks.len() < 8 && !self.resources.limited() {
+            // Only use idle permits. Waiting for buffers could stall the primary.
+            let lease = self.resources.buffers.try_lease()?;
+            let chunk = body
+                .next_chunk()
+                .await
+                .inspect_err(|e| self.transport_error(e))
+                .ok()??;
+            self.count_data(chunk.len() as u64);
+            ahead.push(chunk, lease, activity)?;
+        }
+        (ahead.caught_up(activity) && !self.resources.limited()).then_some(ahead)
+    }
+
+    pub(crate) async fn finish_ahead(
+        &self,
+        body: &mut impl DownloadBody,
+        stage: &Stage,
+        activity: &SegmentActivity,
+        mut ahead: Ahead,
+    ) -> Result<(), TransferError> {
+        let mut position = activity.committed();
+        while !activity.reached(position)
+            && let Some((data, lease)) = ahead.next(position)?
+        {
+            self.write_chunk(stage, &mut position, data, activity, Arc::new(lease))
+                .await?;
+        }
+        self.copy_body(body, stage, activity, Some(position)).await
+    }
+
     pub(super) async fn copy_body(
         &self,
         body: &mut impl DownloadBody,
@@ -23,12 +131,17 @@ impl<Net: Network> Transfer<'_, Net> {
         while !activity.reached(position)
             && let Some((chunk, buffer)) = self.read(body).await.map_err(TransferError::Body)?
         {
+            self.count_data(chunk.len() as u64);
             self.write_chunk(stage, &mut position, chunk, activity, Arc::new(buffer))
                 .await?;
         }
-        if !self.resources.bandwidth.is_limited() {
-            let bytes = position - start;
-            let active = started.elapsed();
+        let measured = !self.resources.bandwidth.is_limited();
+        let bytes = position - start;
+        let active = started.elapsed();
+        if measured && offset.is_some() && activity.ended(position).is_ok() {
+            self.plan.budget.completed_segment(bytes, active);
+        }
+        if measured {
             self.resources.rates[crate::profile::rate_group(self.plan.job.purpose)]
                 .completed(bytes, active);
             self.network.observe_download(
@@ -69,13 +182,6 @@ impl<Net: Network> Transfer<'_, Net> {
         buffer: Arc<Lease>,
     ) -> Result<(), TransferError> {
         let length = chunk.len() as u64;
-        self.signal.bytes.fetch_add(length, Ordering::Relaxed);
-        self.resources
-            .connections
-            .observe(crate::connections::Sample::Bytes(length));
-        self.resources
-            .bytes_received
-            .fetch_add(length, Ordering::Relaxed);
         if activity.exceeds_request(*position, length) {
             return Err(TransferError::RangeUnavailable);
         }
