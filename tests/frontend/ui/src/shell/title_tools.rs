@@ -82,17 +82,48 @@ fn progress_clip_coverage(
 ) -> f32 {
     let right = bounds.origin.x.0 + expected_width;
     let bottom = bounds.origin.y.0 + bounds.size.height.0;
-    let mut area = 0.;
-    let mut covered_right = f32::MIN;
+    let mut xs = vec![bounds.origin.x.0, right];
+    let mut ys = vec![bounds.origin.y.0, bottom];
     for piece in pieces {
         let clip = piece.content_mask.bounds;
         assert!(clip.origin.x.0 >= bounds.origin.x.0);
         assert!(clip.origin.y.0 >= bounds.origin.y.0);
         assert!(clip.origin.x.0 + clip.size.width.0 <= right + 0.01);
         assert!(clip.origin.y.0 + clip.size.height.0 <= bottom + 0.01);
-        area += clip.size.width.0 * clip.size.height.0;
-        covered_right = covered_right.max(clip.origin.x.0 + clip.size.width.0);
+        xs.push(clip.origin.x.0);
+        xs.push(clip.origin.x.0 + clip.size.width.0);
+        ys.push(clip.origin.y.0);
+        ys.push(clip.origin.y.0 + clip.size.height.0);
     }
-    assert!((covered_right - right).abs() < 0.01);
-    area
+    xs.sort_by(f32::total_cmp);
+    xs.dedup_by(|a, b| (*a - *b).abs() < 0.01);
+    ys.sort_by(f32::total_cmp);
+    ys.dedup_by(|a, b| (*a - *b).abs() < 0.01);
+    union_clip_area(pieces, &xs, &ys)
+}
+
+fn union_clip_area(pieces: &[crate::Quad], xs: &[f32], ys: &[f32]) -> f32 {
+    let mut covered = 0.;
+    let cells = xs
+        .windows(2)
+        .flat_map(|x| ys.windows(2).map(move |y| (x, y)));
+    for (x, y) in cells {
+        let (mx, my) = ((x[0] + x[1]) / 2., (y[0] + y[1]) / 2.);
+        if covered_at(pieces, mx, my) {
+            covered += (x[1] - x[0]) * (y[1] - y[0]);
+        }
+    }
+    covered
+}
+
+fn covered_at(pieces: &[crate::Quad], x: f32, y: f32) -> bool {
+    pieces.iter().any(|piece| clip_covers(piece, x, y))
+}
+
+fn clip_covers(piece: &crate::Quad, x: f32, y: f32) -> bool {
+    let clip = piece.content_mask.bounds;
+    x >= clip.origin.x.0
+        && x <= clip.origin.x.0 + clip.size.width.0
+        && y >= clip.origin.y.0
+        && y <= clip.origin.y.0 + clip.size.height.0
 }
