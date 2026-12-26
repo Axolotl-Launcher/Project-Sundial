@@ -275,7 +275,9 @@ patches to the pinned `deslop-please` 0.1.4 source, then builds it with
 
 The CI gate covers the Linux host target with default features. The local check
 uses the current Cargo target and default features. Run it on Linux to reproduce
-the CI scope.
+the CI scope. On Windows, the script runs a cached copy of `rust-analyzer.exe`
+with an 8 MiB main-thread stack reserve so SCIP indexing does not overflow the
+default 1 MiB stack; the installed toolchain is left untouched.
 
 ```bash
 pnpm architecture             # Check against the baseline
