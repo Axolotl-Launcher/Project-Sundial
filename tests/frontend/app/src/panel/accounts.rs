@@ -20,11 +20,12 @@ fn pending_sign_in_methods_keep_the_row_size_and_close_button() -> gpui::Result<
 
     let lifecycle = DesktopLifecycle::start()?;
     let app = TestAppContext::single();
-    let (handle, panel) = app.update(|cx| {
+    let __events_23 = lifecycle.events();
+    let (handle, panel) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| AccountsPanel::new(None, None, lifecycle.events(), window, cx))
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            cx.new(|cx| AccountsPanel::new(None, None, __events_23, window, cx))
         })
     })?;
     let mut test = VisualTestContext::from_window(handle, &app);
@@ -71,11 +72,12 @@ fn sign_in_controls_keep_room_for_outward_focus_rings() -> gpui::Result<()> {
 
     let lifecycle = DesktopLifecycle::start()?;
     let app = TestAppContext::single();
-    let (handle, panel) = app.update(|cx| {
+    let __events_74 = lifecycle.events();
+    let (handle, panel) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| AccountsPanel::new(None, None, lifecycle.events(), window, cx))
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            cx.new(|cx| AccountsPanel::new(None, None, __events_74, window, cx))
         })
     })?;
     let mut test = VisualTestContext::from_window(handle, &app);
@@ -205,10 +207,11 @@ fn quitting_during_the_initial_read_releases_account_event_capacity() -> gpui::R
     let root = DataRoot::from(data);
     let mut lifecycle = DesktopLifecycle::start()?;
     let app = TestAppContext::single();
-    let (_, panel) = app.update(|cx| {
+    let __events_208 = lifecycle.events();
+    let (_, panel) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| AccountsPanel::new(Some(&root), None, lifecycle.events(), window, cx))
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            cx.new(|cx| AccountsPanel::new(Some(&root), None, __events_208, window, cx))
         })
     })?;
     app.run_until_parked();

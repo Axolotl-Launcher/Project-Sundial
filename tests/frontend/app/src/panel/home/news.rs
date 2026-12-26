@@ -24,7 +24,7 @@ fn loading_news_ends_at_the_last_card_below_the_recent_rows() -> gpui::Result<()
     use gpui::{TestAppContext, VisualTestContext};
 
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |_, cx| {
@@ -149,7 +149,7 @@ fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui:
     profile::save(&directory, &profile)?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {

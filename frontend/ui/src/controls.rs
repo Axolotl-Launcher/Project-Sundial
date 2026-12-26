@@ -12,6 +12,10 @@ mod toggle;
 mod toolbar;
 mod tooltip;
 
+#[cfg(test)]
+#[path = "../../../tests/frontend/ui/src/controls/accessibility.rs"]
+mod tests;
+
 pub use button::Button;
 pub use file_picker::{choose_directory, choose_file};
 pub(crate) use input::menu_search_box;

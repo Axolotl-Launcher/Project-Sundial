@@ -17,14 +17,14 @@ use super::*;
 fn with_home(data: DataDir, check: impl FnOnce(&mut VisualTestContext, Entity<RootView>)) {
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data)).unwrap();
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(axlauncher_ui::size(px(1250.), px(1050.)));
     test.run_until_parked();

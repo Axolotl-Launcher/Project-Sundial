@@ -36,11 +36,12 @@ fn overflow_allows_two_consecutive_category_choices() -> gpui::Result<()> {
     use axlauncher_core::desktop::content_catalog::ProjectKind;
     let lifecycle = DesktopLifecycle::start()?;
     let app = TestAppContext::single();
-    let (handle, discover) = app.update(|cx| {
+    let __events_39 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         axlauncher_ui::Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(__events_39, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
@@ -81,11 +82,12 @@ fn list_loading_rows_slide_with_the_kind_then_fade_in_place() -> gpui::Result<()
     use axlauncher_core::desktop::content_catalog::ProjectKind;
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
-    let (handle, discover) = app.update(|cx| {
+    let __events_84 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         axlauncher_ui::Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(__events_84, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
@@ -167,11 +169,12 @@ fn loading_row(window: &mut VisualTestContext) -> Option<(gpui::Pixels, gpui::Pi
 fn grid_loading_cards_place_the_badge_and_action_across_the_cover() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
-    let (handle, discover) = app.update(|cx| {
+    let __events_170 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         axlauncher_ui::Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(__events_170, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
@@ -184,8 +187,9 @@ fn grid_loading_cards_place_the_badge_and_action_across_the_cover() -> gpui::Res
         // The grid takes its first column count from the available width.
         window.draw(cx).clear(cx);
         window.draw(cx).clear(cx);
-        window
-            .painted_quads()
+        let mut painted = window.painted_quads();
+        painted.dedup_by(|a, b| a.bounds == b.bounds);
+        painted
             .into_iter()
             .map(|quad| quad.bounds.map(|v| px(v.as_f32() / window.scale_factor())))
             .collect::<Vec<_>>()
@@ -225,13 +229,14 @@ fn grid_loading_cards_place_the_badge_and_action_across_the_cover() -> gpui::Res
 fn separate_metadata_labels_have_distinct_accessibility_ids() {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start().unwrap();
-    let (handle, _) = app.update(|cx| {
+    let __events_228 = lifecycle.events();
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(__events_228, window, cx)
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| {
         let identity = muted("modrinth · sodium", cx)
@@ -291,14 +296,15 @@ fn unbound_browsing_offers_the_target_and_layouts_without_a_capsule() {
 
     let lifecycle = DesktopLifecycle::start().unwrap();
     let app = TestAppContext::single();
-    let (handle, discover) = app.update(|cx| {
+    let __events_294 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(__events_294, window, cx)
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| {
         assert_catalog_surface(window, cx);
@@ -361,13 +367,14 @@ fn assert_catalog_surface(window: &mut Window, cx: &mut App) {
 fn slash_focuses_search_and_typing_waits_for_enter() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let app = TestAppContext::single();
-    let (handle, discover) = app.update(|cx| {
+    let __events_364 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(__events_364, window, cx)
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &app);
     let submissions = count_searches(&discover, &mut window);
     window.update(|window, cx| {

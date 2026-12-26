@@ -313,12 +313,17 @@ Pin GitHub Actions to full commit SHAs.
 
 ### GPUI Kit upgrades
 
-The workspace uses `gpui-kit 0.10.0`, with `gpui-pre 0.3.12` as its pinned
-Zed GPUI snapshot. The same release family provides `gpui-base` for component
-behaviour, `gpui-component` for styled components, and `gpui-kit-assets` for
-Lucide icons. Upgrade GPUI Kit and its pinned GPUI snapshot together so the
-components remain compatible. `frontend/ui` owns the direct dependency. Other
-crates use the `axlauncher_ui` re-exports.
+The workspace uses `gpui-kit 1.1.0`, with official GPUI `0.3.0` as its pinned
+runtime (`gpui-kit`'s `gpui-pre` Cargo feature is only a compatibility name
+that selects that official runtime). The same release family provides
+`gpui-base` for component behaviour, `gpui-component` for styled components, and
+`gpui-kit-assets` for Lucide icons. Upgrade GPUI Kit with its pinned official
+GPUI version so the components remain compatible. `frontend/ui` owns the direct
+`gpui-kit` dependency. Other crates use the `axlauncher_ui` re-exports; only
+test builds enable the official `gpui` `test-support` feature directly. Update
+the GPUI Kit skill links in `.agents/skills/README.md`, `COPYING.md`,
+`.agents/docs/skills.md` and `.agents/docs/zed-rules.md` to the same upstream
+tag.
 
 ## Code rules
 

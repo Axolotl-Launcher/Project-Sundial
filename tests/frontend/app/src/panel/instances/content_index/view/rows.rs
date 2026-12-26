@@ -64,10 +64,11 @@ fn mod_rows_center_the_switch_and_show_locks_only_for_pack_content() {
     use gpui::{TestAppContext, VisualTestContext};
 
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
-        kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| OwnedRows)).unwrap()
-    });
+        kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| OwnedRows))
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| window.draw(cx).clear(cx));
     let nodes = window.update(|window, _| axlauncher_ui::accessibility_snapshots(window));
@@ -132,13 +133,13 @@ fn row_actions_request_the_opposite_enabled_state() {
         }
     });
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| {
             cx.new(|_| ToggleRows(action))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &app);
     let _ = window.update(|window, cx| window.draw(cx));
     for (selector, path, enabled) in [
@@ -203,7 +204,7 @@ fn a_world_data_pack_shows_its_type_and_reveals_its_file() {
         }
     });
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         crate::i18n::set_language(
             axlauncher_core::desktop::settings::LauncherLanguage::English,
@@ -212,8 +213,8 @@ fn a_world_data_pack_shows_its_type_and_reveals_its_file() {
         kit::open_window(WindowOptions::default(), cx, |_, cx| {
             cx.new(|_| DataPackRow(action))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &app);
     let _ = window.update(|window, cx| window.draw(cx));
     assert!(
@@ -270,13 +271,13 @@ fn the_project_name_has_visible_space_beside_the_icon_and_opens_discover() {
         }
     });
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| {
             cx.new(|_| ProjectRow(action))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &app);
     window.simulate_resize(size(px(720.), px(560.)));
     window.update(|window, cx| {

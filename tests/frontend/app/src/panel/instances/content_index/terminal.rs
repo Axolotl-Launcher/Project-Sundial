@@ -15,13 +15,13 @@ fn rebinding_a_refresh_terminal_before_the_old_task_runs_is_safe() {
     let events = lifecycle.events();
     let client = content_client(&events);
     let app = TestAppContext::single();
-    let (_, panel) = app.update(|cx| {
+    let (_, panel) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| ContentIndexDebug::new(events, client, window, cx))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let terminal = ContentRefreshTerminal {
         subject: EventScope::System,
         kind: axlauncher_core::desktop::content::RefreshKind::Instance,

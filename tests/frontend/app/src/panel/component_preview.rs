@@ -17,7 +17,7 @@ use super::{ComponentPreview, tr};
 #[test]
 fn sibling_tags_expose_distinct_accessibility_values() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| ComponentPreview::new(window, cx))
@@ -137,11 +137,12 @@ impl Render for Surface {
         div().child(control)
     }
 }
-
 fn interaction_fixture(app: &TestAppContext, surface: Surface) -> gpui::Result<VisualTestContext> {
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, move |cx| {
         kit::init(cx);
-        kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| surface))
+        kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+            cx.new(|_| surface)
+        })
     })?;
     let window = VisualTestContext::from_window(handle, app);
     window.run_until_parked();
@@ -302,10 +303,10 @@ fn dropdown_fixture(
     disabled: bool,
     log: std::rc::Rc<std::cell::RefCell<Vec<&'static str>>>,
 ) -> gpui::Result<VisualTestContext> {
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, move |cx| {
         kit::init(cx);
-        kit::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| DropdownFixture { disabled, log })
+        kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+            cx.new(move |_| DropdownFixture { disabled, log })
         })
     })?;
     let window = VisualTestContext::from_window(handle, app);
@@ -363,7 +364,7 @@ fn build_bottom_menu(
 #[test]
 fn dropdown_flips_above_trigger_without_covering_it_near_window_bottom() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         let bounds = WindowBounds::Windowed(Bounds::centered(None, size(px(600.), px(400.)), cx));
         kit::open_window(

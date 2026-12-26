@@ -39,7 +39,7 @@ impl Render for Findings {
 #[test]
 fn repeated_crash_findings_keep_each_accessible_label() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Findings))
     })?;
