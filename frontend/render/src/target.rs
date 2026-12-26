@@ -67,6 +67,7 @@ impl Target {
                 format,
                 usage: TextureUsages::RENDER_ATTACHMENT | usage,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             })
         };
         let color = attachment(COLOR, 1, TextureUsages::COPY_SRC);
@@ -138,7 +139,11 @@ impl Target {
         self.read(device, submission)
     }
 
-    fn read(&self, device: &Device, submission: SubmissionIndex) -> Result<Vec<u8>, String> {
+    fn read(
+        &self,
+        device: &Device,
+        submission: Option<SubmissionIndex>,
+    ) -> Result<Vec<u8>, String> {
         let slice = self.staging.slice(..);
         let (sender, receiver) = mpsc::channel();
         slice.map_async(MapMode::Read, move |result| {
@@ -146,7 +151,7 @@ impl Target {
         });
         device
             .poll(PollType::Wait {
-                submission_index: Some(submission),
+                submission_index: submission,
                 timeout: Some(Duration::from_secs(3)),
             })
             .map_err(|error| error.to_string())?;

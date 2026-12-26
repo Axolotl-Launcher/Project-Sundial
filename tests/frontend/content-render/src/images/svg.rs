@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use image::Limits;
-use resvg::usvg::fontdb::{Database, Family, Weight};
-use resvg::usvg::layout::PositionedGlyph;
-use resvg::usvg::{self, Node, Tree};
+use std::sync::Arc;
 
-use super::{rasterize, render_options};
+use image::Limits;
+use resvg::usvg::fontdb::{Database, FaceInfo, Family, Weight};
+use resvg::usvg::layout::PositionedGlyph;
+use resvg::usvg::{self, FontdbResolver, Node, Resolvers, Tree};
+
+use super::{configure_sans_serif, rasterize};
 
 const STATUS_BADGE: &str = include_str!("../../fixtures/status-badge.svg");
 const RELEASE_BADGE: &str = include_str!("../../fixtures/release-badge.svg");
@@ -16,9 +18,60 @@ const TEST_SANS: &str = "Axolotl Test Sans";
 const TEST_SYMBOLS: &str = "Axolotl Test Symbols";
 const FALLBACK_SANS: &str = "Liberation Sans";
 
+struct Fixture {
+    options: usvg::Options,
+    resolver: FontdbResolver,
+    faces: Vec<FaceInfo>,
+    sans_serif: String,
+    serif: String,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let mut fonts = Database::new();
+        fonts.load_font_data(BADGE_FONTS.to_vec());
+        // Model a host with a missing generic alias but an installed fallback family.
+        let sans_faces: Vec<_> = fonts
+            .faces()
+            .filter(|face| face.families[0].0 == TEST_SANS)
+            .cloned()
+            .collect();
+        assert_eq!(sans_faces.len(), 2);
+        for mut face in sans_faces {
+            face.families[0].0 = FALLBACK_SANS.to_owned();
+            fonts.push_face_info(face);
+        }
+        configure_sans_serif(&mut fonts);
+        let sans_serif = fonts.family_name(&Family::SansSerif).to_owned();
+        let serif = fonts.family_name(&Family::Serif).to_owned();
+        let faces: Vec<_> = fonts.faces().cloned().collect();
+        let fonts = Arc::new(fonts);
+        let resolver = FontdbResolver::new({
+            let fonts = Arc::clone(&fonts);
+            move || fonts
+        });
+        Self {
+            options: usvg::Options::default(),
+            resolver,
+            faces,
+            sans_serif,
+            serif,
+        }
+    }
+
+    fn parse(&self, source: &str) -> Tree {
+        let resolvers = Resolvers {
+            font: &self.resolver,
+            ..Resolvers::default()
+        };
+        Tree::from_str(source, &self.options, &resolvers).unwrap()
+    }
+}
+
 #[test]
 fn svg_badge_honors_text_anchor_and_length() {
-    let tree = Tree::from_str(STATUS_BADGE, &fixture_options()).unwrap();
+    let fixture = Fixture::new();
+    let tree = fixture.parse(STATUS_BADGE);
     let mut remaining = 96 * 20 * 4;
     let frame = rasterize(&tree, &Limits::default(), &mut remaining).unwrap();
     let pixels = frame.buffer();
@@ -47,27 +100,25 @@ fn svg_badge_honors_text_anchor_and_length() {
 
 #[test]
 fn svg_badge_shapes_ligatures_and_falls_back_for_missing_glyphs() {
-    let options = fixture_options();
-    assert_eq!(
-        options.fontdb.family_name(&Family::SansSerif),
-        FALLBACK_SANS
-    );
-    let tree = Tree::from_str(RELEASE_BADGE, &options).unwrap();
+    let fixture = Fixture::new();
+    assert_eq!(fixture.sans_serif, FALLBACK_SANS);
+    assert_eq!(fixture.serif, FALLBACK_SANS);
+    let tree = fixture.parse(RELEASE_BADGE);
     let label = glyphs(&tree, "label");
     let shaped: Vec<_> = label.iter().map(|glyph| glyph.text.as_str()).collect();
     assert_eq!(shaped, ["v", "e", "r", "i", "fi", "e", "d"]);
     for glyph in label {
-        assert_face(&tree, glyph, TEST_SANS, Weight::NORMAL);
+        assert_face(&tree, &fixture.faces, glyph, TEST_SANS, Weight::NORMAL);
     }
 
     let version = glyphs(&tree, "version");
     let [letter, digit, symbol] = version.as_slice() else {
         panic!("expected a letter, a digit and a check mark");
     };
-    assert_face(&tree, letter, FALLBACK_SANS, Weight::BOLD);
-    assert_face(&tree, digit, FALLBACK_SANS, Weight::BOLD);
+    assert_face(&tree, &fixture.faces, letter, FALLBACK_SANS, Weight::BOLD);
+    assert_face(&tree, &fixture.faces, digit, FALLBACK_SANS, Weight::BOLD);
     assert_eq!(symbol.text, "✓");
-    assert_face(&tree, symbol, TEST_SYMBOLS, Weight::NORMAL);
+    assert_face(&tree, &fixture.faces, symbol, TEST_SYMBOLS, Weight::NORMAL);
     assert!(digit.transform().tx < symbol.transform().tx);
 
     let mut remaining = 110 * 20 * 4;
@@ -75,23 +126,6 @@ fn svg_badge_shapes_ligatures_and_falls_back_for_missing_glyphs() {
     assert!(frame.buffer().enumerate_pixels().any(|(x, _, pixel)| {
         x as f32 >= symbol.transform().tx && pixel.0[..3].iter().all(|&c| c > 220)
     }));
-}
-
-fn fixture_options() -> usvg::Options<'static> {
-    let mut fonts = Database::new();
-    fonts.load_font_data(BADGE_FONTS.to_vec());
-    // Model a host with a missing generic alias but an installed fallback family.
-    let sans_faces: Vec<_> = fonts
-        .faces()
-        .filter(|face| face.families[0].0 == TEST_SANS)
-        .cloned()
-        .collect();
-    assert_eq!(sans_faces.len(), 2);
-    for mut face in sans_faces {
-        face.families[0].0 = FALLBACK_SANS.to_owned();
-        fonts.push_face_info(face);
-    }
-    render_options(fonts)
 }
 
 fn glyphs<'a>(tree: &'a Tree, id: &str) -> Vec<&'a PositionedGlyph> {
@@ -104,9 +138,17 @@ fn glyphs<'a>(tree: &'a Tree, id: &str) -> Vec<&'a PositionedGlyph> {
         .collect()
 }
 
-fn assert_face(tree: &Tree, glyph: &PositionedGlyph, family: &str, weight: Weight) {
-    let face = tree.fontdb().face(glyph.font).unwrap();
+fn assert_face(
+    tree: &Tree,
+    faces: &[FaceInfo],
+    glyph: &PositionedGlyph,
+    family: &str,
+    weight: Weight,
+) {
+    let index = usize::try_from(glyph.font.0).unwrap();
+    let face = &faces[index];
     assert_eq!(face.families[0].0, family, "glyph {}", glyph.text);
     assert_eq!(face.weight, weight, "glyph {}", glyph.text);
     assert_ne!(glyph.id.0, 0, "missing glyph {}", glyph.text);
+    assert!(tree.font(glyph.font).is_some(), "glyph {}", glyph.text);
 }
