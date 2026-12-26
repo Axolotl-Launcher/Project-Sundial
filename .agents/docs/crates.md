@@ -176,6 +176,10 @@ full-sized slots, keep longer ranges on the first response and its warm
 peer. Start five disjoint ranges, or eight when the first headers arrive
 within 450 ms. Compare progress among connections started together.
 When slow streams make similar progress, split the unwritten suffixes.
+On the third sample, compare the last interval on the leading pair as
+well. If they advance at similar rates and the next three streams are
+moving together, expand before all five have similar byte counts.
+A stalled pair or a burst on one connection cannot trigger this shortcut.
 Give larger pieces to earlier groups to compensate for connection setup.
 Keep new stripes at least a third of the normal minimum size for a
 single file at the end of a batch. A warm connection can still help

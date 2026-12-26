@@ -106,8 +106,9 @@ impl Ramp {
         if self.next.is_none_or(|t| now < t) {
             return capped.map_or(self.width, |limit| self.width.min(limit));
         }
-        if let Some(opening) = self.opening {
-            self.apply(opening.assess(work, segments, now - self.start), now);
+        if let Some(opening) = &mut self.opening {
+            let decision = opening.assess(work, segments, now - self.start);
+            self.apply(decision, now);
             return self.width;
         }
         let left = work.unwritten() + segments.unwritten();
@@ -179,6 +180,9 @@ impl Ramp {
         self.measured = now;
         self.startup = None;
         self.baseline = None;
+        if let Some(opening) = &mut self.opening {
+            opening.reset_sample();
+        }
         self.next = Some(now + SAMPLE);
     }
 

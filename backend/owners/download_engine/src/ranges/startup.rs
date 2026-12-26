@@ -26,6 +26,7 @@ pub(super) struct Opening {
     width: usize,
     total: u64,
     size: usize,
+    previous: [u64; 2],
 }
 
 pub(super) fn opening(profile: &Profile, total: u64, count: usize) -> Schedule {
@@ -42,6 +43,7 @@ impl Opening {
             width,
             total,
             size: GROUP,
+            previous: [0; 2],
         })
     }
 
@@ -90,8 +92,12 @@ impl Opening {
         parts
     }
 
+    pub(super) fn reset_sample(&mut self) {
+        self.previous = [0; 2];
+    }
+
     pub(super) fn assess(
-        self,
+        &mut self,
         work: &mut Schedule,
         segments: &Segments,
         elapsed: Duration,
@@ -104,13 +110,19 @@ impl Opening {
         }
         let moved = std::array::from_fn(|i| group[i].copied());
         let decision = self.classify(moved, elapsed);
+        self.previous = [moved[0], moved[1]];
         let Decision::Expand(width) = decision else {
             return decision;
         };
         // Allow for the slow start of a cold connection as well as the
         // wait for the preceding group. Bound the lead on very fast paths.
         let step = (moved[0] as f64 * 1.25 / elapsed.as_secs_f64()) as u64;
-        let step = step.clamp(96 * KIB, 216 * KIB);
+        let lead = if faster_group(elapsed, moved[0].max(moved[1])) {
+            600 * KIB
+        } else {
+            216 * KIB
+        };
+        let step = step.clamp(96 * KIB, lead);
         for (i, (stream, count)) in group.iter().zip(self.shares(width)).enumerate() {
             release(work, stream, count, segments.opening_floor(), step, i);
         }
@@ -131,6 +143,27 @@ impl Opening {
         }
     }
 
+    // Similar totals alone can hide one accelerating stream. Compare the
+    // last interval as well. A large burst is still consistent with a
+    // shared path leaving slow start.
+    fn steady_pair(self, head: u64, warm: u64) -> bool {
+        let x = head.saturating_sub(self.previous[0]);
+        let y = warm.saturating_sub(self.previous[1]);
+        let high = x.max(y);
+        (1..=320 * KIB).contains(&high) && x.min(y) * 3 >= high * 2
+    }
+
+    fn expand(self, fastest: u64, fast: bool) -> Decision {
+        // Earlier expansion gives cold connections more time to
+        // catch up, so they can take smaller shares of the file.
+        let slots = if fast {
+            self.total / (fastest + fastest / 4)
+        } else {
+            self.total / fastest / 2
+        };
+        Decision::Expand(slots.clamp((self.size * 2) as u64, self.width as u64) as usize)
+    }
+
     fn classify(self, [head, warm, a, b, c]: [u64; GROUP], elapsed: Duration) -> Decision {
         let fastest = head.max(warm);
         if elapsed < Duration::from_millis(900) {
@@ -141,15 +174,16 @@ impl Opening {
         // Compare peers launched together. On a fast shared path they may
         // all be slow while the first connection is still accelerating.
         let uniform = low > 0 && high - low <= (low / 2).max(24 * KIB);
-        let close = head.min(warm) >= fastest / 2 && (fastest < 384 * KIB || low >= fastest / 3);
+        // At the third sample the cold peers may have received only a
+        // few records. Let a steady leading pair unlock the next group.
+        let fast =
+            faster_group(elapsed, fastest) && low >= fastest / 16 && self.steady_pair(head, warm);
+        let close =
+            head.min(warm) >= fastest / 2 && (fast || fastest < 384 * KIB || low >= fastest / 3);
         let late = elapsed >= Duration::from_secs(2);
         let caught_up = fastest < 128 * KIB && low >= fastest / 4;
         if uniform && fastest >= 64 * KIB && (close || caught_up || late && low >= fastest / 3) {
-            // Leave at least two samples' worth of work for a new connection.
-            let slots = self.total / fastest / 2;
-            return Decision::Expand(
-                slots.clamp((self.size * 2) as u64, self.width as u64) as usize
-            );
+            return self.expand(fastest, fast);
         }
         // A slow return path delays ACKs on every stream. Repeatedly
         // splitting the tail then crowds out the ACKs of the first group.
@@ -162,6 +196,10 @@ impl Opening {
         }
         Decision::Sample
     }
+}
+
+fn faster_group(elapsed: Duration, fastest: u64) -> bool {
+    elapsed < Duration::from_millis(1200) && (384 * KIB..640 * KIB).contains(&fastest)
 }
 
 // Leave the head start on the active connection. Only publish the suffix

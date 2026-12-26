@@ -52,6 +52,51 @@ fn compare_peers_that_started_together_before_expanding() {
 }
 
 #[test]
+fn a_steady_pair_can_split_before_the_cold_peers_catch_up() {
+    let p = policy(64);
+    let mut plan = Opening::new(&p, 32 * MIB).unwrap();
+    let (mut work, segments) = group(plan, &p);
+    let record = |sample: [u64; GROUP]| {
+        for (stream, n) in segments.opening(GROUP).unwrap().iter().zip(sample) {
+            stream.record_written_for_test(stream.request().start + n * KIB);
+        }
+    };
+    record([240, 128, 64, 64, 48]);
+    assert_eq!(
+        plan.assess(&mut work, &segments, Duration::from_millis(600)),
+        Decision::Sample
+    );
+    record([512, 320, 80, 64, 64]);
+    assert_eq!(
+        plan.assess(&mut work, &segments, Duration::from_millis(900)),
+        Decision::Expand(51)
+    );
+    assert_eq!(std::iter::from_fn(|| work.next()).count(), 51 - GROUP);
+}
+
+#[test]
+fn bursts_pauses_and_uneven_growth_do_not_trigger_early_expansion() {
+    let mut plan = Opening::new(&policy(64), 32 * MIB).unwrap();
+    let moved = [512, 320, 64, 64, 64].map(|n| n * KIB);
+    let elapsed = Duration::from_millis(900);
+    for previous in [[128, 32], [512, 320], [256, 224]] {
+        plan.previous = previous.map(|n| n * KIB);
+        assert_eq!(plan.classify(moved, elapsed), Decision::Sample);
+    }
+    plan.previous = [240 * KIB, 96 * KIB];
+    assert_eq!(
+        plan.classify(moved, Duration::from_millis(1200)),
+        Decision::Sample
+    );
+    assert_eq!(
+        plan.classify([512, 320, 16, 16, 16].map(|n| n * KIB), elapsed),
+        Decision::Sample
+    );
+    plan.reset_sample();
+    assert_eq!(plan.classify(moved, elapsed), Decision::Sample);
+}
+
+#[test]
 fn group_progress_prevents_another_round_of_splits_on_a_narrow_uplink() {
     let plan = Opening::new(&policy(32), 16 * MIB).unwrap();
     let elapsed = Duration::from_millis(2100);
@@ -122,13 +167,20 @@ fn a_slow_opening_keeps_every_byte_once_across_odd_sizes_and_widths() {
 fn check_partition(width: usize, total: u64, tail: bool) {
     let p = policy(width);
     for size in [GROUP, QUICK] {
-        let plan = Opening { width, total, size };
+        let plan = Opening {
+            width,
+            total,
+            size,
+            previous: [0; 2],
+        };
         check_layout(plan, &p, tail);
     }
 }
 
-fn check_layout(plan: Opening, p: &Profile, tail: bool) {
-    let Opening { width, total, size } = plan;
+fn check_layout(mut plan: Opening, p: &Profile, tail: bool) {
+    let Opening {
+        width, total, size, ..
+    } = plan;
     let (mut work, mut segments) = group(plan, p);
     segments.endgame(tail);
     let decision = plan.assess(&mut work, &segments, Duration::from_millis(900));
@@ -177,7 +229,7 @@ fn no_split_may_reopen_a_protected_prefix_or_race_a_closed_stream() {
 fn a_missing_initial_stream_preserves_the_schedule() {
     let p = policy(32);
     let total = 16 * MIB;
-    let plan = Opening::new(&p, total).unwrap();
+    let mut plan = Opening::new(&p, total).unwrap();
     let (mut work, mut segments) = group(plan, &p);
     let first = segments.opening(GROUP).unwrap()[0].clone();
     segments.finish(&first);
