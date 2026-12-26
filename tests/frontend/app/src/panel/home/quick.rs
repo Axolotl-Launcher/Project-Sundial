@@ -62,7 +62,17 @@ fn click_world(test: &mut VisualTestContext, owner: &Path, action: &'static str)
     });
     test.simulate_mouse_move(button.center(), None, Modifiers::default());
     test.run_until_parked();
-    test.update(|window, cx| window.draw(cx).clear(cx));
+    let button = test.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        accessibility_snapshots(window)
+            .into_iter()
+            .find(|n| {
+                n.path().last() == Some(&gpui::ElementId::from(action))
+                    && n.path().contains(&gpui::ElementId::Name(id.clone().into()))
+            })
+            .unwrap()
+            .bounds()
+    });
     test.simulate_click(button.center(), Modifiers::default());
     test.run_until_parked();
 }
@@ -155,6 +165,9 @@ fn shared_saves_appear_once_and_offer_only_versions_using_that_directory() {
     with_home(data, |test, view| {
         let owner = view.read_with(test, |panel, _| shared_owner(panel));
         click_world(test, &owner, "choose-world-instance");
+        let row = version_item(test);
+        test.simulate_mouse_move(row.center(), None, Modifiers::default());
+        test.run_until_parked();
         let row = version_item(test);
         test.simulate_click(row.center(), Modifiers::default());
         test.run_until_parked();
