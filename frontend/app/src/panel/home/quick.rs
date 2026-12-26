@@ -65,10 +65,14 @@ impl RootView {
             .selected()
             .map(|entry| entry.location().directory());
         let quick = &mut self.home.quick;
-        if path != quick.selected.as_deref() {
+        let changed = path != quick.selected.as_deref();
+        if changed {
             quick.selected = path.map(PathBuf::from);
             quick.statuses.clear();
             quick.checking = None;
+        }
+        // The Recent tab spans every instance, so a selection keeps its list position.
+        if changed && quick.tab != Tab::Recent {
             quick.scroll.set_offset(Point::default());
         }
         self.refresh_inventories(rescan, cx);

@@ -241,3 +241,37 @@ fn go(test: &mut VisualTestContext, view: &Entity<RootView>, page: crate::panel:
     test.update(|window, cx| view.update(cx, |root, cx| root.select_page(page, window, cx)));
     test.run_until_parked();
 }
+
+#[test]
+fn selecting_an_instance_keeps_the_recent_list_position() {
+    let tmp = crate::test_tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(tmp.path()).unwrap();
+    let profiles = data.path(DataPath::Profiles);
+    for name in ["One", "Two", "Three", "Four", "Five", "Six"] {
+        profile::create(profiles, name, Game::new("1.21.1")).unwrap();
+    }
+    with_home(data, |test, view| {
+        test.simulate_resize(axlauncher_ui::size(px(1100.), px(850.)));
+        test.run_until_parked();
+        test.update(|w, cx| w.draw(cx).clear(cx));
+        let max = view.read_with(test, |root, _| root.home.quick.scroll.max_offset().y);
+        assert!(max > px(0.), "the recent list should overflow: {max:?}");
+        let offset = gpui::point(px(0.), -max);
+        view.update(test, |root, _| root.home.quick.scroll.set_offset(offset));
+        test.update(|w, cx| w.draw(cx).clear(cx));
+        let target = view.read_with(test, |root, _| {
+            root.instances
+                .entries()
+                .map(|instance| instance.location().directory().to_path_buf())
+                .find(|directory| !root.instances.is_selected(directory))
+                .unwrap()
+        });
+        view.update(test, |root, cx| root.select_instance(target, cx));
+        test.run_until_parked();
+        test.update(|w, cx| w.draw(cx).clear(cx));
+        assert_eq!(
+            view.read_with(test, |root, _| root.home.quick.scroll.offset().y),
+            offset.y
+        );
+    });
+}
