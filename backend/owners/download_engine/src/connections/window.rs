@@ -14,6 +14,7 @@ pub(crate) struct Window {
     increased_from: Option<usize>,
     slow_start: bool,
     completed: usize,
+    batch_successes: usize,
     tiny: usize,
     failures: usize,
     asset_failure: Option<url::Origin>,
@@ -36,6 +37,7 @@ impl Window {
             increased_from: None,
             slow_start: true,
             completed: 0,
+            batch_successes: 0,
             tiny: 0,
             failures: 0,
             asset_failure: None,
@@ -68,6 +70,25 @@ impl Window {
     pub fn record_complete(&mut self, tiny: bool) {
         self.completed += 1;
         self.tiny += usize::from(tiny);
+        let can_expand = tiny
+            && self.assets
+            && self.slow_start
+            && self.saturated
+            && self.frozen.is_none()
+            && self.size < self.cap
+            && self.failures == 0
+            && self.asset_failure.is_none()
+            && Instant::now() >= self.hold;
+        if !can_expand {
+            return;
+        }
+        self.batch_successes += 1;
+        if self.batch_successes >= self.size.div_ceil(2) {
+            self.batch_successes = 0;
+            self.increased_from = Some(self.size);
+            self.size = self.size.saturating_mul(2).min(self.cap);
+            self.saturated = false;
+        }
     }
     pub fn begin_assets(&mut self) -> bool {
         if self.assets || self.frozen.is_some() || !self.slow_start {
@@ -130,6 +151,7 @@ impl Window {
         let saturated = std::mem::take(&mut self.saturated);
         let completed = std::mem::take(&mut self.completed);
         self.tiny = 0;
+        self.batch_successes = 0;
         self.bytes = 0;
         self.start = now;
         if !(queued || saturated) || self.frozen.is_some() {

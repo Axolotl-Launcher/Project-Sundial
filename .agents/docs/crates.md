@@ -103,11 +103,14 @@ the admission lane. Loader installers, pack archives and individual content
 files have priority. When both other lanes have waiters, regular downloads
 and pack files alternate. Diagnostics use the regular lane.
 
-The default ceiling is 256 requests. The shared window starts at 32 and
-the first asset batch raises the initial window to 64 during slow start,
-subject to the ceiling. Count completed files for batches dominated by tiny
-files and bytes otherwise. Evaluate once a second, or after 250 ms and at
-least 32 tiny completions during asset slow start. Remember saturation
+The default ceiling is 256 requests. The shared window starts at 32.
+During slow start, assets, content batches on high-capacity hosts and
+files eligible for more than 32 requests can raise it to 64. When saturated,
+an error-free batch can double the window after half a window of tiny
+completions in one interval. Always observe the configured ceiling.
+Count completed files for batches dominated by tiny files and bytes
+otherwise. Evaluate once a second, or after 250 ms and at least 32 tiny
+completions during asset slow start. Remember saturation
 between evaluations. A busy error-free window can trial more slots even
 at a steady rate. Revert gains below 5% and hold for five seconds.
 Isolated asset errors go to the origin circuit while work continues.
