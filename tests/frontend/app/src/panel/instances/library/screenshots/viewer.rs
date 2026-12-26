@@ -98,3 +98,36 @@ fn screenshot_arrows_slide_the_image_in_both_directions_and_reset_zoom() {
     assert_eq!(image_bounds(&mut window), fitted);
     app.quit();
 }
+
+#[test]
+fn screenshot_gallery_releases_thumbnails_and_recovers_from_oversized_replacements() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    let directory = first_directory(&app, &view).join("screenshots");
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("Frame.png");
+    image::RgbaImage::new(8193, 1).save(&path).unwrap();
+    click(&mut window, "navigate-screenshots");
+    wait_for(&mut window, "thumbnail-broken-0");
+    click(&mut window, "screenshot:Frame.png");
+    wait_for(&mut window, "screenshot-broken");
+    window.simulate_keystrokes("escape");
+    window.run_until_parked();
+
+    // A small RGBA PNG is encoded unchanged for the thumbnail and copied for the viewer.
+    image::RgbaImage::new(50, 30).save(&path).unwrap();
+    let encoded = std::sync::Arc::new(gpui::Image::from_bytes(
+        gpui::ImageFormat::Png,
+        std::fs::read(&path).unwrap(),
+    ));
+    click(&mut window, "screenshots-refresh");
+    wait_for(&mut window, "thumbnail-0");
+    click(&mut window, "screenshot:Frame.png");
+    wait_for(&mut window, "instance-shot-preview");
+    window.simulate_keystrokes("escape");
+    click(&mut window, "navigate-instances");
+    window.run_until_parked();
+    assert!(!app.read(|cx| encoded.is_asset_cached(cx)));
+    app.quit();
+}
