@@ -138,6 +138,7 @@ fn open_result(record: UploadRecord, window: &mut Window, cx: &mut App) {
             }))
             .children(deleted.then(|| Label::new(tr(cx, "crash.deleted")).id("log-share-deleted")))
             .overflow_y_scrollbar()
+            .py_1()
             .max_h_96();
         let footer = DialogFooter::new()
             .child(
@@ -179,6 +180,7 @@ pub(super) fn open_history(window: &mut Window, cx: &mut App) {
                 .children(empty.then(|| Label::new(tr(cx, "log-share.history-empty"))))
                 .children(rows)
                 .overflow_y_scrollbar()
+                .py_1()
                 .max_h_96(),
         )
     });

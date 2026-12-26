@@ -100,6 +100,7 @@ impl ExportPage {
             cx.listener(|page, path: &String, _, cx| page.open_folder(path.clone(), cx)),
             cx,
         )
+        .px_1()
     }
 
     pub(super) fn open_folder(&mut self, folder: String, cx: &mut Context<'_, Self>) {

@@ -6,10 +6,9 @@
 use axlauncher_core::desktop::settings::{LauncherLanguage, MaximumHeap};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, AsyncWindowContext, Button, ButtonVariants, ClickEvent, Context,
-    DialogEntrance, Disableable, Entity, InputEvent, InputState, IntoElement, Label, NumberInput,
-    RadioGroup, Render, Slider, SliderEvent, SliderState, WeakEntity, Window, WindowExt, h_flex,
-    v_flex,
+    ActiveTheme, App, AsyncWindowContext, Button, ButtonVariants, ClickEvent, Context, Disableable,
+    Entity, InputEvent, InputState, IntoElement, Label, NumberInput, RadioGroup, Render, Slider,
+    SliderEvent, SliderState, WeakEntity, Window, WindowExt, h_flex, open_quiet_dialog, v_flex,
 };
 
 use crate::i18n::{interpolate, language, text, tr};
@@ -60,11 +59,10 @@ pub(in crate::panel) fn open(
             cx,
         )
     });
-    window.open_dialog(cx, move |dialog, _, cx| {
+    open_quiet_dialog(window, cx, move |dialog, _, cx| {
         let confirm = editor.clone();
         let dismiss = editor.clone();
         dialog
-            .entrance(DialogEntrance::FadeSlide)
             .title(target.title(language(cx)))
             .overlay_closable(false)
             .on_ok(move |_, window, cx| {

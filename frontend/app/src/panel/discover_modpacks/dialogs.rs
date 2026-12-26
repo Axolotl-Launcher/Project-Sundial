@@ -7,8 +7,9 @@ use axlauncher_core::desktop::settings::SettingsSnapshot;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{ActiveTheme, Label};
 use axlauncher_ui::{
-    App, ConfirmationKind, Context, Dialog, DialogFooter, Entity, WeakEntity, Window, WindowExt,
-    open_quiet_confirmation, open_quiet_dialog, primary_button, rems, secondary_button, v_flex,
+    App, ConfirmationKind, Context, DialogFooter, Entity, QuietDialog, WeakEntity, Window,
+    WindowExt, open_quiet_confirmation, open_quiet_dialog, primary_button, rems, secondary_button,
+    v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -146,13 +147,13 @@ impl RootView {
     }
 
     fn options_dialog(
-        dialog: Dialog,
+        dialog: QuietDialog,
         attempts: &Entity<ModpackAttempts>,
         root: &WeakEntity<Self>,
         key: AttemptKey,
         window: &mut Window,
         cx: &mut App,
-    ) -> Dialog {
+    ) -> QuietDialog {
         let Some(attempt) = attempts.read(cx).get(key) else {
             return dialog;
         };
@@ -188,12 +189,12 @@ impl RootView {
 }
 
 fn files_dialog(
-    dialog: Dialog,
+    dialog: QuietDialog,
     manual: &Entity<ManualDownloads>,
     can_skip: bool,
     update: impl Fn(FileAction, &mut App) + Clone + 'static,
     cx: &mut App,
-) -> Dialog {
+) -> QuietDialog {
     let rows = ManualDownloads::catalog_rows(manual, cx);
     let state = manual.read(cx);
     let picking = state.picking();

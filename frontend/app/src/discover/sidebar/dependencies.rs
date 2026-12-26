@@ -170,7 +170,6 @@ impl Dependencies {
             .tooltip(labels[selected].clone())
             .w_full()
             .min_w_0()
-            .overflow_hidden()
             .icon(DesignIcon::ChevronDown);
         release_menu(trigger, labels, selected, owner)
     }
@@ -329,6 +328,7 @@ impl Render for Dependencies {
                 .max_h(px(296.))
                 .overflow_y_scrollbar()
                 .gap_1()
+                .py_1()
                 .children(rows),
         )
     }
