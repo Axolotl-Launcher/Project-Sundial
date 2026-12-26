@@ -16,22 +16,19 @@ impl SourceFetch for Catalogs {
         request: &SearchRequest,
     ) -> Result<SourceWindow, String> {
         let term = term.to_owned();
-        let target = request.target.as_ref();
         match cursor {
             Cursor::Modrinth(offset) if self.has_data_root => {
-                modrinth::search_window(term, request.kind, target, request.order, offset)
+                modrinth::search_window(term, request, offset)
                     .await
                     .map_err(|error| error.to_string())
             }
             Cursor::Modrinth(_) => {
                 Err("Set a launcher data directory before querying Modrinth.".into())
             }
-            Cursor::CurseForge(page) => {
-                curseforge::search_window(term, request.kind, target, request.order, page)
-                    .await
-                    .map_err(|error| error.to_string())
-            }
-            Cursor::BbsMc(offset) => bbsmc::search_window(term, request.order, offset).await,
+            Cursor::CurseForge(page) => curseforge::search_window(term, request, page)
+                .await
+                .map_err(|error| error.to_string()),
+            Cursor::BbsMc(offset) => bbsmc::search_window(term, request, offset).await,
         }
     }
 
@@ -41,12 +38,11 @@ impl SourceFetch for Catalogs {
         ids: Vec<String>,
         request: &SearchRequest,
     ) -> Result<Vec<ProjectSummary>, String> {
-        let target = request.target.as_ref();
         match provider {
-            Provider::Modrinth => modrinth::local_projects(ids, request.kind, target)
+            Provider::Modrinth => modrinth::local_projects(ids, request)
                 .await
                 .map_err(|error| error.to_string()),
-            Provider::CurseForge => curseforge::local_projects(ids, request.kind, target)
+            Provider::CurseForge => curseforge::local_projects(ids, request)
                 .await
                 .map_err(|error| error.to_string()),
             Provider::BbsMc => Ok(Vec::new()),

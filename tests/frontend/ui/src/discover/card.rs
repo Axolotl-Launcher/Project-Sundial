@@ -3,39 +3,76 @@
 
 use super::*;
 #[cfg(feature = "test-support")]
-use crate::{Context, Hsla, Render, Window, kit::TestAppContext, point};
+use crate::{
+    Context, Hsla, Modifiers, Render,
+    kit::{TestAppContext, VisualTestContext},
+    point,
+};
 
 #[test]
 fn grid_cards_follow_the_reference_metrics() {
-    assert_eq!((CARD_RADIUS, CARD_INSET), (px(19.), px(6.)));
-    assert_eq!((COVER_HEIGHT, COVER_RADIUS), (px(158.), px(14.)));
+    assert_eq!((CARD_RADIUS, CARD_INSET), (px(20.), px(6.)));
+    assert_eq!((COVER_HEIGHT, COVER_RADIUS), (px(160.), px(15.)));
+    assert_eq!(COVER_BOTTOM_RADIUS, px(8.));
     assert_eq!(
         (BADGE_SIZE, BADGE_RADIUS, BADGE_RING),
-        (px(60.), px(16.), px(3.))
+        (px(50.), px(15.), px(3.))
     );
-    assert_eq!((PILL_HEIGHT, PILL_RADIUS), (px(36.), px(18.)));
+    assert_eq!((PILL_HEIGHT, PILL_RADIUS), (px(34.), px(17.)));
+    assert_eq!(MARKER_HEIGHT, px(26.));
+    assert_eq!(FALLBACK_ICON, px(72.));
 }
 
 #[test]
-fn the_icon_and_action_straddle_the_cover_edge() {
-    let cover_bottom = CARD_INSET + COVER_HEIGHT;
-    let badge_top = cover_bottom - BADGE_OVERLAP;
-    assert!(badge_top < cover_bottom && badge_top + BADGE_SIZE > cover_bottom);
-    // The text starts below the part of the icon that hangs under the cover.
-    assert!(CARD_BODY_TOP >= BADGE_SIZE - BADGE_OVERLAP);
-    let pill_top = cover_bottom - PILL_HEIGHT / 2. - PILL_BOTTOM;
-    assert!(pill_top < cover_bottom && pill_top + PILL_HEIGHT > cover_bottom);
+fn the_title_sits_next_to_the_overlapping_icon_in_both_densities() {
+    assert_eq!(BADGE_OVERLAP, px(26.));
+    assert!(project_card_height(true) < project_card_height(false));
+    for compact in [false, true] {
+        let cover_bottom = CARD_INSET + project_cover_height(compact);
+        let badge_bottom = cover_bottom - BADGE_OVERLAP + BADGE_SIZE + BADGE_RING;
+        let title_top = cover_bottom + CARD_BODY_TOP;
+        assert!(badge_bottom > title_top && badge_bottom <= title_top + CARD_TITLE_LINE);
+        let facts_bottom =
+            title_top + CARD_TITLE_LINE + CARD_SUMMARY_LINE + CARD_META_LINE + px(8.);
+        assert!(facts_bottom < project_card_height(compact));
+    }
+}
+
+#[test]
+fn fallback_tint_depends_on_the_entire_name() {
+    let original = name_color("Axolotl");
+    assert_eq!(original, name_color("Axolotl"));
+    assert_ne!(original, name_color("Axolotl Plus"));
 }
 
 #[cfg(feature = "test-support")]
+#[derive(Default)]
 struct ResultCard {
     selected: bool,
+    opens: usize,
+    installs: usize,
 }
 
 #[cfg(feature = "test-support")]
 impl Render for ResultCard {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        div().child(project_card("result", self.selected, false, cx).size(px(80.)))
+    fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let card = project_card("result", self.selected, false, window, cx);
+        let install = div()
+            .id("install")
+            .size(px(20.))
+            .bg(cx.theme().primary)
+            .on_click(cx.listener(|view, _, _, cx| {
+                cx.stop_propagation();
+                view.installs += 1;
+            }));
+        let cover = project_cover(None, cx).children(card.action.map(|slot| slot.child(install)));
+        div().pt(px(8.)).child(
+            card.frame
+                .w(px(280.))
+                .h(project_card_height(false))
+                .on_click(cx.listener(|view, _, _, _| view.opens += 1))
+                .child(card.surface.child(cover)),
+        )
     }
 }
 
@@ -43,7 +80,10 @@ impl Render for ResultCard {
 #[test]
 fn hovering_keeps_the_result_close_to_its_normal_or_selected_fill() {
     let mut app = TestAppContext::single();
-    app.update(|cx| Palette::Dark.install(cx));
+    app.update(|cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+    });
     let dark = Palette::Dark;
     let light = Palette::Light;
     for (palette, selected, expected) in [
@@ -52,15 +92,20 @@ fn hovering_keeps_the_result_close_to_its_normal_or_selected_fill() {
         (light, false, light.colors().card),
         (light, true, light.colors().project_selected),
     ] {
-        let (_, test_window) = app.add_window_view(|_, _| ResultCard { selected });
+        let (_, test_window) = app.add_window_view(|_, _| ResultCard {
+            selected,
+            ..ResultCard::default()
+        });
         test_window.update(|window, cx| {
             palette.apply(cx);
-            window.simulate_mouse_move(point(px(120.), px(40.)), cx);
+            window.simulate_mouse_move(point(px(320.), px(40.)), cx);
             let rest = painted_card_fill(window, cx);
             assert_eq!(rest, Hsla::from(rgb(expected)));
+            assert_eq!(action_opacity(window), 0.);
 
             window.simulate_mouse_move(point(px(40.), px(40.)), cx);
             let hovered = painted_card_fill(window, cx);
+            assert_eq!(action_opacity(window), 1.);
             let tint = (hovered.l - rest.l) / (cx.theme().foreground.l - rest.l);
             assert!(
                 (0.01..0.10).contains(&tint),
@@ -73,6 +118,16 @@ fn hovering_keeps_the_result_close_to_its_normal_or_selected_fill() {
 }
 
 #[cfg(feature = "test-support")]
+fn action_opacity(window: &Window) -> f32 {
+    window
+        .painted_quads()
+        .into_iter()
+        .find(|quad| quad.bounds.size.width.as_f32() == 20. * window.scale_factor())
+        .and_then(|quad| quad.background.as_solid())
+        .map_or(0., |color| color.a)
+}
+
+#[cfg(feature = "test-support")]
 fn painted_card_fill(window: &mut Window, cx: &mut App) -> Hsla {
     window.draw(cx).clear(cx);
     window
@@ -81,4 +136,132 @@ fn painted_card_fill(window: &mut Window, cx: &mut App) -> Hsla {
         .filter_map(|quad| quad.background.as_solid())
         .find(|fill| fill.a == 1.)
         .expect("the result card paints an opaque fill")
+}
+
+#[cfg(feature = "test-support")]
+fn hover_frame(window: &mut VisualTestContext) -> (Pixels, f32) {
+    window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let scale = window.scale_factor();
+        let card = window
+            .painted_quads()
+            .into_iter()
+            .find(|quad| quad.bounds.size.width.as_f32() == 280. * scale)
+            .expect("card surface");
+        (
+            px(card.bounds.top().as_f32() / scale),
+            action_opacity(window),
+        )
+    })
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn hover_reverses_from_the_current_frame_and_keeps_a_stationary_hit_target() {
+    let mut app = TestAppContext::single();
+    let duration = app.update(|cx| {
+        Palette::Light.install(cx);
+        cx.set_reduce_motion(false);
+        cx.theme().motion_tokens().duration_fast
+    });
+    let clock = app.executor();
+    let (_, window) = app.add_window_view(|_, _| ResultCard::default());
+    let outside = point(px(320.), px(40.));
+    let bottom = point(px(40.), px(8.) + project_card_height(false) - px(1.));
+    window.simulate_mouse_move(outside, None, Modifiers::default());
+    let rest = hover_frame(window);
+    assert_eq!(rest, (px(8.), 0.));
+    window.simulate_mouse_move(bottom, None, Modifiers::default());
+    assert_eq!(hover_frame(window), rest);
+    clock.advance_clock(duration / 4);
+    let entering = hover_frame(window);
+    assert!(entering.1 > 0. && entering.1 < 1.);
+    window.simulate_mouse_move(outside, None, Modifiers::default());
+    assert_eq!(hover_frame(window), entering);
+    clock.advance_clock(duration / 8);
+    let leaving = hover_frame(window);
+    assert!(leaving.1 > 0. && leaving.1 < entering.1);
+    window.simulate_mouse_move(bottom, None, Modifiers::default());
+    assert_eq!(hover_frame(window), leaving);
+    clock.advance_clock(duration);
+    let raised = (rest.0 - px(2.), 1.);
+    assert_eq!(hover_frame(window), raised);
+    window.simulate_mouse_move(bottom, None, Modifiers::default());
+    clock.advance_clock(duration);
+    assert_eq!(hover_frame(window), raised);
+    window.simulate_mouse_move(outside, None, Modifiers::default());
+    assert_eq!(hover_frame(window), raised);
+    clock.advance_clock(duration / 2);
+    let fading = hover_frame(window);
+    assert!(fading.1 > 0. && fading.1 < 0.5);
+    clock.advance_clock(duration / 2);
+    assert_eq!(hover_frame(window), rest);
+    app.quit();
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn a_hidden_install_action_does_not_intercept_the_card_click() {
+    let mut app = TestAppContext::single();
+    let duration = app.update(|cx| {
+        Palette::Light.install(cx);
+        cx.set_reduce_motion(false);
+        cx.theme().motion_tokens().duration_fast
+    });
+    let clock = app.executor();
+    let (card, window) = app.add_window_view(|_, _| ResultCard::default());
+    let button = point(px(254.), px(154.));
+    assert_eq!(hover_frame(window).1, 0.);
+    window.simulate_mouse_move(button, None, Modifiers::default());
+    assert_eq!(hover_frame(window).1, 0.);
+    window.simulate_click(button, Modifiers::default());
+    window.update(|_, cx| assert_eq!(card.read(cx).opens, 1));
+    clock.advance_clock(duration);
+    assert_eq!(hover_frame(window).1, 1.);
+    window.simulate_click(button, Modifiers::default());
+    window.update(|_, cx| {
+        assert_eq!(card.read(cx).opens, 1);
+        assert_eq!(card.read(cx).installs, 1);
+    });
+    app.quit();
+}
+
+#[cfg(feature = "test-support")]
+struct CoverComparison;
+
+#[cfg(feature = "test-support")]
+impl Render for CoverComparison {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        v_flex()
+            .w(px(280.))
+            .child(instance_cover(None, cx))
+            .child(project_cover(None, cx))
+    }
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn instance_tiles_keep_their_original_cover_and_square_bottom_edge() {
+    let mut app = TestAppContext::single();
+    app.update(|cx| Palette::Light.install(cx));
+    let (_, window) = app.add_window_view(|_, _| CoverComparison);
+    window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        let scale = window.scale_factor();
+        let covers = window
+            .painted_quads()
+            .into_iter()
+            .filter(|quad| quad.bounds.size.width.as_f32() == 280. * scale)
+            .map(|quad| {
+                (
+                    quad.bounds.size.height.as_f32() / scale,
+                    quad.corner_radii.top_left.as_f32() / scale,
+                    quad.corner_radii.bottom_left.as_f32() / scale,
+                )
+            })
+            .collect::<Vec<_>>();
+        assert!(covers.contains(&(158., 14., 0.)));
+        assert!(covers.contains(&(160., 15., 8.)));
+    });
+    app.quit();
 }

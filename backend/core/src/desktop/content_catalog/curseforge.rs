@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_spi::curseforge::FileReleaseType;
+use axlauncher_spi::curseforge::{FileReleaseType, ModLoaderType};
 use url::Url;
 
 use super::super::curseforge::{
@@ -10,8 +10,8 @@ use super::super::curseforge::{
 };
 use super::{
     Cursor, Description, DescriptionFormat, Lookup, PAGE_SIZE, Page, PageCursor, ProjectDetails,
-    ProjectKind, ProjectSummary, Provider, Query, ReleaseChannel, SearchOrder, SearchTarget,
-    VersionFile, VersionSummary, identity::PairMap, lookup_summary, model::SourceWindow,
+    ProjectKind, ProjectSummary, Provider, Query, ReleaseChannel, SearchOrder, VersionFile,
+    VersionSummary, identity::PairMap, lookup_summary, model::SourceWindow,
 };
 
 pub(super) async fn query(pairs: &PairMap, query: Query) -> Result<Lookup, String> {
@@ -41,31 +41,81 @@ fn page_request(cursor: Option<PageCursor>) -> Result<PageRequest, String> {
 
 pub(super) async fn search_window(
     term: String,
-    kind: ProjectKind,
-    target: Option<&SearchTarget>,
-    order: SearchOrder,
+    search: &super::SearchRequest,
     page: PageRequest,
 ) -> Result<SourceWindow, CatalogError> {
-    let request = Search::new(term, page)?.with_class(kind.curseforge_class())?;
-    let request = match target {
-        Some(target) => request
+    let class = search.kind.curseforge_class();
+    let mut request = Search::new(term, page)?.with_class(class)?;
+    if let Some(target) = &search.target {
+        request = request
             .with_game_version(target.minecraft())?
-            .with_loaders(target.curseforge_loaders())?,
-        None => request,
-    };
-    let sort = match order {
+            .with_loaders(target.curseforge_loaders())?;
+    } else {
+        if let Some(game) = &search.filters.version {
+            request = request.with_game_version(game)?;
+        }
+        if let Some(loader) = search.filters.loader {
+            request = request.with_loaders(vec![loader_type(loader)?])?;
+        }
+    }
+    let tags = &search.filters.tags;
+    if !tags.is_empty() {
+        let ids: Vec<_> = DesktopCurseForge
+            .categories(Some(class))
+            .await?
+            .into_iter()
+            .filter(|category| matches_tag(&category.slug, tags))
+            .map(|category| category.id)
+            .collect();
+        if ids.is_empty() {
+            return Ok(SourceWindow {
+                total: 0,
+                next: None,
+                items: Vec::new(),
+            });
+        }
+        request = request.with_categories(ids)?;
+    }
+    let sort = match search.order {
         SearchOrder::Automatic => CurseForgeSort::Popularity,
         SearchOrder::Downloads => CurseForgeSort::TotalDownloads,
+        SearchOrder::Follows => CurseForgeSort::Rating,
+        SearchOrder::Updated => CurseForgeSort::LastUpdated,
+        SearchOrder::Newest => CurseForgeSort::ReleasedDate,
     };
     let page = DesktopCurseForge
         .search(request.with_sort(sort, SortOrder::Descending))
         .await?;
     let next = page.next_request().map(Cursor::CurseForge);
-    Ok(SourceWindow {
-        total: u64::from(page.accessible_count()),
-        next,
-        items: page.into_items().into_iter().map(project_summary).collect(),
-    })
+    let total = u64::from(page.accessible_count());
+    let mut items: Vec<_> = page.into_items().into_iter().map(project_summary).collect();
+    if search.order == SearchOrder::Follows {
+        items.sort_by_key(|project| std::cmp::Reverse(project.follows));
+    }
+    Ok(SourceWindow { total, next, items })
+}
+
+fn loader_type(slug: &str) -> Result<ModLoaderType, CatalogError> {
+    match slug {
+        "fabric" => Ok(ModLoaderType::Fabric),
+        "neoforge" => Ok(ModLoaderType::NeoForge),
+        "forge" => Ok(ModLoaderType::Forge),
+        "quilt" => Ok(ModLoaderType::Quilt),
+        _ => Err(CatalogError::InvalidRequest),
+    }
+}
+
+fn matches_tag(slug: &str, tags: &[&str]) -> bool {
+    let kind = match slug {
+        "adventure-and-rpg" | "adventure-rpg" => "adventure",
+        "small-light" => "lightweight",
+        "tech" => "technology",
+        "hardcore" => "challenging",
+        "combat-pvp" => "combat",
+        "performance" | "performance-optimization" => "optimization",
+        other => other,
+    };
+    tags.contains(&kind)
 }
 
 async fn project(
@@ -145,7 +195,17 @@ fn parse_id(id: &str) -> Result<u32, String> {
 }
 
 pub(super) fn project_summary(project: Mod) -> ProjectSummary {
+    let tags: Vec<_> = project
+        .latest_files
+        .iter()
+        .flat_map(|file| file.game_versions.iter().cloned())
+        .collect();
     ProjectSummary {
+        loaders: axlauncher_instance_content::targets::project_loaders(
+            &tags,
+            &project.latest_files_indexes,
+        ),
+        published: project.date_released.or(project.date_created),
         source: Provider::CurseForge,
         counterpart: None,
         id: project.id.to_string(),
@@ -187,9 +247,10 @@ pub(super) fn project_summary(project: Mod) -> ProjectSummary {
 
 pub(super) async fn local_projects(
     ids: Vec<String>,
-    kind: ProjectKind,
-    target: Option<&SearchTarget>,
+    search: &super::SearchRequest,
 ) -> Result<Vec<ProjectSummary>, CatalogError> {
+    let filters = &search.filters;
+    let loader = filters.loader.map(loader_type).transpose()?;
     let ids = ids
         .into_iter()
         .filter_map(|id| id.parse().ok())
@@ -198,30 +259,48 @@ pub(super) async fn local_projects(
     Ok(projects
         .into_iter()
         .filter(|project| {
-            project.class_id == Some(kind.curseforge_class())
-                && target.is_none_or(|target| matches_target(project, target))
+            project.class_id == Some(search.kind.curseforge_class())
+                && (filters.tags.is_empty()
+                    || project
+                        .categories
+                        .iter()
+                        .any(|category| matches_tag(&category.slug, &filters.tags)))
+                && search.target.as_ref().is_none_or(|target| {
+                    matches_files(
+                        project,
+                        Some(target.minecraft()),
+                        &target.curseforge_loaders(),
+                    )
+                })
+                && (filters.version.is_none() && loader.is_none()
+                    || matches_files(project, filters.version.as_deref(), loader.as_slice()))
         })
         .map(project_summary)
         .collect())
 }
 
-fn matches_target(project: &Mod, target: &SearchTarget) -> bool {
-    let loaders = target.curseforge_loaders();
+fn matches_files(project: &Mod, version: Option<&str>, loaders: &[ModLoaderType]) -> bool {
     project.latest_files_indexes.iter().any(|file| {
-        file.game_version == target.minecraft()
+        version.is_none_or(|game| file.game_version == game)
             && (loaders.is_empty()
                 || loaders
                     .iter()
                     .any(|loader| file.mod_loader == Some(*loader as u8)))
     }) || project.latest_files.iter().any(|file| {
-        file.game_versions
-            .iter()
-            .any(|version| version == target.minecraft())
-            && (loaders.is_empty()
-                || axlauncher_instance_content::targets::loader_tags(&file.game_versions)
-                    .iter()
-                    .any(|loader| target.loaders().contains(loader)))
+        version.is_none_or(|game| file.game_versions.iter().any(|value| value == game))
+            && matches_loaders(&file.game_versions, loaders)
     })
+}
+
+fn matches_loaders(versions: &[String], loaders: &[ModLoaderType]) -> bool {
+    use axlauncher_instance_content::targets::{loader_name, loader_tags};
+    if loaders.is_empty() {
+        return true;
+    }
+    let tags = loader_tags(versions);
+    loaders
+        .iter()
+        .any(|loader| tags.iter().any(|tag| loader_name(*loader) == tag))
 }
 
 pub(super) fn version_summary(file: File) -> VersionSummary {

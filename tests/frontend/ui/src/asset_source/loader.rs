@@ -12,8 +12,28 @@ fn stored_loader_kinds_pick_their_drawn_marks() {
     );
     assert_eq!(LoaderMark::for_kind(" forge "), Some(LoaderMark::Forge));
     assert_eq!(LoaderMark::for_kind("NeoForge"), Some(LoaderMark::NeoForge));
-    assert_eq!(LoaderMark::for_kind("quilt"), None);
+    assert_eq!(LoaderMark::for_kind(" Quilt "), Some(LoaderMark::Quilt));
     assert_eq!(LoaderMark::for_kind("vanilla"), None);
+}
+
+#[test]
+fn quilt_keeps_the_official_purple_mark_on_both_surfaces() -> crate::Result<()> {
+    let mark = LoaderMark::Quilt.image(Palette::Dark);
+    assert_eq!(
+        mark.bytes(),
+        LoaderMark::Quilt.image(Palette::Light).bytes()
+    );
+    let renderer = crate::SvgRenderer::new(Arc::new(crate::LauncherAssets));
+    let image = mark.to_image_data(renderer)?;
+    let pixels = image.as_bytes(0).expect("decoded Quilt mark");
+    assert!(
+        pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|pixel| { pixel[3] == 255 && pixel[0] > 130 && pixel[1] < 60 && pixel[2] > 130 })
+    );
+    Ok(())
 }
 
 #[test]

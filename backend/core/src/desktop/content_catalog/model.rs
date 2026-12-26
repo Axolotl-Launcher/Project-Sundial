@@ -165,6 +165,8 @@ pub struct ProjectSummary {
     pub follows: Option<u64>,
     /// When the project last changed, as an RFC 3339 timestamp.
     pub updated: Option<String>,
+    pub(super) published: Option<String>,
+    pub loaders: Vec<String>,
     /// Catalog categories: Modrinth slugs or CurseForge display names.
     pub categories: Vec<String>,
 }

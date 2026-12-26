@@ -280,6 +280,8 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) {
         let options = SettingsSnapshot::download_options(settings.as_ref());
+        self.discover
+            .update(cx, |view, _| view.set_filter_options(options.clone()));
         self.profile_creation.update(cx, |form, cx| {
             form.configure(self.paths.is_some(), options, cx)
         });

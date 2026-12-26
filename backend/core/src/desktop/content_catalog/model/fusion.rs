@@ -7,6 +7,7 @@ use std::{
 };
 
 use super::{PairMap, ProjectSummary, SourceRef};
+use crate::desktop::content_catalog::SearchOrder;
 
 pub(super) struct RankedWindow {
     pub source: usize,
@@ -77,10 +78,27 @@ pub(in crate::desktop::content_catalog) enum Take<T> {
     Done,
 }
 
+impl SearchOrder {
+    pub(super) fn rank(self, project: &ProjectSummary) -> i128 {
+        let date = match self {
+            Self::Automatic | Self::Downloads => {
+                return i128::from(project.downloads.unwrap_or_default());
+            }
+            Self::Follows => return i128::from(project.follows.unwrap_or_default()),
+            Self::Updated => &project.updated,
+            Self::Newest => &project.published,
+        };
+        date.as_deref()
+            .and_then(|value| value.parse::<jiff::Timestamp>().ok())
+            .map_or(i128::MIN, |timestamp| timestamp.as_nanosecond())
+    }
+}
+
 pub(super) fn kway_take<T>(
     queues: &mut [VecDeque<ProjectSummary>],
     live: impl IntoIterator<Item = T>,
     index: impl Fn(&T) -> usize,
+    order: SearchOrder,
 ) -> Take<T> {
     let empty: Vec<_> = live
         .into_iter()
@@ -92,9 +110,7 @@ pub(super) fn kway_take<T>(
     let largest = queues
         .iter()
         .enumerate()
-        .filter_map(|(index, queue)| {
-            Some((queue.front()?.downloads.unwrap_or_default(), Reverse(index)))
-        })
+        .filter_map(|(index, queue)| Some((order.rank(queue.front()?), Reverse(index))))
         .max();
     largest
         .and_then(|(_, Reverse(index))| queues[index].pop_front())

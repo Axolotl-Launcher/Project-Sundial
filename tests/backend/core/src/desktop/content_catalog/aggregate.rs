@@ -4,7 +4,9 @@
 use std::{cell::RefCell, collections::BTreeMap};
 
 use super::*;
-use crate::desktop::content_catalog::{SkipReason, SourceStatus};
+use crate::desktop::content_catalog::{
+    ProjectKind, SearchFilters, SearchScope, SkipReason, SourceStatus,
+};
 use Provider::{BbsMc, CurseForge, Modrinth};
 
 #[path = "aggregate/identity.rs"]
@@ -114,6 +116,8 @@ pub(in crate::desktop::content_catalog) fn project(
         downloads: Some(downloads),
         follows: None,
         updated: None,
+        published: None,
+        loaders: Vec::new(),
         categories: Vec::new(),
     }
 }
@@ -121,6 +125,7 @@ pub(in crate::desktop::content_catalog) fn project(
 fn request(term: &str, kind: ProjectKind) -> SearchRequest {
     SearchRequest {
         scope: SearchScope::All,
+        filters: SearchFilters::default(),
         target: None,
         term: term.into(),
         kind,
@@ -145,6 +150,37 @@ fn expect_search(
         panic!("expected search results");
     };
     (page, sources, total)
+}
+
+#[tokio::test]
+async fn explicit_order_survives_empty_search_and_merges_only_checked_sources() {
+    for (order, first) in [
+        (SearchOrder::Follows, "forge"),
+        (SearchOrder::Updated, "modern"),
+        (SearchOrder::Newest, "forge"),
+    ] {
+        let fetch = Catalogs::default();
+        let mut modern = project(Modrinth, "modern", 300);
+        modern.updated = Some("2026-02-01T05:00:00Z".into());
+        modern.published = Some("2025-02-01T00:00:00Z".into());
+        let mut forge = project(CurseForge, "forge", 100);
+        forge.follows = Some(80);
+        forge.updated = Some("2026-02-01T09:00:00+08:00".into());
+        forge.published = Some("2026-01-01T00:00:00Z".into());
+        fetch.window(Modrinth, 0, vec![modern], None);
+        fetch.window(CurseForge, 0, vec![forge], None);
+        let query = SearchRequest {
+            scope: SearchScope::Primary,
+            order,
+            ..request("", ProjectKind::Modpack)
+        };
+        let (page, sources, total) =
+            expect_search(search_page(query, None, &fetch, None, true, Arc::default()).await);
+        assert_eq!(total, 2);
+        assert_eq!(sources.len(), 2);
+        assert_eq!(ids(&page)[0], first);
+        assert!(fetch.queries.borrow().iter().all(|query| query.3 == order));
+    }
 }
 
 #[tokio::test]

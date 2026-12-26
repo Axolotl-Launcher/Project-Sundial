@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::Page;
+use super::{Page, element_bounds};
 use axlauncher_ui::px;
 use gpui::{Bounds, Pixels, VisualTestContext};
 
@@ -29,6 +29,26 @@ pub(super) fn assert_page_corner(
             );
         }
     });
+}
+
+pub(super) fn assert_catalog_layout(
+    window: &mut VisualTestContext,
+    page: Page,
+    left: Pixels,
+    right: Pixels,
+    heading_bottom: Pixels,
+) {
+    let body = window.debug_bounds("page-body").unwrap();
+    assert_eq!(body.left(), left);
+    assert_eq!(body.right(), right);
+    let id = if page == Page::Discover {
+        "catalog-sort"
+    } else {
+        "library-sort"
+    };
+    let sort = element_bounds(window, id);
+    assert!(sort.top() > heading_bottom);
+    assert!((px(12.)..=px(16.)).contains(&(body.top() - sort.bottom())));
 }
 
 pub(super) fn assert_root_trail(window: &mut VisualTestContext, page: Page) {

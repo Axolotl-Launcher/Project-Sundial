@@ -8,7 +8,7 @@ use axlauncher_core::desktop::{
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     AnyElement, App, Button, Context, DesignIcon, ElementId, IntoElement, compact_secondary_button,
-    h_flex, list_meta, v_flex,
+    h_flex, list_meta, primary_button, v_flex,
 };
 
 use crate::{
@@ -78,7 +78,12 @@ impl Discover {
         if project.source == Provider::BbsMc {
             return self.bbsmc_download_button(id, pack, cx);
         }
-        compact_secondary_button(id, self.paths.is_none(), cx)
+        let button = if version.is_some() {
+            compact_secondary_button(id, self.paths.is_none(), cx)
+        } else {
+            primary_button(id, self.paths.is_none(), cx).icon(DesignIcon::Download)
+        };
+        button
             .label(tr(cx, "modpack-install.open"))
             .on_click(cx.listener(move |_, _, _, cx| {
                 cx.stop_propagation();

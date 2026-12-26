@@ -9,7 +9,7 @@ use axlauncher_ui::{
     h_flex, list_art, list_primary, list_row, motion, px, relative, skeleton_line, v_flex,
 };
 
-use super::super::presentation::{LIST_ROW_HEIGHT, ResultLayout};
+use super::super::presentation::ResultLayout;
 use super::results::{category_column, list_surface, stats_column};
 use super::{Discover, Output, profile::profile_placeholder, project};
 
@@ -33,7 +33,7 @@ impl Discover {
         };
         let layout = self.presentation.layout();
         let content = motion::loading_swap("catalog-load", output, window, cx, |cx| match layout {
-            ResultLayout::List => list_placeholder(cx),
+            ResultLayout::List => list_placeholder(self.presentation.row_height(), cx),
             ResultLayout::Grid => self.grid_placeholder(cx),
         });
         let results = motion::slide_section(
@@ -180,23 +180,23 @@ fn header_placeholder(cx: &App) -> Div {
         )
 }
 
-fn list_placeholder(cx: &App) -> AnyElement {
+fn list_placeholder(height: axlauncher_ui::Pixels, cx: &App) -> AnyElement {
     list_surface(
         (0..LOADING_ROWS)
-            .map(|index| loading_row(index, cx))
+            .map(|index| loading_row(index, height, cx))
             .collect(),
         cx,
     )
 }
 
-fn loading_row(index: usize, cx: &App) -> AnyElement {
+fn loading_row(index: usize, height: axlauncher_ui::Pixels, cx: &App) -> AnyElement {
     let kind = ListRowKind::Resource;
     let fill = cx.theme().secondary_hover;
     let line = || Skeleton::new().h_3().rounded_md().bg(fill);
     let title = if index.is_multiple_of(2) { 0.48 } else { 0.35 };
     list_row(("catalog-loading-row", index), kind, index, false, cx)
-        .min_h(LIST_ROW_HEIGHT)
-        .h(LIST_ROW_HEIGHT)
+        .min_h(height)
+        .h(height)
         .py_0()
         .child(list_art(kind, cx).child(Skeleton::new().size_full().bg(fill)))
         .child(

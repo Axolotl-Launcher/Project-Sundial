@@ -164,7 +164,7 @@ fn loading_row(window: &mut VisualTestContext) -> Option<(gpui::Pixels, gpui::Pi
 }
 
 #[test]
-fn grid_loading_cards_place_the_badge_and_action_across_the_cover() -> gpui::Result<()> {
+fn grid_loading_cards_align_the_badge_title_and_metadata_with_the_cover() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
     let (handle, discover) = app.update(|cx| {
@@ -192,7 +192,7 @@ fn grid_loading_cards_place_the_badge_and_action_across_the_cover() -> gpui::Res
     });
     let cover = quads
         .iter()
-        .find(|b| b.size.height == px(158.))
+        .find(|b| b.size.height == px(160.))
         .expect("cover");
     let across = |w, h| {
         quads
@@ -205,17 +205,20 @@ fn grid_loading_cards_place_the_badge_and_action_across_the_cover() -> gpui::Res
             .copied()
             .expect("overlapping placeholder")
     };
-    let badge = across(60., 60.);
-    let action = across(94., 36.);
-    assert!(badge.left() > cover.left() && badge.right() < action.left());
-    assert!(action.right() < cover.right());
+    let badge = across(50., 50.);
+    assert_eq!(badge.left(), cover.left() + px(10.));
+    assert_eq!(badge.top(), cover.bottom() - px(26.));
+    assert!(quads.iter().any(|line| line.size.height == px(16.)
+        && line.left() > badge.right()
+        && line.right() <= cover.right()
+        && line.top() >= cover.bottom()
+        && line.top() < badge.bottom()));
     let text = quads.iter().filter(|b| {
         b.left() >= cover.left()
             && b.right() <= cover.right()
             && b.top() > badge.bottom()
             && b.bottom() <= cover.bottom() + px(120.)
     });
-    assert!(text.clone().any(|b| b.size.height == px(16.)));
     assert_eq!(text.filter(|b| b.size.height == px(12.)).count(), 4);
     app.quit();
     Ok(())
@@ -339,6 +342,7 @@ fn assert_catalog_surface(window: &mut Window, cx: &mut App) {
     let layout = bound("discover-layout").unwrap();
     assert!(bound("catalog-mode").is_none());
     assert!(bound("catalog-sort").is_some());
+    assert!(target.bottom() < layout.top());
     assert!(target.right() <= window.viewport_size().width - PageLayout::new(window).inset());
     for kind in [
         "modpack",
@@ -349,7 +353,7 @@ fn assert_catalog_surface(window: &mut Window, cx: &mut App) {
         "more",
     ] {
         let kind = bound(&format!("catalog-kind-{kind}")).unwrap();
-        assert!(kind.right() <= layout.left());
+        assert!(kind.right() <= window.viewport_size().width - PageLayout::new(window).inset());
         assert!(kind.bottom() <= target.top());
     }
     // Without an instance there is nothing to install, so no capsule.

@@ -6,7 +6,8 @@
 use axlauncher_content_render::{ContentDocument, ContentImages, ContentRenderer};
 use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::content_catalog::{
-    ProjectKind, ProjectSummary, Provider, Query, SearchOrder, SearchScope, VersionSummary,
+    ProjectKind, ProjectSummary, Provider, Query, SearchFilters, SearchOrder, SearchScope,
+    VersionSummary,
 };
 use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_core::desktop::instance_model::InstanceId;
@@ -66,6 +67,7 @@ pub(super) struct Discover {
     events: DesktopEvents,
     scope: SearchScope,
     kind_picker: kind_picker::KindPicker,
+    filters: toolbar::filters::Filters,
     order: SearchOrder,
     tab: ProjectTab,
     input: Entity<InputState>,
@@ -131,14 +133,16 @@ impl Discover {
             InputState::new(window, cx).placeholder(tr(cx, "discover.search-placeholder"))
         });
         cx.subscribe_in(&input, window, Self::input_event).detach();
-        let scope = SearchScope::All;
+        let scope = SearchScope::Primary;
         let renderer = project_content::renderer();
         let images = renderer.images(cx);
+        let filters = Self::new_filters(events.clone(), window, cx);
         Self {
             paths,
             events,
             scope,
             kind_picker: Self::new_kind_picker(scope, window, cx),
+            filters,
             order: SearchOrder::Automatic,
             tab: ProjectTab::Description,
             input,
@@ -258,9 +262,26 @@ impl Discover {
             .is_some_and(|request| matches!(request.query, Query::Project { .. }))
     }
 
+    fn catalog_filters(&self, cx: &axlauncher_ui::App) -> SearchFilters {
+        self.filters
+            .query(self.toolbar_kind(cx), self.search_target().is_some(), cx)
+    }
+
+    fn selected_loader(&self) -> Option<&'static str> {
+        let kind = match &self.output {
+            Some(Output::Search { kind, .. }) => Some(*kind),
+            _ => None,
+        };
+        self.filters.selected_loader(
+            kind,
+            self.search_target().map(|(_, target)| target.loaders()),
+        )
+    }
+
     fn input_query(&self, cx: &axlauncher_ui::App) -> Query {
         Query::Search {
             scope: self.scope,
+            filters: self.catalog_filters(cx),
             target: None,
             term: self.input.read(cx).value().trim().to_owned(),
             kind: self.kind(cx),

@@ -163,7 +163,7 @@ impl Source {
 #[derive(Clone)]
 enum Merge {
     Rrf(VecDeque<ProjectSummary>),
-    Downloads(Vec<VecDeque<ProjectSummary>>),
+    Ordered(SearchOrder, Vec<VecDeque<ProjectSummary>>),
 }
 
 #[derive(Clone)]
@@ -211,7 +211,7 @@ impl SearchCursor {
             .collect::<Result<Vec<_>, _>>()?;
         let merge = match order {
             SearchOrder::Automatic => Merge::Rrf(VecDeque::new()),
-            SearchOrder::Downloads => Merge::Downloads(vec![VecDeque::new(); sources.len() + 1]),
+            order => Merge::Ordered(order, vec![VecDeque::new(); sources.len() + 1]),
         };
         let active = |provider| {
             sources
@@ -259,7 +259,7 @@ impl SearchCursor {
                 .iter()
                 .chain(self.local.iter().skip(self.window * WINDOW))
                 .for_each(count),
-            Merge::Downloads(queues) => queues.iter().flatten().for_each(count),
+            Merge::Ordered(_, queues) => queues.iter().flatten().for_each(count),
         }
         let known = pending.difference(&self.seen).count() as u64;
         self.sources
@@ -270,13 +270,13 @@ impl SearchCursor {
 
     fn set_local(&mut self, mut local: Vec<ProjectSummary>) {
         self.can_skip &= local.is_empty();
-        if matches!(self.merge, Merge::Downloads(_)) {
-            local.sort_by_key(|project| Reverse(project.downloads.unwrap_or_default()));
+        if let Merge::Ordered(order, _) = self.merge {
+            local.sort_by_cached_key(|project| Reverse(order.rank(project)));
         }
         let mut identities = BTreeSet::new();
         local.retain(|item| identities.insert(self.pairs.identity(&item.source_ref()).clone()));
         self.local = local.into();
-        if let Merge::Downloads(queues) = &mut self.merge {
+        if let Merge::Ordered(_, queues) = &mut self.merge {
             queues[0].extend(self.local.iter().cloned());
         }
     }
@@ -303,7 +303,7 @@ impl SearchCursor {
                 None if live.is_empty() && self.window * WINDOW >= self.local.len() => Take::Done,
                 None => Take::Refill(live),
             },
-            Merge::Downloads(queues) => kway_take(queues, live, Pending::index),
+            Merge::Ordered(order, queues) => kway_take(queues, live, Pending::index, *order),
         }
     }
 
@@ -329,7 +329,7 @@ impl SearchCursor {
                 buffer.extend(fused);
                 self.window += 1;
             }
-            Merge::Downloads(queues) => batch
+            Merge::Ordered(_, queues) => batch
                 .into_iter()
                 .for_each(|window| queues[window.source].extend(window.items)),
         }

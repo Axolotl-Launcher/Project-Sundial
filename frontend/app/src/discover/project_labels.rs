@@ -10,7 +10,10 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::{AnyElement, App, DesignIcon, Icon, IntoElement, TagKind, tag};
 
-use crate::i18n::{language, tr};
+use crate::i18n::{
+    ago::{Ago, now},
+    interpolate, language, tr,
+};
 
 pub(in crate::discover) fn loader_label(loader: &str) -> &str {
     match loader {
@@ -76,6 +79,12 @@ pub(super) fn all_category_labels<'a>(
 fn category_key(slug: &str) -> Option<&'static str> {
     Some(match slug {
         "adventure" => "discover.category.adventure",
+        "challenging" => "discover.category.challenging",
+        "combat" => "discover.category.combat",
+        "kitchen-sink" => "discover.category.kitchen-sink",
+        "lightweight" => "discover.category.lightweight",
+        "multiplayer" => "discover.category.multiplayer",
+        "quests" => "discover.category.quests",
         "cursed" => "discover.category.cursed",
         "decoration" => "discover.category.decoration",
         "economy" => "discover.category.economy",
@@ -99,12 +108,21 @@ fn category_key(slug: &str) -> Option<&'static str> {
 }
 
 /// A download count in the compact form the catalog rows use, such as 64.2M.
-pub(super) fn compact_count(count: u64) -> String {
-    const STEPS: [(u64, &str); 3] = [(1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K")];
-    let Some((step, suffix)) = STEPS.into_iter().find(|(step, _)| count >= *step) else {
+pub(super) fn compact_count(count: u64, cx: &App) -> String {
+    let steps: &[(u64, &str)] = match language(cx) {
+        LauncherLanguage::English => &[(1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K")],
+        LauncherLanguage::SimplifiedChinese | LauncherLanguage::TraditionalChinese => &[
+            (100_000_000, tr(cx, "discover.count.hundred-million")),
+            (10_000, tr(cx, "discover.count.ten-thousand")),
+        ],
+    };
+    let Some(&(step, suffix)) = steps.iter().find(|(step, _)| count >= *step) else {
         return count.to_string();
     };
     let tenths = count / (step / 10);
+    if tenths.is_multiple_of(10) {
+        return format!("{}{suffix}", tenths / 10);
+    }
     format!("{}.{}{suffix}", tenths / 10, tenths % 10)
 }
 
@@ -174,3 +192,40 @@ pub(super) fn release_card_parts(
     };
     (version.number.clone(), channel, facts)
 }
+
+pub(super) fn result_stats(
+    project: &ProjectSummary,
+    cx: &App,
+) -> [(DesignIcon, Option<String>); 3] {
+    let updated = project
+        .updated
+        .as_deref()
+        .and_then(|date| date.parse::<jiff::Timestamp>().ok())
+        .and_then(|date| u64::try_from(date.as_second()).ok())
+        .map(|time| update_age(Ago::since(Some(time), now()), cx));
+    [
+        (
+            DesignIcon::Download,
+            project.downloads.map(|count| compact_count(count, cx)),
+        ),
+        (
+            DesignIcon::Heart,
+            project.follows.map(|count| compact_count(count, cx)),
+        ),
+        (DesignIcon::Clock, updated),
+    ]
+}
+
+fn update_age(age: Ago, cx: &App) -> String {
+    let (key, count) = match age {
+        Ago::Days(days) if days >= 365 => ("discover.ago.years", days / 365),
+        Ago::Days(days) if days >= 30 => ("discover.ago.months", days / 30),
+        Ago::Days(days) if days >= 7 => ("discover.ago.weeks", days / 7),
+        _ => return age.text(cx),
+    };
+    interpolate(tr(cx, key), &[("count", &count.to_string())])
+}
+
+#[cfg(test)]
+#[path = "../../../../tests/frontend/app/src/discover/project_labels.rs"]
+mod tests;

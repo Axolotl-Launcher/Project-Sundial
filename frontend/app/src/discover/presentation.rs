@@ -6,17 +6,20 @@
 
 use std::{cell::Cell, rc::Rc};
 
-use axlauncher_ui::{Pixels, ScrollAnchor, ScrollHandle, point, px};
+use axlauncher_ui::{Pixels, ScrollAnchor, ScrollHandle, point, project_card_height, px};
 
 /// The narrowest grid card that still fits the cover, icon and action.
-const MIN_CARD_WIDTH: Pixels = px(280.);
+const MIN_CARD_WIDTH: Pixels = px(252.);
 /// Space between grid cards in both directions.
 pub(super) const GRID_GAP: Pixels = px(14.);
-const MAX_COLUMNS: usize = 6;
+const MAX_COLUMNS: usize = 4;
+pub(super) const SEARCH_HEIGHT: Pixels = px(46.);
+pub(super) const CONTROL_HEIGHT: Pixels = px(34.);
+pub(super) const CONTROL_TEXT: Pixels = px(13.5);
+pub(super) const CAPTION_TEXT: Pixels = px(11.5);
 /// Height of one list row; rows have a fixed height so positions map to projects.
 pub(super) const LIST_ROW_HEIGHT: Pixels = px(78.);
-/// Height of one grid card; the title and summary each keep to a single line.
-pub(super) const CARD_HEIGHT: Pixels = px(284.);
+const COMPACT_ROW_HEIGHT: Pixels = px(62.);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ResultLayout {
@@ -26,6 +29,7 @@ pub(super) enum ResultLayout {
 
 pub(super) struct Presentation {
     layout: ResultLayout,
+    compact: bool,
     scroll: ScrollHandle,
     pub(super) project_scroll: ScrollHandle,
     pub(super) versions_anchor: ScrollAnchor,
@@ -41,6 +45,7 @@ impl Presentation {
         let project_scroll = ScrollHandle::new();
         Self {
             layout: ResultLayout::Grid,
+            compact: false,
             scroll,
             versions_anchor: ScrollAnchor::for_handle(project_scroll.clone()),
             project_scroll,
@@ -52,10 +57,26 @@ impl Presentation {
     pub(super) fn set_layout(&mut self, layout: ResultLayout, count: usize) {
         let columns = self.columns();
         let offset = -self.scroll.offset().y;
-        let first = first_visible(self.layout, columns, offset, count);
+        let first = first_visible(self.layout, columns, offset, count, self.compact);
         self.layout = layout;
-        let restored = offset_of(layout, columns, first);
+        let restored = offset_of(layout, columns, first, self.compact);
         self.scroll.set_offset(point(px(0.), -restored));
+    }
+
+    pub(super) fn compact(&self) -> bool {
+        self.compact
+    }
+
+    pub(super) fn row_height(&self) -> Pixels {
+        row_pitch(ResultLayout::List, self.compact)
+    }
+
+    pub(super) fn toggle_density(&mut self) {
+        let offset = self.scroll.offset();
+        let rows = offset.y / row_pitch(self.layout, self.compact);
+        self.compact = !self.compact;
+        let restored = row_pitch(self.layout, self.compact) * rows;
+        self.scroll.set_offset(point(offset.x, restored));
     }
 
     pub(super) fn layout(&self) -> ResultLayout {
@@ -93,10 +114,11 @@ fn times(length: Pixels, count: usize) -> Pixels {
     length * f32::from(u16::try_from(count).unwrap_or(u16::MAX))
 }
 
-fn row_pitch(layout: ResultLayout) -> Pixels {
+fn row_pitch(layout: ResultLayout, compact: bool) -> Pixels {
     match layout {
+        ResultLayout::List if compact => COMPACT_ROW_HEIGHT,
         ResultLayout::List => LIST_ROW_HEIGHT,
-        ResultLayout::Grid => CARD_HEIGHT + GRID_GAP,
+        ResultLayout::Grid => project_card_height(compact) + GRID_GAP,
     }
 }
 
@@ -113,8 +135,9 @@ pub(super) fn first_visible(
     columns: usize,
     offset: Pixels,
     count: usize,
+    compact: bool,
 ) -> usize {
-    let (pitch, per_row) = (row_pitch(layout), per_row(layout, columns));
+    let (pitch, per_row) = (row_pitch(layout, compact), per_row(layout, columns));
     let rows = count.div_ceil(per_row);
     let rows_above = (0..rows)
         .take_while(|row| times(pitch, row + 1) <= offset)
@@ -123,8 +146,13 @@ pub(super) fn first_visible(
 }
 
 /// The scroll offset that brings the row holding `index` to the top.
-pub(super) fn offset_of(layout: ResultLayout, columns: usize, index: usize) -> Pixels {
-    times(row_pitch(layout), index / per_row(layout, columns))
+pub(super) fn offset_of(
+    layout: ResultLayout,
+    columns: usize,
+    index: usize,
+    compact: bool,
+) -> Pixels {
+    times(row_pitch(layout, compact), index / per_row(layout, columns))
 }
 
 #[cfg(test)]

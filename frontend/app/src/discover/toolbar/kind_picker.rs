@@ -9,11 +9,13 @@ use std::rc::Rc;
 use axlauncher_core::desktop::content_catalog::{ProjectKind, Provider, SearchScope};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, Context, DesignIcon, Disableable, Entity, IndexPath, IntoElement,
-    QuietMenu, QuietMenuItem, SelectEvent, SelectItem, SelectState, SharedString, Window,
-    drawer_icon_button, kind_tab, kind_tabs, quiet_dropdown,
+    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable,
+    ElementId, Entity, FontWeight, IndexPath, IntoElement, QuietMenu, QuietMenuItem, SelectEvent,
+    SelectItem, SelectState, SharedString, SurfaceLevels, Window, control_shadow, div,
+    drawer_icon_button, h_flex, quiet_dropdown,
 };
 
+use super::presentation::{CONTROL_HEIGHT, CONTROL_TEXT};
 use super::project_labels::{kind_icon, kind_label};
 use super::{Discover, tr};
 
@@ -83,6 +85,12 @@ impl Discover {
             .unwrap_or(ProjectKind::Modpack)
     }
 
+    pub(super) fn toolbar_kind(&self, cx: &App) -> ProjectKind {
+        self.target()
+            .and_then(|(destination, _)| ProjectKind::for_resource(*destination))
+            .unwrap_or_else(|| self.kind(cx))
+    }
+
     /// Follow visual order, including the choices in the overflow menu.
     pub(super) fn kind_index(&self, cx: &App) -> usize {
         if let Some(index) = self.destination_index() {
@@ -137,10 +145,7 @@ impl Discover {
         let tabs = PRIMARY_KINDS
             .into_iter()
             .filter(|kind| available.contains(kind))
-            .map(|kind| {
-                let active = kind == selected;
-                (active, self.kind_button(kind, active, disabled, cx))
-            });
+            .map(|kind| Self::kind_button(kind, kind == selected, disabled, cx));
         let more: Vec<_> = available
             .iter()
             .copied()
@@ -148,28 +153,43 @@ impl Discover {
             .collect();
         let active = more
             .contains(&selected)
-            .then(|| (true, self.kind_button(selected, true, disabled, cx)));
-        let overflow = (!more.is_empty()).then(|| (false, self.more_kinds(more, selected, cx)));
-        kind_tabs("catalog-kind", tabs.chain(active).chain(overflow), cx)
+            .then(|| Self::kind_button(selected, true, disabled, cx));
+        let overflow = (!more.is_empty()).then(|| self.more_kinds(more, selected, cx));
+        h_flex()
+            .id("catalog-kind")
+            .min_w_0()
+            .flex_wrap()
+            .gap_1()
+            .children(tabs.chain(active).chain(overflow))
+            .into_any_element()
     }
 
     fn kind_button(
-        &self,
         kind: ProjectKind,
         selected: bool,
         disabled: bool,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        kind_tab(
-            axlauncher_ui::ElementId::Name(format!("catalog-kind-{}", kind_slug(kind)).into()),
-            kind_icon(kind),
-            kind_label(kind, cx),
-            selected,
-            cx,
-        )
-        .disabled(disabled)
-        .on_click(cx.listener(move |view, _, window, cx| view.select_kind(kind, window, cx)))
-        .into_any_element()
+        let id = ElementId::Name(format!("catalog-kind-{}", kind_slug(kind)).into());
+        let label = kind_label(kind, cx);
+        Button::new(id)
+            .ghost()
+            .h(CONTROL_HEIGHT)
+            .px_3()
+            .rounded_full()
+            .text_color(cx.theme().sidebar_foreground)
+            .when(selected, |tab| {
+                tab.bg(SurfaceLevels::current(cx).card)
+                    .text_color(cx.theme().foreground)
+                    .font_weight(FontWeight::BOLD)
+                    .shadow(control_shadow(cx))
+            })
+            .child(div().text_size(CONTROL_TEXT).child(label))
+            .accessibility_label(label)
+            .toggled(selected)
+            .disabled(disabled)
+            .on_click(cx.listener(move |view, _, window, cx| view.select_kind(kind, window, cx)))
+            .into_any_element()
     }
 
     fn more_kinds(
@@ -180,7 +200,9 @@ impl Discover {
     ) -> AnyElement {
         let label = tr(cx, "discover.kind.more");
         let select: Rc<KindSelection> = Rc::new(cx.listener(Self::choose_kind));
-        let trigger = drawer_icon_button("catalog-kind-more", DesignIcon::Ellipsis, label, cx);
+        let trigger = drawer_icon_button("catalog-kind-more", DesignIcon::Ellipsis, label, cx)
+            .size(CONTROL_HEIGHT)
+            .rounded_full();
         quiet_dropdown(trigger, Anchor::TopLeft, false, move |menu, _, cx| {
             kinds_menu(menu, &kinds, selected, &select, cx)
         })

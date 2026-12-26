@@ -82,7 +82,6 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
     window.simulate_resize(size(px(width), px(800.)));
     let sidebar = element_bounds(window, "main-sidebar");
     let mut title = None;
-    let mut results = None;
     for page in [
         Page::Home,
         Page::Discover,
@@ -130,8 +129,7 @@ fn assert_page_layout(window: &mut VisualTestContext, view: &Entity<RootView>, w
         assert_eq!(label.left(), row.left());
         assert_eq!(row.left() - sidebar.right(), px(width) - row.right());
         if width == 1440. && matches!(page, Page::Discover | Page::Instances) {
-            let top = window.debug_bounds("page-body").unwrap().top();
-            assert_eq!(top, *results.get_or_insert(top));
+            frame::assert_catalog_layout(window, page, sidebar.right(), px(width), row.bottom());
         }
     }
 }

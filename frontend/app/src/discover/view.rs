@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use axlauncher_ui::kit::base::ElementExt as _;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Button, CAPSULE_BOTTOM, CAPSULE_HEIGHT, Context, Disableable,
@@ -49,6 +50,27 @@ use versions::file_id;
 
 /// Space between the last result and the capsule once scrolled to the end.
 const CAPSULE_CLEARANCE: axlauncher_ui::Pixels = px(17.);
+
+fn result_slot(
+    height: axlauncher_ui::Pixels,
+    visible: axlauncher_ui::Entity<bool>,
+) -> axlauncher_ui::Div {
+    div()
+        .relative()
+        .min_w_0()
+        .h(height)
+        .flex_shrink_0()
+        .on_prepaint(move |bounds, window, cx| {
+            let near = bounds.intersects(&window.content_mask().bounds.dilate(height));
+            if near == *visible.read(cx) {
+                return;
+            }
+            visible.update(cx, |state, cx| {
+                *state = near;
+                cx.notify();
+            });
+        })
+}
 
 impl Render for Discover {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
@@ -200,28 +222,28 @@ impl Discover {
         } else {
             "discover-results"
         };
-        let content = v_flex().child(body).when(reserve_capsule, |column| {
-            column.child(
-                div()
-                    .flex_shrink_0()
-                    .h(CAPSULE_HEIGHT + CAPSULE_BOTTOM + CAPSULE_CLEARANCE),
-            )
-        });
+        let content = body
+            .id("discover-catalog")
+            .on_click(cx.listener(|view, _, window, cx| window.focus(&view.focus, cx)))
+            .when(reserve_capsule, |column| {
+                column.child(
+                    div()
+                        .flex_shrink_0()
+                        .h(CAPSULE_HEIGHT + CAPSULE_BOTTOM + CAPSULE_CLEARANCE),
+                )
+            });
         let page = v_flex()
             .size_full()
             .min_w_0()
             .when(!full_page, |page| {
-                page.child(self.render_controls(window, cx))
+                let colors = axlauncher_ui::DiscoverColors::current(cx);
+                page.bg(colors.background)
+                    .rounded_tl(axlauncher_ui::PAGE_RADIUS)
+                    .text_color(colors.title)
+                    .child(self.render_controls(window, cx))
             })
             .when(full_page, |page| page.pt_4())
-            .child(
-                div()
-                    .id("discover-catalog")
-                    .flex_1()
-                    .min_h_0()
-                    .on_click(cx.listener(|view, _, window, cx| window.focus(&view.focus, cx)))
-                    .child(page_scroll(scroll_id, content).track_scroll(scroll)),
-            );
+            .child(page_scroll(scroll_id, v_flex().child(content)).track_scroll(scroll));
         motion::drill_in(page, "discover-project", full_page)
     }
 
@@ -236,9 +258,27 @@ impl Discover {
             return div().into_any_element();
         }
         let layout = self.presentation.layout();
+        let height = match layout {
+            ResultLayout::Grid => axlauncher_ui::project_card_height(self.presentation.compact()),
+            ResultLayout::List => self.presentation.row_height(),
+        };
+        let items = projects
+            .iter()
+            .enumerate()
+            .map(|(index, project)| {
+                let visible = window.use_keyed_state(("catalog-slot", index), cx, |_, _| true);
+                let content = (*visible.read(cx)).then(|| match layout {
+                    ResultLayout::Grid => self.render_card(project, images, window, cx),
+                    ResultLayout::List => self.render_row(index, project, images, window, cx),
+                });
+                result_slot(height, visible)
+                    .children(content)
+                    .into_any_element()
+            })
+            .collect();
         match layout {
-            ResultLayout::Grid => self.render_grid(projects, images, window, cx),
-            ResultLayout::List => self.render_list(projects, images, window, cx),
+            ResultLayout::Grid => self.measured_grid(items),
+            ResultLayout::List => results::list_surface(items, cx),
         }
     }
 
@@ -261,13 +301,23 @@ impl Discover {
                     .iter()
                     .any(|(_, status)| *status == SourceStatus::Ok)))
         .then(|| muted(tr(cx, "discover.no-projects"), cx));
+        let retry = (!notices.is_empty()).then(|| {
+            h_flex().child(
+                Button::new("catalog-retry-search")
+                    .small()
+                    .outline()
+                    .label(tr(cx, "discover.retry"))
+                    .disabled(self.request.is_some())
+                    .on_click(cx.listener(|view, _, window, cx| view.retry_listing(window, cx))),
+            )
+        });
         let notes = v_flex()
             .gap_2()
             .when(!notices.is_empty(), |notes| notes.pt_1())
             .when(!notices.is_empty() || projects.is_empty(), |notes| {
                 notes.pb_3()
             })
-            .children((!notices.is_empty()).then(|| self.retry_search(cx)))
+            .children(retry)
             .children(notices)
             .children(empty);
         let results = self.render_results(projects, images, window, cx);
@@ -293,19 +343,6 @@ impl Discover {
             )
             .id((ElementId::from("discover-source-notice"), source)),
         )
-    }
-
-    fn retry_search(&self, cx: &Context<'_, Self>) -> AnyElement {
-        h_flex()
-            .child(
-                Button::new("catalog-retry-search")
-                    .small()
-                    .outline()
-                    .label(tr(cx, "discover.retry"))
-                    .disabled(self.request.is_some())
-                    .on_click(cx.listener(|view, _, window, cx| view.retry_listing(window, cx))),
-            )
-            .into_any_element()
     }
 }
 

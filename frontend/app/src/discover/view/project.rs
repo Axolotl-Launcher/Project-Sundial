@@ -74,7 +74,7 @@ impl Discover {
                     .children(project.follows.map(|count| {
                         axlauncher_ui::card_stat(
                             DesignIcon::Heart,
-                            super::super::project_labels::compact_count(count),
+                            super::super::project_labels::compact_count(count, cx),
                             cx,
                         )
                     })),

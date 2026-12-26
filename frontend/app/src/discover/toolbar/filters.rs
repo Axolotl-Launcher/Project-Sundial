@@ -1,0 +1,328 @@
+use axlauncher_core::desktop::content_catalog::SearchFilters;
+use axlauncher_core::desktop::events::DesktopEvents;
+use axlauncher_core::desktop::settings::{DownloadOptions, SettingsSnapshot};
+use axlauncher_ui::prelude::*;
+use axlauncher_ui::{
+    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable,
+    Entity, FontWeight, IntoElement, PageLayout, SurfaceLevels, Window, control_shadow, div,
+    h_flex, px, quiet_view_popover,
+};
+
+use super::{CAPTION_TEXT, CONTROL_HEIGHT, CONTROL_TEXT};
+use crate::discover::{Discover, ProjectKind, project_labels::loader_label, tr};
+
+mod choices;
+mod versions;
+
+use choices::{Change, ChoiceMenu, Choices};
+use versions::{VersionMenu, VersionPicked};
+
+const LOADERS: [&str; 4] = ["fabric", "neoforge", "forge", "quilt"];
+const TAGS: [(&str, &str); 10] = [
+    ("adventure", "discover.category.adventure"),
+    ("lightweight", "discover.category.lightweight"),
+    ("technology", "discover.category.technology"),
+    ("magic", "discover.category.magic"),
+    ("quests", "discover.category.quests"),
+    ("multiplayer", "discover.category.multiplayer"),
+    ("challenging", "discover.category.challenging"),
+    ("combat", "discover.category.combat"),
+    ("kitchen-sink", "discover.category.kitchen-sink"),
+    ("optimization", "discover.category.optimization"),
+];
+
+fn supports_loaders(kind: ProjectKind) -> bool {
+    matches!(kind, ProjectKind::Modpack | ProjectKind::Mod)
+}
+
+fn available_tags(
+    kind: ProjectKind,
+) -> impl Iterator<Item = (usize, (&'static str, &'static str))> {
+    TAGS.into_iter()
+        .enumerate()
+        .filter(move |(_, (slug, _))| match kind {
+            ProjectKind::Modpack => true,
+            ProjectKind::Mod => {
+                matches!(*slug, "adventure" | "technology" | "magic" | "optimization")
+            }
+            ProjectKind::ResourcePack => *slug == "combat",
+            _ => false,
+        })
+}
+
+pub(in crate::discover) struct Filters {
+    versions: Entity<VersionMenu>,
+    options: DownloadOptions,
+    loader: Option<&'static str>,
+    tags: [bool; TAGS.len()],
+}
+
+impl Filters {
+    fn selected_tags(&self, kind: ProjectKind) -> impl Iterator<Item = &'static str> {
+        available_tags(kind).filter_map(|(index, (slug, _))| self.tags[index].then_some(slug))
+    }
+
+    pub(in crate::discover) fn query(
+        &self,
+        kind: ProjectKind,
+        instance_target: bool,
+        cx: &App,
+    ) -> SearchFilters {
+        SearchFilters {
+            version: if instance_target {
+                None
+            } else {
+                self.versions.read(cx).selected.clone()
+            },
+            loader: if instance_target || !supports_loaders(kind) {
+                None
+            } else {
+                self.loader
+            },
+            tags: self.selected_tags(kind).collect(),
+        }
+    }
+
+    pub(in crate::discover) fn selected_loader(
+        &self,
+        kind: Option<ProjectKind>,
+        instance: Option<&[String]>,
+    ) -> Option<&'static str> {
+        if kind.is_some_and(|kind| !supports_loaders(kind)) {
+            return None;
+        }
+        let Some(loaders) = instance else {
+            return self.loader;
+        };
+        let [loader] = loaders else {
+            return None;
+        };
+        LOADERS
+            .into_iter()
+            .find(|slug| loader.eq_ignore_ascii_case(slug))
+    }
+}
+
+impl Discover {
+    pub(in crate::discover) fn new_filters(
+        events: DesktopEvents,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Filters {
+        let versions = cx.new(|cx| VersionMenu::new(events, window, cx));
+        cx.subscribe_in(
+            &versions,
+            window,
+            |view, _, _: &VersionPicked, window, cx| {
+                view.filters_changed(window, cx);
+            },
+        )
+        .detach();
+        Filters {
+            versions,
+            options: SettingsSnapshot::download_options(None),
+            loader: None,
+            tags: [false; TAGS.len()],
+        }
+    }
+
+    pub(crate) fn set_filter_options(&mut self, options: DownloadOptions) {
+        self.filters.options = options;
+    }
+
+    fn filters_changed(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.clear_results(cx);
+        self.submit(window, cx);
+    }
+
+    fn change_filter(&mut self, change: &Change, window: &mut Window, cx: &mut Context<'_, Self>) {
+        match *change {
+            Change::Loader(loader)
+                if self.search_target().is_none() && self.filters.loader != loader =>
+            {
+                self.filters.loader = loader
+            }
+            Change::Tag(index, checked) if self.filters.tags[index] != checked => {
+                self.filters.tags[index] = checked
+            }
+            _ => return,
+        }
+        self.filters_changed(window, cx);
+    }
+
+    pub(super) fn render_filters(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let kind = self.toolbar_kind(cx);
+        let mut remaining = PageLayout::new(window).content_width()
+            - if supports_loaders(kind) {
+                px(420.)
+            } else {
+                px(280.)
+            };
+        let style = window.text_style();
+        let chips = available_tags(kind).map_while(|(index, (slug, key))| {
+            let label = tr(cx, key);
+            let text = window.text_system().shape_line(
+                label.into(),
+                CONTROL_TEXT,
+                &[style.to_run(label.len())],
+                None,
+            );
+            remaining -= text.width + px(32.);
+            (remaining >= px(0.)).then(|| self.tag_chip(index, slug, label, cx))
+        });
+        h_flex()
+            .id("discover-filters")
+            .w_full()
+            .flex_shrink_0()
+            .flex_wrap()
+            .gap_2()
+            .child(self.version_filter(cx))
+            .when(supports_loaders(kind), |row| {
+                row.child(self.loader_filter(cx))
+            })
+            .when(available_tags(kind).next().is_some(), |row| {
+                row.child(div().mx_1().w_px().h_5().bg(cx.theme().border))
+                    .children(chips)
+                    .child(self.tag_menu(kind, cx))
+            })
+            .into_any_element()
+    }
+
+    fn tag_chip(
+        &self,
+        index: usize,
+        slug: &'static str,
+        label: &'static str,
+        cx: &Context<'_, Self>,
+    ) -> Button {
+        let selected = self.filters.tags[index];
+        pill(slug, selected, cx)
+            .label(label)
+            .toggled(selected)
+            .on_click(cx.listener(move |view, _, window, cx| {
+                view.change_filter(&Change::Tag(index, !selected), window, cx)
+            }))
+    }
+
+    fn version_filter(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let id = "discover-version-filter";
+        let version = self.filters.versions.read(cx).selected.as_deref();
+        if let Some((_, target)) = self.search_target() {
+            return trigger(id, DesignIcon::Box, target.minecraft(), true, cx)
+                .disabled(true)
+                .into_any_element();
+        }
+        let label = version.unwrap_or_else(|| tr(cx, "library.versions"));
+        let button = trigger(id, DesignIcon::Box, label, version.is_some(), cx);
+        let menu = self.filters.versions.clone();
+        let options = self.filters.options.clone();
+        quiet_view_popover(
+            id,
+            Anchor::TopLeft,
+            move |_, _| button.into_any_element(),
+            move |window, cx| {
+                menu.update(cx, |menu, cx| menu.open(options.clone(), window, cx));
+                menu.clone()
+            },
+        )
+    }
+
+    fn loader_filter(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let id = "discover-loader-filter";
+        let all = tr(cx, "library.loaders");
+        if let Some((_, target)) = self.search_target() {
+            let loaders = target
+                .loaders()
+                .iter()
+                .map(|loader| loader_label(loader))
+                .collect::<Vec<_>>();
+            let label = loaders.join(tr(cx, "discover.list-separator"));
+            let current = (!loaders.is_empty()).then_some(label.as_str());
+            return trigger(
+                id,
+                DesignIcon::Puzzle,
+                current.unwrap_or(all),
+                current.is_some(),
+                cx,
+            )
+            .disabled(true)
+            .into_any_element();
+        }
+        let selected = self.filters.loader;
+        let label = selected.map_or(all, loader_label);
+        let button = trigger(id, DesignIcon::Puzzle, label, selected.is_some(), cx);
+        ChoiceMenu::popup(
+            id,
+            button,
+            Choices::Loader(selected),
+            cx.listener(Self::change_filter),
+        )
+    }
+
+    fn tag_menu(&self, kind: ProjectKind, cx: &Context<'_, Self>) -> AnyElement {
+        let id = "discover-all-tags";
+        let count = self.filters.selected_tags(kind).count();
+        let label = tr(cx, "discover.filter.tags");
+        let button = pill(id, count > 0, cx)
+            .when(count == 0, |button| {
+                button
+                    .bg(cx.theme().transparent)
+                    .text_color(cx.theme().muted_foreground)
+            })
+            .label(if count > 0 {
+                format!("{label} · {count}")
+            } else {
+                label.to_owned()
+            })
+            .dropdown_caret(true);
+        ChoiceMenu::popup(
+            id,
+            button,
+            Choices::Tags(kind, self.filters.tags),
+            cx.listener(Self::change_filter),
+        )
+    }
+}
+
+fn trigger(id: &'static str, icon: DesignIcon, label: &str, selected: bool, cx: &App) -> Button {
+    pill(id, selected, cx)
+        .when(!selected, |button| {
+            button.bg(SurfaceLevels::current(cx).card)
+        })
+        .shadow(control_shadow(cx))
+        .font_weight(FontWeight::SEMIBOLD)
+        .icon(icon)
+        .label(label.to_owned())
+        .dropdown_caret(true)
+}
+
+fn pill(id: &'static str, selected: bool, cx: &App) -> Button {
+    let colors = axlauncher_ui::DiscoverColors::current(cx);
+    Button::new(id)
+        .ghost()
+        .h(CONTROL_HEIGHT)
+        .rounded_full()
+        .px_3()
+        .icon_size(px(14.))
+        .content_gap(px(8.))
+        .text_size(CONTROL_TEXT)
+        .text_color(if selected {
+            colors.selected_text
+        } else {
+            colors.body
+        })
+        .bg(if selected {
+            colors.selected
+        } else {
+            colors.surface
+        })
+        .debug_selector(move || id.into())
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/frontend/app/src/discover/toolbar/filters.rs"]
+mod tests;

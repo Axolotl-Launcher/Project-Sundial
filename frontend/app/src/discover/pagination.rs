@@ -353,6 +353,7 @@ impl Discover {
                 ..
             }) => Query::Search {
                 scope: self.scope,
+                filters: self.catalog_filters(cx),
                 target: None,
                 term: term.clone(),
                 kind: *kind,
