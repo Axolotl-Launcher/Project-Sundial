@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { MAX_LISTED_TESTS, TRAVERSAL_DEPTH } from "./impact-analysis.ts";
+import { TRAVERSAL_DEPTH } from "./impact-analysis.ts";
 import {
   REPORT_MARKER,
   renderComment,
@@ -17,7 +17,8 @@ const SHA_LENGTH = 40;
 const NODE_COUNT = 5929;
 const INDEXED_FILES = 326;
 const SHA_PREFIX_LENGTH = 12;
-const TEST_COUNT_PLUS_ONE = MAX_LISTED_TESTS + 1;
+const MANY_TESTS = 12;
+const MANY_FILES = 41;
 const EXPECTED_DETAILS = 4;
 
 const group: TestGroup = {
@@ -41,11 +42,9 @@ function report(overrides: Partial<ImpactReport> = {}): ImpactReport {
     testFiles: 0,
     otherFiles: 0,
     changedFiles: [{ path: "backend/owners/state/src/profile.rs", kind: "source" }],
-    changedFileListingLimit: 40,
     affectedTestCount: 1,
     affectedLookupOmitted: 0,
     testGroups: [group],
-    testListingLimit: MAX_LISTED_TESTS,
     touchedCycleCount: 0,
     touchedCycleFileCount: 0,
     cycleListingLimit: 5,
@@ -110,16 +109,17 @@ void test("a dependent group explains why it is listed", () => {
   assert.match(markdown, /Reached through dependencies/);
 });
 
-void test("a long group is capped and its remainder counted", () => {
+void test("a long group lists every test inside its collapsed block", () => {
   const tests = Array.from(
-    { length: TEST_COUNT_PLUS_ONE },
+    { length: MANY_TESTS },
     (_value, index) => `tests/backend/owners/state/src/file${String(index)}.rs`,
   );
   const markdown = renderComment(
     report({ testGroups: [{ ...group, tests }], affectedTestCount: tests.length }),
   );
-  assert.match(markdown, /… 1 more in this group/);
-  assert.equal(markdown.match(/^- `tests\/backend\/owners\/state\/src\/file/gm)?.length, MAX_LISTED_TESTS);
+  assert.match(markdown, /<summary>Mirrors \(<code>tests\/backend\/owners\/state\/<\/code>\) · 12 tests<\/summary>/);
+  assert.equal(markdown.match(/^- `tests\/backend\/owners\/state\/src\/file/gm)?.length, MANY_TESTS);
+  assert.doesNotMatch(markdown, /more in this group/);
 });
 
 void test("no affected tests is stated rather than left blank", () => {
@@ -166,6 +166,9 @@ void test("every path stays inside one literal span even with Markdown punctuati
   const path = "tests/notes/`draft`` | [reference] @example.rs";
   const literal = "```" + path + "```";
   const markdown = renderComment(report({
+    changedFileCount: 1,
+    sourceFiles: 0,
+    testFiles: 1,
     changedFiles: [{ path, kind: "test" }],
     testGroups: [{ ...group, directory: path, tests: [path] }],
     touchedCycleCount: 1,
@@ -180,7 +183,12 @@ void test("every path stays inside one literal span even with Markdown punctuati
 
 void test("path line breaks are visible within a single Markdown line", () => {
   const path = " edge\r\nof path.rs`";
-  const markdown = renderComment(report({ changedFiles: [{ path, kind: "other" }] }));
+  const markdown = renderComment(report({
+    changedFileCount: 1,
+    sourceFiles: 0,
+    otherFiles: 1,
+    changedFiles: [{ path, kind: "other" }],
+  }));
   assert.ok(markdown.includes("- ``  edge\\r\\nof path.rs` ``\n"));
 });
 
@@ -208,9 +216,45 @@ void test("changed files are grouped by kind in collapsed blocks", () => {
 });
 
 void test("changed file kinds without entries are left out", () => {
-  const markdown = renderComment(report({ changedFiles: [{ path: "Cargo.lock", kind: "other" }] }));
+  const markdown = renderComment(report({
+    changedFileCount: 1,
+    sourceFiles: 0,
+    otherFiles: 1,
+    changedFiles: [{ path: "Cargo.lock", kind: "other" }],
+  }));
   assert.match(markdown, /<summary>Other files \(1\)<\/summary>/);
   assert.doesNotMatch(markdown, /Source files|Test files/);
+});
+
+void test("a large change lists every changed file in its kind block", () => {
+  const files = Array.from(
+    { length: MANY_FILES },
+    (_value, index) => `backend/owners/state/src/file${String(index)}.rs`,
+  );
+  const markdown = renderComment(report({
+    changedFileCount: files.length,
+    sourceFiles: files.length,
+    changedFiles: files.map((path) => ({ path, kind: "source" as const })),
+  }));
+  assert.match(markdown, new RegExp(`<summary>Source files \\(${String(MANY_FILES)}\\)</summary>`));
+  assert.equal(markdown.match(/^- `backend\/owners\/state\/src\/file/gm)?.length, MANY_FILES);
+  assert.doesNotMatch(markdown, /not listed in this report/);
+});
+
+void test("kind summaries use the full totals and mark a partial listing", () => {
+  const markdown = renderComment(report({
+    changedFileCount: 45,
+    sourceFiles: 44,
+    testFiles: 1,
+    changedFiles: [
+      { path: "backend/owners/state/src/a.rs", kind: "source" },
+      { path: "backend/owners/state/src/b.rs", kind: "source" },
+    ],
+  }));
+  assert.match(markdown, /<summary>Source files \(44; 2 listed\)<\/summary>/);
+  assert.match(markdown, /<summary>Test files \(1; 0 listed\)<\/summary>/);
+  assert.match(markdown, /- … 42 more not listed in this report/);
+  assert.match(markdown, /- … 1 more not listed in this report/);
 });
 
 void test("notes retain separate blockquoted paragraphs", () => {

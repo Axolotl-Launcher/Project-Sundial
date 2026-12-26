@@ -47,11 +47,9 @@ export interface ImpactReport {
   readonly testFiles: number;
   readonly otherFiles: number;
   readonly changedFiles: readonly ChangedFile[];
-  readonly changedFileListingLimit: number;
   readonly affectedTestCount: number;
   readonly affectedLookupOmitted: number;
   readonly testGroups: readonly TestGroup[];
-  readonly testListingLimit: number;
   readonly touchedCycleCount: number;
   readonly touchedCycleFileCount: number;
   readonly cycleListingLimit: number;
@@ -139,36 +137,39 @@ const KIND_LABEL: Record<ChangedFileKind, string> = {
   other: "Other files",
 };
 
+const KIND_TOTAL: Record<ChangedFileKind, (report: ImpactReport) => number> = {
+  source: (report) => report.sourceFiles,
+  test: (report) => report.testFiles,
+  other: (report) => report.otherFiles,
+};
+
 function appendChangedFiles(lines: string[], report: ImpactReport): void {
-  if (report.changedFiles.length === 0) {
+  if (report.changedFileCount === 0 && report.changedFiles.length === 0) {
     return;
   }
   lines.push("### Changed files", "");
   for (const kind of KIND_ORDER) {
     const files = report.changedFiles.filter((file) => file.kind === kind);
-    if (files.length === 0) {
+    const total = Math.max(KIND_TOTAL[kind](report), files.length);
+    if (total === 0) {
       continue;
     }
-    lines.push(
-      "<details>",
-      `<summary>${KIND_LABEL[kind]} (${String(files.length)})</summary>`,
-      "",
-      ...files.map((file) => `- ${literalPath(file.path)}`),
-      "",
-      "</details>",
-      "",
-    );
-  }
-  const omitted = report.changedFileCount - report.changedFiles.length;
-  if (omitted > 0) {
-    lines.push(
-      `> ${String(omitted)} further changed file${omitted === 1 ? "" : "s"} not listed.`,
-      "",
-    );
+    const omitted = total - files.length;
+    const summary = omitted === 0
+      ? `${KIND_LABEL[kind]} (${String(total)})`
+      : `${KIND_LABEL[kind]} (${String(total)}; ${String(files.length)} listed)`;
+    lines.push("<details>", `<summary>${summary}</summary>`, "");
+    for (const file of files) {
+      lines.push(`- ${literalPath(file.path)}`);
+    }
+    if (omitted > 0) {
+      lines.push(`- … ${String(omitted)} more not listed in this report`);
+    }
+    lines.push("", "</details>", "");
   }
 }
 
-function appendTestGroup(lines: string[], group: TestGroup, limit: number): void {
+function appendTestGroup(lines: string[], group: TestGroup): void {
   const heading = group.mirrored ? "Mirrors" : "Dependent tests";
   lines.push(
     "<details>",
@@ -181,12 +182,8 @@ function appendTestGroup(lines: string[], group: TestGroup, limit: number): void
       "",
     );
   }
-  for (const test of group.tests.slice(0, limit)) {
+  for (const test of group.tests) {
     lines.push(`- ${literalPath(test)}`);
-  }
-  const omitted = group.tests.length - Math.min(group.tests.length, limit);
-  if (omitted > 0) {
-    lines.push(`- … ${String(omitted)} more in this group`);
   }
   lines.push("", "</details>", "");
 }
@@ -215,7 +212,7 @@ function appendAffectedTests(lines: string[], report: ImpactReport): void {
     "",
   );
   for (const group of report.testGroups) {
-    appendTestGroup(lines, group, report.testListingLimit);
+    appendTestGroup(lines, group);
   }
 }
 
