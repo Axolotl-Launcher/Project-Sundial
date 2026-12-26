@@ -6,8 +6,7 @@ import { test } from "node:test";
 
 import { TRAVERSAL_DEPTH } from "./impact-analysis.ts";
 import {
-  REPORT_MARKER,
-  renderComment,
+  renderReport,
   summaryLine,
   type ImpactReport,
   type TestGroup,
@@ -61,8 +60,8 @@ function report(overrides: Partial<ImpactReport> = {}): ImpactReport {
   };
 }
 
-void test("the comment always starts with its update marker", () => {
-  assert.ok(renderComment(report()).startsWith(REPORT_MARKER));
+void test("the report starts with its title", () => {
+  assert.ok(renderReport(report()).startsWith("## Impact analysis\n"));
 });
 
 void test("the summary counts source, test and affected files", () => {
@@ -79,19 +78,19 @@ void test("the summary names an empty change instead of showing zeros", () => {
   );
 });
 
-void test("the comment always says the result is advisory", () => {
-  assert.match(renderComment(report()), /Advisory only/);
+void test("the report always says the result is advisory", () => {
+  assert.match(renderReport(report()), /Advisory only/);
 });
 
 void test("the analysis range is shown as short commits", () => {
   assert.match(
-    renderComment(report()),
+    renderReport(report()),
     new RegExp(`\`${"b".slice(0, SHA_PREFIX_LENGTH)}.*\`\\.\\.\``),
   );
 });
 
 void test("a mirrored group is labelled as such in a collapsed block", () => {
-  const markdown = renderComment(report());
+  const markdown = renderReport(report());
   assert.match(markdown, /<summary>Mirrors \(<code>tests\/backend\/owners\/state\/<\/code>\) · 1 test<\/summary>/);
   assert.match(markdown, /<details>\n<summary>Mirrors/);
   assert.doesNotMatch(markdown, /<details open/);
@@ -104,7 +103,7 @@ void test("a dependent group explains why it is listed", () => {
     directory: "tests/backend/owners/installation/install/",
     tests: ["tests/backend/owners/installation/install/src/runtime.rs"],
   };
-  const markdown = renderComment(report({ testGroups: [dependent], affectedTestCount: 1 }));
+  const markdown = renderReport(report({ testGroups: [dependent], affectedTestCount: 1 }));
   assert.match(markdown, /<summary>Dependent tests \(<code>tests\/backend\/owners\/installation\/install\/<\/code>\)/);
   assert.match(markdown, /Reached through dependencies/);
 });
@@ -114,7 +113,7 @@ void test("a long group lists every test inside its collapsed block", () => {
     { length: MANY_TESTS },
     (_value, index) => `tests/backend/owners/state/src/file${String(index)}.rs`,
   );
-  const markdown = renderComment(
+  const markdown = renderReport(
     report({ testGroups: [{ ...group, tests }], affectedTestCount: tests.length }),
   );
   assert.match(markdown, /<summary>Mirrors \(<code>tests\/backend\/owners\/state\/<\/code>\) · 12 tests<\/summary>/);
@@ -123,12 +122,12 @@ void test("a long group lists every test inside its collapsed block", () => {
 });
 
 void test("no affected tests is stated rather than left blank", () => {
-  const markdown = renderComment(report({ testGroups: [], affectedTestCount: 0 }));
+  const markdown = renderReport(report({ testGroups: [], affectedTestCount: 0 }));
   assert.match(markdown, /CodeGraph found no affected tests for the paths it could query/);
 });
 
-void test("when every path was omitted the comment does not claim a clean lookup", () => {
-  const markdown = renderComment(report({
+void test("when every path was omitted the report does not claim a clean lookup", () => {
+  const markdown = renderReport(report({
     affectedTestCount: 0,
     affectedLookupOmitted: 1,
     testGroups: [],
@@ -140,7 +139,7 @@ void test("when every path was omitted the comment does not claim a clean lookup
 
 void test("a touched cycle group lists its members and the distinct file count", () => {
   const cycles = [["backend/owners/state/src/javas.rs", "backend/owners/state/src/profile.rs"]];
-  const markdown = renderComment(
+  const markdown = renderReport(
     report({
       touchedCycleCount: 1,
       touchedCycleFileCount: cycles.flat().length,
@@ -155,17 +154,17 @@ void test("a touched cycle group lists its members and the distinct file count",
 });
 
 void test("no touched cycle does not claim the change is cycle-free", () => {
-  assert.match(renderComment(report()), /not a proof the change is cycle-free/);
+  assert.match(renderReport(report()), /not a proof the change is cycle-free/);
 });
 
 void test("the advisory note says a missing index fails instead of publishing", () => {
-  assert.match(renderComment(report()), /A missing index fails the job/);
+  assert.match(renderReport(report()), /A missing index fails the job/);
 });
 
 void test("every path stays inside one literal span even with Markdown punctuation", () => {
   const path = "tests/notes/`draft`` | [reference] @example.rs";
   const literal = "```" + path + "```";
-  const markdown = renderComment(report({
+  const markdown = renderReport(report({
     changedFileCount: 1,
     sourceFiles: 0,
     testFiles: 1,
@@ -183,7 +182,7 @@ void test("every path stays inside one literal span even with Markdown punctuati
 
 void test("path line breaks are visible within a single Markdown line", () => {
   const path = " edge\r\nof path.rs`";
-  const markdown = renderComment(report({
+  const markdown = renderReport(report({
     changedFileCount: 1,
     sourceFiles: 0,
     otherFiles: 1,
@@ -193,7 +192,7 @@ void test("path line breaks are visible within a single Markdown line", () => {
 });
 
 void test("changed files are grouped by kind in collapsed blocks", () => {
-  const markdown = renderComment(report({
+  const markdown = renderReport(report({
     changedFileCount: 3,
     sourceFiles: 1,
     testFiles: 1,
@@ -216,7 +215,7 @@ void test("changed files are grouped by kind in collapsed blocks", () => {
 });
 
 void test("changed file kinds without entries are left out", () => {
-  const markdown = renderComment(report({
+  const markdown = renderReport(report({
     changedFileCount: 1,
     sourceFiles: 0,
     otherFiles: 1,
@@ -231,7 +230,7 @@ void test("a large change lists every changed file in its kind block", () => {
     { length: MANY_FILES },
     (_value, index) => `backend/owners/state/src/file${String(index)}.rs`,
   );
-  const markdown = renderComment(report({
+  const markdown = renderReport(report({
     changedFileCount: files.length,
     sourceFiles: files.length,
     changedFiles: files.map((path) => ({ path, kind: "source" as const })),
@@ -242,7 +241,7 @@ void test("a large change lists every changed file in its kind block", () => {
 });
 
 void test("kind summaries use the full totals and mark a partial listing", () => {
-  const markdown = renderComment(report({
+  const markdown = renderReport(report({
     changedFileCount: 45,
     sourceFiles: 44,
     testFiles: 1,
@@ -258,7 +257,7 @@ void test("kind summaries use the full totals and mark a partial listing", () =>
 });
 
 void test("notes retain separate blockquoted paragraphs", () => {
-  const markdown = renderComment(
+  const markdown = renderReport(
     report({
       note: "line one\n\nline two",
     }),

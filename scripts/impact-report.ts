@@ -3,11 +3,9 @@
 
 // The pull-request impact report model and its Markdown rendering.
 //
-// The analysis job writes this model and its rendering, and the comment job
-// publishes the rendering. Keeping both here means the durable artifact and the
-// posted comment cannot drift.
-
-export const REPORT_MARKER = "<!-- pr-impact-report -->";
+// The analysis job writes this model and its rendering, and the publishing job
+// attaches the rendering to the pull request as an artifact. Keeping both here
+// means the durable artifact and the published report cannot drift.
 
 const SHA_PREFIX_LENGTH = 12;
 
@@ -243,10 +241,9 @@ function appendCycles(lines: string[], report: ImpactReport): void {
   lines.push("");
 }
 
-/// The complete comment, including the marker used to update it in place.
-export function renderComment(report: ImpactReport): string {
+/// The complete report, ready to publish as a pull request artifact.
+export function renderReport(report: ImpactReport): string {
   const lines = [
-    REPORT_MARKER,
     "## Impact analysis",
     "",
   ];

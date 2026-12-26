@@ -473,10 +473,11 @@ query looks stale. Do not commit `.codegraph/` or `.codegraph-wsl/`.
 
 The [PR impact](.github/workflows/pr-impact-analysis.yml) signal starts the
 [report workflow](.github/workflows/pr-impact-publish.yml) on the default branch.
-The workflow indexes the PR's snapshot with read access and posts an advisory
-comment listing changed code files, affected tests and touched import cycles.
-The comment links to the full artifact and never gates a pull request. Its
-affected-test list is broader than the tests that must actually run.
+The workflow indexes the PR's snapshot with read access and publishes an advisory
+impact report as a pull request artifact listing changed code files, affected
+tests and touched import cycles. The artifact is associated with the analyzed
+commit and never gates a pull request. Its affected-test list is broader than the
+tests that must actually run.
 
 ## Issues and pull requests
 

@@ -5,7 +5,7 @@
 //
 // The analysis job reads the changed paths, the affected tests and the import
 // cycles from CodeGraph, then shapes them here. This module is pure, so the
-// comment job renders the same model and a test can exercise the whole
+// publishing job renders the same model and a test can exercise the whole
 // transformation without the tool.
 
 import type {
@@ -24,7 +24,7 @@ export const ANALYZER = "codegraph@1.6.4";
 export const TRAVERSAL_DEPTH = 5;
 
 
-/// Cycles listed in the comment.
+/// Cycles listed in the report.
 export const MAX_LISTED_CYCLES = 5;
 
 
