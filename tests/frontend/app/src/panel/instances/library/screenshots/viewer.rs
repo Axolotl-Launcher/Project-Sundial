@@ -140,8 +140,7 @@ fn screenshot_gallery_releases_thumbnails_and_recovers_from_oversized_replacemen
     window.run_until_parked();
     assert!(preview.upgrade().is_none());
     assert!(thumbnail.upgrade().is_some());
-    click(&mut window, "navigate-instances");
-    window.run_until_parked();
+    return_to_library(&mut window, &view);
     assert!(thumbnail.upgrade().is_none());
     app.quit();
 }

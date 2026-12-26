@@ -69,10 +69,15 @@ fn screenshots_refresh_search_and_preview_real_files() {
     assert!(window.debug_bounds("screenshot:Frame.png").is_none());
     verify_preview(&app, &mut window);
     app.read(|cx| assert_eq!(view.read(cx).instances.selected().unwrap().name(), "Alpha"));
-    click(&mut window, "navigate-instances");
-    wait_for(&mut window, "tile-cover:Alpha");
+    return_to_library(&mut window, &view);
+    app.quit();
+}
+
+fn return_to_library(window: &mut VisualTestContext, view: &Entity<RootView>) {
+    click(window, "navigate-instances");
+    wait_for(window, "tile-cover:Alpha");
     wait_until(
-        &mut window,
+        window,
         "visible artwork after returning from screenshots",
         |window| {
             window.update(|w, cx| {
@@ -81,7 +86,6 @@ fn screenshots_refresh_search_and_preview_real_files() {
             })
         },
     );
-    app.quit();
 }
 
 fn verify_grid_columns(window: &mut VisualTestContext) {
