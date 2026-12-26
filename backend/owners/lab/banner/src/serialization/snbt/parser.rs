@@ -3,11 +3,64 @@
 
 //! Bounded SNBT parser state and component reader.
 
-use super::{
-    MAX_DEPTH, Tag, invalid, is_component_char, is_token_delimiter, parse_compound, parse_list,
-    parse_quoted, token_tag,
-};
+use super::{MAX_DEPTH, Tag, invalid, is_component_char, is_token_delimiter, token_tag, unescape};
 use crate::serialization::BannerParseError;
+
+fn parse_compound(parser: &mut Parser<'_>, depth: usize) -> Result<Tag, BannerParseError> {
+    parser.require_char('{')?;
+    let mut entries = std::collections::BTreeMap::new();
+    parser.skip_ws();
+    if parser.peek() == Some('}') {
+        parser.bump();
+        return Ok(Tag::Compound(entries));
+    }
+    let mut done = false;
+    while !done {
+        let key = parser.parse_key()?;
+        let value = parser.parse_value(depth + 1)?;
+        entries.insert(key, value);
+        done = parser.next_separator('}')?;
+    }
+    Ok(Tag::Compound(entries))
+}
+
+fn parse_list(parser: &mut Parser<'_>, depth: usize) -> Result<Tag, BannerParseError> {
+    parser.require_char('[')?;
+    parser.skip_ws();
+    parser.skip_array_prefix();
+    parser.skip_ws();
+    let mut items = Vec::new();
+    if parser.peek() == Some(']') {
+        parser.bump();
+        return Ok(Tag::List(items));
+    }
+    let mut done = false;
+    while !done {
+        items.push(parser.parse_value(depth + 1)?);
+        done = parser.next_separator(']')?;
+    }
+    Ok(Tag::List(items))
+}
+
+fn parse_quoted(parser: &mut Parser<'_>, quote: char) -> Result<String, BannerParseError> {
+    let mut value = String::new();
+    loop {
+        let ch = parser
+            .bump()
+            .ok_or_else(|| invalid("unterminated string"))?;
+        if ch == quote {
+            return Ok(value);
+        }
+        if ch != '\\' {
+            value.push(ch);
+            continue;
+        }
+        let escaped = parser
+            .bump()
+            .ok_or_else(|| invalid("unterminated string"))?;
+        value.push(unescape(escaped));
+    }
+}
 
 pub(super) struct Parser<'a> {
     text: &'a str,

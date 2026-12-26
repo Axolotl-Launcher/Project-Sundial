@@ -91,62 +91,6 @@ fn invalid(detail: impl Into<String>) -> BannerParseError {
 mod parser;
 use parser::Parser;
 
-fn parse_compound(parser: &mut Parser<'_>, depth: usize) -> Result<Tag, BannerParseError> {
-    parser.require_char('{')?;
-    let mut entries = BTreeMap::new();
-    parser.skip_ws();
-    if parser.peek() == Some('}') {
-        parser.bump();
-        return Ok(Tag::Compound(entries));
-    }
-    let mut done = false;
-    while !done {
-        let key = parser.parse_key()?;
-        let value = parser.parse_value(depth + 1)?;
-        entries.insert(key, value);
-        done = parser.next_separator('}')?;
-    }
-    Ok(Tag::Compound(entries))
-}
-
-fn parse_list(parser: &mut Parser<'_>, depth: usize) -> Result<Tag, BannerParseError> {
-    parser.require_char('[')?;
-    parser.skip_ws();
-    parser.skip_array_prefix();
-    parser.skip_ws();
-    let mut items = Vec::new();
-    if parser.peek() == Some(']') {
-        parser.bump();
-        return Ok(Tag::List(items));
-    }
-    let mut done = false;
-    while !done {
-        items.push(parser.parse_value(depth + 1)?);
-        done = parser.next_separator(']')?;
-    }
-    Ok(Tag::List(items))
-}
-
-fn parse_quoted(parser: &mut Parser<'_>, quote: char) -> Result<String, BannerParseError> {
-    let mut value = String::new();
-    loop {
-        let ch = parser
-            .bump()
-            .ok_or_else(|| invalid("unterminated string"))?;
-        if ch == quote {
-            return Ok(value);
-        }
-        if ch != '\\' {
-            value.push(ch);
-            continue;
-        }
-        let escaped = parser
-            .bump()
-            .ok_or_else(|| invalid("unterminated string"))?;
-        value.push(unescape(escaped));
-    }
-}
-
 fn is_token_delimiter(ch: char, stop_at_colon: bool) -> bool {
     ch.is_whitespace() || matches!(ch, ',' | ']' | '}' | '[' | '{') || (stop_at_colon && ch == ':')
 }
@@ -155,7 +99,7 @@ fn is_component_char(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || matches!(ch, '_' | ':' | '.' | '/' | '-')
 }
 
-fn unescape(ch: char) -> char {
+pub(super) fn unescape(ch: char) -> char {
     match ch {
         'n' => '\n',
         't' => '\t',
