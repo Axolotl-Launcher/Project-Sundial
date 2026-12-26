@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
+use tokio::time::Instant;
 
 use crate::dns::download::FileResolver;
 use axlauncher_network_spi::{DownloadProtocol, FetchError};
@@ -141,8 +142,8 @@ impl FileClients {
         let request = async {
             match protocol {
                 DownloadProtocol::Http1 => head(&files.http1).await,
-                DownloadProtocol::Automatic => files.auto.next_shard().send(origin, head).await,
-                DownloadProtocol::Http2 => files.http2.next_shard().send(origin, head).await,
+                DownloadProtocol::Automatic => files.auto.preconnect(origin, head).await,
+                DownloadProtocol::Http2 => files.http2.preconnect(origin, head).await,
             }
         };
         self.warm_once(
@@ -193,14 +194,15 @@ impl std::fmt::Debug for FileClients {
 /// Clients for file transfers whose protocol may multiplex requests.
 #[derive(Debug, Clone)]
 pub(super) struct FilePool {
-    shards: Arc<[Shard]>,
-    next: Arc<AtomicUsize>,
+    shards: Arc<[Client]>,
+    origins: Arc<Mutex<HashMap<String, Arc<OriginPool>>>>,
 }
 
-#[derive(Debug)]
-struct Shard {
-    client: Client,
-    origins: Mutex<HashMap<String, Arc<Warmup>>>,
+#[derive(Debug, Default)]
+struct OriginPool {
+    next: AtomicUsize,
+    warmups: [Warmup; SHARDS],
+    limited: Mutex<Option<(Instant, Duration)>>,
 }
 
 /// Lets one request per origin establish a shard's connection before the rest.
@@ -219,7 +221,6 @@ impl FilePool {
             .map(|_| {
                 tuned(builder())
                     .build()
-                    .map(Shard::new)
                     .map_err(|error| FetchError::Fatal(error.to_string()))
             })
             .collect::<Result<Arc<[_]>, _>>()?;
@@ -228,61 +229,97 @@ impl FilePool {
 
     /// A pool that sends every request through one caller-supplied client.
     pub(super) fn single(client: Client) -> Self {
-        Self::from_shards(Arc::new([Shard::new(client)]))
+        Self::from_shards(Arc::new([client]))
     }
 
-    fn from_shards(shards: Arc<[Shard]>) -> Self {
+    fn from_shards(shards: Arc<[Client]>) -> Self {
         Self {
             shards,
-            next: Arc::default(),
+            origins: Arc::default(),
         }
     }
 
-    // Warming a connection should leave its shard next in line for the file.
-    fn next_shard(&self) -> &Shard {
-        &self.shards[self.next.load(Ordering::Relaxed) % self.shards.len()]
-    }
-
-    /// Sends a request on the next shard after its origin has a live connection.
-    pub(super) async fn send<T, E>(
-        &self,
-        url: &str,
-        send: impl AsyncFnOnce(&Client) -> Result<T, E>,
-    ) -> Result<T, E> {
-        // Both constructors supply at least one shard, so the index is in bounds.
-        let index = self.next.fetch_add(1, Ordering::Relaxed) % self.shards.len();
-        self.shards[index].send(url, send).await
-    }
-}
-
-impl Shard {
-    fn new(client: Client) -> Self {
-        Self {
-            client,
-            origins: Mutex::default(),
-        }
-    }
-
-    async fn send<T, E>(
-        &self,
-        url: &str,
-        send: impl AsyncFnOnce(&Client) -> Result<T, E>,
-    ) -> Result<T, E> {
-        let request = send(&self.client);
-        match self.warmup(url) {
-            Some(warmup) => warmup.admit(request).await,
-            None => request.await,
-        }
-    }
-
-    fn warmup(&self, url: &str) -> Option<Arc<Warmup>> {
-        let url = Url::parse(url).ok()?;
-        let origin = url.origin().ascii_serialization();
+    fn origin(&self, url: &str) -> Arc<OriginPool> {
+        let Ok(url) = Url::parse(url) else {
+            return Arc::default();
+        };
+        let key = url.origin().ascii_serialization();
         let mut origins = self
             .origins
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        Some(Arc::clone(origins.entry(origin).or_default()))
+        Arc::clone(origins.entry(key).or_default())
+    }
+
+    // Warming a connection should leave its shard next in line for the file.
+    async fn preconnect(
+        &self,
+        url: &str,
+        head: impl AsyncFnOnce(&Client) -> Result<(), ()>,
+    ) -> Result<(), ()> {
+        let origin = self.origin(url);
+        let index = origin.index(origin.next.load(Ordering::Relaxed), self.shards.len());
+        origin.warmups[index].admit(head(&self.shards[index])).await
+    }
+
+    pub(super) async fn send<T>(
+        &self,
+        url: &str,
+        send: impl AsyncFnOnce(&Client) -> Result<T, FetchError>,
+    ) -> Result<T, FetchError> {
+        let origin = self.origin(url);
+        let sequence = origin.next.fetch_add(1, Ordering::Relaxed);
+        let index = origin.index(sequence, self.shards.len());
+        let slot = &origin.warmups[index];
+        let result = slot.admit(send(&self.shards[index])).await;
+        if let Err(FetchError::HttpRetryable {
+            status: 429,
+            retry_after,
+        }) = &result
+        {
+            slot.ready.store(false, Ordering::Release);
+            origin.limit(retry_after.unwrap_or_default());
+        }
+        result
+    }
+}
+
+impl OriginPool {
+    // A keep-alive connection can still occupy the server's last slot.
+    // Match the engine's post-cooldown window. The engine owns retries.
+    fn limit(&self, retry: Duration) {
+        let mut limit = self
+            .limited
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let duration = retry.saturating_add(Duration::from_secs(30));
+        if limit.is_none_or(|(at, ttl)| ttl.saturating_sub(at.elapsed()) < duration) {
+            *limit = Some((Instant::now(), duration));
+        }
+    }
+
+    fn index(&self, sequence: usize, count: usize) -> usize {
+        let limit = *self
+            .limited
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if limit.is_none_or(|(at, ttl)| at.elapsed() >= ttl) {
+            return sequence % count;
+        }
+
+        // Snapshot the accepted pools once. A late success can make another
+        // connection available while we choose among the previous ones.
+        let mut ready = [0; SHARDS];
+        let mut n = 0;
+        let accepted = (0..count).filter(|&i| self.warmups[i].ready.load(Ordering::Acquire));
+        for index in accepted {
+            ready[n] = index;
+            n += 1;
+        }
+        if n == 0 {
+            return sequence % count;
+        }
+        ready[sequence % n]
     }
 }
 

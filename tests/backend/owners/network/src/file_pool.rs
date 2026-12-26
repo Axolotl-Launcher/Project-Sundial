@@ -18,7 +18,7 @@ fn requests_rotate_across_every_shard() {
     for _ in 0..SHARDS * 2 {
         let client = runtime
             .block_on(pool.send("https://example.com/a", async |client: &Client| {
-                Ok::<_, ()>(format!("{client:p}"))
+                Ok::<_, FetchError>(format!("{client:p}"))
             }))
             .unwrap();
         used.push(client);
@@ -111,4 +111,104 @@ async fn cancellation_releases_the_preconnect_slot() {
     assert!(futures::poll!(Box::pin(warm(pending()))).is_ready());
     drop(first);
     assert!(futures::poll!(Box::pin(warm(pending()))).is_pending());
+}
+
+async fn successful(pool: &FilePool, url: &str) -> String {
+    pool.send(url, async |client| {
+        Ok::<_, FetchError>(format!("{client:p}"))
+    })
+    .await
+    .unwrap()
+}
+
+async fn reject(pool: &FilePool, url: &str, status: u16) {
+    let result = pool
+        .send(url, async |_| {
+            Err::<(), _>(FetchError::HttpRetryable {
+                status,
+                retry_after: Some(Duration::from_secs(1)),
+            })
+        })
+        .await;
+    assert!(matches!(result, Err(FetchError::HttpRetryable { .. })));
+}
+
+#[tokio::test]
+async fn a_throttled_origin_reuses_the_only_accepted_connection_across_files() {
+    let pool = pool();
+    let first = successful(&pool, "https://example.com/a").await;
+    reject(&pool, "https://example.com/b", 429).await;
+    for _ in 0..SHARDS * 2 {
+        assert_eq!(
+            successful(&pool.clone(), "https://example.com/c").await,
+            first
+        );
+    }
+    let mut other = Vec::new();
+    for _ in 0..SHARDS {
+        other.push(successful(&pool, "https://example.com:444/d").await);
+    }
+    other.sort();
+    other.dedup();
+    assert_eq!(other.len(), SHARDS);
+}
+
+#[tokio::test]
+async fn throttling_keeps_all_successful_shards_available_for_the_same_origin() {
+    let pool = pool();
+    let url = "https://example.com/a";
+    let mut accepted = Vec::new();
+    for _ in 0..3 {
+        accepted.push(successful(&pool, url).await);
+    }
+    reject(&pool, url, 429).await;
+    let mut used = Vec::new();
+    for _ in 0..6 {
+        used.push(successful(&pool, url).await);
+    }
+    accepted.sort();
+    for group in used.chunks_exact_mut(accepted.len()) {
+        group.sort();
+        assert_eq!(group, accepted);
+    }
+}
+
+#[test]
+fn the_pool_limit_expires_after_the_retry_hint_and_does_not_shorten() {
+    let origin = OriginPool::default();
+    origin.warmups[2].ready.store(true, Ordering::Release);
+    origin.limit(Duration::from_secs(90));
+    origin.limit(Duration::ZERO);
+    let mut limit = origin.limited.lock().unwrap();
+    assert_eq!(limit.unwrap().1, Duration::from_secs(120));
+    *limit = Some((Instant::now(), Duration::ZERO));
+    drop(limit);
+    assert_eq!(origin.index(1, SHARDS), 1);
+}
+
+#[tokio::test]
+async fn a_rejected_warm_shard_no_longer_attracts_retries() {
+    let pool = pool();
+    let url = "https://example.com/file";
+    let mut clients = Vec::new();
+    for _ in 0..SHARDS {
+        clients.push(successful(&pool, url).await);
+    }
+    reject(&pool, url, 429).await;
+    for _ in 0..SHARDS {
+        assert_ne!(successful(&pool, url).await, clients[0]);
+    }
+}
+
+#[tokio::test]
+async fn other_errors_and_an_empty_warm_set_allow_new_connections() {
+    let pool = pool();
+    let url = "https://example.com/file";
+    reject(&pool, url, 429).await;
+    let first = successful(&pool, url).await;
+    assert_eq!(successful(&pool, url).await, first);
+    let other = "https://example.org/file";
+    let normal = successful(&pool, other).await;
+    reject(&pool, other, 500).await;
+    assert_ne!(successful(&pool, other).await, normal);
 }

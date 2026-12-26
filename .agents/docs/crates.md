@@ -319,7 +319,10 @@ for half the remaining cooldown, up to 600 ms. Other rejection waves
 halve the applicable concurrency and round down to a power of two, with
 a floor of one. Reduce the limit only once per wave. Keep the ceiling
 for 30 seconds after cooldown and wake queued requests at expiry.
-Ready alternatives can proceed during cooldown. After transient
+For negotiated and HTTP/2 transfers, prefer pools with successful
+responses on this origin during the same window. A server may still
+count an idle connection and refuse a new one. Other origins keep
+rotating through all pools. Ready alternatives can proceed during cooldown. After transient
 exhaustion, the engine waits for the lane to drain or ten seconds,
 refreshes candidates and allows one rescue round
 with a new 30-second scheduled-wait budget. A second transient exhaustion
