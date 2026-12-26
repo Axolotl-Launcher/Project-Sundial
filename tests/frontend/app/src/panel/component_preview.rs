@@ -67,12 +67,29 @@ fn confirmation_requires_an_explicit_button_and_returns_focus() -> gpui::Result<
 
     press_key(&mut window, "enter");
     window.update(|window, cx| assert!(window.has_active_dialog(cx)));
+    // The destructive alert focuses Cancel first, so bare Enter cancels rather than confirms.
     press_key(&mut window, "enter");
-    press_key(&mut window, "escape");
-    window.simulate_click(point(px(8.), px(100.)), gpui::Modifiers::default());
+    window.update(|window, cx| {
+        assert!(!window.has_active_dialog(cx));
+        assert!(trigger.is_focused(window));
+    });
+
+    press_key(&mut window, "enter");
     window.update(|window, cx| assert!(window.has_active_dialog(cx)));
+    press_key(&mut window, "escape");
+    window.update(|window, cx| {
+        assert!(window.has_active_dialog(cx), "Escape must not dismiss");
+    });
+    window.simulate_click(point(px(8.), px(100.)), gpui::Modifiers::default());
+    window.update(|window, cx| {
+        assert!(
+            window.has_active_dialog(cx),
+            "The backdrop must not dismiss"
+        );
+    });
 
     press_key(&mut window, "tab");
+    press_key(&mut window, "shift-tab");
     press_key(&mut window, "enter");
     window.update(|window, cx| {
         assert!(!window.has_active_dialog(cx));
