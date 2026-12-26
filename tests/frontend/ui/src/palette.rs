@@ -67,7 +67,7 @@ fn first_frame_and_theme_switch_use_the_same_ui_family() -> kit::Result<()> {
 #[test]
 fn config_applies_the_palette_in_both_modes() {
     for (palette, workspace, chrome, primary, secondary) in [
-        (Palette::Dark, 0x111215, 0x1D1E22, 0xFF76A7, 0x2E3036),
+        (Palette::Dark, 0x12141D, 0x181E2F, 0xFF76A7, 0x282E40),
         (Palette::Light, 0xF1F2F5, 0xFFFFFF, 0xC6215D, 0xFFFFFF),
     ] {
         let mut base = ThemeConfig::default();
@@ -104,6 +104,45 @@ fn config_applies_the_palette_in_both_modes() {
         );
         assert_ne!(theme.tokens.switch.color, theme.tokens.primary.color);
         assert_eq!(theme.tokens.switch_thumb.color, rgb(0xFFFFFF).into());
+    }
+}
+
+#[test]
+fn dark_surfaces_share_a_muted_blue_base() {
+    let colors = Palette::Dark.colors();
+    assert_eq!(colors.card, 0x202330);
+    assert_eq!(colors.surface, 0x202330);
+    assert_eq!(colors.workspace, 0x12141D);
+    for (name, color) in [
+        ("workspace", colors.workspace),
+        ("panel edge", colors.panel_edge),
+        ("sidebar", colors.sidebar),
+        ("plate", colors.plate),
+        ("pane", colors.pane),
+        ("card", colors.card),
+        ("project cover", colors.project_cover),
+        ("project selected", colors.project_selected),
+        ("floating toolbar", colors.floating_toolbar),
+        ("toolbar", colors.toolbar),
+        ("tag", colors.tag),
+        ("accent soft", colors.accent_soft),
+        ("nav selected", colors.nav_selected),
+        ("menu background", colors.menu_bg),
+        ("menu selected", colors.menu_selected_bg),
+        ("menu search", colors.menu_search_bg),
+        ("menu picker", colors.menu_picker_well),
+        ("progress track", colors.progress_track),
+        ("progress fill", colors.progress_fill),
+    ] {
+        let [red, green, blue] = [(color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff];
+        assert!(
+            red < green && green < blue,
+            "{name} should stay on the blue side: #{color:06X}"
+        );
+        assert!(
+            blue < 160,
+            "{name} should remain a dark surface, not a bright blue: #{color:06X}"
+        );
     }
 }
 

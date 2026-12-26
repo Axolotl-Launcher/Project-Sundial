@@ -60,6 +60,7 @@ pub fn kind_tabs(
             selected.clone(),
             KIND_RADIUS,
             px(0.),
+            1.,
             Some(cx.theme().input),
         ))
         .children(tabs.into_iter().map(|(active, tab)| {

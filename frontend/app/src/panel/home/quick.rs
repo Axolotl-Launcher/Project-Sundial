@@ -65,10 +65,14 @@ impl RootView {
             .selected()
             .map(|entry| entry.location().directory());
         let quick = &mut self.home.quick;
-        if path != quick.selected.as_deref() {
+        let changed = path != quick.selected.as_deref();
+        if changed {
             quick.selected = path.map(PathBuf::from);
             quick.statuses.clear();
             quick.checking = None;
+        }
+        // The Recent tab spans every instance, so a selection keeps its list position.
+        if changed && quick.tab != Tab::Recent {
             quick.scroll.set_offset(Point::default());
         }
         self.refresh_inventories(rescan, cx);
@@ -79,17 +83,16 @@ impl RootView {
     }
 
     pub(super) fn quick_summary(&self, cx: &App) -> Option<Div> {
-        let inventory = self.selected_inventory()?;
-        let count = inventory.mods?;
-        let mut summary = interpolate(tr(cx, "home.mods"), &[("count", &count.to_string())]);
-        if let Some(first) = inventory.worlds.first() {
-            summary.push_str("  ·  ");
-            summary.push_str(&interpolate(
-                tr(cx, "home.last-world"),
-                &[("name", &first.name)],
-            ));
-        }
-        Some(div().text_sm().min_w_0().truncate().child(summary))
+        let first = self.selected_inventory()?.worlds.first()?;
+        let summary = interpolate(tr(cx, "home.last-world"), &[("name", &first.name)]);
+        Some(
+            div()
+                .text_sm()
+                .line_height(px(20.))
+                .min_w_0()
+                .truncate()
+                .child(summary),
+        )
     }
     pub(super) fn home_servers(&self) -> Vec<&Server> {
         self.instances
@@ -149,20 +152,11 @@ impl RootView {
     }
 
     pub(super) fn home_recent(&self, cx: &mut Context<'_, Self>) -> Div {
-        let mut tabs = h_flex()
-            .flex_shrink_0()
-            .gap_2()
-            .w_full()
-            .pb_2()
-            .border_b_1()
-            .border_color(cx.theme().foreground.opacity(0.18));
-        for (tab, label) in [
-            (Tab::Recent, "home.recent.title"),
-            (Tab::Worlds, "home.worlds"),
-            (Tab::Servers, "home.servers"),
-        ] {
-            tabs = tabs.child(self.recent_tab(tab, label, cx));
-        }
+        let tabs = h_flex().flex_shrink_0().gap_2().w_full().pb_2().child(
+            div()
+                .debug_selector(|| "home-tabs-track".into())
+                .child(self.recent_tabs(cx)),
+        );
         let all = library::button("recent-all", library::Tone::Plain, cx)
             .text_color(cx.theme().foreground)
             .label(tr(cx, "home.recent.all"))
@@ -175,34 +169,18 @@ impl RootView {
             .max_w(px(620.))
             .gap_1()
             .child(tabs.child(div().flex_1()).child(all))
-            .child(recent_viewport(rows, self.home.quick.scroll.clone()))
+            .child(recent_viewport(rows, self.home.quick.scroll.clone(), cx))
     }
-    fn recent_tab(
-        &self,
-        tab: Tab,
-        key: &'static str,
-        cx: &Context<'_, Self>,
-    ) -> axlauncher_ui::Button {
-        let text = match tab {
-            Tab::Recent => tr(cx, key).to_owned(),
-            Tab::Worlds => format!(
-                "{}  {}",
-                tr(cx, key),
-                self.selected_inventory().map_or(0, |i| i.worlds.len())
-            ),
-            Tab::Servers => format!("{}  {}", tr(cx, key), self.home_servers().len()),
-        };
-        let active = self.home.quick.tab == tab;
-        library::button(key, library::Tone::Plain, cx)
-            .label(text)
-            .toggled(active)
-            .when(active, |b| {
-                b.border_b_2()
-                    .border_color(cx.theme().primary)
-                    .text_color(cx.theme().foreground)
-            })
-            .on_click(cx.listener(move |view, _, _, cx| {
-                view.home.quick.tab = tab;
+    fn recent_tabs(&self, cx: &Context<'_, Self>) -> axlauncher_ui::QuietTabs {
+        let worlds = self.selected_inventory().map_or(0, |i| i.worlds.len());
+        let servers = self.home_servers().len();
+        axlauncher_ui::QuietTabs::capsule("home-quick-tabs")
+            .tab(None, tr(cx, "home.recent.title"))
+            .tab(None, format!("{}  {worlds}", tr(cx, "home.worlds")))
+            .tab(None, format!("{}  {servers}", tr(cx, "home.servers")))
+            .selected_index(self.home.quick.tab as usize)
+            .on_change(cx.listener(|view, index, _, cx| {
+                view.home.quick.tab = [Tab::Recent, Tab::Worlds, Tab::Servers][*index];
                 view.home.quick.scroll.set_offset(Point::default());
                 cx.notify();
             }))
@@ -357,29 +335,30 @@ fn server_or_address<'a>(saved: Option<&'a Server>, address: &str) -> Cow<'a, Se
     })
 }
 
-fn recent_viewport(rows: Div, scroll: ScrollHandle) -> Div {
-    let list = v_flex()
-        .id("home-recent-rows")
-        .size_full()
-        .overflow_y_scroll()
-        .restrict_scroll_to_axis()
-        .track_scroll(&scroll)
-        .child(
-            rows.flex_none()
-                .debug_selector(|| "home-recent-content".into()),
-        );
-    div()
-        .relative()
-        .flex_1()
-        .min_h_0()
-        .child(list)
-        .vertical_scrollbar(&scroll)
-        .on_scroll(move |_, _, cx| {
-            // Keep the same gesture off the cover snap even at the list's edges.
-            if scroll.max_offset().y > px(0.) {
-                cx.stop_propagation();
-            }
-        })
+fn recent_viewport(rows: Div, scroll: ScrollHandle, cx: &App) -> Div {
+    let base = cx.theme().background;
+    let fade = -scroll.offset().y < scroll.max_offset().y;
+    super::scroll_list(
+        "home-recent-rows",
+        rows.debug_selector(|| "home-recent-content".into()),
+        scroll,
+        cx,
+    )
+    .when(fade, |v| {
+        v.child(
+            div()
+                .absolute()
+                .bottom_0()
+                .left_0()
+                .right_0()
+                .h(px(16.))
+                .bg(axlauncher_ui::linear_gradient(
+                    180.,
+                    axlauncher_ui::linear_color_stop(base.opacity(0.), 0.),
+                    axlauncher_ui::linear_color_stop(base.opacity(0.45), 1.),
+                )),
+        )
+    })
 }
 
 #[cfg(all(test, debug_assertions))]

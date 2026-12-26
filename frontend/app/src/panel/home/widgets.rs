@@ -31,14 +31,14 @@ impl RootView {
         let (section, width) = g.section(window);
         let today = TimeZone::system().to_datetime(Timestamp::now()).date();
         let prefs = self.home_preferences();
-        let mut grid = h_flex().items_start().w_full().gap(px(20.)).flex_wrap();
+        let mut grid = h_flex().items_stretch().w_full().gap(px(20.)).flex_wrap();
         for (index, widget) in prefs.widgets.iter().enumerate() {
             let size = widget_width(width, *widget);
             let body = match widget.kind {
-                Kind::Calendar => self.calendar(today, size, cx),
+                Kind::Calendar => self.calendar(today, cx),
                 Kind::Insights => self.insights(today, cx),
                 Kind::Challenge => self.challenge(today, prefs.challenge, cx),
-                Kind::Instances => self.pinned_instances(cx),
+                Kind::Instances => self.pinned_instances(size, cx),
                 Kind::Servers => self.server_card(cx),
             };
             let tools = self
@@ -52,13 +52,13 @@ impl RootView {
                 .flex_shrink_0()
                 .gap_2()
                 .children(tools)
-                .child(body.min_h(px(330.)));
+                .child(body.h(px(330.)).flex_shrink_0());
             grid = grid.child(frame);
         }
         if !self.home.widgets.editing && width >= px(1120.) {
             grid = grid.child(self.add_slot(width, cx));
         }
-        let header = self.info_header(today, cx);
+        let header = self.info_header(cx);
         section
             .gap_5()
             .child(header)
@@ -90,41 +90,20 @@ impl RootView {
             }));
         div().w(((width - px(40.)) * 0.16).floor()).child(add)
     }
-    fn info_header(&self, today: Date, cx: &Context<'_, Self>) -> Div {
-        let name = self
-            .accounts
-            .read(cx)
-            .selected()
-            .map(|a| a.name())
-            .unwrap_or_default();
-        let date = today.strftime(tr(cx, "home.today"));
-        let title = v_flex()
-            .gap_1()
-            .child(super::section_title(tr(cx, "home.section.info"), cx))
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(format!("{name}   {date}")),
-            );
+    fn info_header(&self, cx: &Context<'_, Self>) -> Div {
         let key = if self.home.widgets.editing {
             "home.done"
         } else {
             "home.customize"
         };
         h_flex()
-            .gap_3()
-            .justify_between()
+            .gap_2()
+            .justify_end()
             .flex_wrap()
-            .child(title)
-            .child(
-                h_flex()
-                    .gap_2()
-                    .when(!self.home.widgets.editing, |v| {
-                        v.child(self.edit_button("home.add", cx))
-                    })
-                    .child(self.edit_button(key, cx)),
-            )
+            .when(!self.home.widgets.editing, |v| {
+                v.child(self.edit_button("home.add", cx))
+            })
+            .child(self.edit_button(key, cx))
     }
     fn edit_button(&self, key: &'static str, cx: &Context<'_, Self>) -> axlauncher_ui::Button {
         let icon = if key == "home.add" {
@@ -133,6 +112,8 @@ impl RootView {
             DesignIcon::Settings
         };
         library::button(key, library::Tone::Subtle, cx)
+            .rounded_full()
+            .px_4()
             .icon(icon)
             .label(tr(cx, key))
             .disabled(self.settings_readonly())
@@ -189,6 +170,11 @@ impl RootView {
         cx: &Context<'_, Self>,
     ) -> axlauncher_ui::Button {
         library::button(key, library::Tone::Normal, cx)
+            .rounded_full()
+            .when(
+                matches!(action, Edit::Move(..) | Edit::Resize(_) | Edit::Remove(_)),
+                |b| b.size(px(34.)).p_0().icon_size(px(16.)).content_gap(px(0.)),
+            )
             .icon(icon)
             .accessibility_label(tr(cx, key))
             .tooltip(tr(cx, key))
@@ -212,7 +198,7 @@ impl RootView {
                 .into_any_element(),
             cx,
         );
-        let swap = library::button("home-next-challenge", library::Tone::Subtle, cx)
+        let swap = library::button("home-next-challenge", library::Tone::Plain, cx)
             .label(tr(cx, "home.swap"))
             .icon(DesignIcon::RefreshCw)
             .disabled(self.settings_readonly() || self.home.widgets.saving)
@@ -224,25 +210,25 @@ impl RootView {
         info::card(cx)
             .child(heading)
             .child(
-                div()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(tr(cx, difficulty)),
+                v_flex()
+                    .flex_1()
+                    .gap_2()
+                    .justify_center()
+                    .child(difficulty_meter(difficulty, cx))
+                    .child(
+                        div()
+                            .text_size(px(20.))
+                            .font_weight(FontWeight::BOLD)
+                            .child(tr(cx, key)),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(tr(cx, hint)),
+                    ),
             )
-            .child(
-                div()
-                    .text_size(px(20.))
-                    .font_weight(FontWeight::BOLD)
-                    .child(tr(cx, key)),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(tr(cx, hint)),
-            )
-            .child(div().flex_1())
-            .child(swap)
+            .child(info::action_footer(swap, cx))
     }
 }
 
@@ -254,6 +240,32 @@ const CHALLENGES: [(&str, &str, &str); 6] = [
     ("daily.village", "daily.hard", "daily.village-tip"),
     ("daily.ocean", "daily.medium", "daily.ocean-tip"),
 ];
+
+fn difficulty_meter(key: &'static str, cx: &axlauncher_ui::App) -> Div {
+    let (level, color) = match key {
+        "daily.easy" => (1, cx.theme().success),
+        "daily.medium" => (2, cx.theme().warning),
+        _ => (3, cx.theme().danger),
+    };
+    let bars = h_flex().items_end().gap(px(2.)).children((0..3).map(|i| {
+        div()
+            .w(px(4.))
+            .h(px(6. + i as f32 * 4.))
+            .rounded(px(1.5))
+            .bg(if i < level {
+                color
+            } else {
+                cx.theme().foreground.opacity(0.18)
+            })
+    }));
+    h_flex().gap_2().child(bars).child(
+        div()
+            .text_size(px(13.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(cx.theme().sidebar_foreground)
+            .child(tr(cx, key)),
+    )
+}
 
 fn widget_width(width: Pixels, widget: Widget) -> Pixels {
     if widget.wide || width < px(720.) {

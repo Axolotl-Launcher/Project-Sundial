@@ -3,20 +3,14 @@
 
 use super::*;
 
+const CARD_RADIUS: Pixels = px(18.);
+
 fn body_height(lead: bool) -> Pixels {
     px(if lead { 148. } else { 162. })
 }
 
 pub(super) fn news_heading(cx: &App) -> Div {
-    let title = v_flex()
-        .gap_1()
-        .child(super::super::section_title(tr(cx, "news.title"), cx))
-        .child(
-            div()
-                .text_sm()
-                .text_color(cx.theme().muted_foreground)
-                .child(tr(cx, "news.source")),
-        );
+    let title = super::super::section_title(tr(cx, "news.title"), cx);
     h_flex()
         .flex_wrap()
         .gap_3()
@@ -97,10 +91,10 @@ fn placeholder(slot: usize, active: bool, cx: &App) -> axlauncher_ui::Stateful<D
         card.child(
             axlauncher_ui::skeleton_block(cx)
                 .size_full()
-                .rounded(px(18.)),
+                .rounded(CARD_RADIUS),
         )
     } else {
-        card.rounded(px(18.)).bg(cx.theme().secondary_hover)
+        card.rounded(CARD_RADIUS).bg(cx.theme().secondary_hover)
     }
 }
 
@@ -128,7 +122,8 @@ impl Feed {
         } else {
             width
         };
-        section = section.child(first.child(self.logs(side, cx, toggle, open.clone())));
+        let height = hero / 2.34 + body_height(true);
+        section = section.child(first.child(self.logs(side, height, cx, toggle, open.clone())));
         let cards = self
             .stories
             .iter()
@@ -157,12 +152,13 @@ impl Feed {
             .w_full()
             .h(width / 2.34)
             .flex_shrink_0()
+            .rounded_t(CARD_RADIUS)
             .bg(levels.raised)
             .overflow_hidden()
             .children(image.map(|asset| {
                 img(asset)
                     .size_full()
-                    .rounded_t(px(18.))
+                    .rounded_t(CARD_RADIUS)
                     .object_fit(ObjectFit::Cover)
             }));
         let title = div()
@@ -198,7 +194,7 @@ impl Feed {
             .w(width)
             .flex_shrink_0()
             .overflow_hidden()
-            .rounded(px(18.))
+            .rounded(CARD_RADIUS)
             .bg(levels.card)
             .hover(|style| style.bg(cx.theme().secondary_hover))
             .cursor_pointer()
@@ -210,6 +206,7 @@ impl Feed {
     fn logs(
         &self,
         width: Pixels,
+        height: Pixels,
         cx: &App,
         toggle: impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + 'static,
         open: OpenArticle,
@@ -223,20 +220,27 @@ impl Feed {
                     .size(px(16.))
                     .text_color(cx.theme().primary),
             )
-            .child(tr(cx, "news.releases"))
-            .child(div().flex_1())
-            .child(count.to_string());
+            .child(tr(cx, "news.releases"));
         let limit = if self.expanded { count } else { 6 };
         let mut card = v_flex()
             .w(width)
+            .h(height)
+            .flex_shrink_0()
             .p_4()
             .gap_2()
             .bg(SurfaceLevels::current(cx).card)
-            .rounded(px(18.))
+            .rounded(CARD_RADIUS)
             .child(heading);
-        for article in self.releases.iter().take(limit) {
-            card = card.child(log_row(article, cx, open.clone()));
-        }
+        let rows = v_flex().gap_2().pb(px(18.)).children(
+            self.releases
+                .iter()
+                .take(limit)
+                .map(|article| log_row(article, cx, open.clone()).flex_shrink_0()),
+        );
+        card = card.child(
+            super::super::scroll_list("news-release-scroll", rows, self.release_scroll.clone(), cx)
+                .child(log_fade(cx)),
+        );
         if count <= 6 {
             return card;
         }
@@ -246,7 +250,16 @@ impl Feed {
             "news.all"
         };
         card = card.child(
-            library::button("news-toggle", library::Tone::Plain, cx)
+            library::button("news-toggle", library::Tone::Normal, cx)
+                .self_end()
+                .flex_shrink_0()
+                .rounded_full()
+                .px_4()
+                .icon(if self.expanded {
+                    DesignIcon::ChevronUp
+                } else {
+                    DesignIcon::List
+                })
                 .label(tr(cx, label))
                 .on_click(toggle),
         );
@@ -254,17 +267,42 @@ impl Feed {
     }
 }
 
+fn log_fade(cx: &App) -> Div {
+    let surface = SurfaceLevels::current(cx).card;
+    div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom_0()
+        .h(px(18.))
+        .bg(axlauncher_ui::linear_gradient(
+            180.,
+            axlauncher_ui::linear_color_stop(surface.opacity(0.), 0.),
+            axlauncher_ui::linear_color_stop(surface, 1.),
+        ))
+}
+
 fn log_row(article: &Article, cx: &App, open: OpenArticle) -> axlauncher_ui::Stateful<Div> {
     let url = article.url.clone();
-    let badge = div()
-        .w(px(54.))
-        .flex_shrink_0()
-        .rounded(px(7.))
-        .py_1()
-        .text_center()
-        .text_xs()
-        .bg(SurfaceLevels::current(cx).raised)
-        .child(tr(cx, release(article).unwrap_or("news.stable")));
+    let channel = release(article).unwrap_or("news.stable");
+    let dark = cx.theme().is_dark();
+    let color = match channel {
+        "news.stable" => cx.theme().success,
+        "news.bedrock" => axlauncher_ui::rgb(if dark { 0x94BCFF } else { 0x2458A1 }).into(),
+        "news.rc" => axlauncher_ui::rgb(if dark { 0xC6AEFF } else { 0x6842A0 }).into(),
+        _ => cx.theme().sidebar_accent_foreground,
+    };
+    let badge = h_flex().w(px(64.)).flex_shrink_0().justify_center().child(
+        div()
+            .rounded_full()
+            .px_2()
+            .text_size(px(11.))
+            .line_height(px(21.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .bg(color.opacity(0.12))
+            .text_color(color)
+            .child(tr(cx, channel)),
+    );
     let name = v_flex()
         .min_w_0()
         .flex_1()
@@ -276,16 +314,28 @@ fn log_row(article: &Article, cx: &App, open: OpenArticle) -> axlauncher_ui::Sta
                 .child(article.title.clone()),
         )
         .child(byline(article, false, cx));
+    let base = SurfaceLevels::current(cx).raised;
+    let tint = |opacity| {
+        axlauncher_ui::linear_gradient(
+            90.,
+            axlauncher_ui::linear_color_stop(color.opacity(opacity), 0.),
+            axlauncher_ui::linear_color_stop(color.opacity(0.), 0.52),
+        )
+    };
+    let hover = tint(0.30);
     h_flex()
         .id(axlauncher_ui::ElementId::Name(url.clone().into()))
         .debug_selector(|| "news-release".into())
-        .rounded(px(10.))
+        .relative()
+        .rounded(px(12.))
         .px_2()
         .gap_2()
-        .h(px(54.))
-        .hover(|style| style.bg(cx.theme().secondary_hover))
+        .h(px(58.))
+        .bg(base.opacity(0.5))
+        .hover(move |style| style.bg(hover))
         .cursor_pointer()
         .on_click(move |_, window, cx| open(&url, window, cx))
+        .child(div().absolute().inset_0().rounded(px(12.)).bg(tint(0.16)))
         .child(badge)
         .child(name)
 }
@@ -301,6 +351,7 @@ fn byline(article: &Article, lead: bool, cx: &App) -> Div {
     let latest = lead.then(|| {
         div()
             .bg(cx.theme().primary)
+            .font_weight(FontWeight::BOLD)
             .text_color(cx.theme().primary_foreground)
             .px_2()
             .rounded(px(6.))

@@ -17,6 +17,7 @@ mod artwork_cache;
 mod banner;
 mod browser;
 mod cards;
+mod cube_cover;
 mod settings;
 mod toolbar;
 mod wallpapers;

@@ -20,6 +20,7 @@ pub struct PageScroll {
     content: Div,
     handle: Option<ScrollHandle>,
     scrollbar: bool,
+    horizontal: bool,
 }
 
 /// Fill the space below a fixed header and keep the scrollbar at the viewport edge.
@@ -29,10 +30,16 @@ pub fn page_scroll(id: impl Into<ElementId>, content: Div) -> PageScroll {
         content,
         handle: None,
         scrollbar: true,
+        horizontal: false,
     }
 }
 
 impl PageScroll {
+    pub fn horizontal(mut self) -> Self {
+        self.horizontal = true;
+        self
+    }
+
     pub fn track_scroll(mut self, handle: &ScrollHandle) -> Self {
         self.handle = Some(handle.clone());
         self
@@ -45,6 +52,7 @@ impl PageScroll {
 }
 
 struct Glide {
+    horizontal: bool,
     start: Pixels,
     last: Pixels,
     target: Pixels,
@@ -55,27 +63,51 @@ impl Glide {
     fn wheel(
         motion: &Entity<Option<Self>>,
         handle: &ScrollHandle,
+        horizontal: bool,
         event: &ScrollEvent,
         window: &Window,
         cx: &mut App,
     ) {
-        let ScrollDelta::Lines(lines) = event.delta else {
-            motion.update(cx, |glide, _| *glide = None);
-            return;
+        let max = if horizontal {
+            handle.max_offset().x
+        } else {
+            handle.max_offset().y
         };
-        if cx.reduce_motion() || lines.y == 0. || lines.x.abs() > lines.y.abs() {
+        if max <= Pixels::ZERO {
             return;
         }
-        let start = handle.offset().y;
-        let delta = event.delta.pixel_delta(window.line_height()).y;
+        let pixels = event.delta.pixel_delta(window.line_height());
+        let vertical = pixels.y.abs() >= pixels.x.abs();
+        if !horizontal && !vertical {
+            return;
+        }
+        let delta = if vertical { pixels.y } else { pixels.x };
+        let direct = cx.reduce_motion() || !matches!(event.delta, ScrollDelta::Lines(_));
+        if direct && horizontal && vertical {
+            let mut offset = handle.offset();
+            offset.x = (offset.x + delta).clamp(-max, Pixels::ZERO);
+            handle.set_offset(offset);
+            window.request_animation_frame();
+            cx.stop_propagation();
+        }
+        if direct {
+            motion.update(cx, |glide, _| *glide = None);
+            return;
+        }
+        let start = if horizontal {
+            handle.offset().x
+        } else {
+            handle.offset().y
+        };
         motion.update(cx, |glide, cx| {
             // Accumulate consecutive ticks, but reverse from the visible position.
             let base = glide
                 .as_ref()
                 .filter(|g| g.last == start && (g.target > start) == (delta > Pixels::ZERO))
                 .map_or(start, |g| g.target);
-            let target = (base + delta).clamp(-handle.max_offset().y, Pixels::ZERO);
+            let target = (base + delta).clamp(-max, Pixels::ZERO);
             *glide = (target != start).then(|| Self {
+                horizontal,
                 start,
                 last: start,
                 target,
@@ -89,21 +121,26 @@ impl Glide {
     fn advance(mut self, handle: &ScrollHandle, window: &Window, cx: &App) -> Option<Self> {
         let mut offset = handle.offset();
         // A scrollbar drag, page reset or layout clamp supersedes the wheel.
-        if offset.y != self.last {
+        let (position, max) = if self.horizontal {
+            (&mut offset.x, handle.max_offset().x)
+        } else {
+            (&mut offset.y, handle.max_offset().y)
+        };
+        if *position != self.last {
             return None;
         }
         let elapsed = cx
             .background_executor()
             .now()
             .saturating_duration_since(self.started);
-        self.target = self.target.clamp(-handle.max_offset().y, Pixels::ZERO);
+        self.target = self.target.clamp(-max, Pixels::ZERO);
         self.last = if cx.reduce_motion() || elapsed >= WHEEL_DURATION {
             self.target
         } else {
             let progress = elapsed.as_secs_f32() / WHEEL_DURATION.as_secs_f32();
             self.start + (self.target - self.start) * DECELERATE_MID.sample(progress)
         };
-        offset.y = self.last;
+        *position = self.last;
         handle.set_offset(offset);
         if self.last == self.target {
             return None;
@@ -129,16 +166,20 @@ impl RenderOnce for PageScroll {
                 .and_then(|active| active.advance(&handle, window, cx));
         });
         let scroll = handle.clone();
+        let horizontal = self.horizontal;
         let content = self
             .content
             .flex_none()
-            .min_h_full()
-            .w_full()
-            .on_scroll(move |event, window, cx| Glide::wheel(&motion, &scroll, event, window, cx));
+            .when(horizontal, |v| v.h_full().min_w_full())
+            .when(!horizontal, |v| v.min_h_full().w_full())
+            .on_scroll(move |event, window, cx| {
+                Glide::wheel(&motion, &scroll, horizontal, event, window, cx)
+            });
         let area = v_flex()
             .id((id.clone(), "area"))
             .size_full()
-            .overflow_y_scroll()
+            .when(horizontal, |v| v.flex_row().overflow_x_scroll())
+            .when(!horizontal, |v| v.overflow_y_scroll())
             .restrict_scroll_to_axis()
             .track_scroll(&handle)
             .child(content);
@@ -150,7 +191,12 @@ impl RenderOnce for PageScroll {
             .min_h_0()
             .overflow_hidden()
             .child(ScrollBounce::new((id, "bounce"), &handle, area).scroll_wheel(false))
-            .when(self.scrollbar, |view| view.vertical_scrollbar(&handle))
+            .when(self.scrollbar && !horizontal, |view| {
+                view.vertical_scrollbar(&handle)
+            })
+            .when(self.scrollbar && horizontal, |view| {
+                view.horizontal_scrollbar(&handle)
+            })
     }
 }
 

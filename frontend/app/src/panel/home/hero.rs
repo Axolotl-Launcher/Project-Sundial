@@ -6,8 +6,8 @@
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, Context, DesignIcon, Div, Pixels, QuietMenuItem, TagKind, div, h_flex,
-    home_backdrop, library, px, quiet_dropdown, tag, v_flex,
+    ActiveTheme, Context, DesignIcon, Div, Icon, Pixels, TagKind, div, h_flex, home_backdrop,
+    library, px, tag, v_flex,
 };
 
 use crate::i18n::tr;
@@ -34,18 +34,14 @@ impl RootView {
         let instance = self.instances.selected();
         let leaving = (1. - progress / 0.55).clamp(0., 1.);
 
+        let empty_library = instance.is_none() && self.instances.entries().next().is_none();
         let frame = frame
             .when_some(instance, |frame, entry| self.track_cover(frame, entry))
             .child(home_backdrop(
-                instance.and_then(|entry| self.instance_cover(entry)),
+                instance.map(|entry| self.instance_cover(entry)),
+                empty_library,
                 cx,
             ));
-        if instance.is_none() && leaving == 0. {
-            return frame;
-        }
-        let Some(instance) = instance else {
-            return frame.child(self.home_empty(geometry, cx).opacity(leaving));
-        };
         if leaving == 0. {
             return frame;
         }
@@ -56,6 +52,11 @@ impl RootView {
             .px(geometry.inset)
             .pt(px(if compact { 40. } else { 84. }))
             .pb(px(if compact { 24. } else { 42. }))
+            .opacity(leaving);
+        let Some(instance) = instance else {
+            return frame.child(self.home_empty(content, empty_library, geometry, cx));
+        };
+        let content = content
             .gap(px(if compact { 28. } else { 64. }))
             .child(self.hero_heading(instance, geometry.name, cx))
             .child(
@@ -66,8 +67,7 @@ impl RootView {
                     .when(compact, |v| v.pr(px(110.)))
                     .child(self.home_recent(cx)),
             )
-            .child(self.hero_dock(instance, compact, cx))
-            .opacity(leaving);
+            .child(self.hero_dock(instance, compact, cx));
         frame.child(content)
     }
 
@@ -79,19 +79,28 @@ impl RootView {
             .and_then(|game| game.base().map(str::to_owned))
             .unwrap_or_else(|| tr(cx, "instances.no-version").to_owned());
 
+        let badge = |id: &'static str, icon: DesignIcon, label: String| {
+            tag(id, TagKind::Neutral, label, cx)
+                .flex_row_reverse()
+                .gap_1()
+                .child(
+                    Icon::new(icon)
+                        .size(px(13.))
+                        .text_color(cx.theme().muted_foreground),
+                )
+        };
         let tags = h_flex()
             .gap_2()
-            .child(tag(
+            .child(badge(
                 "home-loader",
-                TagKind::Primary,
+                DesignIcon::Layers,
                 if kind == "vanilla" {
                     "Minecraft".into()
                 } else {
                     loader_label(kind)
                 },
-                cx,
             ))
-            .child(tag("home-version", TagKind::Primary, version, cx))
+            .child(badge("home-version", DesignIcon::Tag, version))
             .children(self.quick_summary(cx));
         let id = instance.id();
         let icon = self
@@ -115,22 +124,30 @@ impl RootView {
     fn hero_dock(&self, instance: &Instance, compact: bool, cx: &Context<'_, Self>) -> Div {
         let stats = super::recent::play_stats(instance, cx);
         let id = instance.id();
-        let content = library::button("home-instance-content", library::Tone::Normal, cx)
-            .h(HERO.height)
-            .rounded(px(13.))
-            .icon(DesignIcon::Boxes)
-            .label(tr(cx, "navigation.instance-content"))
-            .on_click(cx.listener(move |view, _, window, cx| {
-                view.show_instance_content(id, window, cx);
-            }));
+        let content = super::hero_button(library::button(
+            "home-instance-content",
+            library::Tone::Normal,
+            cx,
+        ))
+        .debug_selector(|| "home-instance-content".into())
+        .icon(DesignIcon::Boxes)
+        .accessibility_label(tr(cx, "navigation.instance-content"))
+        .child(
+            div()
+                .text_size(px(17.))
+                .line_height(px(24.))
+                .child(tr(cx, "navigation.instance-content")),
+        )
+        .on_click(cx.listener(move |view, _, window, cx| {
+            view.show_instance_content(id, window, cx);
+        }));
         let actions = h_flex()
             .gap_3()
             .child(content)
-            .child(self.hero_more(instance, cx))
             .child(self.home_launch_button(instance, HERO, cx));
         h_flex()
             .justify_between()
-            .items_end()
+            .items_center()
             .gap_6()
             .flex_wrap()
             .child(
@@ -142,66 +159,67 @@ impl RootView {
             .child(actions)
     }
 
-    fn hero_more(&self, instance: &Instance, cx: &Context<'_, Self>) -> AnyElement {
-        let trigger = library::button("home-instance-more", library::Tone::Normal, cx)
-            .size(HERO.height)
-            .px_0()
-            .rounded(px(13.))
-            .icon(DesignIcon::Ellipsis)
-            .accessibility_label(tr(cx, "home.more"));
-        let directory = instance.location().directory().to_owned();
-        let root = cx.weak_entity();
-        quiet_dropdown(trigger, Anchor::BottomRight, false, move |menu, _, cx| {
-            menu.item(Self::folder_item(root.clone(), directory.clone(), cx))
-                .item(Self::home_settings_item(
-                    root.clone(),
-                    directory.clone(),
-                    cx,
-                ))
-        })
-    }
-
-    fn home_settings_item(
-        root: axlauncher_ui::WeakEntity<Self>,
-        path: std::path::PathBuf,
-        cx: &App,
-    ) -> QuietMenuItem {
-        QuietMenuItem::new(tr(cx, "navigation.settings"))
-            .icon(DesignIcon::Settings)
-            .on_click(Self::tile_handler(root, move |view, window, cx| {
-                view.open_instance_settings(&path, window, cx)
-            }))
-    }
-
     /// The first section when there is no instance to show.
-    fn home_empty(&self, geometry: Geometry, cx: &Context<'_, Self>) -> Div {
-        let none = self.instances.entries().next().is_none();
-        let (title, primary) = if none {
-            ("home.empty.none", "home.empty.create")
+    fn home_empty(
+        &self,
+        content: Div,
+        empty_library: bool,
+        geometry: Geometry,
+        cx: &Context<'_, Self>,
+    ) -> Div {
+        let size = geometry.name;
+        let compact = geometry.inset < super::INSET;
+        let (title, primary) = if empty_library {
+            ("home.empty.welcome", "home.empty.library")
         } else {
             ("home.empty.unselected", "home.empty.choose")
         };
-        let action = launch::empty_action("home-empty-primary", primary, HERO, cx)
+        let action = launch::empty_action("home-empty-primary", primary, cx)
+            .when(compact, |b| b.px_3())
+            .debug_selector(|| "home-empty-primary".into())
+            .icon(DesignIcon::LibraryBig)
             .on_click(cx.listener(|view, _, window, cx| view.show_instances(window, cx)));
-        let browse = library::button("home-empty-browse", library::Tone::Normal, cx)
-            .h(HERO.height)
-            .rounded(px(13.))
-            .label(tr(cx, "home.empty.browse"))
-            .on_click(cx.listener(|view, _, window, cx| {
-                view.show_discover(window, cx);
-            }));
-        v_flex()
-            .size_full()
-            .px(geometry.inset)
-            .justify_center()
-            .gap_6()
-            .child(super::section_title(tr(cx, title), cx))
+        let browse =
+            empty_library.then(|| Self::browse_resources_button(cx).when(compact, |b| b.px_3()));
+        let heading = v_flex()
+            .gap_3()
+            .pr(px(60.))
             .child(
-                h_flex()
-                    .gap_3()
-                    .child(action)
-                    .when(none, |row| row.child(browse)),
+                super::section_title(tr(cx, title), cx)
+                    .text_size(size)
+                    .line_height(size * 1.2),
             )
-            .child(div().children(account_block(&self.accounts, AccountPlacement::Home, cx)))
+            .when(empty_library, |v| {
+                v.child(
+                    div()
+                        .text_size(px(16.))
+                        .line_height(px(24.))
+                        .text_color(cx.theme().foreground.opacity(0.85))
+                        .child(tr(cx, "home.empty.hint")),
+                )
+            });
+        content.justify_between().child(heading).child(
+            h_flex()
+                .justify_between()
+                .items_center()
+                .flex_wrap()
+                .gap_4()
+                .child(div().children(account_block(&self.accounts, AccountPlacement::Home, cx)))
+                .child(h_flex().gap_3().children(browse).child(action)),
+        )
+    }
+
+    fn browse_resources_button(cx: &Context<'_, Self>) -> axlauncher_ui::Button {
+        super::dock_button(library::button(
+            "home-empty-browse",
+            library::Tone::Normal,
+            cx,
+        ))
+        .debug_selector(|| "home-empty-browse".into())
+        .icon(DesignIcon::Compass)
+        .label(tr(cx, "home.empty.browse"))
+        .on_click(cx.listener(|view, _, window, cx| {
+            view.select_page(crate::panel::shell::Page::Discover, window, cx);
+        }))
     }
 }

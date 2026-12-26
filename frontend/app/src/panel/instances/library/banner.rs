@@ -10,7 +10,7 @@ use axlauncher_ui::{
 };
 
 impl RootView {
-    pub(in crate::panel) fn instance_cover(&self, entry: &Instance) -> Option<axlauncher_ui::Img> {
+    pub(in crate::panel) fn instance_cover(&self, entry: &Instance) -> axlauncher_ui::Img {
         self.library.art.cover(entry)
     }
 
@@ -34,6 +34,10 @@ impl RootView {
         cx: &axlauncher_ui::App,
     ) -> Div {
         self.library.art.instance_badge(entry, large, cx)
+    }
+
+    pub(in crate::panel) fn calendar_icon(&self, entry: &Instance, cx: &axlauncher_ui::App) -> Div {
+        self.library.art.calendar_icon(entry, cx)
     }
 
     pub(in crate::panel) fn instance_picker_art(

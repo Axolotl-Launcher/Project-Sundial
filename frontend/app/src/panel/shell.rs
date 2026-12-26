@@ -22,6 +22,7 @@ mod instance_content;
 mod navigation;
 pub(super) mod rooms;
 mod settings;
+mod sidebar;
 mod title_tools;
 pub(super) use navigation::Navigation;
 
@@ -185,7 +186,7 @@ impl RootView {
     fn navigation_button(&self, page: Page, cx: &Context<'_, Self>) -> Button {
         let id = ElementId::Name(page.navigation_id().into());
         let selected = self.selected_page() == page;
-        let tile = navigation_tile(id, page.icon(), page.label(cx), selected, cx);
+        let tile = navigation_tile(id, page.sidebar_icon(), page.label(cx), selected, cx);
         tile.debug_selector(move || page.navigation_id().into())
             .on_click(cx.listener(move |view, _, window, cx| {
                 view.select_page(page, window, cx);
@@ -326,7 +327,9 @@ impl Render for RootView {
             .rounded_tr(radii.top_right)
             .rounded_bl(radii.bottom_left)
             .rounded_br(radii.bottom_right)
-            .bg(cx.theme().title_bar)
+            // The title bar paints its own chrome fill. The root fill is the
+            // sidebar rail's surface, visible beside and below the page.
+            .bg(cx.theme().sidebar)
             .when(navigation.back.is_some(), |root| {
                 root.on_mouse_down(
                     MouseButton::Navigate(NavigationDirection::Back),

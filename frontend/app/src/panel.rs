@@ -174,10 +174,6 @@ impl RootView {
         self.select_page(shell::Page::Instances, window, cx);
     }
 
-    fn show_discover(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.select_page(shell::Page::Discover, window, cx);
-    }
-
     fn instances_page_is_open(&self) -> bool {
         self.page == shell::Page::Instances
     }

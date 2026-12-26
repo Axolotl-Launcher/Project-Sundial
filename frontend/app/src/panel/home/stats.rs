@@ -6,16 +6,22 @@ use super::{RootView, info};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::{
-    ActiveTheme, App, Context, DesignIcon, Disableable, Div, FontWeight, Hsla, IntoElement, Pixels,
+    ActiveTheme, App, Context, DesignIcon, Disableable, Div, FontWeight, Hsla, IntoElement,
     SurfaceLevels, div, h_flex, library, prelude::*, px, quiet_tooltip, rgb, v_flex,
 };
 use jiff::{Timestamp, ToSpan, civil::Date, tz::TimeZone};
 use std::collections::BTreeMap;
 
 #[derive(Default)]
+struct DayPlay {
+    seconds: u64,
+    last_end: u64,
+}
+
+#[derive(Default)]
 pub(super) struct Stats {
     days: BTreeMap<Date, u64>,
-    instances: Vec<(String, BTreeMap<Date, u64>)>,
+    instances: BTreeMap<std::path::PathBuf, (String, BTreeMap<Date, DayPlay>)>,
 }
 impl Stats {
     pub(super) fn collect<'a>(instances: impl Iterator<Item = &'a Instance>) -> Self {
@@ -34,30 +40,51 @@ impl Stats {
         for &(start, seconds) in time.sessions {
             split(&mut days, zone, start, seconds);
         }
-        for (&date, &secs) in &days {
-            *self.days.entry(date).or_default() += secs;
+        for (&date, play) in &days {
+            *self.days.entry(date).or_default() += play.seconds;
         }
-        self.instances.push((instance.name().to_owned(), days));
+        self.instances.insert(
+            instance.location().directory().to_owned(),
+            (instance.name().to_owned(), days),
+        );
+    }
+    pub(super) fn played_on<'a>(
+        &self,
+        date: Date,
+        entries: impl Iterator<Item = &'a Instance>,
+    ) -> Vec<(&'a Instance, u64)> {
+        let mut rows: Vec<_> = entries
+            .filter_map(|entry| {
+                let (_, days) = self.instances.get(entry.location().directory())?;
+                Some((entry, days.get(&date)?))
+            })
+            .collect();
+        rows.sort_by_key(|(_, play)| std::cmp::Reverse(play.last_end));
+        rows.into_iter()
+            .map(|(entry, play)| (entry, play.seconds))
+            .collect()
     }
     fn favorite(&self, monday: Date, today: Date) -> Option<&str> {
         self.instances
-            .iter()
+            .values()
             .map(|(name, days)| {
                 (
                     name.as_str(),
-                    days.range(monday..=today).map(|(_, v)| v).sum::<u64>(),
+                    days.range(monday..=today)
+                        .map(|(_, v)| v.seconds)
+                        .sum::<u64>(),
                 )
             })
             .filter(|(_, v)| *v > 0)
             .max_by_key(|(_, v)| *v)
             .map(|(name, _)| name)
     }
-    fn at(&self, date: Date) -> u64 {
+    pub(super) fn at(&self, date: Date) -> u64 {
         self.days.get(&date).copied().unwrap_or_default()
     }
 }
 
-fn split(days: &mut BTreeMap<Date, u64>, zone: &TimeZone, start: u64, seconds: u64) {
+fn split(days: &mut BTreeMap<Date, DayPlay>, zone: &TimeZone, start: u64, seconds: u64) {
     let mut cursor = start;
     let end = start.saturating_add(seconds.min(366 * 86400));
     while cursor < end {
@@ -78,11 +105,13 @@ fn split(days: &mut BTreeMap<Date, u64>, zone: &TimeZone, start: u64, seconds: u
         if until <= cursor {
             break;
         }
-        *days.entry(date).or_default() += until - cursor;
+        let play = days.entry(date).or_default();
+        play.seconds += until - cursor;
+        play.last_end = play.last_end.max(until);
         cursor = until;
     }
 }
-fn duration(t: u64) -> String {
+pub(super) fn duration(t: u64) -> String {
     if t < 60 {
         format!("{t}s")
     } else if t < 3600 {
@@ -91,7 +120,7 @@ fn duration(t: u64) -> String {
         format!("{}h {:02}m", t / 3600, t / 60 % 60)
     }
 }
-fn caption(text: impl Into<axlauncher_ui::SharedString>, cx: &App) -> Div {
+pub(super) fn caption(text: impl Into<axlauncher_ui::SharedString>, cx: &App) -> Div {
     div()
         .text_xs()
         .text_color(cx.theme().muted_foreground)
@@ -103,28 +132,51 @@ fn figure(text: String) -> Div {
         .font_weight(FontWeight::EXTRA_BOLD)
         .child(text)
 }
-fn weekdays(cx: &App) -> impl Iterator<Item = &'static str> {
+pub(super) fn weekdays(cx: &App) -> impl Iterator<Item = &'static str> {
     tr(cx, "home.weekdays").split_whitespace()
 }
 
 impl RootView {
-    pub(super) fn calendar(&self, today: Date, width: Pixels, cx: &Context<'_, Self>) -> Div {
-        let month = self.home.widgets.month.unwrap_or(today).first_of_month();
-        let controls = h_flex()
+    pub(super) fn calendar(&self, today: Date, cx: &Context<'_, Self>) -> Div {
+        let selected = self.home.widgets.calendar_day.unwrap_or(today);
+        let month = selected.first_of_month();
+        let heading = h_flex()
             .gap_1()
-            .child(caption(
-                month.strftime(tr(cx, "home.month")).to_string(),
-                cx,
-            ))
+            .h(px(28.))
+            .child(
+                axlauncher_ui::Icon::new(DesignIcon::Calendar)
+                    .size(px(17.))
+                    .text_color(cx.theme().sidebar_foreground),
+            )
+            .child(
+                div()
+                    .ml_1()
+                    .flex_1()
+                    .font_weight(FontWeight::BOLD)
+                    .child(month.strftime(tr(cx, "home.month")).to_string()),
+            )
+            .child(Self::month_button(today, 0, cx))
             .child(Self::month_button(month, -1, cx))
             .child(Self::month_button(month, 1, cx).disabled(month >= today.first_of_month()));
-        let heading = info::card_heading(
-            DesignIcon::Calendar,
-            tr(cx, "home.calendar"),
-            controls.into_any_element(),
-            cx,
-        );
-        self.home.stats.calendar(heading, month, today, width, cx)
+        let facts = self.home.stats.month_facts(month, cx);
+        info::card(cx)
+            .p(px(14.))
+            .gap(px(4.))
+            .debug_selector(|| "home-calendar-card".into())
+            .child(heading)
+            .child(facts)
+            .child(super::calendar::calendar_grid(
+                &self.home.stats,
+                selected,
+                today,
+                cx,
+            ))
+            .child(super::calendar::day_details(
+                self,
+                selected,
+                self.home.stats.at(selected),
+                cx,
+            ))
     }
 
     pub(super) fn insights(&self, today: Date, cx: &Context<'_, Self>) -> Div {
@@ -149,49 +201,52 @@ impl RootView {
         self.home.stats.insights(heading, today, table, cx)
     }
     fn month_button(month: Date, step: i32, cx: &Context<'_, Self>) -> axlauncher_ui::Button {
-        let (id, icon) = if step < 0 {
-            ("home.prev-month", DesignIcon::ChevronLeft)
-        } else {
-            ("home.next-month", DesignIcon::ChevronRight)
+        let (id, icon) = match step {
+            -1 => ("home.prev-month", DesignIcon::ChevronLeft),
+            0 => ("home.back-today", DesignIcon::RotateCcw),
+            _ => ("home.next-month", DesignIcon::ChevronRight),
         };
-        library::icon_button(id, icon, tr(cx, id), cx)
-            .size(px(24.))
+        library::button(id, library::Tone::Plain, cx)
+            .icon(icon)
+            .tooltip(tr(cx, id))
+            .accessibility_label(tr(cx, id))
+            .debug_selector(move || id.into())
+            .size(px(26.))
             .px_0()
             .on_click(cx.listener(move |root, _, _, cx| {
-                root.home.widgets.month = Some(month.saturating_add(step.months()));
+                root.select_calendar_day(month.saturating_add(step.months()));
                 cx.notify();
             }))
+    }
+
+    pub(super) fn select_calendar_day(&mut self, date: Date) {
+        self.home.widgets.calendar_day = Some(date);
     }
 }
 
 impl Stats {
-    fn calendar(&self, heading: Div, month: Date, today: Date, width: Pixels, cx: &App) -> Div {
+    fn month_facts(&self, month: Date, cx: &App) -> Div {
         let played = self.days.range(month..=month.last_of_month());
-        let best = played.clone().max_by_key(|(_, secs)| *secs);
-        let total = played.clone().map(|(_, v)| v).sum();
+        let total = played.clone().map(|(_, v)| v).sum::<u64>();
         let count = played.count();
-        let longest = best.map_or_else(
-            || "—".into(),
-            |(d, v)| format!("{} · {}", d.day(), duration(*v)),
-        );
-        let facts = v_flex()
-            .gap_1()
-            .child(figure(duration(total)))
-            .child(caption(tr(cx, "home.month-time"), cx))
-            .child(figure(count.to_string()))
-            .child(caption(tr(cx, "home.days"), cx))
-            .child(figure(longest))
-            .child(caption(tr(cx, "home.best"), cx));
-        let cell = ((width - px(192.)) / 7.).clamp(px(20.), px(31.)).floor();
-        let grid = calendar_grid(self, month, today, cell, cx);
-        info::card(cx).child(heading).child(
+        let metric = |value, key| {
             h_flex()
-                .items_start()
-                .gap_4()
-                .flex_wrap()
-                .child(grid)
-                .child(facts),
-        )
+                .items_end()
+                .gap_1()
+                .child(figure(value).text_size(px(26.)).line_height(px(32.)))
+                .child(
+                    caption(tr(cx, key), cx)
+                        .pb_1()
+                        .font_weight(FontWeight::SEMIBOLD),
+                )
+        };
+        h_flex()
+            .gap_4()
+            .child(metric(
+                format!("{:.1}", total as f64 / 3600.),
+                "home.month-time",
+            ))
+            .child(metric(count.to_string(), "home.days"))
     }
     fn insights(&self, heading: Div, today: Date, table: bool, cx: &App) -> Div {
         let monday = today.saturating_sub(today.weekday().to_monday_zero_offset().days());
@@ -223,74 +278,19 @@ impl Stats {
             tr(cx, "home.most")
         );
         info::card(cx)
+            .debug_selector(|| "home-insights-card".into())
+            .gap_2()
             .child(heading)
-            .child(overview)
-            .child(chart)
-            .child(caption(footer, cx).truncate())
+            .child(
+                v_flex()
+                    .flex_grow(1.)
+                    .justify_between()
+                    .gap_2()
+                    .child(overview)
+                    .child(chart),
+            )
+            .child(info::footer(cx).child(caption(footer, cx).truncate()))
     }
-}
-
-fn calendar_grid(stats: &Stats, month: Date, today: Date, size: Pixels, cx: &App) -> Div {
-    let offset = month.weekday().to_monday_zero_offset();
-    let mut grid = v_flex().gap_1();
-    grid = grid.child(
-        h_flex()
-            .gap_1()
-            .children(weekdays(cx).map(|w| caption(w, cx).w(size).text_center())),
-    );
-    for week in 0..6 {
-        let first = week * 7 - offset;
-        if first >= month.days_in_month() {
-            break;
-        }
-        let cells = (first..first + 7).map(|idx| calendar_cell(stats, month, today, idx, size, cx));
-        grid = grid.child(h_flex().gap_1().children(cells));
-    }
-    grid
-}
-fn calendar_cell(
-    stats: &Stats,
-    month: Date,
-    today: Date,
-    index: i8,
-    size: Pixels,
-    cx: &App,
-) -> axlauncher_ui::AnyElement {
-    if index < 0 || index >= month.days_in_month() {
-        return div().size(size).into_any_element();
-    }
-    let date = month.saturating_add(index.days());
-    let seconds = stats.at(date);
-    let opacity = match seconds {
-        0 => 0.,
-        1..=899 => 0.22,
-        900..=3599 => 0.4,
-        3600..=7199 => 0.62,
-        _ => 0.92,
-    };
-    let fill = if seconds == 0 {
-        SurfaceLevels::current(cx).raised
-    } else {
-        cx.theme().primary.opacity(opacity)
-    };
-    let tip = format!("{date} · {}", duration(seconds));
-    h_flex()
-        .id(("play-day", index as usize))
-        .size(size)
-        .justify_center()
-        .text_xs()
-        .rounded(px(7.))
-        .bg(fill)
-        .when(date == today, |c| {
-            c.border_2().border_color(cx.theme().foreground)
-        })
-        .when(date > today, |c| c.opacity(0.42))
-        .when(opacity > 0.6, |c| {
-            c.text_color(cx.theme().primary_foreground)
-        })
-        .child(date.day().to_string())
-        .tooltip(move |window, cx| quiet_tooltip(tip.clone(), window, cx))
-        .into_any_element()
 }
 
 fn weekly_plot(pairs: &[(u64, u64); 7], cx: &App) -> Div {
@@ -351,23 +351,43 @@ fn weekly_plot(pairs: &[(u64, u64); 7], cx: &App) -> Div {
     v_flex().gap_2().child(labels).child(chart)
 }
 fn weekly_table(pairs: &[(u64, u64); 7], cx: &App) -> Div {
-    let row = |label: &str, a: String, b: String| {
+    let row = |label: &str, a: String, b: String, shaded: bool| {
         h_flex()
-            .text_sm()
-            .child(div().flex_1().child(label.to_owned()))
-            .child(div().flex_1().child(a))
-            .child(div().flex_1().child(b))
+            .h(px(19.))
+            .rounded(px(6.))
+            .px_2()
+            .when(shaded, |v| {
+                v.bg(SurfaceLevels::current(cx).raised.opacity(0.48))
+            })
+            .text_size(px(13.))
+            .line_height(px(18.))
+            .child(
+                div()
+                    .flex_1()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(label.to_owned()),
+            )
+            .child(div().flex_1().text_center().child(a))
+            .child(
+                div()
+                    .flex_1()
+                    .text_center()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(b),
+            )
     };
     v_flex()
         .child(row(
             "",
             tr(cx, "home.previous").into(),
             tr(cx, "home.this").into(),
+            false,
         ))
         .children(
             weekdays(cx)
                 .zip(pairs)
-                .map(|(day, &(a, b))| row(day, duration(a), duration(b))),
+                .enumerate()
+                .map(|(i, (day, &(a, b)))| row(day, duration(a), duration(b), i % 2 == 0)),
         )
 }
 

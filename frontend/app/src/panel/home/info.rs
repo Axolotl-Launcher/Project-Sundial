@@ -4,9 +4,10 @@
 //! Home's second section: cards about the player's instances.
 
 use axlauncher_core::desktop::instance_model::Instance;
+use axlauncher_ui::ButtonVariants;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, DesignIcon, Div, FontWeight, Icon, Pixels,
+    ActiveTheme, AnyElement, App, Context, DesignIcon, Div, FontWeight, Icon, Pixels, ScrollHandle,
     SurfaceLevels, div, h_flex, library, px, v_flex,
 };
 
@@ -16,60 +17,117 @@ use super::RootView;
 use super::recent::{elapsed, now, version_text};
 
 const CARD_RADIUS: Pixels = px(18.);
-const TILE_WIDTH: Pixels = px(174.);
-const TILE_HEIGHT: Pixels = px(268.);
+const TILE_GAP: Pixels = px(12.);
 
 impl RootView {
+    fn pinned_heading(&self, cx: &Context<'_, Self>) -> Div {
+        let list = self.home.widgets.pinned_list;
+        let manage = library::button("home-pinned-manage", library::Tone::Normal, cx)
+            .rounded_full()
+            .h(px(30.))
+            .px_2()
+            .icon(DesignIcon::Settings)
+            .label(tr(cx, "home.pinned.manage"))
+            .on_click(cx.listener(|view, _, window, cx| {
+                view.show_instances(window, cx);
+            }));
+        let switch = axlauncher_ui::QuietTabs::segmented("home-pinned-view")
+            .tab(
+                Some(Icon::new(DesignIcon::List)),
+                tr(cx, "discover.layout.list"),
+            )
+            .tab(
+                Some(Icon::new(DesignIcon::LayoutGrid)),
+                tr(cx, "discover.layout.grid"),
+            )
+            .selected_index(usize::from(!list))
+            .on_change(cx.listener(Self::switch_pinned_view));
+        let tools = h_flex().gap_2().child(switch).child(manage);
+        card_heading(
+            DesignIcon::Pin,
+            tr(cx, "home.pinned.title"),
+            tools.into_any_element(),
+            cx,
+        )
+    }
+
+    fn switch_pinned_view(
+        &mut self,
+        index: &usize,
+        _: &mut axlauncher_ui::Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let list = *index == 0;
+        if self.home.widgets.pinned_list != list {
+            self.home.widgets.pinned_list = list;
+            self.home.widgets.pinned_scroll = ScrollHandle::new();
+            cx.notify();
+        }
+    }
+
     /// The instances marked as favorites, each with its cover and a launch control.
-    pub(super) fn pinned_instances(&self, cx: &mut Context<'_, Self>) -> Div {
+    pub(super) fn pinned_instances(&self, width: Pixels, cx: &mut Context<'_, Self>) -> Div {
         let pinned: Vec<_> = self
             .instances
             .entries()
             .filter(|entry| self.favorite(entry))
             .collect();
-        let manage = library::button("home-pinned-manage", library::Tone::Plain, cx)
-            .label(tr(cx, "home.pinned.manage"))
-            .on_click(cx.listener(|view, _, window, cx| {
-                view.show_instances(window, cx);
-            }));
+        let list = self.home.widgets.pinned_list;
+        let result = card(cx).child(self.pinned_heading(cx));
+        if pinned.is_empty() {
+            return result.child(
+                v_flex()
+                    .flex_1()
+                    .items_center()
+                    .justify_center()
+                    .gap_3()
+                    .text_center()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(Icon::new(DesignIcon::Pin).size(px(26.)))
+                    .child(tr(cx, "home.pinned.empty")),
+            );
+        }
+        let available = width - px(32.);
+        let columns = ((available + TILE_GAP) / (px(158.) + TILE_GAP))
+            .floor()
+            .max(1.);
+        let tile_width = (available + TILE_GAP) / columns - TILE_GAP;
+        let overflow = pinned.len() > columns as usize;
         let time = now();
-        let tiles: Vec<_> = pinned
-            .iter()
-            .map(|instance| self.pinned_tile(instance, time, cx))
-            .collect();
-        let empty = tiles.is_empty();
-        card(cx)
-            .child(card_heading(
-                DesignIcon::Pin,
-                tr(cx, "home.pinned.title"),
-                manage.into_any_element(),
-                cx,
-            ))
-            .when(empty, |card| {
-                card.child(
-                    div()
-                        .py_6()
-                        .text_color(cx.theme().muted_foreground)
-                        .child(tr(cx, "home.pinned.empty")),
-                )
-            })
-            .child(h_flex().gap_4().flex_wrap().children(tiles))
+        let tiles = pinned
+            .into_iter()
+            .map(|instance| self.pinned_tile(instance, time, tile_width, cx));
+        let scroll = self.home.widgets.pinned_scroll.clone();
+        let body = if list {
+            let rows = v_flex().gap_2().children(tiles);
+            super::scroll_list("pinned-list", rows, scroll, cx)
+        } else {
+            let row = h_flex()
+                .gap(TILE_GAP)
+                .when(!overflow, |v| v.justify_center())
+                .children(tiles);
+            cover_strip(row, scroll, overflow, cx)
+        };
+        result.child(body)
     }
 
     fn pinned_tile(
         &self,
         instance: &Instance,
         time: u64,
-        cx: &mut Context<'_, Self>,
+        width: Pixels,
+        cx: &Context<'_, Self>,
     ) -> axlauncher_ui::Stateful<Div> {
         let directory = instance.location().directory().to_owned();
         let current = self.instances.is_selected(&directory);
-        let caption = tile_caption(instance, time, cx);
+        let list = self.home.widgets.pinned_list;
+        let caption = tile_caption(instance, time, list, cx);
         let play = self
-            .library_play(instance, false, cx)
+            .library_play_with_tone(instance, false, library::Tone::Plain, cx)
             .min_w(px(36.))
             .size(px(36.))
             .px_0()
+            .content_gap(px(0.))
             .label("");
         let badge = current_badge(cx);
         let id =
@@ -77,23 +135,28 @@ impl RootView {
         div()
             .id(id)
             .relative()
-            .w(TILE_WIDTH)
-            .h(TILE_HEIGHT)
+            .when(list, |v| v.w_full().h(px(68.)))
+            .when(!list, |v| v.w(width).h_full())
             .flex_shrink_0()
             .rounded(px(14.))
-            .overflow_hidden()
             .cursor_pointer()
             .on_click(
                 cx.listener(move |view, _, _, cx| view.select_instance(directory.clone(), cx)),
             )
             .bg(SurfaceLevels::current(cx).raised)
             .map(|tile| self.track_cover(tile, instance))
-            .when_some(self.instance_cover(instance), |tile, image| {
-                tile.text_color(library::banner_text())
-                    .child(div().absolute().inset_0().child(image))
-                    .child(library::banner_shade())
+            .text_color(library::banner_text())
+            .child(pinned_art(self.instance_cover(instance)))
+            .child(if list {
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(14.))
+                    .bg(axlauncher_ui::rgba(0x090D20BF))
+            } else {
+                library::banner_shade().rounded(px(14.))
             })
-            .when(current, |tile| tile.child(badge))
+            .when(current && !list, |tile| tile.child(badge))
             .child(
                 h_flex()
                     .absolute()
@@ -102,29 +165,70 @@ impl RootView {
                     .bottom_0()
                     .p_3()
                     .gap_2()
-                    .items_end()
+                    .when(!list, |v| v.items_end())
+                    .when(list, |v| {
+                        v.top_0()
+                            .items_center()
+                            .child(self.instance_icon(instance, false, cx).size(px(40.)))
+                    })
                     .child(caption)
                     .child(play),
             )
     }
 }
 
+fn pinned_art(image: axlauncher_ui::Img) -> axlauncher_ui::Img {
+    image
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .min_w_full()
+        .max_w_full()
+        .min_h_full()
+        .max_h_full()
+        .rounded(px(14.))
+}
+
+fn cover_strip(row: Div, scroll: ScrollHandle, overflow: bool, cx: &App) -> Div {
+    let viewport = axlauncher_ui::page_scroll("pinned-covers", row)
+        .horizontal()
+        .track_scroll(&scroll)
+        .without_scrollbar();
+    div()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .when(overflow, |v| {
+            v.pb(px(16.)).child(super::scrollbar(&scroll, true, cx))
+        })
+        .child(viewport)
+        .on_scroll(move |_, _, cx| {
+            if scroll.max_offset().x > px(0.) {
+                cx.stop_propagation();
+            }
+        })
+}
+
 /// Name, version and last session, drawn over the tile's cover.
-fn tile_caption(instance: &Instance, time: u64, cx: &App) -> Div {
+fn tile_caption(instance: &Instance, time: u64, list: bool, cx: &App) -> Div {
+    let version = version_text(instance, cx);
+    let ago = elapsed(instance.play_history().1, time, cx);
     v_flex()
         .min_w_0()
         .flex_1()
         .child(
             div()
                 .font_weight(FontWeight::BOLD)
+                .truncate()
                 .child(instance.name().to_owned()),
         )
-        .child(div().text_xs().child(version_text(instance, cx)))
-        .child(
-            div()
-                .text_xs()
-                .child(elapsed(instance.play_history().1, time, cx)),
-        )
+        .child(div().text_xs().truncate().child(if list {
+            format!("{version} · {ago}")
+        } else {
+            version
+        }))
+        .when(!list, |v| v.child(div().text_xs().truncate().child(ago)))
 }
 
 /// Marks the tile of the instance Home currently shows.
@@ -146,12 +250,49 @@ fn current_badge(cx: &App) -> Div {
 pub(super) fn card(cx: &App) -> Div {
     let surfaces = SurfaceLevels::current(cx);
     v_flex()
-        .p_5()
-        .gap_4()
+        .p_4()
+        .gap_3()
         .rounded(CARD_RADIUS)
         .bg(surfaces.card)
-        .border_1()
-        .border_color(surfaces.border)
+        .shadow(axlauncher_ui::panel_shadow(cx))
+}
+
+const FOOTER_HEIGHT: Pixels = px(66.);
+
+/// Extend the footer through the card padding without moving its controls.
+pub(super) fn footer(cx: &App) -> Div {
+    let surfaces = SurfaceLevels::current(cx);
+    v_flex()
+        .mx(px(-16.))
+        .mb(px(-16.))
+        .px_4()
+        .h(FOOTER_HEIGHT)
+        .flex_shrink_0()
+        .justify_center()
+        .rounded_b(CARD_RADIUS)
+        .bg(if cx.theme().is_dark() {
+            surfaces.raised.opacity(0.72)
+        } else {
+            surfaces.floor
+        })
+}
+
+pub(super) fn action_footer(action: axlauncher_ui::Button, cx: &App) -> Div {
+    let accent = cx.theme().sidebar_accent_foreground;
+    let style = axlauncher_ui::kit::component::button::ButtonCustomVariant::new(cx)
+        .color(cx.theme().primary.opacity(0.65))
+        .foreground(accent)
+        .hover(cx.theme().primary.opacity(0.23))
+        .active(cx.theme().primary.opacity(0.32));
+    footer(cx).items_end().child(
+        action
+            .custom(style)
+            .h(px(34.))
+            .px_4()
+            .rounded_full()
+            .text_color(accent)
+            .icon_color(accent),
+    )
 }
 
 /// A card's title beside its accent icon, with a trailing control.
@@ -163,6 +304,7 @@ pub(super) fn card_heading(
 ) -> Div {
     h_flex()
         .gap_3()
+        .min_h(px(36.))
         .child(Icon::new(icon).size(px(18.)).text_color(cx.theme().primary))
         .child(
             div()

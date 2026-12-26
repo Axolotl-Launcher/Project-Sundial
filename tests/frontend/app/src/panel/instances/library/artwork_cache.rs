@@ -73,7 +73,7 @@ fn duplicate_profile_ids_keep_images_and_edits_in_their_own_directories() -> gpu
 }
 
 #[test]
-fn home_switches_between_an_empty_cover_and_installed_pack_artwork() -> gpui::Result<()> {
+fn home_switches_between_a_default_cover_and_installed_pack_artwork() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = DataDir::isolated(root.path())?;
     let profiles = data.path(DataPath::Profiles);
@@ -105,11 +105,12 @@ fn home_switches_between_an_empty_cover_and_installed_pack_artwork() -> gpui::Re
     window.run_until_parked();
     assert_eq!(selected(), "Alpha");
     app.read(|cx| assert_home_demand(view.read(cx)));
-    assert!(window.debug_bounds("home-instance-cover").is_none());
+    super::super::tests::wait_for(&mut window, "home-instance-cover");
+    verify_default(&app, &view);
     click(&mut window, "home-instance-picker");
     choose(&mut window, "Pack");
     assert_eq!(selected(), "Pack");
-    super::super::tests::wait_for(&mut window, "home-instance-cover");
+    wait_for_pack(&mut window, &app, &view);
     verify_cover_fade(&mut window);
     app.read(|cx| {
         let root = view.read(cx);
@@ -119,11 +120,16 @@ fn home_switches_between_an_empty_cover_and_installed_pack_artwork() -> gpui::Re
         assert!(!state.can_reset());
     });
     click(&mut window, "home.section.info");
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let cover = window.debug_bounds("home-pinned-cover").unwrap();
+    let picker = window.debug_bounds("home-pinned-picker").unwrap();
+    assert!(cover.left() < picker.left() && cover.right() > picker.right());
     click(&mut window, "home-pinned-picker");
     choose(&mut window, "Alpha");
     assert_eq!(selected(), "Alpha");
     window.update(|w, cx| w.draw(cx).clear(cx));
-    assert!(window.debug_bounds("home-instance-cover").is_none());
+    assert!(window.debug_bounds("home-pinned-cover").is_some());
+    verify_default(&app, &view);
     app.quit();
     Ok(())
 }
@@ -246,10 +252,43 @@ fn shared_pixels_outlive_a_reset_but_not_the_last_visible_owner() -> gpui::Resul
     Ok(())
 }
 
+fn wait_for_pack(
+    window: &mut VisualTestContext,
+    app: &TestAppContext,
+    view: &gpui::Entity<RootView>,
+) {
+    super::super::tests::wait_until(window, "pack artwork", |_| {
+        app.read(|cx| {
+            let root = view.read(cx);
+            root.library
+                .art
+                .image(root.instances.selected().unwrap(), InstanceArt::Cover)
+                .is_some()
+        })
+    });
+}
+
+fn verify_default(app: &TestAppContext, view: &gpui::Entity<RootView>) {
+    app.read(|cx| {
+        let root = view.read(cx);
+        let instance = root.instances.selected().unwrap();
+        assert!(
+            root.library
+                .art
+                .image(instance, InstanceArt::Cover)
+                .is_none()
+        );
+        assert!(std::sync::Arc::ptr_eq(
+            &super::default_cover(instance),
+            &super::default_cover(instance)
+        ));
+    });
+}
+
 fn verify_cover_fade(window: &mut VisualTestContext) {
     for (palette, color, opacity) in [
         (Palette::Light, 0xFFFFFF, 0.98),
-        (Palette::Dark, 0x131418, 0.97),
+        (Palette::Dark, 0x12141D, 0.97),
     ] {
         let (quads, scale, background) = window.update(|w, cx| {
             palette.apply(cx);

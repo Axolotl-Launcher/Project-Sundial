@@ -57,19 +57,20 @@ impl RootView {
             refresh.into_any_element(),
             cx,
         );
-        let mut result = info::card(cx).child(heading);
+        let mut body = v_flex().flex_grow(1.).gap_3();
         if items.is_empty() {
-            result = result.child(
+            body = body.justify_center().items_center().child(
                 div()
+                    .text_center()
                     .text_color(cx.theme().muted_foreground)
                     .text_sm()
                     .child(tr(cx, "server.empty")),
             );
         }
         for item in items.into_iter().take(4) {
-            result = result.child(self.server_row(item, cx));
+            body = body.child(self.server_row(item, cx));
         }
-        let add = library::button("server-add", library::Tone::Subtle, cx)
+        let add = library::button("server-add", library::Tone::Plain, cx)
             .icon(DesignIcon::Plus)
             .label(tr(cx, "server.add"))
             .disabled(
@@ -78,7 +79,10 @@ impl RootView {
                     || self.home.widgets.saving,
             )
             .on_click(cx.listener(|view, _, window, cx| view.add_server(window, cx)));
-        result.child(add)
+        info::card(cx)
+            .child(heading)
+            .child(body)
+            .child(info::action_footer(add, cx))
     }
     fn server_row(&self, server: &Server, cx: &Context<'_, Self>) -> axlauncher_ui::Stateful<Div> {
         let detail = self.server_detail(server, cx);
