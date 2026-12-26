@@ -30,27 +30,37 @@ struct Face {
     height: u32,
 }
 
-static MASKS: LazyLock<HashMap<BannerPattern, Vec<u8>>> = LazyLock::new(|| {
-    let file: MaskFile =
-        serde_json::from_str(MASK_DATA).expect("bundled banner pattern masks are valid JSON");
-    assert_eq!(file.face.width, BANNER_FACE_WIDTH);
-    assert_eq!(file.face.height, BANNER_FACE_HEIGHT);
-    file.patterns
-        .into_iter()
-        .filter_map(|(id, encoded)| {
-            let pattern = crate::patterns::normalize_banner_pattern(&id)?;
-            let alpha = STANDARD
-                .decode(encoded)
-                .unwrap_or_else(|error| panic!("invalid banner mask {id}: {error}"));
-            assert_eq!(
-                alpha.len(),
-                MASK_LEN,
-                "unexpected banner mask size for {id}"
-            );
-            Some((pattern, alpha))
-        })
-        .collect()
+static MASKS: LazyLock<HashMap<BannerPattern, Vec<u8>>> = LazyLock::new(|| match load_masks() {
+    Ok(masks) => masks,
+    Err(error) => {
+        tracing::warn!(%error, "Could not load the bundled banner pattern masks");
+        HashMap::new()
+    }
 });
+
+fn load_masks() -> Result<HashMap<BannerPattern, Vec<u8>>, String> {
+    let file: MaskFile = serde_json::from_str(MASK_DATA).map_err(|error| error.to_string())?;
+    if file.face.width != BANNER_FACE_WIDTH || file.face.height != BANNER_FACE_HEIGHT {
+        return Err(format!(
+            "unexpected banner face size {}x{}",
+            file.face.width, file.face.height
+        ));
+    }
+    let mut masks = HashMap::new();
+    for (id, encoded) in file.patterns {
+        let Some(pattern) = crate::patterns::normalize_banner_pattern(&id) else {
+            continue;
+        };
+        let alpha = STANDARD
+            .decode(&encoded)
+            .map_err(|error| format!("invalid banner mask {id}: {error}"))?;
+        if alpha.len() != MASK_LEN {
+            return Err(format!("unexpected banner mask size for {id}"));
+        }
+        masks.insert(pattern, alpha);
+    }
+    Ok(masks)
+}
 
 /// Alpha coverage of a pattern mask, or `None` for `base`, which paints the
 /// whole face instead of using a texture.
