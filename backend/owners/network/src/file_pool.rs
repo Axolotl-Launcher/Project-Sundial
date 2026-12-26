@@ -251,15 +251,12 @@ impl FilePool {
         Arc::clone(origins.entry(key).or_default())
     }
 
-    // Warming a connection should leave its shard next in line for the file.
     async fn preconnect(
         &self,
         url: &str,
         head: impl AsyncFnOnce(&Client) -> Result<(), ()>,
     ) -> Result<(), ()> {
-        let origin = self.origin(url);
-        let index = origin.index(origin.next.load(Ordering::Relaxed), self.shards.len());
-        origin.warmups[index].admit(head(&self.shards[index])).await
+        self.origin(url).preconnect(&self.shards, head).await
     }
 
     pub(super) async fn send<T>(
@@ -267,24 +264,41 @@ impl FilePool {
         url: &str,
         send: impl AsyncFnOnce(&Client) -> Result<T, FetchError>,
     ) -> Result<T, FetchError> {
-        let origin = self.origin(url);
-        let sequence = origin.next.fetch_add(1, Ordering::Relaxed);
-        let index = origin.index(sequence, self.shards.len());
-        let slot = &origin.warmups[index];
-        let result = slot.admit(send(&self.shards[index])).await;
+        self.origin(url).send(&self.shards, send).await
+    }
+}
+
+impl OriginPool {
+    // Warming a connection should leave its shard next in line for the file.
+    async fn preconnect(
+        &self,
+        shards: &[Client],
+        head: impl AsyncFnOnce(&Client) -> Result<(), ()>,
+    ) -> Result<(), ()> {
+        let index = self.index(self.next.load(Ordering::Relaxed), shards.len());
+        self.warmups[index].admit(head(&shards[index])).await
+    }
+
+    async fn send<T>(
+        &self,
+        shards: &[Client],
+        send: impl AsyncFnOnce(&Client) -> Result<T, FetchError>,
+    ) -> Result<T, FetchError> {
+        let sequence = self.next.fetch_add(1, Ordering::Relaxed);
+        let index = self.index(sequence, shards.len());
+        let slot = &self.warmups[index];
+        let result = slot.admit(send(&shards[index])).await;
         if let Err(FetchError::HttpRetryable {
             status: 429,
             retry_after,
         }) = &result
         {
             slot.ready.store(false, Ordering::Release);
-            origin.limit(retry_after.unwrap_or_default());
+            self.limit(retry_after.unwrap_or_default());
         }
         result
     }
-}
 
-impl OriginPool {
     // A keep-alive connection can still occupy the server's last slot.
     // Match the engine's post-cooldown window. The engine owns retries.
     fn limit(&self, retry: Duration) {
