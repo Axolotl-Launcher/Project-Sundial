@@ -42,40 +42,80 @@ impl Delay {
     }
 }
 
-#[derive(Default)]
-pub(crate) struct Cooldowns(Mutex<HashMap<Origin, (u16, Delay)>>);
+struct OriginLimit {
+    status: u16,
+    retry: Delay,
+    cap: usize,
+}
 
-impl Cooldowns {
-    pub(crate) fn remaining(&self, origin: &Origin, grace: Duration) -> Option<(u16, Duration)> {
-        let mut cooldowns = self.0.lock().expect("download cooldown lock");
-        let &(status, delay) = cooldowns.get(origin)?;
-        let remaining = delay.remaining_with(grace);
-        if delay
-            .remaining_with(Duration::from_millis(COOLDOWN_JITTER_MS))
-            .is_zero()
-        {
-            cooldowns.remove(origin);
-        }
-        (!remaining.is_zero()).then_some((status, remaining))
+impl OriginLimit {
+    fn active(&self) -> bool {
+        !self.retry.remaining_with(Duration::from_secs(30)).is_zero()
     }
 
-    pub(crate) fn observe(&self, origin: &Origin, error: &FetchError, attempts: &Attempts) {
+    fn same_wave(&self) -> bool {
+        let minimum = Duration::from_millis(FIRST_BACKOFF_MS);
+        self.retry.started.elapsed() < self.retry.duration.max(minimum)
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Cooldowns(Mutex<HashMap<Origin, OriginLimit>>);
+
+impl Cooldowns {
+    fn limits(&self) -> std::sync::MutexGuard<'_, HashMap<Origin, OriginLimit>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub(crate) fn remaining(&self, origin: &Origin, grace: Duration) -> Option<(u16, Duration)> {
+        let mut limits = self.limits();
+        let limit = limits.get(origin)?;
+        if !limit.active() {
+            limits.remove(origin);
+            return None;
+        }
+        let remaining = limit.retry.remaining_with(grace);
+        (!remaining.is_zero()).then_some((limit.status, remaining))
+    }
+
+    pub(crate) fn cap(&self, origin: &Origin) -> usize {
+        self.limits()
+            .get(origin)
+            .filter(|limit| limit.active())
+            .map_or(usize::MAX, |limit| limit.cap)
+    }
+
+    pub(crate) fn observe(
+        &self,
+        origin: &Origin,
+        error: &FetchError,
+        attempts: &Attempts,
+        active: usize,
+    ) {
         let Some((status, hint)) = origin_throttle(error) else {
             return;
         };
         let duration = hint.unwrap_or_else(|| attempts.backoff(None).duration);
-        let mut cooldowns = self.0.lock().expect("download cooldown lock");
-        cooldowns.retain(|_, (_, delay)| {
-            !delay
-                .remaining_with(Duration::from_millis(COOLDOWN_JITTER_MS))
-                .is_zero()
-        });
-        let limit = cooldowns
-            .entry(origin.clone())
-            .or_insert_with(|| (status, Delay::new(duration)));
-        if limit.1.remaining() <= duration {
-            *limit = (status, Delay::new(duration));
-        }
+        let mut limits = self.limits();
+        limits.retain(|_, limit| limit.active());
+        // Many in-flight requests can be rejected together. Extend the wait
+        // for a longer Retry-After, but cut the origin's concurrency only once.
+        let cap = match limits.get(origin) {
+            Some(old) if old.retry.remaining() > duration => return,
+            Some(old) if old.same_wave() => old.cap,
+            Some(old) => (old.cap.min(active) / 2).max(1),
+            None => (active / 2).max(1),
+        };
+        limits.insert(
+            origin.clone(),
+            OriginLimit {
+                status,
+                retry: Delay::new(duration),
+                cap,
+            },
+        );
     }
 }
 
@@ -135,6 +175,10 @@ impl Attempts {
 
     pub(crate) fn record_request(&self) {
         self.requests.fetch_add(1, Ordering::Relaxed);
+    }
+
+    pub(crate) fn is_recovery(&self) -> bool {
+        self.request_count() != 0
     }
 
     pub(crate) fn request_count(&self) -> usize {
@@ -211,3 +255,7 @@ impl Requests {
         self.limit() - requests.get(url).copied().unwrap_or_default()
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/backend/owners/download_engine/src/retry.rs"]
+mod tests;

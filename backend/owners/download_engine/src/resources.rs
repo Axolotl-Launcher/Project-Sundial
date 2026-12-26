@@ -42,9 +42,14 @@ impl Quota {
     }
 
     pub(crate) async fn acquire(&self) -> Lease {
-        // Tokio's FIFO mutex keeps a single waiter at the head of each quota.
+        self.acquire_capped(|| self.1).await
+    }
+
+    pub(crate) async fn acquire_capped(&self, limit: impl Fn() -> usize) -> Lease {
+        // Recheck origin pressure when the FIFO waiter reaches the head
+        // and whenever a lease is released while it waits.
         let _position = self.0.queue.lock().await;
-        while !self.try_acquire() {
+        while !self.try_acquire(limit()) {
             self.0.changed.notified().await;
         }
         Lease(self.clone())
@@ -52,7 +57,7 @@ impl Quota {
 
     /// Takes a free slot without waiting behind queued callers.
     pub(crate) fn try_lease(&self) -> Option<Lease> {
-        self.try_acquire().then(|| Lease(self.clone()))
+        self.try_acquire(self.1).then(|| Lease(self.clone()))
     }
 
     fn downgrade(&self) -> Weak<QuotaState> {
@@ -68,9 +73,9 @@ impl Quota {
     pub(crate) fn full(&self) -> bool {
         self.active() >= self.1
     }
-    fn try_acquire(&self) -> bool {
+    fn try_acquire(&self, limit: usize) -> bool {
         let mut active = self.0.active.lock().expect("connection quota lock");
-        if *active >= self.1 {
+        if *active >= self.1.min(limit) {
             return false;
         }
         *active += 1;

@@ -31,6 +31,12 @@ struct Target<'a> {
     _file: tokio::sync::MutexGuard<'a, usize>,
 }
 impl<Net: Network> Transfer<'_, Net> {
+    fn observe_tail_failure(&self, error: &TransferError) {
+        if let TransferError::Body(error) = error {
+            self.observe_throttle(error);
+        }
+    }
+
     fn lost_race(&self) {
         if self.signal.dispatched() {
             self.network

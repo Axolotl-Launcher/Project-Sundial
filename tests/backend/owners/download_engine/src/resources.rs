@@ -35,3 +35,21 @@ fn host_admission_shares_usage_but_respects_each_purpose_limit() {
     drop((first, second));
     assert!(!narrow.full());
 }
+
+#[tokio::test]
+async fn already_queued_requests_observe_a_new_origin_limit() {
+    let host = super::Quota::new(std::num::NonZeroUsize::new(2).unwrap());
+    let first = host.acquire().await;
+    let second = host.acquire().await;
+    let ceiling = std::cell::Cell::new(2);
+    let mut pending = std::pin::pin!(host.acquire_capped(|| ceiling.get()));
+    assert!(futures::poll!(&mut pending).is_pending());
+    ceiling.set(1);
+    drop(first);
+    assert!(futures::poll!(&mut pending).is_pending());
+    drop(second);
+    let admitted = pending.await;
+    assert_eq!(host.active(), 1);
+    drop(admitted);
+    assert_eq!(host.active(), 0);
+}

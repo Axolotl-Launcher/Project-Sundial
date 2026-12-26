@@ -245,7 +245,7 @@ impl<'a> Source<'a> {
         let delay = server.map_or(local, |(_, remaining)| local.max(remaining));
         Some(SourcePriority {
             delay,
-            used: self.attempts.request_count() != 0,
+            used: self.attempts.is_recovery(),
             status: server.map(|(status, _)| status),
         })
     }

@@ -227,8 +227,11 @@ tail. See [range verification and resume](downloads.md#resuming-a-file).
 Each source has three recoveries. Writing 1 MiB between recoveries refreshes
 that allowance. The hard ceiling is 12 requests per file per source, including
 probes and split ranges. The first round reserves the last request for rescue.
+
 HTTP 429 cools down the submitted origin across jobs, using local backoff
-when no usable hint exists. HTTP 503 does so when it includes `Retry-After`. Ready alternatives can
+when no usable hint exists. HTTP 503 does so when it includes `Retry-After`.
+Halve the origin's active concurrency once per rejection wave and keep the
+reduced ceiling for 30 seconds after cooldown. Ready alternatives can
 proceed during cooldown. After transient exhaustion, the engine waits for the
 lane to drain or ten seconds, refreshes candidates and allows one rescue round
 with a new 30-second scheduled-wait budget. A second transient exhaustion

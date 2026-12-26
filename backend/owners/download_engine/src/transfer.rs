@@ -214,7 +214,10 @@ impl<Net: Network> Transfer<'_, Net> {
             Some(share) => Some(share.acquire().await),
             None => None,
         };
-        let host = self.host.acquire().await;
+        let host = self
+            .host
+            .acquire_capped(|| self.resources.cooldowns.cap(self.origin))
+            .await;
         let asset = if self.asset {
             Some(self.resources.asset_requests.acquire().await)
         } else {
@@ -259,9 +262,7 @@ impl<Net: Network> Transfer<'_, Net> {
         ));
         let response = self.await_headers(request).await?.map_err(|error| {
             self.transport_error(&error);
-            self.resources
-                .cooldowns
-                .observe(self.origin, &error, self.attempts);
+            self.observe_throttle(&error);
             TransferError::Open(error)
         })?;
         self.signal.received();
@@ -271,12 +272,11 @@ impl<Net: Network> Transfer<'_, Net> {
         })
     }
 
-    pub(crate) fn observe_tail_failure(&self, error: &TransferError) {
-        if let TransferError::Body(error) = error {
-            self.resources
-                .cooldowns
-                .observe(self.origin, error, self.attempts);
-        }
+    pub(crate) fn observe_throttle(&self, error: &FetchError) {
+        let active = self.host.active().min(self.resources.connection_usage().2);
+        self.resources
+            .cooldowns
+            .observe(self.origin, error, self.attempts, active);
     }
 
     fn check_cooldown(&self) -> Result<(), TransferError> {
