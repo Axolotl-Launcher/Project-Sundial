@@ -35,9 +35,16 @@ impl Default for DownloadPolicy {
     }
 }
 
+pub(crate) fn batch(purpose: DownloadPurpose) -> bool {
+    matches!(
+        purpose,
+        DownloadPurpose::PackFile | DownloadPurpose::ContentFile { batch: true }
+    )
+}
+
 impl DownloadPolicy {
     pub(crate) fn host_limit(&self, purpose: DownloadPurpose) -> NonZeroUsize {
-        if purpose == DownloadPurpose::GameAsset {
+        if purpose == DownloadPurpose::GameAsset || batch(purpose) {
             self.connections_per_host
         } else {
             self.connections_per_host

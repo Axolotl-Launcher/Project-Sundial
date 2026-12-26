@@ -117,9 +117,11 @@ and capped by the configured ceiling. All file bodies share the bandwidth
 bucket. A cap disables preconnect, speculative requests and throughput
 learning.
 
-Network supplies host identity and capacity separately. Only game assets on
-the official asset CDN can use up to 256 requests. Other Mojang traffic
-allows 64, other hosts 16, BMCLAPI and Aliyun 16 each, and MCIM four.
+Network supplies host identity and capacity separately. The official asset
+CDN and recognized Modrinth and CurseForge content CDNs allow up to 256
+requests for assets, pack files and content batches. Individual jobs and
+other Mojang hosts allow up to 64. Other hosts, BMCLAPI and Aliyun allow
+16 each. MCIM allows four.
 HTTP/2 streams count separately even when they share a connection.
 The engine acquires a file share when applicable, then host, asset and global
 capacity in that order. Minecraft assets also share a 256-request quota.
