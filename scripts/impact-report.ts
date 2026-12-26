@@ -73,8 +73,12 @@ function inlineText(text: string): string {
     .replaceAll(/\s*\r?\n\s*/g, " ");
 }
 
+function pathText(path: string): string {
+  return path.replaceAll("\r", "\\r").replaceAll("\n", "\\n").replaceAll("\t", "\\t");
+}
+
 function literalPath(path: string): string {
-  const text = path.replaceAll("\r", "\\r").replaceAll("\n", "\\n").replaceAll("\t", "\\t");
+  const text = pathText(path);
   const longestRun = [...text.matchAll(/`+/g)].reduce(
     (longest, [run]) => Math.max(longest, run.length),
     0,
@@ -82,6 +86,16 @@ function literalPath(path: string): string {
   const delimiter = "`".repeat(longestRun + 1);
   const padding = /^[ `]|[ `]$/.test(text) && /[^ ]/.test(text) ? " " : "";
   return `${delimiter}${padding}${text}${padding}${delimiter}`;
+}
+
+/// A path shown inside an HTML summary, where Markdown backtick spans do not
+/// render, so it is wrapped in a code element instead.
+function htmlPath(path: string): string {
+  const text = pathText(path)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+  return `<code>${text}</code>`;
 }
 
 function plural(count: number, singular: string, pluralForm: string): string {
@@ -117,28 +131,48 @@ function appendWarnings(lines: string[]): void {
   );
 }
 
+const KIND_ORDER: readonly ChangedFileKind[] = ["source", "test", "other"];
+
+const KIND_LABEL: Record<ChangedFileKind, string> = {
+  source: "Source files",
+  test: "Test files",
+  other: "Other files",
+};
+
 function appendChangedFiles(lines: string[], report: ImpactReport): void {
   if (report.changedFiles.length === 0) {
     return;
   }
   lines.push("### Changed files", "");
-  for (const file of report.changedFiles) {
-    lines.push(`- ${file.kind}: ${literalPath(file.path)}`);
+  for (const kind of KIND_ORDER) {
+    const files = report.changedFiles.filter((file) => file.kind === kind);
+    if (files.length === 0) {
+      continue;
+    }
+    lines.push(
+      "<details>",
+      `<summary>${KIND_LABEL[kind]} (${String(files.length)})</summary>`,
+      "",
+      ...files.map((file) => `- ${literalPath(file.path)}`),
+      "",
+      "</details>",
+      "",
+    );
   }
   const omitted = report.changedFileCount - report.changedFiles.length;
   if (omitted > 0) {
     lines.push(
-      "",
       `> ${String(omitted)} further changed file${omitted === 1 ? "" : "s"} not listed.`,
+      "",
     );
   }
-  lines.push("");
 }
 
 function appendTestGroup(lines: string[], group: TestGroup, limit: number): void {
   const heading = group.mirrored ? "Mirrors" : "Dependent tests";
   lines.push(
-    `#### ${heading} (${literalPath(group.directory)})`,
+    "<details>",
+    `<summary>${heading} (${htmlPath(group.directory)}) · ${plural(group.tests.length, "test", "tests")}</summary>`,
     "",
   );
   if (!group.mirrored) {
@@ -154,7 +188,7 @@ function appendTestGroup(lines: string[], group: TestGroup, limit: number): void
   if (omitted > 0) {
     lines.push(`- … ${String(omitted)} more in this group`);
   }
-  lines.push("");
+  lines.push("", "</details>", "");
 }
 
 function appendAffectedTests(lines: string[], report: ImpactReport): void {

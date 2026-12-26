@@ -18,6 +18,7 @@ const NODE_COUNT = 5929;
 const INDEXED_FILES = 326;
 const SHA_PREFIX_LENGTH = 12;
 const TEST_COUNT_PLUS_ONE = MAX_LISTED_TESTS + 1;
+const EXPECTED_DETAILS = 4;
 
 const group: TestGroup = {
   module: "state",
@@ -90,8 +91,11 @@ void test("the analysis range is shown as short commits", () => {
   );
 });
 
-void test("a mirrored group is labelled as such", () => {
-  assert.match(renderComment(report()), /#### Mirrors \(`tests\/backend\/owners\/state\/`\)/);
+void test("a mirrored group is labelled as such in a collapsed block", () => {
+  const markdown = renderComment(report());
+  assert.match(markdown, /<summary>Mirrors \(<code>tests\/backend\/owners\/state\/<\/code>\) · 1 test<\/summary>/);
+  assert.match(markdown, /<details>\n<summary>Mirrors/);
+  assert.doesNotMatch(markdown, /<details open/);
 });
 
 void test("a dependent group explains why it is listed", () => {
@@ -102,7 +106,7 @@ void test("a dependent group explains why it is listed", () => {
     tests: ["tests/backend/owners/installation/install/src/runtime.rs"],
   };
   const markdown = renderComment(report({ testGroups: [dependent], affectedTestCount: 1 }));
-  assert.match(markdown, /#### Dependent tests/);
+  assert.match(markdown, /<summary>Dependent tests \(<code>tests\/backend\/owners\/installation\/install\/<\/code>\)/);
   assert.match(markdown, /Reached through dependencies/);
 });
 
@@ -168,8 +172,8 @@ void test("every path stays inside one literal span even with Markdown punctuati
     touchedCycleFileCount: [path, "src/other.rs"].length,
     cycles: [["src/other.rs", path]],
   }));
-  assert.ok(markdown.includes(`- test: ${literal}\n`));
-  assert.ok(markdown.includes(`#### Mirrors (${literal})\n`));
+  assert.ok(markdown.includes(`<summary>Test files (1)</summary>\n\n- ${literal}\n`));
+  assert.ok(markdown.includes(`<summary>Mirrors (<code>${path}</code>)`));
   assert.ok(markdown.includes(`- ${literal}\n`));
   assert.ok(markdown.includes("- `src/other.rs`, " + literal + "\n"));
 });
@@ -177,7 +181,36 @@ void test("every path stays inside one literal span even with Markdown punctuati
 void test("path line breaks are visible within a single Markdown line", () => {
   const path = " edge\r\nof path.rs`";
   const markdown = renderComment(report({ changedFiles: [{ path, kind: "other" }] }));
-  assert.ok(markdown.includes("- other: ``  edge\\r\\nof path.rs` ``\n"));
+  assert.ok(markdown.includes("- ``  edge\\r\\nof path.rs` ``\n"));
+});
+
+void test("changed files are grouped by kind in collapsed blocks", () => {
+  const markdown = renderComment(report({
+    changedFileCount: 3,
+    sourceFiles: 1,
+    testFiles: 1,
+    otherFiles: 1,
+    changedFiles: [
+      { path: "Cargo.lock", kind: "other" },
+      { path: "backend/owners/state/src/profile.rs", kind: "source" },
+      { path: "tests/backend/owners/state/src/profile.rs", kind: "test" },
+    ],
+  }));
+  const source = markdown.indexOf("<summary>Source files (1)</summary>");
+  const testFiles = markdown.indexOf("<summary>Test files (1)</summary>");
+  const other = markdown.indexOf("<summary>Other files (1)</summary>");
+  assert.ok(source >= 0 && testFiles > source && other > testFiles);
+  assert.ok(markdown.includes("\n- `backend/owners/state/src/profile.rs`\n"));
+  assert.ok(markdown.includes("\n- `tests/backend/owners/state/src/profile.rs`\n"));
+  assert.ok(markdown.includes("\n- `Cargo.lock`\n"));
+  assert.doesNotMatch(markdown, /- (source|test|other): /);
+  assert.equal(markdown.match(/<details>/g)?.length, EXPECTED_DETAILS);
+});
+
+void test("changed file kinds without entries are left out", () => {
+  const markdown = renderComment(report({ changedFiles: [{ path: "Cargo.lock", kind: "other" }] }));
+  assert.match(markdown, /<summary>Other files \(1\)<\/summary>/);
+  assert.doesNotMatch(markdown, /Source files|Test files/);
 });
 
 void test("notes retain separate blockquoted paragraphs", () => {
