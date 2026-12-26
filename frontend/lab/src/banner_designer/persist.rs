@@ -4,7 +4,9 @@
 //! Recent-design and export-preference persistence through the State owner.
 
 use super::BannerDesigner;
-use axlauncher_core::desktop::banner_designer::{BannerDesign, ExportPreference, RecentBanner};
+use axlauncher_core::desktop::banner_designer::{
+    BannerDesign, BannerExportFormat, BannerGameVersion, ExportPreference, RecentBanner,
+};
 use axlauncher_core::desktop::data::DataRoot;
 use axlauncher_ui::{AppContext, Context};
 use std::{
@@ -52,6 +54,49 @@ fn apply_write(
 pub(super) struct WriteQueue {
     pub(super) pending: VecDeque<(DataRoot, PendingWrite)>,
     pub(super) running: bool,
+    pub(super) active_root: Option<DataRoot>,
+}
+
+impl WriteQueue {
+    fn has_pending_for(&self, root: &DataRoot) -> bool {
+        self.active_root
+            .as_ref()
+            .is_some_and(|active| active.same_content_scope(root))
+            || self
+                .pending
+                .iter()
+                .any(|(pending, _)| pending.same_content_scope(root))
+    }
+}
+
+fn apply_loaded<C: AppContext>(
+    view: axlauncher_ui::WeakEntity<BannerDesigner>,
+    epoch: u64,
+    local: u64,
+    read_root: DataRoot,
+    result: Result<
+        axlauncher_core::desktop::banner_designer::BannerDesignerState,
+        axlauncher_core::desktop::banner_designer::BannerDesignerError,
+    >,
+    cx: &mut C,
+) {
+    view.update(cx, |this, cx| {
+        this.recent_loaded(epoch, local, read_root, result, cx)
+    })
+    .unwrap_or_else(|error| tracing::debug!(%error, "Banner designer closed"));
+}
+
+fn apply_written<C: AppContext>(
+    view: axlauncher_ui::WeakEntity<BannerDesigner>,
+    root: DataRoot,
+    result: Result<
+        axlauncher_core::desktop::banner_designer::BannerDesignerState,
+        axlauncher_core::desktop::banner_designer::BannerDesignerError,
+    >,
+    cx: &mut C,
+) {
+    view.update(cx, |this, cx| this.finish_write(root, result, cx))
+        .unwrap_or_else(|error| tracing::debug!(%error, "Banner designer closed"));
 }
 
 impl BannerDesigner {
@@ -65,22 +110,23 @@ impl BannerDesigner {
             cx.notify();
             return;
         };
+        let read_root = root.clone();
         let task =
             cx.background_spawn(
                 async move { axlauncher_core::desktop::banner_designer::load(&root) },
             );
         cx.spawn(async move |view, cx| {
             let result = task.await;
-            view.update(cx, |this, cx| this.recent_loaded(epoch, local, result, cx))
-                .unwrap_or_else(|error| tracing::debug!(%error, "Banner designer closed"));
+            apply_loaded(view, epoch, local, read_root, result, cx);
         })
         .detach();
     }
 
-    fn recent_loaded(
+    pub(super) fn recent_loaded(
         &mut self,
         epoch: u64,
         local: u64,
+        read_root: DataRoot,
         result: Result<
             axlauncher_core::desktop::banner_designer::BannerDesignerState,
             axlauncher_core::desktop::banner_designer::BannerDesignerError,
@@ -90,14 +136,17 @@ impl BannerDesigner {
         if epoch != self.load_epoch {
             return;
         }
-        self.loaded_root = self.root.clone();
-        if local != self.local_epoch {
-            // Local edits made while the read was in flight already own the state.
+        if local != self.local_epoch || self.writes.has_pending_for(&read_root) {
+            // Local edits or queued writes for this root already own the state.
+            self.loaded_root = self.root.clone();
             cx.notify();
             return;
         }
         match result {
-            Ok(state) => self.apply_loaded_state(state),
+            Ok(state) => {
+                self.loaded_root = self.root.clone();
+                self.apply_loaded_state(state);
+            }
             Err(error) => {
                 tracing::warn!(%error, "Could not read the banner designer document");
                 self.recent.clear();
@@ -106,15 +155,17 @@ impl BannerDesigner {
         cx.notify();
     }
 
-    fn apply_loaded_state(
+    pub(super) fn apply_loaded_state(
         &mut self,
         state: axlauncher_core::desktop::banner_designer::BannerDesignerState,
     ) {
         self.recent = state.recent;
-        if let Some(export) = state.export {
-            self.export_format = export.format;
-            self.export_version = export.version;
-        }
+        let export = state.export.unwrap_or(ExportPreference {
+            format: BannerExportFormat::default(),
+            version: BannerGameVersion::default(),
+        });
+        self.export_format = export.format;
+        self.export_version = export.version;
     }
 
     pub(super) fn enqueue_write(&mut self, write: PendingWrite, cx: &mut Context<'_, Self>) {
@@ -133,28 +184,40 @@ impl BannerDesigner {
             return;
         };
         self.writes.running = true;
+        self.writes.active_root = Some(root.clone());
+        let root_for_result = root.clone();
         let task = cx.background_spawn(async move { apply_write(root, write) });
         cx.spawn(async move |view, cx| {
             let result = task.await;
-            view.update(cx, |this, cx| this.finish_write(result, cx))
-                .unwrap_or_else(|error| tracing::debug!(%error, "Banner designer closed"));
+            apply_written(view, root_for_result, result, cx);
         })
         .detach();
     }
 
     fn finish_write(
         &mut self,
+        root: DataRoot,
         result: Result<
             axlauncher_core::desktop::banner_designer::BannerDesignerState,
             axlauncher_core::desktop::banner_designer::BannerDesignerError,
         >,
         cx: &mut Context<'_, Self>,
     ) {
+        self.writes.active_root = None;
         self.writes.running = false;
         if let Err(error) = result {
             tracing::warn!(%error, "Could not save the banner designer document");
         }
         self.next_write(cx);
+        if !self.writes.has_pending_for(&root)
+            && self
+                .root
+                .as_ref()
+                .is_some_and(|current| current.same_content_scope(&root))
+        {
+            self.loaded_root = None;
+            self.load_recent(cx);
+        }
         cx.notify();
     }
 

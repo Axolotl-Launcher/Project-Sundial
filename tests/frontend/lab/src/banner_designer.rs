@@ -4,7 +4,7 @@
 use super::*;
 use axlauncher_core::desktop::banner_designer::{
     BannerColorReplaceOptions, BannerDesign, BannerExportFormat, BannerGameVersion, BannerPattern,
-    DyeColor, parse_banner_text, to_design_json,
+    DyeColor, ExportPreference, parse_banner_text, to_design_json,
 };
 use axlauncher_storage::DataDir;
 use axlauncher_ui::{Bounds, Palette, WindowExt, WindowOptions, kit, set_interface_locale};
@@ -358,3 +358,5 @@ fn export_preference_updates_and_persists_without_a_root() -> gpui::Result<()> {
     app.quit();
     Ok(())
 }
+
+mod regressions;
