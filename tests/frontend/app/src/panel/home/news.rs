@@ -133,6 +133,24 @@ pub(in crate::panel::home) fn long_feed(view: &mut RootView) {
 }
 
 #[cfg(debug_assertions)]
+fn wait_for_initial_account_read(
+    view: &axlauncher_ui::Entity<RootView>,
+    test: &mut gpui::VisualTestContext,
+) {
+    use std::time::{Duration, Instant};
+
+    let deadline = Instant::now() + Duration::from_secs(8);
+    while view.update(test, |root, cx| root.account_selection_pending(cx)) {
+        assert!(
+            Instant::now() < deadline,
+            "initial account read did not finish"
+        );
+        test.run_until_parked();
+        std::thread::yield_now();
+    }
+}
+
+#[cfg(debug_assertions)]
 #[test]
 fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui::Result<()> {
     use super::super::{Section, launch::Phase};
@@ -142,7 +160,7 @@ fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui:
     use gpui::{TestAppContext, VisualTestContext};
 
     let temp = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(temp.path())?;
+    let data = DataDir::isolated(temp.path())?.with_isolated_accounts();
     let profile = Profile::new("No version", None);
     let directory = data.path(DataPath::Profiles).join(profile.id());
     std::fs::create_dir_all(&directory)?;
@@ -158,6 +176,7 @@ fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui:
     })?;
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(axlauncher_ui::size(px(1200.), px(850.)));
+    wait_for_initial_account_read(&view, &mut test);
     let frame = |test: &mut VisualTestContext| {
         app.executor()
             .advance_clock(std::time::Duration::from_millis(250));
