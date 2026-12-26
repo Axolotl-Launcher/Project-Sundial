@@ -41,12 +41,25 @@ fn compare_peers_that_started_together_before_expanding() {
     };
     assert_eq!(classify(600, [160, 80, 16, 16, 16]), Sample);
     assert_eq!(classify(600, [112, 64, 0, 0, 0]), Expand(64));
+    assert_eq!(classify(600, [127, 47, 0, 0, 0]), Sample);
+    assert_eq!(classify(1200, [96, 32, 32, 32, 32]), Expand(64));
     assert_eq!(classify(900, [160, 112, 16, 16, 0]), Sample);
     assert_eq!(classify(900, [160, 112, 32, 32, 16]), Expand(64));
     assert_eq!(classify(1500, [768, 720, 416, 416, 400]), Expand(42));
     assert_eq!(classify(1500, [1600, 720, 128, 128, 128]), Keep);
     assert_eq!(classify(2100, [768, 320, 64, 80, 80]), Reuse);
     assert_eq!(classify(2100, [192, 96, 96, 96, 96]), Expand(64));
+}
+
+#[test]
+fn group_progress_prevents_another_round_of_splits_on_a_narrow_uplink() {
+    let plan = Opening::new(&policy(32), 16 * MIB).unwrap();
+    let elapsed = Duration::from_millis(2100);
+    let moved = [912, 400, 192, 160, 64].map(|n| n * KIB);
+    assert_eq!(plan.classify(moved, elapsed), Decision::Keep);
+    // With much more work left, let idle connections help the slowest peer.
+    let large = Opening::new(&policy(64), 64 * MIB).unwrap();
+    assert_eq!(large.classify(moved, elapsed), Decision::Reuse);
 }
 
 fn group(plan: Opening, p: &Profile) -> (Schedule, Segments) {

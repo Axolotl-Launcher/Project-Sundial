@@ -51,7 +51,7 @@ impl Opening {
 
     pub(super) fn confirm(mut self, work: &mut Schedule, quick: bool) -> Self {
         if quick {
-            // A round of handshakes fits inside a sample. Spread the remaining
+            // The connection was ready before the second sample. Spread
             // work more widely without changing the validated first range.
             self.size = QUICK;
             let mut plan = self.layout();
@@ -107,8 +107,10 @@ impl Opening {
         let Decision::Expand(width) = decision else {
             return decision;
         };
-        let rate = (moved[0] as f64 / elapsed.as_secs_f64()) as u64;
-        let step = rate.clamp(96 * KIB, 200 * KIB);
+        // Allow for the slow start of a cold connection as well as the
+        // wait for the preceding group. Bound the lead on very fast paths.
+        let step = (moved[0] as f64 * 1.25 / elapsed.as_secs_f64()) as u64;
+        let step = step.clamp(96 * KIB, 216 * KIB);
         for (i, (stream, count)) in group.iter().zip(self.shares(width)).enumerate() {
             release(work, stream, count, segments.floor(), step, i);
         }
@@ -121,7 +123,7 @@ impl Opening {
     fn early(self, elapsed: Duration, fastest: u64, other: u64) -> Decision {
         if elapsed >= Duration::from_millis(600)
             && (48 * KIB..=128 * KIB).contains(&fastest)
-            && other >= fastest * 3 / 8
+            && other >= 48 * KIB
         {
             Decision::Expand(self.width)
         } else {
@@ -141,14 +143,18 @@ impl Opening {
         let uniform = low > 0 && high - low <= (low / 2).max(24 * KIB);
         let close = head.min(warm) >= fastest / 2 && (fastest < 384 * KIB || low >= fastest / 3);
         let late = elapsed >= Duration::from_secs(2);
-        if uniform && fastest >= 64 * KIB && (close || late && low >= fastest / 3) {
+        let caught_up = fastest < 128 * KIB && low >= fastest / 4;
+        if uniform && fastest >= 64 * KIB && (close || caught_up || late && low >= fastest / 3) {
             // Leave at least two samples' worth of work for a new connection.
             let slots = self.total / fastest / 2;
             return Decision::Expand(
                 slots.clamp((self.size * 2) as u64, self.width as u64) as usize
             );
         }
-        if fastest >= 1536 * KIB {
+        // A slow return path delays ACKs on every stream. Repeatedly
+        // splitting the tail then crowds out the ACKs of the first group.
+        let progressing = head + warm + a + b + c >= self.total / 16;
+        if fastest >= 1536 * KIB || late && progressing {
             return Decision::Keep;
         }
         if late {
@@ -183,7 +189,7 @@ fn release(
     let Some(tail) = stream.split(range.start + retained) else {
         return;
     };
-    stagger(work, tail, count - 1, minimum, step * 4 / 5);
+    stagger(work, tail, count - 1, minimum, step * 7 / 8);
 }
 
 // Each successive group waits for the preceding responses. Shift some
@@ -192,10 +198,12 @@ fn release(
 fn stagger(work: &mut Schedule, tail: ByteRange, count: usize, minimum: u64, step: u64) {
     let length = tail.end - tail.start;
     let n = count as u64;
-    let weight = |i: u64| match (2 * i + 1) * 50 / n {
-        0..10 => 3,
-        10..30 => 2,
-        30..60 => 1,
+    // The first eighth, third and two thirds start roughly three,
+    // two and one admission rounds ahead of the final group.
+    let weight = |i: u64| match (2 * i + 1) * 12 / n {
+        0..3 => 3,
+        3..8 => 2,
+        8..16 => 1,
         _ => 0,
     };
     let total = (0..n).map(weight).sum::<u64>();

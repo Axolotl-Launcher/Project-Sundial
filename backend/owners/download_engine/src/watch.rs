@@ -278,7 +278,10 @@ pub(crate) async fn slow(
         };
         let tail = endgame();
         let threshold = if tail && !cold {
-            (limit / 2).max(Duration::from_secs(1))
+            // The first range still has to establish the connection. Give
+            // it one more tick before duplicating it on an unmeasured path.
+            let first = estimate.ttfb.is_none() && signal.ranged.load(Relaxed);
+            (limit / 2).max(TICK * (4 + u32::from(first)))
         } else {
             limit
         };

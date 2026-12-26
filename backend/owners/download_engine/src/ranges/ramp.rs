@@ -60,7 +60,7 @@ impl Ramp {
             let quick = transfer
                 .signal
                 .header_time()
-                .is_some_and(|time| time < SAMPLE);
+                .is_some_and(|time| time < SAMPLE + SAMPLE / 2);
             plan.confirm(work, quick)
         });
         let slots = budget.resumed_slots(transfer.source);

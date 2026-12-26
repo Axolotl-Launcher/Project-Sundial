@@ -153,3 +153,25 @@ fn opening_time_and_body_pace_exclude_queueing_and_handshakes() {
         assert!(!signal.moving());
     });
 }
+
+#[test]
+fn only_the_initial_unmeasured_range_gets_an_extra_tick_for_its_handshake() {
+    paused(async {
+        for (ranged, ttfb, ms) in [
+            (false, None, 1000),
+            (true, None, 1250),
+            (true, Some(100), 1000),
+        ] {
+            let signal = Signal::default();
+            signal.ranged.store(ranged, Relaxed);
+            signal.sent();
+            let start = Instant::now();
+            let estimate = Estimate {
+                ttfb: ttfb.map(Duration::from_millis),
+                ..Estimate::default()
+            };
+            assert!(!slow(&signal, estimate, None, &Rates::default(), || true).await);
+            assert_eq!(start.elapsed(), Duration::from_millis(ms));
+        }
+    });
+}
