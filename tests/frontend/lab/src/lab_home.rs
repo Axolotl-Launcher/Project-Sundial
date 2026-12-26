@@ -74,7 +74,10 @@ fn workshop_is_a_creation_tool_with_a_localized_breadcrumb() -> gpui::Result<()>
         home.read(cx).category.clone().update(cx, |picker, cx| {
             picker.set_selected_value(&Some(Category::Creation), window, cx)
         });
-        assert_eq!(home.read(cx).visible(cx), vec![Tool::Workshop]);
+        assert_eq!(
+            home.read(cx).visible(cx),
+            vec![Tool::Workshop, Tool::BannerDesigner]
+        );
     });
     click(&mut window, ("lab-enter", Tool::Workshop as usize));
     app.read(|cx| assert_eq!(home.read(cx).tool_title(cx), Some("投影工坊")));
