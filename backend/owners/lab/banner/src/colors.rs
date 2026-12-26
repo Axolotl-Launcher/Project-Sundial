@@ -3,6 +3,7 @@
 
 //! Vanilla Java Edition dye colors in the game's dye color index order.
 
+use axlauncher_attributes::compat;
 use serde::{Deserialize, Serialize};
 
 /// A vanilla dye color, ordered like the game's dye color index (0 white … 15 black).
@@ -151,6 +152,15 @@ impl DyeColor {
         self as u8
     }
 
+    /// Dye damage stored by 1.12 and earlier, where black is 0 and white is 15.
+    #[compat(
+        reason = "Java 1.12 and earlier reversed the dye damage order for banner items",
+        remove_when = "Classic 1.12 banner import and export are dropped"
+    )]
+    pub fn dye_damage(self) -> u8 {
+        15 - self as u8
+    }
+
     /// Diffuse hex color used to tint banner textures.
     pub fn hex(self) -> &'static str {
         self.definition().hex
@@ -187,6 +197,15 @@ impl DyeColor {
             .ok()
             .and_then(|index| DEFINITIONS.get(index))
             .map(|definition| definition.color)
+    }
+
+    /// Reads the 1.12 and earlier dye damage order, where black is 0 and white is 15.
+    #[compat(
+        reason = "Java 1.12 and earlier reversed the dye damage order for banner items",
+        remove_when = "Classic 1.12 banner import and export are dropped"
+    )]
+    pub fn from_dye_damage(damage: i64) -> Option<Self> {
+        Self::from_nbt_index(15 - damage)
     }
 }
 

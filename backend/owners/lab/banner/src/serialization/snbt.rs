@@ -8,6 +8,7 @@ use super::{
     require_pattern,
 };
 use crate::colors::{DyeColor, DyeColor as Color};
+use axlauncher_attributes::compat;
 use std::collections::BTreeMap;
 
 /// Nesting limit for untrusted item data; a real banner nests at most four deep.
@@ -87,152 +88,11 @@ fn invalid(detail: impl Into<String>) -> BannerParseError {
     BannerParseError::new(BannerParseErrorCode::InvalidData, detail)
 }
 
-struct Parser<'a> {
-    text: &'a str,
-    pos: usize,
-}
-
-impl<'a> Parser<'a> {
-    fn new(text: &'a str) -> Self {
-        Self { text, pos: 0 }
-    }
-
-    fn peek(&self) -> Option<char> {
-        self.text[self.pos..].chars().next()
-    }
-
-    fn bump(&mut self) -> Option<char> {
-        let ch = self.peek()?;
-        self.pos += ch.len_utf8();
-        Some(ch)
-    }
-
-    fn skip_ws(&mut self) {
-        while self.peek().is_some_and(char::is_whitespace) {
-            self.bump();
-        }
-    }
-
-    fn expect(&mut self, expected: char) -> Result<(), BannerParseError> {
-        if self.peek() != Some(expected) {
-            return Err(invalid(format!("expected {expected}")));
-        }
-        self.bump();
-        Ok(())
-    }
-
-    fn parse_value(&mut self, depth: usize) -> Result<Tag, BannerParseError> {
-        if depth > MAX_DEPTH {
-            return Err(invalid("nesting too deep"));
-        }
-        self.skip_ws();
-        match self.peek() {
-            Some('{') => parse_compound(self, depth),
-            Some('[') => parse_list(self, depth),
-            Some(quote @ ('"' | '\'')) => self.parse_quoted_value(quote),
-            Some(_) => self.parse_unquoted_value(),
-            None => Err(invalid("unexpected end")),
-        }
-    }
-
-    fn parse_quoted_value(&mut self, quote: char) -> Result<Tag, BannerParseError> {
-        self.bump();
-        Ok(Tag::String(parse_quoted(self, quote)?))
-    }
-
-    fn parse_unquoted_value(&mut self) -> Result<Tag, BannerParseError> {
-        let token = self.parse_unquoted(false);
-        if token.is_empty() {
-            return Err(invalid("unexpected character"));
-        }
-        Ok(token_tag(&token))
-    }
-
-    fn parse_key(&mut self) -> Result<String, BannerParseError> {
-        self.skip_ws();
-        let key = match self.peek() {
-            Some(quote @ ('"' | '\'')) => {
-                self.bump();
-                parse_quoted(self, quote)?
-            }
-            Some(_) => self.parse_unquoted(true),
-            None => return Err(invalid("unexpected end")),
-        };
-        if key.is_empty() {
-            return Err(invalid("missing key"));
-        }
-        self.skip_ws();
-        self.expect(':')?;
-        Ok(key)
-    }
-
-    /// Consumes the `,` between entries, or the closing bracket that ends the list.
-    fn next_separator(&mut self, end: char) -> Result<bool, BannerParseError> {
-        self.skip_ws();
-        let separator = self.bump();
-        if separator == Some(end) {
-            return Ok(true);
-        }
-        if separator != Some(',') {
-            return Err(invalid(format!("expected , or {end}")));
-        }
-        self.skip_ws();
-        if self.peek() != Some(end) {
-            return Ok(false);
-        }
-        self.bump();
-        Ok(true)
-    }
-
-    /// SNBT arrays start with `B;`, `I;` or `L;`; the banner data never reads them,
-    /// so the type marker is skipped and the elements parse as ordinary values.
-    fn skip_array_prefix(&mut self) {
-        let start = self.pos;
-        while self.peek().is_some_and(|ch| ch.is_ascii_alphabetic()) {
-            self.bump();
-        }
-        let single_letter = self.pos == start + 1;
-        self.skip_ws();
-        if single_letter && self.peek() == Some(';') {
-            self.bump();
-            return;
-        }
-        self.pos = start;
-    }
-
-    fn parse_unquoted(&mut self, stop_at_colon: bool) -> String {
-        let start = self.pos;
-        while self
-            .peek()
-            .is_some_and(|ch| !is_token_delimiter(ch, stop_at_colon))
-        {
-            self.bump();
-        }
-        self.text[start..self.pos].to_owned()
-    }
-
-    fn parse_component_name(&mut self) -> Result<String, BannerParseError> {
-        let start = self.pos;
-        while self.peek().is_some_and(is_component_char) {
-            self.bump();
-        }
-        if self.pos == start {
-            return Err(invalid("missing component name"));
-        }
-        Ok(self.text[start..self.pos].to_owned())
-    }
-
-    fn parse_component(&mut self) -> Result<(String, Tag), BannerParseError> {
-        let name = self.parse_component_name()?;
-        self.skip_ws();
-        self.expect('=')?;
-        let value = self.parse_value(0)?;
-        Ok((name, value))
-    }
-}
+mod parser;
+use parser::Parser;
 
 fn parse_compound(parser: &mut Parser<'_>, depth: usize) -> Result<Tag, BannerParseError> {
-    parser.expect('{')?;
+    parser.require_char('{')?;
     let mut entries = BTreeMap::new();
     parser.skip_ws();
     if parser.peek() == Some('}') {
@@ -250,7 +110,7 @@ fn parse_compound(parser: &mut Parser<'_>, depth: usize) -> Result<Tag, BannerPa
 }
 
 fn parse_list(parser: &mut Parser<'_>, depth: usize) -> Result<Tag, BannerParseError> {
-    parser.expect('[')?;
+    parser.require_char('[')?;
     parser.skip_ws();
     parser.skip_array_prefix();
     parser.skip_ws();
@@ -332,33 +192,46 @@ pub(super) fn from_component_data(
 ) -> Result<BannerDesign, BannerParseError> {
     let mut parser = Parser::new(text);
     parser.skip_ws();
-    parser.expect('[')?;
+    parser.require_char('[')?;
     parser.skip_ws();
+    let mut design = None;
     while parser.peek().is_some() && parser.peek() != Some(']') {
         let (name, value) = parser.parse_component()?;
         if name == "banner_patterns" || name == "minecraft:banner_patterns" {
-            let mut design = BannerDesign {
+            let mut found = BannerDesign {
                 base_color: fallback,
-                layers: read_pattern_list(&value)?,
+                layers: read_pattern_list(&value, false)?,
             };
-            design.clamp_layers();
-            return Ok(design);
+            found.clamp_layers();
+            design = Some(found);
         }
         parser.skip_ws();
         if parser.peek() == Some(']') {
             break;
         }
-        parser.expect(',')?;
+        parser.require_char(',')?;
         parser.skip_ws();
     }
     parser.skip_ws();
-    parser.expect(']')?;
-    Err(BannerParseError::bare(BannerParseErrorCode::Unsupported))
+    parser.require_char(']')?;
+    parser.skip_ws();
+    if parser.peek().is_some() {
+        return Err(invalid("trailing input after the banner component"));
+    }
+    design.ok_or_else(|| BannerParseError::bare(BannerParseErrorCode::Unsupported))
 }
 
-pub(super) fn from_snbt(text: &str, fallback: Color) -> Result<BannerDesign, BannerParseError> {
+pub(super) fn from_snbt(
+    text: &str,
+    fallback: Color,
+    classic: bool,
+) -> Result<BannerDesign, BannerParseError> {
     let mut parser = Parser::new(text);
     let root = parser.parse_value(0)?;
+    parser.skip_ws();
+    if parser.peek().is_some() {
+        return Err(invalid("trailing input after the banner tag"));
+    }
     let Tag::Compound(compound) = root else {
         return Err(BannerParseError::bare(BannerParseErrorCode::Unsupported));
     };
@@ -367,7 +240,7 @@ pub(super) fn from_snbt(text: &str, fallback: Color) -> Result<BannerDesign, Ban
         _ => &compound,
     };
     if compound.contains_key("Base") || compound.contains_key("Patterns") {
-        return from_block_entity(compound, fallback);
+        return from_block_entity(compound, fallback, classic);
     }
     if let Some(layers) = read_component_patterns(compound)? {
         let mut design = BannerDesign {
@@ -390,10 +263,13 @@ fn read_component_patterns(
     } else {
         return Ok(None);
     };
-    compound.get(key).map(read_pattern_list).transpose()
+    compound
+        .get(key)
+        .map(|tag| read_pattern_list(tag, false))
+        .transpose()
 }
 
-fn read_pattern_list(tag: &Tag) -> Result<Vec<BannerLayer>, BannerParseError> {
+fn read_pattern_list(tag: &Tag, classic: bool) -> Result<Vec<BannerLayer>, BannerParseError> {
     let Some(items) = tag.as_list() else {
         return Ok(Vec::new());
     };
@@ -403,14 +279,14 @@ fn read_pattern_list(tag: &Tag) -> Result<Vec<BannerLayer>, BannerParseError> {
         if layers.len() >= MAX_BANNER_LAYERS {
             break;
         }
-        if let Some(layer) = pattern_layer(entry)? {
+        if let Some(layer) = pattern_layer(entry, classic)? {
             layers.push(layer);
         }
     }
     Ok(layers)
 }
 
-fn pattern_layer(entry: &Tag) -> Result<Option<BannerLayer>, BannerParseError> {
+fn pattern_layer(entry: &Tag, classic: bool) -> Result<Option<BannerLayer>, BannerParseError> {
     let Tag::Compound(record) = entry else {
         return Ok(None);
     };
@@ -418,7 +294,7 @@ fn pattern_layer(entry: &Tag) -> Result<Option<BannerLayer>, BannerParseError> {
         return Ok(None);
     };
     let color_tag = record.get("color").or_else(|| record.get("Color"));
-    let color = color_from_tag(color_tag).ok_or_else(|| {
+    let color = color_from_tag(color_tag, classic).ok_or_else(|| {
         let detail = color_tag.map_or_else(|| "undefined".into(), Tag::describe);
         BannerParseError::new(BannerParseErrorCode::InvalidColor, detail)
     })?;
@@ -426,32 +302,42 @@ fn pattern_layer(entry: &Tag) -> Result<Option<BannerLayer>, BannerParseError> {
     Ok(Some(BannerLayer { pattern, color }))
 }
 
-fn color_from_tag(tag: Option<&Tag>) -> Option<DyeColor> {
+fn color_from_tag(tag: Option<&Tag>, classic: bool) -> Option<DyeColor> {
     let tag = tag?;
     if tag.is_string() {
         return tag.as_str().and_then(DyeColor::normalize);
     }
     if tag.is_number() {
-        return tag.as_nbt_index().and_then(DyeColor::from_nbt_index);
+        return if classic {
+            classic_color_from_tag(tag)
+        } else {
+            tag.as_nbt_index().and_then(DyeColor::from_nbt_index)
+        };
     }
     None
+}
+
+#[compat(
+    reason = "Java 1.12 and earlier store reversed dye damage numbers in banner NBT",
+    remove_when = "Classic 1.12 banner import is dropped"
+)]
+fn classic_color_from_tag(tag: &Tag) -> Option<DyeColor> {
+    tag.as_nbt_index().and_then(DyeColor::from_dye_damage)
 }
 
 fn from_block_entity(
     compound: &BTreeMap<String, Tag>,
     fallback: Color,
+    classic: bool,
 ) -> Result<BannerDesign, BannerParseError> {
     let mut base_color = fallback;
     if let Some(base_tag) = compound.get("Base") {
-        base_color = base_tag
-            .as_nbt_index()
-            .and_then(DyeColor::from_nbt_index)
-            .ok_or_else(|| {
-                BannerParseError::new(BannerParseErrorCode::InvalidColor, base_tag.describe())
-            })?;
+        base_color = color_from_tag(Some(base_tag), classic).ok_or_else(|| {
+            BannerParseError::new(BannerParseErrorCode::InvalidColor, base_tag.describe())
+        })?;
     }
     let layers = match compound.get("Patterns") {
-        Some(tag) => read_pattern_list(tag)?,
+        Some(tag) => read_pattern_list(tag, classic)?,
         None => Vec::new(),
     };
     let mut design = BannerDesign { base_color, layers };

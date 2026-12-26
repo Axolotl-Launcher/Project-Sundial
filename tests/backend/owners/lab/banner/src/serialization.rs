@@ -72,7 +72,7 @@ fn exports_modern_legacy_and_classic_item_data() {
                 version: BannerGameVersion::Classic,
             }
         ),
-        r#"/give @p minecraft:banner 1 0 {BlockEntityTag:{Base:11b,Patterns:[{Pattern:"bo",Color:14b},{Pattern:"flow",Color:0b}]}}"#
+        r#"/give @p minecraft:banner 1 4 {BlockEntityTag:{Base:4b,Patterns:[{Pattern:"bo",Color:1b},{Pattern:"flow",Color:15b}]}}"#
     );
     assert!(to_item_data(&design, BannerGameVersion::Modern).starts_with('['));
     assert_eq!(
@@ -133,7 +133,7 @@ fn imports_give_commands_components_and_legacy_nbt() {
         },
     );
     assert_eq!(parse_banner_text(&legacy).unwrap(), design);
-    let classic = r#"/give @p minecraft:banner 1 11 {BlockEntityTag:{Base:11b,Patterns:[{Pattern:"bo",Color:14b},{Pattern:"flow",Color:0b}]}}"#;
+    let classic = r#"/give @p minecraft:banner 1 4 {BlockEntityTag:{Base:4b,Patterns:[{Pattern:"bo",Color:1b},{Pattern:"flow",Color:15b}]}}"#;
     assert_eq!(parse_banner_text(classic).unwrap(), design);
     let bare = r#"[minecraft:banner_patterns=[{pattern:"minecraft:border",color:"red"}]]"#;
     assert_eq!(
@@ -159,8 +159,33 @@ fn imports_give_commands_components_and_legacy_nbt() {
     );
     let plain = parse_banner_text("/give @p minecraft:red_banner").unwrap();
     assert_eq!(plain, BannerDesign::new(DyeColor::Red));
-    let legacy_plain = parse_banner_text("/give @p minecraft:banner 1 14").unwrap();
+    let legacy_plain = parse_banner_text("/give @p minecraft:banner 1 1").unwrap();
     assert_eq!(legacy_plain, BannerDesign::new(DyeColor::Red));
+}
+
+#[test]
+fn item_nbt_round_trips_globes_and_piglin_short_codes() {
+    let design = BannerDesign {
+        base_color: DyeColor::Blue,
+        layers: vec![
+            BannerLayer {
+                pattern: BannerPattern::Globe,
+                color: DyeColor::White,
+            },
+            BannerLayer {
+                pattern: BannerPattern::Piglin,
+                color: DyeColor::Yellow,
+            },
+        ],
+    };
+    let data = to_item_data(&design, BannerGameVersion::ItemNbt);
+    assert_eq!(
+        data,
+        r#"{BlockEntityTag:{Base:11b,Patterns:[{Pattern:"glb",Color:0b},{Pattern:"pig",Color:4b}]}}"#
+    );
+    let command = format!("/give @p minecraft:blue_banner{data} 1");
+    assert_eq!(parse_banner_text(&command).unwrap(), design);
+    assert_eq!(parse_banner_text(&data).unwrap(), design);
 }
 
 #[test]
@@ -197,6 +222,18 @@ fn importer_rejects_invalid_and_unrelated_input() {
         BannerParseErrorCode::InvalidData
     );
     assert_eq!(code("/give @p"), BannerParseErrorCode::InvalidData);
+    assert_eq!(
+        code(r#"[minecraft:banner_patterns=[]"#),
+        BannerParseErrorCode::InvalidData
+    );
+    assert_eq!(
+        code(r#"[minecraft:banner_patterns=[]] trailing"#),
+        BannerParseErrorCode::InvalidData
+    );
+    assert_eq!(
+        code(r#"{BlockEntityTag:{Base:0b,Patterns:[]}} trailing"#),
+        BannerParseErrorCode::InvalidData
+    );
     assert_eq!(
         parse_banner_text("/give @p minecraft:white_banner[minecraft:banner_patterns=[{pattern:\"minecraft:border\",color:\"red\"}]] 1").unwrap().layers.len(),
         1

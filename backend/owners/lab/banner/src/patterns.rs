@@ -159,8 +159,8 @@ const DEFINITIONS: [BannerPatternDefinition; 43] = [
     pattern!(Skull, "skull", Icons, Some(ITEM_SKULL), Some("sku"), None),
     pattern!(Flower, "flower", Icons, Some(ITEM_FLOWER), Some("flo"), None),
     pattern!(Mojang, "mojang", Icons, Some(ITEM_MOJANG), Some("moj"), None),
-    pattern!(Globe, "globe", Icons, Some(ITEM_GLOBE), None, Some("1.14")),
-    pattern!(Piglin, "piglin", Icons, Some(ITEM_PIGLIN), None, Some("1.16")),
+    pattern!(Globe, "globe", Icons, Some(ITEM_GLOBE), Some("glb"), Some("1.14")),
+    pattern!(Piglin, "piglin", Icons, Some(ITEM_PIGLIN), Some("pig"), Some("1.16")),
     pattern!(Flow, "flow", Icons, Some(ITEM_FLOW), None, Some("1.20.5")),
     pattern!(Guster, "guster", Icons, Some(ITEM_GUSTER), None, Some("1.20.5")),
 ];

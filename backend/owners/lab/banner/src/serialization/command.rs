@@ -6,6 +6,7 @@
 use super::snbt::{from_component_data, from_snbt};
 use super::{BannerDesign, BannerParseError, BannerParseErrorCode};
 use crate::colors::DyeColor;
+use axlauncher_attributes::compat;
 
 fn invalid(detail: impl Into<String>) -> BannerParseError {
     BannerParseError::new(BannerParseErrorCode::InvalidData, detail)
@@ -95,14 +96,27 @@ fn item_color_from_id(item_id: &str, damage: i64) -> Result<DyeColor, BannerPars
     let normalized = item_id.trim().to_ascii_lowercase();
     let normalized = normalized.strip_prefix("minecraft:").unwrap_or(&normalized);
     if normalized == "banner" {
-        return DyeColor::from_nbt_index(damage).ok_or_else(|| {
-            BannerParseError::new(BannerParseErrorCode::InvalidColor, damage.to_string())
-        });
+        return classic_item_color(damage);
     }
     normalized
         .strip_suffix("_banner")
         .and_then(DyeColor::normalize)
         .ok_or_else(|| BannerParseError::new(BannerParseErrorCode::Unsupported, item_id))
+}
+
+#[compat(
+    reason = "Java 1.12 and earlier store the banner dye damage on the minecraft:banner item",
+    remove_when = "Classic 1.12 banner import is dropped"
+)]
+fn classic_item_color(damage: i64) -> Result<DyeColor, BannerParseError> {
+    DyeColor::from_dye_damage(damage).ok_or_else(|| {
+        BannerParseError::new(BannerParseErrorCode::InvalidColor, damage.to_string())
+    })
+}
+
+fn is_classic_item(item_id: &str) -> bool {
+    let normalized = item_id.trim().to_ascii_lowercase();
+    normalized.strip_prefix("minecraft:").unwrap_or(&normalized) == "banner"
 }
 
 fn digit_runs(text: &str) -> Vec<&str> {
@@ -167,6 +181,6 @@ pub(super) fn parse_give_command(command: &str) -> Result<BannerDesign, BannerPa
     if data.starts_with('[') {
         from_component_data(data, item_color)
     } else {
-        from_snbt(data, item_color)
+        from_snbt(data, item_color, is_classic_item(item_id))
     }
 }

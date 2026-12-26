@@ -634,9 +634,11 @@ version = "0.1.0"
 name = "axlauncher_banner"
 version = "0.1.0"
 dependencies = [
+ "axlauncher_attributes",
  "base64 0.23.1",
  "serde",
  "serde_json",
+ "tracing",
 ]
 
 [[package]]

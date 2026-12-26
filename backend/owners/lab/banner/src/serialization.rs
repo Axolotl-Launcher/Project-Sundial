@@ -5,6 +5,7 @@
 //! older game versions, plus the importer for that same text.
 
 mod command;
+mod item_data;
 mod snbt;
 
 use crate::colors::{DyeColor, DyeColor as Color};
@@ -118,9 +119,16 @@ pub fn to_design_json(design: &BannerDesign) -> String {
             })
             .collect(),
     };
-    let mut text = serde_json::to_string_pretty(&file).expect("banner design serializes");
-    text.push('\n');
-    text
+    match serde_json::to_string_pretty(&file) {
+        Ok(mut text) => {
+            text.push('\n');
+            text
+        }
+        Err(error) => {
+            tracing::warn!(%error, "Could not serialize the banner design JSON");
+            String::new()
+        }
+    }
 }
 
 /// `[{pattern:"minecraft:stripe_bottom",color:"red"}]`, empty when the banner is plain.
@@ -138,7 +146,7 @@ pub fn to_patterns_component(design: &BannerDesign) -> String {
     format!("[{entries}]")
 }
 
-fn join_comma(items: impl Iterator<Item = String>) -> String {
+pub(super) fn join_comma(items: impl Iterator<Item = String>) -> String {
     let mut joined = String::new();
     for (index, item) in items.enumerate() {
         if index > 0 {
@@ -208,13 +216,7 @@ pub fn to_give_command(design: &BannerDesign, options: &BannerCommandOptions) ->
     let count = options.count.unwrap_or(1).max(1);
     let data = to_item_data(design, options.version);
     if options.version == BannerGameVersion::Classic {
-        // 1.12 and older take the count, a damage value and the tag after the item.
-        let suffix = if data.is_empty() {
-            String::new()
-        } else {
-            format!(" {data}")
-        };
-        return format!("/give {target} {CLASSIC_BANNER_ITEM} {count} 0{suffix}");
+        return item_data::classic_give_command(design, target, count, &data);
     }
     let item = design.base_color.banner_item();
     // The component or NBT hangs off the item id with no space in between.
@@ -222,27 +224,20 @@ pub fn to_give_command(design: &BannerDesign, options: &BannerCommandOptions) ->
 }
 
 pub fn to_item_data(design: &BannerDesign, version: BannerGameVersion) -> String {
-    if version == BannerGameVersion::Modern {
-        return if design.layers.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "[minecraft:banner_patterns={}]",
-                to_patterns_component(design)
-            )
-        };
+    match version {
+        BannerGameVersion::Modern => {
+            if design.layers.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "[minecraft:banner_patterns={}]",
+                    to_patterns_component(design)
+                )
+            }
+        }
+        BannerGameVersion::ItemNbt => item_data::nbt_item_data(design),
+        BannerGameVersion::Classic => item_data::classic_item_data(design),
     }
-    // Every pre-1.20.5 version stores the same block entity tag.
-    let base = design.base_color.nbt_index();
-    // Those versions also store a short code here. Patterns added after the
-    // 1.13 registry rename fall back to the id.
-    let patterns = join_comma(design.layers.iter().map(|layer| {
-        let color = format!("{}b", layer.color.nbt_index());
-        let definition = pattern_definition(layer.pattern);
-        let code = definition.short_code.unwrap_or(definition.id);
-        format!("{{Pattern:\"{code}\",Color:{color}}}")
-    }));
-    format!("{{BlockEntityTag:{{Base:{base}b,Patterns:[{patterns}]}}}}")
 }
 
 pub fn parse_banner_text(text: &str) -> Result<BannerDesign, BannerParseError> {
@@ -268,7 +263,7 @@ pub fn parse_banner_text(text: &str) -> Result<BannerDesign, BannerParseError> {
         {
             return from_design_file(&value);
         }
-        return snbt::from_snbt(trimmed, Color::White);
+        return snbt::from_snbt(trimmed, Color::White, false);
     }
     Err(BannerParseError::bare(BannerParseErrorCode::Unsupported))
 }

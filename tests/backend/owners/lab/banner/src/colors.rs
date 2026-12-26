@@ -17,3 +17,14 @@ fn dye_colors_follow_the_game_index_and_accept_namespaced_names() {
     assert_eq!(DyeColor::Red.banner_item(), "minecraft:red_banner");
     assert_eq!(DyeColor::Red.dye_item(), "minecraft:red_dye");
 }
+
+#[test]
+fn dye_damage_reverses_the_modern_index_for_classic_banners() {
+    assert_eq!(DyeColor::Black.dye_damage(), 0);
+    assert_eq!(DyeColor::White.dye_damage(), 15);
+    assert_eq!(DyeColor::Blue.dye_damage(), 4);
+    assert_eq!(DyeColor::from_dye_damage(4), Some(DyeColor::Blue));
+    assert_eq!(DyeColor::from_dye_damage(15), Some(DyeColor::White));
+    assert_eq!(DyeColor::from_dye_damage(16), None);
+    assert_eq!(DyeColor::from_dye_damage(-1), None);
+}
