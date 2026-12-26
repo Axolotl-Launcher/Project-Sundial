@@ -59,8 +59,10 @@ impl Segments {
         self.running.retain(|other| !Arc::ptr_eq(other, segment));
     }
 
-    pub(super) fn floor(&self) -> u64 {
-        self.min_split
+    // The last file in a batch may still be starting. Save the smallest
+    // endgame pieces for idle connections that are already warm.
+    pub(super) fn opening_floor(&self) -> u64 {
+        self.min_split.max(self.base / 3)
     }
 
     pub(super) fn opening(&self, size: usize) -> Option<&[Arc<SegmentActivity>]> {

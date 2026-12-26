@@ -85,9 +85,35 @@ fn group(plan: Opening, p: &Profile) -> (Schedule, Segments) {
 }
 
 #[test]
+fn a_lone_file_still_gives_new_connections_enough_work_for_a_handshake() {
+    // A single remaining file qualifies for the smaller endgame split floor
+    // even when almost the entire file is still queued.
+    let p = policy(32);
+    let mut plan = Opening::new(&p, 16 * MIB).unwrap();
+    plan.size = QUICK;
+    let (mut work, mut segments) = group(plan, &p);
+    segments.endgame(true);
+    assert_eq!(
+        plan.assess(&mut work, &segments, Duration::from_millis(900)),
+        Decision::Expand(32)
+    );
+    let lengths = std::iter::from_fn(|| work.next()).map(|item| {
+        let range = item.interval();
+        range.end - range.start
+    });
+    let sizes = lengths.collect::<Vec<_>>();
+    assert_eq!(sizes.len(), p.parallelism - QUICK);
+    assert!(
+        sizes.iter().all(|&size| size >= p.min_split / 3),
+        "{sizes:?}"
+    );
+}
+
+#[test]
 fn a_slow_opening_keeps_every_byte_once_across_odd_sizes_and_widths() {
     for width in 32..=64 {
         check_partition(width, width as u64 * MIB / 2, false);
+        check_partition(width, width as u64 * MIB / 2, true);
         check_partition(width, width as u64 * MIB + 173, true);
         check_partition(width, u64::MAX, true);
     }
@@ -125,7 +151,7 @@ fn check_layout(plan: Opening, p: &Profile, tail: bool) {
     let mut offset = 0;
     for r in ranges {
         assert_eq!(offset, r.start);
-        assert!(r.end - r.start >= segments.floor());
+        assert!(r.end - r.start >= segments.opening_floor());
         offset = r.end;
     }
     assert_eq!(offset, total);

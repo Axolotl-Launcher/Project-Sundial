@@ -112,7 +112,7 @@ impl Opening {
         let step = (moved[0] as f64 * 1.25 / elapsed.as_secs_f64()) as u64;
         let step = step.clamp(96 * KIB, 216 * KIB);
         for (i, (stream, count)) in group.iter().zip(self.shares(width)).enumerate() {
-            release(work, stream, count, segments.floor(), step, i);
+            release(work, stream, count, segments.opening_floor(), step, i);
         }
         work.longest_first();
         decision

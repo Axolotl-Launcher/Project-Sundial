@@ -177,6 +177,9 @@ peer. Start five disjoint ranges, or eight when the first headers arrive
 within 450 ms. Compare progress among connections started together.
 When slow streams make similar progress, split the unwritten suffixes.
 Give larger pieces to earlier groups to compensate for connection setup.
+Keep new stripes at least a third of the normal minimum size for a
+single file at the end of a batch. A warm connection can still help
+with smaller pieces once the opening phase ends.
 A cut must leave every pending write inside its original range. Stop
 using the opening sample as soon as a member finishes. Keep a progressing
 group intact on a shared path. If the group is still slow and uneven after

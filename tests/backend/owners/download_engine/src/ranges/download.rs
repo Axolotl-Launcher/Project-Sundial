@@ -83,6 +83,8 @@ impl Network for Throttled {
             });
         }
         let end = if wave.is_some() {
+            // Each sibling must still have an unfinished suffix to resume.
+            assert!(interval.end - interval.start > PREFIX, "{interval:?}");
             interval.start + PREFIX
         } else {
             interval.end
