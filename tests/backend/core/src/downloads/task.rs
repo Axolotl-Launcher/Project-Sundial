@@ -1,0 +1,82 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+use std::time::Duration;
+
+use axlauncher_download_spi::{DownloadFailure, DownloadJob, DownloadPurpose, FileDownloader};
+use axlauncher_event::{BusConfig, EventBus};
+use axlauncher_state::SourcePreference;
+use tokio::io::AsyncReadExt;
+
+use super::*;
+
+fn options() -> DownloadOptions {
+    DownloadOptions::from_preferences(
+        SourcePreference::Auto,
+        SourcePreference::Auto,
+        SourcePreference::Auto,
+        SourcePreference::Auto,
+    )
+}
+
+#[tokio::test]
+async fn cancelling_a_task_stops_a_stage_download_and_settles_the_pipeline() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let (connected, connected_rx) = tokio::sync::oneshot::channel();
+    let server = tokio::spawn(async move {
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut byte = [0_u8; 1];
+        socket.read_exact(&mut byte).await.unwrap();
+        connected.send(()).unwrap();
+        let _hold = socket;
+        tokio::time::sleep(Duration::from_secs(30)).await;
+    });
+    let bus = EventBus::new(BusConfig::default()).unwrap();
+    let center = DownloadCenter::new(bus, &tokio::runtime::Handle::current());
+    let owner = center
+        .begin(
+            DownloadTaskKind::CatalogFile,
+            "Stalled",
+            &[StageKind::ContentFiles],
+        )
+        .unwrap();
+    let task_id = owner.id();
+    let downloader = owner
+        .stages()
+        .stage(StageKind::ContentFiles)
+        .downloader(&options());
+    let root = tempfile::tempdir().unwrap();
+    let destination = root.path().join("stalled.bin");
+    let source = format!("http://{address}/stalled");
+    let transfer = tokio::spawn(async move {
+        let job = DownloadJob {
+            sources: &[source.as_str()],
+            destination: &destination,
+            sha1: None,
+            sha1_alternatives: &[],
+            size: None,
+            purpose: DownloadPurpose::Diagnostic { batch: false },
+        };
+        downloader.download(job, None).await
+    });
+    connected_rx.await.unwrap();
+    assert!(center.cancel(task_id));
+    let failure = tokio::time::timeout(Duration::from_secs(5), transfer)
+        .await
+        .expect("cancelling the task must settle the in-flight stage transfer")
+        .unwrap()
+        .unwrap_err();
+    assert!(matches!(failure, DownloadFailure::Cancelled));
+    owner.finish(TaskOutcome::Cancelled);
+    let (_, tasks) = center.snapshot();
+    let task = tasks.iter().find(|task| task.id() == task_id).unwrap();
+    assert_eq!(task.state(), TaskState::Cancelled);
+    assert!(!task.cancellable());
+    assert!(!task.cancelling());
+    assert!(task.stages().iter().all(|stage| matches!(
+        stage.state(),
+        StageState::Done | StageState::Skipped | StageState::Failed
+    )));
+    server.abort();
+}
