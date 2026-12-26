@@ -16,6 +16,7 @@ use axlauncher_event::EventScope;
 use axlauncher_scheduler_backend::Reply;
 use axlauncher_state::profile::ContentFileStamp;
 use axlauncher_storage::AtomicFile;
+use image::{DynamicImage, ImageDecoder, ImageFormat};
 use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
 use super::{
@@ -156,59 +157,11 @@ impl Screenshot {
     }
 
     pub fn thumbnail(&self, events: &DesktopEvents) -> Reply<Vec<u8>, BrowseError> {
-        let shot = self.clone();
-        query(events, move || shot.thumbnail_png())
-    }
-
-    fn thumbnail_png(&self) -> io::Result<Vec<u8>> {
-        let image = artwork::decode(&self.image_bytes()?, false)?;
-        if image.width() > 640 || image.height() > 360 {
-            return artwork::encode(image.thumbnail(640, 360));
-        }
-        artwork::encode(image)
+        self.item.screenshot_thumbnail(events)
     }
 
     pub fn load(&self, events: &DesktopEvents) -> Reply<Picture, BrowseError> {
-        let shot = self.clone();
-        query(events, move || shot.picture())
-    }
-
-    fn image_bytes(&self) -> io::Result<Vec<u8>> {
-        const MAX_BYTES: u64 = 64 * 1024 * 1024;
-        let mut bytes = Vec::new();
-        let mut file = self.open()?;
-        file.by_ref().take(MAX_BYTES + 1).read_to_end(&mut bytes)?;
-        self.verify(&file)?;
-        if bytes.len() as u64 > MAX_BYTES {
-            return Err(io::ErrorKind::FileTooLarge.into());
-        }
-        Ok(bytes)
-    }
-
-    fn picture(&self) -> io::Result<Picture> {
-        let bytes = self.image_bytes()?;
-        let image = artwork::decode(&bytes, false)?;
-        let (width, height) = (image.width(), image.height());
-        let png = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-            bytes
-        } else {
-            artwork::encode(image)?
-        };
-        Ok(Picture { png, width, height })
-    }
-
-    fn open(&self) -> io::Result<File> {
-        let file = self.item.open_file()?;
-        self.verify(&file)?;
-        Ok(file)
-    }
-
-    fn verify(&self, file: &File) -> io::Result<()> {
-        let metadata = file.metadata()?;
-        if Some(metadata.len()) != self.item.size() || metadata.modified().ok() != self.modified() {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        Ok(())
+        self.item.screenshot_preview(events)
     }
 
     /// Reacquire the instance writer and check the file stamp after confirmation.
@@ -244,11 +197,121 @@ impl Screenshot {
                 .modified()
                 .ok_or_else(|| edit_error(io::ErrorKind::InvalidData))?,
         };
-        self.open().map_err(edit_error)?;
+        self.item.open().map_err(edit_error)?;
         files
             .recycle_screenshot(self.name(), stamp)
             .map_err(edit_error)
     }
+}
+
+#[path = "screenshots/preview.rs"]
+mod preview;
+
+const MAX_BYTES: u64 = 64 * 1024 * 1024;
+
+impl BrowserItem {
+    pub fn screenshot_thumbnail(&self, events: &DesktopEvents) -> Reply<Vec<u8>, BrowseError> {
+        let shot = self.clone();
+        query(events, move || shot.thumbnail_png())
+    }
+
+    fn thumbnail_png(&self) -> io::Result<Vec<u8>> {
+        let bytes = self.image_bytes()?;
+        let (decoder, _) = screenshot_decoder(&bytes)?;
+        let image = DynamicImage::from_decoder(decoder).map_err(image_error)?;
+        if image.width() > 640 || image.height() > 360 {
+            return artwork::encode(image.thumbnail(640, 360));
+        }
+        artwork::encode(image)
+    }
+
+    pub fn screenshot_preview(&self, events: &DesktopEvents) -> Reply<Picture, BrowseError> {
+        let shot = self.clone();
+        query(events, move || shot.picture())
+    }
+
+    fn image_bytes(&self) -> io::Result<Vec<u8>> {
+        if !self.is_screenshot() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        if self.size().is_some_and(|size| size > MAX_BYTES) {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+        let mut bytes = Vec::new();
+        let mut file = self.open()?;
+        let mut input = file.by_ref().take(MAX_BYTES + 1);
+        // Check PNG dimensions before buffering the image data.
+        input.by_ref().take(24).read_to_end(&mut bytes)?;
+        if let Some(header) = bytes.strip_prefix(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR")
+            && let [width, height] = header.as_chunks::<4>().0
+        {
+            artwork::limits()
+                .check_dimensions(u32::from_be_bytes(*width), u32::from_be_bytes(*height))
+                .map_err(image_error)?;
+        }
+        input.read_to_end(&mut bytes)?;
+        self.verify(&file)?;
+        if bytes.len() as u64 > MAX_BYTES {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+        Ok(bytes)
+    }
+
+    fn picture(&self) -> io::Result<Picture> {
+        let bytes = self.image_bytes()?;
+        let (decoder, is_png) = screenshot_decoder(&bytes)?;
+        let (width, height) = decoder.dimensions();
+        // GPUI decodes the original PNG for display. Only transcode other formats here.
+        let png = if is_png {
+            drop(decoder);
+            bytes
+        } else {
+            let image = DynamicImage::from_decoder(decoder).map_err(image_error)?;
+            drop(bytes);
+            preview::encode_preview(image.into_rgba8(), artwork::MAX_DECODED_BYTES)?
+        };
+        Ok(Picture { png, width, height })
+    }
+
+    fn open(&self) -> io::Result<File> {
+        let file = self.open_file()?;
+        self.verify(&file)?;
+        Ok(file)
+    }
+
+    fn verify(&self, file: &File) -> io::Result<()> {
+        let metadata = file.metadata()?;
+        if Some(metadata.len()) != self.size() || metadata.modified().ok() != self.modified_time() {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        Ok(())
+    }
+}
+
+fn screenshot_decoder(bytes: &[u8]) -> io::Result<(impl ImageDecoder + '_, bool)> {
+    let reader = artwork::reader(bytes, false)?;
+    let is_png = reader.format() == Some(ImageFormat::Png);
+    let mut decoder = reader.into_decoder().map_err(image_error)?;
+    let (width, height) = decoder.dimensions();
+    // Conversion can reuse an RGBA8 frame. Other formats keep both frames alive.
+    let mut limits = artwork::limits();
+    limits.reserve(bytes.len() as u64).map_err(image_error)?;
+    limits.reserve(decoder.total_bytes()).map_err(image_error)?;
+    if decoder.color_type() != image::ColorType::Rgba8 {
+        limits
+            .reserve(u64::from(width) * u64::from(height) * 4)
+            .map_err(image_error)?;
+    }
+    decoder.set_limits(limits).map_err(image_error)?;
+    Ok((decoder, is_png))
+}
+
+fn image_error(error: image::ImageError) -> io::Error {
+    let kind = match error {
+        image::ImageError::Limits(_) => io::ErrorKind::FileTooLarge,
+        _ => io::ErrorKind::InvalidData,
+    };
+    io::Error::new(kind, error)
 }
 
 pub fn export(
@@ -276,7 +339,7 @@ fn write_archive(shots: &[Screenshot], destination: &Path) -> io::Result<()> {
     let mut zip = ZipWriter::new(staging.file());
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     for (index, shot) in shots.iter().enumerate() {
-        let mut file = shot.open()?;
+        let mut file = shot.item.open()?;
         let size = file.metadata()?.len();
         // The same vanilla timestamp can occur in several instances.
         let name = format!("{:04}-{}", index + 1, shot.name());
@@ -284,7 +347,7 @@ fn write_archive(shots: &[Screenshot], destination: &Path) -> io::Result<()> {
         if io::copy(&mut file.by_ref().take(size), &mut zip)? != size {
             return Err(io::ErrorKind::UnexpectedEof.into());
         }
-        shot.verify(&file)?;
+        shot.item.verify(&file)?;
     }
     zip.finish().map_err(io::Error::other)?;
     staging.commit_new(destination)

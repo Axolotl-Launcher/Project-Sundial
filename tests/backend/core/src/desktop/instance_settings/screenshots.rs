@@ -74,7 +74,7 @@ fn missing_directories_are_empty_but_broken_ones_do_not_hide_other_profiles() {
     let gallery = workspace(&data);
     assert_eq!(gallery.screenshots.len(), 4);
     assert_eq!(gallery.skipped, ["Broken"]);
-    assert!(gallery.screenshots[0].picture().is_err());
+    assert!(gallery.screenshots[0].item.picture().is_err());
 }
 
 #[test]
@@ -115,21 +115,21 @@ fn stale_selections_cannot_copy_export_or_recycle_a_replacement() {
     image::RgbaImage::new(50, 30).save(&path).unwrap();
     let shots = workspace(&data).screenshots;
     let photo = &shots[0];
-    let picture = photo.picture().unwrap();
+    let picture = photo.item.picture().unwrap();
     assert_eq!((picture.width, picture.height), (50, 30));
     assert_eq!(picture.png, fs::read(&path).unwrap());
-    let thumb = image::load_from_memory(&photo.thumbnail_png().unwrap()).unwrap();
+    let thumb = image::load_from_memory(&photo.item.thumbnail_png().unwrap()).unwrap();
     assert_eq!((thumb.width(), thumb.height()), (50, 30));
     assert!(photo.same_capture(&workspace(&data).screenshots[0]));
     image::RgbaImage::new(800, 600).save(&path).unwrap();
     let updated = &workspace(&data).screenshots[0];
     assert!(!photo.same_capture(updated));
-    assert!(photo.thumbnail_png().is_err());
-    let thumb = image::load_from_memory(&updated.thumbnail_png().unwrap()).unwrap();
+    assert!(photo.item.thumbnail_png().is_err());
+    let thumb = image::load_from_memory(&updated.item.thumbnail_png().unwrap()).unwrap();
     assert_eq!((thumb.width(), thumb.height()), (480, 360));
     fs::write(&path, b"changed").unwrap();
     let archive = temp.path().join("photos.zip");
-    assert!(photo.picture().is_err());
+    assert!(photo.item.picture().is_err());
     assert!(write_archive(&shots, &archive).is_err());
     assert!(!archive.exists());
     assert!(photo.recycle_checked(&data.into()).is_err());
@@ -150,8 +150,78 @@ fn link_substitution_cannot_redirect_a_selected_file() {
     fs::rename(&path, &outside).unwrap();
     std::os::unix::fs::symlink(&outside, &path).unwrap();
     assert!(workspace(&data).screenshots.is_empty());
-    assert!(shots[0].open().is_err());
-    assert!(shots[0].thumbnail_png().is_err());
+    assert!(shots[0].item.open().is_err());
+    assert!(shots[0].item.thumbnail_png().is_err());
     assert!(shots[0].recycle_checked(&data.into()).is_err());
     assert_eq!(fs::read(outside).unwrap(), original);
+}
+
+#[test]
+fn oversized_screenshots_fail_before_reading_pixels_on_every_attempt() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(temp.path()).unwrap();
+    let folder = profile_folder(&data, "Screenshots");
+    // Valid IHDRs followed by an empty IDAT. A pixel read would instead report invalid data.
+    for (name, header) in [
+        (
+            "34032x21728.png",
+            b"\x00\x00\x84\xf0\x00\x00\x54\xe0\x08\x06\x00\x00\x00\x2d\x21\x60\xb0",
+        ),
+        (
+            "6144x5120-gray.png",
+            b"\x00\x00\x18\x00\x00\x00\x14\x00\x08\x00\x00\x00\x00\x99\x44\xbe\x9d",
+        ),
+        (
+            "8192x8192-gray.png",
+            b"\x00\x00\x20\x00\x00\x00\x20\x00\x08\x00\x00\x00\x00\x57\xc1\x95\x85",
+        ),
+    ] {
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        png.extend_from_slice(header);
+        png.extend_from_slice(b"\0\0\0\0IDAT");
+        fs::write(folder.join(name), png).unwrap();
+    }
+    let gallery = workspace(&data);
+    assert_eq!(gallery.screenshots.len(), 3);
+    for shot in gallery.screenshots {
+        if shot.name() == "34032x21728.png" {
+            assert_eq!(
+                shot.item.image_bytes().unwrap_err().kind(),
+                io::ErrorKind::FileTooLarge
+            );
+        }
+        for _ in 0..3 {
+            let error = shot.item.picture().err().unwrap();
+            assert_eq!(error.kind(), io::ErrorKind::FileTooLarge);
+            assert_eq!(
+                shot.item.thumbnail_png().unwrap_err().kind(),
+                io::ErrorKind::FileTooLarge
+            );
+        }
+    }
+}
+
+#[test]
+fn jpeg_and_webp_previews_return_decodable_png_data() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(temp.path()).unwrap();
+    let folder = profile_folder(&data, "World");
+    for file in ["frame.jpg", "frame.webp"] {
+        image::RgbImage::new(90, 60)
+            .save(folder.join(file))
+            .unwrap();
+    }
+    let gallery = workspace(&data);
+    assert_eq!(gallery.screenshots.len(), 2);
+    for shot in gallery.screenshots {
+        let picture = shot.item.picture().unwrap();
+        assert_eq!(image::guess_format(&picture.png).unwrap(), ImageFormat::Png);
+        assert_eq!(
+            image::load_from_memory(&picture.png)
+                .unwrap()
+                .into_rgba8()
+                .dimensions(),
+            (90, 60)
+        );
+    }
 }

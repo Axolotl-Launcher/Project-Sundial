@@ -777,6 +777,7 @@ dependencies = [
  "hex",
  "image",
  "jiff",
+ "png 0.18.1",
  "serde_json",
  "tar",
  "tempfile",

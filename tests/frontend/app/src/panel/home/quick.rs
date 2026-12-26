@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use axlauncher_core::desktop::{
     bootstrap::load_startup_with_events, events::DesktopLifecycle, launching::quick::Destination,
@@ -42,7 +46,24 @@ fn village(root: &Path, last: i64) {
     fs::write(save.join("level.dat"), level).unwrap();
 }
 
-fn click_world(test: &mut VisualTestContext, owner: &Path, action: &'static str) {
+fn click_world(
+    test: &mut VisualTestContext,
+    view: &Entity<RootView>,
+    owner: &Path,
+    action: &'static str,
+) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while view.read_with(test, |root, cx| {
+        root.accounts.read(cx).account_selection_pending()
+    }) {
+        assert!(
+            Instant::now() < deadline,
+            "initial account read did not finish"
+        );
+        test.run_until_parked();
+        std::thread::yield_now();
+    }
+    test.update(|window, cx| window.draw(cx).clear(cx));
     let target = Destination::world("Village").unwrap();
     let id = format!("recent-{}-{:?}", owner.display(), target.arguments());
     let row = test.debug_bounds("home-recent-content").unwrap();
@@ -53,14 +74,16 @@ fn click_world(test: &mut VisualTestContext, owner: &Path, action: &'static str)
     test.run_until_parked();
     let button = test.update(|window, cx| {
         window.draw(cx).clear(cx);
-        accessibility_snapshots(window)
+        let button = accessibility_snapshots(window)
             .into_iter()
             .find(|n| {
                 n.path().last() == Some(&gpui::ElementId::from(action))
                     && n.path().contains(&gpui::ElementId::Name(id.clone().into()))
             })
-            .unwrap()
-            .bounds()
+            .unwrap();
+        assert!(button.visible());
+        assert_ne!(button.disabled(), Some(true));
+        button.bounds()
     });
     test.simulate_click(button.center(), Modifiers::default());
     test.run_until_parked();
@@ -87,9 +110,12 @@ fn recent_worlds_keep_their_own_instance_and_local_tabs_follow_selection() {
             root.home.quick.tab = Tab::Recent;
         });
         test.run_until_parked();
-        click_world(test, &second, "quick-play");
+        click_world(test, &view, &second, "quick-play");
         // With no account, the launch flow selects the target before opening account setup.
         assert!(view.read_with(test, |root, _| root.instances.is_selected(&second)));
+        assert!(view.read_with(test, |root, cx| {
+            root.accounts.read(cx).dialog_step().is_some()
+        }));
     });
 }
 
@@ -153,7 +179,7 @@ fn shared_saves_appear_once_and_offer_only_versions_using_that_directory() {
     village(&root, 500);
     with_home(data, |test, view| {
         let owner = view.read_with(test, |panel, _| shared_owner(panel));
-        click_world(test, &owner, "choose-world-instance");
+        click_world(test, &view, &owner, "choose-world-instance");
         let row = version_item(test);
         test.simulate_click(row.center(), Modifiers::default());
         test.run_until_parked();

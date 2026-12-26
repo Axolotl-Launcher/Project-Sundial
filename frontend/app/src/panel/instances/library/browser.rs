@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Instance sections own a cancellable directory read and the current search.
+use super::screenshot_images::Thumbnails;
 use super::{RootView, filters};
 use crate::i18n::tr;
 use axlauncher_core::desktop::{
@@ -19,6 +20,7 @@ use axlauncher_ui::{
 
 mod entries;
 mod logs;
+mod preview;
 mod toolbar;
 use logs::LogView;
 struct OpenSchematic(std::path::PathBuf);
@@ -160,6 +162,7 @@ pub(super) struct Browser {
     loading: Option<Task<()>>,
     error: Option<String>,
     log: Option<Entity<LogView>>,
+    thumbnails: Option<Entity<Thumbnails>>,
 }
 
 impl Browser {
@@ -186,6 +189,7 @@ impl Browser {
             loading: None,
             error: None,
             log: None,
+            thumbnails: None,
         };
         panel.refresh(cx);
         panel
@@ -193,6 +197,8 @@ impl Browser {
 
     fn refresh(&mut self, cx: &mut Context<'_, Self>) {
         let reply = self.location.list(&self.events);
+        self.thumbnails =
+            (self.location.section() == InstanceFolder::Screenshots).then(|| Thumbnails::new(cx));
         self.items.clear();
         self.visible.clear();
         self.error = None;
@@ -227,10 +233,14 @@ impl Browser {
         event: &InputEvent,
         cx: &mut Context<'_, Self>,
     ) {
-        if matches!(event, InputEvent::Change) {
-            self.filter(cx);
-            self.filter_log(cx);
+        if !matches!(event, InputEvent::Change) {
+            return;
         }
+        self.filter(cx);
+        if self.visible.is_empty() && self.thumbnails.is_some() {
+            self.thumbnails = Some(Thumbnails::new(cx));
+        }
+        self.filter_log(cx);
     }
 
     fn filter(&mut self, cx: &mut Context<'_, Self>) {

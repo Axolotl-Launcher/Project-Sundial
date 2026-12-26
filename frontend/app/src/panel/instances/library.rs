@@ -17,6 +17,7 @@ mod artwork_cache;
 mod banner;
 mod browser;
 mod cards;
+pub(super) mod screenshot_images;
 mod settings;
 mod toolbar;
 mod wallpapers;

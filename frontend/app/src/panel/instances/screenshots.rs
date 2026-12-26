@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Cross-instance screenshot browser. Visible indices always refer to the current scan.
-use super::{Instance, filters};
+use super::{Instance, filters, library::screenshot_images::Thumbnails};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_queries::screenshots::{self, Gallery, Screenshot};
 use axlauncher_core::desktop::{bootstrap::DataRoot, events::DesktopEvents};
@@ -21,11 +21,16 @@ mod host;
 mod hover;
 mod marquee;
 mod selection;
-mod thumbnails;
 mod timeline;
 mod viewer;
 
 use timeline::Grouping;
+
+#[cfg(test)]
+pub(super) struct PreviewFrame(pub(super) std::sync::Weak<axlauncher_ui::RenderImage>);
+
+#[cfg(test)]
+impl axlauncher_ui::Global for PreviewFrame {}
 
 const CARD_RADIUS: axlauncher_ui::Pixels = px(12.);
 
@@ -48,7 +53,7 @@ pub(in crate::panel) struct Screenshots {
     focus: axlauncher_ui::FocusHandle,
     input: Entity<InputState>,
     gallery: Gallery,
-    thumbnails: thumbnails::Thumbnails,
+    thumbnails: Entity<Thumbnails>,
     hover: hover::HoverPreview,
     visible: Vec<usize>,
     timeline: timeline::Timeline,
@@ -62,11 +67,11 @@ pub(in crate::panel) struct Screenshots {
 }
 
 impl Screenshots {
-    fn close(&mut self, cx: &mut App) {
+    fn close(&mut self, cx: &mut Context<'_, Self>) {
         self.instances.clear();
         self.loading = None;
         self.gallery = Gallery::default();
-        self.thumbnails.clear(cx);
+        self.thumbnails = Thumbnails::new(cx);
         self.hover = hover::HoverPreview::default();
         self.visible.clear();
         self.selection = selection::Selection::default();
@@ -138,8 +143,6 @@ impl Screenshots {
     ) -> Screenshots {
         let input =
             cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "screenshots.search")));
-        cx.on_release(|gallery, cx| gallery.thumbnails.clear(cx))
-            .detach();
         cx.subscribe(&input, Self::screenshot_search_changed)
             .detach();
         Self {
@@ -149,7 +152,7 @@ impl Screenshots {
             focus: cx.focus_handle(),
             input,
             gallery: Gallery::default(),
-            thumbnails: thumbnails::Thumbnails::default(),
+            thumbnails: Thumbnails::new(cx),
             hover: hover::HoverPreview::default(),
             visible: Vec::new(),
             timeline: timeline::Timeline::default(),
@@ -184,7 +187,7 @@ impl Screenshots {
         self.scroll = VirtualListScrollHandle::new();
         self.filter(cx);
         if self.visible.is_empty() {
-            self.thumbnails.clear(cx);
+            self.thumbnails = Thumbnails::new(cx);
         }
         cx.notify();
     }
@@ -208,7 +211,7 @@ impl Screenshots {
         self.loading = None;
         self.failed = result.is_err();
         let previous = self.selection_snapshot();
-        self.thumbnails.clear(cx);
+        self.thumbnails = Thumbnails::new(cx);
         self.gallery = result.unwrap_or_else(|error| {
             tracing::warn!(%error, "Screenshot scan failed");
             Gallery::default()

@@ -6,12 +6,13 @@ mod controls;
 
 use super::{OpenInstance, Screenshot, Screenshots};
 use crate::i18n::tr;
+use crate::panel::instances::library::screenshot_images::{Decoded, decode_preview};
 use axlauncher_content_render::{ImageViewer, ZoomAction};
 use axlauncher_core::desktop::events::DesktopEvents;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, ClipboardItem, Context, Div, Entity, FocusHandle, Image, ImageFormat,
-    KeyDownEvent, NotificationType, Render, RenderImage, Task, Window, WindowExt, div, h_flex,
+    ActiveTheme, App, ClipboardItem, Context, Div, Entity, FocusHandle, Image, KeyDownEvent,
+    NotificationType, Render, Task, Window, WindowExt, div, h_flex,
     library::{Tone, button},
     motion, open_quiet_dialog, px, quiet_toast, v_flex,
 };
@@ -36,7 +37,7 @@ struct Viewer {
     position: usize,
     focus: FocusHandle,
     loading: Option<(usize, Task<()>)>,
-    preview: Option<Preview>,
+    preview: Result<Preview, &'static str>,
     batch_blocked: bool,
 }
 
@@ -64,7 +65,7 @@ impl Screenshots {
                 events: self.events.clone(),
                 focus: cx.focus_handle(),
                 loading: None,
-                preview: None,
+                preview: Err("screenshots.loading"),
                 batch_blocked: self.batch_blocked(),
             };
             viewer.load(position, cx);
@@ -122,15 +123,7 @@ fn open_viewer(viewer: axlauncher_ui::Entity<Viewer>, window: &mut Window, cx: &
 impl Viewer {
     fn load(&mut self, position: usize, cx: &mut Context<'_, Self>) {
         let shot = &self.items[position];
-        let reply = shot.load(&self.events);
-        let renderer = cx.svg_renderer();
-        // Start motion only when GPUI can paint the destination at full resolution.
-        let decoded = cx.background_spawn(async move {
-            let picture = reply.await?;
-            let image = Arc::new(Image::from_bytes(ImageFormat::Png, picture.png));
-            let rendered = image.to_image_data(renderer)?;
-            Ok((image, rendered))
-        });
+        let decoded = decode_preview(shot.load(&self.events), cx);
         let task = cx.spawn(async move |viewer, cx| {
             let result = decoded.await;
             viewer
@@ -141,29 +134,20 @@ impl Viewer {
         cx.notify();
     }
 
-    fn loaded(
-        &mut self,
-        position: usize,
-        result: axlauncher_ui::Result<(Arc<Image>, Arc<RenderImage>)>,
-        cx: &mut Context<'_, Self>,
-    ) {
+    fn loaded(&mut self, position: usize, result: Decoded, cx: &mut Context<'_, Self>) {
         self.loading = None;
         self.position = position;
-        self.preview = match result {
-            Ok((image, rendered)) => {
-                let size = rendered.size(0);
-                let name = self.items[position].name().to_owned();
-                Some(Preview {
-                    canvas: cx.new(|cx| ImageViewer::embedded(rendered, name.into(), cx)),
-                    image,
-                    dimensions: format!("{} × {}", i32::from(size.width), i32::from(size.height)),
-                })
+        self.preview = result.map(|(image, rendered)| {
+            #[cfg(test)]
+            cx.set_global(super::PreviewFrame(Arc::downgrade(&rendered)));
+            let size = rendered.size(0);
+            let name = self.items[position].name().to_owned();
+            Preview {
+                canvas: cx.new(|cx| ImageViewer::embedded(rendered, name.into(), cx)),
+                image,
+                dimensions: format!("{} × {}", i32::from(size.width), i32::from(size.height)),
             }
-            Err(error) => {
-                tracing::warn!(%error,"Could not preview screenshot");
-                None
-            }
-        };
+        });
         cx.notify();
     }
 
@@ -183,7 +167,7 @@ impl Viewer {
         if next == target || next >= self.items.len() {
             return;
         }
-        if next == self.position && self.preview.is_some() {
+        if next == self.position && self.preview.is_ok() {
             self.loading = None;
             cx.notify();
             return;
@@ -192,7 +176,7 @@ impl Viewer {
     }
 
     fn copy(&self, window: &mut Window, cx: &mut App) {
-        let Some(preview) = &self.preview else {
+        let Ok(preview) = &self.preview else {
             return;
         };
         cx.write_to_clipboard(ClipboardItem::new_image(&preview.image));
@@ -224,18 +208,21 @@ impl Viewer {
             .bg(cx.theme().background)
             .rounded_lg()
             .overflow_hidden();
-        if let Some(preview) = &self.preview {
-            return frame
-                .debug_selector(|| "instance-shot-preview".into())
-                .child(motion::slide_section(
-                    div()
-                        .size_full()
-                        .debug_selector(|| format!("shot-preview-{}", self.position))
-                        .child(preview.canvas.clone()),
-                    "screenshot-slide",
-                    self.position,
-                ));
-        }
+        let key = match &self.preview {
+            Ok(preview) => {
+                return frame
+                    .debug_selector(|| "instance-shot-preview".into())
+                    .child(motion::slide_section(
+                        div()
+                            .size_full()
+                            .debug_selector(|| format!("shot-preview-{}", self.position))
+                            .child(preview.canvas.clone()),
+                        "screenshot-slide",
+                        self.position,
+                    ));
+            }
+            Err(key) => *key,
+        };
         if self.loading.is_some() {
             return frame.child(tr(cx, "screenshots.loading"));
         }
@@ -244,7 +231,7 @@ impl Viewer {
                 .items_center()
                 .gap_3()
                 .text_sm()
-                .child(tr(cx, "screenshots.broken"))
+                .child(tr(cx, key))
                 .child(
                     button("screenshot-retry", Tone::Normal, cx)
                         .label(tr(cx, "content-index.refresh"))
@@ -254,7 +241,7 @@ impl Viewer {
     }
 
     fn zoom(&self, action: ZoomAction, cx: &mut App) {
-        if let Some(preview) = &self.preview {
+        if let Ok(preview) = &self.preview {
             preview
                 .canvas
                 .update(cx, |image, cx| image.zoom(action, cx));
