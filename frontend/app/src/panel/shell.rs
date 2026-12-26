@@ -26,10 +26,26 @@ mod title_tools;
 pub(super) use navigation::Navigation;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum CreationOrigin {
+    Home,
+    Library,
+}
+
+impl CreationOrigin {
+    fn page(self) -> Page {
+        match self {
+            Self::Home => Page::Home,
+            Self::Library => Page::Instances,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Page {
     Home,
     Article,
     Instances,
+    NewInstance(CreationOrigin),
     Screenshots,
     InstanceContent(InstanceId),
     InstanceUpgrade(InstanceId),
@@ -52,6 +68,7 @@ impl Page {
             Self::Home => tr(cx, "navigation.home"),
             Self::Article => tr(cx, "news.title"),
             Self::Instances => tr(cx, "navigation.instances"),
+            Self::NewInstance(_) => tr(cx, "library.new"),
             Self::Screenshots => tr(cx, "navigation.screenshots"),
             Self::InstanceContent(_) => tr(cx, "navigation.instance-content"),
             Self::InstanceUpgrade(_) => tr(cx, "upgrade.title"),
@@ -73,6 +90,7 @@ impl Page {
         match self {
             Self::Home => "navigate-home",
             Self::Article => "news-reader-page",
+            Self::NewInstance(_) => "new-instance-page",
             Self::Instances
             | Self::InstanceContent(_)
             | Self::InstanceUpgrade(_)
@@ -94,6 +112,7 @@ impl Page {
     fn icon(self) -> Icon {
         match self {
             Self::Home | Self::Article => DesignIcon::House.into(),
+            Self::NewInstance(_) => DesignIcon::Plus.into(),
             Self::Instances
             | Self::InstanceContent(_)
             | Self::InstanceUpgrade(_)
@@ -237,6 +256,7 @@ impl RootView {
             Page::Home => vec![self.render_home(Self::article_link(cx), window, cx)],
             Page::Article => self.article_body().into_iter().collect(),
             Page::Instances => vec![self.render_instances(window, cx)],
+            Page::NewInstance(_) => vec![self.profile_creation.clone().into_any_element()],
             Page::Screenshots => vec![self.screenshots.clone().into_any_element()],
             Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
                 vec![self.navigation.workflow_body()]
@@ -335,7 +355,11 @@ impl RootView {
                     .children(self.page_sections(window, cx)),
             );
         }
-        let page = page.child(layout.header(self.page.label(cx), div(), cx));
+        let tools = match self.page {
+            Page::NewInstance(_) => h_flex().justify_end().child(self.import_modpack_button(cx)),
+            _ => div(),
+        };
+        let page = page.child(layout.header(self.page.label(cx), tools, cx));
         page.child(page_scroll(
             ElementId::Name(format!("page-scroll-{}", self.page.navigation_id()).into()),
             layout

@@ -9,7 +9,7 @@ use axlauncher_ui::{
     ActiveTheme, Context, Div, ElementId, PAGE_RADIUS, Window, div, motion, v_flex,
 };
 
-use super::{Page, RootView};
+use super::{CreationOrigin, Page, RootView};
 use crate::panel::instances::Workflow;
 use axlauncher_ui::{
     AnyElement, AnyView, DismissEvent, Entity, EventEmitter, Focusable, IntoElement, Render,
@@ -163,9 +163,23 @@ impl RootView {
         }
     }
 
+    pub(in crate::panel) fn show_new_instance(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let origin = if self.page == Page::Home {
+            CreationOrigin::Home
+        } else {
+            CreationOrigin::Library
+        };
+        self.navigate(Page::NewInstance(origin), window, cx);
+    }
+
     pub(super) fn selected_page(&self) -> Page {
         match self.navigation.pending.map_or(self.page, |(page, _)| page) {
             Page::Article => Page::Home,
+            Page::NewInstance(_) => Page::Instances,
             Page::InstanceContent(_) | Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
                 Page::Instances
             }
@@ -217,6 +231,7 @@ impl RootView {
         }
         match self.page {
             Page::Article => self.navigate(Page::Home, window, cx),
+            Page::NewInstance(origin) => self.navigate(origin.page(), window, cx),
             Page::InstanceContent(_) => self.navigate(Page::Instances, window, cx),
             Page::InstanceUpgrade(_) | Page::InstanceExport(_) => self.leave_workflow(window, cx),
             Page::Lab if self.lab.read(cx).tool_title(cx).is_some() => {
@@ -266,6 +281,8 @@ impl RootView {
     ) {
         use motion::PageSlide::{Back, Forward, Up};
         let (slide, wait_for_exit) = match (self.page, page) {
+            (Page::NewInstance(_), _) => (Back, true),
+            (_, Page::NewInstance(_)) => (Forward, true),
             (from, _) if from.is_workflow() => (Back, true),
             (_, to) if to.is_workflow() => (Forward, true),
             (Page::Article, Page::Home) | (Page::InstanceContent(_), Page::Instances) => {

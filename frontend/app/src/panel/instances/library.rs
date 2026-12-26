@@ -43,7 +43,6 @@ struct Filters {
 pub(in crate::panel) struct Library {
     input: Entity<InputState>,
     filters: Filters,
-    creating: bool,
     browser: Option<Entity<browser::Browser>>,
     art: artwork_cache::Artwork,
     wallpapers: wallpapers::Gallery,
@@ -60,7 +59,6 @@ impl RootView {
         Library {
             input,
             filters: Filters::default(),
-            creating: false,
             browser: None,
             art: artwork_cache::Artwork::default(),
             wallpapers: wallpapers::Gallery::new(cx),
@@ -198,9 +196,6 @@ impl RootView {
         layout
             .body()
             .gap_3()
-            .when(self.library.creating, |v| {
-                v.child(self.profile_creation.clone())
-            })
             .children(self.instances.issues().map(|issue| {
                 Label::new(issue.to_string())
                     .text_xs()
