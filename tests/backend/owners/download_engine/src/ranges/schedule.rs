@@ -57,3 +57,108 @@ fn a_pause_requeues_only_the_unwritten_part_of_a_shortened_segment() {
     assert!(resumed.is_recovery());
     assert!(matches!(cooldown, Some(TransferError::CoolingDown(429))));
 }
+
+#[test]
+fn combining_pending_stripes_preserves_the_in_flight_intervals_and_skips_holes() {
+    let mut plan = Schedule::stripes(1003, 32);
+    let mut parts: Vec<_> = (0..8).map(|_| plan.next().unwrap().interval()).collect();
+    plan.combine_fresh(8);
+    assert_eq!(plan.pending.len(), 8);
+    while let Some(piece) = plan.next() {
+        parts.push(piece.interval());
+    }
+    parts.sort_by_key(|r| r.start);
+    assert_eq!(parts[0].start, 0);
+    assert_eq!(parts[15].end, 1003);
+    assert!(parts.windows(2).all(|p| p[0].end == p[1].start));
+
+    let mut gaps = Schedule::missing(100, &[[10, 20], [40, 50]]);
+    gaps.combine_fresh(1);
+    assert_eq!(gaps.pending.len(), 3);
+    assert_eq!(gaps.unwritten(), 80);
+}
+
+#[test]
+fn never_coalesce_delayed_or_retried_work() {
+    let mut work = Schedule::stripes(1024, 8);
+    work.pending[1].delay = crate::retry::Delay::new(std::time::Duration::from_secs(60));
+    work.combine_fresh(2);
+    assert_eq!(work.pending.len(), 8);
+    work.pending[1].delay = crate::retry::Delay::new(std::time::Duration::ZERO);
+    work.pending[1].work.failure = Some(crate::transfer::TransferError::CoolingDown(429));
+    work.combine_fresh(2);
+    assert_eq!(work.pending.len(), 8);
+}
+
+#[test]
+fn a_full_length_retry_is_not_a_fresh_download() {
+    let mut work = Schedule::missing(1024, &[]);
+    assert!(work.untouched(1024));
+    assert!(!Schedule::missing(1024, &[[0, 16]]).untouched(1024));
+    assert!(!Schedule::missing(1024, &[[42, 99]]).untouched(1024));
+    work.pending[0].delay = Delay::new(Duration::from_secs(1));
+    assert!(!work.untouched(1024));
+    work.pending[0].delay = Delay::new(Duration::ZERO);
+    work.pending[0].work.failure = Some(TransferError::CoolingDown(429));
+    assert!(!work.untouched(1024));
+}
+
+#[test]
+fn a_throttle_keeps_one_recovery_and_only_reopens_funded_siblings() {
+    let mut work = Schedule::missing(80, &[[0, 5], [20, 25], [40, 45], [60, 65]]);
+    for pending in &mut work.pending {
+        pending.work.failure = Some(TransferError::CoolingDown(429));
+    }
+    work.pending[2].work.failure = Some(TransferError::Body(FetchError::Retryable("reset".into())));
+    work.resume_siblings(1);
+    let recovery: Vec<_> = work.pending.iter().map(|p| p.work.is_recovery()).collect();
+    assert_eq!(recovery, [true, false, true, true]);
+    assert_eq!(work.unwritten(), 60);
+}
+
+#[test]
+fn throttle_balances_a_large_gap_without_reopening_completed_prefixes() {
+    let done = [
+        [0, 1],
+        [113, 114],
+        [116, 117],
+        [119, 120],
+        [122, 123],
+        [125, 126],
+    ];
+    let mut work = Schedule::missing(128, &done);
+    let left = work.unwritten();
+    work.balance_gaps(32, 16, 1);
+    assert_eq!(work.unwritten(), left);
+    let mut ranges: Vec<_> = std::iter::from_fn(|| work.next())
+        .map(|w| w.interval())
+        .collect();
+    ranges.sort_by_key(|r| r.start);
+    assert_eq!(ranges.len(), 21);
+    assert!(ranges.iter().all(|r| r.end - r.start <= 8));
+    assert!(ranges.windows(2).all(|w| w[0].end <= w[1].start));
+    for [start, end] in done {
+        assert!(ranges.iter().all(|r| r.end <= start || r.start >= end));
+    }
+}
+
+#[test]
+fn balancing_respects_split_credits_minimum_size_and_retry_backoff() {
+    let mut work = Schedule::missing(128, &[]);
+    work.balance_gaps(3, 16, 1);
+    assert_eq!(work.pending.len(), 3);
+    work.balance_gaps(16, 16, 20);
+    assert_eq!(work.pending.len(), 4);
+    assert!(
+        work.pending
+            .iter()
+            .all(|p| p.work.interval.end - p.work.interval.start >= 20)
+    );
+    let mut delayed = Schedule::missing(256, &[[120, 128]]);
+    delayed.pending[0].delay = Delay::new(Duration::from_secs(60));
+    delayed.pending[1].work.failure = Some(TransferError::CoolingDown(429));
+    delayed.balance_gaps(32, 16, 1);
+    assert_eq!(delayed.pending.len(), 2);
+    assert!(delayed.next().unwrap().is_recovery());
+    assert!(delayed.next().is_none());
+}

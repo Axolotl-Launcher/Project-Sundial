@@ -61,6 +61,10 @@ impl SegmentActivity {
         }
     }
 
+    pub(crate) fn dispatched(&self) -> bool {
+        self.dispatched.get().is_some()
+    }
+
     pub(super) fn mark_dispatched(&self) {
         self.dispatched.get_or_init(Instant::now);
     }
@@ -120,6 +124,14 @@ impl SegmentActivity {
             )
             .await
     }
+    pub(crate) fn copied(&self) -> u64 {
+        self.committed() - self.start
+    }
+
+    pub(crate) fn committed(&self) -> u64 {
+        self.written.load(Relaxed)
+    }
+
     pub(crate) fn remaining(&self) -> ByteRange {
         ByteRange {
             start: self.reserved.load(Relaxed),
@@ -158,7 +170,7 @@ impl SegmentActivity {
         CopyResult {
             end: self.written.load(Relaxed),
             limit: self.end.load(Relaxed),
-            dispatched: self.dispatched.get().is_some(),
+            dispatched: self.dispatched(),
             result,
         }
     }

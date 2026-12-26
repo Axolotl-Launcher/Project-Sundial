@@ -1,11 +1,25 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use axlauncher_download_spi::DEFAULT_FILE_CONNECTIONS;
+use std::sync::{
+    OnceLock,
+    atomic::{AtomicUsize, Ordering::Relaxed},
+};
+
 #[derive(Default)]
 pub(crate) struct Budget {
     peers: std::sync::Mutex<PeerState>,
     requests: crate::retry::Requests,
+    splits: OnceLock<Splits>,
     hedges: tokio::sync::Mutex<usize>,
+}
+
+struct Splits {
+    source: String,
+    limit: usize,
+    left: AtomicUsize,
+    interrupted: OnceLock<()>,
 }
 
 #[derive(Default)]
@@ -18,6 +32,60 @@ struct PeerState {
 impl Budget {
     pub(crate) fn try_hedge(&self) -> Option<tokio::sync::MutexGuard<'_, usize>> {
         self.hedges.try_lock().ok().filter(|used| **used < 2)
+    }
+    pub(crate) fn unsplit(&self) -> bool {
+        self.splits.get().is_none()
+    }
+
+    pub(crate) fn allow_splits(&self, url: &str, width: usize) {
+        let limit = width.min(DEFAULT_FILE_CONNECTIONS).saturating_sub(1);
+        self.splits.get_or_init(|| Splits {
+            source: url.to_owned(),
+            limit,
+            left: AtomicUsize::new(limit),
+            interrupted: OnceLock::new(),
+        });
+    }
+
+    fn splits(&self, url: &str) -> Option<&Splits> {
+        self.splits.get().filter(|s| s.source == url)
+    }
+
+    pub(crate) fn pause_splits(&self, url: &str, siblings: usize) {
+        let Some(slots) = self.splits(url) else {
+            return;
+        };
+        // A throttle cancels the entire wave. Only its first interruption can
+        // replace cancelled siblings, without refilling the retry budget.
+        slots.interrupted.get_or_init(|| {
+            slots.left.fetch_max(siblings.min(slots.limit), Relaxed);
+        });
+    }
+
+    pub(crate) fn resumed_slots(&self, url: &str) -> usize {
+        self.splits(url)
+            .filter(|slots| slots.interrupted.get().is_some())
+            .map_or(0, |slots| slots.left.load(Relaxed))
+    }
+
+    pub(crate) fn take_split(&self, url: &str) -> bool {
+        self.splits(url).is_some_and(|s| {
+            s.left
+                .try_update(Relaxed, Relaxed, |n| n.checked_sub(1))
+                .is_ok()
+        })
+    }
+
+    pub(crate) fn can_split(&self, url: &str) -> bool {
+        self.splits(url).is_none_or(|s| s.left.load(Relaxed) > 0)
+    }
+
+    pub(crate) fn capacity(&self, url: &str) -> usize {
+        let remaining = self.remaining(url);
+        if remaining == 0 {
+            return 0;
+        }
+        remaining + self.splits(url).map_or(0, |s| s.left.load(Relaxed))
     }
     pub(crate) fn begin_rescue(&self) {
         self.requests.begin_rescue();
@@ -68,3 +136,7 @@ impl Budget {
         ambiguous
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/download_engine/src/transfer/budget.rs"]
+mod tests;

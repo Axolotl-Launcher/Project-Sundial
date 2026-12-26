@@ -102,12 +102,12 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
     ) -> Result<Option<Identity>, TransferError> {
         let job = self.transfer.plan.job;
         if job.size.is_some_and(|total| total < LARGE)
-            || job.size.is_none() && (!self.probe_unknown || self.parallelism <= 1)
+            || job.size.is_none() && (!self.profile.probe_unknown || self.profile.parallelism <= 1)
         {
             return Ok(None);
         }
         if let Some(total) = job.size
-            && self.has_digest
+            && self.transfer.plan.trusted
         {
             return Ok(digest(job, total, check)?.map(|key| Identity {
                 total,
@@ -117,7 +117,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         }
         let connection = self
             .transfer
-            .open_for_range(PROBE, None, self.is_recovery(), None)
+            .open_for_range(PROBE, None, self.transfer.attempts.is_recovery(), None)
             .await?;
         let Some(range) = connection
             .response
@@ -131,7 +131,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         if total < LARGE {
             return Ok(None);
         }
-        if self.has_digest {
+        if self.transfer.plan.trusted {
             return Ok(digest(job, total, check)?.map(|key| Identity {
                 total,
                 key,

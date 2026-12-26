@@ -10,7 +10,8 @@ use futures::{Stream, StreamExt, stream::FuturesUnordered};
 use tokio::{sync::watch, time::Instant};
 
 use super::{
-    RangeProgress, RangeSource,
+    Profile, RangeProgress, RangeSource,
+    ramp::Ramp,
     schedule::{Schedule, Work},
     segments::Segments,
 };
@@ -19,20 +20,21 @@ use crate::stage::Stage;
 use crate::transfer::{Connection, CopyResult, SegmentActivity, Transfer, TransferError};
 use crate::weighted::FileShare;
 
-pub(super) struct RangePolicy {
-    pub(super) parallelism: usize,
-    pub(super) min_split: u64,
-}
-
 pub(super) async fn download<Net: Network, Body: DownloadBody>(
     transfer: &Transfer<'_, Net>,
-    policy: RangePolicy,
+    policy: &Profile,
     stage: &Stage,
     progress: &mut RangeProgress,
     initial: Option<(ByteRange, Connection<'_, Body>)>,
     wait: &mut WaitBudget,
 ) -> Result<(), TransferError> {
     let RangeProgress { source, work } = progress;
+    let ramp = Ramp::new(transfer, policy, work, source.total, initial.is_none());
+    // Persistent staging starts with a schedule of gaps and no open response.
+    let budget = transfer.plan.budget;
+    if transfer.plan.trusted && ramp.max >= 8 {
+        budget.allow_splits(transfer.source, ramp.max);
+    }
     let active = FuturesUnordered::new();
     let mut segments = Segments::new(policy.min_split);
     let (pause, paused) = watch::channel(None);
@@ -48,7 +50,7 @@ pub(super) async fn download<Net: Network, Body: DownloadBody>(
         ));
     }
     drive(
-        (transfer, policy.parallelism),
+        (transfer, ramp),
         work,
         segments,
         active,
@@ -70,7 +72,7 @@ pub(super) async fn download<Net: Network, Body: DownloadBody>(
 }
 
 async fn drive<F>(
-    (transfer, parallelism): (&Transfer<'_, impl Network>, usize),
+    (transfer, mut ramp): (&Transfer<'_, impl Network>, Ramp),
     work: &mut Schedule,
     mut segments: Segments,
     mut active: FuturesUnordered<F>,
@@ -82,53 +84,58 @@ where
     F: Future<Output = (Work, CopyResult, Arc<SegmentActivity>)>,
 {
     let share = transfer.share;
+    let budget = transfer.plan.budget;
     let mut cooldown = None;
-    let mut demand = parallelism;
+    let mut demand = ramp.max;
     let mut endgame = false;
     loop {
         let now = Instant::now();
-        let (slots, allowed) = range_capacity(transfer, parallelism, &mut segments, &mut endgame);
-        if cooldown.is_none() {
-            dispatch(work, &mut segments, &active, allowed, now, &start);
+        let parallelism = ramp.width(
+            work,
+            &segments,
+            now,
+            transfer.resources.capped_window(transfer.origin),
+        );
+        if parallelism > demand && work.next_delay().is_some() {
+            update_demand(share, &mut demand, parallelism);
         }
+        let (slots, allowed) = range_capacity(transfer, parallelism, &mut segments, &mut endgame);
+        // The last scheduled stripe may still be waiting for admission. Its
+        // credit must not split an existing range while it waits.
+        let can_split = !ramp.staged && budget.can_split(transfer.source);
+        if cooldown.is_none() {
+            let capacity = (allowed, can_split);
+            dispatch(work, &mut segments, &active, capacity, now, &start);
+        }
+        let queued = work.next_delay();
         let hungry = parallelism.min(slots) > active.len()
             && cooldown.is_none()
             && active.len() >= allowed
-            && segments.can_split(now);
+            && (queued == Some(Duration::ZERO) || can_split && segments.can_split(now));
         update_demand(
             share,
             &mut demand,
             if hungry { parallelism } else { active.len() },
         );
-        if active.is_empty()
-            && let Some(error) = cooldown
-        {
-            return Err(error);
-        }
-        if active.is_empty()
-            && allowed == 0
-            && let Some(error) = work.exhausted()
-        {
-            return Err(error);
-        }
-        if active.is_empty() && !work.wait_next(wait).await? {
+        if active.is_empty() && !wait_for_work(work, wait, cooldown.take(), allowed).await? {
             return Ok(());
         }
         if active.is_empty() {
             continue;
         }
-        let delay = (cooldown.is_none() && active.len() < allowed)
-            .then(|| work.next_delay())
-            .flatten();
+        let delay = queued.filter(|_| cooldown.is_none() && active.len() < allowed);
         let increase = share.filter(|_| hungry).map(|share| (share, active.len()));
-        let Some((item, result, segment)) = next_event(&mut active, delay, increase, wait).await
+        let Some((item, result, segment)) =
+            next_event(&mut active, delay, increase, wait, ramp.next).await
         else {
             continue;
         };
         segments.finish(&segment);
         work.completed(transfer.attempts, item, result, &mut cooldown)?;
-        if let Some(status) = cooldown.as_ref().and_then(TransferError::throttle_status) {
-            pause.send_if_modified(|current| current.replace(status).is_none());
+        if let Some(status) = cooldown.as_ref().and_then(TransferError::throttle_status)
+            && pause.send_if_modified(|current| current.replace(status).is_none())
+        {
+            budget.pause_splits(transfer.source, active.len());
         }
         if let Some(share) = share {
             share.set_remaining(Some(work.unwritten() + segments.unwritten()));
@@ -136,18 +143,34 @@ where
     }
 }
 
+async fn wait_for_work(
+    work: &mut Schedule,
+    wait: &mut WaitBudget,
+    cooldown: Option<TransferError>,
+    allowed: usize,
+) -> Result<bool, TransferError> {
+    if let Some(error) = cooldown {
+        return Err(error);
+    }
+    if allowed == 0
+        && let Some(error) = work.exhausted()
+    {
+        return Err(error);
+    }
+    work.wait_next(wait).await
+}
+
 fn dispatch<F>(
     work: &mut Schedule,
     segments: &mut Segments,
     active: &FuturesUnordered<F>,
-    allowed: usize,
+    (allowed, can_split): (usize, bool),
     now: Instant,
     start: impl Fn(Work, Arc<SegmentActivity>) -> F,
 ) {
     for _ in active.len()..allowed {
         let Some(item) = work.next().or_else(|| {
-            work.next_delay()
-                .is_none()
+            (can_split && work.next_delay().is_none())
                 .then(|| segments.split(now))
                 .flatten()
                 .map(Work::fresh)
@@ -176,6 +199,7 @@ async fn next_event<T>(
     delay: Option<Duration>,
     increase: Option<(&FileShare<'_>, usize)>,
     wait: &mut WaitBudget,
+    probe: Option<Instant>,
 ) -> Option<T> {
     let delay = delay.filter(|&delay| wait.allows(delay));
     let started = Instant::now();
@@ -184,6 +208,7 @@ async fn next_event<T>(
         completed = active.next() => completed,
         () = wait_retry(delay) => None,
         () = wait_increase(increase) => None,
+        () = wait_retry(probe.map(|at| at.saturating_duration_since(Instant::now()))) => None,
     };
     if delay.is_some() {
         wait.charge(started);
@@ -242,8 +267,8 @@ fn range_capacity(
     endgame: &mut bool,
 ) -> (usize, usize) {
     let share = transfer.share;
-    let remaining = transfer.plan.budget.remaining(transfer.source);
-    let slots = remaining.saturating_sub(2);
+    let remaining = transfer.plan.budget.capacity(transfer.source);
+    let slots = segments.request_slots(remaining);
     let tail = transfer.plan.endgame && transfer.resources.endgame(transfer.lane);
     if tail != *endgame {
         *endgame = tail;
@@ -255,7 +280,11 @@ fn range_capacity(
     let allowed = share
         .map_or(parallelism, |share| share.target().max(1))
         .min(parallelism)
-        .min(slots.max(1).min(remaining));
+        .min(slots.max(usize::from(remaining > 0)));
 
     (slots, allowed)
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/download_engine/src/ranges/download.rs"]
+mod tests;

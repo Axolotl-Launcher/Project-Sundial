@@ -57,6 +57,7 @@ pub(crate) struct Profile {
     pub protocol: DownloadProtocol,
     pub parallelism: usize,
     pub min_split: u64,
+    pub parallel_start: bool,
     pub probe_unknown: bool,
     pub endgame: bool,
 }
@@ -88,13 +89,18 @@ impl Profile {
             1
         } else if mcim {
             2
-        } else if large {
-            16
         } else {
-            4
+            match job.size.unwrap_or_default() / (1024 * 1024) {
+                32.. => DEFAULT_FILE_CONNECTIONS,
+                16.. => 32,
+                4.. => 16,
+                2.. => 8,
+                _ => 4,
+            }
         };
         let negotiated = small || !large && host == HostKind::Mojang;
         Self {
+            parallel_start: matches!(host, HostKind::Mojang | HostKind::ContentCdn),
             endgame: large && !mcim,
             protocol: if negotiated && policy.protocol == DownloadProtocol::Http1 {
                 DownloadProtocol::Automatic

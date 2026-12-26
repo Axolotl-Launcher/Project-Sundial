@@ -130,15 +130,15 @@ impl<'a> Source<'a> {
                 "invalid download URL".into(),
             )));
         };
-        let profile =
-            crate::profile::Profile::for_job(job, engine.policy, network.download_host(host).kind);
+        let verified = trusted(job, check);
+        let profile = engine.profile(job, network.download_host(host), origin, verified);
         let host = engine.host(host, network, job.purpose);
 
         let lane = Lane::for_purpose(job.purpose);
 
         let buffered = check.is_none().then(|| SmallAsset::for_job(job)).flatten();
         let share = self.file_share(engine, job, &profile, buffered.is_some());
-        let plan = engine.plan(job, lane, trusted(job, check), profile.endgame);
+        let plan = engine.plan(job, lane, verified, profile.endgame);
         let transfer = Transfer {
             plan: &plan,
             signal: crate::watch::Signal::new(self.probing),
@@ -166,10 +166,7 @@ impl<'a> Source<'a> {
         }
         let strategy = FileTransfer {
             transfer: &transfer,
-            parallelism: profile.parallelism,
-            min_split: profile.min_split,
-            has_digest: plan.trusted,
-            probe_unknown: profile.probe_unknown,
+            profile,
             written,
         };
         receive_file(

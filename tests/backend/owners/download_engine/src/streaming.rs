@@ -29,7 +29,7 @@ fn default_policy_uses_http1_and_the_expected_connection_budgets() {
     let policy = DownloadPolicy::default();
     assert_eq!(policy.protocol, DownloadProtocol::Http1);
     assert_eq!(policy.connections.get(), 256);
-    assert_eq!(policy.connections_per_file.get(), 16);
+    assert_eq!(policy.connections_per_file.get(), 64);
 }
 
 #[derive(Default)]

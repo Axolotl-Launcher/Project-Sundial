@@ -10,6 +10,7 @@ use std::sync::{
 use axlauncher_network_spi::{ByteRange, Network};
 use axlauncher_storage::AtomicFile;
 
+use crate::profile::Profile;
 use crate::retry::WaitBudget;
 use crate::stage::Stage;
 use crate::transfer::{RangeValidator, Transfer, TransferError};
@@ -17,10 +18,10 @@ use crate::transfer::{RangeValidator, Transfer, TransferError};
 mod download;
 mod peers;
 mod persistent;
+mod ramp;
 mod schedule;
 mod segments;
 
-use download::RangePolicy;
 use schedule::Schedule;
 
 const RANGE_THRESHOLD: u64 = 1024 * 1024 + 1;
@@ -38,10 +39,7 @@ pub(crate) enum TransferMode {
 
 pub(crate) struct FileTransfer<'a, 'resources, Net> {
     pub(crate) transfer: &'a Transfer<'resources, Net>,
-    pub(crate) parallelism: usize,
-    pub(crate) min_split: u64,
-    pub(crate) has_digest: bool,
-    pub(crate) probe_unknown: bool,
+    pub(crate) profile: Profile,
     pub(crate) written: &'a Arc<AtomicU64>,
 }
 
@@ -56,7 +54,10 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
     ) -> Result<(), TransferError> {
         let stage = Stage::new(staging, self.written)?;
         if matches!(mode, TransferMode::Whole) {
-            return self.transfer.open_whole(&stage, self.is_recovery()).await;
+            return self
+                .transfer
+                .open_whole(&stage, self.transfer.attempts.is_recovery())
+                .await;
         }
         let attempt = self.run_ranges(size, &stage, mode, wait).await;
         stage.drain().await;
@@ -88,20 +89,65 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         }
         if let TransferMode::Ranged(total) = *mode {
             return self
-                .ranged(stage, total, mode, wait, self.is_recovery())
+                .ranged(
+                    stage,
+                    total,
+                    mode,
+                    wait,
+                    self.transfer.attempts.is_recovery(),
+                )
                 .await;
         }
-        if let Some(total) = size.filter(|&total| total >= RANGE_THRESHOLD) {
+        let known = size.filter(|&total| total >= RANGE_THRESHOLD);
+        if let Some(total) = known.filter(|_| {
+            self.profile.parallel_start
+                && self.profile.parallelism > 1
+                && !self.transfer.attempts.is_recovery()
+        }) {
+            *mode = TransferMode::Ranged(total);
+            return self.parallel_start(stage, total, mode, wait).await;
+        }
+        if let Some(total) = known {
             *mode = TransferMode::Ranged(total);
             return self
-                .ranged(stage, total, mode, wait, self.is_recovery())
+                .ranged(
+                    stage,
+                    total,
+                    mode,
+                    wait,
+                    self.transfer.attempts.is_recovery(),
+                )
                 .await;
         }
-        if size.is_none() && self.probe_unknown && self.parallelism > 1 {
+        if size.is_none() && self.profile.probe_unknown && self.profile.parallelism > 1 {
             return self.probe(stage, mode, wait).await;
         }
         *mode = TransferMode::Whole;
-        self.transfer.open_whole(stage, self.is_recovery()).await
+        self.transfer
+            .open_whole(stage, self.transfer.attempts.is_recovery())
+            .await
+    }
+
+    async fn parallel_start(
+        &self,
+        stage: &Stage,
+        total: u64,
+        mode: &mut TransferMode,
+        wait: &mut WaitBudget,
+    ) -> Result<(), TransferError> {
+        let mut progress = RangeProgress {
+            source: RangeSource {
+                total,
+                validator: None,
+            },
+            work: Schedule::missing(total, &[]),
+        };
+        self.transfer.signal.ranged.store(true, Ordering::Relaxed);
+        let result = self.continue_ranges(stage, &mut progress, wait).await;
+        if result.as_ref().is_err_and(TransferError::origin_throttle) {
+            *mode = TransferMode::Paused(Box::new(progress));
+        }
+        result
     }
 
     async fn probe(
@@ -112,7 +158,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
     ) -> Result<(), TransferError> {
         let connection = self
             .transfer
-            .open_for_range(PROBE, None, self.is_recovery(), None)
+            .open_for_range(PROBE, None, self.transfer.attempts.is_recovery(), None)
             .await?;
         let Some(range) = connection.response.range else {
             self.transfer.network.observe_download(
@@ -123,7 +169,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             return self.transfer.whole(connection, stage).await;
         };
         if range.interval != PROBE
-            || (!self.has_digest
+            || (!self.transfer.plan.trusted
                 && RangeValidator::from_response(&connection.response, false).is_none())
         {
             return Err(TransferError::RangeUnavailable);
@@ -175,10 +221,11 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             return self.transfer.whole(connection, stage).await;
         };
         self.transfer.check_total(range.total, total)?;
-        let validator = RangeValidator::from_response(&connection.response, self.has_digest);
+        let validator =
+            RangeValidator::from_response(&connection.response, self.transfer.plan.trusted);
         if range.interval != interval
             || range.total != total
-            || (!self.has_digest && validator.is_none())
+            || (!self.transfer.plan.trusted && validator.is_none())
         {
             return Err(TransferError::RangeUnavailable);
         }
@@ -190,7 +237,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         };
         let result = download::download(
             self.transfer,
-            self.range_policy(),
+            &self.profile,
             stage,
             &mut progress,
             Some((interval, connection)),
@@ -214,24 +261,13 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         }
         download::download::<Net, Option<bytes::Bytes>>(
             self.transfer,
-            self.range_policy(),
+            &self.profile,
             stage,
             progress,
             None,
             wait,
         )
         .await
-    }
-
-    fn is_recovery(&self) -> bool {
-        self.transfer.attempts.request_count() != 0
-    }
-
-    fn range_policy(&self) -> RangePolicy {
-        RangePolicy {
-            parallelism: self.parallelism,
-            min_split: self.min_split,
-        }
     }
 }
 

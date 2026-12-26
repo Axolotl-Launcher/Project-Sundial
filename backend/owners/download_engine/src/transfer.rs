@@ -79,6 +79,13 @@ impl TransferResources {
     pub(crate) fn limited(&self) -> bool {
         self.bandwidth.is_limited()
     }
+    pub(crate) fn capped_window(&self, origin: &Origin) -> Option<usize> {
+        let ceiling = self.cooldowns.cap(origin);
+        if self.limited() {
+            return Some(ceiling.min(self.connections.usage().2));
+        }
+        (ceiling != usize::MAX).then_some(ceiling)
+    }
     pub(crate) fn connection_usage(&self) -> (usize, usize, usize) {
         self.connections.usage()
     }
@@ -128,6 +135,7 @@ pub(crate) struct Connection<'a, Body> {
 
 /// The connection capacity one request holds from dispatch until its body closes.
 pub(crate) struct Admission<'a> {
+    fresh_range: bool,
     _host: Lease,
     _global: ConnectionLease<'a>,
     _asset: Option<Lease>,
@@ -232,6 +240,7 @@ impl<Net: Network> Transfer<'_, Net> {
             activity.mark_dispatched();
         }
         Ok(Admission {
+            fresh_range: activity.is_some() && !recovery,
             _host: host,
             _global: global,
             _asset: asset,
@@ -249,7 +258,10 @@ impl<Net: Network> Transfer<'_, Net> {
                 "source rejected for this file".into(),
             ));
         }
-        if !self.plan.budget.reserve(self.source) {
+        let fresh = admission.fresh_range
+            && range.is_some_and(|r| r.interval.start > 0)
+            && self.plan.budget.take_split(self.source);
+        if !fresh && !self.plan.budget.reserve(self.source) {
             return Err(TransferError::RecoveryExhausted);
         }
         self.signal.sent();

@@ -135,11 +135,34 @@ No connection slot is held during retry delays or rescue parking.
 These are the defaults for known sizes. The per-file setting can lower any
 width. An explicit HTTP/2 policy selects that protocol.
 
-| Size | Default protocol | Maximum parallel requests per file |
+| Size | Default protocol | Maximum parallel primary requests per file |
 | --- | --- | --- |
 | Up to 1 MiB | Negotiated | 1 primary, whole file |
-| Above 1 MiB and below 8 MiB | Negotiated on Mojang, HTTP/1.1 elsewhere | 4, or 2 on MCIM |
-| At least 8 MiB | HTTP/1.1 | 16, or 2 on MCIM |
+| Above 1 MiB and below 2 MiB | Negotiated on Mojang, HTTP/1.1 elsewhere | 4 |
+| 2 MiB to below 4 MiB | Negotiated on Mojang, HTTP/1.1 elsewhere | 8 |
+| 4 MiB to below 8 MiB | Negotiated on Mojang, HTTP/1.1 elsewhere | 16 |
+| 8 MiB to below 16 MiB | HTTP/1.1 | 16 |
+| 16 MiB to below 32 MiB | HTTP/1.1 | 32 |
+| At least 32 MiB | HTTP/1.1 | 64 |
+
+MCIM allows at most two requests per file. Below 8 MiB, widths above four
+require a trusted digest, a Mojang or recognized content host and no speed
+limit. Apply file, host and live connection limits before scheduling.
+
+Fresh trusted files with enough room for more than eight full-sized ranges
+can start with eight disjoint requests. Sample committed bytes every 300 ms
+during startup. Once three sample intervals have passed since the first
+body data, use sustained throughput to smooth out bursts. Uniform progress
+across slow streams favors early expansion. On a slow link, check all
+streams for agreement and reuse warm connections if progress stays
+uneven. Also reuse them when startup dominates the estimated time left.
+For widths above 32, try 32 requests if streams appear individually
+capped and 16 otherwise. On a slow uncertain link, probe with up to 16.
+A throughput gain above 25% doubles the probe width up to the file limit.
+This gives the origin time to reply at 32 before a jump to 64. A gain
+below 5% returns to eight and combines unstarted ranges. Keep resume gaps,
+delayed retries and active intervals intact when combining these ranges.
+A live bandwidth cap suspends sampling.
 
 Objects up to 64 KiB with one SHA-1 and no additional verifier can use a
 shared buffer and verify before staging. Mirror assets stay whole. For an
@@ -152,8 +175,9 @@ and cancellation release the warmup slot.
 
 Weighted shares reserve capacity for other files. Range splitting targets
 the segment with the most estimated time left. The normal minimum is
-512 KiB, or 4 MiB for large MCIM files. Large non-MCIM transfers may reduce
-the minimum to 64 KiB when the lane has no waiter and fewer than half the
+512 KiB, or 4 MiB for large MCIM files. Large non-MCIM transfers and
+verified parallel starts with at least eight slots may reduce the
+minimum to 64 KiB when the lane has no waiter and fewer than half the
 window's slots are active. Measured segment speed also constrains the cut.
 
 ### Source selection and recovery
@@ -225,8 +249,17 @@ Trusted ranges can hand off an unwritten suffix or race the final buffered
 tail. See [range verification and resume](downloads.md#resuming-a-file).
 
 Each source has three recoveries. Writing 1 MiB between recoveries refreshes
-that allowance. The hard ceiling is 12 requests per file per source, including
-probes and split ranges. The first round reserves the last request for rescue.
+that allowance. Each source has 12 requests per file, including probes,
+hedges and retries. Reserve the last request for rescue. A verified file
+with at least eight slots gets additional requests for fresh ranges
+starting after byte zero on the first eligible source. Their number is
+bounded by the file width minus one. Only the first origin throttle can
+restore split slots for cancelled siblings, up to the original allowance.
+It cannot replenish the ordinary retry budget.
+Changing sources does not grant more split slots. On recovery, divide
+large fresh gaps within the remaining allowance before sending requests.
+Do not shorten active ranges during this recovery. A cancelled response
+may still count toward the server's concurrency limit.
 
 HTTP 429 cools down the submitted origin across jobs, using local backoff
 when no usable hint exists. HTTP 503 does so when it includes `Retry-After`.

@@ -11,6 +11,13 @@ use crate::transfer::SegmentActivity;
 
 const SEGMENT_TIME: Duration = Duration::from_secs(2);
 
+#[derive(PartialEq, Eq)]
+pub(super) enum Pace {
+    Unknown,
+    Uniform,
+    Uneven,
+}
+
 pub(super) struct Segments {
     min_split: u64,
     base: u64,
@@ -45,6 +52,37 @@ impl Segments {
 
     pub(super) fn unwritten(&self) -> u64 {
         self.running.iter().map(|segment| segment.unwritten()).sum()
+    }
+
+    pub(super) fn request_slots(&self, remaining: usize) -> usize {
+        // The request budget already excludes dispatched ranges. Only
+        // requests still waiting for admission need a credit from it.
+        let active = self.running.iter().filter(|s| s.dispatched()).count();
+        active + remaining.saturating_sub(2)
+    }
+
+    pub(super) fn pace(&self, slow: bool) -> Pace {
+        if self.running.len() < 6 {
+            return Pace::Unknown;
+        }
+        let mut moved: Vec<_> = self.running.iter().map(|a| a.copied()).collect();
+        moved.sort_unstable();
+        let first = moved[moved.len() / 4];
+        let third = moved[moved.len() * 3 / 4];
+        // A shared queue can synchronize a burst on most connections.
+        // On a slow link, require agreement across the whole group.
+        let (minimum, spread, tolerance) = if slow {
+            (48 * 1024, moved[moved.len() - 1] - moved[0], first / 8)
+        } else {
+            (96 * 1024, third - first, first / 6)
+        };
+        if first < minimum {
+            Pace::Unknown
+        } else if spread <= tolerance {
+            Pace::Uniform
+        } else {
+            Pace::Uneven
+        }
     }
 
     pub(super) fn can_split(&self, now: Instant) -> bool {
