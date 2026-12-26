@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::collections::HashMap;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axlauncher_network_spi::FetchError;
@@ -42,13 +42,34 @@ impl Delay {
     }
 }
 
+/// A rejection can arrive before successful headers on the other connections.
+#[derive(Clone, Default)]
+pub(crate) struct Accepted(Arc<AtomicUsize>);
+
+impl Accepted {
+    pub(crate) fn record(&self, concurrent: usize) {
+        self.0.fetch_max(concurrent, Ordering::Relaxed);
+    }
+
+    fn peak(&self) -> usize {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
 struct OriginLimit {
     status: u16,
     retry: Delay,
     cap: usize,
+    peak: Option<Accepted>,
 }
 
 impl OriginLimit {
+    fn ceiling(&self) -> usize {
+        self.peak
+            .as_ref()
+            .map_or(self.cap, |accepted| accepted.peak().clamp(1, self.cap))
+    }
+
     fn expires_in(&self) -> Duration {
         self.retry.remaining_with(Duration::from_secs(30))
     }
@@ -93,7 +114,7 @@ impl Cooldowns {
         let limits = self.limits();
         let limit = limits.get(origin)?;
         let remaining = limit.expires_in();
-        (!remaining.is_zero()).then_some((limit.cap, remaining))
+        (!remaining.is_zero()).then_some((limit.ceiling(), remaining))
     }
 
     pub(crate) fn observe(
@@ -102,6 +123,7 @@ impl Cooldowns {
         error: &FetchError,
         attempts: &Attempts,
         active: usize,
+        peak: Option<Accepted>,
     ) {
         let Some((status, hint)) = origin_throttle(error) else {
             return;
@@ -111,11 +133,15 @@ impl Cooldowns {
         limits.retain(|_, limit| limit.active());
         // Many in-flight requests can be rejected together. Extend the wait
         // for a longer Retry-After, but cut the origin's concurrency only once.
-        let cap = match limits.get(origin) {
+        let (cap, peak) = match limits.get(origin) {
             Some(old) if old.retry.remaining() > duration => return,
-            Some(old) if old.same_wave() => old.cap,
-            Some(old) => recovery_width(old.cap.min(active)),
-            None => recovery_width(active),
+            Some(old) if old.same_wave() => (old.cap, old.peak.clone()),
+            Some(old) => (recovery_width(old.ceiling().min(active)), None),
+            None if status == TOO_MANY_REQUESTS && peak.is_some() => {
+                let below = active.saturating_sub(1).max(1);
+                (1 << below.ilog2(), peak)
+            }
+            None => (recovery_width(active), None),
         };
         limits.insert(
             origin.clone(),
@@ -123,6 +149,7 @@ impl Cooldowns {
                 status,
                 retry: Delay::new(duration),
                 cap,
+                peak,
             },
         );
     }

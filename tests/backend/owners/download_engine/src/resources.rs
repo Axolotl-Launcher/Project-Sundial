@@ -79,7 +79,7 @@ async fn check_origin_expiry(extend: bool) {
         retry_after: Some(Duration::from_secs(1)),
     };
     let attempts = Attempts::default();
-    limits.observe(&origin, &throttle, &attempts, 2);
+    limits.observe(&origin, &throttle, &attempts, 2, None);
     tokio::time::advance(Duration::from_secs(1)).await;
 
     // Run independently so polling the test timeout cannot wake the waiter.
@@ -93,7 +93,7 @@ async fn check_origin_expiry(extend: bool) {
     tokio::task::yield_now().await;
     if extend {
         tokio::time::advance(Duration::from_secs(10)).await;
-        limits.observe(&origin, &throttle, &attempts, 1);
+        limits.observe(&origin, &throttle, &attempts, 1, None);
     }
     let start = tokio::time::Instant::now();
     let expected = Duration::from_secs(if extend { 31 } else { 30 });

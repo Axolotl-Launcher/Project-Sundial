@@ -202,6 +202,7 @@ impl RateThresholds {
 pub(crate) struct Signal {
     pub(crate) probing: bool,
     pub(crate) ranged: std::sync::atomic::AtomicBool,
+    pub(crate) queued: std::sync::atomic::AtomicBool,
     pub(crate) generation: std::sync::OnceLock<u64>,
     start: std::sync::OnceLock<Instant>,
     headers: std::sync::OnceLock<Instant>,

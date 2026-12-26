@@ -41,6 +41,7 @@ pub(crate) struct TransferResources {
     bytes_received: AtomicU64,
     resumed_bytes: AtomicU64,
     cooldowns: Cooldowns,
+    openings: opening::Origins,
 }
 
 impl TransferResources {
@@ -70,6 +71,7 @@ impl TransferResources {
             bytes_received: AtomicU64::new(0),
             resumed_bytes: AtomicU64::new(0),
             cooldowns: Cooldowns::default(),
+            openings: opening::Origins::default(),
         }
     }
 
@@ -126,6 +128,7 @@ pub(crate) struct Transfer<'a, Net> {
 }
 
 mod error;
+mod opening;
 pub(crate) use error::TransferError;
 pub(crate) struct Connection<'a, Body> {
     pub(crate) response: DownloadResponse<Body>,
@@ -137,6 +140,7 @@ pub(crate) struct Connection<'a, Body> {
 pub(crate) struct Admission<'a> {
     fresh_range: bool,
     _host: Lease,
+    opening: Option<opening::Slot>,
     _global: ConnectionLease<'a>,
     _asset: Option<Lease>,
     _share: Option<ShareLease<'a>>,
@@ -211,46 +215,9 @@ impl<Net: Network> Transfer<'_, Net> {
         self.dispatch(admission, range).await
     }
 
-    /// Waits for every quota the request needs and charges its retry budget.
-    pub(crate) async fn admit(
-        &self,
-        recovery: bool,
-        activity: Option<&SegmentActivity>,
-    ) -> Result<Admission<'_>, TransferError> {
-        self.check_cooldown()?;
-        let share = match self.share {
-            Some(share) => Some(share.acquire().await),
-            None => None,
-        };
-        let host = self
-            .host
-            .acquire_capped(|| self.resources.cooldowns.cap_with_expiry(self.origin))
-            .await;
-        let asset = if self.asset {
-            Some(self.resources.asset_requests.acquire().await)
-        } else {
-            None
-        };
-        let global = self.resources.connections.acquire(self.lane).await;
-        self.check_cooldown()?;
-        if recovery && !self.attempts.dispatch_recovery() {
-            return Err(TransferError::RecoveryExhausted);
-        }
-        if let Some(activity) = activity {
-            activity.mark_dispatched();
-        }
-        Ok(Admission {
-            fresh_range: activity.is_some() && !recovery,
-            _host: host,
-            _global: global,
-            _asset: asset,
-            _share: share,
-        })
-    }
-
     pub(crate) async fn dispatch<'s>(
         &'s self,
-        admission: Admission<'s>,
+        mut admission: Admission<'s>,
         range: Option<RangeRequest<'_>>,
     ) -> Result<Connection<'s, impl DownloadBody>, TransferError> {
         if self.plan.budget.excluded(self.source) {
@@ -274,9 +241,12 @@ impl<Net: Network> Transfer<'_, Net> {
         ));
         let response = self.await_headers(request).await?.map_err(|error| {
             self.transport_error(&error);
-            self.observe_throttle(&error);
+            self.observe_throttle(&error, admission.opening.as_ref().map(opening::Slot::peak));
             TransferError::Open(error)
         })?;
+        if let Some(slot) = &mut admission.opening {
+            slot.received();
+        }
         self.signal.received();
         Ok(Connection {
             response,
@@ -284,18 +254,15 @@ impl<Net: Network> Transfer<'_, Net> {
         })
     }
 
-    pub(crate) fn observe_throttle(&self, error: &FetchError) {
+    pub(crate) fn observe_throttle(
+        &self,
+        error: &FetchError,
+        accepted: Option<crate::retry::Accepted>,
+    ) {
         let active = self.host.active().min(self.resources.connection_usage().2);
         self.resources
             .cooldowns
-            .observe(self.origin, error, self.attempts, active);
-    }
-
-    fn check_cooldown(&self) -> Result<(), TransferError> {
-        if let Some((status, _)) = self.resources.cooldown(self.origin, Duration::ZERO) {
-            return Err(TransferError::CoolingDown(status));
-        }
-        Ok(())
+            .observe(self.origin, error, self.attempts, active, accepted);
     }
 
     pub(crate) async fn open_for_range(

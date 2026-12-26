@@ -251,7 +251,7 @@ async fn run<Net: Network>(
     let copying = request.copy_range(stage, source, work.is_recovery(), &activity, initial);
     let status = tokio::select! {
         biased;
-        status = pause.wait_for(Option::is_some) => status.expect("active range schedule").expect("cooldown status"),
+        status = pause_range(transfer, &activity, &mut pause) => status,
         result = copying => {
             let result = activity.finish(result);
             return (work, result, activity);
@@ -261,6 +261,29 @@ async fn run<Net: Network>(
     let result = activity.finish(Err(TransferError::CoolingDown(status)));
     (work, result, activity)
 }
+
+async fn pause_range(
+    transfer: &Transfer<'_, impl Network>,
+    activity: &SegmentActivity,
+    pause: &mut watch::Receiver<Option<u16>>,
+) -> u16 {
+    let status = pause
+        .wait_for(Option::is_some)
+        .await
+        .expect("active range schedule")
+        .expect("cooldown status");
+    // Count late successes inside Retry-After without delaying mirror failover.
+    if status == 429
+        && activity.dispatched()
+        && !transfer.plan.budget.unsplit()
+        && transfer.plan.job.sources.len() == 1
+        && let Some((_, remaining)) = transfer.resources.cooldown(transfer.origin, Duration::ZERO)
+    {
+        tokio::time::sleep((remaining / 2).min(Duration::from_millis(600))).await;
+    }
+    status
+}
+
 fn range_capacity(
     transfer: &Transfer<'_, impl Network>,
     parallelism: usize,

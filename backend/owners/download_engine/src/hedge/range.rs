@@ -212,7 +212,7 @@ impl<Net: Network> Transfer<'_, Net> {
 
     fn observe_tail_failure(&self, error: &TransferError) {
         if let TransferError::Body(error) = error {
-            self.observe_throttle(error);
+            self.observe_throttle(error, None);
         }
     }
 

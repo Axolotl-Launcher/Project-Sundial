@@ -1,0 +1,131 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+use crate::DownloadEngine;
+use crate::retry_tests::{PRIMARY, job, paused};
+use axlauncher_network_spi::{
+    DownloadBody, DownloadHost, DownloadProtocol, DownloadResponse, FetchError, HostKind, Network,
+    RangeRequest, ResponseRange,
+};
+use bytes::Bytes;
+use std::cell::Cell;
+use std::num::NonZeroUsize;
+use tokio::time::{Duration, Instant, sleep};
+
+struct Origin {
+    data: Bytes,
+    limit: usize,
+    active: Cell<usize>,
+    recovered: Cell<usize>,
+    rejected: Cell<Option<Instant>>,
+}
+
+struct Response<'a> {
+    origin: &'a Origin,
+    bytes: Bytes,
+    hold: bool,
+}
+
+impl Drop for Response<'_> {
+    fn drop(&mut self) {
+        self.origin.active.set(self.origin.active.get() - 1);
+    }
+}
+
+impl DownloadBody for Response<'_> {
+    async fn next_chunk(&mut self) -> Result<Option<Bytes>, FetchError> {
+        if self.bytes.is_empty() {
+            return Ok(None);
+        }
+        if self.hold {
+            return std::future::pending().await;
+        }
+        sleep(Duration::from_millis(200)).await;
+        self.hold = self.origin.rejected.get().is_none();
+        let size = self.bytes.len().min(128 * 1024);
+        Ok(Some(self.bytes.split_to(size)))
+    }
+}
+
+impl Network for Origin {
+    async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
+        unreachable!()
+    }
+
+    fn download_host(&self, _: &str) -> DownloadHost {
+        DownloadHost {
+            kind: HostKind::ContentCdn,
+            limit: NonZeroUsize::new(64).unwrap(),
+        }
+    }
+
+    async fn open_download(
+        &self,
+        _: &str,
+        _: DownloadProtocol,
+        range: Option<RangeRequest<'_>>,
+    ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
+        let interval = range.unwrap().interval;
+        let active = self.active.get() + 1;
+        if let Some(rejected) = self.rejected.get() {
+            assert!(rejected.elapsed() >= Duration::from_secs(1));
+            self.recovered.set(self.recovered.get().max(active));
+        }
+        if active > self.limit {
+            // A zero-length 429 can beat the accepted response headers.
+            sleep(Duration::from_millis(10)).await;
+            assert!(self.rejected.replace(Some(Instant::now())).is_none());
+            return Err(FetchError::HttpRetryable {
+                status: 429,
+                retry_after: Some(Duration::from_secs(1)),
+            });
+        }
+        self.active.set(active);
+        let body = Response {
+            origin: self,
+            hold: false,
+            bytes: self
+                .data
+                .slice(interval.start as usize..interval.end as usize),
+        };
+        sleep(Duration::from_millis(240)).await;
+        Ok(DownloadResponse {
+            range: Some(ResponseRange {
+                interval,
+                total: self.data.len() as u64,
+            }),
+            length: Some(interval.end - interval.start),
+            representation: None,
+            body,
+        })
+    }
+}
+
+#[test]
+fn strict_origins_receive_one_excess_probe_then_reuse_the_accepted_capacity() {
+    let data = Bytes::from(vec![7; 16 * 1024 * 1024]);
+    let digest = sha1_smol::Sha1::from(&data).digest().to_string();
+    for limit in [4, 8, 16] {
+        paused(check_origin(limit, &data, &digest));
+    }
+}
+
+async fn check_origin(limit: usize, data: &Bytes, digest: &str) {
+    let root = tempfile::tempdir().unwrap();
+    let dest = root.path().join(limit.to_string());
+    let mut request = job(&dest, &[PRIMARY], data.len() as u64);
+    request.sha1 = Some(digest);
+    let server = Origin {
+        data: data.clone(),
+        limit,
+        active: Cell::default(),
+        recovered: Cell::default(),
+        rejected: Cell::default(),
+    };
+    let engine = DownloadEngine::default();
+    engine.download(&server, request).await.unwrap();
+    assert_eq!(server.recovered.get(), limit);
+    assert_eq!(server.active.get(), 0);
+    assert_eq!(engine.stats().active_connections, 0);
+    assert!(std::fs::read(dest).unwrap().as_slice() == data.as_ref());
+}

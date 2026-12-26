@@ -25,20 +25,20 @@ struct QuotaState {
     capacity: Option<Arc<Notify>>,
 }
 
+impl QuotaState {
+    fn new(capacity: Option<Arc<Notify>>) -> Self {
+        Self {
+            capacity,
+            active: Mutex::new(0),
+            queue: AsyncMutex::new(()),
+            changed: Notify::new(),
+        }
+    }
+}
+
 impl Quota {
     pub(crate) fn new(limit: NonZeroUsize) -> Self {
-        Self::with_capacity(limit, None)
-    }
-    fn with_capacity(limit: NonZeroUsize, capacity: Option<Arc<Notify>>) -> Self {
-        Self(
-            Arc::new(QuotaState {
-                capacity,
-                active: Mutex::new(0),
-                queue: AsyncMutex::new(()),
-                changed: Notify::new(),
-            }),
-            limit.get(),
-        )
+        Self(Arc::new(QuotaState::new(None)), limit.get())
     }
 
     pub(crate) async fn acquire(&self) -> Lease {
@@ -76,9 +76,6 @@ impl Quota {
         self.try_acquire(self.1).then(|| Lease(self.clone()))
     }
 
-    fn downgrade(&self) -> Weak<QuotaState> {
-        Arc::downgrade(&self.0)
-    }
     pub(crate) fn active(&self) -> usize {
         *self
             .0
@@ -140,25 +137,44 @@ impl Drop for Lease {
     }
 }
 
+pub(crate) struct Shared<Key, Value>(Mutex<HashMap<Key, Weak<Value>>>);
+
+impl<Key, Value> Default for Shared<Key, Value> {
+    fn default() -> Self {
+        Self(Mutex::default())
+    }
+}
+
+impl<Key: Eq + Hash, Value> Shared<Key, Value> {
+    pub(crate) fn get(&self, key: Key, init: impl FnOnce() -> Value) -> Arc<Value> {
+        let mut entries = self
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(value) = entries.get(&key).and_then(Weak::upgrade) {
+            return value;
+        }
+        // Amortize scanning a batch of distinct keys.
+        if entries.len().is_multiple_of(256) {
+            entries.retain(|_, value| value.strong_count() != 0);
+        }
+        let value = Arc::new(init());
+        entries.insert(key, Arc::downgrade(&value));
+        value
+    }
+}
+
 #[derive(Default)]
-pub(crate) struct Quotas<Key>(Mutex<HashMap<Key, Weak<QuotaState>>>, Arc<Notify>);
+pub(crate) struct Quotas<Key>(Shared<Key, QuotaState>, Arc<Notify>);
 
 impl<Key: Eq + Hash> Quotas<Key> {
     pub(crate) fn capacity_changed(&self) -> impl Future<Output = ()> + '_ {
         self.1.notified()
     }
+
     pub(crate) fn for_key(&self, key: Key, limit: NonZeroUsize) -> Quota {
-        let mut quotas = self.0.lock().expect("download quota lock");
-        if let Some(quota) = quotas.get(&key).and_then(Weak::upgrade) {
-            return Quota(quota, limit.get());
-        }
-        // Amortize scanning the destination map across a batch of distinct assets.
-        if quotas.len().is_multiple_of(256) {
-            quotas.retain(|_, quota| quota.strong_count() != 0);
-        }
-        let quota = Quota::with_capacity(limit, Some(self.1.clone()));
-        quotas.insert(key, quota.downgrade());
-        quota
+        let state = self.0.get(key, || QuotaState::new(Some(self.1.clone())));
+        Quota(state, limit.get())
     }
 }
 

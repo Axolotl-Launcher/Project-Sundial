@@ -14,12 +14,12 @@ async fn repeated_throttles_in_one_wave_affect_only_the_busy_origin() {
         retry_after: Some(Duration::from_secs(1)),
     };
     for _ in 0..32 {
-        limits.observe(&one, &pressure, &attempts, 64);
+        limits.observe(&one, &pressure, &attempts, 64, None);
     }
     assert_eq!(limits.cap(&one), 32);
     assert_eq!(limits.cap(&two), usize::MAX);
     tokio::time::advance(Duration::from_secs(2)).await;
-    limits.observe(&one, &pressure, &attempts, 32);
+    limits.observe(&one, &pressure, &attempts, 32, None);
     assert_eq!(limits.cap(&one), 16);
     tokio::time::advance(Duration::from_secs(32)).await;
     assert_eq!(limits.cap(&one), usize::MAX);
@@ -38,6 +38,7 @@ async fn permanent_or_unrelated_errors_do_not_cut_the_host_budget() {
         },
         &attempts,
         64,
+        None,
     );
     limits.observe(
         &origin,
@@ -47,6 +48,7 @@ async fn permanent_or_unrelated_errors_do_not_cut_the_host_budget() {
         },
         &attempts,
         64,
+        None,
     );
     assert_eq!(limits.cap(&origin), usize::MAX);
     limits.observe(
@@ -57,6 +59,7 @@ async fn permanent_or_unrelated_errors_do_not_cut_the_host_budget() {
         },
         &attempts,
         1,
+        None,
     );
     assert_eq!(limits.cap(&origin), 1);
 }
@@ -75,6 +78,7 @@ async fn overlapping_limits_keep_the_longest_wait_and_cut_once() {
             },
             &attempts,
             32,
+            None,
         );
     };
     observe(429, 1);
@@ -102,6 +106,30 @@ fn extra_requests_in_flight_cannot_inflate_the_recovery_window() {
         status: 429,
         retry_after: Some(Duration::from_secs(1)),
     };
-    limits.observe(&origin, &pressure, &attempts, 34);
+    limits.observe(&origin, &pressure, &attempts, 34, None);
     assert_eq!(limits.cap(&origin), 16);
+}
+
+#[tokio::test(start_paused = true)]
+async fn late_headers_refine_a_probe_but_cannot_override_further_throttling() {
+    let origin = url::Url::parse("https://files.invalid/a").unwrap().origin();
+    let limits = Cooldowns::default();
+    let accepted = super::Accepted::default();
+    let attempts = Attempts::default();
+    let error = FetchError::HttpRetryable {
+        status: 429,
+        retry_after: Some(Duration::from_secs(1)),
+    };
+    let reject = || limits.observe(&origin, &error, &attempts, 9, Some(accepted.clone()));
+    accepted.record(3);
+    reject();
+    assert_eq!(limits.cap(&origin), 3);
+    accepted.record(8);
+    assert_eq!(limits.cap(&origin), 8);
+    reject();
+    assert_eq!(limits.cap(&origin), 8);
+    tokio::time::advance(Duration::from_secs(2)).await;
+    reject();
+    accepted.record(16);
+    assert_eq!(limits.cap(&origin), 4);
 }

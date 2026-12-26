@@ -134,10 +134,10 @@ impl<Net: Network> Transfer<'_, Net> {
     fn can_duplicate_whole(&self, host: &Quota) -> bool {
         let job = self.plan.job;
         // A slow queue of small files often shares one HTTP/2 connection.
-        // Prioritize distinct objects until only a few requests remain.
+        // Keep the available slots for distinct objects while peers are still busy.
         let busy = crate::profile::batch(job.purpose)
             && crate::profile::tiny(job.size)
-            && host.active() > 8;
+            && (host.active() > 1 || self.signal.queued.load(Relaxed));
         !busy && !host.full()
     }
     fn backup<'a>(

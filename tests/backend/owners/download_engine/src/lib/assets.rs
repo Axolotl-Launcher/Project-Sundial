@@ -46,9 +46,23 @@ impl Network for AssetNetwork {
         assert_eq!(protocol, DownloadProtocol::Automatic);
         assert!(range.is_none());
         self.started.set(self.started.get() + 1);
-        // Closing the gate releases both current and future requests.
-        assert!(self.release.acquire().await.is_err());
-        Ok(whole(self.body.clone(), false))
+        let response = whole(self.body.clone(), false);
+        Ok(DownloadResponse {
+            length: response.length,
+            range: response.range,
+            representation: response.representation,
+            body: Held(&self.release, response.body),
+        })
+    }
+}
+
+// Let the engine observe successful headers while the bodies occupy slots.
+struct Held<'a, Body>(&'a Semaphore, Body);
+
+impl<Body: DownloadBody> DownloadBody for Held<'_, Body> {
+    async fn next_chunk(&mut self) -> Result<Option<Bytes>, FetchError> {
+        assert!(self.0.acquire().await.is_err());
+        self.1.next_chunk().await
     }
 }
 
