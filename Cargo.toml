@@ -115,9 +115,10 @@ base64 = "0.23.1"
 bytes = "1.12.2"
 unicode-normalization = "0.1.25"
 
+# Hashing and identity: downloads, library verification, mod fingerprints.
+aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys"] }
 hex = "0.4.3"
 md-5 = "0.11.0"
-# Hashing and identity: downloads, library verification, mod fingerprints.
 sha1_smol = "1.0.1"
 sha2 = "0.11.1"
 
