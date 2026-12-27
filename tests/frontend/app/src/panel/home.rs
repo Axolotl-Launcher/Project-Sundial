@@ -6,15 +6,15 @@ use axlauncher_ui::{AppContext, Palette, WindowOptions, kit};
 use gpui::{TestAppContext, VisualTestContext};
 
 #[cfg(debug_assertions)]
-fn home_window(
+pub(super) fn home_window(
     app: &TestAppContext,
-    snapshot: crate::StartupSnapshot,
+    startup: crate::Startup,
 ) -> gpui::Result<(VisualTestContext, gpui::Entity<RootView>)> {
     let (handle, view) = axlauncher_ui::test_window!(app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
+            cx.new(|cx| RootView::new(startup, window, cx))
         })
     })?;
     Ok((VisualTestContext::from_window(handle, app), view))
@@ -46,7 +46,7 @@ fn welcome_cover_leads_to_the_instance_library_and_discover() -> gpui::Result<()
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (mut test, view) = home_window(&app, snapshot)?;
+    let (mut test, view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
     for (width, palette) in [(1200., Palette::Dark), (720., Palette::Light)] {
         test.simulate_resize(axlauncher_ui::size(px(width), px(640.)));
         test.update(|_, cx| palette.apply(cx));
@@ -92,7 +92,7 @@ fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
     let day = stats::calendar::tests::seed_calendar(&data);
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (mut test, view) = home_window(&app, snapshot)?;
+    let (mut test, view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
     view.update(&mut test, |root, cx| {
         root.home.widgets.calendar_day = Some(day);
         root.refresh_home(false, cx);
@@ -250,58 +250,6 @@ fn check_feed_scroll(
 
 #[cfg(debug_assertions)]
 #[test]
-fn recent_rows_pass_the_wheel_to_home_at_the_edge_or_when_the_list_fits() -> gpui::Result<()> {
-    use axlauncher_state::profile::{self, Game};
-    use axlauncher_storage::{DataDir, DataPath};
-    let root = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(root.path())?;
-    let profiles = data.path(DataPath::Profiles);
-    for name in ["One", "Two", "Three", "Four", "Five"] {
-        profile::create(profiles, name, Game::new("1.21.1"))?;
-    }
-    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
-    let app = TestAppContext::single();
-    let (mut test, view) = home_window(&app, snapshot)?;
-    let draw = |test: &mut VisualTestContext| {
-        test.run_until_parked();
-        test.update(|w, cx| w.draw(cx).clear(cx));
-    };
-    test.simulate_resize(axlauncher_ui::size(px(720.), px(560.)));
-    draw(&mut test);
-    let rows = test.debug_bounds("home-recent-content").unwrap();
-    let position = rows.origin + gpui::point(px(50.), px(30.));
-    let wheel = |position, delta| gpui::ScrollEvent {
-        position,
-        delta,
-        ..Default::default()
-    };
-    let down = gpui::ScrollDelta::Lines(gpui::point(0., -3.));
-    for delta in [
-        down,
-        gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-500.))),
-    ] {
-        test.simulate_event(wheel(position, delta));
-        draw(&mut test);
-        assert_eq!(view.read_with(&test, |v, _| v.home.scroll.offset()), px(0.));
-        assert!(test.debug_bounds("home-recent-content").unwrap().top() < rows.top());
-    }
-    test.simulate_event(wheel(position, down));
-    draw(&mut test);
-    assert!(view.read_with(&test, |v, _| v.home.scroll.offset()) > px(0.));
-    view.update(&mut test, |v, _| v.home.scroll.reset());
-    test.simulate_resize(axlauncher_ui::size(px(1250.), px(1050.)));
-    draw(&mut test);
-    assert_eq!(view.read_with(&test, |v, _| v.home.scroll.offset()), px(0.));
-    let position = test.debug_bounds("home-recent-content").unwrap().center();
-    test.simulate_event(wheel(position, down));
-    draw(&mut test);
-    assert!(view.read_with(&test, |v, _| v.home.scroll.offset()) > px(0.));
-    app.quit();
-    Ok(())
-}
-
-#[cfg(debug_assertions)]
-#[test]
 fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
     use axlauncher_state::profile::{self, Game};
     use axlauncher_storage::{DataDir, DataPath};
@@ -312,7 +260,7 @@ fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
     let second = profile::create(profiles, "Second", Game::new("1.20.4"))?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (mut test, view) = home_window(&app, snapshot)?;
+    let (mut test, view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
     test.simulate_resize(axlauncher_ui::size(px(1250.), px(850.)));
     view.update(&mut test, |root, cx| {
         use crate::panel::instances::InstanceOperation;
@@ -357,7 +305,7 @@ fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
 #[cfg(debug_assertions)]
 fn assert_tab_alignment(test: &mut VisualTestContext) {
     let tabs = test.debug_bounds("home-tabs-track").unwrap();
-    let rows = test.debug_bounds("home-recent-content").unwrap();
+    let rows = test.debug_bounds("home-quick-content").unwrap();
     assert_eq!(tabs.left(), rows.left());
     assert_eq!(tabs.size.height, px(38.));
 }

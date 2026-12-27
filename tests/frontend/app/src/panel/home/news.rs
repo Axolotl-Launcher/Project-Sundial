@@ -19,7 +19,7 @@ impl axlauncher_ui::Render for PendingHome {
 
 #[cfg(debug_assertions)]
 #[test]
-fn loading_news_ends_at_the_last_card_below_the_recent_rows() -> gpui::Result<()> {
+fn loading_news_ends_at_the_last_card_below_the_quick_rows() -> gpui::Result<()> {
     use axlauncher_ui::{Palette, WindowOptions, kit, size};
     use gpui::{TestAppContext, VisualTestContext};
 
@@ -44,7 +44,7 @@ fn loading_news_ends_at_the_last_card_below_the_recent_rows() -> gpui::Result<()
                 .max_by(|a, b| a.partial_cmp(b).unwrap())
                 .unwrap()
         });
-        let items = window.debug_bounds("home-recent-loading").unwrap();
+        let items = window.debug_bounds("home-quick-loading").unwrap();
         let news = window.debug_bounds("news-loading").unwrap();
         assert!(items.bottom() <= news.top() && items.size.height >= px(210.));
         assert_eq!(news.size.width, px(width));
