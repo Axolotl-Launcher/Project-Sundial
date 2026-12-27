@@ -18,11 +18,15 @@ use super::launch::{self, HERO};
 use super::picker::Placement;
 use super::{Geometry, RootView};
 
+pub(in crate::panel) type BrowseResources =
+    fn(&mut RootView, &mut axlauncher_ui::Window, &mut Context<'_, RootView>);
+
 impl RootView {
     pub(super) fn home_hero(
         &self,
         geometry: Geometry,
         progress: f32,
+        browse: BrowseResources,
         cx: &mut Context<'_, Self>,
     ) -> Div {
         let frame = div()
@@ -54,7 +58,7 @@ impl RootView {
             .pb(px(if compact { 24. } else { 42. }))
             .opacity(leaving);
         let Some(instance) = instance else {
-            return frame.child(self.home_empty(content, empty_library, geometry, cx));
+            return frame.child(self.home_empty(content, empty_library, geometry, browse, cx));
         };
         let content = content
             .gap(px(if compact { 28. } else { 64. }))
@@ -165,6 +169,7 @@ impl RootView {
         content: Div,
         empty_library: bool,
         geometry: Geometry,
+        browse: BrowseResources,
         cx: &Context<'_, Self>,
     ) -> Div {
         let size = geometry.name;
@@ -179,8 +184,8 @@ impl RootView {
             .debug_selector(|| "home-empty-primary".into())
             .icon(DesignIcon::LibraryBig)
             .on_click(cx.listener(|view, _, window, cx| view.show_instances(window, cx)));
-        let browse =
-            empty_library.then(|| Self::browse_resources_button(cx).when(compact, |b| b.px_3()));
+        let browse = empty_library
+            .then(|| Self::browse_resources_button(browse, cx).when(compact, |b| b.px_3()));
         let heading = v_flex()
             .gap_3()
             .pr(px(60.))
@@ -209,7 +214,10 @@ impl RootView {
         )
     }
 
-    fn browse_resources_button(cx: &Context<'_, Self>) -> axlauncher_ui::Button {
+    fn browse_resources_button(
+        browse: BrowseResources,
+        cx: &Context<'_, Self>,
+    ) -> axlauncher_ui::Button {
         super::dock_button(library::button(
             "home-empty-browse",
             library::Tone::Normal,
@@ -218,8 +226,8 @@ impl RootView {
         .debug_selector(|| "home-empty-browse".into())
         .icon(DesignIcon::Compass)
         .label(tr(cx, "home.empty.browse"))
-        .on_click(cx.listener(|view, _, window, cx| {
-            view.browse_resources(window, cx);
+        .on_click(cx.listener(move |view, _, window, cx| {
+            browse(view, window, cx);
         }))
     }
 }

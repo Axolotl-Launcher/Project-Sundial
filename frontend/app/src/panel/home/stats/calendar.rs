@@ -116,113 +116,110 @@ fn heat_color(level: usize, cx: &App) -> Hsla {
     }
 }
 
-pub(super) fn day_details(
-    root: &RootView,
-    date: Date,
-    seconds: u64,
-    cx: &Context<'_, RootView>,
-) -> Div {
-    let heading = h_flex()
-        .h(px(21.))
-        .gap_2()
-        .child(
-            div()
-                .text_sm()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(date.strftime(tr(cx, "home.day-instances")).to_string()),
-        )
-        .child(
-            div()
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .child(crate::i18n::interpolate(
-                    tr(cx, "home.day-minutes"),
-                    &[("minutes", &seconds.div_ceil(60).to_string())],
-                )),
-        )
-        .child(div().flex_1())
-        .child(
-            h_flex()
-                .gap(px(3.))
-                .text_xs()
-                .text_color(cx.theme().muted_foreground)
-                .child(tr(cx, "home.less"))
-                .children((0..5).map(|level| {
-                    div()
-                        .size(px(10.))
-                        .rounded(px(3.))
-                        .bg(heat_color(level, cx))
-                }))
-                .child(tr(cx, "home.more-play")),
-        );
-    info::footer(cx)
-        .mx(px(-14.))
-        .mb(px(-14.))
-        .px(px(14.))
-        .mt_auto()
-        .gap(px(2.))
-        .child(heading)
-        .child(daily_instances(root, date, cx))
-}
-
-fn daily_instances(root: &RootView, date: Date, cx: &Context<'_, RootView>) -> Div {
-    let entries = root.home.stats.played_on(date, root.instances.entries());
-    let Some(&(instance, seconds)) = entries.first() else {
-        return h_flex()
-            .h(px(34.))
-            .text_xs()
-            .text_color(cx.theme().muted_foreground)
-            .debug_selector(|| "calendar-no-play".into())
-            .child(tr(cx, "home.no-play-day"));
-    };
-    let action = root
-        .library_play(instance, false, cx)
-        .min_w(px(28.))
-        .size(px(28.))
-        .px_0()
-        .content_gap(px(0.))
-        .label("");
-    let row = day_row(root, instance, seconds, cx).child(action);
-    if entries.len() == 1 {
-        return row;
+impl RootView {
+    pub(super) fn day_details(&self, date: Date, seconds: u64, cx: &Context<'_, RootView>) -> Div {
+        let heading = h_flex()
+            .h(px(21.))
+            .gap_2()
+            .child(
+                div()
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(date.strftime(tr(cx, "home.day-instances")).to_string()),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(crate::i18n::interpolate(
+                        tr(cx, "home.day-minutes"),
+                        &[("minutes", &seconds.div_ceil(60).to_string())],
+                    )),
+            )
+            .child(div().flex_1())
+            .child(
+                h_flex()
+                    .gap(px(3.))
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(tr(cx, "home.less"))
+                    .children((0..5).map(|level| {
+                        div()
+                            .size(px(10.))
+                            .rounded(px(3.))
+                            .bg(heat_color(level, cx))
+                    }))
+                    .child(tr(cx, "home.more-play")),
+            );
+        info::footer(cx)
+            .mx(px(-14.))
+            .mb(px(-14.))
+            .px(px(14.))
+            .mt_auto()
+            .gap(px(2.))
+            .child(heading)
+            .child(self.daily_instances(date, cx))
     }
-    row.child(
-        library::button("calendar-browse-day", library::Tone::Plain, cx)
-            .debug_selector(|| "calendar-browse-day".into())
-            .h(px(28.))
-            .px_2()
-            .text_sm()
-            .label(tr(cx, "home.browse-day"))
-            .on_click(cx.listener(move |_, _, window, cx| open_day(date, window, cx))),
-    )
-}
 
-fn day_row(
-    root: &RootView,
-    instance: &axlauncher_core::desktop::instance_model::Instance,
-    seconds: u64,
-    cx: &axlauncher_ui::App,
-) -> Div {
-    h_flex()
-        .h(px(34.))
-        .gap_2()
-        .flex_shrink_0()
-        .child(root.calendar_icon(instance, cx))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .truncate()
-                .text_sm()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(instance.name().to_owned()),
-        )
-        .child(
-            div()
+    fn daily_instances(&self, date: Date, cx: &Context<'_, RootView>) -> Div {
+        let entries = self.home.stats.played_on(date, self.instances.entries());
+        let Some(&(instance, seconds)) = entries.first() else {
+            return h_flex()
+                .h(px(34.))
                 .text_xs()
                 .text_color(cx.theme().muted_foreground)
-                .child(duration(seconds)),
+                .debug_selector(|| "calendar-no-play".into())
+                .child(tr(cx, "home.no-play-day"));
+        };
+        let action = self
+            .library_play(instance, false, cx)
+            .min_w(px(28.))
+            .size(px(28.))
+            .px_0()
+            .content_gap(px(0.))
+            .label("");
+        let row = self.day_row(instance, seconds, cx).child(action);
+        if entries.len() == 1 {
+            return row;
+        }
+        row.child(
+            library::button("calendar-browse-day", library::Tone::Plain, cx)
+                .debug_selector(|| "calendar-browse-day".into())
+                .h(px(28.))
+                .px_2()
+                .text_sm()
+                .label(tr(cx, "home.browse-day"))
+                .on_click(cx.listener(move |_, _, window, cx| open_day(date, window, cx))),
         )
+    }
+
+    fn day_row(
+        &self,
+        instance: &axlauncher_core::desktop::instance_model::Instance,
+        seconds: u64,
+        cx: &axlauncher_ui::App,
+    ) -> Div {
+        h_flex()
+            .h(px(34.))
+            .gap_2()
+            .flex_shrink_0()
+            .child(self.calendar_icon(instance, cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_sm()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(instance.name().to_owned()),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(cx.theme().muted_foreground)
+                    .child(duration(seconds)),
+            )
+    }
 }
 
 fn open_day(date: Date, window: &mut Window, cx: &mut Context<'_, RootView>) {
@@ -237,7 +234,7 @@ fn open_day(date: Date, window: &mut Window, cx: &mut Context<'_, RootView>) {
             .children(
                 entries
                     .into_iter()
-                    .map(|(instance, seconds)| day_row(root, instance, seconds, cx)),
+                    .map(|(instance, seconds)| root.day_row(instance, seconds, cx)),
             );
         dialog
             .title(format!("{date} · {}", tr(cx, "home.calendar")))

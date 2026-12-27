@@ -173,12 +173,7 @@ impl RootView {
                 today,
                 cx,
             ))
-            .child(calendar::day_details(
-                self,
-                selected,
-                self.home.stats.at(selected),
-                cx,
-            ))
+            .child(self.day_details(selected, self.home.stats.at(selected), cx))
     }
 
     pub(super) fn insights(&self, today: Date, cx: &Context<'_, Self>) -> Div {

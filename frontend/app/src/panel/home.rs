@@ -220,6 +220,7 @@ impl RootView {
     pub(super) fn render_home(
         &mut self,
         open: OpenArticle,
+        browse: hero::BrowseResources,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
@@ -231,7 +232,7 @@ impl RootView {
             sections,
         } = self.home.scroll.frame(window, cx);
         let sections = sections
-            .child(self.home_hero(geometry, progress, cx))
+            .child(self.home_hero(geometry, progress, browse, cx))
             .child(self.home_info(geometry, window, cx))
             .child(self.home_news(open, geometry, news_visible, window, cx));
         div()

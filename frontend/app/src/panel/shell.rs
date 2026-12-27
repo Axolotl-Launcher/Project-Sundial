@@ -273,7 +273,9 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> Vec<AnyElement> {
         match self.page {
-            Page::Home => vec![self.render_home(Self::article_link(cx), window, cx)],
+            Page::Home => {
+                vec![self.render_home(Self::article_link(cx), Self::browse_resources, window, cx)]
+            }
             Page::Article => self.article_body().into_iter().collect(),
             Page::Instances => vec![self.render_instances(window, cx)],
             Page::Screenshots => vec![self.screenshots.clone().into_any_element()],
