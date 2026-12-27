@@ -6,10 +6,31 @@ use axlauncher_ui::{AppContext, Palette, WindowOptions, kit};
 use gpui::{TestAppContext, VisualTestContext};
 
 #[cfg(debug_assertions)]
+pub(super) fn wait_for_accounts(app: &TestAppContext, view: &axlauncher_ui::Entity<RootView>) {
+    use std::time::{Duration, Instant};
+
+    // The runtime reads accounts asynchronously after GPUI parks. Until that
+    // read finishes, Home's launch button animates its busy state and quick
+    // play stays disabled, so wait before interacting or measuring idle frames.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        app.run_until_parked();
+        if !app.read(|cx| view.read(cx).accounts.read(cx).account_selection_pending()) {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "initial account read did not finish"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[cfg(debug_assertions)]
 #[test]
 fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
     let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
@@ -21,7 +42,7 @@ fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
     })?;
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(axlauncher_ui::size(px(1512.), px(1050.)));
-    test.run_until_parked();
+    wait_for_accounts(&app, &view);
     test.update(|w, cx| w.draw(cx).clear(cx));
     assert!(test.debug_bounds("account-capsule").is_none());
     let info = test.debug_bounds("home.section.info").unwrap();
@@ -176,7 +197,7 @@ fn overflowing_recent_rows_own_the_wheel_until_the_list_fits() -> gpui::Result<(
     use axlauncher_state::profile::{self, Game};
     use axlauncher_storage::{DataDir, DataPath};
     let root = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(root.path())?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
     let profiles = data.path(DataPath::Profiles);
     for name in ["One", "Two", "Three", "Four", "Five"] {
         profile::create(profiles, name, Game::new("1.21.1"))?;
@@ -196,6 +217,7 @@ fn overflowing_recent_rows_own_the_wheel_until_the_list_fits() -> gpui::Result<(
         test.update(|w, cx| w.draw(cx).clear(cx));
     };
     test.simulate_resize(axlauncher_ui::size(px(720.), px(560.)));
+    wait_for_accounts(&app, &view);
     draw(&mut test);
     let rows = test.debug_bounds("home-recent-content").unwrap();
     let position = rows.origin + gpui::point(px(50.), px(30.));
@@ -233,7 +255,7 @@ fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
     use axlauncher_state::profile::{self, Game};
     use axlauncher_storage::{DataDir, DataPath};
     let root = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(root.path())?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
     let profiles = data.path(DataPath::Profiles);
     let first = profile::create(profiles, "First", Game::new("1.21.1"))?;
     let second = profile::create(profiles, "Second", Game::new("1.20.4"))?;
@@ -248,6 +270,7 @@ fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
     })?;
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(axlauncher_ui::size(px(1250.), px(850.)));
+    wait_for_accounts(&app, &view);
     view.update(&mut test, |root, cx| {
         use crate::panel::instances::InstanceOperation;
         root.select_instance(first.clone(), cx);

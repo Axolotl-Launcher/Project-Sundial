@@ -21,6 +21,7 @@ use gpui::{Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, Window}
 use super::*;
 
 fn with_home(data: DataDir, check: impl FnOnce(&mut VisualTestContext, Entity<RootView>)) {
+    let data = data.with_isolated_accounts();
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data)).unwrap();
     let app = TestAppContext::single();
     let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
@@ -33,7 +34,7 @@ fn with_home(data: DataDir, check: impl FnOnce(&mut VisualTestContext, Entity<Ro
     .unwrap();
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(axlauncher_ui::size(px(1250.), px(1050.)));
-    test.run_until_parked();
+    super::super::tests::wait_for_accounts(&app, &view);
     test.update(|w, cx| w.draw(cx).clear(cx));
     check(&mut test, view);
     app.quit();
