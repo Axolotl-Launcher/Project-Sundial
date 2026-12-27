@@ -33,7 +33,7 @@ fn with_home(data: DataDir, check: impl FnOnce(&mut VisualTestContext, Entity<Ro
     .unwrap();
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(axlauncher_ui::size(px(1250.), px(1050.)));
-    test.run_until_parked();
+    super::super::tests::wait_for_accounts(&app, &view);
     test.update(|w, cx| w.draw(cx).clear(cx));
     check(&mut test, view);
     app.quit();

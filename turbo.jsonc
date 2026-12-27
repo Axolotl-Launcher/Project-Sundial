@@ -20,6 +20,7 @@
     "build": {
       "cache": false,
       "env": ["CARGO_PROFILE_*", "AXLAUNCHER_MACOS_SIGN_IDENTITY"],
+      "passThroughEnv": ["CURSEFORGE_API_KEY"],
       "outputs": []
     },
     "dev": {

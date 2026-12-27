@@ -6,6 +6,25 @@ use axlauncher_ui::{AppContext, Palette, WindowOptions, kit};
 use gpui::{TestAppContext, VisualTestContext};
 
 #[cfg(debug_assertions)]
+pub(super) fn wait_for_accounts(app: &TestAppContext, view: &axlauncher_ui::Entity<RootView>) {
+    use std::time::{Duration, Instant};
+
+    // The desktop runtime can still be reading accounts after GPUI has parked.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        app.run_until_parked();
+        if !app.read(|cx| view.read(cx).accounts.read(cx).account_selection_pending()) {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "initial account read did not finish"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[cfg(debug_assertions)]
 #[test]
 fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
