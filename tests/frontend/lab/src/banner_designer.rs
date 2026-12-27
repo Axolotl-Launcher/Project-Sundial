@@ -41,7 +41,7 @@ impl BannerDesigner {
 fn open_designer(
     app: &TestAppContext,
 ) -> gpui::Result<(VisualTestContext, Entity<BannerDesigner>)> {
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(app, |cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
         set_interface_locale("en-US", cx);
