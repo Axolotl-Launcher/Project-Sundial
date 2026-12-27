@@ -24,10 +24,8 @@ impl<Net: Network> Transfer<'_, Net> {
             && self.hedges_allowed()
             && self.network.download_estimate(self.source).cold_loss
         {
-            return timed(&self.signal, request, Duration::from_millis(1500), || {
-                self.timeout("asset sample timed out")
-            })
-            .await;
+            let timeout = || self.timeout("asset sample timed out");
+            return timed(&self.signal, request, Duration::from_millis(1500), timeout).await;
         }
         Ok(request.await)
     }
