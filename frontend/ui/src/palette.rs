@@ -104,9 +104,9 @@ impl Palette {
         let list = self.list_colors();
         let theme = &mut config.colors;
         theme.background = solid(colors.workspace);
-        theme.title_bar = Some(colors.chrome().into());
+        theme.title_bar = solid(colors.sidebar);
         theme.title_bar_border = solid(colors.panel_edge);
-        theme.sidebar = Some(colors.chrome().into());
+        theme.sidebar = theme.title_bar.clone();
         theme.sidebar_border = solid(colors.panel_edge);
         theme.sidebar_foreground = solid(colors.icon_button_foreground);
         theme.sidebar_accent = solid(colors.nav_selected);

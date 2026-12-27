@@ -14,49 +14,25 @@ use super::{RootView, recent::version_text};
 use crate::i18n::tr;
 
 pub(super) enum Placement {
-    Hero(Pixels),
+    Hero(Pixels, f32),
     Pinned,
 }
 
 impl Placement {
-    fn trigger(self, instance: &Instance, cx: &axlauncher_ui::App) -> Button {
-        let (id, size, weight, side, glyph, gap) = match self {
-            Self::Hero(size) => (
-                "home-instance-picker",
-                size,
-                FontWeight::EXTRA_BOLD,
-                44.,
-                28.,
-                16.,
-            ),
-            Self::Pinned => (
-                "home-pinned-picker",
-                px(18.),
-                FontWeight::BOLD,
-                28.,
-                18.,
-                8.,
-            ),
+    fn trigger(&self, instance: &Instance, cx: &App) -> Button {
+        let (id, side, glyph) = match self {
+            Self::Hero(..) => ("home-instance-picker", 44., 28.),
+            Self::Pinned => ("home-pinned-picker", 28., 18.),
         };
-        let name = div()
-            .debug_selector(|| "home-instance-name".into())
-            .min_w_0()
-            .truncate()
-            .text_size(size)
-            .line_height(size * 1.2)
-            .font_weight(weight)
-            .text_color(cx.theme().foreground)
-            .child(instance.name().to_owned());
+        let hero = matches!(self, Self::Hero(..));
+        let fill = axlauncher_ui::SurfaceLevels::current(cx).card;
         let arrow = h_flex()
             .debug_selector(|| "home-instance-arrow".into())
             .size(px(side))
             .flex_shrink_0()
             .justify_center()
             .rounded_full()
-            .bg(axlauncher_ui::SurfaceLevels::current(cx).card)
-            .shadow(axlauncher_ui::control_shadow(cx))
-            .border_1()
-            .border_color(cx.theme().border)
+            .bg(if hero { fill.opacity(0.48) } else { fill })
             .child(
                 Icon::new(DesignIcon::ChevronDown)
                     .size(px(glyph))
@@ -70,16 +46,44 @@ impl Placement {
                 instance.name()
             ))
             .debug_selector(move || id.into())
-            .h((size * 1.2).max(px(side)))
+            .h(px(side))
             .min_w_0()
             .max_w_full()
             .p_0()
-            .rounded(px(12.))
-            .child(h_flex().min_w_0().gap(px(gap)).child(name).child(arrow))
+            .rounded(px(if hero { 22. } else { 12. }))
+            .when(hero, |button| button.w(px(side)))
+            .when(!hero, |button| {
+                button.child(
+                    h_flex().min_w_0().gap(px(8.)).child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(18.))
+                            .line_height(px(21.6))
+                            .font_weight(FontWeight::BOLD)
+                            .text_color(cx.theme().foreground)
+                            .child(instance.name().to_owned()),
+                    ),
+                )
+            })
+            .child(arrow)
     }
 }
 
 impl RootView {
+    fn open_titles(&mut self, cx: &mut Context<'_, Self>) {
+        let titles = &mut self.home.titles;
+        if !titles.open && !titles.confirmed && self.instances.entries().nth(1).is_some() {
+            titles.start_name = self
+                .instances
+                .selected()
+                .map_or("", Instance::name)
+                .to_owned();
+            titles.open = true;
+            cx.notify();
+        }
+    }
+
     pub(super) fn instance_picker(
         &self,
         instance: &Instance,
@@ -91,7 +95,40 @@ impl RootView {
         let dropdown = quiet_dropdown(trigger, Anchor::TopLeft, false, move |menu, window, cx| {
             Self::open_picker(&root, menu, window, cx)
         });
-        h_flex().min_w_0().child(dropdown).into_any_element()
+        let Placement::Hero(size, reveal) = placement else {
+            return h_flex().min_w_0().child(dropdown).into_any_element();
+        };
+        let hover = cx.listener(|view, over: &bool, _, _| {
+            view.home.titles.confirmed &= *over;
+        });
+        h_flex()
+            .min_w_0()
+            .gap(px(16.))
+            .child(
+                div()
+                    .id("home-title-name")
+                    .debug_selector(|| "home-instance-name".into())
+                    .min_w_0()
+                    .max_w(size * super::TITLE_WIDTH_EM)
+                    .truncate()
+                    .text_size(size)
+                    .line_height(size * 1.2)
+                    .font_weight(FontWeight::EXTRA_BOLD)
+                    .text_color(cx.theme().foreground)
+                    .cursor_pointer()
+                    .opacity(f32::from(!self.home.titles.open))
+                    .child(instance.name().to_owned())
+                    .on_hover(hover)
+                    .on_mouse_move(cx.listener(|view, _, _, cx| view.open_titles(cx))),
+            )
+            .child(
+                div()
+                    .size(px(44.))
+                    .flex_shrink_0()
+                    .opacity(1. - reveal)
+                    .when(reveal < 1., |slot| slot.child(dropdown)),
+            )
+            .into_any_element()
     }
 
     fn open_picker(
@@ -132,7 +169,8 @@ impl RootView {
             .subtitle(version_text(entry, cx))
             .checked(self.instances.is_selected(&path))
             .on_click(Self::tile_handler(owner, move |view, _, cx| {
-                view.select_instance(path.clone(), cx)
+                view.close_titles(cx);
+                view.choose_title(path.clone(), 0, cx)
             }))
     }
 }

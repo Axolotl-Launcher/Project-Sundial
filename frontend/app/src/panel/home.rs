@@ -14,6 +14,8 @@ use crate::i18n::tr;
 
 use super::RootView;
 
+mod scroll_list;
+use scroll_list::{scroll_list, scrollbar};
 mod hero;
 mod info;
 mod inventory;
@@ -21,12 +23,12 @@ mod launch;
 mod news;
 mod picker;
 mod quick;
-mod quick_play;
 mod recent;
 mod scroll;
 mod servers;
 mod stats;
 mod sticky;
+mod titles;
 mod widgets;
 
 pub(super) type OpenArticle = std::rc::Rc<dyn Fn(&str, &mut Window, &mut axlauncher_ui::App)>;
@@ -38,6 +40,8 @@ const COMPACT_WIDTH: Pixels = px(1000.);
 const SWITCHER_END: Pixels = px(14.);
 const NAME_TEXT_MIN: Pixels = px(30.);
 const NAME_TEXT_MAX: Pixels = px(56.);
+const TITLE_GUTTER: Pixels = px(16.);
+const TITLE_WIDTH_EM: f32 = 12.;
 const SWITCHER_CELL: Pixels = px(42.);
 
 /// One of Home's three stacked sections, in scrolling order.
@@ -101,8 +105,10 @@ impl Section {
 struct WidgetLayout {
     saving: bool,
     editing: bool,
-    month: Option<jiff::civil::Date>,
+    calendar_day: Option<jiff::civil::Date>,
     table: bool,
+    pinned_list: bool,
+    pinned_scroll: axlauncher_ui::ScrollHandle,
 }
 
 /// Quick Play data, page content and scroll position.
@@ -115,11 +121,13 @@ pub(super) struct HomeState {
     widgets: WidgetLayout,
     stats: stats::Stats,
     scroll: scroll::Scroll,
+    titles: titles::Titles,
 }
 
 impl HomeState {
     pub(super) fn reset_scroll(&mut self) {
         self.scroll.reset();
+        self.titles = titles::Titles::default();
     }
 
     pub(super) fn new(cx: &mut axlauncher_ui::App) -> Self {
@@ -132,6 +140,7 @@ impl HomeState {
             widgets: WidgetLayout::default(),
             stats: stats::Stats::default(),
             scroll: scroll::Scroll::default(),
+            titles: titles::Titles::default(),
         }
     }
 }
@@ -147,17 +156,19 @@ struct Geometry {
 }
 
 impl Geometry {
+    fn heading_top(self) -> Pixels {
+        px(if self.inset < INSET { 40. } else { 84. })
+    }
+
     fn section(self, window: &Window) -> (Div, Pixels) {
         let layout = axlauncher_ui::PageLayout::new(window);
-        let right = self.inset + px(68.);
-        let width = layout.content_width() + layout.inset() * 2. - self.inset - right;
+        let inset = self.inset.max(SWITCHER_END + SWITCHER_CELL + px(16.));
+        let width = layout.content_width() + layout.inset() * 2. - inset * 2.;
         let section = v_flex()
             .w_full()
-            .min_h(self.page)
             .flex_shrink_0()
             .pt(sticky::HEIGHT + px(36.))
-            .pl(self.inset)
-            .pr(right)
+            .px(inset)
             .pb_8();
         (section, width)
     }
@@ -178,6 +189,19 @@ impl Geometry {
 }
 
 impl RootView {
+    pub(super) fn fade_home_exit(mut page: Div, cx: &axlauncher_ui::App) -> Div {
+        // GPUI applies inherited opacity to each layer, which weakens the cover wash.
+        let opacity = page.style().opacity.take().unwrap_or(1.);
+        let shade = cx.theme().background.opacity(1. - opacity);
+        page.child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded_tl(axlauncher_ui::PAGE_RADIUS)
+                .bg(shade),
+        )
+    }
+
     fn home_preferences(&self) -> HomePreferences {
         self.settings.as_ref().map(|s| s.home()).unwrap_or_default()
     }
@@ -217,6 +241,7 @@ impl RootView {
     pub(super) fn render_home(
         &mut self,
         open: OpenArticle,
+        browse: hero::BrowseResources<Self>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
@@ -228,7 +253,7 @@ impl RootView {
             sections,
         } = self.home.scroll.frame(window, cx);
         let sections = sections
-            .child(self.home_hero(geometry, progress, cx))
+            .child(self.home_hero(geometry, progress, browse, window, cx))
             .child(self.home_info(geometry, window, cx))
             .child(self.home_news(open, geometry, news_visible, window, cx));
         div()
@@ -293,6 +318,7 @@ impl RootView {
         geometry: Geometry,
         cx: &mut Context<'_, Self>,
     ) {
+        self.close_titles(cx);
         let update = self
             .home
             .scroll
@@ -305,6 +331,24 @@ impl RootView {
             cx.notify();
         }
     }
+}
+
+fn hero_button(button: Button) -> Button {
+    dock_button(button)
+        .h(px(48.))
+        .px(px(23.))
+        .icon_size(px(20.))
+        .text_size(px(17.))
+}
+
+pub(super) fn dock_button(button: Button) -> Button {
+    button
+        .h(px(44.))
+        .rounded(px(12.))
+        .px(px(20.))
+        .text_size(px(15.))
+        .icon_size(px(17.))
+        .content_gap(px(8.))
 }
 
 /// A section's large heading.

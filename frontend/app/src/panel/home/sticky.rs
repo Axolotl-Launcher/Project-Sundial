@@ -5,7 +5,10 @@
 
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{ActiveTheme, App, Context, Div, Pixels, div, h_flex, px, v_flex};
+use axlauncher_ui::{
+    ActiveTheme, App, Context, Div, PAGE_RADIUS, Pixels, div, h_flex, linear_color_stop,
+    linear_gradient, px, v_flex,
+};
 
 use crate::i18n::{interpolate, tr};
 use crate::panel::accounts::{AccountPlacement, account_block};
@@ -28,6 +31,46 @@ pub(super) fn reveal(progress: f32) -> f32 {
 }
 
 impl RootView {
+    fn pinned_cover(&self, instance: &Instance, cx: &App) -> Div {
+        let image = self.instance_cover(instance);
+        let base = cx.theme().background;
+        let edge = base.opacity(0.94);
+        let center = base.opacity(if cx.theme().is_dark() { 0.56 } else { 0.75 });
+        self.track_cover(div(), instance)
+            .absolute()
+            .inset_0()
+            .debug_selector(|| "home-pinned-cover".into())
+            .child(
+                image
+                    .absolute()
+                    .inset_0()
+                    .size_full()
+                    .min_w_full()
+                    .max_w_full()
+                    .min_h_full()
+                    .max_h_full()
+                    .rounded_tl(PAGE_RADIUS),
+            )
+            .child(
+                h_flex().absolute().inset_0().children(
+                    [(edge, center), (center, edge)]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, (from, to))| {
+                            div()
+                                .flex_1()
+                                .h_full()
+                                .when(index == 0, |v| v.rounded_tl(PAGE_RADIUS))
+                                .bg(linear_gradient(
+                                    90.,
+                                    linear_color_stop(from, 0.),
+                                    linear_color_stop(to, 1.),
+                                ))
+                        }),
+                ),
+            )
+    }
+
     pub(super) fn home_sticky(
         &self,
         geometry: Geometry,
@@ -67,6 +110,7 @@ impl RootView {
                 .right_0()
                 .top(-RISE * (1. - shown))
                 .h(HEIGHT)
+                .rounded_tl(PAGE_RADIUS)
                 .px(geometry.inset)
                 .gap_6()
                 .bg(cx.theme().background)
@@ -74,6 +118,7 @@ impl RootView {
                 .border_color(cx.theme().border)
                 .opacity(shown)
                 .occlude()
+                .child(self.pinned_cover(instance, cx))
                 .child(identity)
                 .child(actions),
         )

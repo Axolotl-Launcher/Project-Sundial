@@ -22,7 +22,7 @@ impl SidebarFixture {
     fn tile(&self, page: Page, cx: &Context<'_, Self>) -> axlauncher_ui::AnyElement {
         navigation_tile(
             ElementId::Name(page.navigation_id().into()),
-            page.icon(),
+            page.sidebar_icon(),
             page.label(cx),
             self.active == page,
             cx,
@@ -102,7 +102,7 @@ fn assert_rail_geometry(window: &Window) -> (Point<Pixels>, Point<Pixels>) {
         .find(|s| s.path().last() == Some(&rail_id))
         .unwrap()
         .bounds();
-    assert_eq!(rail.size.width, px(82.));
+    assert_eq!(rail.size.width, px(72.));
 
     let nav_buttons: Vec<_> = snapshots
         .iter()
@@ -110,8 +110,9 @@ fn assert_rail_geometry(window: &Window) -> (Point<Pixels>, Point<Pixels>) {
         .collect();
     assert!(nav_buttons.len() >= 5);
     for button in &nav_buttons {
-        assert_eq!(button.bounds().size.width, px(62.));
-        assert_eq!(button.bounds().size.height, px(54.));
+        assert_eq!(button.bounds().size.width, px(60.));
+        assert_eq!(button.bounds().size.height, px(50.));
+        assert_eq!(button.bounds().center().x, rail.center().x);
     }
 
     let instances = tile_bounds(&snapshots, Page::Instances);
