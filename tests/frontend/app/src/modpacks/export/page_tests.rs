@@ -84,14 +84,14 @@ fn open(
     instance: Instance,
     services: ExportServices,
 ) -> (AnyWindowHandle, Entity<ExportPage>) {
-    app.update(|cx| {
+    axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         crate::i18n::set_language(LauncherLanguage::English, cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             ready_page(instance, services, window, cx)
         })
-        .unwrap()
     })
+    .unwrap()
 }
 
 /// A page on its first step whose snapshot has already arrived.

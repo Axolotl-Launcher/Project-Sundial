@@ -64,7 +64,7 @@ fn long_compatibility_lists_expand_and_collapse_per_project() -> gpui::Result<()
     use std::time::Duration;
 
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
         kit::open_window(WindowOptions::default(), cx, |_, cx| {

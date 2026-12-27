@@ -16,7 +16,7 @@ use axlauncher_ui::{
     px, size, v_virtual_list,
 };
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
-use std::{ops::Range, rc::Rc};
+use std::{collections::BTreeSet, ops::Range, rc::Rc};
 
 fn section_label(section: &Section, today: Date, cx: &App) -> String {
     match section {
@@ -55,6 +55,28 @@ impl Grid {
 const HEADER: Pixels = px(42.);
 
 impl Screenshots {
+    fn prepare_thumbnails<'a>(
+        &mut self,
+        rows: impl Iterator<Item = &'a Row>,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let indices: BTreeSet<_> = rows
+            .filter_map(|row| match row {
+                Row::Pictures(span) => self.visible.get(span.clone()),
+                Row::Heading(..) => None,
+            })
+            .flatten()
+            .copied()
+            .collect();
+        self.thumbnails.update(cx, |cache, cx| {
+            cache.prepare(
+                indices,
+                |i| self.gallery.screenshots[i].thumbnail(&self.events),
+                cx,
+            );
+        });
+    }
+
     pub(super) fn screenshot_grid(&self, layout: PageLayout, cx: &Context<'_, Self>) -> Div {
         let grid = Grid::new(layout);
         let rows = self.timeline.rows(self.visible.len(), grid.columns);

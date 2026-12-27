@@ -14,6 +14,10 @@ Test the smallest observable behavior that distinguishes success from failure.
 Prefer real code and local fixtures. Use doubles to isolate an external service
 or make timing deterministic. For policy checks, prefer the actual dependency
 graph, type or behavior over source snippets and exact documentation wording.
+Desktop Home tests isolate account storage and wait for the initial account read
+with `wait_for_accounts` before interacting with controls or measuring idle
+animation frames, since the launch button animates its busy state until the read
+finishes.
 
 ## Unit tests
 

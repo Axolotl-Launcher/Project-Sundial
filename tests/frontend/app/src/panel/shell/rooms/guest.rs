@@ -242,7 +242,7 @@ fn narrow_guest_retries_keep_the_hosts_node_without_offering_a_picker() -> gpui:
     let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Light.install(cx);
         axlauncher_ui::set_interface_locale("zh-TW", cx);
         cx.set_reduce_motion(true);

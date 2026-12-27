@@ -19,7 +19,7 @@ licence.
   failures must reach the UI), the `mod.rs` layout rule, the pull-request
   hygiene section, and the rules-hygiene meta-rules.
 - **Reference only:** the GPUI guide and the test-timer section. The
-  [gpui-kit skill](../skills/gpui-kit/SKILL.md) Coding Guides are normative
+  [gpui-kit skill](https://github.com/longbridge/gpui-kit/blob/v1.1.0/skills/gpui-kit/SKILL.md) Coding Guides are normative
   for UI work in this workspace. gpui-kit tracks Zed's `crates/gpui`, so the
   recorded GPUI material is the upstream fallback where the skill is silent.
 - **Skipped:** the `README.md` `> [!IMPORTANT]` hard rule (a Zed-internal PR

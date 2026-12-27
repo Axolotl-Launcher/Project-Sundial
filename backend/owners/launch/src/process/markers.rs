@@ -96,6 +96,7 @@ fn fragment<'a>(scanner: &mut ConsoleScanner, remaining: &'a str) -> (&'a str, b
         scanner.in_cdata = false;
         return (rest, false);
     }
+    let remaining = remaining.trim_start();
     if let Some(rest) = remaining.strip_prefix("<![CDATA[") {
         scanner.in_cdata = true;
         return (rest, false);

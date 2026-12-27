@@ -13,7 +13,7 @@ mod sidecar;
 mod upgrade;
 mod version_document;
 
-pub use content::ContentLocation;
+pub use content::{ContentLocation, NativeUpgradeSource};
 pub use discovery::{Discovery, Instance, SettingsState, discover, discover_candidates};
 pub use identification::{Game, Loader, LoaderKind};
 pub use mutations::{FolderEdits, record_playtime, record_session};

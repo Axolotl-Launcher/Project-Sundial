@@ -190,9 +190,15 @@ pub fn run(
             cx,
         );
         if let Some(relocation) = relocation {
-            workspace_relocation::open(cx, relocation, &startup.events, running, window_flush);
+            workspace_relocation::open(
+                cx,
+                relocation,
+                &startup.events,
+                Rc::clone(&running),
+                Rc::clone(&window_flush),
+            );
         } else {
-            open_main_window(cx, startup, &running, &window_flush);
+            open_main_window(cx, startup, running, window_flush, None);
         }
     });
 }
@@ -262,23 +268,63 @@ fn main_window_options(cx: &kit::App) -> WindowOptions {
 fn open_main_window(
     cx: &mut kit::App,
     startup: Startup,
-    lifecycle: &RefCell<DesktopLifecycle>,
-    flush_logs: &Rc<dyn Fn()>,
+    lifecycle: Rc<RefCell<DesktopLifecycle>>,
+    flush_logs: Rc<dyn Fn()>,
+    previous_window: Option<kit::AnyWindowHandle>,
 ) {
-    let window = kit::open_window(main_window_options(cx), cx, move |window, cx| {
+    let options = main_window_options(cx);
+    cx.spawn(async move |cx| {
+        let opened = cx.update(|cx| start_main_window(options, cx, startup));
+        finish_main_window_opening(cx, opened.await, lifecycle, flush_logs, previous_window);
+    })
+    .detach();
+}
+
+fn start_main_window(
+    options: kit::WindowOptions,
+    cx: &mut kit::App,
+    startup: Startup,
+) -> kit::Task<kit::Result<(kit::AnyWindowHandle, kit::Entity<RootView>)>> {
+    kit::open_window(options, cx, move |window, cx| {
         cx.new(|cx| RootView::new(startup, window, cx))
-    });
-    let mut lifecycle = lifecycle.borrow_mut();
-    if window.is_ok() {
-        lifecycle.observe(Stage::Ready, StageStatus::Ready);
-    } else {
-        lifecycle.observe(Stage::Ready, StageStatus::Failed);
-        if let Some(reaper) = lifecycle.begin_shutdown() {
-            tracing::error!("failed to open the Axolotl-2.0 window");
-            finish_app_exit(Some(reaper), || flush_logs());
+    })
+}
+
+fn finish_main_window_opening(
+    cx: &mut kit::AsyncApp,
+    opened: kit::Result<(kit::AnyWindowHandle, kit::Entity<RootView>)>,
+    lifecycle: Rc<RefCell<DesktopLifecycle>>,
+    flush_logs: Rc<dyn Fn()>,
+    previous_window: Option<kit::AnyWindowHandle>,
+) {
+    let error = match opened {
+        Ok(_) => {
+            lifecycle
+                .borrow_mut()
+                .observe(Stage::Ready, StageStatus::Ready);
+            if let Some(previous) = previous_window {
+                close_previous_window(cx, previous);
+            }
+            return;
         }
+        Err(error) => error,
+    };
+    tracing::error!(%error, "failed to open the Axolotl-2.0 window");
+    let reaper = {
+        let mut lifecycle = lifecycle.borrow_mut();
+        lifecycle.observe(Stage::Ready, StageStatus::Failed);
+        lifecycle.begin_shutdown()
+    };
+    if let Some(reaper) = reaper {
+        finish_app_exit(Some(reaper), || flush_logs());
     }
-    window.expect("failed to open the Axolotl-2.0 window");
+    cx.update(|cx| cx.quit());
+}
+
+fn close_previous_window(cx: &mut kit::AsyncApp, previous: kit::AnyWindowHandle) {
+    if let Err(error) = previous.update(cx, |_, window, _| window.remove_window()) {
+        tracing::warn!(%error, "could not close the previous window after opening the main window");
+    }
 }
 
 pub(crate) fn palette_for(theme: ThemeChoice) -> Palette {

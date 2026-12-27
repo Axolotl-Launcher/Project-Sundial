@@ -31,24 +31,9 @@ impl UpgradeEditor {
         target: &GameSelection,
         cx: &Context<'_, Self>,
     ) -> impl IntoElement + use<> {
-        let mut modes = h_flex().w_full().gap_2().flex_shrink_0();
-        for (replace, key, icon) in [
-            (false, "upgrade.copy", DesignIcon::Copy),
-            (true, "upgrade.original", DesignIcon::Archive),
-        ] {
-            let selected = self.in_place == replace;
-            modes = modes.child(
-                button(key, mode_tone(selected), cx)
-                    .flex_1()
-                    .h(px(42.))
-                    .icon(icon)
-                    .debug_selector(move || key.into())
-                    .toggled(selected)
-                    .label(tr(cx, key))
-                    .on_click(cx.listener(move |v, _, w, cx| v.select_mode(replace, w, cx))),
-            );
-        }
-        let explanation = if self.in_place {
+        let explanation = if !plan.supports_in_place() {
+            "upgrade.minecraft-copy-description"
+        } else if self.in_place {
             "upgrade.original-description"
         } else {
             "upgrade.copy-description"
@@ -60,7 +45,9 @@ impl UpgradeEditor {
             .rounded(px(14.))
             .p_4()
             .bg(library::surface(cx))
-            .child(modes)
+            .when(plan.supports_in_place(), |details| {
+                details.child(self.modes(cx))
+            })
             .child(
                 div()
                     .text_sm()
@@ -78,6 +65,27 @@ impl UpgradeEditor {
             .child(details)
             .child(summary(plan, cx));
         page_scroll("upgrade-destination", body)
+    }
+
+    fn modes(&self, cx: &Context<'_, Self>) -> Div {
+        let mut modes = h_flex().w_full().gap_2().flex_shrink_0();
+        for (replace, key, icon) in [
+            (false, "upgrade.copy", DesignIcon::Copy),
+            (true, "upgrade.original", DesignIcon::Archive),
+        ] {
+            let selected = self.in_place == replace;
+            modes = modes.child(
+                button(key, mode_tone(selected), cx)
+                    .flex_1()
+                    .h(px(42.))
+                    .icon(icon)
+                    .debug_selector(move || key.into())
+                    .toggled(selected)
+                    .label(tr(cx, key))
+                    .on_click(cx.listener(move |v, _, w, cx| v.select_mode(replace, w, cx))),
+            );
+        }
+        modes
     }
 
     fn select_mode(

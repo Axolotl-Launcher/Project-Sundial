@@ -40,7 +40,7 @@ fn a_long_version_menu_keeps_the_checked_row_and_search_visible() -> crate::kit:
     use kit::{TestAppContext, VisualTestContext};
 
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = crate::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| version_menu(window, cx))

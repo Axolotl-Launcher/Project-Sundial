@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::fs;
 use std::num::{NonZeroU64, NonZeroUsize};
 use std::time::Duration;
@@ -95,24 +95,12 @@ async fn check_throttled_range(use_alternate: bool) {
     let root = test_tempfile::tempdir().unwrap();
     let destination = root.path().join("file");
     let total = 2 * MIN_RANGE_BYTES;
-    let calls = RefCell::new(Vec::new());
-    let throttled = Cell::new(false);
-    let network = Script(|url: &str, range: Option<RangeRequest<'_>>| {
-        let range = range.expect("stay in range mode");
-        calls
-            .borrow_mut()
-            .push((url == PRIMARY, range.interval.start, Instant::now()));
-        if url == ALTERNATE {
-            return Ok(whole(vec![b'a'; total as usize], false));
-        }
-        if range.interval.start != 0 && !throttled.replace(true) {
-            return Err(FetchError::HttpRetryable {
-                status: 429,
-                retry_after: Some(Duration::from_secs(5)),
-            });
-        }
-        Ok(partial(range, total, false))
-    });
+    // Exactly one buffer is available before the 429, regardless of how
+    // many blocking writes the runtime can finish in a single poll.
+    let network = StalledRange {
+        calls: RefCell::default(),
+        prefix: crate::resources::BUFFER_BYTES,
+    };
     let engine = split_engine();
     let sources = [PRIMARY, ALTERNATE];
     engine
@@ -126,16 +114,32 @@ async fn check_throttled_range(use_alternate: bool) {
         )
         .await
         .unwrap();
-    let calls = calls.into_inner();
+    let calls = network.calls.into_inner();
     assert_eq!(calls.len(), 3);
-    assert_eq!(calls[0].1, 0);
-    assert_eq!(calls[1].1, MIN_RANGE_BYTES);
+    assert_eq!(calls[0].1.start, 0);
+    assert_eq!(calls[1].1.start, MIN_RANGE_BYTES);
     if use_alternate {
-        assert_eq!(calls[2], (false, 0, calls[1].2));
+        assert_eq!(
+            calls[2],
+            (
+                false,
+                ByteRange {
+                    start: 0,
+                    end: total
+                },
+                calls[1].2
+            )
+        );
     } else {
         assert_eq!(
             (calls[2].0, calls[2].1),
-            (true, crate::resources::BUFFER_BYTES as u64)
+            (
+                true,
+                ByteRange {
+                    start: crate::resources::BUFFER_BYTES as u64,
+                    end: total
+                }
+            )
         );
         assert!(calls[2].2 >= calls[1].2 + Duration::from_secs(5));
     }
@@ -162,7 +166,8 @@ fn throttling_cancels_an_active_body_and_keeps_its_written_prefix() {
         let root = test_tempfile::tempdir().unwrap();
         let destination = root.path().join("file");
         let network = StalledRange {
-            calls: RefCell::new(Vec::new()),
+            calls: RefCell::default(),
+            prefix: 1,
         };
         let engine = split_engine();
         let total = 2 * MIN_RANGE_BYTES;
@@ -173,7 +178,12 @@ fn throttling_cancels_an_active_body_and_keeps_its_written_prefix() {
             .unwrap()
             .unwrap();
         assert_eq!(
-            network.calls.into_inner(),
+            network
+                .calls
+                .into_inner()
+                .into_iter()
+                .map(|(_, interval, _)| interval)
+                .collect::<Vec<_>>(),
             [
                 ByteRange {
                     start: 0,
@@ -196,7 +206,8 @@ fn throttling_cancels_an_active_body_and_keeps_its_written_prefix() {
 }
 
 struct StalledRange {
-    calls: RefCell<Vec<ByteRange>>,
+    calls: RefCell<Vec<(bool, ByteRange, Instant)>>,
+    prefix: usize,
 }
 
 impl Network for StalledRange {
@@ -206,27 +217,30 @@ impl Network for StalledRange {
 
     async fn open_download(
         &self,
-        _: &str,
+        url: &str,
         _: DownloadProtocol,
         range: Option<RangeRequest<'_>>,
     ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
         let interval = range.unwrap().interval;
-        self.calls.borrow_mut().push(interval);
+        let first = self.calls.borrow().is_empty();
+        self.calls
+            .borrow_mut()
+            .push((url == PRIMARY, interval, Instant::now()));
         let total = 2 * MIN_RANGE_BYTES;
-        if interval.start == MIN_RANGE_BYTES {
+        if self.calls.borrow().len() == 2 && interval.start == MIN_RANGE_BYTES {
             return Err(FetchError::HttpRetryable {
                 status: 429,
                 retry_after: Some(Duration::from_secs(5)),
             });
         }
-        let stalls = interval.start == 0;
+        let stalls = first;
         let length = if stalls {
-            1
+            self.prefix as u64
         } else {
             interval.end - interval.start
         };
         Ok(DownloadResponse {
-            range: Some(ResponseRange { interval, total }),
+            range: (url == PRIMARY).then_some(ResponseRange { interval, total }),
             length: None,
             representation: Some(representation(PRIMARY, Some(OLD_TAG))),
             body: StallingBody {

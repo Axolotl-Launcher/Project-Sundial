@@ -18,6 +18,7 @@ let
       ../.cargo/config.toml
       # frontend/ui embeds the window icon and font faces with include_bytes!.
       ../packaging/icons
+      ../frontend/app/assets/creation
       ../frontend/app/assets/player
       ../frontend/render/src/shaders
       ../frontend/ui/assets

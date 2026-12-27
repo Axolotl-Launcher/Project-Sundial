@@ -52,3 +52,50 @@ fn demand_uses_the_same_speed_floor_as_the_actual_split() {
         assert!(segments.split(slower).is_some());
     });
 }
+
+#[test]
+fn early_slow_growth_needs_tightly_grouped_progress() {
+    let ready = |samples: [u64; 8], slow: bool| {
+        let mut state = Segments::new(512 * 1024);
+        for kib in samples {
+            let stream = state.start(
+                ByteRange {
+                    start: 0,
+                    end: 1024 * 1024,
+                },
+                false,
+            );
+            stream.record_written_for_test(kib * 1024);
+        }
+        state.pace(slow) == Pace::Uniform
+    };
+    assert!(ready([79; 8], true));
+    assert!(!ready([40; 8], true));
+    assert!(!ready([79; 8], false));
+    assert!(!ready([40, 63, 63, 79, 79, 95, 95, 111], true));
+    assert!(!ready([63, 79, 79, 79, 79, 79, 79, 95], true));
+    let burst = [127, 143, 143, 143, 143, 143, 159, 255];
+    assert!(ready(burst, false));
+    assert!(!ready(burst, true));
+    assert!(ready([144; 8], false));
+    assert!(ready([207, 207, 207, 207, 207, 207, 223, 223], false));
+    assert!(!ready([159, 159, 159, 175, 175, 191, 191, 191], false));
+}
+
+#[test]
+fn dispatched_segments_do_not_use_up_the_next_expansion_twice() {
+    let mut segments = Segments::new(512 * 1024);
+    let next = |start| ByteRange {
+        start,
+        end: start + 1,
+    };
+    for i in 0..32 {
+        segments.start(next(i), true);
+    }
+    assert_eq!(segments.request_slots(34), 64);
+    for i in 32..48 {
+        segments.start(next(i), false);
+    }
+    assert_eq!(segments.request_slots(34), 64);
+    assert_eq!(segments.request_slots(2), 32);
+}

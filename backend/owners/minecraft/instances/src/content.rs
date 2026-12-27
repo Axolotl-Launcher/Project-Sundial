@@ -6,11 +6,75 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use axlauncher_domain::pack::PackLock;
+use axlauncher_domain::{memory::MaximumHeap, pack::PackLock};
 use axlauncher_launch::version;
-use axlauncher_storage::{ContentWriterLock, GameDir, ManagedFile, is_real_directory};
+use axlauncher_storage::{
+    ContentWriterLock, GameAccess, GameDir, ManagedFile, copy_instance_entries, is_real_directory,
+};
 
-use crate::{check_writable_tree, sidecar};
+use crate::{FolderEdits, Game, Settings, check_writable_tree, sidecar, upgrade};
+
+/// A native version reviewed for copying into a new workspace profile.
+#[derive(Clone, PartialEq, Eq)]
+pub struct NativeUpgradeSource {
+    location: ContentLocation,
+    document: Vec<u8>,
+    game: Game,
+    settings: Settings,
+}
+
+impl NativeUpgradeSource {
+    pub fn minecraft(&self) -> Option<&str> {
+        self.game.minecraft()
+    }
+
+    pub fn loader(&self) -> Option<&crate::Loader> {
+        self.game.loader()
+    }
+
+    pub fn memory(&self) -> Option<MaximumHeap> {
+        self.settings.memory()
+    }
+
+    pub fn copy_to(&self, staging: &Path) -> io::Result<()> {
+        let location = &self.location;
+        let _edits = FolderEdits::new(&location.tree, &location.folder)?;
+        let _idle = location
+            .tree
+            .lock(GameAccess::EditContent(location.directory()))
+            .map_err(io::Error::other)?;
+        if location.upgrade_source()? != *self {
+            return Err(io::Error::other(
+                "The Minecraft instance changed. Preview the upgrade again.",
+            ));
+        }
+        // Shared game directories also contain other versions and launcher account data.
+        let files = [
+            ManagedFile::InstanceMods,
+            ManagedFile::InstanceResourcePacks,
+            ManagedFile::InstanceShaderPacks,
+            ManagedFile::InstanceScreenshots,
+            ManagedFile::InstanceSaves,
+            ManagedFile::InstanceServers,
+            ManagedFile::InstanceOptions,
+        ]
+        .map(ManagedFile::relative_path);
+        copy_instance_entries(location.directory(), staging, |path| {
+            files.iter().any(|file| file == path)
+                || matches!(
+                    path.to_str(),
+                    Some(
+                        "config"
+                            | "defaultconfigs"
+                            | "kubejs"
+                            | "scripts"
+                            | "resources"
+                            | "datapacks"
+                    )
+                )
+        })
+    }
+}
 
 /// The physical game directory and its launcher-managed content locations.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,6 +119,22 @@ impl ContentLocation {
         sidecar::read_pack_lock(&directory).map_err(io::Error::from)
     }
 
+    pub fn upgrade_source(&self) -> io::Result<NativeUpgradeSource> {
+        let settings = self.validated_settings()?;
+        if settings.pack().is_some() {
+            return Err(io::Error::other(
+                "Unlink the modpack before changing the Minecraft version.",
+            ));
+        }
+        let (game, document) = upgrade::read_version(&self.tree, &self.folder)?;
+        Ok(NativeUpgradeSource {
+            location: self.clone(),
+            document,
+            game,
+            settings,
+        })
+    }
+
     /// Captures the current layout and sidecar of a linked, isolated version.
     pub fn pack_source(&self) -> io::Result<crate::NativePackSource> {
         self.validate()?;
@@ -66,6 +146,10 @@ impl ContentLocation {
     }
 
     pub fn validate(&self) -> io::Result<()> {
+        self.validated_settings().map(drop)
+    }
+
+    fn validated_settings(&self) -> io::Result<Settings> {
         check_writable_tree(&self.tree)?;
         let version =
             version::document_path(&self.tree, &self.folder).map_err(|error| match error {
@@ -73,7 +157,8 @@ impl ContentLocation {
                 error => io::Error::other(error),
             })?;
         let folder = version.parent().ok_or(io::ErrorKind::InvalidInput)?;
-        let directory = if sidecar::read(folder)?.isolated() {
+        let settings = sidecar::read(folder)?;
+        let directory = if settings.isolated() {
             folder
         } else {
             self.tree.root()
@@ -87,8 +172,8 @@ impl ContentLocation {
         let private = self.cache();
         let parent = private.parent().ok_or(io::ErrorKind::InvalidInput)?;
         match parent.symlink_metadata() {
-            Ok(metadata) if is_real_directory(&metadata) => Ok(()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+            Ok(metadata) if is_real_directory(&metadata) => Ok(settings),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(settings),
             Ok(_) => Err(io::ErrorKind::NotADirectory.into()),
             Err(error) => Err(error),
         }

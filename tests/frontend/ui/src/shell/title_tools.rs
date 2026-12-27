@@ -39,7 +39,7 @@ impl Render for Downloads {
 #[test]
 fn download_progress_clips_the_rounded_button_at_a_straight_edge() -> kit::Result<()> {
     let app = kit::TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = crate::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Downloads))
     })?;
@@ -48,27 +48,82 @@ fn download_progress_clips_the_rounded_button_at_a_straight_edge() -> kit::Resul
         window.draw(cx).clear(cx);
         let scale = window.scale_factor();
         let color = rgb(Palette::current(cx).colors().progress_fill).into();
-        let mut fills: Vec<_> = window
+        let mut rows: std::collections::BTreeMap<_, Vec<_>> = std::collections::BTreeMap::new();
+        for quad in window
             .painted_quads()
             .into_iter()
             .filter(|quad| quad.background.as_solid() == Some(color))
-            .collect();
-        fills.sort_by_key(|quad| quad.content_mask.bounds.size.width);
+        {
+            rows.entry(quad.bounds.origin.y).or_default().push(quad);
+        }
         let expected = [2., 12., 134., 198., 200.];
-        assert_eq!(fills.len(), expected.len());
-        for (quad, width) in fills.iter().zip(expected) {
-            assert_eq!(quad.bounds.size.width, px(200.).scale(scale));
-            assert_eq!(quad.bounds.size.height, TOOL_HEIGHT.scale(scale));
-            assert_eq!(
-                quad.corner_radii,
-                crate::Corners::all(PILL_RADIUS.scale(scale))
+        assert_eq!(rows.len(), expected.len());
+        for ((_, pieces), width) in rows.iter().zip(expected) {
+            let bounds = pieces[0].bounds;
+            assert!(pieces.iter().all(|quad| quad.bounds == bounds));
+            assert_eq!(bounds.size.width, px(200.).scale(scale));
+            assert_eq!(bounds.size.height, TOOL_HEIGHT.scale(scale));
+            let expected_width = px(width).scale(scale).0;
+            let covered_area = progress_clip_coverage(pieces, bounds, expected_width);
+            assert!(
+                (covered_area - expected_width * bounds.size.height.0).abs() < 0.5,
+                "the clipped fill must cover the whole progress slice without gaps"
             );
-            let clip = quad.content_mask.bounds;
-            assert_eq!(clip.origin, quad.bounds.origin);
-            assert_eq!(clip.size.width, px(width).scale(scale));
-            assert_eq!(clip.size.height, quad.bounds.size.height);
         }
     });
     app.quit();
     Ok(())
+}
+
+fn progress_clip_coverage(
+    pieces: &[crate::Quad],
+    bounds: crate::Bounds<crate::ScaledPixels>,
+    expected_width: f32,
+) -> f32 {
+    let right = bounds.origin.x.0 + expected_width;
+    let bottom = bounds.origin.y.0 + bounds.size.height.0;
+    let mut xs = vec![bounds.origin.x.0, right];
+    let mut ys = vec![bounds.origin.y.0, bottom];
+    for piece in pieces {
+        let clip = piece.content_mask.bounds;
+        assert!(clip.origin.x.0 >= bounds.origin.x.0);
+        assert!(clip.origin.y.0 >= bounds.origin.y.0);
+        assert!(clip.origin.x.0 + clip.size.width.0 <= right + 0.01);
+        assert!(clip.origin.y.0 + clip.size.height.0 <= bottom + 0.01);
+        xs.push(clip.origin.x.0);
+        xs.push(clip.origin.x.0 + clip.size.width.0);
+        ys.push(clip.origin.y.0);
+        ys.push(clip.origin.y.0 + clip.size.height.0);
+    }
+    xs.sort_by(f32::total_cmp);
+    xs.dedup_by(|a, b| (*a - *b).abs() < 0.01);
+    ys.sort_by(f32::total_cmp);
+    ys.dedup_by(|a, b| (*a - *b).abs() < 0.01);
+    union_clip_area(pieces, &xs, &ys)
+}
+
+fn union_clip_area(pieces: &[crate::Quad], xs: &[f32], ys: &[f32]) -> f32 {
+    let mut covered = 0.;
+    let cells = xs
+        .windows(2)
+        .flat_map(|x| ys.windows(2).map(move |y| (x, y)));
+    for (x, y) in cells {
+        let (mx, my) = ((x[0] + x[1]) / 2., (y[0] + y[1]) / 2.);
+        if covered_at(pieces, mx, my) {
+            covered += (x[1] - x[0]) * (y[1] - y[0]);
+        }
+    }
+    covered
+}
+
+fn covered_at(pieces: &[crate::Quad], x: f32, y: f32) -> bool {
+    pieces.iter().any(|piece| clip_covers(piece, x, y))
+}
+
+fn clip_covers(piece: &crate::Quad, x: f32, y: f32) -> bool {
+    let clip = piece.content_mask.bounds;
+    x >= clip.origin.x.0
+        && x <= clip.origin.x.0 + clip.size.width.0
+        && y >= clip.origin.y.0
+        && y <= clip.origin.y.0 + clip.size.height.0
 }

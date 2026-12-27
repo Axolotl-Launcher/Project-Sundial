@@ -24,14 +24,15 @@ fn creation_shows_the_directory_controls_before_any_roots_are_registered() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let app = TestAppContext::single();
     let options = SettingsSnapshot::download_options(None);
-    let (handle, form) = app.update(|cx| {
+    let __events_27 = lifecycle.events();
+    let (handle, form) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| ProfileCreation::new(true, options, lifecycle.events(), window, cx))
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            cx.new(|cx| ProfileCreation::new(true, options, __events_27, window, cx))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &app);
     window.run_until_parked();
     let (snapshots, default) = window.update(|window, cx| {
@@ -52,6 +53,13 @@ fn creation_shows_the_directory_controls_before_any_roots_are_registered() {
 #[test]
 fn a_directory_added_from_creation_is_registered_and_selected() {
     let fixture = Fixture::new();
+    let mut window = VisualTestContext::from_window(fixture.window, &fixture.app);
+    window.update(|win, cx| {
+        let form = fixture.root.read(cx).profile_creation.clone();
+        let name = form.read(cx).name.clone();
+        name.update(cx, |input, cx| input.set_value("test/invalid", win, cx));
+        assert_eq!(form.read(cx).name_error(cx), None);
+    });
     let directory = fixture.scratch.path().join("external");
     fs::create_dir(&directory).unwrap();
     fixture.choose(directory);
@@ -60,6 +68,10 @@ fn a_directory_added_from_creation_is_registered_and_selected() {
     assert!(selected.path().ends_with("external"));
     fixture.app.update(|cx| {
         let view = fixture.root.read(cx);
+        assert_eq!(
+            view.profile_creation.read(cx).name_error(cx),
+            Some("instances.create.name.folder")
+        );
         assert!(
             view.settings
                 .as_ref()
@@ -156,12 +168,12 @@ fn desktop_window(
         content: content_client(&events),
         events,
     };
-    app.update(|cx| {
+    axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| RootView::new(startup, window, cx))
         })
-        .unwrap()
     })
+    .unwrap()
 }
