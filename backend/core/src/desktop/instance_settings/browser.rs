@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Bounded, read-only views of the selected instance's working directory.
+//! Bounded views of the selected instance's working directory.
 use super::{DIRECTORY_READ, DesktopEvents, DirectoryRead, Instance, InstanceFolder};
+use super::{DataRoot, InstanceCommandError, InstanceRoot, edit_error, submit};
 use crate::desktop::instance_model::InstanceId;
 use axlauncher_event::{EventEnvelope, EventOrigin};
 use axlauncher_scheduler_backend::{Reply, SchedulerError};
+use axlauncher_state::profile::BrowserEdit;
 use axlauncher_storage::{DiagnosticDirectory, ManagedFile};
 use std::{
     io::{self, Read, Seek, SeekFrom},
@@ -143,6 +145,77 @@ impl FolderLocation {
 }
 
 impl BrowserItem {
+    pub fn recycle(
+        items: Vec<Self>,
+        owner: Instance,
+        events: &DesktopEvents,
+        data: DataRoot,
+    ) -> Reply<(), InstanceCommandError> {
+        Self::edit(items, owner, events, data, None)
+    }
+
+    pub fn copy_to(
+        items: Vec<Self>,
+        owner: Instance,
+        events: &DesktopEvents,
+        data: DataRoot,
+        folder: PathBuf,
+    ) -> Reply<(), InstanceCommandError> {
+        Self::edit(items, owner, events, data, Some(folder))
+    }
+
+    fn edit(
+        items: Vec<Self>,
+        owner: Instance,
+        events: &DesktopEvents,
+        data: DataRoot,
+        folder: Option<PathBuf>,
+    ) -> Reply<(), InstanceCommandError> {
+        let root = owner
+            .location()
+            .registered_root()
+            .cloned()
+            .map_or(InstanceRoot::Workspace, InstanceRoot::Minecraft);
+        submit(events, root.scope(&data, events), move || {
+            Self::apply_edit(&owner, &data, items, folder.as_deref())
+        })
+    }
+
+    fn apply_edit(
+        owner: &Instance,
+        data: &DataRoot,
+        items: Vec<Self>,
+        folder: Option<&Path>,
+    ) -> Result<(), InstanceCommandError> {
+        let target = owner
+            .content_instance()
+            .ok_or_else(|| edit_error(io::ErrorKind::InvalidInput))?;
+        let files = target.files(&data.0).map_err(edit_error)?;
+        let edit = folder.map_or(
+            BrowserEdit::Recycle(owner.location().tree()),
+            BrowserEdit::CopyTo,
+        );
+        if items.iter().any(|item| {
+            item.location.section != InstanceFolder::Files || !item.location.matches(owner)
+        }) {
+            return Err(edit_error(io::ErrorKind::InvalidInput));
+        }
+        for item in &items {
+            files
+                .check_browser_edit(&item.path(), edit)
+                .map_err(|error| edit_error(format!("{}: {error}", item.name)))?;
+        }
+        for item in items {
+            let modified = item
+                .modified
+                .ok_or_else(|| edit_error(io::ErrorKind::InvalidData))?;
+            files
+                .edit_browser_entry(&item.path(), item.size, modified, edit)
+                .map_err(|error| edit_error(format!("{}: {error}", item.name)))?;
+        }
+        Ok(())
+    }
+
     pub fn name(&self) -> &str {
         &self.name
     }

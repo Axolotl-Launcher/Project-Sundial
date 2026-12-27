@@ -5,8 +5,9 @@ use super::{Browser, BrowserItem, InstanceFolder};
 use crate::{byte_size::byte_size, i18n::tr};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, DesignIcon, Div, ElementId, FontWeight, Icon,
-    IntoElement, ObjectFit, Scrollbar, Skeleton, SurfaceLevels, Window, div, h_flex, img,
+    ActiveTheme, AnyElement, App, ClickEvent, Context, ContextMenuExt, DesignIcon, Div, ElementId,
+    FontWeight, Icon, IntoElement, Modifiers, ObjectFit, Scrollbar, Skeleton, SurfaceLevels,
+    Window, div, h_flex, img,
     library::{self, Tone, button},
     open_quiet_dialog, px, uniform_list, v_flex,
 };
@@ -82,19 +83,14 @@ impl Browser {
             .w_full()
             .pb(px(8.))
             .pr_2();
-        for item in self
-            .visible
-            .iter()
-            .skip(start)
-            .take(columns)
-            .filter_map(|i| self.items.get(*i))
-        {
-            line = line.child(self.item(item, cx));
+        for &index in self.visible.iter().skip(start).take(columns) {
+            line = line.child(self.item(index, cx));
         }
         line.into_any_element()
     }
 
-    fn item(&self, item: &BrowserItem, cx: &Context<'_, Self>) -> AnyElement {
+    fn item(&self, index: usize, cx: &Context<'_, Self>) -> AnyElement {
+        let item = &self.items[index];
         let section = self.location.section();
         let contents = match section {
             InstanceFolder::Screenshots => screenshot(item, cx),
@@ -103,9 +99,9 @@ impl Browser {
             InstanceFolder::Logs => self.log_item(item, cx),
         };
         let entry = item.clone();
-        let selected = self.selected_log(item, cx);
+        let selected = self.selection.contains(index) || self.selected_log(item, cx);
         let hover = cx.theme().list_hover;
-        div()
+        let row = div()
             .id(ElementId::Name(
                 format!("browser-entry:{}", item.path().display()).into(),
             ))
@@ -121,9 +117,46 @@ impl Browser {
             .overflow_hidden()
             .when(!selected, |row| row.hover(move |s| s.bg(hover)))
             .cursor_pointer()
-            .on_click(cx.listener(move |view, _, window, cx| view.activate(&entry, window, cx)))
-            .child(contents)
+            .child(contents);
+        if self.origin == InstanceFolder::Files {
+            return self.file_row(row, index, cx);
+        }
+        row.on_click(cx.listener(move |view, _, window, cx| view.activate(&entry, window, cx)))
             .into_any_element()
+    }
+
+    fn file_row(
+        &self,
+        row: axlauncher_ui::Stateful<Div>,
+        index: usize,
+        cx: &Context<'_, Self>,
+    ) -> AnyElement {
+        let panel = cx.weak_entity();
+        let disabled = self.busy;
+        row.on_click(cx.listener(move |view, event: &ClickEvent, window, cx| {
+            view.click_file(index, event, window, cx);
+        }))
+        .context_menu(move |menu, _, cx| Self::file_menu(menu, &panel, index, disabled, cx))
+        .into_any_element()
+    }
+
+    fn click_file(
+        &mut self,
+        index: usize,
+        event: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(item) = self.items.get(index).cloned() else {
+            return;
+        };
+        self.focus.focus(window, cx);
+        let modifiers = event.modifiers();
+        self.selection.click(index, &self.visible, modifiers);
+        if event.click_count() == 2 && modifiers == Modifiers::default() {
+            self.activate(&item, window, cx);
+        }
+        cx.notify();
     }
 
     fn activate(&mut self, item: &BrowserItem, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -132,10 +165,7 @@ impl Browser {
             InstanceFolder::Logs => self.select_log(item, cx),
             _ => match item.enter() {
                 Some(child) => self.navigate(child, window, cx),
-                None if item.path().extension().is_some_and(|ext| {
-                    ext.eq_ignore_ascii_case("schem") || ext.eq_ignore_ascii_case("litematic")
-                }) =>
-                {
+                None if axlauncher_lab::is_schematic(&item.path()) => {
                     cx.emit(super::OpenSchematic(item.path()))
                 }
                 None => cx.reveal_path(&item.path()),

@@ -4,7 +4,7 @@
 //! Shared work surfaces and anchored menus.
 
 use gpui_kit::{
-    base::{POPUP_PRIORITY, Positioner, Presence, Transition},
+    base::{POPUP_PRIORITY, Positioner, Presence, Transition, layer_priority},
     component::Colorize as _,
 };
 
@@ -143,7 +143,7 @@ pub(crate) fn anchored_menu(
         .margin(WINDOW_MARGIN)
         .child(surface.opacity(progress));
     deferred(popup)
-        .with_priority(POPUP_PRIORITY)
+        .with_priority(layer_priority(POPUP_PRIORITY))
         .into_any_element()
 }
 

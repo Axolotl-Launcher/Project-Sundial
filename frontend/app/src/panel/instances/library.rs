@@ -164,8 +164,10 @@ impl RootView {
         let width = f32::from(layout.content_width());
         let mut body = v_flex().w_full().gap_3().flex_shrink_0();
         for (group, entries) in groups {
+            let id = format!("library-group:{group}");
+            let title = (!group.is_empty()).then(|| Label::new(group).id(id).text_sm());
             body = body
-                .children((!group.is_empty()).then(|| Label::new(group).text_sm()))
+                .children(title)
                 .child(self.library_group(entries, width, cx));
         }
         let empty = if self.instances.entries().next().is_none() {
@@ -203,8 +205,9 @@ impl RootView {
             .when(self.library.creating, |v| {
                 v.child(self.profile_creation.clone())
             })
-            .children(self.instances.issues().map(|issue| {
+            .children(self.instances.issues().enumerate().map(|(index, issue)| {
                 Label::new(issue.to_string())
+                    .id(("library-issue", index))
                     .text_xs()
                     .text_color(cx.theme().danger)
             }))

@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::document::Schema;
 
+mod browser_files;
 mod content_changes;
 mod content_files;
 #[path = "profile/content_changes/journal.rs"]
@@ -31,6 +32,7 @@ mod update;
 mod upgrade;
 mod write;
 
+pub use browser_files::BrowserEdit;
 pub use content_changes::{
     ContentAddition, ContentBasis, ContentChangeError, ContentChangeSet, content_basis,
     scan_destination,

@@ -17,6 +17,42 @@ fn instance(temp: &tempfile::TempDir) -> Instance {
 }
 
 #[test]
+fn browser_copies_files_and_folders_without_overwriting_or_recycling_changed_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let owner = instance(&temp);
+    let data = DataDir::isolated(temp.path()).unwrap().into();
+    let root = owner.location().working_directory();
+    let folder = root.join("builds");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("tower.schematic"), b"tower").unwrap();
+    let file = root.join("notes.txt");
+    fs::write(&file, b"one").unwrap();
+    let items = FolderLocation::new(&owner, InstanceFolder::Files)
+        .entries()
+        .unwrap();
+    let named = |name: &str| items.iter().find(|i| i.name() == name).unwrap().clone();
+    let destination = tempfile::tempdir().unwrap();
+    let copy = |items| BrowserItem::apply_edit(&owner, &data, items, Some(destination.path()));
+    copy(vec![named("notes.txt"), named("builds")]).unwrap();
+    assert_eq!(
+        fs::read(destination.path().join("builds/tower.schematic")).unwrap(),
+        b"tower"
+    );
+    assert!(copy(vec![named("notes.txt")]).is_err());
+    let protected = vec![named("notes.txt"), named(".axlprofile")];
+    assert!(BrowserItem::apply_edit(&owner, &data, protected, None).is_err());
+    assert_eq!(fs::read(&file).unwrap(), b"one");
+    assert!(BrowserItem::apply_edit(&owner, &data, vec![named("builds")], Some(&folder)).is_err());
+    fs::write(&file, b"changed").unwrap();
+    assert!(BrowserItem::apply_edit(&owner, &data, vec![named("notes.txt")], None).is_err());
+    assert_eq!(fs::read(file).unwrap(), b"changed");
+    assert_eq!(
+        fs::read(destination.path().join("notes.txt")).unwrap(),
+        b"one"
+    );
+}
+
+#[test]
 fn sections_only_include_their_own_files_and_worlds_require_a_marker() {
     let temp = tempfile::tempdir().unwrap();
     let instance = instance(&temp);
