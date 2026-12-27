@@ -68,7 +68,6 @@ pub use dependencies::relations::{
 };
 pub use dependencies::search_target as dependency_target;
 
-use aggregate::SearchRequest;
 pub use axlauncher_content_catalog::bbsmc::{DownloadSite, ExternalDownload};
 pub use bundle::{
     SaveOutcome, SaveReport, SaveTarget, SavedFile, save_files, suggested_archive_name,
@@ -119,6 +118,7 @@ impl From<axlauncher_domain::content::Platform> for Provider {
 pub enum Query {
     Search {
         scope: SearchScope,
+        filters: SearchFilters,
         target: Option<SearchTarget>,
         term: String,
         kind: ProjectKind,
@@ -190,6 +190,7 @@ impl SearchTarget {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SearchScope {
     All,
+    Primary,
     Only(Provider),
 }
 
@@ -197,9 +198,27 @@ impl SearchScope {
     pub(super) fn includes(self, provider: Provider) -> bool {
         match self {
             Self::All => true,
+            Self::Primary => provider != Provider::BbsMc,
             Self::Only(selected) => selected == provider,
         }
     }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SearchFilters {
+    pub version: Option<String>,
+    pub loader: Option<&'static str>,
+    pub tags: Vec<&'static str>,
+}
+
+struct SearchRequest {
+    category_ids: tokio::sync::OnceCell<Vec<u32>>,
+    scope: SearchScope,
+    filters: SearchFilters,
+    target: Option<SearchTarget>,
+    term: String,
+    kind: ProjectKind,
+    order: SearchOrder,
 }
 
 /// Ranking for discovery results.
@@ -207,6 +226,9 @@ impl SearchScope {
 pub enum SearchOrder {
     Automatic,
     Downloads,
+    Follows,
+    Updated,
+    Newest,
 }
 
 pub enum Lookup {
@@ -247,6 +269,7 @@ pub(super) async fn read(paths: Option<&DataRoot>, query: Query) -> Result<Looku
     let provider = match query {
         Query::Search {
             scope,
+            filters,
             target,
             term,
             kind,
@@ -254,7 +277,9 @@ pub(super) async fn read(paths: Option<&DataRoot>, query: Query) -> Result<Looku
             cursor,
         } => {
             let request = SearchRequest {
+                category_ids: tokio::sync::OnceCell::new(),
                 scope,
+                filters,
                 target,
                 term,
                 kind,
@@ -265,6 +290,14 @@ pub(super) async fn read(paths: Option<&DataRoot>, query: Query) -> Result<Looku
         Query::Dependencies(request) => return dependencies::resolve(request).await,
         Query::Project { provider, .. } | Query::Versions { provider, .. } => provider,
     };
+    read_project(paths, provider, query).await
+}
+
+async fn read_project(
+    paths: Option<&DataRoot>,
+    provider: Provider,
+    query: Query,
+) -> Result<Lookup, String> {
     let preview_target = match &query {
         Query::Project { preview_target, .. } => preview_target.clone(),
         _ => None,

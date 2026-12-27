@@ -55,6 +55,8 @@ fn project(id: &str, name: &str) -> ProjectSummary {
         downloads: None,
         follows: None,
         updated: None,
+        published: None,
+        loaders: Vec::new(),
         categories: Vec::new(),
     }
 }

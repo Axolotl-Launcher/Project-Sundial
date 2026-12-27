@@ -7,7 +7,7 @@ use axlauncher_ui::{
 use gpui::{TestAppContext, VisualTestContext};
 
 use super::*;
-use axlauncher_core::desktop::events::DesktopLifecycle;
+use axlauncher_core::desktop::{events::DesktopLifecycle, settings::LauncherLanguage};
 
 pub(super) fn pending_lookup(query: Query) -> PendingLookup {
     PendingLookup {
@@ -115,7 +115,7 @@ fn content_type_picker_resets_a_curseforge_only_selection_on_modrinth() {
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| {
         let view = discover.read(cx);
-        assert_eq!(view.scope, SearchScope::All);
+        assert_eq!(view.scope, SearchScope::Primary);
         assert_eq!(view.kind(cx), ProjectKind::Modpack);
         assert_eq!(view.order, SearchOrder::Automatic);
         discover.update(cx, |view, cx| {
@@ -326,64 +326,62 @@ fn back_from_a_catalog_link_before_the_first_search_opens_the_catalog() -> gpui:
 }
 
 #[test]
-fn the_source_menu_switches_between_the_paired_and_inset_triggers() -> gpui::Result<()> {
+fn toggling_sources_updates_the_request_and_keeps_the_trigger_aligned() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
-    let __events_327 = lifecycle.events();
+    let events = lifecycle.events();
     let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        crate::i18n::set_language(
-            axlauncher_core::desktop::settings::LauncherLanguage::SimplifiedChinese,
-            cx,
-        );
+        crate::i18n::set_language(LauncherLanguage::SimplifiedChinese, cx);
         kit::open_window(WindowOptions::default(), cx, move |window, cx| {
-            test_discover(__events_327, window, cx)
+            test_discover(events, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
     window.simulate_resize(size(px(840.), px(600.)));
-    let mut current = SearchScope::All;
-    let targets = [
-        SearchScope::Only(Provider::Modrinth),
-        SearchScope::Only(Provider::BbsMc),
-        SearchScope::All,
-    ];
-    for target in targets {
-        let bounds = window.update(|window, cx| {
+    let trigger = |window: &mut VisualTestContext| {
+        window.update(|window, cx| {
             window.draw(cx).clear(cx);
             let id = ElementId::from("catalog-source");
-            let label = format!("来源 · {}", scope::scope_label(current, cx));
+            let label = format!("来源 · {}", scope::scope_label(discover.read(cx).scope, cx));
             let nodes = accessibility_snapshots(window);
             let button = nodes.iter().find(|node| node.path().contains(&id)).unwrap();
             assert_eq!(button.label(), Some(label.as_str()));
             button.bounds()
-        });
-        let expected = if current == SearchScope::All {
-            size(px(144.), px(50.))
-        } else {
-            size(px(148.), px(38.))
-        };
-        assert_eq!(bounds.size, expected);
-        window.simulate_click(bounds.center(), gpui::Modifiers::default());
+        })
+    };
+    let bounds = trigger(&mut window);
+    assert_eq!(bounds.size, size(px(88.), px(46.)));
+    window.simulate_click(bounds.center(), gpui::Modifiers::default());
+    for (provider, target) in [
+        (Provider::CurseForge, SearchScope::Only(Provider::Modrinth)),
+        (Provider::CurseForge, SearchScope::Primary),
+        (Provider::BbsMc, SearchScope::Only(Provider::BbsMc)),
+        (Provider::BbsMc, SearchScope::Primary),
+    ] {
         let item = window.update(|window, cx| {
             window.draw(cx).clear(cx);
             let nodes = accessibility_snapshots(window);
             let items: Vec<_> = nodes
                 .iter()
-                .filter(|node| node.role() == Some(gpui::Role::MenuItem))
+                .filter(|node| node.role() == Some(gpui::Role::CheckBox))
                 .collect();
-            assert_eq!(items.len(), 4);
-            assert!(items.iter().all(|row| row.bounds().size.height == px(44.)));
+            assert_eq!(items.len(), 3);
+            assert!(items.iter().all(|row| row.bounds().size.height == px(34.)));
             items
-                .iter()
-                .find(|row| row.label() == Some(scope::scope_label(target, cx)))
+                .into_iter()
+                .find(|row| row.label() == Some(provider_label(provider)))
                 .unwrap()
                 .bounds()
         });
         window.simulate_click(item.center(), gpui::Modifiers::default());
-        app.read(|cx| assert_eq!(discover.read(cx).scope, target));
-        current = target;
+        app.read(|cx| {
+            let view = discover.read(cx);
+            assert_eq!(view.scope, target);
+            assert!(matches!(&view.request.as_ref().unwrap().query, Query::Search { scope, .. } if *scope == target));
+        });
+        assert_eq!(trigger(&mut window), bounds);
     }
     app.quit();
     Ok(())

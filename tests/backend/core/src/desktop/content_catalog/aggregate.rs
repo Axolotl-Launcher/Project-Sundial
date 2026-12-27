@@ -4,7 +4,9 @@
 use std::{cell::RefCell, collections::BTreeMap};
 
 use super::*;
-use crate::desktop::content_catalog::{SkipReason, SourceStatus};
+use crate::desktop::content_catalog::{
+    ProjectKind, SearchFilters, SearchScope, SkipReason, SourceStatus,
+};
 use Provider::{BbsMc, CurseForge, Modrinth};
 
 #[path = "aggregate/identity.rs"]
@@ -15,6 +17,9 @@ mod failure;
 
 #[path = "aggregate/totals.rs"]
 mod totals;
+
+#[path = "aggregate/ordering.rs"]
+mod ordering;
 
 #[path = "aggregate/jumps.rs"]
 mod jumps;
@@ -114,13 +119,17 @@ pub(in crate::desktop::content_catalog) fn project(
         downloads: Some(downloads),
         follows: None,
         updated: None,
+        published: None,
+        loaders: Vec::new(),
         categories: Vec::new(),
     }
 }
 
 fn request(term: &str, kind: ProjectKind) -> SearchRequest {
     SearchRequest {
+        category_ids: tokio::sync::OnceCell::new(),
         scope: SearchScope::All,
+        filters: SearchFilters::default(),
         target: None,
         term: term.into(),
         kind,
@@ -321,49 +330,6 @@ async fn two_windows_can_return_a_short_page_and_later_reach_exhaustion() {
     assert_eq!(ids(&page), ["new"]);
     assert_eq!(total, 2);
     assert!(page.next.is_none());
-}
-
-#[tokio::test]
-async fn empty_search_refills_only_the_source_with_an_empty_download_queue() {
-    let fetch = Catalogs::default();
-    fetch.window(
-        Modrinth,
-        0,
-        vec![project(Modrinth, "largest", 100)],
-        Some(Cursor::Modrinth(16)),
-    );
-    fetch.window(CurseForge, 0, vec![project(CurseForge, "2", 80)], None);
-    fetch.window(
-        Modrinth,
-        16,
-        vec![
-            project(Modrinth, "middle", 90),
-            project(Modrinth, "last", 10),
-        ],
-        None,
-    );
-    let Lookup::Search { page, .. } = search_page(
-        request("", ProjectKind::Mod),
-        None,
-        &fetch,
-        None,
-        true,
-        Arc::default(),
-    )
-    .await
-    .unwrap() else {
-        panic!("expected search results");
-    };
-    assert_eq!(ids(&page), ["largest", "middle", "2", "last"]);
-    assert!(page.next.is_none());
-    assert_eq!(
-        *fetch.queries.borrow(),
-        [
-            (Modrinth, 0, "".into(), SearchOrder::Downloads),
-            (CurseForge, 0, "".into(), SearchOrder::Downloads),
-            (Modrinth, 16, "".into(), SearchOrder::Downloads)
-        ]
-    );
 }
 
 #[tokio::test]
