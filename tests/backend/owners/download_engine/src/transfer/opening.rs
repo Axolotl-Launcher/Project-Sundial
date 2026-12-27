@@ -333,3 +333,39 @@ fn cap_one_request(resources: &crate::transfer::TransferResources, origin: &url:
         None,
     );
 }
+
+#[tokio::test]
+async fn short_batches_accelerate_only_after_another_full_window_succeeds() {
+    let origins = Origins::default();
+    let origin = Url::parse("https://files.invalid/a").unwrap().origin();
+    let admit = || origins.admit(&origin, Some(16 << 10), false);
+    let held = admit().await;
+    for _ in 0..15 {
+        let slot = admit().await;
+        slot.wait(|| Ok(())).await.unwrap();
+        slot.received(usize::MAX);
+    }
+    assert_eq!(held.window.state().width, 10);
+    let slot = admit().await;
+    slot.wait(|| Ok(())).await.unwrap();
+    slot.received(usize::MAX);
+    assert_eq!(held.window.state().width, 18);
+}
+
+#[tokio::test]
+async fn a_faster_short_batch_still_stops_at_the_recovery_ceiling() {
+    let origins = Origins::default();
+    let origin = Url::parse("https://files.invalid/a").unwrap().origin();
+    let admit = || origins.admit(&origin, Some(16 << 10), false);
+    let held = admit().await;
+    for _ in 0..40 {
+        let slot = admit().await;
+        slot.wait(|| Ok(())).await.unwrap();
+        slot.received(12);
+    }
+    assert_eq!(held.window.state().width, 12);
+    let next = admit().await;
+    next.wait(|| Ok(())).await.unwrap();
+    next.received(usize::MAX);
+    assert_eq!(held.window.state().width, 12);
+}

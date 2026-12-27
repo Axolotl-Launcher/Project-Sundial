@@ -158,8 +158,13 @@ impl Window {
         let next = if target > state.width {
             target
         } else if state.received >= state.width {
-            // Even short bodies which have already finished give evidence.
-            state.width + PROBES
+            // Once the first two groups have succeeded, fast short
+            // responses may close before the next headers arrive. Open
+            // two groups at a time while only a few bodies remain live.
+            let short_batch = state.width >= SECOND
+                && state.responding <= PROBES
+                && self.pipeline.as_ref().is_some_and(|pipe| pipe.short);
+            state.width + PROBES * (1 + usize::from(short_batch))
         } else {
             return;
         };
