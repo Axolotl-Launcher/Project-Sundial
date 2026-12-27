@@ -10,7 +10,7 @@ fn new_instance_opens_and_returns_from_home_and_library_at_minimum_size() -> gpu
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {

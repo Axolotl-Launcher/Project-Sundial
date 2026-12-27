@@ -26,7 +26,7 @@ fn fitting_room_equips_and_clears_individual_pieces() -> gpui::Result<()> {
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let startup = crate::Startup::from_snapshot(snapshot);
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {

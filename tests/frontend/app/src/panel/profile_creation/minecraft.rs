@@ -74,15 +74,16 @@ fn with_catalog(
 ) -> gpui::Result<()> {
     let lifecycle = DesktopLifecycle::start()?;
     let app = TestAppContext::single();
-    let open = |window: &mut axlauncher_ui::Window, cx: &mut axlauncher_ui::App| {
+    let events = lifecycle.events();
+    let open = move |window: &mut axlauncher_ui::Window, cx: &mut axlauncher_ui::App| {
         cx.new(|cx| {
             let options = SettingsSnapshot::download_options(None);
-            let mut form = ProfileCreation::empty(true, options, lifecycle.events(), window, cx);
+            let mut form = ProfileCreation::empty(true, options, events, window, cx);
             form.set_minecraft_versions(Ok(catalog()), window, cx);
             form
         })
     };
-    let (handle, form) = app.update(|cx| {
+    let (handle, form) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, open)

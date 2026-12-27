@@ -89,14 +89,14 @@ fn settings_window(
     app: &TestAppContext,
     startup: Startup,
 ) -> (VisualTestContext, Entity<RootView>) {
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| RootView::new(startup, window, cx))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     (VisualTestContext::from_window(handle, app), view)
 }
 

@@ -3,12 +3,12 @@
 
 //! Rasterizes SVG image responses in the document's decode budget.
 
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 
 use axlauncher_ui::swap_rgba_pa_to_bgra;
 use image::error::{DecodingError, ImageFormatHint};
 use image::{Frame, ImageError, ImageResult, Limits, RgbaImage};
-use resvg::usvg::fontdb::{Database, Family, Query, Weight};
+use resvg::usvg::fontdb::{Database, Family, Query};
 use resvg::{tiny_skia, usvg};
 use roxmltree::{Document, ParsingOptions};
 
@@ -21,38 +21,24 @@ mod tests;
 const SVG_NAMESPACE: &str = "http://www.w3.org/2000/svg";
 const MAX_XML_NODES: u32 = 16_384;
 
-static OPTIONS: LazyLock<usvg::Options<'static>> = LazyLock::new(|| {
-    let mut fonts = Database::new();
-    fonts.load_system_fonts();
-    render_options(fonts)
+static OPTIONS: LazyLock<usvg::Options> = LazyLock::new(usvg::Options::default);
+static FONT_RESOLVER: LazyLock<usvg::FontdbResolver> = LazyLock::new(|| {
+    usvg::FontdbResolver::new(|| {
+        let mut fonts = Database::new();
+        fonts.load_system_fonts();
+        configure_sans_serif(&mut fonts);
+        fonts
+    })
 });
 
-fn render_options(mut fonts: Database) -> usvg::Options<'static> {
-    configure_sans_serif(&mut fonts);
-    let select_font = usvg::FontResolver::default_font_selector();
-    usvg::Options {
+fn resolvers() -> usvg::Resolvers<'static> {
+    usvg::Resolvers {
         // SVG image references would escape the document's transport and pixel budget.
-        image_href_resolver: usvg::ImageHrefResolver {
-            resolve_data: Box::new(|_, _, _| None),
-            resolve_string: Box::new(|_, _| None),
+        image_href: usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _, _| None),
+            resolve_string: Box::new(|_, _, _| None),
         },
-        fontdb: Arc::new(fonts),
-        font_resolver: usvg::FontResolver {
-            select_font: Box::new(move |font, fonts| {
-                select_font(font, fonts)
-                    .or_else(|| {
-                        fonts.query(&Query {
-                            families: &[Family::SansSerif],
-                            weight: Weight(font.weight()),
-                            stretch: font.stretch().into(),
-                            style: font.style().into(),
-                        })
-                    })
-                    .or_else(|| fonts.faces().next().map(|face| face.id))
-            }),
-            ..usvg::FontResolver::default()
-        },
-        ..usvg::Options::default()
+        font: &*FONT_RESOLVER,
     }
 }
 
@@ -78,6 +64,7 @@ fn configure_sans_serif(fonts: &mut Database) {
     });
     if let Some(Family::Name(name)) = available {
         fonts.set_sans_serif_family(name);
+        fonts.set_serif_family(name);
     }
 }
 
@@ -99,7 +86,7 @@ pub(super) fn decode(source: &str, limits: &Limits, remaining: &mut usize) -> Im
     if !xml.root_element().has_tag_name((SVG_NAMESPACE, "svg")) {
         return Err(svg_error("Expected an SVG document"));
     }
-    let tree = usvg::Tree::from_xmltree(&xml, &OPTIONS).map_err(svg_error)?;
+    let tree = usvg::Tree::from_xmltree(&xml, &OPTIONS, &resolvers()).map_err(svg_error)?;
     rasterize(&tree, limits, remaining)
 }
 

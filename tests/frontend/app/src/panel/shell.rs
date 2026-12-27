@@ -55,7 +55,7 @@ impl Render for SidebarFixture {
 #[test]
 fn sidebar_uses_navigation_rail_tiles_and_updates_active_page() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, fixture) = app.update(|cx| {
+    let (handle, fixture) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         let bounds = WindowBounds::Windowed(Bounds::centered(None, size(px(800.), px(600.)), cx));
         kit::open_window(
@@ -163,7 +163,7 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
@@ -299,7 +299,7 @@ fn open_tooltip_fixture(
     app: &TestAppContext,
     fixture: TooltipButtonFixture,
 ) -> gpui::Result<VisualTestContext> {
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         let bounds = WindowBounds::Windowed(Bounds::centered(None, size(px(800.), px(400.)), cx));
         kit::open_window(
@@ -353,7 +353,7 @@ fn settings_categories_keep_the_theme_draft_and_fit_narrow_windows() -> gpui::Re
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {

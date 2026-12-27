@@ -155,7 +155,7 @@ jobs:
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Install Nextest
-        uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: cargo-nextest@0.9.150
 
@@ -183,6 +183,45 @@ jobs:
 
       - name: Exercise embedded worker libraries
         run: node scripts/desktop.ts smoke
+
+  verus:
+    name: Verus proof
+    needs: repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out workspace
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Prepare desktop Rust
+        uses: ./.github/actions/setup-desktop-rust
+        with:
+          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+
+      - name: Install Rust source for Verus
+        run: rustup component add rust-src
+
+      - name: Install pinned Verus
+        env:
+          VERUS_VERSION: 0.2026.11.29.f823b28
+          VERUS_SHA256: 1cb9ec46bb68674a46697f1abb50b2471eda7bd91604cc5fca616821678acb16
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/verus-$VERUS_VERSION-x86-linux.zip"
+          curl --proto '=https' --tlsv1.2 -sSfL -o "$archive" \
+            "https://github.com/verus-lang/verus/releases/download/release/$VERUS_VERSION/verus-$VERUS_VERSION-x86-linux.zip"
+          printf '%s  %s\n' "$VERUS_SHA256" "$archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/verus/.verus"
+          unzip -q "$archive" -d "$RUNNER_TEMP/verus/.verus"
+          test -x "$RUNNER_TEMP/verus/.verus/verus-x86-linux/verus"
+          echo "$RUNNER_TEMP/verus/.verus/verus-x86-linux" >> "$GITHUB_PATH"
+
+      - name: Verify the pack path contracts
+        working-directory: backend/contracts/domain
+        run: cargo-verus verus verify --fwd-verus-args-to roots --locked --tests
 
   # The architecture gate covers the Linux host target with default features.
   architecture:
@@ -255,7 +294,7 @@ jobs:
   ci-result:
     name: CI result
     if: ${{ !cancelled() }}
-    needs: [repository, dco, trailers, rust, architecture, nix-newest, nix-legacy, nix-outputs]
+    needs: [repository, dco, trailers, rust, verus, architecture, nix-newest, nix-legacy, nix-outputs]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every check to pass
@@ -267,17 +306,19 @@ jobs:
           TRAILERS_RESULT: ${{ needs.trailers.result }}
           EXPECTED_TRAILERS_RESULT: ${{ (github.event_name == 'push' || github.base_ref == 'main') && 'success' || 'skipped' }}
           RUST_RESULT: ${{ needs.rust.result }}
+          VERUS_RESULT: ${{ needs.verus.result }}
           ARCHITECTURE_RESULT: ${{ needs.architecture.result }}
           NEWEST_RESULT: ${{ needs.nix-newest.result }}
           LEGACY_RESULT: ${{ needs.nix-legacy.result }}
           OUTPUTS_RESULT: ${{ needs.nix-outputs.result }}
         run: |
-          printf '| Checks | Result |\n| --- | --- |\n| Repository | %s |\n| DCO sign-off | %s |\n| Commit trailer identities | %s |\n| Desktop Rust | %s |\n| Architecture | %s |\n| Nix newest | %s |\n| Nix legacy | %s |\n| Nix outputs | %s |\n' \
-            "$REPOSITORY_RESULT" "$DCO_RESULT" "$TRAILERS_RESULT" "$RUST_RESULT" "$ARCHITECTURE_RESULT" "$NEWEST_RESULT" "$LEGACY_RESULT" "$OUTPUTS_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          printf '| Checks | Result |\n| --- | --- |\n| Repository | %s |\n| DCO sign-off | %s |\n| Commit trailer identities | %s |\n| Desktop Rust | %s |\n| Verus proof | %s |\n| Architecture | %s |\n| Nix newest | %s |\n| Nix legacy | %s |\n| Nix outputs | %s |\n' \
+            "$REPOSITORY_RESULT" "$DCO_RESULT" "$TRAILERS_RESULT" "$RUST_RESULT" "$VERUS_RESULT" "$ARCHITECTURE_RESULT" "$NEWEST_RESULT" "$LEGACY_RESULT" "$OUTPUTS_RESULT" >> "$GITHUB_STEP_SUMMARY"
           test "$REPOSITORY_RESULT" = success
           test "$DCO_RESULT" = "$EXPECTED_DCO_RESULT"
           test "$TRAILERS_RESULT" = "$EXPECTED_TRAILERS_RESULT"
           test "$RUST_RESULT" = success
+          test "$VERUS_RESULT" = success
           test "$ARCHITECTURE_RESULT" = success
           test "$NEWEST_RESULT" = success
           test "$LEGACY_RESULT" = success
