@@ -249,7 +249,10 @@ impl<'a, 'resources, Net: Network> FileTransfer<'a, 'resources, Net> {
         } else {
             RangeValidator::from_response(&connection.response, transfer.plan.trusted)
         };
-        if range.interval != interval || (!transfer.plan.trusted && validator.is_none()) {
+        let probed_length_changed = transfer.plan.job.size.is_none() && range.total != total;
+        if range.interval != interval
+            || (!transfer.plan.trusted && (validator.is_none() || probed_length_changed))
+        {
             return Err(TransferError::RangeUnavailable);
         }
         transfer.signal.ranged.store(true, Ordering::Relaxed);

@@ -182,11 +182,13 @@ hedges and circuit-based promotion. Mirror assets use whole requests.
 Reject unsolicited partial responses to whole-file requests. Check the
 exact byte interval before writing. A CDN can report a stale Content-Length
 or Content-Range total. Use the total only to plan transfers of unknown
-size. Verify the received bytes against the requested digest or, without
-a verifier, the caller's expected size. Never send another origin's ETag
-to a peer. A failed digest on mixed bytes isolates the
-contributors for clean whole-file attempts. Attribute an integrity failure
-only when a single source supplied the failing file.
+size. If the first data range disagrees with the probe and neither a trusted
+digest nor a caller-supplied size is available, restart with a whole response
+so a growing file cannot be published as a prefix. Verify the received bytes
+against the requested digest or, without a verifier, the caller's expected size.
+Never send another origin's ETag to a peer. A failed digest on mixed bytes
+isolates the contributors for clean whole-file attempts. Attribute an
+integrity failure only when a single source supplied the failing file.
 
 ## Adding a task type
 

@@ -94,6 +94,33 @@ fn changed_representation(
 }
 
 #[test]
+fn an_unknown_size_download_restarts_if_the_file_grows_after_the_probe() {
+    let root = test_tempfile::tempdir().unwrap();
+    let destination = root.path().join("file");
+    let grown = SIZE as usize + 1024;
+    let network = Script(|_: &str, range: Option<RangeRequest<'_>>| {
+        let Some(range) = range else {
+            return Ok(whole(vec![b'b'; grown], false));
+        };
+        if range.interval.end == 1 {
+            return Ok(partial(range, representation(PRIMARY, Some(OLD_TAG))));
+        }
+        let mut response = partial(range, representation(PRIMARY, Some(NEW_TAG)));
+        response.range.as_mut().unwrap().total = grown as u64;
+        Ok(response)
+    });
+    let request = crate::DownloadJob {
+        size: None,
+        purpose: axlauncher_download_spi::DownloadPurpose::LoaderInstaller,
+        ..job(&destination, &[PRIMARY], SIZE)
+    };
+    paused(split_engine().download(&network, request)).unwrap();
+    let contents = fs::read(destination).unwrap();
+    assert_eq!(contents.len(), grown);
+    assert!(contents.iter().all(|&byte| byte == b'b'));
+}
+
+#[test]
 fn size_only_transfers_use_a_complete_response_without_a_strong_tag() {
     for etag in [None, Some(DownloadEtag::Unusable)] {
         assert_whole_without_validator(etag);
