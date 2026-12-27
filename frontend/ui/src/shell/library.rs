@@ -163,6 +163,38 @@ pub fn settings_row(label: &'static str, control: impl crate::IntoElement) -> Di
         .child(control)
 }
 
+pub fn settings_row_with_hint(
+    title: &'static str,
+    hint: &'static str,
+    control: impl crate::IntoElement,
+    cx: &App,
+) -> Div {
+    h_flex()
+        .gap_3()
+        .min_w_0()
+        .w_full()
+        .border_t_1()
+        .border_color(cx.theme().border)
+        .pt_3()
+        .child(
+            crate::v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_1()
+                .text_sm()
+                .child(title)
+                .when(!hint.is_empty(), |row| {
+                    row.child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(hint),
+                    )
+                }),
+        )
+        .child(control)
+}
+
 pub fn settings_version(
     brand: &'static str,
     version: &'static str,

@@ -6,22 +6,120 @@ use axlauncher_ui::{AppContext, Palette, WindowOptions, kit};
 use gpui::{TestAppContext, VisualTestContext};
 
 #[cfg(debug_assertions)]
-#[test]
-fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
-    let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
-    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
-    let app = TestAppContext::single();
-    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
+pub(super) fn home_window(
+    app: &TestAppContext,
+    startup: crate::Startup,
+) -> gpui::Result<(VisualTestContext, gpui::Entity<RootView>)> {
+    let (handle, view) = axlauncher_ui::test_window!(app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
+            cx.new(|cx| RootView::new(startup, window, cx))
         })
     })?;
-    let mut test = VisualTestContext::from_window(handle, &app);
-    test.simulate_resize(axlauncher_ui::size(px(1512.), px(1050.)));
+    wait_for_accounts(app, &view);
+    Ok((VisualTestContext::from_window(handle, app), view))
+}
+
+#[cfg(debug_assertions)]
+fn wait_for_account_button(test: &mut VisualTestContext) -> gpui::Bounds<Pixels> {
+    // The account snapshot arrives from a worker outside GPUI's executor.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        test.run_until_parked();
+        test.update(|w, cx| w.draw(cx).clear(cx));
+        if let Some(bounds) = test.debug_bounds("home-add-account") {
+            return bounds;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "Missing home-add-account"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+#[cfg(debug_assertions)]
+pub(super) fn wait_for_accounts(app: &TestAppContext, view: &axlauncher_ui::Entity<RootView>) {
+    use std::time::{Duration, Instant};
+
+    // The runtime reads accounts asynchronously after GPUI parks. Until that
+    // read finishes, Home's launch button animates its busy state and quick
+    // play stays disabled, so wait before interacting or measuring idle frames.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        app.run_until_parked();
+        if !app.read(|cx| view.read(cx).accounts.read(cx).account_selection_pending()) {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "initial account read did not finish"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn welcome_cover_leads_to_instance_creation_and_discover() -> gpui::Result<()> {
+    use crate::panel::shell::Page;
+    let root = crate::test_tempfile::tempdir()?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (mut test, view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
+    for (width, palette) in [(1200., Palette::Dark), (720., Palette::Light)] {
+        test.simulate_resize(axlauncher_ui::size(px(width), px(640.)));
+        test.update(|_, cx| palette.apply(cx));
+        let account = wait_for_account_button(&mut test);
+        let cover = test.debug_bounds("home-welcome-cover").unwrap();
+        let button = test.debug_bounds("home-empty-primary").unwrap();
+        let browse = test.debug_bounds("home-empty-browse").unwrap();
+        assert_eq!(button.size.height, px(44.));
+        assert_eq!(
+            account.center().y,
+            browse.center().y,
+            "{width}: {account:?} {browse:?} {button:?}"
+        );
+        assert_eq!(account.size.height, px(56.));
+        assert!(account.right() < browse.left());
+        assert!(browse.left() >= cover.left() && browse.right() < button.left());
+        assert_eq!(browse.top(), button.top());
+        assert_eq!(browse.size.height, button.size.height);
+        assert!(button.left() > cover.center().x && button.top() > cover.center().y);
+        assert!(button.right() <= cover.right() && button.bottom() <= cover.bottom());
+        assert!(test.debug_bounds("home-play").is_none());
+    }
+    let action = test.debug_bounds("home-empty-primary").unwrap();
+    test.simulate_click(action.center(), gpui::Modifiers::default());
     test.run_until_parked();
+    app.read(|cx| assert!(matches!(view.read(cx).page, Page::NewInstance(_))));
+    let home = test.debug_bounds("navigate-home").unwrap();
+    test.simulate_click(home.center(), gpui::Modifiers::default());
+    test.run_until_parked();
+    test.update(|w, cx| w.draw(cx).clear(cx));
+    let browse = test.debug_bounds("home-empty-browse").unwrap();
+    test.simulate_click(browse.center(), gpui::Modifiers::default());
+    app.read(|cx| assert_eq!(view.read(cx).page, Page::Discover));
+    app.quit();
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
+    let day = stats::calendar::tests::seed_calendar(&data);
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let app = TestAppContext::single();
+    let (mut test, view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
+    view.update(&mut test, |root, cx| {
+        root.home.widgets.calendar_day = Some(day);
+        root.refresh_home(false, cx);
+    });
+    test.simulate_resize(axlauncher_ui::size(px(1512.), px(1050.)));
     test.update(|w, cx| w.draw(cx).clear(cx));
     assert!(test.debug_bounds("account-capsule").is_none());
     let info = test.debug_bounds("home.section.info").unwrap();
@@ -37,6 +135,7 @@ fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
             |n| n.path().last() == Some(&axlauncher_ui::ElementId::from("navigate-downloads"))
         ));
     });
+    stats::calendar::tests::check_calendar(&mut test, &view);
     check_upward_scroll(&mut test, &app, &view);
     check_feed_scroll(&mut test, &app, &view);
     app.quit();
@@ -172,81 +271,17 @@ fn check_feed_scroll(
 
 #[cfg(debug_assertions)]
 #[test]
-fn overflowing_recent_rows_own_the_wheel_until_the_list_fits() -> gpui::Result<()> {
+fn only_the_arrow_opens_the_home_instance_menu() -> gpui::Result<()> {
     use axlauncher_state::profile::{self, Game};
     use axlauncher_storage::{DataDir, DataPath};
     let root = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(root.path())?;
-    let profiles = data.path(DataPath::Profiles);
-    for name in ["One", "Two", "Three", "Four", "Five"] {
-        profile::create(profiles, name, Game::new("1.21.1"))?;
-    }
-    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
-    let app = TestAppContext::single();
-    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
-        Palette::Dark.install(cx);
-        cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
-        })
-    })?;
-    let mut test = VisualTestContext::from_window(handle, &app);
-    let draw = |test: &mut VisualTestContext| {
-        test.run_until_parked();
-        test.update(|w, cx| w.draw(cx).clear(cx));
-    };
-    test.simulate_resize(axlauncher_ui::size(px(720.), px(560.)));
-    draw(&mut test);
-    let rows = test.debug_bounds("home-recent-content").unwrap();
-    let position = rows.origin + gpui::point(px(50.), px(30.));
-    for delta in [
-        gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
-        gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-500.))),
-        gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
-    ] {
-        test.simulate_event(gpui::ScrollEvent {
-            position,
-            delta,
-            ..Default::default()
-        });
-        draw(&mut test);
-        assert_eq!(view.read_with(&test, |v, _| v.home.scroll.offset()), px(0.));
-        assert!(test.debug_bounds("home-recent-content").unwrap().top() < rows.top());
-    }
-    test.simulate_resize(axlauncher_ui::size(px(1250.), px(1050.)));
-    draw(&mut test);
-    let position = test.debug_bounds("home-recent-content").unwrap().center();
-    test.simulate_event(gpui::ScrollEvent {
-        position,
-        delta: gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
-        ..Default::default()
-    });
-    draw(&mut test);
-    assert!(view.read_with(&test, |v, _| v.home.scroll.offset()) > px(0.));
-    app.quit();
-    Ok(())
-}
-
-#[cfg(debug_assertions)]
-#[test]
-fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
-    use axlauncher_state::profile::{self, Game};
-    use axlauncher_storage::{DataDir, DataPath};
-    let root = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(root.path())?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
     let profiles = data.path(DataPath::Profiles);
     let first = profile::create(profiles, "First", Game::new("1.21.1"))?;
     let second = profile::create(profiles, "Second", Game::new("1.20.4"))?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
-        Palette::Dark.install(cx);
-        cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
-        })
-    })?;
-    let mut test = VisualTestContext::from_window(handle, &app);
+    let (mut test, view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
     test.simulate_resize(axlauncher_ui::size(px(1250.), px(850.)));
     view.update(&mut test, |root, cx| {
         use crate::panel::instances::InstanceOperation;
@@ -261,11 +296,31 @@ fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
             .finish(&first, InstanceOperation::Install);
         assert!(!root.instance_files_busy(&first));
     });
-    test.run_until_parked();
-    test.update(|w, cx| w.draw(cx).clear(cx));
-    assert!(test.debug_bounds("home-instance-arrow").unwrap().size.width >= px(44.));
+    let account = wait_for_account_button(&mut test);
+    let picker = test.debug_bounds("home-instance-picker").unwrap();
+    assert!(test.debug_bounds("home-tabs-track").is_none());
+    let arrow = test.debug_bounds("home-instance-arrow").unwrap();
+    let name = test.debug_bounds("home-instance-name").unwrap();
+    assert!(arrow.size.width >= px(44.));
+    assert!(name.right() < picker.left());
+    assert!(picker.contains(&arrow.center()));
+    let play = test.debug_bounds("home-play").unwrap();
+    let content = test.debug_bounds("home-instance-content").unwrap();
+    let more = test.debug_bounds("home-instance-more").unwrap();
+    assert_eq!(play.size.height, px(48.));
+    assert_eq!(more.size, axlauncher_ui::size(px(48.), px(48.)));
+    assert_eq!(more.top(), play.top());
+    assert_eq!(more.left() - content.right(), px(12.));
+    assert_eq!(play.left() - more.right(), px(12.));
+    assert_eq!(account.size.height, px(56.));
+    assert_eq!(content.size.height, play.size.height);
+    assert_eq!(content.top(), play.top());
+    assert!(
+        (account.center().y - play.center().y).abs() <= px(1.),
+        "Home dock wrapped: {account:?}, {content:?}, {play:?}"
+    );
     for (trigger, label, path) in [
-        ("home-instance-name", "Second", second),
+        ("home-instance-arrow", "Second", second),
         ("home-instance-arrow", "First", first),
     ] {
         switch_via_picker(&mut test, &view, trigger, label, &path);

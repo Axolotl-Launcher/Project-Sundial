@@ -43,6 +43,9 @@ pub(super) fn sort_options() -> impl Iterator<Item = (SearchOrder, &'static str)
     [
         (SearchOrder::Automatic, "discover.sort.automatic"),
         (SearchOrder::Downloads, "discover.sort.downloads"),
+        (SearchOrder::Follows, "discover.sort.follows"),
+        (SearchOrder::Updated, "discover.sort.updated"),
+        (SearchOrder::Newest, "discover.sort.newest"),
     ]
     .into_iter()
 }

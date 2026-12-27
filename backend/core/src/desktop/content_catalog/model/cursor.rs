@@ -10,7 +10,7 @@ use std::{
 use super::fusion::{RankedWindow, Take, kway_take, rrf_window};
 use super::{ProjectSummary, Provider, SourceWindow};
 use crate::desktop::content_catalog::{
-    PAGE_SIZE, SearchOrder, SkipReason, SourceStatus,
+    PAGE_SIZE, SearchOrder, SearchRequest, SkipReason, SourceStatus,
     identity::{PairMap, SourceRef},
 };
 
@@ -69,13 +69,15 @@ impl PageCursor {
         }
     }
 
-    pub(in crate::desktop::content_catalog) fn search(state: SearchCursor) -> Self {
-        Self(CursorState::Search(Box::new(state)))
-    }
-
-    pub(in crate::desktop::content_catalog) fn into_search(self) -> Result<SearchCursor, String> {
+    pub(in crate::desktop::content_catalog) fn resume_search(
+        self,
+        request: &mut SearchRequest,
+    ) -> Result<SearchCursor, String> {
         match self.0 {
-            CursorState::Search(state) => Ok(*state),
+            CursorState::Search(mut state) => {
+                request.category_ids = std::mem::take(&mut state.category_ids);
+                Ok(*state)
+            }
             CursorState::Provider(_) => Err("The page belongs to a version listing.".into()),
         }
     }
@@ -163,11 +165,12 @@ impl Source {
 #[derive(Clone)]
 enum Merge {
     Rrf(VecDeque<ProjectSummary>),
-    Downloads(Vec<VecDeque<ProjectSummary>>),
+    Ordered(SearchOrder, Vec<VecDeque<ProjectSummary>>),
 }
 
 #[derive(Clone)]
 pub(in crate::desktop::content_catalog) struct SearchCursor {
+    category_ids: tokio::sync::OnceCell<Vec<u32>>,
     sources: Vec<Source>,
     local: Arc<[ProjectSummary]>,
     window: usize,
@@ -184,6 +187,7 @@ pub(in crate::desktop::content_catalog) struct SearchCursor {
 impl SearchCursor {
     pub(in crate::desktop::content_catalog) fn finish(
         mut self,
+        request: SearchRequest,
         items: &mut [ProjectSummary],
     ) -> (Option<PageCursor>, Vec<(Provider, SourceStatus)>, u64) {
         let sources = self
@@ -197,7 +201,10 @@ impl SearchCursor {
         }
         let remaining = self.remaining();
         let total = (self.position().1 as u64).saturating_add(remaining);
-        let next = (remaining > 0).then(|| PageCursor::search(self));
+        let next = (remaining > 0).then(|| {
+            self.category_ids = request.category_ids;
+            PageCursor(CursorState::Search(Box::new(self)))
+        });
         (next, sources, total)
     }
 
@@ -211,7 +218,7 @@ impl SearchCursor {
             .collect::<Result<Vec<_>, _>>()?;
         let merge = match order {
             SearchOrder::Automatic => Merge::Rrf(VecDeque::new()),
-            SearchOrder::Downloads => Merge::Downloads(vec![VecDeque::new(); sources.len() + 1]),
+            order => Merge::Ordered(order, vec![VecDeque::new(); sources.len() + 1]),
         };
         let active = |provider| {
             sources
@@ -220,7 +227,11 @@ impl SearchCursor {
         };
         let overlap =
             !pairs.is_empty() && active(Provider::Modrinth) && active(Provider::CurseForge);
+        // CurseForge ranks by rating, then each window is sorted by likes.
+        // Only sequential reads can reproduce that order across window boundaries.
+        let local_ranking = order == SearchOrder::Follows && active(Provider::CurseForge);
         Ok(Self {
+            category_ids: tokio::sync::OnceCell::new(),
             sources,
             local: Arc::default(),
             window: 0,
@@ -230,7 +241,7 @@ impl SearchCursor {
             number: 1,
             target: 1,
             skipped: 0,
-            can_skip: !overlap,
+            can_skip: !overlap && !local_ranking,
         })
     }
 
@@ -259,7 +270,7 @@ impl SearchCursor {
                 .iter()
                 .chain(self.local.iter().skip(self.window * WINDOW))
                 .for_each(count),
-            Merge::Downloads(queues) => queues.iter().flatten().for_each(count),
+            Merge::Ordered(_, queues) => queues.iter().flatten().for_each(count),
         }
         let known = pending.difference(&self.seen).count() as u64;
         self.sources
@@ -270,13 +281,13 @@ impl SearchCursor {
 
     fn set_local(&mut self, mut local: Vec<ProjectSummary>) {
         self.can_skip &= local.is_empty();
-        if matches!(self.merge, Merge::Downloads(_)) {
-            local.sort_by_key(|project| Reverse(project.downloads.unwrap_or_default()));
+        if let Merge::Ordered(order, _) = self.merge {
+            local.sort_by_cached_key(|project| Reverse(order.rank(project)));
         }
         let mut identities = BTreeSet::new();
         local.retain(|item| identities.insert(self.pairs.identity(&item.source_ref()).clone()));
         self.local = local.into();
-        if let Merge::Downloads(queues) = &mut self.merge {
+        if let Merge::Ordered(_, queues) = &mut self.merge {
             queues[0].extend(self.local.iter().cloned());
         }
     }
@@ -303,7 +314,7 @@ impl SearchCursor {
                 None if live.is_empty() && self.window * WINDOW >= self.local.len() => Take::Done,
                 None => Take::Refill(live),
             },
-            Merge::Downloads(queues) => kway_take(queues, live, Pending::index),
+            Merge::Ordered(order, queues) => kway_take(queues, live, Pending::index, *order),
         }
     }
 
@@ -329,7 +340,7 @@ impl SearchCursor {
                 buffer.extend(fused);
                 self.window += 1;
             }
-            Merge::Downloads(queues) => batch
+            Merge::Ordered(_, queues) => batch
                 .into_iter()
                 .for_each(|window| queues[window.source].extend(window.items)),
         }

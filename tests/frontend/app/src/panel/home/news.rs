@@ -19,7 +19,7 @@ impl axlauncher_ui::Render for PendingHome {
 
 #[cfg(debug_assertions)]
 #[test]
-fn loading_news_ends_at_the_last_card_below_the_recent_rows() -> gpui::Result<()> {
+fn loading_news_ends_at_the_last_card_below_the_quick_rows() -> gpui::Result<()> {
     use axlauncher_ui::{Palette, WindowOptions, kit, size};
     use gpui::{TestAppContext, VisualTestContext};
 
@@ -44,7 +44,7 @@ fn loading_news_ends_at_the_last_card_below_the_recent_rows() -> gpui::Result<()
                 .max_by(|a, b| a.partial_cmp(b).unwrap())
                 .unwrap()
         });
-        let items = window.debug_bounds("home-recent-loading").unwrap();
+        let items = window.debug_bounds("home-quick-loading").unwrap();
         let news = window.debug_bounds("news-loading").unwrap();
         assert!(items.bottom() <= news.top() && items.size.height >= px(210.));
         assert_eq!(news.size.width, px(width));
@@ -142,7 +142,7 @@ fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui:
     use gpui::{TestAppContext, VisualTestContext};
 
     let temp = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(temp.path())?;
+    let data = DataDir::isolated(temp.path())?.with_isolated_accounts();
     let profile = Profile::new("No version", None);
     let directory = data.path(DataPath::Profiles).join(profile.id());
     std::fs::create_dir_all(&directory)?;
@@ -158,6 +158,7 @@ fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui:
     })?;
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(axlauncher_ui::size(px(1200.), px(850.)));
+    super::super::tests::wait_for_accounts(&app, &view);
     let mut idle = None;
     for _ in 0..10 {
         idle = Some(frame(&mut test, &app));

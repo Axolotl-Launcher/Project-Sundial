@@ -61,6 +61,10 @@ impl SegmentActivity {
         }
     }
 
+    pub(crate) fn dispatched(&self) -> bool {
+        self.dispatched.get().is_some()
+    }
+
     pub(super) fn mark_dispatched(&self) {
         self.dispatched.get_or_init(Instant::now);
     }
@@ -120,11 +124,29 @@ impl SegmentActivity {
             )
             .await
     }
+    pub(crate) fn copied(&self) -> u64 {
+        self.committed() - self.start
+    }
+
+    pub(crate) fn committed(&self) -> u64 {
+        self.written.load(Relaxed)
+    }
+
     pub(crate) fn remaining(&self) -> ByteRange {
         ByteRange {
             start: self.reserved.load(Relaxed),
             end: self.end.load(Relaxed),
         }
+    }
+
+    // A pending write may be cancelled before reaching disk. Cover it even
+    // in the last buffer and let the handoff skip any bytes it commits.
+    pub(crate) fn backup_range(&self) -> Option<ByteRange> {
+        let live = self.remaining();
+        (live.start < live.end).then(|| ByteRange {
+            start: self.committed(),
+            end: live.end,
+        })
     }
 
     pub(crate) fn unwritten(&self) -> u64 {
@@ -158,7 +180,7 @@ impl SegmentActivity {
         CopyResult {
             end: self.written.load(Relaxed),
             limit: self.end.load(Relaxed),
-            dispatched: self.dispatched.get().is_some(),
+            dispatched: self.dispatched(),
             result,
         }
     }

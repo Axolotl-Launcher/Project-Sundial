@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Recent play spans all instances. The other tabs follow the current instance.
+//! Quick Play lists the selected instance’s worlds and saved servers.
 use super::recent::QuickTarget;
 use super::{RootView, recent};
 use crate::i18n::{interpolate, tr};
@@ -15,16 +15,13 @@ use axlauncher_ui::{
     ScrollableElement, Task, Window, div, h_flex, library, open_quiet_dialog, prelude::*, px,
     v_flex,
 };
-use std::{
-    borrow::Cow,
-    collections::{BTreeMap, HashSet},
-    path::PathBuf,
-};
+use std::{collections::HashSet, path::PathBuf};
+
+mod actions;
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Tab {
     #[default]
-    Recent,
     Worlds,
     Servers,
 }
@@ -39,15 +36,13 @@ pub(super) struct Quick {
 }
 
 enum Entry<'a> {
-    Instance(&'a Instance),
     World(&'a Instance, &'a World),
-    Server(&'a Instance, Cow<'a, Server>, Option<u64>),
+    Server(&'a Instance, &'a Server, Option<u64>),
 }
 
 impl Entry<'_> {
     fn last(&self) -> Option<u64> {
         match self {
-            Self::Instance(i) => i.play_history().1,
             Self::World(_, w) => w.last,
             Self::Server(_, _, last) => *last,
         }
@@ -57,6 +52,10 @@ impl Entry<'_> {
 impl RootView {
     pub(in crate::panel) fn refresh_home(&mut self, rescan: bool, cx: &mut Context<'_, Self>) {
         self.home.stats = super::stats::Stats::collect(self.instances.entries());
+        if self.home.quick.selected.is_some() && self.instances.entries().next().is_none() {
+            self.home.quick = Quick::default();
+            self.home.reset_scroll();
+        }
         if !self.home_page_is_open() {
             return;
         }
@@ -79,17 +78,16 @@ impl RootView {
     }
 
     pub(super) fn quick_summary(&self, cx: &App) -> Option<Div> {
-        let inventory = self.selected_inventory()?;
-        let count = inventory.mods?;
-        let mut summary = interpolate(tr(cx, "home.mods"), &[("count", &count.to_string())]);
-        if let Some(first) = inventory.worlds.first() {
-            summary.push_str("  ·  ");
-            summary.push_str(&interpolate(
-                tr(cx, "home.last-world"),
-                &[("name", &first.name)],
-            ));
-        }
-        Some(div().text_sm().min_w_0().truncate().child(summary))
+        let first = self.selected_inventory()?.worlds.first()?;
+        let summary = interpolate(tr(cx, "home.last-world"), &[("name", &first.name)]);
+        Some(
+            div()
+                .text_sm()
+                .line_height(px(20.))
+                .min_w_0()
+                .truncate()
+                .child(summary),
+        )
     }
     pub(super) fn home_servers(&self) -> Vec<&Server> {
         self.instances
@@ -129,8 +127,7 @@ impl RootView {
         parts.join(tr(cx, "modpack-install.detail-separator"))
     }
     fn entries(&self) -> Vec<Entry<'_>> {
-        let mut entries = match (self.home.quick.tab, self.instances.selected()) {
-            (Tab::Recent, _) => self.recent_entries(),
+        let mut entries: Vec<_> = match (self.active_tab(), self.instances.selected()) {
             (_, None) => Vec::new(),
             (Tab::Worlds, Some(selected)) => self
                 .selected_inventory()
@@ -148,61 +145,54 @@ impl RootView {
         entries
     }
 
-    pub(super) fn home_recent(&self, cx: &mut Context<'_, Self>) -> Div {
-        let mut tabs = h_flex()
-            .flex_shrink_0()
-            .gap_2()
-            .w_full()
-            .pb_2()
-            .border_b_1()
-            .border_color(cx.theme().foreground.opacity(0.18));
-        for (tab, label) in [
-            (Tab::Recent, "home.recent.title"),
-            (Tab::Worlds, "home.worlds"),
-            (Tab::Servers, "home.servers"),
-        ] {
-            tabs = tabs.child(self.recent_tab(tab, label, cx));
+    pub(super) fn home_quick_play(&self, cx: &mut Context<'_, Self>) -> Div {
+        let (worlds, servers) = self.quick_counts();
+        if worlds + servers == 0 {
+            return div().when_some(
+                self.selected_inventory().and_then(|i| i.issue.clone()),
+                |row, error| row.text_sm().text_color(cx.theme().danger).child(error),
+            );
         }
-        let all = library::button("recent-all", library::Tone::Plain, cx)
-            .text_color(cx.theme().foreground)
-            .label(tr(cx, "home.recent.all"))
-            .icon(DesignIcon::ChevronRight)
-            .on_click(cx.listener(|_, _, window, cx| Self::open_all(window, cx)));
-        let rows = self.quick_rows(recent::RECENT_LIMIT, cx);
+        let tabs = h_flex().flex_shrink_0().gap_2().w_full().pb_2().child(
+            div()
+                .debug_selector(|| "home-tabs-track".into())
+                .child(self.quick_tabs(worlds, servers, cx)),
+        );
+        let all = (worlds + servers > 1).then(|| {
+            library::button("quick-all", library::Tone::Plain, cx)
+                .debug_selector(|| "quick-all".into())
+                .text_color(cx.theme().foreground)
+                .label(tr(cx, "home.quick.all"))
+                .icon(DesignIcon::ChevronRight)
+                .on_click(cx.listener(|view, _, window, cx| view.open_all(window, cx)))
+        });
+        let rows = self.quick_rows(recent::QUICK_LIMIT, cx);
         v_flex()
             .w_full()
             .h_full()
             .max_w(px(620.))
             .gap_1()
-            .child(tabs.child(div().flex_1()).child(all))
-            .child(recent_viewport(rows, self.home.quick.scroll.clone()))
+            .child(tabs.child(div().flex_1()).children(all))
+            .child(quick_viewport(rows, self.home.quick.scroll.clone(), cx))
     }
-    fn recent_tab(
+    fn quick_tabs(
         &self,
-        tab: Tab,
-        key: &'static str,
+        worlds: usize,
+        servers: usize,
         cx: &Context<'_, Self>,
-    ) -> axlauncher_ui::Button {
-        let text = match tab {
-            Tab::Recent => tr(cx, key).to_owned(),
-            Tab::Worlds => format!(
-                "{}  {}",
-                tr(cx, key),
-                self.selected_inventory().map_or(0, |i| i.worlds.len())
-            ),
-            Tab::Servers => format!("{}  {}", tr(cx, key), self.home_servers().len()),
-        };
-        let active = self.home.quick.tab == tab;
-        library::button(key, library::Tone::Plain, cx)
-            .label(text)
-            .toggled(active)
-            .when(active, |b| {
-                b.border_b_2()
-                    .border_color(cx.theme().primary)
-                    .text_color(cx.theme().foreground)
-            })
-            .on_click(cx.listener(move |view, _, _, cx| {
-                view.home.quick.tab = tab;
+    ) -> axlauncher_ui::QuietTabs {
+        let mut tabs = axlauncher_ui::QuietTabs::capsule("home-quick-tabs");
+        if worlds > 0 {
+            tabs = tabs.tab(None, format!("{}  {worlds}", tr(cx, "home.worlds")));
+        }
+        if servers > 0 {
+            tabs = tabs.tab(None, format!("{}  {servers}", tr(cx, "home.servers")));
+        }
+        let first = Self::available_tab(Tab::Worlds, worlds, servers);
+        let active = Self::available_tab(self.home.quick.tab, worlds, servers);
+        tabs.selected_index(usize::from(first != active))
+            .on_change(cx.listener(move |view, index, _, cx| {
+                view.home.quick.tab = [first, Tab::Servers][*index];
                 view.home.quick.scroll.set_offset(Point::default());
                 cx.notify();
             }))
@@ -231,9 +221,15 @@ impl RootView {
         }
         list
     }
-    fn open_all(window: &mut Window, cx: &mut Context<'_, Self>) {
+    fn open_all(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let view = cx.entity();
-        let label = tr(cx, "home.recent.title");
+        let label = tr(
+            cx,
+            match self.active_tab() {
+                Tab::Worlds => "home.worlds",
+                Tab::Servers => "home.servers",
+            },
+        );
         open_quiet_dialog(window, cx, move |dialog, window, cx| {
             let rows = view.update(cx, |root, cx| root.quick_rows(usize::MAX, cx));
             dialog
@@ -241,7 +237,7 @@ impl RootView {
                 .width(px(660.).min(window.viewport_size().width - px(48.)))
                 .child(
                     v_flex()
-                        .id("all-recent")
+                        .id("all-quick")
                         .max_h(window.viewport_size().height * 0.65)
                         .overflow_y_scrollbar()
                         .child(rows),
@@ -251,39 +247,53 @@ impl RootView {
 
     fn quick_row(&self, item: Entry<'_>, time: u64, cx: &mut Context<'_, RootView>) -> AnyElement {
         let (owner, target) = match &item {
-            Entry::Instance(i) => {
-                return self.home_recent_row(i, time, cx).into_any_element();
-            }
             Entry::World(instance, world) => (*instance, QuickTarget::World(world)),
             Entry::Server(instance, server, last) => (
                 *instance,
                 QuickTarget::Server(server, *last, self.server_detail(server, cx)),
             ),
         };
-        let global = self.home.quick.tab == Tab::Recent;
-        let shared = global
-            && matches!(item, Entry::World(..))
+        let shared = matches!(item, Entry::World(..))
             && self
                 .home
                 .inventories
                 .shared(owner.location().working_directory());
-        let hint = match (global, shared) {
-            (false, _) => None,
-            (_, true) => Some(tr(cx, "home.shared-world").to_owned()),
-            _ => Some(format!(
-                "{} · {}",
-                owner.name(),
-                recent::version_text(owner, cx)
-            )),
-        };
         let picker = |destination, busy| self.shared_world_button(owner, destination, busy, cx);
         if shared {
-            return target.row(owner, hint, time, cx, picker);
+            return target.row(
+                owner,
+                Some(tr(cx, "home.shared-world").to_owned()),
+                time,
+                cx,
+                picker,
+            );
         }
-        target.row(owner, hint, time, cx, |destination, busy| {
+        target.row(owner, None, time, cx, |destination, busy| {
             self.quick_button(owner, destination, busy, cx)
                 .into_any_element()
         })
+    }
+}
+
+impl RootView {
+    fn quick_counts(&self) -> (usize, usize) {
+        (
+            self.selected_inventory().map_or(0, |i| i.worlds.len()),
+            self.home_servers().len(),
+        )
+    }
+
+    fn active_tab(&self) -> Tab {
+        let (worlds, servers) = self.quick_counts();
+        Self::available_tab(self.home.quick.tab, worlds, servers)
+    }
+
+    fn available_tab(preferred: Tab, worlds: usize, servers: usize) -> Tab {
+        match (worlds, servers) {
+            (0, _) => Tab::Servers,
+            (_, 0) => Tab::Worlds,
+            _ => preferred,
+        }
     }
 }
 
@@ -293,93 +303,33 @@ fn saved_server<'a>(instance: &'a Instance, server: &'a Server) -> Entry<'a> {
             .get(&server.address.to_ascii_lowercase())
             .copied()
     });
-    Entry::Server(instance, Cow::Borrowed(server), last)
+    Entry::Server(instance, server, last)
 }
 
-type Visits<'a> = BTreeMap<&'a String, (&'a Instance, Option<&'a Server>, u64)>;
-
-impl RootView {
-    fn collect_visits<'a>(&'a self, instance: &'a Instance, visits: &mut Visits<'a>) {
-        let Some(history) = instance.playtime() else {
-            return;
-        };
-        if history.server_visits.is_empty() {
-            return;
-        }
-        let servers = self.servers_for(instance);
-        for (address, &last) in history.server_visits {
-            let saved = servers
-                .iter()
-                .find(|s| s.address.eq_ignore_ascii_case(address))
-                .copied();
-            let candidate = (instance, saved, last);
-            let visit = visits.entry(address).or_insert(candidate);
-            *visit = std::cmp::max_by_key(candidate, *visit, |v| v.2);
-        }
-    }
-
-    fn recent_entries(&self) -> Vec<Entry<'_>> {
-        let mut entries = Vec::new();
-        let mut roots = HashSet::new();
-        let mut visits = BTreeMap::new();
-        for instance in self.instances.entries() {
-            let inventory = self
-                .home
-                .inventories
-                .get(instance)
-                .filter(|_| roots.insert(instance.location().working_directory()));
-            entries.extend(
-                inventory
-                    .into_iter()
-                    .flat_map(|i| &i.worlds)
-                    .map(|world| Entry::World(instance, world)),
-            );
-            entries.push(Entry::Instance(instance));
-            self.collect_visits(instance, &mut visits);
-        }
-        entries.extend(
-            visits
-                .into_iter()
-                .map(|(address, (instance, saved, last))| {
-                    Entry::Server(instance, server_or_address(saved, address), Some(last))
-                }),
-        );
-        entries
-    }
-}
-
-fn server_or_address<'a>(saved: Option<&'a Server>, address: &str) -> Cow<'a, Server> {
-    saved.map(Cow::Borrowed).unwrap_or_else(|| {
-        Cow::Owned(Server {
-            name: address.to_owned(),
-            address: address.to_owned(),
-        })
+fn quick_viewport(rows: Div, scroll: ScrollHandle, cx: &App) -> Div {
+    let base = cx.theme().background;
+    let fade = -scroll.offset().y < scroll.max_offset().y;
+    super::scroll_list(
+        "home-quick-rows",
+        rows.debug_selector(|| "home-quick-content".into()),
+        scroll,
+        cx,
+    )
+    .when(fade, |view| {
+        view.child(
+            div()
+                .absolute()
+                .bottom_0()
+                .left_0()
+                .right_0()
+                .h(px(16.))
+                .bg(axlauncher_ui::linear_gradient(
+                    180.,
+                    axlauncher_ui::linear_color_stop(base.opacity(0.), 0.),
+                    axlauncher_ui::linear_color_stop(base.opacity(0.45), 1.),
+                )),
+        )
     })
-}
-
-fn recent_viewport(rows: Div, scroll: ScrollHandle) -> Div {
-    let list = v_flex()
-        .id("home-recent-rows")
-        .size_full()
-        .overflow_y_scroll()
-        .restrict_scroll_to_axis()
-        .track_scroll(&scroll)
-        .child(
-            rows.flex_none()
-                .debug_selector(|| "home-recent-content".into()),
-        );
-    div()
-        .relative()
-        .flex_1()
-        .min_h_0()
-        .child(list)
-        .vertical_scrollbar(&scroll)
-        .on_scroll(move |_, _, cx| {
-            // Keep the same gesture off the cover snap even at the list's edges.
-            if scroll.max_offset().y > px(0.) {
-                cx.stop_propagation();
-            }
-        })
 }
 
 #[cfg(all(test, debug_assertions))]

@@ -10,11 +10,25 @@ use crate::{
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, Div, ElementId,
-    FontWeight, QuietMenuItem, Window, card_loader, div, h_flex,
+    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable,
+    Div, ElementId, FontWeight, QuietMenuItem, Window, card_loader, div, h_flex,
     library::{self, Tone, button},
     list_meta, px, quiet_dropdown, v_flex,
 };
+
+fn cover_play_button(id: ElementId, cx: &App) -> Button {
+    let tint = axlauncher_ui::Hsla::from(axlauncher_ui::rgb(0xFF8AB4));
+    let style = axlauncher_ui::kit::component::button::ButtonCustomVariant::new(cx)
+        .color(tint)
+        .foreground(tint)
+        .hover(tint.opacity(0.34))
+        .active(tint.opacity(0.46));
+    Button::new(id)
+        .custom(style)
+        .border_1()
+        .border_color(tint.opacity(0.58))
+        .icon_color(tint)
+}
 
 impl RootView {
     pub(super) fn instance_tile(&self, entry: &Instance, cx: &mut Context<'_, Self>) -> AnyElement {
@@ -120,6 +134,16 @@ impl RootView {
         large: bool,
         cx: &Context<'_, Self>,
     ) -> Button {
+        self.library_play_with_tone(entry, large, Tone::Normal, cx)
+    }
+
+    pub(in crate::panel) fn library_play_with_tone(
+        &self,
+        entry: &Instance,
+        large: bool,
+        tone: Tone,
+        cx: &Context<'_, Self>,
+    ) -> Button {
         let directory = entry.location().directory().to_owned();
         let status = self.launches.get(&directory).map(|(_, status)| status);
         let action = instance_row::launch_action(status);
@@ -142,10 +166,22 @@ impl RootView {
         } else {
             ElementId::Name(format!("card-launch:{}", directory.display()).into())
         };
-        button(id, if large { Tone::Strong } else { Tone::Normal }, cx)
-            .disabled(disabled)
-            .when(!stopping && !disabled, |b| b.icon_color(cx.theme().link))
+        let tone = if large {
+            Tone::Strong
+        } else if stopping || disabled {
+            Tone::Normal
+        } else {
+            tone
+        };
+        let accent_icon = !stopping && !disabled && !matches!(tone, Tone::Primary);
+        let play = if matches!(tone, Tone::Plain) {
+            cover_play_button(id, cx)
+        } else {
+            button(id, tone, cx).when(accent_icon, |b| b.icon_color(cx.theme().link))
+        };
+        play.disabled(disabled)
             .icon(icon)
+            .accessibility_label(format!("{} · {}", tr(cx, label), entry.name()))
             .label(tr(cx, label))
             .rounded_full()
             .h(px(if large { 40. } else { 36. }))

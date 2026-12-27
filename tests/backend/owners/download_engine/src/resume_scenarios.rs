@@ -31,10 +31,12 @@ fn verified_download_resumes_the_missing_intervals_from_shared_storage() {
             let range = range.expect("resumed transfer uses ranges");
             requests.borrow_mut().push(range.interval);
             assert_eq!(range.if_range, None);
-            Ok(partial_response(
+            let mut response = partial_response(
                 range.interval,
                 vec![b'a'; (range.interval.end - range.interval.start) as usize],
-            ))
+            );
+            response.range.as_mut().unwrap().total = SIZE - 1;
+            Ok(response)
         });
         let engine = DownloadEngine::new(DownloadPolicy::default());
         engine.initialize_storage(data);

@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use axlauncher_core::desktop::{
     bootstrap::load_startup_with_events, events::DesktopLifecycle, launching::quick::Destination,
@@ -9,12 +13,15 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_state::profile::{self, Game};
 use axlauncher_storage::{DataDir, DataPath, ManagedFile};
-use axlauncher_ui::{AppContext, Entity, Palette, WindowOptions, accessibility_snapshots, kit};
-use gpui::{Modifiers, TestAppContext, VisualTestContext};
+use axlauncher_ui::{
+    AppContext, ElementId, Entity, Palette, WindowOptions, accessibility_snapshots, kit,
+};
+use gpui::{Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, Window};
 
 use super::*;
 
 fn with_home(data: DataDir, check: impl FnOnce(&mut VisualTestContext, Entity<RootView>)) {
+    let data = data.with_isolated_accounts();
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data)).unwrap();
     let app = TestAppContext::single();
     let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
@@ -27,7 +34,7 @@ fn with_home(data: DataDir, check: impl FnOnce(&mut VisualTestContext, Entity<Ro
     .unwrap();
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(axlauncher_ui::size(px(1250.), px(1050.)));
-    test.run_until_parked();
+    super::super::tests::wait_for_accounts(&app, &view);
     test.update(|w, cx| w.draw(cx).clear(cx));
     check(&mut test, view);
     app.quit();
@@ -42,43 +49,69 @@ fn village(root: &Path, last: i64) {
     fs::write(save.join("level.dat"), level).unwrap();
 }
 
-fn click_world(test: &mut VisualTestContext, owner: &Path, action: &'static str) {
+fn world_action_button(
+    window: &Window,
+    id: &ElementId,
+    action: &'static str,
+) -> Option<(Bounds<Pixels>, Option<bool>)> {
+    accessibility_snapshots(window)
+        .into_iter()
+        .find(|n| {
+            n.visible()
+                && n.path().last() == Some(&ElementId::from(action))
+                && n.path().contains(id)
+        })
+        .map(|n| (n.bounds(), n.disabled()))
+}
+
+fn click_world(
+    test: &mut VisualTestContext,
+    view: &Entity<RootView>,
+    owner: &Path,
+    action: &'static str,
+) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while view.read_with(test, |root, cx| {
+        root.accounts.read(cx).account_selection_pending()
+    }) {
+        assert!(
+            Instant::now() < deadline,
+            "initial account read did not finish"
+        );
+        test.run_until_parked();
+        std::thread::yield_now();
+    }
+    test.update(|window, cx| window.draw(cx).clear(cx));
     let target = Destination::world("Village").unwrap();
-    let id = format!("recent-{}-{:?}", owner.display(), target.arguments());
-    let row = test.debug_bounds("home-recent-content").unwrap();
+    let id = ElementId::Name(format!("quick-{}-{:?}", owner.display(), target.arguments()).into());
+    let row = test.debug_bounds("home-quick-content").unwrap();
     let hover = row.origin + gpui::point(px(50.), px(30.));
     test.simulate_mouse_move(hover, None, Modifiers::default());
     test.run_until_parked();
-    let button = test.update(|window, cx| {
-        window.draw(cx).clear(cx);
-        accessibility_snapshots(window)
-            .into_iter()
-            .find(|n| {
-                n.path().last() == Some(&gpui::ElementId::from(action))
-                    && n.path().contains(&gpui::ElementId::Name(id.clone().into()))
-            })
-            .unwrap()
-            .bounds()
-    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let button = loop {
+        let button = test.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            world_action_button(window, &id, action)
+        });
+        if let Some((bounds, disabled)) = button
+            && disabled != Some(true)
+        {
+            break bounds;
+        }
+        assert!(Instant::now() < deadline, "quick action never enabled");
+        std::thread::sleep(Duration::from_millis(10));
+        test.run_until_parked();
+    };
     test.simulate_mouse_move(button.center(), None, Modifiers::default());
     test.run_until_parked();
-    let button = test.update(|window, cx| {
-        window.draw(cx).clear(cx);
-        accessibility_snapshots(window)
-            .into_iter()
-            .find(|n| {
-                n.path().last() == Some(&gpui::ElementId::from(action))
-                    && n.path().contains(&gpui::ElementId::Name(id.clone().into()))
-            })
-            .unwrap()
-            .bounds()
-    });
+    test.update(|window, cx| window.draw(cx).clear(cx));
     test.simulate_click(button.center(), Modifiers::default());
     test.run_until_parked();
 }
 
 #[test]
-fn recent_worlds_keep_their_own_instance_and_local_tabs_follow_selection() {
+fn worlds_are_the_default_and_follow_the_selected_instance() {
     let tmp = crate::test_tempfile::tempdir().unwrap();
     let data = DataDir::isolated(tmp.path()).unwrap();
     let profiles = data.path(DataPath::Profiles);
@@ -90,22 +123,52 @@ fn recent_worlds_keep_their_own_instance_and_local_tabs_follow_selection() {
         view.update(test, |root, cx| {
             root.select_instance(first.clone(), cx);
             assert!(!root.home.inventories.loading());
-            assert!(matches!(root.entries().as_slice(),
-                [Entry::World(a, _), Entry::World(b, _), Entry::Instance(_), Entry::Instance(_)]
-                if a.name() == "Second" && b.name() == "First"));
-            root.home.quick.tab = Tab::Worlds;
             assert!(matches!(root.entries().as_slice(), [Entry::World(owner, _)] if owner.name() == "First"));
-            root.home.quick.tab = Tab::Recent;
+            root.select_instance(second.clone(), cx);
+            assert!(matches!(root.entries().as_slice(), [Entry::World(owner, _)] if owner.name() == "Second"));
         });
         test.run_until_parked();
-        click_world(test, &second, "quick-play");
+        click_world(test, &view, &second, "quick-play");
         // With no account, the launch flow selects the target before opening account setup.
         assert!(view.read_with(test, |root, _| root.instances.is_selected(&second)));
+        assert!(view.read_with(test, |root, cx| {
+            root.accounts.read(cx).dialog_step().is_some()
+        }));
     });
 }
 
 #[test]
-fn recent_servers_use_the_last_visiting_instance_without_pinning_the_address() {
+fn quick_controls_follow_the_available_worlds() {
+    let tmp = crate::test_tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(tmp.path()).unwrap();
+    let profiles = data.path(DataPath::Profiles);
+    let empty = profile::create(profiles, "Empty", Game::new("1.21.1")).unwrap();
+    let saved = profile::create(profiles, "Saved", Game::new("1.21.4")).unwrap();
+    village(&saved, 200);
+    with_home(data, |test, view| {
+        let mut show = |directory| {
+            view.update(test, |root, cx| root.select_instance(directory, cx));
+            test.run_until_parked();
+            test.update(|w, cx| w.draw(cx).clear(cx));
+            (
+                test.debug_bounds("home-tabs-track"),
+                test.debug_bounds("quick-all"),
+            )
+        };
+        assert_eq!(show(empty), (None, None));
+        let (tabs, all) = show(saved);
+        let tabs = tabs.unwrap();
+        assert_eq!(
+            tabs.left(),
+            test.debug_bounds("home-quick-content").unwrap().left()
+        );
+        assert_eq!(tabs.size.height, px(38.));
+        assert!(all.is_none());
+    });
+}
+
+#[test]
+fn server_history_alone_does_not_add_an_unsaved_server() {
     let tmp = crate::test_tempfile::tempdir().unwrap();
     let data = DataDir::isolated(tmp.path()).unwrap();
     for (name, end, address) in [("First", 100, "HOST.test"), ("Second", 300, "host.test")] {
@@ -115,20 +178,11 @@ fn recent_servers_use_the_last_visiting_instance_without_pinning_the_address() {
         profile::record_playtime(&dir, id, end, 10, Some(address)).unwrap();
     }
     with_home(data, |test, view| {
-        view.update(test, |root, _| check_visits(root));
+        view.update(test, |root, _| {
+            root.home.quick.tab = Tab::Servers;
+            assert!(root.entries().is_empty());
+        });
     });
-}
-
-fn check_visits(root: &mut RootView) {
-    let entries = root.entries();
-    let mut visits = entries.iter().filter_map(|entry| match entry {
-        Entry::Server(owner, server, last) => Some((owner.name(), server.address.as_str(), *last)),
-        _ => None,
-    });
-    assert_eq!(visits.next(), Some(("Second", "host.test", Some(290))));
-    assert!(visits.next().is_none());
-    root.home.quick.tab = Tab::Servers;
-    assert!(root.entries().is_empty());
 }
 
 fn shared_versions(data: &DataDir, root: &Path) {
@@ -163,8 +217,21 @@ fn shared_saves_appear_once_and_offer_only_versions_using_that_directory() {
     shared_versions(&data, &root);
     village(&root, 500);
     with_home(data, |test, view| {
-        let owner = view.read_with(test, |panel, _| shared_owner(panel));
-        click_world(test, &owner, "choose-world-instance");
+        let owner = view.update(test, |panel, cx| {
+            let directory = panel
+                .instances
+                .entries()
+                .find(|entry| entry.name() == "1.21.1")
+                .unwrap()
+                .location()
+                .directory()
+                .to_owned();
+            panel.select_instance(directory.clone(), cx);
+            directory
+        });
+        test.run_until_parked();
+        assert_eq!(view.read_with(test, |panel, _| panel.entries().len()), 1);
+        click_world(test, &view, &owner, "choose-world-instance");
         let row = version_item(test);
         test.simulate_mouse_move(row.center(), None, Modifiers::default());
         test.run_until_parked();
@@ -177,39 +244,39 @@ fn shared_saves_appear_once_and_offer_only_versions_using_that_directory() {
     });
 }
 
-fn shared_owner(panel: &RootView) -> PathBuf {
-    let entries = panel.entries();
-    let [
-        Entry::World(owner, _),
-        Entry::Instance(_),
-        Entry::Instance(_),
-        Entry::Instance(_),
-    ] = entries.as_slice()
-    else {
-        panic!("expected one world shared by two of the three instances");
-    };
-    owner.location().directory().to_owned()
+fn enabled_version_bounds(window: &Window) -> Option<Bounds<Pixels>> {
+    let nodes = accessibility_snapshots(window);
+    let mut labels = nodes
+        .iter()
+        .filter(|n| n.role() == Some(axlauncher_ui::Role::MenuItem))
+        .filter_map(|n| n.label())
+        .collect::<Vec<_>>();
+    labels.sort_unstable();
+    assert_eq!(labels, ["1.21.1", "1.21.4"]);
+    nodes
+        .iter()
+        .find(|n| {
+            n.role() == Some(axlauncher_ui::Role::MenuItem)
+                && n.label() == Some("1.21.4")
+                && n.disabled() != Some(true)
+        })
+        .map(|n| n.bounds())
 }
 
-fn version_item(test: &mut VisualTestContext) -> gpui::Bounds<gpui::Pixels> {
-    test.update(|w, cx| {
-        w.draw(cx).clear(cx);
-        let nodes = accessibility_snapshots(w);
-        let mut labels = nodes
-            .iter()
-            .filter(|n| n.role() == Some(axlauncher_ui::Role::MenuItem))
-            .filter_map(|n| n.label())
-            .collect::<Vec<_>>();
-        labels.sort_unstable();
-        assert_eq!(labels, ["1.21.1", "1.21.4"]);
-        nodes
-            .iter()
-            .find(|n| {
-                n.role() == Some(axlauncher_ui::Role::MenuItem) && n.label() == Some("1.21.4")
-            })
-            .unwrap()
-            .bounds()
-    })
+fn version_item(test: &mut VisualTestContext) -> Bounds<Pixels> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let item = test.update(|w, cx| {
+            w.draw(cx).clear(cx);
+            enabled_version_bounds(w)
+        });
+        if let Some(bounds) = item {
+            return bounds;
+        }
+        assert!(Instant::now() < deadline, "version item never enabled");
+        std::thread::sleep(Duration::from_millis(10));
+        test.run_until_parked();
+    }
 }
 
 #[test]
@@ -235,4 +302,44 @@ fn returning_home_shows_a_new_save_even_with_a_fresh_inventory() {
 fn go(test: &mut VisualTestContext, view: &Entity<RootView>, page: crate::panel::shell::Page) {
     test.update(|window, cx| view.update(cx, |root, cx| root.select_page(page, window, cx)));
     test.run_until_parked();
+}
+
+#[test]
+fn switching_instances_resets_the_world_list_position() {
+    let tmp = crate::test_tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(tmp.path()).unwrap();
+    let profiles = data.path(DataPath::Profiles);
+    for name in ["One", "Two"] {
+        let dir = profile::create(profiles, name, Game::new("1.21.1")).unwrap();
+        village(&dir, 100);
+        for world in ["Bay", "Mountain", "Forest", "River"] {
+            let save = dir.join("saves").join(world);
+            fs::create_dir_all(&save).unwrap();
+            fs::copy(dir.join("saves/Village/level.dat"), save.join("level.dat")).unwrap();
+        }
+    }
+    with_home(data, |test, view| {
+        test.simulate_resize(axlauncher_ui::size(px(1100.), px(650.)));
+        test.run_until_parked();
+        test.update(|w, cx| w.draw(cx).clear(cx));
+        let max = view.read_with(test, |root, _| root.home.quick.scroll.max_offset().y);
+        assert!(max > px(0.), "the world list should overflow: {max:?}");
+        let offset = gpui::point(px(0.), -max);
+        view.update(test, |root, _| root.home.quick.scroll.set_offset(offset));
+        test.update(|w, cx| w.draw(cx).clear(cx));
+        let target = view.read_with(test, |root, _| {
+            root.instances
+                .entries()
+                .map(|instance| instance.location().directory().to_path_buf())
+                .find(|directory| !root.instances.is_selected(directory))
+                .unwrap()
+        });
+        view.update(test, |root, cx| root.select_instance(target, cx));
+        test.run_until_parked();
+        test.update(|w, cx| w.draw(cx).clear(cx));
+        assert_eq!(
+            view.read_with(test, |root, _| root.home.quick.scroll.offset().y),
+            px(0.)
+        );
+    });
 }

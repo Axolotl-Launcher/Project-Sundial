@@ -156,15 +156,7 @@ impl<N: AuthNetwork> Catalog<N> {
     }
 
     pub async fn categories(&self, class_id: Option<u32>) -> Result<Vec<Category>, CatalogError> {
-        let mut url = endpoint("/categories");
-        url.query_pairs_mut()
-            .append_pair("gameId", &MINECRAFT_GAME_ID.to_string());
-        if let Some(class_id) = class_id {
-            validate_id(class_id)?;
-            url.query_pairs_mut()
-                .append_pair("classId", &class_id.to_string());
-        }
-        self.data(url, None).await
+        self.data(categories_url(class_id)?, None).await
     }
 
     /// Minecraft version groups and their published version strings.
@@ -275,6 +267,18 @@ impl<N: AuthNetwork> Catalog<N> {
 #[derive(Deserialize)]
 struct Envelope<T> {
     data: T,
+}
+
+fn categories_url(class_id: Option<u32>) -> Result<Url, CatalogError> {
+    let mut url = endpoint("/categories");
+    url.query_pairs_mut()
+        .append_pair("gameId", &MINECRAFT_GAME_ID.to_string());
+    if let Some(class_id) = class_id {
+        validate_id(class_id)?;
+        url.query_pairs_mut()
+            .append_pair("classId", &class_id.to_string());
+    }
+    Ok(url)
 }
 
 fn endpoint(path: &str) -> Url {

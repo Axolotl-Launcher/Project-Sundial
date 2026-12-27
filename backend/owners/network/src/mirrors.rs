@@ -95,6 +95,7 @@ pub(super) fn download_host(
             | "piston-meta.mojang.com"
             | "piston-data.mojang.com"
             | "launcher.mojang.com" => (HostKind::Mojang, 64),
+            host if content_host(host) => (HostKind::ContentCdn, 256),
             _ => (HostKind::Other, 16),
         },
     };

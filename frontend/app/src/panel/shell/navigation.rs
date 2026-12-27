@@ -77,12 +77,6 @@ impl Navigation {
     }
 }
 
-impl Page {
-    fn is_workflow(self) -> bool {
-        matches!(self, Self::InstanceUpgrade(_) | Self::InstanceExport(_))
-    }
-}
-
 impl EventEmitter<Page> for RootView {}
 
 impl RootView {
@@ -167,6 +161,7 @@ impl RootView {
     pub(super) fn selected_page(&self) -> Page {
         match self.navigation.pending.map_or(self.page, |(page, _)| page) {
             Page::Article => Page::Home,
+            Page::NewInstance(origin) => origin.into(),
             Page::InstanceContent(_) | Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
                 Page::Instances
             }
@@ -186,6 +181,14 @@ impl RootView {
         {
             self.navigate(Page::Article, window, cx);
         }
+    }
+
+    pub(in crate::panel) fn browse_resources(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.select_page(Page::Discover, window, cx);
     }
 
     pub(in crate::panel) fn select_page(
@@ -218,6 +221,7 @@ impl RootView {
         }
         match self.page {
             Page::Article => self.navigate(Page::Home, window, cx),
+            Page::NewInstance(origin) => self.navigate(origin.into(), window, cx),
             Page::InstanceContent(_) => self.navigate(Page::Instances, window, cx),
             Page::InstanceUpgrade(_) | Page::InstanceExport(_) => self.leave_workflow(window, cx),
             Page::Lab if self.lab.read(cx).tool_title(cx).is_some() => {
@@ -267,6 +271,8 @@ impl RootView {
     ) {
         use motion::PageSlide::{Back, Forward, Up};
         let (slide, wait_for_exit) = match (self.page, page) {
+            (Page::NewInstance(_), _) => (Back, true),
+            (_, Page::NewInstance(_)) => (Forward, true),
             (from, _) if from.is_workflow() => (Back, true),
             (_, to) if to.is_workflow() => (Forward, true),
             (Page::Article, Page::Home) | (Page::InstanceContent(_), Page::Instances) => {
@@ -357,10 +363,11 @@ impl RootView {
         };
         let exit = self.navigation.pending.map(|(_, slide)| slide);
         let content = self.render_page_content(window, cx);
-        let page = self
-            .navigation
-            .entrance
-            .enter(content, key.clone(), window, cx);
+        let home = self.page == Page::Home;
+        let slide = self.navigation.entrance;
+        let page = slide
+            .enter(content, key.clone(), window, cx)
+            .when(home, |page| page.opacity(1.));
         let (page, finished) =
             motion::exit_page(div().size_full().child(page), key, exit, window, cx);
         if finished {
@@ -374,7 +381,7 @@ impl RootView {
             .bg(cx.theme().background)
             .rounded_tl(PAGE_RADIUS)
             .overflow_hidden()
-            .child(page)
+            .child(page.when(home && exit.is_some(), |p| Self::fade_home_exit(p, cx)))
             .child(
                 div()
                     .absolute()
@@ -384,8 +391,6 @@ impl RootView {
                     .border_l_1()
                     .border_color(cx.theme().sidebar_border),
             )
-            .when(exit.is_some(), |host| {
-                host.child(div().absolute().inset_0().occlude())
-            })
+            .children(exit.map(|_| div().absolute().inset_0().occlude()))
     }
 }

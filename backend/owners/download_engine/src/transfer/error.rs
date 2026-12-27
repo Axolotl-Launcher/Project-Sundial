@@ -20,6 +20,12 @@ pub(crate) enum TransferError {
     RangeWaitExceeded(Box<TransferError>),
 }
 
+impl From<FetchError> for TransferError {
+    fn from(error: FetchError) -> Self {
+        Self::Open(error)
+    }
+}
+
 impl From<io::Error> for TransferError {
     fn from(error: io::Error) -> Self {
         Self::Disk(error)
