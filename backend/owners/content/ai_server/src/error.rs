@@ -27,10 +27,23 @@ pub enum AiError {
     Network(String),
     #[error("catalog cache error: {0}")]
     Cache(String),
+    #[error(transparent)]
+    Selection(#[from] SelectionError),
 }
 
 impl From<FetchError> for AiError {
     fn from(error: FetchError) -> Self {
         Self::Network(error.to_string())
     }
+}
+
+/// Failure while resolving a provider for an API key input.
+#[derive(Debug, Error, Clone, PartialEq, Eq)]
+pub enum SelectionError {
+    #[error("provider '{0}' is not present in the catalog or custom providers")]
+    UnknownProvider(String),
+    #[error("invalid provider identifier: '{0}'")]
+    InvalidProviderId(String),
+    #[error("provider '{0}' requires a credential and no anonymous fallback is available")]
+    NoAnonymousProvider(String),
 }

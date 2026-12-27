@@ -12,16 +12,21 @@
 mod cost;
 mod error;
 mod model;
+pub mod policy;
 mod service;
 mod store;
 mod types;
 mod validation;
 
 pub use cost::Cost;
-pub use error::AiError;
+pub use error::{AiError, SelectionError};
 pub use model::{
     ApiEndpoint, Capabilities, Index, Limit, Modalities, Model, ModelType, ProviderDocument,
     ProviderSummary,
+};
+pub use policy::{
+    ApiKeyClass, ApiKeyInput, AuthConfig, CustomModel, CustomProvider, ProviderAuthMode,
+    ProviderSelection, select_provider,
 };
 pub use service::AiServer;
 pub use types::{

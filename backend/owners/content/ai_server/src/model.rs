@@ -329,3 +329,7 @@ fn deserialize_cache<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool,
         )),
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/content/ai_server/src/model.rs"]
+mod tests;
