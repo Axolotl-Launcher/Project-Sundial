@@ -28,14 +28,22 @@ fn choose(window: &mut VisualTestContext, key: &'static str) {
 }
 
 fn save_enabled(window: &mut VisualTestContext) -> bool {
+    button_enabled(window, "save-memory")
+}
+
+fn save_finished(window: &mut VisualTestContext) -> bool {
+    !save_enabled(window) && window.debug_bounds("cancel-memory").is_none()
+}
+
+fn button_enabled(window: &mut VisualTestContext, id: &'static str) -> bool {
     window.update(|w, cx| {
         w.draw(cx).clear(cx);
         let nodes = accessibility_snapshots(w);
-        let save = nodes
+        let button = nodes
             .iter()
-            .find(|node| node.path().last() == Some(&ElementId::from("save-memory")))
+            .find(|node| node.path().last() == Some(&ElementId::from(id)))
             .unwrap();
-        save.disabled() != Some(true)
+        button.disabled() != Some(true)
     })
 }
 
@@ -150,14 +158,10 @@ fn instance_memory_uses_live_global_value_without_replacing_manual_input() {
     ));
     assert!(visible_text(&mut window, "1536"));
     click(&mut window, "save-memory");
-    wait_until(&mut window, "manual save", |window| {
-        !save_enabled(window) && window.debug_bounds("cancel-memory").is_none()
-    });
+    wait_until(&mut window, "manual save", save_finished);
     choose(&mut window, "instances.memory.inherit");
     click(&mut window, "save-memory");
-    wait_until(&mut window, "saved inheritance", |window| {
-        !save_enabled(window) && window.debug_bounds("cancel-memory").is_none()
-    });
+    wait_until(&mut window, "saved inheritance", save_finished);
     let inherited = SharedString::from(message("instances.memory.inherited"));
     window.update(|w, cx| {
         assert_eq!(w.notifications(cx).len(), 2);
@@ -210,18 +214,14 @@ fn instance_memory_saves_and_restores_inheritance_without_leaving_settings() {
     edit_heap(&mut window, "2 0 4 8");
     assert!(save_enabled(&mut window));
     window.simulate_keystrokes("enter");
-    wait_until(&mut window, "saved override", |window| {
-        !save_enabled(window) && window.debug_bounds("cancel-memory").is_none()
-    });
+    wait_until(&mut window, "saved override", save_finished);
     assert_eq!(
         profile::read(&directory).unwrap().unwrap().memory(),
         MaximumHeap::new(2048)
     );
     choose(&mut window, "instances.memory.inherit");
     click(&mut window, "save-memory");
-    wait_until(&mut window, "saved inheritance", |window| {
-        !save_enabled(window) && window.debug_bounds("cancel-memory").is_none()
-    });
+    wait_until(&mut window, "saved inheritance", save_finished);
     assert_eq!(profile::read(&directory).unwrap().unwrap().memory(), None);
     click(&mut window, "instance-settings-close");
     click(&mut window, "instance-detail-settings");
@@ -253,7 +253,7 @@ fn a_second_save_can_precede_the_first_instance_update() {
                 !retry_visible(window),
                 "save rejected while the list was stale"
             );
-            !save_enabled(window) && window.debug_bounds("cancel-memory").is_none()
+            save_finished(window)
         });
         assert_eq!(
             profile::read(&directory).unwrap().unwrap().memory(),
@@ -305,9 +305,7 @@ fn instance_memory_conflict_keeps_input_for_retry() {
     wait_until(&mut window, "retry action", retry_visible);
     profile::set_memory_if_current(&directory, original.id(), other, None, || true).unwrap();
     click(&mut window, "save-memory");
-    wait_until(&mut window, "retried override", |window| {
-        !save_enabled(window) && window.debug_bounds("cancel-memory").is_none()
-    });
+    wait_until(&mut window, "retried override", save_finished);
     assert_eq!(
         profile::read(&directory).unwrap().unwrap().memory(),
         MaximumHeap::new(1024)
@@ -322,6 +320,20 @@ fn retry_visible(window: &mut VisualTestContext) -> bool {
             .iter()
             .any(|node| node.visible() && node.label() == Some(tr(cx, "instances.memory.retry")))
     })
+}
+
+#[test]
+fn java_reload_is_disabled_without_a_data_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    click(&mut window, "tile-cover:Alpha");
+    let java = app.read(|cx| view.read(cx).java.clone());
+    window.update(|_, cx| java.update(cx, |panel, cx| panel.reload(None, cx)));
+    click(&mut window, "instance-detail-settings");
+    wait_for(&mut window, "save-memory");
+    assert!(!button_enabled(&mut window, "instance-java-retry"));
+    app.quit();
 }
 
 #[test]
@@ -365,9 +377,7 @@ fn instance_memory_slider_updates_only_the_open_instance() {
     choose(&mut window, "settings.memory.editor.slider-name");
     window.simulate_keystrokes("home");
     click(&mut window, "save-memory");
-    wait_until(&mut window, "slider override", |window| {
-        !save_enabled(window) && window.debug_bounds("cancel-memory").is_none()
-    });
+    wait_until(&mut window, "slider override", save_finished);
     assert_eq!(
         profile::read(&path).unwrap().unwrap().memory(),
         MaximumHeap::new(MaximumHeap::MINIMUM_MIB)

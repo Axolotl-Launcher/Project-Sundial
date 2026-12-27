@@ -665,7 +665,7 @@
   "instances.memory.keep": "继续编辑",
   "instances.memory.discard": "放弃更改",
   "instances.memory.finish": "请先保存或取消内存修改。",
-  "instances.memory.instance-changed": "此实例已更改。请重新打开编辑器后继续。",
+  "instances.memory.instance-changed": "此实例已更改。请记下要保留的修改，然后关闭并重新打开「实例设置」以加载最新值。",
   "instances.no-version": "未选择 Minecraft 版本",
   "instances.select": "选择",
   "instances.title": "实例",

@@ -665,7 +665,7 @@
   "instances.memory.keep": "Keep editing",
   "instances.memory.discard": "Discard changes",
   "instances.memory.finish": "Save or cancel your memory changes first.",
-  "instances.memory.instance-changed": "This instance changed. Reopen the editor to continue.",
+  "instances.memory.instance-changed": "This instance changed. Note your edits, then close and reopen Instance settings to load the latest values.",
   "instances.no-version": "No Minecraft version",
   "instances.select": "Select",
   "instances.title": "Instances",

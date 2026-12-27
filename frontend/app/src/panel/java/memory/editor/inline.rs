@@ -222,6 +222,11 @@ impl MemoryEditor {
         } else {
             self.manual.then(|| self.saved_label(global, cx))
         };
+        let status_color = if dirty {
+            cx.theme().primary
+        } else {
+            cx.theme().muted_foreground
+        };
         let save = if self.error.is_some() {
             "instances.memory.retry"
         } else {
@@ -239,11 +244,7 @@ impl MemoryEditor {
                     .min_w_0()
                     .flex_1()
                     .text_xs()
-                    .text_color(if dirty {
-                        cx.theme().primary
-                    } else {
-                        cx.theme().muted_foreground
-                    })
+                    .text_color(status_color)
             }))
             .when(dirty, |row| {
                 row.child(

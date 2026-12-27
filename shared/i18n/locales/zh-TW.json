@@ -665,7 +665,7 @@
   "instances.memory.keep": "繼續編輯",
   "instances.memory.discard": "捨棄變更",
   "instances.memory.finish": "請先儲存或取消記憶體變更。",
-  "instances.memory.instance-changed": "此執行個體已更改。請重新開啟編輯器後繼續。",
+  "instances.memory.instance-changed": "此執行個體已變更。請記下要保留的修改，再關閉並重新開啟「執行個體設定」以載入最新值。",
   "instances.no-version": "未選擇 Minecraft 版本",
   "instances.select": "選擇",
   "instances.title": "執行個體",
