@@ -31,6 +31,11 @@ const CODE_EXTENSIONS = [
 const ROOT_OUTPUT_DIRECTORY = /^(?:target|dist)\//;
 const GENERATED_DIRECTORY = /(?:^|\/)(?:node_modules|\.turbo|\.git)\//;
 
+// The zbus backport retains the upstream crate's source layout.
+export function isVendoredZbus(path: string): boolean {
+  return path.startsWith("vendor/zbus/");
+}
+
 export function trackedFiles(): string[] {
   const output = execFileSync("git", ["ls-files"], { encoding: "utf8" });
   return output.split("\n").filter((line) => line.length > 0);
@@ -38,7 +43,7 @@ export function trackedFiles(): string[] {
 
 export function isCodeFile(file: string): boolean {
   const path = file.replaceAll("\\", "/");
-  if (ROOT_OUTPUT_DIRECTORY.test(path) || GENERATED_DIRECTORY.test(path)) {
+  if (isVendoredZbus(path) || ROOT_OUTPUT_DIRECTORY.test(path) || GENERATED_DIRECTORY.test(path)) {
     return false;
   }
   return CODE_EXTENSIONS.some((extension) => path.endsWith(extension));
