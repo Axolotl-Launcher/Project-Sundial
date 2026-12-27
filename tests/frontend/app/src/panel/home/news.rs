@@ -142,7 +142,7 @@ fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui:
     use gpui::{TestAppContext, VisualTestContext};
 
     let temp = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(temp.path())?;
+    let data = DataDir::isolated(temp.path())?.with_isolated_accounts();
     let profile = Profile::new("No version", None);
     let directory = data.path(DataPath::Profiles).join(profile.id());
     std::fs::create_dir_all(&directory)?;
