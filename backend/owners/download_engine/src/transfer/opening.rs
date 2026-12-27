@@ -42,8 +42,14 @@ struct Pipeline {
     throttle: watch::Sender<u16>,
 }
 
+struct Request {
+    _permit: OwnedSemaphorePermit,
+    initial: bool,
+}
+
 struct State {
     width: usize,
+    initial: usize,
     responding: usize,
     received: usize,
 }
@@ -51,7 +57,7 @@ struct State {
 pub(super) struct Slot {
     window: Arc<Window>,
     _permit: OwnedSemaphorePermit,
-    request: OnceLock<OwnedSemaphorePermit>,
+    request: OnceLock<Request>,
     probe: Mutex<Option<OwnedSemaphorePermit>>,
     responding: AtomicBool,
     queued: bool,
@@ -72,6 +78,10 @@ async fn permit(slots: &Arc<Semaphore>) -> OwnedSemaphorePermit {
         .acquire_owned()
         .await
         .expect("private origin semaphore")
+}
+
+fn short(size: Option<u64>) -> bool {
+    size.is_some_and(|n| n < crate::profile::MEDIUM)
 }
 
 impl Window {
@@ -95,7 +105,7 @@ impl Window {
     fn new(size: Option<u64>, http1: bool) -> Self {
         // Short batches can finish before a second handshake. Start the
         // sixth request alongside the first five but hold the next group.
-        let short = size.is_some_and(|n| n < crate::profile::MEDIUM);
+        let short = short(size);
         let width = FIRST + usize::from(short);
         let pipeline = (http1 || short).then(|| Pipeline {
             short,
@@ -114,17 +124,22 @@ impl Window {
             peak: Accepted::default(),
             state: Mutex::new(State {
                 width,
+                initial: 0,
                 responding: 0,
                 received: 0,
             }),
         }
     }
 
-    fn accepted(&self) {
+    fn accepted(&self, initial: bool) {
         let mut state = self.state();
         state.responding += 1;
         state.received += 1;
-        self.peak.record(state.responding);
+        // A tiny response may finish before the next successful header.
+        // Count the requests sent together before the first reply. Later
+        // sequential completions cannot increase this estimate.
+        state.initial += usize::from(initial);
+        self.peak.record(state.responding.max(state.initial));
         // The sixth request probes a common five-stream cap alone. After
         // that, keep only a few unconfirmed requests ahead of live bodies.
         // Probe one beyond each power of two before crossing it.
@@ -187,7 +202,10 @@ impl Pipeline {
             let probe = permit(&self.probes).await;
             *slot.probe.lock().unwrap_or_else(PoisonError::into_inner) = Some(probe);
         }
-        slot.request.get_or_init(|| request);
+        slot.request.get_or_init(|| Request {
+            _permit: request,
+            initial: self.short && slot.window.state().initial == 0,
+        });
     }
 }
 
@@ -210,7 +228,8 @@ impl Slot {
 
     pub(super) fn received(&self) {
         self.responding.store(true, Ordering::Relaxed);
-        self.window.accepted();
+        self.window
+            .accepted(self.request.get().is_some_and(|r| r.initial));
         *self.probe.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
@@ -239,7 +258,11 @@ impl<Net: Network> Transfer<'_, Net> {
             Some(share) => Some(share.acquire().await),
             None => None,
         };
-        let opening = if self.resources.cooldowns.cap(self.origin) != usize::MAX {
+        // Keep short batches behind their send window even during recovery.
+        // Hundreds of files can still be in the host queue when a cap expires.
+        let opening = if !short(self.plan.job.size)
+            && self.resources.cooldowns.cap(self.origin) != usize::MAX
+        {
             None
         } else {
             let slot = self

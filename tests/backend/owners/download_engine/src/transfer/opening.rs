@@ -178,3 +178,59 @@ async fn a_finished_body_cannot_open_a_fifth_unconfirmed_probe() {
     drop(probes.pop());
     waiting.now_or_never().unwrap().unwrap();
 }
+
+fn reject(slot: &Slot, origin: &url::Origin) -> crate::retry::Cooldowns {
+    use crate::retry::{Attempts, Cooldowns};
+    let limits = Cooldowns::default();
+    limits.observe(
+        origin,
+        &axlauncher_network_spi::FetchError::HttpRetryable {
+            status: 429,
+            retry_after: None,
+        },
+        &Attempts::default(),
+        9,
+        Some(slot.peak()),
+    );
+    limits
+}
+
+#[tokio::test]
+async fn tiny_responses_in_one_flight_count_even_when_their_bodies_do_not_overlap() {
+    let origins = Origins::default();
+    let origin = Url::parse("https://files.invalid/a").unwrap().origin();
+    let admit = || origins.admit(&origin, Some(16 << 10), false);
+    let mut sent = Vec::new();
+    for _ in 0..6 {
+        let slot = admit().await;
+        slot.wait(|| Ok(())).await.unwrap();
+        sent.push(slot);
+    }
+    let prepared = admit().await;
+    let limits = reject(&sent.pop().unwrap(), &origin);
+    drop(sent.pop());
+    assert_eq!(limits.cap(&origin), 1);
+    for (i, slot) in sent.into_iter().enumerate() {
+        slot.received();
+        drop(slot);
+        assert_eq!(limits.cap(&origin), i + 1);
+    }
+    // Even a prepared connection needs a send slot before it can count.
+    prepared.wait(|| Ok(())).await.unwrap();
+    prepared.received();
+    assert_eq!(limits.cap(&origin), 4);
+}
+
+#[tokio::test]
+async fn serial_successes_cannot_inflate_the_initial_batch_after_a_rejection() {
+    let origins = Origins::default();
+    let origin = Url::parse("https://files.invalid/a").unwrap().origin();
+    let admit = || origins.admit(&origin, Some(16 << 10), false);
+    let held = admit().await;
+    for _ in 0..12 {
+        let slot = admit().await;
+        slot.wait(|| Ok(())).await.unwrap();
+        slot.received();
+    }
+    assert_eq!(reject(&held, &origin).cap(&origin), 1);
+}
