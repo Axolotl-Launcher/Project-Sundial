@@ -17,8 +17,8 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) {
         match event {
-            java::JavaEvent::RefreshStarted => self.inspection.mark_java_refresh(),
-            java::JavaEvent::CatalogChanged => self.inspection.invalidate_refreshed_catalog(),
+            java::JavaEvent::RefreshStarted => self.debug.inspection.mark_java_refresh(),
+            java::JavaEvent::CatalogChanged => self.debug.inspection.invalidate_refreshed_catalog(),
             java::JavaEvent::CatalogWritten => self.invalidate_inspection(),
         }
         cx.notify();
