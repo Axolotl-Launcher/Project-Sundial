@@ -270,6 +270,9 @@ impl Signal {
     pub(crate) fn sent(&self) {
         self.start.get_or_init(Instant::now);
     }
+    pub(crate) fn sent_at(&self) -> Option<Instant> {
+        self.start.get().copied()
+    }
     pub(crate) fn received(&self) {
         self.headers.get_or_init(Instant::now);
     }

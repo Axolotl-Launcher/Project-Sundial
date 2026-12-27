@@ -165,8 +165,9 @@ waits for admission before sending another stream. A 429 can leave a
 reusable connection in a shard that no longer counts as ready. A
 rejection wakes pending requests to cancel them. Every connection
 in setup already holds its applicable file, host, asset and global quotas.
-The eight-second connection timeout covers setup. Response deadlines
-and the first-byte health estimate start at send admission.
+The eight-second connection timeout covers setup. Response deadlines,
+tiny transfer and cold probe deadlines, and the first-byte health
+estimate start at send admission.
 
 ### Profiles and ranges
 
