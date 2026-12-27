@@ -71,7 +71,12 @@ impl Screenshots {
                 preview: self.hover.clone(),
                 scroll: self.scroll.clone(),
                 bind_drag: Self::raised_card_drag(cards.clone(), cx),
-                thumbnail: self.thumbnail(position, cx),
+                thumbnail: self.thumbnails.read(cx).render(
+                    self.visible[position],
+                    position,
+                    CARD_RADIUS,
+                    cx,
+                ),
                 toggle: self.selection_toggle(position, cx),
                 name: shot.name().to_owned(),
                 instance: shot.instance().name().to_owned(),

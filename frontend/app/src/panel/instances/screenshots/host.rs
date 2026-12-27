@@ -28,7 +28,7 @@ impl RootView {
             self.check_instance_directories(cx);
             self.refresh_screenshots(cx);
         } else {
-            self.screenshots.update(cx, |gallery, cx| gallery.close(cx));
+            self.screenshots.update(cx, Screenshots::close);
         }
     }
 

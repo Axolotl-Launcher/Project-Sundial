@@ -90,6 +90,7 @@ markdown = "1.0.0"
 markup5ever_rcdom = "0.40.1"
 objc2-core-foundation = { version = "0.3.2", default-features = false }
 objc2-core-graphics = { version = "0.3.2", default-features = false }
+png = "0.18.1"
 pollster = "1.0.3"
 proc-macro2 = "1.0.107"
 regex = "1.13.2"
