@@ -121,3 +121,25 @@ fn the_last_connections_in_a_wide_opening_get_less_work_to_finish() {
         previous = Some((first, last));
     }
 }
+
+#[test]
+fn a_shared_slow_start_can_pass_the_byte_threshold_on_both_streams() {
+    let mut plan = Opening::new(&policy(32), 16 * MIB).unwrap();
+    // Headers arrived separately from the first record. The leading
+    // stream more than tripled its total in a single sample.
+    plan.previous = [32 * KIB, 16 * KIB];
+    for sample in [[112, 64, 0, 0, 0], [128, 48, 0, 0, 0]] {
+        assert_eq!(
+            plan.classify(sample.map(|n| n * KIB), Duration::from_millis(600)),
+            Decision::Sample
+        );
+    }
+    plan.previous = [112 * KIB, 64 * KIB];
+    assert_eq!(
+        plan.classify(
+            [245, 165, 48, 48, 48].map(|n| n * KIB),
+            Duration::from_millis(900)
+        ),
+        Decision::Expand(32)
+    );
+}
