@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use crate::{Duration, FetchError, health::Permit};
+use crate::{Duration, FetchError, file_pool::handshake, health::Permit};
 pub(crate) struct TrackedBody<B> {
     body: B,
     permit: Option<Permit>,
@@ -48,23 +48,14 @@ impl crate::ReqwestNetwork {
             .health
             .admit(url, mirror)
             .ok_or_else(|| FetchError::Retryable("origin circuit unavailable".into()))?;
-        let started = std::time::Instant::now();
         if let Some(sent) = generation {
             sent.get_or_init(|| permit.generation());
         }
         let timeout = crate::header_timeout(self.health.snapshot(url).estimate.ttfb);
-        let result = tokio::time::timeout(timeout, request)
-            .await
-            .unwrap_or_else(|_| {
-                Err(FetchError::Transport {
-                    kind: axlauncher_network_spi::TransportFailure::Timeout(
-                        axlauncher_network_spi::Phase::Response,
-                    ),
-                    detail: "download response timed out".into(),
-                })
-            });
-        let elapsed = started.elapsed();
-        let response = result.inspect_err(|error| permit.record(elapsed, Some(error)))?;
+        let (result, elapsed) = handshake::response(timeout, request).await;
+        let response = result
+            .flatten()
+            .inspect_err(|error| permit.record(elapsed, Some(error)))?;
         Ok(DownloadResponse {
             length: response.length,
             range: response.range,

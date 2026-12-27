@@ -180,9 +180,21 @@ impl Resume {
         }
         let mut work = std::pin::pin!(work);
         loop {
-            tokio::select! { biased;
-                result=&mut work => return result,
-                ()=tokio::time::sleep(CHECKPOINT_TIME)=> self.flush().await?,
+            tokio::select! {
+                biased;
+                result = &mut work => return result,
+                () = tokio::time::sleep(CHECKPOINT_TIME) => {}
+            }
+            // The scoped disk mutex is FIFO. A writer ahead of this
+            // checkpoint needs its future polled to accept the permit.
+            let mut flush = std::pin::pin!(self.flush());
+            tokio::select! {
+                biased;
+                result = &mut flush => result?,
+                result = &mut work => {
+                    flush.await?;
+                    return result;
+                }
             }
         }
     }

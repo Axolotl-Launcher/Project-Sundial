@@ -60,7 +60,7 @@ pub fn is_loader_window(title: &str) -> bool {
 
 #[cfg(any(windows, test))]
 fn game_class(class: &str) -> bool {
-    class == "GLFW30" || older_game_class(class)
+    matches!(class, "SDL_app" | "GLFW30") || older_game_class(class)
 }
 
 #[cfg(any(windows, test))]
