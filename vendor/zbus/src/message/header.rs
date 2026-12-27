@@ -113,10 +113,15 @@ pub enum Flags {
 pub struct PrimaryHeader {
     endian_sig: EndianSig,
     msg_type: Type,
+    #[serde(deserialize_with = "deserialize_flags")]
     flags: BitFlags<Flags>,
     protocol_version: u8,
     body_len: u32,
     serial_num: NonZeroU32,
+}
+
+fn deserialize_flags<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BitFlags<Flags>, D::Error> {
+    u8::deserialize(d).map(BitFlags::from_bits_truncate)
 }
 
 impl PrimaryHeader {

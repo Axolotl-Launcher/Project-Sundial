@@ -53,5 +53,8 @@ syn = { workspace = true, features = ["full", "visit"] }
 tempfile = { workspace = true }
 tokio = { workspace = true }
 
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { workspace = true }
+
 [lints]
 workspace = true
