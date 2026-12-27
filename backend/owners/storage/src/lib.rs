@@ -42,8 +42,9 @@ mod relocation;
 pub use game_marker::{GameMarker, helper_parent, process_start, workspace_games_running};
 mod workspace_use;
 pub use instance_folders::{
-    InstanceFolderSnapshot, MinecraftStaging, copy_instance_folder, instance_move_is_active,
-    is_reserved_instance_directory, move_instance_folder, reserve_instance_move, stage_instance,
+    InstanceFolderSnapshot, MinecraftStaging, copy_instance_entries, copy_instance_folder,
+    instance_move_is_active, is_reserved_instance_directory, move_instance_folder,
+    reserve_instance_move, stage_instance,
 };
 pub use relocation::{
     RelocationOutcome, RelocationPhase, RelocationProgress, WorkspaceDestination,

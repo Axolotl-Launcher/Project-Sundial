@@ -133,6 +133,11 @@ SHA-512 digest or a strong ETag qualify a ranged transfer for
 [partial staging](filesystem-paths.md#partial-downloads). Smaller files,
 transfers without a stable identity and contended locks use temporary files.
 
+If the first range of a fresh transfer returns a whole body, use that
+response in a temporary file and release the empty resume journal. A
+slow whole response can race a backup. The final digest still decides
+whether to keep the file.
+
 A file job shares one locked stage across attempts. A matching length and
 trusted digest allow a new source or session to request just the gaps. Without
 a trusted digest, probe the representation and match its strong ETag and the
@@ -143,8 +148,10 @@ temporary conditional range may omit the ETag. Never persist
 the original URL or its signed query string.
 
 Record merged half-open intervals after the data write. Checkpoint every
-4 MiB or two seconds and flush on pause, failure and cancellation. Without a
-trusted digest, sync data before replacing the journal. Cancellation drains
+4 MiB or two seconds and flush on pause, failure and cancellation. Keep
+polling active writers while the checkpoint waits for disk access. Finish
+any checkpoint in progress before returning. Without a trusted digest,
+sync data before replacing the journal. Cancellation drains
 submitted disk work before the final checkpoint. Progress starts at the
 covered byte count. `TransferStats.resumed_bytes` counts reused bytes separately
 from bytes received over the network.
@@ -173,11 +180,15 @@ content CDN keeps MCIM in `Fallback`, including during range discovery.
 hedges and circuit-based promotion. Mirror assets use whole requests.
 
 Reject unsolicited partial responses to whole-file requests. Check the
-exact interval and total on every range response before writing. Exclude a
-source reporting a conflicting total for the rest of that file. Never send
-another origin's ETag to a peer. A failed digest on mixed bytes isolates the
-contributors for clean whole-file attempts. Attribute an integrity failure
-only when a single source supplied the failing file.
+exact byte interval before writing. A CDN can report a stale Content-Length
+or Content-Range total. Use the total only to plan transfers of unknown
+size. If the first data range disagrees with the probe and neither a trusted
+digest nor a caller-supplied size is available, restart with a whole response
+so a growing file cannot be published as a prefix. Verify the received bytes
+against the requested digest or, without a verifier, the caller's expected size.
+Never send another origin's ETag to a peer. A failed digest on mixed bytes
+isolates the contributors for clean whole-file attempts. Attribute an
+integrity failure only when a single source supplied the failing file.
 
 ## Adding a task type
 

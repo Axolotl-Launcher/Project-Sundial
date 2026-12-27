@@ -109,7 +109,7 @@ impl<'a> Entry<'a> {
         }
         let stage = tempfile::tempdir_in(folder)?;
         let destination = Dir::open_ambient_dir(stage.path(), cap_std::ambient_authority())?;
-        read_open_folder(source.try_clone()?, Some(destination), &[])?;
+        read_open_folder(source.try_clone()?, Some(destination), &[], |_| true)?;
         self.check_stamp()?;
         move_instance_folder(stage.path(), target)
     }

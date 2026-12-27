@@ -25,7 +25,7 @@ struct CachedNetwork {
 }
 
 /// Provider routes used by desktop downloads and metadata.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct DownloadOptions {
     mirrors: MirrorSettings,
 }

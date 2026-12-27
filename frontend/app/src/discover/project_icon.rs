@@ -4,19 +4,7 @@
 //! Project icons in the catalog rows and the install list.
 
 use axlauncher_content_render::ContentImages;
-use axlauncher_ui::{
-    AnyElement, App, IntoElement, ListRowKind, ParentElement, Window, img, list_art,
-    project_icon_image, px,
-};
-
-pub(super) fn project_icon(
-    url: Option<&str>,
-    images: &ContentImages,
-    window: &mut Window,
-    cx: &mut App,
-) -> impl IntoElement + use<> {
-    list_art(ListRowKind::Resource, cx).child(icon_image(url, images, window, cx))
-}
+use axlauncher_ui::{AnyElement, App, Window, img, project_icon_image, px};
 
 /// The loaded icon filling its well, or a package glyph until it arrives.
 pub(super) fn icon_image(

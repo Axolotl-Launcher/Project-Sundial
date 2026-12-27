@@ -305,8 +305,8 @@ fn assert_selection(cx: &TestAppContext, view: &Entity<RootView>, directory: Opt
     );
 }
 
-#[path = "changes/library.rs"]
-mod library;
+#[path = "changes/discovery.rs"]
+mod discovery;
 #[path = "changes/repair.rs"]
 mod repair;
 

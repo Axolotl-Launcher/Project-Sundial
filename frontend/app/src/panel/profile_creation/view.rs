@@ -3,8 +3,8 @@
 
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, ButtonVariants, Context, Disableable, Div, Input,
-    IntoElement, Label, Render, SharedString, Sizable, Window, h_flex, rems, v_flex,
+    ActiveTheme, AnyElement, App, Button, Context, Div, IntoElement, Label, SharedString, Sizable,
+    h_flex, rems, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -14,7 +14,7 @@ use axlauncher_ui::{
     px, text_input,
 };
 
-use super::{BrowseCreationDirectory, CatalogStatus, LoaderCatalog, ProfileCreation};
+use super::{CatalogStatus, LoaderCatalog, ProfileCreation};
 
 enum LoaderNotice<'a> {
     Empty,
@@ -48,29 +48,6 @@ impl LoaderCatalog {
     }
 }
 
-impl Render for ProfileCreation {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let disabled = !self.enabled || self.install_progress.is_some();
-        if self.upgrading {
-            return self.upgrade_fields(cx).into_any_element();
-        }
-        v_flex()
-            .id("create-profile-form")
-            .gap_2()
-            .child(self.creation_fields(disabled, cx))
-            .when(!self.manual, |column| {
-                column.child(self.catalog_feedback(cx))
-            })
-            .children(self.install_progress.map(|progress| {
-                Label::new(crate::installation_progress::state_message(progress, cx))
-                    .id("new-instance-progress")
-                    .text_sm()
-            }))
-            .child(self.version_mode_button(disabled, cx))
-            .into_any_element()
-    }
-}
-
 impl ProfileCreation {
     fn upgrade_heading(&self, cx: &Context<'_, Self>) -> Div {
         let mode = if self.manual {
@@ -99,7 +76,7 @@ impl ProfileCreation {
             .child(action)
     }
 
-    fn upgrade_fields(&self, cx: &mut Context<'_, Self>) -> Div {
+    pub(super) fn upgrade_fields(&self, cx: &mut Context<'_, Self>) -> Div {
         let title = self.upgrade_heading(cx);
         let loader = compact_select(&self.loader, false, cx)
             .id("upgrade-loader")
@@ -150,99 +127,6 @@ impl ProfileCreation {
             .when(!self.manual, |v| v.child(self.catalog_feedback(cx)))
     }
 
-    fn creation_fields(
-        &self,
-        disabled: bool,
-        cx: &mut Context<'_, Self>,
-    ) -> impl IntoElement + use<> {
-        let has_loader = self.loader_kind(cx).is_some();
-        let name_label = tr(cx, "instances.create.name");
-        let name = Input::new(&self.name)
-            .id("new-profile-name")
-            .aria_label(name_label)
-            .disabled(disabled);
-        let loader = compact_select(&self.loader, disabled, cx)
-            .placeholder(tr(cx, "instances.create.loader.choose"))
-            .accessibility_label(tr(cx, "instances.create.loader"))
-            .disabled(disabled);
-        h_flex()
-            .gap_3()
-            .items_end()
-            .flex_wrap()
-            .child(field("profile-name-label", name_label, name).w_40())
-            .child(self.destination_field(disabled, cx))
-            .child(
-                field(
-                    "profile-minecraft-label",
-                    tr(cx, "instances.create.minecraft.label"),
-                    self.minecraft_input(disabled, cx),
-                )
-                .w_48(),
-            )
-            .child(
-                field(
-                    "profile-loader-label",
-                    tr(cx, "instances.create.loader"),
-                    loader,
-                )
-                .w_32(),
-            )
-            .when(has_loader, |row| {
-                row.child(
-                    field(
-                        "profile-loader-version-label",
-                        tr(cx, "instances.create.loader.version"),
-                        self.build_input(disabled, cx),
-                    )
-                    .w_48(),
-                )
-            })
-            .child(self.submit_button(disabled, cx))
-    }
-
-    fn destination_field(&self, disabled: bool, cx: &Context<'_, Self>) -> Div {
-        let picking = self.directory_editing;
-        let browse = Button::new("new-profile-browse-directory")
-            .small()
-            .label(tr(cx, "settings.minecraft-roots.add"))
-            .disabled(disabled || picking)
-            .on_click(cx.listener(|_, _, _, cx| cx.emit(BrowseCreationDirectory)));
-        field(
-            "profile-destination-label",
-            tr(cx, "instances.create.destination"),
-            h_flex()
-                .gap_2()
-                .child(v_flex().w_48().child(self.destination.render(
-                    "new-profile-destination",
-                    disabled || picking,
-                    cx,
-                )))
-                .child(browse),
-        )
-    }
-
-    fn submit_button(&self, disabled: bool, cx: &mut Context<'_, Self>) -> Button {
-        let label = "instances.create.submit";
-        Button::new("new-profile-create")
-            .label(tr(cx, label))
-            .primary()
-            .disabled(disabled || self.directory_editing || self.profile(cx).is_none())
-            .on_click(cx.listener(|form, _, _, cx| form.submit(cx)))
-    }
-
-    fn version_mode_button(&self, disabled: bool, cx: &mut Context<'_, Self>) -> Button {
-        let label = if self.manual {
-            tr(cx, "instances.create.browse")
-        } else {
-            tr(cx, "instances.create.manual")
-        };
-        Button::new("new-profile-version-mode")
-            .self_start()
-            .label(label)
-            .disabled(disabled)
-            .on_click(cx.listener(|view, _, window, cx| view.toggle_manual_versions(window, cx)))
-    }
-
     fn catalog_feedback(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         let mut feedback = v_flex().gap_1();
         if let Some(status) = Self::minecraft_feedback(&self.minecraft_status, cx) {
@@ -254,31 +138,40 @@ impl ProfileCreation {
         feedback.into_any_element()
     }
 
-    fn minecraft_feedback(
+    pub(super) fn minecraft_feedback(
         status: &CatalogStatus,
         cx: &mut Context<'_, Self>,
     ) -> Option<AnyElement> {
-        match status {
-            CatalogStatus::Empty => Some(
-                Label::new(tr(cx, "instances.create.minecraft.empty"))
-                    .text_sm()
-                    .into_any_element(),
-            ),
-            CatalogStatus::Failed(error) => Some(retry_row(
-                "minecraft-versions-error",
-                interpolate(tr(cx, "upgrade.minecraft-error"), &[("error", error)]),
-                Button::new("minecraft-versions-retry")
-                    .label(tr(cx, "instances.create.minecraft.retry"))
-                    .on_click(
-                        cx.listener(|view, _, window, cx| view.load_minecraft_versions(window, cx)),
-                    ),
-                cx,
-            )),
-            _ => None,
-        }
+        let message = match status {
+            CatalogStatus::Loading => {
+                return Some(
+                    Label::new(tr(cx, "instances.create.status.loading"))
+                        .text_sm()
+                        .into_any_element(),
+                );
+            }
+            CatalogStatus::Empty => tr(cx, "instances.create.minecraft.empty").to_owned(),
+            CatalogStatus::Failed(error) => {
+                interpolate(tr(cx, "upgrade.minecraft-error"), &[("error", error)])
+            }
+            CatalogStatus::Idle | CatalogStatus::Ready => return None,
+        };
+        Some(retry_row(
+            "minecraft-versions-error",
+            message,
+            Button::new("minecraft-versions-retry")
+                .label(tr(cx, "instances.create.minecraft.retry"))
+                .on_click(
+                    cx.listener(|view, _, window, cx| view.load_minecraft_versions(window, cx)),
+                ),
+            cx,
+        ))
     }
 
-    fn loader_feedback(catalog: &LoaderCatalog, cx: &mut Context<'_, Self>) -> Option<AnyElement> {
+    pub(super) fn loader_feedback(
+        catalog: &LoaderCatalog,
+        cx: &mut Context<'_, Self>,
+    ) -> Option<AnyElement> {
         match catalog.notice() {
             Some(LoaderNotice::Empty) => Some(
                 Label::new(tr(cx, "instances.create.loader.empty"))
@@ -301,7 +194,7 @@ impl ProfileCreation {
 }
 
 impl ProfileCreation {
-    fn minecraft_input(&self, disabled: bool, cx: &App) -> AnyElement {
+    pub(super) fn minecraft_input(&self, disabled: bool, cx: &App) -> AnyElement {
         if self.manual {
             return axlauncher_ui::div()
                 .debug_selector(|| "manual-game-version".into())
@@ -325,7 +218,7 @@ impl ProfileCreation {
             .into_any_element()
     }
 
-    fn build_input(&self, disabled: bool, cx: &App) -> AnyElement {
+    pub(super) fn build_input(&self, disabled: bool, cx: &App) -> AnyElement {
         if self.manual {
             return text_input(&self.manual_build, disabled, cx)
                 .id("new-profile-loader-manual")
@@ -343,7 +236,7 @@ impl ProfileCreation {
     }
 }
 
-fn field(label_id: &'static str, label: &'static str, control: impl IntoElement) -> Div {
+pub(super) fn field(label_id: &'static str, label: &'static str, control: impl IntoElement) -> Div {
     v_flex()
         .gap_1()
         .child(Label::new(label).id(label_id).text_sm())

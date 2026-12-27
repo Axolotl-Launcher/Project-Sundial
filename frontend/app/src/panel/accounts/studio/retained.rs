@@ -103,6 +103,7 @@ impl Geometry {
         [origin, right, bottom]: [Point; 3],
         [u, v, width, height]: [u32; 4],
         mirror: bool,
+        flip_v: bool,
     ) {
         let row = self.row(texture);
         let (start, span) = if mirror {
@@ -110,11 +111,16 @@ impl Geometry {
         } else {
             (u as f32, width as f32)
         };
+        let (v_start, v_span) = if flip_v {
+            ((v + height + row) as f32, -(height as f32))
+        } else {
+            ((v + row) as f32, height as f32)
+        };
         self.faces.push(Quad {
             origin,
             across: difference(right, origin),
             down: difference(bottom, origin),
-            uv: [start, (v + row) as f32, span, height as f32],
+            uv: [start, v_start, span, v_span],
             joint,
         });
     }
@@ -163,11 +169,25 @@ impl Painter for Capture {
         position
     }
 
-    fn face(&mut self, texture: &RgbaImage, points: [Point; 3], rect: [u32; 4], mirror: bool) {
+    fn face(
+        &mut self,
+        texture: &RgbaImage,
+        points: [Point; 3],
+        rect: [u32; 4],
+        mirror: bool,
+        flip_v: bool,
+    ) {
         let Some(geometry) = &mut self.geometry else {
             return;
         };
-        geometry.push((self.joints - 1) as u32, texture, points, rect, mirror);
+        geometry.push(
+            (self.joints - 1) as u32,
+            texture,
+            points,
+            rect,
+            mirror,
+            flip_v,
+        );
     }
 }
 

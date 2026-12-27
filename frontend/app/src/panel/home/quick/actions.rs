@@ -11,10 +11,10 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_ui::{
     Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, ElementId, QuietMenu,
-    QuietMenuItem, WeakEntity, Window, WindowExt, library, px, quiet_dropdown,
+    QuietMenuItem, Styled, WeakEntity, Window, WindowExt, library, px, quiet_dropdown,
 };
 
-use super::{RootView, recent::version_text};
+use super::super::{RootView, recent::version_text};
 use crate::i18n::tr;
 
 struct Source {
@@ -43,7 +43,7 @@ impl Source {
 }
 
 impl RootView {
-    pub(super) fn quick_button(
+    pub(in crate::panel::home) fn quick_button(
         &self,
         instance: &Instance,
         target: Destination,
@@ -59,15 +59,22 @@ impl RootView {
         } else {
             None
         };
-        let action = if target.folder().is_some() {
-            "home.enter"
+        let (action, tone) = if target.folder().is_some() {
+            ("home.enter", library::Tone::Primary)
         } else {
-            "home.join"
+            ("home.join", library::Tone::Strong)
         };
         let source = Source::new(instance);
-        library::button("quick-play", library::Tone::Strong, cx)
+        let button = library::button("quick-play", tone, cx);
+        let button = if target.folder().is_some() {
+            button.min_w(px(92.))
+        } else {
+            button
+        };
+        button
             .icon(DesignIcon::Play)
             .label(tr(cx, action))
+            .rounded_full()
             .tooltip(tr(cx, reason.unwrap_or(action)))
             .disabled(reason.is_some())
             .on_click(cx.listener(move |view, _, window, cx| {

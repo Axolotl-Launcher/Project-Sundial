@@ -6,14 +6,30 @@ use crate::{
     AppContext, Context, Palette, Render, ScrollEvent, WindowOptions, div, kit, point, px,
 };
 
-struct Page(ScrollHandle);
+#[derive(Default)]
+struct Page {
+    scroll: ScrollHandle,
+    horizontal: bool,
+    bubbled: std::rc::Rc<std::cell::Cell<usize>>,
+}
 
 impl Render for Page {
     fn render(&mut self, _: &mut Window, _: &mut Context<'_, Self>) -> impl IntoElement {
-        let body = v_flex().child(div().h(px(3000.)).flex_shrink_0());
+        let body = if self.horizontal {
+            crate::h_flex().child(div().w(px(3000.)).flex_shrink_0())
+        } else {
+            v_flex().child(div().h(px(3000.)).flex_shrink_0())
+        };
+        let viewport = page_scroll("test-page", body).track_scroll(&self.scroll);
+        let bubbled = self.bubbled.clone();
         v_flex()
             .size(px(300.))
-            .child(page_scroll("test-page", body).track_scroll(&self.0))
+            .child(if self.horizontal {
+                viewport.horizontal()
+            } else {
+                viewport
+            })
+            .on_scroll(move |_, _, _| bubbled.set(bubbled.get() + 1))
     }
 }
 
@@ -26,7 +42,10 @@ fn wheel_eases_accumulates_and_yields_to_direct_input() -> kit::Result<()> {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
         kit::open_window(WindowOptions::default(), cx, move |_, cx| {
-            cx.new(|_| Page(page_scroll.clone()))
+            cx.new(|_| Page {
+                scroll: page_scroll,
+                ..Default::default()
+            })
         })
     })?;
     let mut window = kit::VisualTestContext::from_window(handle, &app);
@@ -67,4 +86,62 @@ fn wheel_eases_accumulates_and_yields_to_direct_input() -> kit::Result<()> {
     assert_eq!(draw(&mut window, Duration::ZERO), step);
     app.quit();
     Ok(())
+}
+
+#[test]
+fn nested_viewports_bubble_only_outward_wheel_input_at_each_edge() -> kit::Result<()> {
+    check_scroll_edges(false)?;
+    check_scroll_edges(true)
+}
+
+fn check_scroll_edges(horizontal: bool) -> kit::Result<()> {
+    let app = kit::TestAppContext::single();
+    let page = Page {
+        horizontal,
+        ..Default::default()
+    };
+    let scroll = page.scroll.clone();
+    let bubbled = page.bubbled.clone();
+    let (handle, _) = crate::test_window!(&app, |cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, move |_, cx| cx.new(|_| page))
+    })?;
+    let mut window = kit::VisualTestContext::from_window(handle, &app);
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let max = scroll.max_offset();
+    assert!(if horizontal { max.x } else { max.y } > px(0.));
+    let top = point(px(0.), px(0.));
+    let end = point(-max.x, -max.y);
+    for (start, outward, precise) in [
+        (top, 1., false),
+        (top, 1., true),
+        (end, -1., false),
+        (end, -1., true),
+    ] {
+        scroll.set_offset(start);
+        window.update(|w, cx| w.draw(cx).clear(cx));
+        bubbled.set(0);
+        for direction in [outward, -outward] {
+            window.simulate_event(ScrollEvent {
+                position: point(px(50.), px(50.)),
+                delta: wheel_delta(precise, direction),
+                ..Default::default()
+            });
+            app.executor().advance_clock(WHEEL_DURATION);
+            window.update(|w, cx| w.draw(cx).clear(cx));
+            assert_eq!(bubbled.get(), 1);
+            assert_eq!(scroll.offset() == start, direction == outward);
+        }
+    }
+    app.quit();
+    Ok(())
+}
+
+fn wheel_delta(precise: bool, direction: f32) -> ScrollDelta {
+    if precise {
+        ScrollDelta::Pixels(point(px(0.), px(direction * 10.)))
+    } else {
+        ScrollDelta::Lines(point(0., direction))
+    }
 }

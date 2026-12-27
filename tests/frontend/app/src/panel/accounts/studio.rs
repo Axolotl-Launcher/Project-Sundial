@@ -389,3 +389,22 @@ fn wings_use_the_cape_atlas_without_drawing_the_cape_or_replacing_the_chestplate
     assert_eq!(equipment.pieces[1].material, Some("diamond"));
     assert!(model::render(&skin, &equipment, rear, 0.).get_pixel(192, 220)[0] > 150);
 }
+
+#[test]
+fn default_elytra_matches_the_bundled_vanilla_wings_texture() {
+    use std::f32::consts::PI;
+    let skin = Skin::preset("Steve", false);
+    let mut equipment = Equipment::default();
+    equipment.elytra = true;
+    let rear = Orbit {
+        yaw: PI,
+        ..Orbit::default()
+    };
+    let bare = model::render(&skin, &equipment, rear, 0.);
+    let vanilla = texture::bundled("entity/elytra.png").expect("bundled elytra texture");
+    assert_eq!(vanilla.dimensions(), (64, 32));
+    assert!(vanilla.get_pixel(36, 2)[3] > 0);
+    let mut caped = skin;
+    caped.cape = Some(vanilla);
+    assert_eq!(model::render(&caped, &equipment, rear, 0.), bare);
+}

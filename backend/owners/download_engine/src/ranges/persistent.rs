@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{
-    FileTransfer, Network, Ordering, PROBE, RangeProgress, RangeSource, RangeValidator, Schedule,
-    Stage, TransferError, TransferMode, WaitBudget,
+    Connection, DownloadBody, FileTransfer, Network, Ordering, PROBE, RangeProgress, RangeSource,
+    RangeValidator, Schedule, Stage, TransferError, TransferMode, WaitBudget,
 };
 use crate::DownloadJob;
 use crate::{
@@ -23,7 +23,7 @@ struct Identity {
     validator: Option<RangeValidator>,
 }
 
-impl<Net: Network> FileTransfer<'_, '_, Net> {
+impl<'a, 'resources, Net: Network> FileTransfer<'a, 'resources, Net> {
     pub(crate) async fn persistent(
         &self,
         data: &DataDir,
@@ -75,13 +75,17 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         let stage = Stage::persistent(saved.file, self.written, resume.clone());
         let result = resume
             .checkpoint_during(async {
-                Ok(self.continue_ranges(&stage, &mut progress, wait).await)
+                Ok(self.receive_persistent(&stage, &mut progress, wait).await)
             })
             .await?;
         stage.drain().await;
         drop(stage);
         resume.flush().await?;
-        result?;
+        if let Some(connection) = result? {
+            drop(reader);
+            resume.discard().await?;
+            return self.whole_fallback(connection, check, mode).await.map(Some);
+        }
         let verification = verify(&mut reader, job, check).await;
         drop(reader);
         let file = resume.take()?;
@@ -95,6 +99,42 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         Ok(Some(Staged::Partial(Box::new(file))))
     }
 
+    async fn receive_persistent(
+        &self,
+        stage: &Stage,
+        progress: &mut RangeProgress,
+        wait: &mut WaitBudget,
+    ) -> Result<Option<Connection<'a, impl DownloadBody + use<'a, 'resources, Net>>>, TransferError>
+    {
+        let total = progress.source.total;
+        if progress.work.untouched(total) && self.parallel_start(total) {
+            return self.open_ranges(stage, progress, wait, false).await;
+        }
+        self.continue_ranges(stage, progress, wait).await?;
+        Ok(None)
+    }
+
+    async fn whole_fallback(
+        &self,
+        connection: Connection<'_, impl DownloadBody>,
+        check: Option<&Verification>,
+        mode: &mut TransferMode,
+    ) -> Result<Staged, TransferError> {
+        let job = self.transfer.plan.job;
+        let primary = async {
+            let mut file = Stage::create(job.destination).await?;
+            let stage = Stage::new(&mut file, self.written)?;
+            self.ignored_range(connection, &stage, mode).await?;
+            drop(stage);
+            verify(file.file(), job, check).await?;
+            Ok(file)
+        };
+        self.transfer
+            .compete(Box::pin(primary), check, self.written)
+            .await
+            .map(Staged::Temp)
+    }
+
     async fn identity(
         &self,
         check: Option<&Verification>,
@@ -102,12 +142,12 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
     ) -> Result<Option<Identity>, TransferError> {
         let job = self.transfer.plan.job;
         if job.size.is_some_and(|total| total < LARGE)
-            || job.size.is_none() && (!self.probe_unknown || self.parallelism <= 1)
+            || job.size.is_none() && (!self.profile.probe_unknown || self.profile.parallelism <= 1)
         {
             return Ok(None);
         }
         if let Some(total) = job.size
-            && self.has_digest
+            && self.transfer.plan.trusted
         {
             return Ok(digest(job, total, check)?.map(|key| Identity {
                 total,
@@ -117,21 +157,17 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         }
         let connection = self
             .transfer
-            .open_for_range(PROBE, None, self.is_recovery(), None)
+            .open_for_range(PROBE, None, self.transfer.attempts.is_recovery(), None)
             .await?;
-        let Some(range) = connection
-            .response
-            .range
-            .filter(|r| r.interval == PROBE && job.size.is_none_or(|size| size == r.total))
-        else {
+        let Some(range) = connection.response.range.filter(|r| r.interval == PROBE) else {
             return Err(TransferError::RangeUnavailable);
         };
-        let total = range.total;
+        let total = job.size.unwrap_or(range.total);
         *mode = TransferMode::Probed(total);
         if total < LARGE {
             return Ok(None);
         }
-        if self.has_digest {
+        if self.transfer.plan.trusted {
             return Ok(digest(job, total, check)?.map(|key| Identity {
                 total,
                 key,

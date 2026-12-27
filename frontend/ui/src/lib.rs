@@ -25,6 +25,8 @@ mod discover;
 mod discover_capsule;
 #[path = "discover/card.rs"]
 mod discover_card;
+#[path = "discover/markers.rs"]
+mod discover_markers;
 #[path = "discover/overlay.rs"]
 mod discover_overlay;
 mod feedback;
@@ -90,17 +92,20 @@ pub use controls::{
 pub use controls::{choose_directory, choose_file};
 pub use discover::{
     bare_search_input, captioned_rule, choice_trigger, file_action, kind_tab, kind_tabs,
-    search_field, shortcut_hint, source_trigger, target_selector,
+    search_field, shortcut_hint, target_selector,
 };
 pub use discover_capsule::{
     CAPSULE_BOTTOM, CAPSULE_HEIGHT, capsule_art, capsule_count, capsule_next, capsule_rule,
     selection_capsule, selection_sheet,
 };
 pub use discover_card::{
-    card_action, card_action_shape, card_action_slot, card_author, card_facts, card_separator,
-    card_stat, card_summary, card_text, card_title, cover_fallback, installed_content_button,
-    picked_marker, project_badge, project_card, project_card_skeleton, project_cover,
-    project_icon_image,
+    card_action, card_action_shape, card_facts, card_summary, card_text, card_title,
+    cover_fallback, instance_cover, project_badge, project_card, project_card_height,
+    project_card_skeleton, project_cover, project_cover_height, project_icon_image, result_icon,
+};
+pub use discover_markers::{
+    card_info, card_info_item, card_info_separator, card_loader_mark, card_source_mark, card_stat,
+    card_status, installed_content_button,
 };
 pub use discover_overlay::{
     DRAWER_INSET, DRAWER_WIDTH, drawer_action, drawer_body, drawer_cover, drawer_footer,
@@ -143,7 +148,7 @@ pub use shell::{
     title_popup_empty, title_popup_footer, title_popup_header, title_popup_row,
     title_popup_row_name,
 };
-pub use surfaces::{SurfaceLevels, artwork_shadow, control_shadow, panel_shadow};
+pub use surfaces::{DiscoverColors, SurfaceLevels, artwork_shadow, control_shadow, panel_shadow};
 
 #[cfg(feature = "test-support")]
 pub use gpui_kit::base::test_support::snapshots as accessibility_snapshots;

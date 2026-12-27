@@ -7,11 +7,9 @@ use axlauncher_ui::{
     WindowOptions, accessibility_snapshots, div, kit, open_quiet_confirmation, open_quiet_dialog,
     point, px, quiet_dropdown, quiet_popover,
 };
-use gpui::{
-    Bounds, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, TestAppContext, VisualTestContext,
-    WindowBounds, size,
-};
+use gpui::{Bounds, Modifiers, TestAppContext, VisualTestContext, WindowBounds, size};
 
+use super::test_support::{focus_first, has_role, press_key};
 use super::{ComponentPreview, tr};
 
 #[test]
@@ -64,7 +62,7 @@ fn ordinary_dialog_and_popover_restore_focus_on_escape() -> gpui::Result<()> {
     for surface in [Surface::Dialog, Surface::Popover] {
         let app = TestAppContext::single();
         let mut window = interaction_fixture(&app, surface)?;
-        let trigger = focus_trigger(&mut window);
+        let trigger = focus_first(&mut window);
 
         press_key(&mut window, "enter");
         window.update(|window, _| assert!(!trigger.is_focused(window)));
@@ -129,31 +127,12 @@ pub(super) fn interaction_fixture(
     Ok(window)
 }
 
-pub(super) fn focus_trigger(window: &mut VisualTestContext) -> gpui::FocusHandle {
-    window.update(|window, cx| {
-        window.focus_next(cx);
-        window.draw(cx).clear(cx);
-        window.focused(cx).unwrap()
-    })
-}
-
-pub(super) fn press_key(window: &mut VisualTestContext, key: &str) {
-    let keystroke =
-        window.update(|_, cx| Keystroke::parse_with_os(key, cx.platform_info().os).unwrap());
-    window.simulate_event(KeyDownEvent {
-        keystroke: keystroke.clone(),
-        is_held: false,
-        prefer_character_input: false,
-    });
-    window.simulate_event(KeyUpEvent { keystroke });
-}
-
 #[test]
 fn dropdown_menu_supports_keyboard_navigation_and_focus_restoration() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let mut window = dropdown_fixture(&app, false, log.clone())?;
-    let trigger = focus_trigger(&mut window);
+    let trigger = focus_first(&mut window);
 
     press_key(&mut window, "enter");
     window.update(|window, cx| {
@@ -191,7 +170,7 @@ fn dropdown_menu_escape_and_outside_click_dismiss_and_disabled_ignores_click() -
     let app = TestAppContext::single();
     let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let mut window = dropdown_fixture(&app, false, log.clone())?;
-    let trigger = focus_trigger(&mut window);
+    let trigger = focus_first(&mut window);
 
     press_key(&mut window, "enter");
     press_key(&mut window, "escape");
@@ -294,12 +273,6 @@ fn dropdown_fixture(
     Ok(window)
 }
 
-fn has_role(window: &Window, role: Role) -> bool {
-    accessibility_snapshots(window)
-        .iter()
-        .any(|snapshot| snapshot.role() == Some(role) && snapshot.visible())
-}
-
 fn selected_item_label(window: &mut VisualTestContext) -> Option<String> {
     window.update(|window, cx| {
         window.draw(cx).clear(cx);
@@ -358,7 +331,7 @@ fn dropdown_flips_above_trigger_without_covering_it_near_window_bottom() -> gpui
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
     window.run_until_parked();
-    focus_trigger(&mut window);
+    focus_first(&mut window);
     press_key(&mut window, "enter");
 
     window.update(|window, cx| {

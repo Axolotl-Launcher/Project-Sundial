@@ -2,11 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+use crate::panel::shell::Page;
 
 #[test]
 fn entering_instances_and_reactivating_the_window_discover_external_profiles() {
-    use crate::panel::shell::Page;
-
     let fixture = tempfile::tempdir().unwrap();
     let data = DataDir::isolated(fixture.path()).unwrap();
     let profiles = data.path(DataPath::Profiles).to_path_buf();
@@ -43,7 +42,7 @@ fn wait_for_instance(cx: &TestAppContext, view: &Entity<RootView>, directory: &P
             let root = view.read(cx);
             root.instances
                 .find(directory)
-                .is_some_and(|entry| root.artwork_loaded(entry))
+                .is_some_and(|entry| root.instance_art_ready(entry))
         }) {
             return;
         }
@@ -58,7 +57,6 @@ fn wait_for_instance(cx: &TestAppContext, view: &Entity<RootView>, directory: &P
 #[cfg(debug_assertions)]
 #[test]
 fn external_versions_with_scan_issues_remain_accessible_in_both_library_layouts() {
-    use crate::panel::shell::Page;
     use axlauncher_ui::{ElementId, accessibility_snapshots, px, size};
     use gpui::Modifiers;
 

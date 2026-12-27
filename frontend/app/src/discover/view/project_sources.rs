@@ -22,9 +22,10 @@ impl Discover {
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let Some(other) = &output.counterpart else {
-            return muted(Self::source_tab_label(&output.project), cx).into_any_element();
+            return muted(Self::source_tab_label(&output.project, cx), cx).into_any_element();
         };
-        let sources = [&output.project, other].map(|p| (p.source, Self::source_tab_label(p)));
+        let sources = [&output.project, other]
+            .map(|project| (project.source, Self::source_tab_label(project, cx)));
         source_tabs(sources, selected)
             .on_change(cx.listener(Self::select_project_source))
             .into_any_element()
@@ -50,14 +51,14 @@ impl Discover {
         self.project(source, key, window, cx);
     }
 
-    fn source_tab_label(project: &ProjectSummary) -> String {
+    fn source_tab_label(project: &ProjectSummary, cx: &axlauncher_ui::App) -> String {
         let source = provider_label(project.source);
         project.downloads.map_or_else(
             || source.to_owned(),
             |downloads| {
                 format!(
                     "{source} · {}",
-                    super::super::project_labels::compact_count(downloads)
+                    super::super::project_labels::compact_count(downloads, cx)
                 )
             },
         )

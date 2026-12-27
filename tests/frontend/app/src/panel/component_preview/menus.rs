@@ -10,7 +10,9 @@ use axlauncher_ui::{
     Role, SearchableVec, Select, SelectEvent, SelectState, Styled, Window, WindowOptions,
     accessibility_snapshots, div, kit, point, px, quiet_dropdown, quiet_filter_dropdown,
 };
-use gpui::{KeyDownEvent, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext};
+use gpui::{TestAppContext, VisualTestContext};
+
+use super::super::test_support::{focus_first, has_role, press_key};
 
 #[test]
 fn quiet_select_supports_keyboard_confirm_and_dismiss() -> gpui::Result<()> {
@@ -310,25 +312,6 @@ impl Render for InstancePickerFixture {
     }
 }
 
-fn focus_first(window: &mut VisualTestContext) -> gpui::FocusHandle {
-    window.update(|window, cx| {
-        window.focus_next(cx);
-        window.draw(cx).clear(cx);
-        window.focused(cx).unwrap()
-    })
-}
-
-fn press_key(window: &mut VisualTestContext, key: &str) {
-    let keystroke =
-        window.update(|_, cx| Keystroke::parse_with_os(key, cx.platform_info().os).unwrap());
-    window.simulate_event(KeyDownEvent {
-        keystroke: keystroke.clone(),
-        is_held: false,
-        prefer_character_input: false,
-    });
-    window.simulate_event(KeyUpEvent { keystroke });
-}
-
 fn click_id(window: &mut VisualTestContext, id: &'static str) {
     let bounds = window.update(|window, cx| {
         window.draw(cx).clear(cx);
@@ -340,12 +323,6 @@ fn click_id(window: &mut VisualTestContext, id: &'static str) {
             .unwrap_or_else(|| panic!("missing snapshot for {id}"))
     });
     window.simulate_click(bounds.center(), Modifiers::default());
-}
-
-fn has_role(window: &Window, role: Role) -> bool {
-    accessibility_snapshots(window)
-        .iter()
-        .any(|snapshot| snapshot.role() == Some(role) && snapshot.visible())
 }
 
 fn has_visible_role(window: &mut VisualTestContext, role: Role) -> bool {

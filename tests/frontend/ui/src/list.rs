@@ -17,11 +17,11 @@ fn rows_alternate_tiers_and_selection_overrides_the_tier() {
 }
 
 #[test]
-fn rows_use_neutral_surfaces_and_a_distinct_selected_fill() {
+fn rows_use_blue_surfaces_and_a_distinct_selected_fill() {
     let dark = Palette::Dark.list_colors();
     assert_eq!(
         (dark.odd, dark.even, dark.selected),
-        (0x202126, 0x222329, 0x31222B)
+        (0x1E2230, 0x202330, 0x293046)
     );
     let light = Palette::Light.list_colors();
     assert_eq!(

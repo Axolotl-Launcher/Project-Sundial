@@ -21,6 +21,13 @@ pub(super) fn atlas_height(width: u32, bytes: usize, limit: u32) -> Option<u32> 
         .filter(|height| *height <= limit)
 }
 
+/// Named back-face mode so callers cannot swap it with `translucent`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Culling {
+    Back,
+    None,
+}
+
 impl Gpu {
     pub(super) fn model_pipeline(&self, layout: VertexBufferLayout<'_>) -> RenderPipeline {
         self.model_pipeline
@@ -30,6 +37,7 @@ impl Gpu {
                     layout,
                     super::MODEL_SAMPLES,
                     false,
+                    Culling::None,
                 )
             })
             .clone()
@@ -81,6 +89,7 @@ impl Gpu {
         layout: VertexBufferLayout<'_>,
         samples: u32,
         translucent: bool,
+        culling: Culling,
     ) -> RenderPipeline {
         let module = self.device.create_shader_module(shader);
         self.device
@@ -96,7 +105,10 @@ impl Gpu {
                 primitive: PrimitiveState {
                     topology: PrimitiveTopology::TriangleStrip,
                     front_face: FrontFace::Cw,
-                    cull_mode: Some(Face::Back),
+                    cull_mode: match culling {
+                        Culling::Back => Some(Face::Back),
+                        Culling::None => None,
+                    },
                     ..PrimitiveState::default()
                 },
                 depth_stencil: Some(DepthStencilState {

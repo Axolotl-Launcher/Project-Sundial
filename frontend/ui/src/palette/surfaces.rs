@@ -16,6 +16,47 @@ use crate::{
 const POPUP_GAP: Pixels = px(4.);
 const WINDOW_MARGIN: Pixels = px(8.);
 
+#[derive(Clone, Copy)]
+pub struct DiscoverColors {
+    pub background: Hsla,
+    pub surface: Hsla,
+    pub track: Hsla,
+    pub title: Hsla,
+    pub body: Hsla,
+    pub metadata: Hsla,
+    pub selected: Hsla,
+    pub selected_text: Hsla,
+}
+
+impl DiscoverColors {
+    pub fn current(cx: &App) -> Self {
+        let theme = cx.theme();
+        if theme.is_dark() {
+            let surfaces = SurfaceLevels::current(cx);
+            return Self {
+                background: surfaces.floor,
+                surface: surfaces.plate,
+                track: theme.input,
+                title: theme.foreground,
+                body: theme.sidebar_foreground,
+                metadata: theme.muted_foreground,
+                selected: surfaces.accent_soft,
+                selected_text: surfaces.accent_text,
+            };
+        }
+        Self {
+            background: rgb(0xEDF1F5).into(),
+            surface: rgb(0xF5F8FA).into(),
+            track: rgb(0xE6EBF0).into(),
+            title: rgb(0x16202A).into(),
+            body: rgb(0x4C5965).into(),
+            metadata: rgb(0x808C97).into(),
+            selected: rgb(0xFCEAF2).into(),
+            selected_text: rgb(0xB9396F).into(),
+        }
+    }
+}
+
 /// Five elevation steps, from the page floor to floating overlays.
 #[derive(Clone, Copy)]
 pub struct SurfaceLevels {
@@ -62,7 +103,7 @@ fn shadow(color: u32, y: f32, blur: f32, spread: f32) -> BoxShadow {
 pub fn panel_shadow(cx: &App) -> Vec<BoxShadow> {
     if cx.theme().is_dark() {
         vec![
-            shadow(0xFFFFFF0D, 0., 0., 0.6),
+            shadow(0xDEE2EC0D, 0., 0., 0.6),
             shadow(0x00000011, 3., 5., 0.),
             shadow(0x00000044, 10., 18., -8.),
         ]
@@ -79,7 +120,7 @@ pub fn panel_shadow(cx: &App) -> Vec<BoxShadow> {
 pub fn control_shadow(cx: &App) -> Vec<BoxShadow> {
     if cx.theme().is_dark() {
         vec![
-            shadow(0xFFFFFF12, 0., 0., 0.6),
+            shadow(0xDEE2EC12, 0., 0., 0.6),
             shadow(0x00000022, 2., 4., 0.),
         ]
     } else {

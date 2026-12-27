@@ -5,14 +5,11 @@ use super::{
     Browser, BrowserItem, InstanceFolder,
     file_row::{FileTarget, file_target},
 };
-use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, ClickEvent, Context, ContextMenuExt, DesignIcon, Div, ElementId,
     FontWeight, Icon, IntoElement, Modifiers, ObjectFit, Scrollbar, Skeleton, SurfaceLevels,
-    Window, div, h_flex, img,
-    library::{self, Tone, button},
-    open_quiet_dialog, px, uniform_list, v_flex,
+    Window, div, h_flex, img, library, px, uniform_list, v_flex,
 };
 
 fn row_height(section: InstanceFolder) -> axlauncher_ui::Pixels {
@@ -54,6 +51,7 @@ impl Browser {
             "browser-entries",
             count,
             cx.processor(move |panel, range: std::ops::Range<usize>, window, cx| {
+                panel.prepare_thumbnails(range.clone(), columns, cx);
                 range
                     .map(|row| panel.grid_row(row, columns, window, cx))
                     .collect()
@@ -82,6 +80,22 @@ impl Browser {
             )
     }
 
+    fn prepare_thumbnails(&self, rows: std::ops::Range<usize>, columns: usize, cx: &mut App) {
+        let Some(cache) = &self.thumbnails else {
+            return;
+        };
+        let start = rows.start * columns;
+        let end = (rows.end * columns).min(self.visible.len());
+        let indices = self.visible[start..end].iter().copied().collect();
+        cache.update(cx, |cache, cx| {
+            cache.prepare(
+                indices,
+                |index| self.items[index].screenshot_thumbnail(&self.events),
+                cx,
+            );
+        });
+    }
+
     fn grid_row(
         &self,
         row: usize,
@@ -98,22 +112,28 @@ impl Browser {
             .w_full()
             .pb(px(8.))
             .pr_2();
-        for &index in self.visible.iter().skip(start).take(columns) {
-            line = line.child(self.item(index, window, cx));
+        for position in start..(start + columns).min(self.visible.len()) {
+            line = line.child(self.item(position, window, cx));
         }
         line.into_any_element()
     }
 
-    fn item(&self, index: usize, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+    fn item(&self, position: usize, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+        let index = self.visible[position];
         let item = &self.items[index];
-        let section = self.location.section();
         let checked = self.selection.contains(index);
         let highlight = checked && cx.theme().is_dark();
-        let contents = match section {
-            InstanceFolder::Screenshots => screenshot(item, cx),
-            InstanceFolder::Worlds => world(item, cx),
-            InstanceFolder::Files => self.file_contents(index, highlight, window, cx),
-            InstanceFolder::Logs => self.log_item(item, cx),
+        let contents = match &self.thumbnails {
+            Some(cache) => screenshot(
+                item,
+                cache.read(cx).render(index, position, px(10.), cx),
+                cx,
+            ),
+            None => match self.location.section() {
+                InstanceFolder::Worlds => world(item, cx),
+                InstanceFolder::Logs => self.log_item(item, cx),
+                _ => self.file_contents(index, highlight, window, cx),
+            },
         };
         let selected = checked || self.selected_log(item, cx);
         let hover = cx.theme().list_hover;
@@ -125,7 +145,7 @@ impl Browser {
             .min_w_0()
             .w_full()
             .bg(if highlight {
-                library::surface(cx).blend(cx.theme().primary.opacity(0.32))
+                library::surface(cx).blend(cx.theme().primary.opacity(0.38))
             } else if selected {
                 cx.theme().list_active
             } else {
@@ -193,7 +213,7 @@ impl Browser {
 
     fn activate(&mut self, item: &BrowserItem, window: &mut Window, cx: &mut Context<'_, Self>) {
         match self.location.section() {
-            InstanceFolder::Screenshots => preview(item, window, cx),
+            InstanceFolder::Screenshots => super::preview::open(item, &self.events, window, cx),
             InstanceFolder::Logs => self.select_log(item, cx),
             _ => match item.enter() {
                 Some(child) => self.navigate(child, window, cx),
@@ -262,7 +282,7 @@ fn caption(item: &BrowserItem, cx: &App) -> Div {
         )
 }
 
-fn screenshot(item: &BrowserItem, cx: &App) -> Div {
+fn screenshot(item: &BrowserItem, thumbnail: AnyElement, cx: &App) -> Div {
     v_flex()
         .p_1()
         .w_full()
@@ -275,7 +295,8 @@ fn screenshot(item: &BrowserItem, cx: &App) -> Div {
                 .rounded(px(10.))
                 .overflow_hidden()
                 .bg(cx.theme().background)
-                .child(img(item.path()).size_full().object_fit(ObjectFit::Cover)),
+                .relative()
+                .child(thumbnail),
         )
         .child(
             h_flex().px_2().gap_2().child(caption(item, cx)).child(
@@ -284,36 +305,6 @@ fn screenshot(item: &BrowserItem, cx: &App) -> Div {
                     .text_color(cx.theme().muted_foreground),
             ),
         )
-}
-
-fn preview(item: &BrowserItem, window: &mut Window, cx: &mut App) {
-    let path = item.path();
-    let name = item.name().to_owned();
-    open_quiet_dialog(window, cx, move |dialog, window, cx| {
-        let size = window.viewport_size();
-        let reveal = path.clone();
-        dialog
-            .width((size.width - px(72.)).min(px(1280.)))
-            .title(name.clone())
-            .child(
-                div()
-                    .w_full()
-                    .debug_selector(|| "instance-shot-preview".into())
-                    .h((size.height - px(220.)).max(px(100.)))
-                    .bg(cx.theme().background)
-                    .rounded_lg()
-                    .overflow_hidden()
-                    .child(img(path.clone()).size_full().object_fit(ObjectFit::Contain)),
-            )
-            .child(
-                h_flex().justify_end().child(
-                    button("reveal-shot", Tone::Normal, cx)
-                        .icon(DesignIcon::FolderOpen)
-                        .label(tr(cx, "content-index.reveal"))
-                        .on_click(move |_, _, cx| cx.reveal_path(&reveal)),
-                ),
-            )
-    });
 }
 
 pub(super) fn skeleton(section: InstanceFolder, cx: &App) -> Div {

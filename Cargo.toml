@@ -90,6 +90,7 @@ markdown = "1.0.0"
 markup5ever_rcdom = "0.40.1"
 objc2-core-foundation = { version = "0.3.2", default-features = false }
 objc2-core-graphics = { version = "0.3.2", default-features = false }
+png = "0.18.1"
 pollster = "1.0.3"
 proc-macro2 = "1.0.107"
 regex = "1.13.2"
@@ -110,15 +111,17 @@ futures = "0.3.34"
 # Async runtime and tasks: network and install.
 tokio = { version = "1.54.1", features = ["rt", "sync", "time"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
+tower = { version = "0.5.3", features = ["util"] }
 
 base64 = "0.23.1"
 # Byte and text handling.
 bytes = "1.12.2"
 unicode-normalization = "0.1.25"
 
+# Hashing and identity: downloads, library verification, mod fingerprints.
+aws-lc-rs = { version = "1.19.0", default-features = false, features = ["aws-lc-sys"] }
 hex = "0.4.3"
 md-5 = "0.11.0"
-# Hashing and identity: downloads, library verification, mod fingerprints.
 sha1_smol = "1.0.1"
 sha2 = "0.11.1"
 

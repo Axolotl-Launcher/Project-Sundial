@@ -94,14 +94,7 @@ impl ReviewedSource {
             Self::Workspace(profile) => profile.map_game(Clone::clone),
             Self::Native { record, .. } => {
                 let game = record.game();
-                let base = Game::new(game.minecraft()?);
-                Some(match game.loader() {
-                    Some(loader) => base.with_loader(
-                        crate::desktop::instance_model::loader_kind(loader.kind).as_str(),
-                        Some(loader.build.clone()),
-                    ),
-                    None => base,
-                })
+                crate::desktop::data::profile_game(game.minecraft(), game.loader())
             }
         }
     }

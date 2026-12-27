@@ -111,7 +111,7 @@ pub(crate) struct FileStamp {
 impl InstanceFolderSnapshot {
     /// Rejects a changed source before an in-place upgrade can replace it.
     pub fn check(&self, source: &Path, excluded: &[PathBuf]) -> io::Result<()> {
-        let current = read_instance_folder(source, None, excluded)?;
+        let current = read_instance_folder(source, None, excluded, |_| true)?;
         if self.0 == current.0 {
             Ok(())
         } else {
@@ -130,13 +130,24 @@ pub fn copy_instance_folder(
     excluded: &[PathBuf],
 ) -> io::Result<InstanceFolderSnapshot> {
     let destination = Dir::open_ambient_dir(destination, ambient_authority())?;
-    read_instance_folder(source, Some(destination), excluded)
+    read_instance_folder(source, Some(destination), excluded, |_| true)
+}
+
+/// Copies only selected top-level entries and their descendants into private staging.
+pub fn copy_instance_entries(
+    source: &Path,
+    destination: &Path,
+    include: impl Fn(&Path) -> bool,
+) -> io::Result<()> {
+    let destination = Dir::open_ambient_dir(destination, ambient_authority())?;
+    read_instance_folder(source, Some(destination), &[], include).map(drop)
 }
 
 fn read_instance_folder(
     source: &Path,
     destination: Option<Dir>,
     excluded: &[PathBuf],
+    include: impl Fn(&Path) -> bool,
 ) -> io::Result<InstanceFolderSnapshot> {
     let excluded = excluded
         .iter()
@@ -146,13 +157,14 @@ fn read_instance_folder(
     let parent = source.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let name = source.file_name().ok_or(io::ErrorKind::InvalidInput)?;
     let source = Dir::open_ambient_dir(parent, ambient_authority())?.open_dir_nofollow(name)?;
-    read_open_folder(source, destination, &excluded)
+    read_open_folder(source, destination, &excluded, include)
 }
 
 pub(super) fn read_open_folder(
     source: Dir,
     destination: Option<Dir>,
     excluded: &[&Path],
+    include: impl Fn(&Path) -> bool,
 ) -> io::Result<InstanceFolderSnapshot> {
     let mut pending = vec![FolderRead {
         source,
@@ -161,7 +173,7 @@ pub(super) fn read_open_folder(
     }];
     let mut snapshot = BTreeMap::new();
     while let Some(folder) = pending.pop() {
-        scan_folder(folder, excluded, &mut pending, &mut snapshot)?;
+        scan_folder(folder, excluded, &include, &mut pending, &mut snapshot)?;
     }
     Ok(InstanceFolderSnapshot(snapshot))
 }
@@ -175,6 +187,7 @@ struct FolderRead {
 fn scan_folder(
     folder: FolderRead,
     excluded: &[&Path],
+    include: &impl Fn(&Path) -> bool,
     pending: &mut Vec<FolderRead>,
     snapshot: &mut BTreeMap<PathBuf, Option<FileStamp>>,
 ) -> io::Result<()> {
@@ -182,7 +195,9 @@ fn scan_folder(
         let entry = entry?;
         let name = entry.file_name();
         let path = folder.relative.join(&name);
-        if excluded.contains(&path.as_path()) {
+        if excluded.contains(&path.as_path())
+            || (folder.relative.as_os_str().is_empty() && !include(&path))
+        {
             continue;
         }
         if entry.file_type()?.is_dir() {

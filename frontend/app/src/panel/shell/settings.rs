@@ -3,8 +3,8 @@
 
 //! Launcher preferences with a searchable sidebar and a separate detail viewport.
 
-use super::RootView;
 use super::navigation::{GROUPS, SettingsSection as Section};
+use super::{Page, RootView};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -99,6 +99,23 @@ impl Section {
 }
 
 impl RootView {
+    fn room_connections(&self, cx: &mut Context<'_, Self>) -> AnyElement {
+        let back = button("rooms.back", Tone::Normal, cx)
+            .label(tr(cx, "rooms.back"))
+            .debug_selector(|| "room-return".into())
+            .on_click(cx.listener(|v, _, window, cx| {
+                v.navigation.return_to_rooms = false;
+                v.select_page(Page::Rooms, window, cx);
+            }));
+        v_flex()
+            .gap_3()
+            .child(self.accounts.read(cx).connections())
+            .when(self.navigation.return_to_rooms, |col| {
+                col.child(h_flex().child(back))
+            })
+            .into_any_element()
+    }
+
     pub(in crate::panel) fn new_settings_search(
         window: &mut Window,
         cx: &mut Context<'_, Self>,

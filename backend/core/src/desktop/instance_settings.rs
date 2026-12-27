@@ -111,6 +111,12 @@ impl InstanceTarget {
         Self::from_instance(entry, &data.0)
     }
 
+    /// Compare against the editor's last committed heap even if the list is still stale.
+    pub fn with_expected_heap(mut self, expected: Option<MaximumHeap>) -> Self {
+        self.heap = expected;
+        self
+    }
+
     pub fn from_instance(entry: &Instance, data: &DataDir) -> Option<Self> {
         let location = entry.location();
         if let Some(profile) = entry.profile() {
