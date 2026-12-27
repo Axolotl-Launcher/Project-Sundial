@@ -17,6 +17,8 @@ use axlauncher_ui::{
 };
 use std::{collections::HashSet, path::PathBuf};
 
+mod actions;
+
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 enum Tab {
     #[default]

@@ -23,7 +23,6 @@ mod launch;
 mod news;
 mod picker;
 mod quick;
-mod quick_play;
 mod recent;
 mod scroll;
 mod servers;

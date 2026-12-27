@@ -14,7 +14,7 @@ use axlauncher_ui::{
     QuietMenuItem, Styled, WeakEntity, Window, WindowExt, library, px, quiet_dropdown,
 };
 
-use super::{RootView, recent::version_text};
+use super::super::{RootView, recent::version_text};
 use crate::i18n::tr;
 
 struct Source {
@@ -43,7 +43,7 @@ impl Source {
 }
 
 impl RootView {
-    pub(super) fn quick_button(
+    pub(in crate::panel::home) fn quick_button(
         &self,
         instance: &Instance,
         target: Destination,
