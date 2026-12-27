@@ -100,16 +100,17 @@ fn graph_window(
     build: fn(Browse) -> Dependencies,
 ) -> gpui::Result<(VisualTestContext, DesktopLifecycle)> {
     let lifecycle = DesktopLifecycle::start()?;
-    let (handle, _) = app.update(|cx| {
+    let __events_103 = lifecycle.events();
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Light.install(cx);
         cx.set_reduce_motion(true);
         let browse = Browse {
             provider: Provider::Modrinth,
             images: crate::project_content::renderer().images(cx),
-            runtime: lifecycle.events().runtime(),
+            runtime: __events_103.runtime(),
             open,
         };
-        kit::open_window(WindowOptions::default(), cx, |_, cx| {
+        kit::open_window(WindowOptions::default(), cx, move |_, cx| {
             cx.new(|_| build(browse))
         })
     })?;
@@ -243,18 +244,19 @@ fn narrow_list_opens_a_child_scrolls_and_resets_when_the_release_changes() -> gp
     let lifecycle = DesktopLifecycle::start()?;
     let opened = Rc::new(RefCell::new(None));
     let record = opened.clone();
-    let (handle, view) = app.update(|cx| {
+    let __events_246 = lifecycle.events();
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         let browse = Browse {
             provider: Provider::Modrinth,
             images: crate::project_content::renderer().images(cx),
-            runtime: lifecycle.events().runtime(),
+            runtime: __events_246.runtime(),
             open: Rc::new(move |provider, id, _, _| {
                 record.replace(Some((provider, id)));
             }),
         };
-        kit::open_window(WindowOptions::default(), cx, |_, cx| {
+        kit::open_window(WindowOptions::default(), cx, move |_, cx| {
             cx.new(|_| list(browse))
         })
     })?;

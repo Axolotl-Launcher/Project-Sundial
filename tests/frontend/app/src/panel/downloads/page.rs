@@ -112,12 +112,13 @@ fn open_panel(
     app: &TestAppContext,
     events: &DesktopEvents,
 ) -> axlauncher_ui::Entity<DownloadsPanel> {
-    app.update(|cx| {
+    let events = events.clone();
+    axlauncher_ui::test_window!(&app, move |cx| {
         kit::init(cx);
-        kit::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|cx| DownloadsPanel::new(events, cx))
+        kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+            cx.new(|cx| DownloadsPanel::new(&events, cx))
         })
-        .unwrap()
-        .1
     })
+    .unwrap()
+    .1
 }

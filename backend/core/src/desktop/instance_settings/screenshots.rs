@@ -161,7 +161,7 @@ impl Screenshot {
     }
 
     pub fn load(&self, events: &DesktopEvents) -> Reply<Picture, BrowseError> {
-        self.item.screenshot_preview(events)
+        self.item.load(events)
     }
 
     /// Reacquire the instance writer and check the file stamp after confirmation.
@@ -225,7 +225,7 @@ impl BrowserItem {
         artwork::encode(image)
     }
 
-    pub fn screenshot_preview(&self, events: &DesktopEvents) -> Reply<Picture, BrowseError> {
+    pub fn load(&self, events: &DesktopEvents) -> Reply<Picture, BrowseError> {
         let shot = self.clone();
         query(events, move || shot.picture())
     }

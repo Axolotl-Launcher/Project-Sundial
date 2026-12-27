@@ -21,11 +21,12 @@ impl Render for Page {
 fn wheel_eases_accumulates_and_yields_to_direct_input() -> kit::Result<()> {
     let app = kit::TestAppContext::single();
     let scroll = ScrollHandle::new();
-    let (handle, _) = app.update(|cx| {
+    let page_scroll = scroll.clone();
+    let (handle, _) = crate::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
-        kit::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| Page(scroll.clone()))
+        kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+            cx.new(|_| Page(page_scroll.clone()))
         })
     })?;
     let mut window = kit::VisualTestContext::from_window(handle, &app);

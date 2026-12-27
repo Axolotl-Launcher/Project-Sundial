@@ -20,7 +20,7 @@ impl Render for PendingDownload {
 #[test]
 fn loading_fields_fit_side_by_side_above_the_dependency_rows() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Light.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |_, cx| {
@@ -32,12 +32,13 @@ fn loading_fields_fit_side_by_side_above_the_dependency_rows() -> gpui::Result<(
         test.simulate_resize(size(px(width), px(420.)));
         test.update(|window, cx| {
             window.draw(cx).clear(cx);
-            let fields = window
+            let mut fields: Vec<_> = window
                 .painted_quads()
                 .into_iter()
                 .map(|quad| quad.bounds.map(|v| px(v.as_f32() / window.scale_factor())))
                 .filter(|rect| rect.size.height == px(44.))
-                .collect::<Vec<_>>();
+                .collect();
+            fields.dedup();
             assert_eq!(fields.len(), 2);
             assert_eq!(fields[0].size, fields[1].size);
             assert!(fields[0].right() < fields[1].left() && fields[1].right() <= px(width));

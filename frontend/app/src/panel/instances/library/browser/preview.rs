@@ -42,7 +42,7 @@ struct Preview {
 impl Preview {
     fn new(item: &BrowserItem, events: &DesktopEvents, cx: &mut Context<'_, Self>) -> Self {
         cx.on_release(Self::release).detach();
-        let decoded = decode_preview(item.screenshot_preview(events), cx);
+        let decoded = decode_preview(item.load(events), cx);
         let task = cx.spawn(async move |view, cx| {
             let result = decoded.await;
             view.update(cx, |view, cx| view.loaded(result, cx))

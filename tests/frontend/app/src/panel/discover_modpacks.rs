@@ -44,7 +44,7 @@ fn check_install_toast(app: TestAppContext) -> gpui::Result<()> {
         content: bootstrap::content_client(&events),
         events,
     };
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         startup.palette.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {

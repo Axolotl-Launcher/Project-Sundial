@@ -78,12 +78,12 @@ cc = "1.11.3"
 dirs = "7"
 embed-resource = "3.0.12"
 flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
-# gpui-kit 0.10.0 一揽子锁定 GPUI 家族（gpui-pre 0.3.12 快照、gpui-base、
-# gpui-component 与 Lucide 资源），是 Zed crates/gpui 的长期跟进快照。
-# 升级时须整体升级 gpui-kit，不要单独改 gpui-pre。
-gpui-component = "=0.10.0"
-gpui-kit = "0.10.0"
-gpui-pre = "=0.3.12"
+# gpui-kit 1.1.0 一揽子锁定 GPUI 家族（官方 gpui 0.3.0 运行时、gpui-base、
+# gpui-component 与 Lucide 资源）。升级时须整体升级 gpui-kit 与配套的官方
+# gpui 版本，不要在业务 crate 直接依赖 gpui-pre。
+gpui = "=0.3.0"
+gpui-component = "=1.1.0"
+gpui-kit = "=1.1.0"
 html5ever = "0.40.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 markdown = "1.0.0"
@@ -101,6 +101,7 @@ syn = "3.0.10"
 toml = { version = "1", default-features = false, features = ["parse", "serde"] }
 tracing = { version = "0.1.44", features = ["std"] }
 tracing-subscriber = { version = "0.3.20", features = ["ansi", "env-filter", "fmt", "json"] }
+vstd = "=0.0.0-2026-11-29-0413"
 wgpu = { version = "31.0.1", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
 x11rb = { version = "0.14.0", default-features = false }
 
@@ -254,6 +255,9 @@ wildcard_dependencies = "warn"
 
 [workspace.lints.rust]
 rust_2018_idioms = { level = "warn", priority = -1 }
+unexpected_cfgs = { level = "warn", check-cfg = [
+  "cfg(verus_keep_ghost)",
+] }
 unsafe_code = "deny"
 unused_must_use = "deny"
 
@@ -272,13 +276,13 @@ opt-level = 2
 [profile.dev.package.fdeflate]
 opt-level = 2
 
+[profile.dev.package.gpui]
+opt-level = 2
+
 [profile.dev.package.gpui-base]
 opt-level = 2
 
 [profile.dev.package.gpui-component]
-opt-level = 2
-
-[profile.dev.package.gpui-pre]
 opt-level = 2
 
 [profile.dev.package.image]

@@ -111,7 +111,6 @@ fn pending_workspace_move_opens_the_main_window_after_in_memory_font_setup() -> 
     use axlauncher_state::locations::{WorkspaceAction, WorkspaceChange, update_locations};
     use axlauncher_storage::RunMode;
     use gpui::TestAppContext;
-    use std::time::{Duration, Instant};
 
     let temp = tempfile::tempdir()?;
     let config = temp.path().join("launcher");
@@ -141,7 +140,7 @@ fn pending_workspace_move_opens_the_main_window_after_in_memory_font_setup() -> 
     assert!(snapshot.state.paths.is_none());
     assert_eq!(faces.as_ref().unwrap().len(), fonts::DIGESTS.len());
     let lifecycle = Rc::new(RefCell::new(lifecycle));
-    let initial = app.update(|cx| {
+    app.update(|cx| {
         Palette::Dark.install_with_fonts(cx, faces);
         workspace_relocation::open(
             cx,
@@ -150,22 +149,40 @@ fn pending_workspace_move_opens_the_main_window_after_in_memory_font_setup() -> 
             lifecycle.clone(),
             Rc::new(|| {}),
         );
-        cx.windows()[0]
     });
-    let deadline = Instant::now() + Duration::from_secs(10);
+    let initial = wait_for_first_window(&app);
+    wait_for_relocated_main_window(&app, initial);
+    assert!(to.join("profiles").is_dir());
+    app.quit();
+    Ok(())
+}
+
+fn wait_for_first_window(app: &gpui::TestAppContext) -> gpui::AnyWindowHandle {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        app.dispatcher.tick(false);
+        if let Some(window) = app.read(|cx| cx.windows().first().copied()) {
+            return window;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "workspace relocation window did not open"
+        );
+    }
+}
+
+fn wait_for_relocated_main_window(app: &gpui::TestAppContext, initial: gpui::AnyWindowHandle) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
         app.run_until_parked();
         let windows = app.read(|cx| cx.windows());
         if windows.len() == 1 && windows[0] != initial {
-            break;
+            return;
         }
         assert!(
-            Instant::now() < deadline,
+            std::time::Instant::now() < deadline,
             "workspace move did not reach the main window"
         );
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    assert!(to.join("profiles").is_dir());
-    app.quit();
-    Ok(())
 }

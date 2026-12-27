@@ -10,7 +10,7 @@ use super::*;
 fn map_loads_items_only_for_open_panels_and_discards_pending_work_on_close() -> gpui::Result<()> {
     let dir = tempfile::tempdir()?;
     let app = TestAppContext::single();
-    let (handle, lab) = app.update(|cx| {
+    let (handle, lab) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| SeedMap::new(window, cx))
@@ -60,7 +60,7 @@ fn leaving_lab_cancels_area_work_and_keeps_partial_results() -> gpui::Result<()>
     let world = World::new("1", "1.21.3", Dimension::Overworld, 64).unwrap();
     let rect = [[0, 0], [31, 31]];
     let app = TestAppContext::single();
-    let (handle, lab) = app.update(|cx| {
+    let (handle, lab) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| SeedMap::new(window, cx))
@@ -121,7 +121,7 @@ fn start_pending_run(panel: &mut AreaPanel, cx: &mut Context<'_, AreaPanel>, run
 #[test]
 fn map_releases_marker_variants_and_biomes_and_reloads_them() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (_, lab) = app.update(|cx| {
+    let (_, lab) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| SeedMap::new(window, cx))

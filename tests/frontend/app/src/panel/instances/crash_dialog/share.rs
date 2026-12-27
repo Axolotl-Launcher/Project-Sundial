@@ -16,7 +16,7 @@ impl Render for Content {
 #[test]
 fn completing_a_dismissed_upload_does_not_close_the_active_dialog() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Content))
     })?;
