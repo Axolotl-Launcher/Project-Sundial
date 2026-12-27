@@ -235,13 +235,17 @@ impl<Net: Network> Transfer<'_, Net> {
         if !fresh && !self.plan.budget.reserve(self.source) {
             return Err(TransferError::RecoveryExhausted);
         }
+        let mut opening = admission.opening.clone();
+        if let Some(slot) = opening.take_if(|slot| slot.prefer_pool()) {
+            slot.wait(|| self.check_cooldown()).await?;
+        }
         self.attempts.record_request();
         let request = self.network.open_attempt(
             self.source,
             self.protocol,
             range,
             &self.signal.generation,
-            self.ready(admission.opening.clone()),
+            self.ready(opening),
         );
         let response = self
             .await_headers(Box::pin(request))

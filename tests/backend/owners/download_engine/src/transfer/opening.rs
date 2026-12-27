@@ -121,6 +121,7 @@ async fn a_short_batch_can_prepare_nine_connections_but_send_only_six_requests()
     for slot in &slots[..6] {
         assert!(poll!(&mut seventh).is_pending());
         slot.received(usize::MAX);
+        assert!(!slots[6].prefer_pool());
     }
     seventh.await.unwrap();
     for slot in &slots[7..] {
@@ -148,6 +149,20 @@ async fn a_throttle_cancels_prepared_requests_before_any_lease_is_released() {
     ));
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_fast_first_reply_allows_http1_pooling_only_during_the_opening() {
+    let origins = Origins::default();
+    let origin = Url::parse("https://files.invalid/a").unwrap().origin();
+    let first = origins.admit(&origin, None, true).await;
+    let next = origins.admit(&origin, None, true).await;
+    assert!(!next.prefer_pool());
+    first.received(usize::MAX);
+    tokio::time::advance(std::time::Duration::from_millis(449)).await;
+    assert!(next.prefer_pool());
+    tokio::time::advance(std::time::Duration::from_millis(1)).await;
+    assert!(!next.prefer_pool());
+}
+
 #[tokio::test]
 async fn a_finished_body_cannot_open_a_fifth_unconfirmed_probe() {
     let origins = Origins::default();
@@ -163,6 +178,7 @@ async fn a_finished_body_cannot_open_a_fifth_unconfirmed_probe() {
     for _ in 0..4 {
         let slot = origins.admit(&origin, None, true).await;
         slot.wait(|| Ok(())).now_or_never().unwrap().unwrap();
+        assert!(!slot.prefer_pool());
         probes.push(slot);
     }
     drop(live.pop());

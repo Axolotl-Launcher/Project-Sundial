@@ -61,7 +61,7 @@ impl Ramp {
             let quick = transfer
                 .signal
                 .header_time()
-                .is_some_and(|time| time < SAMPLE + SAMPLE / 2);
+                .is_some_and(|time| time < crate::profile::QUICK_OPEN);
             plan.confirm(work, quick)
         });
         let slots = budget.resumed_slots(transfer.source);

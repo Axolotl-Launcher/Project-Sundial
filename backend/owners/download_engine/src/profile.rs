@@ -75,6 +75,7 @@ pub fn rate_group(purpose: DownloadPurpose) -> usize {
     }
 }
 
+pub(crate) const QUICK_OPEN: std::time::Duration = std::time::Duration::from_millis(450);
 pub const MEDIUM: u64 = 4 * 1024 * 1024;
 pub const LARGE: u64 = 8 * 1024 * 1024;
 pub fn tiny(size: Option<u64>) -> bool {

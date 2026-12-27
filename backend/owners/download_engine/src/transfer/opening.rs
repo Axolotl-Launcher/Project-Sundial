@@ -27,6 +27,7 @@ const HANDSHAKES: usize = 10;
 pub(super) struct Origins(Shared<Origin, Window>);
 
 struct Window {
+    opened: tokio::time::Instant,
     slots: Arc<Semaphore>,
     pipeline: Option<Pipeline>,
     peak: Accepted,
@@ -119,6 +120,7 @@ impl Window {
             0
         };
         Self {
+            opened: tokio::time::Instant::now(),
             slots: Arc::new(Semaphore::new(width + ahead)),
             pipeline,
             peak: Accepted::default(),
@@ -221,6 +223,19 @@ impl Pipeline {
 }
 
 impl Slot {
+    // A pending HTTP/1.1 handshake bypasses the idle pool. On a fast
+    // opening a body can finish before a new connection would be ready.
+    // Keep overlapping handshakes on slower paths and after ramp-up.
+    pub(super) fn prefer_pool(&self) -> bool {
+        if self.window.pipeline.as_ref().is_none_or(|pipe| pipe.short)
+            || self.window.opened.elapsed() >= crate::profile::QUICK_OPEN
+        {
+            return false;
+        }
+        let state = self.window.state();
+        state.responding > 0 && state.width < SECOND
+    }
+
     pub(super) async fn wait(
         &self,
         check: impl FnOnce() -> Result<(), TransferError>,
