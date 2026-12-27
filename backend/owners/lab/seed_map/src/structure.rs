@@ -254,6 +254,19 @@ fn assemble(native: Native, marker: Marker, pack: Pack) -> Result<Layout, String
 }
 
 impl Layout {
+    /// Preview part and height, keeping the engine's loot ID and world height intact.
+    pub fn container_anchor(&self, container: &Container) -> (usize, Option<i32>) {
+        // The preview places the basement first, with its chest at local Y 1.
+        let basement = |part: &Part| part.name == "igloo/bottom";
+        if container.y.is_none()
+            && container.table.as_deref() == Some("chests/igloo_chest")
+            && let Some(part) = self.parts.iter().position(basement)
+        {
+            return (part, Some(self.parts[part].min[1] + 1));
+        }
+        (container.piece, container.y)
+    }
+
     fn new(native: Native, parts: Vec<Part>, blocks: HashMap<Position, Block>) -> Self {
         let insight = Insight::from(native);
         // Shared edges can tie in the depth buffer. Resolve them in the same

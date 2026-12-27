@@ -153,6 +153,32 @@ fn pin_selection_obeys_the_active_layer_slice_and_focused_piece() {
 }
 
 #[test]
+fn igloo_inventory_follows_the_rendered_basement_and_keeps_its_loot_id() {
+    let mut layout = super::super::tests::trial();
+    layout.parts[0].name = "igloo/bottom".into();
+    layout.parts[1].name = "igloo/top".into();
+    layout.insight = serde_json::from_value(serde_json::json!({
+        "pieces": [],
+        "containers": [{"id":36, "piece":9, "table":"chests/igloo_chest", "x":0, "z":0}]
+    }))
+    .unwrap();
+    let mut orbit = Orbit {
+        pins: Pins::Containers,
+        focus: Some(0),
+        ..Orbit::default()
+    };
+    let visible = pins(&layout, orbit);
+    assert_eq!(visible.len(), 1);
+    assert_eq!(visible[0].at, [0, -2, 0]);
+    assert_eq!(visible[0].target, Target::Container(36));
+    orbit.focus = Some(1);
+    assert!(pins(&layout, orbit).is_empty());
+    orbit.focus = None;
+    orbit.cut = Some(-3);
+    assert!(pins(&layout, orbit).is_empty());
+}
+
+#[test]
 fn orbit_keeps_screen_center_and_scale_for_irregular_layouts() {
     let mut layout = super::super::tests::fixture();
     layout.parts.push(Part {

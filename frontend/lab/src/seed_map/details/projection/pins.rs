@@ -81,12 +81,14 @@ pub(in crate::seed_map::details) fn pins(layout: &Layout, orbit: Orbit) -> Vec<P
             layout
                 .insight
                 .containers()
-                .filter(|c| visible(orbit, c.piece, c.y))
-                .map(|c| Pin {
-                    target: Target::Container(c.id),
-                    at: [c.x, c.y.unwrap_or((low + high) / 2), c.z],
-                    color: 0xffbd28,
-                    selected: false,
+                .filter_map(|c| {
+                    let (part, y) = layout.container_anchor(c);
+                    visible(orbit, part, y).then_some(Pin {
+                        target: Target::Container(c.id),
+                        at: [c.x, y.unwrap_or((low + high) / 2), c.z],
+                        color: 0xffbd28,
+                        selected: false,
+                    })
                 })
                 .collect()
         }

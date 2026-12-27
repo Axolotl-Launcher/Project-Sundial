@@ -102,6 +102,15 @@ fn changed_loot_tables(renderer: &Renderer, data: &DataRoot) {
                 .containers()
                 .find(|c| c.piece == piece)
                 .unwrap();
+            let (part, y) = layout.container_anchor(chest);
+            let at = [chest.x, y.unwrap(), chest.z];
+            assert!(
+                layout
+                    .blocks
+                    .iter()
+                    .any(|block| block.part == part && block.at == at),
+                "{kind:?} {version} missing chest block at {at:?}"
+            );
             let loot = run(renderer.loot(data, world, marker, chest)).unwrap();
             assert!(loot.supported && !loot.truncated);
             let count: u32 = loot
