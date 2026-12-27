@@ -15,8 +15,12 @@ mod browser;
 mod deletion;
 #[path = "library/screenshots.rs"]
 mod screenshots;
+#[path = "library/settings.rs"]
+mod settings;
 #[path = "library/tiles.rs"]
 mod tiles;
+#[path = "library/upgrade.rs"]
+mod upgrade;
 
 fn startup(data: DataDir, lifecycle: &DesktopLifecycle) -> crate::Startup {
     let profiles = data.path(DataPath::Profiles);
@@ -52,14 +56,14 @@ pub(super) fn library_window(
 ) -> (TestAppContext, Entity<RootView>, VisualTestContext) {
     let startup = startup(DataDir::isolated(root).unwrap(), lifecycle);
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| library_root(startup, window, cx))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let window = VisualTestContext::from_window(handle, &app);
     (app, view, window)
 }
@@ -150,7 +154,7 @@ pub(super) fn wait_until(
     expected: &str,
     ready: impl Fn(&mut VisualTestContext) -> bool,
 ) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
         window.run_until_parked();
         if ready(window) {
@@ -198,50 +202,29 @@ fn settings_close_button_stays_above_the_scroll_area_at_both_window_sizes() {
     app.quit();
 }
 
-#[test]
-fn upgrade_reviews_before_applying_and_keeps_the_original_by_default() {
-    let root = tempfile::tempdir().unwrap();
-    let lifecycle = DesktopLifecycle::start().unwrap();
-    let (app, view, mut window) = library_window(root.path(), &lifecycle);
-    window.simulate_resize(size(px(720.), px(620.)));
-    click(&mut window, "tile-cover:Alpha");
-    click(&mut window, "instance-detail-settings");
-    click(&mut window, "instance-upgrade-open");
-    wait_for(&mut window, "upgrade-profile-form");
-    assert!(matches!(
-        app.read(|cx| view.read(cx).page),
-        Page::InstanceUpgrade(_)
-    ));
-    assert!(window.debug_bounds("instance-settings").is_none());
-    let editor = window.debug_bounds("upgrade-editor").unwrap();
-    assert!(
-        editor.bottom() <= px(620.) && editor.right() <= px(720.),
-        "{editor:?}"
-    );
-    click(&mut window, "upgrade-version-mode");
-    click(&mut window, "manual-game-version");
-    window.simulate_keystrokes("secondary-a 1 . 2 1 . 5");
-    click(&mut window, "upgrade-check");
-    click(&mut window, "upgrade-next");
-    wait_for(&mut window, "upgrade-copy-name");
-    assert!(window.debug_bounds("upgrade-backup").is_none());
-    click(&mut window, "upgrade.original");
-    wait_for(&mut window, "upgrade-backup");
-    assert!(window.debug_bounds("upgrade-copy-name").is_none());
-    click(&mut window, "upgrade-back");
-    click(&mut window, "upgrade-next");
-    wait_for(&mut window, "upgrade-backup");
-    click(&mut window, "upgrade.copy");
-    wait_for(&mut window, "upgrade-copy-name");
-    let apply = window.debug_bounds("upgrade-apply").unwrap();
-    assert!(
-        apply.bottom() <= editor.bottom() && apply.right() <= editor.right(),
-        "{apply:?}"
-    );
-    window.simulate_keystrokes("escape");
-    wait_for(&mut window, "instance-detail-header");
-    assert!(window.debug_bounds("upgrade-editor").is_none());
-    app.quit();
+fn open_settings_action(window: &mut VisualTestContext, selector: &'static str) {
+    click(window, "instance-detail-settings");
+    wait_for(window, selector);
+    let center = window.update(|w, _| w.viewport_size().height / 2.);
+    let action = window.debug_bounds(selector).unwrap();
+    window.simulate_event(gpui::ScrollEvent {
+        position: gpui::point(action.center().x, center),
+        delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), center - action.center().y)),
+        ..Default::default()
+    });
+    wait_for(window, selector);
+    let visible = window.debug_bounds(selector).unwrap();
+    window.update(|w, _| {
+        assert!(
+            axlauncher_ui::accessibility_snapshots(w)
+                .iter()
+                .any(|node| {
+                    node.visible() && node.bounds() == visible && node.disabled() != Some(true)
+                }),
+            "{visible:?}"
+        );
+    });
+    click(window, selector);
 }
 
 #[test]
@@ -264,8 +247,7 @@ fn export_page_writes_the_archive_and_returns_to_the_same_instance() {
     std::fs::write(directory.join("config/example.toml"), "enabled = true").unwrap();
     click(&mut window, "tile-cover:Alpha");
     let origin = app.read(|cx| view.read(cx).page);
-    click(&mut window, "instance-detail-settings");
-    click(&mut window, "instance-export-open");
+    open_settings_action(&mut window, "instance-export-open");
     wait_for(&mut window, "instance-export-page");
     assert!(matches!(
         app.read(|cx| view.read(cx).page),

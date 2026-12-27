@@ -18,6 +18,9 @@ mod failure;
 #[path = "aggregate/totals.rs"]
 mod totals;
 
+#[path = "aggregate/ordering.rs"]
+mod ordering;
+
 #[path = "aggregate/jumps.rs"]
 mod jumps;
 
@@ -124,6 +127,7 @@ pub(in crate::desktop::content_catalog) fn project(
 
 fn request(term: &str, kind: ProjectKind) -> SearchRequest {
     SearchRequest {
+        category_ids: tokio::sync::OnceCell::new(),
         scope: SearchScope::All,
         filters: SearchFilters::default(),
         target: None,
@@ -153,33 +157,36 @@ fn expect_search(
 }
 
 #[tokio::test]
-async fn explicit_order_survives_empty_search_and_merges_only_checked_sources() {
-    for (order, first) in [
-        (SearchOrder::Follows, "forge"),
-        (SearchOrder::Updated, "modern"),
-        (SearchOrder::Newest, "forge"),
+async fn english_mod_titles_reach_both_catalogs_unchanged() {
+    let names = axlauncher_content_names::embedded().unwrap();
+    for title in [
+        "Countered's Smooth Steps",
+        "Just Enough Structures",
+        "Resonance",
+        "Create Crafts and Additions",
     ] {
         let fetch = Catalogs::default();
-        let mut modern = project(Modrinth, "modern", 300);
-        modern.updated = Some("2026-02-01T05:00:00Z".into());
-        modern.published = Some("2025-02-01T00:00:00Z".into());
-        let mut forge = project(CurseForge, "forge", 100);
-        forge.follows = Some(80);
-        forge.updated = Some("2026-02-01T09:00:00+08:00".into());
-        forge.published = Some("2026-01-01T00:00:00Z".into());
-        fetch.window(Modrinth, 0, vec![modern], None);
-        fetch.window(CurseForge, 0, vec![forge], None);
-        let query = SearchRequest {
-            scope: SearchScope::Primary,
-            order,
-            ..request("", ProjectKind::Modpack)
-        };
-        let (page, sources, total) =
-            expect_search(search_page(query, None, &fetch, None, true, Arc::default()).await);
-        assert_eq!(total, 2);
-        assert_eq!(sources.len(), 2);
-        assert_eq!(ids(&page)[0], first);
-        assert!(fetch.queries.borrow().iter().all(|query| query.3 == order));
+        fetch.local.borrow_mut().insert(Modrinth, Vec::new());
+        fetch.local.borrow_mut().insert(CurseForge, Vec::new());
+        fetch.window(Modrinth, 0, Vec::new(), None);
+        fetch.window(CurseForge, 0, Vec::new(), None);
+        search_page(
+            request(title, ProjectKind::Mod),
+            None,
+            &fetch,
+            Some(&names),
+            true,
+            Arc::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            *fetch.queries.borrow(),
+            [
+                (Modrinth, 0, title.into(), SearchOrder::Automatic),
+                (CurseForge, 0, title.into(), SearchOrder::Automatic),
+            ]
+        );
     }
 }
 
@@ -323,49 +330,6 @@ async fn two_windows_can_return_a_short_page_and_later_reach_exhaustion() {
     assert_eq!(ids(&page), ["new"]);
     assert_eq!(total, 2);
     assert!(page.next.is_none());
-}
-
-#[tokio::test]
-async fn empty_search_refills_only_the_source_with_an_empty_download_queue() {
-    let fetch = Catalogs::default();
-    fetch.window(
-        Modrinth,
-        0,
-        vec![project(Modrinth, "largest", 100)],
-        Some(Cursor::Modrinth(16)),
-    );
-    fetch.window(CurseForge, 0, vec![project(CurseForge, "2", 80)], None);
-    fetch.window(
-        Modrinth,
-        16,
-        vec![
-            project(Modrinth, "middle", 90),
-            project(Modrinth, "last", 10),
-        ],
-        None,
-    );
-    let Lookup::Search { page, .. } = search_page(
-        request("", ProjectKind::Mod),
-        None,
-        &fetch,
-        None,
-        true,
-        Arc::default(),
-    )
-    .await
-    .unwrap() else {
-        panic!("expected search results");
-    };
-    assert_eq!(ids(&page), ["largest", "middle", "2", "last"]);
-    assert!(page.next.is_none());
-    assert_eq!(
-        *fetch.queries.borrow(),
-        [
-            (Modrinth, 0, "".into(), SearchOrder::Downloads),
-            (CurseForge, 0, "".into(), SearchOrder::Downloads),
-            (Modrinth, 16, "".into(), SearchOrder::Downloads)
-        ]
-    );
 }
 
 #[tokio::test]

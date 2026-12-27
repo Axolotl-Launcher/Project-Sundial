@@ -17,9 +17,9 @@ pub(super) struct VersionPicked;
 
 enum Catalog {
     Idle,
-    Loading,
+    Loading { _task: axlauncher_ui::Task<()> },
     Ready(MinecraftCatalog),
-    Failed(String, DownloadOptions),
+    Failed(String),
 }
 
 pub(super) struct VersionMenu {
@@ -28,6 +28,7 @@ pub(super) struct VersionMenu {
     search: Entity<InputState>,
     snapshots: bool,
     catalog: Catalog,
+    options: DownloadOptions,
     matches: Vec<String>,
     highlight: Option<usize>,
     scroll: UniformListScrollHandle,
@@ -56,18 +57,26 @@ impl VersionMenu {
             search,
             snapshots: false,
             catalog: Catalog::Idle,
+            options: super::SettingsSnapshot::download_options(None),
             matches: Vec::new(),
             highlight: None,
             scroll: UniformListScrollHandle::new(),
         }
     }
 
-    pub(super) fn open(
-        &mut self,
-        options: DownloadOptions,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    pub(super) fn configure(&mut self, options: DownloadOptions, cx: &mut Context<'_, Self>) {
+        if self.options == options {
+            return;
+        }
+        self.options = options;
+        // Dropping a pending load prevents a previous source from replacing the new list.
+        self.catalog = Catalog::Idle;
+        self.matches.clear();
+        self.highlight = None;
+        cx.notify();
+    }
+
+    pub(super) fn open(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.search
             .update(cx, |search, cx| reset_search(search, window, cx));
         if let Catalog::Ready(catalog) = &self.catalog {
@@ -75,35 +84,29 @@ impl VersionMenu {
                 .entries()
                 .any(|(id, kind)| Some(id) == self.selected.as_deref() && is_snapshot(kind));
             self.filter(cx);
-        } else if !matches!(self.catalog, Catalog::Loading) {
-            self.load(options, cx);
+        } else if !matches!(self.catalog, Catalog::Loading { .. }) {
+            self.load(cx);
         }
     }
 
-    fn load(&mut self, options: DownloadOptions, cx: &mut Context<'_, Self>) {
-        let reply = launching::minecraft_versions(&self.events, options.clone());
-        self.catalog = Catalog::Loading;
-        cx.notify();
-        cx.spawn(async move |menu, cx| {
+    fn load(&mut self, cx: &mut Context<'_, Self>) {
+        let reply = launching::minecraft_versions(&self.events, self.options.clone());
+        let task = cx.spawn(async move |menu, cx| {
             let result = reply.await.map_err(|error| error.to_string());
-            menu.update(cx, |menu, cx| menu.loaded(result, options, cx))
+            menu.update(cx, |menu, cx| menu.loaded(result, cx))
                 .unwrap_or_else(|error| tracing::debug!(%error, "Discover version menu closed"));
-        })
-        .detach();
+        });
+        self.catalog = Catalog::Loading { _task: task };
+        cx.notify();
     }
 
-    fn loaded(
-        &mut self,
-        result: Result<MinecraftCatalog, String>,
-        options: DownloadOptions,
-        cx: &mut Context<'_, Self>,
-    ) {
+    fn loaded(&mut self, result: Result<MinecraftCatalog, String>, cx: &mut Context<'_, Self>) {
         self.catalog = match result {
             Ok(catalog) if catalog.is_empty() => {
-                Catalog::Failed(tr(cx, "instances.create.minecraft.empty").into(), options)
+                Catalog::Failed(tr(cx, "instances.create.minecraft.empty").into())
             }
             Ok(catalog) => Catalog::Ready(catalog),
-            Err(error) => Catalog::Failed(error, options),
+            Err(error) => Catalog::Failed(error),
         };
         self.filter(cx);
     }
@@ -224,16 +227,15 @@ impl VersionMenu {
 
     fn results(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
         match &self.catalog {
-            Catalog::Idle | Catalog::Loading => {
+            Catalog::Idle | Catalog::Loading { .. } => {
                 title_popup_empty(tr(cx, "discover.download-dialog.loading-versions"), cx)
                     .into_any_element()
             }
-            Catalog::Failed(error, options) => {
-                let options = options.clone();
+            Catalog::Failed(error) => {
                 let retry = secondary_button("discover-version-retry", false, cx)
                     .rounded_full()
                     .label(tr(cx, "discover.retry-versions"))
-                    .on_click(cx.listener(move |menu, _, _, cx| menu.load(options.clone(), cx)));
+                    .on_click(cx.listener(|menu, _, _, cx| menu.load(cx)));
                 v_flex()
                     .gap_2()
                     .p_2()

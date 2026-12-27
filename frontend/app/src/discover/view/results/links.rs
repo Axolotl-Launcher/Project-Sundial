@@ -1,3 +1,4 @@
+use crate::discover::catalog_paths::{curseforge_class, modrinth_section};
 use crate::discover::provider_label;
 use crate::i18n::{interpolate, tr};
 use axlauncher_core::desktop::content_catalog::{ProjectKind, ProjectSummary, Provider};
@@ -37,31 +38,10 @@ pub(super) fn project_url(
     }
     let (base, section) = match provider {
         Provider::BbsMc => ("https://bbsmc.net/", "modpack"),
-        Provider::Modrinth => (
-            "https://modrinth.com/",
-            match kinds.first()? {
-                ProjectKind::Mod => "mod",
-                ProjectKind::Modpack => "modpack",
-                ProjectKind::ResourcePack => "resourcepack",
-                ProjectKind::Shader => "shader",
-                ProjectKind::DataPack => "datapack",
-                ProjectKind::Plugin => "plugin",
-                _ => return None,
-            },
-        ),
+        Provider::Modrinth => ("https://modrinth.com/", modrinth_section(*kinds.first()?)?),
         Provider::CurseForge => (
             "https://www.curseforge.com/minecraft/",
-            match kinds.first()? {
-                ProjectKind::Mod => "mc-mods",
-                ProjectKind::Modpack => "modpacks",
-                ProjectKind::ResourcePack => "texture-packs",
-                ProjectKind::Shader => "shaders",
-                ProjectKind::DataPack => "data-packs",
-                ProjectKind::Plugin => "bukkit-plugins",
-                ProjectKind::World => "worlds",
-                ProjectKind::Customization => "customization",
-                ProjectKind::AddOn => "mc-addons",
-            },
+            curseforge_class(*kinds.first()?),
         ),
     };
     let mut url = Url::parse(base).ok()?;

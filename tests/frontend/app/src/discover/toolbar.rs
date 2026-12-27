@@ -124,11 +124,12 @@ fn click(window: &mut VisualTestContext, name: &'static str) {
 fn toolbar_switches_layout_and_density_without_submitting_a_search() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
-    let (handle, discover) = app.update(|cx| {
+    let events = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Light.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(events, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);

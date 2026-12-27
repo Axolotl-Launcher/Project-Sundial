@@ -75,18 +75,20 @@ pub fn project_card(
     cx: &mut App,
 ) -> ProjectCard {
     let id = id.into();
+    let focus = window
+        .use_keyed_state((id.clone(), "focus"), cx, |_, cx| {
+            cx.focus_handle().tab_stop(true)
+        })
+        .read(cx)
+        .clone();
     let hovered = window.use_keyed_state((id.clone(), "hover"), cx, |_, _| false);
     let motion = cx.theme().motion_tokens();
     let timing = Transition::new(motion.duration_fast).easing(motion.easing_move.clone());
-    let progress = transition(
-        (id.clone(), "lift"),
-        f32::from(*hovered.read(cx)),
-        timing,
-        window,
-        cx,
-    );
+    let lift = f32::from(*hovered.read(cx));
+    let progress = transition((id.clone(), "lift"), lift, timing, window, cx);
     let frame = div()
         .id(id)
+        .track_focus(&focus)
         .relative()
         .min_w_0()
         .cursor_pointer()
@@ -108,10 +110,11 @@ pub fn project_card(
     } else {
         fill
     };
-    let border = if previewed {
-        cx.theme().ring.opacity(0.68)
+    let border = cx.theme().ring.opacity(if previewed { 0.68 } else { 0. });
+    let opacity = if focus.contains_focused(window, cx) {
+        1.
     } else {
-        cx.theme().transparent
+        progress
     };
     let surface = card_surface()
         .size_full()
@@ -122,7 +125,7 @@ pub fn project_card(
     ProjectCard {
         frame,
         surface,
-        action: (progress > 0.).then(|| card_action_slot().opacity(progress)),
+        action: (opacity > 0.).then(|| card_action_slot().opacity(opacity)),
     }
 }
 

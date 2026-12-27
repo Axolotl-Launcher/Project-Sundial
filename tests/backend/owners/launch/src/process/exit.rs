@@ -5,16 +5,35 @@ use super::*;
 
 #[test]
 fn a_visible_window_waits_for_texture_activity_to_settle() {
-    let visible = Instant::now() - WINDOW_SETTLE;
-    let mut facts = ExitFacts::default();
-    facts.observe_window(visible, &|_| {});
-    assert!(!facts.is_ready());
-    facts.observe(ConsoleFact::LoadingResources, &|_| {});
-    facts.observe_window(visible, &|_| {});
-    assert!(!facts.is_ready());
-    facts.loading_at = Some(visible);
-    facts.observe_window(visible, &|signal| assert_eq!(signal, GameSignal::Ready));
-    assert!(facts.is_ready());
+    use super::super::markers::ConsoleScanner;
+
+    for output in [
+        "Created: 1024x1024 textures-atlas",
+        "[Render thread/INFO]: Created: 1024x512x4 minecraft:textures/atlas/blocks.png-atlas",
+        "<log4j:Event><log4j:Message><![CDATA[Created: 1024x1024 textures-atlas]]></log4j:Message></log4j:Event>",
+        concat!(
+            "  <log4j:Event>\n",
+            "    <log4j:Message><![CDATA[Created: 512x256x0 minecraft:textures/atlas/particles.png-atlas]]></log4j:Message>\n",
+            "  </log4j:Event>",
+        ),
+    ] {
+        let visible = Instant::now() - WINDOW_SETTLE;
+        let mut facts = ExitFacts::default();
+        let (send, receive) = std::sync::mpsc::channel();
+        let observe = move |signal| send.send(signal).unwrap();
+        facts.observe_window(visible, &observe);
+        assert!(!facts.is_ready());
+        let mut scanner = ConsoleScanner::default();
+        for fact in output.lines().filter_map(|line| scanner.observe(line)) {
+            facts.observe(fact, &observe);
+        }
+        facts.observe_window(visible, &observe);
+        assert!(!facts.is_ready());
+        facts.loading_at = facts.loading_at.map(|at| at - WINDOW_SETTLE);
+        facts.observe_window(visible, &observe);
+        assert!(facts.is_ready(), "{output}");
+        assert_eq!(receive.try_iter().collect::<Vec<_>>(), [GameSignal::Ready]);
+    }
 }
 
 #[test]

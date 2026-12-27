@@ -6,7 +6,7 @@ use crate::seed_map::SeedMap;
 use axlauncher_core::desktop::seed_map::Feature;
 use axlauncher_ui::AppContext;
 use axlauncher_ui::{WindowOptions, kit, point, px};
-use gpui::{TestAppContext, VisualTestContext};
+use gpui::{Entity, TestAppContext, VisualTestContext};
 
 fn origin_tile() -> Region {
     Region {
@@ -52,17 +52,22 @@ fn clearing_in_flight_tiles_allows_the_same_region_to_be_requested_again() -> gp
     Ok(())
 }
 
-#[test]
-fn toggling_layers_keeps_the_raster_and_marker_hits_follow_the_camera() -> gpui::Result<()> {
+fn tiles_window() -> gpui::Result<(TestAppContext, Entity<SeedMap>, VisualTestContext)> {
     let app = TestAppContext::single();
-    let (handle, panel) = app.update(|cx| {
+    let (handle, panel) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| SeedMap::new(window, cx))
         })
     })?;
-    let mut window = VisualTestContext::from_window(handle, &app);
+    let window = VisualTestContext::from_window(handle, &app);
     window.run_until_parked();
+    Ok((app, panel, window))
+}
+
+#[test]
+fn toggling_layers_keeps_the_raster_and_marker_hits_follow_the_camera() -> gpui::Result<()> {
+    let (app, panel, mut window) = tiles_window()?;
     let key = origin_tile();
     let village = Marker {
         kind: Feature::Village,
@@ -110,7 +115,11 @@ fn toggling_layers_keeps_the_raster_and_marker_hits_follow_the_camera() -> gpui:
         });
         image
     });
-    window.update(|window, _| assert!(!window.has_image_atlas_entry(&image)));
+    window.run_until_parked();
+    assert!(!window.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        window.has_image_atlas_entry(&image)
+    }));
     app.quit();
     Ok(())
 }

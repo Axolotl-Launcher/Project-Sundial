@@ -71,7 +71,7 @@ fn with_underground(
     let directory = tempfile::tempdir()?;
     let root: DataRoot = axlauncher_storage::DataDir::isolated(directory.path())?.into();
     let app = TestAppContext::single();
-    let (handle, panel) = app.update(|cx| {
+    let (handle, panel) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         cx.set_reduce_motion(reduced);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {

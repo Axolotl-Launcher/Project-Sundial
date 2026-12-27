@@ -201,6 +201,18 @@ fn hover_reverses_from_the_current_frame_and_keeps_a_stationary_hit_target() {
 
 #[cfg(feature = "test-support")]
 #[test]
+fn keyboard_focus_reveals_the_install_action_without_hover() {
+    let mut app = TestAppContext::single();
+    app.update(|cx| Palette::Light.install(cx));
+    let (_, window) = app.add_window_view(|_, _| ResultCard::default());
+    assert_eq!(hover_frame(window).1, 0.);
+    window.update(|window, cx| window.focus_next(cx));
+    assert_eq!(hover_frame(window).1, 1.);
+    app.quit();
+}
+
+#[cfg(feature = "test-support")]
+#[test]
 fn a_hidden_install_action_does_not_intercept_the_card_click() {
     let mut app = TestAppContext::single();
     let duration = app.update(|cx| {

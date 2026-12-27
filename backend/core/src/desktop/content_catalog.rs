@@ -212,6 +212,7 @@ pub struct SearchFilters {
 }
 
 struct SearchRequest {
+    category_ids: tokio::sync::OnceCell<Vec<u32>>,
     scope: SearchScope,
     filters: SearchFilters,
     target: Option<SearchTarget>,
@@ -276,6 +277,7 @@ pub(super) async fn read(paths: Option<&DataRoot>, query: Query) -> Result<Looku
             cursor,
         } => {
             let request = SearchRequest {
+                category_ids: tokio::sync::OnceCell::new(),
                 scope,
                 filters,
                 target,

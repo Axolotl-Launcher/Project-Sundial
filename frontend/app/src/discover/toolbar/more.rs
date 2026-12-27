@@ -9,6 +9,7 @@ use axlauncher_ui::{
 };
 
 use super::{CAPTION_TEXT, CONTROL_HEIGHT, CONTROL_TEXT, Discover, segment, tr};
+use crate::discover::catalog_paths::{curseforge_class, modrinth_section};
 
 struct MoreMenu {
     compact: bool,
@@ -180,45 +181,27 @@ pub(super) fn catalog_url(scope: SearchScope, kind: ProjectKind, term: &str) -> 
     let (base, key) = match provider {
         Provider::CurseForge => {
             params.append_pair("class", curseforge_class(kind));
-            ("https://www.curseforge.com/minecraft/search", "search")
+            (
+                "https://www.curseforge.com/minecraft/search".to_owned(),
+                "search",
+            )
         }
-        Provider::BbsMc => ("https://bbsmc.net/modpacks", "q"),
-        Provider::Modrinth => (modrinth_catalog(kind), "q"),
+        Provider::BbsMc => ("https://bbsmc.net/modpacks".to_owned(), "q"),
+        Provider::Modrinth => (
+            format!(
+                "https://modrinth.com/{}s",
+                modrinth_section(kind).unwrap_or("mod")
+            ),
+            "q",
+        ),
     };
     if !term.is_empty() {
         params.append_pair(key, term);
     }
     let query = params.finish();
     if query.is_empty() {
-        base.to_owned()
+        base
     } else {
         format!("{base}?{query}")
-    }
-}
-
-fn modrinth_catalog(kind: ProjectKind) -> &'static str {
-    match kind {
-        ProjectKind::Modpack => "https://modrinth.com/modpacks",
-        ProjectKind::ResourcePack => "https://modrinth.com/resourcepacks",
-        ProjectKind::Shader => "https://modrinth.com/shaders",
-        ProjectKind::DataPack => "https://modrinth.com/datapacks",
-        ProjectKind::Plugin => "https://modrinth.com/plugins",
-        ProjectKind::Mod | ProjectKind::World | ProjectKind::Customization | ProjectKind::AddOn => {
-            "https://modrinth.com/mods"
-        }
-    }
-}
-
-fn curseforge_class(kind: ProjectKind) -> &'static str {
-    match kind {
-        ProjectKind::Mod => "mc-mods",
-        ProjectKind::Modpack => "modpacks",
-        ProjectKind::ResourcePack => "texture-packs",
-        ProjectKind::Shader => "shaders",
-        ProjectKind::DataPack => "data-packs",
-        ProjectKind::Plugin => "bukkit-plugins",
-        ProjectKind::World => "worlds",
-        ProjectKind::Customization => "customization",
-        ProjectKind::AddOn => "mc-addons",
     }
 }

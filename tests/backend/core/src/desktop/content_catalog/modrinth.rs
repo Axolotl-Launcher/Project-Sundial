@@ -119,6 +119,7 @@ fn project_fixture() -> ProjectHit {
 fn filters_and_order_reach_the_provider_on_later_pages() {
     use crate::desktop::content_catalog::{SearchFilters, SearchRequest, SearchScope};
     let search = SearchRequest {
+        category_ids: tokio::sync::OnceCell::new(),
         scope: SearchScope::Primary,
         term: String::from("tech"),
         kind: ProjectKind::Modpack,

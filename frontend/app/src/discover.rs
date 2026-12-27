@@ -22,6 +22,7 @@ use crate::i18n::tr;
 use crate::project_content::{self, provider_label};
 use crate::ui_scheduler::{submit_latest_window_reply, ui_scheduler};
 
+mod catalog_paths;
 mod checkout;
 mod download;
 #[path = "discover/preview/history.rs"]

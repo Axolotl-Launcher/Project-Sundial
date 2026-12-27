@@ -168,6 +168,7 @@ enum Merge {
 
 #[derive(Clone)]
 pub(in crate::desktop::content_catalog) struct SearchCursor {
+    pub(in crate::desktop::content_catalog) category_ids: tokio::sync::OnceCell<Vec<u32>>,
     sources: Vec<Source>,
     local: Arc<[ProjectSummary]>,
     window: usize,
@@ -220,7 +221,11 @@ impl SearchCursor {
         };
         let overlap =
             !pairs.is_empty() && active(Provider::Modrinth) && active(Provider::CurseForge);
+        // CurseForge ranks by rating, then each window is sorted by likes.
+        // Only sequential reads can reproduce that order across window boundaries.
+        let local_ranking = order == SearchOrder::Follows && active(Provider::CurseForge);
         Ok(Self {
+            category_ids: tokio::sync::OnceCell::new(),
             sources,
             local: Arc::default(),
             window: 0,
@@ -230,7 +235,7 @@ impl SearchCursor {
             number: 1,
             target: 1,
             skipped: 0,
-            can_skip: !overlap,
+            can_skip: !overlap && !local_ranking,
         })
     }
 

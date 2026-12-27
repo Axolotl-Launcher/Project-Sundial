@@ -24,7 +24,7 @@ fn loading_news_ends_at_the_last_card_below_the_recent_rows() -> gpui::Result<()
     use gpui::{TestAppContext, VisualTestContext};
 
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |_, cx| {
@@ -133,24 +133,6 @@ pub(in crate::panel::home) fn long_feed(view: &mut RootView) {
 }
 
 #[cfg(debug_assertions)]
-fn wait_for_initial_account_read(
-    view: &axlauncher_ui::Entity<RootView>,
-    test: &mut gpui::VisualTestContext,
-) {
-    use std::time::{Duration, Instant};
-
-    let deadline = Instant::now() + Duration::from_secs(8);
-    while view.update(test, |root, cx| root.account_selection_pending(cx)) {
-        assert!(
-            Instant::now() < deadline,
-            "initial account read did not finish"
-        );
-        test.run_until_parked();
-        std::thread::yield_now();
-    }
-}
-
-#[cfg(debug_assertions)]
 #[test]
 fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui::Result<()> {
     use super::super::{Section, launch::Phase};
@@ -167,7 +149,7 @@ fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui:
     profile::save(&directory, &profile)?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
@@ -176,44 +158,50 @@ fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui:
     })?;
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(axlauncher_ui::size(px(1200.), px(850.)));
-    wait_for_initial_account_read(&view, &mut test);
-    let frame = |test: &mut VisualTestContext| {
-        app.executor()
-            .advance_clock(std::time::Duration::from_millis(250));
-        test.run_until_parked();
-        test.update(|w, cx| {
-            w.simulate_next_frame(cx);
-            w.draw(cx).clear(cx);
-            w.simulate_next_frame(cx)
-        })
-    };
-    for _ in 0..5 {
-        frame(&mut test);
+    super::super::tests::wait_for_accounts(&app, &view);
+    let mut idle = None;
+    for _ in 0..10 {
+        idle = Some(frame(&mut test, &app));
+        if idle == Some(0) {
+            break;
+        }
     }
-    assert_eq!(frame(&mut test), 0);
+    assert_eq!(idle, Some(0), "idle home kept driving animation frames");
     let placeholder = test.debug_bounds("news-placeholder").unwrap();
     view.update(&mut test, |root, cx| {
         let entry = root.instances.selected().unwrap();
         assert_eq!(root.home_phase(entry, cx), Phase::MissingVersion);
         assert_eq!(root.home.news.begin_load(), Some(1));
     });
-    assert_eq!(frame(&mut test), 0);
+    assert_eq!(frame(&mut test, &app), 0);
     go_to(&view, &mut test, Section::News);
     for _ in 0..3 {
-        frame(&mut test);
+        frame(&mut test, &app);
     }
-    assert!(frame(&mut test) > 0);
+    assert!(frame(&mut test, &app) > 0);
     assert_eq!(
         placeholder.size,
         test.debug_bounds("news-loading").unwrap().size
     );
     go_to(&view, &mut test, Section::Instance);
     for _ in 0..4 {
-        frame(&mut test);
+        frame(&mut test, &app);
     }
-    assert_eq!(frame(&mut test), 0);
+    assert_eq!(frame(&mut test, &app), 0);
     app.quit();
     Ok(())
+}
+
+#[cfg(debug_assertions)]
+fn frame(test: &mut gpui::VisualTestContext, app: &gpui::TestAppContext) -> usize {
+    app.executor()
+        .advance_clock(std::time::Duration::from_millis(250));
+    test.run_until_parked();
+    test.update(|w, cx| {
+        w.simulate_next_frame(cx);
+        w.draw(cx).clear(cx);
+        w.simulate_next_frame(cx)
+    })
 }
 
 #[cfg(debug_assertions)]

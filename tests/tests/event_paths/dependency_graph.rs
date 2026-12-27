@@ -40,7 +40,7 @@ fn the_converter_cannot_pull_in_the_desktop_or_event_bus() {
                     | "axlauncher_scheduler"
                     | "axlauncher_scheduler_backend"
                     | "gpui-kit"
-                    | "gpui-pre"
+                    | "gpui"
             ) && !name.starts_with("axlauncher_platform_"),
             "mmc-convert must not pull in {name}"
         );

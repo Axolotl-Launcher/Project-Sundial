@@ -186,6 +186,20 @@ pub use gpui_kit::component::{
 };
 pub use gpui_kit::{self as kit, *};
 
+/// Runs an update that returns a GPUI [`Task`] to completion on the test executor.
+///
+/// Production `open_window` is asynchronous. Test windows must still await the
+/// returned task instead of detaching it, or a build failure becomes invisible.
+#[cfg(feature = "test-support")]
+#[macro_export]
+macro_rules! test_window {
+    ($app:expr, $update:expr) => {{
+        let task = $app.update($update);
+        while !task.is_ready() && $app.dispatcher.tick(false) {}
+        $app.foreground_executor().block_on(task)
+    }};
+}
+
 /// GPUI temporarily removes the window being updated from the app's window list.
 /// Wait until it is back so its atlas also releases the image.
 pub fn defer_drop_image(image: std::sync::Arc<RenderImage>, cx: &mut App) {

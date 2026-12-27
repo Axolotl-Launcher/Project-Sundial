@@ -9,10 +9,11 @@ use crate::discover::tests::test_discover;
 fn filters_only_send_choices_for_the_active_kind_and_target() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
-    let (_, discover) = app.update(|cx| {
+    let events = lifecycle.events();
+    let (_, discover) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Light.install(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            test_discover(events, window, cx)
         })
     })?;
     app.update(|cx| {
@@ -71,11 +72,12 @@ fn assert_version_only(filters: &Filters, pack: &SearchFilters, cx: &App) {
 fn narrow_windows_keep_all_tags_available_without_a_second_row() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
-    let (handle, _) = app.update(|cx| {
+    let events = lifecycle.events();
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            test_discover(events, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);

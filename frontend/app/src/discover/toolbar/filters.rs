@@ -52,7 +52,6 @@ fn available_tags(
 
 pub(in crate::discover) struct Filters {
     versions: Entity<VersionMenu>,
-    options: DownloadOptions,
     loader: Option<&'static str>,
     tags: [bool; TAGS.len()],
 }
@@ -120,14 +119,15 @@ impl Discover {
         .detach();
         Filters {
             versions,
-            options: SettingsSnapshot::download_options(None),
             loader: None,
             tags: [false; TAGS.len()],
         }
     }
 
-    pub(crate) fn set_filter_options(&mut self, options: DownloadOptions) {
-        self.filters.options = options;
+    pub(crate) fn set_filter_options(&mut self, options: DownloadOptions, cx: &mut App) {
+        self.filters
+            .versions
+            .update(cx, |menu, cx| menu.configure(options, cx));
     }
 
     fn filters_changed(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -219,13 +219,12 @@ impl Discover {
         let label = version.unwrap_or_else(|| tr(cx, "library.versions"));
         let button = trigger(id, DesignIcon::Box, label, version.is_some(), cx);
         let menu = self.filters.versions.clone();
-        let options = self.filters.options.clone();
         quiet_view_popover(
             id,
             Anchor::TopLeft,
             move |_, _| button.into_any_element(),
             move |window, cx| {
-                menu.update(cx, |menu, cx| menu.open(options.clone(), window, cx));
+                menu.update(cx, |menu, cx| menu.open(window, cx));
                 menu.clone()
             },
         )

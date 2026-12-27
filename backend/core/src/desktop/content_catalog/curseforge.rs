@@ -60,13 +60,19 @@ pub(super) async fn search_window(
     }
     let tags = &search.filters.tags;
     if !tags.is_empty() {
-        let ids: Vec<_> = DesktopCurseForge
-            .categories(Some(class))
-            .await?
-            .into_iter()
-            .filter(|category| matches_tag(&category.slug, tags))
-            .map(|category| category.id)
-            .collect();
+        let ids = search
+            .category_ids
+            .get_or_try_init(async || {
+                let categories = DesktopCurseForge.categories(Some(class)).await?;
+                Ok::<_, CatalogError>(
+                    categories
+                        .into_iter()
+                        .filter(|category| matches_tag(&category.slug, tags))
+                        .map(|category| category.id)
+                        .collect(),
+                )
+            })
+            .await?;
         if ids.is_empty() {
             return Ok(SourceWindow {
                 total: 0,
@@ -74,7 +80,7 @@ pub(super) async fn search_window(
                 items: Vec::new(),
             });
         }
-        request = request.with_categories(ids)?;
+        request = request.with_categories(ids.clone())?;
     }
     let sort = match search.order {
         SearchOrder::Automatic => CurseForgeSort::Popularity,

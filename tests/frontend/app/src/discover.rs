@@ -7,7 +7,7 @@ use axlauncher_ui::{
 use gpui::{TestAppContext, VisualTestContext};
 
 use super::*;
-use axlauncher_core::desktop::events::DesktopLifecycle;
+use axlauncher_core::desktop::{events::DesktopLifecycle, settings::LauncherLanguage};
 
 pub(super) fn pending_lookup(query: Query) -> PendingLookup {
     PendingLookup {
@@ -36,10 +36,11 @@ pub(super) fn empty_results(view: &Discover, cx: &mut App) -> Output {
 fn search_treats_even_fingerprints_and_project_ids_as_search_terms() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
-    let (handle, discover) = app.update(|cx| {
+    let __events_39 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            test_discover(__events_39, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
@@ -103,13 +104,14 @@ fn bbsmc_supports_only_modpacks() {
 fn content_type_picker_resets_a_curseforge_only_selection_on_modrinth() {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start().unwrap();
-    let (handle, discover) = app.update(|cx| {
+    let __events_106 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            test_discover(__events_106, window, cx)
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| {
         let view = discover.read(cx);
@@ -198,11 +200,12 @@ fn verify_restored_search(view: &mut Discover, cx: &mut Context<'_, Discover>) {
 fn idle_discover_drops_images_but_keeps_the_search_behind_a_project() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
-    let (handle, probe) = app.update(|cx| {
+    let __events_201 = lifecycle.events();
+    let (handle, probe) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            let discover = test_discover(lifecycle.events(), window, cx);
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            let discover = test_discover(__events_201, window, cx);
             discover.update(cx, populate_icons);
             cx.new(|_| DiscoverIcons {
                 discover,
@@ -250,15 +253,16 @@ fn idle_discover_drops_images_but_keeps_the_search_behind_a_project() -> gpui::R
 fn direct_project_links_preserve_search_when_leaving_discover() {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start().unwrap();
-    let (handle, discover) = app.update(|cx| {
+    let __events_253 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            test_discover(__events_253, window, cx)
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &app);
     let scope = SearchScope::Only(Provider::CurseForge);
     window.update(|window, cx| {
@@ -292,11 +296,12 @@ fn direct_project_links_preserve_search_when_leaving_discover() {
 fn back_from_a_catalog_link_before_the_first_search_opens_the_catalog() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
-    let (handle, discover) = app.update(|cx| {
+    let __events_295 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            test_discover(__events_295, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
@@ -324,15 +329,13 @@ fn back_from_a_catalog_link_before_the_first_search_opens_the_catalog() -> gpui:
 fn toggling_sources_updates_the_request_and_keeps_the_trigger_aligned() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
-    let (handle, discover) = app.update(|cx| {
+    let events = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        crate::i18n::set_language(
-            axlauncher_core::desktop::settings::LauncherLanguage::SimplifiedChinese,
-            cx,
-        );
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            test_discover(lifecycle.events(), window, cx)
+        crate::i18n::set_language(LauncherLanguage::SimplifiedChinese, cx);
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            test_discover(events, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);

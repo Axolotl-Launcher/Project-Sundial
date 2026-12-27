@@ -3,11 +3,9 @@
 
 // The pull-request impact report model and its Markdown rendering.
 //
-// The analysis job writes this model and its rendering, and the comment job
-// publishes the rendering. Keeping both here means the durable artifact and the
-// posted comment cannot drift.
-
-export const REPORT_MARKER = "<!-- pr-impact-report -->";
+// The analysis job writes this model and its rendering, and the publishing job
+// attaches the rendering to the pull request as an artifact. Keeping both here
+// means the durable artifact and the published report cannot drift.
 
 const SHA_PREFIX_LENGTH = 12;
 
@@ -47,11 +45,9 @@ export interface ImpactReport {
   readonly testFiles: number;
   readonly otherFiles: number;
   readonly changedFiles: readonly ChangedFile[];
-  readonly changedFileListingLimit: number;
   readonly affectedTestCount: number;
   readonly affectedLookupOmitted: number;
   readonly testGroups: readonly TestGroup[];
-  readonly testListingLimit: number;
   readonly touchedCycleCount: number;
   readonly touchedCycleFileCount: number;
   readonly cycleListingLimit: number;
@@ -73,8 +69,12 @@ function inlineText(text: string): string {
     .replaceAll(/\s*\r?\n\s*/g, " ");
 }
 
+function pathText(path: string): string {
+  return path.replaceAll("\r", "\\r").replaceAll("\n", "\\n").replaceAll("\t", "\\t");
+}
+
 function literalPath(path: string): string {
-  const text = path.replaceAll("\r", "\\r").replaceAll("\n", "\\n").replaceAll("\t", "\\t");
+  const text = pathText(path);
   const longestRun = [...text.matchAll(/`+/g)].reduce(
     (longest, [run]) => Math.max(longest, run.length),
     0,
@@ -82,6 +82,16 @@ function literalPath(path: string): string {
   const delimiter = "`".repeat(longestRun + 1);
   const padding = /^[ `]|[ `]$/.test(text) && /[^ ]/.test(text) ? " " : "";
   return `${delimiter}${padding}${text}${padding}${delimiter}`;
+}
+
+/// A path shown inside an HTML summary, where Markdown backtick spans do not
+/// render, so it is wrapped in a code element instead.
+function htmlPath(path: string): string {
+  const text = pathText(path)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+  return `<code>${text}</code>`;
 }
 
 function plural(count: number, singular: string, pluralForm: string): string {
@@ -117,28 +127,51 @@ function appendWarnings(lines: string[]): void {
   );
 }
 
+const KIND_ORDER: readonly ChangedFileKind[] = ["source", "test", "other"];
+
+const KIND_LABEL: Record<ChangedFileKind, string> = {
+  source: "Source files",
+  test: "Test files",
+  other: "Other files",
+};
+
+const KIND_TOTAL: Record<ChangedFileKind, (report: ImpactReport) => number> = {
+  source: (report) => report.sourceFiles,
+  test: (report) => report.testFiles,
+  other: (report) => report.otherFiles,
+};
+
 function appendChangedFiles(lines: string[], report: ImpactReport): void {
-  if (report.changedFiles.length === 0) {
+  if (report.changedFileCount === 0 && report.changedFiles.length === 0) {
     return;
   }
   lines.push("### Changed files", "");
-  for (const file of report.changedFiles) {
-    lines.push(`- ${file.kind}: ${literalPath(file.path)}`);
+  for (const kind of KIND_ORDER) {
+    const files = report.changedFiles.filter((file) => file.kind === kind);
+    const total = Math.max(KIND_TOTAL[kind](report), files.length);
+    if (total === 0) {
+      continue;
+    }
+    const omitted = total - files.length;
+    const summary = omitted === 0
+      ? `${KIND_LABEL[kind]} (${String(total)})`
+      : `${KIND_LABEL[kind]} (${String(total)}; ${String(files.length)} listed)`;
+    lines.push("<details>", `<summary>${summary}</summary>`, "");
+    for (const file of files) {
+      lines.push(`- ${literalPath(file.path)}`);
+    }
+    if (omitted > 0) {
+      lines.push(`- … ${String(omitted)} more not listed in this report`);
+    }
+    lines.push("", "</details>", "");
   }
-  const omitted = report.changedFileCount - report.changedFiles.length;
-  if (omitted > 0) {
-    lines.push(
-      "",
-      `> ${String(omitted)} further changed file${omitted === 1 ? "" : "s"} not listed.`,
-    );
-  }
-  lines.push("");
 }
 
-function appendTestGroup(lines: string[], group: TestGroup, limit: number): void {
+function appendTestGroup(lines: string[], group: TestGroup): void {
   const heading = group.mirrored ? "Mirrors" : "Dependent tests";
   lines.push(
-    `#### ${heading} (${literalPath(group.directory)})`,
+    "<details>",
+    `<summary>${heading} (${htmlPath(group.directory)}) · ${plural(group.tests.length, "test", "tests")}</summary>`,
     "",
   );
   if (!group.mirrored) {
@@ -147,14 +180,10 @@ function appendTestGroup(lines: string[], group: TestGroup, limit: number): void
       "",
     );
   }
-  for (const test of group.tests.slice(0, limit)) {
+  for (const test of group.tests) {
     lines.push(`- ${literalPath(test)}`);
   }
-  const omitted = group.tests.length - Math.min(group.tests.length, limit);
-  if (omitted > 0) {
-    lines.push(`- … ${String(omitted)} more in this group`);
-  }
-  lines.push("");
+  lines.push("", "</details>", "");
 }
 
 function appendAffectedTests(lines: string[], report: ImpactReport): void {
@@ -181,7 +210,7 @@ function appendAffectedTests(lines: string[], report: ImpactReport): void {
     "",
   );
   for (const group of report.testGroups) {
-    appendTestGroup(lines, group, report.testListingLimit);
+    appendTestGroup(lines, group);
   }
 }
 
@@ -212,10 +241,9 @@ function appendCycles(lines: string[], report: ImpactReport): void {
   lines.push("");
 }
 
-/// The complete comment, including the marker used to update it in place.
-export function renderComment(report: ImpactReport): string {
+/// The complete report, ready to publish as a pull request artifact.
+export function renderReport(report: ImpactReport): string {
   const lines = [
-    REPORT_MARKER,
     "## Impact analysis",
     "",
   ];

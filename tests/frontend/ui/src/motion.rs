@@ -34,7 +34,7 @@ fn sample(window: &mut kit::VisualTestContext) -> (Pixels, f32) {
 #[test]
 fn preview_navigation_follows_the_arrow_and_settles_without_linear_motion() -> kit::Result<()> {
     let app = kit::TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = crate::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
         kit::open_window(WindowOptions::default(), cx, |_, cx| {

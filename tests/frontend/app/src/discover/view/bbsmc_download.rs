@@ -19,12 +19,12 @@ impl Render for Empty {
 fn the_bbsmc_download_dialog_renders_the_shared_version_picker() {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start().unwrap();
-    let handle = app.update(|cx| {
+    let handle = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Empty))
-            .unwrap()
-            .0
-    });
+    })
+    .unwrap()
+    .0;
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| {
         let project = CatalogProject {

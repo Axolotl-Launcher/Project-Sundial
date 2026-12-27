@@ -99,10 +99,8 @@ impl RootView {
                 button("library-create", Tone::Primary, cx)
                     .icon(DesignIcon::Plus)
                     .label(tr(cx, "library.new"))
-                    .toggled(self.library.creating)
-                    .on_click(cx.listener(|view, _, _, cx| {
-                        view.library.creating = !view.library.creating;
-                        view.library_changed(cx);
+                    .on_click(cx.listener(|view, _, window, cx| {
+                        view.show_new_instance(window, cx);
                     })),
             )
             .child(layout)

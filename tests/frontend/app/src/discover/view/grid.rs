@@ -128,11 +128,12 @@ fn assert_wheel_glide(app: &TestAppContext, window: &mut VisualTestContext, layo
 fn grid_and_list_placeholders_glide_under_fixed_filters() -> gpui::Result<()> {
     let lifecycle = DesktopLifecycle::start()?;
     let app = TestAppContext::single();
-    let (handle, discover) = app.update(|cx| {
+    let events = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            test_discover(events, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
@@ -232,8 +233,72 @@ fn only_missing_or_failed_showcase_art_produces_a_backdrop() {
         if let Some(backdrop) = backdrop {
             window.update(|window, _| assert!(window.has_image_atlas_entry(&backdrop)));
             app.update(|cx| images.clear(cx));
+            window.update(|window, cx| window.draw(cx).clear(cx));
             window.update(|window, _| assert!(!window.has_image_atlas_entry(&backdrop)));
         }
         app.quit();
     }
+}
+
+#[test]
+fn grid_loading_cards_align_the_badge_title_and_metadata_with_the_cover() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let lifecycle = DesktopLifecycle::start()?;
+    let events = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
+        axlauncher_ui::Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            test_discover(events, window, cx)
+        })
+    })?;
+    let mut window = VisualTestContext::from_window(handle, &app);
+    window.simulate_resize(size(px(1024.), px(820.)));
+    let quads = window.update(|window, cx| {
+        discover.update(cx, |view, cx| {
+            view.request = Some(pending_lookup(view.input_query(cx)));
+            cx.notify();
+        });
+        // The grid takes its first column count from the available width.
+        window.draw(cx).clear(cx);
+        window.draw(cx).clear(cx);
+        let mut painted = window.painted_quads();
+        painted.dedup_by(|a, b| a.bounds == b.bounds);
+        painted
+            .into_iter()
+            .map(|quad| quad.bounds.map(|v| px(v.as_f32() / window.scale_factor())))
+            .collect::<Vec<_>>()
+    });
+    let cover = quads
+        .iter()
+        .find(|b| b.size.height == px(160.))
+        .expect("cover");
+    let across = |w, h| {
+        quads
+            .iter()
+            .find(|b| {
+                b.size == size(px(w), px(h))
+                    && b.top() < cover.bottom()
+                    && b.bottom() > cover.bottom()
+            })
+            .copied()
+            .expect("overlapping placeholder")
+    };
+    let badge = across(50., 50.);
+    assert_eq!(badge.left(), cover.left() + px(10.));
+    assert_eq!(badge.top(), cover.bottom() - px(26.));
+    assert!(quads.iter().any(|line| line.size.height == px(16.)
+        && line.left() > badge.right()
+        && line.right() <= cover.right()
+        && line.top() >= cover.bottom()
+        && line.top() < badge.bottom()));
+    let text = quads.iter().filter(|b| {
+        b.left() >= cover.left()
+            && b.right() <= cover.right()
+            && b.top() > badge.bottom()
+            && b.bottom() <= cover.bottom() + px(120.)
+    });
+    assert_eq!(text.filter(|b| b.size.height == px(12.)).count(), 4);
+    app.quit();
+    Ok(())
 }

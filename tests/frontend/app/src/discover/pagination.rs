@@ -121,11 +121,12 @@ fn page_three_shows_the_last_page_for_every_source_before_it_is_loaded() -> gpui
     use super::super::SearchScope;
     let lifecycle = DesktopLifecycle::start()?;
     let app = TestAppContext::single();
-    let (handle, discover) = app.update(|cx| {
+    let __events_124 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(__events_124, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
@@ -152,11 +153,12 @@ fn page_three_shows_the_last_page_for_every_source_before_it_is_loaded() -> gpui
 fn a_large_gap_accepts_a_typed_page_without_rendering_thousands_of_items() -> gpui::Result<()> {
     let lifecycle = DesktopLifecycle::start()?;
     let app = TestAppContext::single();
-    let (handle, discover) = app.update(|cx| {
+    let __events_155 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(__events_155, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
@@ -230,11 +232,12 @@ fn assert_disabled(window: &mut VisualTestContext, id: &'static str) {
 fn compact_pager_navigates_cached_pages_and_opens_the_gap_above_the_footer() -> gpui::Result<()> {
     let lifecycle = DesktopLifecycle::start()?;
     let app = TestAppContext::single();
-    let (handle, discover) = app.update(|cx| {
+    let __events_233 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(__events_233, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
@@ -270,11 +273,12 @@ fn compact_pager_navigates_cached_pages_and_opens_the_gap_above_the_footer() -> 
 fn cancelling_or_retrying_a_turn_keeps_the_displayed_page_until_success() -> gpui::Result<()> {
     let lifecycle = DesktopLifecycle::start()?;
     let app = TestAppContext::single();
-    let (handle, discover) = app.update(|cx| {
+    let __events_273 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(__events_273, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
@@ -318,10 +322,11 @@ fn leaving_project_details_restores_the_page_and_only_turning_resets_scroll() ->
     use axlauncher_ui::point;
     let lifecycle = DesktopLifecycle::start()?;
     let app = TestAppContext::single();
-    let (handle, discover) = app.update(|cx| {
+    let __events_321 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(__events_321, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);

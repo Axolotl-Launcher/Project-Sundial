@@ -16,11 +16,16 @@ use futures::executor::block_on;
 use futures::{FutureExt, poll};
 
 use crate::connections::{Connections, Lane};
+use crate::retry_tests::{job, paused, poll_until};
 
 use crate::{DownloadEngine, DownloadJob, DownloadPolicy, test_tempfile};
 
 const MIB: u64 = 1024 * 1024;
 const LENGTH: u64 = 16 * MIB;
+const FULL_RANGE: ByteRange = ByteRange {
+    start: 0,
+    end: LENGTH,
+};
 const SMALL_FILE: u64 = 64 * 1024 + 1;
 const DATA_SOURCE: &str = "https://example.invalid/file";
 
@@ -29,7 +34,7 @@ fn default_policy_uses_http1_and_the_expected_connection_budgets() {
     let policy = DownloadPolicy::default();
     assert_eq!(policy.protocol, DownloadProtocol::Http1);
     assert_eq!(policy.connections.get(), 256);
-    assert_eq!(policy.connections_per_file.get(), 16);
+    assert_eq!(policy.connections_per_file.get(), 64);
 }
 
 #[derive(Default)]
@@ -118,9 +123,9 @@ fn pattern(offset: u64, version: u8) -> u8 {
     ((offset % 251) as u8).wrapping_add(version)
 }
 
-fn assert_contents(path: &std::path::Path, version: u8) {
+fn assert_contents(path: &std::path::Path, length: u64, version: u8) {
     let body = fs::read(path).unwrap();
-    assert_eq!(body.len() as u64, LENGTH);
+    assert_eq!(body.len() as u64, length);
     assert!(
         body.iter()
             .copied()
@@ -141,31 +146,12 @@ fn the_first_range_covers_the_file_and_an_interrupted_tail_resumes() {
         connections_per_file: NonZeroUsize::new(2).unwrap(),
         ..DownloadPolicy::default()
     });
-    let job = DownloadJob {
-        sources: &[DATA_SOURCE],
-        destination: &destination,
-        sha1: None,
-        sha1_alternatives: &[],
-        size: Some(LENGTH),
-        purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
-    };
+    let job = job(&destination, &[DATA_SOURCE], LENGTH);
 
-    tokio::runtime::Builder::new_current_thread()
-        .enable_time()
-        .start_paused(true)
-        .build()
-        .unwrap()
-        .block_on(engine.download(&network, job))
-        .unwrap();
+    paused(engine.download(&network, job)).unwrap();
 
     let requests = network.requests.into_inner();
-    assert_eq!(
-        requests[0],
-        Some(ByteRange {
-            start: 0,
-            end: LENGTH
-        })
-    );
+    assert_eq!(requests[0], Some(FULL_RANGE));
     assert!(requests.contains(&Some(ByteRange {
         start: 8 * MIB,
         end: LENGTH
@@ -177,7 +163,7 @@ fn the_first_range_covers_the_file_and_an_interrupted_tail_resumes() {
             .any(|range| range.start == 8 * MIB + 64 * 1024)
     );
     assert!(engine.stats().bytes_received >= LENGTH);
-    assert_contents(&destination, 0);
+    assert_contents(&destination, LENGTH, 0);
 }
 
 #[test]
@@ -189,25 +175,11 @@ fn a_tiny_file_uses_a_single_negotiated_request() {
         protocol: Some(DownloadProtocol::Automatic),
         ..RangeNetwork::default()
     };
-    let job = DownloadJob {
-        sources: &[DATA_SOURCE],
-        destination: &destination,
-        sha1: None,
-        sha1_alternatives: &[],
-        size: Some(SMALL_FILE),
-        purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
-    };
+    let job = job(&destination, &[DATA_SOURCE], SMALL_FILE);
 
     block_on(crate::range_identity::split_engine().download(&network, job)).unwrap();
     assert_eq!(network.requests.into_inner(), [None]);
-    let contents = fs::read(destination).unwrap();
-    assert_eq!(contents.len() as u64, SMALL_FILE);
-    assert!(
-        contents
-            .into_iter()
-            .enumerate()
-            .all(|(offset, byte)| byte == pattern(offset as u64, 0))
-    );
+    assert_contents(&destination, SMALL_FILE, 0);
 }
 
 #[test]
@@ -224,14 +196,7 @@ fn explicitly_selected_http2_keeps_small_files_on_a_single_request() {
         protocol,
         ..DownloadPolicy::default()
     };
-    let job = DownloadJob {
-        sources: &[DATA_SOURCE],
-        destination: &destination,
-        sha1: None,
-        sha1_alternatives: &[],
-        size: Some(SMALL_FILE),
-        purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
-    };
+    let job = job(&destination, &[DATA_SOURCE], SMALL_FILE);
 
     block_on(DownloadEngine::new(policy).download(&network, job)).unwrap();
 
@@ -262,7 +227,7 @@ fn an_ignored_range_restarts_as_a_whole_file() {
     let requests = network.requests.into_inner();
     assert_eq!(requests[0], Some(ByteRange { start: 0, end: 1 }));
     assert_eq!(requests.last(), Some(&None));
-    assert_contents(&destination, 1);
+    assert_contents(&destination, LENGTH, 1);
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
 }
 
@@ -294,14 +259,7 @@ fn a_whole_download_uses_the_expected_size_even_when_the_response_length_is_wron
     let root = test_tempfile::tempdir().unwrap();
     let destination = root.path().join("file");
     let engine = DownloadEngine::default();
-    let mut job = DownloadJob {
-        sources: &[DATA_SOURCE],
-        destination: &destination,
-        sha1: None,
-        sha1_alternatives: &[],
-        size: Some(4),
-        purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
-    };
+    let mut job = job(&destination, &[DATA_SOURCE], 4);
 
     for header in [2, 6] {
         block_on(engine.download(&IncorrectLengthNetwork(header), job)).unwrap();
@@ -309,8 +267,7 @@ fn a_whole_download_uses_the_expected_size_even_when_the_response_length_is_wron
     }
 
     job.size = Some(6);
-    let error =
-        crate::retry_tests::paused(engine.download(&IncorrectLengthNetwork(6), job)).unwrap_err();
+    let error = paused(engine.download(&IncorrectLengthNetwork(6), job)).unwrap_err();
     assert!(error.contains("size mismatch"));
     assert_eq!(fs::read(destination).unwrap(), b"pack");
 }
@@ -337,28 +294,15 @@ fn assert_multipart_without_digest(protocol: DownloadProtocol) {
         protocol,
         ..DownloadPolicy::default()
     });
-    let job = DownloadJob {
-        sources: &[DATA_SOURCE],
-        destination: &destination,
-        sha1: None,
-        sha1_alternatives: &[],
-        size: Some(LENGTH),
-        purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
-    };
+    let job = job(&destination, &[DATA_SOURCE], LENGTH);
 
     block_on(engine.download(&network, job)).unwrap();
 
     let requests = network.requests.into_inner();
     assert!(requests.len() > 1);
-    assert_eq!(
-        requests[0],
-        Some(ByteRange {
-            start: 0,
-            end: LENGTH
-        })
-    );
+    assert_eq!(requests[0], Some(FULL_RANGE));
     assert!(requests.iter().all(Option::is_some));
-    assert_contents(&destination, 0);
+    assert_contents(&destination, LENGTH, 0);
 }
 
 #[test]
@@ -378,7 +322,7 @@ fn a_batch_with_unknown_size_does_not_probe() {
     block_on(DownloadEngine::default().download(&network, job)).unwrap();
 
     assert_eq!(network.requests.into_inner(), vec![None]);
-    assert_contents(&destination, 0);
+    assert_contents(&destination, LENGTH, 0);
 }
 
 struct Alternates(Mutex<Vec<String>>);
@@ -403,14 +347,9 @@ fn source_fallback_and_hash_reuse_preserve_a_verified_existing_file() {
     fs::write(&destination, b"old").unwrap();
     let network = Alternates(Mutex::default());
     let first = "https://alternate.invalid/file";
-    let job = DownloadJob {
-        sources: &[first, DATA_SOURCE],
-        destination: &destination,
-        sha1: Some("a9993e364706816aba3e25717850c26c9cd0d89d"),
-        sha1_alternatives: &[],
-        size: Some(4),
-        purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
-    };
+    let sources = [first, DATA_SOURCE];
+    let mut job = job(&destination, &sources, 4);
+    job.sha1 = Some("a9993e364706816aba3e25717850c26c9cd0d89d");
     let engine = DownloadEngine::default();
 
     block_on(engine.download(&network, job)).unwrap();
@@ -436,35 +375,21 @@ fn a_connection_increase_admits_waiters_before_the_first_releases() {
     });
 }
 
-#[test]
-fn disabling_a_speed_limit_wakes_pending_reads() {
-    tokio::runtime::Builder::new_current_thread()
-        .enable_time()
-        .build()
+#[tokio::test]
+async fn disabling_a_speed_limit_wakes_pending_reads() {
+    let engine = DownloadEngine::new(DownloadPolicy {
+        bytes_per_second: Some(NonZeroU64::MIN),
+        ..DownloadPolicy::default()
+    });
+    let root = test_tempfile::tempdir().unwrap();
+    let destination = root.path().join("file");
+    let network = IncorrectLengthNetwork(4);
+    let job = job(&destination, &[DATA_SOURCE], 4);
+    let mut download = engine.download(&network, job).boxed_local();
+    poll_until(&mut download, || engine.stats().bytes_received == 4).await;
+    engine.set_speed_limit(None);
+    tokio::time::timeout(Duration::from_secs(1), download)
+        .await
         .unwrap()
-        .block_on(async {
-            let engine = DownloadEngine::new(DownloadPolicy {
-                bytes_per_second: Some(NonZeroU64::MIN),
-                ..DownloadPolicy::default()
-            });
-            let root = test_tempfile::tempdir().unwrap();
-            let destination = root.path().join("file");
-            let network = IncorrectLengthNetwork(4);
-            let job = DownloadJob {
-                sources: &[DATA_SOURCE],
-                destination: &destination,
-                sha1: None,
-                sha1_alternatives: &[],
-                size: Some(4),
-                purpose: axlauncher_download_spi::DownloadPurpose::GameFile,
-            };
-            let mut download = engine.download(&network, job).boxed_local();
-            crate::retry_tests::poll_until(&mut download, || engine.stats().bytes_received == 4)
-                .await;
-            engine.set_speed_limit(None);
-            tokio::time::timeout(Duration::from_secs(1), download)
-                .await
-                .unwrap()
-                .unwrap();
-        });
+        .unwrap();
 }

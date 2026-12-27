@@ -16,10 +16,11 @@ fn switching_to_device_code_ignores_late_browser_events_and_keeps_the_target() -
     let data = DataRoot::from(DataDir::isolated(directory.path())?.with_isolated_accounts());
     let lifecycle = DesktopLifecycle::start()?;
     let app = TestAppContext::single();
-    let (_, panel) = app.update(|cx| {
+    let __events_19 = lifecycle.events();
+    let (_, panel) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| AccountsPanel::new(Some(&data), None, lifecycle.events(), window, cx))
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            cx.new(|cx| AccountsPanel::new(Some(&data), None, __events_19, window, cx))
         })
     })?;
     let deadline = Instant::now() + Duration::from_secs(8);
