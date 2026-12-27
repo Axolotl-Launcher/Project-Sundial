@@ -51,42 +51,25 @@ impl Rates {
     }
 
     fn other_rate(&self, own: &Arc<AtomicU64>) -> Option<f64> {
-        let mut values: Vec<_> = self
-            .active
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .iter()
-            .filter_map(Weak::upgrade)
-            .filter(|v| !Arc::ptr_eq(v, own))
-            .map(|v| v.load(Relaxed))
-            .filter(|v| *v > 0)
-            .collect();
-        values.extend(
-            self.completed
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .iter()
-                .filter(|(t, _)| t.elapsed() < WINDOW)
-                .map(|(_, r)| *r),
-        );
-        if values.len() < 2 {
-            return None;
-        }
-        values.sort_unstable();
-        let m = values.len() / 2;
-        Some((values[m] as f64 + values[(values.len() - 1) / 2] as f64) * 0.5)
+        self.sample_median(Some(own), 0)
     }
+
     fn median(&self) -> Option<f64> {
+        self.sample_median(None, MIN_SAMPLES)
+    }
+
+    fn sample_median(&self, exclude: Option<&Arc<AtomicU64>>, min_active: usize) -> Option<f64> {
         let mut rates: Vec<_> = self
             .active
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .iter()
             .filter_map(Weak::upgrade)
+            .filter(|v| exclude.is_none_or(|own| !Arc::ptr_eq(v, own)))
             .map(|v| v.load(Relaxed))
             .filter(|v| *v > 0)
             .collect();
-        if rates.len() < MIN_SAMPLES {
+        if rates.len() < min_active {
             return None;
         }
         let recent = self
@@ -100,11 +83,15 @@ impl Rates {
                 .map(|&(_, rate)| rate),
         );
         drop(recent);
+        if rates.len() < 2 {
+            return None;
+        }
         rates.sort_unstable();
         let i = rates.len() / 2;
         Some((rates[i] as f64 + rates[(rates.len() - 1) / 2] as f64) * 0.5)
     }
 }
+
 pub(crate) async fn lagging(
     rates: &Rates,
     signal: &Signal,
@@ -130,44 +117,43 @@ pub(crate) async fn lagging(
         };
         own.store(rate as u64, Relaxed);
         let left = remaining() as f64;
+        let age = headers.elapsed();
         // A fast prefix can hide a slow last chunk in the lifetime average.
         // Confirm the slowdown twice and only when queued work has drained.
         let other = rates.other_rate(&own);
         let recent_slowdown = closing()
             && elapsed >= Duration::from_millis(550)
-            && trickling(bytes, headers.elapsed(), rate, left, other);
+            && trickling(bytes, age, rate, left, other);
         if recent_slowdown && trickle {
             return;
         }
         trickle = recent_slowdown;
         // Warm connections can briefly outrun new ones on a shared path.
         // Keep sampling a moving same-source request until it really slows.
-        if same_source && signal.moving() {
+        let warming =
+            age < Duration::from_millis(1500) && bytes as f64 >= age.as_secs_f64() * 32. * 1024.;
+        if same_source && (signal.moving() || warming) {
             windows = 0;
             continue;
         }
-        if headers.elapsed() >= Duration::from_millis(500)
+        if age >= Duration::from_millis(500)
             && left > 128. * 1024.
-            && bytes as f64 / headers.elapsed().as_secs_f64() < 32. * 1024.
+            && bytes as f64 / age.as_secs_f64() < 32. * 1024.
             && other.is_none_or(|peer| peer > 128. * 1024.)
         {
             return;
         }
         if closing()
-            && headers.elapsed() >= Duration::from_millis(1100)
+            && age >= Duration::from_millis(1100)
             && left > 96. * 1024.
             && rate < 128. * 1024.
             && left / rate.max(1.) > 1.2
         {
             return;
         }
-        let behind = headers.elapsed() >= Duration::from_millis(500)
+        let behind = age >= Duration::from_millis(500)
             && other.is_some_and(|peer| can_save_time(left, rate, peer));
-        if behind {
-            windows += 1;
-        } else {
-            windows = 0;
-        }
+        windows = if behind { windows + 1 } else { 0 };
         if windows >= 2 {
             return;
         }
@@ -190,12 +176,19 @@ fn recent_rate(samples: &mut VecDeque<(Instant, u64)>, bytes: u64) -> Option<(Du
 }
 
 fn trickling(bytes: u64, age: Duration, rate: f64, left: f64, other: Option<f64>) -> bool {
-    bytes >= 96 * 1024
-        && rate > 0.
-        && rate < 64. * 1024.
-        && left > 1.5 * rate
-        && (other.is_some_and(|peer| peer > 2. * rate)
-            || bytes as f64 / age.as_secs_f64() > 2. * rate)
+    if bytes < 96 * 1024 || rate <= 0. || left <= 1.5 * rate {
+        return false;
+    }
+    let average = bytes as f64 / age.as_secs_f64();
+    if rate < 64. * 1024. {
+        return other.is_some_and(|peer| peer > 2. * rate) || average > 2. * rate;
+    }
+    // A fast prefix can also collapse to a rate above the absolute floor.
+    // Require both a large drop and independent evidence of a faster path.
+    bytes >= 512 * 1024
+        && left > 3. * rate
+        && average > 4. * rate
+        && other.is_some_and(|peer| can_save_time(left, rate, peer))
 }
 
 fn can_save_time(left: f64, rate: f64, peer: f64) -> bool {
