@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A shared dialog for editing a single heap preference.
+//! The heap form used in global and instance settings.
 
-use axlauncher_core::desktop::settings::{LauncherLanguage, MaximumHeap};
+use axlauncher_core::desktop::settings::{MaximumHeap, MemoryAllocation};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, App, AsyncWindowContext, Button, ButtonVariants, ClickEvent, Context, Disableable,
@@ -11,38 +11,29 @@ use axlauncher_ui::{
     SliderEvent, SliderState, WeakEntity, Window, WindowExt, h_flex, open_quiet_dialog, v_flex,
 };
 
-use crate::i18n::{interpolate, language, text, tr};
+use crate::i18n::{interpolate, tr};
 use crate::panel::memory_edits::{MemoryCancel, MemorySave};
 
-type Commit = dyn Fn(Option<MaximumHeap>, &mut Window, &mut App) -> Result<MemorySave, String>;
+mod inline;
 
-pub(in crate::panel) enum MemoryEditorTarget {
+type Commit = dyn Fn(
+    Option<MaximumHeap>,
+    Option<MaximumHeap>,
+    &mut Window,
+    &mut App,
+) -> Result<MemorySave, String>;
+
+#[derive(Clone, Copy)]
+enum Target {
     Global,
-    Instance(String),
+    Instance {
+        global: Option<MemoryAllocation>,
+        readonly: bool,
+    },
 }
 
-impl MemoryEditorTarget {
-    fn title(&self, language: LauncherLanguage) -> String {
-        match self {
-            Self::Global => text(language, "settings.memory.title").into(),
-            Self::Instance(name) => {
-                interpolate(text(language, "instances.memory.title"), &[("name", name)])
-            }
-        }
-    }
-
-    fn inherited_key(&self) -> &'static str {
-        match self {
-            Self::Global => "settings.memory.automatic",
-            Self::Instance(_) => "instances.memory.inherit",
-        }
-    }
-}
-
-pub(in crate::panel) fn open(
-    target: MemoryEditorTarget,
+pub(super) fn open(
     saved: Option<MaximumHeap>,
-    suggested: MaximumHeap,
     physical_memory_mib: u32,
     window: &mut Window,
     cx: &mut App,
@@ -50,11 +41,10 @@ pub(in crate::panel) fn open(
 ) {
     let editor = cx.new(|cx| {
         MemoryEditor::new(
-            target.inherited_key(),
+            Target::Global,
             saved,
-            suggested,
             physical_memory_mib,
-            Box::new(commit),
+            Box::new(move |_, heap, window, cx| commit(heap, window, cx)),
             window,
             cx,
         )
@@ -63,7 +53,7 @@ pub(in crate::panel) fn open(
         let confirm = editor.clone();
         let dismiss = editor.clone();
         dialog
-            .title(target.title(language(cx)))
+            .title(tr(cx, "settings.memory.title"))
             .overlay_closable(false)
             .on_ok(move |_, window, cx| {
                 confirm.update(cx, |editor, cx| editor.submit(window, cx));
@@ -74,9 +64,10 @@ pub(in crate::panel) fn open(
     });
 }
 
-struct MemoryEditor {
+pub(in crate::panel) struct MemoryEditor {
     commit: Box<Commit>,
-    inherited_key: &'static str,
+    target: Target,
+    saved: Option<MaximumHeap>,
     manual: bool,
     limit_mib: u32,
     input: Entity<InputState>,
@@ -88,16 +79,14 @@ struct MemoryEditor {
 
 impl MemoryEditor {
     fn new(
-        inherited_key: &'static str,
+        target: Target,
         saved: Option<MaximumHeap>,
-        suggested: MaximumHeap,
         physical_memory_mib: u32,
         commit: Box<Commit>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let initial = saved.unwrap_or(suggested);
-        let mib = initial.mib();
+        let mib = target.initial(saved).mib();
         let limit_mib = physical_memory_mib
             .max(mib)
             .max(MaximumHeap::MINIMUM_MIB + 1);
@@ -112,19 +101,14 @@ impl MemoryEditor {
                 .max(limit_mib as f32)
                 .default_value(mib as f32)
         });
-        let slider_for_input = slider.clone();
-        cx.subscribe_in(&input, window, move |_, input, event, window, cx| {
-            sync_slider(input, &slider_for_input, event, window, cx);
-        })
-        .detach();
-        let input_for_slider = input.clone();
-        cx.subscribe_in(&slider, window, move |_, _, event, window, cx| {
-            sync_input(&input_for_slider, event, limit_mib, window, cx);
-        })
-        .detach();
+        cx.subscribe_in(&input, window, Self::input_changed)
+            .detach();
+        cx.subscribe_in(&slider, window, Self::slider_changed)
+            .detach();
         Self {
             commit,
-            inherited_key,
+            target,
+            saved,
             manual: saved.is_some(),
             limit_mib,
             input,
@@ -146,7 +130,7 @@ impl MemoryEditor {
     }
 
     fn submit(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.pending.is_some() || self.dismissed {
+        if self.blocked() || self.dismissed || (self.inline() && !self.dirty(cx)) {
             return;
         }
         let heap = self.manual.then(|| self.heap(cx)).flatten();
@@ -154,7 +138,7 @@ impl MemoryEditor {
             return;
         }
         self.error = None;
-        let (task, cancel) = match (self.commit)(heap, window, cx) {
+        let (task, cancel) = match (self.commit)(self.saved, heap, window, cx) {
             Ok(save) => save,
             Err(error) => {
                 self.error = Some(error);
@@ -164,7 +148,7 @@ impl MemoryEditor {
         };
         self.pending = Some(cancel);
         cx.spawn_in(window, async move |editor, cx| {
-            Self::complete_save(editor, cx, task.await);
+            Self::complete_save(editor, cx, heap, task.await);
         })
         .detach();
         cx.notify();
@@ -173,15 +157,19 @@ impl MemoryEditor {
     fn complete_save(
         editor: WeakEntity<Self>,
         cx: &mut AsyncWindowContext,
+        heap: Option<MaximumHeap>,
         result: Result<(), String>,
     ) {
-        let _ = editor.update_in(cx, |editor, window, cx| {
-            editor.finished(result, window, cx);
-        });
+        if let Err(error) = editor.update_in(cx, |editor, window, cx| {
+            editor.finished(heap, result, window, cx);
+        }) {
+            tracing::debug!(%error, "Memory editor closed during save");
+        }
     }
 
     fn finished(
         &mut self,
+        heap: Option<MaximumHeap>,
         result: Result<(), String>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
@@ -191,6 +179,11 @@ impl MemoryEditor {
             return;
         }
         match result {
+            Ok(()) if self.inline() => {
+                self.saved = heap;
+                self.reset(window, cx);
+                self.notify_saved(window, cx);
+            }
             Ok(()) => window.close_dialog(cx),
             Err(error) => {
                 self.error = Some(error);
@@ -207,35 +200,74 @@ impl MemoryEditor {
     }
 
     fn set_mode(&mut self, index: &usize, _: &mut Window, cx: &mut Context<'_, Self>) {
+        if self.blocked() {
+            return;
+        }
         self.manual = *index == 1;
         self.error = None;
         cx.notify();
     }
 
-    fn render_maximum(&self, cx: &axlauncher_ui::App) -> impl IntoElement + use<> {
+    fn inline(&self) -> bool {
+        matches!(self.target, Target::Instance { .. })
+    }
+
+    fn blocked(&self) -> bool {
+        self.pending.is_some() || matches!(self.target, Target::Instance { readonly: true, .. })
+    }
+
+    fn render_maximum(&self, cx: &App) -> impl IntoElement + use<> {
+        let scale = v_flex()
+            .min_w_0()
+            .flex_1()
+            .gap_1()
+            .child(
+                Slider::new(&self.slider)
+                    .disabled(self.blocked())
+                    .accessibility_label(tr(cx, "settings.memory.editor.slider-name")),
+            )
+            .when(self.inline(), |column| {
+                column.child(
+                    h_flex()
+                        .justify_between()
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(format!("{} MiB", MaximumHeap::MINIMUM_MIB))
+                        .child(format!("{} MiB", self.limit_mib)),
+                )
+            });
         h_flex()
             .id("maximum-heap")
+            .debug_selector(|| "maximum-heap".into())
             .gap_3()
             .items_center()
             .child(
                 Label::new(tr(cx, "settings.memory.editor.maximum"))
                     .text_sm()
-                    .w_24(),
+                    .when(!self.inline(), |label| label.w_24())
+                    .flex_shrink_0(),
             )
-            .child(
-                h_flex().flex_1().min_w_0().child(
-                    Slider::new(&self.slider)
-                        .accessibility_label(tr(cx, "settings.memory.editor.slider-name")),
-                ),
-            )
+            .child(scale)
             .child(
                 NumberInput::new(&self.input)
+                    .disabled(self.blocked())
                     .stepper(false)
                     .w_24()
+                    .when(self.inline(), |field| field.w_32())
                     .flex_none()
                     .accessibility_label(tr(cx, "settings.memory.editor.input-name"))
                     .suffix(Label::new("MiB").text_xs()),
             )
+    }
+
+    fn range_error(&self, cx: &App) -> String {
+        interpolate(
+            tr(cx, "settings.memory.editor.range"),
+            &[
+                ("min", &MaximumHeap::MINIMUM_MIB.to_string()),
+                ("max", &self.limit_mib.to_string()),
+            ],
+        )
     }
 }
 
@@ -248,12 +280,17 @@ impl Drop for MemoryEditor {
 impl Render for MemoryEditor {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let invalid = self.manual && self.heap(cx).is_none();
+        if let Target::Instance { global, readonly } = self.target {
+            return self
+                .instance_group(global, readonly, invalid, cx)
+                .into_any_element();
+        }
         v_flex()
             .gap_3()
             .child(
                 RadioGroup::horizontal("memory-allocation-mode")
                     .children([
-                        tr(cx, self.inherited_key),
+                        tr(cx, "settings.memory.automatic"),
                         tr(cx, "settings.memory.editor.manual"),
                     ])
                     .selected_index(Some(usize::from(self.manual)))
@@ -266,15 +303,9 @@ impl Render for MemoryEditor {
                     .text_color(cx.theme().muted_foreground),
             )
             .children(invalid.then(|| {
-                Label::new(interpolate(
-                    tr(cx, "settings.memory.editor.range"),
-                    &[
-                        ("min", &MaximumHeap::MINIMUM_MIB.to_string()),
-                        ("max", &self.limit_mib.to_string()),
-                    ],
-                ))
-                .text_sm()
-                .text_color(cx.theme().danger)
+                Label::new(self.range_error(cx))
+                    .text_sm()
+                    .text_color(cx.theme().danger)
             }))
             .children(self.error.as_ref().map(|error| {
                 Label::new(error.clone())
@@ -301,39 +332,57 @@ impl Render for MemoryEditor {
                             .on_click(cx.listener(Self::save_clicked)),
                     ),
             )
+            .into_any_element()
     }
 }
 
-fn sync_slider(
-    input: &Entity<InputState>,
-    slider: &Entity<SliderState>,
-    event: &InputEvent,
-    window: &mut Window,
-    cx: &mut Context<'_, MemoryEditor>,
-) {
-    if !matches!(event, InputEvent::Change) {
-        return;
+impl Target {
+    fn initial(self, saved: Option<MaximumHeap>) -> MaximumHeap {
+        let suggested = match self {
+            Self::Instance { global, .. } => global.and_then(MemoryAllocation::manual_heap),
+            Self::Global => None,
+        };
+        saved.or(suggested).unwrap_or_default()
     }
-    if let Ok(value) = input.read(cx).value().parse::<u32>() {
-        slider.update(cx, |slider, cx| {
-            let value = (value as f32).clamp(slider.min_value(), slider.max_value());
-            slider.set_value(value, window, cx);
-        });
-    }
-    cx.notify();
 }
 
-fn sync_input(
-    input: &Entity<InputState>,
-    event: &SliderEvent,
-    limit_mib: u32,
-    window: &mut Window,
-    cx: &mut Context<'_, MemoryEditor>,
-) {
-    let SliderEvent::Change(value) = event else {
-        return;
-    };
-    let mib = (value.end() as u32).clamp(MaximumHeap::MINIMUM_MIB, limit_mib);
-    input.update(cx, |input, cx| input.set_value(mib.to_string(), window, cx));
-    cx.notify();
+impl MemoryEditor {
+    fn input_changed(
+        &mut self,
+        input: &Entity<InputState>,
+        event: &InputEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if matches!(event, InputEvent::PressEnter { .. }) && self.inline() {
+            return self.submit(window, cx);
+        }
+        if !matches!(event, InputEvent::Change) {
+            return;
+        }
+        self.error = None;
+        if let Ok(value) = input.read(cx).value().parse::<u32>() {
+            let mib = value.clamp(MaximumHeap::MINIMUM_MIB, self.limit_mib);
+            self.slider
+                .update(cx, |slider, cx| slider.set_value(mib as f32, window, cx));
+        }
+        cx.notify();
+    }
+
+    fn slider_changed(
+        &mut self,
+        _: &Entity<SliderState>,
+        event: &SliderEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let SliderEvent::Change(value) = event else {
+            return;
+        };
+        let mib = (value.end() as u32).clamp(MaximumHeap::MINIMUM_MIB, self.limit_mib);
+        self.input
+            .update(cx, |input, cx| input.set_value(mib.to_string(), window, cx));
+        self.error = None;
+        cx.notify();
+    }
 }
