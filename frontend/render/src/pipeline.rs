@@ -30,6 +30,7 @@ impl Gpu {
                     layout,
                     super::MODEL_SAMPLES,
                     false,
+                    false,
                 )
             })
             .clone()
@@ -80,6 +81,7 @@ impl Gpu {
         layout: VertexBufferLayout<'_>,
         samples: u32,
         translucent: bool,
+        cull: bool,
     ) -> RenderPipeline {
         let module = self.device.create_shader_module(shader);
         self.device
@@ -95,7 +97,7 @@ impl Gpu {
                 primitive: PrimitiveState {
                     topology: PrimitiveTopology::TriangleStrip,
                     front_face: FrontFace::Cw,
-                    cull_mode: Some(Face::Back),
+                    cull_mode: cull.then_some(Face::Back),
                     ..PrimitiveState::default()
                 },
                 depth_stencil: Some(DepthStencilState {

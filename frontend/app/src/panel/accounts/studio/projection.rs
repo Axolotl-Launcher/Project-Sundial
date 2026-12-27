@@ -124,13 +124,6 @@ pub(super) trait Painter: Sized {
         }
         let corners = std::array::from_fn(|index| self.project(block, block.corner(index, 0.)));
         self.draw_faces(corners, block.size, image, [22, 0], mirror);
-        // Minecraft renders the inside of the wing through transparent front texels.
-        self.face(
-            image,
-            [corners[0], corners[1], corners[2]],
-            [36, 2, 10, 20],
-            !mirror,
-        );
     }
 
     fn draw_faces(
@@ -171,8 +164,10 @@ fn face(
 ) {
     let horizontal: Point = std::array::from_fn(|i| right[i] - origin[i]);
     let vertical: Point = std::array::from_fn(|i| bottom[i] - origin[i]);
+    // Entity layers render without back-face culling; depth still resolves the
+    // visible side, and transparent texels let the inner side show through.
     let det = horizontal[0] * vertical[1] - vertical[0] * horizontal[1];
-    if det < 0.01 {
+    if det.abs() < 0.01 {
         return;
     }
     let shade = lighting(horizontal, vertical, det);

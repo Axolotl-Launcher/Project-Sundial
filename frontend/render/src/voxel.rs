@@ -206,7 +206,11 @@ impl World {
                 attributes: &vertex_attr_array![0=>Sint32x3,1=>Uint8x4,2=>Uint16x2],
             };
             let shader = include_wgsl!("shaders/voxel.wgsl");
-            gpu.bind_atlas::<Uniforms>(gpu.pipeline(shader, layout, 1, transparent), side, atlas)
+            gpu.bind_atlas::<Uniforms>(
+                gpu.pipeline(shader, layout, 1, transparent, true),
+                side,
+                atlas,
+            )
         };
         Some(Self {
             solid: pipeline(false)?,

@@ -46,7 +46,13 @@ impl Structure {
                 step_mode: VertexStepMode::Instance,
                 attributes: &vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x3,3=>Float32x4,4=>Unorm8x4,5=>Float32,6=>Uint32],
             };
-            let pipeline = gpu.pipeline(include_wgsl!("shaders/structure.wgsl"), layout, 4, blend);
+            let pipeline = gpu.pipeline(
+                include_wgsl!("shaders/structure.wgsl"),
+                layout,
+                4,
+                blend,
+                true,
+            );
             gpu.bind_atlas::<View>(pipeline, width, atlas)
         };
         Some(Self {
