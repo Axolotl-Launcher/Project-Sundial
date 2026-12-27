@@ -12,14 +12,13 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Context, CursorStyle, IconName, IntoElement, Label, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, QuietTabs, ScrollEvent, Window, div, h_flex, img,
-    px, secondary_button, square_icon_button, v_flex,
+    secondary_button, square_icon_button, v_flex,
 };
 
-/// The preview renders at this many pixels per side, whatever its on-screen size.
+/// The preview texture width, independent of the displayed size.
 const PREVIEW_PIXELS: f32 = super::projection::WIDTH as f32;
-/// The original preview frame is 4:3; wider panels keep it at this width.
+/// Match the renderer's frame while using the full width of the pane.
 pub(super) const PREVIEW_ASPECT: f32 = 4. / 3.;
-pub(super) const PREVIEW_MAX_WIDTH: f32 = 480.;
 /// Pointer travel below this many pixels counts as a click rather than a drag.
 const CLICK_SLOP: f32 = 4.;
 
@@ -43,8 +42,12 @@ impl Inspector {
         if button == MouseButton::Right || self.orbit.plan {
             self.pan_from(orbit, [dx, dy]);
         } else {
-            self.orbit.yaw = orbit.yaw + dx * 0.012;
-            self.orbit.pitch = (orbit.pitch + dy * 0.012).clamp(-1.5, 1.56);
+            // As in OrbitControls, a drag spanning the viewport height turns
+            // the model once. Derive every pose from the mouse-down snapshot.
+            let height = f32::from(self.preview.get().size.height).max(1.);
+            let radians = std::f32::consts::TAU / height;
+            self.orbit.yaw = orbit.yaw - dx * radians;
+            self.orbit.pitch = (orbit.pitch + dy * radians).clamp(-1.56, 1.56);
         }
         self.redraw(cx);
     }
@@ -92,7 +95,16 @@ impl Inspector {
 
     fn zoom(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
         let delta = event.delta.pixel_delta(window.rem_size()).y / window.rem_size();
-        self.orbit.zoom = (self.orbit.zoom * 1.12_f32.powf(delta)).clamp(0.2, 40.);
+        let zoom = (self.orbit.zoom * 1.12_f32.powf(delta)).clamp(0.2, 40.);
+        // Keep the world point beneath the wheel cursor fixed. The next
+        // rotation still uses the point at the centre of the resulting view.
+        let offset = event.position - self.preview.get().center();
+        let shift = self.orbit.zoom / zoom - 1.;
+        self.pan_from(
+            self.orbit,
+            [f32::from(offset.x) * shift, f32::from(offset.y) * shift],
+        );
+        self.orbit.zoom = zoom;
         self.redraw(cx);
         cx.stop_propagation();
     }
@@ -174,7 +186,6 @@ impl Inspector {
             .id("structure-preview")
             .relative()
             .w_full()
-            .max_w(px(PREVIEW_MAX_WIDTH))
             .aspect_ratio(PREVIEW_ASPECT)
             .flex_shrink_0()
             .rounded_lg()
@@ -275,16 +286,17 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        let top = v_flex()
+        let actions = self.actions(window, cx);
+        if layout.parts.is_empty() {
+            return actions;
+        }
+        v_flex()
+            .w_full()
             .gap_2()
             .flex_shrink_0()
-            .child(self.actions(window, cx));
-        if layout.parts.is_empty() {
-            return top.into_any_element();
-        }
-        top.child(self.modes(cx))
-            .child(self.preview_toggles(layout, cx))
+            .child(self.modes(cx))
             .child(self.preview(cx))
+            .child(self.preview_toggles(layout, cx))
             .children(self.landmark_controls(layout, cx))
             .child(
                 Label::new(tr(cx, "seed-map.preview.controls"))
@@ -292,6 +304,7 @@ impl Inspector {
                     .text_color(cx.theme().muted_foreground),
             )
             .child(self.slice_controls(layout, cx))
+            .child(actions)
             .into_any_element()
     }
 }

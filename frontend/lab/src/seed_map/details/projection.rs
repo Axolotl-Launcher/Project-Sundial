@@ -29,6 +29,9 @@ pub(super) enum Mode {
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Orbit {
+    /// Only the initial view determines the frame. A drag changes the viewing
+    /// direction around that frame's centre, even after a pan.
+    pub home: [f32; 2],
     pub yaw: f32,
     pub pitch: f32,
     pub zoom: f32,
@@ -45,23 +48,20 @@ impl Orbit {
     pub fn for_structure(kind: Feature) -> Self {
         if kind == Feature::TrialChambers {
             Self {
-                yaw: 0.52,
-                pitch: 0.84,
                 mode: Mode::Cutaway,
                 pins: Pins::Off,
-                ..Self::default()
+                ..Self::facing(0.52, 0.84)
             }
         } else {
             Self::default()
         }
     }
-}
 
-impl Default for Orbit {
-    fn default() -> Self {
+    fn facing(yaw: f32, pitch: f32) -> Self {
         Self {
-            yaw: 0.62,
-            pitch: 0.53,
+            home: [yaw, pitch],
+            yaw,
+            pitch,
             zoom: 1.,
             plan: false,
             cut: None,
@@ -70,6 +70,12 @@ impl Default for Orbit {
             mode: Mode::Blocks,
             pins: Pins::Containers,
         }
+    }
+}
+
+impl Default for Orbit {
+    fn default() -> Self {
+        Self::facing(0.62, 0.53)
     }
 }
 
@@ -107,30 +113,35 @@ fn projected_bounds(parts: &[Part], origin: [i32; 3], axes: &[Vec3; 3]) -> ([f64
     (min, max)
 }
 
+fn axes([yaw, pitch]: [f32; 2]) -> [Vec3; 3] {
+    let (s, c) = yaw.sin_cos();
+    let (p, q) = pitch.sin_cos();
+    [[c, s * p, s * q], [0., -q, p], [-s, c * p, c * q]]
+}
+
 impl Projection {
     fn new(layout: &Layout, orbit: Orbit) -> Self {
-        let (s, c) = orbit.yaw.sin_cos();
-        let (p, q) = orbit.pitch.sin_cos();
-        let axes = if orbit.plan {
-            [[1., 0., 0.], [0., 0., 1.], [0., 1., 0.]]
+        let (frame, view) = if orbit.plan {
+            let plan = [[1., 0., 0.], [0., 0., 1.], [0., 1., 0.]];
+            (plan, plan)
         } else {
-            [[c, s * p, s * q], [0., -q, p], [-s, c * p, c * q]]
+            (axes(orbit.home), axes([orbit.yaw, orbit.pitch]))
         };
         let parts = orbit
             .focus
             .and_then(|index| layout.parts.get(index))
             .map_or(layout.parts.as_slice(), std::slice::from_ref);
-        // Fit the projected boxes, keeping world coordinates in f64 until
-        // they are relative to the pivot at the current zoom level.
+        // Fitting against the live view would shift the pivot and zoom on
+        // every turn of an asymmetric structure.
         let origin = parts.first().map_or([0; 3], |part| part.min);
-        let (min, max) = projected_bounds(parts, origin, &axes);
+        let (min, max) = projected_bounds(parts, origin, &frame);
         let fit = |i: usize| EXTENT[i] as f32 / (max[i] - min[i]).max(1.) as f32;
         let center = std::array::from_fn(|axis| {
-            let midpoint = (0..3).map(|i| f64::from(axes[axis][i]) * (min[i] + max[i]) / 2.);
+            let midpoint = (0..3).map(|i| f64::from(frame[axis][i]) * (min[i] + max[i]) / 2.);
             f64::from(origin[axis]) + midpoint.sum::<f64>() + orbit.pan[axis]
         });
         Self {
-            axes,
+            axes: view,
             center,
             scale: 0.91 * orbit.zoom * fit(0).min(fit(1)),
         }

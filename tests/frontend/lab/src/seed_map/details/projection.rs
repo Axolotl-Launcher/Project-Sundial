@@ -151,3 +151,102 @@ fn pin_selection_obeys_the_active_layer_slice_and_focused_piece() {
         assert_eq!(visible[0].target, Target::Landmark(0));
     }
 }
+
+#[test]
+fn orbit_keeps_screen_center_and_scale_for_irregular_layouts() {
+    let mut layout = super::super::tests::fixture();
+    layout.parts.push(Part {
+        name: "wing".into(),
+        min: [72, -29, -16],
+        max: [91, -11, -6],
+        portal: false,
+        eyes: None,
+    });
+    let mut orbit = Orbit::for_structure(Feature::TrialChambers);
+    orbit.zoom = 2.75;
+    orbit.pan = panned(&layout, orbit, [49., -83.]);
+    let start = Projection::new(&layout, orbit);
+    for (yaw, pitch) in [(0., 0.), (1.2, -0.3), (-2.4, 1.5), (5.4, -1.5)] {
+        let turn = Projection::new(
+            &layout,
+            Orbit {
+                yaw,
+                pitch,
+                ..orbit
+            },
+        );
+        assert_eq!(turn.scale, start.scale);
+        assert_eq!(turn.center, start.center);
+    }
+}
+
+fn assert_fixed_anchor(first: &Projection, second: &Projection, pointer: [f32; 2]) {
+    let at_pointer = |camera: &Projection| -> [f64; 3] {
+        let offset = camera.pan_delta(pointer);
+        std::array::from_fn(|i| camera.center[i] + offset[i])
+    };
+    for (a, b) in at_pointer(first).into_iter().zip(at_pointer(second)) {
+        assert!((a - b).abs() < 0.0001);
+    }
+}
+
+#[test]
+fn dragging_after_pan_and_wheel_zoom_orbits_the_new_screen_center() -> gpui::Result<()> {
+    use super::super::tests::{chamber_window, draw, trial};
+    use gpui::{Modifiers, MouseButton, ScrollDelta, ScrollEvent, TestAppContext, point, px, size};
+
+    let app = TestAppContext::single();
+    let (mut window, panel) = chamber_window(&app, trial(), None)?;
+    window.simulate_resize(size(px(640.), px(900.)));
+    window.update(|_, cx| {
+        panel.update(cx, |view, cx| {
+            view.orbit.plan = false;
+            view.redraw(cx);
+        });
+    });
+    draw(&mut window);
+    let camera = || {
+        app.read(|cx| {
+            let view = panel.read(cx);
+            Projection::new(view.layout.as_deref().unwrap(), view.orbit)
+        })
+    };
+    let bounds = app.read(|cx| panel.read(cx).preview.get());
+    let start = bounds.center() + point(px(70.), px(-36.));
+    let modifiers = Modifiers::default();
+    let home = camera();
+    let end = start + point(px(48.), px(24.));
+    window.simulate_mouse_down(start, MouseButton::Right, modifiers);
+    window.simulate_mouse_move(end, MouseButton::Right, modifiers);
+    window.simulate_mouse_up(end, MouseButton::Right, modifiers);
+    draw(&mut window);
+    let panned = camera();
+    assert_eq!(panned.scale, home.scale);
+    assert_ne!(panned.center, home.center);
+    window.simulate_event(ScrollEvent {
+        position: start,
+        delta: ScrollDelta::Lines(point(0., 2.)),
+        ..Default::default()
+    });
+    draw(&mut window);
+    let before = camera();
+    assert!(before.scale > panned.scale);
+    let ratio = WIDTH as f32 / f32::from(bounds.size.width);
+    assert_fixed_anchor(&panned, &before, [70. * ratio, -36. * ratio]);
+    window.simulate_mouse_down(start, MouseButton::Left, modifiers);
+    for delta in [(81., 0.), (-57., 41.), (96., -95.)] {
+        let at = start + point(px(delta.0), px(delta.1));
+        window.simulate_mouse_move(at, MouseButton::Left, modifiers);
+        draw(&mut window);
+        let rotated = camera();
+        assert_ne!(rotated.axes, before.axes);
+        assert_eq!(rotated.center, before.center);
+        assert_eq!(rotated.scale, before.scale);
+    }
+    window.simulate_mouse_up(end, MouseButton::Left, modifiers);
+    draw(&mut window);
+    assert_eq!(camera().center, before.center);
+    assert_eq!(camera().scale, before.scale);
+    app.quit();
+    Ok(())
+}

@@ -4,10 +4,7 @@
 //! Large structures have hundreds of parts. Keep their engine IDs stable while
 //! drawing just the visible rows, with the portal room first for strongholds.
 
-use super::{
-    Inspector,
-    view::{PREVIEW_ASPECT, PREVIEW_MAX_WIDTH},
-};
+use super::{Inspector, view::PREVIEW_ASPECT};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{Layout, Part};
 use axlauncher_ui::prelude::*;
@@ -216,7 +213,7 @@ fn pane_probe(
 ) -> impl IntoElement {
     canvas(
         move |bounds, window, cx| {
-            let width = f32::from(bounds.size.width).min(PREVIEW_MAX_WIDTH);
+            let width = f32::from(bounds.size.width);
             let next = f32::from(bounds.size.height) < width / PREVIEW_ASPECT + CONTROL_SPACE;
             if compact != next {
                 window.defer(cx, move |window, cx| resize(&next, window, cx));

@@ -271,3 +271,43 @@ fn long_part_list_follows_map_focus_and_keeps_the_preview_reachable() -> gpui::R
     app.quit();
     Ok(())
 }
+
+#[test]
+fn preview_uses_the_full_pane_at_both_heights() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (mut window, panel) = chamber_window(&app, trial(), None)?;
+    window.update(|_, cx| {
+        panel.update(cx, |view, cx| {
+            view.orbit.plan = false;
+            view.redraw(cx);
+        })
+    });
+    for (width, height) in [
+        (296., 850.),
+        (420., 920.),
+        (420., 600.),
+        (640., 650.),
+        (640., 1050.),
+        (820., 900.),
+    ] {
+        window.simulate_resize(size(px(width), px(height)));
+        draw(&mut window);
+        draw(&mut window);
+        app.read(|cx| {
+            let view = panel.read(cx);
+            let rect = view.preview.get();
+            let viewport_width = f32::from(rect.size.width);
+            assert!(
+                viewport_width >= width - 28.,
+                "{rect:?} in {width}×{height}"
+            );
+            assert!((f32::from(rect.size.height) * 4. / 3. - viewport_width).abs() < 1.);
+            assert!(
+                rect.top() >= px(0.) && rect.bottom() <= px(height),
+                "{rect:?}"
+            );
+        });
+    }
+    app.quit();
+    Ok(())
+}
