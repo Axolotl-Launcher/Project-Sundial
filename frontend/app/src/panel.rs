@@ -122,7 +122,7 @@ impl RootView {
         self.lab.update(cx, |lab, cx| {
             lab.open_schematic(path, self.paths.clone(), cx)
         });
-        self.select_page(shell::Page::Lab, window, cx);
+        self.open_from_instance(shell::Page::Lab, window, cx);
     }
 
     fn start_launch(

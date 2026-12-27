@@ -85,29 +85,6 @@ impl Page {
         }
     }
 
-    fn navigation_id(self) -> &'static str {
-        match self {
-            Self::Home => "navigate-home",
-            Self::Article => "news-reader-page",
-            Self::NewInstance(_) => "new-instance-page",
-            Self::Instances
-            | Self::InstanceContent(_)
-            | Self::InstanceUpgrade(_)
-            | Self::InstanceExport(_) => "navigate-instances",
-            Self::Screenshots => "navigate-screenshots",
-            Self::Discover => "navigate-discover",
-            Self::Downloads => "navigate-downloads",
-            Self::Rooms => "navigate-rooms",
-            Self::Lab => "navigate-lab",
-            Self::Accounts => "navigate-accounts",
-            Self::Settings => "navigate-settings",
-            #[cfg(feature = "dev-tools")]
-            Self::Debug => "navigate-debug",
-            #[cfg(feature = "dev-tools")]
-            Self::ComponentPreview => "navigate-component-preview",
-        }
-    }
-
     fn icon(self) -> Icon {
         match self {
             Self::Home | Self::Article => DesignIcon::House.into(),
@@ -257,6 +234,10 @@ impl RootView {
                 | Page::InstanceUpgrade(_)
                 | Page::InstanceExport(_)
         )
+    }
+
+    fn browse_resources(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.select_page(Page::Discover, window, cx);
     }
 
     fn article_link(cx: &Context<'_, Self>) -> super::home::OpenArticle {

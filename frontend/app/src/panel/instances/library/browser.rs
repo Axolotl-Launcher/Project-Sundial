@@ -19,12 +19,15 @@ use axlauncher_ui::{
 };
 
 mod entries;
+mod file_row;
+mod files;
 mod logs;
 mod preview;
 mod toolbar;
 use logs::LogView;
 struct OpenSchematic(std::path::PathBuf);
 impl axlauncher_ui::EventEmitter<OpenSchematic> for Browser {}
+impl axlauncher_ui::EventEmitter<files::FileRequest> for Browser {}
 
 const SECTIONS: [(Option<InstanceFolder>, DesignIcon, &str); 5] = [
     (None, DesignIcon::Box, "instances.content"),
@@ -110,6 +113,7 @@ impl RootView {
             let browser = cx.new(|cx| Browser::new(location, events, window, cx));
             cx.subscribe_in(&browser, window, Self::browser_schematic)
                 .detach();
+            Self::subscribe_files(&browser, window, cx);
             browser
         });
         cx.notify();
@@ -158,6 +162,9 @@ pub(super) struct Browser {
     input: Entity<InputState>,
     items: Vec<BrowserItem>,
     visible: Vec<usize>,
+    selection: files::Selection,
+    busy: bool,
+    focus: axlauncher_ui::FocusHandle,
     scroll: UniformListScrollHandle,
     loading: Option<Task<()>>,
     error: Option<String>,
@@ -185,6 +192,9 @@ impl Browser {
             input,
             items: vec![],
             visible: vec![],
+            selection: files::Selection::default(),
+            busy: false,
+            focus: cx.focus_handle(),
             scroll: UniformListScrollHandle::new(),
             loading: None,
             error: None,
@@ -201,6 +211,7 @@ impl Browser {
             (self.location.section() == InstanceFolder::Screenshots).then(|| Thumbnails::new(cx));
         self.items.clear();
         self.visible.clear();
+        self.selection = files::Selection::default();
         self.error = None;
         self.loading = Some(cx.spawn(async move |panel, cx| {
             let result = reply.await;
@@ -244,6 +255,7 @@ impl Browser {
     }
 
     fn filter(&mut self, cx: &mut Context<'_, Self>) {
+        self.selection = files::Selection::default();
         let term = self.input.read(cx).value().trim().to_lowercase();
         self.visible = self
             .items
@@ -290,6 +302,19 @@ impl Browser {
         }
     }
 
+    fn browser_key(
+        &mut self,
+        event: &axlauncher_ui::KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.file_shortcut(event, window, cx) {
+            cx.stop_propagation();
+            return;
+        }
+        filters::shortcut(event, &self.input, window, cx)
+    }
+
     fn empty_key(&self) -> &'static str {
         if self.items.is_empty() {
             empty_message(self.origin)
@@ -332,6 +357,7 @@ impl Render for Browser {
         let compact = window.viewport_size().width < px(920.);
         v_flex()
             .id("instance-browser")
+            .track_focus(&self.focus)
             .debug_selector(|| "instance-browser".into())
             .flex_1()
             .min_h_0()
@@ -339,9 +365,7 @@ impl Render for Browser {
             .gap_3()
             .px(if compact { px(16.) } else { px(28.) })
             .py_2()
-            .on_key_down(cx.listener(|panel, event, window, cx| {
-                filters::shortcut(event, &panel.input, window, cx)
-            }))
+            .on_key_down(cx.listener(Self::browser_key))
             .child(self.toolbar(cx))
             .child(self.summary(cx))
             .child(self.body(window, cx))

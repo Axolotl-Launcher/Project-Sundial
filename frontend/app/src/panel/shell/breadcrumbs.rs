@@ -12,6 +12,19 @@ use axlauncher_ui::{
 };
 
 impl RootView {
+    pub(in crate::panel) fn open_from_instance(
+        &mut self,
+        page: Page,
+        window: &mut axlauncher_ui::Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let Some(origin) = self.content_instance() else {
+            return self.select_page(page, window, cx);
+        };
+        self.navigate(page, window, cx);
+        self.navigation.instance_origin = Some(origin);
+    }
+
     pub(in crate::panel) fn refresh_trail(&self, page: Page, cx: &mut Context<'_, Self>) {
         if self.page == page {
             cx.notify();
@@ -19,7 +32,7 @@ impl RootView {
     }
 
     pub(super) fn page_trail(&self, cx: &Context<'_, Self>) -> TitleNavigation {
-        let detail = self.detail_trail(cx);
+        let detail = self.origin_trail(cx).or_else(|| self.detail_trail(cx));
         let back = detail.as_ref().map(|_| {
             square_icon_button(
                 "navigate-back",
@@ -41,6 +54,20 @@ impl RootView {
         });
         let trail = breadcrumb(items, cx).debug_selector(|| "page-breadcrumbs".into());
         TitleNavigation { back, trail }
+    }
+
+    fn origin_trail(&self, cx: &Context<'_, Self>) -> Option<Vec<Button>> {
+        let id = self.trail_origin(cx)?;
+        let title = match self.page {
+            Page::Lab => self.lab.read(cx).tool_title(cx)?,
+            _ => self.page.label(cx),
+        };
+        Some(vec![
+            Self::library_link(cx),
+            self.catalog_parent(Some(id), cx)
+                .debug_selector(|| "instance-origin".into()),
+            breadcrumb_item("current-destination", title, true, cx),
+        ])
     }
 
     fn detail_trail(&self, cx: &Context<'_, Self>) -> Option<Vec<Button>> {
