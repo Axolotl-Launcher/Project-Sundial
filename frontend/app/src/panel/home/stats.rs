@@ -6,8 +6,8 @@ use super::{RootView, info};
 use crate::i18n::tr;
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::{
-    ActiveTheme, App, Context, DesignIcon, Disableable, Div, FontWeight, Hsla, IntoElement,
-    SurfaceLevels, div, h_flex, library, prelude::*, px, quiet_tooltip, rgb, v_flex,
+    ActiveTheme, App, Context, DesignIcon, Div, FontWeight, Hsla, IntoElement, SurfaceLevels, div,
+    h_flex, library, prelude::*, px, quiet_tooltip, rgb, v_flex,
 };
 use jiff::{Timestamp, ToSpan, civil::Date, tz::TimeZone};
 use std::collections::BTreeMap;
@@ -139,43 +139,6 @@ pub(super) fn weekdays(cx: &App) -> impl Iterator<Item = &'static str> {
 }
 
 impl RootView {
-    pub(super) fn calendar(&self, today: Date, cx: &Context<'_, Self>) -> Div {
-        let selected = self.home.widgets.calendar_day.unwrap_or(today);
-        let month = selected.first_of_month();
-        let heading = h_flex()
-            .gap_1()
-            .h(px(28.))
-            .child(
-                axlauncher_ui::Icon::new(DesignIcon::Calendar)
-                    .size(px(17.))
-                    .text_color(cx.theme().sidebar_foreground),
-            )
-            .child(
-                div()
-                    .ml_1()
-                    .flex_1()
-                    .font_weight(FontWeight::BOLD)
-                    .child(month.strftime(tr(cx, "home.month")).to_string()),
-            )
-            .child(Self::month_button(today, 0, cx))
-            .child(Self::month_button(month, -1, cx))
-            .child(Self::month_button(month, 1, cx).disabled(month >= today.first_of_month()));
-        let facts = self.home.stats.month_facts(month, cx);
-        info::card(cx)
-            .p(px(14.))
-            .gap(px(4.))
-            .debug_selector(|| "home-calendar-card".into())
-            .child(heading)
-            .child(facts)
-            .child(calendar::calendar_grid(
-                &self.home.stats,
-                selected,
-                today,
-                cx,
-            ))
-            .child(self.day_details(selected, self.home.stats.at(selected), cx))
-    }
-
     pub(super) fn insights(&self, today: Date, cx: &Context<'_, Self>) -> Div {
         let table = self.home.widgets.table;
         let toggle = library::icon_button(
@@ -197,25 +160,6 @@ impl RootView {
         );
         self.home.stats.insights(heading, today, table, cx)
     }
-    fn month_button(month: Date, step: i32, cx: &Context<'_, Self>) -> axlauncher_ui::Button {
-        let (id, icon) = match step {
-            -1 => ("home.prev-month", DesignIcon::ChevronLeft),
-            0 => ("home.back-today", DesignIcon::RotateCcw),
-            _ => ("home.next-month", DesignIcon::ChevronRight),
-        };
-        library::button(id, library::Tone::Plain, cx)
-            .icon(icon)
-            .tooltip(tr(cx, id))
-            .accessibility_label(tr(cx, id))
-            .debug_selector(move || id.into())
-            .size(px(26.))
-            .px_0()
-            .on_click(cx.listener(move |root, _, _, cx| {
-                root.select_calendar_day(month.saturating_add(step.months()));
-                cx.notify();
-            }))
-    }
-
     pub(super) fn select_calendar_day(&mut self, date: Date) {
         self.home.widgets.calendar_day = Some(date);
     }

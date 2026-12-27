@@ -18,15 +18,15 @@ use super::launch::{self, HERO};
 use super::picker::Placement;
 use super::{Geometry, RootView};
 
-pub(in crate::panel) type BrowseResources =
-    fn(&mut RootView, &mut axlauncher_ui::Window, &mut Context<'_, RootView>);
+pub(in crate::panel) type BrowseResources<V> =
+    fn(&mut V, &mut axlauncher_ui::Window, &mut Context<'_, V>);
 
 impl RootView {
     pub(super) fn home_hero(
         &self,
         geometry: Geometry,
         progress: f32,
-        browse: BrowseResources,
+        browse: BrowseResources<Self>,
         cx: &mut Context<'_, Self>,
     ) -> Div {
         let frame = div()
@@ -169,7 +169,7 @@ impl RootView {
         content: Div,
         empty_library: bool,
         geometry: Geometry,
-        browse: BrowseResources,
+        browse: BrowseResources<Self>,
         cx: &Context<'_, Self>,
     ) -> Div {
         let size = geometry.name;
@@ -215,7 +215,7 @@ impl RootView {
     }
 
     fn browse_resources_button(
-        browse: BrowseResources,
+        browse: BrowseResources<Self>,
         cx: &Context<'_, Self>,
     ) -> axlauncher_ui::Button {
         super::dock_button(library::button(

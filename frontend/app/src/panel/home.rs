@@ -220,7 +220,7 @@ impl RootView {
     pub(super) fn render_home(
         &mut self,
         open: OpenArticle,
-        browse: hero::BrowseResources,
+        browse: hero::BrowseResources<Self>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {

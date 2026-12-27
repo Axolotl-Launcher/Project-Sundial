@@ -90,46 +90,58 @@ fn wheel_eases_accumulates_and_yields_to_direct_input() -> kit::Result<()> {
 
 #[test]
 fn nested_viewports_bubble_only_outward_wheel_input_at_each_edge() -> kit::Result<()> {
-    for horizontal in [false, true] {
-        let app = kit::TestAppContext::single();
-        let page = Page {
-            horizontal,
-            ..Default::default()
-        };
-        let scroll = page.scroll.clone();
-        let bubbled = page.bubbled.clone();
-        let (handle, _) = crate::test_window!(&app, |cx| {
-            Palette::Dark.install(cx);
-            cx.set_reduce_motion(false);
-            kit::open_window(WindowOptions::default(), cx, move |_, cx| cx.new(|_| page))
-        })?;
-        let mut window = kit::VisualTestContext::from_window(handle, &app);
+    check_scroll_edges(false)?;
+    check_scroll_edges(true)
+}
+
+fn check_scroll_edges(horizontal: bool) -> kit::Result<()> {
+    let app = kit::TestAppContext::single();
+    let page = Page {
+        horizontal,
+        ..Default::default()
+    };
+    let scroll = page.scroll.clone();
+    let bubbled = page.bubbled.clone();
+    let (handle, _) = crate::test_window!(&app, |cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(false);
+        kit::open_window(WindowOptions::default(), cx, move |_, cx| cx.new(|_| page))
+    })?;
+    let mut window = kit::VisualTestContext::from_window(handle, &app);
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let max = scroll.max_offset();
+    assert!(if horizontal { max.x } else { max.y } > px(0.));
+    let top = point(px(0.), px(0.));
+    let end = point(-max.x, -max.y);
+    for (start, outward, precise) in [
+        (top, 1., false),
+        (top, 1., true),
+        (end, -1., false),
+        (end, -1., true),
+    ] {
+        scroll.set_offset(start);
         window.update(|w, cx| w.draw(cx).clear(cx));
-        let max = scroll.max_offset();
-        assert!(if horizontal { max.x } else { max.y } > px(0.));
-        for (start, outward) in [(point(px(0.), px(0.)), 1.), (point(-max.x, -max.y), -1.)] {
-            for precise in [false, true] {
-                scroll.set_offset(start);
-                window.update(|w, cx| w.draw(cx).clear(cx));
-                bubbled.set(0);
-                for direction in [outward, -outward] {
-                    window.simulate_event(ScrollEvent {
-                        position: point(px(50.), px(50.)),
-                        delta: if precise {
-                            ScrollDelta::Pixels(point(px(0.), px(direction * 10.)))
-                        } else {
-                            ScrollDelta::Lines(point(0., direction))
-                        },
-                        ..Default::default()
-                    });
-                    app.executor().advance_clock(WHEEL_DURATION);
-                    window.update(|w, cx| w.draw(cx).clear(cx));
-                    assert_eq!(bubbled.get(), 1);
-                    assert_eq!(scroll.offset() == start, direction == outward);
-                }
-            }
+        bubbled.set(0);
+        for direction in [outward, -outward] {
+            window.simulate_event(ScrollEvent {
+                position: point(px(50.), px(50.)),
+                delta: wheel_delta(precise, direction),
+                ..Default::default()
+            });
+            app.executor().advance_clock(WHEEL_DURATION);
+            window.update(|w, cx| w.draw(cx).clear(cx));
+            assert_eq!(bubbled.get(), 1);
+            assert_eq!(scroll.offset() == start, direction == outward);
         }
-        app.quit();
     }
+    app.quit();
     Ok(())
+}
+
+fn wheel_delta(precise: bool, direction: f32) -> ScrollDelta {
+    if precise {
+        ScrollDelta::Pixels(point(px(0.), px(direction * 10.)))
+    } else {
+        ScrollDelta::Lines(point(0., direction))
+    }
 }
