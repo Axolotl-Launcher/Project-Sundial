@@ -232,7 +232,10 @@ Give earlier groups more work as the number of admission rounds increases.
 In the endgame, allow an opening or restarted group to split down to
 one third of the normal minimum, subject to the endgame minimum. Warm
 connections can still help with smaller pieces once the opening phase
-ends. A cut must leave every pending write inside its original range.
+ends. When a late start moves past the planned cut, keep the bytes
+reserved for writing on the original stream. Split only the remaining
+suffix, reducing its stripe count if needed to preserve the minimum.
+A cut must leave every pending write inside its original range.
 
 Other eligible fresh transfers can start with eight stripes. Estimate
 sustained throughput after three samples. Probe an uncertain path at

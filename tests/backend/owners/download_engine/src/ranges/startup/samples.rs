@@ -217,3 +217,78 @@ fn resetting_the_bandwidth_sample_also_discards_the_delayed_measurement() {
         Decision::Keep
     );
 }
+
+#[test]
+fn a_late_expansion_still_releases_the_large_first_suffix() {
+    // The first range had already delivered 1,638,174 bytes when the
+    // original split at about 1.46 MiB would have left all 14 MiB on it.
+    let p = policy(64);
+    let mut plan = Opening::new(&p, 32 * MIB).unwrap();
+    let (mut work, mut segments) = group(plan, &p);
+    segments.set_endgame(true);
+    let group = segments.opening(GROUP).unwrap();
+    for (ms, sample, expected) in [
+        (
+            2711,
+            [1212190, 605976, 32536, 327448, 130840],
+            Decision::Sample,
+        ),
+        (
+            3614,
+            [1638174, 900888, 360216, 737048, 392984],
+            Decision::Expand(39),
+        ),
+    ] {
+        for (stream, n) in group.iter().zip(sample) {
+            stream.record_written_for_test(stream.request().start + n);
+        }
+        assert_eq!(
+            plan.assess(&mut work, &segments, Duration::from_millis(ms)),
+            expected
+        );
+    }
+    let first = group[0].remaining();
+    assert!(first.start < first.end && first.end < 3 * MIB, "{first:?}");
+    assert_eq!(std::iter::from_fn(|| work.next()).count(), 39 - GROUP);
+}
+
+#[test]
+fn a_late_split_reduces_the_count_to_preserve_the_minimum_stripe() {
+    let p = policy(64);
+    let mut plan = Opening::new(&p, 32 * MIB).unwrap();
+    let (mut work, segments) = group(plan, &p);
+    let before = [820, 420, 80, 0, 0];
+    assert_eq!(
+        plan.measure(before.map(|n| n * KIB), Duration::from_millis(2100)),
+        Decision::Sample
+    );
+    let group = segments.opening(GROUP).unwrap();
+    for (stream, n) in group.iter().zip(before) {
+        stream.record_written_for_test(stream.request().start + (n + 240) * KIB);
+    }
+    assert_eq!(
+        plan.assess(&mut work, &segments, Duration::from_millis(3000)),
+        Decision::Expand(64)
+    );
+    let mut parts = Vec::new();
+    for stream in group {
+        let live = stream.remaining();
+        assert!(live.start < live.end);
+        parts.push(ByteRange {
+            start: stream.request().start,
+            end: live.end,
+        });
+    }
+    parts.extend(std::iter::from_fn(|| work.next()).map(|w| w.interval()));
+    // Two extra stripes are already covered by the leader and one by
+    // the second stream. All other slots still carry useful work.
+    assert_eq!(parts.len(), 61);
+    parts.sort_by_key(|r| r.start);
+    let mut end = 0;
+    for range in parts {
+        assert_eq!(range.start, end);
+        assert!(range.end - range.start >= p.min_split);
+        end = range.end;
+    }
+    assert_eq!(end, 32 * MIB);
+}

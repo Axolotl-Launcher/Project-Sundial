@@ -163,7 +163,21 @@ impl Opening {
                 1 => 5 * step / 2,
                 _ => 2 * step,
             };
-            release(work, stream, count, minimum, head_start, spread);
+            // A late measurement can put the planned cut behind a pending
+            // write. Keep that progress on the original stream and use only
+            // as many full suffixes as fit beyond the reservation.
+            let live = stream.remaining();
+            let advanced = live.start - stream.request().start;
+            let room = (live.end - live.start).div_ceil(minimum);
+            let count = (count as u64).min(room) as usize;
+            release(
+                work,
+                stream,
+                count,
+                minimum,
+                head_start.max(advanced),
+                spread,
+            );
         }
         work.longest_first();
         decision
@@ -326,7 +340,8 @@ fn release(
     }
     let range = stream.request();
     let length = range.end - range.start;
-    let retained = (length / count as u64 + head_start)
+    let retained = (length / count as u64)
+        .saturating_add(head_start)
         .min(length.saturating_sub((count - 1) as u64 * minimum));
     let Some(tail) = stream.split(range.start + retained) else {
         return;
