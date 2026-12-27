@@ -11,7 +11,7 @@ impl<Net: Network> Transfer<'_, Net> {
         let size = self.plan.job.size;
         if let Some(bytes) = size.filter(|_| crate::profile::tiny(size) && self.hedges_allowed()) {
             let deadline = Duration::from_secs(bytes.div_ceil(32 * 1024).max(8));
-            return timed(self, attempt, deadline, message).await?;
+            return timed(&self.signal, attempt, deadline, || self.timeout(message)).await?;
         }
         attempt.await
     }
@@ -24,12 +24,9 @@ impl<Net: Network> Transfer<'_, Net> {
             && self.hedges_allowed()
             && self.network.download_estimate(self.source).cold_loss
         {
-            return timed(
-                self,
-                request,
-                Duration::from_millis(1500),
-                "asset sample timed out",
-            )
+            return timed(&self.signal, request, Duration::from_millis(1500), || {
+                self.timeout("asset sample timed out")
+            })
             .await;
         }
         Ok(request.await)
@@ -59,12 +56,12 @@ impl<Net: Network> Transfer<'_, Net> {
 
 // The request polls its own send admission. It can publish a health generation
 // while still queued, so arm the timer only once sending is allowed.
-async fn timed<T>(
-    transfer: &Transfer<'_, impl Network>,
+async fn timed<T, E>(
+    signal: &crate::watch::Signal,
     request: impl Future<Output = T>,
     duration: Duration,
-    message: &str,
-) -> Result<T, TransferError> {
+    timeout: impl Fn() -> E,
+) -> Result<T, E> {
     use std::task::Poll;
     let mut request = std::pin::pin!(request);
     let mut timer = std::pin::pin!(None::<tokio::time::Sleep>);
@@ -73,14 +70,14 @@ async fn timed<T>(
             return Poll::Ready(Ok(result));
         }
         if timer.is_none()
-            && let Some(sent) = transfer.signal.sent_at()
+            && let Some(sent) = signal.sent_at()
         {
             timer.set(Some(tokio::time::sleep_until(sent + duration)));
         }
         let Some(alarm) = timer.as_mut().as_pin_mut() else {
             return Poll::Pending;
         };
-        alarm.poll(cx).map(|()| Err(transfer.timeout(message)))
+        alarm.poll(cx).map(|()| Err(timeout()))
     })
     .await
 }
