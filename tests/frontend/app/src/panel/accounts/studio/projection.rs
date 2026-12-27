@@ -139,7 +139,7 @@ fn solid_hat_keeps_each_atlas_face_visible_at_every_seam() {
         roll: 0.,
     };
     let mut image = RgbaImage::new(64, 64);
-    for (side, (_, [u, v, w, h])) in faces(head.size, [32, 0], false).into_iter().enumerate() {
+    for (side, (_, [u, v, w, h], _)) in faces(head.size, [32, 0], false).into_iter().enumerate() {
         let color = Rgba([20 + side as u8 * 40, 80, 160, 255]);
         for (x, y) in (u..u + w).flat_map(|x| (v..v + h).map(move |y| (x, y))) {
             image.put_pixel(x, y, color);
