@@ -146,6 +146,14 @@ adds no evidence. The recovery ceiling bounds each increase. Responses
 at that ceiling cannot accumulate credit for a burst when it expires.
 The window disappears with its last user.
 
+When a short batch takes at least 450 ms to get its first successful
+headers, pace files up to 1 MiB once the window reaches nine slots.
+Allow four sends immediately after an idle period, then space them by
+the smaller of 3 ms and 200 ms divided by the window width. Only the
+front of the queue waits on a timer so a late wakeup cannot release a
+backlog. A throttle cancels both the timer and the queue. Larger files
+on the same origin skip this pacing.
+
 Network can overlap connection setup with origin admission. If an
 HTTP/1.1 request starts a handshake before admission, it uses a client
 without idle pooling so a reused connection cannot bypass admission.

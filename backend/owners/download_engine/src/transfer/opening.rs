@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use axlauncher_network_spi::{DownloadProtocol, Network};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
+use tokio::time::Instant;
 use url::Origin;
 
 use super::{Admission, SegmentActivity, Transfer, TransferError};
@@ -27,7 +28,7 @@ const HANDSHAKES: usize = 10;
 pub(super) struct Origins(Shared<Origin, Window>);
 
 struct Window {
-    opened: tokio::time::Instant,
+    opened: Instant,
     slots: Arc<Semaphore>,
     pipeline: Option<Pipeline>,
     peak: Accepted,
@@ -40,6 +41,7 @@ struct Pipeline {
     short: bool,
     requests: Arc<Semaphore>,
     probes: Arc<Semaphore>,
+    next_send: tokio::sync::Mutex<Option<Instant>>,
     throttle: watch::Sender<u16>,
 }
 
@@ -51,6 +53,7 @@ struct Request {
 struct State {
     width: usize,
     initial: usize,
+    slow_open: bool,
     responding: usize,
     received: usize,
 }
@@ -62,13 +65,14 @@ pub(super) struct Slot {
     probe: Mutex<Option<OwnedSemaphorePermit>>,
     responding: AtomicBool,
     queued: bool,
+    tiny: bool,
 }
 
 impl Origins {
     async fn admit(&self, origin: &Origin, size: Option<u64>, http1: bool) -> Slot {
         self.0
             .get(origin.clone(), || Window::new(size, http1))
-            .acquire()
+            .acquire(crate::profile::tiny(size))
             .await
     }
 }
@@ -86,7 +90,7 @@ fn short(size: Option<u64>) -> bool {
 }
 
 impl Window {
-    async fn acquire(self: Arc<Self>) -> Slot {
+    async fn acquire(self: Arc<Self>, tiny: bool) -> Slot {
         let queued = self.slots.available_permits() == 0;
         let permit = permit(&self.slots).await;
         Slot {
@@ -95,6 +99,7 @@ impl Window {
             request: OnceLock::new(),
             probe: Mutex::default(),
             queued,
+            tiny,
             responding: AtomicBool::new(false),
         }
     }
@@ -112,6 +117,7 @@ impl Window {
             short,
             requests: Arc::new(Semaphore::new(width)),
             probes: Arc::new(Semaphore::new(PROBES)),
+            next_send: tokio::sync::Mutex::default(),
             throttle: watch::Sender::new(0),
         });
         let ahead = if pipeline.is_some() {
@@ -120,13 +126,14 @@ impl Window {
             0
         };
         Self {
-            opened: tokio::time::Instant::now(),
+            opened: Instant::now(),
             slots: Arc::new(Semaphore::new(width + ahead)),
             pipeline,
             peak: Accepted::default(),
             state: Mutex::new(State {
                 width,
                 initial: 0,
+                slow_open: false,
                 responding: 0,
                 received: 0,
             }),
@@ -136,6 +143,9 @@ impl Window {
     fn accepted(&self, initial: bool, cap: usize) {
         let mut state = self.state();
         state.responding += 1;
+        if initial && state.initial == 0 {
+            state.slow_open = self.opened.elapsed() >= crate::profile::QUICK_OPEN;
+        }
         // A tiny response may finish before the next successful header.
         // Count the requests sent together before the first reply. Later
         // sequential completions cannot increase this estimate.
@@ -208,6 +218,9 @@ impl Pipeline {
 
     async fn reserve(&self, slot: &Slot) {
         let request = permit(&self.requests).await;
+        if slot.tiny {
+            self.pace(&slot.window).await;
+        }
         // A body can finish before the next four response headers arrive.
         // Reusing its slot immediately can overshoot a socket limit when
         // the origin still counts the idle connection.
@@ -219,6 +232,30 @@ impl Pipeline {
             _permit: request,
             initial: self.short && slot.window.state().initial == 0,
         });
+    }
+
+    async fn pace(&self, window: &Window) {
+        let (slow_open, width) = {
+            let state = window.state();
+            (state.slow_open, state.width)
+        };
+        if !slow_open || width < SECOND {
+            return;
+        }
+        let width = u32::try_from(width).unwrap_or(u32::MAX);
+        // Tiny bodies can release a full window before a rejection gets
+        // back. Spread sends over at most 200 ms per window, allowing
+        // one probe group immediately after an idle period.
+        let step = Duration::from_millis(3).min(Duration::from_millis(200) / width);
+        let burst = step * (PROBES as u32 - 1);
+        // Only the head sleeps. Booking every deadline in advance would
+        // release the whole queue together after a delayed timer.
+        let mut next = self.next_send.lock().await;
+        let at = next.unwrap_or_else(Instant::now);
+        if at > Instant::now() + burst {
+            tokio::time::sleep_until(at - burst).await;
+        }
+        *next = Some(at.max(Instant::now()) + step);
     }
 }
 
@@ -352,3 +389,7 @@ impl<Net: Network> Transfer<'_, Net> {
 #[cfg(test)]
 #[path = "../../../../../tests/backend/owners/download_engine/src/transfer/opening.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/download_engine/src/transfer/opening/pacing.rs"]
+mod pacing_tests;
