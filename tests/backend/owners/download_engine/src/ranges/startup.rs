@@ -372,3 +372,6 @@ fn a_missing_cold_stream_and_a_moving_one_get_different_probe_windows() {
     assert_eq!(sample(1500, 19664), Decision::Sample);
     assert_eq!(sample(2100, 34412), Decision::Expand(32));
 }
+
+#[path = "startup/samples.rs"]
+mod samples;

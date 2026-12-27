@@ -232,14 +232,8 @@ impl Opening {
         // A moving outlier may already be racing a backup. Give that
         // request the full window before admitting the next group.
         let missing = low == 0 && elapsed >= Duration::from_millis(1500);
-        // A partial record can put a peer just below either ratio.
         let middle = a + b + c - high - low;
-        if (late || missing)
-            && (64 * KIB..1024 * KIB).contains(&fastest)
-            && head.min(warm).min(middle) + KIB >= fastest / 3
-            && high - middle <= (middle / 2).max(24 * KIB) + KIB
-            && high <= fastest + 24 * KIB
-        {
+        if (late || missing) && late_peers([fastest, head.min(warm)], [low, middle, high], late) {
             return self.expand(fastest, false);
         }
         // A slow return path delays ACKs on every stream. Repeatedly
@@ -253,6 +247,31 @@ impl Opening {
         }
         Decision::Sample
     }
+}
+
+fn late_peers(
+    [fastest, other]: [u64; 2],
+    [low, middle, high]: [u64; 3],
+    full_window: bool,
+) -> bool {
+    if !(64 * KIB..1024 * KIB).contains(&fastest) || high > fastest + 24 * KIB {
+        return false;
+    }
+    let comparable = high - middle <= (middle / 2).max(24 * KIB) + KIB;
+    if comparable && other.min(middle) + KIB >= fastest / 3 {
+        return true;
+    }
+    // After two seconds, a single TLS record can still separate a delayed
+    // peer from the threshold. Require both leaders and two advancing peers.
+    if !full_window || fastest < 128 * KIB || other < fastest / 2 || middle < fastest / 4 {
+        return false;
+    }
+    if comparable && middle + 16 * KIB >= fastest / 3 {
+        return true;
+    }
+    // A wider spread is credible only if all three cold connections have
+    // made progress and neither of the first two dominates the other.
+    other * 3 >= fastest * 2 && low >= fastest / 8 && high <= middle * 2
 }
 
 // Leave the head start on the active connection. Only publish the suffix
