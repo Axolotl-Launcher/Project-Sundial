@@ -75,7 +75,9 @@ impl Ramp {
                 .resources
                 .capped_window(transfer.origin)
                 .unwrap_or(max);
-            work.balance_gaps(slots, max.min(ceiling), policy.min_split);
+            let floor =
+                super::segments::opening_minimum(policy.min_split, transfer.range_endgame());
+            work.balance_gaps(slots, max.min(ceiling), floor);
         }
         Self {
             max,

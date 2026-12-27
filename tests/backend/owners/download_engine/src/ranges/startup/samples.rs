@@ -98,7 +98,7 @@ fn the_last_connections_in_a_wide_opening_get_less_work_to_finish() {
         let p = policy(width);
         let mut plan = Opening::new(&p, width as u64 * MIB).unwrap();
         let (mut work, mut segments) = group(plan, &p);
-        segments.endgame(true);
+        segments.set_endgame(true);
         assert_eq!(
             plan.assess(&mut work, &segments, Duration::from_millis(900)),
             Decision::Expand(width)

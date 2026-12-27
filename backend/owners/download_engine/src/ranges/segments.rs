@@ -20,8 +20,8 @@ pub(super) enum Pace {
 }
 
 pub(super) struct Segments {
-    min_split: u64,
     base: u64,
+    endgame: bool,
     running: Vec<Arc<SegmentActivity>>,
     first_open: bool,
 }
@@ -29,16 +29,21 @@ pub(super) struct Segments {
 impl Segments {
     pub(super) fn new(min_split: u64) -> Self {
         Self {
-            min_split,
             base: min_split,
+            endgame: false,
             running: Vec::new(),
             first_open: false,
         }
     }
 
-    pub(super) fn endgame(&mut self, enabled: bool) {
-        self.min_split = minimum(self.base, enabled);
+    pub(super) fn set_endgame(&mut self, enabled: bool) -> bool {
+        std::mem::replace(&mut self.endgame, enabled) != enabled
     }
+
+    fn min_split(&self) -> u64 {
+        minimum(self.base, self.endgame)
+    }
+
     pub(super) fn start(&mut self, interval: ByteRange, opened: bool) -> Arc<SegmentActivity> {
         if self.running.is_empty() {
             self.first_open = opened;
@@ -59,10 +64,8 @@ impl Segments {
         self.running.retain(|other| !Arc::ptr_eq(other, segment));
     }
 
-    // The last file in a batch may still be starting. Save the smallest
-    // endgame pieces for idle connections that are already warm.
     pub(super) fn opening_floor(&self) -> u64 {
-        self.min_split.max(self.base / 3)
+        opening_minimum(self.base, self.endgame)
     }
 
     pub(super) fn opening(&self, size: usize) -> Option<&[Arc<SegmentActivity>]> {
@@ -118,7 +121,7 @@ impl Segments {
     pub(super) fn can_split(&self, now: Instant) -> bool {
         self.running.iter().any(|segment| {
             let ByteRange { start, end } = segment.remaining();
-            (end - start) / 2 >= split_minimum(self.min_split, segment.speed(now))
+            (end - start) / 2 >= split_minimum(self.min_split(), segment.speed(now))
         })
     }
 
@@ -145,10 +148,16 @@ impl Segments {
         });
         candidates.into_iter().find_map(|(segment, range, old)| {
             let new = median_peer(&speeds, old);
-            let cut = cut(range.start, range.end, old, new, self.min_split)?;
+            let cut = cut(range.start, range.end, old, new, self.min_split())?;
             segment.split(cut)
         })
     }
+}
+
+// A new or restarted group still needs to warm up. Reserve the smallest
+// endgame pieces for idle connections which are already warm.
+pub(super) fn opening_minimum(base: u64, endgame: bool) -> u64 {
+    minimum(base, endgame).max(base / 3)
 }
 
 pub(super) fn minimum(base: u64, endgame: bool) -> u64 {

@@ -193,7 +193,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
 
     fn initial_ranges(&self, total: u64) -> Schedule {
         let transfer = self.transfer;
-        let tail = transfer.plan.endgame && transfer.resources.endgame(transfer.lane);
+        let tail = transfer.range_endgame();
         let minimum = segments::minimum(self.profile.min_split, tail);
         let count = (total / minimum).clamp(1, self.profile.parallelism as u64) as usize;
         let budget = transfer.plan.budget;

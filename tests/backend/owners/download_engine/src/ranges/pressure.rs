@@ -8,7 +8,7 @@ use axlauncher_network_spi::{
     RangeRequest, ResponseRange,
 };
 use bytes::Bytes;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::num::NonZeroUsize;
 use tokio::time::{Duration, Instant, sleep};
 
@@ -19,7 +19,7 @@ struct Origin {
     drain: Duration,
     active: Cell<usize>,
     recovered: Cell<usize>,
-    resumed: Cell<usize>,
+    resumed: RefCell<Vec<u64>>,
     rejected: Cell<Option<Instant>>,
     rejections: Cell<usize>,
 }
@@ -84,7 +84,9 @@ impl Network for Origin {
         if let Some(rejected) = self.rejected.get() {
             assert!(rejected.elapsed() >= self.retry_after.unwrap_or_default());
             self.recovered.set(self.recovered.get().max(active));
-            self.resumed.set(self.resumed.get() + 1);
+            self.resumed
+                .borrow_mut()
+                .push(interval.end - interval.start);
         }
         // Some origins keep charging old streams until they process the reset.
         let draining = self
@@ -172,9 +174,20 @@ fn one_accepted_connection_does_not_retry_every_cancelled_stripe() {
     let (_, _, resumed) = paused(check_origin(1, &data, &digest));
     // The charged recovery and the contiguous unused part of the file.
     assert!(
-        (1..=2).contains(&resumed),
-        "{resumed} requests after cooldown"
+        (1..=2).contains(&resumed.len()),
+        "requests after cooldown: {resumed:?}"
     );
+}
+
+#[test]
+fn a_single_file_can_rebalance_sub_megabyte_fragments_after_a_throttle() {
+    let data = Bytes::from(vec![7; 16 * 1024 * 1024]);
+    let digest = sha1_smol::Sha1::from(&data).digest().to_string();
+    let (_, rejected, sizes) = paused(check_origin(5, &data, &digest));
+    assert_eq!(rejected, 1);
+    let share = sizes.iter().sum::<u64>().div_ceil(5);
+    assert!(sizes.iter().all(|&n| n <= share), "{sizes:?}");
+    assert!(sizes.iter().all(|&n| n >= 512 * 1024 / 3), "{sizes:?}");
 }
 
 #[test]
@@ -204,7 +217,7 @@ fn an_immediate_retry_leaves_time_for_confirmed_connections_to_retire() {
     }
 }
 
-async fn check_origin(limit: usize, data: &Bytes, digest: &str) -> (Duration, usize, usize) {
+async fn check_origin(limit: usize, data: &Bytes, digest: &str) -> (Duration, usize, Vec<u64>) {
     throttled(
         limit,
         data,
@@ -221,7 +234,7 @@ async fn throttled(
     digest: &str,
     retry_after: Option<Duration>,
     drain: Duration,
-) -> (Duration, usize, usize) {
+) -> (Duration, usize, Vec<u64>) {
     let root = tempfile::tempdir().unwrap();
     let dest = root.path().join(limit.to_string());
     let mut request = job(&dest, &[PRIMARY], data.len() as u64);
@@ -233,7 +246,7 @@ async fn throttled(
         drain,
         active: Cell::default(),
         recovered: Cell::default(),
-        resumed: Cell::default(),
+        resumed: RefCell::default(),
         rejected: Cell::default(),
         rejections: Cell::default(),
     };
@@ -252,6 +265,6 @@ async fn throttled(
     (
         server.rejected.get().unwrap().elapsed(),
         server.rejections.get(),
-        server.resumed.get(),
+        server.resumed.into_inner(),
     )
 }

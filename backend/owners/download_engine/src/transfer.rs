@@ -167,6 +167,10 @@ impl<Net: Network> Transfer<'_, Net> {
                 ));
         }
     }
+    pub(crate) fn range_endgame(&self) -> bool {
+        self.plan.endgame && self.resources.endgame(self.lane)
+    }
+
     pub(crate) fn hedges_allowed(&self) -> bool {
         !self.resources.limited() && tokio::runtime::Handle::try_current().is_ok()
     }

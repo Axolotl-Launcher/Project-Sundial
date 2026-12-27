@@ -193,7 +193,7 @@ fn a_lone_file_still_gives_new_connections_enough_work_for_a_handshake() {
     let mut plan = Opening::new(&p, 16 * MIB).unwrap();
     plan.size = QUICK;
     let (mut work, mut segments) = group(plan, &p);
-    segments.endgame(true);
+    segments.set_endgame(true);
     assert_eq!(
         plan.assess(&mut work, &segments, Duration::from_millis(900)),
         Decision::Expand(32)
@@ -238,7 +238,7 @@ fn check_layout(mut plan: Opening, p: &Profile, tail: bool) {
         width, total, size, ..
     } = plan;
     let (mut work, mut segments) = group(plan, p);
-    segments.endgame(tail);
+    segments.set_endgame(tail);
     let decision = plan.assess(&mut work, &segments, Duration::from_millis(900));
     assert_eq!(decision, Decision::Expand(width));
     let mut ranges: Vec<_> = segments

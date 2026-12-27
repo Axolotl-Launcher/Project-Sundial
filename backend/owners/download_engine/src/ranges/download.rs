@@ -87,7 +87,6 @@ where
     let budget = transfer.plan.budget;
     let mut cooldown = None;
     let mut demand = ramp.max;
-    let mut endgame = false;
     loop {
         let now = Instant::now();
         let parallelism = ramp.width(
@@ -99,7 +98,7 @@ where
         if parallelism > demand && work.next_delay().is_some() {
             update_demand(share, &mut demand, parallelism);
         }
-        let (slots, allowed) = range_capacity(transfer, parallelism, &mut segments, &mut endgame);
+        let (slots, allowed) = range_capacity(transfer, parallelism, &mut segments);
         // The last scheduled stripe may still be waiting for admission. Its
         // credit must not split an existing range while it waits.
         let can_split = !ramp.staged && budget.can_split(transfer.source);
@@ -289,18 +288,15 @@ fn range_capacity(
     transfer: &Transfer<'_, impl Network>,
     parallelism: usize,
     segments: &mut Segments,
-    endgame: &mut bool,
 ) -> (usize, usize) {
     let share = transfer.share;
     let remaining = transfer.plan.budget.capacity(transfer.source);
     let slots = segments.request_slots(remaining);
-    let tail = transfer.plan.endgame && transfer.resources.endgame(transfer.lane);
-    if tail != *endgame {
-        *endgame = tail;
-        segments.endgame(tail);
-        if let Some(s) = share {
-            s.set_endgame(tail);
-        }
+    let tail = transfer.range_endgame();
+    if segments.set_endgame(tail)
+        && let Some(s) = share
+    {
+        s.set_endgame(tail);
     }
     let allowed = share
         .map_or(parallelism, |share| share.target().max(1))
