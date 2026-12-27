@@ -35,12 +35,13 @@ sha2 = { workspace = true }
 socket2 = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net"] }
 tokio-rustls = { workspace = true }
-tower = { workspace = true }
+tower = { workspace = true, features = ["timeout"] }
 tracing = { workspace = true }
 url = { workspace = true }
 
 [dev-dependencies]
 rcgen = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

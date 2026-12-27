@@ -66,6 +66,54 @@ impl<'a> Fixture<'a> {
             whole_ready: Cell::new(false),
         }
     }
+
+    fn response(
+        &self,
+        first: bool,
+        range: Option<RangeRequest<'_>>,
+    ) -> DownloadResponse<TimedBody> {
+        let range = range.filter(|_| {
+            !matches!(
+                self.mode,
+                Case::IgnoreRange | Case::StalledWhole | Case::UnboundedWhole
+            )
+        });
+        let total = self.data.len() as u64;
+        let interval = range.map_or(
+            ByteRange {
+                start: 0,
+                end: total,
+            },
+            |r| r.interval,
+        );
+        let data = self
+            .data
+            .slice(interval.start as usize..interval.end as usize);
+        let mut returned = interval;
+        if first && self.mode == Case::WrongFirst {
+            returned.start += 1;
+        }
+        DownloadResponse {
+            range: range.map(|_| ResponseRange {
+                interval: returned,
+                total: match self.mode {
+                    Case::StaleTotal if first => total + 1,
+                    Case::StaleTotal | Case::SlowCdn => total - 1,
+                    _ => total,
+                },
+            }),
+            length: Some(interval.end - interval.start),
+            representation: None,
+            body: TimedBody(
+                Some(data),
+                if first && self.mode == Case::StalledWhole {
+                    Duration::from_secs(25)
+                } else {
+                    Duration::from_millis(40)
+                },
+            ),
+        }
+    }
 }
 
 impl Network for Fixture<'_> {
@@ -126,47 +174,7 @@ impl Network for Fixture<'_> {
             tokio::time::sleep(Duration::from_millis(250)).await;
             self.whole_ready.set(true);
         }
-        let range = range.filter(|_| {
-            !matches!(
-                self.mode,
-                Case::IgnoreRange | Case::StalledWhole | Case::UnboundedWhole
-            )
-        });
-        let total = self.data.len() as u64;
-        let interval = range.map_or(
-            ByteRange {
-                start: 0,
-                end: total,
-            },
-            |r| r.interval,
-        );
-        let data = self
-            .data
-            .slice(interval.start as usize..interval.end as usize);
-        let mut returned = interval;
-        if first && self.mode == Case::WrongFirst {
-            returned.start += 1;
-        }
-        Ok(DownloadResponse {
-            range: range.map(|_| ResponseRange {
-                interval: returned,
-                total: match self.mode {
-                    Case::StaleTotal if first => total + 1,
-                    Case::StaleTotal | Case::SlowCdn => total - 1,
-                    _ => total,
-                },
-            }),
-            length: Some(interval.end - interval.start),
-            representation: None,
-            body: TimedBody(
-                Some(data),
-                if first && self.mode == Case::StalledWhole {
-                    Duration::from_secs(25)
-                } else {
-                    Duration::from_millis(40)
-                },
-            ),
-        })
+        Ok(self.response(first, range))
     }
 }
 

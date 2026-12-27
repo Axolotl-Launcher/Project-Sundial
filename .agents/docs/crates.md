@@ -160,10 +160,13 @@ without idle pooling so a reused connection cannot bypass admission.
 For large HTTP/1.1 transfers, a response already streaming during the
 first 450 ms lets peers wait for admission before choosing a connection.
 Peers can reuse idle connections until the window reaches nine or
-the first 450 ms elapse. A warm multiplexed shard waits before sending a
-stream. A rejection wakes pending requests to cancel them. Every connection
+the first 450 ms elapse. A multiplexed shard that has attempted a request
+waits for admission before sending another stream. A 429 can leave a
+reusable connection in a shard that no longer counts as ready. A
+rejection wakes pending requests to cancel them. Every connection
 in setup already holds its applicable file, host, asset and global quotas.
-Time spent waiting for permission to send does not count as a header stall.
+The eight-second connection timeout covers setup. Response deadlines
+and the first-byte health estimate start at send admission.
 
 ### Profiles and ranges
 

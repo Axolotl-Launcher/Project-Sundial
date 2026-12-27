@@ -4,7 +4,9 @@
 //! Allow DNS, TCP and TLS to run while a new connection waits for
 //! its origin's next request slot. The request still owns its normal quotas.
 
-use axlauncher_network_spi::FetchError;
+use std::time::{Duration, Instant};
+
+use axlauncher_network_spi::{FetchError, Phase, TransportFailure};
 use reqwest::ClientBuilder;
 use tokio::sync::watch;
 
@@ -18,10 +20,10 @@ pub(super) fn deferred() -> bool {
         .unwrap_or(false)
 }
 
-// A warm shard may send a new stream without invoking the connector.
-// Check after the first request has released the shard's warm-up lock.
+// A 429 clears the shard's readiness but may leave an idle connection.
+// Only the very first attempt can safely rely on the connector alone.
 pub(super) async fn reuse(slot: &super::Warmup) -> Result<(), FetchError> {
-    if slot.ready.load(std::sync::atomic::Ordering::Acquire) {
+    if slot.used.swap(true, std::sync::atomic::Ordering::AcqRel) {
         wait()
             .await
             .map_err(|error| FetchError::Retryable(error.to_string()))?;
@@ -36,6 +38,34 @@ async fn wait() -> Result<(), watch::error::RecvError> {
         admitted.changed().await?;
     }
     Ok(())
+}
+
+// Both the transport deadline and the health estimate start at admission.
+// Continue polling the connector so DNS and TLS still overlap the wait.
+pub(crate) async fn response<T>(
+    timeout: Duration,
+    request: impl Future<Output = T>,
+) -> (Result<T, FetchError>, Duration) {
+    let mut started = Instant::now();
+    let deadline = async {
+        if deferred() {
+            wait()
+                .await
+                .map_err(|error| FetchError::Retryable(error.to_string()))?;
+            started = Instant::now();
+        }
+        tokio::time::sleep(timeout).await;
+        Err(FetchError::Transport {
+            kind: TransportFailure::Timeout(Phase::Response),
+            detail: "download response timed out".into(),
+        })
+    };
+    let result = tokio::select! {
+        biased;
+        expired = deadline => expired,
+        result = request => Ok(result),
+    };
+    (result, started.elapsed())
 }
 
 pub(super) fn client(builder: ClientBuilder) -> ClientBuilder {

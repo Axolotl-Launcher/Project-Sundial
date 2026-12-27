@@ -18,7 +18,7 @@ use axlauncher_network_spi::{DownloadProtocol, FetchError};
 use reqwest::{Client, ClientBuilder};
 use url::Url;
 
-mod handshake;
+pub(crate) mod handshake;
 
 /// Connection pools per multiplexed file client.
 const SHARDS: usize = 8;
@@ -45,7 +45,9 @@ impl ClientFactory {
             .user_agent(&self.user_agent)
             .redirect(self.policy.redirects())
             .pool_idle_timeout(Duration::from_secs(15 * 60))
-            .connect_timeout(Duration::from_secs(8))
+            // Reqwest's connect_timeout wraps every custom layer, including
+            // our wait for a send slot. Time just the underlying connector.
+            .connector_layer(tower::timeout::TimeoutLayer::new(Duration::from_secs(8)))
     }
 }
 
@@ -229,6 +231,7 @@ struct OriginPool {
 #[derive(Debug, Default)]
 struct Warmup {
     ready: AtomicBool,
+    used: AtomicBool,
     first: tokio::sync::Mutex<()>,
 }
 
@@ -293,7 +296,12 @@ impl OriginPool {
         head: impl AsyncFnOnce(&Client) -> Result<(), ()>,
     ) -> Result<(), ()> {
         let index = self.index(self.next.load(Ordering::Relaxed), shards.len());
-        self.warmups[index].admit(head(&shards[index])).await
+        let slot = &self.warmups[index];
+        slot.admit(async {
+            slot.used.store(true, Ordering::Release);
+            head(&shards[index]).await
+        })
+        .await
     }
 
     async fn send<T>(

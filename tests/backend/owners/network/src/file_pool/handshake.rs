@@ -11,13 +11,18 @@ use tokio::sync::oneshot;
 #[tokio::test]
 async fn a_cold_connection_can_handshake_but_cannot_send_before_admission() {
     for protocol in [DownloadProtocol::Http1, DownloadProtocol::Automatic] {
-        tokio::time::timeout(Duration::from_secs(10), handshake(protocol))
+        tokio::time::timeout(Duration::from_secs(10), handshake(protocol, false))
             .await
             .expect("loopback handshake stalled");
     }
 }
 
-async fn handshake(protocol: DownloadProtocol) {
+#[tokio::test]
+async fn a_connected_socket_can_wait_longer_than_both_network_deadlines() {
+    handshake(DownloadProtocol::Http1, true).await;
+}
+
+async fn handshake(protocol: DownloadProtocol, delay: bool) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/file", listener.local_addr().unwrap());
     let net = ReqwestNetwork::desktop().unwrap();
@@ -38,6 +43,12 @@ async fn handshake(protocol: DownloadProtocol) {
         socket.try_read(&mut [0]).unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock
     );
+    if delay {
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(30)).await;
+        assert!(futures::poll!(&mut request).is_pending());
+        tokio::time::resume();
+    }
     release.send(()).unwrap();
     let (result, ()) = tokio::join!(request, respond(&mut socket));
     result.unwrap();
@@ -120,12 +131,30 @@ async fn idle_socket() {
 
 #[tokio::test]
 async fn a_new_stream_on_a_warm_shard_waits_for_admission() {
+    check_reuse(false).await;
+}
+
+#[tokio::test]
+async fn a_throttled_shard_cannot_reuse_its_connection_before_admission() {
+    check_reuse(true).await;
+}
+
+async fn check_reuse(rejected: bool) {
     use reqwest::Client;
     let net = ReqwestNetwork::desktop().unwrap();
     let pool = &net.files.get().unwrap().http2;
     let url = "https://files.invalid/file";
     for _ in 0..super::super::SHARDS {
-        pool.send(url, async |_: &Client| Ok(())).await.unwrap();
+        let reply = if rejected {
+            Err(FetchError::HttpRetryable {
+                status: 429,
+                retry_after: None,
+            })
+        } else {
+            Ok(())
+        };
+        let result = pool.send(url, async move |_: &Client| reply).await;
+        assert_eq!(result.is_err(), rejected);
     }
     let (release, ready) = oneshot::channel();
     let sent = std::cell::Cell::new(false);
@@ -143,4 +172,38 @@ async fn a_new_stream_on_a_warm_shard_waits_for_admission() {
     release.send(()).unwrap();
     request.await.unwrap();
     assert!(sent.get());
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_sent_requests_time_out_waiting_for_headers() {
+    let net = ReqwestNetwork::desktop().unwrap();
+    let url = "https://queued.invalid/file";
+    let (release, ready) = oneshot::channel();
+    let stream = net.open_tracked(
+        url,
+        None,
+        std::future::pending::<
+            Result<axlauncher_network_spi::DownloadResponse<Option<bytes::Bytes>>, FetchError>,
+        >(),
+    );
+    let admission = async {
+        ready.await.unwrap();
+        Ok::<_, FetchError>(())
+    };
+    let mut request = std::pin::pin!(net.files.prepare(admission, stream));
+    assert!(futures::poll!(&mut request).is_pending());
+    tokio::time::advance(Duration::from_secs(30)).await;
+    assert!(futures::poll!(&mut request).is_pending());
+    release.send(()).unwrap();
+    assert!(futures::poll!(&mut request).is_pending());
+    tokio::time::advance(Duration::from_secs(21)).await;
+    assert!(matches!(
+        futures::poll!(&mut request),
+        std::task::Poll::Ready(Err(FetchError::Transport {
+            kind: axlauncher_network_spi::TransportFailure::Timeout(
+                axlauncher_network_spi::Phase::Response
+            ),
+            ..
+        }))
+    ));
 }

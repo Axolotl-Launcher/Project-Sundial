@@ -157,10 +157,9 @@ async fn send(
             request = request.header(IF_RANGE, tag);
         }
     }
-    let response = tokio::time::timeout(RESPONSE_TIMEOUT, request.send())
-        .await
-        .map_err(|_| timeout(Phase::Response))?
-        .map_err(|error| request_error(error, Phase::Response))?;
+    let (response, _) =
+        crate::file_pool::handshake::response(RESPONSE_TIMEOUT, request.send()).await;
+    let response = response?.map_err(|error| request_error(error, Phase::Response))?;
     let received = response.version();
     let compatible = match version {
         #[compat(
