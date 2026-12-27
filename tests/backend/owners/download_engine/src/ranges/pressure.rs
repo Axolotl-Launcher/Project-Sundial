@@ -16,6 +16,7 @@ struct Origin {
     data: Bytes,
     limit: usize,
     retry_after: Option<Duration>,
+    drain: Duration,
     active: Cell<usize>,
     recovered: Cell<usize>,
     resumed: Cell<usize>,
@@ -85,7 +86,12 @@ impl Network for Origin {
             self.recovered.set(self.recovered.get().max(active));
             self.resumed.set(self.resumed.get() + 1);
         }
-        if active > self.limit {
+        // Some origins keep charging old streams until they process the reset.
+        let draining = self
+            .rejected
+            .get()
+            .is_some_and(|at| at.elapsed() < self.drain);
+        if active > self.limit || draining {
             // A zero-length 429 can beat the accepted response headers.
             sleep(Duration::from_millis(10)).await;
             self.rejections.set(self.rejections.get() + 1);
@@ -176,14 +182,37 @@ fn a_fast_rejection_without_a_wait_hint_still_counts_late_successes() {
     let data = Bytes::from(vec![7; 16 * 1024 * 1024]);
     let digest = sha1_smol::Sha1::from(&data).digest().to_string();
     for hint in [Some(Duration::ZERO), None] {
-        let (time, rejected, _) = paused(throttled(4, &data, &digest, hint));
+        let (time, rejected, _) = paused(throttled(4, &data, &digest, hint, Duration::ZERO));
         assert_eq!(rejected, 1);
         assert!(time < Duration::from_secs(40));
     }
 }
 
+#[test]
+fn an_immediate_retry_leaves_time_for_confirmed_connections_to_retire() {
+    let data = Bytes::from(vec![7; 16 * 1024 * 1024]);
+    let digest = sha1_smol::Sha1::from(&data).digest().to_string();
+    for hint in [Some(Duration::ZERO), None] {
+        let (_, rejected, _) = paused(throttled(
+            5,
+            &data,
+            &digest,
+            hint,
+            Duration::from_millis(850),
+        ));
+        assert_eq!(rejected, 1);
+    }
+}
+
 async fn check_origin(limit: usize, data: &Bytes, digest: &str) -> (Duration, usize, usize) {
-    throttled(limit, data, digest, Some(Duration::from_secs(1))).await
+    throttled(
+        limit,
+        data,
+        digest,
+        Some(Duration::from_secs(1)),
+        Duration::ZERO,
+    )
+    .await
 }
 
 async fn throttled(
@@ -191,6 +220,7 @@ async fn throttled(
     data: &Bytes,
     digest: &str,
     retry_after: Option<Duration>,
+    drain: Duration,
 ) -> (Duration, usize, usize) {
     let root = tempfile::tempdir().unwrap();
     let dest = root.path().join(limit.to_string());
@@ -200,6 +230,7 @@ async fn throttled(
         data: data.clone(),
         limit,
         retry_after,
+        drain,
         active: Cell::default(),
         recovered: Cell::default(),
         resumed: Cell::default(),

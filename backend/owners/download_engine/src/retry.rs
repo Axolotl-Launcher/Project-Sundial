@@ -129,11 +129,15 @@ impl Cooldowns {
             return;
         };
         let mut duration = hint.unwrap_or_else(|| attempts.backoff(None).duration);
-        // An empty 429 can arrive before any of the other response
-        // headers. Give live probes one backoff window to report their
-        // capacity and release the old connections before retrying.
-        if status == TOO_MANY_REQUESTS && active > 1 && peak.is_some() {
-            duration = duration.max(Duration::from_millis(FIRST_BACKOFF_MS));
+        // An empty 429 can beat the successful headers. If streams are
+        // already open, also allow time for their resets to reach the
+        // origin before sending another group at the confirmed width.
+        if status == TOO_MANY_REQUESTS
+            && active > 1
+            && let Some(accepted) = &peak
+        {
+            let windows = 1 + u64::from(accepted.peak() > 0);
+            duration = duration.max(Duration::from_millis(FIRST_BACKOFF_MS * windows));
         }
         let mut limits = self.limits();
         limits.retain(|_, limit| limit.active());
