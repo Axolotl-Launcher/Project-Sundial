@@ -5,7 +5,7 @@
 # Never edit a number by hand without the matching code change.
 schema_version = 1
 counter_version = 18
-measured_at = "7b68bfb1ae0052445c198ec880c95588d01058ed"
+measured_at = "f58f8403ee5d49b0c0fe95f64f71425895ce2199"
 
 # --- ceiling: must stay <= baseline ---
 allow_expect_total = 14
@@ -33,12 +33,12 @@ panic_family_total = 167
 prod_unreachable = 4
 ignored_tests = 5
 todo_markers = 0
-files_at_or_above_400 = 43
+files_at_or_above_400 = 42
 files_at_or_above_450 = 16
 files_at_or_above_480 = 4
 files_over_500 = 0
-duplicate_crate_names = 114
-duplicate_extra_versions = 138
+duplicate_crate_names = 110
+duplicate_extra_versions = 134
 ts_eslint_disable = 0
 ts_expect_error = 0
 ts_ignore = 0
