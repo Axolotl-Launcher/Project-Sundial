@@ -190,11 +190,13 @@ impl Opening {
         let paired = (PAIR_MIN..=128 * KIB).contains(&fastest) && head.min(warm) >= PAIR_MIN;
         // A late handshake skews total bytes. Look for two records of
         // progress on each stream since the previous sample, allowing
-        // for headers and a record boundary.
+        // for headers and a record boundary. Require the later peer to
+        // have caught up to a third of the leader before trusting a burst.
         let (low, high) = self.gains(head, warm);
         let limited = self.width >= 32
             && (64 * KIB..=256 * KIB).contains(&fastest)
             && previous > 0
+            && head.min(warm) + KIB >= fastest / 3
             && low + KIB >= 32 * KIB
             && high <= low * 2 + 16 * KIB;
         if paired || limited {

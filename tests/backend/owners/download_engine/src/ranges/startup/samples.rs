@@ -58,6 +58,10 @@ fn comparable_recent_progress_can_open_the_second_group_at_six_hundred_ms() {
 fn one_accelerating_or_stalled_peer_cannot_open_the_second_group() {
     let mut plan = Opening::new(&policy(32), 16 * MIB).unwrap();
     for (previous, sample) in [
+        // Two records on a late handshake can look like a matching
+        // interval while the other stream has already delivered eight.
+        ([64, 0], [128, 32, 0, 0, 0]),
+        ([0, 64], [32, 128, 0, 0, 0]),
         ([48, 16], [160, 64, 0, 0, 0]),
         ([80, 16], [144, 16, 0, 0, 0]),
         ([96, 16], [96, 160, 0, 0, 0]),
