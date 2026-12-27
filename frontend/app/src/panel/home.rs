@@ -29,6 +29,7 @@ mod scroll;
 mod servers;
 mod stats;
 mod sticky;
+mod titles;
 mod widgets;
 
 pub(super) type OpenArticle = std::rc::Rc<dyn Fn(&str, &mut Window, &mut axlauncher_ui::App)>;
@@ -119,11 +120,13 @@ pub(super) struct HomeState {
     widgets: WidgetLayout,
     stats: stats::Stats,
     scroll: scroll::Scroll,
+    titles: titles::Titles,
 }
 
 impl HomeState {
     pub(super) fn reset_scroll(&mut self) {
         self.scroll.reset();
+        self.titles = titles::Titles::default();
     }
 
     pub(super) fn new(cx: &mut axlauncher_ui::App) -> Self {
@@ -136,6 +139,7 @@ impl HomeState {
             widgets: WidgetLayout::default(),
             stats: stats::Stats::default(),
             scroll: scroll::Scroll::default(),
+            titles: titles::Titles::default(),
         }
     }
 }
@@ -151,6 +155,10 @@ struct Geometry {
 }
 
 impl Geometry {
+    fn heading_top(self) -> Pixels {
+        px(if self.inset < INSET { 40. } else { 84. })
+    }
+
     fn section(self, window: &Window) -> (Div, Pixels) {
         let layout = axlauncher_ui::PageLayout::new(window);
         let inset = self.inset.max(SWITCHER_END + SWITCHER_CELL + px(16.));
@@ -232,7 +240,7 @@ impl RootView {
             sections,
         } = self.home.scroll.frame(window, cx);
         let sections = sections
-            .child(self.home_hero(geometry, progress, browse, cx))
+            .child(self.home_hero(geometry, progress, browse, window, cx))
             .child(self.home_info(geometry, window, cx))
             .child(self.home_news(open, geometry, news_visible, window, cx));
         div()
@@ -297,6 +305,7 @@ impl RootView {
         geometry: Geometry,
         cx: &mut Context<'_, Self>,
     ) {
+        self.close_titles(cx);
         let update = self
             .home
             .scroll

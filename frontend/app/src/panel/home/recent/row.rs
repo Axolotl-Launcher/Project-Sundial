@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The hover state and fade of a recent row and its play action.
+//! The hover state and fade of a Quick Play row and its play action.
 
 use axlauncher_ui as gpui;
 use axlauncher_ui::prelude::*;
@@ -10,14 +10,13 @@ use axlauncher_ui::{
 };
 
 #[derive(IntoElement)]
-pub(super) struct RecentRow {
+pub(super) struct QuickRow {
     pub(super) row: Stateful<Div>,
     pub(super) action: Div,
     pub(super) group: SharedString,
-    pub(super) selected: bool,
 }
 
-impl axlauncher_ui::RenderOnce for RecentRow {
+impl axlauncher_ui::RenderOnce for QuickRow {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         use axlauncher_ui::kit::base::{Transition, TransitionState};
         let hover = window.use_keyed_state(
@@ -39,11 +38,7 @@ impl axlauncher_ui::RenderOnce for RecentRow {
                 cx,
             )
             .value;
-        let opacity = if self.selected {
-            0.52 + 0.10 * amount
-        } else {
-            0.72 * amount
-        };
+        let opacity = 0.72 * amount;
         self.row
             .bg(SurfaceLevels::current(cx).raised.opacity(opacity))
             .child(
