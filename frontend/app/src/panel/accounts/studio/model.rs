@@ -219,5 +219,8 @@ fn has_wings(image: &RgbaImage) -> bool {
 }
 
 static DEFAULT_WINGS: LazyLock<RgbaImage> = LazyLock::new(|| {
-    texture::bundled("entity/elytra.png").unwrap_or_else(|| RgbaImage::new(64, 32))
+    texture::bundled("entity/elytra.png").unwrap_or_else(|| {
+        tracing::error!("bundled entity/elytra.png is missing or invalid");
+        RgbaImage::new(64, 32)
+    })
 });
