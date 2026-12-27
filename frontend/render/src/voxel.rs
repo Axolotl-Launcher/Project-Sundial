@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Compact world-space block surfaces with a tiled atlas and camera-relative projection.
-use super::{Gpu, Viewport, active_gpu, pipeline::Pipeline};
+use super::{
+    Gpu, Viewport, active_gpu,
+    pipeline::{Culling, Pipeline},
+};
 use bytemuck::{Pod, Zeroable};
 use std::sync::Arc;
 use wgpu::*;
@@ -206,7 +209,11 @@ impl World {
                 attributes: &vertex_attr_array![0=>Sint32x3,1=>Uint8x4,2=>Uint16x2],
             };
             let shader = include_wgsl!("shaders/voxel.wgsl");
-            gpu.bind_atlas::<Uniforms>(gpu.pipeline(shader, layout, 1, transparent), side, atlas)
+            gpu.bind_atlas::<Uniforms>(
+                gpu.pipeline(shader, layout, 1, transparent, Culling::Back),
+                side,
+                atlas,
+            )
         };
         Some(Self {
             solid: pipeline(false)?,
