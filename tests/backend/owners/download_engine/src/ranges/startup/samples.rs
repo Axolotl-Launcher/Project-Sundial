@@ -89,3 +89,35 @@ fn the_probe_does_not_leave_half_a_fast_file_on_one_stream() {
         }
     }
 }
+
+#[test]
+fn the_last_connections_in_a_wide_opening_get_less_work_to_finish() {
+    // Equal bytes per slot, but twice as many waves of response headers.
+    let mut previous = None;
+    for width in [32, 48, 64] {
+        let p = policy(width);
+        let mut plan = Opening::new(&p, width as u64 * MIB).unwrap();
+        let (mut work, mut segments) = group(plan, &p);
+        segments.endgame(true);
+        assert_eq!(
+            plan.assess(&mut work, &segments, Duration::from_millis(900)),
+            Decision::Expand(width)
+        );
+        let lengths = std::iter::from_fn(|| work.next())
+            .map(|item| item.interval())
+            .map(|r| r.end - r.start)
+            .collect::<Vec<_>>();
+        assert_eq!(lengths.len(), width - GROUP);
+        assert!(lengths.windows(2).all(|pair| pair[0] >= pair[1]));
+        let first = lengths[0];
+        let last = *lengths.last().unwrap();
+        assert!(last >= segments.opening_floor());
+        if let Some((long, short)) = previous {
+            assert!(first > long && last < short, "{width}: {lengths:?}");
+        }
+        if width == 64 {
+            assert!(first - last >= MIB);
+        }
+        previous = Some((first, last));
+    }
+}

@@ -274,8 +274,8 @@ fn no_split_may_reopen_a_protected_prefix_or_race_a_closed_stream() {
     let original = group.iter().map(|s| s.request()).collect::<Vec<_>>();
     group[0].record_written_for_test(4 * MIB);
     group[1].prevent_split();
-    release(&mut work, &group[0], 32, p.min_split, 128 * KIB, 0);
-    release(&mut work, &group[1], 14, p.min_split, 128 * KIB, 1);
+    release(&mut work, &group[0], 32, p.min_split, 384 * KIB, 112 * KIB);
+    release(&mut work, &group[1], 14, p.min_split, 320 * KIB, 112 * KIB);
     assert!(work.next().is_none());
     assert_eq!(group[0].remaining().end, original[0].end);
     assert_eq!(group[1].remaining().end, original[1].end);

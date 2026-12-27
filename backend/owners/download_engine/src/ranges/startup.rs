@@ -147,8 +147,18 @@ impl Opening {
             216 * KIB
         };
         let step = step.clamp(96 * KIB, lead);
+        // A wider plan must cross more groups of four admissions. Give
+        // the earlier stripes extra work in proportion to the number
+        // of slots selected for this transfer.
+        let spread = step * 7 / 8 + step * width.saturating_sub(32) as u64 / 32;
+        let minimum = segments.opening_floor();
         for (i, (stream, count)) in group.iter().zip(self.shares(width)).enumerate() {
-            release(work, stream, count, segments.opening_floor(), step, i);
+            let head_start = match i {
+                0 => 3 * step,
+                1 => 5 * step / 2,
+                _ => 2 * step,
+            };
+            release(work, stream, count, minimum, head_start, spread);
         }
         work.longest_first();
         decision
@@ -295,25 +305,20 @@ fn release(
     stream: &SegmentActivity,
     count: usize,
     minimum: u64,
-    step: u64,
-    index: usize,
+    head_start: u64,
+    spread: u64,
 ) {
     if count < 2 {
         return;
     }
     let range = stream.request();
     let length = range.end - range.start;
-    let lead = match index {
-        0 => 3 * step,
-        1 => 5 * step / 2,
-        _ => 2 * step,
-    };
-    let retained =
-        (length / count as u64 + lead).min(length.saturating_sub((count - 1) as u64 * minimum));
+    let retained = (length / count as u64 + head_start)
+        .min(length.saturating_sub((count - 1) as u64 * minimum));
     let Some(tail) = stream.split(range.start + retained) else {
         return;
     };
-    stagger(work, tail, count - 1, minimum, step * 7 / 8);
+    stagger(work, tail, count - 1, minimum, spread);
 }
 
 // Each successive group waits for the preceding responses. Shift some
