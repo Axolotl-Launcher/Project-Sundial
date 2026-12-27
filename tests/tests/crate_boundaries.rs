@@ -67,6 +67,8 @@ fn provider_contract(package: &str) -> bool {
 
 fn core_system(directory: &Path) -> bool {
     directory == Path::new("backend/workers/host")
+        || directory == Path::new("backend/owners/lab/schematic")
+        || directory == Path::new("backend/owners/lab/seed_map")
         || directory.parent().is_some_and(|parent| {
             [
                 "backend/contracts",
@@ -108,6 +110,7 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
         "axlauncher_attributes"
         | "axlauncher_domain"
         | "axlauncher_event"
+        | "axlauncher_schematic"
         | "axlauncher_install_marker"
         | "axlauncher_ui"
         | "axlauncher_render"

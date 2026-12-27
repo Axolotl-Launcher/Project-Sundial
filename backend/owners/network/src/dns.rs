@@ -11,13 +11,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use axlauncher_network_spi::FetchError;
-use futures::StreamExt;
-use futures::stream;
+use futures::{StreamExt, stream};
 use hickory_proto::op::{Message, MessageType, OpCode, Query, ResponseCode};
 use hickory_proto::rr::{Name, RData, RecordType};
 use reqwest::dns::{Addrs, Name as HttpName, Resolve, Resolving};
 use reqwest::{Client, Url};
 
+pub(super) mod address;
 pub(super) mod download;
 
 const DOH_CONTENT_TYPE: &str = "application/dns-message";

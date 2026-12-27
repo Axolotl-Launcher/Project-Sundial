@@ -225,6 +225,11 @@ impl Entry {
     }
 
     fn snapshot(&self, id: TaskId) -> TaskSnapshot {
+        debug_assert_eq!(
+            self.state.is_finished(),
+            self.finished.is_some(),
+            "download task state and completion timestamp must settle together"
+        );
         let stages = self
             .stages
             .iter()
@@ -247,6 +252,17 @@ impl Entry {
         for stage in &mut self.stages {
             stage.settle(outcome);
         }
+        debug_assert!(
+            self.state.is_finished() && self.finished.is_some(),
+            "a finished download task must carry a terminal state and timestamp"
+        );
+        debug_assert!(
+            self.stages.iter().all(|stage| matches!(
+                stage.state,
+                StageState::Done | StageState::Skipped | StageState::Failed
+            )),
+            "a finished download task must settle every stage"
+        );
         Metrics::global()
             .counter(match outcome {
                 TaskOutcome::Completed => "download.tasks.completed",

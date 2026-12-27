@@ -20,7 +20,7 @@ fn launching_without_an_account_asks_for_one_without_starting_the_game() {
     while cx.update(|cx| {
         view.update(cx, |view, cx| {
             let entry = view.instances.find(&directory).unwrap();
-            view.launch_button_disabled(entry, cx)
+            view.launch_block(entry, cx).is_some()
         })
     }) {
         assert!(Instant::now() < deadline, "launch button stayed disabled");

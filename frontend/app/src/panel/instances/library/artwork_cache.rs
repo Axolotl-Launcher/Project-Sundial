@@ -5,14 +5,16 @@ use axlauncher_core::desktop::{
     instance_model::{Instance, InstanceId},
     instance_queries::{ArtworkImage, InstanceArt},
 };
-use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     AnyElement, App, Div, FontWeight, Image, ImageFormat, Img, IntoElement, ObjectFit, Pixels, div,
     img, library, project_cover, px,
 };
+use axlauncher_ui::{RenderImage, Task, defer_drop_image, kit::base::ElementExt as _, prelude::*};
 use std::{
-    collections::{HashMap, HashSet, hash_map::Entry},
+    cell::RefCell,
+    collections::{HashMap, HashSet},
     path::PathBuf,
+    rc::Rc,
     sync::Arc,
 };
 
@@ -41,8 +43,8 @@ fn banner_cover(image: Option<Img>) -> Div {
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(super) struct ArtKey {
-    id: InstanceId,
-    directory: PathBuf,
+    pub(super) id: InstanceId,
+    pub(super) directory: PathBuf,
     pub(super) kind: InstanceArt,
 }
 
@@ -59,60 +61,83 @@ impl ArtKey {
 #[derive(Default)]
 pub(super) struct Artwork {
     entries: HashMap<ArtKey, ArtState>,
+    visible: Rc<RefCell<Vec<ArtKey>>>,
+    notified: bool,
 }
 
 #[derive(Default)]
 pub(super) struct ArtState {
     image: Option<CachedImage>,
-    busy: bool,
+    operation: Option<Rc<()>>,
+    reading: Option<Task<()>>,
     error: Option<String>,
 }
 
-enum CachedImage {
-    Custom(Arc<Image>),
-    Pack(Arc<Image>),
+pub(super) struct Request {
+    key: ArtKey,
+    token: Rc<()>,
 }
 
-impl From<ArtworkImage> for CachedImage {
-    fn from(source: ArtworkImage) -> Self {
-        let png = |bytes| Arc::new(Image::from_bytes(ImageFormat::Png, bytes));
-        match source {
-            ArtworkImage::Custom(bytes) => Self::Custom(png(bytes)),
-            ArtworkImage::Pack(bytes) => Self::Pack(png(bytes)),
-        }
+pub(super) struct CachedImage {
+    custom: bool,
+    pixels: Arc<Decoded>,
+}
+
+struct Decoded {
+    id: u64,
+    image: Arc<RenderImage>,
+}
+
+impl CachedImage {
+    pub(super) fn decode(
+        source: ArtworkImage,
+        renderer: axlauncher_ui::SvgRenderer,
+    ) -> Result<Self, String> {
+        let (custom, bytes) = match source {
+            ArtworkImage::Custom(bytes) => (true, bytes),
+            ArtworkImage::Pack(bytes) => (false, bytes),
+        };
+        let png = Image::from_bytes(ImageFormat::Png, bytes);
+        let image = png.to_image_data(renderer).map_err(|e| e.to_string())?;
+        Ok(Self {
+            custom,
+            pixels: Arc::new(Decoded {
+                id: png.id(),
+                image,
+            }),
+        })
     }
 }
 
 impl ArtState {
     pub(super) fn busy(&self) -> bool {
-        self.busy
+        self.operation.is_some()
     }
+
     pub(super) fn can_reset(&self) -> bool {
-        matches!(self.image, Some(CachedImage::Custom(_))) || self.error.is_some()
+        self.image.as_ref().is_some_and(|image| image.custom) || self.error.is_some()
     }
+
     pub(super) fn error(&self) -> Option<&str> {
         self.error.as_deref()
     }
-    fn begin_edit(&mut self) -> bool {
-        if self.busy {
-            return false;
+
+    fn retain(&mut self, visible: bool, cx: &mut App) -> bool {
+        if visible || (self.busy() && self.reading.is_none()) {
+            return true;
         }
-        self.busy = true;
-        true
+        self.release(cx);
+        false
     }
 
-    fn finish(&mut self, result: Option<Result<Option<ArtworkImage>, String>>) {
-        self.busy = false;
-        let Some(result) = result else { return };
-        let image = match result {
-            Ok(image) => image,
-            Err(error) => {
-                self.error = Some(error);
-                return;
-            }
-        };
-        self.error = None;
-        self.image = image.map(CachedImage::from);
+    fn release(&mut self, cx: &mut App) {
+        if let Some(last) = self
+            .image
+            .take()
+            .and_then(|image| Arc::into_inner(image.pixels))
+        {
+            defer_drop_image(last.image, cx);
+        }
     }
 }
 
@@ -121,62 +146,142 @@ impl Artwork {
         self.entries.get(&ArtKey::new(entry, kind))
     }
 
-    pub(super) fn begin_edit(&mut self, entry: &Instance, kind: InstanceArt) -> Option<ArtKey> {
+    pub(super) fn begin_edit(&mut self, entry: &Instance, kind: InstanceArt) -> Option<Request> {
         let key = ArtKey::new(entry, kind);
-        self.entries
-            .entry(key.clone())
-            .or_default()
-            .begin_edit()
-            .then_some(key)
+        let state = self.entries.entry(key.clone()).or_default();
+        if state.busy() {
+            return None;
+        }
+        let token = Rc::new(());
+        state.operation = Some(token.clone());
+        Some(Request { key, token })
     }
 
+    pub(super) fn begin_frame(&mut self) {
+        self.notified = false;
+    }
+
+    /// Only the first accepted completion in a frame needs to request another draw.
     pub(super) fn complete(
         &mut self,
-        key: ArtKey,
-        result: Option<Result<Option<ArtworkImage>, String>>,
-    ) {
-        if let Some(art) = self.entries.get_mut(&key) {
-            art.finish(result);
+        request: Request,
+        mut result: Option<Result<Option<CachedImage>, String>>,
+        cx: &mut App,
+    ) -> bool {
+        if let Some(Ok(Some(image))) = &mut result {
+            self.share(image);
         }
-    }
-
-    pub(super) fn requests<'a>(
-        &mut self,
-        entries: impl Iterator<Item = &'a Instance>,
-    ) -> Vec<(ArtKey, Instance)> {
-        let mut requests = Vec::new();
-        let mut current = HashSet::new();
-        for entry in entries {
-            current.insert((entry.id(), entry.location().directory()));
-            self.queue_art(entry, &mut requests);
-        }
-        self.entries
-            .retain(|key, art| current.contains(&(key.id, key.directory.as_path())) || art.busy());
-        requests
-    }
-
-    fn reserve(&mut self, key: ArtKey) -> bool {
-        let Entry::Vacant(slot) = self.entries.entry(key) else {
+        let Some(state) = self.entries.get_mut(&request.key) else {
             return false;
         };
-        slot.insert(ArtState {
-            busy: true,
-            ..Default::default()
-        });
-        true
+        if !state
+            .operation
+            .as_ref()
+            .is_some_and(|token| Rc::ptr_eq(token, &request.token))
+        {
+            return false;
+        }
+        state.operation = None;
+        state.reading = None;
+        match result {
+            None => (),
+            Some(Err(error)) => state.error = Some(error),
+            Some(Ok(image)) => {
+                state.error = None;
+                state.release(cx);
+                state.image = image;
+            }
+        }
+        !std::mem::replace(&mut self.notified, true)
     }
 
-    fn queue_art(&mut self, entry: &Instance, requests: &mut Vec<(ArtKey, Instance)>) {
-        for kind in [InstanceArt::Icon, InstanceArt::Cover] {
-            let key = ArtKey::new(entry, kind);
-            requests.extend(self.reserve(key.clone()).then(|| (key, entry.clone())));
+    fn share(&self, image: &mut CachedImage) {
+        // Identical pack artwork shares pixels, never edit state.
+        let mut cached = self
+            .entries
+            .values()
+            .filter_map(|state| state.image.as_ref());
+        if let Some(other) = cached.find(|other| other.pixels.id == image.pixels.id) {
+            image.pixels = other.pixels.clone();
         }
     }
 
-    fn image(&self, entry: &Instance, kind: InstanceArt) -> Option<Arc<Image>> {
-        let state = self.state(entry, kind)?;
-        let (CachedImage::Custom(image) | CachedImage::Pack(image)) = state.image.as_ref()?;
-        Some(image.clone())
+    pub(super) fn track<E: ParentElement>(
+        &self,
+        element: E,
+        entry: &Instance,
+        kind: InstanceArt,
+    ) -> E {
+        self.watch(element, ArtKey::new(entry, kind))
+    }
+
+    fn watch<E: ParentElement>(&self, element: E, key: ArtKey) -> E {
+        let visible = self.visible.clone();
+        element.on_prepaint(move |bounds, window, _| {
+            visible.borrow_mut().extend(
+                bounds
+                    .intersects(&window.content_mask().bounds)
+                    .then_some(key),
+            );
+        })
+    }
+
+    pub(super) fn require(&self, entry: &Instance, kind: InstanceArt) {
+        self.visible.borrow_mut().push(ArtKey::new(entry, kind));
+    }
+
+    pub(super) fn reconcile(&mut self, cx: &mut App) -> Vec<ArtKey> {
+        let mut visible = self.visible.take();
+        let mut seen = HashSet::new();
+        visible.retain(|key| seen.insert(key.clone()));
+        self.retain(&seen, cx);
+        let reading = self
+            .entries
+            .values()
+            .filter(|state| state.reading.is_some())
+            .count();
+        visible.retain(|key| !self.entries.contains_key(key));
+        visible.truncate(4_usize.saturating_sub(reading));
+        visible
+    }
+
+    pub(super) fn read(
+        &mut self,
+        entry: &Instance,
+        kind: InstanceArt,
+        start: impl FnOnce(Request) -> Task<()>,
+    ) {
+        if let Some(request) = self.begin_edit(entry, kind) {
+            let key = request.key.clone();
+            self.entries.entry(key).or_default().reading = Some(start(request));
+        }
+    }
+
+    pub(super) fn clear(&mut self, cx: &mut App) {
+        for (_, mut state) in self.entries.drain() {
+            state.release(cx);
+        }
+    }
+
+    pub(super) fn invalidate(&mut self, cx: &mut App) {
+        self.visible.borrow_mut().clear();
+        self.retain(&HashSet::new(), cx);
+    }
+
+    fn retain(&mut self, visible: &HashSet<ArtKey>, cx: &mut App) {
+        self.entries
+            .retain(|key, state| state.retain(visible.contains(key), cx));
+    }
+
+    fn image(&self, entry: &Instance, kind: InstanceArt) -> Option<Arc<RenderImage>> {
+        Some(
+            self.state(entry, kind)?
+                .image
+                .as_ref()?
+                .pixels
+                .image
+                .clone(),
+        )
     }
 
     pub(super) fn instance_art(&self, entry: &Instance, large: bool, cx: &App) -> (Div, Div) {
@@ -186,7 +291,10 @@ impl Artwork {
         } else {
             project_cover(image, cx)
         };
-        (cover, self.instance_badge(entry, large, cx))
+        (
+            self.track(cover, entry, InstanceArt::Cover),
+            self.instance_badge(entry, large, cx),
+        )
     }
 
     pub(super) fn cover(&self, entry: &Instance) -> Option<Img> {
@@ -198,7 +306,7 @@ impl Artwork {
         let icon = self.image(entry, InstanceArt::Icon).map(img);
         let initials = initials(entry);
         let radius = px(if large { 18. } else { 16. });
-        div()
+        let badge = div()
             .size(px(if large { 82. } else { 56. }))
             .rounded(radius)
             .flex_shrink_0()
@@ -217,27 +325,35 @@ impl Artwork {
             .font_weight(FontWeight::BOLD)
             .text_size(px(if large { 28. } else { 19. }))
             .when(icon.is_none(), |v| v.child(initials))
-            .children(icon.map(|image| rounded_image(image, radius - px(2.))))
+            .children(icon.map(|image| rounded_image(image, radius - px(2.))));
+        self.track(badge, entry, InstanceArt::Icon)
     }
 
-    pub(super) fn picker_art(&self, entry: &Instance) -> impl Fn(&App) -> AnyElement + use<> {
-        let icon = self.image(entry, InstanceArt::Icon);
+    pub(super) fn picker_art(entry: &Instance) -> impl Fn(&Self, &App) -> AnyElement + use<> {
+        let key = ArtKey::new(entry, InstanceArt::Icon);
         let letters = initials(entry);
-        move |cx| {
-            div()
-                .size(px(36.))
-                .flex_shrink_0()
-                .rounded(px(9.))
-                .bg(axlauncher_ui::SurfaceLevels::current(cx).floor)
-                .flex()
-                .items_center()
-                .justify_center()
-                .font_weight(FontWeight::BOLD)
-                .text_sm()
-                .when(icon.is_none(), |well| well.child(letters.clone()))
-                .children(icon.clone().map(|image| rounded_image(img(image), px(9.))))
-                .into_any_element()
-        }
+        move |art, cx| art.picker_tile(&key, &letters, cx)
+    }
+
+    fn picker_tile(&self, key: &ArtKey, letters: &str, cx: &App) -> AnyElement {
+        let icon = self
+            .entries
+            .get(key)
+            .and_then(|state| state.image.as_ref())
+            .map(|image| image.pixels.image.clone());
+        let tile = div()
+            .size(px(36.))
+            .flex_shrink_0()
+            .rounded(px(9.))
+            .bg(axlauncher_ui::SurfaceLevels::current(cx).floor)
+            .flex()
+            .items_center()
+            .justify_center()
+            .font_weight(FontWeight::BOLD)
+            .text_sm()
+            .when(icon.is_none(), |well| well.child(letters.to_owned()))
+            .children(icon.map(|image| rounded_image(img(image), px(9.))));
+        self.watch(tile, key.clone()).into_any_element()
     }
 }
 

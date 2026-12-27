@@ -5,8 +5,10 @@
 
 use std::convert::Infallible;
 use std::num::{NonZeroU32, NonZeroU64, NonZeroUsize};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
-use std::time::Instant;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use axlauncher_download_engine::DownloadEngine;
 use axlauncher_download_spi::{
@@ -24,6 +26,11 @@ mod engine_thread;
 
 /// Recently used route networks; each keeps its pooled connections warm.
 const ROUTE_CACHE_LIMIT: usize = 8;
+/// A cancelled preparation must release its locks even if an engine task stops reporting.
+#[cfg(not(test))]
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
+#[cfg(test)]
+const DRAIN_TIMEOUT: Duration = Duration::from_millis(50);
 
 static ROUTES: Mutex<Vec<((Route, DnsResolution), ReqwestNetwork)>> = Mutex::new(Vec::new());
 
@@ -210,7 +217,12 @@ impl Downloads {
     ) -> Result<(), DownloadFailure> {
         let (reply, result) = tokio::sync::oneshot::channel();
         let (drained, wait) = mpsc::channel();
-        let mut transfer = TransferReply { result, wait };
+        let gate = Arc::new(CommitGate::new());
+        let mut transfer = TransferReply {
+            result,
+            wait,
+            gate: Arc::clone(&gate),
+        };
         engine_thread::submit(engine_thread::Request {
             route: self.route.clone(),
             job: engine_thread::OwnedJob::new(&job, self.route.sources(&job)),
@@ -219,6 +231,7 @@ impl Downloads {
             written,
             reply,
             drained,
+            gate,
         })?;
         (&mut transfer.result)
             .await
@@ -229,16 +242,83 @@ impl Downloads {
 struct TransferReply {
     result: tokio::sync::oneshot::Receiver<Result<(), DownloadFailure>>,
     wait: mpsc::Receiver<Infallible>,
+    gate: Arc<CommitGate>,
+}
+
+impl TransferReply {
+    fn drain_preparation(&mut self) {
+        match self.wait.recv_timeout(DRAIN_TIMEOUT) {
+            Ok(never) => match never {},
+            Err(RecvTimeoutError::Disconnected) => (),
+            Err(RecvTimeoutError::Timeout) => {
+                tracing::warn!(
+                    timeout_ms = DRAIN_TIMEOUT.as_millis(),
+                    "A cancelled download did not drain before the deadline; its commit gate is closed"
+                );
+            }
+        }
+    }
+
+    fn drain_commit(&mut self) {
+        if let Ok(never) = self.wait.recv() {
+            match never {}
+        }
+    }
 }
 
 impl Drop for TransferReply {
     fn drop(&mut self) {
         // The independent engine thread can drain while this caller still
         // holds its file locks, even if the async download future is dropped.
+        // Abandoning a preparation closes the commit gate permanently, so its
+        // wait can be bounded; a commit that already began keeps the caller
+        // until the engine drains so install locks cannot outlive the write.
         self.result.close();
-        if let Ok(never) = self.wait.recv() {
-            match never {}
+        let abandoned = self.gate.abandon();
+        if abandoned || !self.gate.is_committing() {
+            self.drain_preparation();
+        } else {
+            self.drain_commit();
         }
+    }
+}
+
+const GATE_OPEN: u8 = 0;
+const GATE_COMMITTING: u8 = 1;
+const GATE_ABANDONED: u8 = 2;
+
+/// Coordinates abandoning a transfer's preparation with beginning its commit.
+pub(super) struct CommitGate(AtomicU8);
+
+impl CommitGate {
+    pub(super) fn new() -> Self {
+        Self(AtomicU8::new(GATE_OPEN))
+    }
+
+    pub(super) fn begin(&self) -> bool {
+        self.0
+            .compare_exchange(
+                GATE_OPEN,
+                GATE_COMMITTING,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .is_ok()
+    }
+
+    pub(super) fn abandon(&self) -> bool {
+        self.0
+            .compare_exchange(
+                GATE_OPEN,
+                GATE_ABANDONED,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .is_ok()
+    }
+
+    pub(super) fn is_committing(&self) -> bool {
+        self.0.load(Ordering::Acquire) == GATE_COMMITTING
     }
 }
 

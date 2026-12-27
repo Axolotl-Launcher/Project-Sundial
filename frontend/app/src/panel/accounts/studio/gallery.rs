@@ -248,6 +248,7 @@ impl AccountsPanel {
             .flex_wrap()
             .flex_shrink_0()
             .py_3()
+            .pl_1()
             .pr(inset);
         if choice.is_some()
             && let Some(slim) = self.appearance.studio.read(cx).arm_model()

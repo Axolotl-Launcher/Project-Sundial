@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use axlauncher_ui::{ClipboardItem, Div, px};
+use axlauncher_ui::{ClipboardItem, Div, NotificationType, WindowExt, px, quiet_toast};
 use rooms::Active;
 
-impl RootView {
+impl RoomsPanel {
     pub(super) fn room_active(&self, view: &Snapshot, cx: &Context<'_, Self>) -> AnyElement {
         let Some(active) = view.active.as_ref() else {
             return div().into_any_element();
@@ -70,7 +70,7 @@ impl RootView {
     }
 
     fn join_guide(&self, cx: &App) -> Div {
-        let finish = match self.rooms.provider {
+        let finish = match self.provider {
             Provider::Terracotta => "rooms.guide-terracotta",
             Provider::Sakura => "rooms.guide-sakura",
         };
@@ -135,29 +135,31 @@ impl RootView {
     fn copy_room(key: &'static str, value: String, cx: &Context<'_, Self>) -> Button {
         Self::room_action(key, true, cx)
             .icon(DesignIcon::Copy)
-            .on_click(cx.listener(move |v, _, _, cx| {
+            .on_click(move |_, window, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(value.clone()));
-                v.show_operation_success(tr(cx, "rooms.copied").to_owned());
-                cx.notify();
-            }))
+                window.push_notification(
+                    quiet_toast(NotificationType::Success, tr(cx, "rooms.copied"), cx),
+                    cx,
+                );
+            })
     }
 
     fn confirm_end(&mut self, immediate: bool, cx: &mut Context<'_, Self>) {
         if immediate {
             rooms::stop(&self.events);
         } else {
-            self.rooms.ending = true;
+            self.ending = true;
         }
         cx.notify();
     }
     fn end_controls(&self, host: bool, cx: &Context<'_, Self>) -> AnyElement {
         let key = if host { "rooms.end" } else { "rooms.leave" };
-        let confirm = host && self.rooms.ending;
+        let confirm = host && self.ending;
         let stop = Self::room_action(key, confirm, cx)
             .on_click(cx.listener(move |v, _, _, cx| v.confirm_end(!host || confirm, cx)));
         let cancel =
             Self::room_action("rooms.cancel", false, cx).on_click(cx.listener(|v, _, _, cx| {
-                v.rooms.ending = false;
+                v.ending = false;
                 cx.notify();
             }));
         h_flex()

@@ -5,7 +5,10 @@
 use super::{Screenshots, timeline::Row};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{AnyElement, App, Context, Image, ImageFormat, ObjectFit, Task, div, img};
+use axlauncher_ui::{
+    AnyElement, App, Context, Image, ImageFormat, ObjectFit, RenderImage, Task, defer_drop_image,
+    div, img,
+};
 use std::{
     collections::{BTreeMap, BTreeSet},
     sync::Arc,
@@ -14,15 +17,32 @@ use std::{
 #[derive(Default)]
 pub(super) struct Thumbnails {
     pending: BTreeMap<usize, Task<()>>,
-    ready: BTreeMap<usize, Option<Arc<Image>>>,
+    ready: BTreeMap<usize, Option<Arc<RenderImage>>>,
     previous: BTreeSet<usize>,
+}
+
+impl Thumbnails {
+    pub(super) fn clear(&mut self, cx: &mut App) {
+        for image in std::mem::take(self).ready.into_values().flatten() {
+            defer_drop_image(image, cx);
+        }
+    }
+
+    fn retain(&mut self, indices: &BTreeSet<usize>, cx: &mut App) {
+        let keep = |index: &usize| indices.contains(index) || self.previous.contains(index);
+        self.pending.retain(|index, _| keep(index));
+        let evicted = self.ready.extract_if(.., |index, _| !keep(index));
+        for image in evicted.filter_map(|(_, image)| image) {
+            defer_drop_image(image, cx);
+        }
+    }
 }
 
 impl Screenshots {
     pub(super) fn prepare_thumbnails<'a>(
         &mut self,
         rows: impl Iterator<Item = &'a Row>,
-        cx: &Context<'_, Self>,
+        cx: &mut Context<'_, Self>,
     ) {
         let indices: BTreeSet<_> = rows
             .filter_map(|row| match row {
@@ -34,9 +54,7 @@ impl Screenshots {
             .collect();
         let cache = &mut self.thumbnails;
         // Virtual lists request the measurement row and the viewport separately.
-        cache
-            .ready
-            .retain(|i, _| indices.contains(i) || cache.previous.contains(i));
+        cache.retain(&indices, cx);
         let needed: Vec<_> = indices
             .iter()
             .copied()
@@ -57,8 +75,21 @@ impl Screenshots {
         events: super::DesktopEvents,
         cx: &Context<'_, Self>,
     ) -> Task<()> {
+        let renderer = cx.svg_renderer();
+        let decoded = cx.background_spawn(async move {
+            let bytes = shot
+                .thumbnail(&events)
+                .await
+                .map_err(|error| error.to_string())?;
+            Image::from_bytes(ImageFormat::Png, bytes)
+                .to_image_data(renderer)
+                .map_err(|error| error.to_string())
+        });
         cx.spawn(async move |view, cx| {
-            let image = decoded(shot.thumbnail(&events).await);
+            let image = decoded
+                .await
+                .inspect_err(|error| tracing::debug!(%error,"Screenshot thumbnail unavailable"))
+                .ok();
             view.update(cx, |view, cx| view.thumbnail_loaded(index, image, cx))
                 .unwrap_or_else(|error| tracing::debug!(%error, "Gallery closed"));
         })
@@ -67,7 +98,7 @@ impl Screenshots {
     fn thumbnail_loaded(
         &mut self,
         index: usize,
-        image: Option<Arc<Image>>,
+        image: Option<Arc<RenderImage>>,
         cx: &mut Context<'_, Self>,
     ) {
         self.thumbnails.pending.remove(&index);
@@ -96,14 +127,6 @@ impl Screenshots {
     }
 }
 
-fn decoded(
-    result: Result<Vec<u8>, axlauncher_core::desktop::instance_queries::BrowseError>,
-) -> Option<Arc<Image>> {
-    match result {
-        Ok(bytes) => Some(Arc::new(Image::from_bytes(ImageFormat::Png, bytes))),
-        Err(error) => {
-            tracing::debug!(%error, "Screenshot thumbnail unavailable");
-            None
-        }
-    }
-}
+#[cfg(test)]
+#[path = "../../../../../../tests/frontend/app/src/panel/instances/screenshots/thumbnails.rs"]
+mod tests;

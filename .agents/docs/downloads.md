@@ -58,6 +58,13 @@ selection, admission, retries, verification and mirror limits.
     the shared engine immediately.
 14. `DownloadCenter` closes before event dispatch closes. It then refuses new
     tasks and cancels running ones.
+15. Every stage downloader inherits its task cancellation token. A dropped
+    transfer closes the engine reply and commit gate, and bounds its drain wait,
+    so cancellation releases install locks and settles the task within a
+    deadline.
+16. A finished task always has a terminal state and every stage settled. Debug
+    invariants and the download pipeline policy gate reject dangling tasks or
+    unfinished stages.
 
 ## Reading task and source status
 

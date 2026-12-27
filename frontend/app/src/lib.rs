@@ -8,12 +8,15 @@
 //! GPUI entities; components stay stateless recipes.
 
 use std::cell::{Cell, RefCell};
+use std::io;
 use std::rc::Rc;
 use std::thread::JoinHandle;
 
 use axlauncher_core::desktop::bootstrap::StartupSnapshot;
 use axlauncher_core::desktop::content::ContentClient;
-use axlauncher_core::desktop::events::{DesktopEvents, DesktopLifecycle, Stage, StageStatus};
+use axlauncher_core::desktop::events::{
+    DesktopEventStartupError, DesktopEvents, DesktopLifecycle, Stage, StageStatus,
+};
 use axlauncher_core::desktop::instance_model::{InstanceDiscovery, InstanceRoot};
 use axlauncher_core::desktop::modpacks::ModpackClient;
 use axlauncher_core::desktop::settings::{
@@ -87,28 +90,89 @@ impl Startup {
     }
 }
 
-/// Opens the Axolotl-2.0 window and runs the GPUI event loop.
-///
-/// The host initializes logging, the event bus and the startup snapshot. This
-/// function owns GPUI state and window execution only.
-pub fn run(
+type FontFaces = std::io::Result<Vec<Vec<u8>>>;
+
+/// Prepared on the main thread before the host hands off its lifecycle.
+pub struct PreparedDesktop {
+    app: kit::Application,
     snapshot: StartupSnapshot,
+    faces: FontFaces,
+}
+
+/// Run the host's bootstrap and font preparation alongside platform creation.
+/// GPUI stays on the calling thread and no window opens until both are ready.
+pub fn prepare(
+    start: impl FnOnce() -> Result<(StartupSnapshot, DesktopLifecycle), DesktopEventStartupError> + Send,
+) -> io::Result<(PreparedDesktop, DesktopLifecycle)> {
+    let (app, (snapshot, lifecycle, faces)) = prepare_ui(
+        || load_desktop(start()),
+        || {
+            kit::application()
+                .with_assets(axlauncher_ui::LauncherAssets)
+                .with_quit_mode(kit::QuitMode::LastWindowClosed)
+        },
+    )?;
+    Ok((
+        PreparedDesktop {
+            app,
+            snapshot,
+            faces,
+        },
+        lifecycle,
+    ))
+}
+
+fn load_desktop(
+    startup: Result<(StartupSnapshot, DesktopLifecycle), DesktopEventStartupError>,
+) -> io::Result<(StartupSnapshot, DesktopLifecycle, FontFaces)> {
+    let (snapshot, lifecycle) = startup.map_err(io::Error::other)?;
+    let faces = snapshot.state.load_fonts(fonts::DIGESTS, fonts::decode);
+    Ok((snapshot, lifecycle, faces))
+}
+
+fn prepare_ui<T, S: Send>(
+    load: impl FnOnce() -> io::Result<S> + Send,
+    create: impl FnOnce() -> T,
+) -> io::Result<(T, S)> {
+    // Borrow the job so a failure to spawn leaves it available for synchronous startup.
+    let mut job = Some(load);
+    let (app, result) = std::thread::scope(|scope| {
+        let worker = std::thread::Builder::new()
+            .name("desktop-startup".into())
+            .spawn_scoped(scope, || job.take().map(|load| load()));
+        let app = create();
+        (app, worker.map(|worker| worker.join()))
+    });
+    let loaded = match result {
+        Ok(result) => result.ok().flatten(),
+        Err(error) => {
+            tracing::warn!(%error, "Preparing the desktop on the main thread");
+            job.map(|load| load())
+        }
+    };
+    let loaded = loaded.ok_or_else(|| io::Error::other("Desktop preparation panicked"))??;
+    Ok((app, loaded))
+}
+
+/// Opens the Axolotl-2.0 window and runs the GPUI event loop.
+pub fn run(
+    desktop: PreparedDesktop,
     lifecycle: Rc<RefCell<DesktopLifecycle>>,
     shutdown: Rc<Cell<Option<JoinHandle<()>>>>,
     flush_logs: impl Fn() + 'static,
 ) {
-    let mut snapshot = snapshot;
+    let PreparedDesktop {
+        app,
+        mut snapshot,
+        faces,
+    } = desktop;
     let relocation = snapshot.relocation.take();
     let startup = Startup::from_snapshot(snapshot);
-    let faces = startup.loaded.load_fonts(fonts::DIGESTS, fonts::decode);
     let flush_logs: Rc<dyn Fn()> = Rc::new(flush_logs);
     let running = Rc::clone(&lifecycle);
     let on_quit = Rc::clone(&shutdown);
     let window_flush = Rc::clone(&flush_logs);
 
-    let app = kit::application()
-        .with_assets(axlauncher_ui::LauncherAssets)
-        .with_quit_mode(kit::QuitMode::LastWindowClosed);
     app.on_open_urls(open_links);
     app.run(move |cx| {
         let stopping = Rc::clone(&running);
@@ -126,9 +190,15 @@ pub fn run(
             cx,
         );
         if let Some(relocation) = relocation {
-            workspace_relocation::open(cx, relocation, &startup.events, running, window_flush);
+            workspace_relocation::open(
+                cx,
+                relocation,
+                &startup.events,
+                Rc::clone(&running),
+                Rc::clone(&window_flush),
+            );
         } else {
-            open_main_window(cx, startup, &running, &window_flush);
+            open_main_window(cx, startup, running, window_flush, None);
         }
     });
 }
@@ -198,23 +268,63 @@ fn main_window_options(cx: &kit::App) -> WindowOptions {
 fn open_main_window(
     cx: &mut kit::App,
     startup: Startup,
-    lifecycle: &RefCell<DesktopLifecycle>,
-    flush_logs: &Rc<dyn Fn()>,
+    lifecycle: Rc<RefCell<DesktopLifecycle>>,
+    flush_logs: Rc<dyn Fn()>,
+    previous_window: Option<kit::AnyWindowHandle>,
 ) {
-    let window = kit::open_window(main_window_options(cx), cx, move |window, cx| {
+    let options = main_window_options(cx);
+    cx.spawn(async move |cx| {
+        let opened = cx.update(|cx| start_main_window(options, cx, startup));
+        finish_main_window_opening(cx, opened.await, lifecycle, flush_logs, previous_window);
+    })
+    .detach();
+}
+
+fn start_main_window(
+    options: kit::WindowOptions,
+    cx: &mut kit::App,
+    startup: Startup,
+) -> kit::Task<kit::Result<(kit::AnyWindowHandle, kit::Entity<RootView>)>> {
+    kit::open_window(options, cx, move |window, cx| {
         cx.new(|cx| RootView::new(startup, window, cx))
-    });
-    let mut lifecycle = lifecycle.borrow_mut();
-    if window.is_ok() {
-        lifecycle.observe(Stage::Ready, StageStatus::Ready);
-    } else {
-        lifecycle.observe(Stage::Ready, StageStatus::Failed);
-        if let Some(reaper) = lifecycle.begin_shutdown() {
-            tracing::error!("failed to open the Axolotl-2.0 window");
-            finish_app_exit(Some(reaper), || flush_logs());
+    })
+}
+
+fn finish_main_window_opening(
+    cx: &mut kit::AsyncApp,
+    opened: kit::Result<(kit::AnyWindowHandle, kit::Entity<RootView>)>,
+    lifecycle: Rc<RefCell<DesktopLifecycle>>,
+    flush_logs: Rc<dyn Fn()>,
+    previous_window: Option<kit::AnyWindowHandle>,
+) {
+    let error = match opened {
+        Ok(_) => {
+            lifecycle
+                .borrow_mut()
+                .observe(Stage::Ready, StageStatus::Ready);
+            if let Some(previous) = previous_window {
+                close_previous_window(cx, previous);
+            }
+            return;
         }
+        Err(error) => error,
+    };
+    tracing::error!(%error, "failed to open the Axolotl-2.0 window");
+    let reaper = {
+        let mut lifecycle = lifecycle.borrow_mut();
+        lifecycle.observe(Stage::Ready, StageStatus::Failed);
+        lifecycle.begin_shutdown()
+    };
+    if let Some(reaper) = reaper {
+        finish_app_exit(Some(reaper), || flush_logs());
     }
-    window.expect("failed to open the Axolotl-2.0 window");
+    cx.update(|cx| cx.quit());
+}
+
+fn close_previous_window(cx: &mut kit::AsyncApp, previous: kit::AnyWindowHandle) {
+    if let Err(error) = previous.update(cx, |_, window, _| window.remove_window()) {
+        tracing::warn!(%error, "could not close the previous window after opening the main window");
+    }
 }
 
 pub(crate) fn palette_for(theme: ThemeChoice) -> Palette {

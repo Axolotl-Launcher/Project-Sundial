@@ -20,11 +20,12 @@ fn pending_sign_in_methods_keep_the_row_size_and_close_button() -> gpui::Result<
 
     let lifecycle = DesktopLifecycle::start()?;
     let app = TestAppContext::single();
-    let (handle, panel) = app.update(|cx| {
+    let __events_23 = lifecycle.events();
+    let (handle, panel) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| AccountsPanel::new(None, None, lifecycle.events(), window, cx))
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            cx.new(|cx| AccountsPanel::new(None, None, __events_23, window, cx))
         })
     })?;
     let mut test = VisualTestContext::from_window(handle, &app);
@@ -59,6 +60,45 @@ fn pending_sign_in_methods_keep_the_row_size_and_close_button() -> gpui::Result<
         test.debug_bounds("account-methods").unwrap().size,
         placeholder.size
     );
+    app.quit();
+    Ok(())
+}
+
+#[cfg(debug_assertions)]
+#[test]
+fn sign_in_controls_keep_room_for_outward_focus_rings() -> gpui::Result<()> {
+    use axlauncher_ui::{Palette, WindowOptions, kit, px, size};
+    use gpui::{TestAppContext, VisualTestContext};
+
+    let lifecycle = DesktopLifecycle::start()?;
+    let app = TestAppContext::single();
+    let __events_74 = lifecycle.events();
+    let (handle, panel) = axlauncher_ui::test_window!(&app, |cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            cx.new(|cx| AccountsPanel::new(None, None, __events_74, window, cx))
+        })
+    })?;
+    let mut test = VisualTestContext::from_window(handle, &app);
+    test.simulate_resize(size(px(1250.), px(950.)));
+    test.update(|w, cx| {
+        panel.update(cx, |panel, _| {
+            panel.error = None;
+            panel.snapshot = Some(AccountSnapshot::new(0, vec![], None));
+            panel.adding = true;
+        });
+        show_dialog(panel.clone(), &dialog::ShowDialog, w, cx);
+    });
+    test.run_until_parked();
+    test.update(|w, cx| {
+        w.draw(cx).clear(cx);
+    });
+    let body = test.debug_bounds("quiet-dialog-body").unwrap();
+    let close = test.debug_bounds("account-dialog-close").unwrap();
+    let microsoft = test.debug_bounds("add-microsoft-account").unwrap();
+    assert!(close.top() - body.top() >= px(3.));
+    assert!(body.bottom() - microsoft.bottom() >= px(3.));
     app.quit();
     Ok(())
 }
@@ -167,10 +207,11 @@ fn quitting_during_the_initial_read_releases_account_event_capacity() -> gpui::R
     let root = DataRoot::from(data);
     let mut lifecycle = DesktopLifecycle::start()?;
     let app = TestAppContext::single();
-    let (_, panel) = app.update(|cx| {
+    let __events_208 = lifecycle.events();
+    let (_, panel) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| AccountsPanel::new(Some(&root), None, lifecycle.events(), window, cx))
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            cx.new(|cx| AccountsPanel::new(Some(&root), None, __events_208, window, cx))
         })
     })?;
     app.run_until_parked();

@@ -19,6 +19,7 @@ impl RootView {
             modpacks,
             content,
         } = startup;
+        let events = events.for_window();
         cx.set_global(super::instances::crash_dialog::LogShareRuntime(
             events.runtime(),
         ));
@@ -73,7 +74,10 @@ impl RootView {
 
     fn initialize_events(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.bind_account_events(cx);
-        self.bind_rooms(window, cx);
+        cx.subscribe_in(&self.rooms, window, Self::manage_room_connections)
+            .detach();
+        self.rooms
+            .update(cx, |rooms, cx| rooms.initialize(window, cx));
         self.bind_instance_events(cx);
         self.record_loaded_selection(None);
         self.record_data_root();
@@ -112,6 +116,7 @@ impl RootView {
             content_index: init.content_index,
             content_client: init.content_client,
             screenshots: Self::new_screenshots(&init.events, loaded.paths.as_ref(), window, cx),
+            rooms: shell::rooms::RoomsPanel::create(&init.events, &init.accounts, window, cx),
             events: init.events,
             ui: init.ui,
             game_language: init.game_language,
@@ -145,7 +150,6 @@ impl RootView {
             environment_feedback: environment::EnvironmentFeedback::default(),
             language_picker: Self::new_language_picker(window, cx),
             activity: activity::ActivityLog::new(),
-            rooms: shell::rooms::Form::new(window, cx),
             account_events: PanelSubscriptions::default(),
             launch_controls: HashMap::new(),
             launch_watchers: HashMap::new(),

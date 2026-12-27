@@ -42,8 +42,8 @@ pub use content_files::{
 };
 pub use create::create;
 pub use discovery::{
-    DiscoveredProfile, DiscoveryError, ProfileDiscovery, discover, discover_directory,
-    discovery_order,
+    DiscoveredProfile, DiscoveryError, ProfileDiscovery, discover, discover_candidates,
+    discover_directory, discovery_order,
 };
 pub use folders::{ProfileFolderName, delete_folder, open_folder};
 pub use game::{Game, Loader};

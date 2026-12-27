@@ -12,7 +12,7 @@ before editing for code ownership and verification.
 | Tool | Version | Notes |
 |---|---|---|
 | Rust | 1.100.0 | pinned by `rust-toolchain.toml`; `rustup` installs it automatically |
-| Node | >= 24.22.0 | runs pnpm, Turbo, and the TypeScript scripts |
+| Node | >= 26.0.0 | runs pnpm, Turbo, and the TypeScript scripts |
 | pnpm | 12.18.0 | pinned by `packageManager` in `package.json` |
 | nix | flakes enabled | optional; builds the artifact CI publishes for Linux |
 
@@ -275,7 +275,9 @@ patches to the pinned `deslop-please` 0.1.4 source, then builds it with
 
 The CI gate covers the Linux host target with default features. The local check
 uses the current Cargo target and default features. Run it on Linux to reproduce
-the CI scope.
+the CI scope. On Windows, the script runs a cached copy of `rust-analyzer.exe`
+with an 8 MiB main-thread stack reserve so SCIP indexing does not overflow the
+default 1 MiB stack; the installed toolchain is left untouched.
 
 ```bash
 pnpm architecture             # Check against the baseline
@@ -311,12 +313,17 @@ Pin GitHub Actions to full commit SHAs.
 
 ### GPUI Kit upgrades
 
-The workspace uses `gpui-kit 0.10.0`, with `gpui-pre 0.3.12` as its pinned
-Zed GPUI snapshot. The same release family provides `gpui-base` for component
-behaviour, `gpui-component` for styled components, and `gpui-kit-assets` for
-Lucide icons. Upgrade GPUI Kit and its pinned GPUI snapshot together so the
-components remain compatible. `frontend/ui` owns the direct dependency. Other
-crates use the `axlauncher_ui` re-exports.
+The workspace uses `gpui-kit 1.1.0`, with official GPUI `0.3.0` as its pinned
+runtime (`gpui-kit`'s `gpui-pre` Cargo feature is only a compatibility name
+that selects that official runtime). The same release family provides
+`gpui-base` for component behaviour, `gpui-component` for styled components, and
+`gpui-kit-assets` for Lucide icons. Upgrade GPUI Kit with its pinned official
+GPUI version so the components remain compatible. `frontend/ui` owns the direct
+`gpui-kit` dependency. Other crates use the `axlauncher_ui` re-exports; only
+test builds enable the official `gpui` `test-support` feature directly. Update
+the GPUI Kit skill links in `.agents/skills/README.md`, `COPYING.md`,
+`.agents/docs/skills.md` and `.agents/docs/zed-rules.md` to the same upstream
+tag.
 
 ## Code rules
 
@@ -471,10 +478,11 @@ query looks stale. Do not commit `.codegraph/` or `.codegraph-wsl/`.
 
 The [PR impact](.github/workflows/pr-impact-analysis.yml) signal starts the
 [report workflow](.github/workflows/pr-impact-publish.yml) on the default branch.
-The workflow indexes the PR's snapshot with read access and posts an advisory
-comment listing changed code files, affected tests and touched import cycles.
-The comment links to the full artifact and never gates a pull request. Its
-affected-test list is broader than the tests that must actually run.
+The workflow indexes the PR's snapshot with read access and publishes an advisory
+impact report as a pull request artifact listing changed code files, affected
+tests and touched import cycles. The artifact is associated with the analyzed
+commit and never gates a pull request. Its affected-test list is broader than the
+tests that must actually run.
 
 ## Issues and pull requests
 

@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use serde::de::value::{Error, StrDeserializer};
 
 use super::*;
-use crate::content::Platform;
+use crate::content::{Platform, ProjectRef, VersionRef};
 
 #[test]
 fn pack_paths_retain_portable_relative_names() {

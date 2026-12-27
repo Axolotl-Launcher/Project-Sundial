@@ -9,10 +9,9 @@ use axlauncher_core::desktop::content::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, Button, Checkbox, Context, DialogEntrance, Disableable, ElementId, Entity,
-    InputEvent, InputState, IntoElement, Label, Render, Sizable, Task, WeakEntity, Window,
-    WindowExt, div, h_flex, open_quiet_dialog, skeleton_block, skeleton_group, skeleton_line,
-    text_input, v_flex,
+    ActiveTheme, App, Button, Checkbox, Context, Disableable, ElementId, Entity, InputEvent,
+    InputState, IntoElement, Label, Render, Sizable, Task, WeakEntity, Window, WindowExt, div,
+    h_flex, open_quiet_dialog, skeleton_block, skeleton_group, skeleton_line, text_input, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -51,15 +50,12 @@ impl ContentIndexDebug {
             selection,
         };
         let dialog = cx.new(|cx| Versions::new(source, choose, curseforge, window, cx));
-        window.open_dialog(cx, move |surface, _, cx| {
+        open_quiet_dialog(window, cx, move |surface, _, cx| {
             let title = interpolate(
                 tr(cx, "content-index.versions-title"),
                 &[("project", &name)],
             );
-            surface
-                .entrance(DialogEntrance::FadeSlide)
-                .title(title)
-                .child(dialog.clone())
+            surface.title(title).child(dialog.clone())
         });
     }
 
@@ -267,6 +263,7 @@ impl Versions {
             .gap_2()
             .max_h_64()
             .overflow_y_scroll()
+            .py_1()
             .children(message.map(|key| Label::new(tr(cx, key)).text_sm()))
             .children(
                 rows.iter()

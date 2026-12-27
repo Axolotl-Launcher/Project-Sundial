@@ -30,9 +30,65 @@ fn dropping_a_transfer_waits_for_the_engine_to_release_its_request() {
         worker.store(true, std::sync::atomic::Ordering::Release);
         drop(drained);
     });
-    drop(TransferReply { result, wait });
+    drop(TransferReply {
+        result,
+        wait,
+        gate: Arc::new(CommitGate::new()),
+    });
     assert!(promoted.load(std::sync::atomic::Ordering::Acquire));
     engine.join().unwrap();
+}
+
+#[test]
+fn abandoning_preparation_closes_the_commit_gate_and_bounds_the_wait() {
+    let (_reply, result) = tokio::sync::oneshot::channel();
+    let (_drained, wait) = mpsc::channel();
+    let gate = Arc::new(CommitGate::new());
+    let started = std::time::Instant::now();
+    drop(TransferReply {
+        result,
+        wait,
+        gate: Arc::clone(&gate),
+    });
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(1),
+        "an abandoned preparation must not hold install locks indefinitely"
+    );
+    assert!(!gate.is_committing());
+    assert!(
+        !gate.begin(),
+        "an abandoned preparation must never begin its commit later"
+    );
+}
+
+#[test]
+fn dropping_a_committing_transfer_waits_for_the_engine_past_the_deadline() {
+    let (_reply, result) = tokio::sync::oneshot::channel();
+    let (drained, wait) = mpsc::channel();
+    let gate = Arc::new(CommitGate::new());
+    assert!(gate.begin());
+    let (release, released) = mpsc::channel();
+    let engine = std::thread::spawn(move || {
+        let _ = released.recv();
+        drop(drained);
+    });
+    let dropped_gate = Arc::clone(&gate);
+    let dropper = std::thread::spawn(move || {
+        drop(TransferReply {
+            result,
+            wait,
+            gate: dropped_gate,
+        });
+    });
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    assert!(
+        !dropper.is_finished(),
+        "a started commit must keep install locks held until the engine drains"
+    );
+    release.send(()).unwrap();
+    engine.join().unwrap();
+    dropper.join().unwrap();
+    assert!(gate.is_committing());
 }
 
 #[tokio::test]

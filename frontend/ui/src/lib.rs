@@ -127,8 +127,8 @@ pub use menu::{
     quiet_filter_dropdown,
 };
 pub use overlays::{
-    ConfirmationKind, dialog_smoke, open_quiet_confirmation, open_quiet_dialog, quiet_popover,
-    quiet_popover_at, quiet_view_popover,
+    ConfirmationKind, DIALOG_RING_ROOM, QuietDialog, dialog_smoke, open_quiet_confirmation,
+    open_quiet_dialog, quiet_dialog_body, quiet_popover, quiet_popover_at, quiet_view_popover,
 };
 pub use page::{PageLayout, settings_disclosure, settings_transition};
 pub use page_scroll::{PageScroll, page_scroll};
@@ -180,6 +180,20 @@ pub use gpui_kit::component::{
     v_flex, v_virtual_list,
 };
 pub use gpui_kit::{self as kit, *};
+
+/// Runs an update that returns a GPUI [`Task`] to completion on the test executor.
+///
+/// Production `open_window` is asynchronous. Test windows must still await the
+/// returned task instead of detaching it, or a build failure becomes invisible.
+#[cfg(feature = "test-support")]
+#[macro_export]
+macro_rules! test_window {
+    ($app:expr, $update:expr) => {{
+        let task = $app.update($update);
+        while !task.is_ready() && $app.dispatcher.tick(false) {}
+        $app.foreground_executor().block_on(task)
+    }};
+}
 
 /// GPUI temporarily removes the window being updated from the app's window list.
 /// Wait until it is back so its atlas also releases the image.

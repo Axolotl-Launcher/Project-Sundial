@@ -72,7 +72,11 @@ fn discover_with_directories(
 ) -> InstanceDiscovery {
     match root {
         InstanceRoot::Workspace => {
-            let result = profile::discover(data.path(DataPath::Profiles));
+            let profiles = data.path(DataPath::Profiles);
+            let result = match directory_snapshot.candidates() {
+                Some(names) => profile::discover_candidates(profiles, names),
+                None => profile::discover(profiles),
+            };
             InstanceDiscovery::new(
                 result
                     .instances
@@ -89,7 +93,11 @@ fn discover_with_directories(
         }
         InstanceRoot::Minecraft(root) => {
             let tree = minecraft_tree(data, root);
-            match minecraft::discover(&tree) {
+            let result = match directory_snapshot.candidates() {
+                Some(names) => minecraft::discover_candidates(&tree, names),
+                None => minecraft::discover(&tree),
+            };
+            match result {
                 Ok(discovery) => {
                     let (rows, mut issues) = discovery.into_parts();
                     issues.extend(rows.iter().flat_map(|entry| entry.issues().iter().cloned()));
@@ -117,3 +125,7 @@ pub(super) fn minecraft_tree(data: &DataDir, root: &MinecraftRoot) -> GameDir {
         },
     )
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/core/src/desktop/instance_model/discovery.rs"]
+mod tests;

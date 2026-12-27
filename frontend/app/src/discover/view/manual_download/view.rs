@@ -123,7 +123,7 @@ impl ManualDownload {
         let body = match &self.dependencies {
             Dependencies::Idle => return None,
             Dependencies::Ready(resolved) if resolved.is_empty() => return None,
-            Dependencies::Loading => dependency_placeholder(cx),
+            Dependencies::Loading { .. } => dependency_placeholder(cx),
             Dependencies::Failed(error) => muted(
                 interpolate(
                     tr(cx, "discover.download-dialog.dependency-failed"),

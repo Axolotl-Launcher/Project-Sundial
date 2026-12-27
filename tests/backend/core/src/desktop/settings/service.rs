@@ -2,18 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use std::num::NonZeroU32;
-use std::sync::{Arc, Mutex, mpsc};
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use axlauncher_domain::memory::MemoryAllocation;
-use axlauncher_event::{
-    CallbackError, CallbackOptions, DispatchOutcome, EventEnvelope, PostHook, Registration,
-    ScopedRegistration,
-};
 use axlauncher_storage::Document;
 
 use super::*;
-use crate::desktop::events::DesktopLifecycle;
+use crate::desktop::events::{DesktopLifecycle, EventView, ScopedSubscription, UiDelivery};
 use crate::desktop::instance_settings::EditError;
 use crate::desktop::settings::{
     DownloadSource, SettingsChangeView, SettingsClient, SettingsCommandError, SettingsCommitted,
@@ -22,60 +18,42 @@ use crate::desktop::settings::{
 };
 use axlauncher_scheduler_backend::SchedulerError;
 
-const DEADLINE: Duration = Duration::from_secs(5);
-
-struct Commits {
-    sender: mpsc::Sender<EventEnvelope<SettingsCommitted>>,
-    order: Arc<Mutex<Vec<&'static str>>>,
-}
-
-impl PostHook<SettingsCommitted> for Commits {
-    async fn after(
-        &self,
-        event: &EventEnvelope<SettingsCommitted>,
-        _: DispatchOutcome,
-    ) -> Result<(), CallbackError> {
-        self.order
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push("committed");
-        self.sender
-            .send(event.clone())
-            .map_err(|_| CallbackError::Permanent)
-    }
-}
-
-struct Settled {
-    sender: mpsc::Sender<EventEnvelope<SettingsRequestSettled>>,
-    order: Arc<Mutex<Vec<&'static str>>>,
-}
-
-impl PostHook<SettingsRequestSettled> for Settled {
-    async fn after(
-        &self,
-        event: &EventEnvelope<SettingsRequestSettled>,
-        _: DispatchOutcome,
-    ) -> Result<(), CallbackError> {
-        self.order
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push("settled");
-        self.sender
-            .send(event.clone())
-            .map_err(|_| CallbackError::Permanent)
-    }
+enum Notification {
+    Committed(Box<EventView<SettingsCommitted>>),
+    Settled(EventView<SettingsRequestSettled>),
 }
 
 struct Fixture {
-    _registration: ScopedRegistration,
-    _settled_registration: ScopedRegistration,
+    _commits: ScopedSubscription,
+    _settlements: ScopedSubscription,
     service: SettingsClient,
     lifecycle: DesktopLifecycle,
-    commits: mpsc::Receiver<EventEnvelope<SettingsCommitted>>,
-    settled: mpsc::Receiver<EventEnvelope<SettingsRequestSettled>>,
-    order: Arc<Mutex<Vec<&'static str>>>,
+    notifications: mpsc::Receiver<Notification>,
     data: DataDir,
     _root: tempfile::TempDir,
+}
+
+impl Fixture {
+    fn committed(&self) -> EventView<SettingsCommitted> {
+        let Notification::Committed(event) = self.notifications.try_recv().unwrap() else {
+            panic!("settled before the settings commit");
+        };
+        *event
+    }
+
+    fn settled(&self) -> EventView<SettingsRequestSettled> {
+        let Notification::Settled(event) = self.notifications.try_recv().unwrap() else {
+            panic!("unexpected settings commit");
+        };
+        event
+    }
+
+    fn assert_quiet(&self) {
+        assert!(
+            self.notifications.try_recv().is_err(),
+            "unexpected settings event"
+        );
+    }
 }
 
 fn fixture() -> Fixture {
@@ -90,44 +68,30 @@ fn fixture() -> Fixture {
     )
     .unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
-    let service = SettingsClient::new(data.clone(), &lifecycle.events());
-    let (sent, commits) = mpsc::channel();
-    let (settled_sent, settled) = mpsc::channel();
-    let order = Arc::new(Mutex::new(Vec::new()));
-    let registration = lifecycle
-        .events()
-        .register(
-            service.scope(),
-            Registration::post_hook(
-                CallbackOptions::new("settings-commits", 0, DEADLINE),
-                Commits {
-                    sender: sent,
-                    order: Arc::clone(&order),
-                },
-            ),
-        )
+    let events = lifecycle.events();
+    let service = SettingsClient::new(data.clone(), &events);
+    let (sender, notifications) = mpsc::channel();
+    let commits = sender.clone();
+    let committed = events
+        .subscribe(service.scope(), "settings-commits", move |event| {
+            commits
+                .send(Notification::Committed(Box::new(event)))
+                .unwrap();
+            UiDelivery::Delivered
+        })
         .unwrap();
-    let settled_registration = lifecycle
-        .events()
-        .register(
-            service.scope(),
-            Registration::post_hook(
-                CallbackOptions::new("settings-settled", 0, DEADLINE),
-                Settled {
-                    sender: settled_sent,
-                    order: Arc::clone(&order),
-                },
-            ),
-        )
+    let settled = events
+        .subscribe(service.scope(), "settings-settled", move |event| {
+            sender.send(Notification::Settled(event)).unwrap();
+            UiDelivery::Delivered
+        })
         .unwrap();
     Fixture {
-        _registration: registration,
-        _settled_registration: settled_registration,
+        _commits: committed,
+        _settlements: settled,
         service,
         lifecycle,
-        commits,
-        settled,
-        order,
+        notifications,
         data,
         _root: root,
     }
@@ -135,7 +99,7 @@ fn fixture() -> Fixture {
 
 fn reply(
     reply: SettingsReply,
-) -> Result<Option<crate::desktop::events::EventView<SettingsCommitted>>, SettingsCommandError> {
+) -> Result<Option<EventView<SettingsCommitted>>, SettingsCommandError> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -146,6 +110,16 @@ fn reply(
 #[test]
 fn a_theme_command_writes_then_publishes_the_committed_snapshot() {
     let fixture = fixture();
+    let (sender, observed) = mpsc::channel();
+    let data = fixture.data.clone();
+    let _reader = fixture
+        .lifecycle
+        .events()
+        .subscribe::<SettingsCommitted>(fixture.service.scope(), "settings-on-disk", move |_| {
+            sender.send(SettingsClient::load(&data)).unwrap();
+            UiDelivery::Delivered
+        })
+        .unwrap();
     let returned = reply(
         fixture
             .service
@@ -157,7 +131,7 @@ fn a_theme_command_writes_then_publishes_the_committed_snapshot() {
     assert_eq!(snapshot.theme(), ThemeChoice::Light);
     assert_eq!(snapshot.origin(), &SettingsOriginView::Stored);
 
-    let event = fixture.commits.recv_timeout(DEADLINE).unwrap();
+    let event = fixture.committed();
     assert_eq!(event.metadata(), returned.metadata());
     assert_eq!(event.metadata().state_version.unwrap().get(), 1);
     assert_eq!(event.metadata().schema_version.get(), 2);
@@ -165,7 +139,7 @@ fn a_theme_command_writes_then_publishes_the_committed_snapshot() {
         event.payload().change(),
         SettingsChangeView::Theme(ThemeChoice::Light)
     ));
-    let settled = fixture.settled.recv_timeout(DEADLINE).unwrap();
+    let settled = fixture.settled();
     assert_eq!(settled.payload().outcome(), SettingsOutcome::Committed);
     let (terminal, state) = (settled.metadata(), event.metadata());
     assert_eq!(terminal.schema_version.get(), 2);
@@ -173,18 +147,10 @@ fn a_theme_command_writes_then_publishes_the_committed_snapshot() {
     assert_eq!(terminal.causation_id, state.causation_id);
     assert_eq!(terminal.correlation_id, state.correlation_id);
     assert_ne!(terminal.id, state.id);
-    assert_eq!(
-        *fixture
-            .order
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner),
-        ["committed", "settled"]
-    );
-    assert!(fixture.settled.try_recv().is_err());
-    assert_eq!(
-        SettingsClient::load(&fixture.data).unwrap().theme(),
-        ThemeChoice::Light
-    );
+    fixture.assert_quiet();
+    let stored = observed.try_recv().unwrap().unwrap();
+    assert_eq!(stored.theme(), ThemeChoice::Light);
+    assert_eq!(stored.origin(), &SettingsOriginView::Stored);
 }
 
 #[test]
@@ -196,8 +162,8 @@ fn setting_the_current_theme_again_publishes_only_a_settled_terminal() {
             .submit(SettingsRequest::Theme(ThemeChoice::Light)),
     )
     .unwrap();
-    let _ = fixture.commits.recv_timeout(DEADLINE).unwrap();
-    let _ = fixture.settled.recv_timeout(DEADLINE).unwrap();
+    fixture.committed();
+    fixture.settled();
 
     let unchanged = reply(
         fixture
@@ -226,8 +192,8 @@ fn an_empty_environment_save_publishes_only_an_unchanged_terminal() {
             .submit(SettingsRequest::Theme(ThemeChoice::Light)),
     )
     .unwrap();
-    let _ = fixture.commits.recv_timeout(DEADLINE).unwrap();
-    let _ = fixture.settled.recv_timeout(DEADLINE).unwrap();
+    fixture.committed();
+    fixture.settled();
     let unchanged = reply(fixture.service.submit(SettingsRequest::Environment {
         theme: None,
         default_game_language: None,
@@ -310,8 +276,8 @@ fn cancelling_a_queued_heap_edit_settles_once_without_a_write() {
     cancel.cancel();
     drop(lock);
     reply(before).unwrap().unwrap();
-    fixture.commits.recv_timeout(DEADLINE).unwrap();
-    fixture.settled.recv_timeout(DEADLINE).unwrap();
+    fixture.committed();
+    fixture.settled();
     assert!(matches!(
         reply(pending),
         Err(SettingsCommandError::Scheduler(SchedulerError::Cancelled))
@@ -323,11 +289,10 @@ fn cancelling_a_queued_heap_edit_settles_once_without_a_write() {
 }
 
 fn assert_unversioned_terminal(fixture: &Fixture, outcome: SettingsOutcome) {
-    let terminal = fixture.settled.recv_timeout(DEADLINE).unwrap();
+    let terminal = fixture.settled();
     assert_eq!(terminal.payload().outcome(), outcome);
     assert_eq!(terminal.metadata().state_version, None);
-    assert!(fixture.settled.try_recv().is_err());
-    assert!(fixture.commits.try_recv().is_err());
+    fixture.assert_quiet();
 }
 
 #[test]
@@ -340,8 +305,8 @@ fn environment_and_source_commands_commit_once() {
     .unwrap()
     .unwrap();
     assert_eq!(commit.payload().snapshot().default_game_language(), "ja_jp");
-    let _ = fixture.commits.recv_timeout(DEADLINE).unwrap();
-    let _ = fixture.settled.recv_timeout(DEADLINE).unwrap();
+    fixture.committed();
+    fixture.settled();
 
     reply(fixture.service.submit(SettingsRequest::DownloadLimits {
         connections: NonZeroU32::new(24).unwrap(),
@@ -365,6 +330,36 @@ fn environment_and_source_commands_commit_once() {
         axlauncher_network::DnsResolution::System
     );
     assert_eq!(loaded.download_speed_limit().unwrap().get(), 8192);
+}
+
+#[test]
+fn one_free_event_slot_rejects_a_command_before_any_write() {
+    let fixture = fixture();
+    let events = fixture.lifecycle.events();
+    let scope = fixture.service.scope();
+    let mut held = Vec::new();
+    while let Ok(slot) = events.try_reserve(scope) {
+        held.push(slot);
+    }
+    drop(held.pop().unwrap());
+
+    let request = SettingsRequest::Theme(ThemeChoice::Light);
+    assert!(matches!(
+        reply(fixture.service.submit(request.clone())),
+        Err(SettingsCommandError::Scheduler(SchedulerError::Busy))
+    ));
+    assert!(!fixture.data.document(Document::Settings).exists());
+    fixture.assert_quiet();
+
+    drop(held.pop().unwrap());
+    let commit = reply(fixture.service.submit(request)).unwrap().unwrap();
+    assert_eq!(commit.state_version().unwrap().get(), 1);
+    assert_eq!(fixture.committed().id(), commit.id());
+    assert_eq!(
+        fixture.settled().payload().outcome(),
+        SettingsOutcome::Committed
+    );
+    fixture.assert_quiet();
 }
 
 #[test]
@@ -426,15 +421,17 @@ fn shutdown_drains_queued_settings_while_the_terminal_bus_is_open() {
         (1, ThemeChoice::Light, first),
         (2, ThemeChoice::Dark, second),
     ] {
-        let published = fixture.commits.recv_timeout(DEADLINE).unwrap();
-        let terminal = fixture.settled.recv_timeout(DEADLINE).unwrap();
+        let published = fixture.committed();
+        let terminal = fixture.settled();
         let metadata = commit.metadata();
         assert_eq!(commit.payload().snapshot().theme(), theme);
         assert_eq!(metadata.state_version.unwrap().get(), version);
         assert_eq!(metadata, published.metadata());
         assert_eq!(terminal.metadata().state_version, metadata.state_version);
     }
+    fixture.assert_quiet();
 }
+
 #[path = "roots.rs"]
 mod roots;
 

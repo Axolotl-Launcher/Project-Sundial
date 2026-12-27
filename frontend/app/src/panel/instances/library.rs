@@ -57,6 +57,8 @@ impl RootView {
     ) -> Library {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "library.search")));
         cx.subscribe(&input, Self::library_search_changed).detach();
+        cx.on_release(|root, cx| root.library.art.clear(cx))
+            .detach();
         Library {
             input,
             filters: Filters::default(),

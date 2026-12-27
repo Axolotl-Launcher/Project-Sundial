@@ -13,7 +13,7 @@ use axlauncher_download_spi::{DownloadFailure, DownloadJob, DownloadPurpose, Ext
 use axlauncher_worker::Cancellation;
 use tokio::sync::oneshot;
 
-use super::Route;
+use super::{CommitGate, Route};
 
 static WORKERS: OnceLock<Result<DownloadWorkers<Request>, String>> = OnceLock::new();
 
@@ -26,6 +26,7 @@ pub(super) struct Request {
     pub(super) written: Arc<AtomicU64>,
     pub(super) reply: oneshot::Sender<Result<(), DownloadFailure>>,
     pub(super) drained: sync_mpsc::Sender<Infallible>,
+    pub(super) gate: Arc<CommitGate>,
 }
 
 pub(super) struct OwnedJob {
@@ -68,6 +69,7 @@ async fn run(request: Request) {
         written,
         mut reply,
         drained: _drained,
+        gate,
     } = request;
     let result = async {
         let network = route.network()?;
@@ -94,7 +96,7 @@ async fn run(request: Request) {
                 job,
                 digest,
                 cancelled,
-                || !cancel.is_cancelled(),
+                || !cancel.is_cancelled() && gate.begin(),
                 &written,
             )
             .await

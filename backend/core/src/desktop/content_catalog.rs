@@ -70,7 +70,9 @@ pub use dependencies::search_target as dependency_target;
 
 use aggregate::SearchRequest;
 pub use axlauncher_content_catalog::bbsmc::{DownloadSite, ExternalDownload};
-pub use bundle::{SaveOutcome, SaveReport, SaveTarget, SavedFile, save_files};
+pub use bundle::{
+    SaveOutcome, SaveReport, SaveTarget, SavedFile, save_files, suggested_archive_name,
+};
 pub use dependencies::{DependencyRelease, DependencyRequest, ResolvedDependency, bundle_files};
 pub use download::{CatalogDownloadError, VersionFile};
 use model::Cursor;

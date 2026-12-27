@@ -83,7 +83,7 @@ pub fn curseforge(target: &Target) -> Vec<ModLoaderType> {
         .collect()
 }
 
-pub(crate) fn loader_name(loader: ModLoaderType) -> &'static str {
+pub fn loader_name(loader: ModLoaderType) -> &'static str {
     match loader {
         ModLoaderType::Any => "any",
         ModLoaderType::Forge => "forge",

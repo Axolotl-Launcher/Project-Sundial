@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{
-    ChannelPolicy, CurseForgeCatalog, ModrinthCatalog, Platform, ProjectRef, PublishedVersion,
-    Resolver, Unresolved, UnresolvedReason, pick_version, substitutes,
+    CurseForgeCatalog, ModrinthCatalog, Platform, ProjectRef, PublishedVersion, Resolver,
+    Unresolved, UnresolvedReason, substitutes,
 };
-use crate::operations::{CandidateError, compatible_versions};
+use crate::operations::{CandidateError, DependencyRank, compatible_versions};
 use axlauncher_content_index::Channel;
 use axlauncher_spi::{curseforge as cf, modrinth as mr};
 
@@ -39,17 +39,22 @@ impl<M: ModrinthCatalog, C: CurseForgeCatalog> Resolver<'_, M, C> {
         let versions = compatible_versions(self.modrinth, self.curseforge, project, &self.target)
             .await
             .map_err(|error| unresolved(catalog_reason(error)))?;
-        // The target channel is an update ceiling. Checkout prefers stable
-        // versions and widens the search when a more stable version is absent.
-        [
-            ChannelPolicy::Release,
-            ChannelPolicy::Beta,
-            ChannelPolicy::Alpha,
-        ]
-        .into_iter()
-        .find_map(|channel| pick_version(&versions, &self.target, channel))
-        .cloned()
-        .ok_or_else(|| unresolved(UnresolvedReason::NoCompatibleVersion))
+        versions
+            .iter()
+            .filter(|version| crate::targets::matches_target(&version.record, &self.target, false))
+            .min_by_key(|version| {
+                let record = &version.record;
+                DependencyRank::new(
+                    Some(record.channel),
+                    &self.target,
+                    &record.loaders,
+                    record.file_name.is_some(),
+                    Some(record.published_at),
+                )
+                .key(record.reference.id())
+            })
+            .cloned()
+            .ok_or_else(|| unresolved(UnresolvedReason::NoCompatibleVersion))
     }
 }
 

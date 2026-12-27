@@ -135,6 +135,7 @@ impl RootView {
         &self,
         open: OpenArticle,
         g: Geometry,
+        visible: bool,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
@@ -146,31 +147,30 @@ impl RootView {
             view.home.news.toggle_releases();
             cx.notify();
         });
-        self.home.news.section(g, window, cx, load, toggle, open)
+        let (section, width) = g.section(window);
+        let size = Grid::new(width);
+        let section = section.gap(GAP).child(news_heading(cx));
+        let feed = &self.home.news;
+        let section = feed.grid(section, &size, window, cx, toggle, open);
+        feed.footer(section, &size, visible, cx, load)
     }
 }
 
 impl Feed {
-    fn section(
+    fn footer(
         &self,
-        g: Geometry,
-        window: &mut Window,
-        cx: &mut App,
+        section: Div,
+        size: &Grid,
+        visible: bool,
+        cx: &App,
         load: impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + 'static,
-        toggle: impl Fn(&axlauncher_ui::ClickEvent, &mut Window, &mut App) + 'static,
-        open: OpenArticle,
     ) -> Div {
-        let (section, width) = g.section(window);
-        let size = Grid::new(width);
-        let mut section = section.gap(GAP).child(news_heading(cx));
-        if !self.seen.is_empty() {
-            section = self.grid(section, &size, window, cx, toggle, open);
-        }
         if let Some(error) = &self.error {
-            return Self::failure(section, error, cx, load);
+            return Feed::failure(section, error, cx, load);
         }
         if self.loading || self.seen.is_empty() && self.next.is_some() {
-            return section.child(size.skeleton(self.seen.is_empty(), cx));
+            let active = self.loading && visible;
+            return section.child(size.placeholders(self.seen.is_empty(), active, cx));
         }
         if self.next.is_none() {
             return section.child(

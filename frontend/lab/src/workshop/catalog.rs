@@ -112,7 +112,7 @@ impl Workshop {
                 .id("workshop-block-search")
                 .w_full(),
         );
-        let Ok(assets) = Assets::get() else {
+        let Some(assets) = self.assets.as_deref() else {
             return col;
         };
         let zh = crate::i18n::language(cx) == "zh-CN";
@@ -226,13 +226,12 @@ impl Workshop {
         if let Some(image) = cache.get(&key) {
             return Some(image.clone());
         }
-        let image = swatch(state)?;
+        let image = swatch(self.assets.as_deref()?, state)?;
         cache.insert(key, image.clone());
         Some(image)
     }
 }
-fn swatch(state: &State) -> Option<Arc<RenderImage>> {
-    let assets = Assets::get().ok()?;
+fn swatch(assets: &Assets, state: &State) -> Option<Arc<RenderImage>> {
     let faces = assets.geometry(state);
     let camera = Camera {
         center: [0.5; 3],
@@ -313,7 +312,7 @@ impl Workshop {
 impl Workshop {
     pub(super) fn properties(&self, state: &State, cx: &Context<'_, Self>) -> Div {
         let mut col = v_flex().gap_2();
-        let Ok(assets) = Assets::get() else {
+        let Some(assets) = self.assets.as_deref() else {
             return col;
         };
         for (i, (key, value)) in state.properties.iter().enumerate() {

@@ -257,23 +257,34 @@ fn cancelling_an_inflight_download_releases_the_game_lock() {
     let observed = fixture.observe(&request);
     let events = fixture.lifecycle.events();
     let center = events.download_center();
-    let error = std::thread::scope(|scope| {
-        let install = scope.spawn(move || request.install_new_workspace("Cancelled instance"));
-        let _stalled = client_request(&server);
-        let (_, tasks) = center.snapshot();
-        let task = tasks.iter().find(|task| task.cancellable()).unwrap();
-        assert!(center.cancel(task.id()));
-        install.join().unwrap().unwrap_err()
+    let (done, finished) = mpsc::channel();
+    let install = std::thread::spawn(move || {
+        done.send(request.install_new_workspace("Cancelled instance"))
+            .unwrap();
     });
+    let _stalled = client_request(&server);
+    let (_, tasks) = center.snapshot();
+    let task = tasks.iter().find(|task| task.cancellable()).unwrap();
+    let task_id = task.id();
+    assert!(center.cancel(task_id));
+    let error = finished
+        .recv_timeout(DEADLINE)
+        .expect("cancelling an installation must settle it and release its locks")
+        .unwrap_err();
+    install.join().unwrap();
     assert_eq!(error, "Installation cancelled.");
     observed.assert_outcome(InstallOutcome::Canceled);
-    assert!(
-        center
-            .snapshot()
-            .1
-            .iter()
-            .any(|task| task.state() == TaskState::Cancelled)
-    );
+    let (_, tasks) = center.snapshot();
+    let task = tasks.iter().find(|task| task.id() == task_id).unwrap();
+    assert_eq!(task.state(), TaskState::Cancelled);
+    assert!(!task.cancellable());
+    assert!(!task.cancelling());
+    assert!(task.stages().iter().all(|stage| matches!(
+        stage.state(),
+        axlauncher_core::desktop::downloads::StageState::Done
+            | axlauncher_core::desktop::downloads::StageState::Skipped
+            | axlauncher_core::desktop::downloads::StageState::Failed
+    )));
     fixture.assert_unpublished();
     assert!(fixture.data.game().lock(GameAccess::Launch).is_ok());
 }

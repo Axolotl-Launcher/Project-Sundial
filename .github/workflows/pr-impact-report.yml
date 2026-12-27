@@ -102,7 +102,7 @@ jobs:
           retention-days: 7
 
   publish:
-    name: Publish impact comment
+    name: Publish impact artifact
     needs: analyze
     if: needs.analyze.outputs.report != ''
     runs-on: ubuntu-24.04
@@ -126,11 +126,11 @@ jobs:
         with:
           artifact-ids: ${{ needs.analyze.outputs.report }}
           path: ${{ runner.temp }}/impact
-      - name: Publish
+      - name: Publish impact artifact
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ inputs.number }}
           EXPECTED_HEAD_SHA: ${{ inputs.head }}
           EXPECTED_BASE_SHA: ${{ inputs.base }}
           IMPACT_REPORT: ${{ runner.temp }}/impact/impact.md
-        run: node scripts/post-impact-comment.ts
+        run: node scripts/post-impact-artifact.ts

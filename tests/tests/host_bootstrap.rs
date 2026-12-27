@@ -32,7 +32,8 @@ fn host_dispatches_workers_before_desktop_logging() {
 
 #[test]
 fn host_owns_bootstrap_and_frontend_handoff() {
-    assert!(HOST_ENTRY.contains("bootstrap::start(paths)?"));
+    assert!(HOST_ENTRY.contains("bootstrap::start(paths)"));
+    assert!(HOST_ENTRY.contains("axlauncher_frontend::prepare("));
     assert!(HOST_ENTRY.contains("axlauncher_frontend::run("));
     assert!(HOST_ENTRY.contains("begin_shutdown"));
     assert!(HOST_ENTRY.contains("bootstrap::shutdown_logging"));

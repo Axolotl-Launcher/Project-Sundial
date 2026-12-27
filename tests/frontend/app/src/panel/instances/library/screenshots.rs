@@ -71,6 +71,16 @@ fn screenshots_refresh_search_and_preview_real_files() {
     app.read(|cx| assert_eq!(view.read(cx).instances.selected().unwrap().name(), "Alpha"));
     click(&mut window, "navigate-instances");
     wait_for(&mut window, "tile-cover:Alpha");
+    wait_until(
+        &mut window,
+        "visible artwork after returning from screenshots",
+        |window| {
+            window.update(|w, cx| {
+                w.draw(cx).clear(cx);
+                view.read(cx).library.art.idle()
+            })
+        },
+    );
     app.quit();
 }
 

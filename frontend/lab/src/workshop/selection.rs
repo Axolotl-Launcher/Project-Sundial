@@ -14,7 +14,9 @@ impl Workshop {
         cx: &Context<'_, Self>,
     ) -> Div {
         let state = &doc.palette()[doc.block(region, pos) as usize];
-        let name = Assets::get()
+        let name = self
+            .assets
+            .as_ref()
             .map(|assets| assets.name(&state.name, crate::i18n::language(cx) == "zh-CN"))
             .unwrap_or(&state.name);
         let count = self.editor.selection.len();

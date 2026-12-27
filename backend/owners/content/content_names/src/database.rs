@@ -5,7 +5,8 @@ use std::{
     collections::{HashMap, hash_map::Entry},
     io::{self, Read},
     path::Path,
-    sync::{Arc, Mutex, Weak},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
 
 use axlauncher_domain::content::ProjectRef;
@@ -16,14 +17,13 @@ use xz2::read::XzDecoder;
 use super::{NameIndex, Row};
 
 struct IndexCache {
-    live: Weak<NameIndex>,
-    retained: Option<Arc<NameIndex>>,
+    index: Arc<NameIndex>,
+    idle_since: Option<Instant>,
 }
 
-static INDEX: Mutex<IndexCache> = Mutex::new(IndexCache {
-    live: Weak::new(),
-    retained: None,
-});
+static INDEX: Mutex<Option<IndexCache>> = Mutex::new(None);
+const CHECK_INTERVAL: Duration = Duration::from_secs(5);
+const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, thiserror::Error)]
 pub enum NameIndexError {
@@ -42,28 +42,56 @@ pub enum NameIndexError {
 /// The bundled index is decoded on the first lookup and shared by all data roots.
 pub fn embedded() -> Result<Arc<NameIndex>, NameIndexError> {
     let mut cache = INDEX.lock().map_err(|_| NameIndexError::Lock)?;
-    let index = match cache.live.upgrade() {
-        Some(index) => index,
-        None => {
-            let index = Arc::new(load_embedded()?);
-            cache.live = Arc::downgrade(&index);
-            index
+    if let Some(cache) = cache.as_mut() {
+        cache.idle_since = None;
+        return Ok(cache.index.clone());
+    }
+    let index = Arc::new(load_embedded()?);
+    match std::thread::Builder::new()
+        .name("content-names-idle".into())
+        .spawn(release_when_idle)
+    {
+        Ok(_) => {
+            *cache = Some(IndexCache {
+                index: index.clone(),
+                idle_since: None,
+            })
         }
-    };
-    cache.retained = Some(Arc::clone(&index));
+        Err(error) => tracing::warn!(%error, "Using the names index without caching"),
+    }
     Ok(index)
 }
 
-/// Active requests keep their index until the last reader finishes. A new lookup
-/// can still share that index while it is alive.
-pub fn release_unused_index() -> Result<(), NameIndexError> {
-    let retained = INDEX
-        .lock()
-        .map_err(|_| NameIndexError::Lock)?
-        .retained
-        .take();
-    drop(retained);
-    Ok(())
+fn release_when_idle() {
+    loop {
+        std::thread::sleep(CHECK_INTERVAL);
+        match expire(Instant::now()) {
+            Ok(false) => continue,
+            Ok(true) => return,
+            Err(error) => {
+                tracing::warn!(%error, "Could not release the names index");
+                return;
+            }
+        }
+    }
+}
+
+pub(super) fn expire(now: Instant) -> Result<bool, NameIndexError> {
+    let mut slot = INDEX.lock().map_err(|_| NameIndexError::Lock)?;
+    let Some(cache) = slot.as_mut() else {
+        return Ok(true);
+    };
+    if Arc::strong_count(&cache.index) > 1 {
+        cache.idle_since = None;
+        return Ok(false);
+    }
+    if now.duration_since(*cache.idle_since.get_or_insert(now)) < IDLE_TIMEOUT {
+        return Ok(false);
+    }
+    let expired = slot.take();
+    drop(slot);
+    drop(expired);
+    Ok(true)
 }
 
 impl NameIndex {

@@ -38,26 +38,29 @@ fn back_slot(back: Option<Button>, progress: f32, cx: &App) -> Div {
     let side = tokens::COMPACT_BUTTON_HEIGHT;
     let slot = h_flex()
         .debug_selector(|| "title-back-slot".into())
-        .w((side + px(4.)) * progress)
+        .w((side + px(8.)) * progress)
         .justify_end()
         .h_full()
         .flex_shrink_0()
         .overflow_hidden()
         .opacity(progress);
+    let content = h_flex().pl(px(4.));
     match back {
-        Some(button) => slot.child(button.flex_shrink_0().mr_1()),
+        Some(button) => slot.child(content.child(button.flex_shrink_0().mr_1())),
         // Keep only the glyph during exit so the old action cannot receive focus or clicks.
         None => slot.child(
-            h_flex()
-                .size(side)
-                .mr_1()
-                .flex_shrink_0()
-                .justify_center()
-                .child(
-                    Icon::new(DesignIcon::ArrowLeft)
-                        .size(tokens::MENU_ICON_SIZE)
-                        .text_color(cx.theme().muted_foreground),
-                ),
+            content.child(
+                h_flex()
+                    .size(side)
+                    .mr_1()
+                    .flex_shrink_0()
+                    .justify_center()
+                    .child(
+                        Icon::new(DesignIcon::ArrowLeft)
+                            .size(tokens::MENU_ICON_SIZE)
+                            .text_color(cx.theme().muted_foreground),
+                    ),
+            ),
         ),
     }
 }

@@ -34,14 +34,14 @@ fn standalone_images_share_one_fetch_for_the_same_url() {
         requests.fetch_add(1, Ordering::Relaxed);
         async { Ok(SVG_BADGE.to_vec()) }
     });
-    let (handle, view) = cx.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&cx, move |cx| {
         kit::init(cx);
-        kit::open_window(WindowOptions::default(), cx, |_, cx| {
+        kit::open_window(WindowOptions::default(), cx, move |_, cx| {
             let images = renderer.images(cx);
             cx.new(|_| ImageList { images, loaded: 0 })
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &cx);
     window.run_until_parked();
     window.update(|window, cx| window.draw(cx).clear(cx));
@@ -67,6 +67,39 @@ impl Render for ImageList {
             .count();
         assert!(self.images.load("file:///icon.svg", window, cx).is_none());
         div()
+    }
+}
+
+#[test]
+fn retained_documents_reload_evicted_images_with_their_original_base_url() {
+    for (format, source) in [
+        (ContentType::Markdown, "![Badge](images/badge.svg)"),
+        (
+            ContentType::Html,
+            r#"<p><img src="images/badge.svg" alt="Badge"></p>"#,
+        ),
+    ] {
+        let cx = TestAppContext::single();
+        let fetches = Arc::new(AtomicUsize::new(0));
+        let requests = fetches.clone();
+        let (handle, view) = mount(
+            &cx,
+            move |url| {
+                assert_eq!(url, "https://example.com/projects/images/badge.svg");
+                requests.fetch_add(1, Ordering::Relaxed);
+                std::future::ready(Ok(SVG_BADGE.to_vec()))
+            },
+            format,
+            source,
+        );
+        let mut window = VisualTestContext::from_window(handle, &cx);
+        window.run_until_parked();
+        assert_eq!(fetches.load(Ordering::Relaxed), 1);
+        cx.update(|cx| view.update(cx, |view, cx| view.0.clear_images(cx)));
+        window.update(|window, cx| window.draw(cx).clear(cx));
+        window.run_until_parked();
+        assert_eq!(fetches.load(Ordering::Relaxed), 2);
+        cx.quit();
     }
 }
 
@@ -212,12 +245,13 @@ fn mount<Request: Future<Output = Result<Vec<u8>, ImageFetchError>> + Send + 'st
     cx: &TestAppContext,
     fetch: impl Fn(String) -> Request + Send + Sync + 'static,
     content_type: ContentType,
-    source: &str,
+    source: impl Into<String>,
 ) -> (
     axlauncher_ui::AnyWindowHandle,
     axlauncher_ui::Entity<Preview>,
 ) {
-    cx.update(|cx| {
+    let source = source.into();
+    axlauncher_ui::test_window!(&cx, move |cx| {
         kit::init(cx);
         kit::open_window(
             WindowOptions {
@@ -228,15 +262,15 @@ fn mount<Request: Future<Output = Result<Vec<u8>, ImageFetchError>> + Send + 'st
                 ..Default::default()
             },
             cx,
-            |_, cx| {
+            move |_, cx| {
                 let base = Url::parse("https://example.com/projects/create").unwrap();
                 let document =
-                    ContentRenderer::new(fetch).document(content_type, source, Some(base), cx);
+                    ContentRenderer::new(fetch).document(content_type, &source, Some(base), cx);
                 cx.new(|_| Preview(document))
             },
         )
-        .unwrap()
     })
+    .unwrap()
 }
 
 async fn retryable_image(url: String) -> Result<Vec<u8>, ImageFetchError> {

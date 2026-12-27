@@ -6,7 +6,9 @@
 
 use std::path::PathBuf;
 
-use axlauncher_core::desktop::content_catalog::{SaveTarget, VersionFile, save_files};
+use axlauncher_core::desktop::content_catalog::{
+    SaveTarget, VersionFile, save_files, suggested_archive_name,
+};
 use axlauncher_ui::{Context, PathPromptOptions, Window, WindowExt};
 
 use super::ManualDownload;
@@ -61,7 +63,8 @@ impl ManualDownload {
         let label = self.bundle_name();
         let center = self.events.download_center();
         let chooser = if archive {
-            let selection = cx.prompt_for_new_path(paths.identity(), Some(&format!("{label}.zip")));
+            let selection =
+                cx.prompt_for_new_path(paths.identity(), suggested_archive_name(&label).as_deref());
             futures::future::Either::Left(archive_choice(selection))
         } else {
             futures::future::Either::Right(folder_choice(cx.prompt_for_paths(FOLDER_PROMPT)))
@@ -93,11 +96,15 @@ impl ManualDownload {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if let Ok(Some(target)) = answer {
-            start_download(move || save(target), window, cx);
+        if !std::mem::take(&mut self.choosing) {
             return;
         }
-        self.choosing = false;
+        if let Ok(Some(target)) = answer {
+            self.dismiss(cx);
+            download::submit(move || save(target), window, cx);
+            window.close_dialog(cx);
+            return;
+        }
         if let Err(error) = answer {
             download::failed(&error, window, cx);
         }
@@ -111,15 +118,6 @@ impl ManualDownload {
             None => self.name.clone(),
         }
     }
-}
-
-fn start_download(
-    save: impl FnOnce() -> download::Outcome + Send + 'static,
-    window: &mut Window,
-    cx: &mut axlauncher_ui::App,
-) {
-    download::submit(save, window, cx);
-    window.close_dialog(cx);
 }
 
 /// The zip path the save chooser returned, when it returned one.

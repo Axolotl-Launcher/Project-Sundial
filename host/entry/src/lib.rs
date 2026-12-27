@@ -4,8 +4,7 @@
 //! Process bootstrap for the desktop and embedded worker modes.
 //!
 //! The host initializes logging, dispatches worker subprocesses before GPUI is
-//! initialized, starts the desktop event lifecycle, and hands
-//! the completed startup snapshot to the frontend.
+//! initialized, and supplies the desktop bootstrap that runs alongside GPUI setup.
 //! Worker mode must be dispatched before the desktop file sink is installed so
 //! the loaded worker library owns its own sink.
 
@@ -14,7 +13,7 @@ use std::io;
 use std::rc::Rc;
 use std::thread::JoinHandle;
 
-use axlauncher_core::desktop::events::{DesktopEventStartupError, DesktopLifecycle};
+use axlauncher_core::desktop::events::DesktopLifecycle;
 use axlauncher_core::host_bootstrap::{self as bootstrap, DataDirectory};
 
 use axlauncher_worker::Images;
@@ -48,23 +47,18 @@ pub fn run() -> std::process::ExitCode {
     }
 }
 
-fn run_desktop(paths: io::Result<DataDirectory>) -> Result<(), DesktopEventStartupError> {
+fn run_desktop(paths: io::Result<DataDirectory>) -> io::Result<()> {
     if bootstrap::register_protocol().is_err() {
         tracing::warn!("Could not register the Axolotl URL handler. Manual sign-in is available.");
     }
     Images.configure();
     axlauncher_core::desktop::system_access::enable();
-    let (snapshot, lifecycle) = bootstrap::start(paths)?;
+    let (desktop, lifecycle) = axlauncher_frontend::prepare(move || bootstrap::start(paths))?;
     let lifecycle = Rc::new(RefCell::new(lifecycle));
     let shutdown = Rc::new(Cell::new(None));
-    axlauncher_frontend::run(
-        snapshot,
-        Rc::clone(&lifecycle),
-        Rc::clone(&shutdown),
-        || {
-            bootstrap::shutdown_logging();
-        },
-    );
+    axlauncher_frontend::run(desktop, Rc::clone(&lifecycle), Rc::clone(&shutdown), || {
+        bootstrap::shutdown_logging();
+    });
     finish_desktop(&lifecycle, &shutdown);
     Ok(())
 }

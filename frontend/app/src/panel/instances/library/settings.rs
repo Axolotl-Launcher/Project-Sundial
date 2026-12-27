@@ -63,6 +63,7 @@ impl RootView {
                         .debug_selector(|| "instance-settings".into())
                         .max_h(height)
                         .overflow_y_scrollbar()
+                        .py_1()
                         .child(content.px_1().pb_2()),
                 )
         });
@@ -79,6 +80,8 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> Option<Div> {
         let entry = self.instances.find(path).filter(|entry| entry.id() == id)?;
+        self.library.art.require(entry, InstanceArt::Cover);
+        self.library.art.require(entry, InstanceArt::Icon);
         let (cover, badge) = self.library.art.instance_art(entry, false, cx);
         let name = entry.name().to_owned();
         let identity = v_flex()
@@ -242,12 +245,7 @@ impl RootView {
                 Err(error) => Some(Err(error)),
             }
         };
-        cx.spawn(async move |view, cx| {
-            let result = edit.await;
-            view.update(cx, |view, cx| view.finish_art(key, result, cx))
-                .unwrap_or_else(|error| tracing::debug!(%error, "Instance settings closed"));
-        })
-        .detach();
+        Self::art_task(key, edit, cx).detach();
     }
 
     fn manage_actions(&self, entry: &Instance, dirty: bool, cx: &Context<'_, Self>) -> Div {

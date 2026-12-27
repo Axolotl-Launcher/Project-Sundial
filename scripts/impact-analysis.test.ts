@@ -22,7 +22,7 @@ import { affectedInputPaths, decodeChangedPaths } from "./impact-pr.ts";
 const SHA_LENGTH = 40;
 const NODE_COUNT = 5929;
 const INDEXED_FILES = 326;
-const CHANGED_LIMIT_PLUS_ONE = 41;
+const MANY_CHANGED_FILES = 41;
 
 const context: AnalysisContext = {
   repository: "Axolotl-Launcher/Axolotl-2.0",
@@ -151,6 +151,10 @@ void test("a mirrored test resolves to its crate", () => {
     mirroredCrate("tests/backend/owners/download_engine/src/lib/retry_tests.rs"),
     "backend/owners/download_engine",
   );
+  assert.equal(mirroredCrate("tests/backend/owners/lab/seed_map/src/lib.rs"), "backend/owners/lab/seed_map");
+  assert.equal(mirroredCrate("tests/backend/owners/lab/schematic/src/lib.rs"), "backend/owners/lab/schematic");
+  assert.equal(moduleOf("tests/backend/owners/lab/seed_map/src/lib.rs"), "domain");
+  assert.equal(moduleOf("tests/backend/owners/lab/schematic/src/lib.rs"), "domain");
   assert.equal(mirroredCrate("tests/host/entry/src/lib.rs"), "host/entry");
   assert.equal(
     mirroredCrate("tests/shared/scheduler/src/reply.rs"),
@@ -262,14 +266,26 @@ void test("only cycles the change touches and the repository owns are reported",
   ]);
 });
 
-void test("counts cover the full change while the listing is capped", () => {
+void test("counts and the listing cover the full change", () => {
   const files = Array.from(
-    { length: CHANGED_LIMIT_PLUS_ONE },
+    { length: MANY_CHANGED_FILES },
     (_value, index) => `backend/owners/state/src/file${String(index)}.rs`,
   );
-  const report = buildReport(input({ changedFiles: files }));
-  assert.equal(report.sourceFiles, CHANGED_LIMIT_PLUS_ONE);
-  assert.equal(report.changedFiles.length, report.changedFileListingLimit);
+  const changedFiles = [
+    ...files,
+    "tests/backend/owners/state/src/profile.rs",
+    "Cargo.lock",
+  ];
+  const report = buildReport(input({ changedFiles }));
+  assert.equal(report.changedFileCount, changedFiles.length);
+  assert.equal(report.sourceFiles, MANY_CHANGED_FILES);
+  assert.equal(report.testFiles, 1);
+  assert.equal(report.otherFiles, 1);
+  assert.equal(report.changedFiles.length, report.changedFileCount);
+  assert.deepEqual(
+    report.changedFiles.filter((file) => file.kind === "source").map((file) => file.path),
+    files,
+  );
 });
 
 void test("the cycles list is capped and its truncation is recorded", () => {

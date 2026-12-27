@@ -41,13 +41,13 @@ fn desktop_window(
         modpacks: axlauncher_core::desktop::bootstrap::modpack_client(&events),
         content: axlauncher_core::desktop::bootstrap::content_client(&events),
     };
-    cx.update(|cx| {
+    axlauncher_ui::test_window!(&cx, |cx| {
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| RootView::new(startup, window, cx))
         })
-        .unwrap()
     })
+    .unwrap()
 }
 
 fn desktop(cx: &TestAppContext, data: DataDir, events: DesktopEvents) -> Entity<RootView> {

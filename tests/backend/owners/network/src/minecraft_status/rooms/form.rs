@@ -38,6 +38,7 @@ fn missing_fields_and_ambiguous_forms_never_get_a_password() {
         assert!(authorization(duplicate.as_bytes(), "guest").is_none());
     }
     for invalid in [
+        r#"<form name="pw">"#.into(),
         PANEL.repeat(2),
         PANEL.replace("SakuraFrp", "Other"),
         PANEL.replace(

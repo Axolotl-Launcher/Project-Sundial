@@ -37,7 +37,7 @@ impl Render for SourceList {
 #[test]
 fn recent_sources_expose_each_cell_and_align_columns_in_both_languages() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| SourceList))

@@ -6,10 +6,9 @@
 use axlauncher_core::desktop::settings::{MaximumHeap, MemoryAllocation};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, AsyncWindowContext, Button, ButtonVariants, ClickEvent, Context,
-    DialogEntrance, Disableable, Entity, InputEvent, InputState, IntoElement, Label, NumberInput,
-    RadioGroup, Render, Slider, SliderEvent, SliderState, WeakEntity, Window, WindowExt, h_flex,
-    v_flex,
+    ActiveTheme, App, AsyncWindowContext, Button, ButtonVariants, ClickEvent, Context, Disableable,
+    Entity, InputEvent, InputState, IntoElement, Label, NumberInput, RadioGroup, Render, Slider,
+    SliderEvent, SliderState, WeakEntity, Window, WindowExt, h_flex, open_quiet_dialog, v_flex,
 };
 
 use crate::i18n::{interpolate, tr};
@@ -50,11 +49,10 @@ pub(super) fn open(
             cx,
         )
     });
-    window.open_dialog(cx, move |dialog, _, cx| {
+    open_quiet_dialog(window, cx, move |dialog, _, cx| {
         let confirm = editor.clone();
         let dismiss = editor.clone();
         dialog
-            .entrance(DialogEntrance::FadeSlide)
             .title(tr(cx, "settings.memory.title"))
             .overlay_closable(false)
             .on_ok(move |_, window, cx| {

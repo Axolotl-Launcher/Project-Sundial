@@ -12,7 +12,7 @@ fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
@@ -30,8 +30,8 @@ fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
     test.run_until_parked();
     test.update(|w, cx| {
         w.draw(cx).clear(cx);
-        let g = Geometry::new(w);
-        assert_eq!(view.read(cx).home.scroll.section(g), Section::Info);
+        let frame = view.update(cx, |view, cx| view.home.scroll.frame(w, cx));
+        assert_eq!(frame.current, Section::Info);
         let nodes = axlauncher_ui::accessibility_snapshots(w);
         assert!(!nodes.iter().any(
             |n| n.path().last() == Some(&axlauncher_ui::ElementId::from("navigate-downloads"))
@@ -183,7 +183,7 @@ fn overflowing_recent_rows_own_the_wheel_until_the_list_fits() -> gpui::Result<(
     }
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
@@ -239,7 +239,7 @@ fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
     let second = profile::create(profiles, "Second", Game::new("1.20.4"))?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {

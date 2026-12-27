@@ -175,6 +175,9 @@ fn enter_applies_the_focused_wallpaper_once() {
     wait_for(&mut window, "wallpaper:Deep Freeze");
     assert_keyboard_focus(&mut window);
     window.simulate_keystrokes("enter");
+    window.simulate_event(gpui::KeyUpEvent {
+        keystroke: gpui::Keystroke::parse("enter").unwrap(),
+    });
     assert_eq!(selected.borrow().as_slice(), ["Deep Freeze"]);
     app.quit();
 }

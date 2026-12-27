@@ -23,6 +23,7 @@ use crate::i18n::tr;
 use super::{RootView, java::memory::MemoryEditor, memory_edits::MemoryScope};
 
 mod actions;
+pub(super) use actions::LaunchBlock;
 pub(super) mod crash_dialog;
 mod discovery;
 mod launch_session;
@@ -297,14 +298,12 @@ impl RootView {
         {
             return Err(tr(cx, "instances.memory.instance-changed").into());
         }
-        // Each save in the open dialog needs the last committed heap as its baseline.
         let target = self
             .instances
             .find(&edit.directory)
-            .filter(|entry| entry.id() == edit.id)
-            .filter(|entry| entry.game().is_some_and(|game| game.memory() == expected))
+            .filter(|entry| entry.id() == edit.id && entry.game().is_some())
             .and_then(|entry| InstanceTarget::for_root(entry, &edit.paths))
-            .map(Arc::new)
+            .map(|target| Arc::new(target.with_expected_heap(expected)))
             .ok_or_else(|| tr(cx, "instances.memory.instance-changed").to_owned())?;
         let paths = edit.paths.clone();
         let choice = heap.map_or(InstanceHeap::Inherit, |heap| {

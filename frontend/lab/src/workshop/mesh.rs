@@ -42,12 +42,12 @@ impl Scene {
     }
     pub fn build(
         &mut self,
+        assets: &Assets,
         doc: &Doc,
         filter: &Filters,
         selection: &Selection,
         measure: &[Block],
     ) -> Result<(), String> {
-        let assets = Assets::get()?;
         let shapes = doc
             .palette()
             .iter()
@@ -80,7 +80,7 @@ impl Scene {
             self.blend.push(face)
         }
     }
-    pub fn draw(&mut self, size: [u32; 2], view: View) -> Result<Vec<u8>, String> {
+    pub fn draw(&mut self, assets: &Assets, size: [u32; 2], view: View) -> Vec<u8> {
         let depth = |f: &Face| {
             dot(
                 add(f.origin, mul(add(f.across, f.down), 0.5)),
@@ -92,9 +92,9 @@ impl Scene {
         if let Some(gpu) = &self.gpu
             && let Some(frame) = gpu.draw(&mut self.target, size, &view, &self.blend)
         {
-            return Ok(frame);
+            return frame;
         }
-        Ok(Assets::get()?.raster(size, view, self.solid.iter().chain(&self.blend)))
+        assets.raster(size, view, self.solid.iter().chain(&self.blend))
     }
     fn guides(&mut self, doc: &Doc, filter: &Filters, measure: &[Block]) {
         let [x, _, z] = doc.size().map(|n| n as f32);

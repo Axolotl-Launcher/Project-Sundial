@@ -7,7 +7,7 @@ use axlauncher_core::desktop::settings::{HomePreferences, SettingsRequest};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Button, ButtonVariants, Context, DesignIcon, Div, Icon, IntoElement,
-    Pixels, Placement, SurfaceLevels, Window, div, h_flex, px, v_flex,
+    Pixels, Placement, ScrollEvent, SurfaceLevels, Window, div, h_flex, px, v_flex,
 };
 
 use crate::i18n::tr;
@@ -224,12 +224,13 @@ impl RootView {
             geometry,
             progress,
             current,
+            news_visible,
             sections,
         } = self.home.scroll.frame(window, cx);
         let sections = sections
             .child(self.home_hero(geometry, progress, cx))
             .child(self.home_info(geometry, window, cx))
-            .child(self.home_news(open, geometry, window, cx));
+            .child(self.home_news(open, geometry, news_visible, window, cx));
         div()
             .relative()
             .size_full()
@@ -256,9 +257,9 @@ impl RootView {
             .shadow(axlauncher_ui::artwork_shadow(cx));
         for section in Section::ALL {
             let button = section.button(section == current, cx);
-            column = column.child(button.on_click(
-                cx.listener(move |view, _, _, cx| view.home_glide_to(section, geometry, cx)),
-            ));
+            let input = scroll::Input::Section(section);
+            let select = cx.listener(move |view, _, _, cx| view.home_scroll(input, geometry, cx));
+            column = column.child(button.on_click(select));
         }
         h_flex()
             .absolute()
@@ -267,6 +268,42 @@ impl RootView {
             .bottom_0()
             .items_center()
             .child(column)
+    }
+}
+
+impl RootView {
+    fn home_wheel(
+        &mut self,
+        event: &ScrollEvent,
+        geometry: Geometry,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let delta = -event.delta.pixel_delta(window.line_height()).y;
+        if delta == px(0.) {
+            return;
+        }
+        cx.stop_propagation();
+        self.home_scroll(scroll::Input::Wheel(delta), geometry, cx);
+    }
+
+    fn home_scroll(
+        &mut self,
+        input: scroll::Input,
+        geometry: Geometry,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let update = self
+            .home
+            .scroll
+            .navigate(input, geometry, self.home.news.initial(), cx);
+        if update.load_news {
+            self.load_news(cx);
+        }
+        self.accounts.update(cx, |panel, cx| panel.dismiss_menu(cx));
+        if update.changed {
+            cx.notify();
+        }
     }
 }
 

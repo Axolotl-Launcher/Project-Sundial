@@ -5,6 +5,10 @@ use std::sync::Mutex;
 
 use super::*;
 
+#[path = "dependencies/selection.rs"]
+mod selection;
+use selection::assemble_listing;
+
 fn version(id: &str, project: &str, game: &str, loader: &str, day: u8) -> VersionSummary {
     VersionSummary {
         id: id.into(),
@@ -127,7 +131,7 @@ async fn shared_requirements_and_cycles_are_visited_once_in_breadth_first_order(
         Ok(vec![release])
     };
     let rows = graph::resolve(Provider::Modrinth, &root, async |needs| {
-        Ok(assemble(needs, prefetched(), &target, &releases).await)
+        Ok(assemble_listing(needs, prefetched(), &target, &releases).await)
     })
     .await
     .unwrap();
@@ -179,7 +183,7 @@ async fn every_dependency_is_reported_with_a_pin_newest_release_or_reason() {
         required("offline", None),
         required("stale-pin", Some("deleted")),
     ];
-    let resolved = assemble(dependencies, prefetched(), &target, async |project| {
+    let resolved = assemble_listing(dependencies, prefetched(), &target, async |project| {
         listed.lock().unwrap().push(project.to_owned());
         listing(project)
     })
@@ -221,7 +225,7 @@ async fn wrong_target_or_wrong_project_never_substitutes_a_pinned_release() {
         ("1.21.1", "fabric", "other"),
     ] {
         let target = search_target(game, Some(loader));
-        let rows = assemble(
+        let rows = assemble_listing(
             vec![required(project, Some("pin-1"))],
             prefetched(),
             &target,
@@ -246,7 +250,7 @@ async fn an_indirect_pin_replaces_a_default_and_prunes_its_obsolete_requirements
         };
         Ok(vec![release])
     };
-    let resolve = async |needs| Ok(assemble(needs, prefetched(), &target, &releases).await);
+    let resolve = async |needs| Ok(assemble_listing(needs, prefetched(), &target, &releases).await);
     let rows = graph::resolve(Provider::Modrinth, &root, &resolve)
         .await
         .unwrap();
@@ -290,7 +294,7 @@ async fn replaced_releases_cannot_conflict_with_the_root_or_another_pin() {
             projects: HashMap::new(),
             pinned: pinned.clone(),
         };
-        Ok(assemble(needs, data, &target, &releases).await)
+        Ok(assemble_listing(needs, data, &target, &releases).await)
     };
     let rows = graph::resolve(Provider::Modrinth, &root, &lookup)
         .await
@@ -360,6 +364,7 @@ fn a_bundle_needs_a_downloadable_root_and_every_required_file() {
         release: DependencyRelease::Compatible(Box::new(library.clone())),
     };
     root.files.push(catalog_file("main.jar", "root"));
+    assert_eq!(bundle_files(&root, &[]).unwrap()[0].name(), "main.jar");
     assert!(bundle_files(&root, std::slice::from_ref(&dependency)).is_none());
     library.files.push(catalog_file("lib.jar", "lib"));
     dependency.release = DependencyRelease::Compatible(Box::new(library));
@@ -370,4 +375,23 @@ fn a_bundle_needs_a_downloadable_root_and_every_required_file() {
     );
     root.files.clear();
     assert!(bundle_files(&root, &[dependency]).is_none());
+}
+
+#[tokio::test]
+async fn cancellation_wins_even_when_the_dependency_lookup_is_ready() {
+    use crate::desktop::content_catalog::{Query, read_lookup};
+    let query = Query::Dependencies(DependencyRequest {
+        provider: Provider::Modrinth,
+        root: Box::new(version("main", "root", "1.21.1", "fabric", 1)),
+        game_version: "1.21.1".into(),
+        loader: Some("fabric".into()),
+    });
+    tokio::task::spawn_blocking(move || {
+        let result = read_lookup(None, query.clone(), std::future::ready(()));
+        assert_eq!(result.err().as_deref(), Some("Lookup cancelled."));
+        let result = read_lookup(None, query, std::future::pending());
+        assert!(matches!(result, Ok(Lookup::Dependencies(rows)) if rows.is_empty()));
+    })
+    .await
+    .unwrap();
 }

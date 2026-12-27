@@ -44,7 +44,7 @@ impl gpui::Render for SourceSwap {
 fn source_indicator_moves_before_the_new_content_slides_in() -> gpui::Result<()> {
     use gpui::AppContext;
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
         kit::open_window(WindowOptions::default(), cx, |_, cx| {
@@ -107,11 +107,12 @@ fn source_indicator_moves_before_the_new_content_slides_in() -> gpui::Result<()>
 fn project_loading_follows_the_detail_columns_and_ends_on_error() -> gpui::Result<()> {
     let lifecycle = DesktopLifecycle::start()?;
     let app = TestAppContext::single();
-    let (handle, discover) = app.update(|cx| {
+    let __events_110 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            test_discover(__events_110, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);

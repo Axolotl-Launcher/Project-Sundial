@@ -222,6 +222,7 @@ impl StageHandle {
 
     pub fn downloader(&self, options: &DownloadOptions) -> StageDownloader {
         StageDownloader::new(minecraft(options), self.progress())
+            .with_cancellation(self.task.cancellation())
     }
 
     pub(in crate::desktop) fn room_downloader(&self) -> StageDownloader {
@@ -237,6 +238,7 @@ impl StageHandle {
             )),
             self.progress(),
         )
+        .with_cancellation(self.task.cancellation())
     }
 
     fn transition(&self, next: StageState) {
@@ -269,3 +271,7 @@ impl Stage {
             && std::mem::replace(&mut self.state, next) != next
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/backend/core/src/downloads/task.rs"]
+mod tests;

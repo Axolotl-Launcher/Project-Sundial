@@ -87,6 +87,7 @@ impl RootView {
                 cx.listener(move |view, _, _, cx| view.select_instance(directory.clone(), cx)),
             )
             .bg(SurfaceLevels::current(cx).raised)
+            .map(|tile| self.track_cover(tile, instance))
             .when_some(self.instance_cover(instance), |tile, image| {
                 tile.text_color(library::banner_text())
                     .child(div().absolute().inset_0().child(image))

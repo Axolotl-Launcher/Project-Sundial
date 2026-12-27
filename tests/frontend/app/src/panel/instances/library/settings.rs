@@ -39,6 +39,15 @@ fn save_enabled(window: &mut VisualTestContext) -> bool {
     })
 }
 
+fn selected_directory(view: &super::RootView) -> std::path::PathBuf {
+    view.instances
+        .selected()
+        .unwrap()
+        .location()
+        .directory()
+        .to_owned()
+}
+
 fn edit_heap(window: &mut VisualTestContext, digits: &str) {
     choose(window, "settings.memory.editor.input-name");
     window.simulate_keystrokes("secondary-a");
@@ -146,13 +155,9 @@ fn instance_memory_uses_live_global_value_without_replacing_manual_input() {
     });
     choose(&mut window, "instances.memory.inherit");
     click(&mut window, "save-memory");
-    wait_until(&mut window, "current inherited allocation", |window| {
-        visible_text(window, &message("instances.memory.inherited"))
+    wait_until(&mut window, "saved inheritance", |window| {
+        !save_enabled(window) && window.debug_bounds("cancel-memory").is_none()
     });
-    assert!(visible_text(
-        &mut window,
-        &message("instances.memory.inherit-hint")
-    ));
     let inherited = SharedString::from(message("instances.memory.inherited"));
     window.update(|w, cx| {
         assert_eq!(w.notifications(cx).len(), 2);
@@ -165,6 +170,14 @@ fn instance_memory_uses_live_global_value_without_replacing_manual_input() {
         .advance_clock(std::time::Duration::from_secs(1));
     window.run_until_parked();
     window.update(|w, cx| assert_eq!(w.notifications(cx).len(), 1));
+    assert!(!visible_text(
+        &mut window,
+        &message("instances.memory.inherited")
+    ));
+    assert!(visible_text(
+        &mut window,
+        &message("instances.memory.inherit-hint")
+    ));
     app.quit();
 }
 
@@ -175,15 +188,7 @@ fn instance_memory_saves_and_restores_inheritance_without_leaving_settings() {
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
     window.simulate_resize(size(px(680.), px(560.)));
     click(&mut window, "tile-cover:Alpha");
-    let directory = app.read(|cx| {
-        view.read(cx)
-            .instances
-            .selected()
-            .unwrap()
-            .location()
-            .directory()
-            .to_owned()
-    });
+    let directory = app.read(|cx| selected_directory(view.read(cx)));
     click(&mut window, "instance-detail-settings");
     wait_for(&mut window, "save-memory");
     assert!(!save_enabled(&mut window));
@@ -226,6 +231,39 @@ fn instance_memory_saves_and_restores_inheritance_without_leaving_settings() {
 }
 
 #[test]
+fn a_second_save_can_precede_the_first_instance_update() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    click(&mut window, "tile-cover:Alpha");
+    click(&mut window, "instance-detail-settings");
+    let directory = window.update(|_, cx| {
+        view.update(cx, |view, _| {
+            // Keep the list at its initial snapshot until both saves have completed.
+            view.instance_subscriptions.clear();
+            selected_directory(view)
+        })
+    });
+    choose(&mut window, "instances.memory.manual");
+    for (keys, mib) in [("2 0 4 8", 2048), ("1 5 3 6", 1536)] {
+        edit_heap(&mut window, keys);
+        click(&mut window, "save-memory");
+        wait_until(&mut window, "saved override", |window| {
+            assert!(
+                !retry_visible(window),
+                "save rejected while the list was stale"
+            );
+            !save_enabled(window) && window.debug_bounds("cancel-memory").is_none()
+        });
+        assert_eq!(
+            profile::read(&directory).unwrap().unwrap().memory(),
+            MaximumHeap::new(mib)
+        );
+    }
+    app.quit();
+}
+
+#[test]
 fn instance_memory_discard_confirmation_preserves_or_drops_the_draft() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
@@ -256,15 +294,7 @@ fn instance_memory_conflict_keeps_input_for_retry() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
     click(&mut window, "tile-cover:Alpha");
-    let directory = app.read(|cx| {
-        view.read(cx)
-            .instances
-            .selected()
-            .unwrap()
-            .location()
-            .directory()
-            .to_owned()
-    });
+    let directory = app.read(|cx| selected_directory(view.read(cx)));
     let original = profile::read(&directory).unwrap().unwrap();
     click(&mut window, "instance-detail-settings");
     choose(&mut window, "instances.memory.manual");
@@ -329,15 +359,7 @@ fn instance_memory_slider_updates_only_the_open_instance() {
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
     window.simulate_resize(size(px(1080.), px(900.)));
     click(&mut window, "tile-cover:Alpha");
-    let path = app.read(|cx| {
-        view.read(cx)
-            .instances
-            .selected()
-            .unwrap()
-            .location()
-            .directory()
-            .to_owned()
-    });
+    let path = app.read(|cx| selected_directory(view.read(cx)));
     click(&mut window, "instance-detail-settings");
     choose(&mut window, "instances.memory.manual");
     choose(&mut window, "settings.memory.editor.slider-name");

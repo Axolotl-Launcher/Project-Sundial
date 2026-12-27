@@ -52,14 +52,14 @@ fn project_back_and_escape_return_to_the_same_scrolled_instance_list() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let startup = content_startup(data, lifecycle.events());
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| content_with_rows(startup, window, cx))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = gpui::VisualTestContext::from_window(handle, &app);
     let (panel, origin) = app.read(|cx| (view.read(cx).content_index.clone(), view.read(cx).page));
     let offset = point(px(0.), px(-480.));
@@ -184,13 +184,14 @@ fn binding_prunes_selection_and_busy_states_disable_mutations() {
 
     let lifecycle = DesktopLifecycle::start().unwrap();
     let app = TestAppContext::single();
-    let (_, panel) = app.update(|cx| {
+    let __events_187 = lifecycle.events();
+    let (_, panel) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| populated(lifecycle.events(), window, cx))
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            cx.new(|cx| populated(__events_187, window, cx))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     app.update(|cx| panel.update(cx, verify_selection));
     app.quit();
 }
@@ -290,13 +291,14 @@ fn populated_table_leaves_room_for_the_toolbar_and_spans_the_header() {
 
     let lifecycle = DesktopLifecycle::start().unwrap();
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let __events_293 = lifecycle.events();
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| populated(lifecycle.events(), window, cx))
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            cx.new(|cx| populated(__events_293, window, cx))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &app);
     for viewport in [size(px(1150.), px(850.)), size(px(680.), px(620.))] {
         window.simulate_resize(viewport);

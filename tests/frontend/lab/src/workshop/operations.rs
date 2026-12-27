@@ -17,7 +17,7 @@ pub(super) fn check_pending_frame(editor: &mut Workshop) {
     let old = Arc::new(image::RgbaImage::new(1, 1));
     editor.stage.pixels = Some(old.clone());
     editor.stage.dirty = true;
-    let frame = editor.snapshot().capture(doc).unwrap();
+    let frame = editor.snapshot().unwrap().capture(doc).unwrap();
     assert!(frame.width() > 1 && frame.height() > 1);
     assert!(!Arc::ptr_eq(&old, &frame));
 }
@@ -39,9 +39,10 @@ pub(super) fn check_discard(editor: &mut Workshop, cx: &mut Context<'_, Workshop
 
 pub(super) fn select_box(window: &mut VisualTestContext, view: &Entity<Workshop>) {
     let doc = fixture();
-    Assets::get().unwrap();
+    let assets = Assets::get().unwrap();
     window.update(|_, cx| {
         view.update(cx, |editor, cx| {
+            editor.assets = Some(assets);
             editor.editor.filter = Filters::initial(&doc);
             editor.editor.camera = Camera::fit(&doc, 0.);
             let doc = Arc::new(doc);
@@ -54,4 +55,39 @@ pub(super) fn select_box(window: &mut VisualTestContext, view: &Entity<Workshop>
         });
     });
     window.run_until_parked();
+}
+
+pub(super) fn check_asset_lifetime(app: &TestAppContext, view: &Entity<Workshop>) {
+    let (assets, doc) = app.read(|cx| {
+        let editor = view.read(cx);
+        (
+            Arc::downgrade(editor.assets.as_ref().unwrap()),
+            editor.editor.doc.clone().unwrap(),
+        )
+    });
+    let idle = std::time::Duration::from_secs(31);
+    app.update(|cx| view.update(cx, |editor, cx| editor.open(None, cx)));
+    app.executor().advance_clock(idle);
+    app.update(|cx| {
+        view.update(cx, |editor, cx| {
+            assert!(assets.ptr_eq(&Arc::downgrade(editor.assets.as_ref().unwrap())));
+            editor.close(cx);
+        })
+    });
+    app.executor().advance_clock(idle);
+    app.run_until_parked();
+    app.update(|cx| {
+        view.update(cx, |editor, cx| {
+            assert!(editor.assets.is_none());
+            assert!(assets.upgrade().is_none());
+            editor.open(None, cx);
+        })
+    });
+    app.run_until_parked();
+    app.read(|cx| {
+        let editor = view.read(cx);
+        assert!(editor.assets.is_some());
+        assert!(Arc::ptr_eq(editor.editor.doc.as_ref().unwrap(), &doc));
+        assert!(!editor.editor.redo.is_empty());
+    });
 }

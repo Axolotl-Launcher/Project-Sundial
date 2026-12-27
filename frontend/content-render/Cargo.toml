@@ -27,7 +27,8 @@ url = { workspace = true }
 
 [dev-dependencies]
 # Enable the pinned GPUI test context without enabling GPUI Kit's optional fast backend.
-gpui-pre = { workspace = true, features = ["test-support"] }
+axlauncher_ui = { workspace = true, features = ["test-support"] }
+gpui = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

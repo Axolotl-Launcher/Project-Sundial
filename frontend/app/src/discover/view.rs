@@ -263,6 +263,7 @@ impl Discover {
         .then(|| muted(tr(cx, "discover.no-projects"), cx));
         let notes = v_flex()
             .gap_2()
+            .when(!notices.is_empty(), |notes| notes.pt_1())
             .when(!notices.is_empty() || projects.is_empty(), |notes| {
                 notes.pb_3()
             })

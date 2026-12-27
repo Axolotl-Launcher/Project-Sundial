@@ -27,9 +27,9 @@ impl Provider {
     }
 }
 
-impl RootView {
+impl RoomsPanel {
     pub(super) fn room_provider(&self, busy: bool, cx: &Context<'_, Self>) -> AnyElement {
-        let selected = self.rooms.provider;
+        let selected = self.provider;
         let trigger = button("room-provider", Tone::Normal, cx)
             .debug_selector(|| "room-provider".into())
             .accessibility_label(format!(
@@ -79,7 +79,7 @@ impl RootView {
         QuietMenuItem::new(provider.label())
             .artwork(move |_| provider.mark().render().into_any_element())
             .checked(provider == selected)
-            .on_click(Self::tile_handler(owner, move |v, w, cx| {
+            .on_click(Self::menu_action(owner, move |v, w, cx| {
                 v.change_provider(provider, w, cx);
             }))
     }
@@ -110,13 +110,13 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.rooms.provider == provider {
+        if self.provider == provider {
             return;
         }
-        self.rooms.provider = provider;
-        self.rooms.protected = true;
-        self.rooms.selected = None;
-        self.rooms.candidate = None;
+        self.provider = provider;
+        self.protected = true;
+        self.selected = None;
+        self.candidate = None;
         self.reset_draft(window, cx);
     }
 
@@ -126,20 +126,20 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.rooms.role == role {
+        if self.role == role {
             return;
         }
-        self.rooms.role = role;
+        self.role = role;
         self.reset_draft(window, cx);
     }
 
     fn reset_draft(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        if self.rooms.node_request {
+        if self.node_request {
             rooms::stop(&self.events);
         }
-        self.rooms.advanced = false;
-        self.rooms.problem = None;
-        self.rooms.clear_invite(window, cx);
+        self.advanced = false;
+        self.problem = None;
+        self.clear_invite(window, cx);
         self.room_page_changed(cx);
         cx.notify();
     }

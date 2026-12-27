@@ -212,15 +212,15 @@ impl MemoryEditor {
     ) -> Div {
         let dirty = self.dirty(cx);
         let status = if global.is_none() {
-            tr(cx, "settings.memory.unavailable").into()
+            Some(tr(cx, "settings.memory.unavailable").to_owned())
         } else if readonly {
-            tr(cx, "instances.memory.readonly").into()
+            Some(tr(cx, "instances.memory.readonly").to_owned())
         } else if self.pending.is_some() {
-            tr(cx, "instances.memory.saving").into()
+            Some(tr(cx, "instances.memory.saving").to_owned())
         } else if dirty {
-            tr(cx, "instances.memory.unsaved").into()
+            Some(tr(cx, "instances.memory.unsaved").to_owned())
         } else {
-            self.saved_label(global, cx)
+            self.manual.then(|| self.saved_label(global, cx))
         };
         let save = if self.error.is_some() {
             "instances.memory.retry"
@@ -232,7 +232,8 @@ impl MemoryEditor {
             .border_color(cx.theme().border)
             .pt_3()
             .gap_2()
-            .child(
+            .justify_end()
+            .children(status.map(|status| {
                 Label::new(status)
                     .id("instance-memory-status")
                     .min_w_0()
@@ -242,8 +243,8 @@ impl MemoryEditor {
                         cx.theme().primary
                     } else {
                         cx.theme().muted_foreground
-                    }),
-            )
+                    })
+            }))
             .when(dirty, |row| {
                 row.child(
                     button("cancel-memory", Tone::Plain, cx)

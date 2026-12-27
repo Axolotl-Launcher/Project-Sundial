@@ -74,14 +74,7 @@ impl VersionFile {
 
     /// A provider filename is offered only when it can be used as a single filename.
     pub fn suggested_name(&self) -> Option<&str> {
-        let name = self.name();
-        let forbidden = ['/', '\\', ':', '<', '>', '"', '|', '?', '*'];
-        (!name.is_empty()
-            && !name.ends_with(['.', ' '])
-            && !name
-                .chars()
-                .any(|character| character.is_control() || forbidden.contains(&character)))
-        .then_some(name)
+        axlauncher_domain::is_portable_directory_name(self.name()).then_some(self.name())
     }
 
     /// Downloads to the user-selected destination through the shared download center.

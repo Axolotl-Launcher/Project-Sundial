@@ -8,7 +8,7 @@ use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Context, Div, IconName, IntoElement, Label, PageLayout, Render,
-    SurfaceLevels, TagKind, Window, compact_select, div, h_flex, img, motion, page_scroll,
+    SurfaceLevels, TagKind, Window, compact_select, div, h_flex, motion, page_scroll,
     primary_button, px, search_input, square_icon_button, tag, v_flex,
 };
 
@@ -84,9 +84,11 @@ impl LabHome {
             .bg(surfaces.raised)
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| this.enter(tool, cx)))
-            .when_some(self.covers[tool as usize].clone(), |cover, image| {
-                cover.child(img(image).size_full())
-            });
+            .children(
+                self.covers
+                    .as_ref()
+                    .map(|covers| covers[tool as usize].clone()),
+            );
         let enter = primary_button(("lab-enter", tool as usize), false, cx)
             .icon(IconName::ChevronRight)
             .label(tr(cx, "lab.enter"))

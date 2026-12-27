@@ -237,7 +237,7 @@ independent tool. `DiscoveryError::UnsupportedSchema` applies to an unknown
 `.axlprofile` schema. Native discovery reports an unknown sidecar schema as
 `SettingsState::Unsupported` and leaves the file intact. See the
 [profile](../../tests/backend/owners/state/src/profile.rs) and
-[sidecar](../../tests/backend/owners/minecraft_instances/src/sidecar.rs) tests.
+[sidecar](../../tests/backend/owners/minecraft/instances/src/sidecar.rs) tests.
 The modpack plugin accepts a user-selected [MultiMC instance export](modpack.md#multimc-instance-export)
 as a distribution input. Core owns catalog lookups, hashing and the instance
 tree when [writing a pack](modpack.md#writing-a-pack-from-an-instance).

@@ -123,6 +123,7 @@ impl Discover {
             .w_full()
             .min_w_0()
             .gap_4()
+            .p_1()
             .overflow_hidden()
             .child(tabs)
             .child(motion::slide_section(

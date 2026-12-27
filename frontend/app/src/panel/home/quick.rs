@@ -60,7 +60,6 @@ impl RootView {
         if !self.home_page_is_open() {
             return;
         }
-        self.load_instance_artwork(cx);
         let path = self
             .instances
             .selected()

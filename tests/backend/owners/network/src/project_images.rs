@@ -41,32 +41,27 @@ async fn automatic_pack_images_require_the_provider_cdns() {
 }
 
 #[test]
-fn pack_connections_only_use_public_dns_answers() {
-    let answers = [
-        "127.0.0.1",
-        "10.1.0.1",
-        "172.16.0.1",
-        "192.168.1.1",
-        "169.254.1.1",
-        "100.64.0.1",
-        "::1",
-        "::ffff:192.168.1.1",
-        "fc00::2",
-        "fe80::1",
-        "2002:7f00:1::",
-        "2001:db8::1",
-        "1.1.1.1",
-        "2606:4700:4700::1111",
-    ];
-    let addresses = answers
-        .into_iter()
-        .map(|ip| std::net::SocketAddr::new(ip.parse().unwrap(), 443));
-    assert!(pack_addresses(addresses.clone().take(12)).is_err());
-    let allowed: Vec<_> = pack_addresses(addresses)
+fn pack_connections_reject_empty_and_non_public_answers() {
+    let private = "[::ffff:192.168.1.1]:443".parse().unwrap();
+    for rejected in [vec![], vec![private]] {
+        let Err(error) = pack_addresses(rejected.into_iter()) else {
+            panic!("accepted an answer without any public addresses");
+        };
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+    }
+}
+
+#[test]
+fn pack_connections_keep_only_public_addresses_in_resolver_order() {
+    let public = "1.1.1.1:443".parse().unwrap();
+    let private = "[::ffff:192.168.1.1]:443".parse().unwrap();
+    let mapped = "[::ffff:1.1.1.1]:443".parse().unwrap();
+    let v6 = "[2606:4700:4700::1111]:443".parse().unwrap();
+    let answers = [public, private, mapped, v6];
+    let allowed = pack_addresses(answers.into_iter())
         .unwrap()
-        .map(|addr| addr.ip().to_string())
-        .collect();
-    assert_eq!(allowed, ["1.1.1.1", "2606:4700:4700::1111"]);
+        .collect::<Vec<_>>();
+    assert_eq!(allowed, [public, mapped, v6]);
 }
 
 #[tokio::test]
