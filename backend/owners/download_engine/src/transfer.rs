@@ -248,7 +248,7 @@ impl<Net: Network> Transfer<'_, Net> {
             .await?
             .inspect_err(|error| self.open_error(error, admission.opening.as_deref()))?;
         if let Some(slot) = &admission.opening {
-            slot.received();
+            slot.received(self.resources.cooldowns.cap(self.origin));
         }
         self.signal.received();
         Ok(Connection {

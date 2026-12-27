@@ -12,7 +12,7 @@ use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use url::Origin;
 
 use super::{Admission, SegmentActivity, Transfer, TransferError};
-use crate::resources::Shared;
+use crate::resources::{Lease, Shared};
 use crate::retry::Accepted;
 
 const FIRST: usize = 5;
@@ -131,15 +131,21 @@ impl Window {
         }
     }
 
-    fn accepted(&self, initial: bool) {
+    fn accepted(&self, initial: bool, cap: usize) {
         let mut state = self.state();
         state.responding += 1;
-        state.received += 1;
         // A tiny response may finish before the next successful header.
         // Count the requests sent together before the first reply. Later
         // sequential completions cannot increase this estimate.
         state.initial += usize::from(initial);
         self.peak.record(state.responding.max(state.initial));
+        // Successful responses under a cap can confirm live capacity.
+        // Banking them for a larger window would release the entire host
+        // queue at once when the cap expires.
+        if state.width >= cap {
+            return;
+        }
+        state.received += 1;
         // The sixth request probes a common five-stream cap alone. After
         // that, keep only a few unconfirmed requests ahead of live bodies.
         // Probe one beyond each power of two before crossing it.
@@ -157,7 +163,7 @@ impl Window {
         } else {
             return;
         };
-        let next = next.min(Semaphore::MAX_PERMITS - HANDSHAKES);
+        let next = next.min(cap).min(Semaphore::MAX_PERMITS - HANDSHAKES);
         let add = self
             .pipeline
             .as_ref()
@@ -226,10 +232,10 @@ impl Slot {
         }
     }
 
-    pub(super) fn received(&self) {
+    pub(super) fn received(&self, cap: usize) {
         self.responding.store(true, Ordering::Relaxed);
         self.window
-            .accepted(self.request.get().is_some_and(|r| r.initial));
+            .accepted(self.request.get().is_some_and(|r| r.initial), cap);
         *self.probe.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
@@ -258,12 +264,8 @@ impl<Net: Network> Transfer<'_, Net> {
             Some(share) => Some(share.acquire().await),
             None => None,
         };
-        // Keep short batches behind their send window even during recovery.
-        // Hundreds of files can still be in the host queue when a cap expires.
-        let opening = if !short(self.plan.job.size)
-            && self.resources.cooldowns.cap(self.origin) != usize::MAX
-        {
-            None
+        let (host, opening) = if let Some(lease) = self.confirmed_host().await {
+            (lease, None)
         } else {
             let slot = self
                 .resources
@@ -276,12 +278,12 @@ impl<Net: Network> Transfer<'_, Net> {
                 .await;
             self.signal.queued.store(slot.queued, Ordering::Relaxed);
             self.check_cooldown()?;
-            Some(Arc::new(slot))
+            let host = self
+                .host
+                .acquire_capped(|| self.resources.cooldowns.cap_with_expiry(self.origin))
+                .await;
+            (host, Some(Arc::new(slot)))
         };
-        let host = self
-            .host
-            .acquire_capped(|| self.resources.cooldowns.cap_with_expiry(self.origin))
-            .await;
         let asset = if self.asset {
             Some(self.resources.asset_requests.acquire().await)
         } else {
@@ -303,6 +305,20 @@ impl<Net: Network> Transfer<'_, Net> {
             _asset: asset,
             _share: share,
         })
+    }
+
+    async fn confirmed_host(&self) -> Option<Lease> {
+        // Keep small files behind the send window during recovery.
+        if short(self.plan.job.size) {
+            return None;
+        }
+        let cap = || self.resources.cooldowns.cap_with_expiry(self.origin);
+        cap()?;
+        let host = self.host.acquire_capped(cap).await;
+        // The host queue can outlive the cap. Drop the lease before
+        // rejoining the normal opening queue in that case.
+        cap()?;
+        Some(host)
     }
 
     pub(super) fn check_cooldown(&self) -> Result<(), TransferError> {
