@@ -143,3 +143,73 @@ fn a_shared_slow_start_can_pass_the_byte_threshold_on_both_streams() {
         Decision::Expand(32)
     );
 }
+
+#[test]
+fn slow_handshakes_can_hide_a_cap_until_the_second_interval() {
+    let p = policy(64);
+    let mut plan = Opening::new(&p, 64 * MIB).unwrap();
+    let (mut work, segments) = group(plan, &p);
+    let record = |sample: [u64; GROUP]| {
+        for (stream, n) in segments.opening(GROUP).unwrap().iter().zip(sample) {
+            stream.record_written_for_test(stream.request().start + n);
+        }
+    };
+    // The fourth and fifth responses arrived just before the usual cutoff.
+    record([474910, 261911, 229144, 32536, 16152]);
+    assert_eq!(
+        plan.assess(&mut work, &segments, Duration::from_millis(2224)),
+        Decision::Sample
+    );
+    record([720670, 507671, 442136, 179992, 179992]);
+    assert_eq!(
+        plan.assess(&mut work, &segments, Duration::from_millis(3127)),
+        Decision::Expand(64)
+    );
+    assert_eq!(std::iter::from_fn(|| work.next()).count(), 64 - GROUP);
+}
+
+#[test]
+fn the_extra_measurement_is_bounded_when_no_peer_catches_up() {
+    let p = policy(32);
+    let mut plan = Opening::new(&p, 16 * MIB).unwrap();
+    let (mut work, segments) = group(plan, &p);
+    for (stream, n) in segments
+        .opening(GROUP)
+        .unwrap()
+        .iter()
+        .zip([208, 160, 32, 16, 16])
+    {
+        stream.record_written_for_test(stream.request().start + n * KIB);
+    }
+    for (ms, expected) in [
+        (2100, Decision::Sample),
+        (3000, Decision::Sample),
+        (3900, Decision::Reuse),
+    ] {
+        assert_eq!(
+            plan.assess(&mut work, &segments, Duration::from_millis(ms)),
+            expected
+        );
+    }
+    assert!(work.next().is_none());
+}
+
+#[test]
+fn resetting_the_bandwidth_sample_also_discards_the_delayed_measurement() {
+    let mut plan = Opening::new(&policy(32), 16 * MIB).unwrap();
+    let slow = [212768, 81688, 48920, 0, 0];
+    assert_eq!(
+        plan.measure(slow, Duration::from_millis(2100)),
+        Decision::Sample
+    );
+    plan.reset_sample();
+    assert_eq!(
+        plan.measure(slow, Duration::from_millis(300)),
+        Decision::Sample
+    );
+    let narrow = [912, 400, 192, 160, 64].map(|n| n * KIB);
+    assert_eq!(
+        plan.measure(narrow, Duration::from_millis(2100)),
+        Decision::Keep
+    );
+}

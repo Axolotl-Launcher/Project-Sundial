@@ -224,10 +224,8 @@ fn check_partition(width: usize, total: u64, tail: bool) {
     let p = policy(width);
     for size in [GROUP, QUICK] {
         let plan = Opening {
-            width,
-            total,
             size,
-            previous: [0; 2],
+            ..Opening::new(&p, total).unwrap()
         };
         check_layout(plan, &p, tail);
     }
