@@ -142,3 +142,7 @@ fn render_progress(cx: &App) -> impl IntoElement + use<> {
             .child(quiet_progress("bar", label, state, cx))
     }))
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/frontend/app/src/panel/component_preview/interaction.rs"]
+mod tests;
