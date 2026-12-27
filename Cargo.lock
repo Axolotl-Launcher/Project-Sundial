@@ -797,6 +797,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "axlauncher_ai_server"
+version = "0.1.0"
+dependencies = [
+ "axlauncher_network_spi",
+ "axlauncher_storage",
+ "futures",
+ "hex",
+ "pollster 1.0.3",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "axlauncher_attributes"
 version = "0.1.0"
 
@@ -908,7 +926,7 @@ dependencies = [
  "hex",
  "image",
  "jiff 1.1.1",
- "png 0.18.1",
+ "png",
  "serde_json",
  "tar",
  "tempfile",

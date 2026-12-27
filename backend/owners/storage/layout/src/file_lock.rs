@@ -10,6 +10,21 @@ use sha2::{Digest, Sha256};
 use crate::instance_paths::PROFILE_LOCK_PREFIX;
 use crate::minecraft::{locks, path_digest};
 
+/// A retained lock for a launcher-managed path shared between processes.
+pub struct FileLock {
+    _file: File,
+}
+
+impl FileLock {
+    pub fn exclusive(path: &Path) -> Result<Self, LockError> {
+        with_parents(path, Mode::WaitExclusive).map(|_file| Self { _file })
+    }
+
+    pub fn shared(path: &Path) -> Result<Self, LockError> {
+        with_parents(path, Mode::WaitShared).map(|_file| Self { _file })
+    }
+}
+
 /// A retained writer lock for the directory that contains a game's content.
 pub struct ContentWriterLock {
     _file: File,
@@ -100,6 +115,7 @@ impl From<LockError> for io::Error {
 
 pub(super) enum Mode {
     WaitExclusive,
+    WaitShared,
     TryExclusive,
     TryShared,
 }
@@ -153,6 +169,7 @@ fn acquire(path: &Path, mode: Mode) -> io::Result<File> {
         .open(path)?;
     match mode {
         Mode::WaitExclusive => file.lock()?,
+        Mode::WaitShared => file.lock_shared()?,
         Mode::TryExclusive => file.try_lock()?,
         Mode::TryShared => file.try_lock_shared()?,
     }

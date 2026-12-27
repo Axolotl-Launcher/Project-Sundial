@@ -57,6 +57,7 @@ fn an_isolated_root_contains_every_scope() {
         path.join(".axolotl/profiles")
     );
     assert_eq!(paths.path(DataPath::Temp), path.join("tmp"));
+    assert_eq!(paths.path(DataPath::AiServer), path.join("cache/ai-server"));
 }
 
 #[test]

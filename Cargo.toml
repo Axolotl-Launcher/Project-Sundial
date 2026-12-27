@@ -11,6 +11,7 @@ members = [
   "backend/contracts/spi",
   "backend/core",
   "backend/event",
+  "backend/owners/content/ai_server",
   "backend/owners/content/catalog",
   "backend/owners/content/content_index",
   "backend/owners/content/content_names",
