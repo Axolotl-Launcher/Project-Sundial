@@ -34,7 +34,7 @@ impl Discover {
     }
 }
 
-fn show_download_links(
+pub(super) fn show_download_links(
     name: String,
     versions: Entity<CatalogVersions>,
     window: &mut Window,

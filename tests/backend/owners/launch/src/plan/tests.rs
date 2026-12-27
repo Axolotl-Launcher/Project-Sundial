@@ -467,3 +467,5 @@ fn the_logging_configuration_is_named_on_the_jvm_command_line() {
 
 #[path = "marker_tests.rs"]
 mod marker_tests;
+#[path = "neoforge_tests.rs"]
+mod neoforge_tests;

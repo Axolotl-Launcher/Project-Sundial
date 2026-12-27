@@ -1,0 +1,6 @@
+<!-- SPDX-FileCopyrightText: 2026 Axolotl Team -->
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <circle cx="9" cy="7.5" r="4.5"/>
+  <path d="M1 19q0-5 8-5t8 5v1q0 1-1 1H2q-1 0-1-1ZM14.5 4a4 4 0 1 1 0 7 6.5 6.5 0 0 0 0-7M16 14q7 0 7 5v1q0 1-1 1h-3v-2q0-3-3-5"/>
+</svg>

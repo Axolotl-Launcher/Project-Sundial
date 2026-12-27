@@ -14,8 +14,7 @@ use std::path::{Path, PathBuf};
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable, Pixels,
-    primary_button, px,
+    AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable, primary_button, px,
 };
 
 use crate::i18n::tr;
@@ -63,19 +62,28 @@ impl Phase {
             Self::Running | Self::Stopping => Button::new(shape.id).danger(),
             _ => primary_button(shape.id, false, cx),
         };
+        let hero = shape.id == HERO.id;
+        let label = tr(cx, self.label());
         let icon = match self {
             Self::Running | Self::Stopping => DesignIcon::Square,
             Self::Retry | Self::RetryInstall => DesignIcon::RotateCcw,
             Self::Install => DesignIcon::Download,
             _ => DesignIcon::Play,
         };
-        button
-            .h(shape.height)
-            .min_w(shape.width)
-            .rounded(px(13.))
+        (shape.style)(button)
             .debug_selector(move || shape.id.into())
             .icon(icon)
-            .label(tr(cx, self.label()))
+            .accessibility_label(label)
+            .when(!hero, |b| b.label(label))
+            .when(hero, |b| {
+                b.child(
+                    axlauncher_ui::div()
+                        .text_size(px(17.))
+                        .line_height(px(24.))
+                        .font_weight(axlauncher_ui::FontWeight::BOLD)
+                        .child(label),
+                )
+            })
             .loading(self.waiting())
             .disabled(self.waiting() || self == Self::MissingVersion)
     }
@@ -107,20 +115,17 @@ impl Phase {
 #[derive(Clone, Copy)]
 pub(super) struct Shape {
     pub(super) id: &'static str,
-    pub(super) height: Pixels,
-    pub(super) width: Pixels,
+    style: fn(Button) -> Button,
 }
 
 pub(super) const HERO: Shape = Shape {
     id: "home-play",
-    height: px(48.),
-    width: px(188.),
+    style: |button| super::hero_button(button).min_w(px(164.)),
 };
 
 pub(super) const PINNED: Shape = Shape {
     id: "home-play-pinned",
-    height: px(40.),
-    width: px(150.),
+    style: |button| button.h(px(40.)).min_w(px(150.)).rounded(px(13.)),
 };
 
 impl RootView {
@@ -170,16 +175,9 @@ impl RootView {
 }
 
 /// The primary action offered when no instance can be launched.
-pub(super) fn empty_action(
-    id: &'static str,
-    label: &'static str,
-    shape: Shape,
-    cx: &App,
-) -> Button {
-    primary_button(id, false, cx)
-        .h(shape.height)
-        .min_w(shape.width)
-        .rounded(px(13.))
+pub(super) fn empty_action(id: &'static str, label: &'static str, cx: &App) -> Button {
+    super::dock_button(primary_button(id, false, cx))
+        .min_w(px(152.))
         .label(tr(cx, label))
 }
 

@@ -154,7 +154,7 @@ impl Discover {
         self.idle_release = None;
         self.clear_results(cx);
         let scope = match self.scope {
-            super::SearchScope::Only(super::Provider::BbsMc) => super::SearchScope::All,
+            super::SearchScope::Only(super::Provider::BbsMc) => super::SearchScope::Primary,
             scope => scope,
         };
         self.set_scope(scope, window, cx);

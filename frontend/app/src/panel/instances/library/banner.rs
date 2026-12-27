@@ -4,14 +4,65 @@
 //! Shared instance artwork, launch controls and directory shortcuts.
 use super::{Instance, RootView};
 use crate::i18n::tr;
+use axlauncher_core::desktop::instance_queries::InstanceArt;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     AnyElement, Context, DesignIcon, Div, FontWeight, Window, div, h_flex, library, px, v_flex,
 };
 
 impl RootView {
-    pub(in crate::panel) fn instance_cover(&self, entry: &Instance) -> Option<axlauncher_ui::Img> {
+    pub(in crate::panel) fn preload_nearby_art(&self, entries: &[&Instance], index: usize) {
+        let (before, after) = entries.split_at(index);
+        let nearby = after
+            .iter()
+            .take(1)
+            .chain(before.last())
+            .chain(after.iter().skip(1));
+        for entry in nearby {
+            self.library.art.require(entry, InstanceArt::Cover);
+            self.library.art.require(entry, InstanceArt::Icon);
+        }
+    }
+
+    pub(in crate::panel) fn instance_art_ready(&self, entry: &Instance) -> bool {
+        [InstanceArt::Cover, InstanceArt::Icon]
+            .into_iter()
+            .all(|kind| {
+                self.library
+                    .art
+                    .state(entry, kind)
+                    .is_some_and(|state| !state.busy())
+            })
+    }
+
+    pub(in crate::panel) fn instance_cover(&self, entry: &Instance) -> axlauncher_ui::Img {
         self.library.art.cover(entry)
+    }
+
+    pub(in crate::panel) fn loading_cover(
+        &self,
+        entry: &Instance,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Option<(axlauncher_ui::Img, f32)> {
+        use axlauncher_ui::kit::base::{Transition, transition};
+        let loaded = self
+            .library
+            .art
+            .state(entry, InstanceArt::Cover)
+            .is_some_and(|state| !state.busy());
+        let key = axlauncher_ui::ElementId::Name(
+            format!("home-cover:{}", entry.location().directory().display()).into(),
+        );
+        let amount = transition(
+            key,
+            f32::from(loaded),
+            Transition::new(std::time::Duration::from_millis(220)),
+            window,
+            cx,
+        );
+        (loaded && amount < 1. && !cx.reduce_motion())
+            .then(|| (super::artwork_cache::Artwork::fallback(entry), 1. - amount))
     }
 
     pub(in crate::panel) fn track_cover<E: axlauncher_ui::ParentElement>(
@@ -19,11 +70,7 @@ impl RootView {
         tile: E,
         entry: &Instance,
     ) -> E {
-        self.library.art.track(
-            tile,
-            entry,
-            axlauncher_core::desktop::instance_queries::InstanceArt::Cover,
-        )
+        self.library.art.track(tile, entry, InstanceArt::Cover)
     }
 
     /// The instance's icon tile, or its initials when it has no icon.
@@ -34,6 +81,10 @@ impl RootView {
         cx: &axlauncher_ui::App,
     ) -> Div {
         self.library.art.instance_badge(entry, large, cx)
+    }
+
+    pub(in crate::panel) fn calendar_icon(&self, entry: &Instance, cx: &axlauncher_ui::App) -> Div {
+        self.library.art.calendar_icon(entry, cx)
     }
 
     pub(in crate::panel) fn instance_picker_art(
