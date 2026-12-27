@@ -5,7 +5,7 @@
 # Never edit a number by hand without the matching code change.
 schema_version = 1
 counter_version = 18
-measured_at = "04e84c08fc71474dd90b1deb808b9725ad701e91"
+measured_at = "d4a78c4c464ad84ab6334cec80973f2b57bc1fe2"
 
 # --- ceiling: must stay <= baseline ---
 allow_expect_total = 14
@@ -37,8 +37,8 @@ files_at_or_above_400 = 43
 files_at_or_above_450 = 16
 files_at_or_above_480 = 4
 files_over_500 = 0
-duplicate_crate_names = 114
-duplicate_extra_versions = 138
+duplicate_crate_names = 110
+duplicate_extra_versions = 134
 ts_eslint_disable = 0
 ts_expect_error = 0
 ts_ignore = 0

@@ -13,6 +13,10 @@ updates:
     groups:
       cargo:
         patterns: ["*"]
+    # The Verus toolchain in CI is pinned to a matching vstd snapshot;
+    # update VERUS_VERSION and VERUS_SHA256 before accepting a vstd bump.
+    ignore:
+      - dependency-name: "vstd"
 
   - package-ecosystem: npm
     directory: /
