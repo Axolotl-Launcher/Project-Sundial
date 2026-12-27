@@ -15,6 +15,7 @@ use std::collections::HashSet;
 
 pub(super) fn verify(renderer: &Renderer, data: &DataRoot) {
     empty_chests(renderer, data);
+    changed_loot_tables(renderer, data);
     for (kind, at, pieces, inventories) in [
         (Feature::TrialChambers, [0, 224], 274, 71),
         (Feature::Village, [160, 880], 107, 2),
@@ -64,6 +65,53 @@ pub(super) fn verify(renderer: &Renderer, data: &DataRoot) {
         }
         verify_points(&layout, kind);
         loot(renderer, data, world, marker, &layout);
+    }
+}
+
+/// These chests have the same positions across the release boundary. Their
+/// 26.4 loot tables add one new item each, checked against the Java server.
+fn changed_loot_tables(renderer: &Renderer, data: &DataRoot) {
+    for (kind, at, piece, item) in [
+        (
+            Feature::Igloo,
+            [832, 1856],
+            9,
+            "minecraft:music_disc_flurry",
+        ),
+        (
+            Feature::AncientCity,
+            [-288, -288],
+            16,
+            "minecraft:chiseled_soulshale",
+        ),
+    ] {
+        let marker = Marker {
+            kind,
+            at,
+            ship: None,
+        };
+        for (version, expected) in [("26.3", 0), ("26.4", 1)] {
+            let world = World::new("12345", version, Dimension::Overworld, 0).unwrap();
+            let layout = run(renderer.structure(data, world, marker)).unwrap();
+            assert!(
+                !layout.partial && !layout.blocks.is_empty(),
+                "{kind:?} {version}"
+            );
+            let chest = layout
+                .insight
+                .containers()
+                .find(|c| c.piece == piece)
+                .unwrap();
+            let loot = run(renderer.loot(data, world, marker, chest)).unwrap();
+            assert!(loot.supported && !loot.truncated);
+            let count: u32 = loot
+                .items
+                .iter()
+                .filter(|i| i.id == item)
+                .map(|i| i.count)
+                .sum();
+            assert_eq!(count, expected, "{kind:?} {version}");
+        }
     }
 }
 

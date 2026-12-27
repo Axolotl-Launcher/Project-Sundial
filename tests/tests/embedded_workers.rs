@@ -103,6 +103,8 @@ fn assert_seed_map(fixture: &Fixture) {
     let data = fixture.data.clone().into();
     let renderer = Renderer::acquire(0).unwrap();
     for (seed, version, dimension, center, expected) in [
+        ("12345", "26.3", Dimension::Overworld, [672, 0, 656], 30),
+        ("12345", "26.4", Dimension::Overworld, [672, 0, 656], 189),
         (
             "-3829811542736183482",
             "26.3",
@@ -294,6 +296,10 @@ fn assert_profiles(
     data: &axlauncher_core::desktop::data::DataRoot,
 ) {
     use axlauncher_core::desktop::seed_map::Feature;
+    for (version, ice_caves) in [("26.3", false), ("26.4", true)] {
+        let profile = run(renderer.profile(data, version)).unwrap();
+        assert_eq!(profile.biomes.contains(&189), ice_caves, "{version}");
+    }
     let modern = run(renderer.profile(data, "1.21.3")).unwrap();
     assert_eq!(modern.underground, [7, 3, 0]);
     assert_ne!(modern.features[0] & Feature::Village as u32, 0);

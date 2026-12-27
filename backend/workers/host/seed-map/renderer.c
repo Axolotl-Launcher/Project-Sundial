@@ -104,6 +104,7 @@ int32_t axolotl_seed_map_java_version(int32_t version) {
         case 260100: return MC_26_1;
         case 260200: return MC_26_2;
         case 260300: return MC_26_3;
+        case 260400: return MC_26_4;
         case 260102: return MC_26_1;
         case 12000: return MC_1_20_6;
         case 11800: return MC_1_18_2;

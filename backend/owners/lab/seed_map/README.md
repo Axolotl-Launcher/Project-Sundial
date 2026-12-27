@@ -9,6 +9,11 @@ owns template selection, placement, building counts, points of interest and
 loot seeds. The Rust owner applies template colors to those placements on
 demand. Map footprints and area searches skip block assembly.
 
+Java 26.4 worlds (data version 5136) use the engine's `MC_26_4` rules.
+The 81 non-jigsaw templates share the 26.3 pack because only their data
+version changed. The map and loot inspector use the selected release's
+biome generation and loot tables.
+
 | Java family | First bundled rules | Inspector |
 | --- | --- | --- |
 | Village | 1.14.4 | Street layout, building counts by profession and chests |
@@ -36,7 +41,7 @@ spawners and vaults are separate points. Opening a vault depends on gameplay.
    Publish the tested revision there before pinning its commit under
    `vendor/cubiomes`. The desktop integration uses the public
    [jigsaw API](../../../../vendor/cubiomes/docs/jigsaw.md).
-2. If a release changes templates, update the release list in
+2. When adding a release, update the release list in
    [the template conformance test](../../../../tests/backend/owners/lab/seed_map/src/structure/jigsaw/sources.rs) together with the worker's version
    mapping. Supply a local folder of Java server jars named after their
    versions, such as `1.21.11.jar`. Bundled and extracted server jars work.
@@ -58,6 +63,9 @@ spawners and vaults are separate points. Opening a vault depends on gameplay.
 3. Run the owner and Lab tests and exercise the packaged worker on a desktop
    platform. The smoke test checks four starts at seed `12345`, including
    trial chambers at X 0, Z 224 in Java 1.21.11, and empty chests in 1.21.1.
+   It also compares 26.3 with 26.4 at the same seed for ice caves at
+   (672, 0, 656), igloo loot at X 832, Z 1856 and ancient city loot at
+   X −288, Z −288.
 
    ```sh
    cargo nextest run --locked -p axlauncher_seed_map -p axlauncher_lab
