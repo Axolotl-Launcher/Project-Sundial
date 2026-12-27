@@ -45,8 +45,7 @@ function header(path: string, bytes: number): Buffer {
   field(result, 156, 1, "0");
   field(result, 257, 6, "ustar\0");
   field(result, 263, 2, "00");
-  let checksum = 0;
-  for (const byte of result) checksum += byte;
+  const checksum = result.reduce((sum, byte) => sum + byte, 0);
   field(result, 148, 8, octal(checksum, 8));
   return result;
 }

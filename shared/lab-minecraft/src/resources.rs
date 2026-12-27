@@ -5,16 +5,16 @@
 
 use std::collections::HashMap;
 use std::fmt;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use image::RgbaImage;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::atlas::{self, AtlasLayout};
+use crate::bundle;
 use crate::item_names::{AttributeCategory, NameIndex};
 use crate::types::{ItemInfo, JavaVersionId, LoadedVersionResources, VanillaTags};
 use crate::versions::LATEST_JAVA_VERSION;
@@ -67,17 +67,17 @@ struct RawItem {
 }
 
 /// Decoded access to the version manifests, tags, atlas and names under one
-/// extracted bundle root. Every document is decoded at most once.
+/// extracted bundle root. Successful loads are cached; failures can retry.
 pub struct Resources {
     root: PathBuf,
     versions: RwLock<HashMap<JavaVersionId, Arc<LoadedVersionResources>>>,
     items: RwLock<HashMap<JavaVersionId, Arc<[ItemInfo]>>>,
     tags: RwLock<HashMap<JavaVersionId, Arc<VanillaTags>>>,
-    names: OnceLock<Result<Arc<NameIndex>, ResourceError>>,
-    layout: OnceLock<Result<Arc<AtlasLayout>, ResourceError>>,
-    atlas: OnceLock<Result<Arc<RgbaImage>, ResourceError>>,
-    potions: OnceLock<Result<Arc<[String]>, ResourceError>>,
-    potion_items: OnceLock<Result<Arc<[PotionItem]>, ResourceError>>,
+    names: Mutex<Option<Arc<NameIndex>>>,
+    layout: Mutex<Option<Arc<AtlasLayout>>>,
+    atlas: Mutex<Option<Arc<RgbaImage>>>,
+    potions: Mutex<Option<Arc<[String]>>>,
+    potion_items: Mutex<Option<Arc<[PotionItem]>>>,
 }
 
 impl Resources {
@@ -88,11 +88,11 @@ impl Resources {
             versions: RwLock::new(HashMap::new()),
             items: RwLock::new(HashMap::new()),
             tags: RwLock::new(HashMap::new()),
-            names: OnceLock::new(),
-            layout: OnceLock::new(),
-            atlas: OnceLock::new(),
-            potions: OnceLock::new(),
-            potion_items: OnceLock::new(),
+            names: Mutex::new(None),
+            layout: Mutex::new(None),
+            atlas: Mutex::new(None),
+            potions: Mutex::new(None),
+            potion_items: Mutex::new(None),
         }
     }
 
@@ -107,21 +107,18 @@ impl Resources {
             return Ok(items);
         }
         let relative = format!("items/{}.json", version.as_str());
-        let manifest: ItemManifest = match fs::read(self.root.join(&relative)) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|error| ResourceError::new(format!("invalid {relative}: {error}")))?,
+        let bytes = match bundle::read_verified(&self.root, &relative) {
+            Ok(bytes) => bytes,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
                 return Err(ResourceError::new(format!(
                     "No item manifest for {}",
                     version.as_str()
                 )));
             }
-            Err(error) => {
-                return Err(ResourceError::new(format!(
-                    "cannot read {relative}: {error}"
-                )));
-            }
+            Err(error) => return Err(read_error(&relative, error)),
         };
+        let manifest: ItemManifest = serde_json::from_slice(&bytes)
+            .map_err(|error| ResourceError::new(format!("invalid {relative}: {error}")))?;
         let items: Arc<[ItemInfo]> = manifest
             .items
             .into_iter()
@@ -140,20 +137,30 @@ impl Resources {
         if let Some(tags) = read_cache(&self.tags, &version) {
             return Ok(tags);
         }
-        let relative = format!("tags/{}.json", version.as_str());
-        let tags: VanillaTags = match fs::read(self.root.join(&relative)) {
-            Ok(bytes) => serde_json::from_slice(&bytes)
-                .map_err(|error| ResourceError::new(format!("invalid {relative}: {error}")))?,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => VanillaTags::new(),
-            Err(error) => {
-                return Err(ResourceError::new(format!(
-                    "cannot read {relative}: {error}"
-                )));
-            }
+        let tags = if version.meta().has_vanilla_tags {
+            self.required_tags(version)?
+        } else {
+            VanillaTags::new()
         };
         let tags = Arc::new(tags);
         write_cache(&self.tags, version, Arc::clone(&tags));
         Ok(tags)
+    }
+
+    fn required_tags(&self, version: JavaVersionId) -> Result<VanillaTags, ResourceError> {
+        let relative = format!("tags/{}.json", version.as_str());
+        let bytes = match bundle::read_verified(&self.root, &relative) {
+            Ok(bytes) => bytes,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                return Err(ResourceError::new(format!(
+                    "missing vanilla tags for {}",
+                    version.as_str()
+                )));
+            }
+            Err(error) => return Err(read_error(&relative, error)),
+        };
+        serde_json::from_slice(&bytes)
+            .map_err(|error| ResourceError::new(format!("invalid {relative}: {error}")))
     }
 
     /// The item manifest and vanilla tags for a version, decoded together.
@@ -179,7 +186,7 @@ impl Resources {
         })
     }
 
-    /// The decoded item texture atlas.
+    /// The decoded item texture atlas, cached for repeated single-icon lookups.
     pub fn atlas_image(&self) -> Result<Arc<RgbaImage>, ResourceError> {
         cached(&self.atlas, || {
             let bytes = self.read_bytes("texture-atlas.webp")?;
@@ -192,13 +199,30 @@ impl Resources {
         self.atlas_layout().ok()?.get(texture).copied()
     }
 
+    /// Crops every icon in a version manifest, keyed by item id.
+    ///
+    /// The atlas is decoded once and dropped after cropping rather than kept
+    /// in the bundle cache, so callers that only need icons do not retain it.
+    pub fn item_icons(
+        &self,
+        version: JavaVersionId,
+    ) -> Result<HashMap<String, RgbaImage>, ResourceError> {
+        let items = self.items(version)?;
+        let layout = self.atlas_layout()?;
+        let atlas = decode_atlas(&self.read_bytes("texture-atlas.webp")?)?;
+        Ok(items
+            .iter()
+            .filter_map(|item| Some((item.id.clone(), crop_item(item, &layout, &atlas)?)))
+            .collect())
+    }
+
     /// The cropped icon pixels for a latest-version item id.
     pub fn item_icon_pixels(&self, id: &str) -> Option<RgbaImage> {
         let items = self.items(LATEST_JAVA_VERSION).ok()?;
         let item = items.iter().find(|item| item.id == id)?;
-        let rect = self.icon_rect(item.texture.as_deref()?)?;
+        let layout = self.atlas_layout().ok()?;
         let atlas = self.atlas_image().ok()?;
-        atlas::crop(&atlas, rect)
+        crop_item(item, &layout, &atlas)
     }
 
     /// The bundled vanilla localization index.
@@ -209,7 +233,7 @@ impl Resources {
         })
     }
 
-    /// The localized item name for an id, falling back to `readable`.
+    /// The localized item name for an id, falling back to `readable` and then the id.
     pub fn resolve_recipe_item_name(
         &self,
         id: &str,
@@ -265,8 +289,7 @@ impl Resources {
     }
 
     fn read_bytes(&self, relative: &str) -> Result<Vec<u8>, ResourceError> {
-        fs::read(self.root.join(relative))
-            .map_err(|error| ResourceError::new(format!("cannot read {relative}: {error}")))
+        bundle::read_verified(&self.root, relative).map_err(|error| read_error(relative, error))
     }
 
     fn read_json<T: DeserializeOwned>(&self, relative: &str) -> Result<T, ResourceError> {
@@ -276,17 +299,37 @@ impl Resources {
     }
 }
 
-fn cached<T: Clone>(
-    slot: &OnceLock<Result<T, ResourceError>>,
-    load: impl FnOnce() -> Result<T, ResourceError>,
-) -> Result<T, ResourceError> {
-    slot.get_or_init(load).clone()
+fn cached<T: ?Sized>(
+    slot: &Mutex<Option<Arc<T>>>,
+    load: impl FnOnce() -> Result<Arc<T>, ResourceError>,
+) -> Result<Arc<T>, ResourceError> {
+    if let Some(value) = slot
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+    {
+        return Ok(Arc::clone(value));
+    }
+    let value = load()?;
+    let mut guard = slot
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    Ok(Arc::clone(guard.get_or_insert(value)))
 }
 
 fn decode_atlas(bytes: &[u8]) -> Result<RgbaImage, ResourceError> {
     let image = image::load_from_memory(bytes)
         .map_err(|error| ResourceError::new(format!("invalid texture-atlas.webp: {error}")))?;
     Ok(image.into_rgba8())
+}
+
+fn crop_item(item: &ItemInfo, layout: &AtlasLayout, atlas: &RgbaImage) -> Option<RgbaImage> {
+    let texture = item.texture.as_deref()?;
+    atlas::crop(atlas, *layout.get(texture)?)
+}
+
+fn read_error(relative: &str, error: io::Error) -> ResourceError {
+    ResourceError::new(format!("cannot read {relative}: {error}"))
 }
 
 fn read_cache<K, V>(cache: &RwLock<HashMap<K, V>>, key: &K) -> Option<V>

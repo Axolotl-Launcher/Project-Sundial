@@ -121,7 +121,7 @@ impl SeedMap {
 
     /// Decodes the item atlas and the ore artwork off the UI thread.
     pub(in crate::seed_map) fn load_items(&mut self, cx: &mut Context<'_, Self>) {
-        if self.root.is_none() || self.items.read(cx).is_loaded() || self.items_loading.is_some() {
+        if self.items.read(cx).is_loaded() || self.items_loading.is_some() {
             return;
         }
         let Some(root) = self.root.clone() else {

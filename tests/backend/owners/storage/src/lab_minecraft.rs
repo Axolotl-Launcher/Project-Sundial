@@ -1,8 +1,10 @@
 use super::*;
 use std::fs;
+use std::thread;
+use std::time::Duration;
 
 #[test]
-fn warm_cache_reuses_the_verified_bundle() -> io::Result<()> {
+fn warm_cache_reuses_the_verified_bundle_without_rewriting_it() -> io::Result<()> {
     let root = tempfile::tempdir()?;
     let data = DataDir::isolated(root.path())?;
     let first = cached_lab_minecraft(&data)?;
@@ -12,14 +14,38 @@ fn warm_cache_reuses_the_verified_bundle() -> io::Result<()> {
         .join(minecraft::archive_digest_hex());
     assert_eq!(first.root(), expected);
     minecraft::verify(first.root())?;
+    let marker = expected.join("items/26.3.json");
+    let modified = fs::metadata(&marker)?.modified()?;
+    thread::sleep(Duration::from_millis(20));
     let second = cached_lab_minecraft(&data)?;
     assert_eq!(second.root(), expected);
-    assert_eq!(
-        fs::read_dir(data.path(DataPath::Cache).join(CACHE_DIRECTORY))?
-            .filter_map(Result::ok)
-            .count(),
-        1
-    );
+    assert_eq!(fs::metadata(&marker)?.modified()?, modified);
+    let directories = fs::read_dir(data.path(DataPath::Cache).join(CACHE_DIRECTORY))?
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().is_dir())
+        .count();
+    assert_eq!(directories, 1);
+    Ok(())
+}
+
+#[test]
+fn obsolete_digest_directories_are_pruned() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?;
+    let bundle = cached_lab_minecraft(&data)?;
+    let parent = data.path(DataPath::Cache).join(CACHE_DIRECTORY);
+    let obsolete = parent.join("0".repeat(DIGEST_LENGTH));
+    fs::create_dir_all(&obsolete)?;
+    fs::write(obsolete.join("stale.txt"), b"stale")?;
+    let unrelated = parent.join("keep");
+    fs::create_dir_all(&unrelated)?;
+    let recent_staging = parent.join(".staging-recent");
+    fs::create_dir_all(&recent_staging)?;
+    cached_lab_minecraft(&data)?;
+    assert!(!obsolete.exists());
+    assert!(unrelated.is_dir());
+    assert!(recent_staging.is_dir());
+    assert!(bundle.root().is_dir());
     Ok(())
 }
 
@@ -75,5 +101,26 @@ fn a_non_directory_cache_entry_is_left_intact() -> io::Result<()> {
     assert_ne!(bundle.root(), entry.as_path());
     minecraft::verify(bundle.root())?;
     assert_eq!(fs::read(entry)?, b"unrelated");
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_symlinked_cache_parent_is_not_followed_or_cleaned() -> io::Result<()> {
+    use std::os::unix::fs::symlink;
+
+    let root = tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?;
+    let external = tempfile::tempdir()?;
+    let corrupt = external.path().join(minecraft::archive_digest_hex());
+    fs::create_dir_all(&corrupt)?;
+    fs::write(corrupt.join("keep.txt"), b"external")?;
+    let cache = data.path(DataPath::Cache);
+    fs::create_dir_all(cache)?;
+    symlink(external.path(), cache.join(CACHE_DIRECTORY))?;
+    let bundle = cached_lab_minecraft(&data)?;
+    assert_ne!(bundle.root(), corrupt.as_path());
+    minecraft::verify(bundle.root())?;
+    assert_eq!(fs::read(corrupt.join("keep.txt"))?, b"external");
     Ok(())
 }

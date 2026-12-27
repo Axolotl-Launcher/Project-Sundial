@@ -121,23 +121,48 @@ pub fn unpack_into(root: &Path) -> io::Result<()> {
 /// Checks that `root` holds every manifest file with its exact bytes.
 pub fn verify(root: &Path) -> io::Result<()> {
     for file in manifest() {
-        let path = root.join(&file.path);
-        let metadata = fs::symlink_metadata(&path)?;
-        if !metadata.file_type().is_file() || metadata.len() != file.bytes {
+        read_verified(root, &file.path)?;
+    }
+    Ok(())
+}
+
+/// Reads one manifest file under `root` and verifies its exact bytes.
+///
+/// Every intermediate directory and the file itself must be a real entry, not
+/// a symlink, and the bytes must match the manifest size and SHA-256.
+pub fn read_verified(root: &Path, relative: &str) -> io::Result<Vec<u8>> {
+    let file = manifest()
+        .iter()
+        .find(|file| file.path == relative)
+        .ok_or_else(|| invalid(format!("unexpected bundle path: {relative}")))?;
+    ensure_real_ancestors(root, relative)?;
+    let path = root.join(relative);
+    let metadata = fs::symlink_metadata(&path)?;
+    if !metadata.file_type().is_file() || metadata.len() != file.bytes {
+        return Err(invalid(format!("bundle file is invalid: {relative}")));
+    }
+    let mut bytes = Vec::with_capacity(file.bytes as usize);
+    fs::File::open(&path)?
+        .take(file.bytes.saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    let digest: [u8; 32] = Sha256::digest(&bytes).into();
+    if bytes.len() as u64 != file.bytes || digest != file.sha256 {
+        return Err(invalid(format!(
+            "bundle file differs from the manifest: {relative}"
+        )));
+    }
+    Ok(bytes)
+}
+
+fn ensure_real_ancestors(root: &Path, relative: &str) -> io::Result<()> {
+    let mut current = root.to_path_buf();
+    let parts: Vec<&str> = relative.split('/').collect();
+    for part in &parts[..parts.len().saturating_sub(1)] {
+        current.push(part);
+        let metadata = fs::symlink_metadata(&current)?;
+        if !metadata.file_type().is_dir() {
             return Err(invalid(format!(
-                "cached bundle file is invalid: {}",
-                file.path
-            )));
-        }
-        let mut bytes = Vec::with_capacity(file.bytes as usize);
-        fs::File::open(&path)?
-            .take(file.bytes.saturating_add(1))
-            .read_to_end(&mut bytes)?;
-        let digest: [u8; 32] = Sha256::digest(&bytes).into();
-        if bytes.len() as u64 != file.bytes || digest != file.sha256 {
-            return Err(invalid(format!(
-                "cached bundle file differs from the manifest: {}",
-                file.path
+                "bundle directory is not a real directory: {part}"
             )));
         }
     }

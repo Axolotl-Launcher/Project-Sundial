@@ -24,21 +24,22 @@ impl Bundle {
     }
 }
 
-static LIVE: Mutex<Vec<(PathBuf, Weak<Bundle>)>> = Mutex::new(Vec::new());
+static LIVE: Mutex<Vec<((PathBuf, PathBuf), Weak<Bundle>)>> = Mutex::new(Vec::new());
 
 /// Returns the shared Minecraft data bundle for `root`, extracting it once.
 ///
 /// Live bundles are reused across callers in the same process; a bundle is
-/// extracted again after its last handle is dropped.
+/// extracted again after its last handle is dropped. The key includes the
+/// cache root because two data roots can share an identity with separate caches.
 pub fn bundle(root: &DataRoot) -> Result<Arc<Bundle>, String> {
-    let key = root.identity().to_path_buf();
+    let key = (root.identity().to_path_buf(), root.cache().to_path_buf());
     let mut live = LIVE
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     live.retain(|(_, bundle)| bundle.strong_count() > 0);
     if let Some(existing) = live
         .iter()
-        .find(|(path, _)| path == &key)
+        .find(|(scope, _)| scope == &key)
         .and_then(|(_, bundle)| bundle.upgrade())
     {
         return Ok(existing);

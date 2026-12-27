@@ -55,3 +55,39 @@ fn digests_are_decoded_from_lowercase_hex() {
     assert!(decode_digest("ab").is_none());
     assert!(decode_digest(&"zz".repeat(32)).is_none());
 }
+
+#[test]
+fn verified_reads_reject_modified_or_unknown_paths() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    unpack_into(root.path())?;
+    let bytes = read_verified(root.path(), "vanilla/potions.json")?;
+    assert!(serde_json::from_slice::<Vec<String>>(&bytes).is_ok());
+    fs::write(root.path().join("vanilla/potions.json"), b"[]")?;
+    let modified = read_verified(root.path(), "vanilla/potions.json")
+        .expect_err("modified file must fail verification");
+    assert_eq!(modified.kind(), io::ErrorKind::InvalidData);
+    let unknown = read_verified(root.path(), "vanilla/unknown.json")
+        .expect_err("unknown path must be rejected");
+    assert_eq!(unknown.kind(), io::ErrorKind::InvalidData);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_directories_are_rejected() -> io::Result<()> {
+    use std::os::unix::fs::symlink;
+
+    let root = tempfile::tempdir()?;
+    unpack_into(root.path())?;
+    let external = tempfile::tempdir()?;
+    fs::copy(
+        root.path().join("items/26.3.json"),
+        external.path().join("26.3.json"),
+    )?;
+    fs::remove_dir_all(root.path().join("items"))?;
+    symlink(external.path(), root.path().join("items"))?;
+    let error = read_verified(root.path(), "items/26.3.json")
+        .expect_err("symlinked directory must be rejected");
+    assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+    Ok(())
+}

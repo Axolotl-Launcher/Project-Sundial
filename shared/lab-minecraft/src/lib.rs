@@ -18,7 +18,9 @@ mod types;
 mod versions;
 
 pub use atlas::{AtlasLayout, TEXTURE_ATLAS_HEIGHT, TEXTURE_ATLAS_WIDTH, crop};
-pub use bundle::{BundleFile, archive_bytes, archive_digest_hex, manifest, unpack_into, verify};
+pub use bundle::{
+    BundleFile, archive_bytes, archive_digest_hex, manifest, read_verified, unpack_into, verify,
+};
 pub use item_names::{AttributeCategory, NameIndex};
 pub use resources::{PotionItem, ResourceError, Resources};
 pub use types::{

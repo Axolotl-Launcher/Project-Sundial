@@ -23,9 +23,8 @@ pub struct NameIndex {
 
 impl NameIndex {
     fn prefers_chinese(locale: &str) -> bool {
-        locale
-            .get(..2)
-            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("zh"))
+        let normalized = locale.to_ascii_lowercase().replace('_', "-");
+        matches!(normalized.as_str(), "zh" | "zh-cn" | "zh-hans" | "zh-sg")
     }
 
     fn lookup(&self, key: &str, locale: &str) -> Option<&str> {
@@ -51,10 +50,11 @@ impl NameIndex {
 
     /// The localized name of an item id, falling back to `readable` and then the id itself.
     pub fn resolve_item_name(&self, id: &str, locale: &str, readable: &str) -> String {
+        let fallback = if readable.is_empty() { id } else { readable };
         let Some(key) = self.translation_key(id) else {
-            return readable.to_owned();
+            return fallback.to_owned();
         };
-        self.lookup(&key, locale).unwrap_or(readable).to_owned()
+        self.lookup(&key, locale).unwrap_or(fallback).to_owned()
     }
 
     /// The localized name of a potion id, falling back to the id itself.

@@ -16,6 +16,7 @@ fn index() -> NameIndex {
             },
             "zh_cn": {
                 "block.minecraft.dirt": "泥土",
+                "item.minecraft.diamond": "钻石",
                 "item.minecraft.potion.effect.healing": "治疗药水",
                 "enchantment.minecraft.sharpness": "锋利",
                 "effect.minecraft.speed": "速度"
@@ -38,12 +39,32 @@ fn item_names_prefer_the_locale_and_fall_back_to_readable() {
         "Diamond"
     );
     assert_eq!(
+        index.resolve_item_name("diamond", "zh-Hant", "Fallback"),
+        "Diamond"
+    );
+    assert_eq!(
+        index.resolve_item_name("diamond", "zh-Hans", "Fallback"),
+        "钻石"
+    );
+    assert_eq!(
+        index.resolve_item_name("diamond", "ZH_cn", "Fallback"),
+        "钻石"
+    );
+    assert_eq!(
         index.resolve_item_name("unknown:thing", "en-US", "Fallback"),
         "Fallback"
     );
     assert_eq!(
+        index.resolve_item_name("unknown:thing", "en-US", ""),
+        "unknown:thing"
+    );
+    assert_eq!(
         index.resolve_item_name("minecraft:dirt:0", "en-US", "Fallback"),
         "Fallback"
+    );
+    assert_eq!(
+        index.resolve_item_name("minecraft:dirt:0", "en-US", ""),
+        "minecraft:dirt:0"
     );
 }
 

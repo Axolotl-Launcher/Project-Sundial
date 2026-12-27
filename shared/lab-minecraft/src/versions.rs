@@ -94,7 +94,7 @@ impl JavaVersionId {
             Self::V1_17 => Some(PackFormatVersion::Single(7)),
             Self::V1_18 => Some(PackFormatVersion::Single(9)),
             Self::V1_19 => Some(PackFormatVersion::Single(12)),
-            Self::V1_20 => Some(PackFormatVersion::Single(41)),
+            Self::V1_20 => Some(PackFormatVersion::Single(15)),
             Self::V1_21 => Some(PackFormatVersion::Single(48)),
             Self::V1_21_2 => Some(PackFormatVersion::Single(57)),
             Self::V1_21_4 => Some(PackFormatVersion::Single(61)),
@@ -158,3 +158,7 @@ pub fn compare_minecraft_versions(a: &str, b: &str) -> Ordering {
 pub fn is_version_at_least(version: JavaVersionId, minimum: &str) -> bool {
     compare_minecraft_versions(version.as_str(), minimum) != Ordering::Less
 }
+
+#[cfg(test)]
+#[path = "../../../tests/shared/lab-minecraft/src/versions.rs"]
+mod tests;

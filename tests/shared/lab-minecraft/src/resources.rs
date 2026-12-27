@@ -2,6 +2,8 @@ use super::*;
 use crate::bundle::unpack_into;
 use crate::types::JavaVersionId;
 use crate::versions::LATEST_JAVA_VERSION;
+use crate::{TEXTURE_ATLAS_HEIGHT, TEXTURE_ATLAS_WIDTH};
+use std::fs;
 
 fn extracted() -> (tempfile::TempDir, Resources) {
     let root = tempfile::tempdir().expect("temp dir");
@@ -20,6 +22,7 @@ fn version_resources_include_items_and_optional_tags() {
     let dirt = latest.item("minecraft:dirt").expect("dirt item");
     assert_eq!(dirt.name, "Dirt");
     assert!(dirt.texture.is_some());
+    assert!(latest.item("minecraft:netherite_ingot").is_some());
     assert!(latest.item("minecraft:not_an_item").is_none());
     let logs = latest.tag("minecraft:logs").expect("logs tag");
     assert!(logs.iter().any(|id| id == "minecraft:oak_log"));
@@ -29,13 +32,31 @@ fn version_resources_include_items_and_optional_tags() {
         .expect("legacy resources");
     assert!(legacy.vanilla_tags.is_empty());
     assert!(legacy.item("minecraft:stone").is_some());
+    assert!(legacy.item("minecraft:netherite_ingot").is_none());
+}
+
+#[test]
+fn required_tag_files_must_exist() {
+    let (root, resources) = extracted();
+    fs::remove_file(root.path().join("tags/1.21.json")).expect("remove tags file");
+    let error = resources
+        .vanilla_tags(JavaVersionId::V1_21)
+        .expect_err("required tags must fail when missing");
+    assert!(error.to_string().contains("missing vanilla tags for 1.21"));
+    let legacy = resources
+        .vanilla_tags(JavaVersionId::V1_12)
+        .expect("versions without tags yield an empty map");
+    assert!(legacy.is_empty());
 }
 
 #[test]
 fn atlas_layout_and_icon_crops_match_the_manifest() {
     let (_root, resources) = extracted();
     let atlas = resources.atlas_image().expect("atlas image");
-    assert_eq!((atlas.width(), atlas.height()), (2_048, 1_440));
+    assert_eq!(
+        (atlas.width(), atlas.height()),
+        (TEXTURE_ATLAS_WIDTH, TEXTURE_ATLAS_HEIGHT)
+    );
     let items = resources.items(LATEST_JAVA_VERSION).expect("latest items");
     let dirt = items
         .iter()
@@ -46,9 +67,21 @@ fn atlas_layout_and_icon_crops_match_the_manifest() {
     let pixels = resources
         .item_icon_pixels("minecraft:dirt")
         .expect("dirt pixels");
+    let expected = image::imageops::crop_imm(
+        &*atlas,
+        rect[0].round() as u32,
+        rect[1].round() as u32,
+        rect[2].round() as u32,
+        rect[3].round() as u32,
+    )
+    .to_image();
+    assert_eq!(pixels, expected);
+    let icons = resources
+        .item_icons(LATEST_JAVA_VERSION)
+        .expect("item icons");
     assert_eq!(
-        (pixels.width(), pixels.height()),
-        (rect[2].round() as u32, rect[3].round() as u32)
+        icons.get("minecraft:dirt").map(|icon| icon.as_raw()),
+        Some(pixels.as_raw())
     );
     assert!(
         resources
@@ -97,6 +130,18 @@ fn names_and_vanilla_lists_come_from_the_bundle() {
         .expect("awkward potion item");
     assert_eq!(awkward.id, "minecraft:lingering_potion");
     assert!(awkward.texture.is_some());
+}
+
+#[test]
+fn failed_loads_can_retry_after_the_file_is_restored() {
+    let (root, resources) = extracted();
+    let potions = root.path().join("vanilla/potions.json");
+    let original = fs::read(&potions).expect("read potions");
+    fs::remove_file(&potions).expect("remove potions");
+    assert!(resources.potion_ids().is_err());
+    fs::write(&potions, &original).expect("restore potions");
+    let ids = resources.potion_ids().expect("retry succeeds");
+    assert!(ids.iter().any(|id| id == "minecraft:healing"));
 }
 
 #[test]

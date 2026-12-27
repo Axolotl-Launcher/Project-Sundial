@@ -16,8 +16,16 @@ pub type AtlasLayout = HashMap<String, [f64; 4]>;
 
 /// Crops a `[x, y, width, height]` atlas rectangle, rejecting empty or out-of-bounds regions.
 pub fn crop(atlas: &RgbaImage, rect: [f64; 4]) -> Option<RgbaImage> {
+    if rect.iter().any(|value| !value.is_finite()) {
+        return None;
+    }
     let [x, y, width, height] = rect.map(|value| value.max(0.).round() as u32);
-    let fits =
-        x + width <= atlas.width() && y + height <= atlas.height() && width > 0 && height > 0;
+    let right = x.checked_add(width)?;
+    let bottom = y.checked_add(height)?;
+    let fits = right <= atlas.width() && bottom <= atlas.height() && width > 0 && height > 0;
     fits.then(|| imageops::crop_imm(atlas, x, y, width, height).to_image())
 }
+
+#[cfg(test)]
+#[path = "../../../tests/shared/lab-minecraft/src/atlas.rs"]
+mod tests;

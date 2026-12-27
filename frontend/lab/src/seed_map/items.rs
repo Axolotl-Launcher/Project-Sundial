@@ -5,7 +5,7 @@
 
 use axlauncher_core::desktop::data::DataRoot;
 use axlauncher_core::desktop::lab_minecraft::{self, Bundle};
-use axlauncher_lab_minecraft::{ItemInfo, JavaVersionId, NameIndex, ResourceError};
+use axlauncher_lab_minecraft::{JavaVersionId, NameIndex, ResourceError};
 use axlauncher_ui::{App, RenderImage};
 use image::RgbaImage;
 use std::{
@@ -52,41 +52,34 @@ impl From<ResourceError> for ItemsError {
 }
 
 impl Items {
-    /// Blocking load of the bundle's atlas, item manifest and names; run off the UI thread.
+    /// Blocking load of the bundle's icons, item manifest and names; run off the UI thread.
     pub fn load(root: &DataRoot) -> Result<Self, ItemsError> {
         let bundle = lab_minecraft::bundle(root).map_err(ItemsError::Bundle)?;
         let resources = bundle.resources();
-        let atlas = resources.atlas_image()?;
-        let layout = resources.atlas_layout()?;
         let manifest = resources.items(JavaVersionId::V26_3)?;
         let names = resources.name_index()?;
+        let icons = resources.item_icons(JavaVersionId::V26_3)?;
         let mut items = Self {
+            art: icons
+                .into_iter()
+                .map(|(id, pixels)| {
+                    (
+                        id,
+                        Icon {
+                            pixels,
+                            display: OnceLock::new(),
+                        },
+                    )
+                })
+                .collect(),
             names: Some(names),
             _bundle: Some(bundle),
             ..Self::default()
         };
         for item in manifest.iter() {
-            let pixels = item
-                .texture
-                .as_deref()
-                .and_then(|texture| layout.get(texture))
-                .and_then(|rect| axlauncher_lab_minecraft::crop(&atlas, *rect));
-            items.add(item, pixels);
+            items.readable.insert(item.id.clone(), item.name.clone());
         }
         Ok(items)
-    }
-
-    fn add(&mut self, item: &ItemInfo, pixels: Option<RgbaImage>) {
-        if let Some(pixels) = pixels {
-            self.art.insert(
-                item.id.clone(),
-                Icon {
-                    pixels,
-                    display: OnceLock::new(),
-                },
-            );
-        }
-        self.readable.insert(item.id.clone(), item.name.clone());
     }
 
     pub fn is_loaded(&self) -> bool {
