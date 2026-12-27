@@ -282,3 +282,61 @@ fn a_large_gap_can_top_up_every_lane_after_a_five_request_throttle() {
     assert_eq!(loads.iter().sum::<u64>(), left);
     assert_eq!(*loads.iter().max().unwrap(), left.div_ceil(5));
 }
+
+#[test]
+fn a_merged_throttle_keeps_one_charged_prefix_and_reopens_the_other_slots() {
+    for begin in [0, 32] {
+        let mut plan = Schedule::default();
+        for mut item in Schedule::stripes(160, 4).pending {
+            item.work.interval.start = item.work.interval.start.max(begin);
+            item.work.failure = Some(TransferError::CoolingDown(429));
+            plan.requeue(item);
+        }
+        assert_eq!(plan.pending.len(), 1);
+        plan.resume_siblings(4);
+        plan.balance_gaps(4, 8, 16);
+        let chunk = (160 - begin) / 4;
+        for i in 0..4 {
+            let work = plan.next().unwrap();
+            assert_eq!(work.is_recovery(), i == 0);
+            assert_eq!(work.interval.start, begin + i * chunk);
+            assert_eq!(work.interval.end, begin + (i + 1) * chunk);
+        }
+        assert!(plan.next().is_none());
+    }
+}
+
+#[test]
+fn a_single_transport_failure_does_not_gain_fresh_requests() {
+    let mut plan = Schedule::stripes(160, 1);
+    plan.pending[0].work.failure = Some(TransferError::Body(FetchError::Retryable("reset".into())));
+    plan.resume_siblings(4);
+    plan.balance_gaps(4, 8, 16);
+    assert!(plan.next().unwrap().is_recovery());
+    assert!(plan.next().is_none());
+}
+
+#[test]
+fn requeue_keeps_an_adjacent_transport_retry_separate_from_a_throttle() {
+    let mut plan = Schedule::default();
+    let mut items = Schedule::stripes(160, 2).pending;
+    items[0].work.failure = Some(TransferError::Body(FetchError::Retryable("reset".into())));
+    items[0].delay = Delay::new(Duration::from_secs(1));
+    items[1].work.failure = Some(TransferError::CoolingDown(429));
+    for item in items {
+        plan.requeue(item);
+    }
+    plan.resume_siblings(4);
+    plan.balance_gaps(4, 8, 16);
+    let ready = plan.next().unwrap();
+    assert!(ready.is_recovery());
+    assert_eq!(
+        ready.interval,
+        ByteRange {
+            start: 80,
+            end: 160
+        }
+    );
+    assert!(plan.next().is_none());
+    assert_eq!(plan.unwritten(), 80);
+}

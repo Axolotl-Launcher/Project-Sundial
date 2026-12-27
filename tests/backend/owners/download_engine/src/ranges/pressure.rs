@@ -15,6 +15,7 @@ use tokio::time::{Duration, Instant, sleep};
 struct Origin {
     data: Bytes,
     limit: usize,
+    retry_after: Option<Duration>,
     active: Cell<usize>,
     recovered: Cell<usize>,
     resumed: Cell<usize>,
@@ -80,7 +81,7 @@ impl Network for Origin {
         let interval = range.unwrap().interval;
         let active = self.active.get() + 1;
         if let Some(rejected) = self.rejected.get() {
-            assert!(rejected.elapsed() >= Duration::from_secs(1));
+            assert!(rejected.elapsed() >= self.retry_after.unwrap_or_default());
             self.recovered.set(self.recovered.get().max(active));
             self.resumed.set(self.resumed.get() + 1);
         }
@@ -91,7 +92,7 @@ impl Network for Origin {
             self.rejected.set(Some(Instant::now()));
             return Err(FetchError::HttpRetryable {
                 status: 429,
-                retry_after: Some(Duration::from_secs(1)),
+                retry_after: self.retry_after,
             });
         }
         self.active.set(active);
@@ -170,7 +171,27 @@ fn one_accepted_connection_does_not_retry_every_cancelled_stripe() {
     );
 }
 
+#[test]
+fn a_fast_rejection_without_a_wait_hint_still_counts_late_successes() {
+    let data = Bytes::from(vec![7; 16 * 1024 * 1024]);
+    let digest = sha1_smol::Sha1::from(&data).digest().to_string();
+    for hint in [Some(Duration::ZERO), None] {
+        let (time, rejected, _) = paused(throttled(4, &data, &digest, hint));
+        assert_eq!(rejected, 1);
+        assert!(time < Duration::from_secs(40));
+    }
+}
+
 async fn check_origin(limit: usize, data: &Bytes, digest: &str) -> (Duration, usize, usize) {
+    throttled(limit, data, digest, Some(Duration::from_secs(1))).await
+}
+
+async fn throttled(
+    limit: usize,
+    data: &Bytes,
+    digest: &str,
+    retry_after: Option<Duration>,
+) -> (Duration, usize, usize) {
     let root = tempfile::tempdir().unwrap();
     let dest = root.path().join(limit.to_string());
     let mut request = job(&dest, &[PRIMARY], data.len() as u64);
@@ -178,6 +199,7 @@ async fn check_origin(limit: usize, data: &Bytes, digest: &str) -> (Duration, us
     let server = Origin {
         data: data.clone(),
         limit,
+        retry_after,
         active: Cell::default(),
         recovered: Cell::default(),
         resumed: Cell::default(),

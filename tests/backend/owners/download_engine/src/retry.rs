@@ -156,3 +156,35 @@ async fn partial_probe_capacity_excludes_the_rejection_and_stale_peaks() {
     accepted.record(20);
     assert_eq!(limits.cap(&origin), 12);
 }
+
+#[tokio::test(start_paused = true)]
+async fn only_concurrent_probes_need_time_to_drain_after_an_immediate_retry() {
+    let origin = url::Url::parse("https://files.invalid/a").unwrap().origin();
+    let limits = Cooldowns::default();
+    let attempts = Attempts::default();
+    let observe = |active, wait| {
+        limits.observe(
+            &origin,
+            &FetchError::HttpRetryable {
+                status: 429,
+                retry_after: Some(wait),
+            },
+            &attempts,
+            active,
+            Some(super::Accepted::default()),
+        );
+    };
+    observe(1, Duration::ZERO);
+    assert_eq!(limits.remaining(&origin, Duration::ZERO), None);
+    tokio::time::advance(Duration::from_secs(31)).await;
+    observe(5, Duration::ZERO);
+    assert_eq!(
+        limits.remaining(&origin, Duration::ZERO),
+        Some((429, Duration::from_millis(500)))
+    );
+    observe(5, Duration::from_secs(3));
+    assert_eq!(
+        limits.remaining(&origin, Duration::ZERO),
+        Some((429, Duration::from_secs(3)))
+    );
+}

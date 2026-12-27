@@ -167,6 +167,7 @@ impl Schedule {
         let lanes = width.min(slots).max(1);
         let target = self.unwritten().div_ceil(lanes as u64).max(minimum);
         let mut loads = vec![0; lanes];
+        let sole = self.pending.len() == 1;
         let mut gaps = std::mem::take(&mut self.pending);
         gaps.sort_unstable_by_key(Pending::length);
         // With one gap per lane, let the largest fill the exact deficits
@@ -188,7 +189,10 @@ impl Schedule {
             // than a full share. Each cut consumes one more request.
             let room = target.saturating_sub(*load);
             let spare = self.pending.len() + gaps.len() + 1 < slots;
-            gap.fill(room, minimum, spare, &mut gaps);
+            // A throttle can merge all the work into one recovery. Charge
+            // its prefix once and spend restored credits on the suffix.
+            let ready = !gap.work.is_recovery() || sole && gap.suspended();
+            gap.fill(room, minimum, spare && ready, &mut gaps);
             *load += gap.length();
             self.pending.push(gap);
         }
@@ -348,7 +352,6 @@ impl Pending {
 
     fn fill(&mut self, bytes: u64, minimum: u64, spare: bool, gaps: &mut Vec<Self>) {
         if !spare
-            || self.work.is_recovery()
             || !self.delay.remaining().is_zero()
             || bytes < minimum
             || self.length().saturating_sub(bytes) < minimum
@@ -375,6 +378,7 @@ impl Pending {
         let right = other.work.interval;
         if !self.work.is_recovery()
             || !other.work.is_recovery()
+            || self.suspended() != other.suspended()
             || (left.end != right.start && right.end != left.start)
         {
             return false;
