@@ -81,7 +81,7 @@ impl Viewer {
         let control = |key, icon, action| {
             square_icon_button(key, icon, tr(cx, key), false, cx)
                 .debug_selector(move || String::from(key))
-                .disabled(self.preview.is_none())
+                .disabled(self.preview.is_err())
                 .on_click(cx.listener(move |view, _, _, cx| view.zoom(action, cx)))
         };
         h_flex()
@@ -109,7 +109,7 @@ impl Viewer {
             .debug_selector(|| "screenshot-copy".into())
             .icon(DesignIcon::Copy)
             .label(tr(cx, "screenshots.copy"))
-            .disabled(self.preview.is_none())
+            .disabled(self.preview.is_err())
             .on_click(cx.listener(|viewer, _, window, cx| viewer.copy(window, cx)));
         let path = shot.path();
         let reveal = filled_icon_button(

@@ -133,3 +133,44 @@ pub(super) fn seed_browser(root: &std::path::Path) {
     )
     .unwrap();
 }
+
+#[test]
+fn screenshot_browser_rejects_oversized_images_without_caching_paths() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    let directory = app.read(|cx| {
+        view.read(cx)
+            .instances
+            .entries()
+            .find(|e| e.name() == "Alpha")
+            .unwrap()
+            .location()
+            .working_directory()
+            .join("screenshots")
+    });
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("Wide.png");
+    image::RgbaImage::new(8193, 1).save(&path).unwrap();
+    let source = gpui::ImageSource::from(path.clone());
+    click(&mut window, "tile-cover:Alpha");
+    click(&mut window, "library.screenshots");
+    wait_for(&mut window, "thumbnail-broken-0");
+    for _ in 0..2 {
+        click(&mut window, "browser-entry:Wide.png");
+        wait_for(&mut window, "screenshot-broken");
+        window.simulate_keystrokes("escape");
+        window.run_until_parked();
+        assert!(!app.read(|cx| source.is_asset_cached(cx)));
+    }
+    click(&mut window, "library.files");
+    image::RgbaImage::new(800, 600).save(&path).unwrap();
+    click(&mut window, "library.screenshots");
+    wait_for(&mut window, "thumbnail-0");
+    click(&mut window, "browser-entry:Wide.png");
+    wait_for(&mut window, "instance-shot-preview");
+    window.simulate_keystrokes("escape");
+    click(&mut window, "library.files");
+    assert!(!app.read(|cx| source.is_asset_cached(cx)));
+    app.quit();
+}

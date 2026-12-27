@@ -32,6 +32,34 @@ fn verify_rejects_a_different_hash() {
 }
 
 #[test]
+fn streaming_verification_checks_the_whole_file_against_manifest_alternatives() {
+    let data = vec![b'a'; 1_000_000];
+    let expected = "34aa973cd4c4daa4f61eeb2bdbad27316534016f";
+    let alternatives = [expected.to_ascii_uppercase()];
+    assert!(verify(&data, expected));
+    assert!(verify_reader_any(&data[..], Some(ABC_SHA1), &alternatives).unwrap());
+    assert!(verify_reader_any(&data[..], None, &alternatives).unwrap());
+    assert!(!verify_reader(&data[..data.len() - 1], expected).unwrap());
+    assert!(!verify_reader_any(&data[..], None, &[]).unwrap());
+}
+
+#[test]
+fn streaming_verification_retries_only_interrupted_reads() {
+    struct Reader(Option<io::ErrorKind>);
+
+    impl io::Read for Reader {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            self.0.take().map_or(Ok(0), |error| Err(error.into()))
+        }
+    }
+    let interrupted = Reader(Some(io::ErrorKind::Interrupted));
+    assert!(verify_reader(interrupted, EMPTY_SHA1).unwrap());
+    let denied = Reader(Some(io::ErrorKind::PermissionDenied));
+    let error = verify_reader(denied, EMPTY_SHA1).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+}
+
+#[test]
 fn a_client_error_keeps_the_body_that_explains_it() {
     assert_eq!(
         status_error(reqwest::StatusCode::NOT_FOUND, b"no such version".to_vec()),

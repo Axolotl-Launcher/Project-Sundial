@@ -55,11 +55,32 @@ fn world_action_button(
 ) -> Option<(Bounds<Pixels>, Option<bool>)> {
     accessibility_snapshots(window)
         .into_iter()
-        .find(|n| n.path().last() == Some(&ElementId::from(action)) && n.path().contains(id))
+        .find(|n| {
+            n.visible()
+                && n.path().last() == Some(&ElementId::from(action))
+                && n.path().contains(id)
+        })
         .map(|n| (n.bounds(), n.disabled()))
 }
 
-fn click_world(test: &mut VisualTestContext, owner: &Path, action: &'static str) {
+fn click_world(
+    test: &mut VisualTestContext,
+    view: &Entity<RootView>,
+    owner: &Path,
+    action: &'static str,
+) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while view.read_with(test, |root, cx| {
+        root.accounts.read(cx).account_selection_pending()
+    }) {
+        assert!(
+            Instant::now() < deadline,
+            "initial account read did not finish"
+        );
+        test.run_until_parked();
+        std::thread::yield_now();
+    }
+    test.update(|window, cx| window.draw(cx).clear(cx));
     let target = Destination::world("Village").unwrap();
     let id = ElementId::Name(format!("recent-{}-{:?}", owner.display(), target.arguments()).into());
     let row = test.debug_bounds("home-recent-content").unwrap();
@@ -109,9 +130,12 @@ fn recent_worlds_keep_their_own_instance_and_local_tabs_follow_selection() {
             root.home.quick.tab = Tab::Recent;
         });
         test.run_until_parked();
-        click_world(test, &second, "quick-play");
+        click_world(test, &view, &second, "quick-play");
         // With no account, the launch flow selects the target before opening account setup.
         assert!(view.read_with(test, |root, _| root.instances.is_selected(&second)));
+        assert!(view.read_with(test, |root, cx| {
+            root.accounts.read(cx).dialog_step().is_some()
+        }));
     });
 }
 
@@ -175,7 +199,7 @@ fn shared_saves_appear_once_and_offer_only_versions_using_that_directory() {
     village(&root, 500);
     with_home(data, |test, view| {
         let owner = view.read_with(test, |panel, _| shared_owner(panel));
-        click_world(test, &owner, "choose-world-instance");
+        click_world(test, &view, &owner, "choose-world-instance");
         let row = version_item(test);
         test.simulate_mouse_move(row.center(), None, Modifiers::default());
         test.run_until_parked();

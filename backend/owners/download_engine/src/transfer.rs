@@ -3,13 +3,13 @@
 
 use std::num::{NonZeroU64, NonZeroUsize};
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use axlauncher_download_spi::DEFAULT_CONCURRENCY;
 use axlauncher_network_spi::{
     ByteRange, DownloadBody, DownloadProtocol, DownloadResponse, FetchError, Network, RangeRequest,
-    ResponseRange,
 };
 
 use url::Origin;
@@ -41,6 +41,7 @@ pub(crate) struct TransferResources {
     bytes_received: AtomicU64,
     resumed_bytes: AtomicU64,
     cooldowns: Cooldowns,
+    openings: opening::Origins,
 }
 
 impl TransferResources {
@@ -70,6 +71,7 @@ impl TransferResources {
             bytes_received: AtomicU64::new(0),
             resumed_bytes: AtomicU64::new(0),
             cooldowns: Cooldowns::default(),
+            openings: opening::Origins::default(),
         }
     }
 
@@ -78,6 +80,13 @@ impl TransferResources {
     }
     pub(crate) fn limited(&self) -> bool {
         self.bandwidth.is_limited()
+    }
+    pub(crate) fn capped_window(&self, origin: &Origin) -> Option<usize> {
+        let ceiling = self.cooldowns.cap(origin);
+        if self.limited() {
+            return Some(ceiling.min(self.connections.usage().2));
+        }
+        (ceiling != usize::MAX).then_some(ceiling)
     }
     pub(crate) fn connection_usage(&self) -> (usize, usize, usize) {
         self.connections.usage()
@@ -119,6 +128,7 @@ pub(crate) struct Transfer<'a, Net> {
 }
 
 mod error;
+mod opening;
 pub(crate) use error::TransferError;
 pub(crate) struct Connection<'a, Body> {
     pub(crate) response: DownloadResponse<Body>,
@@ -128,7 +138,9 @@ pub(crate) struct Connection<'a, Body> {
 
 /// The connection capacity one request holds from dispatch until its body closes.
 pub(crate) struct Admission<'a> {
+    fresh_range: bool,
     _host: Lease,
+    opening: Option<Arc<opening::Slot>>,
     _global: ConnectionLease<'a>,
     _asset: Option<Lease>,
     _share: Option<ShareLease<'a>>,
@@ -155,6 +167,10 @@ impl<Net: Network> Transfer<'_, Net> {
                 ));
         }
     }
+    pub(crate) fn range_endgame(&self) -> bool {
+        self.plan.endgame && self.resources.endgame(self.lane)
+    }
+
     pub(crate) fn hedges_allowed(&self) -> bool {
         !self.resources.limited() && tokio::runtime::Handle::try_current().is_ok()
     }
@@ -203,39 +219,6 @@ impl<Net: Network> Transfer<'_, Net> {
         self.dispatch(admission, range).await
     }
 
-    /// Waits for every quota the request needs and charges its retry budget.
-    pub(crate) async fn admit(
-        &self,
-        recovery: bool,
-        activity: Option<&SegmentActivity>,
-    ) -> Result<Admission<'_>, TransferError> {
-        self.check_cooldown()?;
-        let share = match self.share {
-            Some(share) => Some(share.acquire().await),
-            None => None,
-        };
-        let host = self.host.acquire().await;
-        let asset = if self.asset {
-            Some(self.resources.asset_requests.acquire().await)
-        } else {
-            None
-        };
-        let global = self.resources.connections.acquire(self.lane).await;
-        self.check_cooldown()?;
-        if recovery && !self.attempts.dispatch_recovery() {
-            return Err(TransferError::RecoveryExhausted);
-        }
-        if let Some(activity) = activity {
-            activity.mark_dispatched();
-        }
-        Ok(Admission {
-            _host: host,
-            _global: global,
-            _asset: asset,
-            _share: share,
-        })
-    }
-
     pub(crate) async fn dispatch<'s>(
         &'s self,
         admission: Admission<'s>,
@@ -246,24 +229,31 @@ impl<Net: Network> Transfer<'_, Net> {
                 "source rejected for this file".into(),
             ));
         }
-        if !self.plan.budget.reserve(self.source) {
+        let fresh = admission.fresh_range
+            && range.is_some_and(|r| r.interval.start > 0)
+            && self.plan.budget.take_split(self.source);
+        if !fresh && !self.plan.budget.reserve(self.source) {
             return Err(TransferError::RecoveryExhausted);
         }
-        self.signal.sent();
+        let mut opening = admission.opening.clone();
+        if let Some(slot) = opening.take_if(|slot| slot.prefer_pool()) {
+            slot.wait(|| self.check_cooldown()).await?;
+        }
         self.attempts.record_request();
-        let request = Box::pin(self.network.open_attempt(
+        let request = self.network.open_attempt(
             self.source,
             self.protocol,
             range,
-            Some(&self.signal.generation),
-        ));
-        let response = self.await_headers(request).await?.map_err(|error| {
-            self.transport_error(&error);
-            self.resources
-                .cooldowns
-                .observe(self.origin, &error, self.attempts);
-            TransferError::Open(error)
-        })?;
+            &self.signal.generation,
+            self.ready(opening),
+        );
+        let response = self
+            .await_headers(Box::pin(request))
+            .await?
+            .inspect_err(|error| self.open_error(error, admission.opening.as_deref()))?;
+        if let Some(slot) = &admission.opening {
+            slot.received(self.resources.cooldowns.cap(self.origin));
+        }
         self.signal.received();
         Ok(Connection {
             response,
@@ -271,19 +261,37 @@ impl<Net: Network> Transfer<'_, Net> {
         })
     }
 
-    pub(crate) fn observe_tail_failure(&self, error: &TransferError) {
-        if let TransferError::Body(error) = error {
-            self.resources
-                .cooldowns
-                .observe(self.origin, error, self.attempts);
+    async fn ready(&self, slot: Option<Arc<opening::Slot>>) -> Result<(), TransferError> {
+        if let Some(slot) = slot {
+            slot.wait(|| self.check_cooldown()).await?;
+        }
+        // Waiting for a send slot must not trigger a slow-header hedge.
+        self.signal.sent();
+        Ok(())
+    }
+
+    fn open_error(&self, error: &TransferError, slot: Option<&opening::Slot>) {
+        let TransferError::Open(error) = error else {
+            return;
+        };
+        self.transport_error(error);
+        self.observe_throttle(error, slot.map(opening::Slot::peak));
+        if let Some(slot) = slot
+            && let Some((status, _)) = crate::retry::origin_throttle(error)
+        {
+            slot.throttle(status);
         }
     }
 
-    fn check_cooldown(&self) -> Result<(), TransferError> {
-        if let Some((status, _)) = self.resources.cooldown(self.origin, Duration::ZERO) {
-            return Err(TransferError::CoolingDown(status));
-        }
-        Ok(())
+    pub(crate) fn observe_throttle(
+        &self,
+        error: &FetchError,
+        accepted: Option<crate::retry::Accepted>,
+    ) {
+        let active = self.host.active().min(self.resources.connection_usage().2);
+        self.resources
+            .cooldowns
+            .observe(self.origin, error, self.attempts, active, accepted);
     }
 
     pub(crate) async fn open_for_range(
@@ -313,65 +321,47 @@ impl<Net: Network> Transfer<'_, Net> {
     pub(crate) async fn segment<Body: DownloadBody>(
         &self,
         stage: &Stage,
-        total: u64,
         validator: Option<&RangeValidator>,
         recovery: bool,
         activity: &SegmentActivity,
         initial: Option<Connection<'_, Body>>,
     ) -> Result<(), TransferError> {
         let interval = activity.request();
-        let expected = ResponseRange { interval, total };
         if let Some(connection) = initial {
             return self
-                .copy_segment(stage, expected, validator, activity, connection)
+                .copy_segment(stage, validator, activity, connection)
                 .await;
         }
         let tag = validator.map(RangeValidator::tag);
         let connection = self
             .open_for_range(interval, tag, recovery, Some(activity))
             .await?;
-        self.copy_segment(stage, expected, validator, activity, connection)
+        self.copy_segment(stage, validator, activity, connection)
             .await
     }
 
-    pub(crate) fn check_total(&self, actual: u64, expected: u64) -> Result<(), TransferError> {
-        if actual != expected && self.plan.trusted {
-            self.plan.budget.exclude(self.source);
-            return Err(TransferError::Invalid(
-                "source reported a conflicting file length".into(),
-            ));
-        }
-        Ok(())
-    }
     pub(crate) async fn copy_segment(
         &self,
         stage: &Stage,
-        expected: ResponseRange,
         validator: Option<&RangeValidator>,
         activity: &SegmentActivity,
         mut connection: Connection<'_, impl DownloadBody>,
     ) -> Result<(), TransferError> {
         let response = &mut connection.response;
-        if let Some(range) = response.range {
-            self.check_total(range.total, expected.total)?;
-        }
-        if response.range != Some(expected)
+        let interval = activity.request();
+        if response.range.map(|range| range.interval) != Some(interval)
             || !validator
                 .is_none_or(|validator| validator.matches(response.representation.as_ref()))
         {
             return Err(TransferError::RangeUnavailable);
         }
-        self.copy_body(
-            &mut response.body,
-            stage,
-            activity,
-            Some(expected.interval.start),
-        )
-        .await
+        self.copy_body(&mut response.body, stage, activity, Some(interval.start))
+            .await
     }
 }
 mod budget;
 mod copy;
+pub(crate) use copy::Ahead;
 mod deadline;
 pub(crate) use budget::Budget;
 

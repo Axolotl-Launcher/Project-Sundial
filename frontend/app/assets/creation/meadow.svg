@@ -1,0 +1,12 @@
+<!-- SPDX-FileCopyrightText: 2026 Axolotl Team -->
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 32 32">
+  <path fill="#985c3e" d="M2 9l14-7 14 7v15l-14 7-14-7z"/>
+  <path fill="#693d36" d="M16 16l14-7v15l-14 7z"/>
+  <path fill="#c78852" d="M2 16l4 2v4l-4-2zm7 6 4 2v4l-4-2z"/>
+  <path fill="#995939" d="M18 22l4-2v4l-4 2zm8-3 4-2v4l-4 2z"/>
+  <path fill="#6da539" d="M2 9l14 7v5l-4-2v3l-4-2v-4l-6-3z"/>
+  <path fill="#38764a" d="M16 16l14-7v5l-4 2v3l-4 2v-3l-6 3z"/>
+  <path fill="#a9d85f" d="M2 9l14-7 14 7-14 7z"/>
+  <path fill="#89c448" d="M6 11l6-3 4 2-6 3zm10-5 4-2 6 3-4 2z"/>
+</svg>

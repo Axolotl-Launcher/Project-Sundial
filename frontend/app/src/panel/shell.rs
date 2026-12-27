@@ -15,7 +15,7 @@ use axlauncher_ui::{
 
 use crate::i18n::tr;
 
-use super::RootView;
+use super::{CreationOrigin, RootView};
 
 mod breadcrumbs;
 mod instance_content;
@@ -30,6 +30,7 @@ pub(super) enum Page {
     Home,
     Article,
     Instances,
+    NewInstance(CreationOrigin),
     Screenshots,
     InstanceContent(InstanceId),
     InstanceUpgrade(InstanceId),
@@ -46,12 +47,26 @@ pub(super) enum Page {
     ComponentPreview,
 }
 
+impl From<CreationOrigin> for Page {
+    fn from(origin: CreationOrigin) -> Self {
+        match origin {
+            CreationOrigin::Home => Self::Home,
+            CreationOrigin::Library => Self::Instances,
+        }
+    }
+}
+
 impl Page {
+    fn is_workflow(self) -> bool {
+        matches!(self, Self::InstanceUpgrade(_) | Self::InstanceExport(_))
+    }
+
     fn label(self, cx: &axlauncher_ui::App) -> &'static str {
         match self {
             Self::Home => tr(cx, "navigation.home"),
             Self::Article => tr(cx, "news.title"),
             Self::Instances => tr(cx, "navigation.instances"),
+            Self::NewInstance(_) => tr(cx, "library.new"),
             Self::Screenshots => tr(cx, "navigation.screenshots"),
             Self::InstanceContent(_) => tr(cx, "navigation.instance-content"),
             Self::InstanceUpgrade(_) => tr(cx, "upgrade.title"),
@@ -73,6 +88,7 @@ impl Page {
         match self {
             Self::Home => "navigate-home",
             Self::Article => "news-reader-page",
+            Self::NewInstance(_) => "new-instance-page",
             Self::Instances
             | Self::InstanceContent(_)
             | Self::InstanceUpgrade(_)
@@ -94,6 +110,7 @@ impl Page {
     fn icon(self) -> Icon {
         match self {
             Self::Home | Self::Article => DesignIcon::House.into(),
+            Self::NewInstance(_) => DesignIcon::Plus.into(),
             Self::Instances
             | Self::InstanceContent(_)
             | Self::InstanceUpgrade(_)
@@ -141,23 +158,6 @@ impl RootView {
         }
     }
 
-    fn room_connections(&self, cx: &mut Context<'_, Self>) -> AnyElement {
-        let back =
-            axlauncher_ui::library::button("rooms.back", axlauncher_ui::library::Tone::Normal, cx)
-                .label(tr(cx, "rooms.back"))
-                .debug_selector(|| "room-return".into())
-                .on_click(cx.listener(|v, _, window, cx| {
-                    v.navigation.return_to_rooms = false;
-                    v.select_page(Page::Rooms, window, cx);
-                }));
-        v_flex()
-            .gap_3()
-            .child(self.accounts.read(cx).connections())
-            .when(self.navigation.return_to_rooms, |col| {
-                col.child(h_flex().child(back))
-            })
-            .into_any_element()
-    }
     pub(super) fn manage_room_connections(
         &mut self,
         _: &axlauncher_ui::Entity<rooms::RoomsPanel>,
@@ -169,6 +169,7 @@ impl RootView {
         self.reveal_setting(navigation::SettingsSection::Connections, window, cx);
         self.select_page(Page::Settings, window, cx);
     }
+
     fn render_sidebar(&self, cx: &Context<'_, Self>) -> AnyElement {
         let primary = primary_tiles(|page| self.navigation_button(page, cx).into_any_element());
         let footer = [
@@ -275,6 +276,7 @@ impl RootView {
             Page::Home => vec![self.render_home(Self::article_link(cx), window, cx)],
             Page::Article => self.article_body().into_iter().collect(),
             Page::Instances => vec![self.render_instances(window, cx)],
+            Page::NewInstance(_) => vec![self.profile_creation.clone().into_any_element()],
             Page::Screenshots => vec![self.screenshots.clone().into_any_element()],
             Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
                 vec![self.navigation.workflow_body()]
@@ -373,6 +375,12 @@ impl RootView {
                     .w_full()
                     .children(self.page_sections(window, cx)),
             );
+        }
+        if matches!(self.page, Page::NewInstance(_)) {
+            let tools = h_flex().justify_end().child(self.import_modpack_button(cx));
+            return page
+                .child(layout.header(self.page.label(cx), tools, cx))
+                .children(self.page_sections(window, cx));
         }
         let page = page.child(layout.header(self.page.label(cx), div(), cx));
         page.child(page_scroll(
