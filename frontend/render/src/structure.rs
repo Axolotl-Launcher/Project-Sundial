@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Retained, atlas-textured block models for orbit and first-person views.
-use super::{Gpu, Viewport, active_gpu, pipeline::Pipeline};
+use super::{
+    Gpu, Viewport, active_gpu,
+    pipeline::{Culling, Pipeline},
+};
 use bytemuck::{Pod, Zeroable};
 use std::sync::Arc;
 use wgpu::*;
@@ -51,7 +54,7 @@ impl Structure {
                 layout,
                 4,
                 blend,
-                true,
+                Culling::Back,
             );
             gpu.bind_atlas::<View>(pipeline, width, atlas)
         };
