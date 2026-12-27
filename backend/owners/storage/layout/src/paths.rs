@@ -41,6 +41,7 @@ pub enum DataPath {
     DownloadProbe,
     PartialDownloads,
     AuthAgent,
+    AiServer,
 }
 
 /// Selects the root for a private, automatically removed directory.
@@ -75,6 +76,7 @@ struct DirectoryConfig {
     download_debug_file: PathBuf,
     partial_downloads: PathBuf,
     auth_agent: PathBuf,
+    ai_server: PathBuf,
 }
 
 impl DirectoryConfig {
@@ -99,6 +101,7 @@ impl DirectoryConfig {
             auth_agent: caches
                 .join("authlib-injector")
                 .join("authlib-injector-1.2.8.jar"),
+            ai_server: caches.join("ai-server"),
             default_workspace: if mode == RunMode::Portable {
                 data.clone()
             } else {
@@ -240,6 +243,7 @@ impl DataDir {
             DataPath::DownloadProbe => &paths.download_debug_file,
             DataPath::PartialDownloads => &paths.partial_downloads,
             DataPath::AuthAgent => &paths.auth_agent,
+            DataPath::AiServer => &paths.ai_server,
         }
     }
 
