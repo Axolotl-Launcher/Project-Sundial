@@ -61,6 +61,10 @@ impl Selection {
                 .extend(visible.iter().filter(|row| range.contains(row)));
             return;
         }
+        self.toggle(index);
+    }
+
+    pub(super) fn toggle(&mut self, index: usize) {
         self.anchor = Some(index);
         if !self.rows.insert(index) {
             self.rows.remove(&index);

@@ -18,6 +18,7 @@ use axlauncher_ui::{
 };
 
 mod entries;
+mod file_row;
 mod files;
 mod logs;
 mod toolbar;

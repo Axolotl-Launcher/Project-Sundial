@@ -27,7 +27,7 @@ fn instance_sections_browse_real_data_and_settings_dismisses_in_place() {
     let page = app.read(|cx| view.read(cx).page);
     click(&mut window, "library.files");
     verify_deep_path(&mut window);
-    double_click(&mut window, "browser-entry:logs");
+    click(&mut window, "browser-entry:logs");
     wait_for(&mut window, "browser-parent");
     wait_for(&mut window, "browser-entry:latest.log");
     click(&mut window, "browser-parent");
@@ -96,7 +96,7 @@ fn verify_deep_path(window: &mut VisualTestContext) {
         "browser-entry:fourth",
         "browser-entry:fifth",
     ] {
-        double_click(window, id);
+        click(window, id);
     }
     wait_for(window, "browser-trail-5");
     assert!(window.debug_bounds("browser-trail-1").is_none());
@@ -119,22 +119,90 @@ fn verify_deep_path(window: &mut VisualTestContext) {
     wait_for(window, "browser-entry:logs");
 }
 
-fn double_click(window: &mut VisualTestContext, selector: &'static str) {
-    click(window, selector);
-    window.update(|w, cx| w.draw(cx).clear(cx));
-    let position = window.debug_bounds(selector).unwrap().center();
-    window.simulate_event(gpui::MouseDownEvent {
-        position,
-        button: gpui::MouseButton::Left,
-        click_count: 2,
-        ..Default::default()
-    });
-    window.simulate_event(gpui::MouseUpEvent {
-        position,
-        button: gpui::MouseButton::Left,
-        click_count: 2,
-        ..Default::default()
-    });
+fn checkbox(
+    window: &mut VisualTestContext,
+    name: &str,
+    checked: bool,
+) -> gpui::Point<gpui::Pixels> {
+    window.run_until_parked();
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        let node = axlauncher_ui::accessibility_snapshots(w)
+            .into_iter()
+            .find(|n| {
+                n.visible() && n.role() == Some(gpui::Role::CheckBox) && n.label() == Some(name)
+            })
+            .unwrap_or_else(|| panic!("Missing checkbox for {name}"));
+        assert_eq!(node.checked(), Some(checked), "{name}");
+        node.bounds().center()
+    })
+}
+
+fn toggle(window: &mut VisualTestContext, name: &str, checked: bool) {
+    let position = checkbox(window, name, checked);
+    window.simulate_click(position, Modifiers::default());
+    checkbox(window, name, !checked);
+}
+
+fn verify_file_selection(window: &mut VisualTestContext) {
+    wait_for(window, "browser-entry:a.txt");
+    toggle(window, "a.txt", false);
+    toggle(window, "b.txt", false);
+    verify_file_highlight(window);
+    toggle(window, "b.txt", true);
+    checkbox(window, "a.txt", true);
+    let b = window.debug_bounds("browser-entry:b.txt").unwrap().center();
+    window.simulate_click(
+        b,
+        Modifiers {
+            control: true,
+            ..Default::default()
+        },
+    );
+    checkbox(window, "b.txt", true);
+    let c = window.debug_bounds("browser-entry:c.txt").unwrap().center();
+    window.simulate_click(
+        c,
+        Modifiers {
+            shift: true,
+            ..Default::default()
+        },
+    );
+    checkbox(window, "a.txt", false);
+    checkbox(window, "b.txt", true);
+    checkbox(window, "c.txt", true);
+    toggle(window, "c.txt", true);
+    toggle(window, "a.txt", false);
+    assert!(window.opened_path().is_none());
+}
+
+fn verify_file_highlight(window: &mut VisualTestContext) {
+    use axlauncher_ui::Palette;
+    for (palette, width) in [(Palette::Light, 720.), (Palette::Dark, 1080.)] {
+        window.simulate_resize(size(px(width), px(900.)));
+        window.update(|_, cx| palette.apply(cx));
+        let check = checkbox(window, "a.txt", true);
+        let bounds = window.debug_bounds("browser-entry:a.txt").unwrap();
+        assert!(bounds.contains(&check) && check.x < bounds.center().x);
+        window.simulate_mouse_move(bounds.center(), None, Modifiers::default());
+        let (fill, active, primary) = window.update(|w, cx| {
+            w.draw(cx).clear(cx);
+            let fill = w
+                .painted_quads()
+                .into_iter()
+                .find(|q| q.bounds == bounds.scale(w.scale_factor()))
+                .and_then(|q| q.background.as_solid())
+                .unwrap();
+            (fill, cx.theme().list_active, cx.theme().primary)
+        });
+        if palette == Palette::Dark {
+            assert!(fill.l > active.l);
+            assert!(fill.s > active.s);
+            assert!((fill.h - primary.h).abs() < 0.05);
+        } else {
+            assert_eq!(fill, active);
+        }
+    }
 }
 
 #[test]
@@ -158,16 +226,10 @@ fn file_context_menu_copies_the_selection_or_the_new_target() {
         std::fs::write(directory.join(name), name).unwrap();
     }
     click(&mut window, "library.files");
-    double_click(&mut window, "browser-entry:builds");
-    click(&mut window, "browser-entry:a.txt");
-    let b = window.debug_bounds("browser-entry:b.txt").unwrap().center();
-    window.simulate_click(
-        b,
-        Modifiers {
-            control: true,
-            ..Default::default()
-        },
-    );
+    wait_for(&mut window, "browser-entry:builds");
+    toggle(&mut window, "builds", false);
+    click(&mut window, "browser-entry:builds");
+    verify_file_selection(&mut window);
     verify_copy_shortcuts(&mut window, &directory);
     let paths = copy_paths(&mut window, "browser-entry:a.txt");
     assert_eq!(paths.lines().count(), 2);
@@ -192,6 +254,10 @@ fn file_context_menu_copies_the_selection_or_the_new_target() {
     let other = copy_paths(&mut window, "browser-entry:a.txt");
     assert_eq!(other.lines().count(), 1);
     assert!(other.ends_with("a.txt"));
+    assert!(window.opened_path().is_none());
+    click(&mut window, "browser-entry:b.txt");
+    assert_eq!(window.opened_path(), Some(directory.join("b.txt")));
+    checkbox(&mut window, "b.txt", false);
     app.quit();
 }
 
@@ -231,7 +297,7 @@ fn copy_paths(window: &mut VisualTestContext, selector: &'static str) -> String 
 }
 
 #[test]
-fn schematic_opens_on_double_click_and_returns_to_the_same_folder() {
+fn schematic_checkbox_selects_and_single_click_opens_with_return_to_folder() {
     use axlauncher_ui::WindowExt;
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
@@ -252,8 +318,9 @@ fn schematic_opens_on_double_click_and_returns_to_the_same_folder() {
     let file = directory.join("tower.schematic");
     std::fs::write(&file, b"fixture").unwrap();
     click(&mut window, "library.files");
-    double_click(&mut window, "browser-entry:builds");
-    click(&mut window, "browser-entry:tower.schematic");
+    click(&mut window, "browser-entry:builds");
+    wait_for(&mut window, "browser-entry:tower.schematic");
+    toggle(&mut window, "tower.schematic", false);
     wait_for(&mut window, "browser-delete");
     assert_eq!(app.read(|cx| view.read(cx).page), page);
     click(&mut window, "browser-delete");
@@ -272,7 +339,7 @@ fn schematic_opens_on_double_click_and_returns_to_the_same_folder() {
     window.simulate_click(cancel.center(), Modifiers::default());
     window.run_until_parked();
     assert!(file.exists());
-    double_click(&mut window, "browser-entry:tower.schematic");
+    click(&mut window, "browser-entry:tower.schematic");
     click(&mut window, "instance-origin");
     wait_for(&mut window, "browser-entry:tower.schematic");
     assert_eq!(app.read(|cx| view.read(cx).page), page);

@@ -1,8 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{Browser, BrowserItem, InstanceFolder};
-use crate::{byte_size::byte_size, i18n::tr};
+use super::{
+    Browser, BrowserItem, InstanceFolder,
+    file_row::{FileTarget, file_target},
+};
+use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, ClickEvent, Context, ContextMenuExt, DesignIcon, Div, ElementId,
@@ -50,8 +53,10 @@ impl Browser {
         let mut list = uniform_list(
             "browser-entries",
             count,
-            cx.processor(move |panel, range: std::ops::Range<usize>, _, cx| {
-                range.map(|row| panel.grid_row(row, columns, cx)).collect()
+            cx.processor(move |panel, range: std::ops::Range<usize>, window, cx| {
+                range
+                    .map(|row| panel.grid_row(row, columns, window, cx))
+                    .collect()
             }),
         )
         .track_scroll(&self.scroll)
@@ -77,7 +82,13 @@ impl Browser {
             )
     }
 
-    fn grid_row(&self, row: usize, columns: usize, cx: &Context<'_, Self>) -> AnyElement {
+    fn grid_row(
+        &self,
+        row: usize,
+        columns: usize,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
         let start = row * columns;
         let mut line = div()
             .h(row_height(self.location.section()) + px(8.))
@@ -88,22 +99,23 @@ impl Browser {
             .pb(px(8.))
             .pr_2();
         for &index in self.visible.iter().skip(start).take(columns) {
-            line = line.child(self.item(index, cx));
+            line = line.child(self.item(index, window, cx));
         }
         line.into_any_element()
     }
 
-    fn item(&self, index: usize, cx: &Context<'_, Self>) -> AnyElement {
+    fn item(&self, index: usize, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         let item = &self.items[index];
         let section = self.location.section();
+        let checked = self.selection.contains(index);
+        let highlight = checked && cx.theme().is_dark();
         let contents = match section {
             InstanceFolder::Screenshots => screenshot(item, cx),
             InstanceFolder::Worlds => world(item, cx),
-            InstanceFolder::Files => file(item, cx),
+            InstanceFolder::Files => self.file_contents(index, highlight, window, cx),
             InstanceFolder::Logs => self.log_item(item, cx),
         };
-        let entry = item.clone();
-        let selected = self.selection.contains(index) || self.selected_log(item, cx);
+        let selected = checked || self.selected_log(item, cx);
         let hover = cx.theme().list_hover;
         let row = div()
             .id(ElementId::Name(
@@ -112,7 +124,9 @@ impl Browser {
             .debug_selector(|| format!("browser-entry:{}", item.name()))
             .min_w_0()
             .w_full()
-            .bg(if selected {
+            .bg(if highlight {
+                library::surface(cx).blend(cx.theme().primary.opacity(0.32))
+            } else if selected {
                 cx.theme().list_active
             } else {
                 library::surface(cx)
@@ -125,6 +139,7 @@ impl Browser {
         if self.origin == InstanceFolder::Files {
             return self.file_row(row, index, cx);
         }
+        let entry = item.clone();
         row.on_click(cx.listener(move |view, _, window, cx| view.activate(&entry, window, cx)))
             .into_any_element()
     }
@@ -163,16 +178,17 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(item) = self.items.get(index).cloned() else {
-            return;
-        };
         self.focus.focus(window, cx);
         let modifiers = event.modifiers();
-        self.selection.click(index, &self.visible, modifiers);
-        if event.click_count() == 2 && modifiers == Modifiers::default() {
+        if modifiers.control || modifiers.platform || modifiers.shift {
+            self.selection.click(index, &self.visible, modifiers);
+            cx.notify();
+        } else if event.click_count() == 1
+            && modifiers == Modifiers::default()
+            && let Some(item) = self.items.get(index).cloned()
+        {
             self.activate(&item, window, cx);
         }
-        cx.notify();
     }
 
     fn activate(&mut self, item: &BrowserItem, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -181,73 +197,13 @@ impl Browser {
             InstanceFolder::Logs => self.select_log(item, cx),
             _ => match item.enter() {
                 Some(child) => self.navigate(child, window, cx),
-                None if axlauncher_lab::is_schematic(&item.path()) => {
-                    cx.emit(super::OpenSchematic(item.path()))
-                }
-                None => cx.reveal_path(&item.path()),
+                None => match file_target(item.name(), self.origin) {
+                    FileTarget::Preview => cx.emit(super::OpenSchematic(item.path())),
+                    FileTarget::System => cx.open_with_system(&item.path()),
+                    FileTarget::Reveal => cx.reveal_path(&item.path()),
+                },
             },
         }
-    }
-}
-
-fn file(item: &BrowserItem, cx: &App) -> Div {
-    let (glyph, size, arrow) = match item.size() {
-        None => (
-            DesignIcon::Folder,
-            tr(cx, "browser.folder").to_owned(),
-            DesignIcon::ChevronRight,
-        ),
-        Some(bytes) => (
-            file_icon(item.name()),
-            byte_size(bytes),
-            DesignIcon::FolderOpen,
-        ),
-    };
-    let muted = cx.theme().muted_foreground;
-    h_flex()
-        .h_full()
-        .px_4()
-        .gap_3()
-        .child(
-            Icon::new(glyph)
-                .size(px(19.))
-                .text_color(if item.size().is_none() {
-                    cx.theme().foreground
-                } else {
-                    muted
-                }),
-        )
-        .child(
-            div()
-                .min_w_0()
-                .flex_1()
-                .truncate()
-                .text_sm()
-                .child(item.name().to_owned()),
-        )
-        .child(div().w(px(86.)).text_xs().text_color(muted).child(size))
-        .child(
-            div()
-                .w(px(124.))
-                .text_xs()
-                .text_color(muted)
-                .child(item.modified()),
-        )
-        .child(Icon::new(arrow).size(px(15.)).text_color(muted))
-}
-
-fn file_icon(name: &str) -> DesignIcon {
-    match name
-        .rsplit('.')
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "jar" | "zip" | "gz" => DesignIcon::Package,
-        "png" | "jpg" | "jpeg" | "webp" => DesignIcon::Image,
-        "json" | "toml" | "properties" | "yaml" | "cfg" => DesignIcon::FileCode,
-        _ => DesignIcon::FileText,
     }
 }
 
