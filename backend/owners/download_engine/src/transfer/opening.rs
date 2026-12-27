@@ -7,25 +7,37 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use axlauncher_network_spi::Network;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use axlauncher_network_spi::{DownloadProtocol, Network};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use url::Origin;
 
 use super::{Admission, SegmentActivity, Transfer, TransferError};
 use crate::resources::Shared;
 use crate::retry::Accepted;
 
-// One request beyond a full group tests the next step before releasing it.
 const FIRST: usize = 5;
 const SHORT: usize = 9;
+const PROBES: usize = 4;
+// Prepare the rest of the first probe group, then overlap two to three
+// round trips of TCP/TLS setup with one round trip for response headers.
+const INITIAL_HANDSHAKES: usize = PROBES - 1;
+const HANDSHAKES: usize = 10;
 
 #[derive(Default)]
 pub(super) struct Origins(Shared<Origin, Window>);
 
 struct Window {
     slots: Arc<Semaphore>,
+    pipeline: Option<Pipeline>,
     peak: Accepted,
     state: Mutex<State>,
+}
+
+// A request that is preparing a connection already holds all the file,
+// host and global quotas. Only this origin's send slot is deferred.
+struct Pipeline {
+    requests: Arc<Semaphore>,
+    throttle: watch::Sender<u16>,
 }
 
 struct State {
@@ -37,31 +49,36 @@ struct State {
 pub(super) struct Slot {
     window: Arc<Window>,
     _permit: OwnedSemaphorePermit,
+    request: Option<OwnedSemaphorePermit>,
     responding: bool,
     queued: bool,
 }
 
 impl Origins {
-    async fn admit(&self, origin: &Origin, size: Option<u64>) -> Slot {
+    async fn admit(&self, origin: &Origin, size: Option<u64>, http1: bool) -> Slot {
         self.0
-            .get(origin.clone(), || Window::new(size))
+            .get(origin.clone(), || Window::new(size, http1))
             .acquire()
             .await
     }
 }
 
+async fn permit(slots: &Arc<Semaphore>) -> OwnedSemaphorePermit {
+    slots
+        .clone()
+        .acquire_owned()
+        .await
+        .expect("private origin semaphore")
+}
+
 impl Window {
     async fn acquire(self: Arc<Self>) -> Slot {
         let queued = self.slots.available_permits() == 0;
-        let permit = self
-            .slots
-            .clone()
-            .acquire_owned()
-            .await
-            .expect("private origin semaphore");
+        let permit = permit(&self.slots).await;
         Slot {
             window: self,
             _permit: permit,
+            request: None,
             queued,
             responding: false,
         }
@@ -71,15 +88,25 @@ impl Window {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn new(size: Option<u64>) -> Self {
+    fn new(size: Option<u64>, http1: bool) -> Self {
         // A short object can finish before another TLS handshake completes.
         let width = if size.is_some_and(|n| n < crate::profile::MEDIUM) {
             SHORT
         } else {
             FIRST
         };
+        let pipeline = (http1 && width == FIRST).then(|| Pipeline {
+            requests: Arc::new(Semaphore::new(width)),
+            throttle: watch::Sender::new(0),
+        });
+        let ahead = if pipeline.is_some() {
+            INITIAL_HANDSHAKES
+        } else {
+            0
+        };
         Self {
-            slots: Arc::new(Semaphore::new(width)),
+            slots: Arc::new(Semaphore::new(width + ahead)),
+            pipeline,
             peak: Accepted::default(),
             state: Mutex::new(State {
                 width,
@@ -94,40 +121,104 @@ impl Window {
         state.responding += 1;
         state.received += 1;
         self.peak.record(state.responding);
-        let step = if state.responding == state.width {
-            // A full first group only proves five requests are safe. Let
-            // the sixth test the limit before releasing its three peers.
-            match state.width {
-                FIRST => 1,
-                6 => SHORT - state.width,
-                width => width - 1,
-            }
+        // The sixth request probes a common five-stream cap alone. After
+        // that, keep only a few unconfirmed requests ahead of live bodies.
+        // Probe one beyond each power of two before crossing it.
+        let target = match state.responding {
+            0..FIRST => FIRST,
+            FIRST => FIRST + 1,
+            6..SHORT => SHORT,
+            n => (n + PROBES).min(n.next_power_of_two() + 1),
+        };
+        let next = if target > state.width {
+            target
         } else if state.received >= state.width {
-            // Small bodies may be gone by the time their peers get headers.
-            // Increase more slowly when only cumulative evidence is available.
-            (state.width - 1).min(SHORT - 1)
+            // Even short bodies which have already finished give evidence.
+            state.width + PROBES
         } else {
             return;
         };
-        let add = step.min(Semaphore::MAX_PERMITS - state.width);
+        let next = next.min(Semaphore::MAX_PERMITS - HANDSHAKES);
+        let add = self
+            .pipeline
+            .as_ref()
+            .map_or(next - state.width, |pipe| pipe.grow(state.width, next));
+        state.width = next;
         state.received = 0;
-        state.width += add;
         self.slots.add_permits(add);
     }
+}
 
-    fn observed(&self) -> Accepted {
-        self.peak.clone()
+impl Pipeline {
+    fn grow(&self, width: usize, next: usize) -> usize {
+        let added = next - width;
+        self.requests.add_permits(added);
+        if width < SHORT && next >= SHORT {
+            added + HANDSHAKES - INITIAL_HANDSHAKES
+        } else {
+            added
+        }
+    }
+
+    async fn wait(
+        &self,
+        transfer: &Transfer<'_, impl Network>,
+    ) -> Result<OwnedSemaphorePermit, TransferError> {
+        let mut throttle = self.throttle.subscribe();
+        transfer.check_cooldown()?;
+        tokio::select! {
+            biased;
+            _ = throttle.changed() => Err(TransferError::CoolingDown(*throttle.borrow())),
+            slot = permit(&self.requests) => Ok(slot),
+        }
     }
 }
 
 impl Slot {
+    pub(super) async fn send<T>(
+        &mut self,
+        transfer: &Transfer<'_, impl Network>,
+        request: impl Future<Output = T>,
+    ) -> Result<T, TransferError> {
+        let Some(pipe) = &self.window.pipeline else {
+            transfer.signal.sent();
+            return Ok(request.await);
+        };
+        self.request = pipe.requests.clone().try_acquire_owned().ok();
+        if self.request.is_some() {
+            transfer.signal.sent();
+            return Ok(request.await);
+        }
+
+        // Waiting for our own send slot must not trigger a slow-header hedge.
+        let ready = async {
+            self.request = Some(pipe.wait(transfer).await?);
+            transfer.signal.sent();
+            Ok::<_, TransferError>(())
+        };
+        if transfer.protocol != DownloadProtocol::Http1 {
+            ready.await?;
+            return Ok(request.await);
+        }
+        let response = transfer.network.prepare_http1(ready, request).await?;
+        // An idle socket can return headers without needing a new connection.
+        transfer.signal.sent();
+        Ok(response)
+    }
+
+    pub(super) fn throttle(&self, status: u16) {
+        if let Some(pipe) = &self.window.pipeline {
+            pipe.throttle.send_replace(status);
+        }
+    }
+
     pub(super) fn received(&mut self) {
         self.responding = true;
         self.window.accepted();
     }
 
     pub(super) fn peak(&self) -> Accepted {
-        self.window.observed()
+        self.window.peak.clone()
     }
 }
 
@@ -157,7 +248,11 @@ impl<Net: Network> Transfer<'_, Net> {
             let slot = self
                 .resources
                 .openings
-                .admit(self.origin, self.plan.job.size)
+                .admit(
+                    self.origin,
+                    self.plan.job.size,
+                    self.protocol == DownloadProtocol::Http1,
+                )
                 .await;
             self.signal.queued.store(slot.queued, Ordering::Relaxed);
             self.check_cooldown()?;

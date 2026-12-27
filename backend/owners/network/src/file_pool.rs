@@ -18,6 +18,8 @@ use axlauncher_network_spi::{DownloadProtocol, FetchError};
 use reqwest::{Client, ClientBuilder};
 use url::Url;
 
+mod handshake;
+
 /// Connection pools per multiplexed file client.
 const SHARDS: usize = 8;
 
@@ -66,7 +68,7 @@ impl FileTransports {
     fn build(factory: &ClientFactory) -> Result<Self, FetchError> {
         Ok(Self {
             auto: FilePool::build(|| factory.builder())?,
-            http1: build_client(factory.builder().http1_only())?,
+            http1: build_client(handshake::client(factory.builder().http1_only()))?,
             http2: FilePool::build(|| factory.builder().http2_prior_knowledge())?,
             resolver: Some(factory.resolver.clone()),
         })

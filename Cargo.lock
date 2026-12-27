@@ -1275,6 +1275,7 @@ dependencies = [
  "socket2",
  "tokio",
  "tokio-rustls",
+ "tower",
  "tracing",
  "url",
 ]

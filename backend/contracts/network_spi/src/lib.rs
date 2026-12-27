@@ -83,6 +83,19 @@ pub trait Network {
         }
     }
 
+    /// The HTTP/1 file client can overlap a new connection's handshake with
+    /// admission. Providers without a connection hook wait before dispatch.
+    fn prepare_http1<T, E>(
+        &self,
+        admission: impl Future<Output = Result<(), E>>,
+        request: impl Future<Output = T>,
+    ) -> impl Future<Output = Result<T, E>> {
+        async move {
+            admission.await?;
+            Ok(request.await)
+        }
+    }
+
     /// Publish the circuit generation only once the request is admitted.
     fn open_attempt(
         &self,

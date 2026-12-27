@@ -230,7 +230,6 @@ impl<Net: Network> Transfer<'_, Net> {
         if !fresh && !self.plan.budget.reserve(self.source) {
             return Err(TransferError::RecoveryExhausted);
         }
-        self.signal.sent();
         self.attempts.record_request();
         let request = Box::pin(self.network.open_attempt(
             self.source,
@@ -238,11 +237,14 @@ impl<Net: Network> Transfer<'_, Net> {
             range,
             Some(&self.signal.generation),
         ));
-        let response = self.await_headers(request).await?.map_err(|error| {
-            self.transport_error(&error);
-            self.observe_throttle(&error, admission.opening.as_ref().map(opening::Slot::peak));
-            TransferError::Open(error)
-        })?;
+        let result = if let Some(slot) = &mut admission.opening {
+            self.await_headers(slot.send(self, request)).await??
+        } else {
+            self.signal.sent();
+            self.await_headers(request).await?
+        };
+        let response =
+            result.map_err(|error| self.open_error(error, admission.opening.as_ref()))?;
         if let Some(slot) = &mut admission.opening {
             slot.received();
         }
@@ -251,6 +253,17 @@ impl<Net: Network> Transfer<'_, Net> {
             response,
             _admission: admission,
         })
+    }
+
+    fn open_error(&self, error: FetchError, slot: Option<&opening::Slot>) -> TransferError {
+        self.transport_error(&error);
+        self.observe_throttle(&error, slot.map(opening::Slot::peak));
+        if let Some(slot) = slot
+            && let Some((status, _)) = crate::retry::origin_throttle(&error)
+        {
+            slot.throttle(status);
+        }
+        TransferError::Open(error)
     }
 
     pub(crate) fn observe_throttle(

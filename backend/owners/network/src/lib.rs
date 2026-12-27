@@ -14,6 +14,7 @@ use axlauncher_network_spi::{
     Network, RangeRequest,
 };
 use axlauncher_observability::{Metrics, metric, redact_url};
+use redirects::redirect_policy;
 use tokio::sync::SemaphorePermit;
 use tracing::Instrument;
 use url::Url;
@@ -212,24 +213,6 @@ impl ReqwestNetwork {
             .map_err(|_| FetchError::Fatal("mirror quota closed".into()))
     }
 }
-fn redirect_policy(allow: Option<fn(&Url) -> bool>) -> reqwest::redirect::Policy {
-    reqwest::redirect::Policy::custom(move |attempt| {
-        if allow.is_some_and(|allow| !allow(attempt.url())) {
-            return attempt.error("redirect target is outside the download policy");
-        }
-        redirect(attempt)
-    })
-}
-
-fn redirect(attempt: reqwest::redirect::Attempt<'_>) -> reqwest::redirect::Action {
-    if attempt.url().scheme() != "https"
-        && attempt.previous().iter().any(|url| url.scheme() == "https")
-    {
-        return attempt.error("refusing to downgrade an HTTPS request");
-    }
-    reqwest::redirect::Policy::default().redirect(attempt)
-}
-
 impl Network for ReqwestNetwork {
     async fn fetch(&self, url: &str) -> Result<Vec<u8>, FetchError> {
         self.fetch_with(url, FetchKind::Metadata, std::convert::identity)
@@ -316,6 +299,14 @@ impl Network for ReqwestNetwork {
     }
     fn download_host(&self, host: &str) -> axlauncher_network_spi::DownloadHost {
         mirrors::download_host(self.mirrors.as_deref(), host)
+    }
+
+    async fn prepare_http1<T, E>(
+        &self,
+        admission: impl Future<Output = Result<(), E>>,
+        request: impl Future<Output = T>,
+    ) -> Result<T, E> {
+        self.files.prepare_http1(admission, request).await
     }
 
     async fn open_download(

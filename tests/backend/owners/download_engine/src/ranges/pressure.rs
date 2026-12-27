@@ -130,9 +130,22 @@ fn strict_origins_receive_one_excess_probe_then_reuse_the_accepted_capacity() {
 fn a_partial_group_keeps_the_capacity_confirmed_during_retry_after() {
     let data = Bytes::from(vec![7; 16 * 1024 * 1024]);
     let digest = sha1_smol::Sha1::from(&data).digest().to_string();
-    for (limit, excess) in [(3, 2), (6, 3), (12, 5)] {
+    for (limit, excess) in [(3, 2), (6, 3), (12, 1)] {
         let (_, rejected, _) = paused(check_origin(limit, &data, &digest));
         assert!((1..=excess).contains(&rejected));
+    }
+}
+
+#[test]
+fn larger_origins_get_a_bounded_probe_even_when_the_previous_group_fits_exactly() {
+    let data = Bytes::from(vec![7; 32 * 1024 * 1024]);
+    let digest = sha1_smol::Sha1::from(&data).digest().to_string();
+    for limit in [9, 17, 24, 32, 33, 45] {
+        let (_, rejected, _) = paused(check_origin(limit, &data, &digest));
+        assert!(
+            (1..=4).contains(&rejected),
+            "{limit} slots, {rejected} rejections"
+        );
     }
 }
 
@@ -176,7 +189,10 @@ async fn check_origin(limit: usize, data: &Bytes, digest: &str) -> (Duration, us
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(server.recovered.get(), limit);
+    // The first interruption reserves half of the split budget so a
+    // second rejection can still restore every outstanding sibling.
+    let recovery = axlauncher_download_spi::DEFAULT_FILE_CONNECTIONS / 2;
+    assert_eq!(server.recovered.get(), limit.min(recovery));
     assert_eq!(server.active.get(), 0);
     assert_eq!(engine.stats().active_connections, 0);
     assert!(std::fs::read(dest).unwrap().as_slice() == data.as_ref());

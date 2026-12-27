@@ -110,6 +110,7 @@ futures = "0.3.34"
 # Async runtime and tasks: network and install.
 tokio = { version = "1.54.1", features = ["rt", "sync", "time"] }
 tokio-util = { version = "0.7.20", features = ["rt"] }
+tower = { version = "0.5.3", features = ["util"] }
 
 base64 = "0.23.1"
 # Byte and text handling.

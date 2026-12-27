@@ -35,6 +35,7 @@ sha2 = { workspace = true }
 socket2 = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net"] }
 tokio-rustls = { workspace = true }
+tower = { workspace = true }
 tracing = { workspace = true }
 url = { workspace = true }
 
