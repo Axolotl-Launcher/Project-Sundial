@@ -83,7 +83,7 @@ fn home_switches_between_an_empty_cover_and_installed_pack_artwork() -> gpui::Re
     add_pack(profiles)?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data.clone()))?;
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {

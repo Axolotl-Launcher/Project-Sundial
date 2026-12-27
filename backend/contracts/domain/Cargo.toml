@@ -10,8 +10,12 @@ description = "Domain types shared by every system: identifiers, versions, and t
 repository.workspace = true
 license.workspace = true
 
+[package.metadata.verus]
+verify = true
+
 [dependencies]
 serde = { workspace = true }
+vstd = { workspace = true }
 
 [lints]
 workspace = true

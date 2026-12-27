@@ -16,7 +16,9 @@ pub(super) fn assert_page_corner(
         let layers: Vec<_> = w
             .painted_quads()
             .into_iter()
-            .filter(|quad| quad.bounds.origin == origin)
+            .filter(|quad| {
+                quad.bounds.origin == origin && quad.content_mask.bounds.origin == origin
+            })
             .collect();
         assert!(!layers.is_empty());
         for layer in layers {

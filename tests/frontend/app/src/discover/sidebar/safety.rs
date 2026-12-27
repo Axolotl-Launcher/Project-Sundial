@@ -31,25 +31,29 @@ fn warnings_are_prominent_and_check_dates_are_relative_to_now() {
 }
 
 fn report_lines(window: &Window) -> Vec<gpui::Bounds<gpui::Pixels>> {
-    window
-        .painted_quads()
-        .into_iter()
-        .map(|quad| quad.bounds.map(|p| px(p.as_f32() / window.scale_factor())))
-        .filter(|b| b.size.height == px(12.) && b.size.width > px(32.))
-        .collect()
+    let mut lines: Vec<_> = Vec::new();
+    for quad in window.painted_quads() {
+        let bounds = quad.bounds.map(|p| px(p.as_f32() / window.scale_factor()));
+        if bounds.size.height == px(12.) && bounds.size.width > px(32.) && !lines.contains(&bounds)
+        {
+            lines.push(bounds);
+        }
+    }
+    lines
 }
 
 #[test]
 fn pending_report_reserves_four_rows_and_yields_to_retry_on_failure() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
-    let (handle, card) = app.update(|cx| {
+    let __events_46 = lifecycle.events();
+    let (handle, card) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |_, cx| {
+        kit::open_window(WindowOptions::default(), cx, move |_, cx| {
             cx.new(|_| Safety {
                 key: Key::modrinth("project").unwrap(),
-                runtime: lifecycle.events().runtime(),
+                runtime: __events_46.runtime(),
                 result: None,
                 request: None,
             })

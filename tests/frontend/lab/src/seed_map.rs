@@ -54,7 +54,7 @@ fn viewport_is_covered_by_aligned_tiles_at_every_scale() {
 #[test]
 fn continuous_drag_moves_before_release_and_does_not_select_a_pin() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, panel) = app.update(|cx| {
+    let (handle, panel) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| SeedMap::new(window, cx))
@@ -146,7 +146,7 @@ fn original_artwork_decodes_for_each_layer_and_end_city_variant() {
 #[test]
 fn changing_language_keeps_large_biomes_and_depth_selectable() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, panel) = app.update(|cx| {
+    let (handle, panel) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
         set_interface_locale("en-US", cx);

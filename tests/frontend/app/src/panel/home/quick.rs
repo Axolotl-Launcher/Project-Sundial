@@ -17,14 +17,14 @@ use super::*;
 fn with_home(data: DataDir, check: impl FnOnce(&mut VisualTestContext, Entity<RootView>)) {
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data)).unwrap();
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(axlauncher_ui::size(px(1250.), px(1050.)));
     test.run_until_parked();
@@ -46,10 +46,21 @@ fn click_world(test: &mut VisualTestContext, owner: &Path, action: &'static str)
     let target = Destination::world("Village").unwrap();
     let id = format!("recent-{}-{:?}", owner.display(), target.arguments());
     let row = test.debug_bounds("home-recent-content").unwrap();
-    test.simulate_event(gpui::MouseMoveEvent {
-        position: row.origin + gpui::point(px(50.), px(30.)),
-        ..Default::default()
+    let hover = row.origin + gpui::point(px(50.), px(30.));
+    test.simulate_mouse_move(hover, None, Modifiers::default());
+    test.run_until_parked();
+    let button = test.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        accessibility_snapshots(window)
+            .into_iter()
+            .find(|n| {
+                n.path().last() == Some(&gpui::ElementId::from(action))
+                    && n.path().contains(&gpui::ElementId::Name(id.clone().into()))
+            })
+            .unwrap()
+            .bounds()
     });
+    test.simulate_mouse_move(button.center(), None, Modifiers::default());
     test.run_until_parked();
     let button = test.update(|window, cx| {
         window.draw(cx).clear(cx);
@@ -154,6 +165,9 @@ fn shared_saves_appear_once_and_offer_only_versions_using_that_directory() {
     with_home(data, |test, view| {
         let owner = view.read_with(test, |panel, _| shared_owner(panel));
         click_world(test, &owner, "choose-world-instance");
+        let row = version_item(test);
+        test.simulate_mouse_move(row.center(), None, Modifiers::default());
+        test.run_until_parked();
         let row = version_item(test);
         test.simulate_click(row.center(), Modifiers::default());
         test.run_until_parked();

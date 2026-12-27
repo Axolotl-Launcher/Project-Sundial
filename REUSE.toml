@@ -227,12 +227,6 @@ path = "packaging/icons/axolotl-launcher.*"
 SPDX-FileCopyrightText = "2026 Garbage Human Studio"
 SPDX-License-Identifier = "GPL-3.0-only"
 
-# Third-party skills retain their upstream copyright and license notices.
-[[annotations]]
-path = [".agents/skills/gpui-kit/**", ".agents/skills/gpui-kit-design-guides/**"]
-SPDX-FileCopyrightText = "2024 - 2026 Longbridge <https://longbridge.com>"
-SPDX-License-Identifier = "Apache-2.0"
-
 [[annotations]]
 path = ".agents/skills/cargo-workflows/**"
 SPDX-FileCopyrightText = "2026 Nikita Pochaev"

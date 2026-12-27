@@ -123,7 +123,7 @@ fn changes_retire_only_the_dependency_request_and_preserve_page_loading() {
 fn closing_and_reopening_a_dialog_cancels_only_its_own_lookup() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
         kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| kit::Empty))

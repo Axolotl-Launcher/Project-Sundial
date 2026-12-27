@@ -5,7 +5,7 @@
 //
 // The analysis job reads the changed paths, the affected tests and the import
 // cycles from CodeGraph, then shapes them here. This module is pure, so the
-// comment job renders the same model and a test can exercise the whole
+// publishing job renders the same model and a test can exercise the whole
 // transformation without the tool.
 
 import type {
@@ -23,13 +23,10 @@ export const ANALYZER = "codegraph@1.6.4";
 /// that names the source, so five is ample while keeping the search finite.
 export const TRAVERSAL_DEPTH = 5;
 
-/// Tests listed for one group before the rest are summarised by count.
-export const MAX_LISTED_TESTS = 10;
 
-/// Cycles listed in the comment.
+/// Cycles listed in the report.
 export const MAX_LISTED_CYCLES = 5;
 
-const MAX_CHANGED_FILES = 40;
 
 const TESTS_DIRECTORY = "tests";
 const TEST_ROOT = `${TESTS_DIRECTORY}/`;
@@ -244,14 +241,12 @@ export function buildReport(input: BuildReportInput): ImpactReport {
     sourceFiles: kindCounts.source,
     testFiles: kindCounts.test,
     otherFiles: kindCounts.other,
-    changedFiles: input.changedFiles.slice(0, MAX_CHANGED_FILES).map(
+    changedFiles: input.changedFiles.map(
       (path): ChangedFile => ({ path, kind: changedFileKind(path) }),
     ),
-    changedFileListingLimit: MAX_CHANGED_FILES,
     affectedTestCount: input.affectedTests.length,
     affectedLookupOmitted: input.affectedLookupOmitted,
     testGroups: groupTests(input.changedFiles, input.affectedTests),
-    testListingLimit: MAX_LISTED_TESTS,
     touchedCycleCount: cycles.length,
     touchedCycleFileCount: new Set(cycles.flat()).size,
     cycleListingLimit: MAX_LISTED_CYCLES,

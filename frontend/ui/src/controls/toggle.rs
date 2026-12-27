@@ -27,6 +27,7 @@ type ChangeHandler = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
 pub struct QuietSwitch {
     id: ElementId,
     label: SharedString,
+    accessibility_id: Option<SharedString>,
     checked: bool,
     disabled: bool,
     label_visible: bool,
@@ -40,12 +41,19 @@ impl QuietSwitch {
         Self {
             id: id.into(),
             label: label.into(),
+            accessibility_id: None,
             checked,
             disabled: false,
             label_visible: true,
             neutral: false,
             on_change: None,
         }
+    }
+
+    /// Stable identifier exposed to assistive technology and UI automation.
+    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.accessibility_id = Some(id.into());
+        self
     }
 
     /// Keeps the label for assistive technology only, for switches inside dense rows.
@@ -87,6 +95,9 @@ impl RenderOnce for QuietSwitch {
             .checked(self.checked)
             .disabled(self.disabled)
             .accessibility_label(self.label.clone())
+            .when_some(self.accessibility_id, |switch, id| {
+                switch.accessibility_id(id)
+            })
             .when_some(self.on_change, |switch, handler| {
                 switch.on_change(move |next, _, window, cx| handler(&next, window, cx))
             })

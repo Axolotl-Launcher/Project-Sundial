@@ -38,7 +38,7 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
 - Resolve [managed paths](.agents/docs/filesystem-paths.md) through Storage. Keep
   [launcher data](.agents/docs/minecraft-instance-layouts.md#policy-limits) separate
   from foreign installations. [Modpack archives](.agents/docs/modpack.md) are distribution inputs.
-- Treat `.agents/skills/` as upstream material. Apply [Axolotl's skill notes](.agents/docs/skills.md)
+- Treat upstream skills (bundled under `.agents/skills/` or linked from it) as upstream material. Apply [Axolotl's skill notes](.agents/docs/skills.md)
   first. Local scope, APIs and verification rules take precedence over generic
   instructions in the skills. For small edits, read only the relevant sections.
 - For visible UI, start with [desktop design](.agents/docs/skills.md#desktop-design).
@@ -74,7 +74,7 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   types over `any`. Catch errors where you can recover or add useful context.
   Keep credentials, local machine paths and logs out of the repository.
 - Declare dependencies in the root workspace and inherit them in members. New crates
-  inherit workspace lints, Rust version and licence. Upgrade gpui-kit and gpui-pre together.
+  inherit workspace lints, Rust version and licence. Upgrade gpui-kit with its pinned official GPUI family.
 
 ## Verification
 

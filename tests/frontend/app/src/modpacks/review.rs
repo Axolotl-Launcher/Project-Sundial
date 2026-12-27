@@ -20,15 +20,15 @@ impl Render for Controls {
 #[test]
 fn the_review_selects_keep_mine_and_keeps_the_backup_by_default() {
     let app = TestAppContext::single();
-    let handle = app.update(|cx| {
+    let handle = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         crate::i18n::set_language(LauncherLanguage::English, cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| {
             cx.new(|_| Controls(ReviewDecision::default()))
         })
-        .unwrap()
-        .0
-    });
+    })
+    .unwrap()
+    .0;
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| window.draw(cx).clear(cx));
     window.update(|window, cx| {

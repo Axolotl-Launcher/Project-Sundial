@@ -30,13 +30,13 @@ fn late_version_pages_cannot_replace_the_current_results() {
     };
     let choose: Rc<Choose> = Rc::new(|_, _, _| {});
     let app = TestAppContext::single();
-    let (handle, dialog) = app.update(|cx| {
+    let (handle, dialog) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| Versions::new(source, choose, true, window, cx))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = gpui::VisualTestContext::from_window(handle, &app);
     window.update(|w, cx| w.draw(cx).clear(cx));
     assert!(window.debug_bounds("content-versions-loading").is_some());
@@ -98,13 +98,13 @@ fn version_rows_with_repeated_labels_render_as_distinct_choices() {
     }
 
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| {
             cx.new(|_| VersionRows)
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| {
         let _ = window.draw(cx);

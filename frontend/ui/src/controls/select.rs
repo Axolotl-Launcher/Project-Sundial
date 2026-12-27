@@ -39,6 +39,7 @@ where
 {
     id: ElementId,
     state: Entity<SelectState<D>>,
+    accessibility_id: Option<SharedString>,
     accessibility_label: Option<SharedString>,
     presentation: SelectPresentation,
     _marker: PhantomData<D>,
@@ -89,6 +90,7 @@ where
         Self {
             id: ("select", state.entity_id()).into(),
             state: state.clone(),
+            accessibility_id: None,
             accessibility_label: None,
             presentation: SelectPresentation::default(),
             _marker: PhantomData,
@@ -98,6 +100,12 @@ where
     /// Assigns an explicit element ID for the select root.
     pub fn id(mut self, id: impl Into<ElementId>) -> Self {
         self.id = id.into();
+        self
+    }
+
+    /// Stable identifier exposed to assistive technology and UI automation.
+    pub fn accessibility_id(mut self, id: impl Into<SharedString>) -> Self {
+        self.accessibility_id = Some(id.into());
         self
     }
 
@@ -182,6 +190,7 @@ where
 {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let disabled = self.presentation.disabled;
+        let accessibility_id = self.accessibility_id;
         self.state.update(cx, |state, cx| {
             state.apply_presentation(self.presentation, window, cx);
         });
@@ -198,6 +207,7 @@ where
         BaseSelect::new(self.id)
             .open(is_open)
             .disabled(disabled)
+            .when_some(accessibility_id, |el, id| el.accessibility_id(id))
             .when_some(self.accessibility_label, |el, label| {
                 el.accessibility_label(label)
             })

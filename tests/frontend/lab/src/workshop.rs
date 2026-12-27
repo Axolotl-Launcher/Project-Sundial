@@ -160,7 +160,7 @@ fn sprite_textures_resolve_for_dust_and_panes() {
 #[test]
 fn workshop_box_selection_and_history_restore_the_document() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
         set_interface_locale("zh-CN", cx);

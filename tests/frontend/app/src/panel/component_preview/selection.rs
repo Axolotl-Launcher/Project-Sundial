@@ -75,7 +75,7 @@ fn quiet_tabs_rove_with_arrows_and_activate_with_enter() -> gpui::Result<()> {
 #[test]
 fn segment_highlight_tracks_the_active_label_and_respects_reduced_motion() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
         kit::open_window(WindowOptions::default(), cx, |_, cx| {
@@ -129,7 +129,7 @@ fn verify_keyboard(folder: bool) -> gpui::Result<()> {
     let app = TestAppContext::single();
     let changes = Rc::new(RefCell::new(Vec::new()));
     let opened = changes.clone();
-    let (handle, fixture) = app.update(move |cx| {
+    let (handle, fixture) = axlauncher_ui::test_window!(&app, move |cx| {
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, move |_, cx| {
             cx.new(move |_| self::fixture(folder, opened))
@@ -174,7 +174,7 @@ impl Render for LabeledButton {
 #[test]
 fn a_redrawn_labeled_button_keeps_its_accessible_name() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| {
             cx.new(|_| LabeledButton)
@@ -258,7 +258,7 @@ fn long_select(window: &mut Window, cx: &mut Context<'_, LongSelect>) -> LongSel
 #[test]
 fn pointer_open_moves_the_select_menu_away_from_its_trigger_once() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
@@ -297,7 +297,7 @@ fn pointer_open_moves_the_select_menu_away_from_its_trigger_once() -> gpui::Resu
 #[test]
 fn a_long_select_keeps_its_scrollbar_inside_the_menu() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| long_select(window, cx))
