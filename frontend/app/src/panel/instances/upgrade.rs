@@ -39,35 +39,43 @@ impl RootView {
         entry: &Instance,
         cx: &Context<'_, Self>,
     ) -> Option<Button> {
-        let game = DesktopInstanceUpgrade::source_game(entry)?;
-        let linked = entry.pack_link().is_some();
-        let service = DesktopInstanceUpgrade::new(self.paths.clone()?, &self.events);
-        let source = entry.content_instance()?;
+        let paths = self.paths.clone()?;
+        let directory = entry.location().directory();
+        let button = Button::new(ElementId::Name(
+            format!("upgrade:{}", directory.display()).into(),
+        ))
+        .label(tr(cx, "upgrade.title"))
+        .small()
+        .debug_selector(|| "instance-upgrade-open".into());
+        if entry.pack_link().is_some() {
+            return Some(button.disabled(true).tooltip(tr(cx, "upgrade.linked")));
+        }
+        let Some((game, source)) =
+            DesktopInstanceUpgrade::source_game(entry).zip(entry.content_instance())
+        else {
+            return Some(button.disabled(true).tooltip(tr(cx, "upgrade.unavailable")));
+        };
         let name = entry.name().to_owned();
         let id = entry.id();
-        let directory = entry.location().directory();
         Some(
-            Button::new(ElementId::Name(
-                format!("upgrade:{}", directory.display()).into(),
-            ))
-            .label(tr(cx, "instances.upgrade.open"))
-            .small()
-            .debug_selector(|| "instance-upgrade-open".into())
-            .when(linked, |b| b.tooltip(tr(cx, "upgrade.linked")))
-            .disabled(linked || self.instance_files_busy(directory))
-            .on_click(cx.listener(move |view, _, window, cx| {
-                let options = SettingsSnapshot::download_options(view.settings.as_ref());
-                let editor = new_editor(
-                    service.clone(),
-                    source.clone(),
-                    name.clone(),
-                    &game,
-                    (options, view.events.clone()),
-                    window,
-                    cx,
-                );
-                view.show_workflow(super::Workflow::Upgrade(id, editor), window, cx);
-            })),
+            button
+                .when(entry.location().minecraft_isolated().is_some(), |button| {
+                    button.tooltip(tr(cx, "upgrade.minecraft-copy-description"))
+                })
+                .disabled(self.instance_files_busy(directory))
+                .on_click(cx.listener(move |view, _, window, cx| {
+                    let options = SettingsSnapshot::download_options(view.settings.as_ref());
+                    let editor = new_editor(
+                        DesktopInstanceUpgrade::new(paths.clone(), &view.events),
+                        source.clone(),
+                        name.clone(),
+                        &game,
+                        (options, view.events.clone()),
+                        window,
+                        cx,
+                    );
+                    view.show_workflow(super::Workflow::Upgrade(id, editor), window, cx);
+                })),
         )
     }
 }

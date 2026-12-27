@@ -19,6 +19,8 @@ mod screenshots;
 mod settings;
 #[path = "library/tiles.rs"]
 mod tiles;
+#[path = "library/upgrade.rs"]
+mod upgrade;
 
 fn startup(data: DataDir, lifecycle: &DesktopLifecycle) -> crate::Startup {
     let profiles = data.path(DataPath::Profiles);
@@ -223,51 +225,6 @@ fn open_settings_action(window: &mut VisualTestContext, selector: &'static str) 
         );
     });
     click(window, selector);
-}
-
-#[test]
-fn upgrade_reviews_before_applying_and_keeps_the_original_by_default() {
-    let root = tempfile::tempdir().unwrap();
-    let lifecycle = DesktopLifecycle::start().unwrap();
-    let (app, view, mut window) = library_window(root.path(), &lifecycle);
-    window.simulate_resize(size(px(720.), px(620.)));
-    click(&mut window, "tile-cover:Alpha");
-    open_settings_action(&mut window, "instance-upgrade-open");
-    wait_for(&mut window, "upgrade-profile-form");
-    assert!(matches!(
-        app.read(|cx| view.read(cx).page),
-        Page::InstanceUpgrade(_)
-    ));
-    assert!(window.debug_bounds("instance-settings").is_none());
-    let editor = window.debug_bounds("upgrade-editor").unwrap();
-    assert!(
-        editor.bottom() <= px(620.) && editor.right() <= px(720.),
-        "{editor:?}"
-    );
-    click(&mut window, "upgrade-version-mode");
-    click(&mut window, "manual-game-version");
-    window.simulate_keystrokes("secondary-a 1 . 2 1 . 5");
-    click(&mut window, "upgrade-check");
-    click(&mut window, "upgrade-next");
-    wait_for(&mut window, "upgrade-copy-name");
-    assert!(window.debug_bounds("upgrade-backup").is_none());
-    click(&mut window, "upgrade.original");
-    wait_for(&mut window, "upgrade-backup");
-    assert!(window.debug_bounds("upgrade-copy-name").is_none());
-    click(&mut window, "upgrade-back");
-    click(&mut window, "upgrade-next");
-    wait_for(&mut window, "upgrade-backup");
-    click(&mut window, "upgrade.copy");
-    wait_for(&mut window, "upgrade-copy-name");
-    let apply = window.debug_bounds("upgrade-apply").unwrap();
-    assert!(
-        apply.bottom() <= editor.bottom() && apply.right() <= editor.right(),
-        "{apply:?}"
-    );
-    window.simulate_keystrokes("escape");
-    wait_for(&mut window, "instance-detail-header");
-    assert!(window.debug_bounds("upgrade-editor").is_none());
-    app.quit();
 }
 
 #[test]
