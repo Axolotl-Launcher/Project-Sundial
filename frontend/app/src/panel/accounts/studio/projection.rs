@@ -151,7 +151,8 @@ fn faces(size: Point, uv: [u32; 2], mirror: bool) -> [([usize; 3], [u32; 4]); 6]
         ([0, 4, 2], if mirror { right } else { left }),
         ([5, 1, 7], if mirror { left } else { right }),
         ([0, 1, 4], [u + depth, v, width, depth]),
-        ([6, 7, 2], [u + depth + width, v, width, depth]),
+        // Minecraft lays the +Y strip out with its V axis reversed.
+        ([2, 3, 6], [u + depth + width, v, width, depth]),
     ]
 }
 

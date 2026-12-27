@@ -170,3 +170,18 @@ fn solid_hat_keeps_each_atlas_face_visible_at_every_seam() {
         );
     }
 }
+
+#[test]
+fn box_faces_keep_vanilla_uv_strips_aligned() {
+    let rect = |indices: [usize; 3]| {
+        faces([10., 20., 2.], [22, 0], false)
+            .into_iter()
+            .find(|(corners, _)| *corners == indices)
+            .map(|(_, rect)| rect)
+    };
+    assert_eq!(rect([0, 4, 2]), Some([22, 2, 2, 20]));
+    assert_eq!(rect([5, 1, 7]), Some([34, 2, 2, 20]));
+    assert_eq!(rect([0, 1, 4]), Some([24, 0, 10, 2]));
+    // Vanilla lays out the +Y strip with its V axis reversed.
+    assert_eq!(rect([2, 3, 6]), Some([34, 0, 10, 2]));
+}
