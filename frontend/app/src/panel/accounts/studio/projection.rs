@@ -122,7 +122,7 @@ pub(super) trait Painter: Sized {
         if !self.begin(block) {
             return;
         }
-        let corners = std::array::from_fn(|index| self.project(block, block.corner(index, 0.)));
+        let corners = std::array::from_fn(|index| self.project(block, block.corner(index, 1.)));
         self.draw_faces(corners, block.size, image, [22, 0], mirror);
     }
 

@@ -120,7 +120,7 @@ impl<T: Painter> Player<'_, T> {
             Cape::Worn(image) => Some(image.as_ref()),
         };
         if self.equipment.elytra {
-            self.wings(cape, time);
+            self.wings(cape);
         } else if let Some(cape) = cape {
             let back = Block {
                 center: [0., 16., -3.6],
@@ -133,17 +133,12 @@ impl<T: Painter> Player<'_, T> {
         }
     }
 
-    fn wings(&mut self, cape: Option<&RgbaImage>, time: f32) {
+    fn wings(&mut self, cape: Option<&RgbaImage>) {
         let texture = cape
             .filter(|image| has_wings(image))
             .unwrap_or(&DEFAULT_WINGS);
-        let back = if self.equipment.layers[1].is_some() {
-            -4.3
-        } else {
-            -3.3
-        };
         for side in [-1., 1.] {
-            let wing = folded_wing(side, back, time);
+            let wing = folded_wing(side);
             self.surface.draw_wing(&wing, texture, side < 0.);
         }
     }
@@ -204,13 +199,18 @@ impl<T: Painter> Player<'_, T> {
     }
 }
 
-fn folded_wing(side: f32, back: f32, time: f32) -> Block {
+// Vanilla `ElytraModel`: a 10x20x2 box inflated by 1 on each wing, pivoted at
+// the shoulders, tilted 15 degrees back and 15 degrees out. The layer's
+// 0.125-block z offset moves the wings 2 pixels behind the body.
+const WING_TILT: f32 = 0.261_799_4;
+
+fn folded_wing(side: f32) -> Block {
     Block {
-        center: [side * 1.1, 18.5, back],
+        center: [0., 18., -3.],
         size: [10., 20., 2.],
-        pivot: [side * 4.5, 8.5, back],
-        tilt: -0.262 - 0.012 * time.sin(),
-        roll: -side * 0.262,
+        pivot: [side * 5., 8., -2.],
+        tilt: -WING_TILT,
+        roll: -side * WING_TILT,
     }
 }
 
@@ -218,37 +218,6 @@ fn has_wings(image: &RgbaImage) -> bool {
     (2..22).any(|y| (36..46).any(|x| image.get_pixel(x, y)[3] >= 26))
 }
 
-static DEFAULT_WINGS: LazyLock<RgbaImage> = LazyLock::new(default_wings);
-
-fn default_wings() -> RgbaImage {
-    let mut atlas = RgbaImage::new(64, 32);
-    for y in 0..20 {
-        for x in 0..10 {
-            let color = feather(x, y);
-            atlas.put_pixel(24 + x, y + 2, color);
-            atlas.put_pixel(45 - x, y + 2, color);
-        }
-        for (x, edge) in [(22, 0), (23, 0), (34, 9), (35, 9)] {
-            atlas.put_pixel(x, y + 2, feather(edge, y));
-        }
-    }
-    for x in 0..10 {
-        for y in 0..2 {
-            atlas.put_pixel(24 + x, y, feather(x, 0));
-            atlas.put_pixel(34 + x, y, feather(x, 19));
-        }
-    }
-    atlas
-}
-
-fn feather(x: u32, y: u32) -> image::Rgba<u8> {
-    let edge = 19 - (9 - x).pow(2) / 12;
-    let shade = match (x, y) {
-        _ if y > edge => return image::Rgba([0; 4]),
-        (0 | 9, _) | (_, 0) => 61,
-        _ if y == edge => 61,
-        (1..=2, _) | (_, 1) => 125,
-        _ => 94 - 3 * (x % 3) as u8,
-    };
-    image::Rgba([shade, shade + 3, shade + 16, 255])
-}
+static DEFAULT_WINGS: LazyLock<RgbaImage> = LazyLock::new(|| {
+    texture::bundled("entity/elytra.png").unwrap_or_else(|| RgbaImage::new(64, 32))
+});
