@@ -46,10 +46,21 @@ fn click_world(test: &mut VisualTestContext, owner: &Path, action: &'static str)
     let target = Destination::world("Village").unwrap();
     let id = format!("recent-{}-{:?}", owner.display(), target.arguments());
     let row = test.debug_bounds("home-recent-content").unwrap();
-    test.simulate_event(gpui::MouseMoveEvent {
-        position: row.origin + gpui::point(px(50.), px(30.)),
-        ..Default::default()
+    let hover = row.origin + gpui::point(px(50.), px(30.));
+    test.simulate_mouse_move(hover, None, Modifiers::default());
+    test.run_until_parked();
+    let button = test.update(|window, cx| {
+        window.draw(cx).clear(cx);
+        accessibility_snapshots(window)
+            .into_iter()
+            .find(|n| {
+                n.path().last() == Some(&gpui::ElementId::from(action))
+                    && n.path().contains(&gpui::ElementId::Name(id.clone().into()))
+            })
+            .unwrap()
+            .bounds()
     });
+    test.simulate_mouse_move(button.center(), None, Modifiers::default());
     test.run_until_parked();
     let button = test.update(|window, cx| {
         window.draw(cx).clear(cx);
