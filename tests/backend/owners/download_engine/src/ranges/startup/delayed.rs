@@ -90,3 +90,37 @@ fn four_matching_gains_still_unlock_the_next_group_below_one_mib() {
         Decision::Expand(18)
     );
 }
+
+#[test]
+fn two_fast_leaders_and_two_half_speed_peers_do_not_prove_a_cap() {
+    // At 160 kbps upstream, two cold peers barely cleared half the
+    // fastest gain while the third gained just 32 KiB. Splitting into
+    // 24 ranges delayed acknowledgements for the streams already running.
+    let mut plan = Opening::new(&policy(64), 32 * MIB).unwrap();
+    let before = [1163038, 622360, 294680, 245528, 16152];
+    let after = [1834782, 1261336, 655128, 589592, 48920];
+    for (ms, moved, expected) in [
+        (2189, before, Decision::Sample),
+        (3092, after, Decision::Sample),
+        (3989, after, Decision::Keep),
+    ] {
+        assert_eq!(plan.measure(moved, Duration::from_millis(ms)), expected);
+    }
+}
+
+#[test]
+fn late_connections_can_still_expand_with_one_record_of_skew() {
+    // Delayed headers on a 4 Mbps per-stream path. The three cold
+    // connections together gained about 688 KiB against the pair's 1040 KiB.
+    let mut plan = Opening::new(&policy(64), 32 * MIB).unwrap();
+    let before = [737054, 343832, 130840, 0, 0];
+    let after = [1310494, 835352, 409368, 294680, 130840];
+    assert_eq!(
+        plan.measure(before, Duration::from_millis(2174)),
+        Decision::Sample
+    );
+    assert_eq!(
+        plan.measure(after, Duration::from_millis(3083)),
+        Decision::Expand(29)
+    );
+}

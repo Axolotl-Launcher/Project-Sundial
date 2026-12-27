@@ -70,7 +70,12 @@ impl Opening {
     // TLS record at the sample boundary. Otherwise avoid repeated splits.
     fn accelerating(self, gains: [u64; GROUP], high: u64, interval: Duration) -> Decision {
         let peers = gains.into_iter().filter(|&n| n * 2 + 16 * KIB >= high);
-        if high >= 64 * KIB && peers.count() >= 4 {
+        // Two leaders can accelerate together while two cold peers
+        // barely clear half their gain and the last peer hardly moves.
+        // Compare the entire cold group with the pair over the same interval.
+        let [head, warm, a, b, c] = gains;
+        let keeping_up = (a + b + c + 16 * KIB) * 3 >= (head + warm) * 2;
+        if high >= 64 * KIB && peers.count() >= 4 && keeping_up {
             self.expand(high, false)
         } else if interval < INTERVAL * 2 {
             Decision::Sample

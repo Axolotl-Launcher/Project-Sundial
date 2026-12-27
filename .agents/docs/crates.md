@@ -219,8 +219,10 @@ can compensate for a delayed TLS record. If neither leader has reached
 1,800 ms from a common baseline. If a leader reaches 1 MiB or the
 decision relies on a gain above 320 KiB from that baseline, require
 four of the five measured streams to make at least half the fastest
-gain, allowing one TLS record at the boundary. Otherwise keep those
-streams intact to leave room for acknowledgements.
+gain. Together the three cold peers must also gain at least two thirds
+as many bytes as the leading pair. Allow one TLS record at each
+boundary. Otherwise keep those streams intact to leave room for
+acknowledgements.
 An uneven group with slower leaders can still reuse idle connections.
 
 Stop sampling when an original member finishes. Discard the baseline
