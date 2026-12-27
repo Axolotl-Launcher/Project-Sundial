@@ -133,6 +133,11 @@ SHA-512 digest or a strong ETag qualify a ranged transfer for
 [partial staging](filesystem-paths.md#partial-downloads). Smaller files,
 transfers without a stable identity and contended locks use temporary files.
 
+If the first range of a fresh transfer returns a whole body, use that
+response in a temporary file and release the empty resume journal. A
+slow whole response can race a backup. The final digest still decides
+whether to keep the file.
+
 A file job shares one locked stage across attempts. A matching length and
 trusted digest allow a new source or session to request just the gaps. Without
 a trusted digest, probe the representation and match its strong ETag and the

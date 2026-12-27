@@ -44,7 +44,7 @@ pub(crate) struct FileTransfer<'a, 'resources, Net> {
     pub(crate) written: &'a Arc<AtomicU64>,
 }
 
-impl<Net: Network> FileTransfer<'_, '_, Net> {
+impl<'a, 'resources, Net: Network> FileTransfer<'a, 'resources, Net> {
     pub(crate) async fn run(
         &self,
         destination: &Path,
@@ -180,15 +180,16 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             },
             work: Schedule::missing(total, &[]),
         };
-        let result = self
-            .open_ranges(stage, &mut progress, mode, wait, recovery)
-            .await;
+        let result = self.open_ranges(stage, &mut progress, wait, recovery).await;
         if result.as_ref().is_err_and(TransferError::origin_throttle)
             && !progress.work.untouched(total)
         {
             *mode = TransferMode::Paused(Box::new(progress));
         }
-        result
+        if let Some(connection) = result? {
+            self.ignored_range(connection, stage, mode).await?;
+        }
+        Ok(())
     }
 
     fn initial_ranges(&self, total: u64) -> Schedule {
@@ -210,10 +211,10 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         &self,
         stage: &Stage,
         progress: &mut RangeProgress,
-        mode: &mut TransferMode,
         wait: &mut WaitBudget,
         recovery: bool,
-    ) -> Result<(), TransferError> {
+    ) -> Result<Option<Connection<'a, impl DownloadBody + use<'a, 'resources, Net>>>, TransferError>
+    {
         let transfer = self.transfer;
         let total = progress.source.total;
         if let Some(share) = transfer.share {
@@ -239,7 +240,9 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             .open_first_range(interval, recovery, parallel)
             .await?;
         let Some(range) = connection.response.range else {
-            return self.ignored_range(connection, stage, mode).await;
+            // A full body needs unbounded temporary storage. Hand it back
+            // before the first write can enter a fixed-size resume journal.
+            return Ok(Some(connection));
         };
         let validator = if parallel {
             None
@@ -260,7 +263,8 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             Some((interval, connection)),
             wait,
         )
-        .await
+        .await?;
+        Ok(None)
     }
 
     async fn ignored_range(
@@ -269,6 +273,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         stage: &Stage,
         mode: &mut TransferMode,
     ) -> Result<(), TransferError> {
+        self.transfer.signal.ranged.store(false, Ordering::Relaxed);
         self.transfer.network.observe_download(
             self.transfer.source,
             axlauncher_network_spi::DownloadObservation::RangeUnsupported,

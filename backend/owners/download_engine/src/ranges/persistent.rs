@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{
-    FileTransfer, Network, Ordering, PROBE, RangeProgress, RangeSource, RangeValidator, Schedule,
-    Stage, TransferError, TransferMode, WaitBudget,
+    Connection, DownloadBody, FileTransfer, Network, Ordering, PROBE, RangeProgress, RangeSource,
+    RangeValidator, Schedule, Stage, TransferError, TransferMode, WaitBudget,
 };
 use crate::DownloadJob;
 use crate::{
@@ -23,7 +23,7 @@ struct Identity {
     validator: Option<RangeValidator>,
 }
 
-impl<Net: Network> FileTransfer<'_, '_, Net> {
+impl<'a, 'resources, Net: Network> FileTransfer<'a, 'resources, Net> {
     pub(crate) async fn persistent(
         &self,
         data: &DataDir,
@@ -75,15 +75,17 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         let stage = Stage::persistent(saved.file, self.written, resume.clone());
         let result = resume
             .checkpoint_during(async {
-                Ok(self
-                    .receive_persistent(&stage, &mut progress, mode, wait)
-                    .await)
+                Ok(self.receive_persistent(&stage, &mut progress, wait).await)
             })
             .await?;
         stage.drain().await;
         drop(stage);
         resume.flush().await?;
-        result?;
+        if let Some(connection) = result? {
+            drop(reader);
+            resume.discard().await?;
+            return self.whole_fallback(connection, check, mode).await.map(Some);
+        }
         let verification = verify(&mut reader, job, check).await;
         drop(reader);
         let file = resume.take()?;
@@ -101,14 +103,36 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         &self,
         stage: &Stage,
         progress: &mut RangeProgress,
-        mode: &mut TransferMode,
         wait: &mut WaitBudget,
-    ) -> Result<(), TransferError> {
+    ) -> Result<Option<Connection<'a, impl DownloadBody + use<'a, 'resources, Net>>>, TransferError>
+    {
         let total = progress.source.total;
         if progress.work.untouched(total) && self.parallel_start(total) {
-            return self.open_ranges(stage, progress, mode, wait, false).await;
+            return self.open_ranges(stage, progress, wait, false).await;
         }
-        self.continue_ranges(stage, progress, wait).await
+        self.continue_ranges(stage, progress, wait).await?;
+        Ok(None)
+    }
+
+    async fn whole_fallback(
+        &self,
+        connection: Connection<'_, impl DownloadBody>,
+        check: Option<&Verification>,
+        mode: &mut TransferMode,
+    ) -> Result<Staged, TransferError> {
+        let job = self.transfer.plan.job;
+        let primary = async {
+            let mut file = Stage::create(job.destination).await?;
+            let stage = Stage::new(&mut file, self.written)?;
+            self.ignored_range(connection, &stage, mode).await?;
+            drop(stage);
+            verify(file.file(), job, check).await?;
+            Ok(file)
+        };
+        self.transfer
+            .compete(Box::pin(primary), check, self.written)
+            .await
+            .map(Staged::Temp)
     }
 
     async fn identity(

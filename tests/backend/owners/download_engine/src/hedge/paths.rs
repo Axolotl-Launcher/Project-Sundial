@@ -20,6 +20,8 @@ enum Case {
     WholeRace,
     Eager,
     IgnoreRange,
+    StalledWhole,
+    UnboundedWhole,
     SlowCdn,
     StaleTotal,
     ThrottleFirst,
@@ -27,12 +29,12 @@ enum Case {
     BusyBatch,
 }
 
-struct TimedBody(Option<Bytes>);
+struct TimedBody(Option<Bytes>, Duration);
 
 impl DownloadBody for TimedBody {
     async fn next_chunk(&mut self) -> Result<Option<Bytes>, FetchError> {
         if self.0.is_some() {
-            tokio::time::sleep(Duration::from_millis(40)).await;
+            tokio::time::sleep(self.1).await;
         }
         Ok(self.0.take())
     }
@@ -77,6 +79,8 @@ impl Network for Fixture<'_> {
                 self.mode,
                 Case::Eager
                     | Case::IgnoreRange
+                    | Case::StalledWhole
+                    | Case::UnboundedWhole
                     | Case::BusyBatch
                     | Case::SlowCdn
                     | Case::StaleTotal
@@ -122,7 +126,12 @@ impl Network for Fixture<'_> {
             tokio::time::sleep(Duration::from_millis(250)).await;
             self.whole_ready.set(true);
         }
-        let range = range.filter(|_| self.mode != Case::IgnoreRange);
+        let range = range.filter(|_| {
+            !matches!(
+                self.mode,
+                Case::IgnoreRange | Case::StalledWhole | Case::UnboundedWhole
+            )
+        });
         let total = self.data.len() as u64;
         let interval = range.map_or(
             ByteRange {
@@ -149,7 +158,14 @@ impl Network for Fixture<'_> {
             }),
             length: Some(interval.end - interval.start),
             representation: None,
-            body: TimedBody(Some(data)),
+            body: TimedBody(
+                Some(data),
+                if first && self.mode == Case::StalledWhole {
+                    Duration::from_secs(25)
+                } else {
+                    Duration::from_millis(40)
+                },
+            ),
         })
     }
 }
@@ -169,13 +185,19 @@ async fn scenario(case: Case, size: u64, width: usize) -> Trace {
     let hash = sha1_smol::Sha1::from(&data).digest().to_string();
     let server = Fixture::new(case, data, &engine);
     let mut task = job(&dest, &[PRIMARY], size);
+    if case == Case::UnboundedWhole {
+        task.size = Some(8 * MIB);
+    }
     task.sha1 = Some(&hash);
     tokio::time::timeout(Duration::from_secs(12), engine.download(&server, task))
         .await
         .unwrap()
         .unwrap();
     assert_eq!(std::fs::read(dest).unwrap(), server.data);
-    assert_eq!(server.whole_ready.get(), case == Case::WrongFirst);
+    assert_eq!(
+        server.whole_ready.get(),
+        matches!(case, Case::WrongFirst | Case::StalledWhole)
+    );
     assert_eq!(engine.stats().active_connections, 0);
     assert_eq!(engine.stats().hedges_active, 0);
     if matches!(case, Case::SlowHeader | Case::SlowCdn) {
@@ -233,6 +255,22 @@ fn an_ignored_range_reuses_the_whole_response_before_fanning_out() {
 #[test]
 fn a_fresh_persistent_download_reuses_an_ignored_range() {
     let trace = paused(scenario(Case::IgnoreRange, 8 * MIB, 64));
+    assert_single_range(&trace);
+}
+
+#[test]
+fn a_slow_whole_response_to_the_first_range_can_still_be_hedged() {
+    let trace = paused(scenario(Case::StalledWhole, 6 * MIB, 64));
+    assert!(
+        matches!(trace.calls.as_slice(), [Some(_), None]),
+        "{:?}",
+        trace.calls
+    );
+}
+
+#[test]
+fn a_whole_response_can_exceed_the_resume_journal_without_another_request() {
+    let trace = paused(scenario(Case::UnboundedWhole, 8 * MIB + 1, 64));
     assert_single_range(&trace);
 }
 
