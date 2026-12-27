@@ -14,6 +14,7 @@ use axlauncher_network_spi::{
     Network, RangeRequest,
 };
 use axlauncher_observability::{Metrics, metric, redact_url};
+use redirects::redirect_policy;
 use tokio::sync::SemaphorePermit;
 use tracing::Instrument;
 use url::Url;
@@ -84,6 +85,7 @@ impl ReqwestNetwork {
                 resolver: None,
                 auto: file_pool::FilePool::single(client.clone()),
                 http1: client.clone(),
+                pending_http1: None,
                 http2: file_pool::FilePool::single(client.clone()),
             })),
             client,
@@ -212,24 +214,6 @@ impl ReqwestNetwork {
             .map_err(|_| FetchError::Fatal("mirror quota closed".into()))
     }
 }
-fn redirect_policy(allow: Option<fn(&Url) -> bool>) -> reqwest::redirect::Policy {
-    reqwest::redirect::Policy::custom(move |attempt| {
-        if allow.is_some_and(|allow| !allow(attempt.url())) {
-            return attempt.error("redirect target is outside the download policy");
-        }
-        redirect(attempt)
-    })
-}
-
-fn redirect(attempt: reqwest::redirect::Attempt<'_>) -> reqwest::redirect::Action {
-    if attempt.url().scheme() != "https"
-        && attempt.previous().iter().any(|url| url.scheme() == "https")
-    {
-        return attempt.error("refusing to downgrade an HTTPS request");
-    }
-    reqwest::redirect::Policy::default().redirect(attempt)
-}
-
 impl Network for ReqwestNetwork {
     async fn fetch(&self, url: &str) -> Result<Vec<u8>, FetchError> {
         self.fetch_with(url, FetchKind::Metadata, std::convert::identity)
@@ -324,9 +308,27 @@ impl Network for ReqwestNetwork {
         protocol: DownloadProtocol,
         range: Option<RangeRequest<'_>>,
     ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
-        self.open_attempt(url, protocol, range, None).await
+        self.send_file(url, protocol, range, None).await
     }
-    async fn open_attempt(
+    async fn open_attempt<E: From<FetchError>>(
+        &self,
+        url: &str,
+        protocol: DownloadProtocol,
+        range: Option<RangeRequest<'_>>,
+        generation: &std::sync::OnceLock<u64>,
+        admission: impl Future<Output = Result<(), E>>,
+    ) -> Result<DownloadResponse<impl DownloadBody>, E> {
+        self.files
+            .prepare(
+                admission,
+                self.send_file(url, protocol, range, Some(generation)),
+            )
+            .await
+    }
+}
+
+impl ReqwestNetwork {
+    async fn send_file(
         &self,
         url: &str,
         protocol: DownloadProtocol,

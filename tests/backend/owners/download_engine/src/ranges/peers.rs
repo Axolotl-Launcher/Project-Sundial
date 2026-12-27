@@ -23,6 +23,7 @@ enum Fault {
     Tampered,
     Open,
     PrimaryDown,
+    PrimaryExpires,
     LeaderConflict,
 }
 struct Routes {
@@ -35,6 +36,17 @@ impl Network for Routes {
     async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
         unreachable!()
     }
+    fn download_host(&self, _: &str) -> axlauncher_network_spi::DownloadHost {
+        use axlauncher_network_spi::{DownloadHost, HostKind};
+        DownloadHost {
+            kind: if self.fault == Fault::PrimaryExpires {
+                HostKind::ContentCdn
+            } else {
+                HostKind::Other
+            },
+            limit: NonZeroUsize::MAX,
+        }
+    }
     fn download_candidates(
         &self,
         urls: &[&str],
@@ -42,7 +54,7 @@ impl Network for Routes {
         _: Option<u64>,
     ) -> Vec<DownloadCandidate> {
         let mut list: Vec<_> = urls.iter().copied().map(DownloadCandidate::from).collect();
-        if self.fault == Fault::FasterPeer && self.count(ALTERNATE) > 0 {
+        if matches!(self.fault, Fault::FasterPeer | Fault::Conflict) && self.count(ALTERNATE) > 0 {
             list.reverse();
         }
         if self.fault == Fault::Open {
@@ -59,7 +71,8 @@ impl Network for Routes {
         list
     }
     fn download_estimate(&self, url: &str) -> axlauncher_network_spi::Estimate {
-        let measured = self.fault == Fault::FasterPeer && self.count(ALTERNATE) > 0;
+        let measured =
+            matches!(self.fault, Fault::FasterPeer | Fault::Conflict) && self.count(ALTERNATE) > 0;
         axlauncher_network_spi::Estimate {
             bytes_per_second: measured.then_some(if url == ALTERNATE {
                 15. * 1048576.
@@ -88,6 +101,12 @@ impl Network for Routes {
             return Err(FetchError::HttpRetryable {
                 status: 502,
                 retry_after: None,
+            });
+        }
+        if self.fault == Fault::PrimaryExpires && url == PRIMARY && self.count(PRIMARY) > 1 {
+            return Err(FetchError::Rejected {
+                status: 403,
+                body: vec![],
             });
         }
         let peer = url == ALTERNATE;
@@ -160,20 +179,24 @@ async fn new_ranges_follow_the_measured_leader_after_the_initial_round() {
     assert_eq!(routes.count(MCIM), 0);
 }
 #[tokio::test]
-async fn conflicting_ranges_are_reassigned_and_the_peer_is_retired_for_this_file() {
-    for fault in [Fault::Conflict, Fault::BadInterval] {
-        let routes = run(fault, &[PRIMARY, ALTERNATE]).await;
-        assert_eq!(routes.count(ALTERNATE), 1);
-        assert_eq!(routes.count(MCIM), 0);
-        assert!(routes.calls.borrow().iter().all(|(_, r)| r.is_some()));
-    }
-}
-#[tokio::test]
-async fn a_conflicting_leader_is_never_reused_as_a_peer() {
-    let routes = run(Fault::LeaderConflict, &[PRIMARY, ALTERNATE]).await;
-    assert_eq!(routes.count(PRIMARY), 1);
-    assert!(routes.count(ALTERNATE) > 0);
+async fn a_wrong_interval_retires_the_peer_for_this_file() {
+    let routes = run(Fault::BadInterval, &[PRIMARY, ALTERNATE]).await;
+    assert_eq!(routes.count(ALTERNATE), 1);
     assert_eq!(routes.count(MCIM), 0);
+    assert!(routes.calls.borrow().iter().all(|(_, r)| r.is_some()));
+}
+
+#[tokio::test]
+async fn stale_totals_do_not_retire_a_peer_or_the_only_source() {
+    let routes = run(Fault::Conflict, &[PRIMARY, ALTERNATE]).await;
+    assert!(routes.count(ALTERNATE) > 1);
+    assert_eq!(routes.count(MCIM), 0);
+    assert!(routes.calls.borrow().iter().all(|(_, r)| r.is_some()));
+
+    let routes = run(Fault::LeaderConflict, &[PRIMARY]).await;
+    assert!(routes.count(PRIMARY) > 1);
+    assert_eq!(routes.count(MCIM), 0);
+    assert!(routes.calls.borrow().iter().all(|(_, r)| r.is_some()));
 }
 #[tokio::test]
 async fn same_length_tampering_requires_a_clean_verified_winner() {
@@ -202,4 +225,32 @@ async fn open_origins_are_skipped_and_a_server_failure_unlocks_fallback() {
     assert_eq!(routes.count(ALTERNATE) + routes.count(MCIM), 0);
     let routes = run(Fault::PrimaryDown, &[PRIMARY]).await;
     assert!(routes.count(MCIM) > 0);
+}
+
+#[tokio::test]
+async fn a_healthy_second_cdn_can_finish_after_the_first_accepts_one_range() {
+    let root = tempfile::tempdir().unwrap();
+    let routes = Routes {
+        fault: Fault::PrimaryExpires,
+        calls: RefCell::default(),
+        failures: RefCell::default(),
+        destination: root.path().join("file"),
+    };
+    let bytes = vec![b'a'; TOTAL as usize];
+    let digest = sha1_smol::Sha1::from(&bytes).digest().to_string();
+    let mut request = job(&routes.destination, &[PRIMARY, ALTERNATE], TOTAL);
+    request.sha1 = Some(&digest);
+    let engine = DownloadEngine::default();
+    engine.download(&routes, request).await.unwrap();
+    assert!(routes.count(PRIMARY) > 1);
+    assert!((1..=11).contains(&routes.count(ALTERNATE)));
+    assert!(
+        routes
+            .calls
+            .borrow()
+            .iter()
+            .all(|(_, range)| range.is_some())
+    );
+    assert_eq!(std::fs::read(&routes.destination).unwrap(), bytes);
+    assert_eq!(engine.stats().active_connections, 0);
 }

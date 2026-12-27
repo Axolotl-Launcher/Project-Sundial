@@ -13,7 +13,7 @@ use sha2::{Digest, Sha512};
 use url::Url;
 
 pub const DEFAULT_CONCURRENCY: usize = 256;
-pub const DEFAULT_FILE_CONNECTIONS: usize = 16;
+pub const DEFAULT_FILE_CONNECTIONS: usize = 64;
 
 /// Why a file is being downloaded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

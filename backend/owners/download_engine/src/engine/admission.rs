@@ -21,6 +21,30 @@ pub(super) struct SourceResources<'a> {
 }
 
 impl<'a> SourceResources<'a> {
+    pub(super) fn profile(
+        &self,
+        job: DownloadJob<'_>,
+        route: axlauncher_network_spi::DownloadHost,
+        origin: &url::Origin,
+        verified: bool,
+    ) -> crate::profile::Profile {
+        let mut profile = crate::profile::Profile::for_job(job, self.policy, route.kind);
+        let host = self.policy.host_limit(job.purpose).min(route.limit).get();
+        let (_, configured, _) = self.resources.connection_usage();
+        let ceiling = self.resources.capped_window(origin);
+        let limit = configured.min(ceiling.unwrap_or(configured));
+        profile.parallelism = profile.parallelism.min(host).min(limit);
+        profile.parallel_start &= verified && ceiling.is_none();
+        if !profile.parallel_start && job.size.is_some_and(|size| size < crate::profile::LARGE) {
+            profile.parallelism = profile.parallelism.min(4);
+        }
+        profile.endgame |= profile.parallel_start && profile.parallelism >= 8;
+        if host >= 64 && (profile.parallelism > 32 || crate::profile::batch(job.purpose)) {
+            self.resources.connections.begin_assets();
+        }
+        profile
+    }
+
     pub(super) fn begin_rescue(&self) {
         self.budget.begin_rescue();
     }
@@ -235,3 +259,7 @@ impl<'a> SourceResources<'a> {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/download_engine/src/engine/admission.rs"]
+mod tests;
