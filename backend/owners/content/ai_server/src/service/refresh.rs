@@ -28,13 +28,20 @@ struct IndexPublication<'a> {
 impl<N: Network + Sync> AiServer<N> {
     /// Fetches and validates the models.dev index. Concurrent calls coalesce.
     pub async fn refresh_index(&self) -> Result<IndexRefresh, AiError> {
+        self.refresh_index_with(&self.network).await
+    }
+
+    /// Fetches the index through `network`, applying current caller settings.
+    pub async fn refresh_index_with(&self, network: &N) -> Result<IndexRefresh, AiError> {
         let before = self.index_generation();
         let _flight = self.index_flight.lock().await;
         if self.index_generation() != before {
             return Ok(self.coalesced_index_refresh());
         }
 
-        let bytes = self.fetch_bytes(INDEX_URL, MAX_INDEX_BYTES).await?;
+        let bytes = self
+            .fetch_bytes(network, INDEX_URL, MAX_INDEX_BYTES)
+            .await?;
         let index = parse_index(&bytes)?;
         let fetched_at = now_unix_seconds();
         let sha256 = sha256_hex(&bytes);
@@ -105,6 +112,15 @@ impl<N: Network + Sync> AiServer<N> {
 
     /// Fetches one provider shard unless its cached content matches the index hash.
     pub async fn refresh_provider(&self, id: &str) -> Result<ProviderRefresh, AiError> {
+        self.refresh_provider_with(&self.network, id).await
+    }
+
+    /// Fetches one provider shard through `network`.
+    pub async fn refresh_provider_with(
+        &self,
+        network: &N,
+        id: &str,
+    ) -> Result<ProviderRefresh, AiError> {
         let id = id.trim();
         validate_provider_id(id)?;
         let before = self.provider_generation(id);
@@ -138,7 +154,7 @@ impl<N: Network + Sync> AiServer<N> {
             ));
         }
 
-        let bytes = self.fetch_provider_bytes(id, &summary).await?;
+        let bytes = self.fetch_provider_bytes(network, id, &summary).await?;
         let document = parse_provider(&bytes, id)?;
         let model_count = document.models.len();
         self.commit_provider(id, &summary, &bytes, model_count)?;
@@ -152,20 +168,20 @@ impl<N: Network + Sync> AiServer<N> {
 
     async fn fetch_provider_bytes(
         &self,
+        network: &N,
         id: &str,
         summary: &ProviderSummary,
     ) -> Result<Vec<u8>, AiError> {
         let url = format!("{PROVIDERS_URL}{id}.json");
-        let bytes = self.fetch_bytes(&url, MAX_PROVIDER_BYTES).await?;
+        let bytes = self.fetch_bytes(network, &url, MAX_PROVIDER_BYTES).await?;
         verify_provider_size(id, &bytes, summary.bytes)?;
         verify_provider_hash(id, &bytes, summary.hash.as_deref())?;
         Ok(bytes)
     }
 
-    async fn fetch_bytes(&self, url: &str, limit: usize) -> Result<Vec<u8>, AiError> {
+    async fn fetch_bytes(&self, network: &N, url: &str, limit: usize) -> Result<Vec<u8>, AiError> {
         let generation = std::sync::OnceLock::new();
-        let response = self
-            .network
+        let response = network
             .open_attempt::<AiError>(url, DownloadProtocol::Automatic, None, &generation, async {
                 Ok::<(), AiError>(())
             })
@@ -251,7 +267,12 @@ impl<N: Network + Sync> AiServer<N> {
 
     /// Refreshes the index, then fetches changed provider shards concurrently.
     pub async fn refresh_all(&self) -> Result<BatchReport, AiError> {
-        let index_refresh = self.refresh_index().await?;
+        self.refresh_all_with(&self.network).await
+    }
+
+    /// Refreshes the catalog through `network`.
+    pub async fn refresh_all_with(&self, network: &N) -> Result<BatchReport, AiError> {
+        let index_refresh = self.refresh_index_with(network).await?;
         let ids: Vec<String> = {
             let _read = self.cache_access(CacheMode::Read)?;
             let (index, _) = self.store.read_index()?;
@@ -260,7 +281,7 @@ impl<N: Network + Sync> AiServer<N> {
         let total = ids.len();
         let results: Vec<(String, Result<ProviderRefresh, AiError>)> =
             stream::iter(ids.into_iter().map(|id| async move {
-                let result = self.refresh_provider(&id).await;
+                let result = self.refresh_provider_with(network, &id).await;
                 (id, result)
             }))
             .buffer_unordered(REFRESH_CONCURRENCY)

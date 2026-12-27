@@ -37,7 +37,7 @@ When a change adds, removes or alters business behavior, update the affected mod
 | 16 | [Storage and Data Operations](#16-storage-and-data-operations) | Settings directories, instance and content file actions | `backend/owners/storage/src/lib.rs`, `backend/owners/storage/layout/src/paths.rs` |
 | 17 | [MultiMC Converter](#17-multimc-converter) | `axlauncher-mmc-convert` CLI | `tools/mmc-convert/src/main.rs` |
 | 18 | [Repository Tooling and CI](#18-repository-tooling-and-ci) | pnpm scripts, Git hooks, GitHub workflows | `scripts/desktop.ts`, `.github/workflows/ci.yml` |
-| 19 | [AI Server](#19-ai-server) | Library foundation (Debug page panel follows separately) | `backend/owners/content/ai_server/src/service.rs`, `backend/owners/content/ai_server/src/store.rs` |
+| 19 | [AI Server](#19-ai-server) | Library foundation via `axlauncher_core::desktop::ai_server` (Debug page panel follows separately) | `backend/core/src/ai_server.rs`, `backend/owners/content/ai_server/src/service.rs`, `backend/owners/content/ai_server/src/policy.rs`, `backend/owners/content/ai_server/src/store.rs` |
 
 ## 1. Home and Quick Play
 
@@ -375,8 +375,9 @@ UI entry: pnpm scripts, Git hooks and GitHub workflows. Core entry: Node scripts
 
 ## 19. AI Server
 
-UI entry: none yet (library foundation); the dev-tools Debug page panel is added separately. Library entry: `axlauncher_ai_server::AiServer`.
+UI entry: none yet (Debug page panel follows separately). Core entry: `axlauncher_core::desktop::ai_server::DesktopAiServer`.
 
 | Feature | CRUD / actions | Description | Implementation | Entry point |
 | --- | --- | --- | --- | --- |
 | models.dev catalog cache and query | C cache, R, U refresh, Delete prune | Fetches and validates the experimental models.dev v2 index and provider shards through injected network transport, publishes content-addressed cache artifacts under `DataPath::AiServer`, retains last-good stale shards on failed or obsolete refreshes, enforces byte limits and a cache budget, prunes unreferenced files, and exposes provider/model status and filtered queries. | `backend/owners/content/ai_server/src/service.rs` (`AiServer::{status, providers, provider, model, models, refresh_index, refresh_provider, refresh_all}`); `backend/owners/content/ai_server/src/service/refresh.rs`; `backend/owners/content/ai_server/src/store.rs` (`CacheStore`); `backend/owners/content/ai_server/src/model.rs` (`Index`, `ProviderDocument`, `Model`); `backend/owners/content/ai_server/src/validation.rs` | `axlauncher_ai_server::AiServer` |
+| Provider fallback and custom providers | R, Select, Override | Classifies API key inputs (absent/null/empty/placeholders/custom) without persisting keys, resolves anonymous fallback providers in configured order, and overlays caller-owned custom provider/model definitions and base URLs without forwarding a custom key to fallback providers. | `backend/owners/content/ai_server/src/policy.rs` (`ApiKeyInput`, `AuthConfig`, `CustomProvider`, `select_provider`); `backend/core/src/ai_server.rs` (`DesktopAiServer::select_provider`) | `DesktopAiServer::select_provider`; `axlauncher_ai_server::select_provider` |
