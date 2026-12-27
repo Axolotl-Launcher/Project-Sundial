@@ -191,6 +191,21 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
         result
     }
 
+    fn initial_ranges(&self, total: u64) -> Schedule {
+        let transfer = self.transfer;
+        let tail = transfer.plan.endgame && transfer.resources.endgame(transfer.lane);
+        let minimum = segments::minimum(self.profile.min_split, tail);
+        let count = (total / minimum).clamp(1, self.profile.parallelism as u64) as usize;
+        let budget = transfer.plan.budget;
+        if budget.unsplit() {
+            return startup::opening(&self.profile, total, count);
+        }
+        // Only the first source owns the extra split credits. On a
+        // new source, keep two ordinary requests for recovery.
+        let slots = budget.split_slots(transfer.source).max(1);
+        Schedule::stripes(total, count.min(slots))
+    }
+
     async fn open_ranges(
         &self,
         stage: &Stage,
@@ -209,10 +224,7 @@ impl<Net: Network> FileTransfer<'_, '_, Net> {
             // Confirm range support with the first stripe. Even an origin
             // advertising Accept-Ranges can return a whole response.
             transfer.signal.ranged.store(true, Ordering::Relaxed);
-            let tail = transfer.plan.endgame && transfer.resources.endgame(transfer.lane);
-            let minimum = segments::minimum(self.profile.min_split, tail);
-            let count = (total / minimum).clamp(1, self.profile.parallelism as u64);
-            startup::opening(&self.profile, total, count as usize)
+            self.initial_ranges(total)
         } else {
             Schedule::default()
         };

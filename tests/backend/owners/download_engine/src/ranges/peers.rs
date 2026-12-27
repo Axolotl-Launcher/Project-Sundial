@@ -23,6 +23,7 @@ enum Fault {
     Tampered,
     Open,
     PrimaryDown,
+    PrimaryExpires,
     LeaderConflict,
 }
 struct Routes {
@@ -34,6 +35,17 @@ struct Routes {
 impl Network for Routes {
     async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
         unreachable!()
+    }
+    fn download_host(&self, _: &str) -> axlauncher_network_spi::DownloadHost {
+        use axlauncher_network_spi::{DownloadHost, HostKind};
+        DownloadHost {
+            kind: if self.fault == Fault::PrimaryExpires {
+                HostKind::ContentCdn
+            } else {
+                HostKind::Other
+            },
+            limit: NonZeroUsize::MAX,
+        }
     }
     fn download_candidates(
         &self,
@@ -89,6 +101,12 @@ impl Network for Routes {
             return Err(FetchError::HttpRetryable {
                 status: 502,
                 retry_after: None,
+            });
+        }
+        if self.fault == Fault::PrimaryExpires && url == PRIMARY && self.count(PRIMARY) > 1 {
+            return Err(FetchError::Rejected {
+                status: 403,
+                body: vec![],
             });
         }
         let peer = url == ALTERNATE;
@@ -207,4 +225,32 @@ async fn open_origins_are_skipped_and_a_server_failure_unlocks_fallback() {
     assert_eq!(routes.count(ALTERNATE) + routes.count(MCIM), 0);
     let routes = run(Fault::PrimaryDown, &[PRIMARY]).await;
     assert!(routes.count(MCIM) > 0);
+}
+
+#[tokio::test]
+async fn a_healthy_second_cdn_can_finish_after_the_first_accepts_one_range() {
+    let root = tempfile::tempdir().unwrap();
+    let routes = Routes {
+        fault: Fault::PrimaryExpires,
+        calls: RefCell::default(),
+        failures: RefCell::default(),
+        destination: root.path().join("file"),
+    };
+    let bytes = vec![b'a'; TOTAL as usize];
+    let digest = sha1_smol::Sha1::from(&bytes).digest().to_string();
+    let mut request = job(&routes.destination, &[PRIMARY, ALTERNATE], TOTAL);
+    request.sha1 = Some(&digest);
+    let engine = DownloadEngine::default();
+    engine.download(&routes, request).await.unwrap();
+    assert!(routes.count(PRIMARY) > 1);
+    assert!((1..=11).contains(&routes.count(ALTERNATE)));
+    assert!(
+        routes
+            .calls
+            .borrow()
+            .iter()
+            .all(|(_, range)| range.is_some())
+    );
+    assert_eq!(std::fs::read(&routes.destination).unwrap(), bytes);
+    assert_eq!(engine.stats().active_connections, 0);
 }
