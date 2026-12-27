@@ -132,14 +132,30 @@ and global capacity in that order. Minecraft assets also share a 256-request
 quota. No connection slot is held during retry delays or rescue parking.
 
 Files, ranges and backup requests share an opening window by origin.
-The first request starts a group of five, or nine for a known file below
-4 MiB. Successful response headers count until the corresponding bodies
-close. A full group releases the next group at 9, 17, 33 or 65 slots,
-subject to all other limits. Each step tests one slot beyond a power of
-two. Short responses that finish before the rest of the group can still
-grow the window by at most eight slots per group. Cancelled requests
-without headers contribute no evidence. An explicit cooldown ceiling
-takes precedence. The opening window disappears with its last user.
+Start with five requests, or six for a known file below 4 MiB. For a
+large transfer, five successful responses with bodies still open allow
+one more probe. Six live successes allow nine requests. From nine on,
+admit at most four probes beyond the live count and test just one slot
+beyond each power of two before crossing it. Once a large HTTP/1.1
+transfer has a window of nine, keep at most four probes waiting for
+headers even if other bodies finish and free slots. A full window of
+successes can add four slots even when bodies have already closed.
+For a short batch with at least nine slots and at most four live bodies,
+a full window of successes adds eight slots. Cancellation before headers
+adds no evidence. The recovery ceiling bounds each increase. Responses
+at that ceiling cannot accumulate credit for a burst when it expires.
+The window disappears with its last user.
+
+Network can overlap connection setup with origin admission. If an
+HTTP/1.1 request starts a handshake before admission, it uses a client
+without idle pooling so a reused connection cannot bypass admission.
+For large HTTP/1.1 transfers, a response already streaming during the
+first 450 ms lets peers wait for admission before choosing a connection.
+Peers can reuse idle connections until the window reaches nine or
+the first 450 ms elapse. A warm multiplexed shard waits before sending a
+stream. A rejection wakes pending requests to cancel them. Every connection
+in setup already holds its applicable file, host, asset and global quotas.
+Time spent waiting for permission to send does not count as a header stall.
 
 ### Profiles and ranges
 
@@ -177,11 +193,18 @@ peer and two to each remaining peer. Expand to at most 16 when the
 measurements indicate a per-connection cap. Explicit HTTP/2 and
 automatic protocol choices remain in effect.
 
-For a verified parallel start with at least 32
-full-sized slots, keep longer ranges on the first response and its warm
-peer. Start five disjoint ranges, or eight when the first headers arrive
-within 450 ms. Compare progress among connections started together.
-When slow streams make similar progress, split the unwritten suffixes.
+For a verified parallel start with at least 32 full-sized slots, assign
+roughly seven sixteenths of the file to the first response and half
+as much to its warm peer. Start five disjoint ranges, or eight when the
+first headers arrive within 450 ms. On the second sample, a late
+handshake can leave unequal totals. Compare each leader with its own
+previous byte count before expanding. When relying on two new TLS
+records per leader, the slower one must also have received at least a
+third of the faster one's bytes, allowing 1 KiB for a record boundary.
+Wait for another sample if the leaders are still accelerating rapidly,
+even if both pass the byte threshold. Once a cold peer delivers data,
+compare peers launched together.
+
 On the third sample, compare the last interval on the leading pair as
 well. If they advance at similar rates and the next three streams are
 moving together, expand before all five have similar byte counts.
@@ -189,14 +212,24 @@ A stalled pair or a burst on one connection cannot trigger this shortcut.
 Once the fourth sample arrives, require the later streams to catch up.
 A few TLS records arriving together on an upstream bottleneck can
 otherwise look like a per-connection limit.
-Give larger pieces to earlier groups to compensate for connection setup.
-Keep new stripes at least a third of the normal minimum size for a
-single file at the end of a batch. A warm connection can still help
-with smaller pieces once the opening phase ends.
-A cut must leave every pending write inside its original range. Stop
-using the opening sample as soon as a member finishes. Keep a progressing
-group intact on a shared path. If the group is still slow and uneven after
-two seconds, idle connections can help with stragglers.
+
+After two seconds, two comparable leaders and two advancing cold peers
+can compensate for a delayed TLS record. If neither leader has reached
+1.5 MiB and the group would stop growing, measure the next 900 to
+1,800 ms from a common baseline. Once a leader reaches 1 MiB, require
+four of the five measured streams to make at least half the fastest
+gain, allowing one TLS record at the boundary. Otherwise keep those
+streams intact to leave room for acknowledgements.
+An uneven group with slower leaders can still reuse idle connections.
+
+Stop sampling when an original member finishes. Discard the baseline
+when a bandwidth cap interrupts the measurement.
+
+Give earlier groups more work as the number of admission rounds increases.
+In the endgame, allow an opening or restarted group to split down to
+one third of the normal minimum, subject to the endgame minimum. Warm
+connections can still help with smaller pieces once the opening phase
+ends. A cut must leave every pending write inside its original range.
 
 Other eligible fresh transfers can start with eight stripes. Estimate
 sustained throughput after three samples. Probe an uncertain path at
@@ -212,7 +245,9 @@ single-file diagnostics can probe byte zero when parallelism permits. Reuse
 the probe result when switching to temporary staging. Preconnect uses
 an HTTPS HEAD at the origin root, without file paths, query parameters or
 redirects. A successful warmup is shared per origin and protocol. Failure
-and cancellation release the warmup slot.
+and cancellation release the warmup slot. Skip the extra warmup for a
+single-stream file up to 1 MiB. The initial race between different cold
+origins remains available.
 
 Weighted shares reserve capacity for other files. Range splitting targets
 the segment with the most estimated time left. The normal minimum is
@@ -284,17 +319,21 @@ ranking without disqualifying a ready peer. Slow transfers prefer a
 different ready primary before a fallback. A non-cold whole-file hedge
 may duplicate the original when no alternative is ready. For tiny content
 and pack batches, defer same-origin duplicates while another request
-is active or the transfer had to queue for origin capacity. For a
-single-source range with at least 96 KiB received at 64 KiB/s or more,
-wait for a sustained slowdown or stall before duplicating it. Community
-mirrors never receive same-origin duplicates. Whole files allow one
-active hedge and two in total. Trusted ranges can use four attempts,
-with up to four more when a wide transfer
-has no gaps queued and at most four ranges left. The engine permits eight
-hedges at once, including at most two targeting MCIM and eight targeting
-BMCLAPI. Whole-file copies have separate progress and staging. Only a
-verified winner can commit. A replacement for a moving range must catch up
-before taking over its unwritten suffix. Final buffered tails may race.
+is active or the transfer had to queue for origin capacity. Give a
+single-source range moving at 32 KiB/s at least 1.5 seconds to warm up.
+A fast prefix can conceal a sustained slowdown above 64 KiB/s. Once the
+queue drains, require two slow samples, at least 512 KiB received, a
+fourfold drop from the average, over three seconds of work remaining
+and evidence of a faster peer. Community mirrors never receive
+same-origin duplicates. Whole files allow one active hedge and two in
+total. Trusted ranges can use four attempts, with up to four more when
+a wide transfer has no gaps queued and at most four ranges left.
+The engine permits eight hedges at once, including at most two targeting
+MCIM and eight targeting BMCLAPI. Whole-file copies have separate progress
+and staging. Only a verified winner can commit. A replacement for a
+moving range must catch up
+before taking over its unwritten suffix. Include in-flight writes when
+racing a final buffer and skip any overlap after draining those writes.
 See [range verification and resume](downloads.md#resuming-a-file).
 
 Each source has three recoveries. Writing 1 MiB between recoveries refreshes
@@ -306,10 +345,14 @@ bounded by the file width minus one. A throttle can restore split slots
 for cancelled siblings, keeping at most the original allowance available.
 The restoration limit halves after each wave until it reaches zero.
 Throttling cannot replenish the ordinary retry budget.
-Changing sources does not grant more split slots. Charge one ordinary
-recovery per interrupted wave. Join adjacent unstarted ranges and
-restored siblings without crossing any completed bytes or retry delays.
-Distribute the longest gaps first, using the current origin ceiling
+Changing sources does not grant more split slots. On a replacement
+source, limit the initial range plan to the ordinary request budget
+and keep two requests for recovery. Charge one ordinary recovery per
+interrupted wave. Join adjacent unstarted ranges and restored siblings
+without crossing completed bytes or retry delays. If this leaves a
+single suspended range, keep the recovery charge on its prefix and use
+restored split slots for the unwritten suffix. Keep ordinary body
+retries separate. Distribute the longest gaps first, using the origin ceiling
 when calculating how much work to give each connection. Keep the
 file width low enough to recover its siblings after another rejection.
 Do not shorten active ranges during recovery or send same-origin range
@@ -320,11 +363,20 @@ HTTP 429 cools down the submitted origin across jobs, using local backoff
 when no usable hint exists. HTTP 503 does so when it includes `Retry-After`.
 For the first 429 during opening, use the peak number of simultaneous
 successful responses, capped below the rejected concurrency and with a
-floor of one. A single-source segmented transfer can observe late headers
-for half the remaining cooldown, up to 600 ms. Other rejection waves
+floor of one. For short files, also count successful requests sent
+before the first successful headers. Their bodies can finish before
+the next headers arrive. Later serial completions do not raise that
+estimate. For concurrent opening probes, wait at least 500 ms for
+late headers. Allow a full second if successful headers have already
+arrived, so the origin can release cancelled streams. Always respect a
+longer server delay. A single-source segmented transfer can observe late
+headers for half the remaining cooldown, up to 600 ms. Other rejection waves
 halve the applicable concurrency and round down to a power of two, with
 a floor of one. Reduce the limit only once per wave. Keep the ceiling
 for 30 seconds after cooldown and wake queued requests at expiry.
+A large request that waited past expiry releases its host lease and
+rejoins normal origin admission. Short batches keep their shared send
+window throughout recovery.
 For negotiated and HTTP/2 transfers, prefer pools with successful
 responses on this origin during the same window. A server may still
 count an idle connection and refuse a new one. Other origins keep
