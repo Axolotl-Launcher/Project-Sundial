@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use axlauncher_core::desktop::{
     bootstrap::load_startup_with_events, events::DesktopLifecycle, launching::quick::Destination,
@@ -9,8 +13,10 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_state::profile::{self, Game};
 use axlauncher_storage::{DataDir, DataPath, ManagedFile};
-use axlauncher_ui::{AppContext, Entity, Palette, WindowOptions, accessibility_snapshots, kit};
-use gpui::{Modifiers, TestAppContext, VisualTestContext};
+use axlauncher_ui::{
+    AppContext, ElementId, Entity, Palette, WindowOptions, accessibility_snapshots, kit,
+};
+use gpui::{Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, Window};
 
 use super::*;
 
@@ -42,37 +48,42 @@ fn village(root: &Path, last: i64) {
     fs::write(save.join("level.dat"), level).unwrap();
 }
 
+fn world_action_button(
+    window: &Window,
+    id: &ElementId,
+    action: &'static str,
+) -> Option<(Bounds<Pixels>, Option<bool>)> {
+    accessibility_snapshots(window)
+        .into_iter()
+        .find(|n| n.path().last() == Some(&ElementId::from(action)) && n.path().contains(id))
+        .map(|n| (n.bounds(), n.disabled()))
+}
+
 fn click_world(test: &mut VisualTestContext, owner: &Path, action: &'static str) {
     let target = Destination::world("Village").unwrap();
-    let id = format!("recent-{}-{:?}", owner.display(), target.arguments());
+    let id = ElementId::Name(format!("recent-{}-{:?}", owner.display(), target.arguments()).into());
     let row = test.debug_bounds("home-recent-content").unwrap();
     let hover = row.origin + gpui::point(px(50.), px(30.));
     test.simulate_mouse_move(hover, None, Modifiers::default());
     test.run_until_parked();
-    let button = test.update(|window, cx| {
-        window.draw(cx).clear(cx);
-        accessibility_snapshots(window)
-            .into_iter()
-            .find(|n| {
-                n.path().last() == Some(&gpui::ElementId::from(action))
-                    && n.path().contains(&gpui::ElementId::Name(id.clone().into()))
-            })
-            .unwrap()
-            .bounds()
-    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let button = loop {
+        let button = test.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            world_action_button(window, &id, action)
+        });
+        if let Some((bounds, disabled)) = button
+            && disabled != Some(true)
+        {
+            break bounds;
+        }
+        assert!(Instant::now() < deadline, "quick action never enabled");
+        std::thread::sleep(Duration::from_millis(10));
+        test.run_until_parked();
+    };
     test.simulate_mouse_move(button.center(), None, Modifiers::default());
     test.run_until_parked();
-    let button = test.update(|window, cx| {
-        window.draw(cx).clear(cx);
-        accessibility_snapshots(window)
-            .into_iter()
-            .find(|n| {
-                n.path().last() == Some(&gpui::ElementId::from(action))
-                    && n.path().contains(&gpui::ElementId::Name(id.clone().into()))
-            })
-            .unwrap()
-            .bounds()
-    });
+    test.update(|window, cx| window.draw(cx).clear(cx));
     test.simulate_click(button.center(), Modifiers::default());
     test.run_until_parked();
 }
@@ -191,25 +202,39 @@ fn shared_owner(panel: &RootView) -> PathBuf {
     owner.location().directory().to_owned()
 }
 
-fn version_item(test: &mut VisualTestContext) -> gpui::Bounds<gpui::Pixels> {
-    test.update(|w, cx| {
-        w.draw(cx).clear(cx);
-        let nodes = accessibility_snapshots(w);
-        let mut labels = nodes
-            .iter()
-            .filter(|n| n.role() == Some(axlauncher_ui::Role::MenuItem))
-            .filter_map(|n| n.label())
-            .collect::<Vec<_>>();
-        labels.sort_unstable();
-        assert_eq!(labels, ["1.21.1", "1.21.4"]);
-        nodes
-            .iter()
-            .find(|n| {
-                n.role() == Some(axlauncher_ui::Role::MenuItem) && n.label() == Some("1.21.4")
-            })
-            .unwrap()
-            .bounds()
-    })
+fn enabled_version_bounds(window: &Window) -> Option<Bounds<Pixels>> {
+    let nodes = accessibility_snapshots(window);
+    let mut labels = nodes
+        .iter()
+        .filter(|n| n.role() == Some(axlauncher_ui::Role::MenuItem))
+        .filter_map(|n| n.label())
+        .collect::<Vec<_>>();
+    labels.sort_unstable();
+    assert_eq!(labels, ["1.21.1", "1.21.4"]);
+    nodes
+        .iter()
+        .find(|n| {
+            n.role() == Some(axlauncher_ui::Role::MenuItem)
+                && n.label() == Some("1.21.4")
+                && n.disabled() != Some(true)
+        })
+        .map(|n| n.bounds())
+}
+
+fn version_item(test: &mut VisualTestContext) -> Bounds<Pixels> {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let item = test.update(|w, cx| {
+            w.draw(cx).clear(cx);
+            enabled_version_bounds(w)
+        });
+        if let Some(bounds) = item {
+            return bounds;
+        }
+        assert!(Instant::now() < deadline, "version item never enabled");
+        std::thread::sleep(Duration::from_millis(10));
+        test.run_until_parked();
+    }
 }
 
 #[test]

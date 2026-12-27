@@ -85,7 +85,7 @@
             inputsFrom = [ package.bin.newest ];
             packages = [
               toolchain
-              pkgs.nodejs_24
+              pkgs.nodejs_26
             ];
           };
 

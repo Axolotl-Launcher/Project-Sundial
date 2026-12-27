@@ -12,7 +12,7 @@ before editing for code ownership and verification.
 | Tool | Version | Notes |
 |---|---|---|
 | Rust | 1.100.0 | pinned by `rust-toolchain.toml`; `rustup` installs it automatically |
-| Node | >= 24.22.0 | runs pnpm, Turbo, and the TypeScript scripts |
+| Node | >= 26.0.0 | runs pnpm, Turbo, and the TypeScript scripts |
 | pnpm | 12.18.0 | pinned by `packageManager` in `package.json` |
 | nix | flakes enabled | optional; builds the artifact CI publishes for Linux |
 

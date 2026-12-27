@@ -58,46 +58,6 @@ fn sibling_tags_expose_distinct_accessibility_values() -> gpui::Result<()> {
 }
 
 #[test]
-fn confirmation_requires_an_explicit_button_and_returns_focus() -> gpui::Result<()> {
-    let app = TestAppContext::single();
-    let mut window = interaction_fixture(&app, Surface::Destructive)?;
-    let trigger = focus_first(&mut window);
-
-    press_key(&mut window, "enter");
-    window.update(|window, cx| assert!(window.has_active_dialog(cx)));
-    // The destructive alert focuses Cancel first, so bare Enter cancels rather than confirms.
-    press_key(&mut window, "enter");
-    window.update(|window, cx| {
-        assert!(!window.has_active_dialog(cx));
-        assert!(trigger.is_focused(window));
-    });
-
-    press_key(&mut window, "enter");
-    window.update(|window, cx| assert!(window.has_active_dialog(cx)));
-    press_key(&mut window, "escape");
-    window.update(|window, cx| {
-        assert!(window.has_active_dialog(cx), "Escape must not dismiss");
-    });
-    window.simulate_click(point(px(8.), px(100.)), gpui::Modifiers::default());
-    window.update(|window, cx| {
-        assert!(
-            window.has_active_dialog(cx),
-            "The backdrop must not dismiss"
-        );
-    });
-
-    press_key(&mut window, "tab");
-    press_key(&mut window, "shift-tab");
-    press_key(&mut window, "enter");
-    window.update(|window, cx| {
-        assert!(!window.has_active_dialog(cx));
-        assert!(trigger.is_focused(window));
-    });
-    app.quit();
-    Ok(())
-}
-
-#[test]
 fn ordinary_dialog_and_popover_restore_focus_on_escape() -> gpui::Result<()> {
     for surface in [Surface::Dialog, Surface::Popover] {
         let app = TestAppContext::single();
@@ -117,7 +77,7 @@ fn ordinary_dialog_and_popover_restore_focus_on_escape() -> gpui::Result<()> {
 }
 
 #[derive(Clone, Copy)]
-enum Surface {
+pub(super) enum Surface {
     Destructive,
     Dialog,
     Popover,
@@ -152,7 +112,10 @@ impl Render for Surface {
         div().child(control)
     }
 }
-fn interaction_fixture(app: &TestAppContext, surface: Surface) -> gpui::Result<VisualTestContext> {
+pub(super) fn interaction_fixture(
+    app: &TestAppContext,
+    surface: Surface,
+) -> gpui::Result<VisualTestContext> {
     let (handle, _) = axlauncher_ui::test_window!(&app, move |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, move |_, cx| {
