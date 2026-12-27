@@ -12,7 +12,7 @@ pub mod portable;
 pub mod startup;
 
 pub use documents::{DirectoryDocument, Document, InstanceArt, ManagedFile};
-pub use file_lock::{ContentWriterLock, LockError};
+pub use file_lock::{ContentWriterLock, FileLock, LockError};
 pub use game_dir::{AssetPath, GameAccess, GameDir, GameLayout, VersionPath};
 pub use instance_paths::{PROFILE_LOCK_PREFIX, STAGING_PREFIX};
 pub use paths::{DataDir, DataPath, Directory, RunMode, ScratchSpace};
