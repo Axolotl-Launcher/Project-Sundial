@@ -17,6 +17,8 @@ use crate::{INDEX_URL, MODELS_DEV_ATTRIBUTION};
 
 #[path = "service/refresh.rs"]
 mod refresh;
+#[path = "service/selection.rs"]
+mod selection;
 
 const REFRESH_CONCURRENCY: usize = 8;
 
@@ -385,3 +387,7 @@ fn artifact_is_current(summary: &ProviderSummary, artifact: &ProviderArtifact) -
     };
     hash_matches && summary.bytes.is_none_or(|bytes| bytes == artifact.bytes)
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/content/ai_server/src/service.rs"]
+mod tests;

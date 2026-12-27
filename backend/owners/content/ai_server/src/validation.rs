@@ -172,3 +172,7 @@ pub(crate) fn validate_provider(
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/content/ai_server/src/validation.rs"]
+mod tests;
