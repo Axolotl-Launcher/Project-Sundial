@@ -78,11 +78,7 @@ async fn search_page(
         |names| names.rewrite(&request.term),
     );
     let (mut cursor, windows) = match cursor {
-        Some(cursor) => {
-            let mut cursor = cursor.into_search()?;
-            request.category_ids = std::mem::take(&mut cursor.category_ids);
-            (cursor, 0)
-        }
+        Some(cursor) => (cursor.resume_search(&mut request)?, 0),
         None => (
             first_window(&request, &rewritten, names, cf_configured, pairs, fetch).await?,
             1,
@@ -113,8 +109,7 @@ async fn search_page(
     }
     let (number, end) = cursor.position();
     let offset = end - items.len();
-    cursor.category_ids = request.category_ids;
-    let (next, sources, total) = cursor.finish(&mut items);
+    let (next, sources, total) = cursor.finish(request, &mut items);
     Ok(Lookup::Search {
         page: Page { items, next },
         sources,

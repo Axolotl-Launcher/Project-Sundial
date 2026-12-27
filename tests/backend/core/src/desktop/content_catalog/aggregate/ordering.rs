@@ -67,10 +67,9 @@ async fn following_a_cursor_reuses_category_ids_and_preserves_window_order() {
     let (first, _, _) =
         expect_search(search_page(initial, None, &fetch, None, true, Arc::default()).await);
     let next = first.next.unwrap().for_search_page(3);
-    assert_eq!(
-        next.clone().into_search().unwrap().category_ids.get(),
-        Some(&vec![42])
-    );
+    let mut resumed = query();
+    next.clone().resume_search(&mut resumed).unwrap();
+    assert_eq!(resumed.category_ids.get(), Some(&vec![42]));
     let (last, _, _) =
         expect_search(search_page(query(), Some(next), &fetch, None, true, Arc::default()).await);
     assert_eq!(ids(&last)[0], (2 * WINDOW).to_string());
