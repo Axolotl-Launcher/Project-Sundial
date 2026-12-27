@@ -158,6 +158,7 @@ fn idle_home_and_versionless_profiles_do_not_drive_the_animation_loop() -> gpui:
     })?;
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(axlauncher_ui::size(px(1200.), px(850.)));
+    super::super::tests::wait_for_accounts(&app, &view);
     let mut idle = None;
     for _ in 0..10 {
         idle = Some(frame(&mut test, &app));
