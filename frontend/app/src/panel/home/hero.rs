@@ -7,8 +7,8 @@ use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::kit::base::{ElementExt as _, Presence, Transition};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Context, DesignIcon, Div, Icon, Pixels, TagKind, Window, div, h_flex,
-    home_backdrop, library, px, tag, v_flex,
+    ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Div, Icon, Pixels, QuietMenuItem,
+    TagKind, Window, div, h_flex, home_backdrop, library, px, quiet_dropdown, tag, v_flex,
 };
 use std::{path::PathBuf, time::Duration};
 
@@ -235,6 +235,7 @@ impl RootView {
         let actions = h_flex()
             .gap_3()
             .child(content)
+            .child(self.hero_more(instance, cx))
             .child(self.home_launch_button(instance, HERO, cx));
         h_flex()
             .justify_between()
@@ -243,11 +244,46 @@ impl RootView {
             .flex_wrap()
             .child(
                 h_flex()
-                    .gap_8()
+                    .gap_5()
                     .children(account_block(&self.accounts, AccountPlacement::Home, cx))
                     .when(!compact, |row| row.child(stats)),
             )
             .child(actions)
+    }
+
+    fn hero_more(&self, instance: &Instance, cx: &Context<'_, Self>) -> AnyElement {
+        let trigger = super::hero_button(library::button(
+            "home-instance-more",
+            library::Tone::Normal,
+            cx,
+        ))
+        .debug_selector(|| "home-instance-more".into())
+        .w(px(48.))
+        .px_0()
+        .icon(DesignIcon::Ellipsis)
+        .accessibility_label(tr(cx, "home.more"));
+        let directory = instance.location().directory().to_owned();
+        let root = cx.weak_entity();
+        quiet_dropdown(trigger, Anchor::BottomRight, false, move |menu, _, cx| {
+            menu.item(Self::folder_item(root.clone(), directory.clone(), cx))
+                .item(Self::home_settings_item(
+                    root.clone(),
+                    directory.clone(),
+                    cx,
+                ))
+        })
+    }
+
+    fn home_settings_item(
+        root: axlauncher_ui::WeakEntity<Self>,
+        path: std::path::PathBuf,
+        cx: &App,
+    ) -> QuietMenuItem {
+        QuietMenuItem::new(tr(cx, "navigation.settings"))
+            .icon(DesignIcon::Settings)
+            .on_click(Self::tile_handler(root, move |view, window, cx| {
+                view.open_instance_settings(&path, window, cx)
+            }))
     }
 
     /// The first section when there is no instance to show.
@@ -262,15 +298,24 @@ impl RootView {
         let size = geometry.name;
         let compact = geometry.inset < super::INSET;
         let (title, primary) = if empty_library {
-            ("home.empty.welcome", "home.empty.library")
+            ("home.empty.welcome", "library.new")
         } else {
             ("home.empty.unselected", "home.empty.choose")
+        };
+        let open = if empty_library {
+            Self::show_new_instance
+        } else {
+            Self::show_instances
         };
         let action = launch::empty_action("home-empty-primary", primary, cx)
             .when(compact, |b| b.px_3())
             .debug_selector(|| "home-empty-primary".into())
-            .icon(DesignIcon::LibraryBig)
-            .on_click(cx.listener(|view, _, window, cx| view.show_instances(window, cx)));
+            .icon(if empty_library {
+                DesignIcon::Plus
+            } else {
+                DesignIcon::LibraryBig
+            })
+            .on_click(cx.listener(move |view, _, window, cx| open(view, window, cx)));
         let browse = empty_library
             .then(|| Self::browse_resources_button(browse, cx).when(compact, |b| b.px_3()));
         let heading = v_flex()

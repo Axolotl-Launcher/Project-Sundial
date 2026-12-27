@@ -72,8 +72,8 @@ pub(super) fn play_stats(instance: &Instance, cx: &App) -> Div {
     let (seconds, last) = instance.play_history();
     let (ago, unit) = Ago::since(last, now()).figure(cx);
     h_flex()
-        .gap_10()
-        .pl_8()
+        .gap_5()
+        .pl_5()
         .border_l_1()
         .border_color(cx.theme().border)
         .child(stat(

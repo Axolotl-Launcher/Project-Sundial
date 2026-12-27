@@ -37,10 +37,25 @@ fn paired_projects_share_names_and_keep_their_provider_ids() {
 }
 
 #[test]
+fn english_words_stay_whole_even_when_they_start_with_a_known_alias() {
+    let index = fixture();
+    assert_eq!(index.segment("Structures"), ["Structures"]);
+    assert_eq!(index.rewrite("Structures"), "Structures");
+    assert_eq!(index.rewrite("St. John's Map"), "St. John's Map");
+    assert_eq!(
+        index.rewrite("CR自动化 Structures"),
+        "Create 自动化 Structures"
+    );
+}
+
+#[test]
 fn mixed_terms_and_rewrites_use_the_same_index() {
     let index = fixture();
     let hits = index.search("机械动力 附属", Some(Platform::Modrinth));
     assert_eq!(hits.first().unwrap().project().id(), "Addon");
+    assert_eq!(index.rewrite("机械动力"), "Create");
+    assert_eq!(index.rewrite("cr"), "Create");
+    assert_eq!(index.rewrite("CR自动化"), "Create 自动化");
     assert_eq!(index.rewrite("CR 自动化"), "Create 自动化");
     assert_eq!(index.rewrite("ＣＲ 自动化"), "Create 自动化");
 }

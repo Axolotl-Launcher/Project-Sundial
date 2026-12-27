@@ -4,10 +4,10 @@
 use axlauncher_storage::GameLayout;
 use std::path::Path;
 
+use super::data::loader_kind;
 use axlauncher_domain::memory::MaximumHeap;
 use axlauncher_event::EventScope;
 use axlauncher_minecraft_instances as minecraft;
-use axlauncher_spi::LoaderKind;
 use axlauncher_state::{
     MinecraftRoot,
     profile::{self, DiscoveredProfile, Profile},
@@ -199,6 +199,13 @@ impl Instance {
             }
         }
     }
+
+    pub(super) fn native_game(&self) -> Option<&minecraft::Game> {
+        match &self.data {
+            InstanceData::Minecraft(entry) => Some(entry.game()),
+            InstanceData::Profile(_) => None,
+        }
+    }
 }
 
 /// The paths and root association of a desktop instance.
@@ -324,15 +331,6 @@ fn content_target(
         minecraft: game.base()?.to_owned(),
         loader: game.loader().map(|loader| loader.kind().to_owned()),
     })
-}
-
-pub(super) fn loader_kind(kind: minecraft::LoaderKind) -> LoaderKind {
-    match kind {
-        minecraft::LoaderKind::Fabric => LoaderKind::Fabric,
-        minecraft::LoaderKind::Quilt => LoaderKind::Quilt,
-        minecraft::LoaderKind::Forge => LoaderKind::Forge,
-        minecraft::LoaderKind::NeoForge => LoaderKind::NeoForge,
-    }
 }
 
 /// One root's rows and the issues reported while discovering them.

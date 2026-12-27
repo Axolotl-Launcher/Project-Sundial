@@ -908,6 +908,7 @@ dependencies = [
  "hex",
  "image",
  "jiff 1.1.1",
+ "png 0.18.1",
  "serde_json",
  "tar",
  "tempfile",
@@ -1289,6 +1290,7 @@ dependencies = [
 name = "axlauncher_network"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "axlauncher_attributes",
  "axlauncher_network_spi",
  "axlauncher_observability",
@@ -1309,11 +1311,11 @@ dependencies = [
  "rustls-platform-verifier",
  "serde",
  "serde_json",
- "sha1_smol",
  "sha2",
  "socket2",
  "tokio",
  "tokio-rustls",
+ "tower",
  "tracing",
  "url",
 ]

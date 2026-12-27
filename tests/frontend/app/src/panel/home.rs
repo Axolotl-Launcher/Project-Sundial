@@ -17,6 +17,7 @@ pub(super) fn home_window(
             cx.new(|cx| RootView::new(startup, window, cx))
         })
     })?;
+    wait_for_accounts(app, &view);
     Ok((VisualTestContext::from_window(handle, app), view))
 }
 
@@ -39,11 +40,32 @@ fn wait_for_account_button(test: &mut VisualTestContext) -> gpui::Bounds<Pixels>
 }
 
 #[cfg(debug_assertions)]
+pub(super) fn wait_for_accounts(app: &TestAppContext, view: &axlauncher_ui::Entity<RootView>) {
+    use std::time::{Duration, Instant};
+
+    // The runtime reads accounts asynchronously after GPUI parks. Until that
+    // read finishes, Home's launch button animates its busy state and quick
+    // play stays disabled, so wait before interacting or measuring idle frames.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        app.run_until_parked();
+        if !app.read(|cx| view.read(cx).accounts.read(cx).account_selection_pending()) {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "initial account read did not finish"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[cfg(debug_assertions)]
 #[test]
-fn welcome_cover_leads_to_the_instance_library_and_discover() -> gpui::Result<()> {
+fn welcome_cover_leads_to_instance_creation_and_discover() -> gpui::Result<()> {
     use crate::panel::shell::Page;
     let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
     let (mut test, view) = home_window(&app, crate::Startup::from_snapshot(snapshot))?;
@@ -72,7 +94,7 @@ fn welcome_cover_leads_to_the_instance_library_and_discover() -> gpui::Result<()
     let action = test.debug_bounds("home-empty-primary").unwrap();
     test.simulate_click(action.center(), gpui::Modifiers::default());
     test.run_until_parked();
-    app.read(|cx| assert!(view.read(cx).instances_page_is_open()));
+    app.read(|cx| assert!(matches!(view.read(cx).page, Page::NewInstance(_))));
     let home = test.debug_bounds("navigate-home").unwrap();
     test.simulate_click(home.center(), gpui::Modifiers::default());
     test.run_until_parked();
@@ -88,7 +110,7 @@ fn welcome_cover_leads_to_the_instance_library_and_discover() -> gpui::Result<()
 #[test]
 fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
     let day = stats::calendar::tests::seed_calendar(&data);
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
@@ -98,7 +120,6 @@ fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
         root.refresh_home(false, cx);
     });
     test.simulate_resize(axlauncher_ui::size(px(1512.), px(1050.)));
-    test.run_until_parked();
     test.update(|w, cx| w.draw(cx).clear(cx));
     assert!(test.debug_bounds("account-capsule").is_none());
     let info = test.debug_bounds("home.section.info").unwrap();
@@ -254,7 +275,7 @@ fn only_the_arrow_opens_the_home_instance_menu() -> gpui::Result<()> {
     use axlauncher_state::profile::{self, Game};
     use axlauncher_storage::{DataDir, DataPath};
     let root = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(root.path())?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
     let profiles = data.path(DataPath::Profiles);
     let first = profile::create(profiles, "First", Game::new("1.21.1"))?;
     let second = profile::create(profiles, "Second", Game::new("1.20.4"))?;
@@ -285,12 +306,19 @@ fn only_the_arrow_opens_the_home_instance_menu() -> gpui::Result<()> {
     assert!(picker.contains(&arrow.center()));
     let play = test.debug_bounds("home-play").unwrap();
     let content = test.debug_bounds("home-instance-content").unwrap();
+    let more = test.debug_bounds("home-instance-more").unwrap();
     assert_eq!(play.size.height, px(48.));
-    assert_eq!(play.left() - content.right(), px(12.));
+    assert_eq!(more.size, axlauncher_ui::size(px(48.), px(48.)));
+    assert_eq!(more.top(), play.top());
+    assert_eq!(more.left() - content.right(), px(12.));
+    assert_eq!(play.left() - more.right(), px(12.));
     assert_eq!(account.size.height, px(56.));
     assert_eq!(content.size.height, play.size.height);
     assert_eq!(content.top(), play.top());
-    assert!((account.center().y - play.center().y).abs() <= px(1.));
+    assert!(
+        (account.center().y - play.center().y).abs() <= px(1.),
+        "Home dock wrapped: {account:?}, {content:?}, {play:?}"
+    );
     for (trigger, label, path) in [
         ("home-instance-arrow", "Second", second),
         ("home-instance-arrow", "First", first),

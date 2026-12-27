@@ -11,7 +11,7 @@ fn with_feed(
     check: impl FnOnce(&TestAppContext, &mut VisualTestContext, &Panel),
 ) -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = axlauncher_storage::DataDir::isolated(root.path())?;
+    let data = axlauncher_storage::DataDir::isolated(root.path())?.with_isolated_accounts();
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
     let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
@@ -23,6 +23,7 @@ fn with_feed(
     })?;
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(size(px(1450.), px(960.)));
+    super::super::super::tests::wait_for_accounts(&app, &view);
     view.update(&mut test, |root, cx| {
         super::super::tests::long_feed(root);
         let feed = &mut root.home.news;

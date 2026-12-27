@@ -21,7 +21,7 @@ fn create_world(instance: &std::path::Path, name: &str) -> std::io::Result<()> {
 #[test]
 fn hovering_a_world_row_reveals_its_play_action() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(root.path())?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
     let instance = profile::create(data.path(DataPath::Profiles), "Hover", Game::new("1.21.1"))?;
     create_world(&instance, "Village")?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
@@ -55,7 +55,7 @@ fn hovering_a_world_row_reveals_its_play_action() -> gpui::Result<()> {
 #[test]
 fn world_rows_pass_the_wheel_to_home_at_the_edge_or_when_the_list_fits() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(root.path())?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
     let profiles = data.path(DataPath::Profiles);
     let instance = profile::create(profiles, "Game", Game::new("1.21.1"))?;
     for name in ["One", "Two", "Three", "Four", "Five"] {

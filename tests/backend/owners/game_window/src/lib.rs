@@ -5,8 +5,10 @@ use super::*;
 
 #[test]
 fn only_game_window_classes_are_accepted() {
+    assert!(game_class("SDL_app"));
     assert!(game_class("GLFW30"));
     assert!(game_class("LWJGL"));
+    assert!(!game_class("SDL_app_helper"));
     assert!(!game_class("SunAwtFrame"));
     assert!(!game_class("ConsoleWindowClass"));
 }

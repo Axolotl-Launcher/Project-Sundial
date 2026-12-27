@@ -3,7 +3,7 @@
 
 //! Minecraft version catalog loading and picker labels.
 
-use axlauncher_core::desktop::launching::{self, MinecraftCatalog, MinecraftVersionKind};
+use axlauncher_core::desktop::launching::{self, MinecraftCatalog};
 use axlauncher_core::desktop::settings::LauncherLanguage;
 use axlauncher_ui::{
     App, AsyncWindowContext, Context, SearchableVec, SharedString, WeakEntity, Window,
@@ -11,7 +11,7 @@ use axlauncher_ui::{
 
 use crate::i18n::{language, text};
 
-use super::{CatalogStatus, Choice, ProfileCreation, nonempty, set_picker};
+use super::{CatalogStatus, Choice, ProfileCreation, choices::category_key, nonempty, set_picker};
 
 impl ProfileCreation {
     pub(super) fn load_minecraft_versions(
@@ -49,6 +49,7 @@ impl ProfileCreation {
                 let items = choices(&catalog, language(cx));
                 set_picker(&self.minecraft, items, &selected, window, cx);
                 self.minecraft_catalog = Some(catalog);
+                self.filter_versions(cx);
                 CatalogStatus::Ready
             }
             Err(error) => CatalogStatus::Failed(error),
@@ -99,20 +100,6 @@ fn initial_value(catalog: &MinecraftCatalog, entered: &str) -> SharedString {
         .unwrap_or_else(|| catalog.latest_release())
         .to_owned()
         .into()
-}
-
-fn category_key(kind: MinecraftVersionKind) -> &'static str {
-    match kind {
-        MinecraftVersionKind::Release => "instances.create.minecraft.type.release",
-        MinecraftVersionKind::Snapshot => "instances.create.minecraft.type.snapshot",
-        MinecraftVersionKind::PreRelease => "instances.create.minecraft.type.pre-release",
-        MinecraftVersionKind::ReleaseCandidate => {
-            "instances.create.minecraft.type.release-candidate"
-        }
-        MinecraftVersionKind::OldBeta => "instances.create.minecraft.type.old_beta",
-        MinecraftVersionKind::OldAlpha => "instances.create.minecraft.type.old_alpha",
-        MinecraftVersionKind::Other => "instances.create.minecraft.type.other",
-    }
 }
 
 #[cfg(test)]

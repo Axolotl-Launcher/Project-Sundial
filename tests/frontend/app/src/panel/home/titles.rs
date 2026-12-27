@@ -10,7 +10,7 @@ use gpui::{Modifiers, MouseMoveEvent, TestAppContext, VisualTestContext, point, 
 #[test]
 fn first_profile_and_last_removal_swap_the_home_surface_in_place() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(root.path())?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data.clone()))?;
     let startup = crate::Startup::from_snapshot(snapshot);
     let instances =
@@ -71,7 +71,7 @@ fn wait_for_count(view: &gpui::Entity<RootView>, test: &mut VisualTestContext, c
 #[test]
 fn title_hit_area_stays_in_the_column_and_releases_the_background() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(root.path())?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
     create_instances(&data)?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
@@ -132,7 +132,7 @@ fn title_hit_area_stays_in_the_column_and_releases_the_background() -> gpui::Res
 #[test]
 fn hovering_the_name_gives_the_column_the_wheel_and_keeps_the_choice_on_exit() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
-    let data = DataDir::isolated(root.path())?;
+    let data = DataDir::isolated(root.path())?.with_isolated_accounts();
     create_instances(&data)?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();

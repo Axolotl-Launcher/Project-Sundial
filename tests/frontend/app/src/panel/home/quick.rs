@@ -21,6 +21,7 @@ use gpui::{Bounds, Modifiers, Pixels, TestAppContext, VisualTestContext, Window}
 use super::*;
 
 fn with_home(data: DataDir, check: impl FnOnce(&mut VisualTestContext, Entity<RootView>)) {
+    let data = data.with_isolated_accounts();
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data)).unwrap();
     let app = TestAppContext::single();
     let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
@@ -33,7 +34,7 @@ fn with_home(data: DataDir, check: impl FnOnce(&mut VisualTestContext, Entity<Ro
     .unwrap();
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(axlauncher_ui::size(px(1250.), px(1050.)));
-    test.run_until_parked();
+    super::super::tests::wait_for_accounts(&app, &view);
     test.update(|w, cx| w.draw(cx).clear(cx));
     check(&mut test, view);
     app.quit();
@@ -55,11 +56,32 @@ fn world_action_button(
 ) -> Option<(Bounds<Pixels>, Option<bool>)> {
     accessibility_snapshots(window)
         .into_iter()
-        .find(|n| n.path().last() == Some(&ElementId::from(action)) && n.path().contains(id))
+        .find(|n| {
+            n.visible()
+                && n.path().last() == Some(&ElementId::from(action))
+                && n.path().contains(id)
+        })
         .map(|n| (n.bounds(), n.disabled()))
 }
 
-fn click_world(test: &mut VisualTestContext, owner: &Path, action: &'static str) {
+fn click_world(
+    test: &mut VisualTestContext,
+    view: &Entity<RootView>,
+    owner: &Path,
+    action: &'static str,
+) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while view.read_with(test, |root, cx| {
+        root.accounts.read(cx).account_selection_pending()
+    }) {
+        assert!(
+            Instant::now() < deadline,
+            "initial account read did not finish"
+        );
+        test.run_until_parked();
+        std::thread::yield_now();
+    }
+    test.update(|window, cx| window.draw(cx).clear(cx));
     let target = Destination::world("Village").unwrap();
     let id = ElementId::Name(format!("quick-{}-{:?}", owner.display(), target.arguments()).into());
     let row = test.debug_bounds("home-quick-content").unwrap();
@@ -106,8 +128,12 @@ fn worlds_are_the_default_and_follow_the_selected_instance() {
             assert!(matches!(root.entries().as_slice(), [Entry::World(owner, _)] if owner.name() == "Second"));
         });
         test.run_until_parked();
-        click_world(test, &second, "quick-play");
+        click_world(test, &view, &second, "quick-play");
+        // With no account, the launch flow selects the target before opening account setup.
         assert!(view.read_with(test, |root, _| root.instances.is_selected(&second)));
+        assert!(view.read_with(test, |root, cx| {
+            root.accounts.read(cx).dialog_step().is_some()
+        }));
     });
 }
 
@@ -205,7 +231,7 @@ fn shared_saves_appear_once_and_offer_only_versions_using_that_directory() {
         });
         test.run_until_parked();
         assert_eq!(view.read_with(test, |panel, _| panel.entries().len()), 1);
-        click_world(test, &owner, "choose-world-instance");
+        click_world(test, &view, &owner, "choose-world-instance");
         let row = version_item(test);
         test.simulate_mouse_move(row.center(), None, Modifiers::default());
         test.run_until_parked();

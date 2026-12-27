@@ -30,10 +30,11 @@ pub struct RangeRequest<'a> {
     pub if_range: Option<&'a [u8]>,
 }
 
-/// The interval the server returned and the full size of the representation.
+/// The interval returned by a partial response.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResponseRange {
     pub interval: ByteRange,
+    /// Advisory representation size from Content-Range. Zero means unknown.
     pub total: u64,
 }
 
@@ -52,6 +53,7 @@ pub struct DownloadRepresentation {
 
 /// Response metadata and the body to consume incrementally.
 pub struct DownloadResponse<Body> {
+    /// Advisory body length. The caller must verify the received bytes.
     pub length: Option<u64>,
     pub range: Option<ResponseRange>,
     pub representation: Option<DownloadRepresentation>,
