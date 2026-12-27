@@ -204,7 +204,8 @@ impl RootView {
         let measured = self.home.titles.height.clone();
         let viewport = TitleViewport::new(measured.get(), height, pitch);
         let visible = viewport.visible_end(position, entries.len());
-        if self.home.titles.open {
+        let open = self.home.titles.open;
+        if open {
             let end = visible.clamp(index + 2, index + 5).min(entries.len());
             self.preload_nearby_art(&entries[..end], index);
         }
@@ -225,9 +226,10 @@ impl RootView {
         let choices = rows.map(|(slot, entry)| {
             let distance = slot as f32 - position;
             let (top, depth) = viewport.row(distance, above, pitch, approach);
-            let row = frame.row(entry.name(), size, distance, top, depth, cx);
             let step = slot as i32 - index as i32;
-            let choice = Self::title_choice(row, entry, step, self.home.titles.open, cx);
+            let selected = open && step == 0;
+            let row = frame.row(entry.name(), size, distance, (top, depth), selected, cx);
+            let choice = Self::title_choice(row, entry, step, open, cx);
             (depth > 0., choice)
         });
         place_titles(column, approach, choices)
@@ -284,12 +286,12 @@ impl Frame {
         name: &str,
         size: Pixels,
         distance: f32,
-        y: Pixels,
-        depth: f32,
+        (y, depth): (Pixels, f32),
+        keep_sharp: bool,
         cx: &axlauncher_ui::App,
     ) -> Div {
         let focus = (1. - distance.abs()).max(0.);
-        let blur = if cx.reduce_motion() {
+        let blur = if keep_sharp || cx.reduce_motion() {
             0.
         } else {
             (0.42 * (1. - self.reveal)).max(depth)
@@ -363,7 +365,7 @@ fn title_text(name: &str, size: Pixels, blur: f32, soft: bool) -> Div {
     };
     let radius = size * blur;
     if radius < px(0.5) {
-        return label();
+        return label().debug_selector(move || format!("home-title-sharp-{name}"));
     }
     let mut samples = div()
         .absolute()

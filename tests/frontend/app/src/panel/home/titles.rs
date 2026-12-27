@@ -231,7 +231,12 @@ fn check_motion(app: &TestAppContext, test: &mut VisualTestContext, view: &gpui:
             window.draw(cx).clear(cx);
         });
     };
-    frame(test, 600);
+    frame(test, 60);
+    assert!(test.debug_bounds("home-title-sharp-Alpha").is_some());
+    assert!(test.debug_bounds("home-title-row-2").is_some());
+    assert!(test.debug_bounds("home-title-sharp-Charlie").is_none());
+    frame(test, 540);
+    assert!(test.debug_bounds("home-title-sharp-Charlie").is_some());
     assert!(test.debug_bounds("home-quick-content").is_none());
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     while !view.read_with(test, |root, _| {
