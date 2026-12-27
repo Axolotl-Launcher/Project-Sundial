@@ -143,20 +143,34 @@ impl Network for Recorder {
         true
     }
 }
+
+async fn first_warmups(size: Option<u64>, rate: Option<std::num::NonZeroU64>) -> Vec<String> {
+    let engine = DownloadEngine::default();
+    engine.set_speed_limit(rate);
+    let recorder = Recorder(std::cell::RefCell::default());
+    let mut set = Candidates::new(DownloadJob { size, ..job() }, true);
+    let r = resources(&engine);
+    let w = Arc::default();
+    let lane = crate::engine::rescue::LaneFiles::default();
+    let mut task = Box::pin(set.run(&r, &recorder, None, &w, &lane));
+    assert!(futures::poll!(&mut task).is_pending());
+    recorder.0.take()
+}
+
 #[tokio::test]
 async fn only_the_ready_primary_is_warmed_without_a_speed_cap() {
-    let engine = DownloadEngine::default();
-    let recorder = Recorder(std::cell::RefCell::default());
-    for rate in [None, std::num::NonZeroU64::new(4096)] {
-        engine.set_speed_limit(rate);
-        let mut set = Candidates::new(job(), true);
-        let r = resources(&engine);
-        let w = Arc::default();
-        let lane = crate::engine::rescue::LaneFiles::default();
-        let mut task = Box::pin(set.run(&r, &recorder, None, &w, &lane));
-        assert!(futures::poll!(&mut task).is_pending());
-    }
-    assert_eq!(recorder.0.take(), [OFFICIAL]);
+    assert_eq!(first_warmups(None, None).await, [OFFICIAL]);
+    assert!(
+        first_warmups(None, std::num::NonZeroU64::new(4096))
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn single_stream_files_do_not_queue_behind_a_speculative_head() {
+    assert!(first_warmups(Some(1 << 20), None).await.is_empty());
+    assert_eq!(first_warmups(Some((1 << 20) + 1), None).await, [OFFICIAL]);
 }
 
 #[test]
