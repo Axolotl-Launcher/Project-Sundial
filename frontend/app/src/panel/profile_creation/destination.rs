@@ -4,7 +4,6 @@
 use std::path::PathBuf;
 
 use axlauncher_core::desktop::bootstrap::DataRoot;
-use axlauncher_core::desktop::data::GameSelection;
 use axlauncher_core::desktop::events::EventView;
 use axlauncher_core::desktop::installation::{
     InstallEvent, InstallRequest, InstallState, InstallTarget, InstallTerminal,
@@ -17,7 +16,7 @@ use axlauncher_ui::{
 };
 use tokio::sync::mpsc;
 
-use super::{super::RootView, BrowseCreationDirectory, ProfileCreation};
+use super::{super::RootView, BrowseCreationDirectory, ProfileCreation, ProfileRequested};
 use crate::event_subscriptions::{LatestSubscription, subscribe_event, subscribe_latest};
 use crate::i18n::tr;
 use crate::ui_scheduler::submit_window_reply;
@@ -189,14 +188,16 @@ impl RootView {
 }
 
 impl RootView {
-    pub(in crate::panel) fn install_new_instance(
+    pub(in crate::panel) fn create_profile(
         &mut self,
-        root: Option<MinecraftRoot>,
-        name: String,
-        game: &GameSelection,
+        _: Entity<ProfileCreation>,
+        profile: &ProfileRequested,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some((data, target)) = self.paths.as_ref().zip(InstallTarget::for_creation(game))
+        let Some((data, target)) = self
+            .paths
+            .as_ref()
+            .zip(InstallTarget::for_creation(&profile.game))
         else {
             self.show_operation_error(tr(cx, "instances.create.loader.unsupported"));
             cx.notify();
@@ -224,6 +225,8 @@ impl RootView {
         self.profile_creation.update(cx, |form, cx| {
             form.set_progress(Some(InstallState::Preparing), cx)
         });
+        let root = profile.root.clone();
+        let name = profile.name.clone();
         let input = name.clone();
         let task = cx.background_spawn(async move {
             match root {

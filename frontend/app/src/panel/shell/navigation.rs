@@ -77,12 +77,6 @@ impl Navigation {
     }
 }
 
-impl Page {
-    fn is_workflow(self) -> bool {
-        matches!(self, Self::InstanceUpgrade(_) | Self::InstanceExport(_))
-    }
-}
-
 impl EventEmitter<Page> for RootView {}
 
 impl RootView {
@@ -167,6 +161,7 @@ impl RootView {
     pub(super) fn selected_page(&self) -> Page {
         match self.navigation.pending.map_or(self.page, |(page, _)| page) {
             Page::Article => Page::Home,
+            Page::NewInstance(origin) => origin.into(),
             Page::InstanceContent(_) | Page::InstanceUpgrade(_) | Page::InstanceExport(_) => {
                 Page::Instances
             }
@@ -218,6 +213,7 @@ impl RootView {
         }
         match self.page {
             Page::Article => self.navigate(Page::Home, window, cx),
+            Page::NewInstance(origin) => self.navigate(origin.into(), window, cx),
             Page::InstanceContent(_) => self.navigate(Page::Instances, window, cx),
             Page::InstanceUpgrade(_) | Page::InstanceExport(_) => self.leave_workflow(window, cx),
             Page::Lab if self.lab.read(cx).tool_title(cx).is_some() => {
@@ -267,6 +263,8 @@ impl RootView {
     ) {
         use motion::PageSlide::{Back, Forward, Up};
         let (slide, wait_for_exit) = match (self.page, page) {
+            (Page::NewInstance(_), _) => (Back, true),
+            (_, Page::NewInstance(_)) => (Forward, true),
             (from, _) if from.is_workflow() => (Back, true),
             (_, to) if to.is_workflow() => (Forward, true),
             (Page::Article, Page::Home) | (Page::InstanceContent(_), Page::Instances) => {
