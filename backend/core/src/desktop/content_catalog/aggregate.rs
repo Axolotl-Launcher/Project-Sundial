@@ -7,8 +7,8 @@ use axlauncher_content_names::NameIndex;
 use futures::future::join_all;
 
 use super::{
-    Cursor, DataRoot, Lookup, PAGE_SIZE, Page, PageCursor, ProjectKind, ProjectSummary, Provider,
-    SOURCE_TIMEOUT, SearchOrder, SearchScope, SearchTarget,
+    Cursor, DataRoot, Lookup, PAGE_SIZE, Page, PageCursor, ProjectSummary, Provider,
+    SOURCE_TIMEOUT, SearchOrder, SearchRequest,
     identity::PairMap,
     model::{Pending, SearchCursor, SourceWindow, Take},
     names,
@@ -22,14 +22,6 @@ const WINDOW: usize = PAGE_SIZE as usize;
 const MAX_WINDOWS_PER_PAGE: usize = 2;
 /// A long jump yields a resumable cursor between pages.
 const MAX_PAGES_PER_LOOKUP: usize = 8;
-
-pub(super) struct SearchRequest {
-    pub scope: SearchScope,
-    pub target: Option<SearchTarget>,
-    pub term: String,
-    pub kind: ProjectKind,
-    pub order: SearchOrder,
-}
 
 trait SourceFetch {
     async fn search(
@@ -78,7 +70,7 @@ async fn search_page(
     cf_configured: bool,
     pairs: Arc<PairMap>,
 ) -> Result<Lookup, String> {
-    if request.term.trim().is_empty() {
+    if request.order == SearchOrder::Automatic && request.term.trim().is_empty() {
         request.order = SearchOrder::Downloads;
     }
     let rewritten = names.map_or_else(
@@ -86,7 +78,7 @@ async fn search_page(
         |names| names.rewrite(&request.term),
     );
     let (mut cursor, windows) = match cursor {
-        Some(cursor) => (cursor.into_search()?, 0),
+        Some(cursor) => (cursor.resume_search(&mut request)?, 0),
         None => (
             first_window(&request, &rewritten, names, cf_configured, pairs, fetch).await?,
             1,
@@ -117,7 +109,7 @@ async fn search_page(
     }
     let (number, end) = cursor.position();
     let offset = end - items.len();
-    let (next, sources, total) = cursor.finish(&mut items);
+    let (next, sources, total) = cursor.finish(request, &mut items);
     Ok(Lookup::Search {
         page: Page { items, next },
         sources,

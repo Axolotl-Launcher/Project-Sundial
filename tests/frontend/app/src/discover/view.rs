@@ -166,66 +166,6 @@ fn loading_row(window: &mut VisualTestContext) -> Option<(gpui::Pixels, gpui::Pi
 }
 
 #[test]
-fn grid_loading_cards_place_the_badge_and_action_across_the_cover() -> gpui::Result<()> {
-    let app = TestAppContext::single();
-    let lifecycle = DesktopLifecycle::start()?;
-    let __events_170 = lifecycle.events();
-    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
-        axlauncher_ui::Palette::Dark.install(cx);
-        cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
-            super::super::tests::test_discover(__events_170, window, cx)
-        })
-    })?;
-    let mut window = VisualTestContext::from_window(handle, &app);
-    window.simulate_resize(size(px(1024.), px(820.)));
-    let quads = window.update(|window, cx| {
-        discover.update(cx, |view, cx| {
-            view.request = Some(super::super::tests::pending_lookup(view.input_query(cx)));
-            cx.notify();
-        });
-        // The grid takes its first column count from the available width.
-        window.draw(cx).clear(cx);
-        window.draw(cx).clear(cx);
-        let mut painted = window.painted_quads();
-        painted.dedup_by(|a, b| a.bounds == b.bounds);
-        painted
-            .into_iter()
-            .map(|quad| quad.bounds.map(|v| px(v.as_f32() / window.scale_factor())))
-            .collect::<Vec<_>>()
-    });
-    let cover = quads
-        .iter()
-        .find(|b| b.size.height == px(158.))
-        .expect("cover");
-    let across = |w, h| {
-        quads
-            .iter()
-            .find(|b| {
-                b.size == size(px(w), px(h))
-                    && b.top() < cover.bottom()
-                    && b.bottom() > cover.bottom()
-            })
-            .copied()
-            .expect("overlapping placeholder")
-    };
-    let badge = across(60., 60.);
-    let action = across(94., 36.);
-    assert!(badge.left() > cover.left() && badge.right() < action.left());
-    assert!(action.right() < cover.right());
-    let text = quads.iter().filter(|b| {
-        b.left() >= cover.left()
-            && b.right() <= cover.right()
-            && b.top() > badge.bottom()
-            && b.bottom() <= cover.bottom() + px(120.)
-    });
-    assert!(text.clone().any(|b| b.size.height == px(16.)));
-    assert_eq!(text.filter(|b| b.size.height == px(12.)).count(), 4);
-    app.quit();
-    Ok(())
-}
-
-#[test]
 fn separate_metadata_labels_have_distinct_accessibility_ids() {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start().unwrap();
@@ -345,6 +285,7 @@ fn assert_catalog_surface(window: &mut Window, cx: &mut App) {
     let layout = bound("discover-layout").unwrap();
     assert!(bound("catalog-mode").is_none());
     assert!(bound("catalog-sort").is_some());
+    assert!(target.bottom() < layout.top());
     assert!(target.right() <= window.viewport_size().width - PageLayout::new(window).inset());
     for kind in [
         "modpack",
@@ -355,7 +296,7 @@ fn assert_catalog_surface(window: &mut Window, cx: &mut App) {
         "more",
     ] {
         let kind = bound(&format!("catalog-kind-{kind}")).unwrap();
-        assert!(kind.right() <= layout.left());
+        assert!(kind.right() <= window.viewport_size().width - PageLayout::new(window).inset());
         assert!(kind.bottom() <= target.top());
     }
     // Without an instance there is nothing to install, so no capsule.

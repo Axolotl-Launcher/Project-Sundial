@@ -265,6 +265,9 @@ pub struct ProjectHit {
     pub client_side: Option<String>,
     pub server_side: Option<String>,
     pub date_modified: Option<String>,
+    pub date_created: Option<String>,
+    #[serde(default)]
+    pub categories: Vec<String>,
     pub featured_gallery: Option<String>,
     #[serde(default)]
     pub gallery: Vec<String>,
