@@ -373,3 +373,6 @@ fn a_missing_cold_stream_and_a_moving_one_get_different_probe_windows() {
 
 #[path = "startup/samples.rs"]
 mod samples;
+
+#[path = "startup/delayed.rs"]
+mod delayed;

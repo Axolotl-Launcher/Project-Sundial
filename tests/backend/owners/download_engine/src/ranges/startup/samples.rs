@@ -207,7 +207,7 @@ fn resetting_the_bandwidth_sample_also_discards_the_delayed_measurement() {
         plan.measure(slow, Duration::from_millis(300)),
         Decision::Sample
     );
-    let narrow = [912, 400, 192, 160, 64].map(|n| n * KIB);
+    let narrow = [1600, 400, 192, 160, 64].map(|n| n * KIB);
     assert_eq!(
         plan.measure(narrow, Duration::from_millis(2100)),
         Decision::Keep

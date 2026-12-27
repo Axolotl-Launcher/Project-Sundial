@@ -9,6 +9,8 @@ use super::{Profile, schedule::Schedule, segments::Segments};
 use crate::transfer::SegmentActivity;
 use axlauncher_network_spi::ByteRange;
 
+mod delayed;
+
 const GROUP: usize = 5;
 const QUICK: usize = 8;
 const KIB: u64 = 1024;
@@ -30,7 +32,7 @@ pub(super) struct Opening {
     total: u64,
     size: usize,
     previous: [u64; 2],
-    delayed: Option<(Duration, [u64; GROUP])>,
+    delayed: Option<delayed::Baseline>,
 }
 
 pub(super) fn opening(profile: &Profile, total: u64, count: usize) -> Schedule {
@@ -235,40 +237,6 @@ impl Opening {
             self.total / fastest / 2
         };
         Decision::Expand(slots.clamp((self.size * 2) as u64, self.width as u64) as usize)
-    }
-
-    // Late handshakes can skew cumulative progress for the whole opening.
-    // Take one more measurement from a common starting time before giving
-    // up on a slow group. A shared path already making progress stays put.
-    fn measure(&mut self, moved: [u64; GROUP], elapsed: Duration) -> Decision {
-        let decision = self.classify(moved, elapsed);
-        let fastest = moved[0].max(moved[1]);
-        let slow = decision == Decision::Reuse && fastest < 1024 * KIB && self.width >= 32;
-        if slow && self.delayed.is_none() {
-            self.delayed = Some((elapsed, moved));
-            return Decision::Sample;
-        }
-        let Some((at, baseline)) = self.delayed else {
-            return decision;
-        };
-        if matches!(decision, Decision::Expand(_)) {
-            // Extra sampling time must not count as extra throughput.
-            let scale = (at.as_secs_f64() / elapsed.as_secs_f64()).max(0.5);
-            return self.expand((fastest as f64 * scale) as u64, false);
-        }
-        let interval = elapsed - at;
-        if interval < Duration::from_millis(900) {
-            return Decision::Sample;
-        }
-        let gains = std::array::from_fn(|i| moved[i].saturating_sub(baseline[i]));
-        if let expand @ Decision::Expand(_) = self.classify(gains, elapsed) {
-            return expand;
-        }
-        if interval >= Duration::from_millis(1800) {
-            Decision::Reuse
-        } else {
-            Decision::Sample
-        }
     }
 
     fn classify(self, [head, warm, a, b, c]: [u64; GROUP], elapsed: Duration) -> Decision {
