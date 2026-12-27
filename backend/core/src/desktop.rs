@@ -8,6 +8,8 @@ use std::num::NonZeroU16;
 
 #[path = "desktop/accounts/service.rs"]
 pub mod accounts;
+#[path = "ai_server.rs"]
+pub mod ai_server;
 #[path = "bootstrap.rs"]
 pub mod bootstrap;
 pub mod content_catalog;

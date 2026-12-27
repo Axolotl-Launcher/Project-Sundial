@@ -34,7 +34,7 @@ impl RootView {
         options: DownloadOptions,
         cx: &mut Context<'_, Self>,
     ) {
-        self.download_debug.update(cx, |debug, cx| {
+        self.debug.download_debug.update(cx, |debug, cx| {
             debug.configure(self.paths.clone(), options, cx)
         });
     }

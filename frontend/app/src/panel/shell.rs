@@ -287,12 +287,13 @@ impl RootView {
             Page::Accounts => vec![self.accounts.clone().into_any_element()],
             Page::Settings => vec![self.settings_page(window, cx).into_any_element()],
             #[cfg(feature = "dev-tools")]
-            Page::ComponentPreview => vec![self.component_preview.clone().into_any_element()],
+            Page::ComponentPreview => vec![self.debug.component_preview.clone().into_any_element()],
             #[cfg(feature = "dev-tools")]
             Page::Debug => vec![
-                self.content_debug.clone().into_any_element(),
+                self.debug.content_debug.clone().into_any_element(),
                 self.render_launch(cx),
                 self.render_download_debug(cx),
+                super::ai_server_debug::render_group(self.debug.ai_server_debug.clone(), cx),
                 self.render_activity(cx),
             ],
         }
@@ -307,7 +308,7 @@ impl RootView {
                     .text_sm()
                     .text_color(muted),
             )
-            .child(self.download_debug.clone())
+            .child(self.debug.download_debug.clone())
             .into_any_element()
     }
 }

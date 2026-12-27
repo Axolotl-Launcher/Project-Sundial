@@ -19,6 +19,7 @@ in `state` for Java preferences.
 | Partial download registry | `partial-downloads.json` under the machine cache | `DataDir::path(DataPath::PartialDownloads)` and `Document::PartialDownloads` |
 | Partial file and range journal | `<destination>.axl-part` and `<destination>.axl-part.json` beside the destination | `ManagedFile::PartialDownload` and `ManagedFile::PartialDownloadJournal` |
 | Shared content metadata cache | `content.db` under the machine cache | `DataDir::path(DataPath::ContentIndex)` |
+| AI catalog cache | `index.json`, `manifest.json` and `providers/<id>.json` under `<cache>/ai-server` | `DataDir::path(DataPath::AiServer)` and `ManagedFile::AiServerManifest`, `ManagedFile::AiServerIndex`, `ManagedFile::AiServerProvider` |
 | Managed Java runtimes | `meta/runtimes` under the workspace | `DataDir::path(DataPath::JavaVersions)` |
 | Minecraft instance content | `AXLauncher/content-cache` and `AXLauncher/content-staging` under the physical game directory | `minecraft_instances::ContentLocation` and `ManagedFile` |
 | Modpack file ownership | `.axlpack` in a workspace profile or `AXLauncher/pack-lock.json` in an isolated Minecraft version | `ManagedFile::InstancePackLock` and `ManagedFile::MinecraftPackLock` |

@@ -168,6 +168,9 @@ pub enum ManagedFile<'name> {
     WorldIcon,
     ContentNamesSource,
     ContentNamesArchive,
+    AiServerManifest,
+    AiServerIndex,
+    AiServerProvider(&'name str),
     /// The verified names database identity, beside the database itself.
     DownloadBatchOutput(usize),
     RuntimeStaging,
@@ -233,11 +236,13 @@ impl ManagedFile<'_> {
             Self::WorldSession => directory.join("session.lock"),
             Self::InstanceSaves => directory.join("saves"),
             Self::WorldDataPacks => directory.join("datapacks"),
-            Self::ContentNamesSource => directory.join("data/names.sqlite3"),
-            Self::ContentNamesArchive => directory.join("content-names.sqlite3.xz"),
+            Self::ContentNamesSource | Self::ContentNamesArchive => names_path(self, directory),
             Self::RuntimeStaging => directory.join(".axlauncher-staging"),
             Self::RuntimePackedObject(name) => packed_object(directory, name),
             Self::DownloadBatchOutput(line) => directory.join(format!("{line}.bin")),
+            Self::AiServerManifest => directory.join("manifest.json"),
+            Self::AiServerIndex => directory.join("index.json"),
+            Self::AiServerProvider(id) => directory.join("providers").join(format!("{id}.json")),
         }
     }
 }
@@ -263,6 +268,14 @@ fn offline_skin_pack(directory: &Path) -> PathBuf {
     ManagedFile::InstanceResourcePacks
         .path(directory)
         .join("Axolotl-Offline-Skin.zip")
+}
+
+fn names_path(file: ManagedFile<'_>, directory: &Path) -> PathBuf {
+    if matches!(file, ManagedFile::ContentNamesSource) {
+        directory.join("data/names.sqlite3")
+    } else {
+        directory.join("content-names.sqlite3.xz")
+    }
 }
 
 fn packed_object(directory: &Path, name: &str) -> PathBuf {

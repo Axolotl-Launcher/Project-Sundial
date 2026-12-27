@@ -78,7 +78,7 @@ impl RootView {
             return;
         };
         let reply = preflight(job, &self.events, session);
-        self.inspection.track(cx.spawn(async move |view, cx| {
+        self.debug.inspection.track(cx.spawn(async move |view, cx| {
             let output = reply.await.map_err(|error| error.to_string());
             let _ = view.update(cx, |view, cx| view.finish_inspection(output, cx));
         }));
@@ -90,7 +90,7 @@ impl RootView {
         output: Result<LaunchPreflight, String>,
         cx: &mut Context<'_, Self>,
     ) {
-        self.inspection.finish(output);
+        self.debug.inspection.finish(output);
         cx.notify();
     }
 }
