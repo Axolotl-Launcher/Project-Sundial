@@ -124,3 +124,53 @@ fn late_connections_can_still_expand_with_one_record_of_skew() {
         Decision::Expand(29)
     );
 }
+
+#[test]
+fn peers_that_started_after_the_baseline_can_still_prove_a_cap() {
+    // At least two cold peers were waiting for headers at the first
+    // measurement. Their gains only matched after the next two ticks.
+    for (mib, width, before, later, after, expected) in [
+        (
+            16,
+            32,
+            [671520, 343832, 0, 0, 0],
+            [1195808, 638744, 179992, 32537, 32538],
+            [1638176, 1097496, 605976, 360217, 360218],
+            18,
+        ),
+        (
+            64,
+            64,
+            [868126, 114455, 0, 0, 0],
+            [1310494, 392983, 147224, 130840, 65304],
+            [1736478, 622359, 540440, 392984, 343832],
+            64,
+        ),
+    ] {
+        let mut plan = Opening::new(&policy(width), mib * MIB).unwrap();
+        for (ms, moved, result) in [
+            (2100, before, Decision::Sample),
+            (2700, later, Decision::Sample),
+            (3599, after, Decision::Sample),
+            (3600, after, Decision::Expand(expected)),
+        ] {
+            assert_eq!(plan.measure(moved, Duration::from_millis(ms)), result);
+        }
+    }
+}
+
+#[test]
+fn a_second_measurement_cannot_extend_the_window_or_split_on_a_shared_burst() {
+    let mut plan = Opening::new(&policy(64), 32 * MIB).unwrap();
+    for (ms, moved, result) in [
+        (2100, [800, 192, 64, 0, 0], Decision::Sample),
+        (2700, [1280, 500, 192, 96, 32], Decision::Sample),
+        (3600, [1936, 1124, 544, 432, 64], Decision::Sample),
+        (3900, [1936, 1124, 544, 432, 64], Decision::Keep),
+    ] {
+        assert_eq!(
+            plan.measure(moved.map(|n| n * KIB), Duration::from_millis(ms)),
+            result
+        );
+    }
+}

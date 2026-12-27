@@ -223,7 +223,13 @@ gain. Together the three cold peers must also gain at least two thirds
 as many bytes as the leading pair. Allow one TLS record at each
 boundary. Otherwise keep those streams intact to leave room for
 acknowledgements.
-An uneven group with slower leaders can still reuse idle connections.
+If at least two cold streams had not delivered any bytes at the
+baseline and a leader reaches 1 MiB, record a second baseline 600 to
+900 ms later. When the first comparison fails, a gain above 320 KiB
+over at least 900 ms from this later sample can still qualify under
+the same peer checks. Keep the original deadline and any earlier
+expansion. An uneven group with slower leaders can still reuse idle
+connections.
 
 Stop sampling when an original member finishes. Discard the baseline
 when a bandwidth cap interrupts the measurement.

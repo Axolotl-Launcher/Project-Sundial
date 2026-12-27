@@ -12,6 +12,7 @@ const INTERVAL: Duration = Duration::from_millis(900);
 pub(super) struct Baseline {
     at: Duration,
     moved: [u64; GROUP],
+    later: Option<(Duration, [u64; GROUP])>,
 }
 
 impl Opening {
@@ -28,15 +29,19 @@ impl Opening {
             && fastest < 1536 * KIB
             && matches!(decision, Decision::Keep | Decision::Reuse)
         {
-            self.delayed = Some(Baseline { at: elapsed, moved });
+            self.delayed = Some(Baseline {
+                at: elapsed,
+                moved,
+                later: None,
+            });
             return Decision::Sample;
         }
         decision
     }
 
     fn recheck(
-        self,
-        baseline: Baseline,
+        &mut self,
+        mut baseline: Baseline,
         moved: [u64; GROUP],
         elapsed: Duration,
         decision: Decision,
@@ -48,20 +53,47 @@ impl Opening {
             return self.expand((fastest as f64 * scale) as u64, false);
         }
         let interval = elapsed - baseline.at;
+        // When two peers still have no data, the first interval includes
+        // setup time. Save one overlapping sample without moving the
+        // deadline or delaying an expansion on the original evidence.
+        if baseline.later.is_none()
+            && fastest >= 1024 * KIB
+            && (Duration::from_millis(600)..=INTERVAL).contains(&interval)
+            && baseline.moved[2..].iter().filter(|&&n| n == 0).count() >= 2
+        {
+            baseline.later = Some((elapsed, moved));
+            self.delayed = Some(baseline);
+        }
         if interval < INTERVAL {
             return Decision::Sample;
         }
-        let gains = std::array::from_fn(|i| moved[i].saturating_sub(baseline.moved[i]));
+        let since = |start: [u64; GROUP]| {
+            let gains = std::array::from_fn(|i| moved[i].saturating_sub(start[i]));
+            let high = gains.into_iter().max().unwrap_or_default();
+            (gains, high)
+        };
+        let (gains, high) = since(baseline.moved);
         // ACKs can arrive in one burst while the leader is still below
         // one MiB. Do not split on that burst without matching peers.
-        let high = gains.into_iter().max().unwrap_or_default();
-        if fastest >= 1024 * KIB || high > BURST {
-            return self.accelerating(gains, high, interval);
+        if fastest < 1024 * KIB && high <= BURST {
+            return match self.classify(gains, elapsed) {
+                expand @ Decision::Expand(_) => expand,
+                _ if interval < INTERVAL * 2 => Decision::Sample,
+                _ => decision,
+            };
         }
-        match self.classify(gains, elapsed) {
-            expand @ Decision::Expand(_) => expand,
-            _ if interval < INTERVAL * 2 => Decision::Sample,
-            _ => decision,
+        let first = self.accelerating(gains, high, interval);
+        let Some((at, start)) = baseline.later else {
+            return first;
+        };
+        if matches!(first, Decision::Expand(_)) || elapsed - at < INTERVAL {
+            return first;
+        }
+        let (recent, peak) = since(start);
+        if peak > BURST {
+            self.accelerating(recent, peak, interval)
+        } else {
+            first
         }
     }
 
