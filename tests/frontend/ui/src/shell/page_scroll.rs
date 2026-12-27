@@ -104,7 +104,7 @@ fn check_scroll_edges(horizontal: bool) -> kit::Result<()> {
     let bubbled = page.bubbled.clone();
     let (handle, _) = crate::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
-        cx.set_reduce_motion(false);
+        cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, move |_, cx| cx.new(|_| page))
     })?;
     let mut window = kit::VisualTestContext::from_window(handle, &app);
