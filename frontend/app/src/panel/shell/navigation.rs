@@ -365,10 +365,11 @@ impl RootView {
         };
         let exit = self.navigation.pending.map(|(_, slide)| slide);
         let content = self.render_page_content(window, cx);
-        let page = self
-            .navigation
-            .entrance
-            .enter(content, key.clone(), window, cx);
+        let home = self.page == Page::Home;
+        let slide = self.navigation.entrance;
+        let page = slide
+            .enter(content, key.clone(), window, cx)
+            .when(home, |page| page.opacity(1.));
         let (page, finished) =
             motion::exit_page(div().size_full().child(page), key, exit, window, cx);
         if finished {
@@ -382,7 +383,7 @@ impl RootView {
             .bg(cx.theme().background)
             .rounded_tl(PAGE_RADIUS)
             .overflow_hidden()
-            .child(page)
+            .child(page.when(home && exit.is_some(), |p| Self::fade_home_exit(p, cx)))
             .child(
                 div()
                     .absolute()
@@ -392,8 +393,6 @@ impl RootView {
                     .border_l_1()
                     .border_color(cx.theme().sidebar_border),
             )
-            .when(exit.is_some(), |host| {
-                host.child(div().absolute().inset_0().occlude())
-            })
+            .children(exit.map(|_| div().absolute().inset_0().occlude()))
     }
 }

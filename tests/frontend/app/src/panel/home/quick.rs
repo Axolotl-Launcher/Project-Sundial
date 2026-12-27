@@ -101,7 +101,7 @@ fn worlds_are_the_default_and_follow_the_selected_instance() {
 }
 
 #[test]
-fn switching_to_a_saved_world_keeps_the_tabs_in_place() {
+fn quick_controls_follow_the_available_worlds() {
     let tmp = crate::test_tempfile::tempdir().unwrap();
     let data = DataDir::isolated(tmp.path()).unwrap();
     let profiles = data.path(DataPath::Profiles);
@@ -109,13 +109,24 @@ fn switching_to_a_saved_world_keeps_the_tabs_in_place() {
     let saved = profile::create(profiles, "Saved", Game::new("1.21.4")).unwrap();
     village(&saved, 200);
     with_home(data, |test, view| {
-        let mut position = |directory| {
+        let mut show = |directory| {
             view.update(test, |root, cx| root.select_instance(directory, cx));
             test.run_until_parked();
             test.update(|w, cx| w.draw(cx).clear(cx));
-            test.debug_bounds("home-tabs-track").unwrap().origin
+            (
+                test.debug_bounds("home-tabs-track"),
+                test.debug_bounds("quick-all"),
+            )
         };
-        assert_eq!(position(empty), position(saved));
+        assert_eq!(show(empty), (None, None));
+        let (tabs, all) = show(saved);
+        let tabs = tabs.unwrap();
+        assert_eq!(
+            tabs.left(),
+            test.debug_bounds("home-quick-content").unwrap().left()
+        );
+        assert_eq!(tabs.size.height, px(38.));
+        assert!(all.is_none());
     });
 }
 

@@ -151,7 +151,7 @@ impl RootView {
         });
         let (section, width) = g.section(window);
         let size = Grid::new(width);
-        let section = section.gap(GAP).child(news_heading(cx));
+        let section = section.min_h(g.page).gap(GAP).child(news_heading(cx));
         let feed = &self.home.news;
         let section = feed.grid(section, &size, window, cx, toggle, open);
         feed.footer(section, &size, visible, cx, load)

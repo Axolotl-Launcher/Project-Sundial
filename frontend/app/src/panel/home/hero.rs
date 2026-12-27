@@ -4,11 +4,13 @@
 //! Home's first section: the current instance over its cover, with the launch row below.
 
 use axlauncher_core::desktop::instance_model::Instance;
+use axlauncher_ui::kit::base::{ElementExt as _, Presence, Transition};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Context, DesignIcon, Div, Icon, Pixels, TagKind, Window, div, h_flex,
     home_backdrop, library, px, tag, v_flex,
 };
+use std::{path::PathBuf, time::Duration};
 
 use crate::i18n::tr;
 use crate::panel::accounts::{AccountPlacement, account_block};
@@ -22,6 +24,41 @@ pub(in crate::panel) type BrowseResources<V> =
     fn(&mut V, &mut axlauncher_ui::Window, &mut Context<'_, V>);
 
 impl RootView {
+    fn measure_height(measured: &std::cell::Cell<Pixels>, height: Pixels, window: &Window) {
+        if (measured.replace(height) - height).abs() > px(1.) {
+            window.request_animation_frame();
+        }
+    }
+
+    fn previous_art(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Option<(PathBuf, f32)> {
+        let path = self.home.titles.previous.as_ref()?;
+        let entry = self.instances.selected()?;
+        if !self.instance_art_ready(entry) {
+            return Some((path.clone(), 1.));
+        }
+        let id = axlauncher_ui::ElementId::Name(format!("home-art:{}", path.display()).into());
+        let progress = Presence::new(id, true)
+            .transition(Transition::new(Duration::from_millis(220)))
+            .sample(window, cx)
+            .progress;
+        if progress < 1. && !cx.reduce_motion() {
+            return Some((path.clone(), 1. - progress));
+        }
+        self.home.titles.previous = None;
+        None
+    }
+
+    fn foreground_opacity(window: &mut Window, cx: &mut Context<'_, Self>) -> f32 {
+        Presence::new("home-foreground", true)
+            .transition(Transition::new(Duration::from_millis(100)))
+            .sample(window, cx)
+            .progress
+    }
+
     pub(super) fn home_hero(
         &mut self,
         geometry: Geometry,
@@ -31,6 +68,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) -> Div {
         let titles = self.title_frame(window, cx);
+        let art = self.previous_art(window, cx);
         let frame = div()
             .relative()
             .w_full()
@@ -41,10 +79,18 @@ impl RootView {
         let leaving = (1. - progress / 0.55).clamp(0., 1.);
 
         let empty_library = instance.is_none() && self.instances.entries().next().is_none();
+        let previous = art
+            .as_ref()
+            .and_then(|(path, opacity)| Some((self.instances.find(path)?, *opacity)));
+        let overlay = previous
+            .map(|(old, opacity)| (self.instance_cover(old), opacity))
+            .or_else(|| self.loading_cover(instance?, window, cx));
         let frame = frame
             .when_some(instance, |frame, entry| self.track_cover(frame, entry))
+            .when_some(previous, |frame, (old, _)| self.track_cover(frame, old))
             .child(home_backdrop(
                 instance.map(|entry| self.instance_cover(entry)),
+                overlay,
                 empty_library,
                 cx,
             ));
@@ -52,27 +98,24 @@ impl RootView {
             return frame;
         }
         let compact = geometry.inset < super::INSET;
+        let entrance = Self::foreground_opacity(window, cx);
         let content = v_flex()
             .absolute()
             .inset_0()
             .px(geometry.inset)
             .pt(geometry.heading_top())
             .pb(px(if compact { 24. } else { 42. }))
-            .opacity(leaving);
+            .opacity(leaving * entrance);
         let Some(instance) = instance else {
             return frame.child(self.home_empty(content, empty_library, geometry, browse, cx));
         };
-        let previous = titles
-            .previous
-            .as_ref()
-            .and_then(|(path, opacity)| Some((self.instances.find(path)?, *opacity)));
-        let frame = frame.when_some(previous, |frame, (old, opacity)| {
-            self.track_cover(frame, old)
-                .child(home_backdrop(Some(self.instance_cover(old)), false, cx).opacity(opacity))
-        });
         let gap = px(if compact { 28. } else { 64. });
         let quick_play = self.hero_quick_play(compact, titles.reveal, cx);
+        let measured = self.home.titles.height.clone();
         let body = v_flex()
+            .on_prepaint(move |bounds, window, _| {
+                Self::measure_height(&measured, bounds.size.height, window);
+            })
             .relative()
             .flex_1()
             .min_h_0()
@@ -160,12 +203,11 @@ impl RootView {
             }));
         h_flex().items_start().gap_5().child(icon).child(
             v_flex()
-                .opacity(1. - reveal)
                 .min_w_0()
                 .gap_2()
                 .flex_1()
-                .child(self.instance_picker(instance, Placement::Hero(size), cx))
-                .child(tags),
+                .child(self.instance_picker(instance, Placement::Hero(size, reveal), cx))
+                .child(tags.opacity(1. - reveal)),
         )
     }
 

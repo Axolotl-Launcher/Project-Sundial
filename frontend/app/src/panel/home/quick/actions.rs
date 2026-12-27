@@ -59,13 +59,19 @@ impl RootView {
         } else {
             None
         };
-        let action = if target.folder().is_some() {
-            "home.enter"
+        let (action, tone) = if target.folder().is_some() {
+            ("home.enter", library::Tone::Primary)
         } else {
-            "home.join"
+            ("home.join", library::Tone::Strong)
         };
         let source = Source::new(instance);
-        library::button("quick-play", library::Tone::Strong, cx)
+        let button = library::button("quick-play", tone, cx);
+        let button = if target.folder().is_some() {
+            button.min_w(px(92.))
+        } else {
+            button
+        };
+        button
             .icon(DesignIcon::Play)
             .label(tr(cx, action))
             .rounded_full()

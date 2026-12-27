@@ -166,7 +166,6 @@ impl Geometry {
         let width = layout.content_width() + layout.inset() * 2. - inset * 2.;
         let section = v_flex()
             .w_full()
-            .min_h(self.page)
             .flex_shrink_0()
             .pt(sticky::HEIGHT + px(36.))
             .px(inset)
@@ -190,6 +189,19 @@ impl Geometry {
 }
 
 impl RootView {
+    pub(super) fn fade_home_exit(mut page: Div, cx: &axlauncher_ui::App) -> Div {
+        // GPUI applies inherited opacity to each layer, which weakens the cover wash.
+        let opacity = page.style().opacity.take().unwrap_or(1.);
+        let shade = cx.theme().background.opacity(1. - opacity);
+        page.child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded_tl(axlauncher_ui::PAGE_RADIUS)
+                .bg(shade),
+        )
+    }
+
     fn home_preferences(&self) -> HomePreferences {
         self.settings.as_ref().map(|s| s.home()).unwrap_or_default()
     }

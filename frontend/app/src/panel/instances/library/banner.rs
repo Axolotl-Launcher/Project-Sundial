@@ -39,6 +39,32 @@ impl RootView {
         self.library.art.cover(entry)
     }
 
+    pub(in crate::panel) fn loading_cover(
+        &self,
+        entry: &Instance,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> Option<(axlauncher_ui::Img, f32)> {
+        use axlauncher_ui::kit::base::{Transition, transition};
+        let loaded = self
+            .library
+            .art
+            .state(entry, InstanceArt::Cover)
+            .is_some_and(|state| !state.busy());
+        let key = axlauncher_ui::ElementId::Name(
+            format!("home-cover:{}", entry.location().directory().display()).into(),
+        );
+        let amount = transition(
+            key,
+            f32::from(loaded),
+            Transition::new(std::time::Duration::from_millis(220)),
+            window,
+            cx,
+        );
+        (loaded && amount < 1. && !cx.reduce_motion())
+            .then(|| (super::artwork_cache::Artwork::fallback(entry), 1. - amount))
+    }
+
     pub(in crate::panel) fn track_cover<E: axlauncher_ui::ParentElement>(
         &self,
         tile: E,

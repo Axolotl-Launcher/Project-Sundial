@@ -250,7 +250,7 @@ fn check_feed_scroll(
 
 #[cfg(debug_assertions)]
 #[test]
-fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
+fn only_the_arrow_opens_the_home_instance_menu() -> gpui::Result<()> {
     use axlauncher_state::profile::{self, Game};
     use axlauncher_storage::{DataDir, DataPath};
     let root = crate::test_tempfile::tempdir()?;
@@ -277,13 +277,12 @@ fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
     });
     let account = wait_for_account_button(&mut test);
     let picker = test.debug_bounds("home-instance-picker").unwrap();
-    assert_tab_alignment(&mut test);
+    assert!(test.debug_bounds("home-tabs-track").is_none());
     let arrow = test.debug_bounds("home-instance-arrow").unwrap();
     let name = test.debug_bounds("home-instance-name").unwrap();
     assert!(arrow.size.width >= px(44.));
-    assert!(name.left() - picker.left() >= px(12.));
-    assert!(name.top() - picker.top() >= px(5.));
-    assert!(picker.right() - arrow.right() >= px(7.));
+    assert!(name.right() < picker.left());
+    assert!(picker.contains(&arrow.center()));
     let play = test.debug_bounds("home-play").unwrap();
     let content = test.debug_bounds("home-instance-content").unwrap();
     assert_eq!(play.size.height, px(48.));
@@ -293,21 +292,13 @@ fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
     assert_eq!(content.top(), play.top());
     assert!((account.center().y - play.center().y).abs() <= px(1.));
     for (trigger, label, path) in [
-        ("home-instance-name", "Second", second),
+        ("home-instance-arrow", "Second", second),
         ("home-instance-arrow", "First", first),
     ] {
         switch_via_picker(&mut test, &view, trigger, label, &path);
     }
     app.quit();
     Ok(())
-}
-
-#[cfg(debug_assertions)]
-fn assert_tab_alignment(test: &mut VisualTestContext) {
-    let tabs = test.debug_bounds("home-tabs-track").unwrap();
-    let rows = test.debug_bounds("home-quick-content").unwrap();
-    assert_eq!(tabs.left(), rows.left());
-    assert_eq!(tabs.size.height, px(38.));
 }
 
 #[cfg(debug_assertions)]

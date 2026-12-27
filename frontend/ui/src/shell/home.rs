@@ -5,6 +5,7 @@
 
 use std::sync::{Arc, LazyLock};
 
+use crate::prelude::FluentBuilder;
 use crate::{
     ActiveTheme, App, Div, FontWeight, Hsla, Image, ImageFormat, Img, InteractiveElement,
     IntoElement, ObjectFit, Palette, ParentElement, SharedString, Styled, StyledImage as _,
@@ -68,7 +69,12 @@ fn home_artwork(artwork: Option<Img>, empty_library: bool) -> Option<(Img, &'sta
 
 /// A horizontal wash protects the text while the far edge retains the artwork.
 /// The lower fade gives the launch controls an almost opaque background.
-pub fn home_backdrop(artwork: Option<Img>, empty_library: bool, cx: &App) -> Div {
+pub fn home_backdrop(
+    artwork: Option<Img>,
+    previous: Option<(Img, f32)>,
+    empty_library: bool,
+    cx: &App,
+) -> Div {
     let corner = super::PAGE_RADIUS;
     let dark = cx.theme().is_dark();
     let layer = div().absolute().inset_0();
@@ -123,6 +129,10 @@ pub fn home_backdrop(artwork: Option<Img>, empty_library: bool, cx: &App) -> Div
                 .debug_selector(move || selector.into())
                 .child(image.rounded_tl(corner)),
         )
+        .when_some(previous, |layer, (old, opacity)| {
+            let overlay = div().absolute().inset_0().opacity(opacity);
+            layer.child(overlay.child(old.rounded_tl(corner)))
+        })
         .child(h_flex().absolute().inset_0().children(side))
         .child(v_flex().absolute().inset_0().justify_end().children(bottom))
 }

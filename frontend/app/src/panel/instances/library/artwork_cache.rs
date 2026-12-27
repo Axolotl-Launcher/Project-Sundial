@@ -296,6 +296,12 @@ impl Artwork {
         )
     }
 
+    pub(super) fn fallback(entry: &Instance) -> Img {
+        img(default_cover(entry))
+            .size_full()
+            .object_fit(ObjectFit::Cover)
+    }
+
     pub(super) fn cover(&self, entry: &Instance) -> Img {
         let image = self
             .image(entry, InstanceArt::Cover)

@@ -139,7 +139,7 @@ impl QuickTarget<'_> {
                 &w.name,
                 w.day
                     .map(|day| interpolate(tr(cx, "home.day"), &[("day", &day.to_string())])),
-                "home.world",
+                None,
                 world_mode(w),
                 world_icon(w),
                 Destination::world(&w.folder),
@@ -149,7 +149,7 @@ impl QuickTarget<'_> {
             Self::Server(s, last, detail) => (
                 &s.name,
                 Some(detail),
-                "home.server",
+                Some("home.server"),
                 None,
                 Icon::new(DesignIcon::Server)
                     .size(px(22.))
@@ -239,7 +239,7 @@ fn world_mode(world: &World) -> Option<&'static str> {
 
 fn identity(
     name: &str,
-    kind: &'static str,
+    kind: Option<&'static str>,
     mode: Option<&'static str>,
     detail: Option<String>,
     cx: &App,
@@ -253,10 +253,12 @@ fn identity(
                 .font_weight(FontWeight::BOLD)
                 .child(name.to_owned()),
         )
-        .child(tag("kind", TagKind::Neutral, tr(cx, kind), cx).flex_shrink_0())
-        .children(
-            mode.map(|key| tag("world-mode", TagKind::Neutral, tr(cx, key), cx).flex_shrink_0()),
-        );
+        .children(kind.map(|key| tag("kind", TagKind::Neutral, tr(cx, key), cx).flex_shrink_0()));
+    let detail = match (mode, detail) {
+        (Some(key), Some(text)) => Some(format!("{}  ·  {text}", tr(cx, key))),
+        (Some(key), None) => Some(tr(cx, key).to_owned()),
+        (None, text) => text,
+    };
     v_flex()
         .flex_1()
         .min_w_0()

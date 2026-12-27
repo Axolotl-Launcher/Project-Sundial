@@ -127,7 +127,7 @@ impl RootView {
         parts.join(tr(cx, "modpack-install.detail-separator"))
     }
     fn entries(&self) -> Vec<Entry<'_>> {
-        let mut entries: Vec<_> = match (self.home.quick.tab, self.instances.selected()) {
+        let mut entries: Vec<_> = match (self.active_tab(), self.instances.selected()) {
             (_, None) => Vec::new(),
             (Tab::Worlds, Some(selected)) => self
                 .selected_inventory()
@@ -146,34 +146,53 @@ impl RootView {
     }
 
     pub(super) fn home_quick_play(&self, cx: &mut Context<'_, Self>) -> Div {
+        let (worlds, servers) = self.quick_counts();
+        if worlds + servers == 0 {
+            return div().when_some(
+                self.selected_inventory().and_then(|i| i.issue.clone()),
+                |row, error| row.text_sm().text_color(cx.theme().danger).child(error),
+            );
+        }
         let tabs = h_flex().flex_shrink_0().gap_2().w_full().pb_2().child(
             div()
                 .debug_selector(|| "home-tabs-track".into())
-                .child(self.quick_tabs(cx)),
+                .child(self.quick_tabs(worlds, servers, cx)),
         );
-        let all = library::button("quick-all", library::Tone::Plain, cx)
-            .text_color(cx.theme().foreground)
-            .label(tr(cx, "home.quick.all"))
-            .icon(DesignIcon::ChevronRight)
-            .on_click(cx.listener(|view, _, window, cx| view.open_all(window, cx)));
+        let all = (worlds + servers > 1).then(|| {
+            library::button("quick-all", library::Tone::Plain, cx)
+                .debug_selector(|| "quick-all".into())
+                .text_color(cx.theme().foreground)
+                .label(tr(cx, "home.quick.all"))
+                .icon(DesignIcon::ChevronRight)
+                .on_click(cx.listener(|view, _, window, cx| view.open_all(window, cx)))
+        });
         let rows = self.quick_rows(recent::QUICK_LIMIT, cx);
         v_flex()
             .w_full()
             .h_full()
             .max_w(px(620.))
             .gap_1()
-            .child(tabs.child(div().flex_1()).child(all))
+            .child(tabs.child(div().flex_1()).children(all))
             .child(quick_viewport(rows, self.home.quick.scroll.clone(), cx))
     }
-    fn quick_tabs(&self, cx: &Context<'_, Self>) -> axlauncher_ui::QuietTabs {
-        let worlds = self.selected_inventory().map_or(0, |i| i.worlds.len());
-        let servers = self.home_servers().len();
-        axlauncher_ui::QuietTabs::capsule("home-quick-tabs")
-            .tab(None, format!("{}  {worlds}", tr(cx, "home.worlds")))
-            .tab(None, format!("{}  {servers}", tr(cx, "home.servers")))
-            .selected_index(self.home.quick.tab as usize)
-            .on_change(cx.listener(|view, index, _, cx| {
-                view.home.quick.tab = [Tab::Worlds, Tab::Servers][*index];
+    fn quick_tabs(
+        &self,
+        worlds: usize,
+        servers: usize,
+        cx: &Context<'_, Self>,
+    ) -> axlauncher_ui::QuietTabs {
+        let mut tabs = axlauncher_ui::QuietTabs::capsule("home-quick-tabs");
+        if worlds > 0 {
+            tabs = tabs.tab(None, format!("{}  {worlds}", tr(cx, "home.worlds")));
+        }
+        if servers > 0 {
+            tabs = tabs.tab(None, format!("{}  {servers}", tr(cx, "home.servers")));
+        }
+        let first = Self::available_tab(Tab::Worlds, worlds, servers);
+        let active = Self::available_tab(self.home.quick.tab, worlds, servers);
+        tabs.selected_index(usize::from(first != active))
+            .on_change(cx.listener(move |view, index, _, cx| {
+                view.home.quick.tab = [first, Tab::Servers][*index];
                 view.home.quick.scroll.set_offset(Point::default());
                 cx.notify();
             }))
@@ -206,7 +225,7 @@ impl RootView {
         let view = cx.entity();
         let label = tr(
             cx,
-            match self.home.quick.tab {
+            match self.active_tab() {
                 Tab::Worlds => "home.worlds",
                 Tab::Servers => "home.servers",
             },
@@ -253,6 +272,28 @@ impl RootView {
             self.quick_button(owner, destination, busy, cx)
                 .into_any_element()
         })
+    }
+}
+
+impl RootView {
+    fn quick_counts(&self) -> (usize, usize) {
+        (
+            self.selected_inventory().map_or(0, |i| i.worlds.len()),
+            self.home_servers().len(),
+        )
+    }
+
+    fn active_tab(&self) -> Tab {
+        let (worlds, servers) = self.quick_counts();
+        Self::available_tab(self.home.quick.tab, worlds, servers)
+    }
+
+    fn available_tab(preferred: Tab, worlds: usize, servers: usize) -> Tab {
+        match (worlds, servers) {
+            (0, _) => Tab::Servers,
+            (_, 0) => Tab::Worlds,
+            _ => preferred,
+        }
     }
 }
 

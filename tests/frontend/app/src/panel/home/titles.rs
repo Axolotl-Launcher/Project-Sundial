@@ -30,7 +30,7 @@ fn first_profile_and_last_removal_swap_the_home_surface_in_place() -> gpui::Resu
     assert!(view.read_with(&test, |root, _| root.instances.is_selected(&first)));
     let name = test.debug_bounds("home-instance-name").unwrap().center();
     move_to(&mut test, name);
-    assert!(test.debug_bounds("home-quick-content").is_some());
+    assert!(test.debug_bounds("home-quick-content").is_none());
     let second = profile::create(profiles, "Second", Game::new("1.21.1"))?;
     view.update(&mut test, |root, cx| root.check_instance_directories(cx));
     wait_for_count(&view, &mut test, 2);
@@ -43,10 +43,7 @@ fn first_profile_and_last_removal_swap_the_home_surface_in_place() -> gpui::Resu
             .unwrap();
         wait_for_count(&view, &mut test, count);
         assert!(test.debug_bounds("home-title-row--1").is_none());
-        assert_eq!(
-            test.debug_bounds("home-quick-content").is_some(),
-            count == 1
-        );
+        assert!(test.debug_bounds("home-quick-content").is_none());
     }
     assert!(test.debug_bounds("home-welcome-cover").is_some());
     assert!(test.debug_bounds("home-empty-browse").is_some());
@@ -100,10 +97,15 @@ fn title_hit_area_stays_in_the_column_and_releases_the_background() -> gpui::Res
     assert_eq!(previous.size.height, row.size.height);
     assert!((name.center().y - previous.center().y - (y - name.center().y)).abs() < px(2.));
     let above = point(x, previous.center().y);
-    assert!(area.contains(&above));
+    let expanded = test.debug_bounds("home-title-column").unwrap();
+    assert!(expanded.contains(&above));
     move_to(&mut test, above);
     wheel(&mut test, above, 3.);
-    assert!(test.debug_bounds("home-title-row-1").is_some());
+    view.read_with(&test, |root, _| {
+        assert_eq!(root.instances.selected().unwrap().name(), "Alpha");
+    });
+    assert!(test.debug_bounds("home-title-row-0").is_none());
+    confirm_title(&mut test, name.center());
     for outside in [
         point(area.right() + px(4.), y),
         point(area.left() - px(4.), y),
@@ -114,10 +116,7 @@ fn title_hit_area_stays_in_the_column_and_releases_the_background() -> gpui::Res
         move_to(&mut test, area.bottom_right() - point(px(4.), px(4.)));
         assert!(test.debug_bounds("home-title-row-1").is_some());
         move_to(&mut test, outside);
-        assert!(
-            test.debug_bounds("home-quick-content").is_some(),
-            "{outside:?}"
-        );
+        assert!(test.debug_bounds("home-title-row-1").is_none());
     }
     move_to(&mut test, name.center());
     let outside = point(area.right() + px(4.), y);
@@ -148,7 +147,7 @@ fn hovering_the_name_gives_the_column_the_wheel_and_keeps_the_choice_on_exit() -
     for width in [720., 1250.] {
         test.simulate_resize(size(px(width), px(740.)));
         draw(&mut test);
-        assert!(test.debug_bounds("home-quick-content").is_some());
+        assert!(test.debug_bounds("home-title-row-0").is_none());
         let name = test.debug_bounds("home-instance-name").unwrap();
         move_to(&mut test, name.center());
         assert!(test.debug_bounds("home-quick-content").is_none());
@@ -167,7 +166,7 @@ fn hovering_the_name_gives_the_column_the_wheel_and_keeps_the_choice_on_exit() -
         select_last(&mut test, name.center(), selected);
         move_to(&mut test, point(px(10.), px(10.)));
         assert!(test.debug_bounds("home-title-row-1").is_none());
-        assert!(test.debug_bounds("home-quick-content").is_some());
+        assert!(test.debug_bounds("home-title-row-0").is_none());
         assert_eq!(selected(), "Delta");
         move_to(&mut test, name.center());
         wheel(&mut test, name.center(), -3.);
@@ -189,6 +188,16 @@ fn hovering_the_name_gives_the_column_the_wheel_and_keeps_the_choice_on_exit() -
     Ok(())
 }
 
+fn confirm_title(test: &mut VisualTestContext, name: gpui::Point<Pixels>) {
+    move_to(test, name);
+    assert!(test.debug_bounds("home-title-row-0").is_some());
+    test.simulate_click(name, Modifiers::default());
+    draw(test);
+    move_to(test, name + point(px(1.), px(0.)));
+    assert!(test.debug_bounds("home-title-row-0").is_none());
+    move_to(test, point(px(10.), px(10.)));
+}
+
 fn select_last(
     test: &mut VisualTestContext,
     name: gpui::Point<Pixels>,
@@ -196,17 +205,14 @@ fn select_last(
 ) {
     let last = test.debug_bounds("home-title-row-3").unwrap();
     let area = test.debug_bounds(TAIL_GROUP).unwrap();
-    let column = test.debug_bounds("home-title-column").unwrap();
     assert!(!area.contains(&name));
     move_to(test, last.center());
     test.simulate_click(last.center(), Modifiers::default());
     draw(test);
     assert_eq!(selected(), "Delta");
-    assert_eq!(test.debug_bounds(TAIL_GROUP), Some(area));
-    assert_eq!(test.debug_bounds("home-title-column"), Some(column));
+    assert!(test.debug_bounds("home-title-row-0").is_none());
     move_to(test, last.center() + point(px(1.), px(1.)));
-    assert!(test.debug_bounds("home-title-row--1").is_some());
-    wheel(test, last.center(), -3.);
+    assert!(test.debug_bounds("home-title-row--1").is_none());
     assert_eq!(selected(), "Delta");
 }
 
@@ -259,14 +265,14 @@ fn check_motion(app: &TestAppContext, test: &mut VisualTestContext, view: &gpui:
     assert!(moving.center().y < name.y && moving.center().y > name.y - before.size.height);
     assert!(view.read_with(test, |root, _| root.home.titles.previous.is_some()));
     wheel(test, name, 3.);
-    frame(test, 130);
+    frame(test, 250);
     assert!(view.read_with(test, |root, _| root.home.titles.previous.is_none()));
     frame(test, 520);
     assert_eq!(test.debug_bounds("home-title-row-1").unwrap(), before);
     move_to(test, point(px(10.), px(10.)));
     frame(test, 600);
     assert!(test.debug_bounds("home-title-row-1").is_none());
-    assert!(test.debug_bounds("home-quick-content").is_some());
+    assert!(test.debug_bounds("home-title-row-0").is_none());
 }
 
 fn draw(test: &mut VisualTestContext) {
@@ -303,14 +309,14 @@ fn the_last_visible_row_depends_on_the_viewport_and_library_end() {
 
 #[test]
 fn the_last_instance_sharpens_as_it_scrolls_out_of_the_bottom_mask() {
-    let viewport = TitleViewport::new(px(390.), px(48.), px(60.));
-    assert_eq!(viewport.clear_until(), 4.);
-    assert_eq!(viewport.blur_at(6.), 0.16);
-    assert_eq!(viewport.blur_at(5.), 0.08);
-    assert_eq!(viewport.blur_at(4.5), 0.04);
-    assert_eq!(viewport.blur_at(4.), 0.);
-    assert_eq!(viewport.blur_at(3.), 0.);
-    assert_eq!(viewport.blur_at(0.), 0.);
+    let viewport = TitleViewport::new(px(1200.), px(48.), px(60.));
+    assert_eq!(viewport.visible_end(0., 20), 6);
+    assert_eq!(viewport.clear_until(), 3.);
+    assert_eq!(viewport.fade_at(5.5), 1.);
+    assert_eq!(viewport.fade_at(5.), 0.8);
+    assert_eq!(viewport.fade_at(4.), 0.4);
+    assert_eq!(viewport.fade_at(3.), 0.);
+    assert_eq!(viewport.fade_at(0.), 0.);
 }
 
 #[test]
