@@ -130,6 +130,7 @@ fn press(window: &mut VisualTestContext, id: &'static str) {
 pub(super) fn chamber_window(
     app: &TestAppContext,
     layout: Layout,
+    initial_focus: Option<usize>,
 ) -> gpui::Result<(VisualTestContext, Entity<Inspector>)> {
     let (handle, panel) = axlauncher_ui::test_window!(app, move |cx| {
         kit::init(cx);
@@ -146,7 +147,7 @@ pub(super) fn chamber_window(
             cx.new(|cx| {
                 let mut panel = Inspector::pending(inputs, marker, None, cx);
                 panel.orbit.plan = true;
-                panel.tab = Tab::Layout;
+                panel.focus_quietly(initial_focus, cx);
                 panel.loaded(Ok(layout), cx);
                 panel
             })
@@ -159,7 +160,7 @@ pub(super) fn chamber_window(
 fn chamber_inspector_cycles_points_and_opens_the_clicked_inventory() -> gpui::Result<()> {
     use projection::{Mode, Pins};
     let app = TestAppContext::single();
-    let (mut window, panel) = chamber_window(&app, trial())?;
+    let (mut window, panel) = chamber_window(&app, trial(), None)?;
     window.simulate_resize(size(px(420.), px(880.)));
     draw(&mut window);
     let pins = || app.read(|cx| panel.read(cx).orbit.pins);
@@ -183,9 +184,7 @@ fn chamber_inspector_cycles_points_and_opens_the_clicked_inventory() -> gpui::Re
     Ok(())
 }
 
-#[test]
-fn long_part_list_follows_map_focus_and_keeps_the_preview_reachable() -> gpui::Result<()> {
-    let app = TestAppContext::single();
+fn long_trial() -> Layout {
     let mut layout = trial();
     layout.parts.extend((2..300).map(|x| Part {
         name: "trial_chambers/hallway/straight".into(),
@@ -194,7 +193,50 @@ fn long_part_list_follows_map_focus_and_keeps_the_preview_reachable() -> gpui::R
         portal: false,
         eyes: None,
     }));
-    let (mut window, panel) = chamber_window(&app, layout)?;
+    layout
+}
+
+#[test]
+fn pending_map_selection_is_visible_after_loading_and_expanding() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (mut window, panel) = chamber_window(&app, long_trial(), Some(179))?;
+    let tall = size(px(420.), px(920.));
+    let check_selected_row = || {
+        app.read(|cx| {
+            let view = panel.read(cx);
+            let row = view
+                .part_scroll
+                .bounds_for_item(180)
+                .expect("selected row on screen");
+            assert!(row.top() >= view.preview.get().bottom() && row.bottom() <= tall.height);
+        });
+    };
+    window.simulate_resize(tall);
+    draw(&mut window);
+    check_selected_row();
+
+    window.simulate_resize(size(px(310.), px(400.)));
+    draw(&mut window);
+    draw(&mut window);
+    app.read(|cx| {
+        let view = panel.read(cx);
+        assert!(view.compact);
+        assert_eq!(view.orbit.focus, Some(179));
+        assert_eq!(view.part_scroll.logical_scroll_top().item_ix, 0);
+    });
+
+    window.simulate_resize(tall);
+    draw(&mut window);
+    draw(&mut window);
+    check_selected_row();
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn long_part_list_follows_map_focus_and_keeps_the_preview_reachable() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (mut window, panel) = chamber_window(&app, long_trial(), None)?;
     window.simulate_resize(size(px(420.), px(920.)));
     draw(&mut window);
     let scroll = app.read(|cx| panel.read(cx).part_scroll.clone());

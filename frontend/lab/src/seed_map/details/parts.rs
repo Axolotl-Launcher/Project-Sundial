@@ -49,6 +49,7 @@ impl Inspector {
         // The caption and expandable details bookend the part rows.
         self.part_scroll.reset(self.part_order.len() + 2);
         self.layout = Some(Arc::new(layout));
+        self.reveal_part(self.orbit.focus);
     }
 
     pub(super) fn reveal_part(&self, index: Option<usize>) {
@@ -170,7 +171,7 @@ impl Inspector {
         let resize = cx.listener(|this, next: &bool, _, cx| {
             this.compact = *next;
             this.part_scroll.remeasure();
-            this.part_scroll.scroll_to(ListOffset::default());
+            this.reveal_part(this.orbit.focus);
             cx.notify();
         });
         let rows = list(

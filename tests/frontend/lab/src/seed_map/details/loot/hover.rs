@@ -11,7 +11,7 @@ use gpui::{Modifiers, TestAppContext, point, px, size};
 #[test]
 fn a_bottom_pin_shows_its_card_inside_the_narrowest_pane() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (mut window, panel) = chamber_window(&app, trial())?;
+    let (mut window, panel) = chamber_window(&app, trial(), None)?;
     window.simulate_resize(size(px(296.), px(850.)));
     let loot = Loot {
         supported: true,
