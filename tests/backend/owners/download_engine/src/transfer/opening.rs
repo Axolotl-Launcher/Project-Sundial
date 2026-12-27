@@ -147,3 +147,34 @@ async fn a_throttle_cancels_prepared_requests_before_any_lease_is_released() {
         Some(Err(super::TransferError::CoolingDown(429)))
     ));
 }
+
+#[tokio::test]
+async fn a_finished_body_cannot_open_a_fifth_unconfirmed_probe() {
+    let origins = Origins::default();
+    let origin = Url::parse("https://files.invalid/a").unwrap().origin();
+    let mut live = Vec::new();
+    for _ in 0..9 {
+        let slot = origins.admit(&origin, None, true).await;
+        slot.wait(|| Ok(())).await.unwrap();
+        slot.received();
+        live.push(slot);
+    }
+    let mut probes = Vec::new();
+    for _ in 0..4 {
+        let slot = origins.admit(&origin, None, true).await;
+        slot.wait(|| Ok(())).now_or_never().unwrap().unwrap();
+        probes.push(slot);
+    }
+    drop(live.pop());
+    let next = origins.admit(&origin, None, true).await;
+    let mut ready = std::pin::pin!(next.wait(|| Ok(())));
+    assert!(poll!(&mut ready).is_pending());
+    probes[0].received();
+    ready.now_or_never().unwrap().unwrap();
+    drop(live.pop());
+    let last = origins.admit(&origin, None, true).await;
+    let mut waiting = std::pin::pin!(last.wait(|| Ok(())));
+    assert!(poll!(&mut waiting).is_pending());
+    drop(probes.pop());
+    waiting.now_or_never().unwrap().unwrap();
+}

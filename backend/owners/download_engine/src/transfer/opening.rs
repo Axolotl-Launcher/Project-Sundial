@@ -38,6 +38,7 @@ struct Window {
 struct Pipeline {
     short: bool,
     requests: Arc<Semaphore>,
+    probes: Arc<Semaphore>,
     throttle: watch::Sender<u16>,
 }
 
@@ -51,6 +52,7 @@ pub(super) struct Slot {
     window: Arc<Window>,
     _permit: OwnedSemaphorePermit,
     request: OnceLock<OwnedSemaphorePermit>,
+    probe: Mutex<Option<OwnedSemaphorePermit>>,
     responding: AtomicBool,
     queued: bool,
 }
@@ -80,6 +82,7 @@ impl Window {
             window: self,
             _permit: permit,
             request: OnceLock::new(),
+            probe: Mutex::default(),
             queued,
             responding: AtomicBool::new(false),
         }
@@ -97,6 +100,7 @@ impl Window {
         let pipeline = (http1 || short).then(|| Pipeline {
             short,
             requests: Arc::new(Semaphore::new(width)),
+            probes: Arc::new(Semaphore::new(PROBES)),
             throttle: watch::Sender::new(0),
         });
         let ahead = if pipeline.is_some() {
@@ -162,15 +166,28 @@ impl Pipeline {
 
     async fn wait(
         &self,
+        slot: &Slot,
         check: impl FnOnce() -> Result<(), TransferError>,
-    ) -> Result<OwnedSemaphorePermit, TransferError> {
+    ) -> Result<(), TransferError> {
         let mut throttle = self.throttle.subscribe();
         check()?;
         tokio::select! {
             biased;
             _ = throttle.changed() => Err(TransferError::CoolingDown(*throttle.borrow())),
-            slot = permit(&self.requests) => Ok(slot),
+            () = self.reserve(slot) => Ok(()),
         }
+    }
+
+    async fn reserve(&self, slot: &Slot) {
+        let request = permit(&self.requests).await;
+        // A body can finish before the next four response headers arrive.
+        // Reusing its slot immediately can overshoot a socket limit when
+        // the origin still counts the idle connection.
+        if !self.short && slot.window.state().width >= SECOND {
+            let probe = permit(&self.probes).await;
+            *slot.probe.lock().unwrap_or_else(PoisonError::into_inner) = Some(probe);
+        }
+        slot.request.get_or_init(|| request);
     }
 }
 
@@ -180,11 +197,7 @@ impl Slot {
         check: impl FnOnce() -> Result<(), TransferError>,
     ) -> Result<(), TransferError> {
         if let Some(pipe) = &self.window.pipeline {
-            let permit = match pipe.requests.clone().try_acquire_owned() {
-                Ok(slot) => slot,
-                Err(_) => pipe.wait(check).await?,
-            };
-            self.request.get_or_init(|| permit);
+            pipe.wait(self, check).await?;
         }
         Ok(())
     }
@@ -198,6 +211,7 @@ impl Slot {
     pub(super) fn received(&self) {
         self.responding.store(true, Ordering::Relaxed);
         self.window.accepted();
+        *self.probe.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
     pub(super) fn peak(&self) -> Accepted {
