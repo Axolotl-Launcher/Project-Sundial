@@ -16,7 +16,13 @@ updates:
     # The Verus toolchain in CI is pinned to a matching vstd snapshot;
     # update VERUS_VERSION and VERUS_SHA256 before accepting a vstd bump.
     ignore:
+      # The Verus toolchain in CI is pinned to a matching vstd snapshot;
+      # update VERUS_VERSION and VERUS_SHA256 before accepting a vstd bump.
       - dependency-name: "vstd"
+      # The renderer shares wgpu with the GPUI runtime; major bumps need
+      # coordinated API updates and GPU test runs.
+      - dependency-name: "wgpu"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: npm
     directory: /
