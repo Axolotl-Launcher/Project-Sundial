@@ -124,8 +124,11 @@ impl SeedMap {
         if self.root.is_none() || self.items.read(cx).is_loaded() || self.items_loading.is_some() {
             return;
         }
+        let Some(root) = self.root.clone() else {
+            return;
+        };
         let job = cx.background_spawn(async move {
-            let items = Items::load()?;
+            let items = Items::load(&root)?;
             let art = OreArt::build(&items);
             Ok::<_, crate::seed_map::items::ItemsError>((items, art))
         });

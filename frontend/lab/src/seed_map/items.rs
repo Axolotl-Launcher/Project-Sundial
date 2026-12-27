@@ -1,38 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Vanilla item artwork and names from the bundled 26.3 texture atlas and language files.
+//! Vanilla item artwork and names from the shared Lab Minecraft bundle.
 
+use axlauncher_core::desktop::data::DataRoot;
+use axlauncher_core::desktop::lab_minecraft::{self, Bundle};
+use axlauncher_lab_minecraft::{ItemInfo, JavaVersionId, NameIndex, ResourceError};
 use axlauncher_ui::{App, RenderImage};
-use image::{RgbaImage, imageops};
-use serde::Deserialize;
+use image::RgbaImage;
 use std::{
     collections::HashMap,
+    fmt,
     sync::{Arc, OnceLock},
 };
-
-const ATLAS: &[u8] = include_bytes!("icons/items/texture-atlas.webp");
-const LAYOUT: &[u8] = include_bytes!("icons/items/texture-atlas.json");
-const MANIFEST: &[u8] = include_bytes!("icons/items/items.json");
-const NAMES: &[u8] = include_bytes!("icons/items/names.json");
-
-#[derive(Deserialize)]
-struct Manifest {
-    items: Vec<ManifestItem>,
-}
-
-#[derive(Deserialize)]
-struct ManifestItem {
-    id: String,
-    readable: String,
-    texture: String,
-}
-
-#[derive(Deserialize)]
-struct Names {
-    en_us: HashMap<String, String>,
-    zh_cn: HashMap<String, String>,
-}
 
 struct Icon {
     pixels: RgbaImage,
@@ -44,55 +24,59 @@ struct Icon {
 pub(super) struct Items {
     art: HashMap<String, Icon>,
     readable: HashMap<String, String>,
-    names: Option<Names>,
+    names: Option<Arc<NameIndex>>,
+    // Keeps a scratch-extracted bundle alive for as long as these names are used.
+    _bundle: Option<Arc<Bundle>>,
 }
 
-/// Errors from decoding the bundled atlas or its JSON indexes.
+/// Errors from loading the shared bundle or decoding its atlas.
 #[derive(Debug)]
 pub(super) enum ItemsError {
-    Image(image::ImageError),
-    Json(serde_json::Error),
+    Bundle(String),
+    Data(ResourceError),
 }
 
-impl std::fmt::Display for ItemsError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl fmt::Display for ItemsError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Image(error) => error.fmt(f),
-            Self::Json(error) => error.fmt(f),
+            Self::Bundle(message) => formatter.write_str(message),
+            Self::Data(error) => error.fmt(formatter),
         }
     }
 }
 
-fn crop(atlas: &RgbaImage, [x, y, w, h]: [f64; 4]) -> Option<RgbaImage> {
-    let [x, y, w, h] = [x, y, w, h].map(|v| v.max(0.).round() as u32);
-    let fits = x + w <= atlas.width() && y + h <= atlas.height() && w > 0 && h > 0;
-    fits.then(|| imageops::crop_imm(atlas, x, y, w, h).to_image())
+impl From<ResourceError> for ItemsError {
+    fn from(error: ResourceError) -> Self {
+        Self::Data(error)
+    }
 }
 
 impl Items {
-    /// Blocking decode of the atlas and every item icon; run off the UI thread.
-    pub fn load() -> Result<Self, ItemsError> {
-        let atlas = image::load_from_memory(ATLAS)
-            .map_err(ItemsError::Image)?
-            .into_rgba8();
-        let layout: HashMap<String, [f64; 4]> =
-            serde_json::from_slice(LAYOUT).map_err(ItemsError::Json)?;
-        let manifest: Manifest = serde_json::from_slice(MANIFEST).map_err(ItemsError::Json)?;
-        let names: Names = serde_json::from_slice(NAMES).map_err(ItemsError::Json)?;
+    /// Blocking load of the bundle's atlas, item manifest and names; run off the UI thread.
+    pub fn load(root: &DataRoot) -> Result<Self, ItemsError> {
+        let bundle = lab_minecraft::bundle(root).map_err(ItemsError::Bundle)?;
+        let resources = bundle.resources();
+        let atlas = resources.atlas_image()?;
+        let layout = resources.atlas_layout()?;
+        let manifest = resources.items(JavaVersionId::V26_3)?;
+        let names = resources.name_index()?;
         let mut items = Self {
             names: Some(names),
+            _bundle: Some(bundle),
             ..Self::default()
         };
-        for item in manifest.items {
-            let pixels = layout
-                .get(&item.texture)
-                .and_then(|rect| crop(&atlas, *rect));
+        for item in manifest.iter() {
+            let pixels = item
+                .texture
+                .as_deref()
+                .and_then(|texture| layout.get(texture))
+                .and_then(|rect| axlauncher_lab_minecraft::crop(&atlas, *rect));
             items.add(item, pixels);
         }
         Ok(items)
     }
 
-    fn add(&mut self, item: ManifestItem, pixels: Option<RgbaImage>) {
+    fn add(&mut self, item: &ItemInfo, pixels: Option<RgbaImage>) {
         if let Some(pixels) = pixels {
             self.art.insert(
                 item.id.clone(),
@@ -102,7 +86,7 @@ impl Items {
                 },
             );
         }
-        self.readable.insert(item.id, item.readable);
+        self.readable.insert(item.id.clone(), item.name.clone());
     }
 
     pub fn is_loaded(&self) -> bool {
@@ -141,12 +125,7 @@ impl Items {
 
     /// A translation key such as `enchantment.minecraft.sharpness`.
     pub fn translate(&self, key: &str, language: &str) -> Option<String> {
-        let names = self.names.as_ref()?;
-        let preferred = match language {
-            "zh-CN" => &names.zh_cn,
-            _ => &names.en_us,
-        };
-        preferred.get(key).or_else(|| names.en_us.get(key)).cloned()
+        self.names.as_ref()?.translate(key, language)
     }
 }
 
