@@ -91,16 +91,17 @@ fn title_hit_area_stays_in_the_column_and_releases_the_background() -> gpui::Res
         (area.right() - name.left() - px(480.)).abs() < px(3.),
         "{area:?}"
     );
-    assert!(
-        (area.top() - name.center().y + px(52.)).abs() < px(3.),
-        "{area:?}"
-    );
-    assert!(
-        (area.bottom() - name.center().y - px(450.)).abs() < px(4.),
-        "{area:?}"
-    );
     let x = name.center().x;
     let y = row.center().y;
+    wheel(&mut test, name.center(), -3.);
+    let previous = test.debug_bounds("home-title-row--1").unwrap();
+    assert_eq!(previous.size.height, row.size.height);
+    assert!((name.center().y - previous.center().y - (y - name.center().y)).abs() < px(2.));
+    let above = point(x, previous.center().y);
+    assert!(area.contains(&above));
+    move_to(&mut test, above);
+    wheel(&mut test, above, 3.);
+    assert!(test.debug_bounds("home-title-row-1").is_some());
     for outside in [
         point(area.right() + px(4.), y),
         point(area.left() - px(4.), y),

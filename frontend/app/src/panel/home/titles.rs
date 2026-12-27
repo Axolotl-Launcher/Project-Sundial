@@ -200,7 +200,7 @@ impl RootView {
             return column.top_0().h(height);
         };
         let position = index as f32 - frame.offset;
-        let above = size * 0.7;
+        let above = pitch.min(geometry.heading_top());
         let measured = self.home.titles.height.clone();
         let viewport = TitleViewport::new(measured.get(), height, pitch);
         let visible = viewport.visible_end(position, entries.len());
@@ -212,7 +212,6 @@ impl RootView {
         column = column
             .top(-above)
             .bottom_0()
-            .max_h(above + pitch * 7.6)
             .on_prepaint(move |bounds, window, _| {
                 let available = bounds.size.height - above;
                 measure(&measured, available, window);
@@ -296,13 +295,12 @@ impl Frame {
             (0.42 * (1. - self.reveal)).max(depth)
         };
         let label = title_text(name, size * (0.76 + 0.24 * focus), blur, depth > 0.);
-        let height = (size * 1.2).max(px(44.));
         div()
             .absolute()
             .left(TITLE_GUTTER)
             .right_0()
             .top(y)
-            .h(height * (1. + distance.clamp(-1., 0.) / 3.))
+            .h((size * 1.2).max(px(44.)))
             .flex()
             .items_center()
             .cursor_pointer()
