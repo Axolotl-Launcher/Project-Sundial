@@ -171,9 +171,26 @@ fn file_context_menu_copies_the_selection_or_the_new_target() {
     let paths = copy_paths(&mut window, "browser-entry:a.txt");
     assert_eq!(paths.lines().count(), 2);
     assert!(paths.contains("a.txt") && paths.contains("b.txt"));
-    let other = copy_paths(&mut window, "browser-entry:c.txt");
+    wait_for(&mut window, "browser-delete");
+    let last = window.debug_bounds("browser-entry:c.txt").unwrap();
+    let blank = gpui::point(last.center().x, last.bottom() + px(30.));
+    window.simulate_click(blank, Modifiers::default());
+    window.run_until_parked();
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("browser-delete").is_none());
+    window.simulate_click(
+        last.center(),
+        Modifiers {
+            shift: true,
+            ..Default::default()
+        },
+    );
+    let after_clear = copy_paths(&mut window, "browser-entry:c.txt");
+    assert_eq!(after_clear.lines().count(), 1);
+    assert!(after_clear.ends_with("c.txt"));
+    let other = copy_paths(&mut window, "browser-entry:a.txt");
     assert_eq!(other.lines().count(), 1);
-    assert!(other.ends_with("c.txt"));
+    assert!(other.ends_with("a.txt"));
     app.quit();
 }
 

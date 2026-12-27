@@ -47,7 +47,7 @@ impl Browser {
         }
         .max(1);
         let count = self.visible.len().div_ceil(columns);
-        let list = uniform_list(
+        let mut list = uniform_list(
             "browser-entries",
             count,
             cx.processor(move |panel, range: std::ops::Range<usize>, _, cx| {
@@ -56,6 +56,14 @@ impl Browser {
         )
         .track_scroll(&self.scroll)
         .size_full();
+        if self.origin == InstanceFolder::Files {
+            list.interactivity()
+                .on_click(cx.listener(|view, _, window, cx| {
+                    view.focus.focus(window, cx);
+                    view.selection = Default::default();
+                    cx.notify();
+                }));
+        }
         div()
             .relative()
             .flex_1()
@@ -134,6 +142,7 @@ impl Browser {
         let panel = cx.weak_entity();
         let disabled = self.busy;
         row.on_click(cx.listener(move |view, event: &ClickEvent, window, cx| {
+            cx.stop_propagation();
             view.click_file(index, event, window, cx);
         }))
         .context_menu(move |menu, _, cx| Self::file_menu(menu, &panel, index, disabled, cx))
