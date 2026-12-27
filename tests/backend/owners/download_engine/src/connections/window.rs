@@ -79,3 +79,48 @@ async fn one_asset_outage_does_not_reduce_a_productive_global_window() {
     w.evaluate(w.size, true);
     assert_eq!(w.size, 64);
 }
+
+#[tokio::test(start_paused = true)]
+async fn hot_batches_expand_only_under_demand_and_stay_under_caps() {
+    let mut w = Window::new(200);
+    assert!(w.begin_assets());
+    for _ in 0..512 {
+        w.record_complete(true);
+    }
+    assert_eq!(w.size, 64);
+    w.note_saturation();
+    for _ in 0..32 {
+        w.record_complete(true);
+    }
+    assert_eq!(w.size, 128);
+    w.note_saturation();
+    for _ in 0..64 {
+        w.record_complete(true);
+    }
+    assert_eq!(w.size, 200);
+    w.set_rate(NonZeroU64::new(1024 * 1024));
+    w.note_saturation();
+    for _ in 0..256 {
+        w.record_complete(true);
+    }
+    assert_eq!(w.size, 4);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_quiet_interval_clears_partial_batch_progress() {
+    let mut w = Window::new(256);
+    w.begin_assets();
+    w.note_saturation();
+    for _ in 0..31 {
+        w.record_complete(true);
+    }
+    tokio::time::advance(Duration::from_secs(1)).await;
+    w.evaluate(w.size, true);
+    w.note_saturation();
+    w.record_complete(true);
+    assert_eq!(w.size, 64);
+    for _ in 0..31 {
+        w.record_complete(true);
+    }
+    assert_eq!(w.size, 128);
+}

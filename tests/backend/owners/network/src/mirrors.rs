@@ -368,12 +368,19 @@ fn supplied_hosts_cannot_include_credentials_or_other_url_components() {
 }
 
 #[test]
-fn only_the_official_asset_host_gets_the_large_request_budget() {
-    for (host, cap) in [
-        ("resources.download.minecraft.net", 256),
-        ("libraries.minecraft.net", 64),
-        ("example.org", 16),
+fn official_assets_and_recognized_content_hosts_get_the_large_request_budget() {
+    use axlauncher_network_spi::HostKind::{ContentCdn, Mojang, Other};
+    for (host, kind, cap) in [
+        ("resources.download.minecraft.net", Mojang, 256),
+        ("libraries.minecraft.net", Mojang, 64),
+        ("cdn.modrinth.com", ContentCdn, 256),
+        ("edge.forgecdn.net", ContentCdn, 256),
+        ("media.forgecdn.net", ContentCdn, 256),
+        ("mediafilez.forgecdn.net", ContentCdn, 256),
+        ("cdn.modrinth.com.example.org", Other, 16),
+        ("example.org", Other, 16),
     ] {
-        assert_eq!(download_host(None, host).limit.get(), cap);
+        let route = download_host(None, host);
+        assert_eq!((route.kind, route.limit.get()), (kind, cap), "{host}");
     }
 }

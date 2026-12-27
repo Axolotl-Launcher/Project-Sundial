@@ -54,7 +54,9 @@ dependencies, including the frontend, backend, workers, and tools.
 Use `pnpm build:release` to match the [Windows release workflow](.github/workflows/windows-release.yml).
 It enables fat LTO and one codegen unit for the release build, which takes
 longer than `pnpm build`. Both commands write to `target/release`. The workflow
-packages the portable ZIP in a separate step.
+packages the portable ZIP in a separate step. To embed a [CurseForge API
+key](#curseforge-catalog-and-modpack-imports), configure `.env.prod` before
+building.
 
 Direct Cargo invocations such as `cargo check --workspace --locked` build
 the Seed Map worker and link the account library directly. The standalone
@@ -156,10 +158,31 @@ MCIM still follows the upstream source. Fallen-Proxy has a separate opt-in.
 
 ### CurseForge catalog and modpack imports
 
+#### Build-time default
+
+To embed a key, copy [`.env.example`](.env.example) to `.env.prod` in the
+repository root and set `CURSEFORGE_API_KEY` there. Run `pnpm build` or
+`pnpm build:release` again after changing or removing the key. Both commands
+and the platform packages' `build` tasks use the same desktop script.
+A nonblank `CURSEFORGE_API_KEY` in the build environment takes precedence.
+The script reads only this variable from `.env.prod` and reports the source
+without printing the value. If neither source supplies a key, the build
+continues without one.
+
+Anyone with the binary can extract the embedded key. Use a key intended for
+distribution. Keep `.env.prod` out of version control and keep build artifacts
+containing the key out of shared caches. In CI, supply the
+`CURSEFORGE_API_KEY` secret only to the release compilation step.
+Direct Cargo commands do not load `.env.prod`. The default pure Nix build
+does not import the local file or the build environment.
+
+#### Runtime overrides
+
 Copy `.env.example` to `.env` in the launcher's working directory (the
 workspace root for `pnpm dev`) or set `CURSEFORGE_API_KEY` in the launcher's
-process environment. Restart the launcher after changing the setting. The
-first nonblank value wins, in this order:
+process environment. The desktop build script ignores these runtime files,
+and the launcher does not read `.env.prod` at runtime. Restart the launcher
+after changing a runtime setting. The first nonblank value wins, in this order:
 
 1. The process environment.
 2. `.env.development.local` (debug builds) or `.env.production.local` (release builds).
@@ -178,13 +201,7 @@ The launcher's own subprocess commands strip this variable, including game and
 installer JVMs. Prefer `.env.local` to keep the key out of the process
 environment altogether.
 
-Controlled release builds may supply the GitHub Actions Secret
-`CURSEFORGE_API_KEY` as an environment variable for the release compilation
-step (`node scripts/desktop.ts build`), not PR/test jobs or shared build
-caches. The default pure Nix build does not import the build environment. An
-embedded key is extractable from the shipped binary: provision it accordingly
-and do not treat the binary as secret storage. Runtime `.env*` files are
-gitignored, and the build does not read them.
+#### Modpack imports
 
 The import waits for any files that need manual downloading. Use **Choose
 file…** for those entries, then **Continue installation**. The same session

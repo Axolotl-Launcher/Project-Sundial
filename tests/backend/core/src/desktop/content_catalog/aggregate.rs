@@ -148,6 +148,40 @@ fn expect_search(
 }
 
 #[tokio::test]
+async fn english_mod_titles_reach_both_catalogs_unchanged() {
+    let names = axlauncher_content_names::embedded().unwrap();
+    for title in [
+        "Countered's Smooth Steps",
+        "Just Enough Structures",
+        "Resonance",
+        "Create Crafts and Additions",
+    ] {
+        let fetch = Catalogs::default();
+        fetch.local.borrow_mut().insert(Modrinth, Vec::new());
+        fetch.local.borrow_mut().insert(CurseForge, Vec::new());
+        fetch.window(Modrinth, 0, Vec::new(), None);
+        fetch.window(CurseForge, 0, Vec::new(), None);
+        search_page(
+            request(title, ProjectKind::Mod),
+            None,
+            &fetch,
+            Some(&names),
+            true,
+            Arc::default(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            *fetch.queries.borrow(),
+            [
+                (Modrinth, 0, title.into(), SearchOrder::Automatic),
+                (CurseForge, 0, title.into(), SearchOrder::Automatic),
+            ]
+        );
+    }
+}
+
+#[tokio::test]
 async fn bundled_create_names_find_projects_in_both_catalogs() {
     let names = axlauncher_content_names::embedded().unwrap();
     for (provider, create, minimap) in [

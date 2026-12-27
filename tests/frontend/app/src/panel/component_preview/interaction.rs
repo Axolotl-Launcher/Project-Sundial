@@ -4,13 +4,14 @@
 use axlauncher_ui::{WindowExt, point, px};
 use gpui::{Modifiers, TestAppContext};
 
-use super::super::tests::{Surface, focus_trigger, interaction_fixture, press_key};
+use super::super::test_support::{focus_first, press_key};
+use super::super::tests::{Surface, interaction_fixture};
 
 #[test]
 fn confirmation_requires_an_explicit_button_and_returns_focus() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let mut window = interaction_fixture(&app, Surface::Destructive)?;
-    let trigger = focus_trigger(&mut window);
+    let trigger = focus_first(&mut window);
 
     press_key(&mut window, "enter");
     window.update(|window, cx| assert!(window.has_active_dialog(cx)));

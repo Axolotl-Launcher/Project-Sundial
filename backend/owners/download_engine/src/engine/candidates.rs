@@ -47,9 +47,12 @@ impl<'a> Candidates<'a> {
         let active = lane.enter();
         let job = self.job;
         let primary = self.initial_order(resources, network).await;
+        // A single-stream GET can use the first multiplexed shard directly.
+        // A HEAD on that shard would serialize it behind another round trip.
         let warm = futures::future::OptionFuture::from(
             primary
                 .as_deref()
+                .filter(|_| !crate::profile::tiny(job.size))
                 .map(|url| resources.preconnect(job, url, network)),
         );
         let mut round = Box::pin(self.round(resources, network, verify, written));

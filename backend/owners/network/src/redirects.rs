@@ -38,9 +38,28 @@ impl Policy {
         if from_mirror && !matches!(policy.health.snapshot(target.as_str()).gate, Gate::Ready) {
             return attempt.error("redirect target circuit unavailable");
         }
-        super::redirect(attempt)
+        redirect(attempt)
     }
 }
+
+pub(super) fn redirect_policy(allow: Option<fn(&Url) -> bool>) -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(move |attempt| {
+        if allow.is_some_and(|allow| !allow(attempt.url())) {
+            return attempt.error("redirect target is outside the download policy");
+        }
+        redirect(attempt)
+    })
+}
+
+fn redirect(attempt: reqwest::redirect::Attempt<'_>) -> reqwest::redirect::Action {
+    if attempt.url().scheme() != "https"
+        && attempt.previous().iter().any(|url| url.scheme() == "https")
+    {
+        return attempt.error("refusing to downgrade an HTTPS request");
+    }
+    reqwest::redirect::Policy::default().redirect(attempt)
+}
+
 #[cfg(test)]
 #[path = "../../../../tests/backend/owners/network/src/redirects.rs"]
 mod tests;
