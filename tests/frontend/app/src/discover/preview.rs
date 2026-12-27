@@ -39,13 +39,14 @@ fn a_preview_matches_its_project_and_confirmed_equivalents_only() {
 fn with_discover(run: impl FnOnce(&mut Discover, &mut Window, &mut Context<'_, Discover>)) {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start().unwrap();
-    let (handle, discover) = app.update(|cx| {
+    let __events_42 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(__events_42, window, cx)
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| {
         discover.update(cx, |view, cx| run(view, window, cx));
@@ -101,11 +102,12 @@ fn reversing_the_drawer_keeps_its_position_and_only_the_final_close_removes_it()
 {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start().expect("start desktop services");
-    let (handle, discover) = app.update(|cx| {
+    let __events_104 = lifecycle.events();
+    let (handle, discover) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            super::super::tests::test_discover(lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            super::super::tests::test_discover(__events_104, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);

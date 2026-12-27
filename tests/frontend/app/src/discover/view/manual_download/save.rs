@@ -17,10 +17,11 @@ fn cancelling_the_chooser_keeps_the_active_lookup_and_restores_saving() -> gpui:
     let lifecycle = DesktopLifecycle::start()?;
     let scratch = tempfile::tempdir()?;
     let data = axlauncher_storage::DataDir::isolated(scratch.path())?;
-    let (handle, body) = app.update(|cx| {
+    let __events_20 = lifecycle.events();
+    let (handle, body) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
-        kit::open_window(WindowOptions::default(), cx, |_, cx| {
-            super::super::tests::dialog(lifecycle.events(), cx)
+        kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+            super::super::tests::dialog(__events_20, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
@@ -53,7 +54,7 @@ fn cancelling_the_chooser_keeps_the_active_lookup_and_restores_saving() -> gpui:
 fn a_confirmed_transfer_outlives_the_dialog_that_started_it() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let lifecycle = DesktopLifecycle::start()?;
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| kit::Empty))

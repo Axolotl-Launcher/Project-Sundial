@@ -81,6 +81,7 @@ fn only_missing_or_failed_showcase_art_produces_a_backdrop() {
         if let Some(backdrop) = backdrop {
             window.update(|window, _| assert!(window.has_image_atlas_entry(&backdrop)));
             app.update(|cx| images.clear(cx));
+            window.update(|window, cx| window.draw(cx).clear(cx));
             window.update(|window, _| assert!(!window.has_image_atlas_entry(&backdrop)));
         }
         app.quit();
