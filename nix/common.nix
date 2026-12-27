@@ -24,6 +24,7 @@ let
       ../frontend/ui/assets
       ../frontend/content-render/assets
       ../shared/i18n/locales
+      ../shared/lab-minecraft/assets
       # The names index build script embeds the schema and seed data.
       ../backend/owners/content/content_names/data
       # Crash analysis embeds its diagnosis rules with include_str!.

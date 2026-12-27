@@ -240,6 +240,12 @@ fn dependency_allowed(owner: &str, name: &str, directory: Option<&Path>) -> bool
     if name == "axlauncher_attributes" {
         return owner != "axlauncher_attributes";
     }
+    if name == "axlauncher_lab_minecraft" {
+        return matches!(
+            owner,
+            "axlauncher_core" | "axlauncher_storage" | "axlauncher_lab"
+        );
+    }
     if name == "axlauncher_event" {
         return matches!(
             owner,

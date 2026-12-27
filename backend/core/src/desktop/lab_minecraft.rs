@@ -1,0 +1,57 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Desktop access to the shared Lab Minecraft data bundle.
+
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, Weak};
+
+use axlauncher_lab_minecraft::Resources;
+use axlauncher_storage::{LabMinecraft, cached_lab_minecraft};
+
+use super::data::DataRoot;
+
+/// The verified extracted bundle and its decoded document caches.
+pub struct Bundle {
+    _storage: LabMinecraft,
+    resources: Resources,
+}
+
+impl Bundle {
+    /// The shared document access for this data root.
+    pub fn resources(&self) -> &Resources {
+        &self.resources
+    }
+}
+
+static LIVE: Mutex<Vec<(PathBuf, Weak<Bundle>)>> = Mutex::new(Vec::new());
+
+/// Returns the shared Minecraft data bundle for `root`, extracting it once.
+///
+/// Live bundles are reused across callers in the same process; a bundle is
+/// extracted again after its last handle is dropped.
+pub fn bundle(root: &DataRoot) -> Result<Arc<Bundle>, String> {
+    let key = root.identity().to_path_buf();
+    let mut live = LIVE
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    live.retain(|(_, bundle)| bundle.strong_count() > 0);
+    if let Some(existing) = live
+        .iter()
+        .find(|(path, _)| path == &key)
+        .and_then(|(_, bundle)| bundle.upgrade())
+    {
+        return Ok(existing);
+    }
+    let storage = cached_lab_minecraft(&root.0).map_err(|error| error.to_string())?;
+    let bundle = Arc::new(Bundle {
+        resources: Resources::open(storage.root()),
+        _storage: storage,
+    });
+    live.push((key, Arc::downgrade(&bundle)));
+    Ok(bundle)
+}
+
+#[cfg(test)]
+#[path = "../../../../tests/backend/core/src/desktop/lab_minecraft.rs"]
+mod tests;

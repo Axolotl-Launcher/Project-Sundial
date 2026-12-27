@@ -91,6 +91,18 @@ const EXCEPTIONS: &[(&str, &str, &[&str])] = &[
         "install",
         &["replacement.jar"],
     ),
+    // The Lab Minecraft bundle has a fixed archive layout; callers pass its
+    // extracted root and never construct launcher-managed directories.
+    (
+        "shared/lab-minecraft/src/resources.rs",
+        "items",
+        &["items/{}.json"],
+    ),
+    (
+        "shared/lab-minecraft/src/resources.rs",
+        "vanilla_tags",
+        &["tags/{}.json"],
+    ),
 ];
 
 pub(super) fn allowed(path: &str, function: Option<&str>, literal: &str) -> bool {

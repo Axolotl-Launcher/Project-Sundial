@@ -1,0 +1,97 @@
+use super::*;
+
+fn index() -> NameIndex {
+    serde_json::from_str(
+        r#"{
+            "en_us": {
+                "block.minecraft.dirt": "Dirt",
+                "block.minecraft.stone": "Stone",
+                "item.minecraft.diamond": "Diamond",
+                "item.minecraft.potion.effect.healing": "Potion of Healing",
+                "enchantment.minecraft.sharpness": "Sharpness",
+                "enchantment.minecraft.binding_curse": "Curse of Binding",
+                "effect.minecraft.speed": "Speed",
+                "enchantment.level.1": "I",
+                "only.english": "English only"
+            },
+            "zh_cn": {
+                "block.minecraft.dirt": "泥土",
+                "item.minecraft.potion.effect.healing": "治疗药水",
+                "enchantment.minecraft.sharpness": "锋利",
+                "effect.minecraft.speed": "速度"
+            }
+        }"#,
+    )
+    .expect("valid test index")
+}
+
+#[test]
+fn item_names_prefer_the_locale_and_fall_back_to_readable() {
+    let index = index();
+    assert_eq!(index.resolve_item_name("dirt", "en-US", "Fallback"), "Dirt");
+    assert_eq!(
+        index.resolve_item_name("minecraft:dirt", "zh-CN", "Fallback"),
+        "泥土"
+    );
+    assert_eq!(
+        index.resolve_item_name("diamond", "zh-TW", "Fallback"),
+        "Diamond"
+    );
+    assert_eq!(
+        index.resolve_item_name("unknown:thing", "en-US", "Fallback"),
+        "Fallback"
+    );
+    assert_eq!(
+        index.resolve_item_name("minecraft:dirt:0", "en-US", "Fallback"),
+        "Fallback"
+    );
+}
+
+#[test]
+fn potion_and_attribute_names_resolve_aliases_and_fallbacks() {
+    let index = index();
+    assert_eq!(
+        index.resolve_potion_name("minecraft:healing", "zh-CN"),
+        "治疗药水"
+    );
+    assert_eq!(
+        index.resolve_potion_name("minecraft:missing", "en-US"),
+        "minecraft:missing"
+    );
+    assert_eq!(
+        index.attribute_name(AttributeCategory::Enchantment, "sharpness", "zh-CN"),
+        Some("锋利".to_owned())
+    );
+    assert_eq!(
+        index.attribute_name(
+            AttributeCategory::Enchantment,
+            "minecraft:curse_of_binding",
+            "en-US"
+        ),
+        Some("Curse of Binding".to_owned())
+    );
+    assert_eq!(
+        index.attribute_name(AttributeCategory::Effect, "speed", "en-US"),
+        Some("Speed".to_owned())
+    );
+    assert_eq!(
+        index.attribute_name(AttributeCategory::Enchantment, "Sharpness", "en-US"),
+        None
+    );
+    assert_eq!(index.enchantment_level(1), "I");
+    assert_eq!(index.enchantment_level(9), "9");
+}
+
+#[test]
+fn raw_translation_keys_fall_back_to_english() {
+    let index = index();
+    assert_eq!(
+        index.translate("block.minecraft.dirt", "zh-CN"),
+        Some("泥土".to_owned())
+    );
+    assert_eq!(
+        index.translate("only.english", "zh-CN"),
+        Some("English only".to_owned())
+    );
+    assert_eq!(index.translate("missing.key", "en-US"), None);
+}

@@ -28,6 +28,7 @@ in `state` for Java preferences.
 | Content project icons | An index-specific directory under `content-icon` in the machine cache | `DataDir::path(DataPath::ContentIcons)` |
 | Launcher cache | `AXLauncher` under the platform cache | `DataDir::path(DataPath::Cache)` |
 | Desktop UI fonts | `fonts/<slot>.ttf` under the machine cache, verified against the embedded font pack | `StartupState::load_fonts` via `axlauncher_storage::cached_fonts` |
+| Shared Lab Minecraft data | `lab-minecraft/<archive digest>/` under the machine cache, verified against the embedded bundle manifest | `axlauncher_storage::cached_lab_minecraft` via `core::desktop::lab_minecraft` |
 | Launcher logs | `logs` under the configuration root | `DataDir::path(DataPath::Logs)` |
 | Axolotl workspace | `.axolotl` under configuration, or the portable root | `DataDir::path(DataPath::Workspace)` |
 | Axolotl instances | `profiles` under the workspace | `DataDir::path(DataPath::Profiles)` |
