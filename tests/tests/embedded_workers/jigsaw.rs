@@ -8,7 +8,7 @@ use axlauncher_core::desktop::{
     data::DataRoot,
     seed_map::{
         Dimension, Feature, Layout, Marker, Renderer, World,
-        structure::{ContainerKind, LandmarkKind},
+        structure::{ContainerKind, LandmarkKind, container_anchor},
     },
 };
 use std::collections::HashSet;
@@ -102,7 +102,7 @@ fn changed_loot_tables(renderer: &Renderer, data: &DataRoot) {
                 .containers()
                 .find(|c| c.piece == piece)
                 .unwrap();
-            let (part, y) = layout.container_anchor(chest);
+            let (part, y) = container_anchor(&layout.parts, chest);
             let at = [chest.x, y.unwrap(), chest.z];
             assert!(
                 layout

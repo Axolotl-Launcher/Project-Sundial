@@ -6,7 +6,7 @@
 use super::{HEIGHT, Orbit, Projection, WIDTH};
 use axlauncher_core::desktop::seed_map::{
     Layout,
-    structure::{Landmark, LandmarkKind},
+    structure::{Landmark, LandmarkKind, container_anchor},
 };
 use image::{Rgba, RgbaImage};
 
@@ -82,7 +82,7 @@ pub(in crate::seed_map::details) fn pins(layout: &Layout, orbit: Orbit) -> Vec<P
                 .insight
                 .containers()
                 .filter_map(|c| {
-                    let (part, y) = layout.container_anchor(c);
+                    let (part, y) = container_anchor(&layout.parts, c);
                     visible(orbit, part, y).then_some(Pin {
                         target: Target::Container(c.id),
                         at: [c.x, y.unwrap_or((low + high) / 2), c.z],
