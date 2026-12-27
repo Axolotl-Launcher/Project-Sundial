@@ -235,7 +235,7 @@ fn check_feed_scroll(
 
 #[cfg(debug_assertions)]
 #[test]
-fn overflowing_recent_rows_own_the_wheel_until_the_list_fits() -> gpui::Result<()> {
+fn recent_rows_pass_the_wheel_to_home_at_the_edge_or_when_the_list_fits() -> gpui::Result<()> {
     use axlauncher_state::profile::{self, Game};
     use axlauncher_storage::{DataDir, DataPath};
     let root = crate::test_tempfile::tempdir()?;
@@ -262,28 +262,30 @@ fn overflowing_recent_rows_own_the_wheel_until_the_list_fits() -> gpui::Result<(
     draw(&mut test);
     let rows = test.debug_bounds("home-recent-content").unwrap();
     let position = rows.origin + gpui::point(px(50.), px(30.));
+    let wheel = |position, delta| gpui::ScrollEvent {
+        position,
+        delta,
+        ..Default::default()
+    };
+    let down = gpui::ScrollDelta::Lines(gpui::point(0., -3.));
     for delta in [
-        gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
+        down,
         gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(-500.))),
-        gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
     ] {
-        test.simulate_event(gpui::ScrollEvent {
-            position,
-            delta,
-            ..Default::default()
-        });
+        test.simulate_event(wheel(position, delta));
         draw(&mut test);
         assert_eq!(view.read_with(&test, |v, _| v.home.scroll.offset()), px(0.));
         assert!(test.debug_bounds("home-recent-content").unwrap().top() < rows.top());
     }
+    test.simulate_event(wheel(position, down));
+    draw(&mut test);
+    assert!(view.read_with(&test, |v, _| v.home.scroll.offset()) > px(0.));
+    view.update(&mut test, |v, _| v.home.scroll.reset());
     test.simulate_resize(axlauncher_ui::size(px(1250.), px(1050.)));
     draw(&mut test);
+    assert_eq!(view.read_with(&test, |v, _| v.home.scroll.offset()), px(0.));
     let position = test.debug_bounds("home-recent-content").unwrap().center();
-    test.simulate_event(gpui::ScrollEvent {
-        position,
-        delta: gpui::ScrollDelta::Lines(gpui::point(0., -3.)),
-        ..Default::default()
-    });
+    test.simulate_event(wheel(position, down));
     draw(&mut test);
     assert!(view.read_with(&test, |v, _| v.home.scroll.offset()) > px(0.));
     app.quit();

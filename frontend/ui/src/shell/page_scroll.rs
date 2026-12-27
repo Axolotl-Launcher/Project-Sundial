@@ -65,7 +65,7 @@ impl Glide {
         handle: &ScrollHandle,
         horizontal: bool,
         event: &ScrollEvent,
-        window: &Window,
+        window: &mut Window,
         cx: &mut App,
     ) {
         let max = if horizontal {
@@ -98,7 +98,7 @@ impl Glide {
         if cx.reduce_motion() || !matches!(event.delta, ScrollDelta::Lines(_)) {
             *position = next;
             handle.set_offset(offset);
-            window.request_animation_frame();
+            window.refresh();
             motion.update(cx, |glide, _| *glide = None);
             return;
         }
