@@ -164,19 +164,11 @@ impl<Net: Network> Transfer<'_, Net> {
     ) -> Option<PreparedRange<'a, impl DownloadBody>> {
         // Snapshot the offset only after admission. The primary keeps making progress while queued.
         let admission = self.admit(false, None).await.ok()?;
-        let mut interval = activity.remaining();
-        let small = interval.end - interval.start <= crate::resources::BUFFER_BYTES as u64;
-        if !small {
-            // A reserved write might still be waiting for the disk lock at handoff.
-            interval.start = activity.committed();
-        }
-        if interval.start >= interval.end
-            || small && activity.committed() != interval.start
-            || self.resources.limited()
-            || self.plan.budget.remaining(self.source) <= 2
-        {
+        let interval = activity.backup_range()?;
+        if self.resources.limited() || self.plan.budget.remaining(self.source) <= 2 {
             return None;
         }
+        let small = interval.end - interval.start <= crate::resources::BUFFER_BYTES as u64;
         let lease = self.resources.hedges.try_lease()?;
         (Net::DOWNLOAD_EVENT)(self.network, DownloadEvent::HedgeStarted);
         let range = RangeRequest {
