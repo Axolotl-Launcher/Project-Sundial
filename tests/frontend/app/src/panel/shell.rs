@@ -343,6 +343,10 @@ fn find_element_bounds(
     })
 }
 
+#[cfg(debug_assertions)]
+#[path = "shell/creation.rs"]
+mod creation;
+
 #[test]
 fn settings_categories_keep_the_theme_draft_and_fit_narrow_windows() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;

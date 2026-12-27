@@ -158,6 +158,10 @@ impl BrowserItem {
     pub fn artwork(&self) -> Option<&Path> {
         self.artwork.as_deref()
     }
+    pub(super) fn is_screenshot(&self) -> bool {
+        self.location.section() == InstanceFolder::Screenshots
+    }
+
     pub(super) fn modified_time(&self) -> Option<SystemTime> {
         self.modified
     }
