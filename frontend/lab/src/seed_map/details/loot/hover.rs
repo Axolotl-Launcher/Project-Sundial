@@ -8,8 +8,8 @@ use crate::i18n::tr;
 use crate::seed_map::details::{Inspector, landmarks, projection::Target};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, AppContext, Context, Label, MouseMoveEvent, Pixels, Point,
-    SurfaceLevels, div, h_flex, img, px, rgb, v_flex,
+    ActiveTheme, AnyElement, AppContext, Context, Label, Pixels, Point, SurfaceLevels, div, h_flex,
+    img, px, rgb, v_flex,
 };
 use axlauncher_ui::{Hsla, RenderImage};
 use std::sync::Arc;
@@ -33,18 +33,15 @@ pub(in crate::seed_map::details) struct Hover {
 impl Inspector {
     pub(in crate::seed_map::details) fn hover_pin(
         &mut self,
-        event: &MouseMoveEvent,
+        hit: Option<Hover>,
         cx: &mut Context<'_, Self>,
     ) {
-        let hit = self.pin_hit(event.position);
-        if hit == self.hover.map(|h| h.target) {
+        let target = hit.map(|h| h.target);
+        if target == self.hover.map(|h| h.target) {
             return;
         }
-        self.hover = hit.map(|target| Hover {
-            target,
-            at: event.position - self.preview.get().origin,
-        });
-        if let Some(Target::Container(id)) = hit {
+        self.hover = hit;
+        if let Some(Target::Container(id)) = target {
             self.preview_loot(id, cx);
         }
         cx.notify();

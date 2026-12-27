@@ -3,6 +3,7 @@
 
 use super::{
     Inspector, Orbit,
+    loot::Hover,
     projection::{Mode, Pins, Target},
 };
 use crate::i18n::tr;
@@ -30,7 +31,7 @@ impl Inspector {
     /// Primary drag orbits (or pans the plan view); secondary drag pans.
     fn rotate(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<'_, Self>) {
         let Some((start, orbit, button)) = self.drag else {
-            self.hover_pin(event, cx);
+            self.hover_pin(self.pin_hit(event.position), cx);
             return;
         };
         if event.pressed_button != Some(button) {
@@ -57,22 +58,20 @@ impl Inspector {
         if f32::from(moved.x).hypot(f32::from(moved.y)) > CLICK_SLOP {
             return;
         }
-        match self.pin_hit(event.position) {
+        match self.pin_hit(event.position).map(|hit| hit.target) {
             Some(Target::Container(id)) => self.open_container(id, window, cx),
             Some(Target::Landmark(id)) => self.show_pins(Pins::Landmarks(id), cx),
             None => {}
         }
     }
 
-    pub(super) fn pin_hit(
-        &self,
-        position: axlauncher_ui::Point<axlauncher_ui::Pixels>,
-    ) -> Option<Target> {
+    fn pin_hit(&self, position: axlauncher_ui::Point<axlauncher_ui::Pixels>) -> Option<Hover> {
         let bounds = self.preview.get();
         let ratio = PREVIEW_PIXELS / f32::from(bounds.size.width).max(1.);
         let local = position - bounds.origin;
         let at = [f32::from(local.x) * ratio, f32::from(local.y) * ratio];
-        super::projection::pin_at(self.layout.as_deref()?, self.orbit, at)
+        let target = super::projection::pin_at(self.layout.as_deref()?, self.orbit, at)?;
+        Some(Hover { target, at: local })
     }
 
     fn pan_from(&mut self, orbit: Orbit, [dx, dy]: [f32; 2]) {
