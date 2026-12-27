@@ -176,12 +176,62 @@ fn box_faces_keep_vanilla_uv_strips_aligned() {
     let rect = |indices: [usize; 3]| {
         faces([10., 20., 2.], [22, 0], false)
             .into_iter()
-            .find(|(corners, _)| *corners == indices)
-            .map(|(_, rect)| rect)
+            .find(|(corners, _, _)| *corners == indices)
+            .map(|(_, rect, _)| rect)
     };
     assert_eq!(rect([0, 4, 2]), Some([22, 2, 2, 20]));
     assert_eq!(rect([5, 1, 7]), Some([34, 2, 2, 20]));
     assert_eq!(rect([0, 1, 4]), Some([24, 0, 10, 2]));
-    // Vanilla lays out the +Y strip with its V axis reversed.
-    assert_eq!(rect([2, 3, 6]), Some([34, 0, 10, 2]));
+    // Vanilla lays out the +Y strip with its V axis reversed, while keeping
+    // the outward +Y winding so its lighting matches the other bottom faces.
+    let bottom = faces([10., 20., 2.], [22, 0], false)
+        .into_iter()
+        .find(|(corners, _, _)| *corners == [6, 7, 2])
+        .expect("bottom face");
+    assert_eq!(bottom.1, [34, 0, 10, 2]);
+    assert!(bottom.2);
+    let block = Block {
+        center: [0.; 3],
+        size: [10., 20., 2.],
+        pivot: [0.; 3],
+        tilt: 0.,
+        roll: 0.,
+    };
+    let corners: [Point; 8] = std::array::from_fn(|index| block.corner(index, 0.));
+    let [origin, right, down] = bottom.0.map(|index| corners[index]);
+    let horizontal: Point = std::array::from_fn(|axis| right[axis] - origin[axis]);
+    let vertical: Point = std::array::from_fn(|axis| down[axis] - origin[axis]);
+    let normal = [
+        horizontal[1] * vertical[2] - horizontal[2] * vertical[1],
+        horizontal[2] * vertical[0] - horizontal[0] * vertical[2],
+        horizontal[0] * vertical[1] - horizontal[1] * vertical[0],
+    ];
+    assert!(normal[1] > 0., "bottom face normal must point outward");
+}
+
+#[test]
+fn bottom_faces_use_downward_lighting() {
+    let mut surface = Surface::new(
+        Orbit {
+            yaw: 0.,
+            pitch: -0.8,
+        },
+        512,
+    );
+    let block = Block {
+        center: [0., 16., 0.],
+        size: [8.; 3],
+        pivot: [0.; 3],
+        tilt: 0.,
+        roll: 0.,
+    };
+    let atlas = RgbaImage::from_pixel(64, 64, Rgba([255, 255, 255, 255]));
+    surface.draw(&block, &atlas, [0, 0], 0., false);
+    let result = surface.finish();
+    // At this orbit the outward +Y underside shades to 192; reversing the
+    // normal would instead produce 176 (the inverted, top-face shade).
+    let shades: std::collections::BTreeSet<u8> =
+        result.pixels().filter(|p| p[3] > 0).map(|p| p[0]).collect();
+    assert!(shades.contains(&192), "{shades:?}");
+    assert!(!shades.contains(&176), "{shades:?}");
 }

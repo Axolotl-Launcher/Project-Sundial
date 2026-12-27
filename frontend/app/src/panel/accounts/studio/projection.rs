@@ -86,8 +86,15 @@ impl Painter for Surface {
         ]
     }
 
-    fn face(&mut self, texture: &RgbaImage, points: [Point; 3], rect: [u32; 4], mirror: bool) {
-        face(self, texture, points, rect, mirror);
+    fn face(
+        &mut self,
+        texture: &RgbaImage,
+        points: [Point; 3],
+        rect: [u32; 4],
+        mirror: bool,
+        flip_v: bool,
+    ) {
+        face(self, texture, points, rect, mirror, flip_v);
     }
 }
 
@@ -96,7 +103,14 @@ pub(super) trait Painter: Sized {
         true
     }
     fn project(&self, block: &Block, position: Point) -> Point;
-    fn face(&mut self, texture: &RgbaImage, points: [Point; 3], rect: [u32; 4], mirror: bool);
+    fn face(
+        &mut self,
+        texture: &RgbaImage,
+        points: [Point; 3],
+        rect: [u32; 4],
+        mirror: bool,
+        flip_v: bool,
+    );
 
     fn draw(&mut self, block: &Block, image: &RgbaImage, uv: [u32; 2], inflate: f32, mirror: bool) {
         if !self.begin(block) {
@@ -134,25 +148,30 @@ pub(super) trait Painter: Sized {
         uv: [u32; 2],
         mirror: bool,
     ) {
-        for (indices, rect) in faces(size, uv, mirror) {
-            self.face(image, indices.map(|i| corners[i]), rect, mirror);
+        for (indices, rect, flip_v) in faces(size, uv, mirror) {
+            self.face(image, indices.map(|i| corners[i]), rect, mirror, flip_v);
         }
     }
 }
 
-fn faces(size: Point, uv: [u32; 2], mirror: bool) -> [([usize; 3], [u32; 4]); 6] {
+fn faces(size: Point, uv: [u32; 2], mirror: bool) -> [([usize; 3], [u32; 4], bool); 6] {
     let [width, height, depth] = size.map(|n| n as u32);
     let [u, v] = uv;
     let left = [u, v + depth, depth, height];
     let right = [u + depth + width, v + depth, depth, height];
     [
-        ([4, 5, 6], [u + depth, v + depth, width, height]),
-        ([1, 0, 3], [u + 2 * depth + width, v + depth, width, height]),
-        ([0, 4, 2], if mirror { right } else { left }),
-        ([5, 1, 7], if mirror { left } else { right }),
-        ([0, 1, 4], [u + depth, v, width, depth]),
-        // Minecraft lays the +Y strip out with its V axis reversed.
-        ([2, 3, 6], [u + depth + width, v, width, depth]),
+        ([4, 5, 6], [u + depth, v + depth, width, height], false),
+        (
+            [1, 0, 3],
+            [u + 2 * depth + width, v + depth, width, height],
+            false,
+        ),
+        ([0, 4, 2], if mirror { right } else { left }, false),
+        ([5, 1, 7], if mirror { left } else { right }, false),
+        ([0, 1, 4], [u + depth, v, width, depth], false),
+        // Keep the outward +Y winding for lighting; Minecraft reverses only
+        // the UV strip's V axis on this face.
+        ([6, 7, 2], [u + depth + width, v, width, depth], true),
     ]
 }
 
@@ -162,6 +181,7 @@ fn face(
     [origin, right, bottom]: [Point; 3],
     rect: [u32; 4],
     mirror: bool,
+    flip_v: bool,
 ) {
     let horizontal: Point = std::array::from_fn(|i| right[i] - origin[i]);
     let vertical: Point = std::array::from_fn(|i| bottom[i] - origin[i]);
@@ -185,6 +205,7 @@ fn face(
         texture,
         rect,
         mirror,
+        flip_v,
         shade,
         origin,
         horizontal,
@@ -225,6 +246,7 @@ struct TexturedFace<'a> {
     texture: &'a RgbaImage,
     rect: [u32; 4],
     mirror: bool,
+    flip_v: bool,
     shade: f32,
     origin: Point,
     horizontal: Point,
@@ -251,7 +273,8 @@ impl TexturedFace<'_> {
         } else {
             column
         };
-        let ty = v + (down * height as f32) as u32;
+        let row = (down * height as f32) as u32;
+        let ty = v + if self.flip_v { height - 1 - row } else { row };
         let [red, green, blue, alpha] = self.texture.get_pixel(tx, ty).0;
         if alpha < ALPHA_CUTOFF {
             return None;

@@ -18,9 +18,9 @@ pub(in super::super) fn draw_overlay(
     let mut cells = vec![Cell::default(); size.iter().product()];
     let corners = shell(surface, block);
     let atlas = faces(block.size, uv, false);
-    for (indices, rect) in atlas {
-        if record(&mut cells, size, image, indices, rect) {
-            surface.face(image, indices.map(|i| corners[i]), rect, false);
+    for (indices, rect, flip_v) in atlas {
+        if record(&mut cells, size, image, indices, rect, flip_v) {
+            surface.face(image, indices.map(|i| corners[i]), rect, false, flip_v);
         }
     }
     let grid = Grid {
@@ -28,7 +28,7 @@ pub(in super::super) fn draw_overlay(
         cells,
         corners,
     };
-    for (indices, _) in atlas {
+    for (indices, _, _) in atlas {
         grid.close_gaps(surface, image, indices);
     }
 }
@@ -89,12 +89,14 @@ fn record(
     image: &RgbaImage,
     indices: Position,
     [u, v, width, height]: [u32; 4],
+    flip_v: bool,
 ) -> bool {
     let [across, down, normal] = axes(indices);
     let origin = indices[0];
     let mut painted = false;
     for (x, y) in (0..width).flat_map(|x| (0..height).map(move |y| (x, y))) {
-        if image.get_pixel(u + x, v + y)[3] < super::ALPHA_CUTOFF {
+        let row = if flip_v { height - 1 - y } else { y };
+        if image.get_pixel(u + x, v + row)[3] < super::ALPHA_CUTOFF {
             continue;
         }
         let mut at = [0; 3];
@@ -103,7 +105,7 @@ fn record(
         let at = orient(at, origin, size);
         let cell = &mut cells[index(at, size)];
         if cell.painted == 0 {
-            cell.texel = [u + x, v + y];
+            cell.texel = [u + x, v + row];
         }
         cell.painted |= 1 << side(origin, normal);
         painted = true;
@@ -137,7 +139,7 @@ impl Grid {
         for (at, cell) in walls {
             let points = indices.map(|corner| self.point(at, corner));
             let [u, v] = cell.texel;
-            surface.face(image, points, [u, v, 1, 1], false);
+            surface.face(image, points, [u, v, 1, 1], false, false);
         }
     }
 
