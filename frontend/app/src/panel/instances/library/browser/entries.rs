@@ -58,11 +58,7 @@ impl Browser {
         .size_full();
         if self.origin == InstanceFolder::Files {
             list.interactivity()
-                .on_click(cx.listener(|view, _, window, cx| {
-                    view.focus.focus(window, cx);
-                    view.selection = Default::default();
-                    cx.notify();
-                }));
+                .on_click(cx.listener(Self::click_file_background));
         }
         div()
             .relative()
@@ -147,6 +143,17 @@ impl Browser {
         }))
         .context_menu(move |menu, _, cx| Self::file_menu(menu, &panel, index, disabled, cx))
         .into_any_element()
+    }
+
+    fn click_file_background(
+        &mut self,
+        _: &ClickEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.focus.focus(window, cx);
+        self.selection = super::files::Selection::default();
+        cx.notify();
     }
 
     fn click_file(
