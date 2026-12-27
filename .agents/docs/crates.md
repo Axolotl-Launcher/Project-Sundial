@@ -216,7 +216,8 @@ otherwise look like a per-connection limit.
 After two seconds, two comparable leaders and two advancing cold peers
 can compensate for a delayed TLS record. If neither leader has reached
 1.5 MiB and the group would stop growing, measure the next 900 to
-1,800 ms from a common baseline. Once a leader reaches 1 MiB, require
+1,800 ms from a common baseline. If a leader reaches 1 MiB or the
+decision relies on a gain above 320 KiB from that baseline, require
 four of the five measured streams to make at least half the fastest
 gain, allowing one TLS record at the boundary. Otherwise keep those
 streams intact to leave room for acknowledgements.

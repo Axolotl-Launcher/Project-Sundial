@@ -3,7 +3,7 @@
 
 //! Compare progress from a common baseline when handshakes finish far apart.
 
-use super::{Decision, GROUP, KIB, Opening};
+use super::{BURST, Decision, GROUP, KIB, Opening};
 use std::time::Duration;
 
 const INTERVAL: Duration = Duration::from_millis(900);
@@ -52,8 +52,11 @@ impl Opening {
             return Decision::Sample;
         }
         let gains = std::array::from_fn(|i| moved[i].saturating_sub(baseline.moved[i]));
-        if fastest >= 1024 * KIB {
-            return self.accelerating(gains, interval);
+        // ACKs can arrive in one burst while the leader is still below
+        // one MiB. Do not split on that burst without matching peers.
+        let high = gains.into_iter().max().unwrap_or_default();
+        if fastest >= 1024 * KIB || high > BURST {
+            return self.accelerating(gains, high, interval);
         }
         match self.classify(gains, elapsed) {
             expand @ Decision::Expand(_) => expand,
@@ -65,8 +68,7 @@ impl Opening {
     // A shared path leaving slow start can produce a burst on several
     // streams. Require four peers within a factor of two, allowing one
     // TLS record at the sample boundary. Otherwise avoid repeated splits.
-    fn accelerating(self, gains: [u64; GROUP], interval: Duration) -> Decision {
-        let high = gains.into_iter().max().unwrap_or_default();
+    fn accelerating(self, gains: [u64; GROUP], high: u64, interval: Duration) -> Decision {
         let peers = gains.into_iter().filter(|&n| n * 2 + 16 * KIB >= high);
         if high >= 64 * KIB && peers.count() >= 4 {
             self.expand(high, false)

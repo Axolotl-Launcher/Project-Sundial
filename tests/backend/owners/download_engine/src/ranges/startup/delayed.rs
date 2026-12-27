@@ -59,3 +59,34 @@ fn a_smaller_file_can_make_progress_before_the_cold_peers_catch_up() {
         Decision::Expand(13)
     );
 }
+
+#[test]
+fn a_burst_just_below_one_mib_cannot_expand_without_matching_peers() {
+    let mut plan = Opening::new(&policy(32), 16 * MIB).unwrap();
+    // On a 160 kbps uplink the first two streams gained 432 and 288 KiB.
+    // None of the cold connections gained even half of the leading burst.
+    let before = [573216, 212760, 81688, 65305, 48922];
+    let after = [1015584, 507672, 229144, 179993, 163610];
+    for (ms, moved, expected) in [
+        (2055, before, Decision::Sample),
+        (3068, after, Decision::Sample),
+        (3855, after, Decision::Keep),
+    ] {
+        assert_eq!(plan.measure(moved, Duration::from_millis(ms)), expected);
+    }
+}
+
+#[test]
+fn four_matching_gains_still_unlock_the_next_group_below_one_mib() {
+    let mut plan = Opening::new(&policy(32), 16 * MIB).unwrap();
+    let before = [573216, 212760, 81688, 65305, 48922];
+    let after = [1015584, 507672, 327448, 327448, 163610];
+    assert_eq!(
+        plan.measure(before, Duration::from_millis(2055)),
+        Decision::Sample
+    );
+    assert_eq!(
+        plan.measure(after, Duration::from_millis(3068)),
+        Decision::Expand(18)
+    );
+}
