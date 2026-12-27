@@ -7,13 +7,17 @@
 
 use std::rc::Rc;
 
+use axlauncher_core::desktop::content::ContentInstance;
 use axlauncher_core::desktop::content_catalog::{ProjectKind, ProjectSummary};
+use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, ConfirmationKind, Context, DesignIcon, ElementId, Icon, QuietMenu,
-    QuietMenuItem, Styled, Window, open_quiet_confirmation, quiet_dropdown, target_selector,
+    ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, ConfirmationKind, Context,
+    DesignIcon, FontWeight, Icon, QuietMenu, QuietMenuItem, SurfaceLevels, Window, control_shadow,
+    div, h_flex, open_quiet_confirmation, px, quiet_dropdown, v_flex,
 };
 
 use super::instance::{InstanceChoice, InstanceSearch, loader_label};
+use super::presentation::{CAPTION_TEXT, CONTROL_HEIGHT, CONTROL_TEXT, SEARCH_HEIGHT};
 use super::{Discover, instance};
 use crate::i18n::{interpolate, tr};
 
@@ -22,39 +26,53 @@ const VANILLA: &str = "vanilla";
 /// Wide enough for an instance name beside its version and loader.
 const MENU_WIDTH: axlauncher_ui::Pixels = axlauncher_ui::px(280.);
 
-type Choose = dyn Fn(&usize, &mut Window, &mut App);
+type Choose = dyn Fn(&ContentInstance, &mut Window, &mut App);
 
 impl Discover {
     /// The target selector in the search row.
     pub(super) fn render_target(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let (title, subtitle, bound) = match self.current_choice() {
+        let new_instance = self.kind(cx) == ProjectKind::Modpack;
+        let (title, caption, icon, hint) = match self.current_choice() {
             Some(choice) => (
-                choice.name.clone(),
+                choice.name.as_str(),
+                tr(cx, "discover.target.section"),
+                DesignIcon::Box,
                 interpolate(
                     tr(cx, "discover.target.install-to"),
                     &[("version", &choice.version), ("loader", &choice.loader)],
                 ),
-                true,
+            ),
+            None if new_instance => (
+                tr(cx, "discover.target.new"),
+                tr(cx, "discover.target.install-as"),
+                DesignIcon::FolderPlus,
+                tr(cx, "discover.kind.modpack").to_owned(),
             ),
             None => (
-                tr(cx, "discover.target.none").to_owned(),
+                tr(cx, "discover.target.none"),
+                tr(cx, "discover.target.section"),
+                DesignIcon::Boxes,
                 tr(cx, "discover.target.none-hint").to_owned(),
-                false,
             ),
         };
-        let art = Icon::new(if bound {
-            DesignIcon::Box
-        } else {
-            DesignIcon::Boxes
-        })
-        .size_5();
-        let trigger = target_selector("discover-target", art, title.clone(), subtitle, bound, cx)
-            .accessibility_label(title.clone())
-            .tooltip(title);
-        let choose: Rc<Choose> = Rc::new(cx.listener(|view, index: &usize, window, cx| {
-            view.choose_target(*index, None, window, cx);
-        }));
-        self.target_dropdown(trigger, Anchor::TopRight, choose, cx)
+        let trigger = target_trigger(title, caption, icon, cx).tooltip(format!("{title} · {hint}"));
+        let choose: Rc<Choose> = Rc::new(cx.listener(Self::choose_instance));
+        self.target_dropdown(trigger, Anchor::TopLeft, choose, cx)
+    }
+
+    fn choose_instance(
+        &mut self,
+        instance: &ContentInstance,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(index) = self
+            .instance_choices()
+            .iter()
+            .position(|choice| &choice.instance == instance)
+        {
+            self.choose_target(index, None, window, cx);
+        }
     }
 
     /// A target menu on `trigger` whose choices run `choose`.
@@ -65,24 +83,22 @@ impl Discover {
         choose: Rc<Choose>,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
-        let kind = self.kind(cx);
-        let choices = self.instance_choices().to_vec();
-        let current = self.current_choice().map(|choice| choice.instance.clone());
+        let owner = cx.entity();
         let manage = cx.listener(|_, _: &(), _, cx| cx.emit(super::DiscoverEvent::ManageInstances));
         let manage: Rc<dyn Fn(&mut Window, &mut App)> =
             Rc::new(move |window, cx| manage(&(), window, cx));
         let request = cx.listener(|view, _: &(), window, cx| view.request_unbind(window, cx));
         let unbind: Rc<dyn Fn(&mut Window, &mut App)> =
             Rc::new(move |window, cx| request(&(), window, cx));
-        let bound = current.is_some();
         quiet_dropdown(trigger, anchor, false, move |menu, _, cx| {
+            let view = owner.read(cx);
             target_menu(
                 menu,
                 TargetMenu {
-                    choices: &choices,
-                    current: current.as_ref(),
-                    kind,
-                    bound,
+                    choices: view.instance_choices(),
+                    current: view.current_choice().map(|choice| &choice.instance),
+                    kind: view.toolbar_kind(cx),
+                    new_instance: view.kind(cx) == ProjectKind::Modpack,
                 },
                 &choose,
                 &unbind,
@@ -104,6 +120,10 @@ impl Discover {
         let Some(choice) = self.instance_choices().get(index).cloned() else {
             return;
         };
+        let kind = self.toolbar_kind(cx);
+        if !accepts_target(kind, &choice.loader_kind) {
+            return;
+        }
         let carried = project.and_then(|project| instance::Carried::new(project, cx));
         if self.current_choice().map(|current| &current.instance) == Some(&choice.instance) {
             self.carry(carried, cx);
@@ -115,11 +135,7 @@ impl Discover {
         let Some(source) = InstanceSearch::new(choice.instance, choice.name, service) else {
             return;
         };
-        let kind = match self.kind(cx) {
-            ProjectKind::Modpack => ProjectKind::Mod,
-            kind => kind,
-        };
-        self.open_instance(source.prefer(kind), window, cx);
+        self.open_instance(source.prefer(destination_kind(kind)), window, cx);
         self.carry(carried, cx);
     }
 
@@ -135,6 +151,7 @@ impl Discover {
             return;
         }
         let entity = cx.weak_entity();
+        let expected = self.cart_key();
         let (title, description) = (
             tr(cx, "discover.target.unbind-title"),
             tr(cx, "discover.target.unbind-description"),
@@ -150,22 +167,33 @@ impl Discover {
             title,
             description,
             actions,
-            move |window, cx| Self::unbind_confirmed(&entity, window, cx),
+            move |window, cx| Self::unbind_confirmed(&entity, expected.as_ref(), window, cx),
         );
     }
 
     fn unbind_confirmed(
         entity: &axlauncher_ui::WeakEntity<Self>,
+        expected: Option<&crate::content_cart::CartKey>,
         window: &mut Window,
         cx: &mut App,
     ) {
-        let left = entity.update(cx, |view, cx| {
-            view.change_cart(cx, |cart, key| cart.clear(key));
-            view.unbind(window, cx);
-        });
+        let left = entity.update(cx, |view, cx| view.unbind_if_current(expected, window, cx));
         if let Err(error) = left {
             tracing::debug!(%error, "Discover closed before leaving the instance");
         }
+    }
+
+    fn unbind_if_current(
+        &mut self,
+        expected: Option<&crate::content_cart::CartKey>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.cart_key().as_ref() != expected {
+            return;
+        }
+        self.change_cart(cx, |cart, key| cart.clear(key));
+        self.unbind(window, cx);
     }
 
     fn unbind(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -174,11 +202,60 @@ impl Discover {
     }
 }
 
+fn target_trigger(title: &str, caption: &'static str, icon: DesignIcon, cx: &App) -> Button {
+    let art = h_flex()
+        .size(CONTROL_HEIGHT)
+        .flex_shrink_0()
+        .justify_center()
+        .rounded(px(14.))
+        .bg(cx.theme().muted)
+        .child(Icon::new(icon).size_4());
+    let text = v_flex()
+        .min_w_0()
+        .child(
+            div()
+                .text_size(CAPTION_TEXT)
+                .line_height(px(14.))
+                .text_color(cx.theme().muted_foreground)
+                .child(caption),
+        )
+        .child(
+            div()
+                .truncate()
+                .text_size(CONTROL_TEXT)
+                .line_height(px(18.))
+                .font_weight(FontWeight::BOLD)
+                .child(title.to_owned()),
+        );
+    Button::new("discover-target")
+        .ghost()
+        .h(SEARCH_HEIGHT)
+        .max_w(px(228.))
+        .rounded_full()
+        .pl(px(6.))
+        .pr_4()
+        .bg(SurfaceLevels::current(cx).card)
+        .shadow(control_shadow(cx))
+        .accessibility_label(format!("{caption} · {title}"))
+        .child(h_flex().min_w_0().gap_2().child(art).child(text))
+}
+
+pub(super) fn destination_kind(kind: ProjectKind) -> ProjectKind {
+    match kind {
+        ProjectKind::Modpack => ProjectKind::Mod,
+        other => other,
+    }
+}
+
+pub(super) fn accepts_target(kind: ProjectKind, loader: &str) -> bool {
+    destination_kind(kind) != ProjectKind::Mod || loader != VANILLA
+}
+
 struct TargetMenu<'a> {
     choices: &'a [InstanceChoice],
-    current: Option<&'a axlauncher_core::desktop::content::ContentInstance>,
+    current: Option<&'a ContentInstance>,
     kind: ProjectKind,
-    bound: bool,
+    new_instance: bool,
 }
 
 fn target_menu(
@@ -189,42 +266,53 @@ fn target_menu(
     manage: &Rc<dyn Fn(&mut Window, &mut App)>,
     cx: &App,
 ) -> QuietMenu {
+    let (label, icon) = if target.new_instance {
+        ("discover.target.new", DesignIcon::FolderPlus)
+    } else {
+        ("discover.target.unbind", DesignIcon::Download)
+    };
+    let unbind = unbind.clone();
+    let bound = target.current.is_some();
     menu = menu
         .min_w(MENU_WIDTH)
+        .scrollable(true)
+        .item(
+            QuietMenuItem::new(tr(cx, label))
+                .id("discover-target-catalog")
+                .icon(icon)
+                .checked(!bound)
+                .on_click(move |window, cx| {
+                    if bound {
+                        unbind(window, cx);
+                    }
+                }),
+        )
         .section(tr(cx, "discover.target.section"));
     if target.choices.is_empty() {
         menu = menu.item(QuietMenuItem::new(tr(cx, "discover.target.empty")).disabled(true));
     }
-    for (index, choice) in target.choices.iter().enumerate() {
-        let unavailable = target.kind == ProjectKind::Mod && choice.loader_kind == VANILLA;
-        let subtitle = if unavailable {
+    for choice in target.choices {
+        let unavailable = !accepts_target(target.kind, &choice.loader_kind);
+        let detail = if unavailable {
             tr(cx, "discover.target.needs-loader").to_owned()
         } else {
             format!("{} · {}", choice.version, loader_label(&choice.loader_kind))
         };
         let choose = choose.clone();
-        let item = QuietMenuItem::new(choice.name.clone())
-            .id(ElementId::named_usize("discover-target-choice", index))
-            .subtitle(subtitle)
+        let instance = choice.instance.clone();
+        let Some(key) = instance.key() else { continue };
+        let item = QuietMenuItem::new(format!("{} · {detail}", choice.name))
+            .id(format!("discover-target-choice-{:?}", key.id()))
             .icon(DesignIcon::Box)
             .checked(target.current == Some(&choice.instance))
             .disabled(unavailable)
-            .on_click(move |window, cx| choose(&index, window, cx));
+            .on_click(move |window, cx| choose(&instance, window, cx));
         menu = menu.item(item);
     }
     let manage = manage.clone();
-    menu = menu.separator().item(
+    menu.separator().item(
         QuietMenuItem::new(tr(cx, "discover.target.manage"))
             .icon(DesignIcon::LibraryBig)
             .on_click(move |window, cx| manage(window, cx)),
-    );
-    if target.bound {
-        let unbind = unbind.clone();
-        menu = menu.item(
-            QuietMenuItem::new(tr(cx, "discover.target.unbind"))
-                .icon(DesignIcon::Download)
-                .on_click(move |window, cx| unbind(window, cx)),
-        );
-    }
-    menu
+    )
 }

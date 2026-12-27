@@ -7,33 +7,26 @@
 
 use crate::page::SEARCH_HEIGHT;
 use gpui_kit::base::{ElementExt as _, LogicalStyledExt};
-use gpui_kit::component::button::ButtonCustomVariant;
 use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::{
-    ActiveTheme, AnyElement, App, Button, ButtonVariants, CatalogMark, Div, ElementId, FontWeight,
-    Icon, IconName, InteractiveElement, IntoElement, Palette, ParentElement, SharedString, Styled,
-    div, h_flex, px, rgb, tokens, v_flex,
+    ActiveTheme, AnyElement, App, Button, ButtonVariants, Div, ElementId, FontWeight, Icon,
+    IconName, InteractiveElement, IntoElement, Palette, ParentElement, SharedString, Styled, div,
+    h_flex, px, rgb, tokens, v_flex,
 };
 
 const CHOICE_HEIGHT: crate::Pixels = px(44.);
 const CHOICE_RADIUS: crate::Pixels = px(12.);
 const CHOICE_START: crate::Pixels = px(14.);
 const FILE_ACTION: crate::Pixels = px(40.);
-const KIND_HEIGHT: crate::Pixels = px(36.);
-const KIND_RADIUS: crate::Pixels = px(12.);
+const KIND_HEIGHT: crate::Pixels = px(34.);
+const KIND_RADIUS: crate::Pixels = px(17.);
 const KIND_ICON: crate::Pixels = px(18.);
-const KIND_TEXT: crate::Pixels = px(15.);
+const KIND_TEXT: crate::Pixels = px(13.5);
 const SEARCH_RADIUS: crate::Pixels = px(16.);
 const SEARCH_INSET: crate::Pixels = px(7.);
 const SEARCH_TEXT: crate::Pixels = px(16.);
 const SEARCH_ICON: crate::Pixels = px(20.);
-const SOURCE_HEIGHT: crate::Pixels = px(38.);
-const SOURCE_RADIUS: crate::Pixels = px(11.);
-const SOURCE_WIDTH: crate::Pixels = px(148.);
-const AGGREGATE_WIDTH: crate::Pixels = px(144.);
-const AGGREGATE_HEIGHT: crate::Pixels = px(50.);
-const AGGREGATE_RADIUS: crate::Pixels = px(15.);
 const SHORTCUT_SIZE: crate::Pixels = px(24.);
 const SHORTCUT_RADIUS: crate::Pixels = px(6.);
 const SHORTCUT_TEXT: crate::Pixels = px(12.);
@@ -135,81 +128,8 @@ pub fn bare_search_input(state: &crate::Entity<crate::InputState>, cx: &App) -> 
         .prefix(
             Icon::new(IconName::Search)
                 .size(SEARCH_ICON)
-                .text_color(cx.theme().muted_foreground),
+                .text_color(crate::DiscoverColors::current(cx).metadata),
         )
-}
-
-fn source_surface(id: ElementId, aggregate: bool, cx: &App) -> Button {
-    let colors = Palette::current(cx).colors();
-    if aggregate {
-        Button::new(id)
-            .secondary()
-            .w(AGGREGATE_WIDTH)
-            .h(AGGREGATE_HEIGHT)
-            .rounded(AGGREGATE_RADIUS)
-            .shadow(vec![
-                tokens::shadow_offset(colors.menu_shadow_near, px(1.), px(0.), false),
-                tokens::shadow_offset(colors.menu_shadow_near, px(2.), px(2.), false),
-            ])
-            .border_t_1()
-            .border_color(cx.theme().foreground.opacity(0.16))
-            .pe(tokens::BUTTON_END, cx)
-    } else {
-        let fill = rgb(colors.tag).into();
-        let style = ButtonCustomVariant::new(cx)
-            .color(fill)
-            .foreground(cx.theme().foreground)
-            .hover(cx.theme().secondary_active)
-            .active(cx.theme().secondary_active);
-        Button::new(id)
-            .custom(style)
-            .w(SOURCE_WIDTH)
-            .h(SOURCE_HEIGHT)
-            .rounded(SOURCE_RADIUS)
-            .bg(fill)
-            .border_0()
-            .pe(SOURCE_RADIUS, cx)
-    }
-}
-
-/// The standalone and inset variants align the query at the same horizontal position.
-pub fn source_trigger(
-    id: impl Into<ElementId>,
-    mark: CatalogMark,
-    label: impl Into<SharedString>,
-    cx: &App,
-) -> Button {
-    let aggregate = mark == CatalogMark::Aggregate;
-    let trigger = source_surface(id.into(), aggregate, cx);
-    let text = if mark == CatalogMark::CurseForge {
-        tokens::SELECT_TEXT
-    } else {
-        KIND_TEXT
-    };
-    trigger.flex_shrink_0().ps(tokens::BUTTON_START, cx).child(
-        h_flex()
-            .w_full()
-            .child(mark.render(cx))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .ms(if aggregate { px(10.) } else { px(9.) }, cx)
-                    .text_size(text)
-                    .font_weight(if aggregate {
-                        FontWeight::BOLD
-                    } else {
-                        tokens::SELECT_WEIGHT
-                    })
-                    .child(label.into()),
-            )
-            .child(
-                Icon::new(IconName::ChevronDown)
-                    .size_4()
-                    .text_color(cx.theme().muted_foreground),
-            ),
-    )
 }
 
 /// Builds the keyboard hint at the end of the search field.

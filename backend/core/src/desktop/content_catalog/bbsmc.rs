@@ -7,7 +7,7 @@ use url::Url;
 
 use super::{
     Cursor, Description, DescriptionFormat, Lookup, PAGE_SIZE, Page, PageCursor, ProjectDetails,
-    ProjectKind, Provider, Query, SearchOrder, VersionSummary, model::SourceWindow, modrinth,
+    ProjectKind, Provider, Query, SearchRequest, VersionSummary, model::SourceWindow, modrinth,
 };
 
 pub(super) async fn query(query: Query) -> Result<Lookup, String> {
@@ -43,10 +43,10 @@ fn offset(cursor: Option<PageCursor>) -> Result<u32, String> {
 
 pub(super) async fn search_window(
     term: String,
-    order: SearchOrder,
+    search: &SearchRequest,
     offset: u32,
 ) -> Result<SourceWindow, String> {
-    let request = modrinth::search_request(term, ProjectKind::Modpack, order, None, offset)
+    let request = modrinth::filtered_search(term, search, offset)
         .map_err(|_| "Invalid BBSMC search.".to_owned())?;
     let page = Catalog::public()?.search(request).await?;
     Ok(SourceWindow {
