@@ -21,10 +21,11 @@ let
   # only supplies the vendored sources and the stubbed tree.
   vendorDir = craneLib.vendorCargoDeps { cargoLock = ../Cargo.lock; };
 
-  # Crate sources change with every commit, the dependencies they pull in do not.
-  # Compiling them once against stub sources gives the dependency stage a key
-  # that only moves when a manifest or the lockfile moves.
-  dummySrc = craneLib.mkDummySrc { src = src; };
+  # Keep launcher sources out of the dependency cache key.
+  dummySrc = craneLib.mkDummySrc {
+    inherit src;
+    inherit (common) extraDummyScript;
+  };
 
   # A store path in the binary counts as a reference and drags the whole build
   # closure into an artifact that is meant to be store-free. Rewrite every input

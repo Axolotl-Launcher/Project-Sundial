@@ -55,6 +55,12 @@ in
 {
   inherit src;
 
+  # Crane stubs every local crate for the dependency build. Registry crates
+  # such as secret-service need the real patched zbus API even in this stage.
+  extraDummyScript = ''
+    cp -R --remove-destination ${../vendor/zbus}/. "$out/vendor/zbus/"
+  '';
+
   version = manifest.workspace.package.version;
 
   meta = {
