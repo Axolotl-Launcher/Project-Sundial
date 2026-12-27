@@ -19,6 +19,7 @@ use reqwest::{Client, ClientBuilder};
 use url::Url;
 
 pub(crate) mod handshake;
+use handshake::Shard;
 
 /// Connection pools per multiplexed file client.
 const SHARDS: usize = 8;
@@ -213,7 +214,7 @@ impl std::fmt::Debug for FileClients {
 /// Clients for file transfers whose protocol may multiplex requests.
 #[derive(Debug, Clone)]
 pub(super) struct FilePool {
-    shards: Arc<[Client]>,
+    shards: Arc<[Shard]>,
     origins: Arc<Mutex<HashMap<String, Arc<OriginPool>>>>,
 }
 
@@ -231,7 +232,6 @@ struct OriginPool {
 #[derive(Debug, Default)]
 struct Warmup {
     ready: AtomicBool,
-    used: AtomicBool,
     first: tokio::sync::Mutex<()>,
 }
 
@@ -241,6 +241,7 @@ impl FilePool {
             .map(|_| {
                 handshake::client(tuned(builder()))
                     .build()
+                    .map(Shard::new)
                     .map_err(|error| FetchError::Fatal(error.to_string()))
             })
             .collect::<Result<Arc<[_]>, _>>()?;
@@ -249,10 +250,10 @@ impl FilePool {
 
     /// A pool that sends every request through one caller-supplied client.
     pub(super) fn single(client: Client) -> Self {
-        Self::from_shards(Arc::new([client]))
+        Self::from_shards(Arc::new([Shard::new(client)]))
     }
 
-    fn from_shards(shards: Arc<[Client]>) -> Self {
+    fn from_shards(shards: Arc<[Shard]>) -> Self {
         Self {
             shards,
             origins: Arc::default(),
@@ -292,31 +293,23 @@ impl OriginPool {
     // Warming a connection should leave its shard next in line for the file.
     async fn preconnect(
         &self,
-        shards: &[Client],
+        shards: &[Shard],
         head: impl AsyncFnOnce(&Client) -> Result<(), ()>,
     ) -> Result<(), ()> {
         let index = self.index(self.next.load(Ordering::Relaxed), shards.len());
         let slot = &self.warmups[index];
-        slot.admit(async {
-            slot.used.store(true, Ordering::Release);
-            head(&shards[index]).await
-        })
-        .await
+        slot.admit(shards[index].preconnect(head)).await
     }
 
     async fn send<T>(
         &self,
-        shards: &[Client],
+        shards: &[Shard],
         send: impl AsyncFnOnce(&Client) -> Result<T, FetchError>,
     ) -> Result<T, FetchError> {
         let sequence = self.next.fetch_add(1, Ordering::Relaxed);
         let index = self.index(sequence, shards.len());
         let slot = &self.warmups[index];
-        let request = async {
-            handshake::reuse(slot).await?;
-            send(&shards[index]).await
-        };
-        let result = slot.admit(request).await;
+        let result = slot.admit(shards[index].send(send)).await;
         if let Err(FetchError::HttpRetryable {
             status: 429,
             retry_after,

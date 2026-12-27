@@ -54,13 +54,17 @@ async fn handshake(protocol: DownloadProtocol, delay: bool) {
     result.unwrap();
 }
 
-async fn respond(socket: &mut tokio::net::TcpStream) {
+async fn read_get(socket: &mut tokio::net::TcpStream) {
     let mut reader = BufReader::new(&mut *socket);
     let mut headers = String::new();
     while !headers.ends_with("\r\n\r\n") {
         assert_ne!(reader.read_line(&mut headers).await.unwrap(), 0);
     }
     assert!(headers.starts_with("GET /file HTTP/1.1\r\n"));
+}
+
+async fn respond(socket: &mut tokio::net::TcpStream) {
+    read_get(socket).await;
     socket
         .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n")
         .await
@@ -156,6 +160,46 @@ async fn check_reuse(rejected: bool) {
         let result = pool.send(url, async move |_: &Client| reply).await;
         assert_eq!(result.is_err(), rejected);
     }
+    assert_gated(&net, pool, url).await;
+}
+
+#[tokio::test]
+async fn a_redirect_cannot_warm_an_ungated_connection_for_another_origin() {
+    tokio::time::timeout(Duration::from_secs(10), redirected_pool())
+        .await
+        .expect("redirect stalled");
+}
+
+async fn redirected_pool() {
+    let first = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let second = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let source = format!("http://{}/file", first.local_addr().unwrap());
+    let target = format!("http://{}/file", second.local_addr().unwrap());
+    let net = ReqwestNetwork::desktop().unwrap();
+    let pool = &net.files.get().unwrap().auto;
+    let redirected = pool.send(&source, async |client: &reqwest::Client| {
+        let response = client.get(&source).send().await.unwrap();
+        assert_eq!(response.url().as_str(), target);
+        assert!(response.bytes().await.unwrap().is_empty());
+        Ok(())
+    });
+    let serve = async {
+        let (mut socket, _) = first.accept().await.unwrap();
+        read_get(&mut socket).await;
+        let redirect =
+            format!("HTTP/1.1 302 Found\r\nLocation: {target}\r\nContent-Length: 0\r\n\r\n");
+        socket.write_all(redirect.as_bytes()).await.unwrap();
+        let (mut idle, _) = second.accept().await.unwrap();
+        respond(&mut idle).await;
+        idle
+    };
+    let (result, _idle) = tokio::join!(redirected, serve);
+    result.unwrap();
+    assert_gated(&net, pool, &target).await;
+}
+
+async fn assert_gated(net: &ReqwestNetwork, pool: &super::super::FilePool, url: &str) {
+    use reqwest::Client;
     let (release, ready) = oneshot::channel();
     let sent = std::cell::Cell::new(false);
     let admission = async {

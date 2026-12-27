@@ -161,7 +161,9 @@ For large HTTP/1.1 transfers, a response already streaming during the
 first 450 ms lets peers wait for admission before choosing a connection.
 Peers can reuse idle connections until the window reaches nine or
 the first 450 ms elapse. A multiplexed shard that has attempted a request
-waits for admission before sending another stream. A 429 can leave a
+waits for admission before sending another stream. Track first use on
+the client because a redirect can warm a different origin on the same
+shard. A 429 can leave a
 reusable connection in a shard that no longer counts as ready. A
 rejection wakes pending requests to cancel them. Every connection
 in setup already holds its applicable file, host, asset and global quotas.

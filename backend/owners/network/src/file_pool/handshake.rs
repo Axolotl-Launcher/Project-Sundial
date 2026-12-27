@@ -7,7 +7,7 @@
 use std::time::{Duration, Instant};
 
 use axlauncher_network_spi::{FetchError, Phase, TransportFailure};
-use reqwest::ClientBuilder;
+use reqwest::{Client, ClientBuilder};
 use tokio::sync::watch;
 
 tokio::task_local! {
@@ -20,15 +20,42 @@ pub(super) fn deferred() -> bool {
         .unwrap_or(false)
 }
 
-// A 429 clears the shard's readiness but may leave an idle connection.
-// Only the very first attempt can safely rely on the connector alone.
-pub(super) async fn reuse(slot: &super::Warmup) -> Result<(), FetchError> {
-    if slot.used.swap(true, std::sync::atomic::Ordering::AcqRel) {
-        wait()
-            .await
-            .map_err(|error| FetchError::Retryable(error.to_string()))?;
+// A redirect can warm a different origin on this client. A 429 can
+// also leave an idle connection even when origin readiness is cleared.
+// Only the first use of the client can rely on its connector alone.
+#[derive(Debug)]
+pub(super) struct Shard {
+    client: Client,
+    used: std::sync::atomic::AtomicBool,
+}
+
+impl Shard {
+    pub(super) fn new(client: Client) -> Self {
+        Self {
+            client,
+            used: std::sync::atomic::AtomicBool::new(false),
+        }
     }
-    Ok(())
+
+    pub(super) async fn preconnect(
+        &self,
+        head: impl AsyncFnOnce(&Client) -> Result<(), ()>,
+    ) -> Result<(), ()> {
+        self.used.store(true, std::sync::atomic::Ordering::Release);
+        head(&self.client).await
+    }
+
+    pub(super) async fn send<T>(
+        &self,
+        send: impl AsyncFnOnce(&Client) -> Result<T, FetchError>,
+    ) -> Result<T, FetchError> {
+        if self.used.swap(true, std::sync::atomic::Ordering::AcqRel) {
+            wait()
+                .await
+                .map_err(|error| FetchError::Retryable(error.to_string()))?;
+        }
+        send(&self.client).await
+    }
 }
 
 async fn wait() -> Result<(), watch::error::RecvError> {
