@@ -83,31 +83,23 @@ pub trait Network {
         }
     }
 
-    /// The HTTP/1 file client can overlap a new connection's handshake with
-    /// admission. Providers without a connection hook wait before dispatch.
-    fn prepare_http1<T, E>(
-        &self,
-        admission: impl Future<Output = Result<(), E>>,
-        request: impl Future<Output = T>,
-    ) -> impl Future<Output = Result<T, E>> {
-        async move {
-            admission.await?;
-            Ok(request.await)
-        }
-    }
-
-    /// Publish the circuit generation only once the request is admitted.
-    fn open_attempt(
+    /// Providers may prepare a new connection while waiting for admission.
+    /// A cancelled admission must not be reported as a transport failure.
+    fn open_attempt<E: From<FetchError>>(
         &self,
         url: &str,
         protocol: DownloadProtocol,
         range: Option<RangeRequest<'_>>,
-        generation: Option<&std::sync::OnceLock<u64>>,
-    ) -> impl Future<Output = Result<DownloadResponse<impl DownloadBody>, FetchError>> {
-        if let Some(sent) = generation {
-            sent.get_or_init(|| 0);
+        generation: &std::sync::OnceLock<u64>,
+        admission: impl Future<Output = Result<(), E>>,
+    ) -> impl Future<Output = Result<DownloadResponse<impl DownloadBody>, E>> {
+        async move {
+            admission.await?;
+            generation.get_or_init(|| 0);
+            self.open_download(url, protocol, range)
+                .await
+                .map_err(E::from)
         }
-        self.open_download(url, protocol, range)
     }
 
     /// Opens a file transfer. Providers that only fetch bodies may return a full response.

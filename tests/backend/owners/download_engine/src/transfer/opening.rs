@@ -15,7 +15,7 @@ async fn each_wave_needs_successful_responses_before_another_can_start() {
         fill(&origins, &origin, &mut slots, width).await;
         assert!(poll!(std::pin::pin!(origins.admit(&origin, None, false))).is_pending());
         assert!(poll!(std::pin::pin!(origins.admit(&other, None, false))).is_ready());
-        slots.last_mut().unwrap().received();
+        slots.last().unwrap().received();
     }
 }
 
@@ -24,7 +24,7 @@ async fn fill(origins: &Origins, origin: &url::Origin, slots: &mut Vec<Slot>, wi
     for _ in start..width {
         slots.push(origins.admit(origin, None, false).await);
     }
-    for slot in &mut slots[start..width - 1] {
+    for slot in &slots[start..width - 1] {
         slot.received();
     }
 }
@@ -60,7 +60,7 @@ async fn short_objects_can_grow_the_window_but_cancelled_requests_cannot() {
         drop(origins.admit(&origin, None, false).await);
     }
     for _ in 0..5 {
-        let mut slot = origins.admit(&origin, None, false).await;
+        let slot = origins.admit(&origin, None, false).await;
         assert!(poll!(std::pin::pin!(origins.admit(&origin, None, false))).is_pending());
         slot.received();
     }
@@ -100,7 +100,7 @@ async fn a_four_mib_file_probes_before_admitting_more_than_five_requests() {
     let sixth = origins.admit(&origin, Some(4 << 20), false);
     let mut sixth = std::pin::pin!(sixth);
     assert!(poll!(&mut sixth).is_pending());
-    for slot in &mut held {
+    for slot in &held {
         slot.received();
     }
     assert!(poll!(&mut sixth).is_ready());

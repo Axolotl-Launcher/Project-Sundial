@@ -3,6 +3,7 @@
 
 use std::num::{NonZeroU64, NonZeroUsize};
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -139,7 +140,7 @@ pub(crate) struct Connection<'a, Body> {
 pub(crate) struct Admission<'a> {
     fresh_range: bool,
     _host: Lease,
-    opening: Option<opening::Slot>,
+    opening: Option<Arc<opening::Slot>>,
     _global: ConnectionLease<'a>,
     _asset: Option<Lease>,
     _share: Option<ShareLease<'a>>,
@@ -216,7 +217,7 @@ impl<Net: Network> Transfer<'_, Net> {
 
     pub(crate) async fn dispatch<'s>(
         &'s self,
-        mut admission: Admission<'s>,
+        admission: Admission<'s>,
         range: Option<RangeRequest<'_>>,
     ) -> Result<Connection<'s, impl DownloadBody>, TransferError> {
         if self.plan.budget.excluded(self.source) {
@@ -231,21 +232,20 @@ impl<Net: Network> Transfer<'_, Net> {
             return Err(TransferError::RecoveryExhausted);
         }
         self.attempts.record_request();
-        let request = Box::pin(self.network.open_attempt(
+        let request = self.network.open_attempt(
             self.source,
             self.protocol,
             range,
-            Some(&self.signal.generation),
-        ));
-        let result = if let Some(slot) = &mut admission.opening {
-            self.await_headers(slot.send(self, request)).await??
-        } else {
-            self.signal.sent();
-            self.await_headers(request).await?
-        };
-        let response =
-            result.map_err(|error| self.open_error(error, admission.opening.as_ref()))?;
-        if let Some(slot) = &mut admission.opening {
+            &self.signal.generation,
+            self.ready(admission.opening.clone()),
+        );
+        let response = self
+            .await_headers(Box::pin(request))
+            .await?
+            .inspect_err(|error| self.open_error(error, admission.opening.as_deref()))?;
+        // An idle connection may return headers without a new handshake.
+        self.signal.sent();
+        if let Some(slot) = &admission.opening {
             slot.received();
         }
         self.signal.received();
@@ -255,15 +255,26 @@ impl<Net: Network> Transfer<'_, Net> {
         })
     }
 
-    fn open_error(&self, error: FetchError, slot: Option<&opening::Slot>) -> TransferError {
-        self.transport_error(&error);
-        self.observe_throttle(&error, slot.map(opening::Slot::peak));
+    async fn ready(&self, slot: Option<Arc<opening::Slot>>) -> Result<(), TransferError> {
+        if let Some(slot) = slot {
+            slot.wait(|| self.check_cooldown()).await?;
+        }
+        // Waiting for a send slot must not trigger a slow-header hedge.
+        self.signal.sent();
+        Ok(())
+    }
+
+    fn open_error(&self, error: &TransferError, slot: Option<&opening::Slot>) {
+        let TransferError::Open(error) = error else {
+            return;
+        };
+        self.transport_error(error);
+        self.observe_throttle(error, slot.map(opening::Slot::peak));
         if let Some(slot) = slot
-            && let Some((status, _)) = crate::retry::origin_throttle(&error)
+            && let Some((status, _)) = crate::retry::origin_throttle(error)
         {
             slot.throttle(status);
         }
-        TransferError::Open(error)
     }
 
     pub(crate) fn observe_throttle(

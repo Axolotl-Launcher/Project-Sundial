@@ -3,8 +3,8 @@
 
 //! Validate an origin's capacity across concurrent files, ranges and backups.
 
-use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
 use axlauncher_network_spi::{DownloadProtocol, Network};
@@ -49,8 +49,8 @@ struct State {
 pub(super) struct Slot {
     window: Arc<Window>,
     _permit: OwnedSemaphorePermit,
-    request: Option<OwnedSemaphorePermit>,
-    responding: bool,
+    request: OnceLock<OwnedSemaphorePermit>,
+    responding: AtomicBool,
     queued: bool,
 }
 
@@ -78,9 +78,9 @@ impl Window {
         Slot {
             window: self,
             _permit: permit,
-            request: None,
+            request: OnceLock::new(),
             queued,
-            responding: false,
+            responding: AtomicBool::new(false),
         }
     }
 
@@ -162,10 +162,10 @@ impl Pipeline {
 
     async fn wait(
         &self,
-        transfer: &Transfer<'_, impl Network>,
+        check: impl FnOnce() -> Result<(), TransferError>,
     ) -> Result<OwnedSemaphorePermit, TransferError> {
         let mut throttle = self.throttle.subscribe();
-        transfer.check_cooldown()?;
+        check()?;
         tokio::select! {
             biased;
             _ = throttle.changed() => Err(TransferError::CoolingDown(*throttle.borrow())),
@@ -175,35 +175,18 @@ impl Pipeline {
 }
 
 impl Slot {
-    pub(super) async fn send<T>(
-        &mut self,
-        transfer: &Transfer<'_, impl Network>,
-        request: impl Future<Output = T>,
-    ) -> Result<T, TransferError> {
-        let Some(pipe) = &self.window.pipeline else {
-            transfer.signal.sent();
-            return Ok(request.await);
-        };
-        self.request = pipe.requests.clone().try_acquire_owned().ok();
-        if self.request.is_some() {
-            transfer.signal.sent();
-            return Ok(request.await);
+    pub(super) async fn wait(
+        &self,
+        check: impl FnOnce() -> Result<(), TransferError>,
+    ) -> Result<(), TransferError> {
+        if let Some(pipe) = &self.window.pipeline {
+            let permit = match pipe.requests.clone().try_acquire_owned() {
+                Ok(slot) => slot,
+                Err(_) => pipe.wait(check).await?,
+            };
+            self.request.get_or_init(|| permit);
         }
-
-        // Waiting for our own send slot must not trigger a slow-header hedge.
-        let ready = async {
-            self.request = Some(pipe.wait(transfer).await?);
-            transfer.signal.sent();
-            Ok::<_, TransferError>(())
-        };
-        if transfer.protocol != DownloadProtocol::Http1 {
-            ready.await?;
-            return Ok(request.await);
-        }
-        let response = transfer.network.prepare_http1(ready, request).await?;
-        // An idle socket can return headers without needing a new connection.
-        transfer.signal.sent();
-        Ok(response)
+        Ok(())
     }
 
     pub(super) fn throttle(&self, status: u16) {
@@ -212,8 +195,8 @@ impl Slot {
         }
     }
 
-    pub(super) fn received(&mut self) {
-        self.responding = true;
+    pub(super) fn received(&self) {
+        self.responding.store(true, Ordering::Relaxed);
         self.window.accepted();
     }
 
@@ -224,7 +207,7 @@ impl Slot {
 
 impl Drop for Slot {
     fn drop(&mut self) {
-        if self.responding {
+        if *self.responding.get_mut() {
             self.window.state().responding -= 1;
         }
     }
@@ -256,7 +239,7 @@ impl<Net: Network> Transfer<'_, Net> {
                 .await;
             self.signal.queued.store(slot.queued, Ordering::Relaxed);
             self.check_cooldown()?;
-            Some(slot)
+            Some(Arc::new(slot))
         };
         let host = self
             .host
@@ -285,7 +268,7 @@ impl<Net: Network> Transfer<'_, Net> {
         })
     }
 
-    fn check_cooldown(&self) -> Result<(), TransferError> {
+    pub(super) fn check_cooldown(&self) -> Result<(), TransferError> {
         if let Some((status, _)) = self.resources.cooldown(self.origin, Duration::ZERO) {
             return Err(TransferError::CoolingDown(status));
         }

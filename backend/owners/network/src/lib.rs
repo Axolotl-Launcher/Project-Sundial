@@ -301,23 +301,33 @@ impl Network for ReqwestNetwork {
         mirrors::download_host(self.mirrors.as_deref(), host)
     }
 
-    async fn prepare_http1<T, E>(
-        &self,
-        admission: impl Future<Output = Result<(), E>>,
-        request: impl Future<Output = T>,
-    ) -> Result<T, E> {
-        self.files.prepare_http1(admission, request).await
-    }
-
     async fn open_download(
         &self,
         url: &str,
         protocol: DownloadProtocol,
         range: Option<RangeRequest<'_>>,
     ) -> Result<DownloadResponse<impl DownloadBody>, FetchError> {
-        self.open_attempt(url, protocol, range, None).await
+        self.send_file(url, protocol, range, None).await
     }
-    async fn open_attempt(
+    async fn open_attempt<E: From<FetchError>>(
+        &self,
+        url: &str,
+        protocol: DownloadProtocol,
+        range: Option<RangeRequest<'_>>,
+        generation: &std::sync::OnceLock<u64>,
+        admission: impl Future<Output = Result<(), E>>,
+    ) -> Result<DownloadResponse<impl DownloadBody>, E> {
+        self.files
+            .prepare(
+                admission,
+                self.send_file(url, protocol, range, Some(generation)),
+            )
+            .await
+    }
+}
+
+impl ReqwestNetwork {
+    async fn send_file(
         &self,
         url: &str,
         protocol: DownloadProtocol,
