@@ -188,6 +188,14 @@ impl RootView {
         }
     }
 
+    pub(in crate::panel) fn browse_resources(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.select_page(Page::Discover, window, cx);
+    }
+
     pub(in crate::panel) fn select_page(
         &mut self,
         page: Page,

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Page viewports smooth line-wheel input while precise gestures stay with GPUI.
+//! Page viewports smooth line-wheel input and apply precise gestures directly.
 
 use std::time::{Duration, Instant};
 
@@ -82,23 +82,26 @@ impl Glide {
             return;
         }
         let delta = if vertical { pixels.y } else { pixels.x };
-        let direct = cx.reduce_motion() || !matches!(event.delta, ScrollDelta::Lines(_));
-        if direct && horizontal && vertical {
-            let mut offset = handle.offset();
-            offset.x = (offset.x + delta).clamp(-max, Pixels::ZERO);
-            handle.set_offset(offset);
-            window.request_animation_frame();
-            cx.stop_propagation();
-        }
-        if direct {
+        let mut offset = handle.offset();
+        let position = if horizontal {
+            &mut offset.x
+        } else {
+            &mut offset.y
+        };
+        let start = *position;
+        let next = (start + delta).clamp(-max, Pixels::ZERO);
+        if next == start {
             motion.update(cx, |glide, _| *glide = None);
             return;
         }
-        let start = if horizontal {
-            handle.offset().x
-        } else {
-            handle.offset().y
-        };
+        cx.stop_propagation();
+        if cx.reduce_motion() || !matches!(event.delta, ScrollDelta::Lines(_)) {
+            *position = next;
+            handle.set_offset(offset);
+            window.request_animation_frame();
+            motion.update(cx, |glide, _| *glide = None);
+            return;
+        }
         motion.update(cx, |glide, cx| {
             // Accumulate consecutive ticks, but reverse from the visible position.
             let base = glide
@@ -115,7 +118,6 @@ impl Glide {
             });
             cx.notify();
         });
-        cx.stop_propagation();
     }
 
     fn advance(mut self, handle: &ScrollHandle, window: &Window, cx: &App) -> Option<Self> {

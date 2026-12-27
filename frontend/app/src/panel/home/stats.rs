@@ -12,6 +12,8 @@ use axlauncher_ui::{
 use jiff::{Timestamp, ToSpan, civil::Date, tz::TimeZone};
 use std::collections::BTreeMap;
 
+pub(super) mod calendar;
+
 #[derive(Default)]
 struct DayPlay {
     seconds: u64,
@@ -165,13 +167,13 @@ impl RootView {
             .debug_selector(|| "home-calendar-card".into())
             .child(heading)
             .child(facts)
-            .child(super::calendar::calendar_grid(
+            .child(calendar::calendar_grid(
                 &self.home.stats,
                 selected,
                 today,
                 cx,
             ))
-            .child(super::calendar::day_details(
+            .child(calendar::day_details(
                 self,
                 selected,
                 self.home.stats.at(selected),

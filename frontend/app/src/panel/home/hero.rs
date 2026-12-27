@@ -219,7 +219,7 @@ impl RootView {
         .icon(DesignIcon::Compass)
         .label(tr(cx, "home.empty.browse"))
         .on_click(cx.listener(|view, _, window, cx| {
-            view.select_page(crate::panel::shell::Page::Discover, window, cx);
+            view.browse_resources(window, cx);
         }))
     }
 }

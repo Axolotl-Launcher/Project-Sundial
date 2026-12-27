@@ -57,9 +57,4 @@ pub(super) fn scroll_list(
                 .group_hover(id, |s| s.visible())
                 .child(scrollbar(&scroll, false, cx)),
         )
-        .on_scroll(move |_, _, cx| {
-            if scroll.max_offset().y > px(0.) {
-                cx.stop_propagation();
-            }
-        })
 }

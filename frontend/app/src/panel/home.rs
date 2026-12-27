@@ -14,7 +14,6 @@ use crate::i18n::tr;
 
 use super::RootView;
 
-mod calendar;
 mod scroll_list;
 use scroll_list::{scroll_list, scrollbar};
 mod hero;

@@ -3,10 +3,7 @@
 
 //! Calendar grid and selected-day instance details.
 
-use super::{
-    RootView, info,
-    stats::{Stats, caption, duration, weekdays},
-};
+use super::{RootView, Stats, caption, duration, info, weekdays};
 use crate::i18n::tr;
 use axlauncher_ui::{
     ActiveTheme, App, Context, Div, FontWeight, Hsla, IntoElement, Pixels, Window, div, h_flex,
@@ -256,5 +253,5 @@ fn open_day(date: Date, window: &mut Window, cx: &mut Context<'_, RootView>) {
 }
 
 #[cfg(all(test, debug_assertions))]
-#[path = "../../../../../tests/frontend/app/src/panel/home/calendar.rs"]
-pub(super) mod tests;
+#[path = "../../../../../../tests/frontend/app/src/panel/home/stats/calendar.rs"]
+pub(in crate::panel::home) mod tests;

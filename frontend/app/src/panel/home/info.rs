@@ -129,7 +129,6 @@ impl RootView {
             .px_0()
             .content_gap(px(0.))
             .label("");
-        let badge = current_badge(cx);
         let id =
             axlauncher_ui::ElementId::Name(format!("home-pinned:{}", directory.display()).into());
         div()
@@ -156,7 +155,9 @@ impl RootView {
             } else {
                 library::banner_shade().rounded(px(14.))
             })
-            .when(current && !list, |tile| tile.child(badge))
+            .when(current && !list, |tile| {
+                tile.child(current_badge(cx).absolute().top_2().left_2())
+            })
             .child(
                 h_flex()
                     .absolute()
@@ -172,6 +173,7 @@ impl RootView {
                             .child(self.instance_icon(instance, false, cx).size(px(40.)))
                     })
                     .child(caption)
+                    .when(current && list, |row| row.child(current_badge(cx)))
                     .child(play),
             )
     }
@@ -203,11 +205,6 @@ fn cover_strip(row: Div, scroll: ScrollHandle, overflow: bool, cx: &App) -> Div 
             v.pb(px(16.)).child(super::scrollbar(&scroll, true, cx))
         })
         .child(viewport)
-        .on_scroll(move |_, _, cx| {
-            if scroll.max_offset().x > px(0.) {
-                cx.stop_propagation();
-            }
-        })
 }
 
 /// Name, version and last session, drawn over the tile's cover.
@@ -234,9 +231,7 @@ fn tile_caption(instance: &Instance, time: u64, list: bool, cx: &App) -> Div {
 /// Marks the tile of the instance Home currently shows.
 fn current_badge(cx: &App) -> Div {
     div()
-        .absolute()
-        .top_2()
-        .left_2()
+        .flex_shrink_0()
         .px_2()
         .py_0p5()
         .rounded(px(7.))

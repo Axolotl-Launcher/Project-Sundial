@@ -67,7 +67,7 @@ fn welcome_cover_leads_to_the_instance_library_and_discover() -> gpui::Result<()
 fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
-    let day = calendar::tests::seed_calendar(&data);
+    let day = stats::calendar::tests::seed_calendar(&data);
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
     let (handle, view) = app.update(|cx| {
@@ -99,7 +99,7 @@ fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
             |n| n.path().last() == Some(&axlauncher_ui::ElementId::from("navigate-downloads"))
         ));
     });
-    calendar::tests::check_calendar(&mut test, &view);
+    stats::calendar::tests::check_calendar(&mut test, &view);
     check_upward_scroll(&mut test, &app, &view);
     check_feed_scroll(&mut test, &app, &view);
     app.quit();
