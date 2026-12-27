@@ -1,7 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::Path,
+    time::{Duration, Instant},
+};
 
 use axlauncher_core::desktop::{
     bootstrap::load_startup_with_events, events::DesktopLifecycle, launching::quick::Destination,
@@ -15,7 +19,8 @@ use gpui::{Modifiers, TestAppContext, VisualTestContext};
 use super::*;
 
 fn with_home(data: DataDir, check: impl FnOnce(&mut VisualTestContext, Entity<RootView>)) {
-    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data)).unwrap();
+    let (snapshot, _lifecycle) =
+        axlauncher_core::host_bootstrap::start(Ok(data.with_isolated_accounts())).unwrap();
     let app = TestAppContext::single();
     let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
@@ -28,6 +33,18 @@ fn with_home(data: DataDir, check: impl FnOnce(&mut VisualTestContext, Entity<Ro
     let mut test = VisualTestContext::from_window(handle, &app);
     test.simulate_resize(axlauncher_ui::size(px(1250.), px(1050.)));
     test.run_until_parked();
+    // Quick Play stays disabled while the desktop runtime reads accounts, even when GPUI is idle.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while view.read_with(&test, |root, cx| {
+        root.accounts.read(cx).account_selection_pending()
+    }) {
+        assert!(
+            Instant::now() < deadline,
+            "initial account read did not finish"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+        test.run_until_parked();
+    }
     test.update(|w, cx| w.draw(cx).clear(cx));
     check(&mut test, view);
     app.quit();

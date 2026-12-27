@@ -202,7 +202,7 @@ impl BrowserItem {
         }
         for item in &items {
             files
-                .check_browser_edit(&item.path(), edit)
+                .check_browser_edit(&item.relative_path(), edit)
                 .map_err(|error| edit_error(format!("{}: {error}", item.name)))?;
         }
         for item in items {
@@ -210,7 +210,7 @@ impl BrowserItem {
                 .modified
                 .ok_or_else(|| edit_error(io::ErrorKind::InvalidData))?;
             files
-                .edit_browser_entry(&item.path(), item.size, modified, edit)
+                .edit_browser_entry(&item.relative_path(), item.size, modified, edit)
                 .map_err(|error| edit_error(format!("{}: {error}", item.name)))?;
         }
         Ok(())
@@ -223,10 +223,11 @@ impl BrowserItem {
         self.size
     }
     pub fn path(&self) -> PathBuf {
-        self.location
-            .root
-            .join(self.location.directory_path())
-            .join(&self.name)
+        self.location.root.join(self.relative_path())
+    }
+
+    fn relative_path(&self) -> PathBuf {
+        self.location.directory_path().join(&self.name)
     }
     pub fn artwork(&self) -> Option<&Path> {
         self.artwork.as_deref()

@@ -7,7 +7,10 @@ use axlauncher_storage::{
     move_instance_folder, recycle_file, recycle_folder,
 };
 use std::time::SystemTime;
-use std::{io, path::Path};
+use std::{
+    io,
+    path::{Component, Path},
+};
 
 #[derive(Clone, Copy)]
 pub enum BrowserEdit<'a> {
@@ -16,14 +19,19 @@ pub enum BrowserEdit<'a> {
 }
 
 impl ContentFiles {
-    pub fn check_browser_edit(&self, source: &Path, edit: BrowserEdit<'_>) -> io::Result<()> {
-        let root = self.directory();
-        let relative = source
-            .strip_prefix(root)
-            .map_err(|_| io::ErrorKind::InvalidInput)?;
+    pub fn check_browser_edit(&self, relative: &Path, edit: BrowserEdit<'_>) -> io::Result<()> {
+        if relative.as_os_str().is_empty()
+            || !relative
+                .components()
+                .all(|part| matches!(part, Component::Normal(_)))
+        {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         let BrowserEdit::Recycle(game) = edit else {
             return Ok(());
         };
+        let root = self.directory();
+        let source = root.join(relative);
         let shared = [game.versions(), game.libraries(), game.assets()];
         if protected(root, relative)
             || (game.root() == root && shared.iter().any(|dir| source.starts_with(dir)))
@@ -36,29 +44,27 @@ impl ContentFiles {
     /// Recheck the selected entry under the current instance's writer before changing it.
     pub fn edit_browser_entry(
         &self,
-        source: &Path,
+        relative: &Path,
         size: Option<u64>,
         modified: SystemTime,
         edit: BrowserEdit<'_>,
     ) -> io::Result<()> {
-        self.check_browser_edit(source, edit)?;
+        self.check_browser_edit(relative, edit)?;
         let root = self.directory();
-        let relative = source
-            .strip_prefix(root)
-            .map_err(|_| io::ErrorKind::InvalidInput)?;
+        let source = root.join(relative);
         let parent = relative.parent().ok_or(io::ErrorKind::InvalidInput)?;
         let name = relative.file_name().ok_or(io::ErrorKind::InvalidInput)?;
         let directory = DiagnosticDirectory::open(root)?.directory(parent)?;
-        let file = checked_file(&directory, source, size, modified)?;
+        let file = checked_file(&directory, &source, size, modified)?;
         if let BrowserEdit::CopyTo(destination) = edit {
             let folder = destination.canonicalize()?;
-            return copy_entry(source, file, &folder, &folder.join(name));
+            return copy_entry(&source, file, &folder, &folder.join(name));
         }
         if file.is_some() {
             drop(file);
-            recycle_file(source)
+            recycle_file(&source)
         } else {
-            recycle_folder(source)
+            recycle_folder(&source)
         }
     }
 }
