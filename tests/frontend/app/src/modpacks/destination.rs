@@ -12,7 +12,7 @@ fn creation_preserves_a_registered_choice_and_resets_a_removed_root() {
     let temp = tempfile::tempdir().unwrap();
     let first = MinecraftRoot::new(temp.path().join("first"));
     let second = MinecraftRoot::new(temp.path().join("second"));
-    app.update(|cx| {
+    axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             let mut target = Destination::new(window, cx);
@@ -25,8 +25,8 @@ fn creation_preserves_a_registered_choice_and_resets_a_removed_root() {
             assert!(target.selected(cx).is_none());
             target.picker
         })
-        .unwrap();
-    });
+    })
+    .unwrap();
     app.run_until_parked();
     app.quit();
 }

@@ -22,7 +22,7 @@ fn admission_releases_the_install_guard_before_requesting_close() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let service = content_client(&lifecycle.events()).bind(data);
     let app = TestAppContext::single();
-    let (handle, review) = app.update(|cx| {
+    let (handle, review) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             let request = ReviewRequest {
@@ -41,8 +41,8 @@ fn admission_releases_the_install_guard_before_requesting_close() {
             let ui = crate::ui_scheduler::ui_scheduler(cx);
             cx.new(|cx| Review::new(request, ui, Rc::new(|_, _| ()), window, cx))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let closed = Rc::new(Cell::new(false));
     let observed = closed.clone();
     let _subscription = app.update(|cx| {

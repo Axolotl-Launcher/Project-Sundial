@@ -163,14 +163,6 @@ impl Element for TooltipLayer {
     }
 }
 
-impl IntoElement for TooltipLayer {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 pub(crate) fn extract_layout_participation(inner: &mut StyleRefinement) -> StyleRefinement {
     let mut outer = StyleRefinement::default();
     apply_layout_participation(inner, &mut outer);

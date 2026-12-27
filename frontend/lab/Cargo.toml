@@ -25,7 +25,7 @@ tracing = { workspace = true }
 [dev-dependencies]
 axlauncher_storage = { workspace = true }
 axlauncher_ui = { workspace = true, features = ["test-support"] }
-gpui-pre = { workspace = true, features = ["test-support"] }
+gpui = { workspace = true, features = ["test-support"] }
 tempfile = { workspace = true }
 
 [lints]

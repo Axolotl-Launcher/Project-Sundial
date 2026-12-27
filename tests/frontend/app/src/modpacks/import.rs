@@ -30,13 +30,13 @@ fn local_import_suggests_a_free_folder_and_shows_the_quiet_dialog() {
     write_fixture(&path);
     let pack = block_on(modpack_client(&lifecycle.events()).inspect(path)).unwrap();
     let app = TestAppContext::single();
-    let handle = app.update(|cx| {
+    let handle = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         crate::i18n::set_language(LauncherLanguage::English, cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Empty))
-            .unwrap()
-            .0
-    });
+    })
+    .unwrap()
+    .0;
     let mut window = VisualTestContext::from_window(handle, &app);
     window.update(|window, cx| show_fixture(pack, window, cx));
     window.run_until_parked();

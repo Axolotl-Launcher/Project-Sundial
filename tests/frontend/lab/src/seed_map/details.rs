@@ -26,7 +26,7 @@ fn fixture() -> Layout {
 #[test]
 fn inspector_draws_both_modes_projects_into_map_and_closes() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, lab) = app.update(|cx| {
+    let (handle, lab) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| SeedMap::new(window, cx))

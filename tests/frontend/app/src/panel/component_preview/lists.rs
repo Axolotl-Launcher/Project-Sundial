@@ -14,7 +14,7 @@ use super::{ComponentPreview, tr};
 #[test]
 fn list_search_fields_expose_distinct_accessible_editors() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| ComponentPreview::new(window, cx))
@@ -88,7 +88,7 @@ impl Render for ContentList {
 #[test]
 fn content_header_columns_line_up_with_the_row_at_wide_and_narrow_widths() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| {
             cx.new(|_| ContentList)

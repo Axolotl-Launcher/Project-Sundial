@@ -11,10 +11,10 @@ Resolve API questions against the pinned source and the nearest working caller.
 
 Start with the user's reference and the closest working screen. Identify the
 object, the decision and the next action. For a new screen or redesign use the
-full [GPUI Kit design guide](../skills/gpui-kit-design-guides/references/design-guides.md).
-For a local edit, follow the narrow-change path in the [design skill](../skills/gpui-kit-design-guides/SKILL.md)
+full [GPUI Kit design guide](https://github.com/longbridge/gpui-kit/blob/v1.1.0/skills/gpui-kit-design-guides/references/design-guides.md).
+For a local edit, follow the narrow-change path in the [design skill](https://github.com/longbridge/gpui-kit/blob/v1.1.0/skills/gpui-kit-design-guides/SKILL.md)
 even when its description requests a full read. For example, a label change
-needs [interface language](../skills/gpui-kit-design-guides/references/design-guides.md#interface-language)
+needs [interface language](https://github.com/longbridge/gpui-kit/blob/v1.1.0/skills/gpui-kit-design-guides/references/design-guides.md#interface-language)
 and the surrounding labels. Keep the existing layout unless the text no longer fits.
 
 | Surface | Local example | What to preserve |
@@ -43,7 +43,7 @@ and the surrounding labels. Keep the existing layout unless the text no longer f
 
 ## GPUI implementation
 
-Use the [GPUI Kit skill](../skills/gpui-kit/SKILL.md) for UI mechanics. Its
+Use the [GPUI Kit skill](https://github.com/longbridge/gpui-kit/blob/v1.1.0/skills/gpui-kit/SKILL.md) for UI mechanics. Its
 standalone examples import `gpui_kit` directly. In `frontend/app` and
 `frontend/lab`, use [axlauncher_ui](../../frontend/ui/src/lib.rs). Check its
 exports before adding a control. `frontend/ui` owns shared styling and wrappers.
@@ -55,7 +55,7 @@ exports before adding a control. `frontend/ui` owns shared styling and wrappers.
   state for that entity. A different available entity can be read directly, as
   in the [rename dialog](../../frontend/app/src/panel/instances/rename/dialog.rs)
   with `self.name.read(cx).value()`. Introduce a snapshot only for an actual
-  lifetime or re-entry problem. See the upstream [entity notes](../skills/gpui-kit/references/gpui/entity.md)
+  lifetime or re-entry problem. See the upstream [entity notes](https://github.com/longbridge/gpui-kit/blob/v1.1.0/skills/gpui-kit/references/gpui/entity.md)
   for examples of indirect cycles.
 - Follow [local test placement](../../tests/AGENTS.md) and [UI test examples](../../tests/frontend/app/src/panel/component_preview.rs).
   Check the affected behavior without pausing for routine manual review.
