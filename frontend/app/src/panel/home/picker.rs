@@ -88,7 +88,8 @@ impl RootView {
     ) -> AnyElement {
         let hero = matches!(placement, Placement::Hero(_));
         let name = match placement {
-            Placement::Hero(_) => div()
+            Placement::Hero(size) => div()
+                .max_w(size * super::TITLE_WIDTH_EM)
                 .cursor_pointer()
                 .on_mouse_move(cx.listener(|view, _, _, cx| view.open_titles(cx))),
             Placement::Pinned => div(),

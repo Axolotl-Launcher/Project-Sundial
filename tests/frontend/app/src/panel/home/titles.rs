@@ -71,6 +71,63 @@ fn wait_for_count(view: &gpui::Entity<RootView>, test: &mut VisualTestContext, c
 }
 
 #[test]
+fn title_hit_area_stays_in_the_column_and_releases_the_background() -> gpui::Result<()> {
+    let root = crate::test_tempfile::tempdir()?;
+    let data = DataDir::isolated(root.path())?;
+    create_instances(&data)?;
+    let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
+    let (app, view, mut test) = home_window(crate::Startup::from_snapshot(snapshot))?;
+    test.simulate_resize(size(px(1080.), px(940.)));
+    draw(&mut test);
+    let name = test.debug_bounds("home-instance-name").unwrap();
+    move_to(&mut test, name.center());
+    let area = test.debug_bounds("home-title-column").unwrap();
+    let row = test.debug_bounds("home-title-row-1").unwrap();
+    assert!(
+        (area.left() - name.left() + px(16.)).abs() < px(2.),
+        "{area:?} {name:?}"
+    );
+    assert!(
+        (area.right() - name.left() - px(480.)).abs() < px(3.),
+        "{area:?}"
+    );
+    assert!(
+        (area.top() - name.center().y + px(52.)).abs() < px(3.),
+        "{area:?}"
+    );
+    assert!(
+        (area.bottom() - name.center().y - px(450.)).abs() < px(4.),
+        "{area:?}"
+    );
+    let x = name.center().x;
+    let y = row.center().y;
+    for outside in [
+        point(area.right() + px(4.), y),
+        point(area.left() - px(4.), y),
+        point(x, area.top() - px(4.)),
+        point(x, area.bottom() + px(4.)),
+    ] {
+        move_to(&mut test, name.center());
+        move_to(&mut test, area.bottom_right() - point(px(4.), px(4.)));
+        assert!(test.debug_bounds("home-title-row-1").is_some());
+        move_to(&mut test, outside);
+        assert!(
+            test.debug_bounds("home-quick-content").is_some(),
+            "{outside:?}"
+        );
+    }
+    move_to(&mut test, name.center());
+    let outside = point(area.right() + px(4.), y);
+    wheel(&mut test, outside, -3.);
+    view.read_with(&test, |root, _| {
+        assert_eq!(root.instances.selected().unwrap().name(), "Alpha");
+        assert!(root.home.scroll.offset() > px(0.));
+    });
+    app.quit();
+    Ok(())
+}
+
+#[test]
 fn hovering_the_name_gives_the_column_the_wheel_and_keeps_the_choice_on_exit() -> gpui::Result<()> {
     let root = crate::test_tempfile::tempdir()?;
     let data = DataDir::isolated(root.path())?;
@@ -135,12 +192,14 @@ fn select_last(
 ) {
     let last = test.debug_bounds("home-title-row-3").unwrap();
     let area = test.debug_bounds(TAIL_GROUP).unwrap();
+    let column = test.debug_bounds("home-title-column").unwrap();
     assert!(!area.contains(&name));
     move_to(test, last.center());
     test.simulate_click(last.center(), Modifiers::default());
     draw(test);
     assert_eq!(selected(), "Delta");
     assert_eq!(test.debug_bounds(TAIL_GROUP), Some(area));
+    assert_eq!(test.debug_bounds("home-title-column"), Some(column));
     move_to(test, last.center() + point(px(1.), px(1.)));
     assert!(test.debug_bounds("home-title-row--1").is_some());
     wheel(test, last.center(), -3.);

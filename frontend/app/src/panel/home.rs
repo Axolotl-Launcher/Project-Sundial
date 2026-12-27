@@ -41,6 +41,8 @@ const COMPACT_WIDTH: Pixels = px(1000.);
 const SWITCHER_END: Pixels = px(14.);
 const NAME_TEXT_MIN: Pixels = px(30.);
 const NAME_TEXT_MAX: Pixels = px(56.);
+const TITLE_GUTTER: Pixels = px(16.);
+const TITLE_WIDTH_EM: f32 = 12.;
 const SWITCHER_CELL: Pixels = px(42.);
 
 /// One of Home's three stacked sections, in scrolling order.

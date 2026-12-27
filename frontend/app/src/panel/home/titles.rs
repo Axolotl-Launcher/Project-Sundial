@@ -13,7 +13,7 @@ use axlauncher_ui::{
     div, px,
 };
 
-use super::{Geometry, RootView};
+use super::{Geometry, RootView, TITLE_GUTTER, TITLE_WIDTH_EM};
 
 const TAIL_GROUP: &str = "home-title-tail";
 
@@ -180,10 +180,12 @@ impl RootView {
         let pitch = size * 1.56;
         let mut column = div()
             .id("home-title-column")
+            .debug_selector(|| "home-title-column".into())
             .absolute()
-            .left(px(82.))
+            .left(px(82.) - TITLE_GUTTER)
             .ml_5()
             .right_0()
+            .max_w(size * TITLE_WIDTH_EM + TITLE_GUTTER)
             .overflow_hidden()
             .on_hover(cx.listener(Self::hover_titles))
             .on_scroll(cx.listener(|view, event, _, cx| view.wheel_titles(event, cx)));
@@ -198,8 +200,7 @@ impl RootView {
             return column.top_0().h(height);
         };
         let position = index as f32 - frame.offset;
-        let above = pitch.min(geometry.heading_top());
-        // Keep the hit area fixed even when the first or last row scrolls under the pointer.
+        let above = size * 0.7;
         let measured = self.home.titles.height.clone();
         let viewport = TitleViewport::new(measured.get(), height, pitch);
         let visible = viewport.visible_end(position, entries.len());
@@ -211,6 +212,7 @@ impl RootView {
         column = column
             .top(-above)
             .bottom_0()
+            .max_h(above + pitch * 7.6)
             .on_prepaint(move |bounds, window, _| {
                 let available = bounds.size.height - above;
                 measure(&measured, available, window);
@@ -294,12 +296,13 @@ impl Frame {
             (0.42 * (1. - self.reveal)).max(depth)
         };
         let label = title_text(name, size * (0.76 + 0.24 * focus), blur, depth > 0.);
+        let height = (size * 1.2).max(px(44.));
         div()
             .absolute()
-            .left_0()
-            .right(px(60.))
+            .left(TITLE_GUTTER)
+            .right_0()
             .top(y)
-            .h((size * 1.2).max(px(44.)))
+            .h(height * (1. + distance.clamp(-1., 0.) / 3.))
             .flex()
             .items_center()
             .cursor_pointer()
