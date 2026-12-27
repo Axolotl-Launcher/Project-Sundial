@@ -81,6 +81,7 @@ async fn preconnect_retries_failures_and_warms_each_protocol_once() {
         resolver: None,
         auto: pool(),
         http1: Client::new(),
+        pending_http1: None,
         http2: pool(),
     });
     let origin = "https://example.org";
@@ -102,6 +103,7 @@ async fn cancellation_releases_the_preconnect_slot() {
         resolver: None,
         auto: pool(),
         http1: Client::new(),
+        pending_http1: None,
         http2: pool(),
     });
     let warm = |request| files.warm_once("https://example.org", DownloadProtocol::Http1, request);

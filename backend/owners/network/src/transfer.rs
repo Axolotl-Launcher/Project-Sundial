@@ -35,7 +35,7 @@ pub(super) async fn open_download_inner(
     };
     let mut response = match pool {
         Some(pool) => pool.send(url, request).await,
-        None => request(&files.http1).await,
+        None => request(files.http1()).await,
     }?;
     response.body.sample = files.sample(&response.body.response);
     response.body._permit = permit;

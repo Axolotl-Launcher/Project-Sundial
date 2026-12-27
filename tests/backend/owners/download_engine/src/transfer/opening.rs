@@ -105,3 +105,45 @@ async fn a_four_mib_file_probes_before_admitting_more_than_five_requests() {
     }
     assert!(poll!(&mut sixth).is_ready());
 }
+
+#[tokio::test]
+async fn a_short_batch_can_prepare_nine_connections_but_send_only_six_requests() {
+    let origins = Origins::default();
+    let origin = Url::parse("https://files.invalid/a").unwrap().origin();
+    let mut slots = Vec::new();
+    for _ in 0..9 {
+        slots.push(origins.admit(&origin, Some(128 << 10), false).await);
+    }
+    for slot in &slots[..6] {
+        slot.wait(|| Ok(())).now_or_never().unwrap().unwrap();
+    }
+    let mut seventh = std::pin::pin!(slots[6].wait(|| Ok(())));
+    for slot in &slots[..6] {
+        assert!(poll!(&mut seventh).is_pending());
+        slot.received();
+    }
+    seventh.await.unwrap();
+    for slot in &slots[7..] {
+        slot.wait(|| Ok(())).now_or_never().unwrap().unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_throttle_cancels_prepared_requests_before_any_lease_is_released() {
+    let origins = Origins::default();
+    let origin = Url::parse("https://files.invalid/a").unwrap().origin();
+    let mut hold = Vec::new();
+    for _ in 0..5 {
+        let slot = origins.admit(&origin, None, true).await;
+        slot.wait(|| Ok(())).await.unwrap();
+        hold.push(slot);
+    }
+    let waiting = origins.admit(&origin, None, true).await;
+    let mut ready = std::pin::pin!(waiting.wait(|| Ok(())));
+    assert!(poll!(&mut ready).is_pending());
+    hold[0].throttle(429);
+    assert!(matches!(
+        ready.now_or_never(),
+        Some(Err(super::TransferError::CoolingDown(429)))
+    ));
+}

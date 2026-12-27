@@ -85,6 +85,7 @@ impl ReqwestNetwork {
                 resolver: None,
                 auto: file_pool::FilePool::single(client.clone()),
                 http1: client.clone(),
+                pending_http1: None,
                 http2: file_pool::FilePool::single(client.clone()),
             })),
             client,

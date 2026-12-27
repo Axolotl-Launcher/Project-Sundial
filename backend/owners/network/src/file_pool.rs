@@ -61,6 +61,9 @@ pub(super) struct FileTransports {
     pub(super) resolver: Option<Arc<FileResolver>>,
     pub(super) auto: FilePool,
     pub(super) http1: Client,
+    // Idle sockets bypass the connector. A request still waiting on its
+    // origin may only use a fresh connection, including after a redirect.
+    pub(super) pending_http1: Option<Client>,
     pub(super) http2: FilePool,
 }
 
@@ -68,10 +71,22 @@ impl FileTransports {
     fn build(factory: &ClientFactory) -> Result<Self, FetchError> {
         Ok(Self {
             auto: FilePool::build(|| factory.builder())?,
-            http1: build_client(handshake::client(factory.builder().http1_only()))?,
+            http1: build_client(factory.builder().http1_only())?,
+            pending_http1: Some(build_client(handshake::client(
+                factory.builder().http1_only().pool_max_idle_per_host(0),
+            ))?),
             http2: FilePool::build(|| factory.builder().http2_prior_knowledge())?,
             resolver: Some(factory.resolver.clone()),
         })
+    }
+
+    pub(super) fn http1(&self) -> &Client {
+        if handshake::deferred()
+            && let Some(pending) = &self.pending_http1
+        {
+            return pending;
+        }
+        &self.http1
     }
 
     pub(super) fn sample(
@@ -221,7 +236,7 @@ impl FilePool {
     pub(super) fn build(builder: impl Fn() -> ClientBuilder) -> Result<Self, FetchError> {
         let shards = (0..SHARDS)
             .map(|_| {
-                tuned(builder())
+                handshake::client(tuned(builder()))
                     .build()
                     .map_err(|error| FetchError::Fatal(error.to_string()))
             })
@@ -289,7 +304,11 @@ impl OriginPool {
         let sequence = self.next.fetch_add(1, Ordering::Relaxed);
         let index = self.index(sequence, shards.len());
         let slot = &self.warmups[index];
-        let result = slot.admit(send(&shards[index])).await;
+        let request = async {
+            handshake::reuse(slot).await?;
+            send(&shards[index]).await
+        };
+        let result = slot.admit(request).await;
         if let Err(FetchError::HttpRetryable {
             status: 429,
             retry_after,

@@ -243,8 +243,6 @@ impl<Net: Network> Transfer<'_, Net> {
             .await_headers(Box::pin(request))
             .await?
             .inspect_err(|error| self.open_error(error, admission.opening.as_deref()))?;
-        // An idle connection may return headers without a new handshake.
-        self.signal.sent();
         if let Some(slot) = &admission.opening {
             slot.received();
         }

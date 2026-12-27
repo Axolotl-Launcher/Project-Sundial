@@ -16,7 +16,7 @@ use crate::resources::Shared;
 use crate::retry::Accepted;
 
 const FIRST: usize = 5;
-const SHORT: usize = 9;
+const SECOND: usize = 9;
 const PROBES: usize = 4;
 // Prepare the rest of the first probe group, then overlap two to three
 // round trips of TCP/TLS setup with one round trip for response headers.
@@ -36,6 +36,7 @@ struct Window {
 // A request that is preparing a connection already holds all the file,
 // host and global quotas. Only this origin's send slot is deferred.
 struct Pipeline {
+    short: bool,
     requests: Arc<Semaphore>,
     throttle: watch::Sender<u16>,
 }
@@ -89,13 +90,12 @@ impl Window {
     }
 
     fn new(size: Option<u64>, http1: bool) -> Self {
-        // A short object can finish before another TLS handshake completes.
-        let width = if size.is_some_and(|n| n < crate::profile::MEDIUM) {
-            SHORT
-        } else {
-            FIRST
-        };
-        let pipeline = (http1 && width == FIRST).then(|| Pipeline {
+        // Short batches can finish before a second handshake. Start the
+        // sixth request alongside the first five but hold the next group.
+        let short = size.is_some_and(|n| n < crate::profile::MEDIUM);
+        let width = FIRST + usize::from(short);
+        let pipeline = (http1 || short).then(|| Pipeline {
+            short,
             requests: Arc::new(Semaphore::new(width)),
             throttle: watch::Sender::new(0),
         });
@@ -127,7 +127,7 @@ impl Window {
         let target = match state.responding {
             0..FIRST => FIRST,
             FIRST => FIRST + 1,
-            6..SHORT => SHORT,
+            6..SECOND => SECOND,
             n => (n + PROBES).min(n.next_power_of_two() + 1),
         };
         let next = if target > state.width {
@@ -153,7 +153,7 @@ impl Pipeline {
     fn grow(&self, width: usize, next: usize) -> usize {
         let added = next - width;
         self.requests.add_permits(added);
-        if width < SHORT && next >= SHORT {
+        if !self.short && width < SECOND && next >= SECOND {
             added + HANDSHAKES - INITIAL_HANDSHAKES
         } else {
             added
