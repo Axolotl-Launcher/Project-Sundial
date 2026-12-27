@@ -32,6 +32,10 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   Core independent of UI, and platform entry points thin. Only the owner accesses
   its resource directly. [Boundary changes](.agents/docs/crates.md#proposing-a-boundary-change)
   concern ownership and access rights. Ordinary cross-crate calls need no approval.
+- When changing business behavior, update the
+  [CRUD feature inventory](.github/docs/feature-inventory.md) in the same change.
+  Keep the affected module's operations, one-sentence descriptions, implementation
+  and entry points accurate.
 - Route desktop installation, launch and persistence through `axlauncher_core::desktop`.
   Follow [command finalization](.agents/docs/crates.md#desktop-lifecycle-and-domain-observations)
   and [panel subscriptions](.agents/docs/crates.md#panel-subscriptions) for event work.
