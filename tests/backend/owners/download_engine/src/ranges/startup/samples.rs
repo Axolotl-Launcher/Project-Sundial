@@ -35,3 +35,57 @@ fn late_but_advancing_cold_peers_can_catch_two_nearly_equal_leaders() {
         assert_eq!(plan.classify(narrow, elapsed), Decision::Keep);
     }
 }
+
+#[test]
+fn comparable_recent_progress_can_open_the_second_group_at_six_hundred_ms() {
+    let mut plan = Opening::new(&policy(32), 16 * MIB).unwrap();
+    let elapsed = Duration::from_millis(600);
+    // The second stream completed the handshake later. Its total is still
+    // small, but both streams have delivered multiple records this interval.
+    for (previous, sample) in [
+        ([48928, 0], [81696, 32536, 0, 0, 0]),
+        ([98080, 16152], [229152, 81688, 0, 0, 0]),
+        ([16152, 98080], [81688, 229152, 0, 0, 0]),
+    ] {
+        plan.previous = previous;
+        assert_eq!(plan.classify(sample, elapsed), Decision::Expand(32));
+        plan.reset_sample();
+        assert_eq!(plan.classify(sample, elapsed), Decision::Sample);
+    }
+}
+
+#[test]
+fn one_accelerating_or_stalled_peer_cannot_open_the_second_group() {
+    let mut plan = Opening::new(&policy(32), 16 * MIB).unwrap();
+    for (previous, sample) in [
+        ([48, 16], [160, 64, 0, 0, 0]),
+        ([80, 16], [144, 16, 0, 0, 0]),
+        ([96, 16], [96, 160, 0, 0, 0]),
+        ([96, 16], [224, 80, 16, 0, 0]),
+        ([112, 48], [288, 144, 0, 0, 0]),
+    ] {
+        plan.previous = previous.map(|n| n * KIB);
+        assert_eq!(
+            plan.classify(sample.map(|n| n * KIB), Duration::from_millis(600)),
+            Decision::Sample
+        );
+    }
+}
+
+#[test]
+fn the_probe_does_not_leave_half_a_fast_file_on_one_stream() {
+    for width in [32, 48, 64] {
+        let p = policy(width);
+        let total = width as u64 * MIB / 2;
+        let plan = Opening::new(&p, total).unwrap();
+        for quick in [true, false] {
+            let mut work = plan.layout();
+            let first = work.next().unwrap().interval();
+            plan.confirm(&mut work, quick);
+            let warm = work.next().unwrap().interval();
+            assert!(first.end < total / 2);
+            assert!(warm.end - warm.start >= total / 5);
+            assert_eq!(warm.end, total);
+        }
+    }
+}

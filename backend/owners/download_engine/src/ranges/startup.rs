@@ -100,9 +100,11 @@ impl Opening {
         }
         let mut parts = [0; QUICK];
         let peers = self.size - 2;
-        parts[0] = width * 9 / 16;
-        let warm = if self.size == QUICK { 7 } else { 5 };
-        parts[1] = (width * warm / 32).min(width - parts[0] - peers);
+        // A fast shared path may keep this layout for the whole file.
+        // Give the warm peer half the leader's share, leaving enough work
+        // for the cold peers without concentrating the tail on one stream.
+        parts[0] = width * 7 / 16;
+        parts[1] = (width * 7 / 32).min(width - parts[0] - peers);
         let tail = width - parts[0] - parts[1];
         for (i, n) in parts[2..self.size].iter_mut().enumerate() {
             *n = tail / peers + usize::from(i < tail % peers);
@@ -152,16 +154,29 @@ impl Opening {
         decision
     }
 
-    // Two slow connections with comparable progress can justify
-    // the next group. New requests still wait for positive response headers.
-    fn early(self, elapsed: Duration, fastest: u64, other: u64, cold: u64) -> Decision {
-        // Once a cold peer has delivered data, wait for a sample that
-        // compares the streams launched together.
-        if cold == 0
-            && elapsed >= Duration::from_millis(600)
-            && (PAIR_MIN..=128 * KIB).contains(&fastest)
-            && other >= PAIR_MIN
-        {
+    fn gains(self, head: u64, warm: u64) -> (u64, u64) {
+        let x = head.saturating_sub(self.previous[0]);
+        let y = warm.saturating_sub(self.previous[1]);
+        (x.min(y), x.max(y))
+    }
+
+    fn early(self, elapsed: Duration, head: u64, warm: u64, cold: u64) -> Decision {
+        // Once a cold peer delivers data, compare the peers launched together.
+        if cold != 0 || elapsed < Duration::from_millis(600) {
+            return Decision::Sample;
+        }
+        let fastest = head.max(warm);
+        let paired = (PAIR_MIN..=128 * KIB).contains(&fastest) && head.min(warm) >= PAIR_MIN;
+        // A late handshake skews total bytes. Look for two records of
+        // progress on each stream since the previous sample, allowing
+        // for headers and a record boundary. Reject a slow-start burst.
+        let (low, high) = self.gains(head, warm);
+        let limited = self.width >= 32
+            && (64 * KIB..=256 * KIB).contains(&fastest)
+            && fastest.saturating_sub(KIB).div_ceil(3) <= self.previous[0].max(self.previous[1])
+            && low + KIB >= 32 * KIB
+            && high <= low * 2 + 16 * KIB;
+        if paired || limited {
             Decision::Expand(self.width)
         } else {
             Decision::Sample
@@ -172,10 +187,8 @@ impl Opening {
     // last interval as well. A large burst is still consistent with a
     // shared path leaving slow start.
     fn steady_pair(self, head: u64, warm: u64) -> bool {
-        let x = head.saturating_sub(self.previous[0]);
-        let y = warm.saturating_sub(self.previous[1]);
-        let high = x.max(y);
-        (1..=BURST).contains(&high) && x.min(y) * 3 >= high * 2
+        let (low, high) = self.gains(head, warm);
+        (1..=BURST).contains(&high) && low * 3 >= high * 2
     }
 
     // Only the third sample can rely on the leaders while the cold
@@ -209,7 +222,7 @@ impl Opening {
         let fastest = head.max(warm);
         let high = a.max(b).max(c);
         if elapsed < Duration::from_millis(900) {
-            return self.early(elapsed, fastest, head.min(warm), high);
+            return self.early(elapsed, head, warm, high);
         }
         let low = a.min(b).min(c);
         // Compare peers launched together. On a fast shared path they may
@@ -221,7 +234,8 @@ impl Opening {
             && low >= fastest / 16
             && self.steady_pair(head, warm);
         let slow = fastest < 384 * KIB && self.leading_pair(elapsed, fastest);
-        let close = head.min(warm) >= fastest / 2 && (fast || slow || low >= fastest / 3);
+        let close = head.min(warm) >= (fastest / 2).saturating_sub(KIB)
+            && (fast || slow || low >= fastest / 3);
         let late = elapsed >= Duration::from_secs(2);
         let caught_up = fastest < 128 * KIB && low >= fastest / 4;
         if uniform && fastest >= 64 * KIB && (close || caught_up || late && low >= fastest / 3) {

@@ -199,7 +199,8 @@ impl Network for TailServer {
         let mut step = data.len();
         let mut fast_prefix = 0;
         // Keep the initial five ranges live until the last startup sample.
-        let slow = 9 * 1024 * KIB;
+        // The last of the five starts where the first range ends.
+        let slow = self.calls.borrow()[0].end;
         let initial = self.split && self.calls.borrow().len() <= 5;
         if initial && interval.start == 0 {
             tokio::time::sleep(Duration::from_millis(500)).await;
@@ -277,8 +278,13 @@ async fn tail_case(split: bool) {
     assert_eq!(engine.stats().hedges_won, 1);
     assert_eq!(engine.stats().active_connections, 0);
     assert_eq!(engine.stats().hedges_active, 0);
+    assert_tail_requests(&calls, split);
+}
+
+fn assert_tail_requests(calls: &[axlauncher_network_spi::ByteRange], split: bool) {
     if split {
         let first = calls[4];
+        assert_eq!(first.start, calls[0].end);
         let hedge = calls
             .iter()
             .position(|r| r.start > first.start && r.end == first.end)
