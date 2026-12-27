@@ -6,6 +6,39 @@ use axlauncher_ui::{AppContext, Palette, WindowOptions, kit};
 use gpui::{TestAppContext, VisualTestContext};
 
 #[cfg(debug_assertions)]
+fn home_window(
+    app: &TestAppContext,
+    snapshot: crate::StartupSnapshot,
+) -> gpui::Result<(VisualTestContext, gpui::Entity<RootView>)> {
+    let (handle, view) = axlauncher_ui::test_window!(app, |cx| {
+        Palette::Dark.install(cx);
+        cx.set_reduce_motion(true);
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
+        })
+    })?;
+    Ok((VisualTestContext::from_window(handle, app), view))
+}
+
+#[cfg(debug_assertions)]
+fn wait_for_account_button(test: &mut VisualTestContext) -> gpui::Bounds<Pixels> {
+    // The account snapshot arrives from a worker outside GPUI's executor.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        test.run_until_parked();
+        test.update(|w, cx| w.draw(cx).clear(cx));
+        if let Some(bounds) = test.debug_bounds("home-add-account") {
+            return bounds;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "Missing home-add-account"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+#[cfg(debug_assertions)]
 #[test]
 fn welcome_cover_leads_to_the_instance_library_and_discover() -> gpui::Result<()> {
     use crate::panel::shell::Page;
@@ -13,25 +46,14 @@ fn welcome_cover_leads_to_the_instance_library_and_discover() -> gpui::Result<()
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
-        Palette::Dark.install(cx);
-        cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
-        })
-    })?;
-    let mut test = VisualTestContext::from_window(handle, &app);
+    let (mut test, view) = home_window(&app, snapshot)?;
     for (width, palette) in [(1200., Palette::Dark), (720., Palette::Light)] {
         test.simulate_resize(axlauncher_ui::size(px(width), px(640.)));
-        test.run_until_parked();
-        test.update(|w, cx| {
-            palette.apply(cx);
-            w.draw(cx).clear(cx);
-        });
+        test.update(|_, cx| palette.apply(cx));
+        let account = wait_for_account_button(&mut test);
         let cover = test.debug_bounds("home-welcome-cover").unwrap();
         let button = test.debug_bounds("home-empty-primary").unwrap();
         let browse = test.debug_bounds("home-empty-browse").unwrap();
-        let account = test.debug_bounds("home-add-account").unwrap();
         assert_eq!(button.size.height, px(44.));
         assert_eq!(
             account.center().y,
@@ -70,14 +92,7 @@ fn home_has_one_switcher_and_no_sidebar_downloads() -> gpui::Result<()> {
     let day = stats::calendar::tests::seed_calendar(&data);
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
-        Palette::Dark.install(cx);
-        cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
-            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
-        })
-    })?;
-    let mut test = VisualTestContext::from_window(handle, &app);
+    let (mut test, view) = home_window(&app, snapshot)?;
     view.update(&mut test, |root, cx| {
         root.home.widgets.calendar_day = Some(day);
         root.refresh_home(false, cx);
@@ -246,14 +261,7 @@ fn recent_rows_pass_the_wheel_to_home_at_the_edge_or_when_the_list_fits() -> gpu
     }
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
-        Palette::Dark.install(cx);
-        cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
-        })
-    })?;
-    let mut test = VisualTestContext::from_window(handle, &app);
+    let (mut test, view) = home_window(&app, snapshot)?;
     let draw = |test: &mut VisualTestContext| {
         test.run_until_parked();
         test.update(|w, cx| w.draw(cx).clear(cx));
@@ -304,14 +312,7 @@ fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
     let second = profile::create(profiles, "Second", Game::new("1.20.4"))?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
-        Palette::Dark.install(cx);
-        cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))
-        })
-    })?;
-    let mut test = VisualTestContext::from_window(handle, &app);
+    let (mut test, view) = home_window(&app, snapshot)?;
     test.simulate_resize(axlauncher_ui::size(px(1250.), px(850.)));
     view.update(&mut test, |root, cx| {
         use crate::panel::instances::InstanceOperation;
@@ -326,8 +327,7 @@ fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
             .finish(&first, InstanceOperation::Install);
         assert!(!root.instance_files_busy(&first));
     });
-    test.run_until_parked();
-    test.update(|w, cx| w.draw(cx).clear(cx));
+    let account = wait_for_account_button(&mut test);
     let picker = test.debug_bounds("home-instance-picker").unwrap();
     assert_tab_alignment(&mut test);
     let arrow = test.debug_bounds("home-instance-arrow").unwrap();
@@ -338,7 +338,6 @@ fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
     assert!(picker.right() - arrow.right() >= px(7.));
     let play = test.debug_bounds("home-play").unwrap();
     let content = test.debug_bounds("home-instance-content").unwrap();
-    let account = test.debug_bounds("home-add-account").unwrap();
     assert_eq!(play.size.height, px(48.));
     assert_eq!(play.left() - content.right(), px(12.));
     assert_eq!(account.size.height, px(56.));
