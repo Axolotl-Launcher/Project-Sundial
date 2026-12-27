@@ -417,7 +417,7 @@ int axolotl_seed_map_render(
     const int64_t min_block_z = (int64_t)z * scale;
     if (terrain && dimension == DIM_END) {
         SurfaceNoise surface_noise;
-        initSurfaceNoise(&surface_noise, DIM_END, seed);
+        initSurfaceNoise(&surface_noise, DIM_END, seed, minecraft_version);
         axolotl_render_end(
             rgb, &generator, &surface_noise,
             x, z, scale, width, height, contours);
@@ -425,7 +425,7 @@ int axolotl_seed_map_render(
 
     if (terrain && dimension == DIM_OVERWORLD) {
         SurfaceNoise surface_noise;
-        initSurfaceNoise(&surface_noise, DIM_OVERWORLD, seed);
+        initSurfaceNoise(&surface_noise, DIM_OVERWORLD, seed, minecraft_version);
         if (scale <= 4) {
             const int grid_x =
                 (int)(min_block_x >= 0 ? min_block_x / 4 : (min_block_x - 3) / 4) - 1;

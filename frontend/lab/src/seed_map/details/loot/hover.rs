@@ -1,12 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Hovering a chest in the preview shows its predicted loot beside it, as the original card.
+//! Inspect a pin without losing the current selection or opening another tab.
 
 use super::{Request, fetch};
 use crate::i18n::tr;
-use crate::seed_map::details::{Inspector, projection};
-use axlauncher_core::desktop::seed_map::structure::loot::Loot;
+use crate::seed_map::details::{Inspector, landmarks, projection::Target};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, AppContext, Context, Label, MouseMoveEvent, Pixels, Point,
@@ -15,45 +14,37 @@ use axlauncher_ui::{
 use axlauncher_ui::{Hsla, RenderImage};
 use std::sync::Arc;
 
-/// The card shows the first three rows of a chest, nine slots each.
-const SHOWN_ITEMS: usize = 27;
+const ROWS: usize = 3;
 const SLOTS_PER_ROW: usize = 9;
 const CARD_WIDTH: f32 = 272.;
-const CARD_OFFSET: f32 = 16.;
+const INSET: f32 = 8.;
 const SLOT: f32 = 26.;
 const SLOT_ICON: f32 = 24.;
 const COUNT_TEXT: f32 = 9.;
 const ANCHOR: u32 = 0xF2_5C_A8;
 
-/// The chest under the pointer and where it is drawn in the preview.
+/// Keep the hit in local pixels so the card can avoid the pointer.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::seed_map::details) struct Hover {
-    pub id: u32,
+    pub target: Target,
     pub at: Point<Pixels>,
 }
 
 impl Inspector {
-    /// Tracks the chest under the pointer while no drag is in progress.
-    pub(in crate::seed_map::details) fn hover_chest(
+    pub(in crate::seed_map::details) fn hover_pin(
         &mut self,
         event: &MouseMoveEvent,
         cx: &mut Context<'_, Self>,
     ) {
-        let bounds = self.preview.get();
-        let ratio = projection::WIDTH as f32 / f32::from(bounds.size.width).max(1.);
-        let local = event.position - bounds.origin;
-        let at = [f32::from(local.x) * ratio, f32::from(local.y) * ratio];
-        let hit = self
-            .layout
-            .as_ref()
-            .filter(|_| self.orbit.chests)
-            .and_then(|layout| projection::chest_at(layout, self.orbit, at));
-        let hover = hit.map(|id| Hover { id, at: local });
-        if hover.map(|h| h.id) == self.hover.map(|h| h.id) {
+        let hit = self.pin_hit(event.position);
+        if hit == self.hover.map(|h| h.target) {
             return;
         }
-        self.hover = hover;
-        if let Some(id) = hit {
+        self.hover = hit.map(|target| Hover {
+            target,
+            at: event.position - self.preview.get().origin,
+        });
+        if let Some(Target::Container(id)) = hit {
             self.preview_loot(id, cx);
         }
         cx.notify();
@@ -88,13 +79,7 @@ impl Inspector {
 
     fn hover_loaded(
         &mut self,
-        results: Result<
-            Vec<(
-                u32,
-                axlauncher_core::desktop::seed_map::structure::loot::Loot,
-            )>,
-            String,
-        >,
+        results: Result<Vec<(u32, super::Loot)>, String>,
         cx: &mut Context<'_, Self>,
     ) {
         match results {
@@ -104,27 +89,40 @@ impl Inspector {
         cx.notify();
     }
 
-    /// The loot card and its anchor dot, placed inside the preview.
     pub(in crate::seed_map::details) fn hover_card(
         &self,
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
         let hover = self.hover?;
-        let loot = self
-            .loot
-            .cache
-            .get(&hover.id)
-            .filter(|loot| loot.supported && !loot.items.is_empty())?;
-        let fill = SurfaceLevels::current(cx).card;
-        let items = self.items(cx);
-        let slots = loot.items.iter().take(SHOWN_ITEMS).enumerate();
-        let slots = slots.map(|(index, item)| slot(index, item.count, items.icon(&item.id), fill));
-        let grid = div()
-            .grid()
-            .grid_cols(SLOTS_PER_ROW as u16)
-            .gap(px(2.))
-            .children(slots.collect::<Vec<_>>());
-        let card = self.card_frame(hover, grid.into_any_element(), loot, cx);
+        let size = self.preview.get().size;
+        let width = (f32::from(size.width) - 2. * INSET).clamp(SLOT, CARD_WIDTH);
+        let left = (f32::from(hover.at.x) + 2. * INSET)
+            .min(f32::from(size.width) - width - INSET)
+            .max(INSET);
+        let above = hover.at.y > size.height / 2.;
+        let content = match hover.target {
+            Target::Container(id) => self.inventory_card(id, width, cx)?,
+            Target::Landmark(id) => {
+                let point = self.layout.as_ref()?.insight.markers().nth(id)?;
+                landmarks::caption(point, cx)
+            }
+        };
+        let surfaces = SurfaceLevels::current(cx);
+        let card = v_flex()
+            .debug_selector(|| "structure-pin-card".into())
+            .absolute()
+            .left(px(left))
+            .when(above, |card| card.top(px(INSET)))
+            .when(!above, |card| card.bottom(px(INSET)))
+            .w(px(width))
+            .p_2()
+            .rounded_md()
+            .border_1()
+            .border_color(surfaces.border)
+            .bg(surfaces.raised)
+            .shadow(surfaces.float_shadow(cx))
+            .text_xs()
+            .child(content);
         let dot = div()
             .absolute()
             .left(hover.at.x - px(3.))
@@ -142,51 +140,57 @@ impl Inspector {
         )
     }
 
-    fn card_frame(
-        &self,
-        hover: Hover,
-        grid: AnyElement,
-        loot: &Loot,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        let surfaces = SurfaceLevels::current(cx);
+    fn inventory_card(&self, id: u32, width: f32, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let container = self
+            .layout
+            .as_ref()?
+            .insight
+            .containers()
+            .find(|c| c.id == id)?;
+        let label = Label::new(self.container_label(container, cx)).text_xs();
+        let Some(loot) = self
+            .loot
+            .cache
+            .get(&id)
+            .filter(|l| l.supported && !l.items.is_empty())
+        else {
+            return Some(label.into_any_element());
+        };
+        let columns = (((width - 2. * INSET) / (SLOT + 2.)) as usize).clamp(1, SLOTS_PER_ROW);
+        let shown = columns * ROWS;
+        let fill = SurfaceLevels::current(cx).card;
+        let items = self.items(cx);
+        let slots = loot.items.iter().take(shown).enumerate();
+        let slots = slots.map(|(index, item)| slot(index, item.count, items.icon(&item.id), fill));
+        let grid = div()
+            .grid()
+            .grid_cols(columns as u16)
+            .gap(px(2.))
+            .children(slots.collect::<Vec<_>>());
         let muted = cx.theme().muted_foreground;
-        let more = loot.items.len().saturating_sub(SHOWN_ITEMS);
-        let bounds = self.preview.get();
-        let left = (f32::from(hover.at.x) + CARD_OFFSET)
-            .min(f32::from(bounds.size.width) - CARD_WIDTH - 8.)
-            .max(8.);
-        let top = (f32::from(hover.at.y) + CARD_OFFSET).max(8.);
-        let more_text = tr(cx, "seed-map.preview.more-loot").replace("{count}", &more.to_string());
-        let heading = h_flex()
+        let more = loot.items.len().saturating_sub(shown);
+        let count = if more > 0 {
+            tr(cx, "seed-map.preview.more-loot").replace("{count}", &more.to_string())
+        } else {
+            loot.items.len().to_string()
+        };
+        let title = if loot.estimated {
+            tr(cx, "seed-map.area.estimated")
+        } else {
+            tr(cx, "seed-map.preview.chest-loot")
+        };
+        let summary = h_flex()
             .justify_between()
-            .child(
-                Label::new(tr(cx, "seed-map.preview.chest-loot"))
-                    .font_weight(axlauncher_ui::FontWeight::BOLD),
-            )
-            .child(Label::new(loot.items.len().to_string()).text_color(muted));
-        v_flex()
-            .absolute()
-            .left(px(left))
-            .top(px(top))
-            .w(px(CARD_WIDTH))
-            .gap_1()
-            .p_2()
-            .rounded_md()
-            .border_1()
-            .border_color(surfaces.border)
-            .bg(surfaces.raised)
-            .shadow(surfaces.float_shadow(cx))
-            .text_xs()
-            .child(heading)
-            .child(grid)
-            .when(more > 0, |card| {
-                card.child(Label::new(more_text).text_color(muted))
-            })
-            .when(loot.estimated, |card| {
-                card.child(Label::new(tr(cx, "seed-map.preview.estimated-loot")).text_color(muted))
-            })
-            .into_any_element()
+            .child(Label::new(title).text_xs())
+            .child(Label::new(count).text_xs().text_color(muted));
+        Some(
+            v_flex()
+                .gap_1()
+                .child(label)
+                .child(grid)
+                .child(summary)
+                .into_any_element(),
+        )
     }
 }
 
@@ -212,3 +216,7 @@ fn slot(index: usize, count: u32, icon: Option<Arc<RenderImage>>, fill: Hsla) ->
         .child(count)
         .into_any_element()
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/frontend/lab/src/seed_map/details/loot/hover.rs"]
+mod tests;

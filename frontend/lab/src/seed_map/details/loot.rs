@@ -23,8 +23,8 @@ mod view;
 
 pub(super) use hover::Hover;
 
-/// Cached containers per structure, like the original's 32-entry cache.
-const CACHE_LIMIT: usize = 32;
+/// Keep a complete trial chamber warm when switching between individual and grouped loot.
+const CACHE_LIMIT: usize = 256;
 
 /// The loot tab's container choice, cache and shown result.
 #[derive(Default)]
@@ -116,9 +116,16 @@ impl Inspector {
             .containers()
             .position(|known| known.id == container.id)
             .map_or(0, |index| index + 1);
-        let table = container.table.as_deref().unwrap_or("chests/ancient_city");
-        tr(cx, "seed-map.details.named-container")
-            .replace("{name}", labels::table(table, cx))
+        let label = container.table.as_deref().map_or_else(
+            || crate::seed_map::features::container_name(container.kind, cx),
+            |table| labels::table(table, cx),
+        );
+        let pattern = match container.y {
+            Some(y) => tr(cx, "seed-map.details.named-container-3d").replace("{y}", &y.to_string()),
+            None => tr(cx, "seed-map.details.named-container").to_owned(),
+        };
+        pattern
+            .replace("{name}", label)
             .replace("{number}", &number.to_string())
             .replace("{x}", &container.x.to_string())
             .replace("{z}", &container.z.to_string())

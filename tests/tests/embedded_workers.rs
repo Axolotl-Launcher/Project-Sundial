@@ -8,6 +8,8 @@ use axlauncher_storage::{DataDir, DataPath, WorkerLibrary};
 use axlauncher_worker::{Image, Images, Service, WorkerKind};
 #[path = "embedded_workers/accounts.rs"]
 mod accounts;
+#[path = "embedded_workers/jigsaw.rs"]
+mod jigsaw;
 #[path = "embedded_workers/log_files.rs"]
 mod log_files;
 #[path = "embedded_workers/native_minecraft.rs"]
@@ -137,6 +139,7 @@ fn assert_seed_map(fixture: &Fixture) {
     }
     assert_seed_features(&renderer, &data);
     assert_city_models(&renderer, &data);
+    jigsaw::verify(&renderer, &data);
     assert_loot_output_limits(&fixture.data);
     assert_profiles(&renderer, &data);
     assert_underground(&renderer, &data);

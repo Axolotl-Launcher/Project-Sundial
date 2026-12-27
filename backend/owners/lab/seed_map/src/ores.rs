@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Versioned ore candidates computed by the bundled xpple/cubiomes engine.
+//! Versioned ore candidates computed by the bundled Cubiomes engine.
 
 use super::{DataDir, Dimension, InvalidSlice, Renderer, World};
 use serde::Deserialize;

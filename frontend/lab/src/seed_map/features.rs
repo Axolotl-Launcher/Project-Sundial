@@ -5,7 +5,7 @@
 
 use super::{Dimension, Feature};
 use crate::i18n::tr;
-use axlauncher_core::desktop::seed_map::{Layers, Marker};
+use axlauncher_core::desktop::seed_map::{Layers, Marker, structure::ContainerKind};
 use axlauncher_ui::App;
 
 /// Structure layers in toolbar order; the spawn toggle follows them in the Overworld.
@@ -112,4 +112,16 @@ pub(super) fn marker_title(marker: Marker, cx: &App) -> &'static str {
         Some(false) => tr(cx, "seed-map.without-ship"),
         None => label(marker.kind, cx),
     }
+}
+
+pub(super) fn container_name(kind: ContainerKind, cx: &App) -> &'static str {
+    tr(
+        cx,
+        match kind {
+            ContainerKind::Chest => "seed-map.jigsaw.chest",
+            ContainerKind::Barrel => "seed-map.jigsaw.barrel",
+            ContainerKind::Dispenser => "seed-map.jigsaw.dispenser",
+            ContainerKind::DecoratedPot => "seed-map.jigsaw.pot",
+        },
+    )
 }

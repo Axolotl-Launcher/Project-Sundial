@@ -140,9 +140,8 @@ impl SeedMap {
         let job = cx.background_spawn(async move {
             Renderer::acquire(0)
                 .map_err(|e| format!("{e:?}"))?
-                .structure(&root, world, marker)
+                .footprints(&root, world, marker)
                 .await
-                .map(|layout| layout.parts)
         });
         cx.spawn(async move |view, cx| {
             let result = job.await;

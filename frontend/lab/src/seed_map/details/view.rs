@@ -1,39 +1,24 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{Inspector, Orbit};
+use super::{
+    Inspector, Orbit,
+    projection::{Mode, Pins, Target},
+};
 use crate::i18n::tr;
-use axlauncher_core::desktop::seed_map::{Layout, Part};
+use axlauncher_core::desktop::seed_map::{Feature, Layout};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Context, CursorStyle, IconName, IntoElement, Label, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, QuietTabs, ScrollEvent, ScrollableElement,
-    Window, div, h_flex, img, px, secondary_button, square_icon_button, v_flex,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, QuietTabs, ScrollEvent, Window, div, h_flex, img,
+    px, secondary_button, square_icon_button, v_flex,
 };
-
-/// The layout tab explains heights the engine cannot place in the world.
-fn height_note(layout: &Layout, cx: &axlauncher_ui::App) -> Option<AnyElement> {
-    let insight = &layout.insight;
-    let key = if insight.has_limit("relative_height") {
-        "seed-map.details.relative-height"
-    } else if insight.has_limit("height_placeholder") {
-        "seed-map.details.height"
-    } else {
-        return None;
-    };
-    Some(
-        Label::new(tr(cx, key))
-            .text_xs()
-            .text_color(cx.theme().muted_foreground)
-            .into_any_element(),
-    )
-}
 
 /// The preview renders at this many pixels per side, whatever its on-screen size.
 const PREVIEW_PIXELS: f32 = super::projection::WIDTH as f32;
 /// The original preview frame is 4:3; wider panels keep it at this width.
-const PREVIEW_ASPECT: f32 = 4. / 3.;
-const PREVIEW_MAX_WIDTH: f32 = 480.;
+pub(super) const PREVIEW_ASPECT: f32 = 4. / 3.;
+pub(super) const PREVIEW_MAX_WIDTH: f32 = 480.;
 /// Pointer travel below this many pixels counts as a click rather than a drag.
 const CLICK_SLOP: f32 = 4.;
 
@@ -45,7 +30,7 @@ impl Inspector {
     /// Primary drag orbits (or pans the plan view); secondary drag pans.
     fn rotate(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<'_, Self>) {
         let Some((start, orbit, button)) = self.drag else {
-            self.hover_chest(event, cx);
+            self.hover_pin(event, cx);
             return;
         };
         if event.pressed_button != Some(button) {
@@ -63,7 +48,7 @@ impl Inspector {
         self.redraw(cx);
     }
 
-    /// A click without a drag on a chest marker opens that container's loot.
+    /// Only a click without a drag should pick a pin.
     fn release(&mut self, event: &MouseUpEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
         let Some((start, _, _)) = self.drag.take() else {
             return;
@@ -72,17 +57,22 @@ impl Inspector {
         if f32::from(moved.x).hypot(f32::from(moved.y)) > CLICK_SLOP {
             return;
         }
+        match self.pin_hit(event.position) {
+            Some(Target::Container(id)) => self.open_container(id, window, cx),
+            Some(Target::Landmark(id)) => self.show_pins(Pins::Landmarks(id), cx),
+            None => {}
+        }
+    }
+
+    pub(super) fn pin_hit(
+        &self,
+        position: axlauncher_ui::Point<axlauncher_ui::Pixels>,
+    ) -> Option<Target> {
         let bounds = self.preview.get();
         let ratio = PREVIEW_PIXELS / f32::from(bounds.size.width).max(1.);
-        let local = event.position - bounds.origin;
+        let local = position - bounds.origin;
         let at = [f32::from(local.x) * ratio, f32::from(local.y) * ratio];
-        let hit = self
-            .layout
-            .as_ref()
-            .and_then(|layout| super::projection::chest_at(layout, self.orbit, at));
-        if let Some(id) = hit {
-            self.open_container(id, window, cx);
-        }
+        super::projection::pin_at(self.layout.as_deref()?, self.orbit, at)
     }
 
     fn pan_from(&mut self, orbit: Orbit, [dx, dy]: [f32; 2]) {
@@ -119,10 +109,13 @@ impl Inspector {
         let fit = secondary_button("structure-fit", false, cx)
             .label(tr(cx, "seed-map.preview.fit"))
             .on_click(cx.listener(|this, _, _, cx| {
-                let keep = (this.orbit.frames, this.orbit.chests, this.orbit.plan);
-                this.orbit = Orbit::default();
-                (this.orbit.frames, this.orbit.chests, this.orbit.plan) = keep;
-                this.redraw(cx);
+                this.orbit = Orbit {
+                    mode: this.orbit.mode,
+                    pins: this.orbit.pins,
+                    plan: this.orbit.plan,
+                    ..Orbit::for_structure(this.marker.kind)
+                };
+                this.set_focus(None, cx);
             }));
         h_flex()
             .justify_between()
@@ -130,48 +123,51 @@ impl Inspector {
             .child(fit)
             .into_any_element()
     }
-    /// Frames or real blocks, and the chest X-ray, as the original preview toolbar.
+    fn render_modes(&self, layout: &Layout, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        if layout.blocks.is_empty() {
+            return None;
+        }
+        let mut tabs = QuietTabs::segmented("structure-render")
+            .tab(None, tr(cx, "seed-map.preview.frames"))
+            .tab(None, tr(cx, "seed-map.preview.blocks"));
+        if self.marker.kind == Feature::TrialChambers
+            || layout
+                .parts
+                .first()
+                .is_some_and(|p| p.name == "bastion/treasure/big_air_full")
+        {
+            tabs = tabs.tab(None, tr(cx, "seed-map.preview.cutaway"));
+        }
+        Some(
+            tabs.selected_index(self.orbit.mode as usize)
+                .on_change(cx.listener(|this, index, _, cx| {
+                    this.orbit.mode = match index {
+                        0 => Mode::Frames,
+                        2 => Mode::Cutaway,
+                        _ => Mode::Blocks,
+                    };
+                    this.orbit.cut = None;
+                    this.redraw(cx);
+                }))
+                .into_any_element(),
+        )
+    }
+
     fn preview_toggles(&self, layout: &Layout, cx: &Context<'_, Self>) -> AnyElement {
-        let modes = (!layout.blocks.is_empty()).then(|| {
-            QuietTabs::segmented("structure-render")
-                .tab(None, tr(cx, "seed-map.preview.frames"))
-                .tab(None, tr(cx, "seed-map.preview.blocks"))
-                .selected_index(usize::from(!self.orbit.frames))
-                .on_change(cx.listener(|this, index, _, cx| this.show_frames(*index == 0, cx)))
-                .into_any_element()
-        });
-        let chests = layout.insight.containers().len();
-        let xray = (chests > 0).then(|| self.xray_toggle(chests, cx));
+        let modes = self.render_modes(layout, cx);
+        let containers = layout.insight.containers().len();
+        let points = layout.insight.markers().len();
         h_flex()
             .gap_2()
             .flex_wrap()
             .children(modes)
-            .children(xray)
+            .when(containers > 0, |row| {
+                row.child(self.pin_toggle(Pins::Containers, containers, cx))
+            })
+            .when(points > 0, |row| {
+                row.child(self.pin_toggle(Pins::Landmarks(0), points, cx))
+            })
             .into_any_element()
-    }
-
-    fn xray_toggle(&self, chests: usize, cx: &Context<'_, Self>) -> AnyElement {
-        let label = tr(cx, "seed-map.preview.chest-xray").replace("{count}", &chests.to_string());
-        let button = if self.orbit.chests {
-            axlauncher_ui::primary_button("structure-xray", false, cx)
-        } else {
-            secondary_button("structure-xray", false, cx)
-        };
-        button
-            .label(label)
-            .on_click(cx.listener(|this, _, _, cx| this.toggle_xray(cx)))
-            .into_any_element()
-    }
-
-    fn show_frames(&mut self, frames: bool, cx: &mut Context<'_, Self>) {
-        self.orbit.frames = frames;
-        self.redraw(cx);
-    }
-
-    fn toggle_xray(&mut self, cx: &mut Context<'_, Self>) {
-        self.orbit.chests = !self.orbit.chests;
-        self.hover = None;
-        self.redraw(cx);
     }
 
     fn preview(&self, cx: &Context<'_, Self>) -> AnyElement {
@@ -273,93 +269,30 @@ impl Inspector {
             }))
             .into_any_element()
     }
-    fn part(&self, index: usize, part: &Part, cx: &Context<'_, Self>) -> AnyElement {
-        let selected = self.orbit.focus == Some(index);
-        let [x, y, z] = part.min;
-        let title = if part.portal {
-            format!(
-                "{} · {} / 12",
-                tr(cx, "seed-map.portal"),
-                part.eyes.map_or_else(|| "?".into(), |n| n.to_string())
-            )
-        } else {
-            let variant = self
-                .layout
-                .as_ref()
-                .and_then(|layout| layout.insight.variant());
-            super::labels::piece(self.marker.kind, &part.name, variant.as_ref(), cx)
-        };
-        let hover = cx.theme().muted;
-        v_flex()
-            .id(("structure-part", index))
+
+    pub(super) fn layout_controls(
+        &self,
+        layout: &Layout,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let top = v_flex()
+            .gap_2()
             .flex_shrink_0()
-            .px_2()
-            .py_1()
-            .rounded_md()
-            .cursor_pointer()
-            .hover(move |r| r.bg(hover))
-            .when(selected, |r| r.bg(hover))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.set_focus((!selected).then_some(index), cx);
-            }))
-            .child(Label::new(title).text_sm().truncate())
+            .child(self.actions(window, cx));
+        if layout.parts.is_empty() {
+            return top.into_any_element();
+        }
+        top.child(self.modes(cx))
+            .child(self.preview_toggles(layout, cx))
+            .child(self.preview(cx))
+            .children(self.landmark_controls(layout, cx))
             .child(
-                Label::new(format!("X {x}   Y {y}   Z {z}"))
+                Label::new(tr(cx, "seed-map.preview.controls"))
                     .text_xs()
                     .text_color(cx.theme().muted_foreground),
             )
-            .into_any_element()
-    }
-    /// The preview stays above the scrolling list so the wheel zooms it instead of scrolling.
-    pub(super) fn body(&self, layout: &Layout, cx: &Context<'_, Self>) -> AnyElement {
-        let mut content = v_flex()
-            .gap_2()
-            .id("structure-body")
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scrollbar();
-        let kind = if layout.blocks.is_empty() {
-            "seed-map.piece-model"
-        } else {
-            "seed-map.block-model"
-        };
-        let mut top = v_flex().gap_2().flex_shrink_0();
-        if layout.parts.is_empty() {
-            content = content.child(Label::new(tr(cx, "seed-map.no-layout")).text_sm());
-        } else {
-            top = top
-                .child(self.modes(cx))
-                .child(self.preview_toggles(layout, cx))
-                .child(self.preview(cx))
-                .child(
-                    Label::new(tr(cx, "seed-map.preview.controls"))
-                        .text_xs()
-                        .text_color(cx.theme().muted_foreground),
-                )
-                .child(self.slice_controls(layout, cx));
-            content = content.child(
-                Label::new(format!(
-                    "{} · {} {}",
-                    tr(cx, kind),
-                    layout.parts.len(),
-                    tr(cx, "seed-map.parts")
-                ))
-                .text_sm(),
-            );
-        }
-        content = content.children(height_note(layout, cx));
-        let mut parts = layout.parts.iter().enumerate().collect::<Vec<_>>();
-        parts.sort_by_key(|(_, p)| !p.portal);
-        let list = content.children(parts.into_iter().map(|(i, p)| self.part(i, p, cx)));
-        let list = list
-            .child(self.capabilities(layout, cx))
-            .child(self.footer(&layout.insight, cx));
-        v_flex()
-            .flex_1()
-            .min_h_0()
-            .gap_2()
-            .child(top)
-            .child(list)
+            .child(self.slice_controls(layout, cx))
             .into_any_element()
     }
 }

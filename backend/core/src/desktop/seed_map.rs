@@ -64,6 +64,15 @@ impl Renderer {
         self.0.structure(&root.0, world, marker).await
     }
 
+    pub async fn footprints(
+        &self,
+        root: &DataRoot,
+        world: World,
+        marker: Marker,
+    ) -> Result<Vec<Part>, String> {
+        self.0.footprints(&root.0, world, marker).await
+    }
+
     pub async fn insight(
         &self,
         root: &DataRoot,

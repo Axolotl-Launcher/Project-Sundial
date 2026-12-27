@@ -32,7 +32,7 @@ hooks = [
   { id = "check-illegal-windows-names" },
   { id = "check-symlinks" },
   { id = "destroyed-symlinks", stages = ["pre-commit"] },
-  # The seed map builds the xpple/cubiomes engine from its upstream checkout.
+  # The seed map builds the pinned Axolotl-Launcher/cubiomes fork.
   { id = "forbid-new-submodules", exclude = "^vendor/cubiomes$" },
   # The source and shared UI font pack include the full offline CJK repertoire.
   { id = "check-added-large-files", args = ["--maxkb=4096"], exclude = "^frontend/ui/assets/(NotoSansSC[.]ttf|fonts/AxolotlUI[.]fontpack)$", stages = ["pre-commit"] },

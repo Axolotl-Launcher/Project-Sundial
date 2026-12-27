@@ -9,15 +9,21 @@ use native::{Native, Pack, Piece, Position, Template};
 use std::{collections::HashMap, io::Read};
 
 mod insight;
+mod jigsaw;
 pub mod loot;
 pub(super) mod native;
 
-pub use insight::{Container, Insight, PieceInfo};
-pub use native::{Capabilities, FixedItem, Variant};
+pub use insight::{Insight, PieceInfo};
+pub use native::{
+    Capabilities, Container, ContainerKind, FixedItem, Landmark, LandmarkKind, Variant,
+};
+
+const BLOCK_LIMIT: usize = 2_000_000;
 
 #[derive(Debug)]
 pub struct Layout {
     pub parts: Vec<Part>,
+    /// Final occupied cells ordered by layer, row and column (Y, Z, X).
     pub blocks: Vec<Block>,
     pub chests: Vec<[i32; 2]>,
     pub partial: bool,
@@ -49,8 +55,24 @@ impl Renderer {
         marker: Marker,
     ) -> Result<Layout, String> {
         let native = self.native(root, world, marker).await?;
+        if marker.kind.has_jigsaw_layout() {
+            return jigsaw::assemble(native, world.version);
+        }
         let pack = load_pack(marker.kind, world.version)?;
         assemble(native, marker, pack)
+    }
+
+    /// Map overlays only need the jigsaw boxes, even for multi-storey structures.
+    pub async fn footprints(
+        &self,
+        root: &DataDir,
+        world: World,
+        marker: Marker,
+    ) -> Result<Vec<Part>, String> {
+        if marker.kind.has_jigsaw_layout() {
+            return jigsaw::bounds(&self.native(root, world, marker).await?);
+        }
+        Ok(self.structure(root, world, marker).await?.parts)
     }
 
     /// Structure facts without placing template blocks, for scans over many structures.
@@ -61,24 +83,11 @@ impl Renderer {
         marker: Marker,
     ) -> Result<Insight, String> {
         let native = self.native(root, world, marker).await?;
-        let pack = if marker.kind == Feature::AncientCity {
-            load_pack(marker.kind, world.version)?
-        } else {
-            Pack::default()
-        };
-        Ok(Insight::new(&native, marker.kind, &pack))
+        Ok(Insight::from(native))
     }
 
     async fn native(&self, root: &DataDir, world: World, marker: Marker) -> Result<Native, String> {
-        let mut query = details_query(world, marker);
-        if marker.kind == Feature::AncientCity {
-            let compressed = assets::city(world.version).ok_or("Missing ancient city template")?;
-            let mut layout = String::new();
-            GzDecoder::new(compressed)
-                .read_to_string(&mut layout)
-                .map_err(|e| e.to_string())?;
-            query["layout"] = layout.into();
-        }
+        let query = details_query(world, marker);
         let json = self.0.details(root, query).await?;
         serde_json::from_value(json).map_err(|e| e.to_string())
     }
@@ -108,7 +117,6 @@ fn load_pack(kind: Feature, version: i32) -> Result<Pack, String> {
             | Feature::Igloo
             | Feature::RuinedPortal
             | Feature::NetherFossil
-            | Feature::AncientCity
     ) {
         return Ok(Pack::default());
     }
@@ -226,20 +234,9 @@ fn igloo(native: &Native) -> Vec<Placement> {
 }
 
 fn assemble(native: Native, marker: Marker, pack: Pack) -> Result<Layout, String> {
-    let has = |name: &str| native.limits.iter().any(|v| v == name);
-    let insight = Insight::new(&native, marker.kind, &pack);
-    let mut layout = Layout {
-        parts: vec![],
-        blocks: vec![],
-        chests: insight.containers().map(|c| [c.x, c.z]).collect(),
-        partial: native.truncated
-            || has("partial_layout")
-            || has("jigsaw_pool_or_template_unsupported"),
-        relative_height: has("relative_height") || has("height_placeholder"),
-        insight,
-    };
+    let mut parts = Vec::new();
     let mut blocks = HashMap::new();
-    let mut remaining = 2_000_000_usize;
+    let mut remaining = BLOCK_LIMIT;
     for placement in placements(&native, marker, &pack) {
         let Some(template) = pack.templates.get(&placement.name) else {
             continue;
@@ -247,22 +244,45 @@ fn assemble(native: Native, marker: Marker, pack: Pack) -> Result<Layout, String
         remaining = remaining
             .checked_sub(template.blocks.len())
             .ok_or("Structure exceeds block limit")?;
-        let part = placement.place(template, &pack, layout.parts.len(), &mut blocks)?;
-        layout.parts.push(part);
+        let part = placement.place(template, &pack, parts.len(), &mut blocks)?;
+        parts.push(part);
     }
-    if layout.parts.is_empty() {
-        layout.parts = native.pieces.into_iter().filter_map(piece_bounds).collect();
+    if parts.is_empty() {
+        parts = native.pieces.iter().filter_map(piece_bounds).collect();
     }
-    layout.blocks = blocks.into_values().collect();
-    Ok(layout)
+    Ok(Layout::new(native, parts, blocks))
 }
 
-fn piece_bounds(piece: Piece) -> Option<Part> {
+impl Layout {
+    fn new(native: Native, parts: Vec<Part>, blocks: HashMap<Position, Block>) -> Self {
+        let insight = Insight::from(native);
+        // Shared edges can tie in the depth buffer. Resolve them in the same
+        // order on every load, with adjacent X cells contiguous for rendering.
+        let mut blocks: Vec<_> = blocks.into_values().collect();
+        blocks.sort_unstable_by_key(|block| {
+            let [x, y, z] = block.at;
+            [y, z, x]
+        });
+        Self {
+            parts,
+            blocks,
+            chests: insight.containers().map(|c| [c.x, c.z]).collect(),
+            partial: insight.truncated
+                || insight.has_limit("partial_layout")
+                || insight.has_limit("jigsaw_pool_or_template_unsupported"),
+            relative_height: insight.has_limit("relative_height")
+                || insight.has_limit("height_placeholder"),
+            insight,
+        }
+    }
+}
+
+fn piece_bounds(piece: &Piece) -> Option<Part> {
     if piece.position_known == Some(false) {
         return None;
     }
     Some(Part {
-        name: piece.name,
+        name: piece.name.clone(),
         min: piece.min?.xyz(),
         max: piece.max?.xyz(),
         portal: piece.end_portal_room,

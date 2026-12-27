@@ -53,3 +53,101 @@ fn plan_depth_and_cut_follow_world_height() {
         render(&layout, plan).as_bytes(0)
     );
 }
+
+fn room(name: &str, bottom: i32, top: i32) -> Part {
+    Part {
+        name: name.into(),
+        min: [-5, bottom, -5],
+        max: [5, top, 5],
+        portal: false,
+        eyes: None,
+    }
+}
+
+#[test]
+fn stacked_trial_rooms_cut_their_own_ceilings_and_interior_pieces() {
+    let parts = [
+        room("trial_chambers/chamber/assembly", -24, -9),
+        room("trial_chambers/chamber/assembly/cover_1", -14, -11),
+        room("trial_chambers/hallway/straight", -8, -1),
+        room("trial_chambers/reward/vault", -5, -3),
+        room("trial_chambers/reward/vault", 5, 7),
+        room("bastion/treasure/big_air_full", 21, 61),
+    ];
+    assert_eq!(cutaway::ceilings(&parts), [-13, -13, -3, -3, i32::MAX, 31]);
+}
+
+#[test]
+fn world_border_keeps_the_same_sub_block_projection_after_panning() {
+    let mut layout = super::super::tests::fixture();
+    let orbit = Orbit {
+        zoom: 2.5,
+        pan: [0.375, -1.125, 3.25],
+        ..Orbit::for_structure(Feature::TrialChambers)
+    };
+    let center =
+        |layout: &Layout| Projection::new(layout, orbit).project_offset(layout.parts[0].min, 0.5);
+    let local = center(&layout);
+    let part = &mut layout.parts[0];
+    for position in [&mut part.min, &mut part.max] {
+        position[0] += 29_999_984;
+        position[2] -= 29_999_984;
+    }
+    for (near, far) in local.into_iter().zip(center(&layout)) {
+        assert!((near - far).abs() < 0.001);
+    }
+}
+
+#[test]
+fn pin_selection_obeys_the_active_layer_slice_and_focused_piece() {
+    let layout = super::super::tests::trial();
+    let orbit = Orbit {
+        plan: true,
+        pins: Pins::Landmarks(1),
+        ..Orbit::default()
+    };
+    let [x, y, _] = Projection::new(&layout, orbit).project_offset([0, 4, 0], 0.5);
+    let at = [x, y];
+    assert_eq!(pin_at(&layout, orbit, at), Some(Target::Landmark(1)));
+    assert_eq!(
+        pin_at(
+            &layout,
+            Orbit {
+                pins: Pins::Off,
+                ..orbit
+            },
+            at
+        ),
+        None
+    );
+    let containers = Orbit {
+        pins: Pins::Containers,
+        ..orbit
+    };
+    assert_eq!(pin_at(&layout, containers, at), Some(Target::Container(7)));
+    assert!(
+        pins(
+            &layout,
+            Orbit {
+                cut: Some(3),
+                ..containers
+            }
+        )
+        .is_empty()
+    );
+    for filtered in [
+        Orbit {
+            focus: Some(0),
+            ..orbit
+        },
+        Orbit {
+            cut: Some(3),
+            ..orbit
+        },
+    ] {
+        let visible = pins(&layout, filtered);
+        assert_eq!(visible.len(), 1);
+        assert!(visible[0].selected);
+        assert_eq!(visible[0].target, Target::Landmark(0));
+    }
+}

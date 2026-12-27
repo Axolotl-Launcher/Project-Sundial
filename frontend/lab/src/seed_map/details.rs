@@ -6,7 +6,9 @@
 mod actions;
 mod frame;
 mod labels;
+mod landmarks;
 mod loot;
+mod parts;
 mod projection;
 mod sections;
 mod view;
@@ -68,6 +70,9 @@ pub(super) struct Inspector {
     loot: loot::LootPanel,
     hover: Option<loot::Hover>,
     layout: Option<Arc<Layout>>,
+    part_order: Vec<usize>,
+    part_scroll: axlauncher_ui::ListState,
+    compact: bool,
     error: Option<String>,
     orbit: Orbit,
     drag: Option<(Point<Pixels>, Orbit, axlauncher_ui::MouseButton)>,
@@ -245,8 +250,11 @@ impl Inspector {
             loot: loot::LootPanel::default(),
             hover: None,
             layout: None,
+            part_order: Vec::new(),
+            part_scroll: parts::scroll(),
+            compact: false,
             error: None,
-            orbit: Orbit::default(),
+            orbit: Orbit::for_structure(marker.kind),
             drag: None,
             preview: std::rc::Rc::default(),
             image: None,
@@ -257,7 +265,7 @@ impl Inspector {
 
     fn loaded(&mut self, result: Result<Layout, String>, cx: &mut Context<'_, Self>) {
         match result {
-            Ok(layout) => self.layout = Some(Arc::new(layout)),
+            Ok(layout) => self.install_layout(layout),
             Err(error) => self.error = Some(error),
         }
         self.redraw(cx);
@@ -273,14 +281,17 @@ impl Inspector {
     /// Moves the 3D view to one piece without touching the map; the map
     /// calls this while it is itself being updated.
     fn reset_focus(&mut self, index: Option<usize>) {
+        self.reveal_part(index);
         self.orbit.focus = index;
         self.orbit.cut = None;
         self.orbit.zoom = 1.;
+        self.orbit.pan = [0.; 3];
     }
 
     fn focus_quietly(&mut self, index: Option<usize>, cx: &mut Context<'_, Self>) {
         self.reset_focus(index);
-        cx.notify();
+        self.tab = Tab::Layout;
+        self.redraw(cx);
     }
 
     fn discard_image(&mut self, cx: &mut App) {
@@ -290,6 +301,7 @@ impl Inspector {
     }
 
     fn redraw(&mut self, cx: &mut Context<'_, Self>) {
+        self.hover = None;
         if self.overlay {
             cx.emit(Action::Repaint);
         }
@@ -359,14 +371,13 @@ impl Inspector {
             window.paint_quad(fill(rect, rgba(color)));
             window.paint_quad(outline(rect, rgba(0xffffffdd), BorderStyle::default()));
         }
-        for &[x, z] in &layout.chests {
+        for pin in projection::pins(layout, self.orbit) {
+            let [x, _, z] = pin.at;
+            let width = axlauncher_ui::px(pin.map_width());
             let at = camera.screen([x, z]);
             window.paint_quad(fill(
-                Bounds::centered_at(
-                    at,
-                    axlauncher_ui::size(axlauncher_ui::px(6.), axlauncher_ui::px(6.)),
-                ),
-                rgba(0xffbd28ff),
+                Bounds::centered_at(at, axlauncher_ui::size(width, width)),
+                rgba(pin.color << 8 | 0xff),
             ));
         }
     }

@@ -10,7 +10,9 @@ use axlauncher_core::desktop::seed_map::{Feature, structure::Variant};
 use axlauncher_ui::App;
 use keys::{end_key, piece_key, ship_key, table_key};
 
+mod jigsaw;
 mod keys;
+pub(super) use jigsaw::{job, mob};
 
 /// Vanilla names the curses differently from their enchantment ids.
 pub(super) fn enchantment_name(id: &str, items: &Items, cx: &App) -> String {
@@ -159,6 +161,7 @@ pub(super) fn piece(kind: Feature, name: &str, variant: Option<&Variant>, cx: &A
         return tr(cx, key).to_owned();
     }
     template_piece(id, variant, cx)
+        .or_else(|| jigsaw::piece(id, cx))
         .unwrap_or_else(|| tr(cx, "seed-map.names.unknown-piece").to_owned())
 }
 
@@ -328,7 +331,8 @@ pub(super) fn table(id: &str, cx: &App) -> &'static str {
         .strip_prefix("chests/")
         .or_else(|| path.strip_prefix("barrels/"))
         .filter(|name| !name.contains('/'));
-    name.and_then(table_key)
+    jigsaw::table_key(path)
+        .or_else(|| name.and_then(table_key))
         .map_or_else(|| tr(cx, "seed-map.names.unknown-table"), |key| tr(cx, key))
 }
 

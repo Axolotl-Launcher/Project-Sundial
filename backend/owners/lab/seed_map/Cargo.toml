@@ -18,6 +18,7 @@ serde_json = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+zip = { workspace = true, features = ["deflate"] }
 
 [lints]
 workspace = true
