@@ -296,6 +296,11 @@ impl Profile {
         self.pack.as_deref().map(read)
     }
 
+    pub fn with_memory(mut self, memory: Option<MaximumHeap>) -> Self {
+        self.memory = memory;
+        self
+    }
+
     pub fn memory(&self) -> Option<MaximumHeap> {
         self.memory
     }

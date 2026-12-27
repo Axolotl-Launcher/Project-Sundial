@@ -7,6 +7,7 @@ use std::{path::PathBuf, time::Instant};
 
 use axlauncher_domain::{is_version_id, is_visible_instance_name};
 use axlauncher_instance_content::operations::override_upgrade_blocker;
+use axlauncher_minecraft_instances::NativeUpgradeSource;
 use axlauncher_state::profile::{Game, InstanceUpgradeSnapshot, Profile, StagedProfile};
 use axlauncher_storage::{DataDir, DataPath};
 
@@ -15,7 +16,7 @@ use crate::desktop::{
         ContentClient, ContentInstance, DesktopContent, InstanceUpgradeMod,
         instance_upgrade::verify_upgrade_mods, transfers::apply_upgrade_mods,
     },
-    data::{DataRoot, GameSelection},
+    data::{DataRoot, GameSelection, profile_game},
     downloads::{DownloadTaskKind, StageKind, TaskOutcome, TaskStages},
     events::DesktopEvents,
     instance_model::{Instance, InstanceId},
@@ -29,13 +30,45 @@ use super::{InstallRequest, InstallTarget};
 #[derive(Clone)]
 pub struct InstanceUpgradePlan {
     source: ContentInstance,
-    expected: Profile,
+    expected: UpgradeSource,
     target: Game,
     mods: Vec<InstanceUpgradeMod>,
     catalog_incomplete: bool,
 }
 
+#[derive(Clone)]
+enum UpgradeSource {
+    Workspace(Box<Profile>),
+    Minecraft(Box<NativeUpgradeSource>),
+}
+
+impl UpgradeSource {
+    fn capture(content: &DesktopContent, source: &ContentInstance) -> Result<Self, String> {
+        if let Some(location) = source.minecraft_location() {
+            return Ok(Self::Minecraft(Box::new(
+                location.upgrade_source().map_err(message)?,
+            )));
+        }
+        let profile = content.upgrade_source_profile(source).map_err(message)?;
+        if profile.is_linked() {
+            return Err("Unlink the modpack before changing the Minecraft version.".into());
+        }
+        Ok(Self::Workspace(Box::new(profile)))
+    }
+
+    fn game(&self) -> Option<Game> {
+        match self {
+            Self::Workspace(profile) => profile.map_game(Clone::clone),
+            Self::Minecraft(source) => profile_game(source.minecraft(), source.loader()),
+        }
+    }
+}
+
 impl InstanceUpgradePlan {
+    pub fn supports_in_place(&self) -> bool {
+        matches!(self.expected, UpgradeSource::Workspace(_))
+    }
+
     pub fn mods(&self) -> &[InstanceUpgradeMod] {
         &self.mods
     }
@@ -88,8 +121,11 @@ impl DesktopInstanceUpgrade {
         }
     }
 
-    /// Only workspace instances with a shared game runtime support upgrades.
+    /// Native versions can be upgraded into a separate workspace profile.
     pub fn source_game(instance: &Instance) -> Option<GameSelection> {
+        if let Some(game) = instance.native_game() {
+            return profile_game(game.minecraft(), game.loader()).map(Into::into);
+        }
         let game = instance.profile()?.map_game(|game| game)?;
         (!game.is_runtime_isolated()).then(|| game.clone().into())
     }
@@ -104,10 +140,7 @@ impl DesktopInstanceUpgrade {
         let started = Instant::now();
         let content = &self.content;
         let _hold = content.hold_upgrade_source(&source).map_err(message)?;
-        let expected = content.upgrade_source_profile(&source).map_err(message)?;
-        if expected.is_linked() {
-            return Err("Unlink the modpack before changing the Minecraft version.".into());
-        }
+        let expected = UpgradeSource::capture(content, &source)?;
         validate_target(&expected, &target)?;
         let (mods, catalog_incomplete) = self
             .events
@@ -139,6 +172,9 @@ impl DesktopInstanceUpgrade {
     ) -> Result<PathBuf, String> {
         if !is_visible_instance_name(&name) {
             return Err("Enter an instance name.".into());
+        }
+        if !plan.supports_in_place() && matches!(mode, InstanceUpgradeMode::InPlace { .. }) {
+            return Err("Minecraft instances can only be upgraded as workspace copies.".into());
         }
         let mut planned = vec![StageKind::ContentFiles];
         planned.extend(super::GAME_STAGES);
@@ -177,7 +213,7 @@ impl DesktopInstanceUpgrade {
         progress(InstanceUpgradeProgress::InstallingGame);
         let target = validate_target(&plan.expected, &plan.target)?;
         let instance = matches!(&mode, InstanceUpgradeMode::InPlace { .. })
-            .then(|| InstanceId::from_profile(plan.expected.id()))
+            .then(|| plan.source.key().map(|key| key.id()))
             .flatten();
         let version = InstallRequest::new(&self.data, target, downloads, &self.events)
             .map_err(message)?
@@ -196,7 +232,7 @@ impl DesktopInstanceUpgrade {
                 plan,
                 staged,
                 profile,
-                snapshot,
+                snapshot.ok_or("Only workspace instances can be upgraded in place.")?,
                 &version,
                 backup_name,
             ),
@@ -209,19 +245,30 @@ impl DesktopInstanceUpgrade {
         &self,
         plan: &InstanceUpgradePlan,
         name: String,
-    ) -> Result<(StagedProfile, Profile, InstanceUpgradeSnapshot), String> {
+    ) -> Result<(StagedProfile, Profile, Option<InstanceUpgradeSnapshot>), String> {
         let content = &self.content;
         let _hold = content.hold_upgrade_source(&plan.source).map_err(message)?;
         let staged = StagedProfile::new(self.data.path(DataPath::Profiles)).map_err(message)?;
-        let (profile, snapshot) = staged
-            .copy_for_upgrade(
-                &self.data,
-                plan.source.directory(),
-                &plan.expected,
-                name,
-                plan.target.clone(),
-            )
-            .map_err(message)?;
+        let (profile, snapshot) = match &plan.expected {
+            UpgradeSource::Workspace(expected) => {
+                let (profile, snapshot) = staged
+                    .copy_for_upgrade(
+                        &self.data,
+                        plan.source.directory(),
+                        expected,
+                        name,
+                        plan.target.clone(),
+                    )
+                    .map_err(message)?;
+                (profile, Some(snapshot))
+            }
+            UpgradeSource::Minecraft(source) => {
+                source.copy_to(staged.directory()).map_err(message)?;
+                let profile =
+                    Profile::new(name, Some(plan.target.clone())).with_memory(source.memory());
+                (profile, None)
+            }
+        };
         verify_upgrade_mods(&staged, &plan.mods).map_err(message)?;
         Ok((staged, profile, snapshot))
     }
@@ -259,7 +306,7 @@ impl DesktopInstanceUpgrade {
         let commits = instances
             .begin_change(CommitSelection::Preserve)
             .map_err(message)?;
-        let id = InstanceId::from_profile(plan.expected.id()).ok_or("Invalid profile identity.")?;
+        let id = plan.source.key().ok_or("Invalid profile identity.")?.id();
         staged
             .publish_upgrade_in_place(snapshot, profile, version, backup_name)
             .map_err(message)?;
@@ -269,9 +316,9 @@ impl DesktopInstanceUpgrade {
     }
 }
 
-fn validate_target(profile: &Profile, game: &Game) -> Result<InstallTarget, String> {
-    let source = profile
-        .map_game(|game| game)
+fn validate_target(expected: &UpgradeSource, game: &Game) -> Result<InstallTarget, String> {
+    let source = expected
+        .game()
         .ok_or_else(|| "The instance has no Minecraft version.".to_owned())?;
     if source.is_runtime_isolated() {
         return Err("Instances with an isolated game runtime cannot be upgraded yet.".into());
@@ -281,7 +328,7 @@ fn validate_target(profile: &Profile, game: &Game) -> Result<InstallTarget, Stri
     }
     let target = InstallTarget::for_game(game)
         .ok_or_else(|| "The target loader is not supported.".to_owned())?;
-    if InstallTarget::for_game(source).is_some_and(|source| source.key() == target.key()) {
+    if InstallTarget::for_game(&source).is_some_and(|source| source.key() == target.key()) {
         return Err("Choose a different Minecraft version or loader build.".into());
     }
     Ok(target)
@@ -290,3 +337,7 @@ fn validate_target(profile: &Profile, game: &Game) -> Result<InstallTarget, Stri
 fn message(error: impl ToString) -> String {
     error.to_string()
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/core/src/desktop/installation/upgrade.rs"]
+mod tests;

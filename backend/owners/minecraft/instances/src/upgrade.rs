@@ -47,13 +47,7 @@ impl NativePackSource {
             return Err(source_changed());
         }
         let lock = sidecar::read_pack_lock(&directory)?.ok_or_else(source_changed)?;
-        let version = version::load(tree, folder).map_err(io::Error::other)?;
-        let (game, issue) = identification::identify(tree, folder, version);
-        if let Some(issue) = issue {
-            return Err(io::Error::other(issue));
-        }
-        let path = version::document_path(tree, folder).map_err(io::Error::other)?;
-        let document = fs::read(path)?;
+        let (game, document) = read_version(tree, folder)?;
         Ok(Self {
             directory,
             document,
@@ -62,6 +56,16 @@ impl NativePackSource {
             lock,
         })
     }
+}
+
+pub(super) fn read_version(tree: &GameDir, folder: &str) -> io::Result<(Game, Vec<u8>)> {
+    let version = version::load(tree, folder).map_err(io::Error::other)?;
+    let (game, issue) = identification::identify(tree, folder, version);
+    if let Some(issue) = issue {
+        return Err(io::Error::other(issue));
+    }
+    let path = version::document_path(tree, folder).map_err(io::Error::other)?;
+    Ok((game, fs::read(path)?))
 }
 
 /// The staged copy and locks used for a native version swap.
