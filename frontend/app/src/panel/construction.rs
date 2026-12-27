@@ -8,6 +8,33 @@ use super::*;
 use crate::Startup;
 use crate::discover::DiscoverEvent;
 
+#[cfg(feature = "dev-tools")]
+pub(super) struct DebugTools {
+    pub(super) download_debug: Entity<download_debug::DownloadDebug>,
+    pub(super) ai_server_debug: Entity<ai_server_debug::AiServerDebug>,
+    pub(super) content_debug: Entity<content_debug::ContentDebug>,
+    pub(super) component_preview: Entity<component_preview::ComponentPreview>,
+    pub(super) inspection: instances::launch::Inspection,
+}
+
+#[cfg(feature = "dev-tools")]
+impl DebugTools {
+    fn new(
+        download_debug: Entity<download_debug::DownloadDebug>,
+        ai_server_debug: Entity<ai_server_debug::AiServerDebug>,
+        window: &mut Window,
+        cx: &mut Context<'_, RootView>,
+    ) -> Self {
+        Self {
+            download_debug,
+            ai_server_debug,
+            content_debug: cx.new(|cx| content_debug::ContentDebug::new(window, cx)),
+            component_preview: cx.new(|cx| component_preview::ComponentPreview::new(window, cx)),
+            inspection: instances::launch::Inspection::default(),
+        }
+    }
+}
+
 impl RootView {
     pub(crate) fn new(startup: Startup, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let Startup {
@@ -34,6 +61,8 @@ impl RootView {
         let java = Self::new_java_panel(loaded.paths.clone(), events.clone(), cx);
         #[cfg(feature = "dev-tools")]
         let download_debug = Self::new_download_debug(&loaded, &events, window, cx);
+        #[cfg(feature = "dev-tools")]
+        let ai_server_debug = Self::new_ai_server_debug(&loaded, &events, window, cx);
         let content_index = Self::new_content_index(events.clone(), content.clone(), window, cx);
         let mut view = Self::assemble(
             RootInit {
@@ -53,12 +82,19 @@ impl RootView {
                 java,
                 #[cfg(feature = "dev-tools")]
                 download_debug,
+                #[cfg(feature = "dev-tools")]
+                ai_server_debug,
                 content_index,
                 content_client: content,
             },
             window,
             cx,
         );
+        Self::finish_new(&mut view, window, cx);
+        view
+    }
+
+    fn finish_new(view: &mut Self, window: &mut Window, cx: &mut Context<'_, Self>) {
         view.initialize_events(window, cx);
         Self::bind_back_shortcut(window, cx);
         view.refresh_home(false, cx);
@@ -69,7 +105,6 @@ impl RootView {
             root.refresh_trail(shell::Page::Lab, cx)
         })
         .detach();
-        view
     }
 
     fn initialize_events(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -95,9 +130,9 @@ impl RootView {
     }
     fn assemble(init: RootInit, window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let loaded = init.loaded;
-        #[cfg(feature = "dev-tools")]
-        let component_preview = cx.new(|cx| component_preview::ComponentPreview::new(window, cx));
         let downloads = Self::new_downloads(&init.events, window, cx);
+        #[cfg(feature = "dev-tools")]
+        let debug = DebugTools::new(init.download_debug, init.ai_server_debug, window, cx);
         Self {
             page: shell::Page::Home,
             home: home::HomeState::new(cx),
@@ -108,11 +143,7 @@ impl RootView {
             downloads,
             discover: Self::new_discover(&loaded, &init.events, &init.modpack_attempts, window, cx),
             #[cfg(feature = "dev-tools")]
-            download_debug: init.download_debug,
-            #[cfg(feature = "dev-tools")]
-            content_debug: cx.new(|cx| content_debug::ContentDebug::new(window, cx)),
-            #[cfg(feature = "dev-tools")]
-            component_preview,
+            debug,
             content_index: init.content_index,
             content_client: init.content_client,
             screenshots: Self::new_screenshots(&init.events, loaded.paths.as_ref(), window, cx),
@@ -142,8 +173,6 @@ impl RootView {
             exports: HashMap::new(),
             pack_checks: std::collections::HashMap::new(),
             download_sources: init.download_sources,
-            #[cfg(feature = "dev-tools")]
-            inspection: instances::launch::Inspection::default(),
             memory_edits: memory_edits::MemoryEdits::default(),
             launches: HashMap::new(),
             crash_reports: HashMap::new(),

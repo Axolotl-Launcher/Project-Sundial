@@ -15,6 +15,8 @@ use crate::modpacks::attempts::ModpackAttempts;
 
 use super::super::accounts::AccountsPanel;
 #[cfg(feature = "dev-tools")]
+use super::super::ai_server_debug::AiServerDebug;
+#[cfg(feature = "dev-tools")]
 use super::super::download_debug::DownloadDebug;
 use super::super::instances::ContentIndexDebug;
 use super::super::java::JavaPanel;
@@ -39,6 +41,8 @@ pub(in crate::panel) struct RootInit {
     pub(in crate::panel) java: Entity<JavaPanel>,
     #[cfg(feature = "dev-tools")]
     pub(in crate::panel) download_debug: Entity<DownloadDebug>,
+    #[cfg(feature = "dev-tools")]
+    pub(in crate::panel) ai_server_debug: Entity<AiServerDebug>,
     pub(in crate::panel) content_index: Entity<ContentIndexDebug>,
     pub(in crate::panel) content_client: ContentClient,
 }

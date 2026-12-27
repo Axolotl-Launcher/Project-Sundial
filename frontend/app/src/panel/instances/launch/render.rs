@@ -18,7 +18,7 @@ impl RootView {
     pub(in crate::panel) fn render_launch(&self, cx: &mut Context<'_, Self>) -> AnyElement {
         let muted = cx.theme().muted_foreground;
         let danger = cx.theme().danger;
-        let busy = self.inspection.busy();
+        let busy = self.debug.inspection.busy();
         let java_pending = self
             .instances
             .selected()
@@ -66,7 +66,7 @@ impl RootView {
                                 .text_color(muted),
                         )
                     })
-                    .children(self.inspection.render_output(muted, danger)),
+                    .children(self.debug.inspection.render_output(muted, danger)),
             )
             .into_any_element()
     }
