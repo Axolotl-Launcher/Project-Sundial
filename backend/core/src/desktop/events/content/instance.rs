@@ -37,6 +37,13 @@ enum Owner {
 }
 
 impl ContentInstance {
+    pub(in crate::desktop) fn minecraft_location(&self) -> Option<&ContentLocation> {
+        match &self.owner {
+            Owner::Minecraft { content, .. } => Some(content),
+            Owner::Profile(_) => None,
+        }
+    }
+
     pub(in crate::desktop) fn native_pack_source(
         &self,
         data: &DataDir,

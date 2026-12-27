@@ -1,5 +1,8 @@
 use std::{fs::File, path::Path};
 
+use axlauncher_minecraft_instances as minecraft;
+use axlauncher_spi::LoaderKind;
+use axlauncher_state::profile;
 use axlauncher_storage::{DataDir, DataPath, RunMode, WorkspaceAccess};
 
 /// Holds shared workspace access while an operation uses the saved location.
@@ -20,6 +23,29 @@ pub(super) fn lock_active_workspace(data: &DataDir) -> Result<Option<File>, Stri
         );
     }
     Ok(Some(guard))
+}
+
+pub(super) fn profile_game(
+    minecraft: Option<&str>,
+    loader: Option<&minecraft::Loader>,
+) -> Option<profile::Game> {
+    let base = profile::Game::new(minecraft?);
+    Some(match loader {
+        Some(loader) => base.with_loader(
+            loader_kind(loader.kind).as_str(),
+            Some(loader.build.clone()),
+        ),
+        None => base,
+    })
+}
+
+pub(super) fn loader_kind(kind: minecraft::LoaderKind) -> LoaderKind {
+    match kind {
+        minecraft::LoaderKind::Fabric => LoaderKind::Fabric,
+        minecraft::LoaderKind::Quilt => LoaderKind::Quilt,
+        minecraft::LoaderKind::Forge => LoaderKind::Forge,
+        minecraft::LoaderKind::NeoForge => LoaderKind::NeoForge,
+    }
 }
 
 /// Game and optional loader choice submitted by the desktop creation form.
