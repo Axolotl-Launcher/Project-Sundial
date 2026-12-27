@@ -11,6 +11,9 @@ let
     fileset = lib.fileset.unions [
       ../Cargo.lock
       ../vendor/cubiomes
+      # Banner designer embeds its pattern masks and tool cover image.
+      ../backend/owners/lab/banner/assets
+      ../frontend/lab/src/banner_designer/assets
       ../backend/owners/lab/seed_map/src/assets
       ../frontend/lab/src/seed_map/icons
       ../frontend/lab/src/workshop/assets
