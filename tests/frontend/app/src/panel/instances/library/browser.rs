@@ -168,6 +168,7 @@ fn file_context_menu_copies_the_selection_or_the_new_target() {
             ..Default::default()
         },
     );
+    verify_copy_shortcuts(&mut window, &directory);
     let paths = copy_paths(&mut window, "browser-entry:a.txt");
     assert_eq!(paths.lines().count(), 2);
     assert!(paths.contains("a.txt") && paths.contains("b.txt"));
@@ -192,6 +193,21 @@ fn file_context_menu_copies_the_selection_or_the_new_target() {
     assert_eq!(other.lines().count(), 1);
     assert!(other.ends_with("a.txt"));
     app.quit();
+}
+
+fn verify_copy_shortcuts(window: &mut VisualTestContext, directory: &std::path::Path) {
+    let expected = format!(
+        "{}\n{}",
+        directory.join("a.txt").display(),
+        directory.join("b.txt").display()
+    );
+    for shortcut in ["ctrl-c", "cmd-c"] {
+        window.simulate_keystrokes(shortcut);
+        assert!(!window.did_prompt_for_paths(), "{shortcut}");
+        let paths = window.read_from_clipboard().unwrap().text().unwrap();
+        assert_eq!(paths, expected, "{shortcut}");
+        window.write_to_clipboard(axlauncher_ui::ClipboardItem::new_string(String::new()));
+    }
 }
 
 fn copy_paths(window: &mut VisualTestContext, selector: &'static str) -> String {

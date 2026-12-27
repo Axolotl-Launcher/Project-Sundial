@@ -251,6 +251,7 @@ fn ensure_directory(path: &Path, create: bool) -> io::Result<bool> {
     }
 }
 
+mod browser;
 mod tree;
 
 pub use tree::{InstanceTree, TreeFile};

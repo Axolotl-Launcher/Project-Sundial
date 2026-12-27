@@ -2,10 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::ContentFiles;
-use axlauncher_storage::{
-    AtomicFile, DiagnosticDirectory, DirectoryDocument, GameDir, ManagedFile, copy_instance_folder,
-    move_instance_folder, recycle_file, recycle_folder,
-};
+use axlauncher_storage::{DirectoryDocument, GameDir, InstanceFiles, ManagedFile, VersionPath};
 use std::time::SystemTime;
 use std::{
     io,
@@ -31,11 +28,7 @@ impl ContentFiles {
             return Ok(());
         };
         let root = self.directory();
-        let source = root.join(relative);
-        let shared = [game.versions(), game.libraries(), game.assets()];
-        if protected(root, relative)
-            || (game.root() == root && shared.iter().any(|dir| source.starts_with(dir)))
-        {
+        if protected(root, relative) || launch_file(game, root, relative) {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         Ok(())
@@ -50,21 +43,12 @@ impl ContentFiles {
         edit: BrowserEdit<'_>,
     ) -> io::Result<()> {
         self.check_browser_edit(relative, edit)?;
-        let root = self.directory();
-        let source = root.join(relative);
-        let parent = relative.parent().ok_or(io::ErrorKind::InvalidInput)?;
-        let name = relative.file_name().ok_or(io::ErrorKind::InvalidInput)?;
-        let directory = DiagnosticDirectory::open(root)?.directory(parent)?;
-        let file = checked_file(&directory, &source, size, modified)?;
-        if let BrowserEdit::CopyTo(destination) = edit {
-            let folder = destination.canonicalize()?;
-            return copy_entry(&source, file, &folder, &folder.join(name));
-        }
-        if file.is_some() {
-            drop(file);
-            recycle_file(&source)
-        } else {
-            recycle_folder(&source)
+        let files = InstanceFiles::new(self.directory());
+        match edit {
+            BrowserEdit::CopyTo(destination) => {
+                files.copy_entry(relative, size, modified, destination)
+            }
+            BrowserEdit::Recycle(_) => files.recycle_entry(relative, size, modified),
         }
     }
 }
@@ -89,43 +73,30 @@ fn protected(root: &Path, relative: &Path) -> bool {
         .any(|path| first.eq_ignore_ascii_case(path.relative_path().as_os_str()))
 }
 
-fn checked_file(
-    directory: &DiagnosticDirectory,
-    source: &Path,
-    size: Option<u64>,
-    modified: SystemTime,
-) -> io::Result<Option<std::fs::File>> {
-    let name = Path::new(source.file_name().ok_or(io::ErrorKind::InvalidInput)?);
-    let Some(bytes) = size else {
-        let _pinned = directory.directory(name)?;
-        if source.symlink_metadata()?.modified()? != modified {
-            return Err(io::ErrorKind::InvalidData.into());
-        }
-        return Ok(None);
+fn launch_file(game: &GameDir, root: &Path, relative: &Path) -> bool {
+    let Some(first) = relative.iter().next() else {
+        return true;
     };
-    let file = directory.file(name)?;
-    let metadata = file.metadata()?;
-    if metadata.len() != bytes || metadata.modified()? != modified {
-        return Err(io::ErrorKind::InvalidData.into());
+    let matches = |path: &Path| {
+        path.file_name()
+            .is_some_and(|name| first.eq_ignore_ascii_case(name))
+    };
+    if root == game.root() {
+        return [game.versions(), game.libraries(), game.assets()]
+            .into_iter()
+            .any(matches);
     }
-    Ok(Some(file))
-}
-
-fn copy_entry(
-    source: &Path,
-    file: Option<std::fs::File>,
-    folder: &Path,
-    target: &Path,
-) -> io::Result<()> {
-    if let Some(mut file) = file {
-        let mut staged = AtomicFile::new(target)?;
-        io::copy(&mut file, staged.file())?;
-        return staged.commit_new(target);
+    if root.parent() != Some(game.versions()) {
+        return false;
     }
-    if folder.starts_with(source.canonicalize()?) {
-        return Err(io::ErrorKind::InvalidInput.into());
-    }
-    let stage = tempfile::tempdir_in(folder)?;
-    copy_instance_folder(source, stage.path(), &[])?;
-    move_instance_folder(stage.path(), target)
+    let Some(id) = root.file_name().and_then(|name| name.to_str()) else {
+        return true;
+    };
+    [
+        VersionPath::Document,
+        VersionPath::ClientJar,
+        VersionPath::LocalNatives,
+    ]
+    .into_iter()
+    .any(|kind| matches(&game.version_path(id, kind)))
 }

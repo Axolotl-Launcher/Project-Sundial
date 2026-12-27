@@ -132,7 +132,7 @@ impl Browser {
         let ctrl = modifiers.control || modifiers.platform;
         match event.keystroke.key.as_str() {
             "a" if ctrl => self.selection.select_all(&self.visible),
-            "c" if ctrl => self.perform(Action::Copy, window, cx),
+            "c" if ctrl => self.perform(Action::Paths, window, cx),
             "delete" if !event.is_held => self.perform(Action::Delete, window, cx),
             "escape" => self.selection = Selection::default(),
             _ => return false,
