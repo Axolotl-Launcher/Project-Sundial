@@ -13,7 +13,7 @@ fn welcome_cover_leads_to_the_instance_library_and_discover() -> gpui::Result<()
     let data = axlauncher_storage::DataDir::isolated(root.path())?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
@@ -246,7 +246,7 @@ fn overflowing_recent_rows_own_the_wheel_until_the_list_fits() -> gpui::Result<(
     }
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
@@ -302,7 +302,7 @@ fn name_and_arrow_switch_instances_without_leaving_home() -> gpui::Result<()> {
     let second = profile::create(profiles, "Second", Game::new("1.20.4"))?;
     let (snapshot, _lifecycle) = axlauncher_core::host_bootstrap::start(Ok(data))?;
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {

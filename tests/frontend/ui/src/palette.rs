@@ -43,7 +43,7 @@ fn first_frame_and_theme_switch_use_the_same_ui_family() -> kit::Result<()> {
         (Palette::Light, Palette::Dark),
     ] {
         let app = kit::TestAppContext::single();
-        let (_, probe) = app.update(|cx| {
+        let (_, probe) = crate::test_window!(&app, |cx| {
             initial.install_with_fonts(cx, fonts::decode());
             let options = crate::WindowOptions::default();
             kit::open_window(options, cx, |_, cx| cx.new(|_| FontProbe::default()))
@@ -261,7 +261,7 @@ fn dialog_smoke_fades_in_and_reverses_on_dismissal() -> kit::Result<()> {
     use crate::{AppContext, WindowExt};
     use std::time::Duration;
     let app = kit::TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = crate::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
         kit::open_window(crate::WindowOptions::default(), cx, |_, cx| {

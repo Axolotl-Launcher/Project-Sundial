@@ -37,12 +37,13 @@ impl Render for Page {
 fn wheel_eases_accumulates_and_yields_to_direct_input() -> kit::Result<()> {
     let app = kit::TestAppContext::single();
     let scroll = ScrollHandle::new();
-    let (handle, _) = app.update(|cx| {
+    let page_scroll = scroll.clone();
+    let (handle, _) = crate::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
-        kit::open_window(WindowOptions::default(), cx, |_, cx| {
+        kit::open_window(WindowOptions::default(), cx, move |_, cx| {
             cx.new(|_| Page {
-                scroll: scroll.clone(),
+                scroll: page_scroll,
                 ..Default::default()
             })
         })
@@ -97,10 +98,10 @@ fn nested_viewports_bubble_only_outward_wheel_input_at_each_edge() -> kit::Resul
         };
         let scroll = page.scroll.clone();
         let bubbled = page.bubbled.clone();
-        let (handle, _) = app.update(|cx| {
+        let (handle, _) = crate::test_window!(&app, |cx| {
             Palette::Dark.install(cx);
             cx.set_reduce_motion(false);
-            kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| page))
+            kit::open_window(WindowOptions::default(), cx, move |_, cx| cx.new(|_| page))
         })?;
         let mut window = kit::VisualTestContext::from_window(handle, &app);
         window.update(|w, cx| w.draw(cx).clear(cx));

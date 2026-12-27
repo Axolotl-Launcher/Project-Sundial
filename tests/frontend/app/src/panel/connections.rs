@@ -38,11 +38,12 @@ fn with_connections(
     }
     let service = for_root(data, &lifecycle.events());
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let __events_41 = lifecycle.events();
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            create(Some(service), lifecycle.events(), window, cx)
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            create(Some(service), __events_41, window, cx)
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);

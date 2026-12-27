@@ -15,13 +15,14 @@ use super::*;
 fn opening_stale_content_refreshes_once_and_progress_leaves_the_rows_visible() {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let app = TestAppContext::single();
-    let (_, panel) = app.update(|cx| {
+    let __events_18 = lifecycle.events();
+    let (_, panel) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
-        kit::open_window(WindowOptions::default(), cx, |window, cx| {
-            cx.new(|cx| populated(lifecycle.events(), window, cx))
+        kit::open_window(WindowOptions::default(), cx, move |window, cx| {
+            cx.new(|cx| populated(__events_18, window, cx))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     app.update(|cx| panel.update(cx, verify_stale_open));
     app.quit();
 }

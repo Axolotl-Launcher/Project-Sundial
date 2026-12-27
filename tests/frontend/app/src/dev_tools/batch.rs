@@ -110,21 +110,23 @@ fn with_batch(test: impl FnOnce(&mut BatchDebug, &mut Context<'_, BatchDebug>)) 
     let center = lifecycle.events().download_center();
     let app = TestAppContext::single();
     app.update(kit::init);
-    let batch = app.update(|cx| open_batch(center, cx));
+    let batch = open_batch(center, &app);
     app.update(|cx| batch.update(cx, test));
     app.quit();
 }
 
-fn open_batch(center: DownloadCenter, cx: &mut App) -> Entity<BatchDebug> {
-    kit::open_window(WindowOptions::default(), cx, |window, cx| {
-        cx.new(|cx| {
-            BatchDebug::new(
-                None,
-                SettingsSnapshot::download_options(None),
-                center,
-                window,
-                cx,
-            )
+fn open_batch(center: DownloadCenter, app: &TestAppContext) -> Entity<BatchDebug> {
+    axlauncher_ui::test_window!(&app, |cx| {
+        kit::open_window(WindowOptions::default(), cx, |window, cx| {
+            cx.new(|cx| {
+                BatchDebug::new(
+                    None,
+                    SettingsSnapshot::download_options(None),
+                    center,
+                    window,
+                    cx,
+                )
+            })
         })
     })
     .unwrap()
