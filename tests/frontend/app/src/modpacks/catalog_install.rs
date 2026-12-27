@@ -126,14 +126,14 @@ impl Fixture {
         let scratch = tempfile::tempdir().unwrap();
         let paths = DataDir::isolated(scratch.path()).unwrap().into();
         let app = TestAppContext::single();
-        let window = app.update(|cx| {
+        let window = axlauncher_ui::test_window!(&app, |cx| {
             kit::init(cx);
             Palette::Dark.install(cx);
             crate::i18n::set_language(LauncherLanguage::English, cx);
             kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Empty))
-                .unwrap()
-                .0
-        });
+        })
+        .unwrap()
+        .0;
         Self {
             app,
             window,

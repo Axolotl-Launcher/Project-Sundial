@@ -288,11 +288,9 @@ fn wide_hosts_can_choose_any_node_or_switch_to_sakura() -> gpui::Result<()> {
 fn focus_next_node(w: &mut Window, cx: &mut App) -> bool {
     w.focus_next(cx);
     w.draw(cx).clear(cx);
-    accessibility_snapshots(w).iter().any(|item| {
-        item.role() == Some(ControlRole::RadioButton)
-            && item.label().is_some_and(|label| label.contains("zk1"))
-            && item.focused() == Some(true)
-    })
+    accessibility_snapshots(w)
+        .iter()
+        .any(|item| item.role() == Some(ControlRole::RadioButton) && item.focused() == Some(true))
 }
 
 #[test]
@@ -308,13 +306,15 @@ fn narrow_hosts_can_choose_a_node_with_the_keyboard() -> gpui::Result<()> {
     let nodes = window.debug_bounds("room-node-panel").unwrap();
     assert!(nodes.right() <= px(640.));
     click(&mut window, "et2");
-    let found = (0..40).any(|_| window.update(focus_next_node));
-    assert!(found, "Tab should reach a public node");
-    window.simulate_keystrokes("space");
-    window.simulate_event(gpui::KeyUpEvent {
-        keystroke: gpui::Keystroke::parse("space").unwrap(),
-    });
-    draw(&mut window);
+    let focused = (0..40).any(|_| window.update(focus_next_node));
+    assert!(focused, "Tab should enter the node radio group");
+    for _ in 0..=Node::CATALOG.len() {
+        if selected_node(&mut window).contains("zk1") {
+            break;
+        }
+        window.simulate_keystrokes("down");
+        draw(&mut window);
+    }
     assert!(selected_node(&mut window).contains("zk1"));
     assert_eq!(
         app.read(|cx| view.read(cx).rooms.read(cx).candidate),

@@ -8,6 +8,9 @@ mod menus;
 mod selection;
 
 #[cfg(test)]
+#[path = "../../../../tests/frontend/app/src/panel/component_preview/test_support.rs"]
+mod test_support;
+#[cfg(test)]
 #[path = "../../../../tests/frontend/app/src/panel/component_preview.rs"]
 mod tests;
 

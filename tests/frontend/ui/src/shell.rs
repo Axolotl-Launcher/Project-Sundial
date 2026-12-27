@@ -93,7 +93,7 @@ fn shell_title_bar_shows_functional_fullscreen_controls_only_on_macos() -> crate
     use crate::kit::{AppContext, TestAppContext};
 
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = crate::test_window!(&app, |cx| {
         crate::Palette::Dark.install(cx);
         let options = shell_window_options("Axolotl 2", WindowOptions::default());
         crate::kit::open_window(options, cx, |_, cx| cx.new(|_| TitleBarFixture::default()))
@@ -144,7 +144,7 @@ fn back_button_reverses_without_moving_the_brand_or_divider() -> crate::kit::Res
     use crate::kit::{AppContext, TestAppContext};
     use std::time::Duration;
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = crate::test_window!(&app, |cx| {
         crate::Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
         crate::kit::open_window(WindowOptions::default(), cx, |_, cx| {

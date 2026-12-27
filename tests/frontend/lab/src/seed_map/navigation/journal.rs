@@ -10,7 +10,7 @@ fn history_reopens_in_order_and_edits_the_displayed_seed() -> gpui::Result<()> {
     let dir = tempfile::tempdir()?;
     let root: DataRoot = DataDir::isolated(dir.path())?.into();
     let app = TestAppContext::single();
-    let (handle, lab) = app.update(|cx| {
+    let (handle, lab) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| SeedMap::new(window, cx))

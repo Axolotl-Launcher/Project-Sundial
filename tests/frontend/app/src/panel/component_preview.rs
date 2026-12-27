@@ -7,17 +7,15 @@ use axlauncher_ui::{
     WindowOptions, accessibility_snapshots, div, kit, open_quiet_confirmation, open_quiet_dialog,
     point, px, quiet_dropdown, quiet_popover,
 };
-use gpui::{
-    Bounds, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, TestAppContext, VisualTestContext,
-    WindowBounds, size,
-};
+use gpui::{Bounds, Modifiers, TestAppContext, VisualTestContext, WindowBounds, size};
 
+use super::test_support::{focus_first, has_role, press_key};
 use super::{ComponentPreview, tr};
 
 #[test]
 fn sibling_tags_expose_distinct_accessibility_values() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| ComponentPreview::new(window, cx))
@@ -63,16 +61,33 @@ fn sibling_tags_expose_distinct_accessibility_values() -> gpui::Result<()> {
 fn confirmation_requires_an_explicit_button_and_returns_focus() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let mut window = interaction_fixture(&app, Surface::Destructive)?;
-    let trigger = focus_trigger(&mut window);
+    let trigger = focus_first(&mut window);
 
     press_key(&mut window, "enter");
     window.update(|window, cx| assert!(window.has_active_dialog(cx)));
+    // The destructive alert focuses Cancel first, so bare Enter cancels rather than confirms.
     press_key(&mut window, "enter");
-    press_key(&mut window, "escape");
-    window.simulate_click(point(px(8.), px(100.)), gpui::Modifiers::default());
+    window.update(|window, cx| {
+        assert!(!window.has_active_dialog(cx));
+        assert!(trigger.is_focused(window));
+    });
+
+    press_key(&mut window, "enter");
     window.update(|window, cx| assert!(window.has_active_dialog(cx)));
+    press_key(&mut window, "escape");
+    window.update(|window, cx| {
+        assert!(window.has_active_dialog(cx), "Escape must not dismiss");
+    });
+    window.simulate_click(point(px(8.), px(100.)), gpui::Modifiers::default());
+    window.update(|window, cx| {
+        assert!(
+            window.has_active_dialog(cx),
+            "The backdrop must not dismiss"
+        );
+    });
 
     press_key(&mut window, "tab");
+    press_key(&mut window, "shift-tab");
     press_key(&mut window, "enter");
     window.update(|window, cx| {
         assert!(!window.has_active_dialog(cx));
@@ -87,7 +102,7 @@ fn ordinary_dialog_and_popover_restore_focus_on_escape() -> gpui::Result<()> {
     for surface in [Surface::Dialog, Surface::Popover] {
         let app = TestAppContext::single();
         let mut window = interaction_fixture(&app, surface)?;
-        let trigger = focus_trigger(&mut window);
+        let trigger = focus_first(&mut window);
 
         press_key(&mut window, "enter");
         window.update(|window, _| assert!(!trigger.is_focused(window)));
@@ -137,34 +152,16 @@ impl Render for Surface {
         div().child(control)
     }
 }
-
 fn interaction_fixture(app: &TestAppContext, surface: Surface) -> gpui::Result<VisualTestContext> {
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, move |cx| {
         kit::init(cx);
-        kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| surface))
+        kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+            cx.new(|_| surface)
+        })
     })?;
     let window = VisualTestContext::from_window(handle, app);
     window.run_until_parked();
     Ok(window)
-}
-
-fn focus_trigger(window: &mut VisualTestContext) -> gpui::FocusHandle {
-    window.update(|window, cx| {
-        window.focus_next(cx);
-        window.draw(cx).clear(cx);
-        window.focused(cx).unwrap()
-    })
-}
-
-fn press_key(window: &mut VisualTestContext, key: &str) {
-    let keystroke =
-        window.update(|_, cx| Keystroke::parse_with_os(key, cx.platform_info().os).unwrap());
-    window.simulate_event(KeyDownEvent {
-        keystroke: keystroke.clone(),
-        is_held: false,
-        prefer_character_input: false,
-    });
-    window.simulate_event(KeyUpEvent { keystroke });
 }
 
 #[test]
@@ -172,7 +169,7 @@ fn dropdown_menu_supports_keyboard_navigation_and_focus_restoration() -> gpui::R
     let app = TestAppContext::single();
     let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let mut window = dropdown_fixture(&app, false, log.clone())?;
-    let trigger = focus_trigger(&mut window);
+    let trigger = focus_first(&mut window);
 
     press_key(&mut window, "enter");
     window.update(|window, cx| {
@@ -210,7 +207,7 @@ fn dropdown_menu_escape_and_outside_click_dismiss_and_disabled_ignores_click() -
     let app = TestAppContext::single();
     let log = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
     let mut window = dropdown_fixture(&app, false, log.clone())?;
-    let trigger = focus_trigger(&mut window);
+    let trigger = focus_first(&mut window);
 
     press_key(&mut window, "enter");
     press_key(&mut window, "escape");
@@ -302,21 +299,15 @@ fn dropdown_fixture(
     disabled: bool,
     log: std::rc::Rc<std::cell::RefCell<Vec<&'static str>>>,
 ) -> gpui::Result<VisualTestContext> {
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, move |cx| {
         kit::init(cx);
-        kit::open_window(WindowOptions::default(), cx, |_, cx| {
-            cx.new(|_| DropdownFixture { disabled, log })
+        kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+            cx.new(move |_| DropdownFixture { disabled, log })
         })
     })?;
     let window = VisualTestContext::from_window(handle, app);
     window.run_until_parked();
     Ok(window)
-}
-
-fn has_role(window: &Window, role: Role) -> bool {
-    accessibility_snapshots(window)
-        .iter()
-        .any(|snapshot| snapshot.role() == Some(role) && snapshot.visible())
 }
 
 fn selected_item_label(window: &mut VisualTestContext) -> Option<String> {
@@ -363,7 +354,7 @@ fn build_bottom_menu(
 #[test]
 fn dropdown_flips_above_trigger_without_covering_it_near_window_bottom() -> gpui::Result<()> {
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         let bounds = WindowBounds::Windowed(Bounds::centered(None, size(px(600.), px(400.)), cx));
         kit::open_window(
@@ -377,7 +368,7 @@ fn dropdown_flips_above_trigger_without_covering_it_near_window_bottom() -> gpui
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
     window.run_until_parked();
-    focus_trigger(&mut window);
+    focus_first(&mut window);
     press_key(&mut window, "enter");
 
     window.update(|window, cx| {

@@ -20,7 +20,7 @@ import {
   type Cycle,
   type IndexSummary,
 } from "./impact-analysis.ts";
-import { renderComment } from "./impact-report.ts";
+import { renderReport } from "./impact-report.ts";
 
 const JSON_INDENT = 2;
 const BYTES_PER_KIB = 1024;
@@ -179,7 +179,7 @@ function writeOutputs(input: BuildReportInput): ReturnType<typeof buildReport> {
   const directory = outputDirectory();
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, "impact.json"), `${JSON.stringify(report, null, JSON_INDENT)}\n`);
-  writeFileSync(join(directory, "impact.md"), `${renderComment(report)}\n`);
+  writeFileSync(join(directory, "impact.md"), `${renderReport(report)}\n`);
   return report;
 }
 
@@ -198,7 +198,7 @@ interface GraphAnswers {
 
 /// A failure here aborts the analysis instead of publishing an empty report:
 /// "no affected tests" is a plausible-looking lie when the graph was never
-/// queried, and an advisory comment must not claim more than it checked.
+/// queried, and an advisory report must not claim more than it checked.
 function queryGraph(
   invocation: { command: string; args: readonly string[] },
   worktree: string,

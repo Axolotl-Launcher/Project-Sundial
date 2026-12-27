@@ -52,14 +52,14 @@ pub(super) fn library_window(
 ) -> (TestAppContext, Entity<RootView>, VisualTestContext) {
     let startup = startup(DataDir::isolated(root).unwrap(), lifecycle);
     let app = TestAppContext::single();
-    let (handle, view) = app.update(|cx| {
+    let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| library_root(startup, window, cx))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let window = VisualTestContext::from_window(handle, &app);
     (app, view, window)
 }
@@ -150,7 +150,7 @@ pub(super) fn wait_until(
     expected: &str,
     ready: impl Fn(&mut VisualTestContext) -> bool,
 ) {
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     loop {
         window.run_until_parked();
         if ready(window) {

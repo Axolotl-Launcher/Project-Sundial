@@ -31,15 +31,15 @@ fn the_parent_scrolls_all_rows_below_the_fixed_instance_header() {
         content: axlauncher_core::desktop::bootstrap::content_client(&lifecycle.events()),
     };
     let app = TestAppContext::single();
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         Palette::Dark.install(cx);
         cx.set_reduce_motion(false);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| content_with_rows(startup, window, cx))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &app);
     for height in [800., 1232.] {
         window.simulate_resize(size(px(1150.), px(height)));
@@ -200,13 +200,13 @@ fn inventory_filters_clear_hidden_selections_and_return_to_the_first_page() {
     let root = tempfile::tempdir().unwrap();
     let data = axlauncher_storage::DataDir::isolated(root.path()).unwrap();
     let startup = super::content_startup(data, lifecycle.events());
-    let (handle, root_view) = app.update(|cx| {
+    let (handle, root_view) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| content_with_rows(startup, window, cx))
         })
-        .unwrap()
-    });
+    })
+    .unwrap();
     let mut window = VisualTestContext::from_window(handle, &app);
     let view = app.read(|cx| root_view.read(cx).content_index.clone());
     window.simulate_resize(size(px(920.), px(760.)));

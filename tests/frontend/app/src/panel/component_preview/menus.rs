@@ -10,13 +10,15 @@ use axlauncher_ui::{
     Role, SearchableVec, Select, SelectEvent, SelectState, Styled, Window, WindowOptions,
     accessibility_snapshots, div, kit, point, px, quiet_dropdown, quiet_filter_dropdown,
 };
-use gpui::{KeyDownEvent, KeyUpEvent, Keystroke, TestAppContext, VisualTestContext};
+use gpui::{TestAppContext, VisualTestContext};
+
+use super::super::test_support::{focus_first, has_role, press_key};
 
 #[test]
 fn quiet_select_supports_keyboard_confirm_and_dismiss() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let confirmed = Rc::new(RefCell::new(Vec::new()));
-    let (handle, fixture) = app.update(|cx| {
+    let (handle, fixture) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         let confirmed = confirmed.clone();
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
@@ -66,7 +68,7 @@ fn quiet_select_supports_keyboard_confirm_and_dismiss() -> gpui::Result<()> {
 fn searchable_quiet_select_filters_items_and_keeps_spaces() -> gpui::Result<()> {
     let search_app = TestAppContext::single();
     let search_log = Rc::new(RefCell::new(Vec::new()));
-    let (handle, search_fixture) = search_app.update(|cx| {
+    let (handle, search_fixture) = axlauncher_ui::test_window!(&search_app, |cx| {
         Palette::Light.install(cx);
         let search_log = search_log.clone();
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
@@ -101,7 +103,7 @@ fn searchable_quiet_select_filters_items_and_keeps_spaces() -> gpui::Result<()> 
 fn quiet_filter_menu_updates_draft_clears_applies_and_restores_focus() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let applied = Rc::new(RefCell::new(Vec::new()));
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         let applied = applied.clone();
         kit::open_window(WindowOptions::default(), cx, |_, cx| {
@@ -142,7 +144,7 @@ fn quiet_filter_menu_updates_draft_clears_applies_and_restores_focus() -> gpui::
 fn searchable_quiet_menu_filters_rows_and_keeps_pinned_footer() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let picked = Rc::new(RefCell::new(Vec::new()));
-    let (handle, _) = app.update(|cx| {
+    let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
         let picked = picked.clone();
         kit::open_window(WindowOptions::default(), cx, |_, cx| {
@@ -307,25 +309,6 @@ impl Render for InstancePickerFixture {
     }
 }
 
-fn focus_first(window: &mut VisualTestContext) -> gpui::FocusHandle {
-    window.update(|window, cx| {
-        window.focus_next(cx);
-        window.draw(cx).clear(cx);
-        window.focused(cx).unwrap()
-    })
-}
-
-fn press_key(window: &mut VisualTestContext, key: &str) {
-    let keystroke =
-        window.update(|_, cx| Keystroke::parse_with_os(key, cx.platform_info().os).unwrap());
-    window.simulate_event(KeyDownEvent {
-        keystroke: keystroke.clone(),
-        is_held: false,
-        prefer_character_input: false,
-    });
-    window.simulate_event(KeyUpEvent { keystroke });
-}
-
 fn click_id(window: &mut VisualTestContext, id: &'static str) {
     let bounds = window.update(|window, cx| {
         window.draw(cx).clear(cx);
@@ -337,12 +320,6 @@ fn click_id(window: &mut VisualTestContext, id: &'static str) {
             .unwrap_or_else(|| panic!("missing snapshot for {id}"))
     });
     window.simulate_click(bounds.center(), Modifiers::default());
-}
-
-fn has_role(window: &Window, role: Role) -> bool {
-    accessibility_snapshots(window)
-        .iter()
-        .any(|snapshot| snapshot.role() == Some(role) && snapshot.visible())
 }
 
 fn has_visible_role(window: &mut VisualTestContext, role: Role) -> bool {
