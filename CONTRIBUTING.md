@@ -419,24 +419,60 @@ licence in [`LICENSES/MIT.txt`](LICENSES/MIT.txt). It contains explicit logins,
 exact emails and anchored name patterns only; broad aliases and vendor domains
 are deliberately absent so people with similar names or addresses still pass.
 
-### Updating the trusted commit checker
+The `Pull request title` and `Commit subjects` CI jobs validate subjects with
+`scripts/check-commit-subject.ts`. A subject is English printable ASCII in
+`type(scope): description` form with one of `feat`, `fix`, `docs`, `refactor`,
+`perf`, `test`, `build`, `ci`, `chore`, `revert` or `style`, an optional
+lowercase scope in parentheses and an optional `!` before `:`, with no trailing
+punctuation. Pull request titles and branch commits must not include GitHub's
+` (#N)` suffix; main push ranges allow one because squash merges append it.
+Merge commits, including branch updates such as `Merge branch 'main'`, are
+skipped. The title job reruns on `edited` without starting the full CI matrix.
 
-Both CI jobs run `scripts/check-commit-message.ts` from the `CHECKER_BLOB` pin
-in [`ci.yml`](.github/workflows/ci.yml), not from the pull request checkout.
-The pin currently points at the checker merged with the co-author gate.
-Do not update that pin in the same pull request that changes the checker:
-doing so would execute pull-request-controlled code. Merge the checker change
-first, then update the pin from `main` in a separate trusted commit:
+### Pull request titles and merge methods
+
+The pull request title must be a Conventional Commit subject because GitHub
+uses it for a multi-commit squash merge. A single-commit squash uses that
+commit's title instead, so pull request ranges check every non-merge commit
+subject. The API or merge CLI can override both, so main push ranges check the
+committed subject again.
+
+- **Merge commit:** keeps the branch commits and adds a two-parent `Merge pull
+  request ...` commit. Subject checks skip merge commits; the DCO check exempts
+  routine merges that do not carry content.
+- **Squash merge:** creates a one-parent commit titled from the pull request for
+  multiple commits or from the commit for one, with ` (#N)` appended. Its body
+  embeds the original commit messages, so nested trailers are not the final
+  trailer block. Web commit sign-off is required so GitHub adds the final
+  `Signed-off-by` trailer that the main DCO check validates.
+- **Rebase and merge:** replays each commit subject, author and trailer, so the
+  pull request range checks apply. GitHub rebuilds those commits without a
+  signature; use a local signed rebase when a verified signature is required.
+
+All three methods remain enabled. Do not squash-merge with a custom title that
+lacks the format: it is only caught by the main push check after the merge.
+
+### Updating the trusted commit checkers
+
+The CI jobs run `scripts/check-commit-message.ts` from `CHECKER_BLOB` and
+`scripts/check-commit-subject.ts` from `SUBJECT_CHECKER_BLOB`, not from the pull
+request checkout. `SUBJECT_CHECKER_BLOB` appears in both `ci.yml` and
+`pr-title.yml`; update both together. Never update a pin in the same pull
+request that changes its checker: doing so would execute pull-request-controlled
+code. Merge the checker change first, then update the pin from `main` in a
+separate trusted commit:
 
 ```bash
 git switch main
 git pull --ff-only
 git hash-object scripts/check-commit-message.ts
+git hash-object scripts/check-commit-subject.ts
 ```
 
-Put that hash in `CHECKER_BLOB` and commit the workflow change. The pinned
-checker must support `--co-author-range`; an unsupported pin fails the
-`Commit trailer identities` job instead of skipping enforcement.
+Put the hashes in `CHECKER_BLOB` and `SUBJECT_CHECKER_BLOB` and commit the
+workflow change. The pinned message checker must support `--co-author-range`;
+the pinned subject checker must support `--title`, `--range` and `--main-range`.
+An unsupported pin fails its job instead of skipping enforcement.
 
 On your pull request branch, run `git commit --amend -s` if only the latest
 commit needs a sign-off. If several commits or an earlier commit need one,

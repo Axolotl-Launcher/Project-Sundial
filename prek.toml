@@ -60,7 +60,8 @@ hooks = [
   #
   # The subject's Conventional Commit shape is not checked here: this hook only
   # reads trailers, and the subject is the message's first line, not a trailer.
-  # AGENTS.md states the subject format, and review enforces it.
+  # AGENTS.md states the subject format, and CI enforces it through the pinned
+  # subject checker.
   { id = "check-commit-trailers", args = ['''--require=Signed-off-by=^.+ <.+@.+>$'''], stages = ["commit-msg"] },
   # Commit signature verification is temporarily disabled.
   # { id = "check-signed-commit", stages = ["pre-push"] },
