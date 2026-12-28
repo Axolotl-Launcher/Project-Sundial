@@ -4,7 +4,7 @@
 //! Large structures have hundreds of parts. Keep their engine IDs stable while
 //! drawing just the visible rows, with the portal room first for strongholds.
 
-use super::{Action, Inspector, Tab, view::PREVIEW_ASPECT};
+use super::{Inspector, view::PREVIEW_ASPECT};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{Layout, Part};
 use axlauncher_ui::prelude::*;
@@ -50,33 +50,7 @@ impl Inspector {
         self.reveal_part(self.orbit.focus);
     }
 
-    pub(super) fn set_focus(
-        &mut self,
-        index: Option<usize>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        cx.emit(Action::Focus(index));
-        self.focus_quietly(index, window, cx);
-    }
-
-    /// Map selections already update the map, so only change the inspector here.
-    pub(super) fn focus_quietly(
-        &mut self,
-        index: Option<usize>,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.reveal_part(index);
-        self.orbit.focus = index;
-        self.orbit.zoom = 1.;
-        self.orbit.pan = [0.; 3];
-        self.tab = Tab::Layout;
-        self.reset_slice(window, cx);
-        self.redraw(cx);
-    }
-
-    fn reveal_part(&self, index: Option<usize>) {
+    pub(super) fn reveal_part(&self, index: Option<usize>) {
         if self.compact || index.is_none() {
             self.part_scroll.scroll_to(ListOffset::default());
         } else if let Some(row) = self.part_order.iter().position(|&id| Some(id) == index) {

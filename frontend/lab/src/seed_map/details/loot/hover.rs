@@ -5,11 +5,14 @@
 
 use super::{Request, fetch};
 use crate::i18n::tr;
-use crate::seed_map::details::{Inspector, landmarks, projection::Target};
+use crate::seed_map::details::{
+    Inspector, landmarks,
+    projection::{CONTAINER_COLOR, PIN_BORDER, PinHit, Target, WIDTH},
+};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, AppContext, Context, Label, Pixels, Point, SurfaceLevels, div, h_flex,
-    img, px, rgb, v_flex,
+    ActiveTheme, AnyElement, AppContext, Context, Label, SurfaceLevels, div, h_flex, img, px, rgb,
+    v_flex,
 };
 use axlauncher_ui::{Hsla, RenderImage};
 use std::sync::Arc;
@@ -21,19 +24,13 @@ const INSET: f32 = 8.;
 const SLOT: f32 = 26.;
 const SLOT_ICON: f32 = 24.;
 const COUNT_TEXT: f32 = 9.;
-const ANCHOR: u32 = 0xF2_5C_A8;
-
-/// Keep the hit in local pixels so the card can avoid the pointer.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::seed_map::details) struct Hover {
-    pub target: Target,
-    pub at: Point<Pixels>,
-}
+/// Extend the 11-pixel container square by two preview pixels on each side.
+const HOVER_SIDE: f32 = 15.;
 
 impl Inspector {
     pub(in crate::seed_map::details) fn hover_pin(
         &mut self,
-        hit: Option<Hover>,
+        hit: Option<PinHit>,
         cx: &mut Context<'_, Self>,
     ) {
         let target = hit.map(|h| h.target);
@@ -92,11 +89,13 @@ impl Inspector {
     ) -> Option<AnyElement> {
         let hover = self.hover?;
         let size = self.preview.get().size;
+        let scale = f32::from(size.width) / WIDTH as f32;
+        let [x, y] = hover.center.map(|value| value * scale);
         let width = (f32::from(size.width) - 2. * INSET).clamp(SLOT, CARD_WIDTH);
-        let left = (f32::from(hover.at.x) + 2. * INSET)
+        let left = (x + 2. * INSET)
             .min(f32::from(size.width) - width - INSET)
             .max(INSET);
-        let above = hover.at.y > size.height / 2.;
+        let above = y > f32::from(size.height) / 2.;
         let content = match hover.target {
             Target::Container(id) => self.inventory_card(id, width, cx)?,
             Target::Landmark(id) => {
@@ -120,18 +119,24 @@ impl Inspector {
             .shadow(surfaces.float_shadow(cx))
             .text_xs()
             .child(content);
-        let dot = div()
-            .absolute()
-            .left(hover.at.x - px(3.))
-            .top(hover.at.y - px(3.))
-            .size(px(6.))
-            .rounded_full()
-            .bg(rgb(ANCHOR));
+        let side = HOVER_SIDE * scale;
         Some(
             div()
                 .absolute()
                 .inset_0()
-                .child(dot)
+                .when(matches!(hover.target, Target::Container(_)), |layer| {
+                    layer.child(
+                        div()
+                            .debug_selector(|| "structure-hover-container".into())
+                            .absolute()
+                            .left(px(x - side / 2.))
+                            .top(px(y - side / 2.))
+                            .size(px(side))
+                            .border(px(scale))
+                            .border_color(rgb(PIN_BORDER))
+                            .bg(rgb(CONTAINER_COLOR)),
+                    )
+                })
                 .child(card)
                 .into_any_element(),
         )

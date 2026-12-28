@@ -3,8 +3,7 @@
 
 use super::{
     Inspector, Orbit,
-    loot::Hover,
-    projection::{Mode, Pins, Target},
+    projection::{Mode, PinHit, Pins, Target},
 };
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{Feature, Layout};
@@ -77,13 +76,12 @@ impl Inspector {
         }
     }
 
-    fn pin_hit(&self, position: axlauncher_ui::Point<axlauncher_ui::Pixels>) -> Option<Hover> {
+    fn pin_hit(&self, position: axlauncher_ui::Point<axlauncher_ui::Pixels>) -> Option<PinHit> {
         let bounds = self.preview.get();
         let ratio = PREVIEW_PIXELS / f32::from(bounds.size.width).max(1.);
         let local = position - bounds.origin;
         let at = [f32::from(local.x) * ratio, f32::from(local.y) * ratio];
-        let target = super::projection::pin_at(self.layout.as_deref()?, self.orbit, at)?;
-        Some(Hover { target, at: local })
+        super::projection::pin_at(self.layout.as_deref()?, self.orbit, at)
     }
 
     fn pan_from(&mut self, orbit: Orbit, [dx, dy]: [f32; 2]) {

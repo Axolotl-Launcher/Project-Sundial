@@ -21,8 +21,6 @@ use std::{collections::HashMap, sync::Arc};
 mod hover;
 mod view;
 
-pub(super) use hover::Hover;
-
 /// Keep a complete trial chamber warm when switching between individual and grouped loot.
 const CACHE_LIMIT: usize = 256;
 

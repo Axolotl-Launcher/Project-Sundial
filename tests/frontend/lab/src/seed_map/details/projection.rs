@@ -108,7 +108,10 @@ fn pin_selection_obeys_the_active_layer_slice_and_focused_piece() {
     };
     let [x, y, _] = Projection::new(&layout, orbit).project_offset([0, 4, 0], 0.5);
     let at = [x, y];
-    assert_eq!(pin_at(&layout, orbit, at), Some(Target::Landmark(1)));
+    assert_eq!(
+        pin_at(&layout, orbit, at).unwrap().target,
+        Target::Landmark(1)
+    );
     assert_eq!(
         pin_at(
             &layout,
@@ -124,7 +127,10 @@ fn pin_selection_obeys_the_active_layer_slice_and_focused_piece() {
         pins: Pins::Containers,
         ..orbit
     };
-    assert_eq!(pin_at(&layout, containers, at), Some(Target::Container(7)));
+    assert_eq!(
+        pin_at(&layout, containers, at).unwrap().target,
+        Target::Container(7)
+    );
     assert!(
         pins(
             &layout,

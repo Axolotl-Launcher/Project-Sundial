@@ -66,7 +66,7 @@ pub(super) struct Inspector {
     capabilities_open: bool,
     technical_open: bool,
     loot: loot::LootPanel,
-    hover: Option<loot::Hover>,
+    hover: Option<projection::PinHit>,
     layout: Option<Arc<Layout>>,
     part_order: Vec<usize>,
     part_scroll: axlauncher_ui::ListState,
@@ -251,6 +251,27 @@ impl Inspector {
             Ok(layout) => self.install_layout(layout, cx),
             Err(error) => self.error = Some(error),
         }
+        self.redraw(cx);
+    }
+
+    fn set_focus(&mut self, index: Option<usize>, window: &mut Window, cx: &mut Context<'_, Self>) {
+        cx.emit(Action::Focus(index));
+        self.focus_quietly(index, window, cx);
+    }
+
+    /// Map selections already update the map, so only change the inspector here.
+    fn focus_quietly(
+        &mut self,
+        index: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.reveal_part(index);
+        self.orbit.focus = index;
+        self.orbit.zoom = 1.;
+        self.orbit.pan = [0.; 3];
+        self.tab = Tab::Layout;
+        self.reset_slice(window, cx);
         self.redraw(cx);
     }
 
