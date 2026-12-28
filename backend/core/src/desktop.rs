@@ -143,7 +143,7 @@ impl DesktopRuntime {
         if self.1.is_cancelled() {
             return Err(BackgroundError::Closed);
         }
-        self.block_on(async {
+        self.drive_owner_work(async {
             tokio::select! {
                 biased;
                 () = self.1.cancelled() => Err(BackgroundError::Closed),
@@ -185,14 +185,14 @@ impl DesktopRuntime {
         &self,
         operation: impl Future<Output = T> + Send + 'static,
     ) -> Result<T, BackgroundError> {
-        futures::executor::block_on(self.background(operation))
+        self.drive_owner_work(self.background(operation))
     }
 
     /// Drives `operation` to completion from a thread outside any async task.
     ///
     /// The future runs on the calling thread, while tasks it spawns, such as
     /// pooled HTTP connections, live on the shared runtime and outlive the call.
-    pub(crate) fn block_on<T>(&self, operation: impl Future<Output = T>) -> T {
+    pub(crate) fn drive_owner_work<T>(&self, operation: impl Future<Output = T>) -> T {
         self.0.block_on(operation)
     }
 }

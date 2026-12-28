@@ -179,7 +179,7 @@ pub fn server_status(
     addresses: Vec<String>,
 ) -> std::collections::HashMap<String, Option<(u32, u32)>> {
     use futures::{StreamExt, stream};
-    runtime.block_on(
+    runtime.drive_owner_work(
         stream::iter(addresses)
             .map(|address| async move {
                 let status = players(&address).await;
