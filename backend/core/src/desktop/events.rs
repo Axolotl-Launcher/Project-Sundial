@@ -47,7 +47,7 @@ pub use delivery::fatal_delivery;
 pub(super) use delivery::publish_reserved;
 use delivery::publish_terminal;
 pub use lifecycle::{
-    DesktopEventStartupError, DesktopLifecycle, LifecycleEvent, Stage, StageStatus,
+    DesktopEventStartupError, DesktopLifecycle, DesktopShutdown, LifecycleEvent, Stage, StageStatus,
 };
 use observability::Instrumentation;
 pub use observability::{DiagnosticKind, InstrumentationEvent};

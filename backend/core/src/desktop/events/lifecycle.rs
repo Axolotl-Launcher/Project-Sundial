@@ -4,8 +4,9 @@
 use std::collections::HashSet;
 use std::fmt;
 use std::num::NonZeroU16;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc as completion};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use axlauncher_event::{
     BusConfig, BusObserver, Diagnostics, EventBus, EventCategory, EventEnvelope, EventOrigin,
@@ -19,6 +20,54 @@ use tokio::sync::mpsc;
 use super::observability::{DiagnosticSignal, Instrumentation};
 use super::{DesktopEvents, InstrumentationEvent, workers};
 use axlauncher_worker::Images;
+
+const EXIT_TIMEOUT: Duration = Duration::from_secs(30);
+const RUNTIME_STOP_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Completion of the ordered desktop drain and worker reaping.
+pub struct DesktopShutdown {
+    finished: completion::Receiver<()>,
+    thread: JoinHandle<()>,
+    deadline: Instant,
+}
+
+impl DesktopShutdown {
+    fn start(work: impl FnOnce() + Send + 'static) -> Self {
+        let deadline = Instant::now() + EXIT_TIMEOUT;
+        let (finished, receive) = completion::channel();
+        let thread = thread::spawn(move || {
+            work();
+            let _ = finished.send(());
+        });
+        Self {
+            finished: receive,
+            thread,
+            deadline,
+        }
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.thread.is_finished()
+    }
+
+    pub fn join(self) -> Result<(), completion::RecvTimeoutError> {
+        self.finished
+            .recv_timeout(self.deadline.saturating_duration_since(Instant::now()))
+    }
+
+    /// Waits within the exit budget and records the result before log shutdown.
+    pub fn finish(self) {
+        match self.join() {
+            Ok(()) => tracing::info!("desktop workers stopped"),
+            Err(completion::RecvTimeoutError::Timeout) => {
+                tracing::error!(timeout = ?EXIT_TIMEOUT, "desktop shutdown exceeded the exit budget");
+            }
+            Err(completion::RecvTimeoutError::Disconnected) => {
+                tracing::error!("desktop shutdown reaper panicked");
+            }
+        }
+    }
+}
 
 struct LoggingTelemetry;
 
@@ -145,7 +194,7 @@ impl DesktopLifecycle {
     }
 
     /// Closes admission and stops workers while final reserved events can still drain.
-    pub fn begin_shutdown(&mut self) -> Option<JoinHandle<()>> {
+    pub fn begin_shutdown(&mut self) -> Option<DesktopShutdown> {
         self.shutdown_with(|_| {}, Images::begin_shutdown, |workers| workers.reap())
     }
 
@@ -154,7 +203,7 @@ impl DesktopLifecycle {
         after_flush: impl FnOnce(&EventBus) + Send + 'static,
         begin_workers: impl FnOnce() -> T,
         reap_workers: impl FnOnce(T) + Send + 'static,
-    ) -> Option<JoinHandle<()>> {
+    ) -> Option<DesktopShutdown> {
         self.next.take()?;
         self.events()
             .metrics()
@@ -167,9 +216,10 @@ impl DesktopLifecycle {
         self.events.close_content();
         let dispatch = self.dispatch.take().expect("active desktop event runtime");
         self.events.close_rooms();
+        let accounts = self.events.stop_accounts();
         let workers = begin_workers();
-        Some(thread::spawn(move || {
-            dispatch.drain(after_flush);
+        Some(DesktopShutdown::start(move || {
+            dispatch.drain(accounts, after_flush);
             reap_workers(workers);
         }))
     }
@@ -177,17 +227,9 @@ impl DesktopLifecycle {
 
 impl Drop for DesktopLifecycle {
     fn drop(&mut self) {
-        self.events.close_commands();
-        self.worker_events.close();
-        self.events.close_downloads();
-        self.events.close_content();
-        let Some(dispatch) = self.dispatch.take() else {
-            return;
-        };
-        self.events.close_rooms();
-        thread::spawn(move || dispatch.drain(|_| {}))
-            .join()
-            .expect("finish desktop event dispatch");
+        if let Some(shutdown) = self.shutdown_with(|_| {}, || (), |()| {}) {
+            shutdown.finish();
+        }
     }
 }
 
@@ -242,9 +284,11 @@ impl Dispatch {
         let _ = self.bus.close_with(shutdown);
     }
 
-    fn drain(self, after_flush: impl FnOnce(&EventBus)) {
+    fn drain(self, accounts: Option<JoinHandle<()>>, after_flush: impl FnOnce(&EventBus)) {
+        tracing::debug!("draining desktop rooms and accounts");
         self.events.drain_rooms();
-        join_accounts(self.events.stop_accounts());
+        join_accounts(accounts);
+        tracing::debug!("draining desktop commands and events");
         self.runtime.block_on(async {
             self.events.drain_commands().await;
             self.close();
@@ -252,6 +296,8 @@ impl Dispatch {
         });
         let _ = self.runtime.block_on(self.reporter);
         after_flush(&self.bus);
+        tracing::debug!("stopping the desktop runtime");
+        self.runtime.shutdown_timeout(RUNTIME_STOP_TIMEOUT);
     }
 }
 
@@ -312,3 +358,7 @@ async fn report_instrumentation(
 #[cfg(test)]
 #[path = "../../../../../tests/backend/core/src/desktop/events/lifecycle.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/core/src/desktop/events/lifecycle/exit_budget.rs"]
+mod exit_budget_tests;
