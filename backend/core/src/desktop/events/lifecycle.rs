@@ -4,13 +4,13 @@
 use std::collections::HashSet;
 use std::fmt;
 use std::num::NonZeroU16;
-use std::sync::{Arc, mpsc as completion};
+use std::sync::mpsc as completion;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use axlauncher_event::{
-    BusConfig, BusObserver, Diagnostics, EventBus, EventCategory, EventEnvelope, EventOrigin,
-    EventPayload, EventScope, LifecyclePhase,
+    Diagnostics, EventBus, EventCategory, EventEnvelope, EventOrigin, EventPayload, EventScope,
+    LifecyclePhase,
 };
 use axlauncher_observability::{Metrics, metric};
 use axlauncher_spi::{Event, Telemetry};
@@ -277,8 +277,7 @@ impl Dispatch {
         let instrumentation = Instrumentation::new(metrics, signals);
         let (bus, diagnostics) = {
             let _runtime = runtime.enter();
-            let observer: Arc<dyn BusObserver> = instrumentation.clone();
-            EventBus::with_diagnostics_and_observer(BusConfig::default(), Some(observer))
+            super::observability::start_bus(instrumentation.clone())
                 .map_err(|_| DesktopEventStartupError::Runtime)?
         };
         let events =

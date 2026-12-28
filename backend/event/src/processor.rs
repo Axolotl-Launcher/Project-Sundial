@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::{
     CallbackError, CallbackOptions, DispatchOutcome, EventEnvelope, EventPayload, PostHook,
     Postprocessor, PreHook, PreOutcome, Preprocessor, Registration,
     contract::{After, Before},
+    diagnostics::CallbackObserver,
 };
 
 const TIMEOUT: Duration = Duration::from_secs(1);
@@ -30,6 +32,19 @@ pub(crate) fn registrations<E: EventPayload>() -> ProcessorRegistrations {
         Postprocessor::NoHandleChange | Postprocessor::HandleHooks => None,
     };
     (before, after)
+}
+
+pub(crate) fn instrument(
+    (before, after): ProcessorRegistrations,
+    observer: Option<&Arc<dyn CallbackObserver>>,
+) -> ProcessorRegistrations {
+    let Some(observer) = observer else {
+        return (before, after);
+    };
+    (
+        before.map(|registration| registration.with_observer(Arc::clone(observer))),
+        after.map(|registration| registration.with_observer(Arc::clone(observer))),
+    )
 }
 
 struct BeforeHook<E>(Before<E>);

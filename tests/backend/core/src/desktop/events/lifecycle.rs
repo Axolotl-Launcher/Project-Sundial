@@ -15,20 +15,6 @@ use super::*;
 
 const DEADLINE: Duration = Duration::from_secs(5);
 
-#[test]
-fn diagnostic_lifecycle_events_reject_handle_hook_registration() {
-    let lifecycle = DesktopLifecycle::new().unwrap();
-    let result = lifecycle.events().register_handle_hook::<LifecycleEvent>(
-        EventScope::System,
-        "unexpected-handle-hook",
-        |_| super::super::UiDelivery::Skipped,
-    );
-    assert!(matches!(
-        result,
-        Err(axlauncher_event::RegistrationError::NoHandleHooks(_))
-    ));
-}
-
 type Observed = (Stage, StageStatus, EventDecision);
 
 struct Observer(mpsc::Sender<Observed>);

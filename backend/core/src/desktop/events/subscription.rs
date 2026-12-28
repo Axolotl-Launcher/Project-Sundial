@@ -107,7 +107,12 @@ impl DesktopEvents {
         label: &'static str,
         receive: impl Fn(EventView<E>) -> UiDelivery + Send + Sync + 'static,
     ) -> Result<ScopedSubscription, RegistrationError> {
-        check_handle_hooks::<E>()?;
+        const {
+            assert!(
+                E::PROCESSORS.allows_handle_hooks(),
+                "payload does not declare handle hooks"
+            )
+        };
         self.subscribe(scope, label, receive)
     }
 
@@ -130,19 +135,16 @@ impl DesktopEvents {
         label: &'static str,
         receive: impl Fn(EventView<E>) -> UiDelivery + Send + Sync + 'static,
     ) -> Result<ScopedSubscription, RegistrationError> {
-        check_handle_hooks::<E>()?;
+        const {
+            assert!(
+                E::PROCESSORS.allows_handle_hooks(),
+                "payload does not declare handle hooks"
+            )
+        };
         let registration = self.register_event(event, observe(label, receive, self.subscriber))?;
         Ok(ScopedSubscription {
             _registration: registration,
         })
-    }
-}
-
-fn check_handle_hooks<E: EventPayload>() -> Result<(), RegistrationError> {
-    if E::PROCESSORS.allows_handle_hooks() {
-        Ok(())
-    } else {
-        Err(RegistrationError::NoHandleHooks(std::any::type_name::<E>()))
     }
 }
 
