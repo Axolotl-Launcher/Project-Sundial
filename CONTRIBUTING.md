@@ -51,8 +51,13 @@ matching MinGW GCC on PATH or `AXOLOTL_CUBIOMES_CC` pointing to the compiler.
 `pnpm build` runs [`scripts/desktop.ts`](scripts/desktop.ts) to build the
 current OS's release launcher. Cargo builds the desktop shell and its dependencies in
 one invocation. `pnpm dev` uses [`scripts/turbo.ts`](scripts/turbo.ts) to select
-the current OS's platform shell. To start a specific development shell on its
-matching OS, use a command such as `pnpm dev:windows`. The three platform
+the current OS's platform shell and points `AXLAUNCHER_DATA_DIR` at the ignored
+`target/dev-data` root unless the shell already exports it; `pnpm dev:test`
+runs the same shell without assigning `AXLAUNCHER_DATA_DIR`, so the machine's
+installed roots apply when the shell leaves it unset. `pnpm debug` forwards
+`--features dev-tools` to the development shell through Turbo. To start a
+specific development shell on its matching OS, use a command such as
+`pnpm dev:windows`. The three platform
 packages expose Turbo `build` and `dev` tasks. Cargo owns the Rust package
 dependencies, including the frontend, backend, workers, and tools.
 
@@ -67,8 +72,8 @@ Direct Cargo invocations such as `cargo check --workspace --locked` build
 the Seed Map worker and link the account library directly. The standalone
 converter needs no worker image.
 The Debug page and its diagnostic commands are not included by default. Use
-`node scripts/desktop.ts dev --features dev-tools` to opt in on your platform.
-Downloads and Instance Content are available in either build.
+`pnpm debug` to opt in on your platform. Downloads and Instance Content are
+available in either build.
 The workspace enables incremental Cargo builds in
 [`.cargo/config.toml`](.cargo/config.toml).
 
@@ -79,7 +84,9 @@ files in the platform cache. On Windows, cache files use
 executable selects Portable mode. Its configuration and workspace share that
 directory while rebuildable files stay in the machine cache. Set
 `AXLAUNCHER_DATA_DIR` for an isolated development root that contains configuration,
-instances, cache and scratch. The
+instances, cache and scratch; `pnpm dev` and `pnpm debug` set it to
+`target/dev-data` when the shell does not already export it, while
+`pnpm dev:test` never assigns it. The
 [filesystem path policy](.agents/docs/filesystem-paths.md) documents directory
 selection and session overrides.
 

@@ -9,7 +9,9 @@
   "scripts": {
     "build": "node scripts/desktop.ts build",
     "build:release": "node scripts/desktop.ts build:release",
+    "debug": "node scripts/turbo.ts dev -- --features dev-tools",
     "dev": "node scripts/turbo.ts dev",
+    "dev:test": "node scripts/turbo.ts dev --no-isolated-data",
     "dev:windows": "turbo run dev --filter=@axlauncher/platform-windows",
     "dev:linux": "turbo run dev --filter=@axlauncher/platform-linux",
     "lint": "node scripts/desktop.ts exec cargo clippy --workspace --all-targets --all-features --locked -- -D warnings",
