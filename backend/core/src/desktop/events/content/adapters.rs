@@ -188,7 +188,7 @@ fn run_remote<R, F: Future<Output = R>>(
     mut finish: oneshot::Sender<R>,
     work: impl FnOnce() -> F,
 ) {
-    let result = runtime.block_on(async {
+    let result = runtime.drive_owner_work(async {
         tokio::select! {
             biased;
             () = finish.closed() => None,

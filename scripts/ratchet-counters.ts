@@ -113,17 +113,74 @@ export function frontendClippingCalls(
 }
 
 export function rawDialogOpens(snapshot: RepositorySnapshot): MetricValue {
+  return callsOutside(snapshot, ["frontend/"], RAW_DIALOG_OPEN, RAW_DIALOG_SITES);
+}
+
+function callsOutside(
+  snapshot: RepositorySnapshot,
+  roots: readonly string[],
+  calls: string,
+  exceptions: ReadonlyMap<string, readonly string[]>,
+): MetricValue {
   const offenders: Offender[] = [];
-  for (const file of productionRustFiles(snapshot)) {
-    if (!file.startsWith("frontend/")) {
-      continue;
-    }
+  for (const file of productionRustFiles(snapshot).filter((file) => roots.some((root) => file.startsWith(root)))) {
     const text = snapshot.strippedRust(file);
-    const allowed = allowedFunctionRanges(text, RAW_DIALOG_SITES.get(file));
-    for (const line of findLines(text, RAW_DIALOG_OPEN)) {
+    const allowed = allowedFunctionRanges(text, exceptions.get(file));
+    for (const line of findLines(text, calls)) {
       if (!allowed.some(([start, end]) => line >= start && line <= end)) {
         offenders.push({ path: file, line });
       }
+    }
+  }
+  return { actual: offenders.length, offenders };
+}
+
+const DESKTOP_CORE = "backend/core/src/desktop.rs";
+const DESKTOP_LIFECYCLE = "backend/core/src/desktop/events/lifecycle.rs";
+const FRONTEND_APP = "frontend/app/src/";
+const HOST_ENTRY = "host/entry/src/";
+const CALL = String.raw`(?:\.|::)\s*`;
+
+export function desktopRawRuntimeWaits(snapshot: RepositorySnapshot): MetricValue {
+  return callsOutside(snapshot, ["backend/core/src/", FRONTEND_APP, HOST_ENTRY],
+    CALL + String.raw`block_on\s*(?:::<[^>]*>\s*)?\(`,
+    new Map([
+      [DESKTOP_CORE, ["drive_owner_work", "on_current_runtime", "on_test_runtime", "wait_background"]],
+      [DESKTOP_LIFECYCLE, ["drain"]],
+    ]));
+}
+
+export function nativeUnboundedWaits(snapshot: RepositorySnapshot): MetricValue {
+  return callsOutside(snapshot, [FRONTEND_APP, HOST_ENTRY],
+    CALL + String.raw`(?:join\s*\(\s*\)|wait_while\s*\()`,
+    new Map([[`${FRONTEND_APP}lib.rs`, ["prepare_ui"]]]));
+}
+
+export function desktopHandleHookBypasses(snapshot: RepositorySnapshot): MetricValue {
+  return callsOutside(snapshot, [FRONTEND_APP],
+    String.raw`(?:\bRegistration\s*::\s*(?:post_hook|subscriber)|` + CALL
+      + String.raw`(?:register_handle_hook|register_terminal_hook))\s*(?:::<[^>]*>\s*)?\(`,
+    new Map([[`${FRONTEND_APP}event_subscriptions/inbox.rs`, ["subscribe_latest", "subscribe_event", "subscribe_mapped"]]]));
+}
+
+export function shutdownOwnersMissingDeadlines(snapshot: RepositorySnapshot): MetricValue {
+  const owners = [
+    [DESKTOP_LIFECYCLE, "join", "recv_timeout"],
+    [DESKTOP_LIFECYCLE, "drain", "shutdown_timeout"],
+    ["backend/owners/minecraft/accounts/src/runtime.rs", "thread_main", "shutdown_timeout"],
+  ] as const;
+  const offenders: Offender[] = [];
+  for (const [path, owner, method] of owners) {
+    if (!snapshot.has(path)) {
+      continue;
+    }
+    const text = snapshot.strippedRust(path);
+    const ranges = allowedFunctionRanges(text, [owner]);
+    if (!findLines(text, CALL + method + String.raw`\s*\(`).some((line) =>
+      ranges.some(([start, end]) => line >= start && line <= end),
+    )) {
+      const line = ranges[0]?.[0];
+      offenders.push({ path, ...(line === undefined ? {} : { line }), detail: `${owner} must call ${method}` });
     }
   }
   return { actual: offenders.length, offenders };
