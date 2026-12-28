@@ -118,7 +118,7 @@ pub fn unpack_into(root: &Path) -> io::Result<()> {
     verify(root)
 }
 
-/// Checks that `root` holds every manifest file with its exact bytes.
+/// Manifest-exact integrity of an extracted bundle under `root`.
 pub fn verify(root: &Path) -> io::Result<()> {
     for file in manifest() {
         read_verified(root, &file.path)?;

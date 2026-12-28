@@ -34,7 +34,7 @@ impl LabMinecraft {
     }
 }
 
-/// Returns the verified extracted bundle, unpacking it on first use.
+/// Verified extraction of the embedded Minecraft data bundle, with scratch fallback.
 pub fn cached_lab_minecraft(data: &DataDir) -> io::Result<LabMinecraft> {
     match cached(data) {
         Ok(root) => Ok(LabMinecraft {

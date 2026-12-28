@@ -26,7 +26,7 @@ impl Bundle {
 
 static LIVE: Mutex<Vec<((PathBuf, PathBuf), Weak<Bundle>)>> = Mutex::new(Vec::new());
 
-/// Returns the shared Minecraft data bundle for `root`, extracting it once.
+/// Shared Minecraft item data for `root`, extracted once and reused in process.
 ///
 /// Live bundles are reused across callers in the same process; a bundle is
 /// extracted again after its last handle is dropped. The key includes the
