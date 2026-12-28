@@ -136,11 +136,9 @@ impl Attempt {
         if self.canceled() {
             return Ok(());
         }
-        let mut stop = self.signal.clone();
-        let client = tokio::select! {
-            biased;
-            _ = stop.changed() => return Ok(()),
-            result = self.prepare_client(&request, accounts) => result?,
+        let client = match self.prepare_client(&request, accounts).await {
+            Err(Failure::Interrupted) if self.canceled() => return Ok(()),
+            result => result?,
         };
         let publishing = matches!(request, Request::HostSakura { .. });
         let opening = self
