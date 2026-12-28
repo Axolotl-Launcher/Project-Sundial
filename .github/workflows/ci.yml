@@ -27,7 +27,7 @@ env:
   #   git hash-object scripts/check-commit-message.ts
   CHECKER_BLOB: 0318c0a2d78332b2e89c581f9c08c0bb72a29857
   #   git hash-object scripts/check-commit-subject.ts
-  SUBJECT_CHECKER_BLOB: d40ae875e54d9de8c27ab98544ea0fe6e166d348
+  SUBJECT_CHECKER_BLOB: 77ba347e4e589bc6df73b07dd5b16833e4de6806
 
 jobs:
   repository:

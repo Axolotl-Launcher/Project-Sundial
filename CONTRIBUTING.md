@@ -377,7 +377,7 @@ prek run --stage pre-push
 
 | Stage | Runs |
 |---|---|
-| `commit-msg` | DCO sign-off present, message in English, `Co-authored-by` is human-only |
+| `commit-msg` | Conventional Commit subject, DCO sign-off present, message in English, `Co-authored-by` is human-only |
 | `pre-commit` | whitespace and encoding, structured-file parsing, large files, secrets, cargo fmt, tombi format, the 500-line limit |
 | `pre-push` | DCO trailers on the commits being pushed |
 
@@ -427,8 +427,21 @@ The `Pull request title` and `Commit subjects` CI jobs validate subjects with
 lowercase scope in parentheses and an optional `!` before `:`, with no trailing
 punctuation. Pull request titles and branch commits must not include GitHub's
 ` (#N)` suffix; main push ranges allow one because squash merges append it.
-Merge commits, including branch updates such as `Merge branch 'main'`, are
-skipped. The title job reruns on `edited` without starting the full CI matrix.
+The range checks validate the stored first line of each non-merge commit. The
+local `commit-msg` hook checks the subject before committing and exempts a
+merge in progress. `Pull request title` reruns on `edited` without starting
+the full CI matrix. The GitHub ruleset for `main` requires `Pull request title`,
+`Commit subjects`, `Commit trailer identities` and `DCO sign-off` individually.
+
+Dependabot is configured to use `build(deps):` or `build(deps-dev):` in its
+commits and PR titles. Configure Conventional Commit subjects for any new
+dependency bot as well.
+
+For a revert, use a PR title such as `revert: Restore the previous behavior`.
+If GitHub generates `Revert "..."` for the PR and its commit, change the title
+and reword the commit with `git commit --amend -s`. For a local revert of a
+single non-merge commit, apply the revert with `git revert --no-commit <sha>`
+and commit it with `git commit -s -m "revert: Restore the previous behavior"`.
 
 ### Pull request titles and merge methods
 
@@ -480,6 +493,14 @@ commit needs a sign-off. If several commits or an earlier commit need one,
 run `git fetch origin main` followed by `git rebase --signoff origin/main`.
 For a fork, use the remote that points to this repository in those two
 commands. Update the pull request with `git push --force-with-lease`.
+
+## Release notes
+
+The [Release workflow](.github/workflows/release.yml) uses GitHub to select the
+merged PRs in the release range. It strips Conventional Commit prefixes from
+their titles and omits `ci`, `chore` and `test` entries unless marked breaking
+with `!`. PR links, contributor credits and the full changelog link provided
+by GitHub are retained.
 
 ## Scripts
 
