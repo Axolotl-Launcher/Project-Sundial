@@ -13,7 +13,6 @@ use bytes::Bytes;
 use futures::{FutureExt, StreamExt, stream::FuturesUnordered};
 use reqwest::dns::{Addrs, Name as HttpName, Resolve, Resolving};
 use rustls::pki_types::ServerName;
-use rustls_platform_verifier::BuilderVerifierExt;
 use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 use tokio::time::timeout;
 use tokio_rustls::TlsConnector;
@@ -157,14 +156,7 @@ async fn collect(queries: impl futures::Stream<Item = Option<Answer>>) -> Option
 // A TUN proxy can accept TCP locally before it has connected to the CDN.
 async fn first_handshake(host: &str, addresses: &[SocketAddr]) -> Option<usize> {
     let name = ServerName::try_from(host.to_owned()).ok()?;
-    let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::aws_lc_rs::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .ok()?
-    .with_platform_verifier()
-    .ok()?
-    .with_no_client_auth();
+    let tls = crate::tls::handshake_config().ok()?;
     let connector = TlsConnector::from(Arc::new(tls));
     let connect = |ip| {
         let connector = connector.clone();

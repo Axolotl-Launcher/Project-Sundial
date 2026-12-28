@@ -35,6 +35,7 @@ const KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Clone)]
 pub(super) struct ClientFactory {
     pub(super) resolver: Arc<FileResolver>,
+    pub(super) trust: &'static crate::tls::TrustAnchors,
     pub(super) user_agent: String,
     pub(super) policy: super::redirects::Policy,
 }
@@ -42,6 +43,7 @@ pub(super) struct ClientFactory {
 impl ClientFactory {
     pub(super) fn builder(&self) -> ClientBuilder {
         Client::builder()
+            .tls_certs_only(self.trust.certificates.iter().cloned())
             .dns_resolver(self.resolver.clone())
             .user_agent(&self.user_agent)
             .redirect(self.policy.redirects())

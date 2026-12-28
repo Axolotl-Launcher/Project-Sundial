@@ -288,11 +288,7 @@ impl Upstream {
             return Err(FetchError::Fatal("DNS upstream must use HTTPS".into()));
         };
         // The bootstrap connection must resolve independently of this resolver.
-        let mut builder = Client::builder()
-            .no_proxy()
-            .https_only(true)
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(UPSTREAM_TIMEOUT);
+        let mut builder = crate::tls::doh_upstream(UPSTREAM_TIMEOUT)?;
         if let Some(address) = config.bootstrap {
             builder = builder.resolve(host, SocketAddr::new(address, 0));
         }

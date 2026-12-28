@@ -88,7 +88,9 @@ async fn authorize(
     pin: Option<[u8; 32]>,
 ) -> Result<GameStatus, Gate> {
     let url = format!("https://{host}:{}/", addr.port());
-    let mut builder = client(host, &[addr]).https_only(true);
+    let mut builder = client(host, &[addr])
+        .map_err(|_| Gate::Unreachable)?
+        .https_only(true);
     if let Some(pin) = pin {
         let config = certificate::pinned_tls(pin).map_err(|_| Gate::Manual)?;
         builder = builder.tls_backend_preconfigured(config);
