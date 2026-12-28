@@ -100,8 +100,23 @@ impl DesktopEvents {
         registration.with_observer(observer)
     }
 
-    /// Observes a payload in one exact scope, after backend dispatch.
-    pub fn subscribe<E: EventPayload + Clone>(
+    /// Binds an existing desktop handle to a payload's postprocessor in one scope.
+    pub fn register_handle_hook<E: EventPayload + Clone>(
+        &self,
+        scope: EventScope,
+        label: &'static str,
+        receive: impl Fn(EventView<E>) -> UiDelivery + Send + Sync + 'static,
+    ) -> Result<ScopedSubscription, RegistrationError> {
+        const {
+            assert!(
+                E::PROCESSORS.allows_handle_hooks(),
+                "payload does not declare handle hooks"
+            )
+        };
+        self.subscribe(scope, label, receive)
+    }
+
+    pub(in crate::desktop) fn subscribe<E: EventPayload + Clone>(
         &self,
         scope: EventScope,
         label: &'static str,
@@ -114,12 +129,18 @@ impl DesktopEvents {
     }
 
     /// Observes the terminal from one system-scope reservation.
-    pub fn subscribe_terminal<E: EventPayload + Clone>(
+    pub fn register_terminal_hook<E: EventPayload + Clone>(
         &self,
         event: EventId,
         label: &'static str,
         receive: impl Fn(EventView<E>) -> UiDelivery + Send + Sync + 'static,
     ) -> Result<ScopedSubscription, RegistrationError> {
+        const {
+            assert!(
+                E::PROCESSORS.allows_handle_hooks(),
+                "payload does not declare handle hooks"
+            )
+        };
         let registration = self.register_event(event, observe(label, receive, self.subscriber))?;
         Ok(ScopedSubscription {
             _registration: registration,

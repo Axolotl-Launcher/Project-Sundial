@@ -4,13 +4,13 @@
 use std::collections::HashSet;
 use std::fmt;
 use std::num::NonZeroU16;
-use std::sync::{Arc, mpsc as completion};
+use std::sync::mpsc as completion;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use axlauncher_event::{
-    BusConfig, BusObserver, Diagnostics, EventBus, EventCategory, EventEnvelope, EventOrigin,
-    EventPayload, EventScope, LifecyclePhase,
+    Diagnostics, EventBus, EventCategory, EventEnvelope, EventOrigin, EventPayload, EventScope,
+    LifecyclePhase,
 };
 use axlauncher_observability::{Metrics, metric};
 use axlauncher_spi::{Event, Telemetry};
@@ -122,9 +122,26 @@ pub struct LifecycleEvent {
 }
 
 impl EventPayload for LifecycleEvent {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::new(
+            axlauncher_event::Preprocessor::Apply(Self::validate_scope),
+            axlauncher_event::Postprocessor::NoHandleChange,
+        );
     const CATEGORY: EventCategory = EventCategory::System;
     const PHASE: LifecyclePhase = LifecyclePhase::Observed;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
+}
+
+impl LifecycleEvent {
+    fn validate_scope(
+        event: &EventEnvelope<Self>,
+    ) -> Result<axlauncher_event::PreOutcome, axlauncher_event::CallbackError> {
+        Ok(if event.metadata().scope == EventScope::System {
+            axlauncher_event::PreOutcome::Continue
+        } else {
+            axlauncher_event::PreOutcome::Veto
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -260,8 +277,7 @@ impl Dispatch {
         let instrumentation = Instrumentation::new(metrics, signals);
         let (bus, diagnostics) = {
             let _runtime = runtime.enter();
-            let observer: Arc<dyn BusObserver> = instrumentation.clone();
-            EventBus::with_diagnostics_and_observer(BusConfig::default(), Some(observer))
+            super::observability::start_bus(instrumentation.clone())
                 .map_err(|_| DesktopEventStartupError::Runtime)?
         };
         let events =

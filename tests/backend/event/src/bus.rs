@@ -4,6 +4,8 @@ mod failures;
 mod observability;
 #[path = "bus/ordering.rs"]
 mod ordering;
+#[path = "bus/processors.rs"]
+mod processors;
 #[path = "bus/queues.rs"]
 mod queues;
 #[path = "bus/reservations.rs"]
@@ -35,6 +37,7 @@ fn starting_a_bus_requires_a_runtime() {
 struct Sample(usize);
 
 impl EventPayload for Sample {
+    const PROCESSORS: crate::EventProcessors<Self> = crate::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = NonZeroU16::MIN;

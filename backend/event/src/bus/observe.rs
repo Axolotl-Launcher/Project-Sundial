@@ -30,7 +30,12 @@ impl Shared {
             metadata.id,
         );
         let report = job
-            .dispatch(&self.trace, self.attempts, &callbacks)
+            .dispatch(
+                &self.trace,
+                self.attempts,
+                &callbacks,
+                self.callback_observer.as_ref(),
+            )
             .instrument(span)
             .await;
         self.notify(|observer| observer.dispatched(metadata, report, started.elapsed()));

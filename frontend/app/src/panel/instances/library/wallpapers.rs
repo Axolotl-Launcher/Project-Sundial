@@ -169,9 +169,8 @@ impl RootView {
         let title = item.title().to_owned();
         let runtime = self.events.runtime();
         let (cancel_on_drop, cancel) = oneshot::channel::<()>();
-        let job = cx.background_spawn(async move {
-            download_wallpaper(&runtime, item, cancel.map(drop)).await
-        });
+        let download = download_wallpaper(runtime, item, cancel.map(drop));
+        let job = cx.background_spawn(download);
         let task = cx.spawn_in(window, async move |view, cx| {
             let result = job.await;
             drop(cancel_on_drop);

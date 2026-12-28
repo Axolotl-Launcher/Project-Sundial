@@ -621,6 +621,14 @@ cancellation changes dispatch and skips handlers for that event. The view
 receives committed facts through a scoped post-hook even if an advisory
 handler is vetoed or fails. Its bounded channel contains typed event envelopes.
 Busy state, errors and focus remain in the view that owns the command.
+Each payload declares its preprocessor and postprocessor in `EventPayload`.
+The preprocessor runs before scoped pre-hooks and may veto or cancel dispatch.
+The postprocessor sees the final decision before scoped post-hooks, including
+on veto or cancellation. Payloads that drive an existing desktop handle opt
+into handle hooks. The panel inbox binds each hook's exact scope or terminal
+event ID and drops its registration with the view. Processors operate on the
+event and dispatch outcome without I/O. State versions and generations remain
+part of the destination's update check.
 Windows, Linux and macOS have no shared native quit interception point in
 the current desktop shell. The bus streams failure diagnostics to Telemetry
 while the app runs, independently of its recent trace. Shutdown is one ordered

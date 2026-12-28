@@ -20,7 +20,7 @@ type Archive<'a> = ZipArchive<Cursor<&'a [u8]>>;
 pub struct WallpaperCover(Vec<u8>);
 
 pub async fn download_wallpaper(
-    runtime: &DesktopRuntime,
+    runtime: DesktopRuntime,
     item: Wallpaper,
     cancelled: impl Future<Output = ()> + Send + 'static,
 ) -> Result<WallpaperCover, WallpaperError> {
