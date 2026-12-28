@@ -621,6 +621,14 @@ cancellation changes dispatch and skips handlers for that event. The view
 receives committed facts through a scoped post-hook even if an advisory
 handler is vetoed or fails. Its bounded channel contains typed event envelopes.
 Busy state, errors and focus remain in the view that owns the command.
+Each payload declares its preprocessor and postprocessor in `EventPayload`.
+The preprocessor runs before scoped pre-hooks and may veto or cancel dispatch.
+The postprocessor sees the final decision before scoped post-hooks, including
+on veto or cancellation. Payloads that drive an existing desktop handle opt
+into handle hooks. The panel inbox binds each hook's exact scope or terminal
+event ID and drops its registration with the view. Processors operate on the
+event and dispatch outcome without I/O. State versions and generations remain
+part of the destination's update check.
 Windows, Linux and macOS have no shared native quit interception point in
 the current desktop shell. The bus streams failure diagnostics to Telemetry
 while the app runs, independently of its recent trace. Shutdown is one ordered
@@ -631,7 +639,18 @@ Workers release their storage handles and scratch directories during reaping,
 and the shell drops its `DataDir` snapshots when it exits. A worker lifecycle
 event is never published after intake closes. The diagnostic stream is bounded
 and reports any overflow count at shutdown. Later shutdown requests do not
-start a second reaper or emit a second lifecycle event.
+start a second reaper or emit a second lifecycle event. Native exit waits up to
+30 seconds for the reaper. After draining admitted commands and events, the
+desktop runtime shares a two-second budget between local readers and remaining
+blocking tasks. When a local reader is still active at the deadline, runtime
+teardown is deferred until that reader leaves, so worker reaping can proceed.
+The account service stays available while canceled
+room attempts reconcile their tunnel leases.
+
+Use the desktop background runtime for disposable network reads. It rejects
+new work on shutdown and cancels pending futures when the application closes
+or the caller drops its task. Commands with reserved terminal events and
+durable writes use their existing owner and drain path.
 
 Instance content refreshes use opaque session scopes keyed by directory.
 They publish sampled progress in the instance lane and reserve one terminal

@@ -79,6 +79,8 @@ pub struct Changed {
     pub failure: Option<Failure>,
 }
 impl EventPayload for Changed {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::WITH_HANDLE_HOOKS;
     const CATEGORY: EventCategory = EventCategory::System;
     const PHASE: LifecyclePhase = LifecyclePhase::Observed;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
@@ -166,8 +168,11 @@ impl DesktopEvents {
         reported: Option<NonZeroU16>,
         previous: Option<&World>,
     ) -> Result<World, Failure> {
+        let worlds = self.worlds.clone();
+        let previous = previous.cloned();
         self.runtime()
-            .block_on(self.worlds.discover(reported, previous))
+            .wait_background(async move { worlds.discover(reported, previous.as_ref()).await })
+            .map_err(|_| Failure::Interrupted)?
     }
 }
 

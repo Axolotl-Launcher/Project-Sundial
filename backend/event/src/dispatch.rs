@@ -6,20 +6,22 @@ use std::time::Instant;
 use tokio::sync::oneshot;
 use tracing::Instrument;
 
-use crate::contract::{EventEnvelope, EventMetadata, EventPayload};
+use crate::contract::{
+    DispatchOutcome, EventDecision, EventEnvelope, EventMetadata, EventPayload, PreOutcome,
+};
 use crate::diagnostics::{
-    CallbackCompletion, CallbackFailure, CallbackObservation, CallbackStage, DispatchOutcome,
-    DispatchReport, EventDecision, FailureKind, Trace, TraceOutcome,
+    CallbackCompletion, CallbackFailure, CallbackObservation, CallbackObserver, CallbackStage,
+    DispatchReport, FailureKind, Trace, TraceOutcome,
 };
-use crate::registration::{
-    DeliveryAttempt, ErasedEnvelope, HandlerOutcome, PreOutcome, Registration,
-};
+use crate::processor::{self, ProcessorRegistrations};
+use crate::registration::{DeliveryAttempt, ErasedEnvelope, HandlerOutcome, Registration};
 
 pub(crate) struct Job {
     event: Box<ErasedEnvelope>,
     metadata: EventMetadata,
     receipt: oneshot::Sender<DispatchReport>,
     reliable: Interruption,
+    processors: fn() -> ProcessorRegistrations,
 }
 
 #[derive(Default)]
@@ -50,6 +52,7 @@ impl Job {
             event: Box::new(event),
             receipt,
             reliable,
+            processors: processor::registrations::<E>,
         }
     }
 
@@ -66,13 +69,16 @@ impl Job {
         trace: &Trace,
         attempts: NonZeroU8,
         callbacks: &[Arc<Registration>],
+        callback_observer: Option<&Arc<dyn CallbackObserver>>,
     ) -> DispatchReport {
+        let processors = processor::instrument((self.processors)(), callback_observer);
         dispatch(
             self.event.as_ref(),
             self.metadata,
             trace,
             attempts,
             callbacks,
+            &processors,
         )
         .await
     }
@@ -96,6 +102,7 @@ async fn dispatch(
     trace: &Trace,
     attempts: NonZeroU8,
     callbacks: &[Arc<Registration>],
+    (before, after): &ProcessorRegistrations,
 ) -> DispatchReport {
     let dispatch = Dispatch {
         event,
@@ -110,14 +117,24 @@ async fn dispatch(
         failed_handlers: 0,
         failed_pre_hooks: 0,
     };
+    if let Some(before) = before {
+        dispatch.advance(before, &mut outcome).await;
+    }
     for registration in callbacks {
-        if !dispatch.advance(registration, &mut outcome).await {
+        if outcome.decision != EventDecision::Allowed
+            || !dispatch.advance(registration, &mut outcome).await
+        {
             break;
         }
     }
     DispatchReport {
         outcome,
-        failed_post_hooks: observe(&dispatch, callbacks, outcome).await,
+        failed_post_hooks: observe(
+            &dispatch,
+            after.iter().chain(callbacks.iter().map(Arc::as_ref)),
+            outcome,
+        )
+        .await,
     }
 }
 
@@ -248,9 +265,9 @@ async fn deliver(dispatch: &Dispatch<'_>, registration: &Registration) -> Option
     None
 }
 
-async fn observe(
+async fn observe<'a>(
     dispatch: &Dispatch<'_>,
-    callbacks: &[Arc<Registration>],
+    callbacks: impl Iterator<Item = &'a Registration>,
     outcome: DispatchOutcome,
 ) -> usize {
     let mut failures = 0;

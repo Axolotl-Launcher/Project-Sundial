@@ -19,19 +19,23 @@ type Archive<'a> = ZipArchive<Cursor<&'a [u8]>>;
 
 pub struct WallpaperCover(Vec<u8>);
 
-pub fn download_wallpaper(
-    runtime: &DesktopRuntime,
-    item: &Wallpaper,
-    cancelled: impl Future<Output = ()>,
+pub async fn download_wallpaper(
+    runtime: DesktopRuntime,
+    item: Wallpaper,
+    cancelled: impl Future<Output = ()> + Send + 'static,
 ) -> Result<WallpaperCover, WallpaperError> {
-    let zip = runtime.block_on(async {
-        tokio::select! {
-            biased;
-            () = cancelled => Err(WallpaperError::Unavailable),
-            bytes = item.download() => bytes,
-        }
-    })?;
-    cover(&zip, item.archive_name()).map_err(|_| WallpaperError::InvalidResponse)
+    let name = item.archive_name().to_owned();
+    let zip = runtime
+        .background(async move {
+            tokio::select! {
+                biased;
+                () = cancelled => Err(WallpaperError::Unavailable),
+                bytes = item.download() => bytes,
+            }
+        })
+        .await
+        .map_err(|_| WallpaperError::Unavailable)??;
+    cover(&zip, &name).map_err(|_| WallpaperError::InvalidResponse)
 }
 
 pub fn save_wallpaper(

@@ -113,12 +113,16 @@ impl LaunchTerminal {
 }
 
 impl EventPayload for LaunchEvent {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::WITH_HANDLE_HOOKS;
     const CATEGORY: EventCategory = EventCategory::Launch;
     const PHASE: LifecyclePhase = LifecyclePhase::Observed;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
 impl EventPayload for LaunchTerminal {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::WITH_HANDLE_HOOKS;
     const CATEGORY: EventCategory = EventCategory::Launch;
     const PHASE: LifecyclePhase = LifecyclePhase::Completed;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;

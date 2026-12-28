@@ -33,7 +33,8 @@ async fn cancelling_a_task_stops_a_stage_download_and_settles_the_pipeline() {
         tokio::time::sleep(Duration::from_secs(30)).await;
     });
     let bus = EventBus::new(BusConfig::default()).unwrap();
-    let center = DownloadCenter::new(bus, &tokio::runtime::Handle::current());
+    let runtime = crate::desktop::DesktopRuntime::new(&tokio::runtime::Handle::current());
+    let center = DownloadCenter::new(bus, &runtime);
     let owner = center
         .begin(
             DownloadTaskKind::CatalogFile,

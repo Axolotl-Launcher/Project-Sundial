@@ -93,13 +93,27 @@ pub(crate) fn scan_instances(
 }
 
 #[test]
-fn app_exit_runs_worker_reaping_before_the_final_log_flush() {
-    let (reaped, reaped_rx) = mpsc::channel();
-    let reaper = std::thread::spawn(move || reaped.send(()).unwrap());
+fn app_exit_dispatches_shutdown_before_the_final_log_flush() {
+    let mut lifecycle = DesktopLifecycle::start().unwrap();
+    let events = lifecycle.events();
+    let reaper = lifecycle.begin_shutdown().unwrap();
     let (flushed, flushed_rx) = mpsc::channel();
 
-    finish_app_exit(Some(reaper), move || {
-        assert_eq!(reaped_rx.try_recv(), Ok(()));
+    finish_app_exit(reaper, move || {
+        assert_eq!(
+            events
+                .trace()
+                .iter()
+                .filter(|record| {
+                    record.event.kind.payload_type.ends_with("::LifecycleEvent")
+                        && matches!(
+                            record.outcome,
+                            axlauncher_event::TraceOutcome::Dispatched(_)
+                        )
+                })
+                .count(),
+            2
+        );
         flushed.send(()).unwrap();
     });
 

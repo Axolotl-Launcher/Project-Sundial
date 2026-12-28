@@ -5,6 +5,8 @@
 
 use std::future::Future;
 use std::num::NonZeroU16;
+use std::sync::Arc;
+use tokio_util::{sync::CancellationToken, task::AbortOnDropHandle};
 
 #[path = "desktop/accounts/service.rs"]
 pub mod accounts;
@@ -82,9 +84,110 @@ const EVENT_SCHEMA_VERSION: NonZeroU16 = NonZeroU16::MIN.saturating_add(1);
 
 /// The shared desktop runtime, for driving Core work from threads outside it.
 #[derive(Clone)]
-pub struct DesktopRuntime(tokio::runtime::Handle);
+pub struct DesktopRuntime(
+    tokio::runtime::Handle,
+    CancellationToken,
+    Arc<tokio::sync::RwLock<()>>,
+);
+
+#[derive(Debug, thiserror::Error)]
+pub enum BackgroundError {
+    #[error("Launcher is closing.")]
+    Closed,
+    #[error("Desktop background task failed: {0}")]
+    Failed(#[source] tokio::task::JoinError),
+}
 
 impl DesktopRuntime {
+    fn new(handle: &tokio::runtime::Handle) -> Self {
+        Self(handle.clone(), CancellationToken::new(), Arc::default())
+    }
+
+    fn close_background(&self) {
+        self.1.cancel();
+    }
+
+    fn spawn<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = T> + Send + 'static,
+    ) -> tokio::task::JoinHandle<T> {
+        self.0.spawn(work)
+    }
+
+    fn spawn_blocking<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> tokio::task::JoinHandle<T> {
+        self.0.spawn_blocking(work)
+    }
+
+    fn timeout<F: Future>(
+        &self,
+        deadline: std::time::Duration,
+        work: F,
+    ) -> tokio::time::Timeout<F> {
+        let _runtime = self.0.enter();
+        tokio::time::timeout(deadline, work)
+    }
+
+    async fn drain_local_reads(&self) {
+        drop(self.2.write().await);
+    }
+
+    /// Drives a disposable future that must stay on the caller's thread.
+    fn wait_local_background<T>(
+        &self,
+        operation: impl Future<Output = T>,
+    ) -> Result<T, BackgroundError> {
+        let _reader = self.2.try_read().map_err(|_| BackgroundError::Closed)?;
+        if self.1.is_cancelled() {
+            return Err(BackgroundError::Closed);
+        }
+        self.block_on(async {
+            tokio::select! {
+                biased;
+                () = self.1.cancelled() => Err(BackgroundError::Closed),
+                result = operation => Ok(result),
+            }
+        })
+    }
+
+    /// Runs disposable work on the shared executor. Closing the session or
+    /// dropping the caller cancels the task.
+    pub(crate) async fn background<T: Send + 'static>(
+        &self,
+        operation: impl Future<Output = T> + Send + 'static,
+    ) -> Result<T, BackgroundError> {
+        if self.1.is_cancelled() {
+            return Err(BackgroundError::Closed);
+        }
+        let stop = self.1.clone();
+        let task = AbortOnDropHandle::new(self.0.spawn(async move {
+            tokio::select! {
+                biased;
+                () = stop.cancelled() => Err(BackgroundError::Closed),
+                result = operation => Ok(result),
+            }
+        }));
+        match task.await {
+            Ok(result) => result,
+            Err(error) if error.is_cancelled() && self.1.is_cancelled() => {
+                Err(BackgroundError::Closed)
+            }
+            Err(error) => {
+                tracing::error!(%error, "desktop background task failed");
+                Err(BackgroundError::Failed(error))
+            }
+        }
+    }
+
+    fn wait_background<T: Send + 'static>(
+        &self,
+        operation: impl Future<Output = T> + Send + 'static,
+    ) -> Result<T, BackgroundError> {
+        futures::executor::block_on(self.background(operation))
+    }
+
     /// Drives `operation` to completion from a thread outside any async task.
     ///
     /// The future runs on the calling thread, while tasks it spawns, such as
@@ -97,7 +200,7 @@ impl DesktopRuntime {
 /// Drives `operation` from a blocking-pool thread of the shared runtime.
 fn on_current_runtime<T>(operation: impl Future<Output = T>) -> std::io::Result<T> {
     let runtime = tokio::runtime::Handle::try_current().map_err(std::io::Error::other)?;
-    Ok(DesktopRuntime(runtime).block_on(operation))
+    Ok(runtime.block_on(operation))
 }
 
 /// Drives one future in a test that has no desktop runtime of its own.
