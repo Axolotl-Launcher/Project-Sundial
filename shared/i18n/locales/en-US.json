@@ -1168,8 +1168,6 @@
   "seed-map.clear": "Clear",
   "seed-map.plan": "2D plan",
   "seed-map.reset": "Reset",
-  "seed-map.show-plan": "Show on map",
-  "seed-map.hide-plan": "Hide plan",
   "seed-map.portal": "Portal room",
   "seed-map.no-layout": "No layout available for this structure and version.",
   "seed-map.piece-model": "Piece bounds",

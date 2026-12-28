@@ -24,7 +24,7 @@ pub(super) fn fixture() -> Layout {
 }
 
 #[test]
-fn inspector_draws_both_modes_projects_into_map_and_closes() -> gpui::Result<()> {
+fn inspector_draws_both_modes_without_moving_the_map_and_closes() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let (handle, lab) = axlauncher_ui::test_window!(&app, |cx| {
         kit::init(cx);
@@ -33,6 +33,7 @@ fn inspector_draws_both_modes_projects_into_map_and_closes() -> gpui::Result<()>
         })
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
+    let camera = app.read(|cx| lab.read(cx).camera);
     let marker = Marker {
         kind: Feature::Stronghold,
         at: [-16, 25],
@@ -51,10 +52,9 @@ fn inspector_draws_both_modes_projects_into_map_and_closes() -> gpui::Result<()>
     window.run_until_parked();
     let first = window.update(|window, cx| {
         window.draw(cx).clear(cx);
-        let first = panel.read(cx).image.clone().unwrap();
+        let first = panel.read(cx).frame.as_ref().unwrap().image.clone();
         panel.update(cx, |panel, cx| {
             panel.orbit.plan = true;
-            panel.toggle_overlay(cx);
             panel.redraw(cx);
         });
         first
@@ -62,9 +62,10 @@ fn inspector_draws_both_modes_projects_into_map_and_closes() -> gpui::Result<()>
     window.run_until_parked();
     window.update(|window, cx| {
         window.draw(cx).clear(cx);
-        assert_eq!(lab.read(cx).camera.center, [-16., 25.]);
+        assert_eq!(lab.read(cx).camera.center, camera.center);
+        assert_eq!(lab.read(cx).camera.scale, camera.scale);
         assert_ne!(
-            panel.read(cx).image.as_ref().unwrap().as_bytes(0),
+            panel.read(cx).frame.as_ref().unwrap().image.as_bytes(0),
             first.as_bytes(0)
         );
         panel.update(cx, |panel, cx| panel.close(cx));
@@ -196,15 +197,8 @@ fn height_slider(window: &mut VisualTestContext) -> (gpui::Bounds<Pixels>, i32) 
             Some(crate::i18n::tr(cx, "seed-map.preview.slice-height"))
         );
         assert!(slider.visible());
-        let overlay = axlauncher_ui::ElementId::from("structure-overlay");
-        let button = nodes
-            .iter()
-            .find(|n| n.path().last() == Some(&overlay))
-            .unwrap()
-            .bounds();
         let track = slider.bounds();
-        assert!(track.size.width >= px(80.));
-        assert!(track.right() < button.left() || track.bottom() < button.top());
+        assert!(track.right() >= w.viewport_size().width - px(28.));
         (track, slider.numeric_value().unwrap() as i32)
     })
 }
@@ -218,7 +212,7 @@ fn height_slider_slices_while_dragging_and_resets_with_the_preview() -> gpui::Re
     let cut = || app.read(|cx| panel.read(cx).orbit.cut);
     let visible = || {
         app.read(|cx| {
-            let image = panel.read(cx).image.as_ref().unwrap();
+            let image = &panel.read(cx).frame.as_ref().unwrap().image;
             image
                 .as_bytes(0)
                 .unwrap()

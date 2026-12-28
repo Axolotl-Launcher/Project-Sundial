@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The map, the preview, pointer hit testing and keyboard navigation use the same pins.
+//! The preview, pointer hit testing and keyboard navigation use the same pins.
 
 use super::{HEIGHT, Orbit, Projection, WIDTH};
 use axlauncher_core::desktop::seed_map::{
@@ -24,17 +24,11 @@ pub(in crate::seed_map::details) enum Target {
 }
 
 #[derive(Clone, Copy)]
-pub(in crate::seed_map::details) struct Pin {
+pub(super) struct Pin {
     pub target: Target,
     pub at: [i32; 3],
     pub color: u32,
     pub selected: bool,
-}
-
-impl Pin {
-    pub fn map_width(self) -> f32 {
-        if self.selected { 10. } else { 6. }
-    }
 }
 
 fn visible(orbit: Orbit, part: usize, y: Option<i32>) -> bool {
@@ -62,7 +56,7 @@ fn landmark_color(kind: LandmarkKind) -> u32 {
     }
 }
 
-pub(in crate::seed_map::details) fn pins(layout: &Layout, orbit: Orbit) -> Vec<Pin> {
+pub(super) fn pins(layout: &Layout, orbit: Orbit) -> Vec<Pin> {
     match orbit.pins {
         Pins::Off => Vec::new(),
         Pins::Containers => {

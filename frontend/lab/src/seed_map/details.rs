@@ -18,10 +18,9 @@ use axlauncher_core::desktop::{
     seed_map::{Layout, Marker, Renderer, World},
 };
 use axlauncher_ui::{
-    App, AppContext, Context, Entity, EventEmitter, InputState, Pixels, Point, RenderImage,
-    SliderState, Window,
+    App, AppContext, Context, Entity, EventEmitter, InputState, Pixels, Point, SliderState, Window,
 };
-use projection::Orbit;
+use projection::{Orbit, Preview};
 use std::sync::Arc;
 
 /// The original details panel's tabs.
@@ -35,8 +34,6 @@ pub(super) enum Tab {
 
 enum Action {
     Focus(Option<usize>),
-    Overlay(bool),
-    Repaint,
     Close,
     Visited,
     Color(u32),
@@ -79,25 +76,11 @@ pub(super) struct Inspector {
     slice: Option<Entity<SliderState>>,
     drag: Option<(Point<Pixels>, Orbit, axlauncher_ui::MouseButton)>,
     preview: std::rc::Rc<std::cell::Cell<axlauncher_ui::Bounds<Pixels>>>,
-    image: Option<Arc<RenderImage>>,
+    frame: Option<Preview>,
     rendering: bool,
-    overlay: bool,
 }
 
 impl SeedMap {
-    fn show_projection(
-        &mut self,
-        enabled: bool,
-        marker: Marker,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if enabled {
-            self.camera.scale = self.camera.scale.min(1.);
-            self.center_on(marker.at, window, cx);
-        }
-    }
-
     /// Opens the structure inspector; the spawn point has no structure and uses the popup.
     pub(super) fn select_marker(
         &mut self,
@@ -171,8 +154,6 @@ impl SeedMap {
         let marker = panel.read(cx).marker;
         match *action {
             Action::Focus(index) => self.part_focus = index,
-            Action::Overlay(enabled) => self.show_projection(enabled, marker, window, cx),
-            Action::Repaint => (),
             Action::Close => {
                 self.details = None;
                 self.pin = None;
@@ -260,9 +241,8 @@ impl Inspector {
             slice: None,
             drag: None,
             preview: std::rc::Rc::default(),
-            image: None,
+            frame: None,
             rendering: false,
-            overlay: false,
         }
     }
 
@@ -275,16 +255,13 @@ impl Inspector {
     }
 
     fn discard_image(&mut self, cx: &mut App) {
-        if let Some(old) = self.image.take() {
-            cx.drop_image(old, None);
+        if let Some(old) = self.frame.take() {
+            cx.drop_image(old.image, None);
         }
     }
 
     fn redraw(&mut self, cx: &mut Context<'_, Self>) {
         self.hover = None;
-        if self.overlay {
-            cx.emit(Action::Repaint);
-        }
         cx.notify();
         let Some(layout) = self.layout.clone() else {
             return;
@@ -296,16 +273,16 @@ impl Inspector {
         let orbit = self.orbit;
         let job = cx.background_spawn(async move { projection::render(&layout, orbit) });
         cx.spawn(async move |view, cx| {
-            let image = job.await;
-            view.update(cx, |panel, cx| panel.present(orbit, image, cx))
+            let frame = job.await;
+            view.update(cx, |panel, cx| panel.present(orbit, frame, cx))
                 .unwrap_or_else(|error| tracing::debug!(%error,"Structure preview released"));
         })
         .detach();
     }
 
-    fn present(&mut self, orbit: Orbit, image: Arc<RenderImage>, cx: &mut Context<'_, Self>) {
+    fn present(&mut self, orbit: Orbit, frame: Preview, cx: &mut Context<'_, Self>) {
         self.discard_image(cx);
-        self.image = Some(image);
+        self.frame = Some(frame);
         self.rendering = false;
         if self.orbit != orbit {
             self.redraw(cx);
@@ -322,53 +299,6 @@ impl Inspector {
 
     fn close(&self, cx: &mut Context<'_, Self>) {
         cx.emit(Action::Close);
-    }
-
-    fn toggle_overlay(&mut self, cx: &mut Context<'_, Self>) {
-        self.overlay = !self.overlay;
-        cx.emit(Action::Overlay(self.overlay));
-        cx.notify();
-    }
-}
-
-impl Inspector {
-    pub(super) fn paint_plan(&self, camera: super::Camera, window: &mut Window) {
-        use axlauncher_ui::{BorderStyle, Bounds, fill, outline, rgba};
-        let Some(layout) = self.layout.as_ref().filter(|_| self.overlay) else {
-            return;
-        };
-        for (index, part) in layout
-            .parts
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| self.orbit.cut.is_none_or(|y| p.min[1] <= y))
-        {
-            let rect = Bounds::from_corners(
-                camera.screen([part.min[0], part.min[2]]),
-                camera.screen([part.max[0] + 1, part.max[2] + 1]),
-            );
-            let color = plan_color(part.portal, self.orbit.focus, index);
-            window.paint_quad(fill(rect, rgba(color)));
-            window.paint_quad(outline(rect, rgba(0xffffffdd), BorderStyle::default()));
-        }
-        for pin in projection::pins(layout, self.orbit) {
-            let [x, _, z] = pin.at;
-            let width = axlauncher_ui::px(pin.map_width());
-            let at = camera.screen([x, z]);
-            window.paint_quad(fill(
-                Bounds::centered_at(at, axlauncher_ui::size(width, width)),
-                rgba(pin.color << 8 | 0xff),
-            ));
-        }
-    }
-}
-
-fn plan_color(portal: bool, focus: Option<usize>, index: usize) -> u32 {
-    match focus {
-        Some(selected) if selected == index => 0xffdc4edf,
-        Some(_) => 0x4ac8ff22,
-        None if portal => 0xffb024c0,
-        None => 0x4ac8ff60,
     }
 }
 

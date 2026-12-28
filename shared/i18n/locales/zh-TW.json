@@ -1168,8 +1168,6 @@
   "seed-map.clear": "清除",
   "seed-map.plan": "2D 投影",
   "seed-map.reset": "重置",
-  "seed-map.show-plan": "投影到地圖",
-  "seed-map.hide-plan": "隱藏投影",
   "seed-map.portal": "傳送門房間",
   "seed-map.no-layout": "當前結構和版本暫無佈局資料。",
   "seed-map.piece-model": "部件範圍",

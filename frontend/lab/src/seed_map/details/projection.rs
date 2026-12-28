@@ -10,7 +10,8 @@ mod voxels;
 use axlauncher_core::desktop::seed_map::{Feature, Layout, Part};
 use axlauncher_ui::RenderImage;
 use image::{Frame, Rgba, RgbaImage};
-pub(super) use pins::{Pins, Target, landmarks, pin_at, pins};
+use pins::pins;
+pub(super) use pins::{Pins, Target, landmarks, pin_at};
 use std::sync::Arc;
 
 /// The preview renders at this size, in the original's 4:3 frame.
@@ -29,8 +30,7 @@ pub(super) enum Mode {
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct Orbit {
-    /// Only the initial view determines the frame. A drag changes the viewing
-    /// direction around that frame's centre, even after a pan.
+    /// Only the initial view determines the fit, so rotating never changes scale.
     pub home: [f32; 2],
     pub yaw: f32,
     pub pitch: f32,
@@ -173,11 +173,15 @@ impl Projection {
 }
 
 /// Moves the pivot so the structure follows a drag of delta preview pixels.
-/// Rotation and zoom then turn around the new view centre.
 pub(super) fn panned(layout: &Layout, orbit: Orbit, delta: [f32; 2]) -> [f64; 3] {
     let projection = Projection::new(layout, orbit);
     let shift = projection.pan_delta(delta);
     std::array::from_fn(|axis| orbit.pan[axis] - shift[axis])
+}
+
+pub(super) struct Preview {
+    pub image: Arc<RenderImage>,
+    pub rotation_pan: [f64; 3],
 }
 
 struct Surface {
@@ -187,6 +191,19 @@ struct Surface {
 }
 
 impl Surface {
+    /// Moving along the viewing ray leaves the orthographic image unchanged.
+    /// Keep the previous depth if the centre looks through a gap.
+    fn rotation_pan(&self, orbit: Orbit) -> [f64; 3] {
+        let depth = self.depth[((HEIGHT / 2) * WIDTH + WIDTH / 2) as usize];
+        if !depth.is_finite() {
+            return orbit.pan;
+        }
+        let distance = (depth - EXTENT[2] as f32 / 2.) / self.projection.scale;
+        std::array::from_fn(|i| {
+            orbit.pan[i] + f64::from(self.projection.axes[i][2]) * f64::from(distance)
+        })
+    }
+
     fn cuboid(&mut self, min: [i32; 3], max: [i32; 3], color: [u8; 3], outline: bool) {
         let origin = self.projection.project_offset(min, 0.);
         let edges = self.projection.edges(min, max);
@@ -281,7 +298,7 @@ fn face(
         }
     }
 }
-pub(super) fn render(layout: &Layout, orbit: Orbit) -> Arc<RenderImage> {
+pub(super) fn render(layout: &Layout, orbit: Orbit) -> Preview {
     let mut surface = Surface {
         projection: Projection::new(layout, orbit),
         pixels: RgbaImage::new(WIDTH, HEIGHT),
@@ -324,7 +341,10 @@ pub(super) fn render(layout: &Layout, orbit: Orbit) -> Arc<RenderImage> {
     for pin in pins(layout, orbit) {
         pins::paint(&mut surface.pixels, &surface.projection, pin);
     }
-    Arc::new(RenderImage::new(vec![Frame::new(surface.pixels)]))
+    Preview {
+        rotation_pan: surface.rotation_pan(orbit),
+        image: Arc::new(RenderImage::new(vec![Frame::new(surface.pixels)])),
+    }
 }
 
 #[cfg(test)]

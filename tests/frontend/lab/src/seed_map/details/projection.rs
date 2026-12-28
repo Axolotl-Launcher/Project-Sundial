@@ -32,7 +32,7 @@ fn plan_depth_and_cut_follow_world_height() {
         partial: false,
     };
     let center = |orbit| {
-        let image = render(&layout, orbit);
+        let image = render(&layout, orbit).image;
         let index = ((HEIGHT / 2) * WIDTH + WIDTH / 2) as usize * 4;
         image.as_bytes(0).unwrap()[index..index + 4].to_vec()
     };
@@ -49,8 +49,8 @@ fn plan_depth_and_cut_follow_world_height() {
         [60, 50, 40, 255]
     );
     assert_ne!(
-        render(&layout, Orbit::default()).as_bytes(0),
-        render(&layout, plan).as_bytes(0)
+        render(&layout, Orbit::default()).image.as_bytes(0),
+        render(&layout, plan).image.as_bytes(0)
     );
 }
 
@@ -214,6 +214,60 @@ fn assert_fixed_anchor(first: &Projection, second: &Projection, pointer: [f32; 2
     for (a, b) in at_pointer(first).into_iter().zip(at_pointer(second)) {
         assert!((a - b).abs() < 0.0001);
     }
+}
+
+#[test]
+fn off_center_drag_keeps_the_visible_surface_at_the_view_center() -> gpui::Result<()> {
+    use super::super::tests::{chamber_window, draw, trial};
+    use gpui::{Modifiers, MouseButton, TestAppContext, point, px, size};
+
+    let mut layout = trial();
+    layout.parts.truncate(1);
+    layout.parts[0].min = [-10, -5, -20];
+    layout.parts[0].max = [10, 5, 20];
+    // Both blocks project to the middle after panning. Only the near face is visible.
+    layout.blocks[0].at = [2, 0, 15];
+    layout.blocks.push(Block {
+        at: [2, 0, -10],
+        ..layout.blocks[0]
+    });
+    let app = TestAppContext::single();
+    let (mut window, panel) = chamber_window(&app, layout, None)?;
+    window.simulate_resize(size(px(420.), px(920.)));
+    window.update(|_, cx| {
+        panel.update(cx, |view, cx| {
+            view.orbit = Orbit {
+                pan: [2., 0., 0.],
+                zoom: 4.,
+                pins: Pins::Off,
+                ..Orbit::facing(0., 0.)
+            };
+            view.redraw(cx);
+        });
+    });
+    draw(&mut window);
+    let camera = || {
+        app.read(|cx| {
+            let view = panel.read(cx);
+            Projection::new(view.layout.as_deref().unwrap(), view.orbit)
+        })
+    };
+    let start = app.read(|cx| panel.read(cx).preview.get().center()) + point(px(90.), px(-30.));
+    let scale = camera().scale;
+    let modifiers = Modifiers::default();
+    window.simulate_mouse_down(start, MouseButton::Left, modifiers);
+    for (x, y) in [(42., 0.), (-20., 19.), (4., -32.)] {
+        window.simulate_mouse_move(start + point(px(x), px(y)), MouseButton::Left, modifiers);
+        draw(&mut window);
+        let view = camera();
+        assert_eq!(view.scale, scale);
+        for (a, b) in view.center.into_iter().zip([2.5, 0.5, 16.]) {
+            assert!((a - b).abs() < 0.001, "pivot {:?}", view.center);
+        }
+    }
+    window.simulate_mouse_up(start, MouseButton::Left, modifiers);
+    app.quit();
+    Ok(())
 }
 
 #[test]

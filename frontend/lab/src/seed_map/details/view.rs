@@ -12,7 +12,7 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, AppContext, Context, CursorStyle, Entity, IntoElement, Label,
     MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, QuietTabs, ScrollEvent, Slider,
-    SliderEvent, SliderState, Window, div, h_flex, img, px, secondary_button, v_flex,
+    SliderEvent, SliderState, Window, div, h_flex, img, secondary_button, v_flex,
 };
 
 /// The preview texture width, independent of the displayed size.
@@ -24,7 +24,15 @@ const CLICK_SLOP: f32 = 4.;
 
 impl Inspector {
     fn start(&mut self, event: &MouseDownEvent, _: &mut Window, _: &mut Context<'_, Self>) {
-        self.drag = Some((event.position, self.orbit, event.button));
+        let mut orbit = self.orbit;
+        if event.button == MouseButton::Left
+            && !orbit.plan
+            && !self.rendering
+            && let Some(frame) = &self.frame
+        {
+            orbit.pan = frame.rotation_pan;
+        }
+        self.drag = Some((event.position, orbit, event.button));
     }
 
     /// Primary drag orbits (or pans the plan view); secondary drag pans.
@@ -46,6 +54,7 @@ impl Inspector {
             // the model once. Derive every pose from the mouse-down snapshot.
             let height = f32::from(self.preview.get().size.height).max(1.);
             let radians = std::f32::consts::TAU / height;
+            self.orbit.pan = orbit.pan;
             self.orbit.yaw = orbit.yaw - dx * radians;
             self.orbit.pitch = (orbit.pitch + dy * radians).clamp(-1.56, 1.56);
         }
@@ -211,8 +220,8 @@ impl Inspector {
             )
             .child(self.size_probe())
             .on_hover(cx.listener(|this, over: &bool, _, cx| this.leave_preview(*over, cx)))
-            .when_some(self.image.clone(), |view, image| {
-                view.child(img(image).absolute().inset_0().size_full())
+            .when_some(self.frame.as_ref(), |view, frame| {
+                view.child(img(frame.image.clone()).absolute().inset_0().size_full())
             })
             .children(self.hover_card(cx));
         h_flex()
@@ -273,40 +282,30 @@ impl Inspector {
         });
     }
 
-    fn slice_controls(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let overlay = secondary_button("structure-overlay", false, cx)
-            .label(tr(
-                cx,
-                if self.overlay {
-                    "seed-map.hide-plan"
-                } else {
-                    "seed-map.show-plan"
-                },
-            ))
-            .on_click(cx.listener(|this, _, _, cx| this.toggle_overlay(cx)));
-        h_flex()
-            .w_full()
-            .gap_3()
-            .flex_wrap()
-            .when_some(self.slice.as_ref(), |row, slider| {
-                let state = slider.read(cx);
-                let y = state.value().end() as i32;
-                row.child(
+    fn slice_controls(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+        let slider = self.slice.as_ref()?;
+        let state = slider.read(cx);
+        let y = state.value().end() as i32;
+        Some(
+            h_flex()
+                .w_full()
+                .pr_2()
+                .gap_3()
+                .child(
                     Label::new(format!("Y ≤ {y}"))
                         .text_sm()
                         .w_16()
                         .flex_shrink_0(),
                 )
                 .child(
-                    div().flex_1().min_w(px(80.)).child(
+                    div().flex_1().min_w_0().child(
                         Slider::new(slider)
                             .disabled(state.min_value() == state.max_value())
                             .accessibility_label(tr(cx, "seed-map.preview.slice-height")),
                     ),
                 )
-            })
-            .child(overlay)
-            .into_any_element()
+                .into_any_element(),
+        )
     }
 
     pub(super) fn layout_controls(
@@ -332,7 +331,7 @@ impl Inspector {
                     .text_xs()
                     .text_color(cx.theme().muted_foreground),
             )
-            .child(self.slice_controls(cx))
+            .children(self.slice_controls(cx))
             .child(actions)
             .into_any_element()
     }
