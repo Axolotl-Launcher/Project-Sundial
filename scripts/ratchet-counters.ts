@@ -145,8 +145,9 @@ export function desktopRawRuntimeWaits(snapshot: RepositorySnapshot): MetricValu
   return callsOutside(snapshot, ["backend/core/src/", FRONTEND_APP, HOST_ENTRY],
     CALL + String.raw`block_on\s*(?:::<[^>]*>\s*)?\(`,
     new Map([
-      [DESKTOP_CORE, ["drive_on_handle", "on_test_runtime", "wait_background"]],
-      [DESKTOP_LIFECYCLE, ["drain"]],
+      [DESKTOP_CORE, ["drive_owner_work", "on_current_runtime", "on_test_runtime"]],
+      [DESKTOP_LIFECYCLE, ["Dispatch::drain"]],
+      ["backend/core/src/desktop/events/content/adapters.rs", ["run_remote"]],
     ]));
 }
 
@@ -165,13 +166,14 @@ export function desktopHandleHookBypasses(snapshot: RepositorySnapshot): MetricV
 
 export function shutdownOwnersMissingDeadlines(snapshot: RepositorySnapshot): MetricValue {
   const owners = [
-    [DESKTOP_LIFECYCLE, "join", "recv_timeout"],
-    [DESKTOP_LIFECYCLE, "drain", "shutdown_timeout"],
+    [DESKTOP_LIFECYCLE, "DesktopShutdown::join", "recv_timeout"],
+    [DESKTOP_LIFECYCLE, "Dispatch::drain", "shutdown_timeout"],
     ["backend/owners/minecraft/accounts/src/runtime.rs", "thread_main", "shutdown_timeout"],
   ] as const;
   const offenders: Offender[] = [];
   for (const [path, owner, method] of owners) {
     if (!snapshot.has(path)) {
+      offenders.push({ path, detail: `${owner} file is missing` });
       continue;
     }
     const text = snapshot.strippedRust(path);
@@ -261,10 +263,28 @@ function braceRange(
 
 function functionRange(
   lines: readonly string[],
-  name: string,
+  qualifiedName: string,
 ): readonly [number, number] | undefined {
+  const separator = qualifiedName.indexOf("::");
+  const implementation = separator < 0 ? undefined : qualifiedName.slice(0, separator);
+  const name = separator < 0 ? qualifiedName : qualifiedName.slice(separator + 2);
   const signature = new RegExp(`\\bfn\\s+${name}\\s*[(<]`);
-  const start = lines.findIndex((line) => signature.test(line));
+  const implementations: (readonly [number, number])[] = [];
+  if (implementation !== undefined) {
+    const header = new RegExp(`\\bimpl(?:<[^>]*>)?\\s+${implementation}\\b`);
+    for (let index = 0; index < lines.length; index += 1) {
+      if (!header.test(lines[index] ?? EMPTY_STRING)) {
+        continue;
+      }
+      const range = braceRange(lines, index);
+      if (range !== undefined) {
+        implementations.push(range);
+      }
+    }
+  }
+  const start = lines.findIndex((line, index) => signature.test(line)
+    && (implementation === undefined
+      || implementations.some(([first, last]) => index + 1 >= first && index + 1 <= last)));
   return start < 0 ? undefined : braceRange(lines, start);
 }
 
