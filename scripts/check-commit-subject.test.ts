@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import type { SpawnSyncReturns } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -78,6 +80,41 @@ void test("skips generated merge commits in a pull request range", () => {
 
     const result = check(cwd, ["--range", "main", "HEAD"]);
     assert.equal(result.status, 0, result.stderr);
+  });
+});
+
+void test("rejects a literal trailing carriage return in a stored commit subject", () => {
+  withRepository((cwd) => {
+    const head = execFileSync("git", ["commit-tree", git(cwd, "rev-parse", "HEAD^{tree}"), "-p", "HEAD"], {
+      cwd, input: "feat: add a change\r\n\nBody\n", encoding: "utf8",
+    }).trim();
+    for (const mode of ["--range", "--main-range"]) {
+      const result = check(cwd, [mode, "main", head]);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /printable ASCII/);
+    }
+  });
+});
+
+void test("validates an edited commit message and allows a pending merge", () => {
+  withRepository((cwd) => {
+    const file = join(cwd, "COMMIT_EDITMSG");
+    git(cwd, "config", "core.commentChar", ";");
+    writeFileSync(file, "; instructions\r\n\r\nfix: correct a typo\r\n\r\nBody.\r\n");
+    const valid = check(cwd, ["--message-file", file]);
+    assert.equal(valid.status, 0, valid.stderr);
+
+    writeFileSync(file, "Merge topic\n");
+    const invalid = check(cwd, ["--message-file", file]);
+    assert.equal(invalid.status, 1);
+    assert.match(invalid.stderr, /Commit subject must match/);
+
+    git(cwd, "switch", "--quiet", "-c", "topic", "main");
+    commit(cwd, "feat: add a topic change");
+    git(cwd, "switch", "--quiet", "change");
+    git(cwd, "merge", "--quiet", "--no-ff", "--no-commit", "topic");
+    const merge = check(cwd, ["--message-file", file]);
+    assert.equal(merge.status, 0, merge.stderr);
   });
 });
 
