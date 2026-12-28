@@ -5,6 +5,7 @@
 
 use std::future::Future;
 use std::num::NonZeroU16;
+use std::sync::Arc;
 use tokio_util::{sync::CancellationToken, task::AbortOnDropHandle};
 
 #[path = "desktop/accounts/service.rs"]
@@ -86,7 +87,7 @@ const EVENT_SCHEMA_VERSION: NonZeroU16 = NonZeroU16::MIN.saturating_add(1);
 pub struct DesktopRuntime(
     tokio::runtime::Handle,
     CancellationToken,
-    std::sync::Arc<tokio::sync::RwLock<()>>,
+    Arc<tokio::sync::RwLock<()>>,
 );
 
 #[derive(Debug, thiserror::Error)]
@@ -99,7 +100,7 @@ pub enum BackgroundError {
 
 impl DesktopRuntime {
     fn new(handle: &tokio::runtime::Handle) -> Self {
-        Self(handle.clone(), CancellationToken::new(), Default::default())
+        Self(handle.clone(), CancellationToken::new(), Arc::default())
     }
 
     fn close_background(&self) {
