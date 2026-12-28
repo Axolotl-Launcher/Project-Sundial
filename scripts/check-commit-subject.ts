@@ -11,6 +11,7 @@
 // their generated `Merge ...` subjects do not describe authored changes.
 
 import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -35,7 +36,7 @@ const MAX_OUTPUT = 67_108_864;
 const NODE_ARGUMENT_OFFSET = 2;
 const TITLE_ARGUMENTS = 2;
 const RANGE_ARGUMENTS = 3;
-const NOT_FOUND = -1;
+const COMMIT_FIELDS = 2;
 
 interface CommitSubject {
   readonly sha: string;
@@ -75,20 +76,39 @@ function subjectProblem(subject: string, allowSquashSuffix: boolean): string | u
 }
 
 function commitSubjects(base: string, head: string): CommitSubject[] {
-  const output = git(["log", "--reverse", "--no-merges", "--format=%h%x00%s", `${base}..${head}`, "--"]);
-  if (output.trim() === "") return [];
-  return output.split("\n").flatMap((line) => {
-    const record = line.replace(/\r$/u, "");
-    if (record.trim() === "") return [];
-    const separator = record.indexOf("\0");
-    if (separator === NOT_FOUND) {
-      throw new Error(`Unexpected git log record: ${record}`);
+  // %s trims trailing control characters before they can be validated.
+  const output = git([
+    "log", "--reverse", "--no-merges", "--no-show-signature", "-z",
+    "--format=%h%x00%B", `${base}..${head}`, "--",
+  ]);
+  const fields = output.split("\0");
+  if (fields.pop() !== "" || fields.length % COMMIT_FIELDS !== 0) {
+    throw new Error("Unexpected git log record");
+  }
+  const commits: CommitSubject[] = [];
+  for (let index = 0; index < fields.length; index += COMMIT_FIELDS) {
+    const sha = fields[index];
+    const message = fields[index + 1];
+    if (sha === undefined || !/^[0-9a-f]+$/u.test(sha) || message === undefined) {
+      throw new Error("Unexpected git log record");
     }
-    return [{
-      sha: record.slice(0, separator),
-      subject: record.slice(separator + 1),
-    }];
+    commits.push({ sha, subject: message.split("\n", 1)[0] ?? "" });
+  }
+  return commits;
+}
+
+function checkMessageFile(path: string): number {
+  if (existsSync(git(["rev-parse", "--git-path", "MERGE_HEAD"]).trimEnd())) return 0;
+  const message = readFileSync(path, "utf8");
+  const cleaned = execFileSync("git", ["stripspace", "--strip-comments"], {
+    input: message, encoding: "utf8",
   });
+  const subject = cleaned.split("\n", 1)[0] ?? "";
+  if (subject === "") return 0;
+  const problem = subjectProblem(subject, false);
+  if (problem === undefined) return 0;
+  console.error(`Commit subject ${problem}\nExample: fix(scope): Correct the behavior`);
+  return 1;
 }
 
 function checkTitle(title: string): number {
@@ -137,6 +157,9 @@ function checkRange(base: string, head: string, allowSquashSuffix: boolean): num
 
 function main(argv: readonly string[]): number {
   const [argument, first, second] = argv;
+  if (argument === "--message-file" && first !== undefined && argv.length === TITLE_ARGUMENTS) {
+    return checkMessageFile(first);
+  }
   if (argument === "--title" && first !== undefined && argv.length === TITLE_ARGUMENTS) {
     return checkTitle(first);
   }
@@ -151,7 +174,7 @@ function main(argv: readonly string[]): number {
   }
 
   console.error(
-    "usage: check-commit-subject.ts --title <title> | " +
+    "usage: check-commit-subject.ts --title <title> | --message-file <path> | " +
     "--range <base> <head> | --main-range <base> <head>",
   );
   return 1;
