@@ -18,6 +18,7 @@ mod banner;
 mod browser;
 mod cards;
 mod cube_cover;
+mod recovery;
 pub(super) mod screenshot_images;
 mod settings;
 mod toolbar;

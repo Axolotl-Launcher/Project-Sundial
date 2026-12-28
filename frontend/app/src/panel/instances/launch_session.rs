@@ -177,9 +177,7 @@ impl RootView {
             return;
         }
         if let Err(error) = cx.update_window(window, |_, window, cx| {
-            RootView::update_root(view, cx, |view, cx| {
-                view.show_crash_report(directory, window, cx)
-            });
+            Self::update_root(view, cx, |v, cx| v.show_crash_report(directory, window, cx));
         }) {
             tracing::debug!(%error, "Launch window closed before the crash report arrived");
         }

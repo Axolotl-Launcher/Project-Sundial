@@ -39,30 +39,30 @@ pub struct LogPreview {
 impl RunReport {
     /// Only use the files captured for this attempt, never a newer log on disk.
     pub fn log_previews(&self) -> Vec<LogPreview> {
-        let primary = self.analysis.primary.as_ref();
         self.entries
             .iter()
-            .filter_map(|entry| {
-                let name = entry.name.strip_prefix("logs/")?;
-                if entry.content.trim().is_empty() {
-                    return None;
-                }
-                // A terminal exception can originate in several files. A line number
-                // alone is not sufficient to identify its source.
-                let evidence_line = primary.and_then(|finding| {
-                    let evidence = finding.evidence.first()?;
-                    let index = evidence.line.checked_sub(1)?;
-                    let line = entry.content.lines().nth(index)?;
-                    let needle = evidence.text.trim().trim_end_matches(':');
-                    (!needle.is_empty() && line.contains(needle)).then_some(evidence.line)
-                });
-                Some(LogPreview {
-                    name: name.to_owned(),
-                    text: self.redact_text(&entry.content),
-                    evidence_line,
-                })
-            })
+            .filter_map(|entry| self.preview(&entry.name, &entry.content))
             .collect()
+    }
+
+    fn preview(&self, name: &str, content: &str) -> Option<LogPreview> {
+        let name = name.strip_prefix("logs/")?;
+        if content.trim().is_empty() {
+            return None;
+        }
+        Some(LogPreview {
+            name: name.to_owned(),
+            text: self.redact_text(content),
+            evidence_line: self.evidence_line(content),
+        })
+    }
+
+    fn evidence_line(&self, content: &str) -> Option<usize> {
+        // Several snapshots can contain the same line number.
+        let evidence = self.analysis.primary.as_ref()?.evidence.first()?;
+        let line = content.lines().nth(evidence.line.checked_sub(1)?)?;
+        let needle = evidence.text.trim().trim_end_matches(':');
+        (!needle.is_empty() && line.contains(needle)).then_some(evidence.line)
     }
 
     /// Use the same session-specific masking for diagnostic excerpts and logs.

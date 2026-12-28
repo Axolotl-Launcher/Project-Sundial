@@ -146,7 +146,7 @@ fn more(guide: &Guide, report: Arc<RunReport>, cx: &App) -> AnyElement {
             )
             .item(
                 QuietMenuItem::new(tr(cx, "log-share.history"))
-                    .icon(DesignIcon::History)
+                    .icon(DesignIcon::Clock)
                     .on_click(share::open_history),
             )
         },

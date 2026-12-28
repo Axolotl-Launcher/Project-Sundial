@@ -57,9 +57,10 @@ impl Reader {
         });
         cx.spawn(async move |view, cx| {
             let files = task.await;
-            if let Err(error) = view.update(cx, |view, cx| view.loaded(files, cx)) {
-                tracing::debug!(%error,"Crash guide closed before logs were ready");
-            }
+            view.update(cx, |view, cx| view.loaded(files, cx))
+                .unwrap_or_else(
+                    |error| tracing::debug!(%error, "Crash guide closed before logs were ready"),
+                );
         })
         .detach();
         reader
@@ -67,12 +68,8 @@ impl Reader {
 
     fn empty(window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(tr(cx, "crash.search")));
-        cx.subscribe(&input, |this, _, event, cx| {
-            if matches!(event, InputEvent::Change) {
-                this.filter(cx);
-            }
-        })
-        .detach();
+        cx.subscribe(&input, |this, _, event, cx| this.input_changed(event, cx))
+            .detach();
         Self {
             files: Vec::new(),
             selected: 0,
@@ -81,6 +78,12 @@ impl Reader {
             visible: Vec::new(),
             scroll: UniformListScrollHandle::new(),
             loading: true,
+        }
+    }
+
+    fn input_changed(&mut self, event: &InputEvent, cx: &mut Context<'_, Self>) {
+        if matches!(event, InputEvent::Change) {
+            self.filter(cx);
         }
     }
 
@@ -134,24 +137,17 @@ impl Reader {
                 .child(file.name.clone())
                 .into_any_element();
         }
-        quiet_dropdown(trigger, Anchor::TopLeft, false, move |mut menu, _, _| {
-            for (i, name) in names.iter().enumerate() {
-                let view = view.clone();
-                menu = menu.item(
-                    QuietMenuItem::new(name.clone())
-                        .checked(i == selected)
-                        .on_click(move |_, cx| {
-                            if let Err(error) = view.update(cx, |reader, cx| {
-                                reader.selected = i;
-                                reader.filter(cx);
-                            }) {
-                                tracing::debug!(%error,"Log picker closed");
-                            }
-                        }),
-                );
-            }
-            menu
+        quiet_dropdown(trigger, Anchor::TopLeft, false, move |menu, _, _| {
+            source_menu(menu, &names, selected, &view)
         })
+    }
+
+    fn toggle_search(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.searching = !self.searching;
+        if self.searching {
+            self.input.read(cx).focus_handle(cx).focus(window, cx);
+        }
+        self.filter(cx);
     }
 
     fn toolbar(&self, file: &File, cx: &Context<'_, Self>) -> Div {
@@ -161,13 +157,7 @@ impl Reader {
             tr(cx, "crash.search"),
             cx,
         )
-        .on_click(cx.listener(|reader, _, window, cx| {
-            reader.searching = !reader.searching;
-            if reader.searching {
-                reader.input.read(cx).focus_handle(cx).focus(window, cx);
-            }
-            reader.filter(cx);
-        }));
+        .on_click(cx.listener(|reader, _, window, cx| reader.toggle_search(window, cx)));
         let copy = library::icon_button("crash-copy", DesignIcon::Copy, tr(cx, "crash.copy"), cx)
             .disabled(self.visible.is_empty())
             .on_click(cx.listener(|reader, _, window, cx| {
@@ -261,6 +251,32 @@ impl Reader {
                 .tooltip(move |window, cx| quiet_tooltip(line.clone(), window, cx))
                 .into_any_element(),
         )
+    }
+}
+
+fn source_menu(
+    mut menu: axlauncher_ui::QuietMenu,
+    names: &[String],
+    selected: usize,
+    view: &axlauncher_ui::WeakEntity<Reader>,
+) -> axlauncher_ui::QuietMenu {
+    for (i, name) in names.iter().enumerate() {
+        let view = view.clone();
+        menu = menu.item(
+            QuietMenuItem::new(name.clone())
+                .checked(i == selected)
+                .on_click(move |_, cx| select_source(&view, i, cx)),
+        );
+    }
+    menu
+}
+
+fn select_source(view: &axlauncher_ui::WeakEntity<Reader>, i: usize, cx: &mut App) {
+    if let Err(error) = view.update(cx, |reader, cx| {
+        reader.selected = i;
+        reader.filter(cx);
+    }) {
+        tracing::debug!(%error, "Log picker closed");
     }
 }
 

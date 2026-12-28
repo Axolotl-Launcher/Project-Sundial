@@ -48,7 +48,7 @@ pub(super) fn show(
                 .border_l_1()
                 .border_color(cx.theme().border)
                 .gap_4()
-                .child(steps::checklist(&guide, window, cx))
+                .child(checklist(&guide, window, cx))
                 .child(actions::buttons(&guide, window, cx));
             body.child(
                 h_flex()
@@ -61,30 +61,43 @@ pub(super) fn show(
                     .child(right),
             )
         } else {
-            let selected = tab.clone();
-            let tabs = QuietTabs::segmented("crash-tabs")
-                .tab(None, tr(cx, "crash.diagnosis"))
-                .tab(None, tr(cx, "crash.guide"))
-                .selected_index(tab.get())
-                .on_change(move |index, window, _| {
-                    selected.set(*index);
-                    window.refresh();
-                });
-            let page = v_flex()
-                .h(height)
-                .min_w_0()
-                .debug_selector(|| "crash-tab-body".into());
-            let page = if tab.get() == 0 {
-                page.child(diagnosis(&guide, reader.clone(), cx))
-            } else {
-                page.child(steps::checklist(&guide, window, cx))
-            };
-            body.child(tabs)
-                .child(page)
-                .child(actions::buttons(&guide, window, cx))
+            body.child(pages(&guide, reader.clone(), &tab, height, window, cx))
         };
         dialog.width(width).on_ok(|_, _, _| false).child(body)
     });
+}
+
+fn pages(
+    guide: &Guide,
+    reader: Option<Entity<Reader>>,
+    tab: &Rc<Cell<usize>>,
+    height: axlauncher_ui::Pixels,
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let selected = tab.clone();
+    let tabs = QuietTabs::segmented("crash-tabs")
+        .tab(None, tr(cx, "crash.diagnosis"))
+        .tab(None, tr(cx, "crash.guide"))
+        .selected_index(tab.get())
+        .on_change(move |index, window, _| {
+            selected.set(*index);
+            window.refresh();
+        });
+    let page = v_flex()
+        .h(height)
+        .min_w_0()
+        .debug_selector(|| "crash-tab-body".into());
+    let page = if tab.get() == 0 {
+        page.child(diagnosis(guide, reader, cx))
+    } else {
+        page.child(checklist(guide, window, cx))
+    };
+    v_flex()
+        .gap_3()
+        .child(tabs)
+        .child(page)
+        .child(actions::buttons(guide, window, cx))
 }
 
 fn diagnosis(guide: &Guide, reader: Option<Entity<Reader>>, cx: &App) -> Div {
@@ -157,7 +170,11 @@ fn advice(guide: &Guide, cx: &App) -> impl IntoElement + use<> {
     scroll_panel("crash-advice", body)
 }
 
-pub(super) fn scroll_panel(id: &'static str, body: Div) -> impl IntoElement + use<> {
+fn checklist(guide: &Guide, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
+    scroll_panel("crash-checklist", steps::checklist(guide, window, cx))
+}
+
+fn scroll_panel(id: &'static str, body: Div) -> impl IntoElement + use<> {
     body.id(id).overflow_y_scrollbar()
 }
 

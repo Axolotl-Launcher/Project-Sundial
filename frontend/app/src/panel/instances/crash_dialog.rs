@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{RootView, loader_kind, loader_label};
 use crate::i18n::tr;
 use axlauncher_core::desktop::launching::{CrashKind, GameTermination, StartupFailure};
 use axlauncher_core::desktop::{DesktopRuntime, diagnostics};
@@ -10,7 +9,6 @@ use axlauncher_core::desktop::{
     launching::{LaunchFailureKind, LaunchOutcome},
 };
 use axlauncher_ui::{App, Button, ElementId, Global, Window, compact_secondary_button};
-use axlauncher_ui::{Context, NotificationType, WindowExt, quiet_toast};
 use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
@@ -30,104 +28,14 @@ fn log_share_runtime(cx: &App) -> DesktopRuntime {
     cx.global::<LogShareRuntime>().0.clone()
 }
 
-impl RootView {
-    pub(super) fn has_crash_report(&self, directory: &Path) -> bool {
-        self.crash_reports.contains_key(directory)
-    }
-
-    pub(in crate::panel) fn show_crash_report(
-        &self,
-        directory: &Path,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let Some(attempt) = self.crash_reports.get(directory) else {
-            return;
-        };
-        let Some((version, launch)) = self.launches.get(directory) else {
-            return;
-        };
-        let entry = self.instances.find(directory);
-        let label = entry.map_or_else(
-            || version.clone(),
-            |entry| {
-                let base = entry.game().and_then(|game| game.base()).unwrap_or(version);
-                format!(
-                    "{} · {base} · {}",
-                    entry.name(),
-                    loader_label(loader_kind(entry))
-                )
-            },
-        );
-        let reason = launch.message(crate::i18n::language(cx)).into_owned();
-
-        let guide = Guide {
-            label,
-            reason,
-            attempt: attempt.clone(),
-            action: self.guide_actions(directory, attempt, cx),
-            report: attempt.scope.and_then(diagnostics::report),
-        };
-        view::open(guide, window, cx);
-    }
-
-    fn guide_actions(
-        &self,
-        directory: &Path,
-        attempt: &Attempt,
-        cx: &Context<'_, Self>,
-    ) -> Handler {
-        let id = self.instances.find(directory).map(|entry| entry.id());
-        let path = directory.to_owned();
-        let progress = attempt.completed.clone();
-        let root = cx.weak_entity();
-        Rc::new(move |action: Action, window: &mut Window, cx: &mut App| {
-            Self::update_root(&root, cx, |view, cx| {
-                let current = view.instances.find(&path).filter(|e| Some(e.id()) == id);
-                if view
-                    .crash_reports
-                    .get(&path)
-                    .is_none_or(|a| !Rc::ptr_eq(&progress, &a.completed))
-                    || current.is_none_or(|e| match view.launch_block(e, cx) {
-                        Some(super::LaunchBlock::Busy) => true,
-                        Some(super::LaunchBlock::MissingVersion) => matches!(action, Action::Retry),
-                        None => false,
-                    })
-                {
-                    window.push_notification(
-                        quiet_toast(
-                            NotificationType::Error,
-                            tr(cx, "crash.unavailable").to_owned(),
-                            cx,
-                        ),
-                        cx,
-                    );
-                    return;
-                }
-                match action {
-                    Action::Retry => {
-                        window.close_dialog(cx);
-                        view.launch(&path, window, cx);
-                    }
-                    Action::Settings => view.open_instance_settings(&path, window, cx),
-                    Action::Mods => {
-                        window.close_dialog(cx);
-                        view.open_tile(&path, false, window, cx);
-                    }
-                }
-            })
-        })
-    }
-}
-
 #[derive(Clone, Copy)]
-enum Action {
+pub(super) enum Action {
     Retry,
     Settings,
     Mods,
 }
 
-type Handler = Rc<dyn Fn(Action, &mut Window, &mut App)>;
+pub(super) type Handler = Rc<dyn Fn(Action, &mut Window, &mut App)>;
 
 #[derive(Clone)]
 pub(in crate::panel) struct Attempt {
@@ -143,6 +51,28 @@ impl Attempt {
             outcome,
             completed: Rc::new(Cell::new([false; 3])),
         }
+    }
+
+    pub(super) fn same_attempt(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.completed, &other.completed)
+    }
+
+    pub(super) fn open(
+        &self,
+        label: String,
+        reason: String,
+        action: Handler,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let guide = Guide {
+            label,
+            reason,
+            action,
+            attempt: self.clone(),
+            report: self.scope.and_then(diagnostics::report),
+        };
+        view::open(guide, window, cx);
     }
 
     fn startup(&self) -> bool {

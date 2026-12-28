@@ -41,11 +41,7 @@ fn plan(guide: &Guide) -> [&'static str; 3] {
     ]
 }
 
-pub(super) fn checklist(
-    guide: &Guide,
-    window: &mut Window,
-    cx: &mut App,
-) -> impl IntoElement + use<> {
+pub(super) fn checklist(guide: &Guide, window: &mut Window, cx: &mut App) -> axlauncher_ui::Div {
     let completed = guide.attempt.completed.get();
     let count = completed.iter().filter(|done| **done).count();
     let header = h_flex()
@@ -82,5 +78,5 @@ pub(super) fn checklist(
             });
         column = column.child(step);
     }
-    super::view::scroll_panel("crash-checklist", column)
+    column
 }
