@@ -5,14 +5,88 @@ use std::time::SystemTime;
 
 use uuid::Uuid;
 
-use crate::EventProcessors;
-
 /// Routing and lifecycle classification of a credential-free payload type.
 pub trait EventPayload: Sized + Send + Sync + 'static {
     const CATEGORY: EventCategory;
     const PHASE: LifecyclePhase;
     const SCHEMA_VERSION: NonZeroU16;
     const PROCESSORS: EventProcessors<Self>;
+}
+
+pub(crate) type Before<E> = fn(&EventEnvelope<E>) -> Result<PreOutcome, CallbackError>;
+pub(crate) type After<E> = fn(&EventEnvelope<E>, DispatchOutcome) -> Result<(), CallbackError>;
+
+/// The type-owned decision that runs before scoped pre-hooks and handlers.
+pub enum Preprocessor<E> {
+    PassThrough,
+    Apply(Before<E>),
+}
+
+/// The type-owned post-dispatch route and optional initial callback.
+pub enum Postprocessor<E> {
+    NoHandleChange,
+    HandleHooks,
+    Apply {
+        callback: After<E>,
+        handle_hooks: bool,
+    },
+}
+
+/// Each payload declares both dispatch phases. Callbacks are synchronous and
+/// must complete promptly without blocking or performing I/O.
+pub struct EventProcessors<E> {
+    pub(crate) pre: Preprocessor<E>,
+    pub(crate) post: Postprocessor<E>,
+}
+
+impl<E> EventProcessors<E> {
+    pub const OBSERVE_ONLY: Self =
+        Self::new(Preprocessor::PassThrough, Postprocessor::NoHandleChange);
+    pub const WITH_HANDLE_HOOKS: Self =
+        Self::new(Preprocessor::PassThrough, Postprocessor::HandleHooks);
+
+    pub const fn new(pre: Preprocessor<E>, post: Postprocessor<E>) -> Self {
+        Self { pre, post }
+    }
+
+    pub const fn allows_handle_hooks(&self) -> bool {
+        match self.post {
+            Postprocessor::NoHandleChange => false,
+            Postprocessor::HandleHooks => true,
+            Postprocessor::Apply { handle_hooks, .. } => handle_hooks,
+        }
+    }
+}
+
+/// Error classification for dispatch diagnostics and retry policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallbackError {
+    Retryable,
+    Permanent,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PreOutcome {
+    Continue,
+    Veto,
+    Cancel,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventDecision {
+    Allowed,
+    Vetoed,
+    Cancelled,
+}
+
+/// Result available to every post-hook for the same event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DispatchOutcome {
+    pub decision: EventDecision,
+    pub stopped_by: Option<&'static str>,
+    pub successful_handlers: usize,
+    pub failed_handlers: usize,
+    pub failed_pre_hooks: usize,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

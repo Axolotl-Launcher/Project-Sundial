@@ -16,17 +16,16 @@ pub use bus::{
     StartError,
 };
 pub use contract::{
-    EventCategory, EventEnvelope, EventId, EventKind, EventMetadata, EventOrigin, EventPayload,
-    EventScope, LifecyclePhase, ScopeKind, TraceContext,
+    CallbackError, DispatchOutcome, EventCategory, EventDecision, EventEnvelope, EventId,
+    EventKind, EventMetadata, EventOrigin, EventPayload, EventProcessors, EventScope,
+    LifecyclePhase, Postprocessor, PreOutcome, Preprocessor, ScopeKind, TraceContext,
 };
 pub use diagnostics::{
     BusObserver, CallbackCompletion, CallbackFailure, CallbackObservation, CallbackObserver,
-    CallbackStage, Diagnostics, DispatchOutcome, DispatchReport, EventDecision, FailureKind,
-    PublishRejection, QueueStats, TraceOutcome, TraceRecord,
+    CallbackStage, Diagnostics, DispatchReport, FailureKind, PublishRejection, QueueStats,
+    TraceOutcome, TraceRecord,
 };
-pub use processor::{EventProcessors, Postprocessor, Preprocessor};
 pub use registration::{
-    CallbackError, CallbackOptions, DeliveryAttempt, EventHandler, HandlerOutcome, PostHook,
-    PreHook, PreOutcome, Registration,
+    CallbackOptions, DeliveryAttempt, EventHandler, HandlerOutcome, PostHook, PreHook, Registration,
 };
 pub use registry::{RegistrationError, ScopedRegistration};

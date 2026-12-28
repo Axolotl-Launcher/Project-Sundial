@@ -6,15 +6,15 @@ use std::time::Instant;
 use tokio::sync::oneshot;
 use tracing::Instrument;
 
-use crate::contract::{EventEnvelope, EventMetadata, EventPayload};
+use crate::contract::{
+    DispatchOutcome, EventDecision, EventEnvelope, EventMetadata, EventPayload, PreOutcome,
+};
 use crate::diagnostics::{
-    CallbackCompletion, CallbackFailure, CallbackObservation, CallbackStage, DispatchOutcome,
-    DispatchReport, EventDecision, FailureKind, Trace, TraceOutcome,
+    CallbackCompletion, CallbackFailure, CallbackObservation, CallbackStage, DispatchReport,
+    FailureKind, Trace, TraceOutcome,
 };
-use crate::registration::{
-    DeliveryAttempt, ErasedEnvelope, HandlerOutcome, PreOutcome, Registration,
-};
-use crate::{EventProcessors, processor::ProcessorRegistrations};
+use crate::processor::{self, ProcessorRegistrations};
+use crate::registration::{DeliveryAttempt, ErasedEnvelope, HandlerOutcome, Registration};
 
 pub(crate) struct Job {
     event: Box<ErasedEnvelope>,
@@ -52,7 +52,7 @@ impl Job {
             event: Box::new(event),
             receipt,
             reliable,
-            processors: EventProcessors::<E>::registrations,
+            processors: processor::registrations::<E>,
         }
     }
 
@@ -121,11 +121,11 @@ async fn dispatch(
             outcome.decision = EventDecision::Cancelled;
         }
     }
-    if outcome.decision == EventDecision::Allowed {
-        for registration in callbacks {
-            if !dispatch.advance(registration, &mut outcome).await {
-                break;
-            }
+    for registration in callbacks {
+        if outcome.decision != EventDecision::Allowed
+            || !dispatch.advance(registration, &mut outcome).await
+        {
+            break;
         }
     }
     DispatchReport {
