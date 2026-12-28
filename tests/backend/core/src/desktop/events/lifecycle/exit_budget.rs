@@ -52,7 +52,7 @@ fn shutdown_reaps_workers_even_with_a_blocked_runtime_thread() {
     let mut lifecycle = DesktopLifecycle::new().unwrap();
     let (entered, running) = completion::channel();
     let (release, blocked) = completion::channel();
-    let task = lifecycle.events().runtime().0.spawn_blocking(move || {
+    let task = lifecycle.events().runtime().spawn_blocking(move || {
         entered.send(()).unwrap();
         let _ = blocked.recv();
     });
