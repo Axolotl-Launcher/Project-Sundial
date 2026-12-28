@@ -72,7 +72,7 @@ jobs:
       - name: Checksum the packages
         run: |
           cd out
-          sha256sum * > SHA256SUMS
+          sha256sum -- * > SHA256SUMS
           cat SHA256SUMS
 
       - name: Create the release
