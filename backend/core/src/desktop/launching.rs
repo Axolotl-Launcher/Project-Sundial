@@ -255,7 +255,7 @@ impl LaunchAttempt {
             .trace();
         let span = operation_span("launch", trace);
         let runtime = self.events.runtime();
-        runtime.block_on(tracing::Instrument::instrument(
+        runtime.drive_owner_work(tracing::Instrument::instrument(
             self.execute(player, options),
             span,
         ))

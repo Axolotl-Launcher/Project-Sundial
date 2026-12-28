@@ -91,7 +91,7 @@ pub fn start(
     let mut attempt = Attempt::begin(events, matches!(request, Request::Probe))?;
     let runtime = events.runtime();
     let task = move || {
-        let result = runtime.block_on(attempt.run(request, accounts.as_deref()));
+        let result = runtime.drive_owner_work(attempt.run(request, accounts.as_deref()));
         attempt.finish(result);
     };
     drop(events.runtime().spawn_blocking(task));

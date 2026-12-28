@@ -101,7 +101,7 @@ impl VersionFile {
             .with_cancellation(owner.cancellation());
         let result = center
             .runtime()
-            .block_on(download(source, &downloader, destination))
+            .drive_owner_work(download(source, &downloader, destination))
             .map_err(|error| match error {
                 DownloadFailure::Cancelled => CatalogDownloadError::Cancelled,
                 error => CatalogDownloadError::Failed(error.to_string()),

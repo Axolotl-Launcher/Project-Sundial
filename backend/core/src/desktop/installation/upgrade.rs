@@ -145,7 +145,7 @@ impl DesktopInstanceUpgrade {
         let (mods, catalog_incomplete) = self
             .events
             .runtime()
-            .block_on(content.plan_upgrade_mods(&source, &target))
+            .drive_owner_work(content.plan_upgrade_mods(&source, &target))
             .map_err(message)?;
         tracing::info!(
             mods = mods.len(),
@@ -208,7 +208,7 @@ impl DesktopInstanceUpgrade {
         progress(InstanceUpgradeProgress::PreparingMods);
         self.events
             .runtime()
-            .block_on(apply_upgrade_mods(&self.data, &staged, &plan.mods, stages))
+            .drive_owner_work(apply_upgrade_mods(&self.data, &staged, &plan.mods, stages))
             .map_err(message)?;
         progress(InstanceUpgradeProgress::InstallingGame);
         let target = validate_target(&plan.expected, &plan.target)?;
