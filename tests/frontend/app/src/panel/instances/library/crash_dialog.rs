@@ -1,0 +1,90 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+use super::{
+    DesktopLifecycle, Modifiers, Palette, VisualTestContext, click, library_window, px, size, tr,
+    wait_for,
+};
+use crate::{launches::Launch, panel::instances::crash_dialog::Attempt};
+use axlauncher_core::desktop::{
+    events::EventScope,
+    launching::{LaunchFailureKind, LaunchOutcome},
+};
+use axlauncher_ui::{WindowExt, accessibility_snapshots};
+
+fn choose(window: &mut VisualTestContext, key: &'static str) {
+    window.run_until_parked();
+    let point = window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        accessibility_snapshots(w)
+            .into_iter()
+            .find(|n| n.visible() && n.label() == Some(tr(cx, key)))
+            .unwrap_or_else(|| panic!("Missing action {key}"))
+            .bounds()
+            .center()
+    });
+    window.simulate_click(point, Modifiers::default());
+    window.run_until_parked();
+}
+
+fn progress(window: &mut VisualTestContext) -> bool {
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        accessibility_snapshots(w)
+            .into_iter()
+            .any(|n| n.visible() && n.value() == Some("1 / 3"))
+    })
+}
+
+#[test]
+fn details_reopens_failed_attempt_and_keeps_steps_across_tabs_and_themes() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    window.simulate_resize(size(px(1128.), px(720.)));
+    window.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let path = view
+                .instances
+                .entries()
+                .find(|e| e.name() == "Alpha")
+                .unwrap()
+                .location()
+                .directory()
+                .to_owned();
+            let attempt = Attempt::new(
+                Some(EventScope::System),
+                LaunchOutcome::Failed(LaunchFailureKind::JavaRequired(21)),
+            );
+            view.crash_reports.insert(path.clone(), attempt);
+            view.set_launch(&path, "1.21.11", Launch::Failed("Java 21".into()), cx);
+        });
+    });
+    click(&mut window, "instances.view-list");
+    wait_for(&mut window, "row-badge:Alpha");
+    choose(&mut window, "launch.details");
+    wait_for(&mut window, "crash-split");
+    let diagnosis = window.debug_bounds("crash-diagnosis").unwrap();
+    let steps = window.debug_bounds("crash-steps").unwrap();
+    assert!(diagnosis.right() <= steps.left());
+    choose(&mut window, "crash.check-java");
+    assert!(progress(&mut window));
+    app.update(|cx| Palette::Light.apply(cx));
+    window.simulate_resize(size(px(640.), px(550.)));
+    wait_for(&mut window, "crash-tab-body");
+    assert!(window.debug_bounds("crash-steps").is_none());
+    choose(&mut window, "crash.guide");
+    assert!(progress(&mut window));
+    choose(&mut window, "crash.diagnosis");
+    choose(&mut window, "crash.guide");
+    assert!(progress(&mut window));
+    window.simulate_keystrokes("escape");
+    window.run_until_parked();
+    window.update(|w, cx| assert!(!w.has_active_dialog(cx)));
+    window.simulate_resize(size(px(1128.), px(720.)));
+    choose(&mut window, "launch.details");
+    assert!(progress(&mut window));
+    choose(&mut window, "crash.java");
+    wait_for(&mut window, "instance-settings");
+    app.quit();
+}

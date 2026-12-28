@@ -29,7 +29,47 @@ pub struct RunReport {
     notices: Vec<String>,
 }
 
+/// A local, redacted log snapshot. Line numbers are one-based.
+pub struct LogPreview {
+    pub name: String,
+    pub text: String,
+    pub evidence_line: Option<usize>,
+}
+
 impl RunReport {
+    /// Only use the files captured for this attempt, never a newer log on disk.
+    pub fn log_previews(&self) -> Vec<LogPreview> {
+        let primary = self.analysis.primary.as_ref();
+        self.entries
+            .iter()
+            .filter_map(|entry| {
+                let name = entry.name.strip_prefix("logs/")?;
+                if entry.content.trim().is_empty() {
+                    return None;
+                }
+                // A terminal exception can originate in several files. A line number
+                // alone is not sufficient to identify its source.
+                let evidence_line = primary.and_then(|finding| {
+                    let evidence = finding.evidence.first()?;
+                    let index = evidence.line.checked_sub(1)?;
+                    let line = entry.content.lines().nth(index)?;
+                    let needle = evidence.text.trim().trim_end_matches(':');
+                    (!needle.is_empty() && line.contains(needle)).then_some(evidence.line)
+                });
+                Some(LogPreview {
+                    name: name.to_owned(),
+                    text: self.redact_text(&entry.content),
+                    evidence_line,
+                })
+            })
+            .collect()
+    }
+
+    /// Use the same session-specific masking for diagnostic excerpts and logs.
+    pub fn redact_text(&self, text: &str) -> String {
+        self.redactor.redact(text).0
+    }
+
     pub fn analysis(&self) -> &Analysis {
         &self.analysis
     }

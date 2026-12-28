@@ -50,6 +50,11 @@ fn export_and_share_use_the_same_redaction_for_comma_separated_tokens() {
     let expected = "ModLauncher running: [--accessToken, [redacted]]";
     let share = redacted_files(&report, |name| name.starts_with("logs/")).unwrap();
     assert_eq!(share[0].0.content, expected);
+    let previews = report.log_previews();
+    assert_eq!(previews.len(), 1);
+    assert_eq!(previews[0].name, "latest.log");
+    assert_eq!(previews[0].text, expected);
+    assert_eq!(previews[0].evidence_line, None);
     let path = root.path().join("diagnostics.zip");
     export(&report, &path).unwrap();
     let mut entries = zip::ZipArchive::new(std::fs::File::open(&path).unwrap()).unwrap();
@@ -57,4 +62,52 @@ fn export_and_share_use_the_same_redaction_for_comma_separated_tokens() {
     std::io::Read::read_to_string(&mut entries.by_name("logs/latest.log").unwrap(), &mut text)
         .unwrap();
     assert_eq!(text, expected);
+}
+
+#[test]
+fn crash_dialog_matches_the_evidence_content_in_the_correct_snapshot() {
+    use axlauncher_crash_analysis::{AnalysisInput, Redactor, analyze};
+    use axlauncher_spi::game::{CrashKind, ExitStatusFacts, GameTermination};
+    let termination = GameTermination::Crashed(CrashKind::Report);
+    let crash = "---- Minecraft Crash Report ----\nDescription: Initializing game\njava.lang.OutOfMemoryError: Java heap space";
+    let analysis = analyze(&AnalysisInput {
+        exit: ExitStatusFacts {
+            code: Some(-1),
+            signal: None,
+        },
+        termination,
+        ready: true,
+        console: &[],
+        report: Some(crash),
+        hs_err: None,
+        latest: None,
+        debug: None,
+        mods: &[],
+    });
+    assert_eq!(analysis.primary.as_ref().unwrap().id, "out-of-memory");
+    let entries = [
+        ("logs/console.log", "starting\nloading\nother error"),
+        ("logs/crash-report.txt", crash),
+        ("logs/debug.log", "  \n"),
+        ("versions/1.21.json", "{}"),
+    ]
+    .map(|(name, content)| BundleEntry {
+        name: name.into(),
+        content: content.into(),
+    })
+    .into();
+    let report = RunReport {
+        analysis,
+        termination,
+        console_log: "console.log".into(),
+        version: "1.21".into(),
+        entries,
+        redactor: Redactor::new().unwrap(),
+        notices: Vec::new(),
+    };
+    let logs = report.log_previews();
+    assert_eq!(logs.len(), 2);
+    assert_eq!(logs[0].evidence_line, None);
+    assert_eq!(logs[1].name, "crash-report.txt");
+    assert_eq!(logs[1].evidence_line, Some(3));
 }

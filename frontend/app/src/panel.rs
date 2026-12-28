@@ -10,7 +10,7 @@ use axlauncher_core::desktop::bootstrap::DataRoot;
 use axlauncher_core::desktop::content::ContentClient;
 use axlauncher_core::desktop::events::{DesktopEvents, EventOrigin, EventScope, EventView};
 use axlauncher_core::desktop::instance_model::{Instance, InstanceId, InstanceRoot};
-use axlauncher_core::desktop::launching::{LaunchJob, Player};
+use axlauncher_core::desktop::launching::{LaunchFailureKind, LaunchJob, LaunchOutcome, Player};
 use axlauncher_core::desktop::modpacks::ModpackClient;
 use axlauncher_core::desktop::settings::{
     MinecraftRoot, SettingsClient, SettingsCommandError, SettingsCommitted, SettingsReply,
@@ -103,7 +103,7 @@ pub(crate) struct RootView {
     download_sources: service_sources::DownloadSources,
     memory_edits: memory_edits::MemoryEdits,
     launches: HashMap<PathBuf, (String, Launch)>,
-    crash_reports: HashMap<PathBuf, EventScope>,
+    crash_reports: HashMap<PathBuf, instances::crash_dialog::Attempt>,
     game_language: environment::GameLanguageField,
     environment_feedback: environment::EnvironmentFeedback,
     language_picker: environment::LanguagePicker,
@@ -144,7 +144,13 @@ impl RootView {
         ) {
             Ok(launch) => launch,
             Err(error) => {
+                let outcome = LaunchOutcome::Failed(LaunchFailureKind::Admission);
+                self.crash_reports.insert(
+                    directory.to_owned(),
+                    instances::crash_dialog::Attempt::new(None, outcome),
+                );
                 self.set_launch(directory, &version, Launch::Failed(error.to_string()), cx);
+                self.show_crash_report(directory, window, cx);
                 return;
             }
         };

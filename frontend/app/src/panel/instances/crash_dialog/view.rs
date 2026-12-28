@@ -1,183 +1,193 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{share, terminal_title_key};
+use super::{Guide, actions, logs::Reader, steps, terminal_title_key};
 use crate::i18n::{interpolate, tr};
-use axlauncher_core::desktop::diagnostics::{self, Finding, RunReport};
+use axlauncher_core::desktop::diagnostics::{Finding, RunReport};
 use axlauncher_core::desktop::launching::GameTermination;
+use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    App, AppContext, AsyncApp, DialogFooter, ElementId, InteractiveElement, Label,
-    NotificationType, ParentElement, ScrollableElement, Styled, Window, WindowExt,
-    open_quiet_dialog, primary_button, quiet_toast, secondary_button, v_flex,
+    ActiveTheme, App, DesignIcon, Div, ElementId, Entity, FontWeight, Icon, Label, QuietTabs,
+    ScrollableElement, Window, div, h_flex, open_quiet_dialog, px, v_flex,
 };
-use std::fmt::Display;
-use std::future::Future;
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::{cell::Cell, rc::Rc};
 
-pub(super) fn open(report: Arc<RunReport>, window: &mut Window, cx: &mut App) {
-    let handle = window.window_handle();
-    open_quiet_dialog(window, cx, move |dialog, _, cx| {
-        let title = terminal_title(report.termination(), cx);
-        let content = findings(&report, cx);
-        let footer = crash_footer(Arc::clone(&report), handle, cx);
-        dialog
-            .title(title)
-            .child(content)
-            .child(
-                secondary_button("crash-upload-history", false, cx)
-                    .label(tr(cx, "log-share.history"))
-                    .on_click(|_, window, cx| share::open_history(window, cx)),
-            )
-            .footer(footer)
-    });
+pub(super) fn open(guide: Guide, window: &mut Window, cx: &mut App) {
+    let reader = guide
+        .report
+        .clone()
+        .map(|report| cx.new(|cx| Reader::new(report, window, cx)));
+    show(guide, reader, window, cx);
 }
 
-fn crash_footer(
-    report: Arc<RunReport>,
-    handle: axlauncher_ui::AnyWindowHandle,
-    cx: &App,
-) -> DialogFooter {
-    let log_path = report.console_log().to_path_buf();
-    DialogFooter::new()
-        .child(
-            secondary_button("crash-open-log", false, cx)
-                .label(tr(cx, "crash.open-log"))
-                .on_click(move |_, _, cx| cx.open_with_system(&log_path)),
-        )
-        .child(upload_button(Arc::clone(&report), handle, cx))
-        .child(export_button(report, handle, cx))
-}
-
-fn upload_button(
-    report: Arc<RunReport>,
-    handle: axlauncher_ui::AnyWindowHandle,
-    cx: &App,
-) -> axlauncher_ui::Button {
-    secondary_button("crash-upload", false, cx)
-        .label(tr(cx, "crash.upload"))
-        .on_click(move |_, _, cx| start_upload(Arc::clone(&report), handle, cx))
-}
-
-fn start_upload(report: Arc<RunReport>, handle: axlauncher_ui::AnyWindowHandle, cx: &mut App) {
-    let runtime = super::log_share_runtime(cx);
-    let task = cx.background_spawn(async move {
-        axlauncher_core::desktop::log_share::prepare(&runtime, &report)
-    });
-    cx.spawn(async move |cx| {
-        let result = task.await;
-        if let Err(error) = cx.update_window(handle, move |_, window, cx| {
-            show_upload_preview(result, window, cx)
-        }) {
-            tracing::debug!(%error, "crash dialog window closed before upload preview arrived");
-        }
-    })
-    .detach();
-}
-
-fn show_upload_preview(
-    result: Result<axlauncher_core::desktop::log_share::UploadPreview, String>,
+pub(super) fn show(
+    guide: Guide,
+    reader: Option<Entity<Reader>>,
     window: &mut Window,
     cx: &mut App,
 ) {
-    match result {
-        Ok(preview) => share::open_preview(preview, window, cx),
-        Err(error) => window.push_notification(quiet_toast(NotificationType::Error, error, cx), cx),
-    }
-}
-
-fn export_button(
-    report: Arc<RunReport>,
-    handle: axlauncher_ui::AnyWindowHandle,
-    cx: &App,
-) -> axlauncher_ui::Button {
-    primary_button("crash-export", false, cx)
-        .label(tr(cx, "crash.export"))
-        .on_click(move |_, _, cx| choose_export_path(Arc::clone(&report), handle, cx))
-}
-
-fn choose_export_path(
-    report: Arc<RunReport>,
-    handle: axlauncher_ui::AnyWindowHandle,
-    cx: &mut App,
-) {
-    let Some(directory) = report.console_log().parent() else {
-        return;
-    };
-    let selection = cx.prompt_for_new_path(directory, Some(diagnostics::EXPORT_FILENAME));
-    cx.spawn(async move |cx| {
-        let result = export_after_selection(selection, report, cx).await;
-        if let Some(result) = result {
-            notify_export_result(handle, result, cx);
-        }
-    })
-    .detach();
-}
-
-async fn export_after_selection<F, PromptError, SelectionError>(
-    selection: F,
-    report: Arc<RunReport>,
-    cx: &mut AsyncApp,
-) -> Option<Result<(), String>>
-where
-    F: Future<Output = Result<Result<Option<PathBuf>, SelectionError>, PromptError>>,
-    PromptError: Display,
-    SelectionError: Display,
-{
-    let destination = match selection.await {
-        Ok(Ok(Some(destination))) => destination,
-        Ok(Ok(None)) => return None,
-        Ok(Err(error)) => return Some(Err(error.to_string())),
-        Err(error) => return Some(Err(error.to_string())),
-    };
-    Some(
-        cx.background_spawn(async move {
-            axlauncher_core::desktop::diagnostics::export(&report, &destination)
-        })
-        .await,
-    )
-}
-
-fn notify_export_result(
-    handle: axlauncher_ui::AnyWindowHandle,
-    result: Result<(), String>,
-    cx: &mut AsyncApp,
-) {
-    if let Err(error) = cx.update_window(handle, move |_, window, cx| {
-        let (kind, message) = match result {
-            Ok(()) => (NotificationType::Info, tr(cx, "crash.exported").to_owned()),
-            Err(error) => (NotificationType::Error, error),
+    let tab = Rc::new(Cell::new(0));
+    open_quiet_dialog(window, cx, move |dialog, window, cx| {
+        let size = window.viewport_size();
+        let wide = size.width >= px(852.);
+        let width = if wide { px(918.) } else { px(480.) }.min(size.width - px(32.));
+        let height = if reader.is_some() { px(422.) } else { px(252.) };
+        let top = if wide { px(160.) } else { px(268.) };
+        let height = (size.height - top).max(px(168.)).min(height);
+        let body = v_flex()
+            .w_full()
+            .min_w_0()
+            .gap_3()
+            .child(heading(&guide, cx));
+        let body = if wide {
+            let right = v_flex()
+                .w(px(334.))
+                .h_full()
+                .flex_shrink_0()
+                .pl_5()
+                .border_l_1()
+                .border_color(cx.theme().border)
+                .gap_4()
+                .child(steps::checklist(&guide, window, cx))
+                .child(actions::buttons(&guide, window, cx));
+            body.child(
+                h_flex()
+                    .w_full()
+                    .h(height)
+                    .gap_5()
+                    .items_stretch()
+                    .debug_selector(|| "crash-split".into())
+                    .child(diagnosis(&guide, reader.clone(), cx))
+                    .child(right),
+            )
+        } else {
+            let selected = tab.clone();
+            let tabs = QuietTabs::segmented("crash-tabs")
+                .tab(None, tr(cx, "crash.diagnosis"))
+                .tab(None, tr(cx, "crash.guide"))
+                .selected_index(tab.get())
+                .on_change(move |index, window, _| {
+                    selected.set(*index);
+                    window.refresh();
+                });
+            let page = v_flex()
+                .h(height)
+                .min_w_0()
+                .debug_selector(|| "crash-tab-body".into());
+            let page = if tab.get() == 0 {
+                page.child(diagnosis(&guide, reader.clone(), cx))
+            } else {
+                page.child(steps::checklist(&guide, window, cx))
+            };
+            body.child(tabs)
+                .child(page)
+                .child(actions::buttons(&guide, window, cx))
         };
-        window.push_notification(quiet_toast(kind, message, cx), cx);
-    }) {
-        tracing::debug!(%error, "crash dialog window closed before diagnostics export completed");
+        dialog.width(width).on_ok(|_, _, _| false).child(body)
+    });
+}
+
+fn diagnosis(guide: &Guide, reader: Option<Entity<Reader>>, cx: &App) -> Div {
+    let column = v_flex()
+        .min_w_0()
+        .flex_1()
+        .h_full()
+        .gap_2()
+        .debug_selector(|| "crash-diagnosis".into());
+    if let Some(reader) = reader {
+        column
+            .child(v_flex().h(px(104.)).min_h_0().child(advice(guide, cx)))
+            .child(div().flex_1().min_h(px(90.)).w_full().child(reader))
+    } else {
+        column.child(advice(guide, cx))
     }
 }
 
-fn findings(report: &RunReport, cx: &App) -> impl axlauncher_ui::IntoElement {
+fn heading(guide: &Guide, cx: &App) -> Div {
+    let title = tr(
+        cx,
+        if guide.attempt.startup() {
+            "crash.start-title"
+        } else {
+            "crash.game-title"
+        },
+    );
+    let name = guide.label.clone();
+    v_flex()
+        .gap_1()
+        .flex_shrink_0()
+        .min_w_0()
+        .pr_8()
+        .child(
+            h_flex()
+                .gap_2()
+                .child(
+                    Icon::new(DesignIcon::CircleAlert)
+                        .size(px(22.))
+                        .text_color(cx.theme().danger),
+                )
+                .child(Label::new(title).text_xl().font_weight(FontWeight::BOLD)),
+        )
+        .child(
+            div()
+                .id("crash-instance")
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .truncate()
+                .child(name.clone())
+                .tooltip(move |window, cx| axlauncher_ui::quiet_tooltip(name.clone(), window, cx)),
+        )
+}
+
+fn advice(guide: &Guide, cx: &App) -> impl IntoElement + use<> {
+    let mut body = v_flex().min_w_0().min_h_0().flex_1().gap_3().pr_2();
+    if let Some(report) = &guide.report {
+        body = body.child(findings(report, cx)).child(
+            Label::new(terminal_title(report.termination(), cx))
+                .text_sm()
+                .text_color(cx.theme().muted_foreground),
+        );
+    } else {
+        body = body.child(Label::new(guide.reason.clone())).child(
+            Label::new(tr(cx, "crash.no-report"))
+                .text_sm()
+                .text_color(cx.theme().muted_foreground),
+        );
+    }
+    scroll_panel("crash-advice", body)
+}
+
+pub(super) fn scroll_panel(id: &'static str, body: Div) -> impl IntoElement + use<> {
+    body.id(id).overflow_y_scrollbar()
+}
+
+fn findings(report: &RunReport, cx: &App) -> Div {
     let mut content = v_flex().gap_2();
     if let Some(primary) = &report.analysis().primary {
-        content = content.child(render_finding(primary, true, cx));
+        content = content.child(render_finding(report, primary, true, cx));
     } else {
         content = append_unrecognized(content, report, cx);
     }
     for finding in &report.analysis().secondary {
-        content = content.child(render_finding(finding, false, cx));
+        content = content.child(render_finding(report, finding, false, cx));
     }
-    content
-        .children(diagnostic_lines(
-            "crash-notice",
-            report.notices().iter().cloned(),
-        ))
-        .overflow_y_scrollbar()
-        .max_h_96()
+    content.children(diagnostic_lines(
+        "crash-notice",
+        report.notices().iter().map(|line| report.redact_text(line)),
+    ))
 }
 
-fn render_finding(finding: &Finding, primary: bool, cx: &App) -> impl axlauncher_ui::IntoElement {
+fn render_finding(
+    report: &RunReport,
+    finding: &Finding,
+    primary: bool,
+    cx: &App,
+) -> impl IntoElement + use<> {
     let evidence = finding
         .evidence
         .iter()
-        .map(|item| format!("{:?}:{}  {}", item.source, item.line, item.text));
+        .take(1)
+        .map(|item| report.redact_text(&item.text));
     let mods = (!finding.mods.is_empty()).then(|| {
         interpolate(
             tr(cx, "crash.involved-mods"),
@@ -188,7 +198,7 @@ fn render_finding(finding: &Finding, primary: bool, cx: &App) -> impl axlauncher
         finding.id,
         finding.title_key,
         finding.body_key,
-        &finding.actions,
+        if primary { &[] } else { &finding.actions },
         evidence,
         primary,
         cx,
@@ -201,13 +211,17 @@ fn append_unrecognized(
     report: &RunReport,
     cx: &App,
 ) -> axlauncher_ui::Div {
-    content = content.child(Label::new(tr(cx, "crash.unrecognized")));
+    content = content.child(
+        Label::new(tr(cx, "crash.unrecognized"))
+            .text_lg()
+            .font_weight(FontWeight::BOLD),
+    );
     let Some(unrecognized) = &report.analysis().unrecognized else {
         return content;
     };
     content
         .children(unrecognized.terminal_exception.iter().map(|text| {
-            Label::new(text.clone())
+            Label::new(report.redact_text(text))
                 .id("crash-terminal-exception")
                 .text_sm()
         }))
@@ -227,7 +241,14 @@ fn finding_section(
     cx: &App,
 ) -> axlauncher_ui::Stateful<axlauncher_ui::Div> {
     let title = Label::new(tr(cx, title_key)).id("crash-finding-title");
-    let title = if primary { title.text_lg() } else { title };
+    let title = if primary {
+        title
+            .text_lg()
+            .text_color(cx.theme().danger)
+            .font_weight(FontWeight::BOLD)
+    } else {
+        title.font_weight(FontWeight::SEMIBOLD)
+    };
     v_flex()
         .id(id)
         .gap_2()

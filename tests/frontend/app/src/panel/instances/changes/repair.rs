@@ -94,5 +94,9 @@ fn an_unavailable_game_tree_releases_the_launch_after_failure() {
         std::thread::sleep(Duration::from_millis(10));
     }
     cx.read(|cx| assert!(!view.read(cx).instance_files_busy(directory)));
+    let mut visual = VisualTestContext::from_window(window, &cx);
+    visual.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(visual.debug_bounds("crash-diagnosis").is_some());
+    assert!(visual.debug_bounds("crash-actions").is_some());
     cx.quit();
 }

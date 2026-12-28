@@ -88,9 +88,14 @@ impl RootView {
             self.instances.invalidate_root(&root);
             self.check_instance_directories(cx);
         }
-        if terminal.payload().has_report() {
-            self.crash_reports
-                .insert(directory.to_path_buf(), terminal.payload().attempt());
+        if needs_guide(terminal.payload().outcome()) {
+            self.crash_reports.insert(
+                directory.to_path_buf(),
+                super::crash_dialog::Attempt::new(
+                    Some(terminal.payload().attempt()),
+                    terminal.payload().outcome(),
+                ),
+            );
         } else {
             self.crash_reports.remove(directory);
         }
@@ -120,9 +125,6 @@ impl RootView {
                     .to_owned(),
             ),
         };
-        if let Launch::Failed(reason) = &launch {
-            self.show_operation_error(reason.clone());
-        }
         self.set_launch(
             directory,
             terminal.payload().installed_version().unwrap_or(version),
@@ -167,24 +169,28 @@ impl RootView {
         cx: &mut AsyncApp,
     ) {
         let (directory, version) = instance;
-        let report = event
-            .payload()
-            .has_report()
-            .then_some(event.payload().attempt());
+        let show = needs_guide(event.payload().outcome());
         let applied = view.update(cx, |view, cx| {
             view.apply_launch_terminal(directory, version, event, latest, cx)
         });
-        if applied.is_err() {
+        if applied.is_err() || !show {
             return;
         }
-        if let Some(report) = report
-            && let Err(error) = cx.update_window(window, |_, window, cx| {
-                super::crash_dialog::open_report(report, window, cx);
-            })
-        {
+        if let Err(error) = cx.update_window(window, |_, window, cx| {
+            RootView::update_root(view, cx, |view, cx| {
+                view.show_crash_report(directory, window, cx)
+            });
+        }) {
             tracing::debug!(%error, "Launch window closed before the crash report arrived");
         }
     }
+}
+
+fn needs_guide(outcome: LaunchOutcome) -> bool {
+    matches!(
+        outcome,
+        LaunchOutcome::StartupFailed(_) | LaunchOutcome::Crashed(_) | LaunchOutcome::Failed(_)
+    )
 }
 
 fn launch_status(event: &axlauncher_core::desktop::launching::LaunchEvent) -> Launch {
