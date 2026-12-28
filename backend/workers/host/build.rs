@@ -71,15 +71,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     sources.sort();
     let loot_header = loot_bounds::prepare(Path::new(&out), &mut sources)?;
     let os = env::var("CARGO_CFG_TARGET_OS")?;
-    let built = compiler(&os)?
-        .args([
-            "-O3",
-            "-g0", // The loot tables omit parameter names, which C2x allows.
-            "-std=gnu2x",
-            "-fwrapv",
-            "-I",
-            ENGINE,
-        ])
+    let mut command = compiler(&os)?;
+    configure(&mut command, &os);
+    let built = command
         .arg("-I")
         .arg(format!("{ENGINE}/loot"))
         .arg("-include")
@@ -105,6 +99,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+fn configure(command: &mut Command, os: &str) {
+    command.args([
+        "-Os",
+        "-g0", // The loot tables omit parameter names, which C2x allows.
+        "-std=gnu2x",
+        "-fwrapv",
+        "-I",
+        ENGINE,
+    ]);
+    match os {
+        "linux" => {
+            command.args([
+                "-flto",
+                "-fno-asynchronous-unwind-tables",
+                "-fno-unwind-tables",
+                "-fno-semantic-interposition",
+                "-fno-plt",
+                "-ffunction-sections",
+                "-fdata-sections",
+                "-Wl,--gc-sections",
+                "-s",
+            ]);
+        }
+        "macos" => {
+            command.args([
+                "-fno-asynchronous-unwind-tables",
+                "-fno-unwind-tables",
+                "-Wl,-dead_strip",
+            ]);
+        }
+        _ => {}
+    }
+}
 fn compiler(os: &str) -> Result<Command, Box<dyn std::error::Error>> {
     if os == "windows" {
         return mingw();
