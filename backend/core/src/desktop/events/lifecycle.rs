@@ -217,10 +217,9 @@ impl DesktopLifecycle {
         self.events.close_content();
         let dispatch = self.dispatch.take().expect("active desktop event runtime");
         self.events.close_rooms();
-        let accounts = self.events.stop_accounts();
         let workers = begin_workers();
         Some(DesktopShutdown::start(move || {
-            dispatch.drain(accounts, after_flush);
+            dispatch.drain(after_flush);
             reap_workers(workers);
         }))
     }
@@ -285,10 +284,11 @@ impl Dispatch {
         let _ = self.bus.close_with(shutdown);
     }
 
-    fn drain(self, accounts: Option<JoinHandle<()>>, after_flush: impl FnOnce(&EventBus)) {
+    fn drain(self, after_flush: impl FnOnce(&EventBus)) {
         tracing::debug!("draining desktop rooms and accounts");
+        // An interrupted room can need account credentials to reconcile its tunnel.
         self.events.drain_rooms();
-        join_accounts(accounts);
+        join_accounts(self.events.stop_accounts());
         tracing::debug!("draining desktop commands and events");
         self.runtime.block_on(async {
             self.events.drain_commands().await;

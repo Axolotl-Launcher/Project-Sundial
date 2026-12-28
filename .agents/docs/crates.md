@@ -634,7 +634,8 @@ and reports any overflow count at shutdown. Later shutdown requests do not
 start a second reaper or emit a second lifecycle event. Native exit waits up to
 30 seconds for the reaper. After draining admitted commands and events, the
 desktop runtime waits up to two seconds for remaining blocking tasks before
-worker reaping proceeds.
+worker reaping proceeds. The account service stays available while canceled
+room attempts reconcile their tunnel leases.
 
 Use the desktop background runtime for disposable network reads. It rejects
 new work on shutdown and cancels pending futures when the application closes
