@@ -207,6 +207,8 @@ fn image_client(kind: ImageKind, allow: fn(&Url) -> bool) -> Result<Client, Proj
                 .dns_resolver(Arc::new(PackResolver(resolver)))
         }
     };
+    let builder = super::tls::builder(builder)
+        .map_err(|error| ProjectImageError::Internal(error.to_string()))?;
     builder
         .user_agent(concat!("Axolotl-2.0/", env!("CARGO_PKG_VERSION")))
         .redirect(redirect_policy(Some(allow)))

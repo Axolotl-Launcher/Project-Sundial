@@ -2,6 +2,7 @@
 
 use std::time::{Duration, Instant, SystemTime};
 
+use axlauncher_network_spi::{FetchError, Network};
 use axlauncher_observability::{Metrics, metric, redact_url};
 use reqwest::header::{ACCEPT, CONTENT_TYPE, HeaderMap, LOCATION, RETRY_AFTER};
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
@@ -16,6 +17,18 @@ const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES: usize = 64 * 1024 * 1024;
 const ARCHIVE_TIMEOUT: Duration = Duration::from_secs(90);
 const DEFAULT_COOLDOWN_SECONDS: u32 = 60;
+
+/// A network provider that has not been given a transport yet.
+///
+/// Replacing this with a real HTTP client is the only change a caller sees.
+#[derive(Debug, Default)]
+pub struct UnimplementedNetwork;
+
+impl Network for UnimplementedNetwork {
+    async fn fetch(&self, _url: &str) -> Result<Vec<u8>, FetchError> {
+        Err(FetchError::Fatal("no transport configured".into()))
+    }
+}
 
 /// A metadata client that does not redirect, use mirrors, or send credentials.
 pub struct MetadataHttp {
@@ -46,12 +59,14 @@ pub enum MetadataError {
 
 impl MetadataHttp {
     pub fn desktop(user_agent: &str) -> Result<Self, MetadataError> {
-        Client::builder()
+        let builder = Client::builder()
             .https_only(true)
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)
             .timeout(REQUEST_TIMEOUT)
-            .user_agent(user_agent)
+            .user_agent(user_agent);
+        super::tls::builder(builder)
+            .map_err(|_| MetadataError::Transport)?
             .build()
             .map(|client| Self {
                 client,
