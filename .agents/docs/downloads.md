@@ -65,6 +65,11 @@ selection, admission, retries, verification and mirror limits.
 16. A finished task always has a terminal state and every stage settled. Debug
     invariants and the download pipeline policy gate reject dangling tasks or
     unfinished stages.
+17. Metadata install phases stay inside the installation cancellation select
+    and never run blocking certificate-chain retrieval on the polling thread.
+    Cancelling a stalled metadata request settles the task and releases its
+    locks without waiting for a retry or network timeout. The active stage row
+    shows the task's cancelling state.
 
 ## Reading task and source status
 
