@@ -147,7 +147,7 @@ pub(super) fn chamber_window(
             cx.new(|cx| {
                 let mut panel = Inspector::pending(inputs, marker, None, cx);
                 panel.orbit.plan = true;
-                panel.focus_quietly(initial_focus, cx);
+                panel.focus_quietly(initial_focus, window, cx);
                 panel.loaded(Ok(layout), cx);
                 panel
             })
@@ -180,6 +180,89 @@ fn chamber_inspector_cycles_points_and_opens_the_clicked_inventory() -> gpui::Re
     window.simulate_click(center, gpui::Modifiers::default());
     draw(&mut window);
     app.read(|cx| assert_eq!(panel.read(cx).tab, Tab::Loot));
+    app.quit();
+    Ok(())
+}
+
+fn height_slider(window: &mut VisualTestContext) -> (gpui::Bounds<Pixels>, i32) {
+    window.update(|w, cx| {
+        let nodes = axlauncher_ui::accessibility_snapshots(w);
+        let slider = nodes
+            .iter()
+            .find(|n| n.role() == Some(gpui::Role::Slider))
+            .unwrap();
+        assert_eq!(
+            slider.label(),
+            Some(crate::i18n::tr(cx, "seed-map.preview.slice-height"))
+        );
+        assert!(slider.visible());
+        let overlay = axlauncher_ui::ElementId::from("structure-overlay");
+        let button = nodes
+            .iter()
+            .find(|n| n.path().last() == Some(&overlay))
+            .unwrap()
+            .bounds();
+        let track = slider.bounds();
+        assert!(track.size.width >= px(80.));
+        assert!(track.right() < button.left() || track.bottom() < button.top());
+        (track, slider.numeric_value().unwrap() as i32)
+    })
+}
+
+#[test]
+fn height_slider_slices_while_dragging_and_resets_with_the_preview() -> gpui::Result<()> {
+    use gpui::{Modifiers, MouseButton, point};
+
+    let app = TestAppContext::single();
+    let (mut window, panel) = chamber_window(&app, trial(), None)?;
+    let cut = || app.read(|cx| panel.read(cx).orbit.cut);
+    let visible = || {
+        app.read(|cx| {
+            let image = panel.read(cx).image.as_ref().unwrap();
+            image
+                .as_bytes(0)
+                .unwrap()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .any(|pixel| pixel[3] != 0)
+        })
+    };
+    window.simulate_resize(size(px(296.), px(850.)));
+    draw(&mut window);
+    let (track, top) = height_slider(&mut window);
+    assert_eq!(top, 8);
+    let start = track.center();
+    let bottom = point(track.left() + px(1.), start.y);
+    let modifiers = Modifiers::default();
+    window.simulate_mouse_down(start, MouseButton::Left, modifiers);
+    window.simulate_mouse_move(start - point(px(12.), px(0.)), MouseButton::Left, modifiers);
+    window.simulate_mouse_move(bottom, MouseButton::Left, modifiers);
+    draw(&mut window);
+    assert_eq!(cut(), Some(-3));
+    assert_eq!(height_slider(&mut window).1, -3);
+    assert!(!visible());
+    window.simulate_mouse_up(bottom, MouseButton::Left, modifiers);
+    window.simulate_keystrokes("right");
+    draw(&mut window);
+    assert_eq!(cut(), Some(-2));
+    assert!(visible());
+    press(&mut window, "structure-fit");
+    assert_eq!(cut(), None);
+    assert_eq!(height_slider(&mut window).1, top);
+
+    window.simulate_resize(size(px(420.), px(920.)));
+    draw(&mut window);
+    let (wide, _) = height_slider(&mut window);
+    window.simulate_click(wide.center(), modifiers);
+    draw(&mut window);
+    assert!(cut().is_some());
+    window.update(|window, cx| {
+        panel.update(cx, |view, cx| view.focus_quietly(Some(1), window, cx));
+    });
+    draw(&mut window);
+    assert_eq!(cut(), None);
+    assert_eq!(height_slider(&mut window).1, top);
     app.quit();
     Ok(())
 }
@@ -242,8 +325,8 @@ fn long_part_list_follows_map_focus_and_keeps_the_preview_reachable() -> gpui::R
     let scroll = app.read(|cx| panel.read(cx).part_scroll.clone());
     assert_eq!(scroll.item_count(), 302);
     assert!(scroll.bounds_for_item(240).is_none());
-    window.update(|_, cx| {
-        panel.update(cx, |view, cx| view.focus_quietly(Some(239), cx));
+    window.update(|window, cx| {
+        panel.update(cx, |view, cx| view.focus_quietly(Some(239), window, cx));
     });
     draw(&mut window);
     let row = scroll.bounds_for_item(240).expect("selected row on screen");

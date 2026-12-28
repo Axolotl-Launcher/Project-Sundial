@@ -10,9 +10,9 @@ use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{Feature, Layout};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Context, CursorStyle, IconName, IntoElement, Label, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, QuietTabs, ScrollEvent, Window, div, h_flex, img,
-    secondary_button, square_icon_button, v_flex,
+    ActiveTheme, AnyElement, AppContext, Context, CursorStyle, Entity, IntoElement, Label,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, QuietTabs, ScrollEvent, Slider,
+    SliderEvent, SliderState, Window, div, h_flex, img, px, secondary_button, v_flex,
 };
 
 /// The preview texture width, independent of the displayed size.
@@ -119,14 +119,14 @@ impl Inspector {
             }));
         let fit = secondary_button("structure-fit", false, cx)
             .label(tr(cx, "seed-map.preview.fit"))
-            .on_click(cx.listener(|this, _, _, cx| {
+            .on_click(cx.listener(|this, _, window, cx| {
                 this.orbit = Orbit {
                     mode: this.orbit.mode,
                     pins: this.orbit.pins,
                     plan: this.orbit.plan,
                     ..Orbit::for_structure(this.marker.kind)
                 };
-                this.set_focus(None, cx);
+                this.set_focus(None, window, cx);
             }));
         h_flex()
             .justify_between()
@@ -151,13 +151,13 @@ impl Inspector {
         }
         Some(
             tabs.selected_index(self.orbit.mode as usize)
-                .on_change(cx.listener(|this, index, _, cx| {
+                .on_change(cx.listener(|this, index, window, cx| {
                     this.orbit.mode = match index {
                         0 => Mode::Frames,
                         2 => Mode::Cutaway,
                         _ => Mode::Blocks,
                     };
-                    this.orbit.cut = None;
+                    this.reset_slice(window, cx);
                     this.redraw(cx);
                 }))
                 .into_any_element(),
@@ -228,25 +228,52 @@ impl Inspector {
             cx.notify();
         }
     }
-    fn slice_controls(&self, layout: &Layout, cx: &Context<'_, Self>) -> AnyElement {
-        let low = layout
-            .parts
-            .iter()
-            .map(|p| p.min[1])
-            .min()
-            .unwrap_or_default();
-        let high = layout
-            .parts
-            .iter()
-            .map(|p| p.max[1])
-            .max()
-            .unwrap_or_default();
-        let y = self.orbit.cut.unwrap_or(high);
-        let steps = [
-            (-1, IconName::Minus, "seed-map.lower"),
-            (1, IconName::Plus, "seed-map.raise"),
-        ]
-        .map(|(step, icon, key)| self.step_button(icon, key, (y + step).clamp(low, high), cx));
+
+    pub(super) fn slice_slider(
+        layout: &Layout,
+        cx: &mut Context<'_, Self>,
+    ) -> Option<Entity<SliderState>> {
+        let low = layout.parts.iter().map(|p| p.min[1]).min()?;
+        let high = layout.parts.iter().map(|p| p.max[1]).max()?;
+        let slider = cx.new(|_| {
+            SliderState::new()
+                .min(low as f32)
+                .max(high as f32)
+                .step(1.)
+                .default_value(high as f32)
+        });
+        cx.subscribe(&slider, Self::slice_changed).detach();
+        Some(slider)
+    }
+
+    fn slice_changed(
+        &mut self,
+        slider: Entity<SliderState>,
+        event: &SliderEvent,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let SliderEvent::Change(value) = event else {
+            return;
+        };
+        let y = value.end();
+        let cut = (y < slider.read(cx).max_value()).then_some(y as i32);
+        if self.orbit.cut != cut {
+            self.orbit.cut = cut;
+            self.redraw(cx);
+        }
+    }
+
+    pub(super) fn reset_slice(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.orbit.cut = None;
+        let Some(slider) = &self.slice else {
+            return;
+        };
+        slider.update(cx, |state, cx| {
+            state.set_value(state.max_value(), window, cx)
+        });
+    }
+
+    fn slice_controls(&self, cx: &Context<'_, Self>) -> AnyElement {
         let overlay = secondary_button("structure-overlay", false, cx)
             .label(tr(
                 cx,
@@ -258,25 +285,27 @@ impl Inspector {
             ))
             .on_click(cx.listener(|this, _, _, cx| this.toggle_overlay(cx)));
         h_flex()
-            .gap_1()
+            .w_full()
+            .gap_3()
             .flex_wrap()
-            .child(Label::new(format!("Y ≤ {y}")))
-            .children(steps)
+            .when_some(self.slice.as_ref(), |row, slider| {
+                let state = slider.read(cx);
+                let y = state.value().end() as i32;
+                row.child(
+                    Label::new(format!("Y ≤ {y}"))
+                        .text_sm()
+                        .w_16()
+                        .flex_shrink_0(),
+                )
+                .child(
+                    div().flex_1().min_w(px(80.)).child(
+                        Slider::new(slider)
+                            .disabled(state.min_value() == state.max_value())
+                            .accessibility_label(tr(cx, "seed-map.preview.slice-height")),
+                    ),
+                )
+            })
             .child(overlay)
-            .into_any_element()
-    }
-    fn step_button(
-        &self,
-        icon: IconName,
-        key: &'static str,
-        y: i32,
-        cx: &Context<'_, Self>,
-    ) -> AnyElement {
-        square_icon_button(key, icon, tr(cx, key), false, cx)
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.orbit.cut = Some(y);
-                this.redraw(cx);
-            }))
             .into_any_element()
     }
 
@@ -303,7 +332,7 @@ impl Inspector {
                     .text_xs()
                     .text_color(cx.theme().muted_foreground),
             )
-            .child(self.slice_controls(layout, cx))
+            .child(self.slice_controls(cx))
             .child(actions)
             .into_any_element()
     }

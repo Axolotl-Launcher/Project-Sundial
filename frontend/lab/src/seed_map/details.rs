@@ -18,7 +18,8 @@ use axlauncher_core::desktop::{
     seed_map::{Layout, Marker, Renderer, World},
 };
 use axlauncher_ui::{
-    App, AppContext, Context, Entity, EventEmitter, InputState, Pixels, Point, RenderImage, Window,
+    App, AppContext, Context, Entity, EventEmitter, InputState, Pixels, Point, RenderImage,
+    SliderState, Window,
 };
 use projection::Orbit;
 use std::sync::Arc;
@@ -75,6 +76,7 @@ pub(super) struct Inspector {
     compact: bool,
     error: Option<String>,
     orbit: Orbit,
+    slice: Option<Entity<SliderState>>,
     drag: Option<(Point<Pixels>, Orbit, axlauncher_ui::MouseButton)>,
     preview: std::rc::Rc<std::cell::Cell<axlauncher_ui::Bounds<Pixels>>>,
     image: Option<Arc<RenderImage>>,
@@ -203,7 +205,7 @@ impl SeedMap {
         }
         self.part_focus = Some(index);
         if let Some(panel) = self.details.clone() {
-            panel.update(cx, |panel, cx| panel.focus_quietly(Some(index), cx));
+            panel.update(cx, |panel, cx| panel.focus_quietly(Some(index), window, cx));
         }
         cx.notify();
     }
@@ -255,6 +257,7 @@ impl Inspector {
             compact: false,
             error: None,
             orbit: Orbit::for_structure(marker.kind),
+            slice: None,
             drag: None,
             preview: std::rc::Rc::default(),
             image: None,
@@ -265,32 +268,9 @@ impl Inspector {
 
     fn loaded(&mut self, result: Result<Layout, String>, cx: &mut Context<'_, Self>) {
         match result {
-            Ok(layout) => self.install_layout(layout),
+            Ok(layout) => self.install_layout(layout, cx),
             Err(error) => self.error = Some(error),
         }
-        self.redraw(cx);
-    }
-
-    /// Focuses one piece in the 3D view and on the map.
-    pub(super) fn set_focus(&mut self, index: Option<usize>, cx: &mut Context<'_, Self>) {
-        self.reset_focus(index);
-        cx.emit(Action::Focus(index));
-        self.redraw(cx);
-    }
-
-    /// Moves the 3D view to one piece without touching the map; the map
-    /// calls this while it is itself being updated.
-    fn reset_focus(&mut self, index: Option<usize>) {
-        self.reveal_part(index);
-        self.orbit.focus = index;
-        self.orbit.cut = None;
-        self.orbit.zoom = 1.;
-        self.orbit.pan = [0.; 3];
-    }
-
-    fn focus_quietly(&mut self, index: Option<usize>, cx: &mut Context<'_, Self>) {
-        self.reset_focus(index);
-        self.tab = Tab::Layout;
         self.redraw(cx);
     }
 

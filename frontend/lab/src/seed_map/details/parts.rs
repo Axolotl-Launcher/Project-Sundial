@@ -4,7 +4,7 @@
 //! Large structures have hundreds of parts. Keep their engine IDs stable while
 //! drawing just the visible rows, with the portal room first for strongholds.
 
-use super::{Inspector, view::PREVIEW_ASPECT};
+use super::{Action, Inspector, Tab, view::PREVIEW_ASPECT};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{Layout, Part};
 use axlauncher_ui::prelude::*;
@@ -40,7 +40,8 @@ fn height_note(layout: &Layout, cx: &axlauncher_ui::App) -> Option<AnyElement> {
 }
 
 impl Inspector {
-    pub(super) fn install_layout(&mut self, layout: Layout) {
+    pub(super) fn install_layout(&mut self, layout: Layout, cx: &mut Context<'_, Self>) {
+        self.slice = Self::slice_slider(&layout, cx);
         self.part_order = (0..layout.parts.len()).collect();
         self.part_order.sort_by_key(|&id| !layout.parts[id].portal);
         // The caption and expandable details bookend the part rows.
@@ -49,7 +50,33 @@ impl Inspector {
         self.reveal_part(self.orbit.focus);
     }
 
-    pub(super) fn reveal_part(&self, index: Option<usize>) {
+    pub(super) fn set_focus(
+        &mut self,
+        index: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        cx.emit(Action::Focus(index));
+        self.focus_quietly(index, window, cx);
+    }
+
+    /// Map selections already update the map, so only change the inspector here.
+    pub(super) fn focus_quietly(
+        &mut self,
+        index: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.reveal_part(index);
+        self.orbit.focus = index;
+        self.orbit.zoom = 1.;
+        self.orbit.pan = [0.; 3];
+        self.tab = Tab::Layout;
+        self.reset_slice(window, cx);
+        self.redraw(cx);
+    }
+
+    fn reveal_part(&self, index: Option<usize>) {
         if self.compact || index.is_none() {
             self.part_scroll.scroll_to(ListOffset::default());
         } else if let Some(row) = self.part_order.iter().position(|&id| Some(id) == index) {
@@ -111,8 +138,8 @@ impl Inspector {
             .cursor_pointer()
             .hover(move |r| r.bg(hover))
             .when(selected, |r| r.bg(hover))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                this.set_focus((!selected).then_some(index), cx);
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.set_focus((!selected).then_some(index), window, cx);
             }))
             .child(Label::new(title).text_sm().truncate())
             .child(

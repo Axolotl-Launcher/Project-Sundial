@@ -5,7 +5,7 @@
 # Never edit a number by hand without the matching code change.
 schema_version = 1
 counter_version = 18
-measured_at = "594515a867444ad9f231685440ee6ea4402df948"
+measured_at = "f109b4ae30f536ea70810102d21221904bcbb522"
 
 # --- ceiling: must stay <= baseline ---
 allow_expect_total = 14
@@ -47,10 +47,10 @@ ui_overflow_clipping = 131
 ui_raw_dialog_opens = 0
 
 # --- floor: must stay >= baseline ---
-rust_test_count = 2729
+rust_test_count = 2730
 node_test_count = 220
 policy_test_count = 101
-frontend_test_count = 431
+frontend_test_count = 432
 ui_component_test_count = 63
 
 # --- coverage: disabled until the first measured run ---
