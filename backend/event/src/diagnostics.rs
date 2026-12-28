@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use tokio::sync::mpsc::{self, Receiver, Sender, error::TrySendError};
 
-use crate::contract::{DispatchOutcome, EventDecision, EventMetadata};
+use crate::contract::{DispatchOutcome, EventMetadata};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum CallbackStage {
