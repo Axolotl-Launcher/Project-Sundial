@@ -5,9 +5,9 @@
 //! include reserved space, so keep them independent of the visible blocks.
 
 use super::{Block, Layout, Native, Part, Piece, Position, add, piece_bounds, rotate};
-use flate2::read::GzDecoder;
 use serde::Deserialize;
 use std::{collections::HashMap, sync::OnceLock};
+use xz2::read::XzDecoder;
 
 #[derive(Deserialize)]
 struct Pack {
@@ -27,7 +27,7 @@ fn pack() -> Result<&'static Pack, String> {
     static PACK: OnceLock<Result<Pack, String>> = OnceLock::new();
     PACK.get_or_init(|| {
         let mut bytes = Vec::new();
-        std::io::Read::read_to_end(&mut GzDecoder::new(super::assets::JIGSAW), &mut bytes)
+        std::io::Read::read_to_end(&mut XzDecoder::new(super::assets::JIGSAW), &mut bytes)
             .map_err(|e| e.to_string())?;
         serde_json::from_slice(&bytes).map_err(|e| e.to_string())
     })

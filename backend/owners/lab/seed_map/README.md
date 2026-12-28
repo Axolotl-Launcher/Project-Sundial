@@ -55,7 +55,7 @@ spawners and vaults are separate points. Opening a vault depends on gameplay.
    directory checks every snapshot against its source. To intentionally
    rebuild the pack, also set `AXLAUNCHER_UPDATE_JIGSAW=1` for one run.
    Rerun the check with this flag unset to verify the embedded result.
-   The generator stores only color runs and dimensions in `src/assets/jigsaw.gz`.
+   The generator stores only color runs and dimensions in `src/assets/jigsaw.xz`.
    Coordinates advance along X, then Z, then Y. Zero leaves existing blocks
    intact, one clears a block and other values index the palette starting
    at two. Snapshots share unchanged templates across releases. No server
