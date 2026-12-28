@@ -7,6 +7,27 @@ use gpui::{TestAppContext, VisualTestContext};
 use super::*;
 
 #[test]
+fn ice_caves_and_new_loot_have_art_and_localized_labels() {
+    use crate::seed_map::{biomes::biome, items::Items};
+
+    assert_eq!(biome(189), (0x37C5C8, "seed-map.biome.ice-caves"));
+    let items = Items::load().unwrap();
+    for (id, labels) in [
+        (
+            "minecraft:chiseled_soulshale",
+            ["Chiseled Soulshale", "雕纹灵魂页岩", "浮雕靈魂頁岩"],
+        ),
+        ("music_disc_flurry", ["Music Disc", "音乐唱片", "唱片"]),
+    ] {
+        assert_eq!(items.pixels(id).unwrap().dimensions(), (32, 32));
+        assert_eq!(
+            ["en-US", "zh-CN", "zh-TW"].map(|lang| items.name(id, lang)),
+            labels
+        );
+    }
+}
+
+#[test]
 fn map_loads_items_only_for_open_panels_and_discards_pending_work_on_close() -> gpui::Result<()> {
     let dir = tempfile::tempdir()?;
     let app = TestAppContext::single();
@@ -143,6 +164,7 @@ fn map_releases_marker_variants_and_biomes_and_reloads_them() -> gpui::Result<()
                 lab.icons.poi(marker, false),
                 lab.icons.poi(marker, true),
                 lab.icons.biome(crate::seed_map::biomes::BIOMES[0].id),
+                lab.icons.biome(189),
             ]
             .map(|image| std::sync::Arc::downgrade(&image.unwrap()))
         });

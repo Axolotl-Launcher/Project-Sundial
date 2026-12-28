@@ -27,6 +27,7 @@ pub struct ImportedWorld {
 
 /// Data versions of the releases the seed map lists, newest first.
 const DATA_VERSIONS: &[(i32, &str)] = &[
+    (5136, "26.4"),
     (5023, "26.3"),
     (4903, "26.2"),
     (4786, "26.1"),

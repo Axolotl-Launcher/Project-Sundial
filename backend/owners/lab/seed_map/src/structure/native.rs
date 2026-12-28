@@ -4,7 +4,7 @@
 //! The engine's structure details reply and the bundled template packs, as deserialized.
 
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 pub(super) type Position = [i32; 3];
 
@@ -20,18 +20,17 @@ pub(crate) struct Native {
     #[serde(default)]
     pub variant: Option<Variant>,
     #[serde(default)]
-    pub containers: Vec<Chest>,
+    pub containers: Vec<Container>,
+    #[serde(default)]
+    pub markers: Vec<Landmark>,
+    #[serde(default)]
+    pub professions: BTreeMap<String, u32>,
     #[serde(default)]
     pub limits: Vec<String>,
     #[serde(default)]
     pub truncated: bool,
     #[serde(default)]
     pub capabilities: Option<Capabilities>,
-    /// Ancient city layouts report their rotation and start beside the pieces.
-    #[serde(default)]
-    pub rotation: Option<i32>,
-    #[serde(default)]
-    pub start: Option<i32>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -39,18 +38,6 @@ pub(crate) struct Native {
 pub struct Capabilities {
     pub variant: bool,
     pub containers: bool,
-}
-
-#[derive(Deserialize)]
-pub(crate) struct Chest {
-    #[serde(default)]
-    pub id: u32,
-    #[serde(default)]
-    pub piece: usize,
-    pub x: i32,
-    pub z: i32,
-    #[serde(default)]
-    pub table: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -99,8 +86,6 @@ pub(crate) struct Piece {
     #[serde(default)]
     pub end_portal_room: bool,
     pub portal_eyes: Option<u8>,
-    #[serde(default)]
-    pub template_id: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -117,8 +102,6 @@ pub(crate) struct Template {
     pub blocks: Vec<[i32; 4]>,
     #[serde(rename = "overwriteAir")]
     pub overwrite_air: bool,
-    #[serde(default)]
-    pub chests: Vec<TemplateChest>,
 }
 
 #[derive(Deserialize)]
@@ -126,19 +109,62 @@ pub(crate) struct State {
     pub name: String,
 }
 
-/// A chest inside a template, with a loot table or fixed contents.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct TemplateChest {
-    pub position: Position,
-    #[serde(default)]
-    pub loot_table: Option<String>,
-    #[serde(default)]
-    pub items: Vec<FixedItem>,
-}
-
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct FixedItem {
     pub id: String,
     pub count: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ContainerKind {
+    #[default]
+    Chest,
+    Barrel,
+    Dispenser,
+    DecoratedPot,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+#[serde(rename_all = "snake_case")]
+pub enum LandmarkKind {
+    Vault,
+    OminousVault,
+    TrialSpawner,
+    Spawner,
+    Chest,
+    Barrel,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct Landmark {
+    #[serde(rename = "type")]
+    pub kind: LandmarkKind,
+    pub piece: usize,
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub table: Option<String>,
+    pub mob: Option<String>,
+}
+
+/// A seeded inventory or fixed template contents, including pots and dispensers.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Container {
+    pub id: u32,
+    pub piece: usize,
+    #[serde(default, rename = "type")]
+    pub kind: ContainerKind,
+    pub x: i32,
+    pub y: Option<i32>,
+    pub z: i32,
+    pub table: Option<String>,
+    #[serde(default)]
+    pub estimated: bool,
+    #[serde(default, rename = "fixedItems")]
+    pub fixed: Vec<FixedItem>,
+    /// Keep the worker's unsigned decimal representation across the JSON boundary.
+    #[serde(skip_serializing)]
+    pub(super) loot_seed: Option<String>,
 }

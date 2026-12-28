@@ -41,7 +41,12 @@ pnpm build
 pnpm dev
 ```
 
-The seed map builds the pinned [xpple/cubiomes](https://github.com/xpple/cubiomes) source. Windows builds require a matching MinGW GCC on PATH or `AXOLOTL_CUBIOMES_CC` pointing to the compiler.
+The seed map builds the pinned [Axolotl-Launcher/cubiomes](https://github.com/Axolotl-Launcher/cubiomes)
+fork of [xpple/cubiomes](https://github.com/xpple/cubiomes). In an existing
+checkout, run `git submodule sync -- vendor/cubiomes` before updating the
+submodule. See [seed map resources](backend/owners/lab/seed_map/README.md)
+for the preview data and engine update procedure. Windows builds require a
+matching MinGW GCC on PATH or `AXOLOTL_CUBIOMES_CC` pointing to the compiler.
 
 `pnpm build` runs [`scripts/desktop.ts`](scripts/desktop.ts) to build the
 current OS's release launcher. Cargo builds the desktop shell and its dependencies in

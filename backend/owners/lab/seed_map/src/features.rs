@@ -66,6 +66,14 @@ impl Feature {
         Self::Spawn,
     ];
 
+    /// Families whose worker results carry whole jigsaw layouts and container markers.
+    pub fn has_jigsaw_layout(self) -> bool {
+        matches!(
+            self,
+            Self::Village | Self::AncientCity | Self::TrialChambers | Self::Bastion
+        )
+    }
+
     /// The coarsest map scale, in blocks per pixel, at which the marker stays readable.
     pub fn max_scale(self) -> i32 {
         match self {

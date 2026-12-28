@@ -102,7 +102,10 @@ static int ores(double id, const cJSON *command, uint64_t seed, int mc, int flag
 static int loot(double id, const cJSON *command, int mc) {
     const char *table = cJSON_GetStringValue(cJSON_GetObjectItem(command, "table"));
     const char *loot_seed = cJSON_GetStringValue(cJSON_GetObjectItem(command, "loot_seed"));
-    if (!table || !loot_seed) return 0;
+    const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(command, "name"));
+    if (!loot_seed) return 0;
+    if (name) return send_text(id, axolotl_seed_map_named_loot(name, strtoull(loot_seed, NULL, 10), mc));
+    if (!table) return 0;
     return send_text(id, axolotl_seed_map_generate_loot(table, strlen(table), strtoull(loot_seed, NULL, 10), mc));
 }
 

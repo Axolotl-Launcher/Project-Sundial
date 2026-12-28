@@ -104,6 +104,7 @@ int32_t axolotl_seed_map_java_version(int32_t version) {
         case 260100: return MC_26_1;
         case 260200: return MC_26_2;
         case 260300: return MC_26_3;
+        case 260400: return MC_26_4;
         case 260102: return MC_26_1;
         case 12000: return MC_1_20_6;
         case 11800: return MC_1_18_2;
@@ -417,7 +418,7 @@ int axolotl_seed_map_render(
     const int64_t min_block_z = (int64_t)z * scale;
     if (terrain && dimension == DIM_END) {
         SurfaceNoise surface_noise;
-        initSurfaceNoise(&surface_noise, DIM_END, seed);
+        initSurfaceNoise(&surface_noise, DIM_END, seed, minecraft_version);
         axolotl_render_end(
             rgb, &generator, &surface_noise,
             x, z, scale, width, height, contours);
@@ -425,7 +426,7 @@ int axolotl_seed_map_render(
 
     if (terrain && dimension == DIM_OVERWORLD) {
         SurfaceNoise surface_noise;
-        initSurfaceNoise(&surface_noise, DIM_OVERWORLD, seed);
+        initSurfaceNoise(&surface_noise, DIM_OVERWORLD, seed, minecraft_version);
         if (scale <= 4) {
             const int grid_x =
                 (int)(min_block_x >= 0 ? min_block_x / 4 : (min_block_x - 3) / 4) - 1;

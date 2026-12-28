@@ -87,25 +87,24 @@ impl Inspector {
             .into_any_element()
     }
 
-    /// Overview and loot scroll as one column; the layout tab pins its preview.
+    /// The layout tab controls its own scrolling to keep the model in view.
     fn content(
         &self,
         layout: &Layout,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        let actions = self.actions(window, cx);
         if !layout.insight.supported {
             return v_flex()
                 .gap_3()
-                .child(actions)
+                .child(self.actions(window, cx))
                 .child(self.unsupported(cx))
                 .into_any_element();
         }
         let column = v_flex().flex_1().min_h_0().gap_3().child(self.tabs(cx));
         let body = v_flex().flex_1().min_h_0().gap_3();
         let body = if self.tab == Tab::Layout {
-            body.child(actions).child(self.body(layout, cx))
+            body.child(self.body(layout, window, cx))
         } else {
             let tab = match self.tab {
                 Tab::Loot => self.loot_tab(cx),
@@ -118,7 +117,7 @@ impl Inspector {
                     .min_h_0()
                     .gap_3()
                     .overflow_y_scrollbar()
-                    .child(actions)
+                    .child(self.actions(window, cx))
                     .child(self.capabilities(layout, cx))
                     .child(tab)
                     .child(self.footer(&layout.insight, cx)),

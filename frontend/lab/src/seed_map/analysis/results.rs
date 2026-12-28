@@ -5,7 +5,7 @@
 
 use super::{AreaPanel, Status, minerals::Tally as OreTally, search};
 use crate::i18n::{language, tr};
-use crate::seed_map::ores::label_key;
+use crate::seed_map::{features::container_name, ores::label_key};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, IntoElement, Label, SurfaceLevels, h_flex,
@@ -172,10 +172,18 @@ impl AreaPanel {
         let surfaces = SurfaceLevels::current(cx);
         let catalog = self.catalog(cx);
         let lang = language(cx);
-        let chest = tr(cx, "seed-map.area.container")
+        let container = tr(cx, "seed-map.area.container")
+            .replace("{name}", container_name(found.container.kind, cx))
             .replace("{number}", &(found.container.id + 1).to_string());
-        let title = format!("{} · {chest}", Self::feature_label(found.marker.kind, cx));
+        let title = format!(
+            "{} · {container}",
+            Self::feature_label(found.marker.kind, cx)
+        );
         let at = [found.container.x, found.container.z];
+        let coordinates = match found.container.y {
+            Some(y) => format!("X {} · Y {y} · Z {}", at[0], at[1]),
+            None => format!("X {} · Z {}", at[0], at[1]),
+        };
         let items = found.items.iter().enumerate().map(|(slot, item)| {
             Label::new(item_text(item, &catalog, lang, cx))
                 .id(format!("area-match-item-{index}-{slot}"))
@@ -195,7 +203,7 @@ impl AreaPanel {
                     .text_sm()
                     .font_weight(axlauncher_ui::FontWeight::BOLD),
             )
-            .child(small(format!("X {} · Z {}", at[0], at[1]), cx))
+            .child(small(coordinates, cx))
             .when(found.estimated, |card| {
                 card.child(small(tr(cx, "seed-map.area.estimated"), cx))
             })

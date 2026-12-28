@@ -7,8 +7,8 @@ use super::{SeedMap, features, markers::icon_scale};
 use axlauncher_core::desktop::seed_map::{Feature, Marker, Part, Renderer, World};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, AppContext, Bounds, Context, Label, SurfaceLevels, Window, div,
-    fill, img, px, rgb,
+    ActiveTheme, AnyElement, AppContext, Bounds, Context, Label, SurfaceLevels, Window, div, fill,
+    img, px, rgb,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -140,9 +140,8 @@ impl SeedMap {
         let job = cx.background_spawn(async move {
             Renderer::acquire(0)
                 .map_err(|e| format!("{e:?}"))?
-                .structure(&root, world, marker)
+                .footprints(&root, world, marker)
                 .await
-                .map(|layout| layout.parts)
         });
         cx.spawn(async move |view, cx| {
             let result = job.await;
@@ -196,7 +195,7 @@ impl SeedMap {
             })
     }
 
-    pub(super) fn paint_layouts(&self, window: &mut Window, _: &App) {
+    pub(super) fn paint_layouts(&self, window: &mut Window) {
         if !self.layouts_visible() {
             return;
         }

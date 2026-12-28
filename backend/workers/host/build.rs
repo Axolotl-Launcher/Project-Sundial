@@ -30,7 +30,7 @@ const WORKER_SOURCES: [&str; 8] = [
     "seed-map/details.c",
     "seed-map/extras.c",
     "seed-map/underground_volume.c",
-    "seed-map/ancient_city_layout.c",
+    "seed-map/loot.c",
 ];
 
 fn engine_sources(directory: &Path, sources: &mut Vec<String>) -> std::io::Result<()> {
