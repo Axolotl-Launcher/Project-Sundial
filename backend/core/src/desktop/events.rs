@@ -220,7 +220,7 @@ impl DesktopEvents {
     }
 
     pub(super) fn spawn_cleanup(&self, task: impl Future<Output = ()> + Send + 'static) {
-        drop(self.runtime.0.spawn(task));
+        drop(self.runtime.spawn(task));
     }
 
     fn content_context(&self) -> (EventBus, Arc<ContentTasks>, DownloadCenter) {
@@ -375,14 +375,13 @@ impl DesktopEvents {
         &self,
         root: &RootEvents,
     ) -> Result<OwnedMutexGuard<()>, ReserveError> {
-        let waiting = {
-            let _runtime = self.runtime.0.enter();
-            tokio::time::timeout(
+        self.runtime
+            .timeout(
                 ADMISSION_TIMEOUT,
                 Arc::clone(&root.account_commit).lock_owned(),
             )
-        };
-        waiting.await.map_err(|_| ReserveError::TimedOut)
+            .await
+            .map_err(|_| ReserveError::TimedOut)
     }
 }
 
