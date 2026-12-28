@@ -211,6 +211,7 @@ impl DesktopLifecycle {
             .inc();
         tracing::info!("desktop shutdown requested");
         self.events.close_commands();
+        self.events.close_background();
         self.worker_events.close();
         self.events.close_downloads();
         self.events.close_content();
@@ -297,7 +298,22 @@ impl Dispatch {
         let _ = self.runtime.block_on(self.reporter);
         after_flush(&self.bus);
         tracing::debug!("stopping the desktop runtime");
-        self.runtime.shutdown_timeout(RUNTIME_STOP_TIMEOUT);
+        let deadline = Instant::now() + RUNTIME_STOP_TIMEOUT;
+        let desktop = self.events.runtime();
+        let runtime = self.runtime;
+        let drained = runtime.block_on(async {
+            tokio::time::timeout_at(deadline.into(), desktop.drain_local_reads()).await
+        });
+        if drained.is_ok() {
+            runtime.shutdown_timeout(deadline.saturating_duration_since(Instant::now()));
+            return;
+        }
+        tracing::warn!("deferring desktop runtime shutdown until local readers leave");
+        // A caller may still be inside a blocking poll and need the runtime when it resumes.
+        drop(thread::spawn(move || {
+            runtime.block_on(desktop.drain_local_reads());
+            runtime.shutdown_background();
+        }));
     }
 }
 

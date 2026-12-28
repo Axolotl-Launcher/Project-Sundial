@@ -96,7 +96,7 @@ impl RequestCompletion<AccountRequestSettled> {
         runtime: crate::desktop::DesktopRuntime,
         request: impl Future<Output = T> + Send + 'static,
     ) -> impl Future<Output = Result<T, String>> {
-        let task = runtime.0.spawn(self.run(request));
+        let task = runtime.spawn(self.run(request));
         async move {
             task.await
                 .map_err(|_| "Account request interrupted. Please retry.".to_owned())

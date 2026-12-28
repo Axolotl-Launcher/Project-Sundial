@@ -633,9 +633,16 @@ event is never published after intake closes. The diagnostic stream is bounded
 and reports any overflow count at shutdown. Later shutdown requests do not
 start a second reaper or emit a second lifecycle event. Native exit waits up to
 30 seconds for the reaper. After draining admitted commands and events, the
-desktop runtime waits up to two seconds for remaining blocking tasks before
-worker reaping proceeds. The account service stays available while canceled
+desktop runtime shares a two-second budget between local readers and remaining
+blocking tasks. When a local reader is still active at the deadline, runtime
+teardown is deferred until that reader leaves, so worker reaping can proceed.
+The account service stays available while canceled
 room attempts reconcile their tunnel leases.
+
+Use the desktop background runtime for disposable network reads. It rejects
+new work on shutdown and cancels pending futures when the application closes
+or the caller drops its task. Commands with reserved terminal events and
+durable writes use their existing owner and drain path.
 
 Instance content refreshes use opaque session scopes keyed by directory.
 They publish sampled progress in the instance lane and reserve one terminal

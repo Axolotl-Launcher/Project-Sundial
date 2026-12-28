@@ -64,7 +64,7 @@ pub struct DesktopEvents {
     bus: EventBus,
     downloads: DownloadCenter,
     network_root: Arc<Mutex<Option<EventScope>>>,
-    runtime: Handle,
+    runtime: super::DesktopRuntime,
     roots: Arc<Mutex<HashMap<EventRoot, Arc<RootEvents>>>>,
     content: Arc<ContentTasks>,
     instrumentation: Arc<Instrumentation>,
@@ -138,16 +138,17 @@ impl DesktopEvents {
         runtime: &Handle,
         instrumentation: Arc<Instrumentation>,
     ) -> Self {
+        let desktop = super::DesktopRuntime::new(runtime);
         Self {
             subscriber: None,
             rooms: rooms::Registry::default(),
             worlds: axlauncher_multiplayer::Worlds::default(),
             accounts: axlauncher_accounts::AccountRuntime::default(),
             commands: BackendScheduler::new(runtime.clone(), Limits::default()),
-            downloads: DownloadCenter::new(bus.clone(), runtime),
+            downloads: DownloadCenter::new(bus.clone(), &desktop),
             network_root: Arc::default(),
             bus,
-            runtime: runtime.clone(),
+            runtime: desktop,
             roots: Arc::default(),
             content: Arc::new(ContentTasks::new()),
             instrumentation,
@@ -156,7 +157,11 @@ impl DesktopEvents {
 
     /// The shared runtime that drives desktop services.
     pub fn runtime(&self) -> crate::desktop::DesktopRuntime {
-        crate::desktop::DesktopRuntime(self.runtime.clone())
+        self.runtime.clone()
+    }
+
+    fn close_background(&self) {
+        self.runtime.close_background();
     }
 
     pub(in crate::desktop) fn command_pipeline<C, F>(
@@ -371,14 +376,13 @@ impl DesktopEvents {
         &self,
         root: &RootEvents,
     ) -> Result<OwnedMutexGuard<()>, ReserveError> {
-        let waiting = {
-            let _runtime = self.runtime.enter();
-            tokio::time::timeout(
+        self.runtime
+            .timeout(
                 ADMISSION_TIMEOUT,
                 Arc::clone(&root.account_commit).lock_owned(),
             )
-        };
-        waiting.await.map_err(|_| ReserveError::TimedOut)
+            .await
+            .map_err(|_| ReserveError::TimedOut)
     }
 }
 
