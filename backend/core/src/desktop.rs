@@ -106,6 +106,29 @@ impl DesktopRuntime {
         self.1.cancel();
     }
 
+    fn spawn<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = T> + Send + 'static,
+    ) -> tokio::task::JoinHandle<T> {
+        self.0.spawn(work)
+    }
+
+    fn spawn_blocking<T: Send + 'static>(
+        &self,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> tokio::task::JoinHandle<T> {
+        self.0.spawn_blocking(work)
+    }
+
+    fn timeout<F: Future>(
+        &self,
+        deadline: std::time::Duration,
+        work: F,
+    ) -> tokio::time::Timeout<F> {
+        let _runtime = self.0.enter();
+        tokio::time::timeout(deadline, work)
+    }
+
     async fn drain_local_reads(&self, timeout: std::time::Duration) {
         if tokio::time::timeout(timeout, self.2.write()).await.is_err() {
             tracing::warn!(

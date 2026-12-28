@@ -94,7 +94,7 @@ pub fn start(
         let result = runtime.block_on(attempt.run(request, accounts.as_deref()));
         attempt.finish(result);
     };
-    drop(events.runtime().0.spawn_blocking(task));
+    drop(events.runtime().spawn_blocking(task));
     Ok(())
 }
 
