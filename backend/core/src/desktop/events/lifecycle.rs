@@ -122,9 +122,26 @@ pub struct LifecycleEvent {
 }
 
 impl EventPayload for LifecycleEvent {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::new(
+            axlauncher_event::Preprocessor::Apply(Self::validate_scope),
+            axlauncher_event::Postprocessor::NoHandleChange,
+        );
     const CATEGORY: EventCategory = EventCategory::System;
     const PHASE: LifecyclePhase = LifecyclePhase::Observed;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
+}
+
+impl LifecycleEvent {
+    fn validate_scope(
+        event: &EventEnvelope<Self>,
+    ) -> Result<axlauncher_event::PreOutcome, axlauncher_event::CallbackError> {
+        Ok(if event.metadata().scope == EventScope::System {
+            axlauncher_event::PreOutcome::Continue
+        } else {
+            axlauncher_event::PreOutcome::Veto
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

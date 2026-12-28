@@ -6,6 +6,7 @@ mod bus;
 mod contract;
 mod diagnostics;
 mod dispatch;
+mod processor;
 mod queue;
 mod registration;
 mod registry;
@@ -23,6 +24,7 @@ pub use diagnostics::{
     CallbackStage, Diagnostics, DispatchOutcome, DispatchReport, EventDecision, FailureKind,
     PublishRejection, QueueStats, TraceOutcome, TraceRecord,
 };
+pub use processor::{EventProcessors, Postprocessor, Preprocessor};
 pub use registration::{
     CallbackError, CallbackOptions, DeliveryAttempt, EventHandler, HandlerOutcome, PostHook,
     PreHook, PreOutcome, Registration,

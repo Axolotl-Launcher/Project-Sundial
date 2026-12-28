@@ -139,7 +139,7 @@ pub(crate) fn subscribe_latest<E: EventPayload + Clone>(
     let gate = Arc::new(DeliveryGate::default());
     let delivery = Arc::clone(&gate);
     let registration = events
-        .subscribe(scope, label, move |event| {
+        .register_handle_hook(scope, label, move |event| {
             let mut status = UiDelivery::Skipped;
             delivery.deliver(|| {
                 sender.send_replace(Some(event));
@@ -167,7 +167,7 @@ pub(crate) fn subscribe_event<E: EventPayload + Clone>(
 ) -> (ScopedSubscription, mpsc::Receiver<EventView<E>>) {
     let (sender, receiver) = mpsc::channel(1);
     let registration = events
-        .subscribe_terminal(event, label, move |event| forward(&sender, event))
+        .register_terminal_hook(event, label, move |event| forward(&sender, event))
         .expect("one subscription for each reserved desktop event");
     (registration, receiver)
 }
@@ -182,7 +182,7 @@ pub(crate) fn subscribe_mapped<E: EventPayload + Clone, Message: Send + 'static>
     let gate = Arc::new(DeliveryGate::default());
     let delivery = Arc::clone(&gate);
     let registration = events
-        .subscribe(scope, label, move |event| {
+        .register_handle_hook(scope, label, move |event| {
             send_gated(&delivery, &sender, || project(&event))
         })
         .expect("desktop view has one subscription for each event in its scope");

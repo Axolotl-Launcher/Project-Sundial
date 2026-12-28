@@ -16,6 +16,7 @@ const DEADLINE: Duration = Duration::from_secs(5);
 struct Sample;
 
 impl EventPayload for Sample {
+    const PROCESSORS: crate::EventProcessors<Self> = crate::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::System;
     const PHASE: LifecyclePhase = LifecyclePhase::Observed;
     const SCHEMA_VERSION: NonZeroU16 = NonZeroU16::MIN;

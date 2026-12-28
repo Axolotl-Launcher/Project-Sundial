@@ -79,6 +79,8 @@ pub struct Changed {
     pub failure: Option<Failure>,
 }
 impl EventPayload for Changed {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::WITH_HANDLE_HOOKS;
     const CATEGORY: EventCategory = EventCategory::System;
     const PHASE: LifecyclePhase = LifecyclePhase::Observed;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;

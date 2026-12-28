@@ -16,6 +16,8 @@ use uuid::Uuid;
 struct Marker;
 
 impl EventPayload for Marker {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::System;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = NonZeroU16::MIN;

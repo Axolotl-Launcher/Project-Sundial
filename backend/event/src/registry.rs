@@ -8,6 +8,8 @@ use crate::registration::{Registration, RegistrationKey};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum RegistrationError {
+    #[error("event payload {0} does not declare handle hooks")]
+    NoHandleHooks(&'static str),
     #[error("callback id must be a nonempty source-level label")]
     EmptyId,
     #[error("callback {0} must have a nonzero timeout")]

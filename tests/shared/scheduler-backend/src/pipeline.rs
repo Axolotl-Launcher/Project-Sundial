@@ -9,9 +9,9 @@ use super::*;
 use crate::{BackendScheduler, Limits};
 use axlauncher_event::{
     BusConfig, CallbackError, DispatchOutcome, EventBus, EventCategory, EventEnvelope, EventOrigin,
-    EventPayload, EventScope, LifecyclePhase, PostHook, Registration, ReserveError,
+    EventPayload, EventProcessors, EventScope, LifecyclePhase, PostHook, Registration,
+    ReserveError,
 };
-use axlauncher_scheduler::{CallbackOptions, HandlerOutcome, Reply, SchedulerError};
 
 #[path = "pipeline/cancellation.rs"]
 mod cancellation;
@@ -20,6 +20,7 @@ mod cancellation;
 struct Sample(u8);
 
 impl EventPayload for Sample {
+    const PROCESSORS: EventProcessors<Self> = EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::System;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = NonZeroU16::MIN;

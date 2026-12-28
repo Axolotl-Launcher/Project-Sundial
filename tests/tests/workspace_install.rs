@@ -66,7 +66,7 @@ impl Fixture {
         let (progress, states) = mpsc::channel();
         let (terminal, outcomes) = mpsc::channel();
         let progress = events
-            .subscribe::<InstallEvent>(
+            .register_handle_hook::<InstallEvent>(
                 request.scope(),
                 "workspace-install-progress",
                 move |event| {
@@ -76,7 +76,7 @@ impl Fixture {
             )
             .unwrap();
         let completion = events
-            .subscribe_terminal::<InstallTerminal>(
+            .register_terminal_hook::<InstallTerminal>(
                 request.terminal_id(),
                 "workspace-install-result",
                 move |event| {

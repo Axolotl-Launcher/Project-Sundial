@@ -14,12 +14,14 @@ use crate::diagnostics::{
 use crate::registration::{
     DeliveryAttempt, ErasedEnvelope, HandlerOutcome, PreOutcome, Registration,
 };
+use crate::{EventProcessors, processor::ProcessorRegistrations};
 
 pub(crate) struct Job {
     event: Box<ErasedEnvelope>,
     metadata: EventMetadata,
     receipt: oneshot::Sender<DispatchReport>,
     reliable: Interruption,
+    processors: fn() -> ProcessorRegistrations,
 }
 
 #[derive(Default)]
@@ -50,6 +52,7 @@ impl Job {
             event: Box::new(event),
             receipt,
             reliable,
+            processors: EventProcessors::<E>::registrations,
         }
     }
 
@@ -73,6 +76,7 @@ impl Job {
             trace,
             attempts,
             callbacks,
+            &(self.processors)(),
         )
         .await
     }
@@ -96,6 +100,7 @@ async fn dispatch(
     trace: &Trace,
     attempts: NonZeroU8,
     callbacks: &[Arc<Registration>],
+    (before, after): &ProcessorRegistrations,
 ) -> DispatchReport {
     let dispatch = Dispatch {
         event,
@@ -110,14 +115,27 @@ async fn dispatch(
         failed_handlers: 0,
         failed_pre_hooks: 0,
     };
-    for registration in callbacks {
-        if !dispatch.advance(registration, &mut outcome).await {
-            break;
+    if let Some(before) = before {
+        dispatch.advance(before, &mut outcome).await;
+        if outcome.failed_pre_hooks != 0 {
+            outcome.decision = EventDecision::Cancelled;
+        }
+    }
+    if outcome.decision == EventDecision::Allowed {
+        for registration in callbacks {
+            if !dispatch.advance(registration, &mut outcome).await {
+                break;
+            }
         }
     }
     DispatchReport {
         outcome,
-        failed_post_hooks: observe(&dispatch, callbacks, outcome).await,
+        failed_post_hooks: observe(
+            &dispatch,
+            after.iter().chain(callbacks.iter().map(Arc::as_ref)),
+            outcome,
+        )
+        .await,
     }
 }
 
@@ -248,9 +266,9 @@ async fn deliver(dispatch: &Dispatch<'_>, registration: &Registration) -> Option
     None
 }
 
-async fn observe(
+async fn observe<'a>(
     dispatch: &Dispatch<'_>,
-    callbacks: &[Arc<Registration>],
+    callbacks: impl Iterator<Item = &'a Registration>,
     outcome: DispatchOutcome,
 ) -> usize {
     let mut failures = 0;

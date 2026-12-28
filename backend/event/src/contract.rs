@@ -5,11 +5,14 @@ use std::time::SystemTime;
 
 use uuid::Uuid;
 
+use crate::EventProcessors;
+
 /// Routing and lifecycle classification of a credential-free payload type.
-pub trait EventPayload: Send + Sync + 'static {
+pub trait EventPayload: Sized + Send + Sync + 'static {
     const CATEGORY: EventCategory;
     const PHASE: LifecyclePhase;
     const SCHEMA_VERSION: NonZeroU16;
+    const PROCESSORS: EventProcessors<Self>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
