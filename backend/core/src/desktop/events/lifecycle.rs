@@ -298,12 +298,22 @@ impl Dispatch {
         let _ = self.runtime.block_on(self.reporter);
         after_flush(&self.bus);
         tracing::debug!("stopping the desktop runtime");
-        self.runtime.block_on(
-            self.events
-                .runtime()
-                .drain_local_reads(RUNTIME_STOP_TIMEOUT),
-        );
-        self.runtime.shutdown_timeout(RUNTIME_STOP_TIMEOUT);
+        let deadline = Instant::now() + RUNTIME_STOP_TIMEOUT;
+        let desktop = self.events.runtime();
+        let runtime = self.runtime;
+        let drained = runtime.block_on(async {
+            tokio::time::timeout_at(deadline.into(), desktop.drain_local_reads()).await
+        });
+        if drained.is_ok() {
+            runtime.shutdown_timeout(deadline.saturating_duration_since(Instant::now()));
+            return;
+        }
+        tracing::warn!("deferring desktop runtime shutdown until local readers leave");
+        // A caller may still be inside a blocking poll and need the runtime when it resumes.
+        drop(thread::spawn(move || {
+            runtime.block_on(desktop.drain_local_reads());
+            runtime.shutdown_background();
+        }));
     }
 }
 

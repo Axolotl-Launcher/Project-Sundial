@@ -10,11 +10,11 @@ use std::time::{Duration, Instant};
 use axlauncher_event::{EventBus, EventEnvelope, EventOrigin, EventScope, PublishRejection};
 use axlauncher_observability::Metrics;
 use axlauncher_worker::Cancellation;
-
-use super::download_progress::TransferProgress;
-use tokio::{runtime::Handle, sync::watch};
+use tokio::sync::watch;
 use uuid::Uuid;
 
+use super::DesktopRuntime;
+use super::download_progress::TransferProgress;
 use super::downloads::{
     DownloadTaskKind, DownloadTasksChanged, DownloadsClosed, NeedsAction, StageKind, StageSnapshot,
     StageState, TaskId, TaskOutcome, TaskSnapshot, TaskState,
@@ -30,7 +30,7 @@ pub struct DownloadCenter(pub(super) Arc<Inner>);
 pub(super) struct Inner {
     state: Mutex<State>,
     revisions: watch::Sender<u64>,
-    runtime: Handle,
+    runtime: DesktopRuntime,
 }
 
 #[derive(Default)]
@@ -58,7 +58,7 @@ pub(super) struct Stage {
 }
 
 impl DownloadCenter {
-    pub(in crate::desktop) fn new(bus: EventBus, runtime: &Handle) -> Self {
+    pub(in crate::desktop) fn new(bus: EventBus, runtime: &DesktopRuntime) -> Self {
         let (revisions, changed) = watch::channel(0);
         drop(runtime.spawn(publish_revisions(bus, changed)));
         Self(Arc::new(Inner {
@@ -69,8 +69,8 @@ impl DownloadCenter {
     }
 
     /// The shared runtime that drives this center's transfers.
-    pub(in crate::desktop) fn runtime(&self) -> crate::desktop::DesktopRuntime {
-        crate::desktop::DesktopRuntime::new(&self.0.runtime)
+    pub(in crate::desktop) fn runtime(&self) -> DesktopRuntime {
+        self.0.runtime.clone()
     }
 
     pub fn snapshot(&self) -> (u64, Vec<TaskSnapshot>) {
