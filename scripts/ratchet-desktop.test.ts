@@ -17,7 +17,7 @@ void test("desktop lifecycle ratchets isolate ownership and detect missing deadl
   const root = createRepository({
     ...baseFiles(),
     [core]: [
-      "fn drive_owner_work() {",
+      "fn drive_on_handle() {",
       "    handle.block_on(work);",
       "}",
       "fn bypass() {",

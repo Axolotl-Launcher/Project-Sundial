@@ -49,7 +49,7 @@ fn client_download_runs_only_for_missing_or_corrupt_files() {
         .unwrap()
         .with_isolated_accounts();
     let mut attempt = Attempt::begin(&events, false).unwrap();
-    events.runtime().block_on(async {
+    events.runtime().drive_owner_work(async {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/test", listener.local_addr().unwrap());
         let server = tokio::spawn(serve(listener));
@@ -93,7 +93,7 @@ fn cancelling_the_file_transfer_stops_the_room_before_starting_a_client() {
         .unwrap()
         .with_isolated_accounts();
     let mut attempt = Attempt::begin(&events, false).unwrap();
-    events.runtime().block_on(async {
+    events.runtime().drive_owner_work(async {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/test", listener.local_addr().unwrap());
         let sources = [url.as_str()];
@@ -130,7 +130,7 @@ fn a_sakura_guest_needs_no_helper_or_service_account() {
     };
     let prepared = events
         .runtime()
-        .block_on(attempt.prepare_client(&request, None))
+        .drive_owner_work(attempt.prepare_client(&request, None))
         .unwrap();
     assert!(prepared.is_none());
     assert!(events.download_center().snapshot().1.is_empty());
@@ -153,7 +153,7 @@ fn manual_terracotta_checks_the_bundled_runtime_without_downloading() {
     let prepare = || {
         events
             .runtime()
-            .block_on(attempt.prepare_client(&request, None))
+            .drive_owner_work(attempt.prepare_client(&request, None))
     };
     let client = prepare().unwrap().unwrap();
     assert_eq!(client.executable, executable);

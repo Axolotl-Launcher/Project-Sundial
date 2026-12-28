@@ -145,7 +145,7 @@ export function desktopRawRuntimeWaits(snapshot: RepositorySnapshot): MetricValu
   return callsOutside(snapshot, ["backend/core/src/", FRONTEND_APP, HOST_ENTRY],
     CALL + String.raw`block_on\s*(?:::<[^>]*>\s*)?\(`,
     new Map([
-      [DESKTOP_CORE, ["drive_owner_work", "on_current_runtime", "on_test_runtime", "wait_background"]],
+      [DESKTOP_CORE, ["drive_on_handle", "on_test_runtime", "wait_background"]],
       [DESKTOP_LIFECYCLE, ["drain"]],
     ]));
 }

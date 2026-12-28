@@ -32,7 +32,7 @@ fn terracotta_join_reports_five_retries_then_the_last_failure() {
     .into_iter();
     let result = events
         .runtime()
-        .block_on(attempt.connect(&request, OPEN_TIMEOUT, || {
+        .drive_owner_work(attempt.connect(&request, OPEN_TIMEOUT, || {
             let view = snapshot(&events);
             assert!(view.active.is_none() && view.failure.is_none());
             phases.push(view.phase);
@@ -65,7 +65,7 @@ fn a_timed_out_join_releases_its_worker_and_gives_the_next_try_a_fresh_deadline(
     let limit = Duration::from_millis(20);
     let result = events
         .runtime()
-        .block_on(attempt.connect(&request, limit, || async {
+        .drive_owner_work(attempt.connect(&request, limit, || async {
             let _lease = worker.try_acquire().unwrap();
             calls.set(calls.get() + 1);
             if calls.get() == 1 {
@@ -86,7 +86,7 @@ fn stopping_during_join_backoff_prevents_the_next_attempt() {
     let mut attempt = Attempt::begin(&events, false).unwrap();
     let request = guest("U/YNZE-U61D-2206-HXRG");
     let mut calls = 0;
-    let result = events.runtime().block_on(async {
+    let result = events.runtime().drive_owner_work(async {
         let mut connecting = std::pin::pin!(attempt.connect(&request, OPEN_TIMEOUT, || {
             calls += 1;
             std::future::ready(Err(Failure::HostOffline))
@@ -110,7 +110,7 @@ fn stopping_an_in_progress_join_drops_the_worker_before_returning() {
     let mut attempt = Attempt::begin(&events, false).unwrap();
     let request = guest("U/YNZE-U61D-2206-HXRG");
     let worker = tokio::sync::Semaphore::new(1);
-    let result = events.runtime().block_on(async {
+    let result = events.runtime().drive_owner_work(async {
         let mut connecting = std::pin::pin!(attempt.connect(&request, OPEN_TIMEOUT, || async {
             let _lease = worker.try_acquire().unwrap();
             std::future::pending().await
@@ -147,12 +147,13 @@ fn definitive_failures_and_other_room_requests_do_not_retry() {
         (&Request::Nodes, Failure::Timeout),
     ] {
         let mut calls = 0;
-        let result = events
-            .runtime()
-            .block_on(attempt.connect(request, OPEN_TIMEOUT, || {
-                calls += 1;
-                std::future::ready(Err::<(), _>(error))
-            }));
+        let result =
+            events
+                .runtime()
+                .drive_owner_work(attempt.connect(request, OPEN_TIMEOUT, || {
+                    calls += 1;
+                    std::future::ready(Err::<(), _>(error))
+                }));
         assert_eq!(result, Err(error));
         assert_eq!(calls, 1);
     }
