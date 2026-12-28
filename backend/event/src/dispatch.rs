@@ -10,8 +10,8 @@ use crate::contract::{
     DispatchOutcome, EventDecision, EventEnvelope, EventMetadata, EventPayload, PreOutcome,
 };
 use crate::diagnostics::{
-    CallbackCompletion, CallbackFailure, CallbackObservation, CallbackStage, DispatchReport,
-    FailureKind, Trace, TraceOutcome,
+    CallbackCompletion, CallbackFailure, CallbackObservation, CallbackObserver, CallbackStage,
+    DispatchReport, FailureKind, Trace, TraceOutcome,
 };
 use crate::processor::{self, ProcessorRegistrations};
 use crate::registration::{DeliveryAttempt, ErasedEnvelope, HandlerOutcome, Registration};
@@ -69,14 +69,16 @@ impl Job {
         trace: &Trace,
         attempts: NonZeroU8,
         callbacks: &[Arc<Registration>],
+        callback_observer: Option<&Arc<dyn CallbackObserver>>,
     ) -> DispatchReport {
+        let processors = processor::instrument((self.processors)(), callback_observer);
         dispatch(
             self.event.as_ref(),
             self.metadata,
             trace,
             attempts,
             callbacks,
-            &(self.processors)(),
+            &processors,
         )
         .await
     }
@@ -117,9 +119,6 @@ async fn dispatch(
     };
     if let Some(before) = before {
         dispatch.advance(before, &mut outcome).await;
-        if outcome.failed_pre_hooks != 0 {
-            outcome.decision = EventDecision::Cancelled;
-        }
     }
     for registration in callbacks {
         if outcome.decision != EventDecision::Allowed

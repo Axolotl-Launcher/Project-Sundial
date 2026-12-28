@@ -239,7 +239,15 @@ fn shutdown_cancels_the_owner_before_draining() {
     let mut lifecycle = DesktopLifecycle::start().unwrap();
     let events = lifecycle.events();
     let first = Attempt::begin(&events, false).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let data = axlauncher_storage::DataDir::isolated(root.path())
+        .unwrap()
+        .with_isolated_accounts();
+    let accounts = crate::desktop::accounts::for_root(data, &events);
     let shutdown = lifecycle.begin_shutdown().unwrap();
+    assert!(first.canceled());
+    let access = events.runtime().drive_owner_work(accounts.room_access());
+    assert!(matches!(access, Err(Error::Login)));
     drop(first);
     shutdown.join().unwrap();
     assert!(matches!(Attempt::begin(&events, false), Err(Failure::Busy)));

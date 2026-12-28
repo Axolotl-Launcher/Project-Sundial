@@ -130,13 +130,8 @@ impl DesktopRuntime {
         tokio::time::timeout(deadline, work)
     }
 
-    async fn drain_local_reads(&self, timeout: std::time::Duration) {
-        if tokio::time::timeout(timeout, self.2.write()).await.is_err() {
-            tracing::warn!(
-                ?timeout,
-                "desktop runtime still has local background readers"
-            );
-        }
+    async fn drain_local_reads(&self) {
+        drop(self.2.write().await);
     }
 
     /// Drives a disposable future that must stay on the caller's thread.
@@ -179,7 +174,10 @@ impl DesktopRuntime {
             Err(error) if error.is_cancelled() && self.1.is_cancelled() => {
                 Err(BackgroundError::Closed)
             }
-            Err(error) => Err(BackgroundError::Failed(error)),
+            Err(error) => {
+                tracing::error!(%error, "desktop background task failed");
+                Err(BackgroundError::Failed(error))
+            }
         }
     }
 

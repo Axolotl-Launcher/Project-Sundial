@@ -7,15 +7,27 @@ use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use axlauncher_event::{
-    BusObserver, CallbackCompletion, CallbackObservation, CallbackObserver, CallbackStage,
-    DispatchReport, EventCategory, EventMetadata, EventPayload, FailureKind, LifecyclePhase,
-    PublishRejection, QueueStats,
+    BusConfig, BusObserver, CallbackCompletion, CallbackObservation, CallbackObserver,
+    CallbackStage, Diagnostics, DispatchReport, EventBus, EventCategory, EventMetadata,
+    EventPayload, FailureKind, LifecyclePhase, PublishRejection, QueueStats, StartError,
 };
 use axlauncher_observability::{
     Counter, EventObservation, Gauge, Histogram, HookFailure, HookRegistry, Metrics,
     OperationObservation, Outcome, TraceContext, metric,
 };
 use tokio::sync::mpsc::Sender;
+
+pub(super) fn start_bus(
+    instrumentation: Arc<Instrumentation>,
+) -> Result<(EventBus, Diagnostics), StartError> {
+    let observer: Arc<dyn BusObserver> = instrumentation.clone();
+    let callback_observer: Arc<dyn CallbackObserver> = instrumentation;
+    EventBus::with_diagnostics_and_observer(
+        BusConfig::default(),
+        Some(observer),
+        Some(callback_observer),
+    )
+}
 
 /// A diagnostic fact worth surfacing as a typed event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

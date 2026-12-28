@@ -168,12 +168,12 @@ impl RootView {
         }
         let title = item.title().to_owned();
         let runtime = self.events.runtime();
-        let (active, cancel) = oneshot::channel::<()>();
+        let (cancel_on_drop, cancel) = oneshot::channel::<()>();
         let download = download_wallpaper(runtime, item, cancel.map(drop));
         let job = cx.background_spawn(download);
         let task = cx.spawn_in(window, async move |view, cx| {
             let result = job.await;
-            drop(active);
+            drop(cancel_on_drop);
             view.update_in(cx, |v, w, cx| v.apply_wallpaper(entry, result, w, cx))
                 .unwrap_or_else(|error| tracing::debug!(%error, "Wallpaper picker closed"));
         });

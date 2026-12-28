@@ -11,7 +11,7 @@ fn shutdown_cancels_an_in_flight_background_read_and_rejects_the_next_one() {
     let runtime = lifecycle.events().runtime();
     let (entered, running) = completion::channel();
     let (settled, receive) = completion::channel();
-    let caller_runtime = runtime.clone();
+    let caller_runtime = lifecycle.events().download_center().runtime();
     let caller = thread::spawn(move || {
         let result = caller_runtime.wait_background(async move {
             entered.send(()).unwrap();
@@ -31,6 +31,33 @@ fn shutdown_cancels_an_in_flight_background_read_and_rejects_the_next_one() {
         runtime.wait_background(async {}),
         Err(crate::desktop::BackgroundError::Closed)
     ));
+}
+
+#[test]
+fn shutdown_reaps_workers_while_a_stalled_local_reader_keeps_its_runtime() {
+    let mut lifecycle = DesktopLifecycle::new().unwrap();
+    let runtime = lifecycle.events().runtime();
+    let (entered, running) = completion::channel();
+    let (release, blocked) = completion::channel();
+    let (served, receive) = completion::channel();
+    let confirm_runtime_is_running = async move { served.send(()).unwrap() };
+    let caller = thread::spawn(move || {
+        runtime.wait_local_background(async {
+            entered.send(()).unwrap();
+            blocked.recv_timeout(DEADLINE).unwrap();
+            drop(runtime.spawn(confirm_runtime_is_running));
+            receive.recv_timeout(DEADLINE).unwrap();
+        })
+    });
+    running.recv_timeout(DEADLINE).unwrap();
+    let (reaped, stopped) = completion::channel();
+    let shutdown = lifecycle
+        .shutdown_with(|_| {}, || (), move |()| reaped.send(()).unwrap())
+        .unwrap();
+    stopped.recv_timeout(DEADLINE).unwrap();
+    shutdown.join().unwrap();
+    release.send(()).unwrap();
+    caller.join().unwrap().unwrap();
 }
 
 #[test]

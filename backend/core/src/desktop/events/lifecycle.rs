@@ -4,13 +4,13 @@
 use std::collections::HashSet;
 use std::fmt;
 use std::num::NonZeroU16;
-use std::sync::{Arc, mpsc as completion};
+use std::sync::mpsc as completion;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use axlauncher_event::{
-    BusConfig, BusObserver, Diagnostics, EventBus, EventCategory, EventEnvelope, EventOrigin,
-    EventPayload, EventScope, LifecyclePhase,
+    Diagnostics, EventBus, EventCategory, EventEnvelope, EventOrigin, EventPayload, EventScope,
+    LifecyclePhase,
 };
 use axlauncher_observability::{Metrics, metric};
 use axlauncher_spi::{Event, Telemetry};
@@ -234,10 +234,9 @@ impl DesktopLifecycle {
         self.events.close_content();
         let dispatch = self.dispatch.take().expect("active desktop event runtime");
         self.events.close_rooms();
-        let accounts = self.events.stop_accounts();
         let workers = begin_workers();
         Some(DesktopShutdown::start(move || {
-            dispatch.drain(accounts, after_flush);
+            dispatch.drain(after_flush);
             reap_workers(workers);
         }))
     }
@@ -278,8 +277,7 @@ impl Dispatch {
         let instrumentation = Instrumentation::new(metrics, signals);
         let (bus, diagnostics) = {
             let _runtime = runtime.enter();
-            let observer: Arc<dyn BusObserver> = instrumentation.clone();
-            EventBus::with_diagnostics_and_observer(BusConfig::default(), Some(observer))
+            super::observability::start_bus(instrumentation.clone())
                 .map_err(|_| DesktopEventStartupError::Runtime)?
         };
         let events =
@@ -302,10 +300,11 @@ impl Dispatch {
         let _ = self.bus.close_with(shutdown);
     }
 
-    fn drain(self, accounts: Option<JoinHandle<()>>, after_flush: impl FnOnce(&EventBus)) {
+    fn drain(self, after_flush: impl FnOnce(&EventBus)) {
         tracing::debug!("draining desktop rooms and accounts");
+        // An interrupted room can need account credentials to reconcile its tunnel.
         self.events.drain_rooms();
-        join_accounts(accounts);
+        join_accounts(self.events.stop_accounts());
         tracing::debug!("draining desktop commands and events");
         self.runtime.block_on(async {
             self.events.drain_commands().await;
@@ -315,12 +314,22 @@ impl Dispatch {
         let _ = self.runtime.block_on(self.reporter);
         after_flush(&self.bus);
         tracing::debug!("stopping the desktop runtime");
-        self.runtime.block_on(
-            self.events
-                .runtime()
-                .drain_local_reads(RUNTIME_STOP_TIMEOUT),
-        );
-        self.runtime.shutdown_timeout(RUNTIME_STOP_TIMEOUT);
+        let deadline = Instant::now() + RUNTIME_STOP_TIMEOUT;
+        let desktop = self.events.runtime();
+        let runtime = self.runtime;
+        let drained = runtime.block_on(async {
+            tokio::time::timeout_at(deadline.into(), desktop.drain_local_reads()).await
+        });
+        if drained.is_ok() {
+            runtime.shutdown_timeout(deadline.saturating_duration_since(Instant::now()));
+            return;
+        }
+        tracing::warn!("deferring desktop runtime shutdown until local readers leave");
+        // A caller may still be inside a blocking poll and need the runtime when it resumes.
+        drop(thread::spawn(move || {
+            runtime.block_on(desktop.drain_local_reads());
+            runtime.shutdown_background();
+        }));
     }
 }
 

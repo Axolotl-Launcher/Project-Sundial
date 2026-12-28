@@ -138,16 +138,17 @@ impl DesktopEvents {
         runtime: &Handle,
         instrumentation: Arc<Instrumentation>,
     ) -> Self {
+        let desktop = super::DesktopRuntime::new(runtime);
         Self {
             subscriber: None,
             rooms: rooms::Registry::default(),
             worlds: axlauncher_multiplayer::Worlds::default(),
             accounts: axlauncher_accounts::AccountRuntime::default(),
             commands: BackendScheduler::new(runtime.clone(), Limits::default()),
-            downloads: DownloadCenter::new(bus.clone(), runtime),
+            downloads: DownloadCenter::new(bus.clone(), &desktop),
             network_root: Arc::default(),
             bus,
-            runtime: super::DesktopRuntime::new(runtime),
+            runtime: desktop,
             roots: Arc::default(),
             content: Arc::new(ContentTasks::new()),
             instrumentation,
