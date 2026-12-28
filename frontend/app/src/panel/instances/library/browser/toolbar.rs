@@ -79,6 +79,7 @@ impl Browser {
             .text_color(cx.theme().muted_foreground)
             .child(path)
             .child(div().flex_1())
+            .children(self.file_actions(cx))
             .child(count)
     }
 }

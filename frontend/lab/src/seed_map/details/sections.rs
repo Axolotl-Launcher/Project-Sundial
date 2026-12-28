@@ -57,9 +57,10 @@ fn supported(key: &str, layout: &Layout) -> bool {
         "complete" => {
             bounded > 0
                 && bounded == insight.pieces().len()
-                && !insight.truncated
+                && !layout.partial
                 && !INCOMPLETE.iter().any(|limit| insight.has_limit(limit))
         }
+        "absolute-height" => bounded > 0 && !layout.relative_height,
         "blocks" => !layout.blocks.is_empty(),
         _ => false,
     }
@@ -259,6 +260,7 @@ impl Inspector {
             insight.containers().len(),
             cx,
         ));
+        lines.extend(super::landmarks::summary(insight, cx));
         v_flex()
             .gap_3()
             .text_sm()
@@ -328,6 +330,8 @@ impl Inspector {
             serde_json::json!({
                 "id": piece.id,
                 "engineName": piece.name,
+                "position": piece.position,
+                "rotation": piece.rotation,
                 "identifier": labels::piece_id(&piece.name, insight.variant().as_ref()),
             })
         });
@@ -336,6 +340,8 @@ impl Inspector {
             "variant": insight.variant(),
             "pieces": pieces.collect::<Vec<_>>(),
             "containers": insight.containers().collect::<Vec<_>>(),
+            "markers": insight.markers().collect::<Vec<_>>(),
+            "professions": insight.professions().collect::<std::collections::BTreeMap<_, _>>(),
         });
         serde_json::to_string_pretty(&value).unwrap_or_default()
     }

@@ -11,6 +11,7 @@ members = [
   "backend/contracts/spi",
   "backend/core",
   "backend/event",
+  "backend/owners/content/ai_server",
   "backend/owners/content/catalog",
   "backend/owners/content/content_index",
   "backend/owners/content/content_names",
@@ -55,6 +56,7 @@ members = [
   "tests",
   "tools/mmc-convert",
 ]
+exclude = ["vendor/zbus"]
 
 [workspace.package]
 version = "0.1.0"
@@ -69,6 +71,7 @@ license = "GPL-3.0-only"
 
 [workspace.dependencies]
 atomicwrites = "0.4.4"
+axlauncher_ai_server = { path = "backend/owners/content/ai_server" }
 axlauncher_crash_analysis = { path = "backend/owners/crash_analysis" }
 axlauncher_game_window = { path = "backend/owners/game_window" }
 axlauncher_log_share = { path = "backend/owners/log_share" }
@@ -170,6 +173,8 @@ uuid = { version = "1.29.3", features = ["serde", "v4"] }
 
 # Credentials in the platform store, for accounts.
 keyring = "4.2.0"
+# Exercise the 5.x security backport in the Linux policy tests.
+zbus = "5.19.0"
 
 axlauncher_accounts = { path = "backend/owners/minecraft/accounts" }
 axlauncher_attributes = { path = "shared/attributes" }
@@ -304,13 +309,14 @@ opt-level = 2
 [profile.dev.package.taffy]
 opt-level = 2
 
-# Release stays small and stripped. The default is `lto = false` so local
-# release builds stay quick; tagged builds can turn on fat LTO through
-# CARGO_PROFILE_RELEASE_LTO.
+# Release is tuned for the smallest shipped binary. Fat LTO and one codegen
+# unit make asset-only relinks take roughly 9-11 minutes; use the dev profile
+# for fast iteration.
 [profile.release]
-opt-level = "s"
+opt-level = "z"
 strip = true
-lto = false
+lto = "fat"
+codegen-units = 1
 
 # CI tests skip optimization and debug information.
 [profile.ci]
@@ -318,3 +324,8 @@ inherits = "release"
 opt-level = 0
 debug = false
 lto = "off"
+codegen-units = 16
+
+# RUSTSEC-2026-0724 has no 5.x release. GPUI and keyring still require zbus 5.
+[patch.crates-io]
+zbus = { path = "vendor/zbus" }

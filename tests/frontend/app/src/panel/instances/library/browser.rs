@@ -6,6 +6,9 @@ use super::{
 };
 use axlauncher_ui::ActiveTheme;
 
+#[path = "browser/selection.rs"]
+mod selection;
+
 #[test]
 fn instance_sections_browse_real_data_and_settings_dismisses_in_place() {
     let root = tempfile::tempdir().unwrap();
@@ -52,6 +55,11 @@ fn instance_sections_browse_real_data_and_settings_dismisses_in_place() {
     wait_for(&mut window, "log-preview");
     assert!(window.debug_bounds("instance-settings").is_none());
     click(&mut window, "instances.content");
+    wait_for(&mut window, "content-index-toolbar");
+    assert_eq!(app.read(|cx| view.read(cx).page), page);
+    click(&mut window, "content-index-browse");
+    wait_for(&mut window, "instance-origin");
+    click(&mut window, "navigate-back");
     wait_for(&mut window, "content-index-toolbar");
     assert_eq!(app.read(|cx| view.read(cx).page), page);
     app.quit();

@@ -23,6 +23,11 @@ fn index() -> NameIndex {
                 "item.minecraft.potion.effect.healing": "治疗药水",
                 "enchantment.minecraft.sharpness": "锋利",
                 "effect.minecraft.speed": "速度"
+            },
+            "zh_tw": {
+                "item.minecraft.diamond": "鑽石",
+                "item.minecraft.potion.effect.healing": "治療藥水",
+                "enchantment.minecraft.sharpness": "鋒利"
             }
         }"#,
     )
@@ -39,11 +44,11 @@ fn item_names_prefer_the_locale_and_fall_back_to_readable() {
     );
     assert_eq!(
         index.resolve_item_name("diamond", "zh-TW", "Fallback"),
-        "Diamond"
+        "鑽石"
     );
     assert_eq!(
         index.resolve_item_name("diamond", "zh-Hant", "Fallback"),
-        "Diamond"
+        "鑽石"
     );
     assert_eq!(
         index.resolve_item_name("diamond", "zh-Hans", "Fallback"),
@@ -53,6 +58,7 @@ fn item_names_prefer_the_locale_and_fall_back_to_readable() {
         index.resolve_item_name("diamond", "ZH_cn", "Fallback"),
         "钻石"
     );
+    assert_eq!(index.resolve_item_name("dirt", "zh-TW", "Fallback"), "Dirt");
     assert_eq!(
         index.resolve_item_name("unknown:thing", "en-US", "Fallback"),
         "Fallback"
@@ -116,6 +122,10 @@ fn raw_translation_keys_fall_back_to_english() {
     assert_eq!(
         index.translate("only.english", "zh-CN"),
         Some("English only".to_owned())
+    );
+    assert_eq!(
+        index.translate("item.minecraft.diamond", "zh-TW"),
+        Some("鑽石".to_owned())
     );
     assert_eq!(index.translate("missing.key", "en-US"), None);
 }

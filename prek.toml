@@ -32,7 +32,7 @@ hooks = [
   { id = "check-illegal-windows-names" },
   { id = "check-symlinks" },
   { id = "destroyed-symlinks", stages = ["pre-commit"] },
-  # The seed map builds the xpple/cubiomes engine from its upstream checkout.
+  # The seed map builds the pinned Axolotl-Launcher/cubiomes fork.
   { id = "forbid-new-submodules", exclude = "^vendor/cubiomes$" },
   # The source and shared UI font pack include the full offline CJK repertoire.
   { id = "check-added-large-files", args = ["--maxkb=4096"], exclude = "^frontend/ui/assets/(NotoSansSC[.]ttf|fonts/AxolotlUI[.]fontpack)$", stages = ["pre-commit"] },
@@ -53,14 +53,8 @@ hooks = [
   { id = "check-yaml", exclude = '''^pnpm-lock\.yaml$''' },
   { id = "check-xml" },
 
-  # Commit message policy. AGENTS.md requires a DCO sign-off and a Conventional
-  # Commit subject, and both are checkable rather than advisory.
-  # Only the DCO sign-off is mandatory; "Assisted-by" is expected on agent
-  # commits but a human writing the change outright does not need it.
-  #
-  # The subject's Conventional Commit shape is not checked here: this hook only
-  # reads trailers, and the subject is the message's first line, not a trailer.
-  # AGENTS.md states the subject format, and review enforces it.
+  # The DCO trailer is required on commits. Agent-assisted commits also carry
+  # Assisted-by, as documented in AGENTS.md.
   { id = "check-commit-trailers", args = ['''--require=Signed-off-by=^.+ <.+@.+>$'''], stages = ["commit-msg"] },
   # Commit signature verification is temporarily disabled.
   # { id = "check-signed-commit", stages = ["pre-push"] },
@@ -69,11 +63,12 @@ hooks = [
 [[repos]]
 repo = "local"
 hooks = [
+  { id = "conventional-commit-subject", name = "commit subject follows Conventional Commits", language = "system", entry = "node scripts/check-commit-subject.ts --message-file", pass_filenames = true, stages = ["commit-msg"] },
   { id = "english-commit-message", name = "commit message is English", language = "system", entry = "node scripts/check-commit-message.ts", pass_filenames = true, stages = ["commit-msg"] },
   { id = "check-push-signoffs", name = "pushed commits satisfy DCO", language = "system", entry = "node scripts/check-push-signoffs.ts", pass_filenames = false, always_run = true, stages = ["pre-push"] },
   # Formatters only. CI runs the same checks, but catching a formatting
   # failure here costs a second instead of a round trip.
   { id = "format-rust", name = "cargo fmt", language = "system", entry = "cargo fmt --all --check", pass_filenames = false, always_run = true },
-  { id = "format-toml", name = "tombi format", language = "system", entry = "tombi format --check", pass_filenames = false, always_run = true },
+  { id = "format-toml", name = "tombi format", language = "system", entry = "pnpm exec tombi format --check", pass_filenames = false, always_run = true },
   { id = "file-length", name = "code file line limit", language = "system", entry = "node scripts/check-file-length.ts", files = "[.](rs|ts|tsx|js|jsx|mjs|cjs)$", stages = ["pre-commit"] },
 ]

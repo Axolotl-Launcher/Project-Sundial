@@ -167,6 +167,7 @@ pub use gpui_kit::component::{
     },
     label::Label,
     link::Link,
+    menu::{ContextMenuExt, PopupMenu, PopupMenuItem},
     notification::NotificationType,
     pagination::Pagination,
     progress::Progress,

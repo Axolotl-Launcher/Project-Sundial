@@ -40,7 +40,8 @@ int axolotl_seed_map_get_spawn(
 );
 
 char *axolotl_seed_map_structure_details(uint64_t seed, int32_t mc, int32_t flags, int32_t dimension,
-    int32_t x, int32_t z, uint32_t feature, int32_t container);
+    int32_t x, int32_t z, uint32_t feature);
+char *axolotl_seed_map_named_loot(const char *name, uint64_t seed, int32_t mc);
 char *axolotl_seed_map_generate_loot(const char *table_json, size_t table_len, uint64_t seed, int32_t mc);
 void axolotl_seed_map_free_result(char *result);
 

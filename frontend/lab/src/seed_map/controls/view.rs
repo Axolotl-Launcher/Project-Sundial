@@ -211,7 +211,7 @@ impl SeedMap {
         let view = cx.entity();
         let marks = axlauncher_ui::canvas(
             |_, _, _| {},
-            move |_, (), window, cx| view.read(cx).paint_marks(window, cx),
+            move |_, (), window, cx| view.read(cx).paint_marks(window),
         )
         .absolute()
         .size_full();

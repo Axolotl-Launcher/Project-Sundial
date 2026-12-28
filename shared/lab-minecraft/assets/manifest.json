@@ -1,5 +1,5 @@
 {
-  "archive_sha256": "a4e83583c27b635e1fa437b08e82aa615eb106d8febdb7dc932bcf161b3c8074",
+  "archive_sha256": "89672f815afb6cb6fd0c7e611654b4f3ff98cfe8ab2522a0c22ede87fea34e86",
   "files": [
     {
       "path": "items/1.12.json",
@@ -198,13 +198,13 @@
     },
     {
       "path": "texture-atlas.webp",
-      "bytes": 1455556,
-      "sha256": "d9dd79c47d3ef7193dbb483f75a0237f3170c560fc97737218e9c95eb1654e4b"
+      "bytes": 1101208,
+      "sha256": "8bcb2ec0e957a5bee27f1b22d97ad685321a3b5e9b3c6115672c448f8ce4241b"
     },
     {
       "path": "vanilla/item-name-index.json",
-      "bytes": 213257,
-      "sha256": "022c9d1f3e70e838069774c0763b527045b3e13ec0c4e2d815cf8a9fd3f6382b"
+      "bytes": 213626,
+      "sha256": "728916e81bfdb4ce0c41bf05dc948be6e884bc65e622902c28c5b9d73f7ec852"
     },
     {
       "path": "vanilla/potion-items.json",

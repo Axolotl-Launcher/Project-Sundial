@@ -5,6 +5,29 @@ use super::Page;
 use axlauncher_ui::Icon;
 
 impl Page {
+    pub(super) fn navigation_id(self) -> &'static str {
+        match self {
+            Self::Home => "navigate-home",
+            Self::Article => "news-reader-page",
+            Self::NewInstance(_) => "new-instance-page",
+            Self::Instances
+            | Self::InstanceContent(_)
+            | Self::InstanceUpgrade(_)
+            | Self::InstanceExport(_) => "navigate-instances",
+            Self::Screenshots => "navigate-screenshots",
+            Self::Discover => "navigate-discover",
+            Self::Downloads => "navigate-downloads",
+            Self::Rooms => "navigate-rooms",
+            Self::Lab => "navigate-lab",
+            Self::Accounts => "navigate-accounts",
+            Self::Settings => "navigate-settings",
+            #[cfg(feature = "dev-tools")]
+            Self::Debug => "navigate-debug",
+            #[cfg(feature = "dev-tools")]
+            Self::ComponentPreview => "navigate-component-preview",
+        }
+    }
+
     pub(super) fn sidebar_icon(self) -> Icon {
         let data: &'static [u8] = match self {
             Self::Home => include_bytes!("../../../assets/navigation/home.svg"),

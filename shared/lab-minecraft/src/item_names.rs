@@ -14,33 +14,35 @@ pub enum AttributeCategory {
     Effect,
 }
 
-/// The English and Simplified Chinese strings from the bundled vanilla language files.
+/// The English, Simplified Chinese and Traditional Chinese strings from the
+/// bundled vanilla language files.
 #[derive(Clone, Debug, Deserialize)]
 pub struct NameIndex {
     en_us: HashMap<String, String>,
     zh_cn: HashMap<String, String>,
+    #[serde(default)]
+    zh_tw: HashMap<String, String>,
 }
 
 impl NameIndex {
-    fn prefers_chinese(locale: &str) -> bool {
+    fn preferred_table(&self, locale: &str) -> &HashMap<String, String> {
         let normalized = locale.to_ascii_lowercase().replace('_', "-");
-        matches!(normalized.as_str(), "zh" | "zh-cn" | "zh-hans" | "zh-sg")
+        match normalized.as_str() {
+            "zh" | "zh-cn" | "zh-hans" | "zh-sg" => &self.zh_cn,
+            "zh-tw" | "zh-hant" => &self.zh_tw,
+            _ => &self.en_us,
+        }
     }
 
     fn lookup(&self, key: &str, locale: &str) -> Option<&str> {
-        let preferred = if Self::prefers_chinese(locale) {
-            &self.zh_cn
-        } else {
-            &self.en_us
-        };
-        preferred
+        self.preferred_table(locale)
             .get(key)
             .or_else(|| self.en_us.get(key))
             .map(String::as_str)
     }
 
     fn contains(&self, key: &str) -> bool {
-        self.en_us.contains_key(key) || self.zh_cn.contains_key(key)
+        self.en_us.contains_key(key) || self.zh_cn.contains_key(key) || self.zh_tw.contains_key(key)
     }
 
     /// A raw translation key, falling back to English.

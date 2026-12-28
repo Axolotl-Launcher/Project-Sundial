@@ -29,6 +29,9 @@ use crate::ui_scheduler::{submit_window_reply, ui_scheduler};
 pub(crate) mod accounts;
 mod activity;
 #[cfg(feature = "dev-tools")]
+#[path = "dev_tools/ai_server_debug.rs"]
+mod ai_server_debug;
+#[cfg(feature = "dev-tools")]
 mod component_preview;
 mod connections;
 mod construction;
@@ -92,18 +95,12 @@ pub(crate) struct RootView {
     download_indicator: Entity<downloads::DownloadIndicator>,
     lab: Entity<axlauncher_lab::LabHome>,
     #[cfg(feature = "dev-tools")]
-    download_debug: Entity<download_debug::DownloadDebug>,
-    #[cfg(feature = "dev-tools")]
-    content_debug: Entity<content_debug::ContentDebug>,
-    #[cfg(feature = "dev-tools")]
-    component_preview: Entity<component_preview::ComponentPreview>,
+    debug: construction::DebugTools,
     content_index: Entity<instances::ContentIndexDebug>,
     content_client: ContentClient,
     discover: Entity<Discover>,
     download_limits: download_limits::DownloadLimits,
     download_sources: service_sources::DownloadSources,
-    #[cfg(feature = "dev-tools")]
-    inspection: instances::launch::Inspection,
     memory_edits: memory_edits::MemoryEdits,
     launches: HashMap<PathBuf, (String, Launch)>,
     crash_reports: HashMap<PathBuf, EventScope>,
@@ -122,7 +119,7 @@ impl RootView {
         self.lab.update(cx, |lab, cx| {
             lab.open_schematic(path, self.paths.clone(), cx)
         });
-        self.select_page(shell::Page::Lab, window, cx);
+        self.open_from_instance(shell::Page::Lab, window, cx);
     }
 
     fn start_launch(
@@ -203,7 +200,7 @@ impl RootView {
     /// Drops the diagnostics preview, because what it described has changed.
     #[cfg(feature = "dev-tools")]
     fn invalidate_inspection(&mut self) {
-        self.inspection = instances::launch::Inspection::default();
+        self.debug.inspection = instances::launch::Inspection::default();
     }
 
     fn show_creation(

@@ -14,6 +14,7 @@ before editing for code ownership and verification.
 | Rust | 1.100.0 | pinned by `rust-toolchain.toml`; `rustup` installs it automatically |
 | Node | >= 26.0.0 | runs pnpm, Turbo, and the TypeScript scripts |
 | pnpm | 12.18.0 | pinned by `packageManager` in `package.json` |
+| Tombi | locked in `package.json` | installed by `pnpm install`; CI and local checks use the same version |
 | nix | flakes enabled | optional; builds the artifact CI publishes for Linux |
 
 | Platform | Build requirements | Desktop binary |
@@ -26,7 +27,7 @@ Install the Cargo extensions used by the checks once:
 
 ```bash
 cargo install cargo-nextest cargo-shear cargo-deny --locked
-# typos and tombi are available from most package managers
+# typos is available from most package managers; tombi is installed by pnpm
 ```
 
 ## First build
@@ -41,13 +42,23 @@ pnpm build
 pnpm dev
 ```
 
-The seed map builds the pinned [xpple/cubiomes](https://github.com/xpple/cubiomes) source. Windows builds require a matching MinGW GCC on PATH or `AXOLOTL_CUBIOMES_CC` pointing to the compiler.
+The seed map builds the pinned [Axolotl-Launcher/cubiomes](https://github.com/Axolotl-Launcher/cubiomes)
+fork of [xpple/cubiomes](https://github.com/xpple/cubiomes). In an existing
+checkout, run `git submodule sync -- vendor/cubiomes` before updating the
+submodule. See [seed map resources](backend/owners/lab/seed_map/README.md)
+for the preview data and engine update procedure. Windows builds require a
+matching MinGW GCC on PATH or `AXOLOTL_CUBIOMES_CC` pointing to the compiler.
 
 `pnpm build` runs [`scripts/desktop.ts`](scripts/desktop.ts) to build the
 current OS's release launcher. Cargo builds the desktop shell and its dependencies in
 one invocation. `pnpm dev` uses [`scripts/turbo.ts`](scripts/turbo.ts) to select
-the current OS's platform shell. To start a specific development shell on its
-matching OS, use a command such as `pnpm dev:windows`. The three platform
+the current OS's platform shell and points `AXLAUNCHER_DATA_DIR` at the ignored
+`target/dev-data` root unless the shell already exports it; `pnpm dev:test`
+runs the same shell without assigning `AXLAUNCHER_DATA_DIR`, so the machine's
+installed roots apply when the shell leaves it unset. `pnpm debug` forwards
+`--features dev-tools` to the development shell through Turbo. To start a
+specific development shell on its matching OS, use a command such as
+`pnpm dev:windows`. The three platform
 packages expose Turbo `build` and `dev` tasks. Cargo owns the Rust package
 dependencies, including the frontend, backend, workers, and tools.
 
@@ -62,8 +73,8 @@ Direct Cargo invocations such as `cargo check --workspace --locked` build
 the Seed Map worker and link the account library directly. The standalone
 converter needs no worker image.
 The Debug page and its diagnostic commands are not included by default. Use
-`node scripts/desktop.ts dev --features dev-tools` to opt in on your platform.
-Downloads and Instance Content are available in either build.
+`pnpm debug` to opt in on your platform. Downloads and Instance Content are
+available in either build.
 The workspace enables incremental Cargo builds in
 [`.cargo/config.toml`](.cargo/config.toml).
 
@@ -74,7 +85,9 @@ files in the platform cache. On Windows, cache files use
 executable selects Portable mode. Its configuration and workspace share that
 directory while rebuildable files stay in the machine cache. Set
 `AXLAUNCHER_DATA_DIR` for an isolated development root that contains configuration,
-instances, cache and scratch. The
+instances, cache and scratch; `pnpm dev` and `pnpm debug` set it to
+`target/dev-data` when the shell does not already export it, while
+`pnpm dev:test` never assigns it. The
 [filesystem path policy](.agents/docs/filesystem-paths.md) documents directory
 selection and session overrides.
 
@@ -364,7 +377,7 @@ prek run --stage pre-push
 
 | Stage | Runs |
 |---|---|
-| `commit-msg` | DCO sign-off present, message in English, `Co-authored-by` is human-only |
+| `commit-msg` | Conventional Commit subject, DCO sign-off present, message in English, `Co-authored-by` is human-only |
 | `pre-commit` | whitespace and encoding, structured-file parsing, large files, secrets, cargo fmt, tombi format, the 500-line limit |
 | `pre-push` | DCO trailers on the commits being pushed |
 
@@ -407,30 +420,87 @@ licence in [`LICENSES/MIT.txt`](LICENSES/MIT.txt). It contains explicit logins,
 exact emails and anchored name patterns only; broad aliases and vendor domains
 are deliberately absent so people with similar names or addresses still pass.
 
-### Updating the trusted commit checker
+The `Pull request title` and `Commit subjects` CI jobs validate subjects with
+`scripts/check-commit-subject.ts`. A subject is English printable ASCII in
+`type(scope): description` form with one of `feat`, `fix`, `docs`, `refactor`,
+`perf`, `test`, `build`, `ci`, `chore`, `revert` or `style`, an optional
+lowercase scope in parentheses and an optional `!` before `:`, with no trailing
+punctuation. Pull request titles and branch commits must not include GitHub's
+` (#N)` suffix; main push ranges allow one because squash merges append it.
+The range checks validate the stored first line of each non-merge commit. The
+local `commit-msg` hook checks the subject before committing and exempts a
+merge in progress. `Pull request title` reruns on `edited` without starting
+the full CI matrix. The GitHub ruleset for `main` requires `Pull request title`,
+`Commit subjects`, `Commit trailer identities` and `DCO sign-off` individually.
 
-Both CI jobs run `scripts/check-commit-message.ts` from the `CHECKER_BLOB` pin
-in [`ci.yml`](.github/workflows/ci.yml), not from the pull request checkout.
-The pin currently points at the checker merged with the co-author gate.
-Do not update that pin in the same pull request that changes the checker:
-doing so would execute pull-request-controlled code. Merge the checker change
-first, then update the pin from `main` in a separate trusted commit:
+Dependabot is configured to use `build(deps):` or `build(deps-dev):` in its
+commits and PR titles. Configure Conventional Commit subjects for any new
+dependency bot as well.
+
+For a revert, use a PR title such as `revert: Restore the previous behavior`.
+If GitHub generates `Revert "..."` for the PR and its commit, change the title
+and reword the commit with `git commit --amend -s`. For a local revert of a
+single non-merge commit, apply the revert with `git revert --no-commit <sha>`
+and commit it with `git commit -s -m "revert: Restore the previous behavior"`.
+
+### Pull request titles and merge methods
+
+The pull request title must be a Conventional Commit subject because GitHub
+uses it for a multi-commit squash merge. A single-commit squash uses that
+commit's title instead, so pull request ranges check every non-merge commit
+subject. The API or merge CLI can override both, so main push ranges check the
+committed subject again.
+
+- **Merge commit:** keeps the branch commits and adds a two-parent `Merge pull
+  request ...` commit. Subject checks skip merge commits; the DCO check exempts
+  routine merges that do not carry content.
+- **Squash merge:** creates a one-parent commit titled from the pull request for
+  multiple commits or from the commit for one, with ` (#N)` appended. Its body
+  embeds the original commit messages, so nested trailers are not the final
+  trailer block. Web commit sign-off is required so GitHub adds the final
+  `Signed-off-by` trailer that the main DCO check validates.
+- **Rebase and merge:** replays each commit subject, author and trailer, so the
+  pull request range checks apply. GitHub rebuilds those commits without a
+  signature; use a local signed rebase when a verified signature is required.
+
+All three methods remain enabled. Do not squash-merge with a custom title that
+lacks the format: it is only caught by the main push check after the merge.
+
+### Updating the trusted commit checkers
+
+The CI jobs run `scripts/check-commit-message.ts` from `CHECKER_BLOB` and
+`scripts/check-commit-subject.ts` from `SUBJECT_CHECKER_BLOB`, not from the pull
+request checkout. `SUBJECT_CHECKER_BLOB` appears in both `ci.yml` and
+`pr-title.yml`; update both together. Never update a pin in the same pull
+request that changes its checker: doing so would execute pull-request-controlled
+code. Merge the checker change first, then update the pin from `main` in a
+separate trusted commit:
 
 ```bash
 git switch main
 git pull --ff-only
 git hash-object scripts/check-commit-message.ts
+git hash-object scripts/check-commit-subject.ts
 ```
 
-Put that hash in `CHECKER_BLOB` and commit the workflow change. The pinned
-checker must support `--co-author-range`; an unsupported pin fails the
-`Commit trailer identities` job instead of skipping enforcement.
+Put the hashes in `CHECKER_BLOB` and `SUBJECT_CHECKER_BLOB` and commit the
+workflow change. The pinned message checker must support `--co-author-range`;
+the pinned subject checker must support `--title`, `--range` and `--main-range`.
+An unsupported pin fails its job instead of skipping enforcement.
 
 On your pull request branch, run `git commit --amend -s` if only the latest
 commit needs a sign-off. If several commits or an earlier commit need one,
 run `git fetch origin main` followed by `git rebase --signoff origin/main`.
 For a fork, use the remote that points to this repository in those two
 commands. Update the pull request with `git push --force-with-lease`.
+
+## Release notes
+
+The [Release workflow](.github/workflows/release.yml) uses GitHub to select the
+merged PRs in the release range. It strips Conventional Commit prefixes from
+their titles and omits `ci`, `chore` and `test` entries unless marked breaking
+with `!`. PR links, contributor credits and the full changelog link provided
+by GitHub are retained.
 
 ## Scripts
 

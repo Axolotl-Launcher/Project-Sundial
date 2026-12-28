@@ -114,10 +114,10 @@ size_t axolotl_seed_map_find_features(
     setupGenerator(&generator, minecraft_version, generator_flags);
     applySeed(&generator, dimension, seed);
     SurfaceNoise end_surface_noise;
-    if (dimension == DIM_END) initSurfaceNoise(&end_surface_noise, DIM_END, seed);
+    if (dimension == DIM_END) initSurfaceNoise(&end_surface_noise, DIM_END, seed, minecraft_version);
     BlendedNoise nether_terrain;
     if (dimension == DIM_NETHER && (feature_mask & AXOLOTL_FEATURE_NETHER_FOSSIL))
-        initBlendedNoise(&nether_terrain, seed, DIM_NETHER);
+        initBlendedNoise(&nether_terrain, seed, DIM_NETHER, minecraft_version);
 
     size_t count = 0;
     for (size_t index = 0; index < sizeof(AXOLOTL_STRUCTURES) / sizeof(AXOLOTL_STRUCTURES[0]); index++) {

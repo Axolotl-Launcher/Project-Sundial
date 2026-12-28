@@ -30,6 +30,10 @@ path = "tests/policy/ui_focus_rings.rs"
 name = "download_pipeline"
 path = "tests/policy/download_pipeline.rs"
 
+[[test]]
+name = "zbus_headers"
+path = "tests/policy/zbus_headers.rs"
+
 [dev-dependencies]
 axlauncher_attributes = { workspace = true }
 axlauncher_core = { workspace = true }
@@ -52,6 +56,9 @@ serde_json = { workspace = true }
 syn = { workspace = true, features = ["full", "visit"] }
 tempfile = { workspace = true }
 tokio = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+zbus = { workspace = true }
 
 [lints]
 workspace = true

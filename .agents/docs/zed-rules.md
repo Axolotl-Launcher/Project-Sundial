@@ -28,8 +28,10 @@ licence.
 - **Superseded by project convention:** "avoid creating many small files"
   (this workspace is a deliberate fine-grained multi-crate design), "specify a
   `[lib] path` for new crates" (every member crate here uses the default
-  `src/lib.rs`), and the `./script/clippy` shortcut in the build guidelines
-  (this workspace runs Clippy through `node scripts/desktop.ts`).
+  `src/lib.rs`), the `./script/clippy` shortcut in the build guidelines
+  (this workspace runs Clippy through `node scripts/desktop.ts`), and the
+  prefix-free PR title style (squash merges reuse Conventional Commit PR
+  titles here).
 
 ---
 

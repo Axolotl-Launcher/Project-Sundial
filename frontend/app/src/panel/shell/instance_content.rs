@@ -133,7 +133,7 @@ impl RootView {
         let Some(source) = source else {
             return;
         };
-        self.navigate(Page::Discover, window, cx);
+        self.open_from_instance(Page::Discover, window, cx);
         self.discover
             .update(cx, |view, cx| view.open_instance(source, window, cx));
     }

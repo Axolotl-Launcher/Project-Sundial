@@ -45,6 +45,21 @@ fn modern_and_legacy_worlds_yield_seed_name_and_listed_version() {
 }
 
 #[test]
+fn ice_caves_release_imports_split_world_settings_at_the_data_version_boundary() {
+    let folder = tempfile::tempdir().unwrap();
+    let settings = ManagedFile::WorldGenSettings.path(folder.path());
+    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    let seed = -9_007_199_254_740_993_i64;
+    let bytes = fastnbt::to_bytes(&nbt!({ "data": { "seed": seed } })).unwrap();
+    std::fs::write(settings, bytes).unwrap();
+    for (version, expected) in [(5135_i32, "26.3"), (5136, "26.4")] {
+        write_level(folder.path(), nbt!({ "DataVersion": version }));
+        let world = read_world(folder.path()).unwrap();
+        assert_eq!((world.seed, world.version), (seed, Some(expected)));
+    }
+}
+
+#[test]
 fn every_data_version_label_is_a_listed_version() {
     for (_, label) in DATA_VERSIONS {
         assert!(super::super::versions().contains(label), "{label}");

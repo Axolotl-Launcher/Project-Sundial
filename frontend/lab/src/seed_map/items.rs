@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Vanilla item artwork and names from the shared Lab Minecraft bundle.
+//! Item artwork and localized names for the seed map's loot inspector.
 
 use axlauncher_core::desktop::data::DataRoot;
 use axlauncher_core::desktop::lab_minecraft::{self, Bundle};
@@ -13,6 +13,19 @@ use std::{
     fmt,
     sync::{Arc, OnceLock},
 };
+
+// These 26.4 drops are absent from the bundled 26.3 atlas. Prefer the
+// atlas as soon as a future update supplies its own textures.
+const EXTRA_ICONS: &[(&str, &[u8])] = &[
+    (
+        "chiseled_soulshale",
+        include_bytes!("icons/items/chiseled-soulshale.webp"),
+    ),
+    (
+        "music_disc_flurry",
+        include_bytes!("icons/items/music-disc-flurry.webp"),
+    ),
+];
 
 struct Icon {
     pixels: RgbaImage,
@@ -29,11 +42,12 @@ pub(super) struct Items {
     _bundle: Option<Arc<Bundle>>,
 }
 
-/// Errors from loading the shared bundle or decoding its atlas.
+/// Errors from loading the shared bundle, decoding icons or reading names.
 #[derive(Debug)]
 pub(super) enum ItemsError {
     Bundle(String),
     Data(ResourceError),
+    Image(image::ImageError),
 }
 
 impl fmt::Display for ItemsError {
@@ -41,6 +55,7 @@ impl fmt::Display for ItemsError {
         match self {
             Self::Bundle(message) => formatter.write_str(message),
             Self::Data(error) => error.fmt(formatter),
+            Self::Image(error) => error.fmt(formatter),
         }
     }
 }
@@ -59,19 +74,30 @@ impl Items {
         let manifest = resources.items(JavaVersionId::V26_3)?;
         let names = resources.name_index()?;
         let icons = resources.item_icons(JavaVersionId::V26_3)?;
+        let mut art: HashMap<String, Icon> = HashMap::new();
+        for &(id, bytes) in EXTRA_ICONS {
+            let pixels = image::load_from_memory(bytes)
+                .map_err(ItemsError::Image)?
+                .into_rgba8();
+            art.insert(
+                namespaced(id),
+                Icon {
+                    pixels,
+                    display: OnceLock::new(),
+                },
+            );
+        }
+        for (id, pixels) in icons {
+            art.insert(
+                id,
+                Icon {
+                    pixels,
+                    display: OnceLock::new(),
+                },
+            );
+        }
         let mut items = Self {
-            art: icons
-                .into_iter()
-                .map(|(id, pixels)| {
-                    (
-                        id,
-                        Icon {
-                            pixels,
-                            display: OnceLock::new(),
-                        },
-                    )
-                })
-                .collect(),
+            art,
             names: Some(names),
             _bundle: Some(bundle),
             ..Self::default()

@@ -4,6 +4,7 @@
 //! Java Edition releases the seed map renders, with their Cubiomes version codes.
 
 pub(super) const VERSIONS: &[(&str, i32)] = &[
+    ("26.4", 260400),
     ("26.3", 260300),
     ("26.2", 260200),
     ("26.1.2", 260102),

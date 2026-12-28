@@ -267,6 +267,9 @@ impl Render for FilterFixture {
     }
 }
 
+#[path = "menus/dialog.rs"]
+mod dialog;
+
 struct InstancePickerFixture {
     picked: Rc<RefCell<Vec<&'static str>>>,
 }

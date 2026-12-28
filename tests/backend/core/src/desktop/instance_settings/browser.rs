@@ -7,19 +7,78 @@ use axlauncher_state::profile::{self, Game};
 use axlauncher_storage::{DataDir, DataPath};
 use std::{fs, io::Write};
 
-fn instance(temp: &tempfile::TempDir) -> Instance {
-    let data = DataDir::isolated(temp.path()).unwrap();
+fn instance(data: &DataDir) -> Instance {
     profile::create(data.path(DataPath::Profiles), "Test", Game::new("1.21.11")).unwrap();
-    discover_root(&data, &InstanceRoot::Workspace)
+    discover_root(data, &InstanceRoot::Workspace)
         .instances
         .pop()
         .unwrap()
 }
 
 #[test]
+fn browser_copies_files_and_folders_without_overwriting_or_recycling_changed_files() {
+    let temp = tempfile::tempdir().unwrap();
+    // The writer resolves the profiles root, while the browser retains its original spelling.
+    #[cfg(windows)]
+    let alias = temp.path().canonicalize().unwrap();
+    #[cfg(not(windows))]
+    let alias = temp
+        .path()
+        .join("..")
+        .join(temp.path().file_name().unwrap());
+    let data = DataDir::isolated(alias).unwrap();
+    let owner = instance(&data);
+    let data = data.into();
+    let root = owner.location().working_directory();
+    let folder = root.join("builds");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("tower.schematic"), b"tower").unwrap();
+    let file = root.join("notes.txt");
+    fs::write(&file, b"one").unwrap();
+    let items = FolderLocation::new(&owner, InstanceFolder::Files)
+        .entries()
+        .unwrap();
+    let named = |name: &str| items.iter().find(|i| i.name() == name).unwrap().clone();
+    let destination = tempfile::tempdir().unwrap();
+    let copy = |items| BrowserItem::apply_edit(&owner, &data, items, Some(destination.path()));
+    copy(vec![named("notes.txt"), named("builds")]).unwrap();
+    assert_eq!(
+        fs::read(destination.path().join("builds/tower.schematic")).unwrap(),
+        b"tower"
+    );
+    assert!(copy(vec![named("notes.txt")]).is_err());
+    let protected = vec![named("notes.txt"), named(".axlprofile")];
+    assert!(BrowserItem::apply_edit(&owner, &data, protected, None).is_err());
+    assert_eq!(fs::read(&file).unwrap(), b"one");
+    assert!(BrowserItem::apply_edit(&owner, &data, vec![named("builds")], Some(&folder)).is_err());
+    fs::write(&file, b"changed").unwrap();
+    assert!(BrowserItem::apply_edit(&owner, &data, vec![named("notes.txt")], None).is_err());
+    assert_eq!(fs::read(file).unwrap(), b"changed");
+    assert_eq!(
+        fs::read(destination.path().join("notes.txt")).unwrap(),
+        b"one"
+    );
+}
+
+#[test]
+fn browser_edits_require_a_path_below_the_locked_instance() {
+    let temp = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(temp.path()).unwrap();
+    let target = instance(&data).content_instance().unwrap();
+    let files = target.files(&data).unwrap();
+    let edit = BrowserEdit::CopyTo(temp.path());
+    for path in [Path::new(""), Path::new("builds/../outside"), temp.path()] {
+        assert_eq!(
+            files.check_browser_edit(path, edit).unwrap_err().kind(),
+            io::ErrorKind::InvalidInput
+        );
+    }
+}
+
+#[test]
 fn sections_only_include_their_own_files_and_worlds_require_a_marker() {
     let temp = tempfile::tempdir().unwrap();
-    let instance = instance(&temp);
+    let instance = instance(&DataDir::isolated(temp.path()).unwrap());
     let root = instance.location().working_directory();
     let worlds = FolderLocation::new(&instance, InstanceFolder::Worlds);
     assert!(worlds.entries().unwrap().is_empty());
@@ -50,7 +109,7 @@ fn sections_only_include_their_own_files_and_worlds_require_a_marker() {
 #[test]
 fn recent_log_text_is_bounded_for_plain_and_archived_logs() {
     let temp = tempfile::tempdir().unwrap();
-    let instance = instance(&temp);
+    let instance = instance(&DataDir::isolated(temp.path()).unwrap());
     let logs = instance.location().working_directory().join("logs");
     fs::create_dir_all(&logs).unwrap();
     let text = format!("{}\n[INFO] Done", "a".repeat(PREVIEW_BYTES));
