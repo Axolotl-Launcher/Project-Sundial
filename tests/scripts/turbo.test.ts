@@ -10,14 +10,20 @@ import { prepareTask } from "../../scripts/turbo.ts";
 const root = resolve("repo");
 
 void test("development shells use the repository's isolated data root", () => {
-  const inherited = { CARGO_NET_OFFLINE: "true", AXLAUNCHER_DATA_DIR: "from-shell" };
+  const inherited = { CARGO_NET_OFFLINE: "true", AXLAUNCHER_DATA_DIR: "" };
   const invocation = prepareTask("dev", [], inherited, root);
   assert.deepEqual(invocation.args, []);
   assert.deepEqual(invocation.env, {
     CARGO_NET_OFFLINE: "true",
     AXLAUNCHER_DATA_DIR: resolve(root, "target", "dev-data"),
   });
-  assert.equal(inherited.AXLAUNCHER_DATA_DIR, "from-shell");
+  assert.equal(inherited.AXLAUNCHER_DATA_DIR, "");
+});
+
+void test("an explicit data-root override wins over the isolated root", () => {
+  const invocation = prepareTask("dev", [], { AXLAUNCHER_DATA_DIR: "from-shell" }, root);
+  assert.deepEqual(invocation.args, []);
+  assert.deepEqual(invocation.env, { AXLAUNCHER_DATA_DIR: "from-shell" });
 });
 
 void test("--no-isolated-data keeps the inherited data roots", () => {

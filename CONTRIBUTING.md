@@ -52,10 +52,12 @@ matching MinGW GCC on PATH or `AXOLOTL_CUBIOMES_CC` pointing to the compiler.
 current OS's release launcher. Cargo builds the desktop shell and its dependencies in
 one invocation. `pnpm dev` uses [`scripts/turbo.ts`](scripts/turbo.ts) to select
 the current OS's platform shell and points `AXLAUNCHER_DATA_DIR` at the ignored
-`target/dev-data` root; `pnpm dev:test` runs the same shell against the
-machine's installed roots instead. `pnpm debug` forwards `--features dev-tools`
-to the development shell through Turbo. To start a specific development shell
-on its matching OS, use a command such as `pnpm dev:windows`. The three platform
+`target/dev-data` root unless the shell already exports it; `pnpm dev:test`
+runs the same shell without assigning `AXLAUNCHER_DATA_DIR`, so the machine's
+installed roots apply when the shell leaves it unset. `pnpm debug` forwards
+`--features dev-tools` to the development shell through Turbo. To start a
+specific development shell on its matching OS, use a command such as
+`pnpm dev:windows`. The three platform
 packages expose Turbo `build` and `dev` tasks. Cargo owns the Rust package
 dependencies, including the frontend, backend, workers, and tools.
 
@@ -83,7 +85,8 @@ executable selects Portable mode. Its configuration and workspace share that
 directory while rebuildable files stay in the machine cache. Set
 `AXLAUNCHER_DATA_DIR` for an isolated development root that contains configuration,
 instances, cache and scratch; `pnpm dev` and `pnpm debug` set it to
-`target/dev-data`, while `pnpm dev:test` leaves it unset. The
+`target/dev-data` when the shell does not already export it, while
+`pnpm dev:test` never assigns it. The
 [filesystem path policy](.agents/docs/filesystem-paths.md) documents directory
 selection and session overrides.
 

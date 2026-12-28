@@ -24,8 +24,9 @@ export interface TaskInvocation {
 }
 
 /// Resolves the environment for a workspace task. Development shells point
-/// `AXLAUNCHER_DATA_DIR` at an ignored repository directory unless the caller
-/// passes `--no-isolated-data` to use the machine's installed roots.
+/// `AXLAUNCHER_DATA_DIR` at an ignored repository directory when the shell
+/// does not already export it, unless the caller passes `--no-isolated-data`
+/// to use the machine's installed roots.
 export function prepareTask(
   task: string,
   args: readonly string[],
@@ -37,7 +38,9 @@ export function prepareTask(
   const forwarded = separator === NOT_FOUND ? [] : args.slice(separator);
   const isDev = task === "dev";
   const isolated = isDev && !own.includes(NO_ISOLATED_DATA);
-  const env = isolated
+  const override = inherited.AXLAUNCHER_DATA_DIR;
+  const hasOverride = override !== undefined && override.length > 0;
+  const env = isolated && !hasOverride
     ? { ...inherited, AXLAUNCHER_DATA_DIR: resolve(root, "target", "dev-data") }
     : { ...inherited };
   return {
