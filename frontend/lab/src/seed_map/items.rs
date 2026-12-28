@@ -10,11 +10,12 @@ use std::{
     collections::HashMap,
     sync::{Arc, OnceLock},
 };
+use xz2::read::XzDecoder;
 
 const ATLAS: &[u8] = include_bytes!("icons/items/texture-atlas.webp");
-const LAYOUT: &[u8] = include_bytes!("icons/items/texture-atlas.json");
-const MANIFEST: &[u8] = include_bytes!("icons/items/items.json");
-const NAMES: &[u8] = include_bytes!("icons/items/names.json");
+const LAYOUT: &[u8] = include_bytes!(env!("LAB_ITEMS_TEXTURE_ATLAS"));
+const MANIFEST: &[u8] = include_bytes!(env!("LAB_ITEMS_MANIFEST"));
+const NAMES: &[u8] = include_bytes!(env!("LAB_ITEMS_NAMES"));
 
 // These 26.4 drops are absent from the bundled 26.3 atlas. Prefer the
 // atlas as soon as a future update supplies its own textures.
@@ -91,9 +92,11 @@ impl Items {
             .map_err(ItemsError::Image)?
             .into_rgba8();
         let layout: HashMap<String, [f64; 4]> =
-            serde_json::from_slice(LAYOUT).map_err(ItemsError::Json)?;
-        let manifest: Manifest = serde_json::from_slice(MANIFEST).map_err(ItemsError::Json)?;
-        let names: Names = serde_json::from_slice(NAMES).map_err(ItemsError::Json)?;
+            serde_json::from_reader(XzDecoder::new(LAYOUT)).map_err(ItemsError::Json)?;
+        let manifest: Manifest =
+            serde_json::from_reader(XzDecoder::new(MANIFEST)).map_err(ItemsError::Json)?;
+        let names: Names =
+            serde_json::from_reader(XzDecoder::new(NAMES)).map_err(ItemsError::Json)?;
         let mut items = Self {
             names: Some(names),
             ..Self::default()

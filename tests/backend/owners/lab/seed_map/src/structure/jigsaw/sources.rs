@@ -4,7 +4,7 @@
 //! Compare the embedded color runs with both Java block-state formats.
 //! A local set of server jars extends the check to the complete release history.
 
-use flate2::{Compression, read::GzDecoder, write::GzEncoder};
+use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -14,6 +14,7 @@ use std::{
     io::{Cursor, Read},
     path::Path,
 };
+use xz2::write::XzEncoder;
 use zip::ZipArchive;
 
 use super::{Snapshot, colors};
@@ -210,9 +211,9 @@ fn verify_sources(folder: &Path, assets: &Path, colors: &colors::Colors) -> Resu
         add_version(&mut expected, server(&path)?, version, colors)?;
     }
     if env::var_os("AXLAUNCHER_UPDATE_JIGSAW").is_some_and(|v| v == "1") {
-        let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
+        let mut encoder = XzEncoder::new(Vec::new(), 9);
         serde_json::to_writer(&mut encoder, &expected)?;
-        fs::write(assets.join("jigsaw.gz"), encoder.finish()?)?;
+        fs::write(assets.join("jigsaw.xz"), encoder.finish()?)?;
         return Ok(());
     }
     let actual = super::pack()?;
@@ -227,7 +228,7 @@ fn verify_sources(folder: &Path, assets: &Path, colors: &colors::Colors) -> Resu
 #[test]
 fn source_templates_match_the_preview() -> Result<()> {
     let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/assets");
-    let colors = colors::Colors::load(&assets.join("1.21.11/structures.gz"))?;
+    let colors = colors::Colors::load(&assets.join("1.21.11/structures.xz"))?;
     let name = "bastion/blocks/gold";
     let mut sample = Pack::default();
     for (key, version) in [("Name", 11601), ("id", 260300)] {

@@ -21,12 +21,16 @@ jiff = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
+xz2 = { workspace = true, features = ["static"] }
 
 [dev-dependencies]
 axlauncher_storage = { workspace = true }
 axlauncher_ui = { workspace = true, features = ["test-support"] }
 gpui = { workspace = true, features = ["test-support"] }
 tempfile = { workspace = true }
+
+[build-dependencies]
+xz2 = { workspace = true, features = ["static"] }
 
 [lints]
 workspace = true

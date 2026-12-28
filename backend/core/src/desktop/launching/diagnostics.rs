@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
+use super::{LaunchAttempt, LaunchFailure, LaunchOutcome};
 pub use axlauncher_crash_analysis::Finding;
 use axlauncher_crash_analysis::{Analysis, Redactor};
 use axlauncher_event::EventScope;
@@ -128,6 +129,36 @@ pub(super) fn record(
         reports.pop_front();
     }
     Ok(true)
+}
+
+impl LaunchAttempt {
+    pub(super) async fn complete_run(
+        &mut self,
+        outcome: axlauncher_launch::LaunchOutcome,
+        session: &Session,
+    ) -> Result<(), LaunchFailure> {
+        let axlauncher_launch::LaunchOutcome { run, command, .. } = outcome;
+        if let Some(observation) = self.observation.as_mut() {
+            let has_report = record(observation.scope(), &self.job, &command, &run, session)
+                .inspect_err(
+                    |error| tracing::error!(%error, "game diagnosis could not be prepared"),
+                )
+                .unwrap_or(false);
+            observation.record_run(run.exit, has_report);
+        }
+        let outcome = match run.termination {
+            GameTermination::Exited => LaunchOutcome::Exited,
+            GameTermination::Stopped => LaunchOutcome::Stopped,
+            GameTermination::StartupFailed(kind) => {
+                return self.fail(LaunchFailure::StartupFailed(kind)).await;
+            }
+            GameTermination::Crashed(kind) => {
+                return self.fail(LaunchFailure::Crashed(kind)).await;
+            }
+        };
+        self.finish_after_dispatch(outcome, None).await;
+        Ok(())
+    }
 }
 
 impl super::LaunchJob {

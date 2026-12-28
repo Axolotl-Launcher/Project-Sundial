@@ -17,14 +17,17 @@ permissions:
   contents: read
 
 env:
-  # Pin the checker independently of the pull request checkout. Never update
-  # this hash in the same pull request that changes the checker: that would run
+  # Pin the checkers independently of the pull request checkout. Never update a
+  # hash in the same pull request that changes its checker: that would run
   # pull-request-controlled code. Merge the checker change first, then update
-  # this pin from main in a separate trusted commit. The pinned checker must
-  # support --co-author-range; an unsupported pin fails the job instead of
-  # skipping enforcement.
+  # its pins from main in a separate trusted commit. The pinned commit-message
+  # checker must support --co-author-range and the pinned subject checker must
+  # support --range, --main-range and --title; an unsupported pin fails the job
+  # instead of skipping enforcement.
   #   git hash-object scripts/check-commit-message.ts
   CHECKER_BLOB: 0318c0a2d78332b2e89c581f9c08c0bb72a29857
+  #   git hash-object scripts/check-commit-subject.ts
+  SUBJECT_CHECKER_BLOB: 77ba347e4e589bc6df73b07dd5b16833e4de6806
 
 jobs:
   repository:
@@ -129,6 +132,50 @@ jobs:
             fi
           fi
           node "$RUNNER_TEMP/check-commit-message.mts" --co-author-range "$BEFORE" "$AFTER"
+
+  subjects:
+    name: Commit subjects
+    if: github.event_name == 'push' || github.base_ref == 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out the head and base history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Full history also fetches origin/main from the base repository for forks.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Prepare the pinned subject checker
+        run: git cat-file blob "$SUBJECT_CHECKER_BLOB" > "$RUNNER_TEMP/check-commit-subject.mts"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+
+      - name: Check pull request commit subjects
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          base="$(git merge-base origin/main HEAD)"
+          node "$RUNNER_TEMP/check-commit-subject.mts" --range "$base" HEAD
+
+      - name: Check pushed commit subjects
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: |
+          if ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            if ! git fetch --no-tags origin "$BEFORE"; then
+              echo "::error::Unable to fetch the previous main tip $BEFORE for the commit subject check."
+              exit 1
+            fi
+          fi
+          node "$RUNNER_TEMP/check-commit-subject.mts" --main-range "$BEFORE" "$AFTER"
 
   rust:
     name: Desktop Rust (${{ matrix.os }})
@@ -294,7 +341,7 @@ jobs:
   ci-result:
     name: CI result
     if: ${{ !cancelled() }}
-    needs: [repository, dco, trailers, rust, verus, architecture, nix-newest, nix-legacy, nix-outputs]
+    needs: [repository, dco, trailers, subjects, rust, verus, architecture, nix-newest, nix-legacy, nix-outputs]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every check to pass
@@ -305,6 +352,8 @@ jobs:
           EXPECTED_DCO_RESULT: ${{ (github.event_name == 'push' || github.base_ref == 'main') && 'success' || 'skipped' }}
           TRAILERS_RESULT: ${{ needs.trailers.result }}
           EXPECTED_TRAILERS_RESULT: ${{ (github.event_name == 'push' || github.base_ref == 'main') && 'success' || 'skipped' }}
+          SUBJECTS_RESULT: ${{ needs.subjects.result }}
+          EXPECTED_SUBJECTS_RESULT: ${{ (github.event_name == 'push' || github.base_ref == 'main') && 'success' || 'skipped' }}
           RUST_RESULT: ${{ needs.rust.result }}
           VERUS_RESULT: ${{ needs.verus.result }}
           ARCHITECTURE_RESULT: ${{ needs.architecture.result }}
@@ -312,11 +361,12 @@ jobs:
           LEGACY_RESULT: ${{ needs.nix-legacy.result }}
           OUTPUTS_RESULT: ${{ needs.nix-outputs.result }}
         run: |
-          printf '| Checks | Result |\n| --- | --- |\n| Repository | %s |\n| DCO sign-off | %s |\n| Commit trailer identities | %s |\n| Desktop Rust | %s |\n| Verus proof | %s |\n| Architecture | %s |\n| Nix newest | %s |\n| Nix legacy | %s |\n| Nix outputs | %s |\n' \
-            "$REPOSITORY_RESULT" "$DCO_RESULT" "$TRAILERS_RESULT" "$RUST_RESULT" "$VERUS_RESULT" "$ARCHITECTURE_RESULT" "$NEWEST_RESULT" "$LEGACY_RESULT" "$OUTPUTS_RESULT" >> "$GITHUB_STEP_SUMMARY"
+          printf '| Checks | Result |\n| --- | --- |\n| Repository | %s |\n| DCO sign-off | %s |\n| Commit trailer identities | %s |\n| Commit subjects | %s |\n| Desktop Rust | %s |\n| Verus proof | %s |\n| Architecture | %s |\n| Nix newest | %s |\n| Nix legacy | %s |\n| Nix outputs | %s |\n' \
+            "$REPOSITORY_RESULT" "$DCO_RESULT" "$TRAILERS_RESULT" "$SUBJECTS_RESULT" "$RUST_RESULT" "$VERUS_RESULT" "$ARCHITECTURE_RESULT" "$NEWEST_RESULT" "$LEGACY_RESULT" "$OUTPUTS_RESULT" >> "$GITHUB_STEP_SUMMARY"
           test "$REPOSITORY_RESULT" = success
           test "$DCO_RESULT" = "$EXPECTED_DCO_RESULT"
           test "$TRAILERS_RESULT" = "$EXPECTED_TRAILERS_RESULT"
+          test "$SUBJECTS_RESULT" = "$EXPECTED_SUBJECTS_RESULT"
           test "$RUST_RESULT" = success
           test "$VERUS_RESULT" = success
           test "$ARCHITECTURE_RESULT" = success

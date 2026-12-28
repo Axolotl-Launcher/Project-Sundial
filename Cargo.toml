@@ -307,13 +307,14 @@ opt-level = 2
 [profile.dev.package.taffy]
 opt-level = 2
 
-# Release stays small and stripped. The default is `lto = false` so local
-# release builds stay quick; tagged builds can turn on fat LTO through
-# CARGO_PROFILE_RELEASE_LTO.
+# Release is tuned for the smallest shipped binary. Fat LTO and one codegen
+# unit make asset-only relinks take roughly 9-11 minutes; use the dev profile
+# for fast iteration.
 [profile.release]
-opt-level = "s"
+opt-level = "z"
 strip = true
-lto = false
+lto = "fat"
+codegen-units = 1
 
 # CI tests skip optimization and debug information.
 [profile.ci]
@@ -321,6 +322,7 @@ inherits = "release"
 opt-level = 0
 debug = false
 lto = "off"
+codegen-units = 16
 
 # RUSTSEC-2026-0724 has no 5.x release. GPUI and keyring still require zbus 5.
 [patch.crates-io]
