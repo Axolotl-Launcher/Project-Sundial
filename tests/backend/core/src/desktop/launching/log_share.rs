@@ -23,7 +23,7 @@ fn deduplication_preserves_an_owned_deletion_token() {
     assert!(!duplicate.is_deletable());
     assert_eq!(history.len(), 1);
     assert!(history[0].is_deletable());
-    let mut other = original.clone();
+    let mut other = original;
     other.provider = Provider::McLogs;
     remember_upload(&mut history, &other);
     assert_eq!(history.len(), 2);

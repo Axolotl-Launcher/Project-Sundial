@@ -65,18 +65,17 @@ pub(super) fn checklist(guide: &Guide, cx: &App) -> axlauncher_ui::Div {
     for (index, key) in plan(guide).into_iter().enumerate() {
         let progress = guide.attempt.completed.clone();
         let step = Button::new(("crash-step", index))
-            .ghost()
+            .when(completed[index], |step| step.primary())
+            .when(!completed[index], |step| {
+                step.secondary().border_1().border_color(cx.theme().input)
+            })
             .size(px(26.))
             .rounded(px(13.))
             .p_0()
             .toggled(completed[index])
             .accessibility_label(tr(cx, key))
-            .child(Label::new((index + 1).to_string()).font_weight(FontWeight::BOLD))
-            .when(completed[index], |step| {
-                step.bg(cx.theme().primary)
-                    .text_color(cx.theme().primary_foreground)
-            })
-            .when(!completed[index], |step| step.bg(cx.theme().secondary))
+            .label((index + 1).to_string())
+            .font_weight(FontWeight::BOLD)
             .on_click(move |_, window, _| {
                 let mut done = progress.get();
                 done[index] = !done[index];
