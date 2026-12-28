@@ -20,7 +20,7 @@ The catalog reads the experimental models.dev v2 API:
 
 The upstream catalog metadata is MIT licensed; see
 [models.dev](https://models.dev). The launcher records this attribution in
-`ServerStatus`. No downloaded catalog data is committed.
+`ServerStatus` and in the Debug page. No downloaded catalog data is committed.
 
 Parsing tolerates unknown fields so experimental v2 additions do not break an
 older launcher. `experimental` stays as raw JSON and the `cache` capability
@@ -105,4 +105,7 @@ requested identifiers return `SelectionError::InvalidProviderId` before lookup.
 `DesktopAiServer::bind` uses the current `DownloadOptions` network so catalog
 requests follow the user's DNS/source preferences. Each refresh call applies the
 `DownloadOptions` it receives before running, so later settings changes reach
-the next request without rebinding.
+the next request without rebinding. The Debug panel performs cache scanning and
+refreshes on a background executor through the desktop runtime, masks API key
+input, clears it after preview, and clears stale model results when the index
+changes.
