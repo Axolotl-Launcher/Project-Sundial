@@ -48,7 +48,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .to_string_lossy();
         let mut encoder = XzEncoder::new(Vec::new(), 6);
         encoder.write_all(&fs::read(&source)?)?;
-        let archive = out.join(format!("{name}.xz"));
+        let archive = out.join(&*name).with_added_extension("xz");
         fs::write(&archive, encoder.finish()?)?;
         println!("cargo:rustc-env={variable}={}", archive.display());
     }
