@@ -53,6 +53,8 @@ const VALID_RESULTS = new Set([
   "action_required",
   "neutral",
   "stale",
+  "abandoned",
+  "startup_failure",
 ]);
 
 function resultOrMissing(value: string | undefined): string {
