@@ -177,15 +177,11 @@ jobs:
           fi
           node "$RUNNER_TEMP/check-commit-subject.mts" --main-range "$BEFORE" "$AFTER"
 
-  rust:
-    name: Desktop Rust (${{ matrix.os }})
+  rust-ubuntu:
+    name: Desktop Rust (ubuntu-24.04)
     needs: repository
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: 1
@@ -201,35 +197,54 @@ jobs:
         with:
           save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
-      - name: Install Nextest
-        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+      - name: Run desktop Rust checks
+        uses: ./.github/actions/desktop-rust
+
+  rust-windows:
+    name: Desktop Rust (windows-2025)
+    needs: repository
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: 1
+    steps:
+      - name: Check out workspace
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          tool: cargo-nextest@0.9.150
+          submodules: true
+          persist-credentials: false
 
-      - name: Install Node.js for embedded desktop builds
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - name: Prepare desktop Rust
+        uses: ./.github/actions/setup-desktop-rust
         with:
-          node-version-file: package.json
+          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
-      - name: Lint the Rust workspace
-        run: node scripts/desktop.ts exec cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: Run desktop Rust checks
+        uses: ./.github/actions/desktop-rust
 
-      - name: Run desktop workspace tests
-        run: node scripts/desktop.ts exec cargo nextest run --workspace --profile ci --locked --no-tests=fail
+  rust-macos:
+    name: Desktop Rust (macos-15)
+    needs: repository
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+      RUST_BACKTRACE: 1
+    steps:
+      - name: Check out workspace
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
 
-      - name: Exercise offscreen rendering on Mesa Vulkan
-        if: runner.os == 'Linux'
-        run: >-
-          node scripts/desktop.ts exec cargo nextest run
-          -p axlauncher_render -p axlauncher_frontend -p axlauncher_lab
-          --features gpu-tests --profile ci --locked --no-tests=fail
-          offscreen_depth retained_player_matches solid_hat_keeps gpu_chunks_preserve
+      - name: Prepare desktop Rust
+        uses: ./.github/actions/setup-desktop-rust
+        with:
+          save-cache: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
-      - name: Run opt-in developer tools tests
-        run: node scripts/desktop.ts exec cargo nextest run -p axlauncher_core -p axlauncher_frontend --features dev-tools --profile ci --locked --no-tests=fail
-
-      - name: Exercise embedded worker libraries
-        run: node scripts/desktop.ts smoke
+      - name: Run desktop Rust checks
+        uses: ./.github/actions/desktop-rust
 
   verus:
     name: Verus proof
@@ -341,10 +356,10 @@ jobs:
   ci-result:
     name: CI result
     if: ${{ !cancelled() }}
-    needs: [repository, dco, trailers, subjects, rust, verus, architecture, nix-newest, nix-legacy, nix-outputs]
+    needs: [repository, dco, trailers, subjects, rust-ubuntu, rust-windows, rust-macos, verus, architecture, nix-newest, nix-legacy, nix-outputs]
     runs-on: ubuntu-24.04
     steps:
-      - name: Require every check to pass
+      - name: Require checks and summarize results
         shell: bash
         env:
           REPOSITORY_RESULT: ${{ needs.repository.result }}
@@ -354,22 +369,12 @@ jobs:
           EXPECTED_TRAILERS_RESULT: ${{ (github.event_name == 'push' || github.base_ref == 'main') && 'success' || 'skipped' }}
           SUBJECTS_RESULT: ${{ needs.subjects.result }}
           EXPECTED_SUBJECTS_RESULT: ${{ (github.event_name == 'push' || github.base_ref == 'main') && 'success' || 'skipped' }}
-          RUST_RESULT: ${{ needs.rust.result }}
+          RUST_UBUNTU_RESULT: ${{ needs.rust-ubuntu.result }}
+          RUST_WINDOWS_RESULT: ${{ needs.rust-windows.result }}
+          RUST_MACOS_RESULT: ${{ needs.rust-macos.result }}
           VERUS_RESULT: ${{ needs.verus.result }}
           ARCHITECTURE_RESULT: ${{ needs.architecture.result }}
           NEWEST_RESULT: ${{ needs.nix-newest.result }}
           LEGACY_RESULT: ${{ needs.nix-legacy.result }}
           OUTPUTS_RESULT: ${{ needs.nix-outputs.result }}
-        run: |
-          printf '| Checks | Result |\n| --- | --- |\n| Repository | %s |\n| DCO sign-off | %s |\n| Commit trailer identities | %s |\n| Commit subjects | %s |\n| Desktop Rust | %s |\n| Verus proof | %s |\n| Architecture | %s |\n| Nix newest | %s |\n| Nix legacy | %s |\n| Nix outputs | %s |\n' \
-            "$REPOSITORY_RESULT" "$DCO_RESULT" "$TRAILERS_RESULT" "$SUBJECTS_RESULT" "$RUST_RESULT" "$VERUS_RESULT" "$ARCHITECTURE_RESULT" "$NEWEST_RESULT" "$LEGACY_RESULT" "$OUTPUTS_RESULT" >> "$GITHUB_STEP_SUMMARY"
-          test "$REPOSITORY_RESULT" = success
-          test "$DCO_RESULT" = "$EXPECTED_DCO_RESULT"
-          test "$TRAILERS_RESULT" = "$EXPECTED_TRAILERS_RESULT"
-          test "$SUBJECTS_RESULT" = "$EXPECTED_SUBJECTS_RESULT"
-          test "$RUST_RESULT" = success
-          test "$VERUS_RESULT" = success
-          test "$ARCHITECTURE_RESULT" = success
-          test "$NEWEST_RESULT" = success
-          test "$LEGACY_RESULT" = success
-          test "$OUTPUTS_RESULT" = success
+        run: node scripts/ci-result.ts

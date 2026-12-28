@@ -92,9 +92,12 @@ void test("ci.yml pins and runs the subject checker for both events", () => {
   assert.equal(push.env.AFTER, "${{ github.event.after }}");
   assert.equal(subjects.steps?.some(({ env }) => env?.BOT_EVENT !== undefined), false);
 
-  const check = parsed.jobs["ci-result"]?.steps?.[0]?.run ?? "";
-  assert.match(check, /SUBJECTS_RESULT/);
-  assert.match(check, /Commit subjects/);
+  const check = parsed.jobs["ci-result"]?.steps?.[0];
+  assert.ok(check);
+  assert.equal(check.env?.SUBJECTS_RESULT, "${{ needs.subjects.result }}");
+  assert.equal(check.run, "node scripts/ci-result.ts");
+  const script = readFileSync(new URL("./ci-result.ts", import.meta.url), "utf8");
+  assert.match(script, /Commit subjects/);
 });
 
 void test("pr-title.yml checks edited titles from the trusted base history", () => {

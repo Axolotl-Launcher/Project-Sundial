@@ -292,7 +292,10 @@ pnpm architecture
 [repository checks](.github/workflows/repo-check.yml) on Ubuntu, then runs
 Clippy and Nextest on Ubuntu, Windows, and macOS, and the
 [architecture check](.github/workflows/ci.yml) on Ubuntu. The
-[`CI result` job](.github/workflows/ci.yml) reports every stage.
+[`CI result` job](.github/workflows/ci.yml) reports every stage. It tolerates
+one failed or cancelled Desktop Rust OS once the other two pass: the job
+succeeds with a warning and marks Desktop Rust neutral in its summary, while
+every other required check stays strict.
 
 ## Architecture check
 

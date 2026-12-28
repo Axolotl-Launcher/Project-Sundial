@@ -1,0 +1,204 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+
+import { parse } from "yaml";
+
+import {
+  DESKTOP_RUST_CHECKS,
+  evaluateCiResult,
+  readCiResultInputs,
+  runCiResult,
+} from "./ci-result.ts";
+import type { CiResultInputs } from "./ci-result.ts";
+
+const CI_WORKFLOW = new URL("../.github/workflows/ci.yml", import.meta.url);
+
+function inputs(overrides: Partial<CiResultInputs> = {}): CiResultInputs {
+  return {
+    repository: "success",
+    dco: "success",
+    expectedDco: "success",
+    trailers: "success",
+    expectedTrailers: "success",
+    subjects: "success",
+    expectedSubjects: "success",
+    desktopRust: [
+      { label: "Desktop Rust (ubuntu-24.04)", result: "success" },
+      { label: "Desktop Rust (windows-2025)", result: "success" },
+      { label: "Desktop Rust (macos-15)", result: "success" },
+    ],
+    verus: "success",
+    architecture: "success",
+    nixNewest: "success",
+    nixLegacy: "success",
+    nixOutputs: "success",
+    ...overrides,
+  };
+}
+
+function envFrom(input: CiResultInputs): Record<string, string> {
+  const env: Record<string, string> = {
+    REPOSITORY_RESULT: input.repository,
+    DCO_RESULT: input.dco,
+    EXPECTED_DCO_RESULT: input.expectedDco,
+    TRAILERS_RESULT: input.trailers,
+    EXPECTED_TRAILERS_RESULT: input.expectedTrailers,
+    SUBJECTS_RESULT: input.subjects,
+    EXPECTED_SUBJECTS_RESULT: input.expectedSubjects,
+    RUST_UBUNTU_RESULT: input.desktopRust[0]?.result ?? "missing",
+    RUST_WINDOWS_RESULT: input.desktopRust[1]?.result ?? "missing",
+    RUST_MACOS_RESULT: input.desktopRust[2]?.result ?? "missing",
+    VERUS_RESULT: input.verus,
+    ARCHITECTURE_RESULT: input.architecture,
+    NEWEST_RESULT: input.nixNewest,
+    LEGACY_RESULT: input.nixLegacy,
+    OUTPUTS_RESULT: input.nixOutputs,
+  };
+  return env;
+}
+
+void test("all three Desktop Rust operating systems passing is a success", () => {
+  const result = evaluateCiResult(inputs());
+  assert.equal(result.ok, true);
+  assert.equal(result.tolerated, false);
+  assert.equal(result.warning, undefined);
+  assert.match(result.summary, /\| Desktop Rust \| 3\/3 passed \| at least 2 of 3 \|/u);
+  assert.match(result.summary, /\| Desktop Rust \(macos-15\) \| success \| success \|/u);
+});
+
+for (const thirdResult of ["failure", "cancelled", "skipped"]) {
+  void test(`two Desktop Rust operating systems passing tolerates a ${thirdResult} third`, () => {
+    const result = evaluateCiResult(
+      inputs({
+        desktopRust: [
+          { label: "Desktop Rust (ubuntu-24.04)", result: "success" },
+          { label: "Desktop Rust (windows-2025)", result: "success" },
+          { label: "Desktop Rust (macos-15)", result: thirdResult },
+        ],
+      }),
+    );
+    assert.equal(result.ok, true);
+    assert.equal(result.tolerated, true);
+    assert.match(result.warning ?? "", /Desktop Rust neutral: 2\/3 OS checks passed/u);
+    assert.match(result.warning ?? "", new RegExp(`Desktop Rust \\(macos-15\\) \\(${thirdResult}\\)`, "u"));
+    assert.match(result.summary, /\| Desktop Rust \| 2\/3 passed \(neutral\) \| at least 2 of 3 \|/u);
+  });
+}
+
+void test("fewer than two Desktop Rust operating systems passing fails CI result", () => {
+  const result = evaluateCiResult(
+    inputs({
+      desktopRust: [
+        { label: "Desktop Rust (ubuntu-24.04)", result: "success" },
+        { label: "Desktop Rust (windows-2025)", result: "failure" },
+        { label: "Desktop Rust (macos-15)", result: "cancelled" },
+      ],
+    }),
+  );
+  assert.equal(result.ok, false);
+  assert.equal(result.tolerated, false);
+  assert.ok(result.failures.some((failure) => failure.startsWith("Desktop Rust: 1/3")));
+  assert.match(result.summary, /\| Desktop Rust \| 1\/3 passed \| at least 2 of 3 \|/u);
+});
+
+void test("other required checks remain strict even when two Desktop Rust operating systems pass", () => {
+  const result = evaluateCiResult(
+    inputs({
+      repository: "failure",
+      desktopRust: [
+        { label: "Desktop Rust (ubuntu-24.04)", result: "success" },
+        { label: "Desktop Rust (windows-2025)", result: "success" },
+        { label: "Desktop Rust (macos-15)", result: "cancelled" },
+      ],
+    }),
+  );
+  assert.equal(result.ok, false);
+  assert.equal(result.tolerated, false);
+  assert.equal(result.warning, undefined);
+  assert.ok(result.failures.includes("Repository: expected success, got failure"));
+});
+
+void test("skipped PR-only checks match their expected skipped result", () => {
+  const result = evaluateCiResult(
+    inputs({
+      dco: "skipped",
+      expectedDco: "skipped",
+      trailers: "skipped",
+      expectedTrailers: "skipped",
+      subjects: "skipped",
+      expectedSubjects: "skipped",
+    }),
+  );
+  assert.equal(result.ok, true);
+});
+
+void test("missing Desktop Rust result variables fail CI result", () => {
+  const input = inputs();
+  const env = envFrom(input);
+  delete env.RUST_MACOS_RESULT;
+  const parsed = readCiResultInputs(env);
+  const result = evaluateCiResult(parsed);
+  assert.equal(result.ok, false);
+  assert.ok(result.failures.some((failure) => failure.includes("unknown result missing")));
+});
+
+void test("runCiResult writes the summary and warning and returns zero when tolerated", () => {
+  const directory = mkdtempSync(join(tmpdir(), "ci-result-"));
+  try {
+    const summaryPath = join(directory, "summary.md");
+    const env = envFrom(
+      inputs({
+        desktopRust: [
+          { label: "Desktop Rust (ubuntu-24.04)", result: "success" },
+          { label: "Desktop Rust (windows-2025)", result: "success" },
+          { label: "Desktop Rust (macos-15)", result: "cancelled" },
+        ],
+      }),
+    );
+    assert.equal(runCiResult({ ...env, GITHUB_STEP_SUMMARY: summaryPath }), 0);
+    const summary = readFileSync(summaryPath, "utf8");
+    assert.match(summary, /\| Desktop Rust \| 2\/3 passed \(neutral\)/u);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+void test("ci.yml exposes each Desktop Rust OS result to the CI result job", () => {
+  const workflow = parse(readFileSync(CI_WORKFLOW, "utf8")) as {
+    readonly jobs: Readonly<
+      Record<
+        string,
+        {
+          readonly name?: string;
+          readonly needs?: readonly string[];
+          readonly "runs-on"?: string;
+          readonly steps?: readonly { readonly uses?: string; readonly env?: Record<string, string>; readonly run?: string }[];
+        }
+      >
+    >;
+  };
+  const job = workflow.jobs["ci-result"];
+  assert.ok(job);
+  for (const id of ["rust-ubuntu", "rust-windows", "rust-macos"]) {
+    assert.ok(job.needs?.includes(id), `ci-result must need ${id}`);
+  }
+  assert.equal(job.needs?.includes("rust"), false);
+  const step = job.steps?.[0];
+  assert.ok(step?.env);
+  assert.equal(step.run, "node scripts/ci-result.ts");
+  for (const { env } of DESKTOP_RUST_CHECKS) {
+    assert.equal(step.env[env], `\${{ needs.${env.replace("_RESULT", "").replace("RUST_", "rust-").toLowerCase()}.result }}`);
+  }
+  assert.equal(workflow.jobs["rust-ubuntu"]?.name, "Desktop Rust (ubuntu-24.04)");
+  assert.equal(workflow.jobs["rust-windows"]?.name, "Desktop Rust (windows-2025)");
+  assert.equal(workflow.jobs["rust-macos"]?.name, "Desktop Rust (macos-15)");
+  for (const id of ["rust-ubuntu", "rust-windows", "rust-macos"]) {
+    assert.ok(workflow.jobs[id]?.steps?.some(({ uses }) => uses === "./.github/actions/desktop-rust"));
+  }
+});
