@@ -54,5 +54,5 @@ pub fn bundle(root: &DataRoot) -> Result<Arc<Bundle>, String> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/backend/core/src/desktop/lab_minecraft.rs"]
+#[path = "../../../tests/backend/core/src/desktop_lab_minecraft.rs"]
 mod tests;

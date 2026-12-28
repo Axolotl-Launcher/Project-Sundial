@@ -1140,7 +1140,6 @@ dependencies = [
  "gpui",
  "image",
  "jiff 1.1.1",
- "serde",
  "serde_json",
  "tempfile",
  "tracing",

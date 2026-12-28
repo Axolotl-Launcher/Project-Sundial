@@ -57,6 +57,7 @@ pub mod instance_settings;
 mod instance_snapshot;
 pub mod instances;
 pub mod java;
+#[path = "desktop_lab_minecraft.rs"]
 pub mod lab_minecraft;
 pub mod launching;
 #[path = "desktop/modpacks/service.rs"]

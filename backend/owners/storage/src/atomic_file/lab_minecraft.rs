@@ -186,5 +186,5 @@ fn ensure_directory(directory: &Path) -> io::Result<()> {
 }
 
 #[cfg(test)]
-#[path = "../../../../tests/backend/owners/storage/src/lab_minecraft.rs"]
+#[path = "../../../../../tests/backend/owners/storage/src/atomic_file/lab_minecraft.rs"]
 mod tests;
