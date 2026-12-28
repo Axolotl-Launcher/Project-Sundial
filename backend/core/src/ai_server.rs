@@ -84,7 +84,9 @@ impl DesktopAiServer {
         options: &DownloadOptions,
     ) -> Result<IndexRefresh, AiError> {
         let network = Self::current_network(options)?;
-        runtime.block_on(self.inner.refresh_index_with(&network))
+        runtime
+            .wait_local_background(self.inner.refresh_index_with(&network))
+            .map_err(|error| AiError::Network(error.to_string()))?
     }
 
     pub fn refresh_provider(
@@ -94,7 +96,9 @@ impl DesktopAiServer {
         id: &str,
     ) -> Result<ProviderRefresh, AiError> {
         let network = Self::current_network(options)?;
-        runtime.block_on(self.inner.refresh_provider_with(&network, id))
+        runtime
+            .wait_local_background(self.inner.refresh_provider_with(&network, id))
+            .map_err(|error| AiError::Network(error.to_string()))?
     }
 
     pub fn refresh_all(
@@ -103,6 +107,8 @@ impl DesktopAiServer {
         options: &DownloadOptions,
     ) -> Result<BatchReport, AiError> {
         let network = Self::current_network(options)?;
-        runtime.block_on(self.inner.refresh_all_with(&network))
+        runtime
+            .wait_local_background(self.inner.refresh_all_with(&network))
+            .map_err(|error| AiError::Network(error.to_string()))?
     }
 }

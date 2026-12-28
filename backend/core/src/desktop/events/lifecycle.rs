@@ -211,6 +211,7 @@ impl DesktopLifecycle {
             .inc();
         tracing::info!("desktop shutdown requested");
         self.events.close_commands();
+        self.events.close_background();
         self.worker_events.close();
         self.events.close_downloads();
         self.events.close_content();
@@ -297,6 +298,11 @@ impl Dispatch {
         let _ = self.runtime.block_on(self.reporter);
         after_flush(&self.bus);
         tracing::debug!("stopping the desktop runtime");
+        self.runtime.block_on(
+            self.events
+                .runtime()
+                .drain_local_reads(RUNTIME_STOP_TIMEOUT),
+        );
         self.runtime.shutdown_timeout(RUNTIME_STOP_TIMEOUT);
     }
 }

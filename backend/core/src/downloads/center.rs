@@ -70,7 +70,7 @@ impl DownloadCenter {
 
     /// The shared runtime that drives this center's transfers.
     pub(in crate::desktop) fn runtime(&self) -> crate::desktop::DesktopRuntime {
-        crate::desktop::DesktopRuntime(self.0.runtime.clone())
+        crate::desktop::DesktopRuntime::new(&self.0.runtime)
     }
 
     pub fn snapshot(&self) -> (u64, Vec<TaskSnapshot>) {

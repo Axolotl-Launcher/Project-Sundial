@@ -64,7 +64,7 @@ pub struct DesktopEvents {
     bus: EventBus,
     downloads: DownloadCenter,
     network_root: Arc<Mutex<Option<EventScope>>>,
-    runtime: Handle,
+    runtime: super::DesktopRuntime,
     roots: Arc<Mutex<HashMap<EventRoot, Arc<RootEvents>>>>,
     content: Arc<ContentTasks>,
     instrumentation: Arc<Instrumentation>,
@@ -147,7 +147,7 @@ impl DesktopEvents {
             downloads: DownloadCenter::new(bus.clone(), runtime),
             network_root: Arc::default(),
             bus,
-            runtime: runtime.clone(),
+            runtime: super::DesktopRuntime::new(runtime),
             roots: Arc::default(),
             content: Arc::new(ContentTasks::new()),
             instrumentation,
@@ -156,7 +156,11 @@ impl DesktopEvents {
 
     /// The shared runtime that drives desktop services.
     pub fn runtime(&self) -> crate::desktop::DesktopRuntime {
-        crate::desktop::DesktopRuntime(self.runtime.clone())
+        self.runtime.clone()
+    }
+
+    fn close_background(&self) {
+        self.runtime.close_background();
     }
 
     pub(in crate::desktop) fn command_pipeline<C, F>(
@@ -216,7 +220,7 @@ impl DesktopEvents {
     }
 
     pub(super) fn spawn_cleanup(&self, task: impl Future<Output = ()> + Send + 'static) {
-        drop(self.runtime.spawn(task));
+        drop(self.runtime.0.spawn(task));
     }
 
     fn content_context(&self) -> (EventBus, Arc<ContentTasks>, DownloadCenter) {
@@ -372,7 +376,7 @@ impl DesktopEvents {
         root: &RootEvents,
     ) -> Result<OwnedMutexGuard<()>, ReserveError> {
         let waiting = {
-            let _runtime = self.runtime.enter();
+            let _runtime = self.runtime.0.enter();
             tokio::time::timeout(
                 ADMISSION_TIMEOUT,
                 Arc::clone(&root.account_commit).lock_owned(),

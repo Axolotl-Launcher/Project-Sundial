@@ -47,7 +47,7 @@ ui_overflow_clipping = 131
 ui_raw_dialog_opens = 0
 
 # --- floor: must stay >= baseline ---
-rust_test_count = 2734
+rust_test_count = 2735
 node_test_count = 240
 policy_test_count = 101
 frontend_test_count = 434

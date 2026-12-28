@@ -636,6 +636,11 @@ start a second reaper or emit a second lifecycle event. Native exit waits up to
 desktop runtime waits up to two seconds for remaining blocking tasks before
 worker reaping proceeds.
 
+Use the desktop background runtime for disposable network reads. It rejects
+new work on shutdown and cancels pending futures when the application closes
+or the caller drops its task. Commands with reserved terminal events and
+durable writes use their existing owner and drain path.
+
 Instance content refreshes use opaque session scopes keyed by directory.
 They publish sampled progress in the instance lane and reserve one terminal
 in the system lane. A request for a running instance coalesces with its

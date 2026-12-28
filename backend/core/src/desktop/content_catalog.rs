@@ -30,7 +30,9 @@ pub fn modgrade_report(
     if !super::system_access::enabled() {
         return Err(ModgradeError::Unavailable);
     }
-    runtime.block_on(axlauncher_content_catalog::modgrade::lookup(key))
+    runtime
+        .wait_background(axlauncher_content_catalog::modgrade::lookup(key))
+        .map_err(|_| ModgradeError::Unavailable)?
 }
 
 pub use axlauncher_content_catalog::news::{
@@ -38,14 +40,19 @@ pub use axlauncher_content_catalog::news::{
 };
 
 pub fn minecraft_news(runtime: &super::DesktopRuntime, number: u32) -> Result<NewsPage, NewsError> {
-    runtime.block_on(axlauncher_content_catalog::news::page(number))
+    runtime
+        .wait_background(axlauncher_content_catalog::news::page(number))
+        .map_err(|_| NewsError::Unavailable)?
 }
 
 pub fn minecraft_article(
     runtime: &super::DesktopRuntime,
     url: &str,
 ) -> Result<NewsBody, NewsError> {
-    runtime.block_on(axlauncher_content_catalog::news::read(url))
+    let url = url.to_owned();
+    runtime
+        .wait_background(async move { axlauncher_content_catalog::news::read(&url).await })
+        .map_err(|_| NewsError::Unavailable)?
 }
 
 pub use axlauncher_content_catalog::wallpapers::{
@@ -55,7 +62,9 @@ pub use axlauncher_content_catalog::wallpapers::{
 pub fn minecraft_wallpapers(
     runtime: &super::DesktopRuntime,
 ) -> Result<Vec<Wallpaper>, WallpaperError> {
-    runtime.block_on(axlauncher_content_catalog::wallpapers::list())
+    runtime
+        .wait_background(axlauncher_content_catalog::wallpapers::list())
+        .map_err(|_| WallpaperError::Unavailable)?
 }
 mod model;
 mod modrinth;

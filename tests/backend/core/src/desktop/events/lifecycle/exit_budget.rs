@@ -6,6 +6,34 @@ use super::*;
 const DEADLINE: Duration = Duration::from_secs(5);
 
 #[test]
+fn shutdown_cancels_an_in_flight_background_read_and_rejects_the_next_one() {
+    let mut lifecycle = DesktopLifecycle::new().unwrap();
+    let runtime = lifecycle.events().runtime();
+    let (entered, running) = completion::channel();
+    let (settled, receive) = completion::channel();
+    let caller_runtime = runtime.clone();
+    let caller = thread::spawn(move || {
+        let result = caller_runtime.wait_background(async move {
+            entered.send(()).unwrap();
+            std::future::pending::<()>().await;
+        });
+        settled.send(result).unwrap();
+    });
+    running.recv_timeout(DEADLINE).unwrap();
+    let shutdown = lifecycle.begin_shutdown().unwrap();
+    assert!(matches!(
+        receive.recv_timeout(DEADLINE).unwrap(),
+        Err(crate::desktop::BackgroundError::Closed)
+    ));
+    caller.join().unwrap();
+    shutdown.join().unwrap();
+    assert!(matches!(
+        runtime.wait_background(async {}),
+        Err(crate::desktop::BackgroundError::Closed)
+    ));
+}
+
+#[test]
 fn shutdown_bounds_the_wait_for_a_stalled_reaper() {
     let (release, stalled) = completion::channel();
     let (completed, done) = completion::channel();
