@@ -18,6 +18,7 @@ import {
 import type { CiResultInputs } from "./ci-result.ts";
 
 const CI_WORKFLOW = new URL("../.github/workflows/ci.yml", import.meta.url);
+const NOT_FOUND = -1;
 
 function inputs(overrides: Partial<CiResultInputs> = {}): CiResultInputs {
   return {
@@ -178,7 +179,12 @@ void test("ci.yml exposes each Desktop Rust OS result to the CI result job", () 
           readonly name?: string;
           readonly needs?: readonly string[];
           readonly "runs-on"?: string;
-          readonly steps?: readonly { readonly uses?: string; readonly env?: Record<string, string>; readonly run?: string }[];
+          readonly steps?: readonly {
+            readonly uses?: string;
+            readonly with?: Record<string, string | number | boolean>;
+            readonly env?: Record<string, string>;
+            readonly run?: string;
+          }[];
         }
       >
     >;
@@ -189,9 +195,19 @@ void test("ci.yml exposes each Desktop Rust OS result to the CI result job", () 
     assert.ok(job.needs?.includes(id), `ci-result must need ${id}`);
   }
   assert.equal(job.needs?.includes("rust"), false);
-  const step = job.steps?.[0];
+  const steps = job.steps ?? [];
+  const scriptIndex = steps.findIndex(({ run }) => run === "node scripts/ci-result.ts");
+  assert.notEqual(scriptIndex, NOT_FOUND);
+  const checkoutIndex = steps.findIndex(({ uses }) => uses?.startsWith("actions/checkout@"));
+  assert.notEqual(checkoutIndex, NOT_FOUND);
+  assert.ok(checkoutIndex < scriptIndex, "ci-result must check out the workspace before running its script");
+  const nodeIndex = steps.findIndex(({ uses }) => uses?.startsWith("actions/setup-node@"));
+  assert.notEqual(nodeIndex, NOT_FOUND);
+  assert.ok(nodeIndex < scriptIndex, "ci-result must set up Node.js before running its script");
+  assert.equal(steps[checkoutIndex]?.with?.["persist-credentials"], false);
+  assert.equal(steps[nodeIndex]?.with?.["node-version-file"], "package.json");
+  const step = steps[scriptIndex];
   assert.ok(step?.env);
-  assert.equal(step.run, "node scripts/ci-result.ts");
   for (const { env } of DESKTOP_RUST_CHECKS) {
     assert.equal(step.env[env], `\${{ needs.${env.replace("_RESULT", "").replace("RUST_", "rust-").toLowerCase()}.result }}`);
   }

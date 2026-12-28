@@ -92,7 +92,9 @@ void test("ci.yml pins and runs the subject checker for both events", () => {
   assert.equal(push.env.AFTER, "${{ github.event.after }}");
   assert.equal(subjects.steps?.some(({ env }) => env?.BOT_EVENT !== undefined), false);
 
-  const check = parsed.jobs["ci-result"]?.steps?.[0];
+  const check = parsed.jobs["ci-result"]?.steps?.find(
+    ({ name }) => name === "Require checks and summarize results",
+  );
   assert.ok(check);
   assert.equal(check.env?.SUBJECTS_RESULT, "${{ needs.subjects.result }}");
   assert.equal(check.run, "node scripts/ci-result.ts");
