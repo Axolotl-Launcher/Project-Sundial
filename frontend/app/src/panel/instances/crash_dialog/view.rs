@@ -109,7 +109,7 @@ fn diagnosis(guide: &Guide, reader: Option<Entity<Reader>>, cx: &App) -> Div {
         .debug_selector(|| "crash-diagnosis".into());
     if let Some(reader) = reader {
         column
-            .child(v_flex().h(px(104.)).min_h_0().child(advice(guide, cx)))
+            .child(v_flex().h(px(120.)).min_h_0().child(advice(guide, cx)))
             .child(div().flex_1().min_h(px(90.)).w_full().child(reader))
     } else {
         column.child(advice(guide, cx))
@@ -275,7 +275,16 @@ fn finding_section(
             "crash-action",
             actions.iter().filter_map(|action| action_label(action, cx)),
         ))
-        .children(diagnostic_lines("crash-evidence", evidence))
+        .children(evidence.enumerate().map(evidence_line))
+}
+
+fn evidence_line((index, text): (usize, String)) -> impl IntoElement {
+    div()
+        .id(ElementId::named_usize("crash-evidence", index))
+        .w_full()
+        .min_w_0()
+        .child(Label::new(text.clone()).text_sm().w_full().truncate())
+        .tooltip(move |window, cx| axlauncher_ui::quiet_tooltip(text.clone(), window, cx))
 }
 
 fn diagnostic_lines(

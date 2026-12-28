@@ -245,6 +245,8 @@ impl Reader {
         Some(
             h_flex()
                 .id(("crash-log-line", index))
+                .w_full()
+                .min_w_0()
                 .gap_3()
                 .px_3()
                 .h(px(24.))
