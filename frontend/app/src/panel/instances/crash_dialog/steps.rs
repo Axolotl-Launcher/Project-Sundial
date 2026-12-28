@@ -4,7 +4,7 @@
 use super::{Guide, tr};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, CheckboxState, FontWeight, Label, Window, h_flex, quiet_checkbox, v_flex,
+    ActiveTheme, App, Button, ButtonVariants, FontWeight, Label, h_flex, px, v_flex,
 };
 
 fn plan(guide: &Guide) -> [&'static str; 3] {
@@ -41,7 +41,7 @@ fn plan(guide: &Guide) -> [&'static str; 3] {
     ]
 }
 
-pub(super) fn checklist(guide: &Guide, window: &mut Window, cx: &mut App) -> axlauncher_ui::Div {
+pub(super) fn checklist(guide: &Guide, cx: &App) -> axlauncher_ui::Div {
     let completed = guide.attempt.completed.get();
     let count = completed.iter().filter(|done| **done).count();
     let header = h_flex()
@@ -63,20 +63,33 @@ pub(super) fn checklist(guide: &Guide, window: &mut Window, cx: &mut App) -> axl
         .debug_selector(|| "crash-steps".into())
         .child(header);
     for (index, key) in plan(guide).into_iter().enumerate() {
-        let state = if completed[index] {
-            CheckboxState::Checked
-        } else {
-            CheckboxState::Unchecked
-        };
         let progress = guide.attempt.completed.clone();
-        let step = quiet_checkbox(("crash-step", index), tr(cx, key), state, false, window, cx)
-            .on_change(move |next, _, window, _| {
+        let step = Button::new(("crash-step", index))
+            .ghost()
+            .size(px(26.))
+            .rounded(px(13.))
+            .p_0()
+            .toggled(completed[index])
+            .accessibility_label(tr(cx, key))
+            .child(Label::new((index + 1).to_string()).font_weight(FontWeight::BOLD))
+            .when(completed[index], |step| {
+                step.bg(cx.theme().primary)
+                    .text_color(cx.theme().primary_foreground)
+            })
+            .when(!completed[index], |step| step.bg(cx.theme().secondary))
+            .on_click(move |_, window, _| {
                 let mut done = progress.get();
-                done[index] = next == CheckboxState::Checked;
+                done[index] = !done[index];
                 progress.set(done);
                 window.refresh();
             });
-        column = column.child(step);
+        column = column.child(
+            h_flex()
+                .gap_3()
+                .items_start()
+                .child(step.flex_shrink_0())
+                .child(Label::new(tr(cx, key)).flex_1().min_w_0()),
+        );
     }
     column
 }

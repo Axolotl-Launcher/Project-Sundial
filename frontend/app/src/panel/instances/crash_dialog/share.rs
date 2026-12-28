@@ -6,17 +6,39 @@ use std::{
     rc::Rc,
 };
 
-use axlauncher_core::desktop::DesktopRuntime;
-use axlauncher_core::desktop::log_share::{self, UploadPreview, UploadRecord};
+mod qr;
+
+use axlauncher_core::desktop::log_share::{self, Provider, UploadPreview, UploadRecord};
+use axlauncher_core::desktop::{DesktopRuntime, diagnostics::RunReport};
 use axlauncher_ui::{
     App, AppContext, Button, ClipboardItem, DialogFooter, ElementId, Label, NotificationType,
     ParentElement, ScrollableElement, Styled, Window, WindowExt, open_quiet_dialog, primary_button,
     quiet_toast, secondary_button, v_flex,
 };
+use axlauncher_ui::{compact_secondary_button, img, px};
 
 use crate::i18n::{interpolate, tr};
 
+pub(super) fn mclogs_button(report: std::sync::Arc<RunReport>, file: String, cx: &App) -> Button {
+    compact_secondary_button("crash-mclogs", false, cx)
+        .label(tr(cx, "log-share.mclogs"))
+        .on_click(move |_, window, cx| {
+            let report = report.clone();
+            let file = file.clone();
+            run_request(
+                window,
+                cx,
+                move |_| log_share::prepare_mclogs(&report, &file),
+                |result, window, cx| finish_request(result, open_preview, window, cx),
+            );
+        })
+}
+
 pub(super) fn open_preview(preview: UploadPreview, window: &mut Window, cx: &mut App) {
+    let consent_key = match preview.provider() {
+        Provider::McLogs => "log-share.mclogs-consent",
+        Provider::LogShare => "log-share.consent",
+    };
     let preview = Rc::new(RefCell::new(Some(preview)));
     open_quiet_dialog(window, cx, move |dialog, _, cx| {
         let details = preview
@@ -40,7 +62,7 @@ pub(super) fn open_preview(preview: UploadPreview, window: &mut Window, cx: &mut
             .child(
                 v_flex()
                     .gap_2()
-                    .child(Label::new(tr(cx, "log-share.consent")).id("log-share-consent"))
+                    .child(Label::new(tr(cx, consent_key)).id("log-share-consent"))
                     .children(details.map(|details| Label::new(details).id("log-share-preview")))
                     .overflow_y_scrollbar()
                     .max_h_96(),
@@ -59,6 +81,24 @@ fn preview_details(preview: &UploadPreview, cx: &App) -> String {
             )
         })
         .collect::<Vec<_>>();
+    if preview.provider() == Provider::LogShare {
+        append_metadata(&mut lines, preview, cx);
+    }
+    let counts = preview.counts();
+    lines.push(String::new());
+    lines.extend(
+        [
+            ("crash.redact.tokens", counts.tokens),
+            ("crash.redact.paths", counts.user_paths),
+            ("crash.redact.ips", counts.ips),
+            ("crash.redact.player", counts.player),
+        ]
+        .map(|(key, count)| format!("{} · {count}", tr(cx, key))),
+    );
+    <[_]>::join(&lines, "\n")
+}
+
+fn append_metadata(lines: &mut Vec<String>, preview: &UploadPreview, cx: &App) {
     lines.push(String::new());
     lines.push(tr(cx, "log-share.public-metadata").to_owned());
     lines.extend(preview.metadata().map(|(key, value)| {
@@ -74,18 +114,6 @@ fn preview_details(preview: &UploadPreview, cx: &App) -> String {
     let source_label = tr(cx, "log-share.metadata-source");
     let source = preview.source();
     lines.extend(std::iter::once(format!("{source_label} · {source}")));
-    let counts = preview.counts();
-    lines.push(String::new());
-    lines.extend(
-        [
-            ("crash.redact.tokens", counts.tokens),
-            ("crash.redact.paths", counts.user_paths),
-            ("crash.redact.ips", counts.ips),
-            ("crash.redact.player", counts.player),
-        ]
-        .map(|(key, count)| format!("{} · {count}", tr(cx, key))),
-    );
-    <[_]>::join(&lines, "\n")
 }
 
 fn confirm_upload(preview: &RefCell<Option<UploadPreview>>, window: &mut Window, cx: &mut App) {
@@ -112,26 +140,27 @@ enum Deletion {
 
 fn open_result(record: UploadRecord, window: &mut Window, cx: &mut App) {
     let deletion = Rc::new(Cell::new(Deletion::Idle));
+    let code = qr::render(record.url());
     open_quiet_dialog(window, cx, move |dialog, _, cx| {
         let url = record.url().to_owned();
         let copy = url.clone();
         let open = url.clone();
-        let files = record
-            .files()
-            .iter()
-            .filter(|_| record.requires_file_selection());
-        let current = log_share::record(record.id());
+        let current = log_share::record(&record);
         let deleted = deletion.get() == Deletion::Deleted || current.is_none();
         let busy = deletion.get() == Deletion::Pending;
         let record = current.as_ref().unwrap_or(&record);
         let body = v_flex()
             .gap_2()
-            .child(Label::new(url).id("log-share-upload-url"))
-            .child(Label::new(tr(cx, "log-share.online-analysis")).id("log-share-analysis-label"))
-            .children(files.map(|file| insight_button(record, &file.name, deleted || busy, cx)))
+            .children((!deleted).then(|| {
+                v_flex()
+                    .items_center()
+                    .gap_2()
+                    .children(code.clone().map(|image| img(image).size(px(148.))))
+                    .child(Label::new(url).id("log-share-upload-url"))
+            }))
             .children(
-                (!record.requires_file_selection())
-                    .then(|| insight_button(record, "", deleted || busy, cx)),
+                (!deleted && record.provider() == Provider::LogShare)
+                    .then(|| analysis_controls(record, busy, cx)),
             )
             .children((!deleted && !record.is_deletable()).then(|| {
                 Label::new(tr(cx, "crash.delete-unavailable")).id("log-share-delete-unavailable")
@@ -167,7 +196,7 @@ pub(super) fn open_history(window: &mut Window, cx: &mut App) {
         let empty = records.is_empty();
         let rows = records.into_iter().rev().map(|record| {
             secondary_button(
-                ElementId::Name(format!("log-share:{}", record.id().as_str()).into()),
+                ElementId::Name(format!("log-share:{}", record.url()).into()),
                 false,
                 cx,
             )
@@ -184,6 +213,21 @@ pub(super) fn open_history(window: &mut Window, cx: &mut App) {
                 .max_h_96(),
         )
     });
+}
+
+fn analysis_controls(record: &UploadRecord, busy: bool, cx: &App) -> axlauncher_ui::Div {
+    let body = v_flex()
+        .gap_2()
+        .child(Label::new(tr(cx, "log-share.online-analysis")).id("log-share-analysis-label"));
+    if !record.requires_file_selection() {
+        return body.child(insight_button(record, "", busy, cx));
+    }
+    body.children(
+        record
+            .files()
+            .iter()
+            .map(|file| insight_button(record, &file.name, busy, cx)),
+    )
 }
 
 fn insight_button(record: &UploadRecord, file: &str, deleted: bool, cx: &App) -> Button {
@@ -232,7 +276,7 @@ fn delete_button(
 ) -> Button {
     let state = deletion.get();
     let deletion = Rc::clone(deletion);
-    let id = record.id().clone();
+    let target = record.clone();
     let label = if state == Deletion::Pending {
         "log-share.deleting"
     } else {
@@ -244,11 +288,11 @@ fn delete_button(
         cx,
     )
     .label(tr(cx, label))
-    .on_click(move |_, window, cx| delete_upload(id.clone(), &deletion, window, cx))
+    .on_click(move |_, window, cx| delete_upload(target.clone(), &deletion, window, cx))
 }
 
 fn delete_upload(
-    id: log_share::LogId,
+    record: UploadRecord,
     deletion: &Rc<Cell<Deletion>>,
     window: &mut Window,
     cx: &mut App,
@@ -262,7 +306,7 @@ fn delete_upload(
     run_request(
         window,
         cx,
-        move |runtime| log_share::delete(runtime, &[id]),
+        move |runtime| log_share::delete(runtime, &record),
         move |result, window, cx| {
             finish_deletion(&deletion, result, window, cx);
         },

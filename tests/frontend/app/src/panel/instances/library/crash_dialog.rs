@@ -65,7 +65,9 @@ fn details_reopens_failed_attempt_and_keeps_steps_across_tabs_and_themes() {
     });
     click(&mut window, "instances.view-list");
     wait_for(&mut window, "row-badge:Alpha");
-    choose(&mut window, "launch.details");
+    click(&mut window, "row-details:Alpha");
+    window.run_until_parked();
+    window.update(|w, cx| assert!(w.has_active_dialog(cx), "Details did not open"));
     wait_for(&mut window, "crash-split");
     let diagnosis = window.debug_bounds("crash-diagnosis").unwrap();
     let steps = window.debug_bounds("crash-steps").unwrap();
@@ -83,7 +85,9 @@ fn details_reopens_failed_attempt_and_keeps_steps_across_tabs_and_themes() {
     window.run_until_parked();
     window.update(|w, cx| assert!(!w.has_active_dialog(cx)));
     window.simulate_resize(size(px(1128.), px(720.)));
-    choose(&mut window, "launch.details");
+    click(&mut window, "row-details:Alpha");
+    window.run_until_parked();
+    window.update(|w, cx| assert!(w.has_active_dialog(cx), "Details did not open"));
     assert!(progress(&mut window));
     choose(&mut window, "crash.java");
     wait_for(&mut window, "instance-settings");

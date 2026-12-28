@@ -3,7 +3,7 @@
 
 //! A virtualized reader for the failed attempt's captured logs.
 
-use super::tr;
+use super::{share, tr};
 use axlauncher_core::desktop::diagnostics::{LogPreview, RunReport};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -36,6 +36,7 @@ impl From<LogPreview> for File {
 }
 
 pub(super) struct Reader {
+    report: Option<Arc<RunReport>>,
     files: Vec<File>,
     selected: usize,
     input: Entity<InputState>,
@@ -51,7 +52,8 @@ impl Reader {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let reader = Self::empty(window, cx);
+        let mut reader = Self::empty(window, cx);
+        reader.report = Some(report.clone());
         let task = cx.background_spawn(async move {
             report.log_previews().into_iter().map(File::from).collect()
         });
@@ -71,6 +73,7 @@ impl Reader {
         cx.subscribe(&input, |this, _, event, cx| this.input_changed(event, cx))
             .detach();
         Self {
+            report: None,
             files: Vec::new(),
             selected: 0,
             input,
@@ -192,12 +195,13 @@ impl Reader {
         let Some(file) = self.files.get(self.selected) else {
             return String::new();
         };
-        self.visible
+        let lines = self
+            .visible
             .iter()
             .filter_map(|&i| file.lines.get(i))
             .map(|s| s.as_ref())
-            .collect::<Vec<&str>>()
-            .join("\n")
+            .collect::<Vec<&str>>();
+        <[_]>::join(&lines, "\n")
     }
 
     fn lines(&self, cx: &Context<'_, Self>) -> Div {
@@ -312,7 +316,12 @@ impl Render for Reader {
                     .text_xs()
                     .text_color(cx.theme().muted_foreground)
                     .child(Icon::new(DesignIcon::ShieldCheck).size(px(15.)))
-                    .child(tr(cx, "crash.local")),
+                    .child(div().flex_1().min_w_0().child(tr(cx, "crash.local")))
+                    .children(
+                        self.report.as_ref().map(|report| {
+                            share::mclogs_button(report.clone(), file.name.clone(), cx)
+                        }),
+                    ),
             )
     }
 }

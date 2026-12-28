@@ -48,7 +48,7 @@ pub(super) fn show(
                 .border_l_1()
                 .border_color(cx.theme().border)
                 .gap_4()
-                .child(checklist(&guide, window, cx))
+                .child(checklist(&guide, cx))
                 .child(actions::buttons(&guide, window, cx));
             body.child(
                 h_flex()
@@ -72,7 +72,7 @@ fn pages(
     reader: Option<Entity<Reader>>,
     tab: &Rc<Cell<usize>>,
     height: axlauncher_ui::Pixels,
-    window: &mut Window,
+    window: &Window,
     cx: &mut App,
 ) -> Div {
     let selected = tab.clone();
@@ -91,7 +91,7 @@ fn pages(
     let page = if tab.get() == 0 {
         page.child(diagnosis(guide, reader, cx))
     } else {
-        page.child(checklist(guide, window, cx))
+        page.child(checklist(guide, cx))
     };
     v_flex()
         .gap_3()
@@ -170,8 +170,8 @@ fn advice(guide: &Guide, cx: &App) -> impl IntoElement + use<> {
     scroll_panel("crash-advice", body)
 }
 
-fn checklist(guide: &Guide, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
-    scroll_panel("crash-checklist", steps::checklist(guide, window, cx))
+fn checklist(guide: &Guide, cx: &App) -> impl IntoElement + use<> {
+    scroll_panel("crash-checklist", steps::checklist(guide, cx))
 }
 
 fn scroll_panel(id: &'static str, body: Div) -> impl IntoElement + use<> {

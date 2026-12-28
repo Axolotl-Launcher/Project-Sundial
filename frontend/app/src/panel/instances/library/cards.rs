@@ -327,9 +327,10 @@ impl RootView {
             cx.stop_propagation();
             view.show_crash_report(&directory, window, cx);
         });
-        let details = self
-            .has_crash_report(&path)
-            .then(|| super::super::crash_dialog::details_button(&path, report, cx));
+        let details = self.has_crash_report(&path).then(|| {
+            super::super::crash_dialog::details_button(&path, report, cx)
+                .debug_selector(|| format!("row-details:{}", entry.name()))
+        });
         let actions = h_flex()
             .gap_2()
             .flex_shrink_0()

@@ -107,18 +107,24 @@ pub enum LogShareError {
 impl std::fmt::Display for LogShareError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Transport => formatter.write_str("Could not connect to LogShare."),
+            Self::Transport => formatter.write_str("Could not connect to the log service."),
             Self::RateLimited { retry_after } => write!(
                 formatter,
-                "LogShare rate limit reached. Retry after {retry_after:?} seconds."
+                "Log service rate limit reached. Retry after {retry_after:?} seconds."
             ),
-            Self::Unavailable(code) => write!(formatter, "LogShare is unavailable ({code})."),
+            Self::Unavailable(code) => {
+                write!(formatter, "The log service is unavailable ({code}).")
+            }
             Self::Rejected { code, message } => write!(
                 formatter,
-                "LogShare rejected the request ({code}): {message}"
+                "The log service rejected the request ({code}): {message}"
             ),
-            Self::InvalidResponse => formatter.write_str("LogShare returned an invalid response."),
-            Self::TooLarge => formatter.write_str("The diagnostic upload exceeds LogShare limits."),
+            Self::InvalidResponse => {
+                formatter.write_str("The log service returned an invalid response.")
+            }
+            Self::TooLarge => {
+                formatter.write_str("The diagnostic upload exceeds the log service limits.")
+            }
             Self::InvalidRequest => formatter.write_str("The diagnostic upload is invalid."),
         }
     }

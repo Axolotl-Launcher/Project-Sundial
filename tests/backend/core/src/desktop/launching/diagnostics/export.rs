@@ -50,6 +50,14 @@ fn export_and_share_use_the_same_redaction_for_comma_separated_tokens() {
     let expected = "ModLauncher running: [--accessToken, [redacted]]";
     let share = redacted_files(&report, |name| name.starts_with("logs/")).unwrap();
     assert_eq!(share[0].0.content, expected);
+    use crate::desktop::log_share::{Provider, prepare_mclogs};
+    let preview = prepare_mclogs(&report, "latest.log").unwrap();
+    assert_eq!(preview.provider(), Provider::McLogs);
+    assert_eq!(preview.content("logs/latest.log"), Some(expected));
+    assert_eq!(preview.files().count(), 1);
+    assert_eq!(preview.metadata().count(), 0);
+    assert!(preview.counts().tokens > 0);
+    assert!(prepare_mclogs(&report, "analysis.json").is_err());
     let previews = report.log_previews();
     assert_eq!(previews.len(), 1);
     assert_eq!(previews[0].name, "latest.log");

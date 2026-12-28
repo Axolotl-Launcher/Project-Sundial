@@ -6,6 +6,7 @@ use super::*;
 #[test]
 fn deduplication_preserves_an_owned_deletion_token() {
     let record = |deduplicated, token| UploadRecord {
+        provider: Provider::LogShare,
         uploaded: serde_json::from_value(serde_json::json!({
             "id": "example",
             "url": "https://logshare.cn/example",
@@ -22,6 +23,11 @@ fn deduplication_preserves_an_owned_deletion_token() {
     assert!(!duplicate.is_deletable());
     assert_eq!(history.len(), 1);
     assert!(history[0].is_deletable());
+    let mut other = original.clone();
+    other.provider = Provider::McLogs;
+    remember_upload(&mut history, &other);
+    assert_eq!(history.len(), 2);
+    assert!(!history[0].same_log(&history[1]));
 }
 
 #[test]

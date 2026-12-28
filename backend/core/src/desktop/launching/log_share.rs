@@ -18,11 +18,24 @@ static DOH: ClientCache = Mutex::new(None);
 static SYSTEM: ClientCache = Mutex::new(None);
 static HISTORY: Mutex<Vec<UploadRecord>> = Mutex::new(Vec::new());
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Provider {
+    LogShare,
+    McLogs,
+}
+
 #[derive(Clone)]
 pub struct UploadRecord {
+    provider: Provider,
     uploaded: Uploaded,
 }
 impl UploadRecord {
+    pub fn provider(&self) -> Provider {
+        self.provider
+    }
+    fn same_log(&self, other: &Self) -> bool {
+        self.provider == other.provider && self.id() == other.id()
+    }
     pub fn id(&self) -> &LogId {
         &self.uploaded.id
     }
@@ -42,10 +55,14 @@ impl UploadRecord {
 
 /// Only a freshly prepared preview can be consumed by an upload request.
 pub struct UploadPreview {
+    provider: Provider,
     upload: Upload,
     counts: RedactionCounts,
 }
 impl UploadPreview {
+    pub fn provider(&self) -> Provider {
+        self.provider
+    }
     pub fn files(&self) -> impl Iterator<Item = (&str, usize)> {
         self.upload
             .files
@@ -114,7 +131,32 @@ async fn prepare_request(report: &RunReport) -> Result<UploadPreview, String> {
             counts.player += redacted.player;
         }
     }
-    Ok(UploadPreview { upload, counts })
+    Ok(UploadPreview {
+        provider: Provider::LogShare,
+        upload,
+        counts,
+    })
+}
+
+pub fn prepare_mclogs(report: &RunReport, selected: &str) -> Result<UploadPreview, String> {
+    let mut entries = diagnostics::export::redacted_files(report, |name| {
+        name.strip_prefix("logs/") == Some(selected)
+    })?;
+    let (entry, counts) = entries.pop().ok_or("The selected log is unavailable.")?;
+    axlauncher_log_share::validate_mclogs(&entry.content).map_err(|e| e.to_string())?;
+    let upload = Upload {
+        files: vec![UploadFile {
+            name: entry.name,
+            content: entry.content,
+        }],
+        metadata: Vec::new(),
+        source: String::new(),
+    };
+    Ok(UploadPreview {
+        provider: Provider::McLogs,
+        upload,
+        counts,
+    })
 }
 
 fn candidates(report: &RunReport) -> Result<(Vec<Candidate>, Redactions), String> {
@@ -197,12 +239,21 @@ fn metadata(report: &RunReport) -> Vec<MetadataEntry> {
 }
 
 async fn upload_request(preview: UploadPreview) -> Result<UploadRecord, String> {
-    let uploaded = client()
-        .map_err(|error| error.to_string())?
-        .upload(&preview.upload)
-        .await
-        .map_err(|error| error.to_string())?;
-    let record = UploadRecord { uploaded };
+    let client = client().map_err(|error| error.to_string())?;
+    let uploaded = match preview.provider {
+        Provider::LogShare => client.upload(&preview.upload).await,
+        Provider::McLogs => {
+            let [file] = preview.upload.files.as_slice() else {
+                return Err(LogShareError::InvalidRequest.to_string());
+            };
+            client.upload_mclogs(&file.content).await
+        }
+    }
+    .map_err(|error| error.to_string())?;
+    let record = UploadRecord {
+        provider: preview.provider,
+        uploaded,
+    };
     let mut history = HISTORY
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -211,8 +262,8 @@ async fn upload_request(preview: UploadPreview) -> Result<UploadRecord, String> 
 }
 
 fn remember_upload(history: &mut Vec<UploadRecord>, record: &UploadRecord) {
-    if record.is_deletable() || !history.iter().any(|previous| previous.id() == record.id()) {
-        history.retain(|previous| previous.id() != record.id());
+    if record.is_deletable() || !history.iter().any(|previous| previous.same_log(record)) {
+        history.retain(|previous| !previous.same_log(record));
         history.push(record.clone());
     }
 }
@@ -224,55 +275,53 @@ pub fn history() -> Vec<UploadRecord> {
         .clone()
 }
 
-pub fn record(id: &LogId) -> Option<UploadRecord> {
+pub fn record(original: &UploadRecord) -> Option<UploadRecord> {
     HISTORY
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .iter()
-        .find(|record| record.id() == id)
+        .find(|record| record.same_log(original))
         .cloned()
 }
 
-async fn delete_request(ids: &[LogId]) -> Result<(), String> {
-    let records = history()
-        .into_iter()
-        .filter(|record| ids.contains(record.id()))
-        .collect::<Vec<_>>();
-    if records.len() != ids.len() {
-        return Err("Upload record is no longer available.".to_owned());
-    }
-    for record in records {
-        delete_one(record).await?;
-    }
-    Ok(())
-}
-
-async fn delete_one(record: UploadRecord) -> Result<(), String> {
+async fn delete_request(original: &UploadRecord) -> Result<(), String> {
+    let record = record(original).ok_or("Upload record is no longer available.")?;
     let token = record
         .uploaded
         .token
         .as_ref()
         .ok_or("A deduplicated upload cannot be deleted from this session.")?;
-    let result = client()
-        .map_err(|error| error.to_string())?
-        .delete(token, std::slice::from_ref(record.id()))
-        .await
-        .map_err(|error| error.to_string())?;
-    if !result.deleted.contains(record.id()) {
-        return Err(result
-            .failed
-            .first()
-            .map(|failure| failure.message.clone())
-            .unwrap_or_else(|| "LogShare did not confirm deletion.".to_owned()));
+    let client = client().map_err(|error| error.to_string())?;
+    match record.provider {
+        Provider::McLogs => client
+            .delete_mclogs(token, record.id())
+            .await
+            .map_err(|e| e.to_string())?,
+        Provider::LogShare => {
+            let result = client
+                .delete(token, std::slice::from_ref(record.id()))
+                .await
+                .map_err(|e| e.to_string())?;
+            if !result.deleted.contains(record.id()) {
+                return Err(result
+                    .failed
+                    .first()
+                    .map(|failure| failure.message.clone())
+                    .unwrap_or_else(|| "LogShare did not confirm deletion.".to_owned()));
+            }
+        }
     }
     HISTORY
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .retain(|previous| previous.id() != record.id());
+        .retain(|previous| !previous.same_log(&record));
     Ok(())
 }
 
 async fn insights_request(record: &UploadRecord, file: &str) -> Result<Insights, String> {
+    if record.provider != Provider::LogShare {
+        return Err(LogShareError::InvalidRequest.to_string());
+    }
     if record.requires_file_selection()
         && !record
             .files()
@@ -294,8 +343,8 @@ pub fn prepare(runtime: &DesktopRuntime, report: &RunReport) -> Result<UploadPre
 pub fn upload(runtime: &DesktopRuntime, preview: UploadPreview) -> Result<UploadRecord, String> {
     runtime.block_on(upload_request(preview))
 }
-pub fn delete(runtime: &DesktopRuntime, ids: &[LogId]) -> Result<(), String> {
-    runtime.block_on(delete_request(ids))
+pub fn delete(runtime: &DesktopRuntime, record: &UploadRecord) -> Result<(), String> {
+    runtime.block_on(delete_request(record))
 }
 pub fn insights(
     runtime: &DesktopRuntime,

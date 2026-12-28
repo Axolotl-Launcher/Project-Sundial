@@ -12,6 +12,7 @@ use url::Url;
 mod models;
 pub use models::*;
 
+const MCLOGS: &str = "https://api.mclo.gs/1/log";
 const BASE: &str = "https://api.logshare.cn";
 const USER_AGENT: &str = concat!("Axolotl-2.0/", env!("CARGO_PKG_VERSION"));
 const MAX_RETRY_AFTER: u32 = 30;
@@ -44,6 +45,36 @@ impl<N: AuthNetwork> LogShare<N> {
             result.token = None;
         }
         Ok(result)
+    }
+
+    pub async fn upload_mclogs(&self, content: &str) -> Result<Uploaded, LogShareError> {
+        validate_mclogs(content)?;
+        let body = serde_json::to_string(&LogContent { content })
+            .map_err(|_| LogShareError::InvalidRequest)?;
+        if body.len() > MAX_REQUEST_BODY_BYTES {
+            return Err(LogShareError::TooLarge);
+        }
+        let request = request_for(MCLOGS, None, None, false).with_body(Body::Json(body));
+        // A repeated POST can create another public log with a different deletion token.
+        let response = self.network.send(request).await.map_err(transport)?;
+        let result: Uploaded = decode(response)?;
+        if result.url.as_str() != format!("https://mclo.gs/{}", result.id.as_str()) {
+            return Err(LogShareError::InvalidResponse);
+        }
+        Ok(result)
+    }
+
+    pub async fn delete_mclogs(
+        &self,
+        token: &DeleteToken,
+        id: &LogId,
+    ) -> Result<(), LogShareError> {
+        let url = format!("{MCLOGS}/{}", id.as_str());
+        let confirmation: Confirmation = self.json(&url, None, Some(token), true).await?;
+        if !confirmation.success {
+            return Err(LogShareError::InvalidResponse);
+        }
+        Ok(())
     }
 
     pub async fn insights(&self, id: &LogId, file: &str) -> Result<Insights, LogShareError> {
@@ -96,6 +127,26 @@ async fn send_json<'a, T: for<'de> Deserialize<'de>>(
         tokio::time::sleep(delay).await;
     }
     Err(LogShareError::Unavailable(503))
+}
+
+#[derive(serde::Serialize)]
+struct LogContent<'a> {
+    content: &'a str,
+}
+
+#[derive(Deserialize)]
+struct Confirmation {
+    success: bool,
+}
+
+pub fn validate_mclogs(content: &str) -> Result<(), LogShareError> {
+    if content.trim().is_empty() {
+        return Err(LogShareError::InvalidRequest);
+    }
+    if content.len() > 10 * 1024 * 1024 || content.lines().nth(25_000).is_some() {
+        return Err(LogShareError::TooLarge);
+    }
+    Ok(())
 }
 
 pub fn validate_body_size(upload: &Upload, limit: usize) -> Result<(), LogShareError> {
