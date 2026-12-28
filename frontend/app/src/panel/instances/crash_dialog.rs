@@ -57,22 +57,8 @@ impl Attempt {
         Rc::ptr_eq(&self.completed, &other.completed)
     }
 
-    pub(super) fn open(
-        &self,
-        label: String,
-        reason: String,
-        action: Handler,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        let guide = Guide {
-            label,
-            reason,
-            action,
-            attempt: self.clone(),
-            report: self.scope.and_then(diagnostics::report),
-        };
-        view::open(guide, window, cx);
+    fn report(&self) -> Option<std::sync::Arc<diagnostics::RunReport>> {
+        self.scope.and_then(diagnostics::report)
     }
 
     fn startup(&self) -> bool {
@@ -84,6 +70,24 @@ impl Attempt {
             LaunchOutcome::Failed(LaunchFailureKind::JavaRequired(_))
         )
     }
+}
+
+pub(super) fn open(
+    attempt: &Attempt,
+    label: String,
+    reason: String,
+    action: Handler,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let guide = Guide {
+        label,
+        reason,
+        action,
+        attempt: attempt.clone(),
+        report: attempt.report(),
+    };
+    view::open(guide, window, cx);
 }
 
 struct Guide {

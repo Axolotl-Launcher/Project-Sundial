@@ -81,6 +81,14 @@ impl Reader {
         }
     }
 
+    fn placeholder(&self, body: Div, cx: &App) -> Div {
+        if self.loading {
+            body.child(axlauncher_ui::Skeleton::new().w_full().h(px(80.)))
+        } else {
+            body.child(tr(cx, "browser.empty-logs"))
+        }
+    }
+
     fn input_changed(&mut self, event: &InputEvent, cx: &mut Context<'_, Self>) {
         if matches!(event, InputEvent::Change) {
             self.filter(cx);
@@ -288,11 +296,7 @@ impl Render for Reader {
             .gap_2()
             .debug_selector(|| "crash-reader".into());
         let Some(file) = self.files.get(self.selected) else {
-            return if self.loading {
-                body.child(axlauncher_ui::Skeleton::new().w_full().h(px(80.)))
-            } else {
-                body.child(tr(cx, "browser.empty-logs"))
-            };
+            return self.placeholder(body, cx);
         };
         body.child(self.toolbar(file, cx))
             .when(self.searching, |body| {

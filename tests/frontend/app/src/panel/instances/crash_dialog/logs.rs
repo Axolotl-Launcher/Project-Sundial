@@ -34,12 +34,12 @@ fn opens_matching_log_and_copies_only_filtered_lines() -> gpui::Result<()> {
             );
             assert_eq!(reader.selected, 1);
             assert_eq!(reader.files[1].evidence, Some(1));
-            reader.searching = true;
-            reader
-                .input
-                .update(cx, |state, cx| state.set_value("Error", w, cx));
+            reader.toggle_search(w, cx);
         });
     });
+    window.run_until_parked();
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    window.simulate_keystrokes("e r r o r");
     window.run_until_parked();
     window.update(|w, cx| {
         w.draw(cx).clear(cx);

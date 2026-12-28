@@ -75,9 +75,7 @@ fn details_reopens_failed_attempt_and_keeps_steps_across_tabs_and_themes() {
     assert!(window.debug_bounds("crash-steps").is_none());
     choose(&mut window, "crash.guide");
     assert!(progress(&mut window));
-    choose(&mut window, "crash.diagnosis");
-    choose(&mut window, "crash.guide");
-    assert!(progress(&mut window));
+    check_languages_and_resize(&mut window);
     window.simulate_keystrokes("escape");
     window.run_until_parked();
     window.update(|w, cx| assert!(!w.has_active_dialog(cx)));
@@ -87,4 +85,35 @@ fn details_reopens_failed_attempt_and_keeps_steps_across_tabs_and_themes() {
     choose(&mut window, "crash.java");
     wait_for(&mut window, "instance-settings");
     app.quit();
+}
+
+fn check_languages_and_resize(window: &mut VisualTestContext) {
+    use axlauncher_core::desktop::settings::LauncherLanguage;
+    for language in [
+        LauncherLanguage::TraditionalChinese,
+        LauncherLanguage::SimplifiedChinese,
+        LauncherLanguage::English,
+    ] {
+        window.update(|w, cx| {
+            crate::i18n::set_language(language, cx);
+            w.draw(cx).clear(cx);
+            let nodes = accessibility_snapshots(w);
+            for key in ["crash.check-java", "crash.java", "crash.retry"] {
+                let node = nodes
+                    .iter()
+                    .find(|n| n.visible() && n.label() == Some(tr(cx, key)))
+                    .unwrap_or_else(|| panic!("Missing {key}"));
+                assert!(node.bounds().right() <= px(640.));
+            }
+        });
+        choose(window, "crash.diagnosis");
+        choose(window, "crash.guide");
+        assert!(progress(window));
+    }
+    window.simulate_resize(size(px(1128.), px(720.)));
+    wait_for(window, "crash-split");
+    assert!(progress(window));
+    window.simulate_resize(size(px(640.), px(550.)));
+    wait_for(window, "crash-tab-body");
+    assert!(progress(window));
 }

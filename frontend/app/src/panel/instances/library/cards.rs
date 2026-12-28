@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::super::{loader_kind, loader_label};
 use super::{RootView, instance_row};
 use crate::{
     i18n::{interpolate, tr},
@@ -11,7 +10,7 @@ use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, Button, ButtonVariants, Context, DesignIcon, Disableable,
-    Div, ElementId, FontWeight, QuietMenuItem, Window, card_loader, div, h_flex,
+    Div, ElementId, FontWeight, QuietMenuItem, Window, div, h_flex,
     library::{self, Tone, button},
     list_meta, px, quiet_dropdown, v_flex,
 };
@@ -190,20 +189,6 @@ impl RootView {
                 cx.stop_propagation();
                 view.handle_row_action(&directory, action, window, cx)
             }))
-    }
-
-    pub(super) fn version_line(entry: &Instance, cx: &App) -> Div {
-        let kind = loader_kind(entry);
-        h_flex()
-            .gap_4()
-            .min_w_0()
-            .child(card_loader(kind, loader_label(kind), cx))
-            .children(
-                entry
-                    .game()
-                    .and_then(|game| game.base())
-                    .map(|v| list_meta(Some(DesignIcon::Tag.into()), v.to_owned(), cx)),
-            )
     }
 
     pub(super) fn time_line(entry: &Instance, cx: &App) -> Div {
