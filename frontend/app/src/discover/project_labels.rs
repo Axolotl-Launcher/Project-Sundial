@@ -34,9 +34,7 @@ pub(in crate::discover) fn loader_label(loader: &str) -> &str {
 pub(super) fn primary_name<'a>(project: &'a ProjectSummary, cx: &App) -> &'a str {
     match language(cx) {
         LauncherLanguage::English => project.name_en.as_deref(),
-        LauncherLanguage::SimplifiedChinese | LauncherLanguage::TraditionalChinese => {
-            project.name_zh.as_deref()
-        }
+        LauncherLanguage::SimplifiedChinese => project.name_zh.as_deref(),
     }
     .unwrap_or(&project.name)
 }
@@ -111,7 +109,7 @@ fn category_key(slug: &str) -> Option<&'static str> {
 pub(super) fn compact_count(count: u64, cx: &App) -> String {
     let steps: &[(u64, &str)] = match language(cx) {
         LauncherLanguage::English => &[(1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K")],
-        LauncherLanguage::SimplifiedChinese | LauncherLanguage::TraditionalChinese => &[
+        LauncherLanguage::SimplifiedChinese => &[
             (100_000_000, tr(cx, "discover.count.hundred-million")),
             (10_000, tr(cx, "discover.count.ten-thousand")),
         ],

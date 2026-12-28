@@ -76,7 +76,6 @@ fn check_columns(window: &mut VisualTestContext, language: LauncherLanguage, wid
             match language {
                 LauncherLanguage::English => "Suspended",
                 LauncherLanguage::SimplifiedChinese => "暂时停用",
-                LauncherLanguage::TraditionalChinese => "暫時停用",
             }
         );
     });

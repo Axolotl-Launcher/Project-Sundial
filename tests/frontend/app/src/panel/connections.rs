@@ -105,7 +105,7 @@ fn the_key_guide_keeps_steps_in_order_and_opens_the_sakura_dashboard() -> gpui::
         begin(window, view);
         for (width, language) in [
             (1128., LauncherLanguage::SimplifiedChinese),
-            (640., LauncherLanguage::TraditionalChinese),
+            (640., LauncherLanguage::SimplifiedChinese),
             (640., LauncherLanguage::English),
         ] {
             window.simulate_resize(size(px(width), px(560.)));
@@ -264,7 +264,7 @@ fn browser_prompt_accepts_only_this_attempt_and_escape_returns_to_shimu() -> gpu
         window.simulate_click(toggle.center(), gpui::Modifiers::default());
         for (width, language) in [
             (1128., LauncherLanguage::SimplifiedChinese),
-            (640., LauncherLanguage::TraditionalChinese),
+            (640., LauncherLanguage::SimplifiedChinese),
             (640., LauncherLanguage::English),
         ] {
             window.simulate_resize(size(px(width), px(560.)));

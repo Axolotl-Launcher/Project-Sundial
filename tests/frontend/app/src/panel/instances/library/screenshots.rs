@@ -236,7 +236,6 @@ fn verify_image_copy(app: &TestAppContext, window: &mut VisualTestContext) {
 fn verify_compact_languages(window: &mut VisualTestContext) {
     use axlauncher_core::desktop::settings::LauncherLanguage;
     for language in [
-        LauncherLanguage::TraditionalChinese,
         LauncherLanguage::SimplifiedChinese,
         LauncherLanguage::English,
     ] {

@@ -1,0 +1,36 @@
+# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-License-Identifier: GPL-3.0-only
+name: Release checklist
+description: Track the checks before tagging a release.
+title: "Release "
+labels: ["type: chore"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this issue to track a release before and after pushing its tag.
+        Tick each item as it is confirmed.
+  - type: checkboxes
+    id: version
+    attributes:
+      label: Version
+      options:
+        - label: The version is equal in the root `Cargo.toml`, `package.json` and `packaging/macos/Info.plist`.
+          required: true
+        - label: The tag name is `v<version>`.
+          required: true
+  - type: checkboxes
+    id: before
+    attributes:
+      label: Before tagging
+      options:
+        - label: Full repository checks pass on `main`.
+        - label: Merged pull requests since the last tag were reviewed for breaking changes.
+        - label: Release notes and `!` markers describe user-facing changes.
+  - type: checkboxes
+    id: after
+    attributes:
+      label: After tagging
+      options:
+        - label: The Release workflow published the Windows ZIP and the Linux artifacts.
+        - label: Release notes have no Conventional Commit prefixes, missing links or missing contributor credits.

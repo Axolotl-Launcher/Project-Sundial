@@ -6,7 +6,7 @@
 use super::{BURST, Decision, GROUP, KIB, Opening};
 use std::time::Duration;
 
-const INTERVAL: Duration = Duration::from_millis(900);
+pub(crate) const INTERVAL: Duration = Duration::from_millis(900);
 
 #[derive(Clone, Copy)]
 pub(super) struct Baseline {

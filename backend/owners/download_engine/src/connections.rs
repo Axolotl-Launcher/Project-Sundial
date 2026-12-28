@@ -3,7 +3,7 @@
 
 //! Shares connection capacity between game downloads and modpack payloads.
 
-mod window;
+pub(crate) mod window;
 
 use std::num::NonZeroUsize;
 use std::sync::{Mutex, MutexGuard, PoisonError};

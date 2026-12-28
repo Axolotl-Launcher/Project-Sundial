@@ -230,3 +230,34 @@ fn the_pinned_download_checks_sha512_independently_of_the_manifest_size() {
         assert!(file.verify(&b"abcd"[..]).is_err());
     }
 }
+
+#[test]
+fn alternate_download_sources_keep_only_allowed_hosts_in_manifest_order() {
+    let temporary = tempfile::tempdir().unwrap();
+    let path = temporary.path().join("pack.mrpack");
+    let mut entry = download("mods/test.jar", "required");
+    entry["downloads"] = json!([
+        "http://cdn.modrinth.com/data/insecure.jar",
+        "https://unrelated.example/data/foreign.jar",
+        "https://github.com/Axolotl-Launcher/fixture/releases/download/v1/test.jar",
+        "https://cdn.modrinth.com/data/fixture.jar",
+        "https://cdn.modrinth.com/data/fixture.jar?with=space here",
+    ]);
+    archive(&path, &manifest(vec![entry]), &[]);
+    let pack = ModpackPlugin::builtin().inspect(&path).unwrap();
+    let plan = local_plan(&pack, &BTreeSet::new());
+    assert_eq!(
+        plan.downloads()[0].urls(),
+        [
+            "https://github.com/Axolotl-Launcher/fixture/releases/download/v1/test.jar",
+            "https://cdn.modrinth.com/data/fixture.jar",
+        ]
+    );
+    let mut foreign_only = download("mods/other.jar", "required");
+    foreign_only["downloads"] = json!(["https://unrelated.example/data/foreign.jar"]);
+    archive(&path, &manifest(vec![foreign_only]), &[]);
+    assert!(matches!(
+        ModpackPlugin::builtin().inspect(&path),
+        Err(PackError::Unsupported(_))
+    ));
+}
