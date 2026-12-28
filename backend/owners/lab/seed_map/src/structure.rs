@@ -4,9 +4,9 @@
 //! Cubiomes piece bounds and versioned structure template placement.
 
 use super::{DataDir, Feature, Marker, Renderer, World, assets};
-use flate2::read::GzDecoder;
 use native::{Native, Pack, Piece, Position, Template};
 use std::{collections::HashMap, io::Read};
+use xz2::read::XzDecoder;
 
 mod insight;
 mod jigsaw;
@@ -124,7 +124,7 @@ fn load_pack(kind: Feature, version: i32) -> Result<Pack, String> {
         return Ok(Pack::default());
     };
     let mut data = Vec::new();
-    GzDecoder::new(bytes)
+    XzDecoder::new(bytes)
         .read_to_end(&mut data)
         .map_err(|e| e.to_string())?;
     serde_json::from_slice(&data).map_err(|e| e.to_string())

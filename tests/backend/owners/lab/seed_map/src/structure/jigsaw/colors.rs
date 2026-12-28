@@ -4,9 +4,9 @@
 //! Preview swatches. Blocks tinted by the biome or lit in game need explicit colors.
 
 use super::sources::Result;
-use flate2::read::GzDecoder;
 use serde::Deserialize;
 use std::{collections::HashMap, fs::File, path::Path};
+use xz2::read::XzDecoder;
 
 #[derive(Deserialize)]
 pub(super) struct Colors {
@@ -16,7 +16,7 @@ pub(super) struct Colors {
 
 impl Colors {
     pub(super) fn load(path: &Path) -> Result<Self> {
-        Ok(serde_json::from_reader(GzDecoder::new(File::open(path)?))?)
+        Ok(serde_json::from_reader(XzDecoder::new(File::open(path)?))?)
     }
 
     pub(super) fn rgb(&self, name: &str) -> [u8; 3] {

@@ -1161,6 +1161,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tracing",
+ "xz2",
 ]
 
 [[package]]
@@ -1467,6 +1468,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "xz2",
  "zip",
 ]
 
