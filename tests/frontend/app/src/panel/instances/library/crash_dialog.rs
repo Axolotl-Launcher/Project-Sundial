@@ -3,7 +3,7 @@
 
 use super::{
     DesktopLifecycle, Modifiers, Palette, VisualTestContext, click, library_window, px, size, tr,
-    wait_for,
+    wait_for, wait_until,
 };
 use crate::{launches::Launch, panel::instances::crash_dialog::Attempt};
 use axlauncher_core::desktop::{
@@ -41,6 +41,9 @@ fn details_reopens_failed_attempt_and_keeps_steps_across_tabs_and_themes() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    wait_until(&mut window, "account selection", |_| {
+        app.read(|cx| !view.read(cx).accounts.read(cx).account_selection_pending())
+    });
     window.simulate_resize(size(px(1128.), px(720.)));
     window.update(|_, cx| {
         view.update(cx, |view, cx| {
@@ -94,18 +97,8 @@ fn check_languages_and_resize(window: &mut VisualTestContext) {
         LauncherLanguage::SimplifiedChinese,
         LauncherLanguage::English,
     ] {
-        window.update(|w, cx| {
-            crate::i18n::set_language(language, cx);
-            w.draw(cx).clear(cx);
-            let nodes = accessibility_snapshots(w);
-            for key in ["crash.check-java", "crash.java", "crash.retry"] {
-                let node = nodes
-                    .iter()
-                    .find(|n| n.visible() && n.label() == Some(tr(cx, key)))
-                    .unwrap_or_else(|| panic!("Missing {key}"));
-                assert!(node.bounds().right() <= px(640.));
-            }
-        });
+        window.update(|_, cx| crate::i18n::set_language(language, cx));
+        check_compact_labels(window);
         choose(window, "crash.diagnosis");
         choose(window, "crash.guide");
         assert!(progress(window));
@@ -116,4 +109,18 @@ fn check_languages_and_resize(window: &mut VisualTestContext) {
     window.simulate_resize(size(px(640.), px(550.)));
     wait_for(window, "crash-tab-body");
     assert!(progress(window));
+}
+
+fn check_compact_labels(window: &mut VisualTestContext) {
+    window.update(|w, cx| {
+        w.draw(cx).clear(cx);
+        let nodes = accessibility_snapshots(w);
+        for key in ["crash.check-java", "crash.java", "crash.retry"] {
+            let node = nodes
+                .iter()
+                .find(|n| n.visible() && n.label() == Some(tr(cx, key)))
+                .unwrap_or_else(|| panic!("Missing {key}"));
+            assert!(node.bounds().right() <= px(640.));
+        }
+    });
 }
