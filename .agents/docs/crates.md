@@ -631,7 +631,11 @@ Workers release their storage handles and scratch directories during reaping,
 and the shell drops its `DataDir` snapshots when it exits. A worker lifecycle
 event is never published after intake closes. The diagnostic stream is bounded
 and reports any overflow count at shutdown. Later shutdown requests do not
-start a second reaper or emit a second lifecycle event.
+start a second reaper or emit a second lifecycle event. Native exit waits up to
+30 seconds for the reaper. After draining admitted commands and events, the
+desktop runtime waits up to two seconds for remaining blocking tasks before
+worker reaping proceeds. The account service stays available while canceled
+room attempts reconcile their tunnel leases.
 
 Instance content refreshes use opaque session scopes keyed by directory.
 They publish sampled progress in the instance lane and reserve one terminal

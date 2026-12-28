@@ -10,12 +10,11 @@
 use std::cell::{Cell, RefCell};
 use std::io;
 use std::rc::Rc;
-use std::thread::JoinHandle;
 
 use axlauncher_core::desktop::bootstrap::StartupSnapshot;
 use axlauncher_core::desktop::content::ContentClient;
 use axlauncher_core::desktop::events::{
-    DesktopEventStartupError, DesktopEvents, DesktopLifecycle, Stage, StageStatus,
+    DesktopEventStartupError, DesktopEvents, DesktopLifecycle, DesktopShutdown, Stage, StageStatus,
 };
 use axlauncher_core::desktop::instance_model::{InstanceDiscovery, InstanceRoot};
 use axlauncher_core::desktop::modpacks::ModpackClient;
@@ -158,7 +157,7 @@ fn prepare_ui<T, S: Send>(
 pub fn run(
     desktop: PreparedDesktop,
     lifecycle: Rc<RefCell<DesktopLifecycle>>,
-    shutdown: Rc<Cell<Option<JoinHandle<()>>>>,
+    shutdown: Rc<Cell<Option<DesktopShutdown>>>,
     flush_logs: impl Fn() + 'static,
 ) {
     let PreparedDesktop {
@@ -215,7 +214,7 @@ fn open_links(links: Vec<String>) {
 fn stop_workers(
     cx: &kit::App,
     lifecycle: &RefCell<DesktopLifecycle>,
-    shutdown: &Cell<Option<JoinHandle<()>>>,
+    shutdown: &Cell<Option<DesktopShutdown>>,
     flush_logs: &Rc<dyn Fn()>,
 ) -> impl Future<Output = ()> + use<> {
     let reaper = lifecycle.borrow_mut().begin_shutdown();
@@ -231,22 +230,13 @@ fn stop_workers(
     let flush_logs = Rc::clone(flush_logs);
     async move {
         if let Some(reaper) = native_quit {
-            finish_app_exit(Some(reaper), || flush_logs());
+            finish_app_exit(reaper, || flush_logs());
         }
     }
 }
 
-fn wait_for_workers(reaper: JoinHandle<()>) {
-    if reaper.join().is_err() {
-        tracing::error!("desktop shutdown reaper panicked");
-    }
-}
-
-fn finish_app_exit(reaper: Option<JoinHandle<()>>, shutdown_logs: impl FnOnce()) {
-    if let Some(reaper) = reaper {
-        wait_for_workers(reaper);
-    }
-    tracing::info!("desktop workers stopped");
+fn finish_app_exit(reaper: DesktopShutdown, shutdown_logs: impl FnOnce()) {
+    reaper.finish();
     shutdown_logs();
 }
 
@@ -316,7 +306,7 @@ fn finish_main_window_opening(
         lifecycle.begin_shutdown()
     };
     if let Some(reaper) = reaper {
-        finish_app_exit(Some(reaper), || flush_logs());
+        finish_app_exit(reaper, || flush_logs());
     }
     cx.update(|cx| cx.quit());
 }
