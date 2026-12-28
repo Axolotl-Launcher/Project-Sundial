@@ -43,3 +43,29 @@ fn replacement_uses_an_instance_staging_folder_and_a_backup_beside_the_mod() {
         mods.join("old.jar.disabled.axl-old")
     );
 }
+
+#[test]
+fn ai_server_cache_files_use_managed_names() {
+    let root = Path::new("cache-root");
+    assert_eq!(
+        ManagedFile::AiServerManifest.path(root),
+        root.join("manifest.json")
+    );
+    assert_eq!(
+        ManagedFile::AiServerIndex(&"a".repeat(64)).path(root),
+        root.join("index-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json")
+    );
+    assert_eq!(
+        ManagedFile::AiServerProvider("wafer.ai", &"b".repeat(64)).path(root),
+        root.join("providers")
+            .join("wafer.ai-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.json")
+    );
+    assert_eq!(
+        ManagedFile::AiServerProviders.path(root),
+        root.join("providers")
+    );
+    assert_eq!(
+        ManagedFile::AiServerLock.path(root),
+        root.join("cache.lock")
+    );
+}

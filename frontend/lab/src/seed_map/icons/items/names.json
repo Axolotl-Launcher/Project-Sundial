@@ -183,6 +183,7 @@
     "block.minecraft.chiseled_red_sandstone": "Chiseled Red Sandstone",
     "block.minecraft.chiseled_resin_bricks": "Chiseled Resin Bricks",
     "block.minecraft.chiseled_sandstone": "Chiseled Sandstone",
+    "block.minecraft.chiseled_soulshale": "Chiseled Soulshale",
     "block.minecraft.chiseled_stone_bricks": "Chiseled Stone Bricks",
     "block.minecraft.chiseled_sulfur": "Chiseled Sulfur",
     "block.minecraft.chiseled_tuff": "Chiseled Tuff",
@@ -1567,6 +1568,7 @@
     "item.minecraft.music_disc_creator": "Music Disc",
     "item.minecraft.music_disc_creator_music_box": "Music Disc",
     "item.minecraft.music_disc_far": "Music Disc",
+    "item.minecraft.music_disc_flurry": "Music Disc",
     "item.minecraft.music_disc_lava_chicken": "Music Disc",
     "item.minecraft.music_disc_mall": "Music Disc",
     "item.minecraft.music_disc_mellohi": "Music Disc",
@@ -2024,6 +2026,7 @@
     "block.minecraft.chiseled_red_sandstone": "雕纹红砂岩",
     "block.minecraft.chiseled_resin_bricks": "雕纹树脂砖块",
     "block.minecraft.chiseled_sandstone": "雕纹砂岩",
+    "block.minecraft.chiseled_soulshale": "雕纹灵魂页岩",
     "block.minecraft.chiseled_stone_bricks": "雕纹石砖",
     "block.minecraft.chiseled_sulfur": "雕纹硫黄",
     "block.minecraft.chiseled_tuff": "雕纹凝灰岩",
@@ -3408,6 +3411,7 @@
     "item.minecraft.music_disc_creator": "音乐唱片",
     "item.minecraft.music_disc_creator_music_box": "音乐唱片",
     "item.minecraft.music_disc_far": "音乐唱片",
+    "item.minecraft.music_disc_flurry": "音乐唱片",
     "item.minecraft.music_disc_lava_chicken": "音乐唱片",
     "item.minecraft.music_disc_mall": "音乐唱片",
     "item.minecraft.music_disc_mellohi": "音乐唱片",
@@ -3680,5 +3684,9 @@
     "item.minecraft.zombie_spawn_egg": "僵尸刷怪蛋",
     "item.minecraft.zombie_villager_spawn_egg": "僵尸村民刷怪蛋",
     "item.minecraft.zombified_piglin_spawn_egg": "僵尸猪灵刷怪蛋"
+  },
+  "zh_tw": {
+    "block.minecraft.chiseled_soulshale": "浮雕靈魂頁岩",
+    "item.minecraft.music_disc_flurry": "唱片"
   }
 }

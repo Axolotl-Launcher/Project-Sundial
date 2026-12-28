@@ -34,8 +34,13 @@ impl RootView {
         options: DownloadOptions,
         cx: &mut Context<'_, Self>,
     ) {
-        self.download_debug.update(cx, |debug, cx| {
+        let ai_options = options.clone();
+        self.debug.download_debug.update(cx, |debug, cx| {
             debug.configure(self.paths.clone(), options, cx)
+        });
+        #[cfg(feature = "dev-tools")]
+        self.debug.ai_server_debug.update(cx, |debug, cx| {
+            debug.configure(self.paths.clone(), ai_options, cx)
         });
     }
 }

@@ -302,7 +302,9 @@ pub fn insights(
     record: &UploadRecord,
     file: &str,
 ) -> Result<Insights, String> {
-    runtime.block_on(insights_request(record, file))
+    runtime
+        .wait_local_background(insights_request(record, file))
+        .map_err(|error| error.to_string())?
 }
 
 #[cfg(test)]

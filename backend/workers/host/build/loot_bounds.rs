@@ -13,10 +13,16 @@ pub(super) fn prepare(out: &Path, sources: &mut [String]) -> io::Result<PathBuf>
         out,
         HEADER,
         include_str!("../../../../vendor/cubiomes/loot/loot_table_context.h"),
-        &[(
-            "    ItemStack generated_items[27];",
-            "    ItemStack generated_items[27];\n    int generated_items_truncated;\n    int unresolved_subtables_truncated;",
-        )],
+        &[
+            (
+                "    int unresolved_subtable_count;",
+                "    int unresolved_subtables_truncated;\n    int unresolved_subtable_count;",
+            ),
+            (
+                "    ItemStack generated_items[27];",
+                "    ItemStack generated_items[27];\n    int generated_items_truncated;",
+            ),
+        ],
     )?;
     let generator = patch_file(
         out,
@@ -28,12 +34,12 @@ pub(super) fn prepare(out: &Path, sources: &mut [String]) -> io::Result<PathBuf>
                 "    if (subtable_index >= context->subtable_count) return;\n    int pool_count = context->subtable_pool_count[subtable_index];",
             ),
             (
-                "        // add the non-empty entry",
-                "        if (context->generated_item_count >= sizeof(context->generated_items) / sizeof(context->generated_items[0])) {\n            context->generated_items_truncated = 1;\n            return;\n        }\n        // add the non-empty entry",
+                "        ItemStack* item_stack = &state->generated_items[state->generated_item_count];",
+                "        if ((size_t)state->generated_item_count >= sizeof(state->generated_items) / sizeof(state->generated_items[0])) {\n            state->generated_items_truncated = 1;\n            return;\n        }\n        ItemStack* item_stack = &state->generated_items[state->generated_item_count];",
             ),
             (
-                "    context->generated_item_count = 0;",
-                "    context->generated_item_count = 0;\n    context->generated_items_truncated = 0;",
+                "    state->generated_item_count = 0;",
+                "    state->generated_item_count = 0;\n    state->generated_items_truncated = 0;",
             ),
         ],
     )?;
@@ -44,7 +50,7 @@ pub(super) fn prepare(out: &Path, sources: &mut [String]) -> io::Result<PathBuf>
         &[
             (
                 "        if (ltid == 0) {",
-                "        if (ltid == 0 && ctx->unresolved_subtable_count >= sizeof(ctx->unresolved_subtable_names) / sizeof(ctx->unresolved_subtable_names[0])) {\n            ctx->unresolved_subtables_truncated = 1;\n            ltid = -1;\n        }\n        if (ltid == 0) {",
+                "        if (ltid == 0 && (size_t)ctx->unresolved_subtable_count >= sizeof(ctx->unresolved_subtable_names) / sizeof(ctx->unresolved_subtable_names[0])) {\n            ctx->unresolved_subtables_truncated = 1;\n            ltid = -1;\n        }\n        if (ltid == 0) {",
             ),
             (
                 "    context->unresolved_subtable_count = 0;",

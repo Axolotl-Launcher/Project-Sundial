@@ -82,9 +82,12 @@ impl Assets {
         Ok(assets)
     }
     fn load() -> Result<Self, String> {
-        let json = |bytes: &[u8]| serde_json::from_slice::<Value>(bytes).map_err(|e| e.to_string());
-        let states = json(include_bytes!("assets/block-state-index.json"))?;
-        let defaults = json(include_bytes!("assets/block-property-defaults.json"))?;
+        let json = |bytes: &[u8]| {
+            serde_json::from_reader::<_, Value>(xz2::read::XzDecoder::new(bytes))
+                .map_err(|e| e.to_string())
+        };
+        let states = json(include_bytes!(env!("LAB_WORKSHOP_STATE_INDEX")))?;
+        let defaults = json(include_bytes!(env!("LAB_WORKSHOP_PROPERTY_DEFAULTS")))?;
         let blocks = states
             .as_object()
             .into_iter()
@@ -111,9 +114,9 @@ impl Assets {
             blocks,
             states,
             defaults,
-            models: json(include_bytes!("assets/block-model-index.json"))?,
-            layout: json(include_bytes!("assets/texture-layout.json"))?,
-            names: json(include_bytes!("assets/block-name-index.json"))?,
+            models: json(include_bytes!(env!("LAB_WORKSHOP_MODEL_INDEX")))?,
+            layout: json(include_bytes!(env!("LAB_WORKSHOP_TEXTURE_LAYOUT")))?,
+            names: json(include_bytes!(env!("LAB_WORKSHOP_NAME_INDEX")))?,
         })
     }
     pub fn name<'a>(&'a self, id: &'a str, chinese: bool) -> &'a str {

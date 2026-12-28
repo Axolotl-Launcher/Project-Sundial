@@ -108,6 +108,7 @@ pub(super) const BIOMES: &[Biome] = &[
     biome!(174, 0x4E3012, "dripstone-caves", Cave),
     biome!(175, 0x283C00, "lush-caves", Cave),
     biome!(187, 0xC8D232, "sulfur-caves", Cave),
+    biome!(189, 0x37C5C8, "ice-caves", Cave),
     biome!(2, 0xFA9418, "desert", Desert),
     biome!(27, 0x307444, "birch-forest", Forest),
     biome!(185, 0xFF91C8, "cherry-grove", Forest),

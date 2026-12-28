@@ -31,7 +31,7 @@ const AREA_STROKE: u32 = 0x6B21A8;
 impl SeedMap {
     pub(super) fn paint(&self, window: &mut Window, cx: &App) {
         self.paint_ground(self.camera, true, window, cx);
-        self.paint_marks(window, cx);
+        self.paint_marks(window);
     }
 
     pub(super) fn paint_ground(
@@ -47,13 +47,13 @@ impl SeedMap {
         self.paint_tiles(camera, window);
     }
 
-    pub(super) fn paint_marks(&self, window: &mut Window, cx: &App) {
+    pub(super) fn paint_marks(&self, window: &mut Window) {
         let camera = self.camera;
         if self.chrome.grid || self.chrome.chunk_grid {
             paint_grid(camera, window);
         }
         if self.surface_mode == super::Mode::Structures {
-            self.paint_structures(window, cx);
+            self.paint_structures(window);
         }
         self.paint_ores(window);
         for marker in self
@@ -67,7 +67,7 @@ impl SeedMap {
         self.paint_area(window);
     }
 
-    fn paint_structures(&self, window: &mut Window, cx: &App) {
+    fn paint_structures(&self, window: &mut Window) {
         let done = self.completed_set();
         let drawn = self
             .markers()
@@ -76,10 +76,7 @@ impl SeedMap {
         for marker in drawn {
             self.paint_feature(marker, &done, window);
         }
-        self.paint_layouts(window, cx);
-        if let Some(panel) = &self.details {
-            panel.read(cx).paint_plan(self.camera, window);
-        }
+        self.paint_layouts(window);
     }
 
     fn paint_tiles(&self, camera: Camera, window: &mut Window) {

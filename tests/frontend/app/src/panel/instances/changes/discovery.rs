@@ -53,3 +53,57 @@ fn wait_for_instance(cx: &TestAppContext, view: &Entity<RootView>, directory: &P
         std::thread::sleep(Duration::from_millis(10));
     }
 }
+
+#[cfg(debug_assertions)]
+#[test]
+fn external_versions_with_scan_issues_remain_accessible_in_both_library_layouts() {
+    use axlauncher_ui::{ElementId, accessibility_snapshots, px, size};
+    use gpui::Modifiers;
+
+    let fixture = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(fixture.path().join("launcher")).unwrap();
+    create(&data, "Local");
+    let root = fixture.path().join(".minecraft");
+    for name in ["First", "Second"] {
+        let directory = root.join("versions").join(name);
+        std::fs::create_dir_all(&directory).unwrap();
+        std::fs::write(directory.join(format!("{name}.json")), b"{").unwrap();
+    }
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    register_minecraft(&data, &lifecycle.events(), root);
+    let app = TestAppContext::single();
+    app.update(|cx| cx.set_reduce_motion(true));
+    let (handle, view) = desktop_window(&app, data, lifecycle.events());
+    let mut window = VisualTestContext::from_window(handle, &app);
+    window.simulate_resize(size(px(1280.), px(1000.)));
+    window.simulate_accessibility_activation();
+    let grouped = window.update(|w, cx| {
+        view.update(cx, |view, cx| {
+            assert_eq!(view.instances.issues().count(), 2);
+            view.navigate(Page::Instances, w, cx);
+        });
+        w.draw(cx).clear(cx);
+        assert!(w.is_a11y_active());
+        accessibility_snapshots(w)
+            .into_iter()
+            .find(|node| node.path().last() == Some(&ElementId::from("library.grouped")))
+            .unwrap()
+            .bounds()
+    });
+    for name in [
+        "instance-tile:Local",
+        "instance-tile:First",
+        "instance-tile:Second",
+    ] {
+        assert!(window.debug_bounds(name).is_some());
+    }
+    window.simulate_click(grouped.center(), Modifiers::default());
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let list = window.debug_bounds("instances.view-list").unwrap();
+    window.simulate_click(list.center(), Modifiers::default());
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let row = window.debug_bounds("instance-row:Second").unwrap();
+    window.simulate_click(row.center(), Modifiers::default());
+    app.read(|cx| assert_eq!(view.read(cx).instances.selected().unwrap().name(), "Second"));
+    app.quit();
+}

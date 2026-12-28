@@ -93,18 +93,22 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          run_install: false
+
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
+          cache: pnpm
+
+      - name: Install script dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Install pinned Rust formatter
         run: rustup toolchain install --profile minimal --component rustfmt
-
-      - name: Install Tombi
-        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
-        with:
-          tool: tombi@1.11.3
 
       - name: Install prek
         shell: bash
@@ -120,4 +124,4 @@ jobs:
         run: prek run --all-files --stage pre-commit
 
       - name: Lint TOML
-        run: tombi lint
+        run: pnpm toml:check

@@ -166,8 +166,11 @@ impl DesktopEvents {
         reported: Option<NonZeroU16>,
         previous: Option<&World>,
     ) -> Result<World, Failure> {
+        let worlds = self.worlds.clone();
+        let previous = previous.cloned();
         self.runtime()
-            .block_on(self.worlds.discover(reported, previous))
+            .wait_background(async move { worlds.discover(reported, previous.as_ref()).await })
+            .map_err(|_| Failure::Interrupted)?
     }
 }
 

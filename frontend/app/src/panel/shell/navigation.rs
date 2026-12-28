@@ -3,17 +3,13 @@
 
 //! Keep the current destination mounted until the sidebar handoff completes.
 
+use super::{Page, RootView};
+use crate::panel::instances::Workflow;
 use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Context, Div, ElementId, PAGE_RADIUS, Window, div, motion, v_flex,
-};
-
-use super::{Page, RootView};
-use crate::panel::instances::Workflow;
-use axlauncher_ui::{
-    AnyElement, AnyView, DismissEvent, Entity, EventEmitter, Focusable, IntoElement, Render,
-    WindowExt,
+    ActiveTheme, AnyElement, AnyView, Context, DismissEvent, Div, ElementId, Entity, EventEmitter,
+    Focusable, IntoElement, PAGE_RADIUS, Render, Window, WindowExt, div, motion, v_flex,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -53,6 +49,7 @@ impl Default for SettingsNavigation {
 pub(in crate::panel) struct Navigation {
     pub(super) settings: SettingsNavigation,
     pub(super) return_to_rooms: bool,
+    pub(super) instance_origin: Option<InstanceId>,
     workflow: Option<MountedWorkflow>,
     pending: Option<(Page, motion::PageSlide)>,
     entrance: motion::PageSlide,
@@ -183,14 +180,6 @@ impl RootView {
         }
     }
 
-    pub(in crate::panel) fn browse_resources(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.select_page(Page::Discover, window, cx);
-    }
-
     pub(in crate::panel) fn select_page(
         &mut self,
         page: Page,
@@ -215,9 +204,19 @@ impl RootView {
         }
     }
 
+    pub(super) fn trail_origin(&self, cx: &Context<'_, Self>) -> Option<InstanceId> {
+        self.navigation.instance_origin.filter(|_| {
+            self.page != Page::Discover || self.discover.read(cx).project_trail(cx).is_none()
+        })
+    }
+
     pub(super) fn go_back(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         if self.navigation.pending.is_some() || window.has_active_dialog(cx) {
             return;
+        }
+        if let Some(id) = self.trail_origin(cx) {
+            cx.stop_propagation();
+            return self.return_to_instance_content(id, window, cx);
         }
         match self.page {
             Page::Article => self.navigate(Page::Home, window, cx),
@@ -241,14 +240,12 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if self.page != Page::Discover || self.navigation.pending.is_some() {
+        if !matches!(self.page, Page::Discover | Page::Lab) || self.navigation.pending.is_some() {
             return;
         }
-        let destination = match self.content_instance_entry(id) {
-            Some(_) => Page::InstanceContent(id),
-            None => Page::Instances,
-        };
-        // Discover has already played the detail page's exit.
+        let destination = self
+            .content_instance_entry(id)
+            .map_or(Page::Instances, |_| Page::InstanceContent(id));
         self.activate_page(destination, motion::PageSlide::Back, window, cx);
     }
 
@@ -310,6 +307,7 @@ impl RootView {
         }
         self.sync_panel_visibility(page, cx);
         if page_changed {
+            self.navigation.instance_origin = None;
             self.accounts.update(cx, |panel, cx| panel.dismiss_menu(cx));
         }
         if page == Page::Instances && page_changed {

@@ -29,6 +29,14 @@ pub fn remove_folder(directory: &Path) -> io::Result<FolderRemoval> {
     finish_removal(directory, recycle(directory, true))
 }
 
+/// Recycles a directory without falling back to permanent deletion.
+pub fn recycle_folder(path: &Path) -> io::Result<()> {
+    if !is_real_directory(&path.symlink_metadata()?) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    recycle(path, true)
+}
+
 /// Moves a regular file to the recycle bin if the platform supports it.
 pub fn recycle_file(path: &Path) -> io::Result<()> {
     recycle_regular_file(path, |path| recycle(path, false))

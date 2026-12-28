@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Vanilla item artwork and names from the bundled 26.3 texture atlas and language files.
+//! Item artwork and localized names for the seed map's loot inspector.
 
 use axlauncher_ui::{App, RenderImage};
 use image::{RgbaImage, imageops};
@@ -10,11 +10,25 @@ use std::{
     collections::HashMap,
     sync::{Arc, OnceLock},
 };
+use xz2::read::XzDecoder;
 
 const ATLAS: &[u8] = include_bytes!("icons/items/texture-atlas.webp");
-const LAYOUT: &[u8] = include_bytes!("icons/items/texture-atlas.json");
-const MANIFEST: &[u8] = include_bytes!("icons/items/items.json");
-const NAMES: &[u8] = include_bytes!("icons/items/names.json");
+const LAYOUT: &[u8] = include_bytes!(env!("LAB_ITEMS_TEXTURE_ATLAS"));
+const MANIFEST: &[u8] = include_bytes!(env!("LAB_ITEMS_MANIFEST"));
+const NAMES: &[u8] = include_bytes!(env!("LAB_ITEMS_NAMES"));
+
+// These 26.4 drops are absent from the bundled 26.3 atlas. Prefer the
+// atlas as soon as a future update supplies its own textures.
+const EXTRA_ICONS: &[(&str, &[u8])] = &[
+    (
+        "chiseled_soulshale",
+        include_bytes!("icons/items/chiseled-soulshale.webp"),
+    ),
+    (
+        "music_disc_flurry",
+        include_bytes!("icons/items/music-disc-flurry.webp"),
+    ),
+];
 
 #[derive(Deserialize)]
 struct Manifest {
@@ -32,6 +46,8 @@ struct ManifestItem {
 struct Names {
     en_us: HashMap<String, String>,
     zh_cn: HashMap<String, String>,
+    #[serde(default)]
+    zh_tw: HashMap<String, String>,
 }
 
 struct Icon {
@@ -76,33 +92,39 @@ impl Items {
             .map_err(ItemsError::Image)?
             .into_rgba8();
         let layout: HashMap<String, [f64; 4]> =
-            serde_json::from_slice(LAYOUT).map_err(ItemsError::Json)?;
-        let manifest: Manifest = serde_json::from_slice(MANIFEST).map_err(ItemsError::Json)?;
-        let names: Names = serde_json::from_slice(NAMES).map_err(ItemsError::Json)?;
+            serde_json::from_reader(XzDecoder::new(LAYOUT)).map_err(ItemsError::Json)?;
+        let manifest: Manifest =
+            serde_json::from_reader(XzDecoder::new(MANIFEST)).map_err(ItemsError::Json)?;
+        let names: Names =
+            serde_json::from_reader(XzDecoder::new(NAMES)).map_err(ItemsError::Json)?;
         let mut items = Self {
             names: Some(names),
             ..Self::default()
         };
+        for &(id, bytes) in EXTRA_ICONS {
+            let pixels = image::load_from_memory(bytes).map_err(ItemsError::Image)?;
+            items.add_icon(namespaced(id), Some(pixels.into_rgba8()));
+        }
         for item in manifest.items {
             let pixels = layout
                 .get(&item.texture)
                 .and_then(|rect| crop(&atlas, *rect));
-            items.add(item, pixels);
+            items.add_icon(item.id.clone(), pixels);
+            items.readable.insert(item.id, item.readable);
         }
         Ok(items)
     }
 
-    fn add(&mut self, item: ManifestItem, pixels: Option<RgbaImage>) {
+    fn add_icon(&mut self, id: String, pixels: Option<RgbaImage>) {
         if let Some(pixels) = pixels {
             self.art.insert(
-                item.id.clone(),
+                id,
                 Icon {
                     pixels,
                     display: OnceLock::new(),
                 },
             );
         }
-        self.readable.insert(item.id, item.readable);
     }
 
     pub fn is_loaded(&self) -> bool {
@@ -144,6 +166,7 @@ impl Items {
         let names = self.names.as_ref()?;
         let preferred = match language {
             "zh-CN" => &names.zh_cn,
+            "zh-TW" => &names.zh_tw,
             _ => &names.en_us,
         };
         preferred.get(key).or_else(|| names.en_us.get(key)).cloned()

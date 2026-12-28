@@ -170,6 +170,11 @@ pub enum ManagedFile<'name> {
     WorldIcon,
     ContentNamesSource,
     ContentNamesArchive,
+    AiServerManifest,
+    AiServerIndex(&'name str),
+    AiServerProvider(&'name str, &'name str),
+    AiServerProviders,
+    AiServerLock,
     /// The verified names database identity, beside the database itself.
     DownloadBatchOutput(usize),
     RuntimeStaging,
@@ -207,16 +212,12 @@ impl ManagedFile<'_> {
             Self::MinecraftLoaderInput => minecraft::inputs(directory).join("loader.json"),
             Self::MinecraftInstanceSettings => minecraft::private_path(directory, "instance.json"),
             Self::MinecraftPackLock => minecraft::private_path(directory, "pack-lock.json"),
-            Self::MinecraftProcessorIncomplete => {
-                minecraft::private_path(directory, "processors-incomplete")
-            }
+            Self::MinecraftProcessorIncomplete => incomplete_processors_path(directory),
             Self::MinecraftContentCache => minecraft::private_path(directory, "content-cache"),
             Self::MinecraftContentStaging => minecraft::private_path(directory, "content-staging"),
             Self::ReplacedContent { file_name } => directory.join(format!("{file_name}.axl-old")),
             Self::ContentIconIndex { digest } => directory.join(digest),
-            Self::ContentIcon { digest, extension } => {
-                directory.join(format!("{digest}.{extension}"))
-            }
+            Self::ContentIcon { digest, extension } => icon_file(directory, digest, extension),
             Self::InstanceOptions => directory.join("options.txt"),
             Self::WorldLevelData | Self::WorldMarker => directory.join("level.dat"),
             Self::WorldIcon => directory.join("icon.png"),
@@ -240,6 +241,11 @@ impl ManagedFile<'_> {
             Self::RuntimeStaging => directory.join(".axlauncher-staging"),
             Self::RuntimePackedObject(name) => packed_object(directory, name),
             Self::DownloadBatchOutput(line) => directory.join(format!("{line}.bin")),
+            Self::AiServerManifest => directory.join("manifest.json"),
+            Self::AiServerIndex(digest) => directory.join(format!("index-{digest}.json")),
+            Self::AiServerProvider(id, digest) => ai_provider_path(directory, id, digest),
+            Self::AiServerProviders => directory.join("providers"),
+            Self::AiServerLock => directory.join("cache.lock"),
         }
     }
 }
@@ -265,6 +271,20 @@ fn offline_skin_pack(directory: &Path) -> PathBuf {
     ManagedFile::InstanceResourcePacks
         .path(directory)
         .join("Axolotl-Offline-Skin.zip")
+}
+
+fn incomplete_processors_path(directory: &Path) -> PathBuf {
+    minecraft::private_path(directory, "processors-incomplete")
+}
+
+fn icon_file(directory: &Path, digest: &str, extension: &str) -> PathBuf {
+    directory.join(format!("{digest}.{extension}"))
+}
+
+fn ai_provider_path(directory: &Path, id: &str, digest: &str) -> PathBuf {
+    directory
+        .join("providers")
+        .join(format!("{id}-{digest}.json"))
 }
 
 fn packed_object(directory: &Path, name: &str) -> PathBuf {

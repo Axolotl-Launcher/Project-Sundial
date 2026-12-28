@@ -72,14 +72,14 @@ static size_t scan_ores_cancellable(
     }
     if (kind < 0 || kind >= (int)(sizeof(ore_groups) / sizeof(ore_groups[0]))) return 0;
     SurfaceNoise sn;
-    initSurfaceNoise(&sn, dimension, seed);
+    initSurfaceNoise(&sn, dimension, seed, mc);
     int biome = getBiomeForOreGen(&g, cx, cz, 64);
     for (int index = 0; index < 7 && ore_groups[kind][index] >= 0; index++) {
         if (canceled && canceled(request_id)) return count;
         OreConfig config;
         if (!getOreConfig(ore_groups[kind][index], mc, biome, &config) || config.dim != dimension) continue;
         Pos3List positions;
-        if (!canceled) positions = generateOres(&g, &sn, config, cx, cz);
+        if (!canceled) positions = generateOres(&g, &sn, &config, cx, cz);
         else {
             uint64_t population_seed = getPopulationSeed(mc, seed, cx * 16, cz * 16);
             RandomSource random = {.type = mc <= MC_1_17 ? JAVA_RANDOM : XOROSHIRO_J};
@@ -91,10 +91,10 @@ static size_t scan_ores_cancellable(
             createPos3List(&positions, 1024);
             for (int repeat = 0; repeat < repeats; repeat++) {
                 if (canceled(request_id)) { freePos3List(&positions); return count; }
-                Pos3 base = generateBaseOrePosition(mc, config, cx, cz, &random);
+                Pos3 base = generateBaseOrePosition(mc, &config, cx, cz, &random);
                 int ore_biome = getBiomeAt(&g, 1, base.x, base.y, base.z);
                 if (isViableOreBiome(mc, config.oreType, ore_biome))
-                    generateOrePositions(&g, &sn, config, base, &random, &positions);
+                    generateOrePositions(&g, &sn, &config, base, &random, &positions);
             }
         }
         for (int i = 0; i < positions.size && count < capacity; i++) {
@@ -135,7 +135,7 @@ int axolotl_seed_map_surface_heights(
     setupGenerator(&generator, minecraft_version, generator_flags);
     applySeed(&generator, DIM_OVERWORLD, seed);
     SurfaceNoise surface_noise;
-    initSurfaceNoise(&surface_noise, DIM_OVERWORLD, seed);
+    initSurfaceNoise(&surface_noise, DIM_OVERWORLD, seed, minecraft_version);
     return mapApproxHeight(out, NULL, &generator, &surface_noise, x, z, width, height);
 }
 

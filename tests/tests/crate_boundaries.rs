@@ -129,6 +129,9 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
             dependency,
             "axlauncher_network" | "axlauncher_network_spi" | "axlauncher_spi"
         ),
+        "axlauncher_ai_server" => {
+            matches!(dependency, "axlauncher_network_spi" | "axlauncher_storage")
+        }
         "axlauncher_storage" => {
             matches!(dependency, "axlauncher_spi" | "axlauncher_storage_layout")
         }

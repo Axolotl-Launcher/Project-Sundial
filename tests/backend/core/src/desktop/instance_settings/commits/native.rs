@@ -244,6 +244,42 @@ fn write_version(game: &axlauncher_storage::GameDir, name: &str, json: &str) {
 }
 
 #[test]
+fn isolated_browser_protects_launch_files_and_native_contents_only_at_the_root() {
+    use crate::desktop::{instance_discovery::discover_root, instance_model::InstanceRoot};
+    use axlauncher_state::profile::BrowserEdit;
+    use axlauncher_storage::VersionPath;
+
+    let temp = tempfile::tempdir().unwrap();
+    let data = DataDir::isolated(temp.path().join("launcher")).unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (root, game) = register_minecraft(&data, temp.path(), &lifecycle);
+    write_version(&game, "Pack", r#"{"id":"Pack"}"#);
+    std::fs::write(game.version_path("Pack", VersionPath::ClientJar), b"jar").unwrap();
+    std::fs::create_dir_all(game.version_path("Pack", VersionPath::LocalNatives)).unwrap();
+    let owner = discover_root(&data, &InstanceRoot::Minecraft(root))
+        .instances
+        .pop()
+        .unwrap();
+    let files = owner.content_instance().unwrap().files(&data).unwrap();
+    let recycle = BrowserEdit::Recycle(&game);
+    for name in ["Pack.json", "PACK.JAR", "Pack-natives", "pack-natives/lib"] {
+        let path = std::path::Path::new(name);
+        assert_eq!(
+            files.check_browser_edit(path, recycle).unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+        files
+            .check_browser_edit(path, BrowserEdit::CopyTo(temp.path()))
+            .unwrap();
+    }
+    for name in ["other.jar", "mods/Pack.jar", "saves/Pack.json"] {
+        files
+            .check_browser_edit(std::path::Path::new(name), recycle)
+            .unwrap();
+    }
+}
+
+#[test]
 fn shared_versions_keep_independent_artwork_and_reject_invalid_replacements() {
     use crate::desktop::{
         instance_discovery::discover_root,

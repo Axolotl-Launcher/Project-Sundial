@@ -29,7 +29,7 @@ pub mod rooms;
 pub use account_paths::{AccountPaths, AccountSource};
 mod folders;
 pub use folders::{
-    FolderRemoval, is_real_directory, move_file, open_folder, recycle_file,
+    FolderRemoval, is_real_directory, move_file, open_folder, recycle_file, recycle_folder,
     remove_file_permanently, remove_folder,
 };
 mod instance_files;
@@ -97,8 +97,8 @@ pub use console_log::open_instance_console_log;
 
 pub use axlauncher_storage_layout::{
     AssetPath, ContentWriterLock, DataDir, DataPath, Directory, DirectoryDocument, Document,
-    GameAccess, GameDir, GameLayout, InstanceArt, LockError, ManagedFile, RunMode, ScratchSpace,
-    VersionPath,
+    FileLock, GameAccess, GameDir, GameLayout, InstanceArt, LockError, ManagedFile, RunMode,
+    ScratchSpace, VersionPath,
 };
 mod java_paths;
 #[cfg(windows)]

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 #include "renderer.h"
-#include "ancient_city_layout.h"
 #include "ops.h"
 #include "loot/cjson/cJSON.h"
 #include <stdio.h>
@@ -107,16 +106,10 @@ int number(const cJSON *command, const char *name) {
     return cJSON_IsNumber(field) ? field->valueint : INT32_MIN;
 }
 
-static int container_of(const cJSON *command) {
-    const cJSON *field = cJSON_GetObjectItem(command, "container");
-    return cJSON_IsNumber(field) ? field->valueint : -1;
-}
-
 static int details(double id, const cJSON *command, uint64_t seed, int version, int flags, int dim, int x, int z) {
     if (!version || dim < -1 || dim > 1 || x < -31000000 || x > 31000000 || z < -31000000 || z > 31000000) return 0;
-    const char *layout = cJSON_GetStringValue(cJSON_GetObjectItem(command, "layout"));
-    char *json = layout ? axolotl_seed_map_ancient_city_layout(seed, version, x, z, layout, strlen(layout))
-        : axolotl_seed_map_structure_details(seed, version, flags, dim, x, z, number(command, "feature"), container_of(command));
+    char *json = axolotl_seed_map_structure_details(seed, version, flags, dim, x, z,
+        number(command, "feature"));
     if (!json) return 0;
     size_t size = strlen(json) + 128;
     char *frame = malloc(size);

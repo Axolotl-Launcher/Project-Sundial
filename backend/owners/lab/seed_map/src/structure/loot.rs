@@ -1,13 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Predicted container loot: engine loot seeds, or estimated seeds for ancient city chests.
+//! Roll a single inventory using the placement seed returned by the worker.
 
-use super::{Container, details_query};
-use crate::{DataDir, Feature, Marker, Renderer, World, assets};
-use flate2::read::GzDecoder;
+use super::Container;
+use crate::{DataDir, Marker, Renderer, World};
 use serde::{Deserialize, Serialize};
-use std::{collections::HashMap, io::Read};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
@@ -63,15 +61,6 @@ pub fn merge(items: Vec<LootItem>) -> Vec<LootItem> {
     merged
 }
 
-/// The original seeds ancient city chests from the world seed and the chest position.
-fn city_loot_seed(seed: u64, [x, y, z]: [i32; 3]) -> u64 {
-    let [x, y, z] = [x, y, z].map(|v| i64::from(v) as u64);
-    let mut value = seed ^ x.rotate_left(17) ^ y.rotate_left(31) ^ z.rotate_left(47);
-    value = (value ^ (value >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
-    value = (value ^ (value >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
-    value ^ (value >> 31)
-}
-
 fn fixed_loot(container: &Container) -> Loot {
     let items = container.fixed.iter().map(|item| LootItem {
         id: item.id.clone(),
@@ -87,21 +76,6 @@ fn fixed_loot(container: &Container) -> Loot {
     }
 }
 
-fn city_table(version: i32, table: &str) -> Result<String, String> {
-    let compressed =
-        assets::city_loot(version).ok_or("Ancient city loot is not bundled for this version")?;
-    let mut text = String::new();
-    GzDecoder::new(compressed)
-        .read_to_string(&mut text)
-        .map_err(|error| error.to_string())?;
-    let tables: HashMap<String, serde_json::Value> =
-        serde_json::from_str(&text).map_err(|error| error.to_string())?;
-    let table = tables
-        .get(table)
-        .ok_or_else(|| format!("Ancient city loot table {table} is not bundled"))?;
-    Ok(table.to_string())
-}
-
 impl Renderer {
     /// Generates one container's loot; fixed template contents need no engine call.
     pub async fn loot(
@@ -114,32 +88,19 @@ impl Renderer {
         if !container.fixed.is_empty() {
             return Ok(fixed_loot(container));
         }
-        let reply = if marker.kind == Feature::AncientCity {
-            self.city_loot(root, world, container).await?
-        } else {
-            let mut query = details_query(world, marker);
-            query["container"] = container.id.into();
-            self.0.details(root, query).await?
+        let (Some(table), Some(seed)) = (&container.table, &container.loot_seed) else {
+            return Err(format!(
+                "Missing loot data for {:?} container {}",
+                marker.kind, container.id
+            ));
         };
+        let mut command = world.command("loot");
+        command["name"] = table.as_str().into();
+        command["loot_seed"] = seed.as_str().into();
+        let reply = self.0.call(root, command).await?;
         let mut loot: Loot = serde_json::from_value(reply).map_err(|error| error.to_string())?;
+        loot.estimated = container.estimated;
         loot.items = merge(loot.items);
         Ok(loot)
-    }
-
-    async fn city_loot(
-        &self,
-        root: &DataDir,
-        world: World,
-        container: &Container,
-    ) -> Result<serde_json::Value, String> {
-        let table = container
-            .table
-            .as_deref()
-            .ok_or("Ancient city loot table is unavailable")?;
-        let at = [container.x, container.y.unwrap_or_default(), container.z];
-        let mut command = world.command("loot");
-        command["table"] = city_table(world.version, table)?.into();
-        command["loot_seed"] = city_loot_seed(world.seed as u64, at).to_string().into();
-        self.0.call(root, command).await
     }
 }

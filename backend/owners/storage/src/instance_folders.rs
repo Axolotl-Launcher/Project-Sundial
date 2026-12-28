@@ -157,6 +157,15 @@ fn read_instance_folder(
     let parent = source.parent().ok_or(io::ErrorKind::InvalidInput)?;
     let name = source.file_name().ok_or(io::ErrorKind::InvalidInput)?;
     let source = Dir::open_ambient_dir(parent, ambient_authority())?.open_dir_nofollow(name)?;
+    read_open_folder(source, destination, &excluded, include)
+}
+
+pub(super) fn read_open_folder(
+    source: Dir,
+    destination: Option<Dir>,
+    excluded: &[&Path],
+    include: impl Fn(&Path) -> bool,
+) -> io::Result<InstanceFolderSnapshot> {
     let mut pending = vec![FolderRead {
         source,
         destination,
@@ -164,7 +173,7 @@ fn read_instance_folder(
     }];
     let mut snapshot = BTreeMap::new();
     while let Some(folder) = pending.pop() {
-        scan_folder(folder, &excluded, &include, &mut pending, &mut snapshot)?;
+        scan_folder(folder, excluded, &include, &mut pending, &mut snapshot)?;
     }
     Ok(InstanceFolderSnapshot(snapshot))
 }

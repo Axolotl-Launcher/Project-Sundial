@@ -54,7 +54,7 @@ let
     "/run/opengl-driver/lib"
   ];
   # Exposed so CI can cache the expensive half of the build on its own.
-  deps = craneLib.buildDepsOnly args;
+  deps = craneLib.buildDepsOnly (args // { inherit (common) extraDummyScript; });
 in
 {
   inherit deps;

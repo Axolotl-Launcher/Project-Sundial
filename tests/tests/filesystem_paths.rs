@@ -24,6 +24,7 @@ fn tracked_rust_modules_use_named_files() {
     let output = Command::new("git")
         .current_dir(root)
         .args(["ls-files", "-z", "--", ":(glob)**/mod.rs"])
+        .arg(":(exclude)vendor/zbus/src/**")
         .output()
         .expect("list tracked module files with Git");
     assert!(output.status.success(), "git ls-files failed: {output:?}");

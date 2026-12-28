@@ -14,6 +14,7 @@ let
       # Banner designer embeds its pattern masks and tool cover image.
       ../backend/owners/lab/banner/assets
       ../frontend/lab/src/banner_designer/assets
+      ../vendor/zbus/README.md
       ../backend/owners/lab/seed_map/src/assets
       ../frontend/lab/src/seed_map/icons
       ../frontend/lab/src/workshop/assets
@@ -56,6 +57,12 @@ let
 in
 {
   inherit src;
+
+  # Crane stubs every local crate for the dependency build. Registry crates
+  # such as secret-service need the real patched zbus API even in this stage.
+  extraDummyScript = ''
+    cp -R --remove-destination ${../vendor/zbus}/. "$out/vendor/zbus/"
+  '';
 
   version = manifest.workspace.package.version;
 

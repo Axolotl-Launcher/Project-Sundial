@@ -104,12 +104,15 @@ baseline updates in a shared checkout.
 ## Delivery
 
 - For commits, keep hooks enabled. Use an imperative English Conventional Commit
-  without trailing punctuation (`feat`, `fix`, `refactor`, `docs`, `build`, `ci`,
-  `test`, `chore`). Include `Signed-off-by` and `Assisted-by` per the
+  subject without trailing punctuation (`feat`, `fix`, `refactor`, `docs`, `perf`,
+  `style`, `build`, `ci`, `test`, `chore`, `revert`), with a lowercase scope in
+  parentheses when useful and `!` before `:` for a breaking change. Include
+  `Signed-off-by` and `Assisted-by` per the
   [commit conventions](CONTRIBUTING.md#commit-conventions). Reserve co-author,
   review and test credit for actual human work.
-- For PRs, use a capitalized imperative title without a commit prefix or trailing
-  punctuation. Prefix a clear single-crate scope with its name. End with
-  `Release Notes:` and a blank line followed by one bullet starting with `Added`,
-  `Fixed` or `Improved`, or `- N/A` for changes without user impact.
+- For PRs, use the same Conventional Commit subject as the title, without a
+  GitHub `(#N)` suffix or trailing punctuation; squash merges reuse it on `main`.
+  Prefix a clear single-crate scope in parentheses. End with `Release Notes:`
+  and a blank line followed by one bullet starting with `Added`, `Fixed` or
+  `Improved`, or `- N/A` for changes without user impact.
 - Keep guide edits intentional. See [agent documentation and temporary work](.agents/AGENTS.md).

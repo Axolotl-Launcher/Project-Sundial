@@ -85,29 +85,6 @@ impl Page {
         }
     }
 
-    fn navigation_id(self) -> &'static str {
-        match self {
-            Self::Home => "navigate-home",
-            Self::Article => "news-reader-page",
-            Self::NewInstance(_) => "new-instance-page",
-            Self::Instances
-            | Self::InstanceContent(_)
-            | Self::InstanceUpgrade(_)
-            | Self::InstanceExport(_) => "navigate-instances",
-            Self::Screenshots => "navigate-screenshots",
-            Self::Discover => "navigate-discover",
-            Self::Downloads => "navigate-downloads",
-            Self::Rooms => "navigate-rooms",
-            Self::Lab => "navigate-lab",
-            Self::Accounts => "navigate-accounts",
-            Self::Settings => "navigate-settings",
-            #[cfg(feature = "dev-tools")]
-            Self::Debug => "navigate-debug",
-            #[cfg(feature = "dev-tools")]
-            Self::ComponentPreview => "navigate-component-preview",
-        }
-    }
-
     fn icon(self) -> Icon {
         match self {
             Self::Home | Self::Article => DesignIcon::House.into(),
@@ -259,6 +236,10 @@ impl RootView {
         )
     }
 
+    fn browse_resources(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.select_page(Page::Discover, window, cx);
+    }
+
     fn article_link(cx: &Context<'_, Self>) -> super::home::OpenArticle {
         let owner = cx.weak_entity();
         std::rc::Rc::new(move |url, window, cx| {
@@ -292,12 +273,13 @@ impl RootView {
             Page::Accounts => vec![self.accounts.clone().into_any_element()],
             Page::Settings => vec![self.settings_page(window, cx).into_any_element()],
             #[cfg(feature = "dev-tools")]
-            Page::ComponentPreview => vec![self.component_preview.clone().into_any_element()],
+            Page::ComponentPreview => vec![self.debug.component_preview.clone().into_any_element()],
             #[cfg(feature = "dev-tools")]
             Page::Debug => vec![
-                self.content_debug.clone().into_any_element(),
+                self.debug.content_debug.clone().into_any_element(),
                 self.render_launch(cx),
                 self.render_download_debug(cx),
+                super::ai_server_debug::render_group(self.debug.ai_server_debug.clone(), cx),
                 self.render_activity(cx),
             ],
         }
@@ -312,7 +294,7 @@ impl RootView {
                     .text_sm()
                     .text_color(muted),
             )
-            .child(self.download_debug.clone())
+            .child(self.debug.download_debug.clone())
             .into_any_element()
     }
 }
