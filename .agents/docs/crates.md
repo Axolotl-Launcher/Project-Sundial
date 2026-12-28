@@ -634,7 +634,8 @@ and reports any overflow count at shutdown. Later shutdown requests do not
 start a second reaper or emit a second lifecycle event. Native exit waits up to
 30 seconds for the reaper. After draining admitted commands and events, the
 desktop runtime waits up to two seconds for remaining blocking tasks before
-worker reaping proceeds.
+worker reaping proceeds. The account service stays available while canceled
+room attempts reconcile their tunnel leases.
 
 Instance content refreshes use opaque session scopes keyed by directory.
 They publish sampled progress in the instance lane and reserve one terminal
