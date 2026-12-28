@@ -14,6 +14,7 @@ before editing for code ownership and verification.
 | Rust | 1.100.0 | pinned by `rust-toolchain.toml`; `rustup` installs it automatically |
 | Node | >= 26.0.0 | runs pnpm, Turbo, and the TypeScript scripts |
 | pnpm | 12.18.0 | pinned by `packageManager` in `package.json` |
+| Tombi | locked in `package.json` | installed by `pnpm install`; CI and local checks use the same version |
 | nix | flakes enabled | optional; builds the artifact CI publishes for Linux |
 
 | Platform | Build requirements | Desktop binary |
@@ -26,7 +27,7 @@ Install the Cargo extensions used by the checks once:
 
 ```bash
 cargo install cargo-nextest cargo-shear cargo-deny --locked
-# typos and tombi are available from most package managers
+# typos is available from most package managers; tombi is installed by pnpm
 ```
 
 ## First build

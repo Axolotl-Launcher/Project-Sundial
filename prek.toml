@@ -75,6 +75,6 @@ hooks = [
   # Formatters only. CI runs the same checks, but catching a formatting
   # failure here costs a second instead of a round trip.
   { id = "format-rust", name = "cargo fmt", language = "system", entry = "cargo fmt --all --check", pass_filenames = false, always_run = true },
-  { id = "format-toml", name = "tombi format", language = "system", entry = "tombi format --check", pass_filenames = false, always_run = true },
+  { id = "format-toml", name = "tombi format", language = "system", entry = "pnpm exec tombi format --check", pass_filenames = false, always_run = true },
   { id = "file-length", name = "code file line limit", language = "system", entry = "node scripts/check-file-length.ts", files = "[.](rs|ts|tsx|js|jsx|mjs|cjs)$", stages = ["pre-commit"] },
 ]
