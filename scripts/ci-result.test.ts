@@ -73,8 +73,8 @@ void test("all three Desktop Rust operating systems passing is a success", () =>
   assert.match(result.summary, /\| Desktop Rust \(macos-15\) \| success \| success \|/u);
 });
 
-for (const thirdResult of ["failure", "cancelled", "skipped"]) {
-  void test(`two Desktop Rust operating systems passing tolerates a ${thirdResult} third`, () => {
+for (const thirdResult of ["failure", "cancelled", "skipped", "abandoned"]) {
+  void test(`two Desktop Rust operating systems passing tolerates when the third is ${thirdResult}`, () => {
     const result = evaluateCiResult(
       inputs({
         desktopRust: [
