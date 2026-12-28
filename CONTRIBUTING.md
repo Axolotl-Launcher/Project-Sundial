@@ -295,7 +295,9 @@ Clippy and Nextest on Ubuntu, Windows, and macOS, and the
 [`CI result` job](.github/workflows/ci.yml) reports every stage. It tolerates
 one failed or cancelled Desktop Rust OS once the other two pass: the job
 succeeds with a warning and marks Desktop Rust neutral in its summary, while
-every other required check stays strict.
+every other required check stays strict. Run the standalone
+[`Actionlint` workflow](.github/workflows/actionlint.yml) on demand with
+`gh workflow run actionlint.yml` when changing workflow files.
 
 ## Architecture check
 
