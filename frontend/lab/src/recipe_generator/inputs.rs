@@ -5,6 +5,9 @@
 
 use super::*;
 
+/// Example texture address shown as the custom item placeholder.
+const CUSTOM_TEXTURE_PLACEHOLDER: &str = "https://example.com/texture.png";
+
 pub(super) fn text_input(
     window: &mut Window,
     cx: &mut App,
@@ -41,7 +44,7 @@ impl Inputs {
             search: text_input(window, cx, "recipe-generator.search-placeholder"),
             custom_item_id: text_input(window, cx, "minecraft:item_id"),
             custom_item_name: text_input(window, cx, "recipe-generator.custom-name-placeholder"),
-            custom_item_texture: text_input(window, cx, "https://example.com/texture.png"),
+            custom_item_texture: text_input(window, cx, CUSTOM_TEXTURE_PLACEHOLDER),
             custom_tag_id: text_input(window, cx, "namespace:tag_id"),
             custom_tag_values: text_input(window, cx, "minecraft:oak_planks"),
         }
