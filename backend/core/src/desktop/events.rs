@@ -75,6 +75,12 @@ pub struct DesktopEvents {
 const ADMISSION_TIMEOUT: Duration = Duration::from_secs(5);
 const COMMAND_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
+fn run_shutdown_hook(hook: impl FnOnce()) {
+    if std::panic::catch_unwind(AssertUnwindSafe(hook)).is_err() {
+        tracing::error!("desktop service shutdown hook panicked");
+    }
+}
+
 impl DesktopEvents {
     #[cfg(test)]
     pub(crate) fn with_bus(bus: EventBus, runtime: &Handle) -> Self {
@@ -137,9 +143,7 @@ impl DesktopEvents {
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
         for hook in hooks {
-            if std::panic::catch_unwind(AssertUnwindSafe(|| hook())).is_err() {
-                tracing::error!("desktop service shutdown hook panicked");
-            }
+            run_shutdown_hook(hook);
         }
     }
 

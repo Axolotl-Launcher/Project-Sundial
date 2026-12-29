@@ -127,22 +127,18 @@ impl Registry {
     }
     pub(super) fn drain(&self) {
         let deadline = Instant::now() + ROOM_DRAIN_TIMEOUT;
-        let mut guard = self.lock();
-        while guard.stop.is_some() {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                tracing::warn!(
-                    timeout = ?ROOM_DRAIN_TIMEOUT,
-                    "room attempt did not stop within the shutdown budget"
-                );
-                return;
-            }
-            let (next, _) = self
-                .state
-                .1
-                .wait_timeout_while(guard, remaining, |s| s.stop.is_some())
-                .unwrap_or_else(|e| e.into_inner());
-            guard = next;
+        let guard = self.lock();
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let (guard, _) = self
+            .state
+            .1
+            .wait_timeout_while(guard, remaining, |state| state.stop.is_some())
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if guard.stop.is_some() {
+            tracing::warn!(
+                timeout = ?ROOM_DRAIN_TIMEOUT,
+                "room attempt did not stop within the shutdown budget"
+            );
         }
     }
 }

@@ -242,6 +242,17 @@ impl Drop for DesktopLifecycle {
     }
 }
 
+async fn join_reporter(reporter: tokio::task::JoinHandle<()>) {
+    match tokio::time::timeout(REPORTER_STOP_TIMEOUT, reporter).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => tracing::error!(%error, "desktop event diagnostics reporter failed"),
+        Err(_) => tracing::warn!(
+            timeout = ?REPORTER_STOP_TIMEOUT,
+            "desktop event diagnostics reporter did not stop within the shutdown budget"
+        ),
+    }
+}
+
 fn join_accounts(thread: Option<JoinHandle<()>>) {
     let Some(thread) = thread else {
         return;
@@ -334,18 +345,7 @@ impl Dispatch {
             let shutdown = notification(Stage::Shutdown, StageStatus::Closing);
             let _ = drain_bus.close_with(shutdown);
             drain_bus.shutdown().await;
-            match tokio::time::timeout(REPORTER_STOP_TIMEOUT, reporter).await {
-                Ok(Ok(())) => {}
-                Ok(Err(error)) => {
-                    tracing::error!(%error, "desktop event diagnostics reporter failed");
-                }
-                Err(_) => {
-                    tracing::warn!(
-                        timeout = ?REPORTER_STOP_TIMEOUT,
-                        "desktop event diagnostics reporter did not stop within the shutdown budget"
-                    );
-                }
-            }
+            join_reporter(reporter).await;
             instrumentation_reporter.abort();
         });
         after_flush(&bus);
