@@ -116,7 +116,7 @@ impl LoaderCapabilities {
     }
 
     /// The names of the declared capabilities, for diagnostics.
-    fn names(self) -> Vec<&'static str> {
+    fn names(self) -> impl Iterator<Item = &'static str> {
         const NAMED: [(LoaderCapabilities, &str); 5] = [
             (LoaderCapabilities::METADATA_NETWORK, "metadata-network"),
             (LoaderCapabilities::INSTALLER_DOWNLOAD, "installer-download"),
@@ -129,19 +129,22 @@ impl LoaderCapabilities {
         ];
         NAMED
             .into_iter()
-            .filter(|(capability, _)| self.contains(*capability))
+            .filter(move |(capability, _)| self.contains(*capability))
             .map(|(_, name)| name)
-            .collect()
     }
 }
 
 impl fmt::Display for LoaderCapabilities {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let names = self.names();
-        if names.is_empty() {
+        let mut names = self.names();
+        let Some(first) = names.next() else {
             return formatter.write_str("none");
+        };
+        formatter.write_str(first)?;
+        for name in names {
+            write!(formatter, ", {name}")?;
         }
-        formatter.write_str(&names.join(", "))
+        Ok(())
     }
 }
 

@@ -66,7 +66,7 @@ pub fn loader_availability(kind: LoaderKind) -> LoaderAvailability {
     }
 }
 
-/// Returns the adapter's capabilities, or the typed error a caller maps.
+/// Rejects adapters whose declared capabilities are unavailable in this build.
 pub fn supports(kind: LoaderKind) -> Result<LoaderCapabilities, LoaderError> {
     let capabilities = axlauncher_loader::capabilities(kind)?;
     let missing = capabilities.uncovered_by(PROVIDED);

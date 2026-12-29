@@ -160,7 +160,7 @@ folder; Minecraft variants are relative to the root of a native Minecraft tree.
 | `ManagedFile::MinecraftStagedInputs` | `AXLauncher/staging/inputs` | native Minecraft tree |
 | `ManagedFile::MinecraftUpgradePayload` | `pack-payload` | private native version stage |
 | `ManagedFile::MinecraftVanillaInput` | `AXLauncher/staging/inputs/vanilla.json` | native Minecraft tree |
-| `ManagedFile::MinecraftLoaderInput` | `AXLauncher/staging/inputs/loader.json` | native Minecraft tree |
+| `ManagedFile::MinecraftLoaderVersion` | `AXLauncher/staging/inputs/loader.json` | native Minecraft tree, assembled loader version awaiting publication |
 | `ManagedFile::MinecraftInstanceSettings` | `AXLauncher/instance.json` | native Minecraft tree |
 | `ManagedFile::MinecraftPackLock` | `AXLauncher/pack-lock.json` | isolated Minecraft version |
 | `ManagedFile::MinecraftProcessorIncomplete` | `AXLauncher/processors-incomplete` | native Minecraft tree |
