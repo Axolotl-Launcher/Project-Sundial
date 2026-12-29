@@ -65,6 +65,8 @@ with a reason for any item that does not apply.
 - [ ] Confirmed every item in the Feature flag and compatibility branch checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
 - [ ] Confirmed every item in the Hot-path performance checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
 - [ ] Confirmed every item in the UI consistency checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Cache and disk I/O checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Unsafe memory checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
 - [ ] The change stays inside existing crate ownership, or the boundary change was agreed and `.agents/docs/crates.md` is updated
 - [ ] User-visible behaviour changes update `.github/docs/feature-inventory.md`
 - [ ] New `#[compat]` branches state `reason` and `remove_when`

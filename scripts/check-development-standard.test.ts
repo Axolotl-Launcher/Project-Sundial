@@ -99,6 +99,18 @@ const STANDARD_DOC = [
   "- [ ] Give selected, unselected, hover, and pressed independent color tokens in both themes.",
   "- [ ] Keep navigation, labels, and buttons untruncated in Chinese and English.",
   "- [ ] Include 640 px and 1128 px screenshots in Chinese and English or explain the gap.",
+  "## Cache and disk I/O checklist",
+  "- [ ] Give every cache a cleanup measure and register cache cleanup limits in config/parameters.toml.",
+  "- [ ] Verify reusability before trusting disk I/O data and release any non-reusable file.",
+  "- [ ] Sweep abandoned and partial data outside the normal eviction path.",
+  "- [ ] Record reuse and cleanup outcomes without logging raw paths.",
+  "- [ ] Test that a corrupt or expired entry is rejected and released.",
+  "## Unsafe memory checklist",
+  "- [ ] Document the safety invariant of every unsafe memory call and validate every pointer.",
+  "- [ ] Check lengths and offsets against overflow before allocation or copy.",
+  "- [ ] Pair raw constructors and drops to prevent a memory leak on every exit path.",
+  "- [ ] Guard destructive free, unmap, and overwrite operations against double free and use-after-free.",
+  "- [ ] Keep unsafe code inside the allowlisted owner files and update the policy test and ratchet.",
 ].join("\n");
 
 const CHECKLIST_NAMES = [
@@ -115,6 +127,8 @@ const CHECKLIST_NAMES = [
   "Feature flag and compatibility branch",
   "Hot-path performance",
   "UI consistency",
+  "Cache and disk I/O",
+  "Unsafe memory",
 ] as const;
 
 function gate(name: string): string {
@@ -184,6 +198,17 @@ void test("requires the N/A reason wording", () => {
   files[STANDARD_PATH] = STANDARD_DOC.replaceAll("N/A: <reason>", "N/A");
   const report = check(files);
   assert.ok(hasProblem(report, "missing required term `N/A: <reason>`"));
+});
+
+void test("requires the cache cleanup and unsafe memory vocabulary", () => {
+  const files = baseFiles();
+  files[STANDARD_PATH] = STANDARD_DOC.replaceAll("reusability", "reuse")
+    .replaceAll("pointer", "address")
+    .replaceAll("destructive", "careful");
+  const report = check(files);
+  assert.ok(hasProblem(report, "missing required term `reusability`"));
+  assert.ok(hasProblem(report, "missing required term `pointer`"));
+  assert.ok(hasProblem(report, "missing required term `destructive`"));
 });
 
 void test("reports a missing PR template gate", () => {

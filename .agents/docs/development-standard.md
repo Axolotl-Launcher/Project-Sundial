@@ -4,7 +4,7 @@
 
 This is the repository-wide development standard for every implementation PR.
 It applies to every change, not only to changes that touch a desktop service or
-an observability file. This document currently has 13 checklists. All of them
+an observability file. This document currently has 15 checklists. All of them
 apply to every implementation PR: confirm every checklist item by item, and
 write `N/A: <reason>` for any item that does not apply.
 
@@ -220,3 +220,42 @@ visual language.
 - [ ] Selected, unselected, hover, and pressed each have an independent color token; the hover color for a selected item must not equal the hover color for an unselected item; verify both light and dark themes, and keep a shape or font-weight difference when state is not conveyed by color alone.
 - [ ] Navigation, labels, and buttons do not truncate in Chinese or English; long text wraps or abbreviates first.
 - [ ] The PR includes 640 px and 1128 px screenshots in Chinese and English, or explains why visual inspection is unavailable (consistent with `.agents/docs/skills.md`).
+
+## Cache and disk I/O checklist
+
+Every cache and every disk read or write must have a cleanup measure and must
+verify that existing data is reusable before using it. Data that is not
+reusable is released instead of left on disk or in memory. The managed paths
+and eviction rules in [filesystem-paths.md](filesystem-paths.md) and the
+parameter registry in [configuration.md](configuration.md) apply.
+
+- [ ] Every new or changed cache (memory, on-disk, index, decoded image, extracted runtime, or provider metadata) has an explicit cleanup measure: a size, count, or age bound with an eviction policy, an idle or expiry timeout, and a clear or invalidate path that runs on cancel, shutdown, and terminal. No cache is added without one.
+- [ ] Every cache capacity, entry limit, TTL, sweep interval, and retention size is a named parameter registered in `config/parameters.toml`; no cache relies on an unbounded map, directory, or default.
+- [ ] Every disk I/O path verifies whether its data is reusable before reading or trusting it: existence, size, digest or content check, schema or format version, and ownership or freshness as applicable. A file is never treated as valid only because its path exists.
+- [ ] Data that fails the reusability check is released: delete or replace the stale, corrupt, partial, expired, or mismatched file, drop its index entry and reservation, and release its lock and file handle before the next attempt; unreusable data must not accumulate on disk or stay referenced in memory.
+- [ ] The cache cleanup also covers abandoned, partial, orphaned, and expired data outside the normal eviction path: sweep partial downloads and staging directories, prune missing or invalid index entries, and skip locked files without deleting another writer's active data as described in [filesystem-paths.md](filesystem-paths.md).
+- [ ] Cache cleanup and reuse decisions run on the owner's bounded budget and never block a hot path or a higher-level event; sweeps and evictions are bounded, cancellable, and use deadlines from `config/parameters.toml`.
+- [ ] Cache or on-disk format changes have an explicit schema version and invalidate older entries instead of reading them with the new layout, consistent with the Persistence and migration checklist.
+- [ ] Cache and disk-I/O paths record reuse and cleanup outcomes through the existing observability facilities (hit, miss, rejected and released entries or bytes, bounded `error_kind`) without logging raw paths, URLs, or credentials.
+- [ ] Tests cover reuse and cleanup: a corrupt, stale, expired, or wrong-version entry is rejected and released, an interrupted write leaves no reusable partial data, a full cache evicts, and cleanup releases locks, handles, reservations, and index entries.
+- [ ] The PR description lists every cache added or changed with its cleanup measure, and how each changed disk I/O path decides reusability and releases what it cannot reuse.
+
+## Unsafe memory checklist
+
+`unsafe_code` is denied throughout the workspace; the only exceptions are the
+verified image loader, contained processor trees, game process-tree containment
+in launch, and native game-window enumeration and close requests in
+`game_window`, checked by a policy test and described in
+[crates.md](crates.md). Every unsafe memory call must validate its pointers and
+must not leak, overflow, or corrupt memory.
+
+- [ ] Every `unsafe` block or `unsafe fn` added or changed documents its safety invariant: which pointers are non-null, aligned, initialized, live for the call, and non-aliasing, and which lengths, capacities, and bounds the caller must uphold. No unsafe memory call is added without this contract.
+- [ ] Every raw pointer is validated before it is dereferenced or passed to an unsafe call: non-null, correctly aligned, inside the allocation or slice bounds, initialized for its type, and not mutably aliased; pointer arithmetic and offsets are checked with `checked_add`, `checked_mul`, or equivalent before use. Pointers from FFI, callbacks, buffers, or decoded images are untrusted until validated.
+- [ ] Every length, count, stride, offset, and capacity crossing an unsafe boundary is checked against the real buffer size with checked arithmetic; overflow, truncation, and multiplication overflow are rejected with a bounded error before allocation or copy, and allocation sizes use `try_reserve` or checked math.
+- [ ] Ownership and lifetime across the unsafe boundary are explicit: borrowed pointers do not outlive their owner, `Box::from_raw`, `Vec::from_raw_parts`, and `ManuallyDrop` are paired exactly once with their constructor or drop, and no allocation, mapping, file descriptor, handle, callback, or thread is leaked on success, error, cancel, or panic paths.
+- [ ] The destructive operations (free, unmap, deallocate, close, drop-in-place, mutation through a raw pointer, buffer overwrite) are guarded against double free, use-after-free, out-of-bounds write, and corrupting overwrite; shared mutable state is never mutated while another reference is live.
+- [ ] Every unsafe call releases the resources it owns on all exits, including early returns and panics, through RAII or drop guards, and long-running services have no per-call memory leak; tests or leak checks verify cleanup where practical.
+- [ ] Unsafe code stays inside the exact owner files and functions listed by the policy test and [crates.md](crates.md); a new `unsafe` block, `#[allow(unsafe_code)]`, FFI shim, or vendored patch updates the policy test, the ratchet baseline, and the owner documentation, and an existing exception is never widened silently.
+- [ ] Unsafe paths have focused tests for valid input, null, unaligned, and out-of-bounds pointers, overflowing lengths, error and panic cleanup, and repeated open and close; any invariant assertion states why it is safe.
+- [ ] The unsafe ratchet counters (`unsafe_blocks`, `unsafe_code_tokens`, `unsafe_attributes`, `unsafe_allowlist_entries`) do not increase without an explained, reviewed need; `cargo clippy` and the unsafe policy test pass.
+- [ ] The PR description lists every unsafe memory call added or changed, its pointer validation, its cleanup path, and the safety invariant it relies on.

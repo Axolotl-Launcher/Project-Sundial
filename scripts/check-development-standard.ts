@@ -65,6 +65,15 @@ const REQUIRED_TERMS = [
   "path traversal",
   "remove_when",
   "hot path",
+  "cache cleanup",
+  "disk I/O",
+  "reusability",
+  "reusable",
+  "unsafe memory",
+  "pointer",
+  "memory leak",
+  "overflow",
+  "destructive",
 ] as const;
 
 export interface StandardReport {
