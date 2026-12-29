@@ -80,6 +80,13 @@ const STANDARD_DOC = [
   "- [ ] Use fixtures instead of real networks, accounts, or credentials.",
   "- [ ] Record run and unrun tests with reasons in the PR Testing section.",
   "- [ ] Name tests and assertions for observable behavior and bounded waits.",
+  "## Code comments and tests checklist",
+  "- [ ] Program code must contain no comments; only mandatory SPDX licence headers and machine directives are allowed.",
+  "- [ ] Express intent through names, types, and structure, and keep rationale in commits, PRs, or documentation.",
+  "- [ ] Every behavior change has independent positive and negative tests that fail when the behavior changes.",
+  "- [ ] Tests assert observable behavior and can run alone without sharing state.",
+  "- [ ] Remove explanatory comments from changed program code instead of updating them.",
+  "- [ ] The previous comment guidance and comment_policy.rs are superseded by this checklist.",
   "## Feature flag and compatibility branch checklist",
   "- [ ] Give every flag and #[compat] branch a reason, remove_when, owner, and default.",
   "- [ ] Register flag defaults in config/parameters.toml.",
@@ -125,6 +132,7 @@ const CHECKLIST_NAMES = [
   "Persistence and migration",
   "Security boundary",
   "Tests and reproduction",
+  "Code comments and tests",
   "Feature flag and compatibility branch",
   "Hot-path performance",
   "UI consistency",
@@ -214,6 +222,24 @@ void test("requires the cache cleanup, unsafe memory, and resident page vocabula
   assert.ok(hasProblem(report, "missing required term `destructive`"));
   assert.ok(hasProblem(report, "missing required term `whitelisted URL page`"));
   assert.ok(hasProblem(report, "missing required term `destruction timer`"));
+});
+
+void test("requires the code comment and behavior test vocabulary", () => {
+  const files = baseFiles();
+  files[STANDARD_PATH] = STANDARD_DOC.replaceAll(
+    "Program code must contain no comments",
+    "Source files should avoid remarks",
+  )
+    .replaceAll("program code", "source text")
+    .replaceAll("positive and negative tests", "behavior tests")
+    .replaceAll("comment_policy.rs", "comment policy")
+    .replaceAll("superseded", "replaced");
+  const report = check(files);
+  assert.ok(hasProblem(report, "missing required term `program code`"));
+  assert.ok(hasProblem(report, "missing required term `no comments`"));
+  assert.ok(hasProblem(report, "missing required term `positive and negative tests`"));
+  assert.ok(hasProblem(report, "missing required term `comment_policy.rs`"));
+  assert.ok(hasProblem(report, "missing required term `superseded`"));
 });
 
 void test("reports a missing PR template gate", () => {

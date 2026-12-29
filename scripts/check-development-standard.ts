@@ -1,7 +1,5 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
-// Enforces the repository-wide development standard document, its PR template
-// gates, and the links that make the standard discoverable.
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -76,6 +74,11 @@ const REQUIRED_TERMS = [
   "destructive",
   "whitelisted URL page",
   "destruction timer",
+  "no comments",
+  "program code",
+  "positive and negative tests",
+  "comment_policy.rs",
+  "superseded",
 ] as const;
 
 export interface StandardReport {

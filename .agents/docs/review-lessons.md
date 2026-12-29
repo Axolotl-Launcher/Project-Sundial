@@ -9,7 +9,7 @@ to go (swallowed errors, lost logs, unbounded queues). This page turns those
 findings into rules an author checks before requesting review and a reviewer
 cites in a comment.
 
-Each rule has a stable identifier, `P-01` to `P-21`, and clauses marked
+Each rule has a stable identifier, `P-01` to `P-22`, and clauses marked
 **MUST** or **SHOULD** with the means that enforces them: a type, a hook, a
 test or review. The identifier is for citation, not priority. Where an owning
 document already defines the contract, that document stays authoritative and
@@ -113,7 +113,8 @@ rejected and not downgraded.
   old data is readable before and after the migration.
 - **SHOULD**. One document format has one definition (a single schema source),
   never two copies that drift apart. A contract schema reserved for a later
-  phase says "no consumer yet" in its document and in a code comment.
+  phase says "no consumer yet" in its document and is covered by a test that
+  asserts the reservation has no consumer yet.
 
 Seen in #116, #196, #43, #45, #34, #78. Owning documents: the Persistence and
 migration checklist in [development-standard.md](development-standard.md) and
@@ -254,6 +255,10 @@ with both a case that passes and a case that must fail.
 - **MUST**. Rule input parsing covers the legal writing variants: multi-line
   forms, comments, macros, inline tables and different quoting. Input the rule
   cannot parse counts as rejected, never as passing.
+- **MUST** (tests). Every behavior change ships with independent positive and
+  negative tests: one case proves the expected behavior and one proves the
+  rejected, invalid, or opposite case. Tests are the specification for the
+  behavior; see P-22.
 - **SHOULD**. A test exemption lists its reason and scope case by case; no
   blanket exemption by directory or depth. Assertions on behavior come before
   assertions on strings.
@@ -313,6 +318,8 @@ rather than left behind.
   constants registered in [`config/parameters.toml`](../../config/parameters.toml).
   `clippy::dead_code` and unused exports are denied in CI; ESLint runs with
   `--max-warnings=0`.
+- **MUST** (review). Program code contains no comments; behavior is protected
+  by independent positive and negative tests rather than comments. See P-22.
 - **SHOULD**. A new `pub` item has a caller or a test, otherwise it is not
   exported. The same decision logic written twice becomes a named function.
 
@@ -380,19 +387,20 @@ checklist in [development-standard.md](development-standard.md).
 
 ### P-18 Documentation and commits
 
-Code, comments, documents and release notes change in the same commit. A
-constant, default or behaviour description that disagrees with the
-implementation is a defect.
+Code, documents and release notes change in the same commit. Program code
+carries no comments (P-22). A constant, default or behaviour description that
+disagrees with the implementation is a defect.
 
 - **MUST** (hook). Commit messages pass the repository's commit checks
   (`scripts/check-commit-subject.ts` and `scripts/check-commit-message.ts`):
   Conventional Commit type whitelist, scope and spelling, plus
   `Signed-off-by:` and `Assisted-by:` trailers. Missing trailers reject the
   merge.
-- **MUST** (review). The same commit updates affected comments, documents and
-  release notes: a changed constant updates the value in its comment, a changed
-  behaviour updates the document that describes it, and a renamed log field
-  updates the document and any probe that names it.
+- **MUST** (review). The same commit updates affected documents and release
+  notes: a changed constant updates the owning document that describes it, a
+  changed behaviour updates the document that describes it, and a renamed log
+  field updates the document and any probe that names it. Program code contains
+  no comments to update.
 - **SHOULD**. Contributor-facing documentation (skills, guides) states when to
   use it and when not to, not only the steps.
 
@@ -429,7 +437,7 @@ phase.
 - **SHOULD**. A compatibility alias carries
   `#[compat(reason = "...", remove_when = "...")]` (or `#[compat_scope]`), and a
   reserved schema states its phase and enable condition in the documentation and
-  a code comment.
+  a test that asserts the phase or enable condition.
 
 Seen in #14, #34, #32, #64, #94, #116. Owning documents: [crates.md](crates.md)
 and `pnpm architecture`.
@@ -448,6 +456,39 @@ ceiling change is reviewed on its own.
 Seen in #91, #92, #75. Owning documents: the Verification section of
 [AGENTS.md](../../AGENTS.md), [`tests/ci-ratchet.toml`](../../tests/ci-ratchet.toml)
 and [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
+## E. Code comments and behavior tests
+
+### P-22 Code comments and behavior tests
+
+Program code contains no comments. Behavior changes are protected by
+independent positive and negative tests instead of comments that describe what
+the code is supposed to do.
+
+- **MUST** (review and hook). Program code contains no comments: no explanatory,
+  time-sensitive, to-do, commented-out, or function- or method-bound comments.
+  Only mandatory SPDX licence headers and machine-readable directives required
+  by the build or linter are allowed; they are not explanatory comments. Intent
+  is expressed through names, types, parameters, and structure, and rationale
+  belongs in the commit message, PR description, or owning document.
+- **MUST** (tests). Every new or changed behavior has independent positive and
+  negative tests: at least one test asserts the expected behavior and at least
+  one asserts the rejected, invalid, or opposite case. Each test sets up its
+  own state, can run alone, and fails when the behavior changes.
+- **SHOULD**. A changed program file removes explanatory comments it touches
+  instead of updating them, and moves any requirement carried by a comment into
+  a type, a test, or the owning document.
+
+This rule supersedes the earlier guidance that comments explain only non-obvious
+reasons in [AGENTS.md](../../AGENTS.md), the comment guidance in
+[zed-rules.md](zed-rules.md), and the policy in
+[comment_policy.rs](../../tests/tests/policy/comment_policy.rs). Those references
+remain until a separate Rust change rewrites or removes them; this rule and the
+Code comments and tests checklist in [development-standard.md](development-standard.md)
+take precedence.
+
+Recorded in #258. Owning documents: the Code comments and tests checklist in
+[development-standard.md](development-standard.md) and [AGENTS.md](../../AGENTS.md).
 
 ## Adjudicated review rulings
 

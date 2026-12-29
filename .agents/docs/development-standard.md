@@ -4,7 +4,7 @@
 
 This is the repository-wide development standard for every implementation PR.
 It applies to every change, not only to changes that touch a desktop service or
-an observability file. This document currently has 15 checklists. All of them
+an observability file. This document currently has 16 checklists. All of them
 apply to every implementation PR: confirm every checklist item by item, and
 write `N/A: <reason>` for any item that does not apply.
 
@@ -20,9 +20,11 @@ payloads and diagnostics to carry only opaque identities, typed state and
 bounded failure reasons. [configuration.md](configuration.md) defines the
 parameter registry. [filesystem-paths.md](filesystem-paths.md) defines the
 functional log directories. [lifecycle.md](lifecycle.md) defines the desktop
-lifecycle registry and its hooks. No existing document contradicts this
-standard; this document adds the per-PR confirmation checklists and the rules
-they enforce.
+lifecycle registry and its hooks. Existing documents keep their contracts.
+Where an older document still states the previous comment guidance, the Code
+comments and tests checklist and P-22 in
+[review-lessons.md](review-lessons.md) take precedence until a separate change
+updates that document.
 
 ## Lifecycle checklist
 
@@ -192,6 +194,34 @@ result.
 - [ ] The PR Testing section lists every command actually run and its real result; any test not run states why.
 - [ ] Tests avoid fixed sleeps and use bounded waits or explicit synchronization for timing-sensitive behavior.
 - [ ] Regression tests keep the reproduction case alongside the fix so the bug cannot return silently.
+
+## Code comments and tests checklist
+
+Program code must contain no comments. Do not write explanatory, time-sensitive,
+to-do, commented-out, or function- or method-bound comments into program code,
+because a later behavior change can leave the comment stale. Express intent
+through names, types, parameters, and structure, and record rationale in the
+commit message, PR description, or owning document. Behavior is guaranteed by
+independent positive and negative tests, not by comments.
+
+Only mandatory SPDX licence headers and machine-readable directives required by
+the build or linter are allowed in program code; they are not explanatory
+comments. This rule supersedes the earlier guidance in `AGENTS.md` that
+comments explain only non-obvious reasons, the comment guidance in
+`.agents/docs/zed-rules.md`, and the policy in
+`tests/tests/policy/comment_policy.rs`. Those references remain until a
+separate Rust change rewrites or removes them; this checklist and P-22 in
+[review-lessons.md](review-lessons.md) take precedence.
+
+- [ ] Program code must contain no comments: remove explanatory, time-sensitive, to-do, commented-out, and function- or method-bound comments; only mandatory SPDX licence headers and machine-readable directives required by the build or linter are allowed.
+- [ ] Intent is expressed through names, types, parameters, and structure, and rationale for a change or a non-obvious decision lives in the commit message, PR description, or owning document rather than in a program-code comment.
+- [ ] Every new or changed behavior has independent positive and negative tests: at least one test proves the expected behavior and at least one proves the rejected, invalid, or opposite case, and each test fails when the behavior changes.
+- [ ] Positive and negative tests are independent: each test sets up its own state, can run alone, and fails for its own assertion rather than because a shared setup or fixture was omitted.
+- [ ] Tests assert observable behavior through public or boundary outcomes rather than implementation details, and do not rely on comments to describe the expected behavior.
+- [ ] A requirement currently carried by a comment is moved into a type, a test, or the owning document in the same change, and the comment is deleted instead of updated.
+- [ ] Existing explanatory comments in changed program code are removed in the same change; the change does not add new comments, and the only exception is the mandatory SPDX licence header.
+- [ ] The earlier "comments focused on non-obvious reasons" guidance in `AGENTS.md`, the comment guidance in `.agents/docs/zed-rules.md`, and `tests/tests/policy/comment_policy.rs` are superseded by this checklist and P-22 in [review-lessons.md](review-lessons.md); they stay until a separate Rust change rewrites or removes them.
+- [ ] The PR description lists the positive and negative tests added or updated for each behavior change, or explains why a positive or negative case is not applicable.
 
 ## Feature flag and compatibility branch checklist
 
