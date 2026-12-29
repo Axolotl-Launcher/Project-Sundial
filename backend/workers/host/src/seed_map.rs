@@ -3,7 +3,11 @@
 
 //! Cubiomes uses the same verified image and request lifetime as other workers.
 
+mod scope;
+pub use scope::QueryScope;
+
 use crate::{Event, Image, Service, WorkerKind};
+use axlauncher_observability::{Metrics, OperationGuard, Outcome, metric};
 use axlauncher_storage::{DataDir, WorkerLibrary};
 use std::{path::PathBuf, sync::OnceLock};
 
@@ -85,12 +89,37 @@ impl Renderer {
         })
     }
 
+    async fn traced(
+        &self,
+        data: &DataDir,
+        command: impl serde::Serialize,
+        parent: &QueryScope,
+    ) -> Result<Reply, String> {
+        let trace = parent.trace.child();
+        let guard = OperationGuard::new("seed_map.worker", trace).cancellable();
+        let result = match self.worker.request_traced(data, command, Some(trace)) {
+            Ok(request) => receive(request).await,
+            Err(error) => Err(error),
+        };
+        Metrics::global()
+            .histogram(metric::WORKER_REQUEST_DURATION)
+            .observe(guard.elapsed());
+        if result.is_ok() {
+            guard.success();
+        } else {
+            guard.record_error("worker_unavailable");
+            guard.finish(Outcome::Failure);
+        }
+        result
+    }
+
     pub async fn details(
         &self,
         data: &DataDir,
         command: serde_json::Value,
+        parent: &QueryScope,
     ) -> Result<serde_json::Value, String> {
-        match receive(self.worker.request(data, command)?).await? {
+        match self.traced(data, command, parent).await? {
             Reply::Details { details } => Ok(details),
             _ => Err("Expected structure details".into()),
         }
@@ -108,14 +137,38 @@ impl Renderer {
         }
     }
 
+    pub async fn call_traced(
+        &self,
+        data: &DataDir,
+        command: serde_json::Value,
+        parent: &QueryScope,
+    ) -> Result<serde_json::Value, String> {
+        match self.traced(data, command, parent).await? {
+            Reply::Result { result } => Ok(result),
+            _ => Err("Expected a seed map result".into()),
+        }
+    }
+
     /// Each tile carries interleaved red, green, blue and biome ID bytes.
     pub async fn render(
         &self,
         data: &DataDir,
         tile: Tile,
     ) -> Result<(Vec<u8>, Vec<[i32; 4]>), String> {
-        let Reply::Tile { pixels, markers } = receive(self.worker.request(data, tile)?).await?
-        else {
+        self.render_traced(data, tile, None).await
+    }
+
+    pub async fn render_traced(
+        &self,
+        data: &DataDir,
+        tile: Tile,
+        parent: Option<&QueryScope>,
+    ) -> Result<(Vec<u8>, Vec<[i32; 4]>), String> {
+        let reply = match parent {
+            Some(parent) => self.traced(data, tile, parent).await?,
+            None => receive(self.worker.request(data, tile)?).await?,
+        };
+        let Reply::Tile { pixels, markers } = reply else {
             return Err("Expected a map tile".into());
         };
         Ok((

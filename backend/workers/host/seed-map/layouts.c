@@ -163,7 +163,7 @@ void layout_attributes(cJSON *value, const Piece *piece, int type) {
         cJSON_AddNumberToObject(value, "mirror", getMansionMirror(piece));
         cJSON_AddStringToObject(value, "role", roles[piece->type]);
         cJSON_AddNumberToObject(value, "floor", piece->depth + 1);
-    } else if (type == Outpost && !strcmp(piece->name, "pillager_outpost/watchtower")) {
+    } else if (type == Outpost && piece->name && !strcmp(piece->name, "pillager_outpost/watchtower")) {
         // Keep the sparse overlay in ascending world Y, Z, X order.
         cJSON *overlay = cJSON_AddArrayToObject(value, "overgrowth");
         int index = 0;

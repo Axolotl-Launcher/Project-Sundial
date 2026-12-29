@@ -29,6 +29,13 @@ pub(super) fn nearby(renderer: &Renderer, data: &DataRoot) {
         );
     }
 
+    // Stop a live search between two regions. The same lane must accept the
+    // next search, with no leaked results or dependency on the abandoned plan.
+    let mut cancelled = NearbySearch::new(Feature::Mansion, [0; 2], 16384);
+    run(renderer.scan_nearby(data, world, &mut cancelled)).unwrap();
+    assert!(cancelled.next_region().is_some());
+    drop(cancelled);
+
     for (kind, radius, nearest) in [
         (Feature::Outpost, 1024, Some([272, -960])),
         (Feature::TrailRuins, 1024, None),
@@ -38,10 +45,8 @@ pub(super) fn nearby(renderer: &Renderer, data: &DataRoot) {
         (Feature::Mansion, 16384, Some([4656, 7056])),
     ] {
         let mut query = NearbySearch::new(kind, [0; 2], radius);
-        while let Some(region) = query.next_region() {
-            let starts =
-                run(renderer.structures_in(data, world, region, query.bounds(), &[kind])).unwrap();
-            query.accept(&starts);
+        while query.next_region().is_some() {
+            run(renderer.scan_nearby(data, world, &mut query)).unwrap();
         }
         assert_eq!(query.hits().first().map(|m| m.at), nearest, "{kind:?}");
     }

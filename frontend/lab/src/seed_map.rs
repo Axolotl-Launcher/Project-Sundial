@@ -59,6 +59,7 @@ mod profiles;
 mod rows;
 #[path = "seed_map/canvas/rulers.rs"]
 mod rulers;
+mod session;
 #[path = "seed_map/overlays/settings.rs"]
 mod settings;
 #[path = "seed_map/canvas/sharp.rs"]
@@ -179,6 +180,16 @@ enum Pick {
     Ore(ores::Hit),
 }
 
+fn query_message(error: axlauncher_core::desktop::seed_map::QueryError) -> &'static str {
+    use axlauncher_core::desktop::seed_map::QueryError;
+    match error {
+        QueryError::InvalidInput => "seed-map.query.invalid-input",
+        QueryError::Unavailable => "seed-map.query.unavailable",
+        QueryError::MissingLoot => "seed-map.query.missing-loot",
+        QueryError::InvalidReply => "seed-map.query.invalid-reply",
+    }
+}
+
 impl SeedMap {
     /// Whether the split shows a side pane: structure details or area analysis.
     fn side_open(&self) -> bool {
@@ -292,50 +303,6 @@ impl SeedMap {
             items_loading: None,
             focus: cx.focus_handle(),
         }
-    }
-
-    pub(super) fn open(&mut self, root: Option<DataRoot>, cx: &mut Context<'_, Self>) {
-        self.root = root;
-        self.hold_workers();
-        self.load_history(cx);
-        self.load_icons(cx);
-        if self.surface_mode == Mode::Ores || self.side_open() {
-            self.load_items(cx);
-        }
-        if self.world.is_none() || self.error.is_some() {
-            self.generate(cx);
-        } else {
-            self.refresh(cx);
-        }
-    }
-
-    pub(super) fn close(&mut self, cx: &mut Context<'_, Self>) {
-        self.chrome.nearby = panels::Nearby::default();
-        self.cancel_analysis(cx);
-        self.root = None;
-        self.underground = None;
-        self.layouts = layouts::MapLayouts::default();
-        self.leases.clear();
-        self.tiles.clear(cx);
-        self.request_sharp(cx);
-        self.ores.release();
-        self.release_items(cx);
-        self.release_icons(cx);
-        self.drag = None;
-        self.pointer = None;
-        self.motion = None;
-    }
-
-    pub(super) fn refresh_language(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.refresh_configuration_labels(window, cx);
-        self.chrome.nearby.refresh_labels(window, cx);
-        cx.notify();
-        let Some(inspector) = &self.details else {
-            return;
-        };
-        inspector.update(cx, |inspector, cx| {
-            inspector.refresh_loot_labels(window, cx)
-        });
     }
 
     fn generate(&mut self, cx: &mut Context<'_, Self>) {

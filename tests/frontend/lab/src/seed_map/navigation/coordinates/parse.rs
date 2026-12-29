@@ -4,6 +4,13 @@
 use super::*;
 
 #[test]
+fn paste_limit_counts_bytes_after_trimming_and_before_normalization() {
+    let padding = " ".repeat(PASTE_LIMIT - "−1 2".len());
+    assert_eq!(pasted(&format!("  −1{padding} 2  ")).unwrap().at, [-1, 2]);
+    assert!(pasted(&format!("−1{padding}  2")).is_none());
+}
+
+#[test]
 fn copied_positions_cover_paired_axes_debug_text_and_unknown_height() {
     for text in [
         "−14，43",

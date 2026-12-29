@@ -3,7 +3,11 @@
 
 //! Cubiomes piece bounds and versioned structure template placement.
 
-use super::{DataDir, Feature, Marker, Renderer, World, assets};
+use super::{
+    DataDir, Feature, Marker, Renderer, World, assets,
+    query::{Query, QueryError},
+};
+use axlauncher_worker::seed_map::QueryScope;
 use material::{Material, color, place_block};
 use native::{Native, Pack, Piece, Position, Template};
 use std::{collections::HashMap, io::Read};
@@ -73,16 +77,28 @@ impl Renderer {
         root: &DataDir,
         world: World,
         marker: Marker,
-    ) -> Result<Layout, String> {
-        let native = self.native(root, world, marker).await?;
+    ) -> Result<Layout, QueryError> {
+        let query = Query::start("seed_map.structure");
+        let result = self.layout(root, world, marker, &query.scope).await;
+        query.resolve(result)
+    }
+
+    async fn layout(
+        &self,
+        root: &DataDir,
+        world: World,
+        marker: Marker,
+        scope: &QueryScope,
+    ) -> Result<Layout, QueryError> {
+        let native = self.native(root, world, marker, scope).await?;
         if marker.kind == Feature::Monument {
-            return monument::assemble(native);
+            monument::assemble(native)
+        } else if marker.kind.has_jigsaw_layout() {
+            jigsaw::assemble(native, world.version)
+        } else {
+            load_pack(marker.kind, world.version).and_then(|pack| assemble(native, marker, pack))
         }
-        if marker.kind.has_jigsaw_layout() {
-            return jigsaw::assemble(native, world.version);
-        }
-        let pack = load_pack(marker.kind, world.version)?;
-        assemble(native, marker, pack)
+        .map_err(|_| QueryError::InvalidReply)
     }
 
     /// Map overlays only need visible boxes, even for multi-storey structures.
@@ -91,12 +107,19 @@ impl Renderer {
         root: &DataDir,
         world: World,
         marker: Marker,
-    ) -> Result<Vec<Part>, String> {
-        if marker.kind.has_jigsaw_layout() || marker.kind == Feature::Monument {
+    ) -> Result<Vec<Part>, QueryError> {
+        let query = Query::start("seed_map.footprints");
+        let result = if marker.kind.has_jigsaw_layout() || marker.kind == Feature::Monument {
             // Keep indices stable between map hit tests and the inspector.
-            return jigsaw::bounds(&self.native(root, world, marker).await?);
-        }
-        Ok(self.structure(root, world, marker).await?.parts)
+            self.native(root, world, marker, &query.scope)
+                .await
+                .and_then(|native| jigsaw::bounds(&native).map_err(|_| QueryError::InvalidReply))
+        } else {
+            self.layout(root, world, marker, &query.scope)
+                .await
+                .map(|layout| layout.parts)
+        };
+        query.resolve(result)
     }
 
     /// Structure facts without placing template blocks, for scans over many structures.
@@ -105,15 +128,29 @@ impl Renderer {
         root: &DataDir,
         world: World,
         marker: Marker,
-    ) -> Result<Insight, String> {
-        let native = self.native(root, world, marker).await?;
-        Ok(Insight::from(native))
+    ) -> Result<Insight, QueryError> {
+        let query = Query::start("seed_map.insight");
+        let result = self
+            .native(root, world, marker, &query.scope)
+            .await
+            .map(Insight::from);
+        query.resolve(result)
     }
 
-    async fn native(&self, root: &DataDir, world: World, marker: Marker) -> Result<Native, String> {
+    async fn native(
+        &self,
+        root: &DataDir,
+        world: World,
+        marker: Marker,
+        scope: &QueryScope,
+    ) -> Result<Native, QueryError> {
         let query = details_query(world, marker);
-        let json = self.0.details(root, query).await?;
-        serde_json::from_value(json).map_err(|e| e.to_string())
+        let json = self
+            .0
+            .details(root, query, scope)
+            .await
+            .map_err(|_| QueryError::Unavailable)?;
+        serde_json::from_value(json).map_err(|_| QueryError::InvalidReply)
     }
 }
 

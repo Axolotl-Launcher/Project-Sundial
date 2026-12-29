@@ -3259,6 +3259,13 @@ value = "Duration::from_secs(1)"
 summary = "Diagnostics timeout for the worker host client."
 
 [[parameter]]
+name = "REQUEST_TIMEOUT"
+owner = "backend/workers/host/src/client/lifetime.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Maximum queue and execution time for a seed map request before the lane drains."
+
+[[parameter]]
 name = "STOP_TIMEOUT"
 owner = "backend/workers/host/src/client/lifetime.rs"
 kind = "duration"
@@ -4048,6 +4055,13 @@ owner = "frontend/lab/src/seed_map/navigation/area.rs"
 kind = "number"
 value = "4."
 summary = "A drag must travel this far before it selects an area instead of opening the marker draft."
+
+[[parameter]]
+name = "PASTE_LIMIT"
+owner = "frontend/lab/src/seed_map/navigation/coordinates/parse.rs"
+kind = "number"
+value = "512"
+summary = "Maximum bytes in a trimmed coordinate pair or teleport command."
 
 [[parameter]]
 name = "WHEEL_LIMIT"

@@ -3,7 +3,10 @@
 
 //! Structure starts inside a block rectangle, found through marker-only map queries.
 
-use super::{DataDir, Feature, InvalidSlice, Layers, Marker, Region, Renderer, TILE_SIZE, World};
+use super::{
+    DataDir, Feature, Layers, Marker, Region, Renderer, TILE_SIZE, World,
+    query::{Query, QueryError},
+};
 
 mod nearby;
 pub use nearby::{NEARBY_RADII, NearbySearch};
@@ -44,16 +47,18 @@ impl Renderer {
         region: Region,
         rect: Rect,
         kinds: &[Feature],
-    ) -> Result<Vec<Marker>, InvalidSlice> {
+    ) -> Result<Vec<Marker>, QueryError> {
         let mut layers = Layers::default();
         for &kind in kinds {
             layers.set(kind, true);
         }
         let world = world.with_layers(layers);
-        let markers = self.markers(root, world, region).await?;
-        Ok(markers
-            .into_iter()
-            .filter(|marker| kinds.contains(&marker.kind) && contains(rect, marker.at))
-            .collect())
+        let query = Query::start("seed_map.structures_in");
+        let markers = self
+            .markers_traced(root, world, region, Some(&query.scope))
+            .await;
+        let mut markers = query.resolve(markers.map_err(QueryError::from))?;
+        markers.retain(|marker| kinds.contains(&marker.kind) && contains(rect, marker.at));
+        Ok(markers)
     }
 }

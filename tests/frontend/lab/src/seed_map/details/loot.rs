@@ -65,8 +65,8 @@ fn fully_cached_results_need_no_worker_and_missing_results_can_be_retried() {
     assert_eq!(restored, [(2, cached)]);
     assert!(restore_order(vec![(3, None)], vec![]).is_err());
     assert_eq!(
-        restore_order(vec![(3, None)], vec![Err("stopped".into())]),
-        Err("stopped".into())
+        restore_order(vec![(3, None)], vec![Err(QueryError::Unavailable)]),
+        Err(QueryError::Unavailable)
     );
 }
 

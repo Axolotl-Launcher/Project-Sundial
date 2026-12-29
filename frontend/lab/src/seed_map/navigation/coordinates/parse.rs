@@ -6,6 +6,9 @@
 use super::Dimension;
 use axlauncher_core::desktop::seed_map::WORLD_LIMIT;
 
+/// Maximum bytes in a trimmed coordinate pair or teleport command.
+const PASTE_LIMIT: usize = 512;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Destination {
     pub at: [i32; 2],
@@ -92,7 +95,7 @@ fn plain(input: &str) -> Option<Destination> {
 
 pub(super) fn pasted(input: &str) -> Option<Destination> {
     let input = input.trim();
-    if input.len() > 512 {
+    if input.len() > PASTE_LIMIT {
         return None;
     }
     let normalized = input.replace('−', "-");

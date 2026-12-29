@@ -12,7 +12,7 @@ use axlauncher_core::desktop::seed_map::structure::{
     Container,
     loot::{Loot, LootItem},
 };
-use axlauncher_core::desktop::seed_map::{Marker, Renderer, World};
+use axlauncher_core::desktop::seed_map::{Marker, QueryError, Renderer, World};
 use axlauncher_ui::{
     App, AppContext, ClipboardItem, Context, IndexPath, SelectEvent, SelectItem, SelectState,
     Window,
@@ -36,7 +36,7 @@ pub(super) struct LootPanel {
     cache: HashMap<u32, Loot>,
     shown: Option<Shown>,
     pub busy: bool,
-    failed: bool,
+    error: Option<QueryError>,
     copied: bool,
     generation: u64,
     job: Option<axlauncher_ui::Task<()>>,
@@ -55,6 +55,14 @@ impl LootPanel {
         self.generation += 1;
         self.job = None;
         self.busy = false;
+    }
+
+    pub(super) fn release(&mut self) {
+        self.cancel_loading();
+        self.preview_job = None;
+        self.cache = HashMap::new();
+        self.shown = None;
+        self.filter.rows = Vec::new();
     }
 
     pub(super) fn loaded(&self) -> bool {
@@ -90,11 +98,11 @@ struct Request {
 struct Reply {
     generation: u64,
     all: bool,
-    results: Result<Vec<(u32, Loot)>, String>,
+    results: Result<Vec<(u32, Loot)>, QueryError>,
 }
 
-async fn fetch(request: Request) -> Result<Vec<(u32, Loot)>, String> {
-    let renderer = Renderer::acquire(0).map_err(|error| format!("{error:?}"))?;
+async fn fetch(request: Request) -> Result<Vec<(u32, Loot)>, QueryError> {
+    let renderer = Renderer::acquire(0)?;
     let fresh = renderer
         .loot_many(
             &request.root,
@@ -109,15 +117,15 @@ async fn fetch(request: Request) -> Result<Vec<(u32, Loot)>, String> {
 /// Preserve the inspector's container order even when only a subset was fetched.
 fn restore_order(
     cached: Vec<(u32, Option<Loot>)>,
-    fresh: Vec<Result<Loot, String>>,
-) -> Result<Vec<(u32, Loot)>, String> {
+    fresh: Vec<Result<Loot, QueryError>>,
+) -> Result<Vec<(u32, Loot)>, QueryError> {
     let mut fresh = fresh.into_iter();
     cached
         .into_iter()
         .map(|(id, cached)| {
             let loot = match cached {
                 Some(loot) => loot,
-                None => fresh.next().ok_or("Missing inventory result")??,
+                None => fresh.next().ok_or(QueryError::InvalidReply)??,
             };
             Ok((id, loot))
         })
@@ -263,7 +271,7 @@ impl Inspector {
             return;
         };
         self.loot.busy = true;
-        self.loot.failed = false;
+        self.loot.error = None;
         self.loot.copied = false;
         self.loot.shown = None;
         let chosen = self.chosen_container(cx);
@@ -295,7 +303,7 @@ impl Inspector {
         }
         let Some((root, world)) = self.source.clone() else {
             self.loot.busy = false;
-            self.loot.failed = true;
+            self.loot.error = Some(QueryError::Unavailable);
             cx.notify();
             return;
         };
@@ -333,8 +341,7 @@ impl Inspector {
         let results = match results {
             Ok(results) => results,
             Err(error) => {
-                tracing::warn!(%error, "Could not predict container loot");
-                self.loot.failed = true;
+                self.loot.error = Some(error);
                 return;
             }
         };
@@ -364,10 +371,7 @@ impl Inspector {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                 self.loot.copied = true;
             }
-            Err(error) => {
-                tracing::warn!(%error, "Could not serialize loot");
-                self.loot.failed = true;
-            }
+            Err(_) => self.loot.error = Some(QueryError::InvalidReply),
         }
         cx.notify();
     }

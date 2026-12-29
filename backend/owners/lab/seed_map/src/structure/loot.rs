@@ -5,7 +5,11 @@
 
 use super::Container;
 pub use super::native::Enchantment;
-use crate::{DataDir, Marker, Renderer, World};
+use crate::{
+    DataDir, Marker, Renderer, World,
+    query::{Query, QueryError},
+};
+use axlauncher_worker::seed_map::QueryScope;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
@@ -75,7 +79,7 @@ fn fixed_loot(container: &Container) -> Loot {
 const LOOT_BATCH: usize = 64;
 
 enum Roll<'a> {
-    Local(Result<Loot, String>),
+    Local(Result<Loot, QueryError>),
     Named {
         name: &'a str,
         seed: &'a str,
@@ -83,7 +87,7 @@ enum Roll<'a> {
     },
 }
 
-fn plan(marker: Marker, container: &Container) -> Roll<'_> {
+fn plan(container: &Container) -> Roll<'_> {
     if !container.fixed.is_empty() {
         return Roll::Local(Ok(fixed_loot(container)));
     }
@@ -102,15 +106,12 @@ fn plan(marker: Marker, container: &Container) -> Roll<'_> {
                 estimated: container.estimated,
             }
         }
-        _ => Roll::Local(Err(format!(
-            "Missing loot data for {:?} container {}",
-            marker.kind, container.id
-        ))),
+        _ => Roll::Local(Err(QueryError::MissingLoot)),
     }
 }
 
-fn decode(value: serde_json::Value, estimated: bool) -> Result<Loot, String> {
-    let mut loot: Loot = serde_json::from_value(value).map_err(|error| error.to_string())?;
+fn decode(value: serde_json::Value, estimated: bool) -> Result<Loot, QueryError> {
+    let mut loot: Loot = serde_json::from_value(value).map_err(|_| QueryError::InvalidReply)?;
     loot.estimated = estimated;
     loot.items = merge(loot.items);
     Ok(loot)
@@ -120,19 +121,19 @@ fn decode(value: serde_json::Value, estimated: bool) -> Result<Loot, String> {
 fn assemble(
     rolls: Vec<Roll<'_>>,
     expected: usize,
-    reply: Result<serde_json::Value, String>,
-) -> Vec<Result<Loot, String>> {
+    reply: Result<serde_json::Value, QueryError>,
+) -> Vec<Result<Loot, QueryError>> {
     let mut named = reply.and_then(|value| match value {
         serde_json::Value::Array(items) if items.len() == expected => Ok(items.into_iter()),
-        _ => Err("Unexpected number of loot results".to_owned()),
+        _ => Err(QueryError::InvalidReply),
     });
     rolls
         .into_iter()
         .map(|roll| match roll {
             Roll::Local(result) => result,
             Roll::Named { estimated, .. } => {
-                let rows = named.as_mut().map_err(|error| error.clone())?;
-                let row = rows.next().ok_or("Missing loot result")?;
+                let rows = named.as_mut().map_err(|error| *error)?;
+                let row = rows.next().ok_or(QueryError::InvalidReply)?;
                 decode(row, estimated)
             }
         })
@@ -145,10 +146,22 @@ impl Renderer {
         &self,
         root: &DataDir,
         world: World,
-        marker: Marker,
+        _marker: Marker,
         container: &Container,
-    ) -> Result<Loot, String> {
-        match plan(marker, container) {
+    ) -> Result<Loot, QueryError> {
+        let query = Query::start("seed_map.loot");
+        let result = self.roll(root, world, &query.scope, container).await;
+        query.resolve(result)
+    }
+
+    async fn roll(
+        &self,
+        root: &DataDir,
+        world: World,
+        scope: &QueryScope,
+        container: &Container,
+    ) -> Result<Loot, QueryError> {
+        match plan(container) {
             Roll::Local(result) => result,
             Roll::Named {
                 name,
@@ -158,7 +171,12 @@ impl Renderer {
                 let mut command = world.command("loot");
                 command["name"] = name.into();
                 command["loot_seed"] = seed.into();
-                decode(self.0.call(root, command).await?, estimated)
+                let value = self
+                    .0
+                    .call_traced(root, command, scope)
+                    .await
+                    .map_err(|_| QueryError::Unavailable)?;
+                decode(value, estimated)
             }
         }
     }
@@ -169,13 +187,19 @@ impl Renderer {
         &self,
         root: &DataDir,
         world: World,
-        marker: Marker,
+        _marker: Marker,
         containers: &[Container],
-    ) -> Vec<Result<Loot, String>> {
+    ) -> Vec<Result<Loot, QueryError>> {
+        let query = Query::start("seed_map.loot_many");
         let mut results = Vec::with_capacity(containers.len());
         for group in containers.chunks(LOOT_BATCH) {
-            results.extend(self.loot_group(root, world, marker, group).await);
+            results.extend(self.loot_group(root, world, &query.scope, group).await);
         }
+        query.finish(
+            results
+                .iter()
+                .find_map(|result| result.as_ref().err().copied()),
+        );
         results
     }
 
@@ -183,13 +207,13 @@ impl Renderer {
         &self,
         root: &DataDir,
         world: World,
-        marker: Marker,
+        scope: &QueryScope,
         group: &[Container],
-    ) -> Vec<Result<Loot, String>> {
+    ) -> Vec<Result<Loot, QueryError>> {
         if let [only] = group {
-            return vec![self.loot(root, world, marker, only).await];
+            return vec![self.roll(root, world, scope, only).await];
         }
-        let rolls = group.iter().map(|c| plan(marker, c)).collect::<Vec<_>>();
+        let rolls = group.iter().map(plan).collect::<Vec<_>>();
         let names = rolls
             .iter()
             .filter_map(|roll| match roll {
@@ -205,7 +229,10 @@ impl Renderer {
         } else {
             let mut command = world.command("loot_batch");
             command["rolls"] = names.into();
-            self.0.call(root, command).await
+            self.0
+                .call_traced(root, command, scope)
+                .await
+                .map_err(|_| QueryError::Unavailable)
         };
         assemble(rolls, expected, reply)
     }

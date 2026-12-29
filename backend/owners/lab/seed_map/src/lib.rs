@@ -8,6 +8,7 @@ pub mod discovery;
 mod features;
 pub mod ores;
 pub mod profile;
+mod query;
 pub mod structure;
 pub mod underground;
 mod versions;
@@ -15,6 +16,7 @@ pub mod world_import;
 use axlauncher_storage::DataDir;
 use axlauncher_worker::seed_map;
 pub use features::{Feature, Layers};
+pub use query::QueryError;
 pub use structure::{Block, Layout, Part};
 use versions::VERSIONS;
 use versions::version_code;
@@ -275,6 +277,16 @@ impl Renderer {
         world: World,
         region: Region,
     ) -> Result<Vec<Marker>, InvalidSlice> {
+        self.markers_traced(root, world, region, None).await
+    }
+
+    async fn markers_traced(
+        &self,
+        root: &DataDir,
+        world: World,
+        region: Region,
+        parent: Option<&seed_map::QueryScope>,
+    ) -> Result<Vec<Marker>, InvalidSlice> {
         let mut query = world.request(region)?;
         if query.feature == 0 {
             return Ok(Vec::new());
@@ -282,7 +294,7 @@ impl Renderer {
         query.markers_only = true;
         let (_, markers) = self
             .0
-            .render(root, query)
+            .render_traced(root, query, parent)
             .await
             .map_err(InvalidSlice::Engine)?;
         markers.into_iter().map(Marker::decode).collect()

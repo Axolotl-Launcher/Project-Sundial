@@ -4,7 +4,10 @@
 //! Nearest starts in a fixed-radius disk, independent of loaded map tiles.
 
 use super::{Feature, Marker, Rect, Region, TILE_SIZE, contains};
-use crate::WORLD_LIMIT;
+use crate::{
+    DataDir, Layers, Renderer, WORLD_LIMIT, World,
+    query::{Query, QueryError},
+};
 
 /// Search radii in blocks offered by the nearby structure picker.
 pub const NEARBY_RADII: [i32; 3] = [1024, 4096, 16384];
@@ -19,6 +22,39 @@ pub struct NearbySearch {
     regions: Vec<(i64, Region)>,
     scanned: usize,
     hits: Vec<Marker>,
+    operation: Option<Query>,
+}
+
+impl Renderer {
+    /// Keep one logical search open across regions. Dropping the plan cancels
+    /// the observation even when the view closes between worker calls.
+    pub async fn scan_nearby(
+        &self,
+        root: &DataDir,
+        world: World,
+        search: &mut NearbySearch,
+    ) -> Result<(), QueryError> {
+        let Some(region) = search.next_region() else {
+            return Ok(());
+        };
+        let mut layers = Layers::default();
+        layers.set(search.kind, true);
+        let query = search
+            .operation
+            .get_or_insert_with(|| Query::start("seed_map.nearby"));
+        let markers = self
+            .markers_traced(root, world.with_layers(layers), region, Some(&query.scope))
+            .await;
+        let result = markers
+            .map(|hits| search.accept(&hits))
+            .map_err(QueryError::from);
+        if (result.is_err() || search.next_region().is_none())
+            && let Some(operation) = search.operation.take()
+        {
+            return operation.resolve(result);
+        }
+        result
+    }
 }
 
 impl NearbySearch {
@@ -38,6 +74,7 @@ impl NearbySearch {
             regions: search_regions(kind, origin, radius, bounds),
             scanned: 0,
             hits: Vec::new(),
+            operation: None,
         }
     }
 

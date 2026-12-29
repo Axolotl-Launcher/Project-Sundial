@@ -11,8 +11,8 @@ use crate::picker::{OptionLabel, Picker};
 use axlauncher_core::desktop::{
     data::DataRoot,
     seed_map::{
-        InvalidSlice, Region, Renderer, World,
-        discovery::{NEARBY_RADII, NearbySearch, Rect},
+        QueryError, Renderer, World,
+        discovery::{NEARBY_RADII, NearbySearch},
     },
 };
 use axlauncher_ui::{
@@ -23,6 +23,7 @@ use axlauncher_ui::{
 mod bearing;
 #[path = "nearby/view.rs"]
 mod view;
+pub(super) use view::Row;
 
 const WIDTH: f32 = 364.;
 
@@ -158,11 +159,11 @@ impl SeedMap {
         state.cancel();
         state.hits.clear();
         state.progress = None;
-        state.failed = false;
+        state.error = None;
         cx.notify();
         let (Some(root), Some(world), Some(kind)) = (self.root.clone(), self.world, state.kind)
         else {
-            state.failed = true;
+            state.error = Some(QueryError::InvalidInput);
             return;
         };
         let radius = NEARBY_RADII[state.radius_index()];
@@ -170,7 +171,7 @@ impl SeedMap {
         state.progress = Some(query.progress());
         let generation = state.generation;
         state.task = Some(cx.spawn(async move |view, cx| {
-            Self::scan_nearby(query, root, world, kind, generation, view, cx).await;
+            scan_nearby(query, root, world, generation, view, cx).await;
         }));
     }
 
@@ -197,64 +198,51 @@ impl SeedMap {
         window.focus(&self.focus, cx);
         cx.notify();
     }
-
-    /// Yield between worker requests so closing or replacing the query stops the scan.
-    async fn scan_nearby(
-        mut query: NearbySearch,
-        root: DataRoot,
-        world: World,
-        kind: Feature,
-        generation: u64,
-        view: WeakEntity<SeedMap>,
-        cx: &mut AsyncApp,
-    ) {
-        let mut next = query.next_region();
-        while let Some(region) = next {
-            let request = scan_region(root.clone(), world, kind, region, query.bounds());
-            let result = cx.background_spawn(request).await;
-            next = Self::accept_nearby(&view, generation, &mut query, result, cx);
-        }
-    }
-
-    fn accept_nearby(
-        view: &WeakEntity<Self>,
-        generation: u64,
-        query: &mut NearbySearch,
-        result: Result<Vec<Marker>, InvalidSlice>,
-        cx: &mut AsyncApp,
-    ) -> Option<Region> {
-        let shown = query.hits().len();
-        let failed = result.is_err();
-        match result {
-            Ok(markers) => query.accept(&markers),
-            Err(error) => tracing::warn!(?error, "Nearby structure query failed"),
-        }
-        let (done, total) = query.progress();
-        let next = if failed { None } else { query.next_region() };
-        if next.is_some()
-            && query.hits().len() == shown
-            && !done.is_multiple_of((total / 20).max(1))
-        {
-            return next;
-        }
-        let active = view.update(cx, |map, cx| {
-            cx.notify();
-            map.chrome.nearby.update(generation, query, failed)
-        });
-        next.filter(|_| active.unwrap_or(false))
-    }
 }
 
 async fn scan_region(
     root: DataRoot,
     world: World,
-    kind: Feature,
-    region: Region,
-    bounds: Rect,
-) -> Result<Vec<Marker>, InvalidSlice> {
-    Renderer::acquire(LANES - 1)?
-        .structures_in(&root, world, region, bounds, &[kind])
-        .await
+    mut query: NearbySearch,
+) -> (NearbySearch, Result<(), QueryError>) {
+    let result = match Renderer::acquire(LANES - 1) {
+        Ok(renderer) => renderer.scan_nearby(&root, world, &mut query).await,
+        Err(error) => Err(QueryError::from(error)),
+    };
+    (query, result)
+}
+
+/// Yield between worker requests so closing or replacing the query stops the scan.
+async fn scan_nearby(
+    mut query: NearbySearch,
+    root: DataRoot,
+    world: World,
+    generation: u64,
+    view: WeakEntity<SeedMap>,
+    cx: &mut AsyncApp,
+) {
+    while query.next_region().is_some() {
+        let shown = query.hits().len();
+        let result;
+        (query, result) = cx
+            .background_spawn(scan_region(root.clone(), world, query))
+            .await;
+        let (done, total) = query.progress();
+        if result.is_ok()
+            && query.next_region().is_some()
+            && query.hits().len() == shown
+            && !done.is_multiple_of((total / 20).max(1))
+        {
+            continue;
+        }
+        let active = view.update(cx, |map, cx| {
+            cx.notify();
+            map.chrome.nearby.update(generation, &query, result.err())
+        });
+        if result.is_err() || !active.unwrap_or(false) {
+            return;
+        }
+    }
 }
 
 #[cfg(test)]

@@ -210,7 +210,7 @@ impl Render for Inspector {
             panel = panel
                 .child(Label::new(tr(cx, "seed-map.details.failed")).text_sm())
                 .child(
-                    Label::new(error.clone())
+                    Label::new(tr(cx, crate::seed_map::query_message(*error)))
                         .text_xs()
                         .text_color(cx.theme().muted_foreground),
                 );

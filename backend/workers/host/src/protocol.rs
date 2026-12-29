@@ -4,6 +4,51 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 use axlauncher_observability::TraceContext;
 
+// Private worker frames are shared with cJSON. Its number type is a double,
+// so even a successful round trip could silently change a 64-bit span ID.
+mod wire_trace {
+    use super::TraceContext;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error};
+
+    #[derive(Serialize, Deserialize)]
+    struct Wire {
+        trace_id: String,
+        span_id: String,
+        parent_span_id: Option<String>,
+    }
+
+    pub(super) fn serialize<S: Serializer>(
+        trace: &Option<TraceContext>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        trace
+            .map(|trace| Wire {
+                trace_id: trace.trace_id.to_string(),
+                span_id: trace.span_id.to_string(),
+                parent_span_id: trace.parent_span_id.map(|id| id.to_string()),
+            })
+            .serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<TraceContext>, D::Error> {
+        Option::<Wire>::deserialize(deserializer)?
+            .map(|wire| {
+                Ok(TraceContext::from_parts(
+                    wire.trace_id.parse().map_err(D::Error::custom)?,
+                    wire.span_id.parse().map_err(D::Error::custom)?,
+                    wire.parent_span_id
+                        .as_deref()
+                        .map(str::parse)
+                        .transpose()
+                        .map_err(D::Error::custom)?,
+                ))
+            })
+            .transpose()
+    }
+}
+
 const MAX_FRAME: usize = 16 * 1024 * 1024;
 
 #[derive(Deserialize, Serialize)]
@@ -11,7 +56,7 @@ pub(super) enum Input<Command> {
     Request {
         id: u64,
         command: Command,
-        #[serde(default)]
+        #[serde(default, with = "wire_trace")]
         trace: Option<TraceContext>,
     },
     Cancel {
@@ -27,13 +72,13 @@ pub(super) enum Output<Reply> {
     Event {
         id: u64,
         reply: Reply,
-        #[serde(default)]
+        #[serde(default, with = "wire_trace")]
         trace: Option<TraceContext>,
     },
     Finished {
         id: u64,
         result: Result<(), String>,
-        #[serde(default)]
+        #[serde(default, with = "wire_trace")]
         trace: Option<TraceContext>,
     },
     Status(Reply),

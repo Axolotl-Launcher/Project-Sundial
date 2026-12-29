@@ -73,12 +73,14 @@ impl Inspector {
 
     fn hover_loaded(
         &mut self,
-        results: Result<Vec<(u32, super::Loot)>, String>,
+        results: Result<Vec<(u32, super::Loot)>, super::QueryError>,
         cx: &mut Context<'_, Self>,
     ) {
         match results {
             Ok(results) => self.loot.remember(&results),
-            Err(error) => tracing::debug!(%error, "Could not preview chest loot"),
+            Err(error) => {
+                tracing::debug!(error_kind = error.kind(), "Could not preview chest loot")
+            }
         }
         cx.notify();
     }
