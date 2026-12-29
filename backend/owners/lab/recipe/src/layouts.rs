@@ -186,3 +186,17 @@ pub fn layout_target_slot(recipe_type: RecipeType, layout_slot: RecipeSlot) -> R
         layout_slot
     }
 }
+
+/// The layout slot whose box contains a point in background pixels.
+pub fn hit_slot(recipe_type: RecipeType, x: f32, y: f32) -> Option<RecipeSlot> {
+    let layout = get_recipe_layout(recipe_type);
+    layout
+        .slots
+        .iter()
+        .find(|(_, slot_box)| x >= slot_box.x1 && x <= slot_box.x2 && y >= slot_box.y1 && y <= slot_box.y2)
+        .map(|(slot, _)| *slot)
+}
+
+#[cfg(test)]
+#[path = "../../../../../tests/backend/owners/lab/recipe/src/layouts.rs"]
+mod tests;

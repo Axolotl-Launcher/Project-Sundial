@@ -15,6 +15,7 @@ mod identifier;
 mod layouts;
 mod model;
 mod naming;
+mod preview;
 mod project;
 mod validation;
 mod versions;
@@ -32,12 +33,15 @@ pub use formatter::JavaRecipeFormatter;
 pub use identifier::ItemRef;
 pub use layouts::{
     RECIPE_IMAGE_HEIGHT, RECIPE_IMAGE_WIDTH, RecipeLayout, SlotBox, get_recipe_layout,
-    layout_target_slot,
+    hit_slot, layout_target_slot,
 };
 pub use model::{
     BrewingState, CookingOptions, CraftingOptions, CustomItem, CustomTag, NameMode,
     PROJECT_VERSION, RecipeProject, RecipeSlot, RecipeState, RecipeType, SlotValue,
     SmithingOptions, TagEntryKind, TagValue,
+};
+pub use preview::{
+    PREVIEW_EXPORT_SCALE, PreviewError, PreviewSlot, encode_preview_png, render_preview,
 };
 pub use naming::{
     ResolvedRecipeNaming, get_auto_name_candidates, get_auto_recipe_name, get_current_recipe_name,
