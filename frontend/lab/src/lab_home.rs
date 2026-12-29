@@ -18,8 +18,7 @@ use axlauncher_ui::{
 use std::collections::BTreeSet;
 
 const COVER: &[u8] = include_bytes!("seed_map/icons/seed-map-cover.webp");
-const RECIPE_COVER: &[u8] =
-    include_bytes!("../../../backend/owners/lab/recipe/assets/crafting.png");
+const RECIPE_COVER: &[u8] = include_bytes!("recipe_generator/assets/cover.webp");
 const COVER_WIDTH: f32 = 224.;
 const COVER_HEIGHT: f32 = 112.;
 const FILTER_WIDTH: f32 = 192.;
