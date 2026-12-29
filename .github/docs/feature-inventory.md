@@ -13,7 +13,7 @@ This inventory is the source of truth for Axolotl-2.0 business capabilities, gro
 - **Implementation** names the primary source file and key symbol; paths are relative to the repository root.
 - **Entry point** identifies the UI route or control and, when available, the programmatic facade in `axlauncher_core::desktop` or an owning crate.
 
-When a change adds, removes or alters business behavior, update the affected module table in the same change as required by `AGENTS.md`. Keep the module index and both entry columns current when a route, facade or owning file moves.
+When a change adds, removes or alters business behavior, update the affected module table in the same change as required by `AGENTS.md`. Keep the module index and both entry columns current when a route, facade or owning file moves. Modules are numbered once and never renumbered: a new module appends the next number as `## N. Name`, an index row, a `UI entry:` and `Core entry:` line, and a table with the columns `Feature | CRUD / actions | Description | Implementation | Entry point`.
 
 ## Module index
 

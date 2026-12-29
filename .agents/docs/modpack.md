@@ -363,8 +363,9 @@ paths. Neither call hashes files or makes a network request:
   facade views; the frontend never links the parsing crate. Modrinth,
   CurseForge, and MultiMC have registered readers.
   CurseForge planning resolves the selected file pins through its API. The
-  import preview enables official CDN URL derivation by default for files
-  whose metadata omits a direct URL. When automatic acquisition is unavailable
+  import preview enables official CDN URL derivation by default for restricted
+  files that have a pinned digest and a missing or non-CDN download URL. When
+  automatic acquisition is unavailable
   or fails, the user can supply a file from the official download page and the
   installer verifies it against the pinned digest. Continuing the same
   import reuses its resolved plan, staging directory, and successful results.
@@ -375,9 +376,11 @@ paths. Neither call hashes files or makes a network request:
 - `core::desktop::modpacks` stages pack files and prepares the game concurrently
   for both destinations. A registered Minecraft root holds its install lock
   during game preparation and again during publication. Manual file selection
-  runs with the lock released. The service verifies file digests and publishes
+  runs without holding that root install lock (the workspace lock still
+  applies). The service verifies file digests and publishes
   once the staged game and pack are ready. The import and the Downloads page
-  display progress from the same task. With `dev-tools` enabled, Download
+  share one task: progress is shown on the Downloads page, and actions there
+  map back to the import attempt by task ID. With `dev-tools` enabled, Download
   Debug samples global transfer statistics while a diagnostic probe runs.
   [Desktop modpack service](../../backend/core/src/desktop/modpacks/service.rs) ·
   [Download Debug](../../frontend/app/src/dev_tools/download_debug.rs)
@@ -393,11 +396,11 @@ paths. Neither call hashes files or makes a network request:
   Locate the MultiMC wrapper inside its reader.
 - Resolve the exact Minecraft and loader build through the existing
   `ModLoader` port and installation flows. Use the injected `Network` and the
-  download engine for transfers. The current engine's `MissingFile` carries a
-  primary URL and SHA-1 fields. Its digest path verifies SHA-1, so full
-  `.mrpack` integrity checks need a way to validate SHA-512 before publishing
-  the profile. Use the Modrinth `fileSize` as a scheduling hint and validate
-  the downloaded bytes against both manifest digests before publication.
+  download engine for transfers. `MissingFile` carries a primary URL, SHA-1
+  fields and an optional extra digest, so the engine verifies SHA-512 for
+  `.mrpack` archives and other files that pin it. Use the Modrinth `fileSize`
+  as a scheduling hint and validate the downloaded bytes against both manifest
+  digests before publication.
   [Crate ownership](crates.md) · [Download engine](../../backend/owners/download_engine/src/lib.rs)
 - Plan selected files before writing. Validate archive entry paths, manifest
   paths, and API-derived file names against the destination root. Account for
@@ -406,13 +409,15 @@ paths. Neither call hashes files or makes a network request:
   documented override collisions separately from duplicate destinations in
   one layer. Stage new installs so failure or cancellation leaves existing
   data intact and does not publish a partially prepared profile.
-- Export reuses the reader's path, digest and limit rules in reverse. Write the
-  manifest last and refuse conflicting destinations. Launcher state, game
+- Export follows the reader's path, digest and limit rules in reverse: it
+  validates hashes by shape, takes file identity from the content index, and
+  keeps the same entry-count and size limits. Write the manifest last and
+  refuse conflicting destinations. Launcher state, game
   runtime, logs and credentials are protected and never offered. Worlds,
   screenshots, the server list and personal records start unselected.
 - Verify with small fixtures that exercise the format-specific behavior. Cover
-  Modrinth side filters, optional selection, alternative URLs, digest failure,
-  and side-specific override precedence. Cover CurseForge pair matching,
+  Modrinth side filters, optional selection, digest failure, and side-specific
+  override precedence. Cover CurseForge pair matching,
   missing download URLs, and non-mod destinations. For MultiMC exports,
   cover the wrapper, both game-directory names, disabled components, and an
   unsupported local patch.

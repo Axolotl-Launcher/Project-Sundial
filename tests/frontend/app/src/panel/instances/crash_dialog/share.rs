@@ -87,7 +87,6 @@ fn sharing_errors_use_the_active_locale_and_keep_server_payloads_out_of_alerts()
         for language in [
             LauncherLanguage::English,
             LauncherLanguage::SimplifiedChinese,
-            LauncherLanguage::TraditionalChinese,
         ] {
             crate::i18n::set_language(language, cx);
             let wait = failure_message(

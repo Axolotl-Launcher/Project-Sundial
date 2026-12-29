@@ -5,8 +5,8 @@ use axlauncher_download_spi::{DEFAULT_CONCURRENCY, DEFAULT_FILE_CONNECTIONS, Dow
 use axlauncher_network_spi::{DownloadProtocol, HostKind};
 use std::num::{NonZeroU64, NonZeroUsize};
 
-const DEFAULT_BUFFER_BUDGET: NonZeroUsize = NonZeroUsize::new(16 * 1024 * 1024).unwrap();
-const DEFAULT_MIN_SPLIT: NonZeroU64 = NonZeroU64::new(512 * 1024).unwrap();
+pub(crate) const DEFAULT_BUFFER_BUDGET: NonZeroUsize = NonZeroUsize::new(16 * 1024 * 1024).unwrap();
+pub(crate) const DEFAULT_MIN_SPLIT: NonZeroU64 = NonZeroU64::new(512 * 1024).unwrap();
 
 /// Limits and per-purpose parameters shared by this engine.
 #[derive(Debug, Clone, Copy)]

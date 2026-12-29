@@ -80,7 +80,6 @@ fn details_reopens_failed_attempt_and_keeps_steps_across_tabs_and_themes() {
 fn check_languages_and_resize(window: &mut VisualTestContext) {
     use axlauncher_core::desktop::settings::LauncherLanguage;
     for language in [
-        LauncherLanguage::TraditionalChinese,
         LauncherLanguage::SimplifiedChinese,
         LauncherLanguage::English,
     ] {

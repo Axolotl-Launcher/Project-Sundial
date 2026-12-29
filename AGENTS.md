@@ -73,7 +73,7 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
 - Use `name.rs`, never `mod.rs`. Follow the [test layout](tests/AGENTS.md).
   Split by responsibility to meet [Clippy thresholds](clippy.toml) and the
   [500-line code limit](scripts/check-file-length.ts). Keep names readable and
-  [comments](tests/tests/comment_policy.rs) focused on non-obvious reasons.
+  [comments](tests/tests/policy/comment_policy.rs) focused on non-obvious reasons.
 - Write scripts in strippable TypeScript. Prefer `const`, inference and precise
   types over `any`. Catch errors where you can recover or add useful context.
   Keep credentials, local machine paths and logs out of the repository.

@@ -46,10 +46,6 @@ fn every_rule_has_messages_in_all_locales() {
             "zh-CN",
             include_str!("../../../../../shared/i18n/locales/zh-CN.json"),
         ),
-        (
-            "zh-TW",
-            include_str!("../../../../../shared/i18n/locales/zh-TW.json"),
-        ),
     ] {
         let messages: serde_json::Value = serde_json::from_str(catalog).unwrap();
         let keys = rules::rules()

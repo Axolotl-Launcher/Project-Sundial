@@ -46,8 +46,6 @@ struct ManifestItem {
 struct Names {
     en_us: HashMap<String, String>,
     zh_cn: HashMap<String, String>,
-    #[serde(default)]
-    zh_tw: HashMap<String, String>,
 }
 
 struct Icon {
@@ -166,7 +164,6 @@ impl Items {
         let names = self.names.as_ref()?;
         let preferred = match language {
             "zh-CN" => &names.zh_cn,
-            "zh-TW" => &names.zh_tw,
             _ => &names.en_us,
         };
         preferred.get(key).or_else(|| names.en_us.get(key)).cloned()
