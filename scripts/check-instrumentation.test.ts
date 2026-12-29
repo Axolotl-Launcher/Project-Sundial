@@ -12,6 +12,7 @@ const MODULE = "backend/core/src/widget.rs";
 const SECOND_LINE = 2;
 const TRACE_LINE = 3;
 const FIFTH_LINE = 5;
+const QUALIFIED_COUNT = 3;
 const WIRING_FILES = {
   package: new URL("../package.json", import.meta.url),
   workflow: new URL("../.github/workflows/repo-check.yml", import.meta.url),
@@ -48,6 +49,48 @@ void test("accepts a public function with a trace marker", () => {
   const result = checkSource(MODULE, text, null);
   assert.equal(result.problems.length, 0);
   assert.equal(result.checked, 1);
+});
+
+void test("recognizes public functions with qualifiers", () => {
+  const text = source(
+    'pub extern "C" fn ffi_entry() -> u8 {',
+    "    1",
+    "}",
+    "pub const unsafe fn constant_entry() -> u8 {",
+    "    1",
+    "}",
+    "pub async unsafe fn async_entry() -> u8 {",
+    "    1",
+    "}",
+  );
+  const result = checkSource(MODULE, text, null);
+  assert.equal(result.checked, QUALIFIED_COUNT);
+  assert.deepEqual(
+    result.problems.map((problem) => problem.name),
+    ["ffi_entry", "constant_entry", "async_entry"],
+  );
+});
+
+void test("flags a function whose sole trace marker was deleted", () => {
+  const root = initRepo({
+    [MODULE]: source(
+      "pub fn started() -> u8 {",
+      '    let _span = operation_span("started", trace);',
+      "    1",
+      "}",
+    ),
+  });
+  try {
+    writeFileSync(
+      join(root, MODULE),
+      source("pub fn started() -> u8 {", "    1", "}"),
+    );
+    const report = checkChanges(root, undefined);
+    assert.equal(report.problems.length, 1);
+    assert.equal(report.problems[0]?.name, "started");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 void test("flags an untraced public function with its line", () => {
@@ -229,7 +272,10 @@ void test("wires the gate into pnpm check and the Guardrails job", () => {
   assert.match(pkg.scripts.check ?? "", /pnpm instrumentation:check/);
   assert.equal(pkg.scripts["instrumentation:check"], "node scripts/check-instrumentation.ts");
   const workflow = readFileSync(WIRING_FILES.workflow, "utf8");
-  assert.match(workflow, /run: pnpm instrumentation:check/);
-  assert.match(workflow, /run: pnpm redaction:check/);
-  assert.match(workflow, /run: pnpm dependency:check/);
+  assert.match(workflow, /INSTRUMENTATION_CHECKER_BLOB: [0-9a-f]{40}/);
+  assert.match(workflow, /REDACTION_CHECKER_BLOB: [0-9a-f]{40}/);
+  assert.match(workflow, /git cat-file blob "\$INSTRUMENTATION_CHECKER_BLOB"/);
+  assert.match(workflow, /node "\$RUNNER_TEMP\/gates\/check-instrumentation\.ts"/);
+  assert.match(workflow, /node "\$RUNNER_TEMP\/gates\/check-redaction\.ts"/);
+  assert.doesNotMatch(workflow, /run: pnpm (?:instrumentation|redaction|dependency):check/);
 });

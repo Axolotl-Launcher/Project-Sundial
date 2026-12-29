@@ -18,12 +18,13 @@ export interface AddedLine {
 export interface DiffSummary {
   readonly files: readonly string[];
   readonly added: readonly AddedLine[];
+  readonly removed: readonly AddedLine[];
 }
 
-const DIFF_GIT = /^diff --git a\/(.+) b\/(.+)$/;
-const NEW_FILE = "+++ b/";
-const OLD_FILE = "--- a/";
-const HUNK = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+const DIFF_GIT_PREFIX = "diff --git ";
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+const ESCAPE_WIDTH = 2;
+const MAX_OCTAL_DIGITS = 2;
 
 function runGit(root: string, args: readonly string[]): string {
   return execFileSync("git", args, {
@@ -39,48 +40,226 @@ function stripTimestamp(path: string): string {
   return tab < 0 ? path : path.slice(0, tab);
 }
 
-/// Collects the changed file names and added lines from a `git diff -U0` body.
-export function parseUnifiedDiff(diff: string): DiffSummary {
-  const files = new Set<string>();
-  const added: AddedLine[] = [];
-  let file: string | null = null;
-  let nextLine = 0;
-  for (const rawLine of diff.split("\n")) {
-    const raw = rawLine.replace(/\r$/u, "");
-    const header = DIFF_GIT.exec(raw);
-    if (header !== null) {
-      files.add(header[1] ?? "");
-      files.add(header[2] ?? "");
-      file = null;
-      continue;
+function octalEscape(
+  body: string,
+  index: number,
+  first: string,
+): { readonly octal: string; readonly nextIndex: number } {
+  let octal = first;
+  let cursor = index;
+  for (let count = 0; count < MAX_OCTAL_DIGITS && cursor + 1 < body.length; count += 1) {
+    const digit = body[cursor + 1] ?? "";
+    if (!/[0-7]/.test(digit)) {
+      break;
     }
-    if (raw.startsWith(NEW_FILE)) {
-      file = stripTimestamp(raw.slice(NEW_FILE.length));
-      files.add(file);
-      continue;
-    }
-    if (raw.startsWith(OLD_FILE)) {
-      files.add(stripTimestamp(raw.slice(OLD_FILE.length)));
-      continue;
-    }
-    const hunk = HUNK.exec(raw);
-    if (hunk !== null) {
-      nextLine = Number(hunk[1] ?? "0");
-      continue;
-    }
-    if (file === null || raw.startsWith("\\")) {
-      continue;
-    }
-    if (raw.startsWith("+")) {
-      added.push({ file, line: nextLine, text: raw.slice(1) });
-      nextLine += 1;
-    } else if (raw.startsWith(" ")) {
-      nextLine += 1;
-    }
+    octal += digit;
+    cursor += 1;
   }
-  return { files: [...files].filter((path) => path.length > 0), added };
+  return { octal, nextIndex: cursor };
 }
 
+function decodeGitQuoted(quoted: string): string {
+  const body = quoted.slice(1, quoted.length - 1);
+  const bytes: number[] = [];
+  const simple: Readonly<Record<string, number>> = {
+    a: 7,
+    b: 8,
+    t: 9,
+    n: 10,
+    v: 11,
+    f: 12,
+    r: 13,
+    '"': 34,
+    "\\": 92,
+  };
+  for (let index = 0; index < body.length; index += 1) {
+    const char = body[index] ?? "";
+    if (char !== "\\") {
+      bytes.push(...Buffer.from(char, "utf8"));
+      continue;
+    }
+    index += 1;
+    const next = body[index];
+    if (next === undefined) {
+      break;
+    }
+    const replacement = simple[next];
+    if (replacement !== undefined) {
+      bytes.push(replacement);
+    } else if (/[0-7]/.test(next)) {
+      const escape = octalEscape(body, index, next);
+      bytes.push(Number.parseInt(escape.octal, 8));
+      index = escape.nextIndex;
+    } else {
+      bytes.push(...Buffer.from(next, "utf8"));
+    }
+  }
+  return Buffer.from(bytes).toString("utf8");
+}
+
+function readGitPathToken(
+  text: string,
+  start: number,
+): { readonly path: string; readonly end: number } | null {
+  if (start >= text.length) {
+    return null;
+  }
+  if (text[start] !== '"') {
+    const space = text.indexOf(" ", start);
+    const end = space < 0 ? text.length : space;
+    return { path: text.slice(start, end), end };
+  }
+  let end = start + 1;
+  while (end < text.length) {
+    if (text[end] === "\\") {
+      end += ESCAPE_WIDTH;
+      continue;
+    }
+    if (text[end] === '"') {
+      return { path: decodeGitQuoted(text.slice(start, end + 1)), end: end + 1 };
+    }
+    end += 1;
+  }
+  return null;
+}
+
+function stripPrefix(path: string, prefix: string): string {
+  return path.startsWith(prefix) ? path.slice(prefix.length) : path;
+}
+
+function parseDiffGit(raw: string): readonly [string, string] | null {
+  const rest = raw.slice(DIFF_GIT_PREFIX.length);
+  if (rest.startsWith('"')) {
+    const first = readGitPathToken(rest, 0);
+    if (first === null) {
+      return null;
+    }
+    let position = first.end;
+    while (rest[position] === " ") {
+      position += 1;
+    }
+    const second = readGitPathToken(rest, position);
+    if (second === null) {
+      return null;
+    }
+    return [stripPrefix(first.path, "a/"), stripPrefix(second.path, "b/")];
+  }
+  const match = /^a\/(.+) b\/(.+)$/.exec(rest);
+  return match === null ? null : [match[1] ?? "", match[2] ?? ""];
+}
+
+function parseHeaderPath(raw: string, marker: string, prefix: string): string | null {
+  if (!raw.startsWith(marker)) {
+    return null;
+  }
+  const value = raw.slice(marker.length);
+  if (value.startsWith('"')) {
+    const token = readGitPathToken(value, 0);
+    return token === null ? null : stripPrefix(token.path, prefix);
+  }
+  const path = stripTimestamp(value);
+  return path.startsWith(prefix) ? path.slice(prefix.length) : null;
+}
+
+interface ParseState {
+  readonly files: Set<string>;
+  readonly added: AddedLine[];
+  readonly removed: AddedLine[];
+  file: string | null;
+  inHunk: boolean;
+  nextLine: number;
+}
+
+function applyDiffGit(state: ParseState, raw: string): void {
+  const paths = parseDiffGit(raw);
+  if (paths !== null) {
+    state.files.add(paths[0]);
+    state.files.add(paths[1]);
+  }
+  state.file = null;
+  state.inHunk = false;
+}
+
+function applyHunkLine(state: ParseState, raw: string): boolean {
+  if (!state.inHunk) {
+    return false;
+  }
+  if (raw.startsWith("\\")) {
+    return true;
+  }
+  if (state.file !== null && raw.startsWith("+")) {
+    state.added.push({ file: state.file, line: state.nextLine, text: raw.slice(1) });
+    state.nextLine += 1;
+    return true;
+  }
+  if (state.file !== null && raw.startsWith("-")) {
+    state.removed.push({
+      file: state.file,
+      line: Math.max(1, state.nextLine),
+      text: raw.slice(1),
+    });
+    return true;
+  }
+  if (raw.startsWith(" ")) {
+    state.nextLine += 1;
+    return true;
+  }
+  state.inHunk = false;
+  return false;
+}
+
+function applyHeader(state: ParseState, raw: string): void {
+  if (raw.startsWith("+++ ")) {
+    const path = parseHeaderPath(raw, "+++ ", "b/");
+    if (path !== null) {
+      state.file = path;
+      state.files.add(path);
+    }
+    return;
+  }
+  if (raw.startsWith("--- ")) {
+    const path = parseHeaderPath(raw, "--- ", "a/");
+    if (path !== null) {
+      state.files.add(path);
+    }
+    return;
+  }
+  const hunk = HUNK.exec(raw);
+  if (hunk !== null) {
+    state.nextLine = Number(hunk[3] ?? "1");
+    state.inHunk = true;
+  }
+}
+
+/// Collects the changed file names, added lines and removed lines from a
+/// `git diff -U0` body. Removed lines keep the current-file line where the
+/// deletion happened so callers can inspect the enclosing code.
+export function parseUnifiedDiff(diff: string): DiffSummary {
+  const state: ParseState = {
+    files: new Set<string>(),
+    added: [],
+    removed: [],
+    file: null,
+    inHunk: false,
+    nextLine: 0,
+  };
+  for (const rawLine of diff.split("\n")) {
+    const raw = rawLine.replace(/\r$/u, "");
+    if (raw.startsWith(DIFF_GIT_PREFIX)) {
+      applyDiffGit(state, raw);
+      continue;
+    }
+    if (applyHunkLine(state, raw)) {
+      continue;
+    }
+    applyHeader(state, raw);
+  }
+  return {
+    files: [...state.files].filter((path) => path.length > 0),
+    added: state.added,
+    removed: state.removed,
+  };
+}
 /// Returns the merge base of `base` and HEAD, or null when it cannot be found.
 export function mergeBase(root: string, base: string): string | null {
   try {
@@ -130,7 +309,7 @@ export function collectDiff(root: string, base: string | null): DiffSummary {
   const range = base === null ? ["HEAD"] : [base, "HEAD"];
   const summary =
     base === null && !hasHead
-      ? { files: [], added: [] }
+      ? { files: [], added: [], removed: [] }
       : parseUnifiedDiff(
           runGit(root, [
             "diff",
@@ -150,7 +329,7 @@ export function collectDiff(root: string, base: string | null): DiffSummary {
   for (const line of extra) {
     files.add(line.file);
   }
-  return { files: [...files], added: [...summary.added, ...extra] };
+  return { files: [...files], added: [...summary.added, ...extra], removed: summary.removed };
 }
 
 /// Resolves the base revision from an explicit argument or PR_BASE_SHA and
@@ -172,8 +351,18 @@ export function collectPullRequestDiff(
 
 /// Groups added lines by file.
 export function linesByFile(summary: DiffSummary): Map<string, AddedLine[]> {
+  return groupLines(summary.added);
+}
+
+/// Groups added and removed line positions by file so deletion-only edits
+/// still identify the code they touch.
+export function changedLinesByFile(summary: DiffSummary): Map<string, AddedLine[]> {
+  return groupLines([...summary.added, ...summary.removed]);
+}
+
+function groupLines(lines: readonly AddedLine[]): Map<string, AddedLine[]> {
   const grouped = new Map<string, AddedLine[]>();
-  for (const line of summary.added) {
+  for (const line of lines) {
     const bucket = grouped.get(line.file);
     if (bucket === undefined) {
       grouped.set(line.file, [line]);

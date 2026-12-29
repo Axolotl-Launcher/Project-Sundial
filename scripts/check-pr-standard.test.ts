@@ -23,7 +23,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const TEMPLATE = new URL("../.github/PULL_REQUEST_TEMPLATE.md", import.meta.url);
 const STANDARD = new URL("../.agents/docs/development-standard.md", import.meta.url);
 const WORKFLOW = new URL("../.github/workflows/pr-standard.yml", import.meta.url);
-const TESTING_OK = "## Testing\n\n```bash\npnpm test:scripts\n```\n";
+const TESTING_OK = "## Testing\n\n`pnpm test:scripts` passed.\n";
 const RELEASE_OK = "Release Notes:\n\n- N/A\n";
 
 function gate(name: string, state = "x"): string {
@@ -62,6 +62,35 @@ void test("accepts a complete pull request body", () => {
   assert.equal(report.checked, TWO);
 });
 
+void test("ignores gates inside Markdown code fences", () => {
+  const fenced = body({
+    gates: `\`\`\`markdown\n${gate("Lifecycle")}\n${gate("Observability")}\n\`\`\``,
+  });
+  const report = check(fenced);
+  assert.match(report.problems.join("\n"), /missing gate for `Lifecycle` checklist/);
+  assert.match(report.problems.join("\n"), /missing gate for `Observability` checklist/);
+  assert.equal(report.checked, 0);
+});
+
+void test("normalises CRLF pull request bodies", () => {
+  const text = body({ extra: "Docs only N/A: no runtime change\n" }).replace(/\n/g, "\r\n");
+  const report = check(text);
+  assert.deepEqual(report.problems, []);
+});
+
+void test("requires real testing evidence or an explained gap", () => {
+  const bareClaim = check(body({ testing: "## Testing\n\ntests were good pass\n" }));
+  assert.match(bareClaim.problems.join("\n"), /commands actually run and their result/);
+  const commandOnly = check(body({ testing: "## Testing\n\n`pnpm test:scripts`\n" }));
+  assert.match(commandOnly.problems.join("\n"), /commands actually run and their result/);
+  const noReason = check(body({ testing: "## Testing\n\nNot run.\n" }));
+  assert.match(noReason.problems.join("\n"), /commands actually run and their result/);
+  const explainedGap = check(
+    body({ testing: "## Testing\n\nNot run: no macOS runner was available.\n" }),
+  );
+  assert.deepEqual(explainedGap.problems, []);
+});
+
 void test("rejects unticked, missing, and unknown gates", () => {
   const unticked = check(body({ gates: `${gate("Lifecycle", " ")}\n${gate("Observability")}` }));
   assert.match(unticked.problems.join("\n"), /Observability|Lifecycle/);
@@ -91,7 +120,7 @@ void test("requires a reason after every N/A", () => {
 
 void test("ignores N/A inside comments and fenced commands", () => {
   const text = body({
-    testing: "## Testing\n\n<!-- N/A in a comment -->\n\n```bash\necho N/A\n```\n",
+    testing: "## Testing\n\n<!-- N/A in a comment -->\n\n```bash\necho N/A\n```\n\nPassed.\n",
   });
   assert.deepEqual(check(text).problems, []);
 });
@@ -140,7 +169,7 @@ void test("accepts the filled repository template", () => {
     .replaceAll("- [ ] Confirmed every item in the", "- [x] Confirmed every item in the")
     .replace(
       "```bash\n# e.g. cargo nextest run --workspace\n```",
-      "```bash\npnpm test:scripts\n```",
+      "```bash\npnpm test:scripts\n```\n\nPassed.",
     );
   const report = checkPullRequestBody(ticked, loadHeadings(ROOT));
   assert.deepEqual(report.problems, []);
@@ -159,8 +188,10 @@ void test("pr-standard.yml runs the body check with pinned actions", () => {
     readonly uses?: string;
     readonly run?: string;
     readonly env?: Readonly<Record<string, string>>;
+    readonly with?: Readonly<Record<string, string | number | boolean>>;
   }
   const parsed = parse(raw) as {
+    readonly env?: Readonly<Record<string, string>>;
     readonly on?: { readonly pull_request?: { readonly types?: readonly string[]; readonly branches?: readonly string[] } };
     readonly permissions?: Readonly<Record<string, string>>;
     readonly jobs: Readonly<Record<string, {
@@ -172,6 +203,9 @@ void test("pr-standard.yml runs the body check with pinned actions", () => {
     }>>;
   };
   assert.deepEqual(parsed.permissions, {});
+  for (const key of ["PR_STANDARD_BLOB", "DEPENDENCY_CHECKER_BLOB", "DIFF_LINES_BLOB"]) {
+    assert.match(parsed.env?.[key] ?? "", /^[0-9a-f]{40}$/u, key);
+  }
   for (const type of ["opened", "edited", "reopened", "synchronize", "ready_for_review"]) {
     assert.ok(parsed.on?.pull_request?.types?.includes(type), type);
   }
@@ -181,8 +215,24 @@ void test("pr-standard.yml runs the body check with pinned actions", () => {
   assert.equal(job["runs-on"], "ubuntu-24.04");
   assert.equal(job["timeout-minutes"], TIMEOUT_MINUTES);
   assert.equal(job.permissions?.["pull-requests"], "read");
-  const step = job.steps?.find((candidate) => candidate.run === "node scripts/check-pr-standard.ts");
+  const checkout = job.steps?.find((candidate) => candidate.uses?.startsWith("actions/checkout@"));
+  assert.equal(checkout?.with?.["fetch-depth"], 0);
+  const prepare = job.steps?.find((candidate) => candidate.name === "Prepare pinned gate checkers");
+  assert.match(prepare?.run ?? "", /git cat-file blob "\$PR_STANDARD_BLOB"/);
+  assert.match(prepare?.run ?? "", /git cat-file blob "\$DEPENDENCY_CHECKER_BLOB"/);
+  assert.match(prepare?.run ?? "", /git cat-file blob "\$DIFF_LINES_BLOB"/);
+  const step = job.steps?.find((candidate) =>
+    candidate.run?.startsWith('node "$RUNNER_TEMP/gates/check-pr-standard.ts"'),
+  );
   assert.ok(step);
   assert.equal(step.env?.PR_BODY, "${{ github.event.pull_request.body }}");
   assert.doesNotMatch(step.run ?? "", /github\.event/);
+  const dependency = job.steps?.find((candidate) =>
+    candidate.run?.startsWith('node "$RUNNER_TEMP/gates/check-dependency-change.ts"'),
+  );
+  assert.ok(dependency);
+  const dependencyEnv = dependency.env;
+  assert.ok(dependencyEnv);
+  assert.equal(dependencyEnv["PR_BODY"], "${{ github.event.pull_request.body }}");
+  assert.equal(dependencyEnv["PR_BASE_SHA"], "${{ github.event.pull_request.base.sha }}");
 });

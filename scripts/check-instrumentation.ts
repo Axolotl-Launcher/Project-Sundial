@@ -7,7 +7,7 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { collectPullRequestDiff, linesByFile, trackedFiles } from "./diff-lines.ts";
+import { changedLinesByFile, collectPullRequestDiff, trackedFiles } from "./diff-lines.ts";
 import { isProductionRust } from "./lifecycle-rust.ts";
 import {
   escapeRegExp,
@@ -122,7 +122,7 @@ export function checkChanges(root: string, base: string | undefined): Instrument
   const { summary } = collectPullRequestDiff(root, base);
   const problems: InstrumentationProblem[] = [];
   let checked = 0;
-  for (const [file, lines] of linesByFile(summary)) {
+  for (const [file, lines] of changedLinesByFile(summary)) {
     if (!isGatedFile(file)) {
       continue;
     }

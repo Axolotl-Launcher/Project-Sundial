@@ -21,7 +21,7 @@ export type LineRange = readonly [number, number];
 const TWO = 2;
 const NONE = -1;
 const FN_DECL =
-  /\b(?:(pub(?:\(crate\))?)\s+)?(?:async\s+)?(?:unsafe\s+)?(?:const\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)/g;
+  /\b(?:(pub(?:\([^)]*\))?)\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?(?:extern\s+(?:"[^"]*"\s+)?)?fn\s+([A-Za-z_][A-Za-z0-9_]*)/g;
 const CFG_TEST = /#\[\s*cfg\s*\(\s*test\s*\)\s*\]/g;
 const TEST_ATTR = /#\[\s*(?:[a-z_][a-z0-9_]*::)*test\s*\]/g;
 const TRAIT_DECL = /\b(?:pub(?:\([^)]*\))?\s+)?(?:unsafe\s+)?trait\s+[A-Za-z_][A-Za-z0-9_]*/g;

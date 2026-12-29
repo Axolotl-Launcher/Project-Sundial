@@ -23,6 +23,12 @@ const TESTING_HEADING = /^##\s+Testing\s*$/;
 const NEXT_HEADING = /^##\s+/;
 const FENCE_MARKER = /^(`{3,}|~{3,})/;
 const PLACEHOLDER_REASON = "<reason>";
+const TESTING_COMMAND =
+  /\b(?:cargo|pnpm|node|git|gh|rustc|python|pytest|npm|deno|bun|make|cmake|just|prek|manual)\b|`[^`\n]+`/i;
+const TESTING_OUTCOME =
+  /\b(?:passed|pass|failed|fail|skipped|success(?:ful)?|succeeded|verified|confirmed|not run|not executed|did not run|could not run)\b|通过|失败|跳过|未运行|未执行/i;
+const TESTING_NOT_RUN =
+  /\b(?:not run|not executed|did not run|could not run|skipped)\b|未运行|未执行/i;
 const TWO = 2;
 const NODE_ARGUMENT_OFFSET = 2;
 
@@ -34,7 +40,9 @@ export interface PrStandardReport {
 
 /// Removes HTML comments while keeping the line count unchanged.
 export function stripHtmlComments(text: string): string {
-  return text.replace(HTML_COMMENT, (comment) => comment.replace(/[^\n]/g, ""));
+  return text
+    .replace(/\r\n?/g, "\n")
+    .replace(HTML_COMMENT, (comment) => comment.replace(/[^\n]/g, ""));
 }
 
 export function readChecklistHeadings(text: string): string[] {
@@ -94,12 +102,16 @@ function checkGateLine(
 
 function checkGates(
   lines: readonly string[],
+  fences: readonly boolean[],
   headings: readonly string[],
   problems: string[],
 ): { readonly gates: number; readonly checked: number } {
   const states = new Map<string, boolean>();
   let gates = 0;
-  for (const line of lines) {
+  for (const [index, line] of lines.entries()) {
+    if (fences[index] === true) {
+      continue;
+    }
     if (checkGateLine(line, headings, states, problems)) {
       gates += 1;
     }
@@ -131,16 +143,31 @@ function checkTesting(lines: readonly string[], problems: string[]): void {
     }
     body.push(line);
   }
-  const hasContent = body.some((line) => {
-    const trimmed = line.trim();
-    return (
-      trimmed.length > 0 &&
-      FENCE_MARKER.exec(trimmed) === null &&
-      !trimmed.startsWith("#")
+  const fences = fenceFlags(body);
+  const content = body
+    .map((line, index) => ({ line: line.trim(), fenced: fences[index] === true }))
+    .filter(
+      ({ line }) =>
+        line.length > 0 &&
+        FENCE_MARKER.exec(line) === null &&
+        !line.startsWith("#"),
     );
+  const hasCommand = content.some(({ line, fenced }) => fenced || TESTING_COMMAND.test(line));
+  const hasOutcome = content.some(({ line }) => TESTING_OUTCOME.test(line));
+  const hasNotRunReason = content.some(({ line }) => {
+    if (!TESTING_NOT_RUN.test(line)) {
+      return false;
+    }
+    const reason = line
+      .replace(TESTING_NOT_RUN, " ")
+      .replace(/^[\s:;,.()\-–—]+/u, "")
+      .trim();
+    return reason.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length >= TWO;
   });
-  if (!hasContent) {
-    problems.push("`## Testing` must record the commands actually run and their result");
+  if (!((hasCommand && hasOutcome) || hasNotRunReason)) {
+    problems.push(
+      "`## Testing` must record the commands actually run and their result, or explain why something was not run",
+    );
   }
 }
 
@@ -225,7 +252,7 @@ export function checkPullRequestBody(
   const problems: string[] = [];
   const lines = stripHtmlComments(body).split("\n");
   const fences = fenceFlags(lines);
-  const gateResult = checkGates(lines, headings, problems);
+  const gateResult = checkGates(lines, fences, headings, problems);
   const releaseIndex = checkReleaseNotes(lines, problems);
   checkNaReasons(lines, fences, releaseIndex, problems);
   checkTesting(lines, problems);

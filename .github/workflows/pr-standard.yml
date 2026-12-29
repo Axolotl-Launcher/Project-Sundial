@@ -9,6 +9,17 @@ concurrency:
   group: pr-standard-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 permissions: {}
+env:
+  # Pin the checkers independently of the pull request checkout. Never update a
+  # hash in the same pull request that changes its checker: that would run
+  # pull-request-controlled code. Merge the checker change first, then update
+  # its pins from main in a separate trusted commit.
+  #   git hash-object scripts/check-pr-standard.ts
+  PR_STANDARD_BLOB: bb0d3f3908f582c0ad6636edd3e56385f8ec1add
+  #   git hash-object scripts/check-dependency-change.ts
+  DEPENDENCY_CHECKER_BLOB: 0c853b7b4ed8276a3da8b9f09fa925330830b524
+  #   git hash-object scripts/diff-lines.ts
+  DIFF_LINES_BLOB: c3bbb4dbbc6eaec8784e6c0843f70eeb383b9023
 jobs:
   standard:
     name: Pull request standard
@@ -21,13 +32,28 @@ jobs:
       - name: Check out the pull request
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
+      - name: Prepare pinned gate checkers
+        shell: bash
+        run: |
+          dir="$RUNNER_TEMP/gates"
+          mkdir -p "$dir"
+          git cat-file blob "$PR_STANDARD_BLOB" > "$dir/check-pr-standard.ts"
+          git cat-file blob "$DEPENDENCY_CHECKER_BLOB" > "$dir/check-dependency-change.ts"
+          git cat-file blob "$DIFF_LINES_BLOB" > "$dir/diff-lines.ts"
       - name: Check pull request body
         shell: bash
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
-        run: node scripts/check-pr-standard.ts
+        run: node "$RUNNER_TEMP/gates/check-pr-standard.ts" --root "$GITHUB_WORKSPACE"
+      - name: Check dependency change notes
+        shell: bash
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node "$RUNNER_TEMP/gates/check-dependency-change.ts" --root "$GITHUB_WORKSPACE" --base "$PR_BASE_SHA"

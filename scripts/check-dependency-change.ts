@@ -55,18 +55,99 @@ export function dependencySection(body: string): string | null {
   return collected.join("\n").trim();
 }
 
+const PLACEHOLDER_REASON =
+  /^(?:<[^>]+>|todo|tbd|n\/a|placeholder|x|none|updated?|bumped?|changed?|reviewed?)\.?$/i;
+const MIN_REASON_LENGTH = 12;
+const MIN_REASON_WORDS = 3;
+const NOT_FOUND = -1;
+
+function isSubstantive(text: string): boolean {
+  const trimmed = text.trim().replace(/^[`'"]+|[`'"]+$/g, "").trim();
+  if (
+    trimmed.length < MIN_REASON_LENGTH ||
+    PLACEHOLDER_REASON.test(trimmed) ||
+    /<[^>]+>/.test(trimmed)
+  ) {
+    return false;
+  }
+  const words = trimmed
+    .split(/\s+/u)
+    .map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+    .filter((word) => word.length > 0);
+  return words.length >= MIN_REASON_WORDS;
+}
+
+function sectionEntries(section: string): string[] {
+  const entries: string[] = [];
+  let current: string[] = [];
+  const flush = (): void => {
+    if (current.length > 0) {
+      entries.push(current.join(" ").trim());
+      current = [];
+    }
+  };
+  for (const line of section.split("\n")) {
+    const trimmed = line.trim();
+    if (trimmed.length === 0) {
+      flush();
+    } else if (/^(?:[-*+]\s+|(?:Evaluation|Reason)\s*:)/i.test(trimmed)) {
+      flush();
+      current.push(trimmed.replace(/^[-*+]\s+/, ""));
+    } else {
+      current.push(trimmed);
+    }
+  }
+  flush();
+  return entries;
+}
+
+function keywordIndex(entry: string, keyword: string): number {
+  const lower = entry.toLowerCase();
+  const target = keyword.toLowerCase();
+  let from = 0;
+  for (;;) {
+    const index = lower.indexOf(target, from);
+    if (index < 0) {
+      return NOT_FOUND;
+    }
+    const before = index === 0 ? "" : (lower[index - 1] ?? "");
+    const after = lower[index + target.length] ?? "";
+    if (!/[a-z0-9_]/.test(before) && !/[a-z0-9_]/.test(after)) {
+      return index;
+    }
+    from = index + 1;
+  }
+}
+
+function evaluationReason(section: string | null): string | null {
+  if (section === null) {
+    return null;
+  }
+  for (const entry of sectionEntries(section)) {
+    const match = /^Evaluation\s*:\s*(.+)$/i.exec(entry);
+    if (match !== null && isSubstantive(match[1] ?? "")) {
+      return match[1] ?? null;
+    }
+  }
+  return null;
+}
+
 function explains(section: string | null, keyword: string): boolean {
   if (section === null) {
     return false;
   }
-  const lower = section.toLowerCase();
-  const target = keyword.toLowerCase();
-  const index = lower.indexOf(target);
-  if (index < 0) {
-    return false;
+  for (const entry of sectionEntries(section)) {
+    const index = keywordIndex(entry, keyword);
+    if (index < 0) {
+      continue;
+    }
+    const rest = entry.slice(index + keyword.length);
+    const reason = /^[^:：—–-]*[:：—–-]\s*(.+)$/u.exec(rest);
+    if (reason !== null && isSubstantive(reason[1] ?? "")) {
+      return true;
+    }
   }
-  const rest = lower.slice(0, index) + lower.slice(index + target.length);
-  return /[a-z0-9]/.test(rest);
+  return false;
 }
 
 /// Runs the dependency change gate over a pull request body and diff summary.
@@ -79,20 +160,19 @@ export function checkDependencyChange(input: DependencyInput): DependencyReport 
   const allowDeprecated = input.added.some((line) => ALLOW_DEPRECATED.test(line.text));
   const patchOverrides = input.added.some((line) => PATCH_OVERRIDE.test(line.text));
   const section = dependencySection(input.body);
-  const empty = section === null || section.length === 0;
-  if (dependencyFiles.length > 0 && empty) {
+  if (dependencyFiles.length > 0 && evaluationReason(section) === null) {
     problems.push(
-      `this PR changes ${dependencyFiles.join(", ")}; add a \`## Dependency change\` section to the PR body with the evaluation conclusion`,
+      `this PR changes ${dependencyFiles.join(", ")}; add an \`Evaluation: <conclusion>\` entry with the dependency evaluation conclusion in the \`## Dependency change\` section`,
     );
   }
   if (allowDeprecated && !explains(section, "allow(deprecated)")) {
     problems.push(
-      "this PR adds `#[allow(deprecated)]`; explain it in the `## Dependency change` section with the `allow(deprecated)` keyword and the reason",
+      "this PR adds `#[allow(deprecated)]`; add a `- allow(deprecated): <reason>` entry to the `## Dependency change` section",
     );
   }
   if ((patchOverrides || patchFiles.length > 0) && !explains(section, "patch")) {
     problems.push(
-      "this PR adds a `[patch.` override or a `*.patch` file; explain it in the `## Dependency change` section with the `patch` keyword and the reason",
+      "this PR adds a `[patch.` override or a `*.patch` file; add a `- patch: <reason>` entry to the `## Dependency change` section",
     );
   }
   return { problems, dependencyFiles, patchFiles, allowDeprecated, patchOverrides };

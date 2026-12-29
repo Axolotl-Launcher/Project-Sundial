@@ -14,7 +14,8 @@ import {
 } from "./check-dependency-change.ts";
 
 const CHECKER = fileURLToPath(new URL("./check-dependency-change.ts", import.meta.url));
-const EVALUATED = "## Dependency change\n\nReviewed the changelog; no API change for our callers.\n";
+const EVALUATED =
+  "## Dependency change\n\nEvaluation: Reviewed the changelog; no API change for our callers.\n";
 const EMPTY_INPUT: DependencyInput = { body: "", files: [], added: [] };
 
 function input(overrides: Partial<DependencyInput>): DependencyInput {
@@ -62,6 +63,34 @@ void test("treats a comment-only section as missing", () => {
   assert.equal(report.problems.length, 1);
 });
 
+void test("rejects placeholder dependency notes and accepts CRLF bodies", () => {
+  for (const note of ["Updated.", "Evaluation: x", "Evaluation: <reason>", "Evaluation: bumped."]) {
+    const report = checkDependencyChange(
+      input({ files: ["package.json"], body: `## Dependency change\n\n${note}\n` }),
+    );
+    assert.equal(report.problems.length, 1, note);
+  }
+  const crlf = checkDependencyChange(
+    input({ files: ["package.json"], body: EVALUATED.replace(/\n/g, "\r\n") }),
+  );
+  assert.deepEqual(crlf.problems, []);
+});
+
+void test("binds each policy reason to its own entry", () => {
+  const allow = [line("#[allow(deprecated)]")];
+  const unrelated = checkDependencyChange(
+    input({
+      added: allow,
+      body: "## Dependency change\n\n- patch: pinned a fork while upstream releases the fix.\n",
+    }),
+  );
+  assert.equal(unrelated.problems.length, 1);
+  const placeholder = checkDependencyChange(
+    input({ added: allow, body: "## Dependency change\n\n- allow(deprecated): x\n" }),
+  );
+  assert.equal(placeholder.problems.length, 1);
+});
+
 void test("requires the allow(deprecated) keyword and a reason", () => {
   const added = [line("#[allow(deprecated)]")];
   const missing = checkDependencyChange(input({ added }));
@@ -85,7 +114,7 @@ void test("requires the patch keyword for patch overrides and patch files", () =
     input({
       added: [line("[patch.crates-io]")],
       files: ["Cargo.toml"],
-      body: "## Dependency change\n\nPinned a fork while upstream releases the fix.\n",
+      body: "## Dependency change\n\nEvaluation: Checked the fork against the current API.\n\nPinned a fork while upstream releases the fix.\n",
     }),
   );
   assert.equal(override.patchOverrides, true);
@@ -94,7 +123,7 @@ void test("requires the patch keyword for patch overrides and patch files", () =
     input({
       added: [line("[patch.crates-io]")],
       files: ["Cargo.toml"],
-      body: "## Dependency change\n\npatch: pinned the fork while upstream releases the fix.\n",
+      body: "## Dependency change\n\nEvaluation: Checked the fork against the current API.\n\npatch: pinned the fork while upstream releases the fix.\n",
     }),
   );
   assert.deepEqual(explained.problems, []);
