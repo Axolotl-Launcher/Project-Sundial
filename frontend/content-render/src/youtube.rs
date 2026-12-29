@@ -10,6 +10,9 @@ use axlauncher_ui::{ActiveTheme, App, IntoElement, MarkdownNode, SharedString, W
 use markdown::mdast::Node;
 use url::Url;
 
+/// Base URL of a YouTube watch link.
+const WATCH_URL: &str = "https://www.youtube.com/watch?v=";
+
 const INLINE_VIDEO: &str = "youtube-thumbnail";
 
 pub(super) struct InlineVideo {
@@ -77,7 +80,7 @@ pub(super) fn watch_url(raw: &str) -> Option<String> {
         && id
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')))
-    .then(|| format!("https://www.youtube.com/watch?v={id}"))
+    .then(|| format!("{WATCH_URL}{id}"))
 }
 
 fn video_id(url: &Url, path: &str) -> Option<String> {

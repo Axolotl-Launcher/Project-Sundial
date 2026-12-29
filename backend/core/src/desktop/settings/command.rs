@@ -23,6 +23,9 @@ use super::{
     DownloadSource, GlobalHeap, LauncherLanguage, SettingsSnapshot, SourcePreference, ThemeChoice,
 };
 
+/// Lifetime of a settings command handler.
+const SETTINGS_HANDLER_TIMEOUT: std::time::Duration = Duration::from_secs(5);
+
 /// A settings document write that was committed and published.
 #[derive(Debug, Clone)]
 pub struct SettingsCommitted {
@@ -220,7 +223,7 @@ pub(super) struct SettingsHandler;
 
 /// Validation is in process, so the callback only bounds a stalled lane.
 pub(super) const SETTINGS_HANDLER: CallbackOptions =
-    CallbackOptions::new("settings", 0, Duration::from_secs(5));
+    CallbackOptions::new("settings", 0, SETTINGS_HANDLER_TIMEOUT);
 
 fn prepare_edit(
     edit: &SettingsEdit,

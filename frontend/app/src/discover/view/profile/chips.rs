@@ -12,6 +12,9 @@ use axlauncher_ui::{
 };
 use std::time::Duration;
 
+/// Animation duration for expanding profile chips.
+const CHIP_EXPANSION_SPRING: std::time::Duration = Duration::from_millis(220);
+
 pub(super) fn wrap() -> Div {
     h_flex().w_full().flex_wrap().gap_1p5()
 }
@@ -54,7 +57,7 @@ pub(super) fn compact_group(
     let openness = spring(
         (project.clone(), format!("{id}-openness")),
         f32::from(open),
-        Spring::new(Duration::from_millis(220)),
+        Spring::new(CHIP_EXPANSION_SPRING),
         window,
         cx,
     );

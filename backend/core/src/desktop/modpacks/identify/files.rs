@@ -20,6 +20,9 @@ use crate::desktop::modrinth::DesktopModrinth;
 
 use super::super::ModpackInstallError;
 
+/// Timeout for file hash lookups while identifying modpacks.
+const HASH_LOOKUP_TIMEOUT: std::time::Duration = Duration::from_secs(12);
+
 pub(in crate::desktop::modpacks) type Origins = BTreeMap<String, (ProjectRef, VersionRef)>;
 
 pub(in crate::desktop::modpacks) fn fill_missing(lock: &mut PackLock, origins: &Origins) {
@@ -64,7 +67,7 @@ pub(in crate::desktop::modpacks) fn resolve_on_worker(
         tokio::select! {
             biased;
             () = stop.cancelled() => Err(axlauncher_scheduler_backend::SchedulerError::Cancelled.into()),
-            result = tokio::time::timeout(Duration::from_secs(12), query(data, hashes.into_iter().collect())) => {
+            result = tokio::time::timeout(HASH_LOOKUP_TIMEOUT, query(data, hashes.into_iter().collect())) => {
                 result.unwrap_or_else(|_| Err("Resolving Modrinth file identities timed out.".into()))
                     .map_err(ModpackInstallError::Preparation)
             }

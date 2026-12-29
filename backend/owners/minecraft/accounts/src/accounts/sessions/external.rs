@@ -19,6 +19,9 @@ use uuid::Uuid;
 
 use crate::external::*;
 use crate::rooms::grant_lease;
+/// Timeout for exchanging an external session token.
+const EXCHANGE_TIMEOUT: std::time::Duration = Duration::from_secs(300);
+
 impl From<AccountError> for Failure {
     fn from(_: AccountError) -> Self {
         Self::Storage
@@ -307,7 +310,7 @@ async fn exchange(
     (login, created): (shimu::Login, Instant),
     network: &impl AuthNetwork,
 ) -> Result<Verified> {
-    let remaining = Duration::from_secs(300).saturating_sub(created.elapsed());
+    let remaining = EXCHANGE_TIMEOUT.saturating_sub(created.elapsed());
     let token = tokio::time::timeout(remaining, login.exchange(network))
         .await
         .map_err(|_| Failure::TimedOut)??;

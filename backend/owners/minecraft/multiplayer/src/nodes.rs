@@ -12,6 +12,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// Time a multiplayer node probe stays fresh.
+const PROBE_TTL: std::time::Duration = Duration::from_secs(300);
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Node {
     pub id: &'static str,
@@ -74,7 +77,7 @@ pub struct Probe {
 
 impl Probe {
     pub fn is_stale(&self) -> bool {
-        self.checked.elapsed() >= Duration::from_secs(300)
+        self.checked.elapsed() >= PROBE_TTL
     }
 }
 

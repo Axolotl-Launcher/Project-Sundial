@@ -17,6 +17,13 @@ use hickory_proto::rr::{Name, RData, RecordType};
 use reqwest::dns::{Addrs, Name as HttpName, Resolve, Resolving};
 use reqwest::{Client, Url};
 
+/// DNS-over-HTTPS endpoint of the public resolver.
+const DOH_PUB: &str = "https://doh.pub/dns-query";
+/// DNS-over-HTTPS endpoint of Pysio DNS.
+const DOH_PYSIO: &str = "https://doh.pysio.online/dns-query";
+/// DNS-over-HTTPS endpoint of Cloudflare.
+const DOH_CLOUDFLARE: &str = "https://cloudflare-dns.com/dns-query";
+
 pub(super) mod address;
 pub(super) mod download;
 
@@ -70,11 +77,7 @@ impl DohConfig {
 
 impl Default for DohConfig {
     fn default() -> Self {
-        let upstreams = [
-            "https://doh.pub/dns-query",
-            "https://doh.pysio.online/dns-query",
-            "https://cloudflare-dns.com/dns-query",
-        ];
+        let upstreams = [DOH_PUB, DOH_PYSIO, DOH_CLOUDFLARE];
         Self {
             upstreams: upstreams
                 .into_iter()

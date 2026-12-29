@@ -6,6 +6,9 @@ use std::{borrow::Cow, io, rc::Rc};
 use crate::{ActiveTheme, App, Hsla, SharedString, fonts, kit, palette_colors, rgb, tokens};
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode, ThemeRegistry};
 
+/// Default motion duration for palette transitions.
+const NORMAL_MOTION_DURATION: std::time::Duration = std::time::Duration::from_millis(200);
+
 /// Axolotl's desktop appearance modes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Palette {
@@ -60,7 +63,7 @@ impl Palette {
         let config = Rc::new(config);
         Theme::update(cx, |theme| {
             theme.apply_config(&config);
-            theme.motion.duration_normal = std::time::Duration::from_millis(200);
+            theme.motion.duration_normal = NORMAL_MOTION_DURATION;
             theme.motion.distance_short = crate::rems(0.75);
             theme.motion.easing_enter = tokens::DECELERATE_MIN;
             theme.notification.width = tokens::TOAST_WIDTH;

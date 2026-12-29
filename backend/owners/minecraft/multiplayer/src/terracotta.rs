@@ -26,6 +26,14 @@ use std::{
 };
 use tokio::time::sleep;
 
+/// Timeout for opening a Terracotta room.
+const ROOM_OPEN_TIMEOUT: std::time::Duration = Duration::from_secs(40);
+/// Polling interval for Terracotta image status.
+#[cfg(windows)]
+const IMAGE_POLL_INTERVAL: std::time::Duration = Duration::from_millis(100);
+/// Polling interval for the Terracotta port.
+const PORT_POLL_INTERVAL: std::time::Duration = Duration::from_millis(100);
+
 const POLL: Duration = Duration::from_millis(500);
 
 pub struct Terracotta {
@@ -219,7 +227,7 @@ impl Worker {
     async fn wait(&mut self, mut opening: Opening<'_>) -> Result<Room, Failure> {
         let start = Instant::now();
         let mut room = None;
-        while room.is_none() && start.elapsed() < Duration::from_secs(40) {
+        while room.is_none() && start.elapsed() < ROOM_OPEN_TIMEOUT {
             sleep(POLL).await;
             let state = self.state().await?;
             room = opening.advance(&mut self.index, state)?;
@@ -259,7 +267,7 @@ async fn prepare_easytier(files: &HelperFiles, pid: u32) -> Result<(), Failure> 
         {
             return Ok(());
         }
-        sleep(Duration::from_millis(100)).await;
+        sleep(IMAGE_POLL_INTERVAL).await;
     }
     Err(Failure::Timeout)
 }
@@ -290,9 +298,7 @@ async fn port_file(files: &HelperFiles) -> Result<NonZeroU16, Failure> {
                     .map(|p| p.port)
                     .map_err(|_| Failure::Port);
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                sleep(Duration::from_millis(100)).await
-            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => sleep(PORT_POLL_INTERVAL).await,
             Err(_) => return Err(Failure::Port),
         }
     }

@@ -10,6 +10,9 @@ use std::time::Duration;
 use tokio::time::Instant;
 use url::{Origin, Url};
 
+/// Interval for exploring download mirrors.
+const EXPLORE_INTERVAL: std::time::Duration = Duration::from_secs(30);
+
 #[derive(Debug, Default)]
 pub(super) struct Ranking(Mutex<HashMap<(Origin, bool), Leader>>);
 #[derive(Debug)]
@@ -67,7 +70,7 @@ impl Ranking {
         }
         leader.origin = items[0].origin.clone();
         if explore
-            && now.duration_since(leader.explored) >= Duration::from_secs(30)
+            && now.duration_since(leader.explored) >= EXPLORE_INTERVAL
             && let Some(i) = items
                 .iter()
                 .position(|r| r.origin != leader.origin && priority(r) == priority(&items[0]))

@@ -53,6 +53,9 @@ jobs:
       - name: Type-check scripts
         run: pnpm tsc
 
+      - name: Check parameter registry
+        run: pnpm config:check
+
       - name: Check launcher versions
         run: pnpm version:check
 
