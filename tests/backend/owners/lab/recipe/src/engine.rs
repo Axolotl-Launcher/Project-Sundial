@@ -202,7 +202,7 @@ fn formats_stonecutting_result_and_count() {
 }
 
 #[test]
-fn formats_legacy_smithing_trim_and_transform_recipes() {
+fn formats_legacy_smithing_recipe() {
     let mut smithing = recipe(RecipeType::Smithing);
     put(
         &mut smithing,
@@ -223,7 +223,10 @@ fn formats_legacy_smithing_trim_and_transform_recipes() {
     assert_eq!(legacy["type"], json!("minecraft:smithing"));
     assert_eq!(legacy["base"], json!({"item": "minecraft:iron_bars"}));
     assert_eq!(legacy["result"], json!({"item": "minecraft:diamond_sword"}));
+}
 
+#[test]
+fn formats_trim_and_transform_smithing_recipes() {
     let mut trim = recipe(RecipeType::SmithingTrim);
     trim.smithing.trim_pattern = "minecraft:coast".to_string();
     put(

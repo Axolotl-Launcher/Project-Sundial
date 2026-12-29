@@ -40,7 +40,9 @@ impl fmt::Display for PreviewError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Background => formatter.write_str("The preview background could not be decoded"),
-            Self::Encode(detail) => write!(formatter, "Unable to encode the preview image: {detail}"),
+            Self::Encode(detail) => {
+                write!(formatter, "Unable to encode the preview image: {detail}")
+            }
         }
     }
 }
@@ -79,12 +81,7 @@ pub fn render_preview(
     let width = RECIPE_IMAGE_WIDTH * PREVIEW_EXPORT_SCALE;
     let height = RECIPE_IMAGE_HEIGHT * PREVIEW_EXPORT_SCALE;
     let scale = PREVIEW_EXPORT_SCALE as f32;
-    let mut canvas = imageops::resize(
-        &background,
-        width,
-        height,
-        imageops::FilterType::Nearest,
-    );
+    let mut canvas = imageops::resize(&background, width, height, imageops::FilterType::Nearest);
     for (layout_slot, slot_box) in layout.slots {
         let target = layout_target_slot(recipe_type, *layout_slot);
         let rect = (
@@ -187,7 +184,10 @@ fn paint_glyph_cell(canvas: &mut RgbaImage, x: i64, y: i64, pixel: u32, color: R
 pub fn encode_preview_png(image: &RgbaImage) -> Result<Vec<u8>, PreviewError> {
     let mut bytes = Vec::new();
     image
-        .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
         .map_err(|error| PreviewError::Encode(error.to_string()))?;
     Ok(bytes)
 }

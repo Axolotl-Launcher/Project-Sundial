@@ -32,20 +32,20 @@ pub use engine::{
 pub use formatter::JavaRecipeFormatter;
 pub use identifier::ItemRef;
 pub use layouts::{
-    RECIPE_IMAGE_HEIGHT, RECIPE_IMAGE_WIDTH, RecipeLayout, SlotBox, get_recipe_layout,
-    hit_slot, layout_target_slot,
+    RECIPE_IMAGE_HEIGHT, RECIPE_IMAGE_WIDTH, RecipeLayout, SlotBox, get_recipe_layout, hit_slot,
+    layout_target_slot,
 };
 pub use model::{
     BrewingState, CookingOptions, CraftingOptions, CustomItem, CustomTag, NameMode,
     PROJECT_VERSION, RecipeProject, RecipeSlot, RecipeState, RecipeType, SlotValue,
     SmithingOptions, TagEntryKind, TagValue,
 };
-pub use preview::{
-    PREVIEW_EXPORT_SCALE, PreviewError, PreviewSlot, encode_preview_png, render_preview,
-};
 pub use naming::{
     ResolvedRecipeNaming, get_auto_name_candidates, get_auto_recipe_name, get_current_recipe_name,
     resolve_recipe_names, sanitize_recipe_name,
+};
+pub use preview::{
+    PREVIEW_EXPORT_SCALE, PreviewError, PreviewSlot, encode_preview_png, render_preview,
 };
 pub use project::{
     migrate_recipe_project, parse_recipe_project, serialize_recipe_project, switch_project_version,

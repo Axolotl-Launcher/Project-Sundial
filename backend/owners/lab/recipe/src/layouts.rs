@@ -193,7 +193,9 @@ pub fn hit_slot(recipe_type: RecipeType, x: f32, y: f32) -> Option<RecipeSlot> {
     layout
         .slots
         .iter()
-        .find(|(_, slot_box)| x >= slot_box.x1 && x <= slot_box.x2 && y >= slot_box.y1 && y <= slot_box.y2)
+        .find(|(_, slot_box)| {
+            x >= slot_box.x1 && x <= slot_box.x2 && y >= slot_box.y1 && y <= slot_box.y2
+        })
         .map(|(slot, _)| *slot)
 }
 

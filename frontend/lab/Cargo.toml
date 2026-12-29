@@ -14,6 +14,7 @@ gpu-tests = ["axlauncher_render/gpu-tests"]
 axlauncher_core = { workspace = true }
 axlauncher_i18n = { workspace = true }
 axlauncher_lab_minecraft = { workspace = true }
+axlauncher_recipe = { workspace = true }
 axlauncher_render = { workspace = true }
 axlauncher_ui = { workspace = true }
 fastrand = { workspace = true }
@@ -21,6 +22,7 @@ image = { workspace = true, features = ["webp"] }
 jiff = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
+uuid = { workspace = true }
 xz2 = { workspace = true, features = ["static"] }
 
 [dev-dependencies]

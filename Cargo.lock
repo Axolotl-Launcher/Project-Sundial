@@ -1153,6 +1153,7 @@ dependencies = [
  "axlauncher_core",
  "axlauncher_i18n",
  "axlauncher_lab_minecraft",
+ "axlauncher_recipe",
  "axlauncher_render",
  "axlauncher_storage",
  "axlauncher_ui",
@@ -1163,6 +1164,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tracing",
+ "uuid",
  "xz2",
 ]
 

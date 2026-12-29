@@ -5,6 +5,7 @@
 
 mod view;
 
+use super::recipe_generator::RecipeGenerator;
 use super::seed_map::SeedMap;
 use crate::cover::Cover;
 use crate::i18n::tr;
@@ -17,6 +18,8 @@ use axlauncher_ui::{
 use std::collections::BTreeSet;
 
 const COVER: &[u8] = include_bytes!("seed_map/icons/seed-map-cover.webp");
+const RECIPE_COVER: &[u8] =
+    include_bytes!("../../../backend/owners/lab/recipe/assets/crafting.png");
 const COVER_WIDTH: f32 = 224.;
 const COVER_HEIGHT: f32 = 112.;
 const FILTER_WIDTH: f32 = 192.;
@@ -27,6 +30,7 @@ use crate::workshop::Workshop;
 pub(super) enum Tool {
     SeedMap,
     Workshop,
+    RecipeGenerator,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,7 +40,7 @@ enum Category {
     World,
 }
 
-const TOOLS: [Tool; 2] = [Tool::SeedMap, Tool::Workshop];
+const TOOLS: [Tool; 3] = [Tool::SeedMap, Tool::Workshop, Tool::RecipeGenerator];
 const CATEGORIES: [Option<Category>; 4] = [
     None,
     Some(Category::Creation),
@@ -56,6 +60,7 @@ impl Tool {
         match self {
             Self::SeedMap => "seed-map.title",
             Self::Workshop => "workshop.title",
+            Self::RecipeGenerator => "recipe-generator.title",
         }
     }
 
@@ -63,13 +68,14 @@ impl Tool {
         match self {
             Self::SeedMap => "lab.seed-map.description",
             Self::Workshop => "workshop.description",
+            Self::RecipeGenerator => "lab.recipe-generator.description",
         }
     }
 
     fn category(self) -> Category {
         match self {
             Self::SeedMap => Category::World,
-            Self::Workshop => Category::Creation,
+            Self::Workshop | Self::RecipeGenerator => Category::Creation,
         }
     }
 }
@@ -87,13 +93,14 @@ pub struct LabHome {
     tool: Option<Tool>,
     seed_map: Entity<SeedMap>,
     workshop: Entity<Workshop>,
+    recipe_generator: Entity<RecipeGenerator>,
     last: Tool,
     root: Option<DataRoot>,
     search: Entity<InputState>,
     category: Picker<Option<Category>>,
     favorite_filter: Picker<FavoriteFilter>,
     favorites: BTreeSet<Tool>,
-    covers: Option<[Entity<Cover>; 2]>,
+    covers: Option<[Entity<Cover>; 3]>,
 }
 
 fn category_options(cx: &App) -> Vec<OptionLabel<Option<Category>>> {
@@ -143,6 +150,7 @@ impl LabHome {
             covers: None,
             last: Tool::SeedMap,
             workshop: cx.new(|cx| Workshop::new(window, cx)),
+            recipe_generator: cx.new(|cx| RecipeGenerator::new(window, cx)),
         }
     }
 
@@ -155,6 +163,8 @@ impl LabHome {
             picker.set_items(favorite_options(cx), window, cx);
         });
         self.seed_map
+            .update(cx, |lab, cx| lab.refresh_language(window, cx));
+        self.recipe_generator
             .update(cx, |lab, cx| lab.refresh_language(window, cx));
         cx.notify();
     }
@@ -175,6 +185,9 @@ impl LabHome {
         match self.tool {
             Some(Tool::SeedMap) => self.seed_map.update(cx, |lab, cx| lab.open(root, cx)),
             Some(Tool::Workshop) => self.workshop.update(cx, |view, cx| view.open(root, cx)),
+            Some(Tool::RecipeGenerator) => self
+                .recipe_generator
+                .update(cx, |view, cx| view.open(root, cx)),
             None => self.load_covers(cx),
         }
     }
@@ -182,8 +195,12 @@ impl LabHome {
     fn load_covers(&mut self, cx: &mut Context<'_, Self>) {
         if self.covers.is_none() {
             self.covers = Some(
-                [COVER, include_bytes!("workshop/assets/cover.webp")]
-                    .map(|bytes| Cover::load(bytes, cx)),
+                [
+                    COVER,
+                    include_bytes!("workshop/assets/cover.webp"),
+                    RECIPE_COVER,
+                ]
+                .map(|bytes| Cover::load(bytes, cx)),
             );
             cx.notify();
         }
@@ -197,6 +214,7 @@ impl LabHome {
     fn close_tools(&mut self, cx: &mut App) {
         self.seed_map.update(cx, SeedMap::close);
         self.workshop.update(cx, Workshop::close);
+        self.recipe_generator.update(cx, RecipeGenerator::close);
     }
 
     fn enter(&mut self, tool: Tool, cx: &mut Context<'_, Self>) {
