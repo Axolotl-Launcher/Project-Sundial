@@ -19,6 +19,9 @@ use crate::item_names::{AttributeCategory, NameIndex};
 use crate::types::{ItemInfo, JavaVersionId, LoadedVersionResources, VanillaTags};
 use crate::versions::LATEST_JAVA_VERSION;
 
+const ITEMS_DIRECTORY: &str = "items";
+const TAGS_DIRECTORY: &str = "tags";
+
 /// An error reading or decoding a bundled data file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResourceError(String);
@@ -106,7 +109,7 @@ impl Resources {
         if let Some(items) = read_cache(&self.items, &version) {
             return Ok(items);
         }
-        let relative = format!("items/{}.json", version.as_str());
+        let relative = format!("{ITEMS_DIRECTORY}/{}.json", version.as_str());
         let bytes = match bundle::read_verified(&self.root, &relative) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -148,7 +151,7 @@ impl Resources {
     }
 
     fn required_tags(&self, version: JavaVersionId) -> Result<VanillaTags, ResourceError> {
-        let relative = format!("tags/{}.json", version.as_str());
+        let relative = format!("{TAGS_DIRECTORY}/{}.json", version.as_str());
         let bytes = match bundle::read_verified(&self.root, &relative) {
             Ok(bytes) => bytes,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {

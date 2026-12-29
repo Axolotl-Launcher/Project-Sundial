@@ -13,11 +13,8 @@ fn embedded_archive_matches_the_manifest_digest() {
     for byte in digest {
         write!(hex, "{byte:02x}").expect("write to string");
     }
-    assert_eq!(hex, archive_digest_hex());
-    assert_eq!(manifest().len(), 43);
-    assert!(
-        manifest()
-            .iter()
-            .any(|file| file.path == "texture-atlas.webp")
-    );
+    assert_eq!(hex, archive_digest_hex().expect("embedded manifest"));
+    let files = manifest().expect("embedded manifest");
+    assert_eq!(files.len(), 43);
+    assert!(files.iter().any(|file| file.path == "texture-atlas.webp"));
 }

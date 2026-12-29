@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-/* eslint-disable no-magic-numbers -- ustar header offsets and field widths are fixed by the tar format */
-
 // Offline packer for the shared Lab Minecraft data bundle. Desktop builds read
 // the checked-in archive and manifest; this script rebuilds both from an
 // unpacked asset tree with the same layout as AXL1's lab/shared/minecraft/assets.
@@ -13,6 +11,27 @@ import { gzipSync } from "node:zlib";
 
 const BLOCK = 512;
 const NAME_LIMIT = 100;
+const NAME_OFFSET = 0;
+const MODE_OFFSET = 100;
+const UID_OFFSET = 108;
+const GID_OFFSET = 116;
+const SIZE_OFFSET = 124;
+const MTIME_OFFSET = 136;
+const CHKSUM_OFFSET = 148;
+const TYPEFLAG_OFFSET = 156;
+const MAGIC_OFFSET = 257;
+const VERSION_OFFSET = 263;
+const OCTAL_WIDTH = 8;
+const SIZE_WIDTH = 12;
+const TYPEFLAG_WIDTH = 1;
+const MAGIC_WIDTH = 6;
+const VERSION_WIDTH = 2;
+const DEFAULT_MODE = 0o644;
+const TRAILING_BLOCKS = 2;
+const OCTAL_RADIX = 8;
+const ARGUMENTS_OFFSET = 2;
+const SORT_BEFORE = -1;
+const JSON_INDENT = 2;
 const ALLOWED_FILES = new Set(["texture-atlas.json", "texture-atlas.webp"]);
 const ALLOWED_DIRECTORIES = new Set(["items", "tags", "vanilla"]);
 
@@ -26,7 +45,7 @@ function field(header: Buffer, offset: number, width: number, value: string): vo
 }
 
 function octal(value: number, width: number): string {
-  const digits = value.toString(8);
+  const digits = value.toString(OCTAL_RADIX);
   if (digits.length > width - 1) {
     throw new Error(`Value does not fit in ${String(width)} octal digits`);
   }
@@ -35,18 +54,18 @@ function octal(value: number, width: number): string {
 
 function header(path: string, bytes: number): Buffer {
   const result = Buffer.alloc(BLOCK);
-  field(result, 0, 100, path);
-  field(result, 100, 8, octal(0o644, 8));
-  field(result, 108, 8, octal(0, 8));
-  field(result, 116, 8, octal(0, 8));
-  field(result, 124, 12, octal(bytes, 12));
-  field(result, 136, 12, octal(0, 12));
-  field(result, 148, 8, "        ");
-  field(result, 156, 1, "0");
-  field(result, 257, 6, "ustar\0");
-  field(result, 263, 2, "00");
+  field(result, NAME_OFFSET, NAME_LIMIT, path);
+  field(result, MODE_OFFSET, OCTAL_WIDTH, octal(DEFAULT_MODE, OCTAL_WIDTH));
+  field(result, UID_OFFSET, OCTAL_WIDTH, octal(0, OCTAL_WIDTH));
+  field(result, GID_OFFSET, OCTAL_WIDTH, octal(0, OCTAL_WIDTH));
+  field(result, SIZE_OFFSET, SIZE_WIDTH, octal(bytes, SIZE_WIDTH));
+  field(result, MTIME_OFFSET, SIZE_WIDTH, octal(0, SIZE_WIDTH));
+  field(result, CHKSUM_OFFSET, OCTAL_WIDTH, "        ");
+  field(result, TYPEFLAG_OFFSET, TYPEFLAG_WIDTH, "0");
+  field(result, MAGIC_OFFSET, MAGIC_WIDTH, "ustar\0");
+  field(result, VERSION_OFFSET, VERSION_WIDTH, "00");
   const checksum = result.reduce((sum, byte) => sum + byte, 0);
-  field(result, 148, 8, octal(checksum, 8));
+  field(result, CHKSUM_OFFSET, OCTAL_WIDTH, octal(checksum, OCTAL_WIDTH));
   return result;
 }
 
@@ -87,12 +106,12 @@ function archive(entries: readonly Entry[]): Buffer {
     const padding = (BLOCK - (entry.data.length % BLOCK)) % BLOCK;
     if (padding > 0) parts.push(Buffer.alloc(padding));
   }
-  parts.push(Buffer.alloc(BLOCK * 2));
+  parts.push(Buffer.alloc(BLOCK * TRAILING_BLOCKS));
   return Buffer.concat(parts);
 }
 
 function main(): number {
-  const [sourceArgument, outputArgument] = process.argv.slice(2);
+  const [sourceArgument, outputArgument] = process.argv.slice(ARGUMENTS_OFFSET);
   if (!sourceArgument) {
     console.error("Usage: node scripts/pack-lab-minecraft.ts <assets-dir> [output-dir]");
     return 1;
@@ -101,7 +120,9 @@ function main(): number {
   const output = resolve(outputArgument ?? join(import.meta.dirname, "../shared/lab-minecraft/assets"));
   const entries: Entry[] = [];
   collect(source, "", entries);
-  entries.sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
+  entries.sort((left, right) =>
+    left.path < right.path ? SORT_BEFORE : left.path > right.path ? 1 : 0,
+  );
   if (entries.length === 0) throw new Error(`No assets found under ${source}`);
 
   const packed = gzipSync(archive(entries), { level: 9 });
@@ -115,7 +136,10 @@ function main(): number {
   };
   mkdirSync(output, { recursive: true });
   writeFileSync(join(output, "minecraft-data.tar.gz"), packed);
-  writeFileSync(join(output, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
+  writeFileSync(
+    join(output, "manifest.json"),
+    `${JSON.stringify(manifest, null, JSON_INDENT)}\n`,
+  );
   console.log(
     `Packed ${entries.length.toString()} files into ${packed.length.toString()} bytes with sha256 ${manifest.archive_sha256}`,
   );

@@ -14,7 +14,7 @@ fn warm_cache_reuses_the_verified_bundle_without_rewriting_it() -> io::Result<()
     let expected = data
         .path(DataPath::Cache)
         .join(CACHE_DIRECTORY)
-        .join(minecraft::archive_digest_hex());
+        .join(minecraft::archive_digest_hex()?);
     assert_eq!(first.root(), expected);
     minecraft::verify(first.root())?;
     let marker = expected.join("items/26.3.json");
@@ -105,7 +105,7 @@ fn a_non_directory_cache_entry_is_left_intact() -> io::Result<()> {
     let entry = data
         .path(DataPath::Cache)
         .join(CACHE_DIRECTORY)
-        .join(minecraft::archive_digest_hex());
+        .join(minecraft::archive_digest_hex()?);
     fs::create_dir_all(entry.parent().expect("cache parent"))?;
     fs::write(&entry, b"unrelated")?;
     let bundle = cached_lab_minecraft(&data)?;
@@ -123,7 +123,7 @@ fn a_symlinked_cache_parent_is_not_followed_or_cleaned() -> io::Result<()> {
     let root = tempfile::tempdir()?;
     let data = DataDir::isolated(root.path())?;
     let external = tempfile::tempdir()?;
-    let corrupt = external.path().join(minecraft::archive_digest_hex());
+    let corrupt = external.path().join(minecraft::archive_digest_hex()?);
     fs::create_dir_all(&corrupt)?;
     fs::write(corrupt.join("keep.txt"), b"external")?;
     let cache = data.path(DataPath::Cache);

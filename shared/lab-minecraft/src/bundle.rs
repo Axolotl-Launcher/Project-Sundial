@@ -38,32 +38,42 @@ pub struct BundleFile {
     pub sha256: [u8; 32],
 }
 
-static MANIFEST_DATA: LazyLock<ManifestData> = LazyLock::new(|| {
+static MANIFEST_DATA: LazyLock<Result<ManifestData, String>> = LazyLock::new(|| {
     let data: ManifestData = serde_json::from_str(MANIFEST)
-        .unwrap_or_else(|error| panic!("invalid embedded Minecraft data manifest: {error}"));
-    assert!(
-        data.files.iter().all(|file| file.bytes <= MAX_FILE_BYTES),
-        "embedded Minecraft data manifest exceeds the file size limit"
-    );
-    data
+        .map_err(|error| format!("invalid embedded Minecraft data manifest: {error}"))?;
+    if data.files.iter().any(|file| file.bytes > MAX_FILE_BYTES) {
+        return Err("embedded Minecraft data manifest exceeds the file size limit".into());
+    }
+    Ok(data)
 });
 
-static MANIFEST_FILES: LazyLock<Vec<BundleFile>> = LazyLock::new(|| {
+static MANIFEST_FILES: LazyLock<Result<Vec<BundleFile>, String>> = LazyLock::new(|| {
     MANIFEST_DATA
+        .as_ref()
+        .map_err(Clone::clone)?
         .files
         .iter()
-        .map(|file| BundleFile {
-            path: file.path.clone(),
-            bytes: file.bytes,
-            sha256: decode_digest(&file.sha256)
-                .unwrap_or_else(|| panic!("invalid digest in manifest for {}", file.path)),
+        .map(|file| {
+            Ok(BundleFile {
+                path: file.path.clone(),
+                bytes: file.bytes,
+                sha256: decode_digest(&file.sha256)
+                    .ok_or_else(|| format!("invalid digest in manifest for {}", file.path))?,
+            })
         })
         .collect()
 });
 
+fn manifest_error(message: &str) -> io::Error {
+    invalid(message.to_owned())
+}
+
 /// The SHA-256 of the embedded archive, as lowercase hexadecimal.
-pub fn archive_digest_hex() -> &'static str {
-    &MANIFEST_DATA.archive_sha256
+pub fn archive_digest_hex() -> io::Result<&'static str> {
+    MANIFEST_DATA
+        .as_ref()
+        .map(|data| data.archive_sha256.as_str())
+        .map_err(|message| manifest_error(message))
 }
 
 /// The embedded compressed archive bytes.
@@ -72,8 +82,11 @@ pub fn archive_bytes() -> &'static [u8] {
 }
 
 /// Every file the archive must produce, in manifest order.
-pub fn manifest() -> &'static [BundleFile] {
-    &MANIFEST_FILES
+pub fn manifest() -> io::Result<&'static [BundleFile]> {
+    MANIFEST_FILES
+        .as_ref()
+        .map(Vec::as_slice)
+        .map_err(|message| manifest_error(message))
 }
 
 /// Extracts the embedded archive into `root` and verifies every file.
@@ -81,7 +94,7 @@ pub fn manifest() -> &'static [BundleFile] {
 /// `root` must be a private directory: entries are written directly and only
 /// manifest paths with normal relative components are accepted.
 pub fn unpack_into(root: &Path) -> io::Result<()> {
-    let expected: BTreeMap<&str, &BundleFile> = manifest()
+    let expected: BTreeMap<&str, &BundleFile> = manifest()?
         .iter()
         .map(|file| (file.path.as_str(), file))
         .collect();
@@ -120,7 +133,7 @@ pub fn unpack_into(root: &Path) -> io::Result<()> {
 
 /// Manifest-exact integrity of an extracted bundle under `root`.
 pub fn verify(root: &Path) -> io::Result<()> {
-    for file in manifest() {
+    for file in manifest()? {
         read_verified(root, &file.path)?;
     }
     Ok(())
@@ -131,7 +144,7 @@ pub fn verify(root: &Path) -> io::Result<()> {
 /// Every intermediate directory and the file itself must be a real entry, not
 /// a symlink, and the bytes must match the manifest size and SHA-256.
 pub fn read_verified(root: &Path, relative: &str) -> io::Result<Vec<u8>> {
-    let file = manifest()
+    let file = manifest()?
         .iter()
         .find(|file| file.path == relative)
         .ok_or_else(|| invalid(format!("unexpected bundle path: {relative}")))?;

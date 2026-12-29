@@ -58,7 +58,7 @@ pub fn cached_lab_minecraft(data: &DataDir) -> io::Result<LabMinecraft> {
 fn cached(data: &DataDir) -> io::Result<PathBuf> {
     let parent = data.path(DataPath::Cache).join(CACHE_DIRECTORY);
     ensure_directory(&parent)?;
-    let digest = minecraft::archive_digest_hex();
+    let digest = minecraft::archive_digest_hex()?;
     let target = parent.join(digest);
     let _lock = lock_directory(&parent)?;
     let exists = target_is_real_directory(&target)?;

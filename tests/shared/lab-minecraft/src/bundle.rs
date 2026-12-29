@@ -9,7 +9,7 @@ fn unpacking_writes_and_verifies_every_manifest_file() -> io::Result<()> {
     let root = tempfile::tempdir()?;
     unpack_into(root.path())?;
     verify(root.path())?;
-    for file in manifest() {
+    for file in manifest()? {
         assert!(root.path().join(&file.path).is_file(), "{}", file.path);
     }
     let manifest: serde_json::Value =

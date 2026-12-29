@@ -71,9 +71,9 @@ impl Items {
     pub fn load(root: &DataRoot) -> Result<Self, ItemsError> {
         let bundle = lab_minecraft::bundle(root).map_err(ItemsError::Bundle)?;
         let resources = bundle.resources();
-        let manifest = resources.items(JavaVersionId::V26_3)?;
+        let manifest = resources.items(JavaVersionId::V26p3)?;
         let names = resources.name_index()?;
-        let icons = resources.item_icons(JavaVersionId::V26_3)?;
+        let icons = resources.item_icons(JavaVersionId::V26p3)?;
         let mut art: HashMap<String, Icon> = HashMap::new();
         for &(id, bytes) in EXTRA_ICONS {
             let pixels = image::load_from_memory(bytes)

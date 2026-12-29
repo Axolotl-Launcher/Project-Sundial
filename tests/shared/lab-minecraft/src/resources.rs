@@ -19,9 +19,9 @@ fn extracted() -> (tempfile::TempDir, Resources) {
 fn version_resources_include_items_and_optional_tags() {
     let (_root, resources) = extracted();
     let latest = resources
-        .load_version_resources(JavaVersionId::V26_3)
+        .load_version_resources(JavaVersionId::V26p3)
         .expect("latest resources");
-    assert_eq!(latest.version, JavaVersionId::V26_3);
+    assert_eq!(latest.version, JavaVersionId::V26p3);
     let dirt = latest.item("minecraft:dirt").expect("dirt item");
     assert_eq!(dirt.name, "Dirt");
     assert!(dirt.texture.is_some());
@@ -31,7 +31,7 @@ fn version_resources_include_items_and_optional_tags() {
     assert!(logs.iter().any(|id| id == "minecraft:oak_log"));
 
     let legacy = resources
-        .load_version_resources(JavaVersionId::V1_12)
+        .load_version_resources(JavaVersionId::V1p12)
         .expect("legacy resources");
     assert!(legacy.vanilla_tags.is_empty());
     assert!(legacy.item("minecraft:stone").is_some());
@@ -43,11 +43,11 @@ fn required_tag_files_must_exist() {
     let (root, resources) = extracted();
     fs::remove_file(root.path().join("tags/1.21.json")).expect("remove tags file");
     let error = resources
-        .vanilla_tags(JavaVersionId::V1_21)
+        .vanilla_tags(JavaVersionId::V1p21)
         .expect_err("required tags must fail when missing");
     assert!(error.to_string().contains("missing vanilla tags for 1.21"));
     let legacy = resources
-        .vanilla_tags(JavaVersionId::V1_12)
+        .vanilla_tags(JavaVersionId::V1p12)
         .expect("versions without tags yield an empty map");
     assert!(legacy.is_empty());
 }
@@ -152,7 +152,7 @@ fn a_missing_manifest_is_reported() {
     let root = tempfile::tempdir().expect("temp dir");
     let resources = Resources::open(root.path());
     let error = resources
-        .items(JavaVersionId::V26_3)
+        .items(JavaVersionId::V26p3)
         .expect_err("missing items file must fail");
     assert!(error.to_string().contains("No item manifest for 26.3"));
 }

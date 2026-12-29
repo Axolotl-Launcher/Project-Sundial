@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 use crate::types::{JavaVersionId, JavaVersionMeta};
 
 /// The version whose item manifest and atlas back icon lookups.
-pub const LATEST_JAVA_VERSION: JavaVersionId = JavaVersionId::V26_3;
+pub const LATEST_JAVA_VERSION: JavaVersionId = JavaVersionId::V26p3;
 
 /// Every bundled version, newest first.
 pub static JAVA_VERSIONS: LazyLock<[JavaVersionMeta; 20]> =
