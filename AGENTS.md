@@ -81,6 +81,9 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
 - Use types to express invariants and tests to protect observable behavior.
   Prefer real implementations where practical. Add enforcement for recurring
   constraints only when violations can be detected reliably. Explain lint exceptions.
+- Check the [review lessons](.agents/docs/review-lessons.md) for the rules that
+  touch your change before requesting review, and cite the `P-xx` rule
+  identifier when a review finding repeats one of them.
 - Remove obsolete Axolotl paths. For required historical upstream formats and
   active schema transitions, mark production branches with `#[compat(reason = "...", remove_when = "...")]`.
   For fields, variants or match arms use `#[compat_scope]` above the enclosing item's derives.
