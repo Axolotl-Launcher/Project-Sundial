@@ -15,6 +15,7 @@ pub mod ai_server;
 #[path = "bootstrap.rs"]
 pub mod bootstrap;
 pub mod content_catalog;
+pub mod composition;
 #[path = "desktop_data.rs"]
 pub mod data;
 #[path = "desktop_discovery.rs"]
