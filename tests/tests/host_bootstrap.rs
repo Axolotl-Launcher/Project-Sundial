@@ -32,13 +32,16 @@ fn host_dispatches_workers_before_desktop_logging() {
 
 #[test]
 fn host_owns_bootstrap_and_frontend_handoff() {
-    assert!(HOST_ENTRY.contains("bootstrap::start(paths)"));
+    assert!(HOST_ENTRY.contains("DesktopComposition::desktop(paths).start()"));
     assert!(HOST_ENTRY.contains("axlauncher_frontend::prepare("));
     assert!(HOST_ENTRY.contains("axlauncher_frontend::run("));
     assert!(HOST_ENTRY.contains("begin_shutdown"));
     assert!(HOST_ENTRY.contains("bootstrap::shutdown_logging"));
-    assert!(HOST_BOOTSTRAP.contains("DesktopLifecycle::start()?"));
-    assert!(HOST_BOOTSTRAP.contains("bootstrap::initialize(&mut lifecycle, paths)"));
+    assert!(HOST_BOOTSTRAP.contains("DesktopComposition::desktop(paths).start()"));
+    assert!(COMPOSITION.contains("DesktopLifecycle::start()?"));
+    assert!(COMPOSITION.contains(
+        "bootstrap::initialize_with(&mut lifecycle, self.paths, &self.drivers)"
+    ));
     for stage in [
         "Stage::Config",
         "Stage::Secrets",
@@ -114,3 +117,4 @@ fn the_shared_platform_entry_fragment_is_gone() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     assert!(!root.join("platforms").exists());
 }
+const COMPOSITION: &str = include_str!("../../backend/core/src/desktop/composition.rs");

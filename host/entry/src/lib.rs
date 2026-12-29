@@ -9,6 +9,7 @@
 //! the loaded worker library owns its own sink.
 
 use axlauncher_core::desktop::events::{DesktopLifecycle, DesktopShutdown};
+use axlauncher_core::desktop::composition::DesktopComposition;
 use axlauncher_core::host_bootstrap::{self as bootstrap, DataDirectory};
 use std::cell::{Cell, RefCell};
 use std::io;
@@ -51,7 +52,8 @@ fn run_desktop(paths: io::Result<DataDirectory>) -> io::Result<()> {
     }
     Images.configure();
     axlauncher_core::desktop::system_access::enable();
-    let (desktop, lifecycle) = axlauncher_frontend::prepare(move || bootstrap::start(paths))?;
+    let (desktop, lifecycle) =
+        axlauncher_frontend::prepare(move || DesktopComposition::desktop(paths).start())?;
     let lifecycle = Rc::new(RefCell::new(lifecycle));
     let shutdown = Rc::new(Cell::new(None));
     axlauncher_frontend::run(desktop, Rc::clone(&lifecycle), Rc::clone(&shutdown), || {
