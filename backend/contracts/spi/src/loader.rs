@@ -115,11 +115,14 @@ impl LoaderCapabilities {
     }
 
     /// The names of the declared capabilities, for diagnostics.
-    pub fn names(self) -> Vec<&'static str> {
+    fn names(self) -> Vec<&'static str> {
         const NAMED: [(LoaderCapabilities, &str); 5] = [
             (LoaderCapabilities::METADATA_NETWORK, "metadata-network"),
             (LoaderCapabilities::INSTALLER_DOWNLOAD, "installer-download"),
-            (LoaderCapabilities::INSTALLER_PROCESSOR, "installer-processor"),
+            (
+                LoaderCapabilities::INSTALLER_PROCESSOR,
+                "installer-processor",
+            ),
             (LoaderCapabilities::FILE_WRITE, "file-write"),
             (LoaderCapabilities::PROFILE_WRITE, "profile-write"),
         ];
@@ -161,39 +164,20 @@ pub struct LoaderRequest {
     pub loader_version: Option<String>,
 }
 
-/// One library a normalized launch profile names.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProfileLibrary {
-    /// The Maven coordinate as the loader writes it.
-    pub name: String,
-    /// The artifact download URL, when the profile states one.
-    pub url: Option<String>,
-    /// The path under `libraries/`, when the profile states one.
-    pub path: Option<String>,
-    /// The published SHA-1, when the profile states one.
-    pub sha1: Option<String>,
-    /// The published size in bytes, when the profile states one.
-    pub size: Option<u64>,
-}
+pub use axlauncher_domain::minecraft_version::LaunchProfile;
 
-/// The loader-independent view of a version document.
-///
-/// The raw [`LoaderProfile::document`] stays available for the version
-/// infrastructure to save verbatim. Business modules read these fields instead
-/// of parsing loader JSON themselves.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct LaunchProfile {
-    /// The main class the loader launches, when the document names one.
-    pub main_class: Option<String>,
-    /// The vanilla version the document inherits from, when it declares one.
-    pub inherits_from: Option<String>,
-    /// Unconditional game arguments in document order. Rule-conditioned
-    /// arguments remain in the opaque document.
-    pub game_arguments: Vec<String>,
-    /// Unconditional JVM arguments in document order.
-    pub jvm_arguments: Vec<String>,
-    /// Libraries the document lists.
-    pub libraries: Vec<ProfileLibrary>,
+/// An adapter's version document, retained for verbatim persistence.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VersionDocument(Vec<u8>);
+
+impl VersionDocument {
+    pub fn new(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+
+    pub fn persistence_bytes(&self) -> &[u8] {
+        &self.0
+    }
 }
 
 /// A loader resolved into what an install needs.
@@ -202,11 +186,9 @@ pub struct LoaderProfile {
     /// The managed version id, which becomes a folder under `versions/`.
     pub version_id: String,
     /// The provider's version document, including any inheritance it declares.
-    pub document: Vec<u8>,
+    pub document: VersionDocument,
     /// The normalized view of `document` for callers that do not parse loader JSON.
     pub launch: LaunchProfile,
-    /// Installer-only JSON with embedded file references resolved to coordinates.
-    pub installer_recipe: Option<Vec<u8>>,
     /// Files the profile refers to that no repository serves, at paths relative
     /// to the game root.
     ///
@@ -221,7 +203,7 @@ pub struct LoaderProfile {
 #[axlauncher_attributes::compat_scope]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LoaderResolution {
-    Profile(LoaderProfile),
+    Profile(Box<LoaderProfile>),
     Installer {
         primary: LoaderInstaller,
         #[compat(
@@ -301,7 +283,10 @@ impl fmt::Display for LoaderError {
                 write!(formatter, "{loader} {version} is not offered")
             }
             Self::MissingCapabilities { loader, missing } => {
-                write!(formatter, "{loader} requires unavailable capabilities: {missing}")
+                write!(
+                    formatter,
+                    "{loader} requires unavailable capabilities: {missing}"
+                )
             }
         }
     }

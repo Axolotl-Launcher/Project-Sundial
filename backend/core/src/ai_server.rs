@@ -9,8 +9,10 @@ use axlauncher_ai_server::AiServer;
 use axlauncher_network::ReqwestNetwork;
 
 use super::DesktopRuntime;
+use super::composition::DesktopDrivers;
 use super::data::DataRoot;
 use super::downloads::DownloadOptions;
+use super::events::DesktopEvents;
 
 pub use axlauncher_ai_server::{
     AiError, ApiEndpoint, ApiKeyClass, ApiKeyInput, AuthConfig, BatchReport, Capabilities, Cost,
@@ -27,6 +29,7 @@ pub use axlauncher_ai_server::{ApiKeyClass as ProviderKeyClass, ApiKeyInput as P
 #[derive(Clone)]
 pub struct DesktopAiServer {
     inner: Arc<AiServer<ReqwestNetwork>>,
+    drivers: DesktopDrivers,
 }
 
 impl DesktopAiServer {
@@ -34,15 +37,21 @@ impl DesktopAiServer {
     /// download-source/DNS preferences. Each refresh call applies the
     /// `DownloadOptions` it receives, so later settings changes reach the next
     /// request.
-    pub fn bind(data: &DataRoot, options: &DownloadOptions) -> Result<Self, AiError> {
-        let network = Self::current_network(options)?;
+    pub fn bind(
+        data: &DataRoot,
+        options: &DownloadOptions,
+        events: &DesktopEvents,
+    ) -> Result<Self, AiError> {
+        let drivers = events.session_drivers();
+        let network = options.network(&drivers).map_err(AiError::Network)?;
         Ok(Self {
             inner: Arc::new(AiServer::new(&data.0, network)),
+            drivers,
         })
     }
 
-    fn current_network(options: &DownloadOptions) -> Result<ReqwestNetwork, AiError> {
-        options.network().map_err(AiError::Network)
+    fn current_network(&self, options: &DownloadOptions) -> Result<ReqwestNetwork, AiError> {
+        options.network(&self.drivers).map_err(AiError::Network)
     }
 
     pub fn status(&self) -> ServerStatus {
@@ -83,7 +92,7 @@ impl DesktopAiServer {
         runtime: &DesktopRuntime,
         options: &DownloadOptions,
     ) -> Result<IndexRefresh, AiError> {
-        let network = Self::current_network(options)?;
+        let network = self.current_network(options)?;
         runtime
             .wait_local_background(self.inner.refresh_index_with(&network))
             .map_err(|error| AiError::Network(error.to_string()))?
@@ -95,7 +104,7 @@ impl DesktopAiServer {
         options: &DownloadOptions,
         id: &str,
     ) -> Result<ProviderRefresh, AiError> {
-        let network = Self::current_network(options)?;
+        let network = self.current_network(options)?;
         runtime
             .wait_local_background(self.inner.refresh_provider_with(&network, id))
             .map_err(|error| AiError::Network(error.to_string()))?
@@ -106,7 +115,7 @@ impl DesktopAiServer {
         runtime: &DesktopRuntime,
         options: &DownloadOptions,
     ) -> Result<BatchReport, AiError> {
-        let network = Self::current_network(options)?;
+        let network = self.current_network(options)?;
         runtime
             .wait_local_background(self.inner.refresh_all_with(&network))
             .map_err(|error| AiError::Network(error.to_string()))?

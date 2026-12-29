@@ -29,7 +29,11 @@ loader adapters are Forge, NeoForge, Fabric, Legacy Fabric, Quilt and OptiFine,
 all under `backend/owners/installation/loader` (`backend/owners/installation/loader/src/forge.rs`,
 `neoforge.rs`, `lib.rs`, `installer.rs`, `maven_metadata.rs`). They implement
 `axlauncher_spi::ModLoader` and declare what they need through
-`ModLoader::capabilities`.
+`ModLoader::capabilities`. Adapters translate version metadata and installer
+recipes into the shared `LaunchProfile`. Installation and launch consume that
+model, including conditional arguments, native libraries and processor data.
+The adapter also returns a `VersionDocument` for verbatim persistence when a
+game tree needs the source input.
 
 Loader adapters are not drivers. A driver is a host capability that can be
 swapped at the process boundary; a loader adapter is an owner-side translation
@@ -41,9 +45,11 @@ build and is reported as `LoaderError::Unsupported`.
 `backend/core` sequences owners and drivers. It chooses an adapter, checks the
 capabilities the adapter declares, and maps typed errors for the UI. Core does
 not parse loader documents and does not own HTTP clients. The desktop
-composition root in `backend/core/src/desktop/composition.rs` builds the
+composition root in `backend/core/src/desktop/bootstrap/composition.rs` builds the
 drivers a desktop session uses so tests and headless entry points can inject
-substitutes.
+substitutes. Downloads, catalog queries and Java discovery use those drivers.
+Root reload and relocation retain them. Command timing uses the session's
+monotonic clock.
 
 ## Modules
 
@@ -51,8 +57,9 @@ A module is a compile-time business owner crate such as `accounts`, `instances`,
 `modpack`, `content_catalog`, `discover`, `downloads`, `rooms` or `lab`. Modules
 are linked into the binary; they are not plugins. Frontend contributions such
 as navigation pages and settings sections are registered at compile time in
-`frontend/app/src/features.rs`. The launcher does not load in-process dynamic
-libraries or scripts as plugins.
+`frontend/app/src/features.rs`. The settings feature's contributions register
+section renderers, command reply handling and window-scoped deep-link actions.
+The launcher does not load in-process dynamic libraries or scripts as plugins.
 
 ## Red lines
 

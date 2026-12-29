@@ -109,8 +109,7 @@ impl RootView {
 
     fn initialize_events(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.bind_account_events(cx);
-        cx.subscribe_in(&self.rooms, window, Self::manage_room_connections)
-            .detach();
+        (Self::SETTINGS_FEATURE.bind)(self, window, cx);
         self.rooms
             .update(cx, |rooms, cx| rooms.initialize(window, cx));
         self.bind_instance_events(cx);
@@ -248,8 +247,6 @@ impl RootView {
     ) -> Entity<downloads::DownloadsPanel> {
         let panel = cx.new(|cx| downloads::DownloadsPanel::new(events, cx));
         cx.subscribe_in(&panel, window, Self::modpack_download_action)
-            .detach();
-        cx.subscribe_in(&panel, window, Self::download_page_request)
             .detach();
         panel
     }

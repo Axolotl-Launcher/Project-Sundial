@@ -311,8 +311,7 @@ impl InstallRequest {
         }
         let command = configure(session::Command::new(
             self.target.0.clone(),
-            self.options.mirrors(),
-            axlauncher_worker::dns_resolution(),
+            self.options.network(&self.events.session_drivers())?,
             axlauncher_download_spi::DEFAULT_CONCURRENCY,
             java::install_snapshot(&self.data),
         ))?

@@ -10,12 +10,9 @@
 //! have to run out of process or inside an explicitly capability-granted WASM
 //! sandbox, because anything loaded into this process would bypass the
 //! architecture's driver and adapter boundaries.
-//!
-//! Today the registry carries settings navigation metadata. Commands, actions
-//! and event subscriptions can join the same `FeatureModule` shape as they are
-//! extracted from their current owners.
-
-use axlauncher_ui::DesignIcon;
+use axlauncher_core::desktop::events::EventView;
+use axlauncher_core::desktop::settings::SettingsCommitted;
+use axlauncher_ui::{AnyElement, Context, DesignIcon, Window};
 
 /// A settings section a feature module contributes to the sidebar.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -48,9 +45,11 @@ pub(crate) struct SettingsGroupSpec {
 }
 
 /// A feature module registered at compile time.
-pub(crate) struct FeatureModule {
-    pub(crate) id: &'static str,
-    pub(crate) settings_groups: &'static [SettingsGroupSpec],
+pub(crate) struct FeatureModule<View: 'static> {
+    pub(crate) settings_bodies: [fn(&View, &mut Context<'_, View>) -> AnyElement; 5],
+    pub(crate) bind: fn(&View, &mut Window, &mut Context<'_, View>),
+    pub(crate) apply_commit:
+        fn(&mut View, Option<&EventView<SettingsCommitted>>, &mut Window, &mut Context<'_, View>),
 }
 
 static GENERAL: SettingsSectionSpec = SettingsSectionSpec {
@@ -148,23 +147,9 @@ const SETTINGS_GROUPS: &[SettingsGroupSpec] = &[
     },
 ];
 
-/// Every feature module compiled into the launcher.
-pub(crate) const MODULES: &[FeatureModule] = &[FeatureModule {
-    id: "settings",
-    settings_groups: SETTINGS_GROUPS,
-}];
-
-/// The registered feature module with the given id.
-pub(crate) fn module(id: &str) -> &'static FeatureModule {
-    MODULES
-        .iter()
-        .find(|module| module.id == id)
-        .expect("registered feature module")
-}
-
 /// The settings sidebar groups, in display order.
 pub(crate) fn settings_groups() -> &'static [SettingsGroupSpec] {
-    module("settings").settings_groups
+    SETTINGS_GROUPS
 }
 
 /// The registered metadata for one settings section.

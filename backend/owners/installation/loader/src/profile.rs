@@ -1,86 +1,60 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Normalizing a loader's version document into the loader-independent view.
-//!
-//! Loader JSON stays owned by its adapter: this module reads the fields every
-//! caller needs and leaves rule-conditioned arguments and loader-specific
-//! structures in the opaque document.
+use std::collections::{BTreeMap, HashSet};
 
-use axlauncher_spi::{LaunchProfile, LoaderError, LoaderKind, ProfileLibrary};
-use serde_json::Value;
+use axlauncher_domain::minecraft_version::{DataEntry, LaunchProfile, Library, Processor};
+use axlauncher_spi::{LoaderError, LoaderKind};
+use serde::Deserialize;
 
-/// Builds the normalized view of `document` for `kind`.
-pub(crate) fn launch(kind: LoaderKind, document: &[u8]) -> Result<LaunchProfile, LoaderError> {
-    let value: Value = serde_json::from_slice(document).map_err(|error| {
-        malformed(
-            kind,
-            format!("a version document that does not parse: {error}"),
-        )
-    })?;
-    let Some(object) = value.as_object() else {
-        return Err(malformed(
-            kind,
-            "a version document that is not an object".into(),
-        ));
-    };
-    let text = |key: &str| {
-        object
-            .get(key)
-            .and_then(Value::as_str)
-            .map(str::to_owned)
-    };
-    let arguments = object.get("arguments").and_then(Value::as_object);
-    let plain = |key: &str| -> Vec<String> {
-        arguments
-            .and_then(|arguments| arguments.get(key))
-            .and_then(Value::as_array)
-            .map(|entries| {
-                entries
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_owned)
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    let libraries = object
-        .get("libraries")
-        .and_then(Value::as_array)
-        .map(|entries| entries.iter().filter_map(library).collect())
-        .unwrap_or_default();
-    Ok(LaunchProfile {
-        main_class: text("mainClass"),
-        inherits_from: text("inheritsFrom"),
-        game_arguments: plain("game"),
-        jvm_arguments: plain("jvm"),
-        libraries,
-    })
+mod publication;
+pub use publication::native_version_document;
+
+pub(crate) fn launch(kind: LoaderKind, bytes: &[u8]) -> Result<LaunchProfile, LoaderError> {
+    serde_json::from_slice(bytes).map_err(|error| malformed(kind, error))
 }
 
-fn library(entry: &Value) -> Option<ProfileLibrary> {
-    let name = entry.get("name")?.as_str()?.to_owned();
-    let artifact = entry.get("downloads").and_then(|downloads| downloads.get("artifact"));
-    Some(ProfileLibrary {
-        name,
-        url: artifact
-            .and_then(|artifact| artifact.get("url"))
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-        path: artifact
-            .and_then(|artifact| artifact.get("path"))
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-        sha1: artifact
-            .and_then(|artifact| artifact.get("sha1"))
-            .and_then(Value::as_str)
-            .map(str::to_owned),
-        size: artifact
-            .and_then(|artifact| artifact.get("size"))
-            .and_then(Value::as_u64),
-    })
+#[derive(Deserialize)]
+pub(super) struct InstallerRecipe {
+    #[serde(default)]
+    processors: Vec<Processor>,
+    #[serde(default)]
+    libraries: Vec<Library>,
+    #[serde(default)]
+    data: BTreeMap<String, DataEntry>,
 }
 
-fn malformed(kind: LoaderKind, reason: String) -> LoaderError {
-    LoaderError::Malformed { loader: kind, reason }
+pub(super) fn apply_recipe(
+    kind: LoaderKind,
+    launch: &mut LaunchProfile,
+    recipe: serde_json::Value,
+) -> Result<(), LoaderError> {
+    let recipe: InstallerRecipe =
+        serde_json::from_value(recipe).map_err(|error| malformed(kind, error))?;
+    if !recipe.processors.is_empty() {
+        launch.processors = recipe.processors;
+    }
+    launch.data.extend(recipe.data);
+    let named: HashSet<_> = launch
+        .libraries
+        .iter()
+        .map(|library| library.name.clone())
+        .collect();
+    launch
+        .libraries
+        .extend(recipe.libraries.into_iter().filter_map(|mut tool| {
+            if named.contains(&tool.name) {
+                return None;
+            }
+            tool.include_in_classpath = false;
+            Some(tool)
+        }));
+    Ok(())
+}
+
+fn malformed(loader: LoaderKind, error: serde_json::Error) -> LoaderError {
+    LoaderError::Malformed {
+        loader,
+        reason: format!("an invalid launch profile: {error}"),
+    }
 }

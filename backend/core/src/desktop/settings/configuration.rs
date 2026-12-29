@@ -156,19 +156,24 @@ impl SettingsSnapshot {
     }
 
     /// Hands transfer limits and name resolution to the clients started next.
-    pub(in crate::desktop) fn apply_network_settings(settings: Option<&Self>) {
+    pub(in crate::desktop) fn apply_network_settings(
+        settings: Option<&Self>,
+        drivers: &crate::desktop::composition::DesktopDrivers,
+    ) {
         let defaults = Self::default();
         let settings = settings.unwrap_or(&defaults);
         crate::desktop::download_transport::configure_limits(
+            drivers,
             settings.download_connections(),
             settings.download_speed_limit(),
-            Self::download_options(Some(settings)).mirrors(),
         );
-        axlauncher_worker::configure_dns(if settings.use_doh() {
+        let dns = if settings.use_doh() {
             axlauncher_network::DnsResolution::Doh
         } else {
             axlauncher_network::DnsResolution::System
-        });
+        };
+        drivers.configure_network(Self::download_options(Some(settings)).mirrors(), dns);
+        axlauncher_worker::configure_dns(dns);
     }
 
     pub fn service_sources(&self) -> ServiceSourceOptions {

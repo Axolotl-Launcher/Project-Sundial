@@ -137,22 +137,22 @@ impl axlauncher_spi::ModLoader for FixedLoader {
         &self,
         request: axlauncher_spi::LoaderRequest,
     ) -> Result<axlauncher_spi::LoaderResolution, axlauncher_spi::LoaderError> {
-        Ok(axlauncher_spi::LoaderResolution::Profile(
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "id": "fabric-loader-0.20.1-1.21.11",
+            "inheritsFrom": request.game_version,
+        }))
+        .expect("profile document");
+        Ok(axlauncher_spi::LoaderResolution::Profile(Box::new(
             axlauncher_spi::LoaderProfile {
-                launch: Default::default(),
-                installer_recipe: None,
+                launch: serde_json::from_slice(&bytes).expect("fixture launch profile"),
                 version_id: format!("{}-0.20.1", request.game_version),
-                document: serde_json::to_vec(&serde_json::json!({
-                    "id": "fabric-loader-0.20.1-1.21.11",
-                    "inheritsFrom": request.game_version,
-                }))
-                .expect("profile document"),
+                document: axlauncher_spi::VersionDocument::new(bytes),
                 files: vec![axlauncher_spi::LoaderFile {
                     path: "libraries/example.jar".into(),
                     bytes: b"jar".to_vec(),
                 }],
             },
-        ))
+        )))
     }
 
     fn installer_profile(

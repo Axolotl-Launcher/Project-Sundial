@@ -14,10 +14,12 @@ use axlauncher_event::{
 use axlauncher_scheduler_backend::{Reply, SchedulerError};
 use axlauncher_storage::{DataDir, DataPath};
 
-use super::composition::DesktopDrivers;
+use super::composition::{DesktopComposition, DesktopDrivers};
 use super::content::ContentClient;
 pub use super::data::DataRoot;
-use super::events::{DesktopEvents, DesktopLifecycle, Stage, StageStatus};
+use super::events::{
+    DesktopEventStartupError, DesktopEvents, DesktopLifecycle, Stage, StageStatus,
+};
 use super::instance_discovery::discover_roots;
 use super::instance_model::{InstanceDiscovery, InstanceRoot};
 use super::modpacks::ModpackClient;
@@ -29,6 +31,16 @@ const LOAD_DATA_ROOT_TIMEOUT: std::time::Duration = Duration::from_secs(30);
 
 #[path = "desktop/bootstrap/maintenance.rs"]
 mod maintenance;
+
+impl DesktopComposition {
+    /// Starts desktop dispatch and bootstraps Core with the session's drivers.
+    pub fn start(self) -> Result<(StartupSnapshot, DesktopLifecycle), DesktopEventStartupError> {
+        let (paths, drivers) = self.into_parts();
+        let mut lifecycle = DesktopLifecycle::start_with_drivers(drivers)?;
+        let snapshot = initialize(&mut lifecycle, paths);
+        Ok((snapshot, lifecycle))
+    }
+}
 
 /// Settings, paths and the event context resolved before the window opens.
 pub struct StartupState {
@@ -174,8 +186,7 @@ impl LoadedDataRoot {
 
     /// Applies transfer settings when the caller accepts this root's snapshot.
     pub fn activate_network_settings(&self, events: &DesktopEvents) -> bool {
-        let drivers = DesktopDrivers::desktop();
-        activate_network_settings(events, &self.state, self.state_version, drivers.downloads())
+        activate_network_settings(events, &self.state, self.state_version)
     }
 }
 
@@ -261,28 +272,19 @@ pub fn content_client(events: &DesktopEvents) -> ContentClient {
     ContentClient::new(events)
 }
 
-#[cfg(test)]
 pub(crate) fn initialize(
     lifecycle: &mut DesktopLifecycle,
     paths: io::Result<DataDir>,
 ) -> StartupSnapshot {
-    initialize_with(lifecycle, paths, &DesktopDrivers::desktop())
-}
-
-pub(crate) fn initialize_with(
-    lifecycle: &mut DesktopLifecycle,
-    paths: io::Result<DataDir>,
-    drivers: &DesktopDrivers,
-) -> StartupSnapshot {
     let events = lifecycle.events();
     let paths = match paths {
         Ok(paths) => paths,
-        Err(error) => return finish_startup(lifecycle, failed_startup(error), None, drivers),
+        Err(error) => return finish_startup(lifecycle, failed_startup(error), None),
     };
     let settings = match load_startup_settings(&paths) {
         Ok(settings) => settings,
         Err(error) => {
-            return finish_startup(lifecycle, failed_startup(error), Some(paths), drivers);
+            return finish_startup(lifecycle, failed_startup(error), Some(paths));
         }
     };
     let pending = settings.pending_workspace().cloned();
@@ -311,14 +313,14 @@ pub(crate) fn initialize_with(
                 settings: None,
                 modpacks: modpack_client(&events),
                 content: content_client(&events),
-                drivers: drivers.clone(),
+                drivers: events.session_drivers(),
                 events,
                 relocation: Some(relocation),
             };
         }
         None => load_workspace(paths.clone(), settings),
     };
-    finish_startup(lifecycle, state, Some(paths), drivers)
+    finish_startup(lifecycle, state, Some(paths))
 }
 
 fn failed_startup(error: impl std::fmt::Display) -> StartupState {
@@ -339,14 +341,13 @@ pub fn finish_relocation(
     if state.notice.is_none() {
         state.notice = notice;
     }
-    finish_startup(lifecycle, state, Some(paths), &DesktopDrivers::desktop())
+    finish_startup(lifecycle, state, Some(paths))
 }
 
 fn finish_startup(
     lifecycle: &mut DesktopLifecycle,
     state: StartupState,
     paths: Option<DataDir>,
-    drivers: &DesktopDrivers,
 ) -> StartupSnapshot {
     let events = lifecycle.events();
     observe_config(
@@ -359,7 +360,7 @@ fn finish_startup(
         .map(|root| root.0.clone())
         .or(paths)
         .map(|paths| SettingsClient::new(paths, &events));
-    activate_network_settings(&events, &state, None, drivers.downloads());
+    activate_network_settings(&events, &state, None);
     let content = content_client(&events);
     if let Some(paths) = &state.paths {
         content.start_maintenance(paths.0.clone(), maintenance::instances);
@@ -399,11 +400,11 @@ fn finish_startup(
     StartupSnapshot {
         state,
         instances,
+        drivers: events.session_drivers(),
         events,
         settings,
         modpacks,
         content,
-        drivers: drivers.clone(),
         relocation: None,
     }
 }
@@ -412,16 +413,16 @@ fn activate_network_settings(
     events: &DesktopEvents,
     state: &StartupState,
     version: Option<NonZeroU64>,
-    downloads: &axlauncher_download_engine::DownloadEngine,
 ) -> bool {
+    let drivers = events.session_drivers();
     let Some(paths) = &state.paths else {
-        SettingsSnapshot::apply_network_settings(None);
+        SettingsSnapshot::apply_network_settings(None, &drivers);
         return true;
     };
     let root = events.root_events(paths.identity());
     events.activate_network_settings(&root, version, || {
-        downloads.initialize_storage(paths.0.clone());
-        SettingsSnapshot::apply_network_settings(state.settings.as_ref());
+        drivers.downloads().initialize_storage(paths.0.clone());
+        SettingsSnapshot::apply_network_settings(state.settings.as_ref(), &drivers);
     })
 }
 

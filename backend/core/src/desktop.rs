@@ -14,8 +14,9 @@ pub mod accounts;
 pub mod ai_server;
 #[path = "bootstrap.rs"]
 pub mod bootstrap;
-pub mod content_catalog;
+#[path = "desktop/bootstrap/composition.rs"]
 pub mod composition;
+pub mod content_catalog;
 #[path = "desktop_data.rs"]
 pub mod data;
 #[path = "desktop_discovery.rs"]
@@ -63,7 +64,7 @@ mod instance_snapshot;
 pub mod instances;
 pub mod java;
 pub mod launching;
-#[path = "desktop/loader_support.rs"]
+#[path = "desktop/launching/loader_support.rs"]
 pub mod loader_support;
 #[path = "desktop/modpacks/service.rs"]
 pub mod modpacks;

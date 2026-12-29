@@ -3,19 +3,90 @@
 
 //! Bridges the dependency-free event bus to metrics and lifecycle hooks.
 
-use std::num::NonZeroU16;
 use std::sync::Arc;
+use std::{collections::HashSet, num::NonZeroU16};
 
 use axlauncher_event::{
     BusConfig, BusObserver, CallbackCompletion, CallbackObservation, CallbackObserver,
-    CallbackStage, Diagnostics, DispatchReport, EventBus, EventCategory, EventMetadata,
-    EventPayload, FailureKind, LifecyclePhase, PublishRejection, QueueStats, StartError,
+    CallbackStage, Diagnostics, DispatchReport, EventBus, EventCategory, EventEnvelope,
+    EventMetadata, EventOrigin, EventPayload, EventScope, FailureKind, LifecyclePhase,
+    PublishRejection, QueueStats, StartError,
 };
 use axlauncher_observability::{
     Counter, EventObservation, Gauge, Histogram, HookFailure, HookRegistry, Metrics,
     OperationObservation, Outcome, TraceContext, metric,
 };
+use axlauncher_spi::{Event, Telemetry};
 use tokio::sync::mpsc::Sender;
+
+use super::DesktopEvents;
+
+struct LoggingTelemetry;
+
+impl Telemetry for LoggingTelemetry {
+    fn record(&self, event: Event) {
+        tracing::info!(target: "axlauncher::telemetry", event = %event.name, "telemetry");
+    }
+}
+
+#[cfg(test)]
+impl DesktopEvents {
+    pub(crate) fn with_bus(bus: EventBus, runtime: &tokio::runtime::Handle) -> Self {
+        let (signals, _receiver) = tokio::sync::mpsc::channel(1);
+        Self::with_instrumentation(
+            bus,
+            runtime,
+            Instrumentation::new(Metrics::default(), signals),
+            crate::desktop::composition::DesktopDrivers::desktop(),
+        )
+    }
+}
+
+pub(super) async fn report_diagnostics(mut diagnostics: Diagnostics) {
+    while let Some(record) = diagnostics.recv().await {
+        let _ = tokio::task::spawn_blocking(move || {
+            LoggingTelemetry.record(Event {
+                name: format!(
+                    "Event dispatch {}: {:?}",
+                    record.event.kind.payload_type, record.outcome
+                ),
+            });
+        })
+        .await;
+    }
+    let missed = diagnostics.missed();
+    if missed != 0 {
+        Metrics::global()
+            .counter(metric::DIAGNOSTICS_DROPPED)
+            .add(missed as u64);
+        tracing::warn!(missed, "event diagnostics queue omitted failure records");
+        LoggingTelemetry.record(Event {
+            name: format!("Event diagnostics queue omitted {missed} failure records"),
+        });
+    }
+}
+
+pub(super) async fn report_instrumentation(
+    mut signals: tokio::sync::mpsc::Receiver<DiagnosticSignal>,
+    events: DesktopEvents,
+) {
+    let mut reported = HashSet::new();
+    while let Some(signal) = signals.recv().await {
+        if !reported.insert((signal.kind, signal.subject)) {
+            continue;
+        }
+        let event = EventEnvelope::new(
+            EventScope::System,
+            EventOrigin::System,
+            InstrumentationEvent {
+                kind: signal.kind,
+                subject: signal.subject,
+                count: signal.count,
+            },
+        );
+        let _ = events.publish(event);
+    }
+}
 
 pub(super) fn start_bus(
     instrumentation: Arc<Instrumentation>,

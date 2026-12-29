@@ -3,8 +3,8 @@
 
 //! Launcher preferences with a searchable sidebar and a separate detail viewport.
 
-use super::navigation::SettingsSection as Section;
 use super::{Page, RootView};
+use crate::features::{SettingsSection as Section, settings_groups, spec};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -14,20 +14,22 @@ use axlauncher_ui::{
     page_scroll, px, search_input, settings_disclosure, settings_transition, v_flex,
 };
 
+mod contributions;
+
 impl Section {
     fn title(self) -> &'static str {
-        crate::features::spec(self).title_key
+        spec(self).title_key
     }
 
     fn icon(self) -> DesignIcon {
-        crate::features::spec(self).icon
+        spec(self).icon
     }
 
     fn matches(self, query: &str, cx: &App) -> bool {
         if query.is_empty() {
             return true;
         }
-        let spec = crate::features::spec(self);
+        let spec = spec(self);
         if spec.aliases.iter().any(|term| term.contains(query)) {
             return true;
         }
@@ -66,22 +68,18 @@ impl RootView {
         search
     }
 
-    pub(super) fn reveal_setting(
-        &mut self,
-        section: Section,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
+    fn open_setting(&mut self, section: Section, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.settings_search
             .update(cx, |input, cx| input.set_value("", window, cx));
         let nav = &mut self.navigation.settings;
         nav.current = section;
-        if let Some(index) = crate::features::settings_groups()
+        if let Some(index) = settings_groups()
             .iter()
             .position(|group| group.sections.iter().any(|spec| spec.section == section))
         {
             nav.collapsed[index] = false;
         }
+        self.select_page(Page::Settings, window, cx);
     }
 
     fn settings_search_changed(
@@ -101,7 +99,7 @@ impl RootView {
         let width = (layout.content_width() - gap) * 0.3;
         let nav = &self.navigation.settings;
         let query = self.settings_search.read(cx).value().trim().to_lowercase();
-        let matches = crate::features::settings_groups()
+        let matches = settings_groups()
             .iter()
             .flat_map(|group| group.sections.iter().map(|spec| spec.section))
             .filter(|section| section.matches(&query, cx))
@@ -164,7 +162,7 @@ impl RootView {
         if !grouped {
             return list.children(matches.iter().map(|&s| link(s, cx)));
         }
-        for (ix, group) in crate::features::settings_groups().iter().enumerate() {
+        for (ix, group) in settings_groups().iter().enumerate() {
             let expanded = !self.navigation.settings.collapsed[ix];
             let buttons = group
                 .sections
@@ -217,7 +215,7 @@ impl RootView {
     }
 
     fn settings_link(&self, section: Section, active: bool, cx: &Context<'_, Self>) -> Button {
-        let spec = crate::features::spec(section);
+        let spec = spec(section);
         let key = spec.title_key;
         let id = spec.id;
         let colors = SurfaceLevels::current(cx);
@@ -266,17 +264,17 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Div {
-        let content = v_flex()
-            .pr(layout.inset())
-            .pb_4()
-            .child(self.settings_content(section, cx));
+        let content =
+            v_flex().pr(layout.inset()).pb_4().child(
+                (Self::SETTINGS_FEATURE.settings_bodies[section as usize])(self, cx)
+            );
         let index = section as usize;
         let body = v_flex()
             .flex_1()
             .min_h_0()
             .debug_selector(|| "settings-body".into())
             .child(page_scroll(("settings-scroll", index), content));
-        let titles = crate::features::settings_groups()
+        let titles = settings_groups()
             .iter()
             .flat_map(|group| group.sections.iter())
             .map(|spec| (spec.icon, tr(cx, spec.title_key)))
@@ -296,23 +294,5 @@ impl RootView {
             .gap_3()
             .child(heading)
             .child(v_flex().flex_1().min_h_0().overflow_hidden().child(body))
-    }
-
-    fn settings_content(&self, section: Section, cx: &mut Context<'_, Self>) -> AnyElement {
-        match section {
-            Section::General => self.render_environment(cx),
-            Section::Directories => self.render_directories(cx),
-            Section::Connections => self.room_connections(cx),
-            Section::Runtime => v_flex()
-                .gap_3()
-                .child(self.render_memory(cx))
-                .child(self.java.clone())
-                .into_any_element(),
-            Section::Network => v_flex()
-                .gap_3()
-                .child(self.render_download_limits(cx))
-                .child(self.render_service_sources(cx))
-                .into_any_element(),
-        }
     }
 }

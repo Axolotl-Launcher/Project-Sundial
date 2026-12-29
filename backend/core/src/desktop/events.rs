@@ -26,6 +26,7 @@ use uuid::Uuid;
 
 use self::content::{ContentTasks, DirectoryHold, FOLDER_RELEASE_TIMEOUT};
 use self::pipeline::command_pipeline;
+use super::composition::DesktopDrivers;
 use super::downloads::DownloadCenter;
 
 pub(super) mod accounts;
@@ -57,6 +58,7 @@ pub use workers::WorkerEvent;
 /// An application-owned event context shared by desktop services.
 #[derive(Clone)]
 pub struct DesktopEvents {
+    drivers: DesktopDrivers,
     subscriber: Option<Uuid>,
     rooms: rooms::Registry,
     worlds: axlauncher_multiplayer::Worlds,
@@ -123,29 +125,24 @@ impl RootEvents {
 const ADMISSION_TIMEOUT: Duration = Duration::from_secs(5);
 
 impl DesktopEvents {
-    #[cfg(test)]
-    pub(crate) fn with_bus(bus: EventBus, runtime: &Handle) -> Self {
-        let (signals, _receiver) = tokio::sync::mpsc::channel(1);
-        Self::with_instrumentation(
-            bus,
-            runtime,
-            Instrumentation::new(Metrics::default(), signals),
-        )
-    }
-
     pub(in crate::desktop::events) fn with_instrumentation(
         bus: EventBus,
         runtime: &Handle,
         instrumentation: Arc<Instrumentation>,
+        drivers: DesktopDrivers,
     ) -> Self {
         let desktop = super::DesktopRuntime::new(runtime);
+        let clock = drivers.clone();
         Self {
             subscriber: None,
             rooms: rooms::Registry::default(),
             worlds: axlauncher_multiplayer::Worlds::default(),
             accounts: axlauncher_accounts::AccountRuntime::default(),
-            commands: BackendScheduler::new(runtime.clone(), Limits::default()),
-            downloads: DownloadCenter::new(bus.clone(), &desktop),
+            commands: BackendScheduler::with_clock(runtime.clone(), Limits::default(), move || {
+                clock.monotonic_now()
+            }),
+            downloads: DownloadCenter::new(bus.clone(), &desktop, drivers.clone()),
+            drivers,
             network_root: Arc::default(),
             bus,
             runtime: desktop,
@@ -153,6 +150,10 @@ impl DesktopEvents {
             content: Arc::new(ContentTasks::new()),
             instrumentation,
         }
+    }
+
+    pub(in crate::desktop) fn session_drivers(&self) -> DesktopDrivers {
+        self.drivers.clone()
     }
 
     /// The shared runtime that drives desktop services.

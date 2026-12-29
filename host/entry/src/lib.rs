@@ -8,8 +8,8 @@
 //! Worker mode must be dispatched before the desktop file sink is installed so
 //! the loaded worker library owns its own sink.
 
-use axlauncher_core::desktop::events::{DesktopLifecycle, DesktopShutdown};
 use axlauncher_core::desktop::composition::DesktopComposition;
+use axlauncher_core::desktop::events::{DesktopLifecycle, DesktopShutdown};
 use axlauncher_core::host_bootstrap::{self as bootstrap, DataDirectory};
 use std::cell::{Cell, RefCell};
 use std::io;

@@ -14,6 +14,7 @@ license.workspace = true
 verify = true
 
 [dependencies]
+axlauncher_attributes = { workspace = true }
 serde = { workspace = true }
 vstd = { workspace = true }
 

@@ -78,7 +78,7 @@ impl Library {
         reason = "Pre-1.19 manifests resolve native classifier downloads from downloads.classifiers or derived Maven paths",
         remove_when = "Minecraft versions prior to 1.19 and loaders using legacy natives maps are dropped"
     )]
-    pub(crate) fn classifier_artifact(&self, classifier: &str) -> Option<Artifact> {
+    pub fn classifier_artifact(&self, classifier: &str) -> Option<Artifact> {
         const MOJANG_MAVEN: &str = "https://libraries.minecraft.net";
         let derive_path = || {
             let (coordinate, extension) = self.name.split_once('@').unwrap_or((&self.name, "jar"));
@@ -147,7 +147,7 @@ fn classifier(name: &str) -> Option<&str> {
 /// The rule is shared with the loader providers, which address their own
 /// artifacts the same way, so it lives in the domain crate.
 pub fn maven_path(coordinate: &str) -> Option<PathBuf> {
-    axlauncher_domain::maven::path(coordinate)
+    crate::maven::path(coordinate)
 }
 
 #[axlauncher_attributes::compat_scope]

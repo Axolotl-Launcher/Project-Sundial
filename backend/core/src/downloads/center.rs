@@ -14,6 +14,7 @@ use tokio::sync::watch;
 use uuid::Uuid;
 
 use super::DesktopRuntime;
+use super::composition::DesktopDrivers;
 use super::download_progress::TransferProgress;
 use super::downloads::{
     DownloadTaskKind, DownloadTasksChanged, DownloadsClosed, NeedsAction, StageKind, StageSnapshot,
@@ -28,6 +29,7 @@ const PUBLISH_RETRY: Duration = Duration::from_millis(20);
 pub struct DownloadCenter(pub(super) Arc<Inner>);
 
 pub(super) struct Inner {
+    pub(super) drivers: DesktopDrivers,
     state: Mutex<State>,
     revisions: watch::Sender<u64>,
     runtime: DesktopRuntime,
@@ -58,14 +60,28 @@ pub(super) struct Stage {
 }
 
 impl DownloadCenter {
-    pub(in crate::desktop) fn new(bus: EventBus, runtime: &DesktopRuntime) -> Self {
+    pub(in crate::desktop) fn new(
+        bus: EventBus,
+        runtime: &DesktopRuntime,
+        drivers: DesktopDrivers,
+    ) -> Self {
         let (revisions, changed) = watch::channel(0);
         drop(runtime.spawn(publish_revisions(bus, changed)));
         Self(Arc::new(Inner {
             state: Mutex::default(),
             revisions,
             runtime: runtime.clone(),
+            drivers,
         }))
+    }
+
+    /// The session engine's live bytes received across transfers.
+    pub fn bytes_received(&self) -> u64 {
+        self.transfer_stats().bytes_received
+    }
+
+    pub(super) fn transfer_stats(&self) -> axlauncher_download_spi::TransferStats {
+        super::download_transport::stats(self.0.drivers.downloads())
     }
 
     /// The shared runtime that drives this center's transfers.

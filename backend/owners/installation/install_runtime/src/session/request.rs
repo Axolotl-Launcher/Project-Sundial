@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axlauncher_install::prepare::Progress;
-use axlauncher_network::{DnsResolution, MirrorSettings};
+use axlauncher_network::ReqwestNetwork;
 use axlauncher_spi::LoaderKind;
 use axlauncher_storage::{DataDir, DataPath, GameAccess, GameDir, GameLayout, RunMode};
 
@@ -117,8 +117,7 @@ impl MinecraftInstall {
 /// One installation request and the locks its caller already holds.
 pub struct Command {
     pub(super) target: Target,
-    pub(super) mirrors: MirrorSettings,
-    pub(super) dns: DnsResolution,
+    pub(super) network: ReqwestNetwork,
     pub(super) concurrency: usize,
     pub(super) java: JavaPaths,
     pub(super) minecraft: Option<MinecraftInstall>,
@@ -130,15 +129,13 @@ pub struct Command {
 impl Command {
     pub fn new(
         target: Target,
-        mirrors: MirrorSettings,
-        dns: DnsResolution,
+        network: ReqwestNetwork,
         concurrency: usize,
         java: JavaPaths,
     ) -> Self {
         Self {
             target,
-            mirrors,
-            dns,
+            network,
             concurrency,
             java,
             minecraft: None,

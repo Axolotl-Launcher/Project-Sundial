@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Core checks for the capabilities a loader adapter declares.
+//! Desktop launch and installation check the capabilities a loader declares.
 //!
 //! An adapter states what it needs; Core compares that declaration with what
 //! this desktop build can supply before a catalog query or installation uses
@@ -39,9 +39,9 @@ impl LoaderAvailability {
     pub fn reason(self) -> Option<String> {
         match self {
             Self::Available { .. } => None,
-            Self::Missing { loader, missing, .. } => Some(
-                LoaderError::MissingCapabilities { loader, missing }.to_string(),
-            ),
+            Self::Missing {
+                loader, missing, ..
+            } => Some(LoaderError::MissingCapabilities { loader, missing }.to_string()),
             Self::Unsupported { loader } => Some(LoaderError::Unsupported { loader }.to_string()),
         }
     }

@@ -72,8 +72,7 @@ pub(in crate::desktop) fn prepare_shared(
     metrics.counter(metric::INSTALL_STARTED).inc();
     let command = session::Command::new(
         target.0,
-        options.mirrors(),
-        axlauncher_worker::dns_resolution(),
+        options.network(task.drivers())?,
         axlauncher_download_spi::DEFAULT_CONCURRENCY,
         java::install_snapshot(data),
     )

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::collections::HashSet;
 use std::fmt;
 use std::num::NonZeroU16;
 use std::sync::mpsc as completion;
@@ -9,16 +8,14 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use axlauncher_event::{
-    Diagnostics, EventBus, EventCategory, EventEnvelope, EventOrigin, EventPayload, EventScope,
-    LifecyclePhase,
+    EventBus, EventCategory, EventEnvelope, EventOrigin, EventPayload, EventScope, LifecyclePhase,
 };
 use axlauncher_observability::{Metrics, metric};
-use axlauncher_spi::{Event, Telemetry};
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::mpsc;
 
-use super::observability::{DiagnosticSignal, Instrumentation};
-use super::{DesktopEvents, InstrumentationEvent, workers};
+use super::observability::{Instrumentation, report_diagnostics, report_instrumentation};
+use super::{DesktopEvents, workers};
 use axlauncher_worker::Images;
 
 const EXIT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -66,14 +63,6 @@ impl DesktopShutdown {
                 tracing::error!("desktop shutdown reaper panicked");
             }
         }
-    }
-}
-
-struct LoggingTelemetry;
-
-impl Telemetry for LoggingTelemetry {
-    fn record(&self, event: Event) {
-        tracing::info!(target: "axlauncher::telemetry", event = %event.name, "telemetry");
     }
 }
 
@@ -168,13 +157,22 @@ pub struct DesktopLifecycle {
 impl DesktopLifecycle {
     /// Starts dispatch and observes the desktop bootstrap.
     pub fn start() -> Result<Self, DesktopEventStartupError> {
-        let mut lifecycle = Self::new()?;
+        Self::start_with_drivers(crate::desktop::composition::DesktopDrivers::desktop())
+    }
+
+    pub(in crate::desktop) fn start_with_drivers(
+        drivers: crate::desktop::composition::DesktopDrivers,
+    ) -> Result<Self, DesktopEventStartupError> {
+        let mut lifecycle = Self::with_dispatch(Dispatch::start(drivers))?;
         lifecycle.observe(Stage::Boot, StageStatus::Ready);
         Ok(lifecycle)
     }
 
+    #[cfg(test)]
     fn new() -> Result<Self, DesktopEventStartupError> {
-        Self::with_dispatch(Dispatch::start())
+        Self::with_dispatch(Dispatch::start(
+            crate::desktop::composition::DesktopDrivers::desktop(),
+        ))
     }
 
     fn with_dispatch(
@@ -265,7 +263,9 @@ struct Dispatch {
 }
 
 impl Dispatch {
-    fn start() -> Result<(Self, DesktopEvents), DesktopEventStartupError> {
+    fn start(
+        drivers: crate::desktop::composition::DesktopDrivers,
+    ) -> Result<(Self, DesktopEvents), DesktopEventStartupError> {
         let runtime = Builder::new_multi_thread()
             .worker_threads(1)
             .thread_name("axlauncher-events")
@@ -280,8 +280,12 @@ impl Dispatch {
             super::observability::start_bus(instrumentation.clone())
                 .map_err(|_| DesktopEventStartupError::Runtime)?
         };
-        let events =
-            DesktopEvents::with_instrumentation(bus.clone(), runtime.handle(), instrumentation);
+        let events = DesktopEvents::with_instrumentation(
+            bus.clone(),
+            runtime.handle(),
+            instrumentation,
+            drivers,
+        );
         let reporter = runtime.spawn(report_diagnostics(diagnostics));
         drop(runtime.spawn(report_instrumentation(signals_rx, events.clone())));
         Ok((
@@ -339,52 +343,6 @@ fn notification(stage: Stage, status: StageStatus) -> EventEnvelope<LifecycleEve
         EventOrigin::System,
         LifecycleEvent { stage, status },
     )
-}
-
-async fn report_diagnostics(mut diagnostics: Diagnostics) {
-    while let Some(record) = diagnostics.recv().await {
-        let _ = tokio::task::spawn_blocking(move || {
-            LoggingTelemetry.record(Event {
-                name: format!(
-                    "Event dispatch {}: {:?}",
-                    record.event.kind.payload_type, record.outcome
-                ),
-            });
-        })
-        .await;
-    }
-    let missed = diagnostics.missed();
-    if missed != 0 {
-        Metrics::global()
-            .counter(metric::DIAGNOSTICS_DROPPED)
-            .add(missed as u64);
-        tracing::warn!(missed, "event diagnostics queue omitted failure records");
-        LoggingTelemetry.record(Event {
-            name: format!("Event diagnostics queue omitted {missed} failure records"),
-        });
-    }
-}
-
-async fn report_instrumentation(
-    mut signals: mpsc::Receiver<DiagnosticSignal>,
-    events: DesktopEvents,
-) {
-    let mut reported = HashSet::new();
-    while let Some(signal) = signals.recv().await {
-        if !reported.insert((signal.kind, signal.subject)) {
-            continue;
-        }
-        let event = EventEnvelope::new(
-            EventScope::System,
-            EventOrigin::System,
-            InstrumentationEvent {
-                kind: signal.kind,
-                subject: signal.subject,
-                count: signal.count,
-            },
-        );
-        let _ = events.publish(event);
-    }
 }
 
 #[cfg(test)]

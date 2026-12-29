@@ -16,7 +16,7 @@ use axlauncher_storage::{GameDir, GameLayout, VersionPath};
 use crate::arguments::{self, Values};
 use crate::classpath;
 use crate::rules::Target;
-use crate::version::Version;
+use crate::version::{Version, assets};
 
 pub mod quick_play;
 use quick_play::Destination;
@@ -280,7 +280,7 @@ pub fn build(
     if let Some(host) = &session.fallen_proxy {
         append_fallen_proxy_arguments(&mut args, host.as_ref());
     }
-    args.extend(version.logging_argument(&layout.game_root));
+    args.extend(assets::logging_argument(version, &layout.game_root));
     args.extend(layout.game_marker.clone());
     args.extend(console_encoding(layout.java_major));
     args.push(version.main_class.clone());
@@ -389,11 +389,10 @@ fn account_values(mut values: Values, session: &Session) -> Values {
 }
 
 fn version_values(version: &Version, layout: &Layout, classpath: &str, target: &Target) -> Values {
-    let assets_index = version.assets_index_id();
+    let assets_index = assets::assets_index_id(version);
     let assets_root = layout.game_root.assets();
-    let game_assets =
-        Version::flat_assets(&layout.game_root, &layout.game_directory, &assets_index)
-            .unwrap_or_else(|| assets_root.to_owned());
+    let game_assets = assets::flat_assets(&layout.game_root, &layout.game_directory, &assets_index)
+        .unwrap_or_else(|| assets_root.to_owned());
     let libraries = layout.game_root.libraries().display().to_string();
 
     let values = Values::new()

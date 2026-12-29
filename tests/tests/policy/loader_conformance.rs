@@ -11,11 +11,14 @@
 use std::collections::BTreeMap;
 use std::io::{Cursor, Write};
 
+use axlauncher_domain::minecraft_version::Argument;
 use axlauncher_network_spi::{FetchError, Network};
 use axlauncher_spi::{
-    LoaderCapabilities, LoaderError, LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution,
-    ModLoader,
+    LoaderError, LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution, ModLoader,
 };
+
+#[path = "loader_conformance/capabilities.rs"]
+mod capabilities;
 
 const SHA1: &str = "a9993e364706816aba3e25717850c26c9cd0d89d";
 const FABRIC: &str = "https://meta.fabricmc.net/v2";
@@ -23,7 +26,8 @@ const LEGACY_FABRIC: &str = "https://meta.legacyfabric.net/v2";
 const QUILT: &str = "https://meta.quiltmc.org/v3";
 const FORGE: &str = "https://maven.minecraftforge.net/net/minecraftforge/forge";
 const NEOFORGE: &str = "https://maven.neoforged.net/releases/net/neoforged/neoforge";
-const PROMOTIONS: &str = "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json";
+const PROMOTIONS: &str =
+    "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json";
 
 #[derive(Default)]
 struct FakeNetwork {
@@ -56,7 +60,7 @@ fn block_on<F: std::future::Future>(future: F) -> F::Output {
 
 fn profile_document(id: &str, game: &str, main_class: &str) -> String {
     format!(
-        r#"{{"id":"{id}","inheritsFrom":"{game}","mainClass":"{main_class}","arguments":{{"game":["--demo"],"jvm":["-Xmx2G"]}},"libraries":[{{"name":"net.example:lib:1","downloads":{{"artifact":{{"path":"net/example/lib/1/lib-1.jar","url":"https://maven.example/lib-1.jar","sha1":"{SHA1}","size":4}}}}}}]}}"#
+        r#"{{"id":"{id}","inheritsFrom":"{game}","mainClass":"{main_class}","arguments":{{"game":["--demo",{{"rules":[{{"action":"allow","features":{{"is_demo_user":true}}}}],"value":["--conditional"]}}],"jvm":["-Xmx2G"]}},"libraries":[{{"name":"net.example:lib:1","downloads":{{"artifact":{{"path":"net/example/lib/1/lib-1.jar","url":"https://maven.example/lib-1.jar","sha1":"{SHA1}","size":4}}}}}}]}}"#
     )
 }
 
@@ -80,8 +84,8 @@ fn installer(game: &str, id: &str) -> Vec<u8> {
         r#"{{"id":"{id}","inheritsFrom":"{game}","mainClass":"cpw.mods.bootstraplauncher.BootstrapLauncher","libraries":[]}}"#
     );
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Stored);
+    let options =
+        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     for (name, bytes) in [
         ("install_profile.json", install.as_bytes()),
         ("version.json", version.as_bytes()),
@@ -109,9 +113,21 @@ fn network(kind: LoaderKind) -> FakeNetwork {
     match kind {
         LoaderKind::Fabric | LoaderKind::LegacyFabric | LoaderKind::Quilt => {
             let (base, id, main) = match kind {
-                LoaderKind::Fabric => (FABRIC, format!("fabric-loader-{version}-{game}"), "net.fabricmc.loader.impl.launch.knot.KnotClient"),
-                LoaderKind::LegacyFabric => (LEGACY_FABRIC, format!("fabric-loader-{version}-{game}"), "net.fabricmc.loader.impl.launch.knot.KnotClient"),
-                _ => (QUILT, format!("quilt-loader-{version}-{game}"), "org.quiltmc.loader.impl.launch.knot.KnotClient"),
+                LoaderKind::Fabric => (
+                    FABRIC,
+                    format!("fabric-loader-{version}-{game}"),
+                    "net.fabricmc.loader.impl.launch.knot.KnotClient",
+                ),
+                LoaderKind::LegacyFabric => (
+                    LEGACY_FABRIC,
+                    format!("fabric-loader-{version}-{game}"),
+                    "net.fabricmc.loader.impl.launch.knot.KnotClient",
+                ),
+                _ => (
+                    QUILT,
+                    format!("quilt-loader-{version}-{game}"),
+                    "org.quiltmc.loader.impl.launch.knot.KnotClient",
+                ),
             };
             FakeNetwork::default()
                 .with(&format!("{base}/versions/loader/{game}"), listing(version))
@@ -123,19 +139,36 @@ fn network(kind: LoaderKind) -> FakeNetwork {
         LoaderKind::Forge => {
             let coordinate = format!("{game}-{version}");
             FakeNetwork::default()
-                .with(&format!("{FORGE}/maven-metadata.xml"), maven_metadata(&[coordinate.as_str(), "1.20.1-47.4.0"]))
-                .with(PROMOTIONS, format!(r#"{{"promos":{{"{game}-recommended":"{version}"}}}}"#))
-                .with(&format!("{FORGE}/{coordinate}/forge-{coordinate}-installer.jar.sha1"), SHA1)
+                .with(
+                    &format!("{FORGE}/maven-metadata.xml"),
+                    maven_metadata(&[coordinate.as_str(), "1.20.1-47.4.0"]),
+                )
+                .with(
+                    PROMOTIONS,
+                    format!(r#"{{"promos":{{"{game}-recommended":"{version}"}}}}"#),
+                )
+                .with(
+                    &format!("{FORGE}/{coordinate}/forge-{coordinate}-installer.jar.sha1"),
+                    SHA1,
+                )
         }
         LoaderKind::NeoForge => FakeNetwork::default()
-            .with(&format!("{NEOFORGE}/maven-metadata.xml"), maven_metadata(&[version, "20.2.92"]))
-            .with(&format!("{NEOFORGE}/{version}/neoforge-{version}-installer.jar.sha1"), SHA1),
+            .with(
+                &format!("{NEOFORGE}/maven-metadata.xml"),
+                maven_metadata(&[version, "20.2.92"]),
+            )
+            .with(
+                &format!("{NEOFORGE}/{version}/neoforge-{version}-installer.jar.sha1"),
+                SHA1,
+            ),
         LoaderKind::OptiFine => FakeNetwork::default(),
     }
 }
 
 fn supported_kinds() -> impl Iterator<Item = LoaderKind> {
-    LoaderKind::ALL.into_iter().filter(|kind| *kind != LoaderKind::OptiFine)
+    LoaderKind::ALL
+        .into_iter()
+        .filter(|kind| *kind != LoaderKind::OptiFine)
 }
 
 fn resolve_profile(kind: LoaderKind, network: FakeNetwork) -> LoaderProfile {
@@ -147,7 +180,7 @@ fn resolve_profile(kind: LoaderKind, network: FakeNetwork) -> LoaderProfile {
     }))
     .expect("resolve");
     match resolution {
-        LoaderResolution::Profile(profile) => profile,
+        LoaderResolution::Profile(profile) => *profile,
         LoaderResolution::Installer { primary, .. } => {
             assert!(primary.url.ends_with("-installer.jar"));
             assert_eq!(primary.sha1.as_deref(), Some(SHA1));
@@ -159,42 +192,40 @@ fn resolve_profile(kind: LoaderKind, network: FakeNetwork) -> LoaderProfile {
 }
 
 #[test]
-fn every_supported_adapter_declares_its_capabilities() {
-    for kind in supported_kinds() {
-        let declared = axlauncher_loader::capabilities(kind).expect("capabilities");
-        assert!(!declared.is_empty(), "{kind} declares nothing");
-        assert!(declared.contains(LoaderCapabilities::PROFILE_WRITE), "{kind}");
-        let provider = axlauncher_loader::provider(FakeNetwork::default(), kind).expect("provider");
-        assert_eq!(provider.capabilities(), declared);
-        assert_eq!(provider.kind(), kind);
-    }
-    assert!(matches!(
-        axlauncher_loader::capabilities(LoaderKind::OptiFine),
-        Err(LoaderError::Unsupported { loader: LoaderKind::OptiFine })
-    ));
-    assert!(matches!(
-        axlauncher_loader::provider(FakeNetwork::default(), LoaderKind::OptiFine),
-        Err(LoaderError::Unsupported { loader: LoaderKind::OptiFine })
-    ));
-}
-
-#[test]
 fn an_empty_listing_is_no_versions_for_every_adapter() {
     for kind in supported_kinds() {
         let (game, _) = fixture(kind);
         let network = match kind {
-            LoaderKind::Fabric => FakeNetwork::default().with(&format!("{FABRIC}/versions/loader/{game}"), "[]"),
-            LoaderKind::LegacyFabric => FakeNetwork::default().with(&format!("{LEGACY_FABRIC}/versions/loader/{game}"), "[]"),
-            LoaderKind::Quilt => FakeNetwork::default().with(&format!("{QUILT}/versions/loader/{game}"), "[]"),
+            LoaderKind::Fabric => {
+                FakeNetwork::default().with(&format!("{FABRIC}/versions/loader/{game}"), "[]")
+            }
+            LoaderKind::LegacyFabric => FakeNetwork::default()
+                .with(&format!("{LEGACY_FABRIC}/versions/loader/{game}"), "[]"),
+            LoaderKind::Quilt => {
+                FakeNetwork::default().with(&format!("{QUILT}/versions/loader/{game}"), "[]")
+            }
             LoaderKind::Forge => FakeNetwork::default()
-                .with(&format!("{FORGE}/maven-metadata.xml"), maven_metadata(&["1.19.2-43.3.0"]))
+                .with(
+                    &format!("{FORGE}/maven-metadata.xml"),
+                    maven_metadata(&["1.19.2-43.3.0"]),
+                )
                 .with(PROMOTIONS, r#"{"promos":{}}"#),
-            _ => FakeNetwork::default().with(&format!("{NEOFORGE}/maven-metadata.xml"), maven_metadata(&["20.2.93"])),
+            _ => FakeNetwork::default().with(
+                &format!("{NEOFORGE}/maven-metadata.xml"),
+                maven_metadata(&["20.2.93"]),
+            ),
         };
         let provider = axlauncher_loader::provider(network, kind).expect("provider");
-        let game = if kind == LoaderKind::NeoForge { "1.20.4" } else { game };
+        let game = if kind == LoaderKind::NeoForge {
+            "1.20.4"
+        } else {
+            game
+        };
         let result = block_on(provider.versions(game));
-        assert!(matches!(result, Err(LoaderError::NoVersions { .. })), "{kind}: {result:?}");
+        assert!(
+            matches!(result, Err(LoaderError::NoVersions { .. })),
+            "{kind}: {result:?}"
+        );
     }
 }
 
@@ -204,7 +235,10 @@ fn an_unreachable_service_is_unavailable_for_every_adapter() {
         let (game, _) = fixture(kind);
         let provider = axlauncher_loader::provider(FakeNetwork::default(), kind).expect("provider");
         let result = block_on(provider.versions(game));
-        assert!(matches!(result, Err(LoaderError::Unavailable { .. })), "{kind}: {result:?}");
+        assert!(
+            matches!(result, Err(LoaderError::Unavailable { .. })),
+            "{kind}: {result:?}"
+        );
     }
 }
 
@@ -213,9 +247,16 @@ fn malformed_metadata_is_reported_for_every_adapter() {
     for kind in supported_kinds() {
         let (game, _) = fixture(kind);
         let network = match kind {
-            LoaderKind::Fabric => FakeNetwork::default().with(&format!("{FABRIC}/versions/loader/{game}"), "not json"),
-            LoaderKind::LegacyFabric => FakeNetwork::default().with(&format!("{LEGACY_FABRIC}/versions/loader/{game}"), "not json"),
-            LoaderKind::Quilt => FakeNetwork::default().with(&format!("{QUILT}/versions/loader/{game}"), "not json"),
+            LoaderKind::Fabric => {
+                FakeNetwork::default().with(&format!("{FABRIC}/versions/loader/{game}"), "not json")
+            }
+            LoaderKind::LegacyFabric => FakeNetwork::default().with(
+                &format!("{LEGACY_FABRIC}/versions/loader/{game}"),
+                "not json",
+            ),
+            LoaderKind::Quilt => {
+                FakeNetwork::default().with(&format!("{QUILT}/versions/loader/{game}"), "not json")
+            }
             LoaderKind::Forge => FakeNetwork::default()
                 .with(&format!("{FORGE}/maven-metadata.xml"), "<not-xml")
                 .with(PROMOTIONS, r#"{"promos":{}}"#),
@@ -223,7 +264,10 @@ fn malformed_metadata_is_reported_for_every_adapter() {
         };
         let provider = axlauncher_loader::provider(network, kind).expect("provider");
         let result = block_on(provider.versions(game));
-        assert!(matches!(result, Err(LoaderError::Malformed { .. })), "{kind}: {result:?}");
+        assert!(
+            matches!(result, Err(LoaderError::Malformed { .. })),
+            "{kind}: {result:?}"
+        );
     }
 }
 
@@ -236,7 +280,10 @@ fn a_pinned_version_that_escapes_the_profile_path_is_unknown() {
             game_version: game.into(),
             loader_version: Some("../escape".into()),
         }));
-        assert!(matches!(result, Err(LoaderError::UnknownVersion { .. })), "{kind}: {result:?}");
+        assert!(
+            matches!(result, Err(LoaderError::UnknownVersion { .. })),
+            "{kind}: {result:?}"
+        );
     }
 }
 
@@ -247,13 +294,19 @@ fn every_adapter_resolves_a_profile_with_a_safe_id_and_normalized_launch_view() 
         let profile = resolve_profile(kind, network(kind));
         assert!(!profile.version_id.is_empty(), "{kind}");
         assert!(
-            !profile.version_id.contains('/') && !profile.version_id.contains('\\') && !profile.version_id.contains(".."),
+            !profile.version_id.contains('/')
+                && !profile.version_id.contains('\\')
+                && !profile.version_id.contains(".."),
             "{kind}: unsafe version id {}",
             profile.version_id
         );
-        assert_eq!(profile.launch.inherits_from.as_deref(), Some(game), "{kind}");
-        assert!(profile.launch.main_class.as_deref().is_some_and(|class| !class.is_empty()), "{kind}");
-        assert!(!profile.document.is_empty(), "{kind}");
+        assert_eq!(
+            profile.launch.inherits_from.as_deref(),
+            Some(game),
+            "{kind}"
+        );
+        assert!(!profile.launch.main_class.is_empty(), "{kind}");
+        assert!(!profile.document.persistence_bytes().is_empty(), "{kind}");
         if kind == LoaderKind::LegacyFabric {
             assert!(profile.version_id.starts_with("legacy-"), "{kind}");
         }
@@ -262,10 +315,24 @@ fn every_adapter_resolves_a_profile_with_a_safe_id_and_normalized_launch_view() 
 
 #[test]
 fn metadata_adapters_keep_their_arguments_and_libraries_in_the_launch_view() {
-    for kind in [LoaderKind::Fabric, LoaderKind::LegacyFabric, LoaderKind::Quilt] {
+    for kind in [
+        LoaderKind::Fabric,
+        LoaderKind::LegacyFabric,
+        LoaderKind::Quilt,
+    ] {
         let profile = resolve_profile(kind, network(kind));
-        assert_eq!(profile.launch.game_arguments, vec!["--demo"], "{kind}");
-        assert_eq!(profile.launch.jvm_arguments, vec!["-Xmx2G"], "{kind}");
+        let arguments = profile.launch.arguments.expect("launch arguments");
+        let [
+            Argument::Plain(demo),
+            Argument::Conditional { rules, value },
+        ] = arguments.game.as_slice()
+        else {
+            panic!("{kind}: expected plain and rule-conditioned game arguments");
+        };
+        assert_eq!(demo, "--demo");
+        assert_eq!(rules[0].features["is_demo_user"], Some(true));
+        assert_eq!(value.as_slice(), ["--conditional"]);
+        assert_eq!(arguments.jvm, [Argument::Plain("-Xmx2G".into())], "{kind}");
         assert_eq!(profile.launch.libraries.len(), 1, "{kind}");
         assert_eq!(profile.launch.libraries[0].name, "net.example:lib:1");
     }
@@ -287,7 +354,10 @@ fn a_profile_that_does_not_extend_the_requested_game_is_malformed() {
             game_version: game.into(),
             loader_version: Some(version.into()),
         }));
-        assert!(matches!(result, Err(LoaderError::Malformed { .. })), "{kind}: {result:?}");
+        assert!(
+            matches!(result, Err(LoaderError::Malformed { .. })),
+            "{kind}: {result:?}"
+        );
     }
 }
 
@@ -297,7 +367,10 @@ fn installer_adapters_reject_an_installer_for_another_game() {
         let provider = axlauncher_loader::provider(FakeNetwork::default(), kind).expect("provider");
         let archive = installer("1.20.1", "fixture-1.0");
         let result = provider.installer_profile(&archive, "1.19.2");
-        assert!(matches!(result, Err(LoaderError::Malformed { .. })), "{kind}: {result:?}");
+        assert!(
+            matches!(result, Err(LoaderError::Malformed { .. })),
+            "{kind}: {result:?}"
+        );
     }
 }
 

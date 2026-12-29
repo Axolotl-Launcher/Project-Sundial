@@ -955,6 +955,7 @@ dependencies = [
 name = "axlauncher_domain"
 version = "0.1.0"
 dependencies = [
+ "axlauncher_attributes",
  "serde",
  "vstd",
 ]
@@ -1478,6 +1479,7 @@ name = "axlauncher_spi"
 version = "0.1.0"
 dependencies = [
  "axlauncher_attributes",
+ "axlauncher_domain",
  "axlauncher_network_spi",
  "jiff 1.1.1",
  "serde",

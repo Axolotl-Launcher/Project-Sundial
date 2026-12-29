@@ -59,8 +59,8 @@ impl ProbeStats {
     }
 }
 
-pub fn stats() -> ProbeStats {
-    ProbeStats(crate::desktop::download_transport::stats())
+pub fn stats(center: &DownloadCenter) -> ProbeStats {
+    ProbeStats(center.transfer_stats())
 }
 
 #[derive(Debug, thiserror::Error)]

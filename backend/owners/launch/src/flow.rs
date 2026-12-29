@@ -196,7 +196,7 @@ impl std::error::Error for FlowError {
 /// The steps run in a fixed order: the host target, the version document, the
 /// Java executable, the natives, the command, and finally the launcher port.
 pub async fn launch(
-    java: &impl Java,
+    java: &dyn Java,
     launcher: &impl Launcher,
     request: LaunchRequest,
 ) -> Result<LaunchOutcome, FlowError> {
@@ -206,7 +206,7 @@ pub async fn launch(
 
 /// Starts Minecraft with a session already resolved by the caller.
 pub async fn launch_with_session(
-    java: &impl Java,
+    java: &dyn Java,
     launcher: &impl Launcher,
     request: LaunchRequest,
     session: &Session,
@@ -223,7 +223,7 @@ pub async fn launch_with_session(
 }
 
 pub async fn launch_observed(
-    java: &impl Java,
+    java: &dyn Java,
     launcher: &impl Launcher,
     request: LaunchRequest,
     session: &Session,
@@ -283,14 +283,14 @@ fn prepare_game_language(request: &LaunchRequest, version: &Version) -> Result<(
 }
 
 /// Builds the command without extracting natives or launching the game.
-pub fn preview(java: &impl Java, request: &LaunchRequest) -> Result<LaunchCommand, FlowError> {
+pub fn preview(java: &dyn Java, request: &LaunchRequest) -> Result<LaunchCommand, FlowError> {
     let session = Session::offline(request.player_name.clone());
     preview_with_session(java, request, &session)
 }
 
 /// Builds a diagnostic command with any Minecraft access token redacted.
 pub fn preview_with_session(
-    java: &impl Java,
+    java: &dyn Java,
     request: &LaunchRequest,
     session: &Session,
 ) -> Result<LaunchCommand, FlowError> {
@@ -309,7 +309,7 @@ pub fn preview_with_session(
 
 /// Inspects the local version even when its matching Java runtime is unavailable.
 pub fn inspect_version(
-    java: &impl Java,
+    java: &dyn Java,
     request: &LaunchRequest,
 ) -> Result<VersionInspection, FlowError> {
     let (version, parent) = load_version(request)?;
@@ -345,7 +345,7 @@ fn load_version(request: &LaunchRequest) -> Result<(Version, Option<String>), Fl
 /// is installed. An available explicit choice takes precedence regardless of
 /// the manifest's requirement.
 fn java_executable(
-    java: &impl Java,
+    java: &dyn Java,
     version: &Version,
     request: &LaunchRequest,
 ) -> Result<PathBuf, FlowError> {
@@ -369,7 +369,7 @@ fn java_executable(
     reason = "Pre-1.17 manifests omit javaVersion and pre-1.13 manifests with flat minecraftArguments expect Java 8",
     remove_when = "Minecraft versions prior to 1.17 (manifests without javaVersion) are dropped"
 )]
-fn legacy_java_runtime(java: &impl Java, version: &Version) -> Option<PathBuf> {
+fn legacy_java_runtime(java: &dyn Java, version: &Version) -> Option<PathBuf> {
     version
         .minecraft_arguments
         .as_ref()

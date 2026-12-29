@@ -22,7 +22,7 @@ use std::io::{Cursor, Read};
 use std::path::Path;
 
 use axlauncher_domain::maven;
-use axlauncher_spi::{LoaderError, LoaderFile, LoaderKind, LoaderProfile};
+use axlauncher_spi::{LoaderError, LoaderFile, LoaderKind, LoaderProfile, VersionDocument};
 use serde_json::{Map, Value};
 
 mod forge_inline;
@@ -61,17 +61,15 @@ pub(crate) fn parse(
     if let Some(inline) = try_parse_forge_inline(kind, &mut archive, &install, game_version) {
         return inline;
     }
-    let (version_id, document) = read_profile(kind, &mut archive, &install, game_version)?;
+    let (version_id, document, mut launch) =
+        read_profile(kind, &mut archive, &install, game_version)?;
     let mut files = resolve_recipe_data(kind, &mut archive, &mut install, &version_id)?;
     files.extend(embedded_maven(kind, &mut archive)?);
-    let recipe =
-        serde_json::to_vec(&install).map_err(|error| malformed(kind, error.to_string()))?;
-    let launch = crate::profile::launch(kind, &document)?;
+    crate::profile::apply_recipe(kind, &mut launch, install)?;
     Ok(LoaderProfile {
         version_id,
-        document,
+        document: VersionDocument::new(document),
         launch,
-        installer_recipe: Some(recipe),
         files,
     })
 }
@@ -81,17 +79,19 @@ fn read_profile(
     archive: &mut InstallerArchive<'_>,
     install: &Value,
     game_version: &str,
-) -> Result<(String, Vec<u8>), LoaderError> {
+) -> Result<(String, Vec<u8>, axlauncher_spi::LaunchProfile), LoaderError> {
     let name = install
         .get("json")
         .and_then(Value::as_str)
         .unwrap_or(DEFAULT_PROFILE)
         .trim_start_matches('/');
     let bytes = read_entry(archive, name, kind)?;
-    let document: Value = decode(&bytes, name, kind)?;
-    let object = document
-        .as_object()
-        .ok_or_else(|| malformed(kind, "the installer's version profile is not an object"))?;
+    let Value::Object(mut object) = decode(&bytes, name, kind)? else {
+        return Err(malformed(
+            kind,
+            "the installer's version profile is not an object",
+        ));
+    };
     let stated = object
         .get("id")
         .and_then(Value::as_str)
@@ -107,7 +107,11 @@ fn read_profile(
             format!("the installer extends {inherits:?}, not Minecraft {game_version}"),
         ));
     }
-    Ok((managed_id(kind, stated), bytes))
+    let id = managed_id(kind, stated);
+    object.insert("id".into(), Value::String(id.clone()));
+    let launch = serde_json::from_value(Value::Object(object))
+        .map_err(|error| malformed(kind, format!("an invalid launch profile: {error}")))?;
+    Ok((id, bytes, launch))
 }
 
 /// The version id this build manages for one installer's stated id.

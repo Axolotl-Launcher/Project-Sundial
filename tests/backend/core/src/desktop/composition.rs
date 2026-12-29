@@ -45,14 +45,27 @@ fn startup_snapshot_carries_injected_drivers() {
     let drivers = DesktopDrivers::desktop()
         .with_clock(Arc::new(FixedClock(fixed)))
         .with_java(Arc::new(FixedJava(java.clone())));
+    let (snapshot, mut lifecycle) =
+        DesktopComposition::with_drivers(Ok(paths.clone()), drivers.clone())
+            .start()
+            .unwrap();
 
-    let (snapshot, _lifecycle) = DesktopComposition::with_drivers(Ok(paths), drivers)
-        .start()
-        .unwrap();
-
-    assert_eq!(snapshot.drivers.clock().now(), fixed);
+    assert_eq!(snapshot.drivers.now(), fixed);
     assert_eq!(
-        snapshot.drivers.java().executable(JavaMode::Windowed),
+        snapshot
+            .drivers
+            .java(&axlauncher_launch::SystemJava::default())
+            .executable(JavaMode::Windowed),
         Some(java)
     );
+    assert!(std::ptr::eq(
+        snapshot.drivers.downloads(),
+        drivers.downloads()
+    ));
+    let resumed = crate::desktop::bootstrap::finish_relocation(&mut lifecycle, paths, None);
+    assert!(std::ptr::eq(
+        resumed.drivers.downloads(),
+        drivers.downloads()
+    ));
+    assert_eq!(resumed.drivers.now(), fixed);
 }

@@ -9,6 +9,7 @@ pub mod content;
 pub mod home;
 pub mod maven;
 pub mod memory;
+pub mod minecraft_version;
 pub mod pack;
 pub mod playtime;
 mod string_ops;

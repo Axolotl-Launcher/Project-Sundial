@@ -11,8 +11,8 @@ use axlauncher_install::prepare::Progress;
 use axlauncher_launch::Target;
 use axlauncher_network_spi::{DownloadCandidate, FetchError, Network};
 use axlauncher_spi::{
-    Java, JavaMode, LoaderError, LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution,
-    LoaderVersion, ModLoader,
+    Java, JavaMode, LoaderCapabilities, LoaderError, LoaderKind, LoaderProfile, LoaderRequest,
+    LoaderResolution, LoaderVersion, ModLoader, VersionDocument,
 };
 
 use super::super::InstallRequest;
@@ -71,10 +71,9 @@ impl ModLoader for InstallerLoader {
         assert_eq!(game, GAME);
         self.bytes.borrow_mut().push(installer.to_vec());
         Ok(LoaderProfile {
-            launch: Default::default(),
-            installer_recipe: None,
+            launch: axlauncher_spi::LaunchProfile::default(),
             version_id: GAME.into(),
-            document: Vec::new(),
+            document: VersionDocument::default(),
             files: Vec::new(),
         })
     }

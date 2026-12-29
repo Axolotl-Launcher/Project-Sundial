@@ -354,7 +354,7 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.apply_settings_commit(commit, window, cx);
+        (Self::SETTINGS_FEATURE.apply_commit)(self, commit, window, cx);
     }
 
     fn submit_settings(
@@ -376,7 +376,7 @@ impl RootView {
             reply,
             move |view, result, window, cx| {
                 let feedback =
-                    result.map(|commit| view.apply_settings_commit(commit.as_ref(), window, cx));
+                    result.map(|commit| view.apply_settings_reply(commit.as_ref(), window, cx));
                 apply(view, feedback, window, cx);
             },
             window,

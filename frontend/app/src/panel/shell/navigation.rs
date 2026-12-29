@@ -4,6 +4,7 @@
 //! Keep the current destination mounted until the sidebar handoff completes.
 
 use super::{Page, RootView};
+use crate::features::{SettingsSection, settings_groups};
 use crate::panel::instances::Workflow;
 use axlauncher_core::desktop::instance_model::InstanceId;
 use axlauncher_ui::prelude::*;
@@ -11,7 +12,6 @@ use axlauncher_ui::{
     ActiveTheme, AnyElement, AnyView, Context, DismissEvent, Div, ElementId, Entity, EventEmitter,
     Focusable, IntoElement, PAGE_RADIUS, Render, Window, WindowExt, div, motion, v_flex,
 };
-pub(crate) use crate::features::SettingsSection;
 
 pub(super) struct SettingsNavigation {
     pub(super) current: SettingsSection,
@@ -24,7 +24,7 @@ impl Default for SettingsNavigation {
         Self {
             current: SettingsSection::General,
             os_version: axlauncher_core::desktop::settings::SettingsClient::os_version(),
-            collapsed: vec![false; crate::features::settings_groups().len()],
+            collapsed: vec![false; settings_groups().len()],
         }
     }
 }

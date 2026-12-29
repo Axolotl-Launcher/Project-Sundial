@@ -41,7 +41,7 @@ modules = ["bootstrap"]
 owner = "backend/core/src/bootstrap.rs"
 scope = ["Root"]
 events = ["DataRootRequest"]
-startup = ["load_startup_with_events", "load_data_root"]
+startup = ["DesktopComposition::start", "load_startup_with_events", "load_data_root"]
 run = ["LoadedDataRoot::activate_network_settings"]
 cancel = []
 shutdown = []
@@ -282,10 +282,10 @@ owner = "backend/core/src/desktop/events/observability.rs"
 scope = ["System"]
 events = ["InstrumentationEvent"]
 startup = ["start_bus"]
-run = ["backend/core/src/desktop/events/lifecycle.rs::report_instrumentation"]
+run = ["backend/core/src/desktop/events/observability.rs::report_instrumentation"]
 cancel = []
 shutdown = []
-terminal = ["backend/core/src/desktop/events/lifecycle.rs::report_diagnostics"]
+terminal = ["backend/core/src/desktop/events/observability.rs::report_diagnostics"]
 deadline = ["EXIT_TIMEOUT"]
 status = "gap"
 gap = "Reporters run on the shutdown thread and are joined with no deadline of their own; EXIT_TIMEOUT only bounds the final DesktopShutdown join. There is no cancel or shutdown hook for an in-flight reporter."
@@ -396,6 +396,12 @@ name = "instance-snapshot"
 modules = ["instance_snapshot.rs"]
 owner = "backend/core/src/desktop/instance_snapshot.rs"
 reason = "Snapshot value types shared by desktop views; it holds no runtime state, events or lifecycle hooks."
+
+[[excluded]]
+name = "loader-support"
+modules = ["launching/loader_support.rs"]
+owner = "backend/core/src/desktop/launching/loader_support.rs"
+reason = "Pure adapter capability queries share no runtime state and own no desktop events or lifecycle hooks."
 
 [[excluded]]
 name = "schematic"
