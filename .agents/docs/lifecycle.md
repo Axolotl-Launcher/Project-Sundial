@@ -11,6 +11,9 @@ a screen currently uses it, and that no service can block a higher-level event
 or the shutdown broadcast. A broken service must fail or time out on its own
 budget; it must not leave the rest of the desktop waiting for a hook it never
 wired. Known violations are recorded as gaps instead of being hidden.
+Every implementation PR must confirm the lifecycle and observability items in
+the [special development standard](development-standard.md) one by one, with a
+reason for any item that does not apply.
 ## How the lifecycle is organized
 [`DesktopLifecycle`](../../backend/core/src/desktop/events/lifecycle.rs) owns one
 event bus and one runtime per desktop session. Services publish typed events
