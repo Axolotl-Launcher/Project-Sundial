@@ -5,8 +5,7 @@ use super::Redactor;
 
 #[test]
 fn logs_mask_http_authorization_and_token_fields_before_copy_or_upload() {
-    let redactor = Redactor::new().unwrap();
-    for (original, expected) in [
+    check_masking(&[
         (
             "Authorization: Bearer demo-credential",
             "Authorization: Bearer [redacted]",
@@ -36,7 +35,54 @@ fn logs_mask_http_authorization_and_token_fields_before_copy_or_upload() {
         ("?access_token=example&state=ok", "?access_token=[redacted]"),
         ("id_token=example", "id_token=[redacted]"),
         ("--accessToken token&suffix}", "--accessToken [redacted]"),
-    ] {
+    ]);
+}
+
+#[test]
+fn complete_credential_values_are_masked_without_swallowing_neighboring_fields() {
+    check_masking(&[
+        (
+            "Authorization: token example",
+            "Authorization: token [redacted]",
+        ),
+        (
+            "Proxy-Authorization: Negotiate example",
+            "Proxy-Authorization: Negotiate [redacted]",
+        ),
+        (
+            r#"{"authorization":"example"}"#,
+            r#"{"authorization":"[redacted]"}"#,
+        ),
+        (
+            r#"{"accessToken":"Bearer example"}"#,
+            r#"{"accessToken":"[redacted]"}"#,
+        ),
+        (
+            r#"{"clientSecret":"quoted \"value\", next","code":401}"#,
+            r#"{"clientSecret":"[redacted]","code":401}"#,
+        ),
+        (
+            "client_secret='a, b;c' next",
+            "client_secret='[redacted]' next",
+        ),
+        (
+            r#"--accessToken "with spaces" --demo"#,
+            r#"--accessToken "[redacted]" --demo"#,
+        ),
+        (
+            r#"Authorization: Bearer "one two,three""#,
+            "Authorization: Bearer [redacted]",
+        ),
+        (
+            r#"{"Authorization":"token a,b","other":"value"}"#,
+            r#"{"Authorization":"token [redacted]","other":"value"}"#,
+        ),
+    ]);
+}
+
+fn check_masking(cases: &[(&str, &str)]) {
+    let redactor = Redactor::new().unwrap();
+    for &(original, expected) in cases {
         let (clean, counts) = redactor.redact(original);
         assert_eq!(clean, expected);
         assert_eq!(counts.tokens, 1);
