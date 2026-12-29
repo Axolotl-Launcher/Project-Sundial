@@ -46,7 +46,25 @@ None
 
 ## Checklist
 
-<!-- Tick what applies. Leave items unticked rather than deleting them. -->
+<!--
+Tick what applies. Leave items unticked rather than deleting them.
+The development-standard gates below mirror every checklist in
+`.agents/docs/development-standard.md`; confirm each checklist item by item,
+with a reason for any item that does not apply.
+-->
+- [ ] Confirmed every item in the Lifecycle checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Observability checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Residency checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Dependency change checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Cancellation safety checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Error handling checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Removal checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Persistence and migration checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Security boundary checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Tests and reproduction checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Feature flag and compatibility branch checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Hot-path performance checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the UI consistency checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
 - [ ] The change stays inside existing crate ownership, or the boundary change was agreed and `.agents/docs/crates.md` is updated
 - [ ] User-visible behaviour changes update `.github/docs/feature-inventory.md`
 - [ ] New `#[compat]` branches state `reason` and `remove_when`
