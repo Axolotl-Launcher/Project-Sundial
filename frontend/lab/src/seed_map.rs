@@ -345,7 +345,9 @@ impl SeedMap {
         if self.root.is_some() {
             self.error = None;
         }
+        // A search belongs to one generator, independent of visible layers.
         if !previous.is_some_and(|old| old.same_ores(world)) {
+            self.chrome.nearby.close();
             self.motion = None;
         }
         self.apply_tint(cx);

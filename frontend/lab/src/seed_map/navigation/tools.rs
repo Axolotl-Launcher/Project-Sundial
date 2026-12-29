@@ -247,7 +247,6 @@ impl SeedMap {
         if same_generator {
             return;
         }
-        self.chrome.nearby.close();
         if !self.world.is_some_and(|old| old.same_spawn(world)) {
             self.linked = None;
             self.visits = super::visits::Visits::default();

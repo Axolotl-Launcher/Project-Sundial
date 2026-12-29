@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+use crate::seed_map::panels::Nearby;
 
 #[test]
 fn cancelling_a_lookup_rejects_late_progress() {
@@ -95,6 +96,7 @@ fn a_delayed_leave_cannot_clear_the_next_bearing_or_reopen_a_cancelled_search() 
     assert!(state.hover(state.generation, b, true));
     state.close();
     assert_eq!(state.preview, None);
+    assert!(state.hits.is_empty());
 }
 
 #[test]
@@ -247,6 +249,7 @@ fn check_world_changes(map: &mut SeedMap, window: &mut Window, cx: &mut Context<
         let state = &mut map.chrome.nearby;
         assert!(!state.open);
         assert!(state.task.is_none());
+        assert!(state.progress.is_none() && state.error.is_none());
         assert_ne!(old, state.generation);
         assert!(!state.update(old, &query, Some(QueryError::Unavailable)));
         map.open_nearby(Some(Feature::Mansion), window, cx);

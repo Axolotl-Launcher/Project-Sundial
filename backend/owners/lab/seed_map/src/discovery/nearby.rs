@@ -5,8 +5,9 @@
 
 use super::{Feature, Marker, Rect, Region, TILE_SIZE, contains};
 use crate::{
-    DataDir, Layers, Renderer, WORLD_LIMIT, World,
+    DataDir, Layers, WORLD_LIMIT, World,
     query::{Query, QueryError},
+    query_markers,
 };
 
 /// Search radii in blocks offered by the nearby structure picker.
@@ -25,39 +26,42 @@ pub struct NearbySearch {
     operation: Option<Query>,
 }
 
-impl Renderer {
+impl NearbySearch {
     /// Keep one logical search open across regions. Dropping the plan cancels
     /// the observation even when the view closes between worker calls.
-    pub async fn scan_nearby(
-        &self,
+    pub(super) async fn scan(
+        &mut self,
+        worker: &axlauncher_worker::seed_map::Renderer,
         root: &DataDir,
         world: World,
-        search: &mut NearbySearch,
     ) -> Result<(), QueryError> {
-        let Some(region) = search.next_region() else {
+        let Some(region) = self.next_region() else {
             return Ok(());
         };
         let mut layers = Layers::default();
-        layers.set(search.kind, true);
-        let query = search
+        layers.set(self.kind, true);
+        let query = self
             .operation
             .get_or_insert_with(|| Query::start("seed_map.nearby"));
-        let markers = self
-            .markers_traced(root, world.with_layers(layers), region, Some(&query.scope))
-            .await;
+        let markers = query_markers(
+            worker,
+            root,
+            world.with_layers(layers),
+            region,
+            Some(&query.scope),
+        )
+        .await;
         let result = markers
-            .map(|hits| search.accept(&hits))
+            .map(|hits| self.accept(&hits))
             .map_err(QueryError::from);
-        if (result.is_err() || search.next_region().is_none())
-            && let Some(operation) = search.operation.take()
+        if (result.is_err() || self.next_region().is_none())
+            && let Some(operation) = self.operation.take()
         {
             return operation.resolve(result);
         }
         result
     }
-}
 
-impl NearbySearch {
     /// Bound the amount of work even for a caller outside the map UI.
     pub fn new(kind: Feature, origin: [i32; 2], radius: i32) -> Self {
         let origin = origin.map(|v| v.clamp(-WORLD_LIMIT, WORLD_LIMIT));

@@ -3,10 +3,7 @@
 
 //! Structure lookup from a fixed map center, including starts beyond the viewport.
 
-use super::{
-    Feature, LANES, Marker, Mode, SeedMap, features,
-    panels::{Nearby, options},
-};
+use super::{Feature, LANES, Marker, Mode, SeedMap, features, panels::options};
 use crate::picker::{OptionLabel, Picker};
 use axlauncher_core::desktop::{
     data::DataRoot,
@@ -23,7 +20,6 @@ use axlauncher_ui::{
 mod bearing;
 #[path = "nearby/view.rs"]
 mod view;
-pub(super) use view::Row;
 
 const WIDTH: f32 = 364.;
 
@@ -156,10 +152,7 @@ impl SeedMap {
 
     fn find_nearby(&mut self, cx: &mut Context<'_, Self>) {
         let state = &mut self.chrome.nearby;
-        state.cancel();
-        state.hits.clear();
-        state.progress = None;
-        state.error = None;
+        state.reset_results();
         cx.notify();
         let (Some(root), Some(world), Some(kind)) = (self.root.clone(), self.world, state.kind)
         else {
@@ -171,7 +164,7 @@ impl SeedMap {
         state.progress = Some(query.progress());
         let generation = state.generation;
         state.task = Some(cx.spawn(async move |view, cx| {
-            scan_nearby(query, root, world, generation, view, cx).await;
+            Self::scan_nearby(query, root, world, generation, view, cx).await;
         }));
     }
 
@@ -198,6 +191,49 @@ impl SeedMap {
         window.focus(&self.focus, cx);
         cx.notify();
     }
+
+    /// Yield between worker requests so closing or replacing the query stops the scan.
+    async fn scan_nearby(
+        mut query: NearbySearch,
+        root: DataRoot,
+        world: World,
+        generation: u64,
+        view: WeakEntity<Self>,
+        cx: &mut AsyncApp,
+    ) {
+        let mut active = true;
+        while active && query.next_region().is_some() {
+            let shown = query.hits().len();
+            let result;
+            (query, result) = cx
+                .background_spawn(scan_region(root.clone(), world, query))
+                .await;
+            active = Self::accept_nearby(&view, generation, &query, shown, result, cx);
+        }
+    }
+
+    fn accept_nearby(
+        view: &WeakEntity<Self>,
+        generation: u64,
+        query: &NearbySearch,
+        shown: usize,
+        result: Result<(), QueryError>,
+        cx: &mut AsyncApp,
+    ) -> bool {
+        let (done, total) = query.progress();
+        if result.is_ok()
+            && query.next_region().is_some()
+            && query.hits().len() == shown
+            && !done.is_multiple_of((total / 20).max(1))
+        {
+            return true;
+        }
+        let active = view.update(cx, |map, cx| {
+            cx.notify();
+            map.chrome.nearby.update(generation, query, result.err())
+        });
+        result.is_ok() && active.unwrap_or(false)
+    }
 }
 
 async fn scan_region(
@@ -210,39 +246,6 @@ async fn scan_region(
         Err(error) => Err(QueryError::from(error)),
     };
     (query, result)
-}
-
-/// Yield between worker requests so closing or replacing the query stops the scan.
-async fn scan_nearby(
-    mut query: NearbySearch,
-    root: DataRoot,
-    world: World,
-    generation: u64,
-    view: WeakEntity<SeedMap>,
-    cx: &mut AsyncApp,
-) {
-    while query.next_region().is_some() {
-        let shown = query.hits().len();
-        let result;
-        (query, result) = cx
-            .background_spawn(scan_region(root.clone(), world, query))
-            .await;
-        let (done, total) = query.progress();
-        if result.is_ok()
-            && query.next_region().is_some()
-            && query.hits().len() == shown
-            && !done.is_multiple_of((total / 20).max(1))
-        {
-            continue;
-        }
-        let active = view.update(cx, |map, cx| {
-            cx.notify();
-            map.chrome.nearby.update(generation, &query, result.err())
-        });
-        if result.is_err() || !active.unwrap_or(false) {
-            return;
-        }
-    }
 }
 
 #[cfg(test)]

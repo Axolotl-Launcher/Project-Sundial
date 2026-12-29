@@ -7,7 +7,7 @@ mod scope;
 pub use scope::QueryScope;
 
 use crate::{Event, Image, Service, WorkerKind};
-use axlauncher_observability::{Metrics, OperationGuard, Outcome, metric};
+use axlauncher_observability::{Metrics, Outcome, metric};
 use axlauncher_storage::{DataDir, WorkerLibrary};
 use std::{path::PathBuf, sync::OnceLock};
 
@@ -95,8 +95,7 @@ impl Renderer {
         command: impl serde::Serialize,
         parent: &QueryScope,
     ) -> Result<Reply, String> {
-        let trace = parent.trace.child();
-        let guard = OperationGuard::new("seed_map.worker", trace).cancellable();
+        let (trace, guard) = parent.begin_request();
         let result = match self.worker.request_traced(data, command, Some(trace)) {
             Ok(request) => receive(request).await,
             Err(error) => Err(error),

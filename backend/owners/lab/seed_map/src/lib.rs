@@ -223,6 +223,11 @@ impl World {
         self.same_seed(other) && self.flags() == other.flags()
     }
 
+    /// Worlds with the same seed, version, dimension and world type generate the same ores.
+    pub fn same_ores(self, other: Self) -> bool {
+        self.dimension == other.dimension && self.same_spawn(other)
+    }
+
     pub fn dimension(self) -> Dimension {
         self.dimension
     }
@@ -263,6 +268,25 @@ impl World {
 /// A batch holds a single native worker alive across adjacent tiles.
 pub struct Renderer(seed_map::Renderer);
 
+async fn query_markers(
+    worker: &seed_map::Renderer,
+    root: &DataDir,
+    world: World,
+    region: Region,
+    parent: Option<&seed_map::QueryScope>,
+) -> Result<Vec<Marker>, InvalidSlice> {
+    let mut query = world.request(region)?;
+    if query.feature == 0 {
+        return Ok(Vec::new());
+    }
+    query.markers_only = true;
+    let (_, markers) = worker
+        .render_traced(root, query, parent)
+        .await
+        .map_err(InvalidSlice::Engine)?;
+    markers.into_iter().map(Marker::decode).collect()
+}
+
 impl Renderer {
     pub fn acquire(lane: usize) -> Result<Self, InvalidSlice> {
         seed_map::Renderer::acquire(lane)
@@ -277,27 +301,7 @@ impl Renderer {
         world: World,
         region: Region,
     ) -> Result<Vec<Marker>, InvalidSlice> {
-        self.markers_traced(root, world, region, None).await
-    }
-
-    async fn markers_traced(
-        &self,
-        root: &DataDir,
-        world: World,
-        region: Region,
-        parent: Option<&seed_map::QueryScope>,
-    ) -> Result<Vec<Marker>, InvalidSlice> {
-        let mut query = world.request(region)?;
-        if query.feature == 0 {
-            return Ok(Vec::new());
-        }
-        query.markers_only = true;
-        let (_, markers) = self
-            .0
-            .render_traced(root, query, parent)
-            .await
-            .map_err(InvalidSlice::Engine)?;
-        markers.into_iter().map(Marker::decode).collect()
+        query_markers(&self.0, root, world, region, None).await
     }
 
     /// The Overworld spawn lies near the origin, so one coarse markers query finds it.

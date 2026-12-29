@@ -3,11 +3,11 @@
 
 //! Shared flyout state and the reserved space used by the map's overlays.
 
-use super::{Feature, Marker, SeedMap, features, nearby::Row};
+use super::{Feature, Marker, SeedMap, features};
 use crate::picker::{OptionLabel, Picker};
 use axlauncher_core::desktop::seed_map::{QueryError, discovery::NearbySearch};
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{App, Div, Pixels, Point, SurfaceLevels, Task, Window, div, px};
+use axlauncher_ui::{App, Div, Pixels, Point, SharedString, SurfaceLevels, Task, Window, div, px};
 use std::cell::OnceCell;
 
 /// Map surface toggles that do not change the generated world.
@@ -23,6 +23,15 @@ pub(super) struct Chrome {
     pub(super) measuring: bool,
 }
 
+/// Cached presentation data, rebuilt only when results or language change.
+pub(super) struct NearbyRow {
+    pub(super) marker: Marker,
+    pub(super) direction: Point<Pixels>,
+    pub(super) at: SharedString,
+    pub(super) bearing: SharedString,
+    pub(super) description: SharedString,
+}
+
 #[derive(Default)]
 pub(super) struct Nearby {
     pub(super) open: bool,
@@ -32,7 +41,7 @@ pub(super) struct Nearby {
     pub(super) radius: Option<usize>,
     pub(super) origin: [i32; 2],
     pub(super) hits: Vec<Marker>,
-    pub(super) rows: OnceCell<Vec<Row>>,
+    pub(super) rows: OnceCell<Vec<NearbyRow>>,
     pub(super) preview: Option<Marker>,
     pub(super) progress: Option<(usize, usize)>,
     pub(super) error: Option<QueryError>,
@@ -55,7 +64,14 @@ impl Nearby {
 
     pub(super) fn close(&mut self) {
         self.open = false;
+        self.reset_results();
+    }
+
+    pub(super) fn reset_results(&mut self) {
         self.cancel();
+        self.hits.clear();
+        self.progress = None;
+        self.error = None;
     }
 
     pub(super) fn cancel(&mut self) {

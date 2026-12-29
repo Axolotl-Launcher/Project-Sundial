@@ -3,53 +3,35 @@
 
 //! Radius and structure controls stay in reach above the nearest confirmed starts.
 
-use super::{Marker, NEARBY_RADII, Nearby, SeedMap, WIDTH, bearing::Bearing};
-use crate::i18n::tr;
+use super::{
+    Marker, NEARBY_RADII, SeedMap, WIDTH,
+    bearing::{Bearing, compass},
+};
+use crate::{i18n::tr, seed_map::panels::NearbyRow};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, COMPACT_BUTTON_HEIGHT, Context, DesignIcon, FontWeight, Icon,
-    IconName, Label, ProgressState, QuietTabs, SharedString, Window, compact_select, div, h_flex,
-    motion, px, quiet_progress, secondary_button, skeleton_block, square_icon_button, v_flex,
+    IconName, Label, ProgressState, QuietTabs, Window, compact_select, div, h_flex, motion, px,
+    quiet_progress, secondary_button, skeleton_block, square_icon_button, v_flex,
 };
 
-pub(in crate::seed_map) struct Row {
-    marker: Marker,
-    heading: Bearing,
-    at: SharedString,
-    bearing: SharedString,
-    description: SharedString,
-}
-
-impl Row {
-    fn new(origin: [i32; 2], marker: Marker, cx: &App) -> Self {
-        let [x, z] = marker.at;
-        let at = format!("X {x}   Z {z}");
-        let heading = Bearing::between(origin, marker);
-        let direction = tr(cx, heading.label);
-        let dx = f64::from(x - origin[0]);
-        let dz = f64::from(z - origin[1]);
-        let blocks = format!("{:.0}", dx.hypot(dz));
-        let distance = tr(cx, "seed-map.distance").replace("{distance}", &blocks);
-        Self {
-            marker,
-            heading,
-            description: format!("{at}, {direction}, {distance}").into(),
-            at: at.into(),
-            // The radius heading names the unit. Leave room for signed
-            // world-border coordinates and the completed checkmark.
-            bearing: format!("{direction} · {blocks}").into(),
-        }
-    }
-}
-
-impl Nearby {
-    fn result_rows(&self, cx: &App) -> &[Row] {
-        self.rows.get_or_init(|| {
-            self.hits
-                .iter()
-                .map(|&m| Row::new(self.origin, m, cx))
-                .collect()
-        })
+fn result_row(origin: [i32; 2], marker: Marker, cx: &App) -> NearbyRow {
+    let [x, z] = marker.at;
+    let at = format!("X {x}   Z {z}");
+    let heading = Bearing::between(origin, marker);
+    let direction = tr(cx, heading.label);
+    let dx = f64::from(x - origin[0]);
+    let dz = f64::from(z - origin[1]);
+    let blocks = format!("{:.0}", dx.hypot(dz));
+    let distance = tr(cx, "seed-map.distance").replace("{distance}", &blocks);
+    NearbyRow {
+        marker,
+        direction: heading.unit,
+        description: format!("{at}, {direction}, {distance}").into(),
+        at: at.into(),
+        // The radius heading names the unit. Leave room for signed
+        // world-border coordinates and the completed checkmark.
+        bearing: format!("{direction} · {blocks}").into(),
     }
 }
 
@@ -126,7 +108,7 @@ impl SeedMap {
         window.focus(&self.focus, cx);
     }
 
-    fn nearby_row(&self, row: &Row, i: usize, cx: &Context<'_, Self>) -> AnyElement {
+    fn nearby_row(&self, row: &NearbyRow, i: usize, cx: &Context<'_, Self>) -> AnyElement {
         let marker = row.marker;
         let generation = self.chrome.nearby.generation;
         let jump = secondary_button(("map-nearby-result", i), false, cx)
@@ -140,7 +122,7 @@ impl SeedMap {
                     .w_full()
                     .gap_2()
                     .text_xs()
-                    .child(row.heading.compass(cx))
+                    .child(compass(row.direction, cx))
                     .child(Label::new(row.at.clone()).flex_shrink_0())
                     .when(self.is_completed(marker), |row| {
                         row.child(Icon::new(IconName::Check).size_3())
@@ -193,7 +175,14 @@ impl SeedMap {
     fn nearby_rows(&self, cx: &Context<'_, Self>) -> AnyElement {
         let state = &self.chrome.nearby;
         let rows = state
-            .result_rows(cx)
+            .rows
+            .get_or_init(|| {
+                state
+                    .hits
+                    .iter()
+                    .map(|&marker| result_row(state.origin, marker, cx))
+                    .collect()
+            })
             .iter()
             .enumerate()
             .map(|(i, m)| self.nearby_row(m, i, cx));

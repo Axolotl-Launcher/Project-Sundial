@@ -8,7 +8,7 @@ use axlauncher_observability::{Metrics, OperationGuard, Outcome, TraceContext, m
 
 /// One logical query, which may include multiple native requests.
 pub struct QueryScope {
-    pub(super) trace: TraceContext,
+    trace: TraceContext,
     guard: Option<OperationGuard>,
     metrics: Metrics,
 }
@@ -27,6 +27,13 @@ impl QueryScope {
             guard: Some(OperationGuard::new(name, trace)),
             metrics,
         }
+    }
+
+    /// Native calls share the logical query's trace but finish independently.
+    pub(super) fn begin_request(&self) -> (TraceContext, OperationGuard) {
+        let child = self.trace.child();
+        let guard = OperationGuard::new("seed_map.worker", child).cancellable();
+        (child, guard)
     }
 
     pub fn success(mut self) {
