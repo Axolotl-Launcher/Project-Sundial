@@ -4,7 +4,7 @@
 
 This is the repository-wide development standard for every implementation PR.
 It applies to every change, not only to changes that touch a desktop service or
-an observability file. This document currently has 12 checklists. All of them
+an observability file. This document currently has 13 checklists. All of them
 apply to every implementation PR: confirm every checklist item by item, and
 write `N/A: <reason>` for any item that does not apply.
 
@@ -206,3 +206,18 @@ render loop, download scheduling, and list scrolling.
 - [ ] Hot-path changes include an overhead assessment in the PR description (allocations, lock contention, I/O, and expected scale).
 - [ ] Hot loops avoid unbounded channels, queues, or per-item task spawns; backpressure or batching is explicit.
 - [ ] Benchmarks or focused measurements cover the changed hot path when practical, and results are recorded in the PR.
+
+## UI consistency checklist
+
+This checklist corresponds to the UI consistency rules in the project guide
+§3.19 and UI domain §2.6–2.9. Every user-visible change follows one shared
+visual language.
+
+- [ ] Panels do not lay out bare text or raw technical identifiers; use shared `frontend/ui` controls such as field rows, cards, tags, and code blocks.
+- [ ] Technical identifiers use a monospace font with label styling; spacing, alignment, and font size use only `tokens.rs` design tokens, never hand-written pixel values.
+- [ ] The same information type uses the same component on every page; new sections such as the Lab do not introduce a separate visual language.
+- [ ] Hover, selected, expanded, page switch, and list item transitions use the same transition durations and easing curves; parameters are registered in `config/parameters.toml` or referenced by `tokens.rs`, no place mixes animated and hard-cut transitions, and motion never blocks interaction.
+- [ ] Selected, unselected, hover, and pressed each have an independent color token; the hover color for a selected item must not equal the hover color for an unselected item; verify both light and dark themes, and keep a shape or font-weight difference when state is not conveyed by color alone.
+- [ ] Side navigation shows icons with hover tooltips only, never text; the side navigation and top bar keep consistent widths.
+- [ ] Navigation, labels, and buttons do not truncate in Chinese or English; long text wraps or abbreviates first.
+- [ ] The PR includes 640 px and 1128 px screenshots in Chinese and English, or explains why visual inspection is unavailable (consistent with `.agents/docs/skills.md`).

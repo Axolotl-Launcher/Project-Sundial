@@ -91,6 +91,15 @@ const STANDARD_DOC = [
   "- [ ] Load large data incrementally instead of fully at startup.",
   "- [ ] Bound every cache and register its capacity in config/parameters.toml.",
   "- [ ] Record the overhead assessment for hot-path changes in the PR description.",
+  "## UI consistency checklist",
+  "- [ ] Use shared frontend/ui controls instead of bare text or raw technical identifiers.",
+  "- [ ] Style technical identifiers as monospace labels and use only tokens.rs design tokens.",
+  "- [ ] Use the same component for the same information type on every page, including the Lab.",
+  "- [ ] Use shared transition durations and easing curves without hard cuts or blocking motion.",
+  "- [ ] Give selected, unselected, hover, and pressed independent color tokens in both themes.",
+  "- [ ] Show only icons with hover tooltips in side navigation and keep top bar widths consistent.",
+  "- [ ] Keep navigation, labels, and buttons untruncated in Chinese and English.",
+  "- [ ] Include 640 px and 1128 px screenshots in Chinese and English or explain the gap.",
 ].join("\n");
 
 const CHECKLIST_NAMES = [
@@ -106,6 +115,7 @@ const CHECKLIST_NAMES = [
   "Tests and reproduction",
   "Feature flag and compatibility branch",
   "Hot-path performance",
+  "UI consistency",
 ] as const;
 
 function gate(name: string): string {
@@ -150,9 +160,9 @@ function hasProblem(report: StandardReport, text: string): boolean {
 void test("accepts every checklist and its matching gate", () => {
   const report = check(baseFiles());
   assert.deepEqual(report.problems, []);
-  assert.ok(report.checklists > 0);
+  assert.equal(report.checklists, CHECKLIST_NAMES.length);
   assert.ok(report.checklistItems > 0);
-  assert.ok(report.templateGates > 0);
+  assert.equal(report.templateGates, CHECKLIST_NAMES.length);
 });
 
 void test("reports a missing standard document", () => {

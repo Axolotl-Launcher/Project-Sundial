@@ -54,8 +54,8 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   item that does not apply, including required hooks, bounded waits, parameter
   registration, full-chain instrumentation, redaction, on-demand residency,
   dependency-change evaluation, cancellation safety, error handling, removal,
-  persistence, security boundaries, tests, compatibility branches, and hot-path
-  performance.
+  persistence, security boundaries, tests, compatibility branches, hot-path
+  performance, and UI consistency.
 - Treat upstream skills (bundled under `.agents/skills/` or linked from it) as upstream material. Apply [Axolotl's skill notes](.agents/docs/skills.md)
   first. Local scope, APIs and verification rules take precedence over generic
   instructions in the skills. For small edits, read only the relevant sections.
