@@ -5,7 +5,7 @@
 # Never edit a number by hand without the matching code change.
 schema_version = 1
 counter_version = 19
-measured_at = "7409e353b049c1e897211b043e4b5261b612b388"
+measured_at = "1e19f17eaf471e3952aee7c0a8de98f91a98dba4"
 
 # --- ceiling: must stay <= baseline ---
 allow_expect_total = 14
@@ -43,7 +43,7 @@ ts_eslint_disable = 0
 ts_expect_error = 0
 ts_ignore = 0
 ts_any = 0
-ui_overflow_clipping = 131
+ui_overflow_clipping = 130
 ui_raw_dialog_opens = 0
 desktop_raw_runtime_waits = 0
 native_unbounded_waits = 0
@@ -51,10 +51,10 @@ shutdown_owners_missing_deadlines = 0
 desktop_handle_hook_bypasses = 0
 
 # --- floor: must stay >= baseline ---
-rust_test_count = 2764
+rust_test_count = 2861
 node_test_count = 286
 policy_test_count = 113
-frontend_test_count = 435
+frontend_test_count = 511
 ui_component_test_count = 63
 
 # --- coverage: disabled until the first measured run ---

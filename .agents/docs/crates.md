@@ -250,6 +250,13 @@ Event payloads and diagnostics carry opaque identities, typed state and bounded
 failure reasons only; no credential, token, provider URL or account secret
 enters an envelope, receipt or trace.
 
+The seed map owner groups calls through the worker host's opaque `QueryScope`.
+The host owns the shared `OperationGuard` with cancellation on drop, the
+`SEED_MAP_*` request, outcome, active and duration metrics, and the child
+trace for each native call. Both the event and the terminal
+frame carry the same identity, with decimal strings for full-width span IDs.
+No seed, coordinate, inventory or raw engine error belongs in diagnostics.
+
 ## Desktop lifecycle and domain observations
 `core::desktop::events::DesktopLifecycle` owns one bus and its runtime for
 each desktop session. There is no optional or no-bus startup path and no fallback lifecycle:
