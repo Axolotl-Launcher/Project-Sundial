@@ -32,7 +32,11 @@ impl<N: Network> ModLoader for NeoForgeApi<N> {
     }
 
     fn capabilities(&self) -> LoaderCapabilities {
-        crate::neoforge_capabilities()
+        LoaderCapabilities::METADATA_NETWORK
+            .union(LoaderCapabilities::INSTALLER_DOWNLOAD)
+            .union(LoaderCapabilities::INSTALLER_PROCESSOR)
+            .union(LoaderCapabilities::FILE_WRITE)
+            .union(LoaderCapabilities::PROFILE_WRITE)
     }
 
     async fn versions(&self, game_version: &str) -> Result<Vec<LoaderVersion>, LoaderError> {

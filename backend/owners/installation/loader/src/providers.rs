@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use axlauncher_network_spi::Network;
+use axlauncher_network_spi::{FetchError, Network};
 use axlauncher_spi::{
     LoaderCapabilities, LoaderError, LoaderInstaller, LoaderKind, LoaderProfile, LoaderRequest,
     LoaderResolution, LoaderVersion, ModLoader,
@@ -33,14 +33,17 @@ pub fn installer_candidates(kind: LoaderKind, game: &str, build: &str) -> Vec<Lo
 
 /// The capabilities the adapter for `kind` declares, or why this build has none.
 pub fn capabilities(kind: LoaderKind) -> Result<LoaderCapabilities, LoaderError> {
-    match kind {
-        LoaderKind::Fabric | LoaderKind::LegacyFabric | LoaderKind::Quilt => {
-            Ok(crate::metadata_capabilities())
+    struct CapabilityProbe;
+
+    impl Network for CapabilityProbe {
+        async fn fetch(&self, _url: &str) -> Result<Vec<u8>, FetchError> {
+            Err(FetchError::Fatal(
+                "capability lookup does not fetch".to_owned(),
+            ))
         }
-        LoaderKind::Forge => Ok(crate::forge_capabilities()),
-        LoaderKind::NeoForge => Ok(crate::neoforge_capabilities()),
-        LoaderKind::OptiFine => Err(LoaderError::Unsupported { loader: kind }),
     }
+
+    Ok(provider(CapabilityProbe, kind)?.capabilities())
 }
 /// The loader kinds with a backend in this build, in picker order.
 pub fn supported_kinds() -> impl Iterator<Item = LoaderKind> {
