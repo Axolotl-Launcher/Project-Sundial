@@ -250,9 +250,11 @@ failure reasons only; no credential, token, provider URL or account secret
 enters an envelope, receipt or trace.
 
 ## Desktop lifecycle and domain observations
-
 `core::desktop::events::DesktopLifecycle` owns one bus and its runtime for
 each desktop session. There is no optional or no-bus startup path and no fallback lifecycle:
+the [desktop lifecycle checklist](lifecycle.md) and
+[`config/lifecycle.toml`](../../config/lifecycle.toml) list every service and
+its hooks, and `pnpm lifecycle:check` enforces them.
 `DesktopLifecycle::start` is a prerequisite, and an initialization failure is
 propagated instead of opening a window without dispatch. Embedded worker mode
 bypasses desktop bootstrap because it never composes a desktop bus.
