@@ -218,6 +218,5 @@ visual language.
 - [ ] The same information type uses the same component on every page; new sections such as the Lab do not introduce a separate visual language.
 - [ ] Hover, selected, expanded, page switch, and list item transitions use the same transition durations and easing curves; parameters are registered in `config/parameters.toml` or referenced by `tokens.rs`, no place mixes animated and hard-cut transitions, and motion never blocks interaction.
 - [ ] Selected, unselected, hover, and pressed each have an independent color token; the hover color for a selected item must not equal the hover color for an unselected item; verify both light and dark themes, and keep a shape or font-weight difference when state is not conveyed by color alone.
-- [ ] Side navigation shows icons with hover tooltips only, never text; the side navigation and top bar keep consistent widths.
 - [ ] Navigation, labels, and buttons do not truncate in Chinese or English; long text wraps or abbreviates first.
 - [ ] The PR includes 640 px and 1128 px screenshots in Chinese and English, or explains why visual inspection is unavailable (consistent with `.agents/docs/skills.md`).

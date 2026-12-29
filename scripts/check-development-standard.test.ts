@@ -97,7 +97,6 @@ const STANDARD_DOC = [
   "- [ ] Use the same component for the same information type on every page, including the Lab.",
   "- [ ] Use shared transition durations and easing curves without hard cuts or blocking motion.",
   "- [ ] Give selected, unselected, hover, and pressed independent color tokens in both themes.",
-  "- [ ] Show only icons with hover tooltips in side navigation and keep top bar widths consistent.",
   "- [ ] Keep navigation, labels, and buttons untruncated in Chinese and English.",
   "- [ ] Include 640 px and 1128 px screenshots in Chinese and English or explain the gap.",
 ].join("\n");
