@@ -64,12 +64,18 @@ impl MapLayouts {
 }
 
 fn layout_extent(parts: &[Part]) -> ([i32; 2], [i32; 2]) {
-    let min = parts.iter().fold([i32::MAX; 2], |m, p| {
-        [m[0].min(p.min[0]), m[1].min(p.min[2])]
-    });
-    let max = parts.iter().fold([i32::MIN; 2], |m, p| {
-        [m[0].max(p.max[0] + 1), m[1].max(p.max[2] + 1)]
-    });
+    let min = parts
+        .iter()
+        .filter(|p| !p.is_guide())
+        .fold([i32::MAX; 2], |m, p| {
+            [m[0].min(p.min[0]), m[1].min(p.min[2])]
+        });
+    let max = parts
+        .iter()
+        .filter(|p| !p.is_guide())
+        .fold([i32::MIN; 2], |m, p| {
+            [m[0].max(p.max[0] + 1), m[1].max(p.max[2] + 1)]
+        });
     (min, max)
 }
 
@@ -207,13 +213,17 @@ impl SeedMap {
     }
 
     fn paint_pieces(&self, parts: &[Part], selected: Option<usize>, window: &mut Window) {
-        let pieces = parts.iter().enumerate().map(|(index, part)| {
-            let rect = Bounds::from_corners(
-                self.camera.screen([part.min[0], part.min[2]]),
-                self.camera.screen([part.max[0] + 1, part.max[2] + 1]),
-            );
-            (rect, piece_style(selected == Some(index), part.portal))
-        });
+        let pieces = parts
+            .iter()
+            .enumerate()
+            .filter(|(_, part)| !part.is_guide())
+            .map(|(index, part)| {
+                let rect = Bounds::from_corners(
+                    self.camera.screen([part.min[0], part.min[2]]),
+                    self.camera.screen([part.max[0] + 1, part.max[2] + 1]),
+                );
+                (rect, piece_style(selected == Some(index), part.portal))
+            });
         for (rect, (color, alpha, line)) in
             pieces.filter(|(rect, _)| rect.intersects(&self.camera.bounds))
         {
@@ -338,7 +348,7 @@ fn next_piece(parts: &[Part], at: [i32; 2], current: Option<usize>) -> Option<us
     let mut hits = parts
         .iter()
         .enumerate()
-        .filter(|(_, part)| covers(part, at))
+        .filter(|(_, part)| !part.is_guide() && covers(part, at))
         .map(|(index, p)| (index, (p.max[0] - p.min[0] + 1) * (p.max[2] - p.min[2] + 1)))
         .collect::<Vec<_>>();
     hits.sort_by_key(|&(index, area)| (area, index));

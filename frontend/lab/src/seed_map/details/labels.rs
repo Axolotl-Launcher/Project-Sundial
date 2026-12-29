@@ -12,6 +12,7 @@ use keys::{end_key, piece_key, ship_key, table_key};
 
 mod jigsaw;
 mod keys;
+mod rooms;
 pub(super) use jigsaw::{job, mob};
 
 /// Vanilla names the curses differently from their enchantment ids.
@@ -161,6 +162,7 @@ pub(super) fn piece(kind: Feature, name: &str, variant: Option<&Variant>, cx: &A
         return tr(cx, key).to_owned();
     }
     template_piece(id, variant, cx)
+        .or_else(|| rooms::piece(id, cx))
         .or_else(|| jigsaw::piece(id, cx))
         .unwrap_or_else(|| tr(cx, "seed-map.names.unknown-piece").to_owned())
 }
@@ -312,6 +314,9 @@ pub(super) fn has_rotation(kind: Feature) -> bool {
             | Feature::Igloo
             | Feature::Shipwreck
             | Feature::Outpost
+            | Feature::Monument
+            | Feature::Mansion
+            | Feature::TrailRuins
             | Feature::DesertPyramid
             | Feature::JungleTemple
             | Feature::SwampHut

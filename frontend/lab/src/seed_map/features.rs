@@ -122,6 +122,8 @@ pub(super) fn container_name(kind: ContainerKind, cx: &App) -> &'static str {
             ContainerKind::Barrel => "seed-map.jigsaw.barrel",
             ContainerKind::Dispenser => "seed-map.jigsaw.dispenser",
             ContainerKind::DecoratedPot => "seed-map.jigsaw.pot",
+            ContainerKind::TrappedChest => "seed-map.jigsaw.trapped-chest",
+            ContainerKind::SuspiciousGravel => "seed-map.jigsaw.suspicious-gravel",
         },
     )
 }

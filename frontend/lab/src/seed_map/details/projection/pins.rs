@@ -14,6 +14,7 @@ use image::{Rgba, RgbaImage};
 pub(in crate::seed_map::details) enum Pins {
     Off,
     Containers,
+    Rare,
     Landmarks(usize),
 }
 
@@ -26,11 +27,13 @@ pub(in crate::seed_map::details) enum Target {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::seed_map::details) struct PinHit {
     pub target: Target,
+    pub color: u32,
     /// Centre of the painted pixel in preview coordinates.
     pub center: [f32; 2],
 }
 
-pub(in crate::seed_map::details) const CONTAINER_COLOR: u32 = 0xffbd28;
+const CONTAINER_COLOR: u32 = 0xffbd28;
+const RARE_COLOR: u32 = 0xc790ff;
 pub(in crate::seed_map::details) const PIN_BORDER: u32 = 0x0f1214;
 
 #[derive(Clone, Copy)]
@@ -41,7 +44,7 @@ pub(super) struct Pin {
     pub selected: bool,
 }
 
-fn visible(orbit: Orbit, part: usize, y: Option<i32>) -> bool {
+pub(in crate::seed_map::details) fn visible(orbit: Orbit, part: usize, y: Option<i32>) -> bool {
     orbit.focus.is_none_or(|focus| focus == part)
         && orbit.cut.zip(y).is_none_or(|(cut, height)| height <= cut)
 }
@@ -62,40 +65,56 @@ fn landmark_color(kind: LandmarkKind) -> u32 {
         LandmarkKind::Vault => 0xffa54d,
         LandmarkKind::OminousVault => 0x42e1f5,
         LandmarkKind::TrialSpawner | LandmarkKind::Spawner => 0xf580aa,
-        LandmarkKind::Chest | LandmarkKind::Barrel => 0xe4ceb7,
+        LandmarkKind::Chest | LandmarkKind::Barrel | LandmarkKind::UnseededChest => 0xe4ceb7,
+        LandmarkKind::Mob | LandmarkKind::ElderGuardian => 0xf49383,
+        LandmarkKind::DiamondBlock => 0x4fede4,
+        LandmarkKind::LapisBlock => 0x68a3ff,
+        LandmarkKind::Tnt => 0xff634a,
+        LandmarkKind::GoldBlock => 0xffcb38,
+        LandmarkKind::SpongeRoom => 0xe2e374,
     }
+}
+
+fn container_pins(layout: &Layout, orbit: Orbit) -> Vec<Pin> {
+    let low = layout
+        .parts
+        .iter()
+        .map(|part| part.min[1])
+        .min()
+        .unwrap_or_default();
+    let high = layout
+        .parts
+        .iter()
+        .map(|part| part.max[1])
+        .max()
+        .unwrap_or_default();
+    let mut points: Vec<_> = layout
+        .insight
+        .containers()
+        .filter(|c| orbit.pins != Pins::Rare || c.rare_archaeology())
+        .filter_map(|c| {
+            let (part, y) = container_anchor(&layout.parts, c);
+            visible(orbit, part, y).then_some(Pin {
+                target: Target::Container(c.id),
+                at: [c.x, y.unwrap_or((low + high) / 2), c.z],
+                color: if c.rare_archaeology() {
+                    RARE_COLOR
+                } else {
+                    CONTAINER_COLOR
+                },
+                selected: false,
+            })
+        })
+        .collect();
+    // If two pieces of gravel share a column, keep rare finds on top.
+    points.sort_by_key(|point| point.color == RARE_COLOR);
+    points
 }
 
 pub(super) fn pins(layout: &Layout, orbit: Orbit) -> Vec<Pin> {
     match orbit.pins {
         Pins::Off => Vec::new(),
-        Pins::Containers => {
-            let low = layout
-                .parts
-                .iter()
-                .map(|part| part.min[1])
-                .min()
-                .unwrap_or_default();
-            let high = layout
-                .parts
-                .iter()
-                .map(|part| part.max[1])
-                .max()
-                .unwrap_or_default();
-            layout
-                .insight
-                .containers()
-                .filter_map(|c| {
-                    let (part, y) = container_anchor(&layout.parts, c);
-                    visible(orbit, part, y).then_some(Pin {
-                        target: Target::Container(c.id),
-                        at: [c.x, y.unwrap_or((low + high) / 2), c.z],
-                        color: CONTAINER_COLOR,
-                        selected: false,
-                    })
-                })
-                .collect()
-        }
+        Pins::Containers | Pins::Rare => container_pins(layout, orbit),
         Pins::Landmarks(active) => {
             let mut points: Vec<_> = landmarks(layout, orbit)
                 .map(|(id, m)| Pin {
@@ -139,6 +158,7 @@ pub(in crate::seed_map::details) fn pin_at(
             let [x, y] = screen(&projection, pin);
             let hit = PinHit {
                 target: pin.target,
+                color: pin.color,
                 center: [x, y].map(|v| v.round() + 0.5),
             };
             (hit, (x - at[0]).hypot(y - at[1]))

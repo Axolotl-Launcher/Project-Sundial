@@ -148,11 +148,13 @@ impl Inspector {
         let mut tabs = QuietTabs::segmented("structure-render")
             .tab(None, tr(cx, "seed-map.preview.frames"))
             .tab(None, tr(cx, "seed-map.preview.blocks"));
-        if self.marker.kind == Feature::TrialChambers
-            || layout
-                .parts
-                .first()
-                .is_some_and(|p| p.name == "bastion/treasure/big_air_full")
+        if matches!(
+            self.marker.kind,
+            Feature::TrialChambers | Feature::Monument | Feature::Mansion
+        ) || layout
+            .parts
+            .first()
+            .is_some_and(|p| p.name == "bastion/treasure/big_air_full")
         {
             tabs = tabs.tab(None, tr(cx, "seed-map.preview.cutaway"));
         }
@@ -171,17 +173,44 @@ impl Inspector {
         )
     }
 
+    fn gravel_pins(&self, layout: &Layout, cx: &Context<'_, Self>) -> AnyElement {
+        let layers = [Pins::Off, Pins::Containers, Pins::Rare];
+        let index = layers
+            .iter()
+            .position(|&layer| self.orbit.pins == layer)
+            .unwrap_or_default();
+        let count = |key, n: usize| tr(cx, key).replace("{count}", &n.to_string());
+        let visible = layout
+            .insight
+            .containers()
+            .filter(|c| super::projection::visible(self.orbit, c.piece, c.y))
+            .collect::<Vec<_>>();
+        let rare = visible.iter().filter(|c| c.rare_archaeology()).count();
+        QuietTabs::segmented("archaeology-pins")
+            .tab(None, tr(cx, "seed-map.trail.off"))
+            .tab(None, count("seed-map.trail.brushable", visible.len()))
+            .tab(None, count("seed-map.trail.rare-only", rare))
+            .selected_index(index)
+            .on_change(
+                cx.listener(move |this, next: &usize, _, cx| this.show_pins(layers[*next], cx)),
+            )
+            .into_any_element()
+    }
+
     fn preview_toggles(&self, layout: &Layout, cx: &Context<'_, Self>) -> AnyElement {
         let modes = self.render_modes(layout, cx);
         let containers = layout.insight.containers().len();
         let points = layout.insight.markers().len();
+        let loot = match (self.marker.kind, containers) {
+            (_, 0) => None,
+            (Feature::TrailRuins, _) => Some(self.gravel_pins(layout, cx)),
+            _ => Some(self.pin_toggle(Pins::Containers, containers, cx)),
+        };
         h_flex()
             .gap_2()
             .flex_wrap()
             .children(modes)
-            .when(containers > 0, |row| {
-                row.child(self.pin_toggle(Pins::Containers, containers, cx))
-            })
+            .children(loot)
             .when(points > 0, |row| {
                 row.child(self.pin_toggle(Pins::Landmarks(0), points, cx))
             })
@@ -240,8 +269,9 @@ impl Inspector {
         layout: &Layout,
         cx: &mut Context<'_, Self>,
     ) -> Option<Entity<SliderState>> {
-        let low = layout.parts.iter().map(|p| p.min[1]).min()?;
-        let high = layout.parts.iter().map(|p| p.max[1]).max()?;
+        let visible = layout.parts.iter().filter(|p| !p.is_guide());
+        let low = visible.clone().map(|p| p.min[1]).min()?;
+        let high = visible.map(|p| p.max[1]).max()?;
         let slider = cx.new(|_| {
             SliderState::new()
                 .min(low as f32)

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use axlauncher_core::desktop::seed_map::{Feature, Part};
+use axlauncher_core::desktop::seed_map::{Feature, Part, structure::BlockShape};
 use axlauncher_ui::{Palette, WindowOptions, kit, px, size};
 use gpui::{TestAppContext, VisualTestContext};
 
@@ -90,6 +90,7 @@ pub(super) fn trial() -> Layout {
         parts: vec![part(-3), part(3)],
         blocks: vec![axlauncher_core::desktop::seed_map::Block {
             at: [0, -2, 0],
+            shape: BlockShape::Cube,
             color: [147, 101, 50],
             part: 0,
         }],

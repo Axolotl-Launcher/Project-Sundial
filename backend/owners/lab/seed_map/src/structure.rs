@@ -4,6 +4,7 @@
 //! Cubiomes piece bounds and versioned structure template placement.
 
 use super::{DataDir, Feature, Marker, Renderer, World, assets};
+use material::{Material, color, place_block};
 use native::{Native, Pack, Piece, Position, Template};
 use std::{collections::HashMap, io::Read};
 use xz2::read::XzDecoder;
@@ -11,12 +12,16 @@ use xz2::read::XzDecoder;
 mod insight;
 mod jigsaw;
 pub mod loot;
+mod material;
+mod monument;
 pub(super) mod native;
+mod shape;
 
 pub use insight::{Insight, PieceInfo};
 pub use native::{
-    Capabilities, Container, ContainerKind, FixedItem, Landmark, LandmarkKind, Variant,
+    Capabilities, Container, ContainerKind, FixedItem, Landmark, LandmarkKind, MansionPart, Variant,
 };
+pub use shape::BlockShape;
 
 const BLOCK_LIMIT: usize = 2_000_000;
 
@@ -40,11 +45,26 @@ pub struct Part {
     pub eyes: Option<u8>,
 }
 
+fn guide(name: &str) -> bool {
+    matches!(
+        name,
+        "pillager_outpost/base_plate" | "pillager_outpost/feature_plate"
+    )
+}
+
+impl Part {
+    /// Invisible connector plates still reserve indices in the native piece list.
+    pub fn is_guide(&self) -> bool {
+        guide(&self.name)
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct Block {
     pub at: Position,
     pub color: [u8; 3],
     pub part: usize,
+    pub shape: BlockShape,
 }
 
 impl Renderer {
@@ -55,6 +75,9 @@ impl Renderer {
         marker: Marker,
     ) -> Result<Layout, String> {
         let native = self.native(root, world, marker).await?;
+        if marker.kind == Feature::Monument {
+            return monument::assemble(native);
+        }
         if marker.kind.has_jigsaw_layout() {
             return jigsaw::assemble(native, world.version);
         }
@@ -62,14 +85,15 @@ impl Renderer {
         assemble(native, marker, pack)
     }
 
-    /// Map overlays only need the jigsaw boxes, even for multi-storey structures.
+    /// Map overlays only need visible boxes, even for multi-storey structures.
     pub async fn footprints(
         &self,
         root: &DataDir,
         world: World,
         marker: Marker,
     ) -> Result<Vec<Part>, String> {
-        if marker.kind.has_jigsaw_layout() {
+        if marker.kind.has_jigsaw_layout() || marker.kind == Feature::Monument {
+            // Keep indices stable between map hit tests and the inspector.
             return jigsaw::bounds(&self.native(root, world, marker).await?);
         }
         Ok(self.structure(root, world, marker).await?.parts)
@@ -113,7 +137,6 @@ fn load_pack(kind: Feature, version: i32) -> Result<Pack, String> {
         kind,
         Feature::EndCity
             | Feature::Shipwreck
-            | Feature::Outpost
             | Feature::Igloo
             | Feature::RuinedPortal
             | Feature::NetherFossil
@@ -185,12 +208,12 @@ fn placements(native: &Native, marker: Marker, pack: &Pack) -> Vec<Placement> {
             .pieces
             .iter()
             .filter(|p| p.position_known != Some(false))
-            .map(|p| placement(p, marker.kind, angle))
+            .map(|p| placement(p, marker.kind))
             .collect(),
     }
 }
 
-fn placement(piece: &Piece, kind: Feature, rotation: i32) -> Placement {
+fn placement(piece: &Piece, kind: Feature) -> Placement {
     let name = piece.name.trim_start_matches("minecraft:");
     let name = if kind == Feature::EndCity {
         format!("end_city/{}", name.trim_start_matches("end_city/"))
@@ -200,11 +223,7 @@ fn placement(piece: &Piece, kind: Feature, rotation: i32) -> Placement {
     Placement {
         name,
         at: piece.position.xyz(),
-        angle: if kind == Feature::Outpost {
-            rotation
-        } else {
-            piece.rotation
-        },
+        angle: piece.rotation,
         mirror: false,
     }
 }
@@ -337,61 +356,4 @@ impl Placement {
             eyes: None,
         })
     }
-}
-
-enum Material {
-    Ignore,
-    Air,
-    Solid([u8; 3]),
-}
-fn place_block(
-    blocks: &mut HashMap<Position, Block>,
-    material: &Material,
-    overwrite: bool,
-    at: Position,
-    part: usize,
-) {
-    match material {
-        Material::Air if overwrite => {
-            blocks.remove(&at);
-        }
-        Material::Solid(color) => {
-            blocks.insert(
-                at,
-                Block {
-                    at,
-                    color: *color,
-                    part,
-                },
-            );
-        }
-        _ => (),
-    }
-}
-fn color(name: &str, pack: &Pack) -> Material {
-    let name = name.trim_start_matches("minecraft:");
-    match name {
-        "air" | "void_air" | "cave_air" => return Material::Air,
-        "structure_void" | "structure_block" | "jigsaw" => return Material::Ignore,
-        "chest" | "barrel" | "trapped_chest" => return Material::Solid([255, 181, 37]),
-        _ => (),
-    }
-    let base = name
-        .trim_end_matches("_stairs")
-        .trim_end_matches("_slab")
-        .trim_end_matches("_fence");
-    let candidates = [
-        name.to_owned(),
-        format!("{name}_side"),
-        format!("{base}_planks"),
-        format!("{base}_block"),
-        format!("{base}s"),
-        base.to_owned(),
-    ];
-    let texture = candidates
-        .iter()
-        .find_map(|key| pack.colors.get(&format!("minecraft:block/{key}")));
-    Material::Solid(texture.map_or([135, 141, 154], |rgb| {
-        rgb.map(|c| (c.powf(1. / 2.2) * 255.) as u8)
-    }))
 }

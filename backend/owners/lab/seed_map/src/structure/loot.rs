@@ -65,7 +65,7 @@ fn fixed_loot(container: &Container) -> Loot {
     let items = container.fixed.iter().map(|item| LootItem {
         id: item.id.clone(),
         count: item.count,
-        enchantments: Vec::new(),
+        enchantments: item.enchantments.clone(),
         effect: None,
         duration: None,
     });

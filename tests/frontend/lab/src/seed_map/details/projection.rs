@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use axlauncher_core::desktop::seed_map::{Block, Part};
+use axlauncher_core::desktop::seed_map::{Block, Part, structure::BlockShape};
 
 #[test]
 fn plan_depth_and_cut_follow_world_height() {
@@ -17,11 +17,13 @@ fn plan_depth_and_cut_follow_world_height() {
         blocks: vec![
             Block {
                 at: [0, 1, 0],
+                shape: BlockShape::Cube,
                 color: [10, 20, 30],
                 part: 0,
             },
             Block {
                 at: [0, 0, 0],
+                shape: BlockShape::Cube,
                 color: [40, 50, 60],
                 part: 0,
             },
@@ -156,6 +158,36 @@ fn pin_selection_obeys_the_active_layer_slice_and_focused_piece() {
         assert!(visible[0].selected);
         assert_eq!(visible[0].target, Target::Landmark(0));
     }
+}
+
+#[test]
+fn overlapping_gravel_prefers_the_rare_find_and_keeps_its_hover_color() {
+    let mut layout = super::super::tests::trial();
+    layout.insight = serde_json::from_value(serde_json::json!({
+        "pieces": [],
+        "containers": [
+            {"id": 9, "piece": 1, "type": "suspicious_gravel", "x":0,"y":4,"z":0, "table":"archaeology/trail_ruins_rare"},
+            {"id": 2, "piece": 0, "type": "suspicious_gravel", "x":0,"y":0,"z":0, "table":"archaeology/trail_ruins_common"}
+        ]
+    })).unwrap();
+    let mut orbit = Orbit {
+        plan: true,
+        pins: Pins::Containers,
+        ..Orbit::default()
+    };
+    let [x, y, _] = Projection::new(&layout, orbit).project_offset([0, 4, 0], 0.5);
+    let rare = pin_at(&layout, orbit, [x, y]).unwrap();
+    assert_eq!(rare.target, Target::Container(9));
+    assert_eq!(pins(&layout, orbit).last().unwrap().color, rare.color);
+    orbit.pins = Pins::Rare;
+    assert_eq!(pins(&layout, orbit).len(), 1);
+    assert_eq!(pin_at(&layout, orbit, [x, y]), Some(rare));
+    orbit.cut = Some(2);
+    assert!(pin_at(&layout, orbit, [x, y]).is_none());
+    orbit.pins = Pins::Containers;
+    let common = pin_at(&layout, orbit, [x, y]).unwrap();
+    assert_eq!(common.target, Target::Container(2));
+    assert_ne!(common.color, rare.color);
 }
 
 #[test]

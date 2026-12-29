@@ -16,17 +16,33 @@ biome generation and loot tables.
 
 | Java family | First bundled rules | Inspector |
 | --- | --- | --- |
+| Ocean monument | 1.8.9 | Connected rooms, wings, guardians, gold and sponge rooms |
+| Woodland mansion | 1.11.2 | Mirrored rooms, floor and secret-room filters, treasure, mobs and chests |
 | Village | 1.14.4 | Street layout, building counts by profession and chests |
+| Pillager outpost | 1.14.4 | Watchtower, overgrowth, tents, targets, logs, cages and chest |
 | Bastion remnant | 1.16.1 | Four variants, treasure room cutaway, chests and magma cube spawners |
 | Ancient city | 1.19.2 | City center, paths, walls, camp layers, chests and fixed contents |
+| Trail ruins | 1.20.6 | Tower, roads, buildings and common or rare suspicious gravel |
 | Trial chambers | 1.21.1 | Room cutaway, vaults, spawners, chests, barrels, pots and dispensers |
 
 The release aliases in the [worker](../../../workers/host/seed-map/renderer.c)
 also apply to previews. For example, the bare 1.16 label uses 1.16.5 rules.
-The preview draws colored cubes. Features such as trees and sculk patches
+The preview draws colored blocks. The template palette also describes
+stairs, slabs, carpets, chains, fences, bars and panes. Mirror their
+connections before rotating them into world space. Features such as trees and sculk patches
 retain their piece indices and bounds but have no template blocks. Terrain
 processors, entities, custom data packs and later world changes can alter
 what appears in the game.
+
+The [monument renderer](src/structure/monument.rs) draws a schematic shell
+and masonry around the generator's room graph. Room openings, pillar masks,
+gold and elder guardian positions come from the worker. Before 1.13 only
+sponge rooms are known. Later versions also include individual wet sponges.
+Early mansion chests with unknown random contents still have positions.
+Fixed stacks, including the enchanted axe, remain visible in every version.
+Outpost connector plates reserve their engine indices but stay invisible
+in the preview, list and map. Allay markers identify spawn sites. The number
+of allays in each group can vary.
 
 A container carries fixed contents or a table and an unsigned decimal loot
 seed. Each loot call has its own random state. The inspector flags estimates
@@ -39,8 +55,10 @@ spawners and vaults are separate points. Opening a vault depends on gameplay.
 1. Integrate upstream changes in [Axolotl-Launcher/cubiomes](https://github.com/Axolotl-Launcher/cubiomes)
    using its [maintenance guide](../../../../vendor/cubiomes/tools/jigsaw/README.md).
    Publish the tested revision there before pinning its commit under
-   `vendor/cubiomes`. The desktop integration uses the public
-   [jigsaw API](../../../../vendor/cubiomes/docs/jigsaw.md).
+   `vendor/cubiomes`. The desktop integration uses the public APIs for
+   [jigsaws](../../../../vendor/cubiomes/docs/jigsaw.md),
+   [mansions](../../../../vendor/cubiomes/docs/mansion.md) and
+   [monuments](../../../../vendor/cubiomes/docs/monument.md).
 2. When adding a release, update the release list in
    [the template conformance test](../../../../tests/backend/owners/lab/seed_map/src/structure/jigsaw/sources.rs) together with the worker's version
    mapping. Supply a local folder of Java server jars named after their
@@ -55,14 +73,19 @@ spawners and vaults are separate points. Opening a vault depends on gameplay.
    directory checks every snapshot against its source. To intentionally
    rebuild the pack, also set `AXLAUNCHER_UPDATE_JIGSAW=1` for one run.
    Rerun the check with this flag unset to verify the embedded result.
-   The generator stores only color runs and dimensions in `src/assets/jigsaw.xz`.
+   The generator stores dimensions, palette runs and simple block shapes
+   in `src/assets/jigsaw.xz`. Connections use four bits, clockwise
+   from north. Stair corners start at the north-east quarter.
    Coordinates advance along X, then Z, then Y. Zero leaves existing blocks
    intact, one clears a block and other values index the palette starting
    at two. Snapshots share unchanged templates across releases. No server
    jars, raw NBT, game textures or network access are needed at build time.
 3. Run the owner and Lab tests and exercise the packaged worker on a desktop
-   platform. The smoke test checks four starts at seed `12345`, including
-   trial chambers at X 0, Z 224 in Java 1.21.11, and empty chests in 1.21.1.
+   platform. The smoke test checks four Java 1.21.11 starts at seed `12345`,
+   including trial chambers at X 0, Z 224, and empty chests in 1.21.1.
+   [Four 26.4 starts](../../../../tests/tests/embedded_workers/landmarks.rs)
+   use the same seed. Check the outpost at (−416, 4656), the monument at
+   (608, −1840), the mansion at (4224, 8272) and trail ruins at (608, 32).
    It also compares 26.3 with 26.4 at the same seed for ice caves at
    (672, 0, 656), igloo loot at X 832, Z 1856 and ancient city loot at
    X −288, Z −288.

@@ -10,6 +10,7 @@ mod landmarks;
 mod loot;
 mod parts;
 mod projection;
+mod rooms;
 mod sections;
 mod view;
 use super::SeedMap;
@@ -68,6 +69,7 @@ pub(super) struct Inspector {
     loot: loot::LootPanel,
     hover: Option<projection::PinHit>,
     layout: Option<Arc<Layout>>,
+    filter: rooms::RoomFilter,
     part_order: Vec<usize>,
     part_scroll: axlauncher_ui::ListState,
     compact: bool,
@@ -233,6 +235,7 @@ impl Inspector {
             loot: loot::LootPanel::default(),
             hover: None,
             layout: None,
+            filter: rooms::RoomFilter::default(),
             part_order: Vec::new(),
             part_scroll: parts::scroll(),
             compact: false,
@@ -266,6 +269,9 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if index.is_some_and(|id| !self.part_order.contains(&id)) {
+            self.clear_filter();
+        }
         self.reveal_part(index);
         self.orbit.focus = index;
         self.orbit.zoom = 1.;

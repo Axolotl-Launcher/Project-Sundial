@@ -5,13 +5,14 @@
 
 mod cutaway;
 mod pins;
+mod shapes;
 mod voxels;
 
 use axlauncher_core::desktop::seed_map::{Feature, Layout, Part};
 use axlauncher_ui::RenderImage;
 use image::{Frame, Rgba, RgbaImage};
 use pins::pins;
-pub(super) use pins::{CONTAINER_COLOR, PIN_BORDER, PinHit, Pins, Target, landmarks, pin_at};
+pub(super) use pins::{PIN_BORDER, PinHit, Pins, Target, landmarks, pin_at, visible};
 use std::sync::Arc;
 
 /// The preview renders at this size, in the original's 4:3 frame.
@@ -46,7 +47,15 @@ pub(super) struct Orbit {
 
 impl Orbit {
     pub fn for_structure(kind: Feature) -> Self {
-        if kind == Feature::TrialChambers {
+        if matches!(
+            kind,
+            Feature::Monument | Feature::Mansion | Feature::TrailRuins
+        ) {
+            Self {
+                pins: Pins::Off,
+                ..Self::facing(0.60, 0.57)
+            }
+        } else if kind == Feature::TrialChambers {
             Self {
                 mode: Mode::Cutaway,
                 pins: Pins::Off,
@@ -98,12 +107,12 @@ fn projected_interval(part: &Part, origin: [i32; 3], axes: &[Vec3; 3], i: usize)
 }
 
 fn projected_bounds(parts: &[Part], origin: [i32; 3], axes: &[Vec3; 3]) -> ([f64; 3], [f64; 3]) {
-    if parts.is_empty() {
+    if parts.iter().all(Part::is_guide) {
         return ([0.; 3], [1.; 3]);
     }
     let mut min = [f64::INFINITY; 3];
     let mut max = [f64::NEG_INFINITY; 3];
-    for part in parts {
+    for part in parts.iter().filter(|part| !part.is_guide()) {
         for i in 0..3 {
             let (near, far) = projected_interval(part, origin, axes, i);
             min[i] = min[i].min(near);
@@ -204,7 +213,15 @@ impl Surface {
     fn cuboid(&mut self, min: [i32; 3], max: [i32; 3], color: [u8; 3], outline: bool) {
         let origin = self.projection.project_offset(min, 0.);
         let edges = self.projection.edges(min, max);
-        for (normal, u, v, shade) in [(0, 1, 2, 0.76), (1, 2, 0, 1.), (2, 0, 1, 0.59)] {
+        self.paint_box(origin, edges, color, outline);
+    }
+
+    fn paint_box(&mut self, origin: Vec3, edges: [Vec3; 3], color: [u8; 3], outline: bool) {
+        let faces = [(0, 1, 2, 0.76), (1, 2, 0, 1.), (2, 0, 1, 0.59)];
+        for (normal, u, v, shade) in faces
+            .into_iter()
+            .filter(|&(n, _, _, _)| edges[n][2].abs() >= 0.0001)
+        {
             let dir = edges[normal];
             let start = face_origin(origin, dir);
             let ink = color.map(|c| (f32::from(c) * shade) as u8);
@@ -307,7 +324,7 @@ pub(super) fn render(layout: &Layout, orbit: Orbit) -> Preview {
         .is_some_and(|id| !layout.blocks.iter().any(|block| block.part == id));
     let frames = layout.blocks.is_empty() || orbit.mode == Mode::Frames || empty_focus;
     for (i, part) in layout.parts.iter().enumerate().filter(|_| frames) {
-        if part.min[1] > cut || orbit.focus.is_some_and(|f| f != i) {
+        if part.is_guide() || part.min[1] > cut || orbit.focus.is_some_and(|f| f != i) {
             continue;
         }
         let mut top = part.max;

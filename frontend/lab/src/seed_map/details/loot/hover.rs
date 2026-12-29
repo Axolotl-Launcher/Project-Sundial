@@ -7,7 +7,7 @@ use super::{Request, fetch};
 use crate::i18n::tr;
 use crate::seed_map::details::{
     Inspector, landmarks,
-    projection::{CONTAINER_COLOR, PIN_BORDER, PinHit, Target, WIDTH},
+    projection::{PIN_BORDER, PinHit, Target, WIDTH},
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -134,7 +134,7 @@ impl Inspector {
                             .size(px(side))
                             .border(px(scale))
                             .border_color(rgb(PIN_BORDER))
-                            .bg(rgb(CONTAINER_COLOR)),
+                            .bg(rgb(hover.color)),
                     )
                 })
                 .child(card)

@@ -44,10 +44,12 @@ const MINERALS: [OreKind; 13] = [
 ];
 
 /// Structures whose containers the loot search reads.
-const LOOT_STRUCTURES: [Feature; 15] = [
+const LOOT_STRUCTURES: [Feature; 17] = [
     Feature::Village,
     Feature::TrialChambers,
     Feature::Outpost,
+    Feature::Mansion,
+    Feature::TrailRuins,
     Feature::Shipwreck,
     Feature::AncientCity,
     Feature::RuinedPortal,
