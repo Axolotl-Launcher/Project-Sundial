@@ -1761,6 +1761,8 @@
   "seed-map.cursor-chunk": "Chunk {x}, {z}",
   "seed-map.coordinate-hint": "Paste X, Z or X, Y, Z in either field. F3+C and /tp work too. Press Enter to go.",
   "seed-map.coordinate-invalid": "Enter absolute X and Z between −30,000,000 and 30,000,000. You can also paste an F3+C command.",
+  "seed-map.view-back": "Back to previous map view (Alt+←)",
+  "seed-map.view-forward": "Forward to next map view (Alt+→)",
   "seed-map.jigsaw.buildings": "Buildings by profession",
   "seed-map.jigsaw.chamber": "Chamber",
   "seed-map.jigsaw.chest": "Chest",

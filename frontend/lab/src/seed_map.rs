@@ -72,6 +72,8 @@ mod tools;
 mod underground;
 #[path = "seed_map/controls/view.rs"]
 mod view;
+#[path = "seed_map/navigation/visits.rs"]
+mod visits;
 
 use crate::picker::Picker;
 use axlauncher_core::desktop::data::DataRoot;
@@ -144,6 +146,7 @@ pub(super) struct SeedMap {
     drafting: bool,
     spawn: Option<[i32; 2]>,
     linked: Option<tools::Linked>,
+    visits: visits::Visits,
     profiles: profiles::Profiles,
     mode: Mode,
     surface_mode: Mode,
@@ -189,6 +192,7 @@ impl SeedMap {
         if dimension == self.dimension {
             return;
         }
+        self.remember_view();
         self.link_dimension(self.dimension, dimension);
         self.sync_center(window, cx);
         self.dimension = dimension;
@@ -258,6 +262,7 @@ impl SeedMap {
             motion: None,
             spawn: None,
             linked: None,
+            visits: visits::Visits::default(),
             profiles: profiles::Profiles::default(),
             mode: Mode::default(),
             surface_mode: Mode::default(),
@@ -349,16 +354,20 @@ impl SeedMap {
     }
 
     fn activate_world(&mut self, world: World, cx: &mut Context<'_, Self>) {
+        let new_seed = !self.world.is_some_and(|old| old.same_seed(world));
+        self.apply_world(world, cx);
+        self.record_generated_seed(new_seed, cx);
+        self.load_profile(cx);
+    }
+
+    fn apply_world(&mut self, world: World, cx: &mut Context<'_, Self>) {
         let previous = self.world;
-        let new_seed = !previous.is_some_and(|old| old.same_seed(world));
         if previous != Some(world) {
             self.reconcile_selection(world);
             self.invalidate(world, cx);
             self.world = Some(world);
             self.load_spawn(previous, cx);
         }
-        self.record_generated_seed(new_seed, cx);
-        self.load_profile(cx);
         if self.root.is_some() {
             self.error = None;
         }

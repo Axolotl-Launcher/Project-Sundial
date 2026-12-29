@@ -154,8 +154,23 @@ impl SeedMap {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.pan_center(at.map(f64::from), window, cx);
+    }
+
+    pub(super) fn intended_center(&self) -> [f64; 2] {
+        match self.motion.map(|m| m.movement) {
+            Some(Movement::Pan { to, .. }) => to,
+            _ => self.camera.center,
+        }
+    }
+
+    pub(super) fn pan_center(
+        &mut self,
+        to: [f64; 2],
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let from = self.camera.center;
-        let to = at.map(f64::from);
         // Don't sweep across thousands of unloaded tiles when jumping to a distant structure.
         let viewport = self.camera.bounds.size;
         let nearby = (to[0] - from[0]).abs()

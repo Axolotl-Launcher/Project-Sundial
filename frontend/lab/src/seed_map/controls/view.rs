@@ -89,6 +89,7 @@ impl SeedMap {
                     .min_w_0()
                     .gap_2()
                     .children(self.cursor_readout(cx))
+                    .children(self.visit_controls(cx))
                     .child(badge)
                     .child(info),
             )

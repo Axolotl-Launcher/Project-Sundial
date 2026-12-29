@@ -8,7 +8,7 @@ use super::{Camera, SeedMap};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     App, Bounds, Context, CursorStyle, DispatchPhase, IntoElement, MouseButton, MouseMoveEvent,
-    Pixels, Window, canvas, div,
+    NavigationDirection, Pixels, Window, canvas, div,
 };
 
 impl SeedMap {
@@ -28,6 +28,14 @@ impl SeedMap {
             .cursor(cursor)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Back),
+                cx.listener(Self::visit_button),
+            )
+            .on_mouse_down(
+                MouseButton::Navigate(NavigationDirection::Forward),
+                cx.listener(Self::visit_button),
+            )
             .on_mouse_down(MouseButton::Left, cx.listener(Self::start))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::start))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::release))

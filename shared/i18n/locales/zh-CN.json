@@ -1761,6 +1761,8 @@
   "seed-map.cursor-chunk": "区块 {x}, {z}",
   "seed-map.coordinate-hint": "可在任一栏粘贴 X、Z 或 X、Y、Z，也支持 F3+C 和 /tp。按回车前往。",
   "seed-map.coordinate-invalid": "请输入 −30,000,000 到 30,000,000 之间的绝对 X、Z 坐标，或粘贴 F3+C 复制的指令。",
+  "seed-map.view-back": "返回上一处（Alt+←）",
+  "seed-map.view-forward": "前往下一处（Alt+→）",
   "seed-map.jigsaw.buildings": "职业建筑",
   "seed-map.jigsaw.chamber": "试炼间",
   "seed-map.jigsaw.chest": "箱子",

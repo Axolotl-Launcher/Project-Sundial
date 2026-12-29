@@ -80,7 +80,17 @@ impl SeedMap {
             .read(cx)
             .selected_value()
             .ok_or(InvalidSlice::Version)?;
-        let elevation = if dimension == Dimension::Overworld {
+        let elevation = self.elevation(dimension, cx);
+        Ok(
+            World::new(&self.seed.read(cx).value(), version, dimension, elevation)?
+                .with_terrain(self.terrain, self.contours)
+                .with_layers(features::visible(self.layers, dimension))
+                .with_large_biomes(self.large_biomes(cx)),
+        )
+    }
+
+    pub(super) fn elevation(&self, dimension: Dimension, cx: &App) -> i32 {
+        if dimension == Dimension::Overworld {
             self.depth
                 .read(cx)
                 .selected_value()
@@ -88,13 +98,7 @@ impl SeedMap {
                 .unwrap_or(SURFACE_Y)
         } else {
             SURFACE_Y
-        };
-        Ok(
-            World::new(&self.seed.read(cx).value(), version, dimension, elevation)?
-                .with_terrain(self.terrain, self.contours)
-                .with_layers(features::visible(self.layers, dimension))
-                .with_large_biomes(self.large_biomes(cx)),
-        )
+        }
     }
 
     /// Whether the edition picker selects Large Biomes.

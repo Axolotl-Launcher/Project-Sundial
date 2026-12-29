@@ -142,10 +142,11 @@ impl SeedMap {
 
     pub(super) fn cursor_readout(&self, cx: &App) -> Option<AnyElement> {
         let at = self.cursor_block()?;
+        let controls = if self.has_visits() { 80. } else { 0. };
         let width = if self.chrome.expanded {
             f32::from(self.camera.bounds.size.width)
         } else {
-            self.split.width()
+            self.split.width() - controls
         };
         if self.chrome.layers_open
             || self.chrome.settings_open

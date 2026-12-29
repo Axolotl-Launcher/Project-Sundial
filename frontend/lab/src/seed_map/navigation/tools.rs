@@ -134,6 +134,7 @@ impl SeedMap {
         let Some(spawn) = self.spawn else {
             return;
         };
+        self.remember_jump(self.dimension, spawn);
         self.clear_selection();
         self.pin = Some(spawn);
         self.pick = super::Pick::Spawn;
@@ -151,6 +152,7 @@ impl SeedMap {
         else {
             return;
         };
+        self.remember_jump(self.dimension, marker.at);
         self.center_on(marker.at, window, cx);
         self.select_marker(marker, window, cx);
     }
@@ -188,6 +190,14 @@ impl SeedMap {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let modifiers = event.keystroke.modifiers;
+        if modifiers.control || modifiers.platform {
+            return;
+        }
+        if modifiers.alt {
+            self.visit_key(event, window, cx);
+            return;
+        }
         let pan = self.key_pan();
         let [x, z] = self.camera.center;
         let center = self.camera.bounds.center();
@@ -245,6 +255,7 @@ impl SeedMap {
         }
         if !self.world.is_some_and(|old| old.same_spawn(world)) {
             self.linked = None;
+            self.visits = super::visits::Visits::default();
         }
         let point = self
             .pin

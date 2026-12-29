@@ -123,6 +123,7 @@ impl SeedMap {
             }
         };
         let same = self.world.is_some_and(|old| old.same_ores(world));
+        self.remember_jump(world.dimension(), at);
         if self.world != Some(world) || self.error.is_some() {
             self.dimension = world.dimension();
             self.fit_mode(cx);
