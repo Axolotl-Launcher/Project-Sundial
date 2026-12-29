@@ -10,7 +10,7 @@ use axlauncher_core::desktop::seed_map::{Feature, Layout};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, AppContext, Context, CursorStyle, Entity, IntoElement, Label,
-    MouseButton, QuietTabs, Slider, SliderEvent, SliderState, Window, div, h_flex, img,
+    MouseButton, QuietTabs, Scrollbar, Slider, SliderEvent, SliderState, Window, div, h_flex, img,
     secondary_button, v_flex,
 };
 
@@ -220,6 +220,7 @@ impl Inspector {
         let slider = self.slice.as_ref()?;
         let state = slider.read(cx);
         let y = state.value().end() as i32;
+        let scrolls_with_parts = self.compact && self.expanded_width.is_none();
         Some(
             h_flex()
                 .w_full()
@@ -232,11 +233,15 @@ impl Inspector {
                         .flex_shrink_0(),
                 )
                 .child(
-                    div().flex_1().min_w_0().child(
-                        Slider::new(slider)
-                            .disabled(state.min_value() == state.max_value())
-                            .accessibility_label(tr(cx, "seed-map.preview.slice-height")),
-                    ),
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .when(scrolls_with_parts, |track| track.mr(Scrollbar::width()))
+                        .child(
+                            Slider::new(slider)
+                                .disabled(state.min_value() == state.max_value())
+                                .accessibility_label(tr(cx, "seed-map.preview.slice-height")),
+                        ),
                 )
                 .into_any_element(),
         )

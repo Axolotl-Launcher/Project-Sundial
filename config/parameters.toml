@@ -4106,6 +4106,13 @@ value = "9."
 summary = "Font size of the loot count text."
 
 [[parameter]]
+name = "LEADER_LENGTH"
+owner = "frontend/lab/src/seed_map/details/loot/hover.rs"
+kind = "number"
+value = "18."
+summary = "Preferred gap in logical pixels from the hovered pin to its preview card."
+
+[[parameter]]
 name = "SLOTS_PER_ROW"
 owner = "frontend/lab/src/seed_map/details/loot/hover.rs"
 kind = "number"

@@ -33,6 +33,20 @@ pub(in crate::seed_map::details) struct PinHit {
     pub selected: bool,
 }
 
+impl PinHit {
+    pub fn radius(self) -> i64 {
+        if self.selected { 10 } else { 5 }
+    }
+
+    /// Distance to the centre in the pin's diamond or square coordinates.
+    pub fn extent(self, dx: f32, dy: f32) -> f32 {
+        match self.target {
+            Target::Landmark(_) => dx.abs() + dy.abs(),
+            Target::Container(_) => dx.abs().max(dy.abs()),
+        }
+    }
+}
+
 const CONTAINER_COLOR: u32 = 0xffbd28;
 const RARE_COLOR: u32 = 0xc790ff;
 pub(in crate::seed_map::details) const PIN_BORDER: u32 = 0x0f1214;
@@ -182,13 +196,9 @@ const REACH: f32 = 11.;
 pub(in crate::seed_map::details) fn pin_at(hits: &[PinHit], at: [f32; 2]) -> Option<PinHit> {
     let distance = |hit: &PinHit| {
         let [x, y] = hit.center;
-        let dx = (x - at[0]).abs();
-        let dy = (y - at[1]).abs();
-        let extent = match hit.target {
-            Target::Landmark(_) => dx + dy,
-            Target::Container(_) => dx.max(dy),
-        };
-        if hit.selected && extent <= SELECTED_RADIUS as f32 {
+        let dx = x - at[0];
+        let dy = y - at[1];
+        if hit.selected && hit.extent(dx, dy) <= hit.radius() as f32 {
             0.
         } else {
             dx.hypot(dy)
@@ -202,12 +212,16 @@ pub(in crate::seed_map::details) fn pin_at(hits: &[PinHit], at: [f32; 2]) -> Opt
         .map(|(hit, _)| *hit)
 }
 
-const SELECTED_RADIUS: i64 = 10;
-
 pub(super) fn paint(pixels: &mut RgbaImage, projection: &Projection, pin: Pin) -> PinHit {
     let [x, y] = screen(projection, pin);
     let (cx, cy) = (x.round() as i64, y.round() as i64);
-    let radius = if pin.selected { SELECTED_RADIUS } else { 5 };
+    let hit = PinHit {
+        target: pin.target,
+        color: pin.color,
+        center: [x, y].map(|value| value.round() + 0.5),
+        selected: pin.selected,
+    };
+    let radius = hit.radius();
     let offsets = (-radius..=radius).flat_map(|dy| (-radius..=radius).map(move |dx| (dx, dy)));
     for (dx, dy) in offsets {
         let distance = match pin.target {
@@ -230,12 +244,7 @@ pub(super) fn paint(pixels: &mut RgbaImage, projection: &Projection, pin: Pin) -
         };
         pixels.put_pixel(x as u32, y as u32, Rgba((color | 0xff000000).to_le_bytes()));
     }
-    PinHit {
-        target: pin.target,
-        color: pin.color,
-        center: [x, y].map(|value| value.round() + 0.5),
-        selected: pin.selected,
-    }
+    hit
 }
 
 #[cfg(test)]

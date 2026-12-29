@@ -7,25 +7,33 @@ use super::{Request, fetch};
 use crate::i18n::tr;
 use crate::seed_map::details::{
     Inspector, landmarks,
-    projection::{PIN_BORDER, PinHit, Target, WIDTH},
+    projection::{HEIGHT, PIN_BORDER, PinHit, Target, WIDTH},
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, AppContext, Context, Label, SurfaceLevels, div, h_flex, img, px, rgb,
-    v_flex,
+    ActiveTheme, AnyElement, App, AppContext, AvailableSpace, Bounds, Context, Entity, Hsla, Label,
+    PathBuilder, Pixels, Point, RenderImage, SurfaceLevels, Window, canvas, div, h_flex, img,
+    kit::Size, point, px, relative, rgb, size, v_flex,
 };
-use axlauncher_ui::{Hsla, RenderImage};
 use std::sync::Arc;
 
 const ROWS: usize = 3;
 const SLOTS_PER_ROW: usize = 9;
 const CARD_WIDTH: f32 = 272.;
 const INSET: f32 = 8.;
+/// Preferred gap in logical pixels from the hovered pin to its preview card.
+const LEADER_LENGTH: f32 = 18.;
 const SLOT: f32 = 26.;
 const SLOT_ICON: f32 = 24.;
 const COUNT_TEXT: f32 = 9.;
 /// Extend the 11-pixel container square by two preview pixels on each side.
 const HOVER_SIDE: f32 = 15.;
+
+struct Callout {
+    card: AnyElement,
+    line: [Point<Pixels>; 2],
+    color: u32,
+}
 
 impl Inspector {
     pub(in crate::seed_map::details) fn hover_pin(
@@ -88,68 +96,126 @@ impl Inspector {
         cx: &Context<'_, Self>,
     ) -> Option<AnyElement> {
         let hover = self.hover?;
-        let size = self.preview.get().size;
-        let scale = f32::from(size.width) / WIDTH as f32;
-        let [x, y] = hover.center.map(|value| value * scale);
-        let width = (f32::from(size.width) - 2. * INSET).clamp(SLOT, CARD_WIDTH);
-        let left = (x + 2. * INSET)
-            .min(f32::from(size.width) - width - INSET)
-            .max(INSET);
-        let above = y > f32::from(size.height) / 2.;
-        let content = match hover.target {
-            Target::Container(id) => self.inventory_card(id, width, cx)?,
+        let inspector = cx.entity();
+        let callout = canvas(
+            move |bounds, window, cx| Self::position_card(&inspector, hover, bounds, window, cx),
+            paint_callout,
+        )
+        .absolute()
+        .size_full();
+        let [x, y] = hover.center.map(|v| v - HOVER_SIDE / 2.);
+        Some(
+            div()
+                .absolute()
+                .inset_0()
+                .child(callout)
+                .when(matches!(hover.target, Target::Container(_)), |layer| {
+                    layer.child(
+                        div()
+                            .debug_selector(|| "structure-hover-container".into())
+                            .absolute()
+                            .left(relative(x / WIDTH as f32))
+                            .top(relative(y / HEIGHT as f32))
+                            .w(relative(HOVER_SIDE / WIDTH as f32))
+                            .h(relative(HOVER_SIDE / HEIGHT as f32))
+                            .border_1()
+                            .border_color(rgb(PIN_BORDER))
+                            .bg(rgb(hover.color)),
+                    )
+                })
+                .into_any_element(),
+        )
+    }
+
+    /// Measure the actual text and inventory again when an asynchronous loot result arrives.
+    fn position_card(
+        inspector: &Entity<Self>,
+        hover: PinHit,
+        preview: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Callout> {
+        let visible = preview.intersect(&window.content_mask().bounds);
+        let area = visible.inset(px(INSET));
+        let scale = preview.size.width / WIDTH as f32;
+        let [x, y] = hover.center;
+        let pin = preview.origin + point(scale * x, preview.size.height * (y / HEIGHT as f32));
+        if !visible.contains(&pin) || area.size.width < px(SLOT) {
+            return None;
+        }
+        let width = area.size.width.min(px(CARD_WIDTH));
+        let radius = hover.radius() as f32 + 0.5;
+        let radius = match hover.target {
+            Target::Container(_) => radius.max(HOVER_SIDE / 2.),
+            Target::Landmark(_) => radius,
+        };
+        let gap = px(LEADER_LENGTH) + scale * radius;
+        let side = (area.right() - pin.x).max(pin.x - area.left()) >= width + gap;
+        let room = if side {
+            area.size.height
+        } else {
+            (area.bottom() - pin.y).max(pin.y - area.top()) - gap
+        };
+        let available = size(AvailableSpace::Definite(width), AvailableSpace::MaxContent);
+        let mut card = inspector
+            .read(cx)
+            .pin_card(hover.target, width, false, cx)?;
+        let mut measured = card.layout_as_root(available, window, cx);
+        if measured.height > room && matches!(hover.target, Target::Container(_)) {
+            card = inspector.read(cx).pin_card(hover.target, width, true, cx)?;
+            measured = card.layout_as_root(available, window, cx);
+        }
+        let rect = card_bounds(area, pin, measured, gap, side);
+        card.prepaint_at(rect.origin, window, cx);
+        Some(Callout {
+            card,
+            line: connector(hover, pin, scale * radius, rect),
+            color: hover.color,
+        })
+    }
+
+    fn pin_card(
+        &self,
+        target: Target,
+        width: Pixels,
+        compact: bool,
+        cx: &App,
+    ) -> Option<AnyElement> {
+        let content = match target {
+            Target::Container(id) => self.inventory_card(id, width.into(), compact, cx)?,
             Target::Landmark(id) => {
                 let point = self.layout.as_ref()?.insight.markers().nth(id)?;
                 landmarks::caption(point, cx)
             }
         };
         let surfaces = SurfaceLevels::current(cx);
-        let card = v_flex()
-            .debug_selector(|| "structure-pin-card".into())
-            .absolute()
-            .left(px(left))
-            .when(above, |card| card.top(px(INSET)))
-            .when(!above, |card| card.bottom(px(INSET)))
-            .w(px(width))
-            .p_2()
-            .rounded_md()
-            .border_1()
-            .border_color(surfaces.border)
-            .bg(surfaces.raised)
-            .shadow(surfaces.float_shadow(cx))
-            .text_xs()
-            .child(content);
-        let side = HOVER_SIDE * scale;
         Some(
-            div()
-                .absolute()
-                .inset_0()
-                .when(matches!(hover.target, Target::Container(_)), |layer| {
-                    layer.child(
-                        div()
-                            .debug_selector(|| "structure-hover-container".into())
-                            .absolute()
-                            .left(px(x - side / 2.))
-                            .top(px(y - side / 2.))
-                            .size(px(side))
-                            .border(px(scale))
-                            .border_color(rgb(PIN_BORDER))
-                            .bg(rgb(hover.color)),
-                    )
-                })
-                .child(card)
+            v_flex()
+                .debug_selector(|| "structure-pin-card".into())
+                .w(width)
+                .p_2()
+                .when(compact, |card| card.py_1())
+                .rounded_md()
+                .border_1()
+                .border_color(surfaces.border)
+                .bg(surfaces.raised)
+                .shadow(surfaces.float_shadow(cx))
+                .text_xs()
+                .child(content)
                 .into_any_element(),
         )
     }
 
-    fn inventory_card(&self, id: u32, width: f32, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    fn inventory_card(&self, id: u32, width: f32, compact: bool, cx: &App) -> Option<AnyElement> {
         let container = self
             .layout
             .as_ref()?
             .insight
             .containers()
             .find(|c| c.id == id)?;
-        let label = Label::new(self.container_label(container, cx)).text_xs();
+        let label = Label::new(self.container_label(container, cx))
+            .text_xs()
+            .when(compact, |label| label.truncate());
         let Some(loot) = self
             .loot
             .cache
@@ -159,7 +225,7 @@ impl Inspector {
             return Some(label.into_any_element());
         };
         let columns = (((width - 2. * INSET) / (SLOT + 2.)) as usize).clamp(1, SLOTS_PER_ROW);
-        let shown = columns * ROWS;
+        let shown = if compact { columns } else { columns * ROWS };
         let fill = SurfaceLevels::current(cx).card;
         let items = self.items(cx);
         let slots = loot.items.iter().take(shown).enumerate();
@@ -187,13 +253,71 @@ impl Inspector {
             .child(Label::new(count).text_xs().text_color(muted));
         Some(
             v_flex()
-                .gap_1()
+                .when(!compact, |body| body.gap_1())
                 .child(label)
                 .child(grid)
                 .child(summary)
                 .into_any_element(),
         )
     }
+}
+
+fn card_bounds(
+    area: Bounds<Pixels>,
+    pin: Point<Pixels>,
+    card: Size<Pixels>,
+    gap: Pixels,
+    side: bool,
+) -> Bounds<Pixels> {
+    let adjacent = |at: Pixels, mid: Pixels, extent: Pixels| {
+        if at <= mid {
+            at + gap
+        } else {
+            at - gap - extent
+        }
+    };
+    let origin = if side {
+        point(
+            adjacent(pin.x, area.center().x, card.width),
+            pin.y - card.height / 2.,
+        )
+    } else {
+        point(
+            pin.x - card.width / 2.,
+            adjacent(pin.y, area.center().y, card.height),
+        )
+    };
+    let last = point(area.right() - card.width, area.bottom() - card.height);
+    Bounds::new(origin.clamp(&area.origin, &last.max(&area.origin)), card)
+}
+
+/// Start at the outline and tuck the far end under the card, clear of its rounded corners.
+fn connector(
+    hover: PinHit,
+    pin: Point<Pixels>,
+    radius: Pixels,
+    card: Bounds<Pixels>,
+) -> [Point<Pixels>; 2] {
+    let inset = card.inset(px(INSET));
+    let end = pin.clamp(&inset.origin, &inset.bottom_right());
+    let delta = end - pin;
+    let extent = hover.extent(delta.x.into(), delta.y.into());
+    let edge = pin + delta * (f32::from(radius) / extent.max(1.)).min(1.);
+    [edge, end]
+}
+
+fn paint_callout(_: Bounds<Pixels>, callout: Option<Callout>, window: &mut Window, cx: &mut App) {
+    let Some(mut callout) = callout else { return };
+    let [pin, end] = callout.line;
+    for (width, color) in [(3., PIN_BORDER), (1.5, callout.color)] {
+        let mut path = PathBuilder::stroke(px(width));
+        path.move_to(pin);
+        path.line_to(end);
+        if let Ok(line) = path.build() {
+            window.paint_path(line, rgb(color));
+        }
+    }
+    callout.card.paint(window, cx);
 }
 
 fn slot(index: usize, count: u32, icon: Option<Arc<RenderImage>>, fill: Hsla) -> AnyElement {
