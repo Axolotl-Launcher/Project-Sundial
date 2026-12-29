@@ -1430,6 +1430,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "axlauncher_recipe"
+version = "0.1.0"
+dependencies = [
+ "axlauncher_lab_minecraft",
+ "image",
+ "jiff 1.1.1",
+ "serde",
+ "serde_json",
+ "uuid",
+ "zip",
+]
+
+[[package]]
 name = "axlauncher_render"
 version = "0.1.0"
 dependencies = [

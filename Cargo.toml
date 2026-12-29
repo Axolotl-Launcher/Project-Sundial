@@ -24,6 +24,7 @@ members = [
   "backend/owners/installation/install_runtime",
   "backend/owners/installation/loader",
   "backend/owners/java_discovery",
+  "backend/owners/lab/recipe",
   "backend/owners/lab/schematic",
   "backend/owners/lab/seed_map",
   "backend/owners/launch",
