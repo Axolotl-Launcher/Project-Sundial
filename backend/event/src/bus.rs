@@ -413,13 +413,12 @@ impl EventBus {
         let mut notified = self.shared.drained.notified();
         let has_runtime = Handle::try_current().is_ok();
         let deadline = tokio::time::Instant::now() + BUS_SHUTDOWN_TIMEOUT;
-        while !self.shared.queue().drained() {
-            if !has_runtime || tokio::time::timeout_at(deadline, notified).await.is_err() {
-                break;
-            }
+        let drained = || self.shared.queue().drained();
+        while has_runtime && !drained() && tokio::time::timeout_at(deadline, notified).await.is_ok()
+        {
             notified = self.shared.drained.notified();
         }
-        if !self.shared.queue().drained() {
+        if !drained() {
             tracing::warn!(timeout = ?BUS_SHUTDOWN_TIMEOUT, "event bus shutdown timed out");
         }
         self.shared.trace.finish_diagnostics();
