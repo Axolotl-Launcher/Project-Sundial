@@ -249,10 +249,19 @@ Event payloads and diagnostics carry opaque identities, typed state and bounded
 failure reasons only; no credential, token, provider URL or account secret
 enters an envelope, receipt or trace.
 
-## Desktop lifecycle and domain observations
+The seed map owner groups calls through the worker host's opaque `QueryScope`.
+The host owns the shared `OperationGuard` with cancellation on drop, the
+`SEED_MAP_*` request, outcome, active and duration metrics, and the child
+trace for each native call. Both the event and the terminal
+frame carry the same identity, with decimal strings for full-width span IDs.
+No seed, coordinate, inventory or raw engine error belongs in diagnostics.
 
+## Desktop lifecycle and domain observations
 `core::desktop::events::DesktopLifecycle` owns one bus and its runtime for
 each desktop session. There is no optional or no-bus startup path and no fallback lifecycle:
+the [desktop lifecycle checklist](lifecycle.md) and
+[`config/lifecycle.toml`](../../config/lifecycle.toml) list every service and
+its hooks, and `pnpm lifecycle:check` enforces them.
 `DesktopLifecycle::start` is a prerequisite, and an initialization failure is
 propagated instead of opening a window without dispatch. Embedded worker mode
 bypasses desktop bootstrap because it never composes a desktop bus.

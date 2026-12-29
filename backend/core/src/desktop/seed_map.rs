@@ -12,8 +12,8 @@ use structure::{Container, Insight, loot::Loot};
 use underground::Volume;
 
 pub use axlauncher_seed_map::{
-    Block, Dimension, Feature, InvalidSlice, LANES, Layers, Layout, Marker, Part, Region,
-    TILE_SIZE, Tile, WORLD_LIMIT, World, data_packs::DataPacks, discovery, ores, profile,
+    Block, Dimension, Feature, InvalidSlice, LANES, Layers, Layout, Marker, Part, QueryError,
+    Region, TILE_SIZE, Tile, WORLD_LIMIT, World, data_packs::DataPacks, discovery, ores, profile,
     structure, underground, versions, world_import,
 };
 
@@ -91,7 +91,7 @@ impl Renderer {
         root: &DataRoot,
         world: World,
         marker: Marker,
-    ) -> Result<Layout, String> {
+    ) -> Result<Layout, QueryError> {
         self.0.structure(&root.0, world, marker).await
     }
 
@@ -100,7 +100,7 @@ impl Renderer {
         root: &DataRoot,
         world: World,
         marker: Marker,
-    ) -> Result<Vec<Part>, String> {
+    ) -> Result<Vec<Part>, QueryError> {
         self.0.footprints(&root.0, world, marker).await
     }
 
@@ -109,7 +109,7 @@ impl Renderer {
         root: &DataRoot,
         world: World,
         marker: Marker,
-    ) -> Result<Insight, String> {
+    ) -> Result<Insight, QueryError> {
         self.0.insight(&root.0, world, marker).await
     }
 
@@ -119,7 +119,7 @@ impl Renderer {
         world: World,
         marker: Marker,
         container: &Container,
-    ) -> Result<Loot, String> {
+    ) -> Result<Loot, QueryError> {
         self.0.loot(&root.0, world, marker, container).await
     }
 
@@ -129,8 +129,17 @@ impl Renderer {
         world: World,
         marker: Marker,
         containers: &[Container],
-    ) -> Vec<Result<Loot, String>> {
+    ) -> Vec<Result<Loot, QueryError>> {
         self.0.loot_many(&root.0, world, marker, containers).await
+    }
+
+    pub async fn scan_nearby(
+        &self,
+        root: &DataRoot,
+        world: World,
+        query: &mut discovery::NearbySearch,
+    ) -> Result<(), QueryError> {
+        self.0.scan_nearby(&root.0, world, query).await
     }
 
     pub async fn structures_in(
@@ -140,7 +149,7 @@ impl Renderer {
         region: Region,
         rect: Rect,
         kinds: &[Feature],
-    ) -> Result<Vec<Marker>, InvalidSlice> {
+    ) -> Result<Vec<Marker>, QueryError> {
         self.0
             .structures_in(&root.0, world, region, rect, kinds)
             .await

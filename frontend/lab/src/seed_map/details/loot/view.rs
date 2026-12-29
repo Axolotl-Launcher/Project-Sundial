@@ -40,14 +40,15 @@ impl Inspector {
         if self.loot.busy {
             tab = tab.child(Label::new(tr(cx, "seed-map.details.loading")));
         }
-        if self.loot.failed {
-            tab = tab
-                .child(Label::new(tr(cx, "seed-map.details.failed")))
-                .child(
-                    secondary_button("structure-loot-retry", false, cx)
-                        .label(tr(cx, "seed-map.details.retry"))
-                        .on_click(cx.listener(|this, _, _, cx| this.load_loot(cx))),
-                );
+        if let Some(error) = self.loot.error {
+            tab = tab.child(Label::new(tr(cx, crate::seed_map::query_message(error))));
+        }
+        if self.loot.error == Some(super::QueryError::Unavailable) {
+            tab = tab.child(
+                secondary_button("structure-loot-retry", false, cx)
+                    .label(tr(cx, "seed-map.details.retry"))
+                    .on_click(cx.listener(|this, _, _, cx| this.load_loot(cx))),
+            );
         }
         let Some(shown) = &self.loot.shown else {
             return tab.into_any_element();

@@ -6,6 +6,8 @@
 use axlauncher_storage::WorkerLibrary;
 use std::{env, path::Path, process::Command};
 
+#[path = "src/limits.rs"]
+mod limits;
 #[path = "build/loot_bounds.rs"]
 mod loot_bounds;
 
@@ -63,6 +65,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     println!("cargo:rerun-if-changed=seed-map");
+    println!("cargo:rerun-if-changed=src/limits.rs");
     println!("cargo:rerun-if-changed=build/loot_bounds.rs");
     println!("cargo:rerun-if-changed={ENGINE}");
     println!("cargo:rerun-if-env-changed=AXOLOTL_CUBIOMES_CC");
@@ -77,6 +80,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut command = compiler(&os)?;
     configure(&mut command, &os);
     let built = command
+        .arg(format!("-DAXL_MAX_FRAME={}", limits::MAX_FRAME))
         .arg("-I")
         .arg(format!("{ENGINE}/loot"))
         .arg("-include")

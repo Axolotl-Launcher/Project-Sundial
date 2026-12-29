@@ -6,9 +6,11 @@
 #[path = "layouts/badges.rs"]
 mod badges;
 
-use super::{Camera, Mode, SeedMap};
-use axlauncher_core::desktop::seed_map::{Feature, Marker, Part, Renderer, World};
-use axlauncher_ui::{AppContext, Bounds, Context, Pixels, Window, fill, px, rgb};
+use super::{Camera, Mode, SeedMap, features};
+use axlauncher_core::desktop::seed_map::{Feature, Marker, Part, QueryError, Renderer, World};
+use axlauncher_ui::{
+    App, AppContext, Bounds, Context, Pixels, SharedString, Window, fill, px, rgb,
+};
 use std::collections::{HashMap, HashSet};
 
 /// Layouts appear at 2 blocks per pixel or closer, like the original map.
@@ -32,6 +34,7 @@ enum Entry {
 pub(super) struct MapLayouts {
     entries: HashMap<Marker, Entry>,
     order: Vec<Marker>,
+    titles: HashMap<Marker, SharedString>,
     world: Option<World>,
     loading: Option<axlauncher_ui::Task<()>>,
 }
@@ -112,6 +115,12 @@ impl Footprint {
     }
 }
 
+fn marker_title(marker: Marker, cx: &App) -> SharedString {
+    let [x, z] = marker.at;
+    let label = features::marker_title(marker, cx);
+    format!("{label} · X {x}, Z {z}").into()
+}
+
 impl MapLayouts {
     fn ready(&self, marker: Marker) -> Option<&Footprint> {
         match self.entries.get(&marker) {
@@ -120,10 +129,24 @@ impl MapLayouts {
         }
     }
 
+    pub(super) fn refresh_titles(&mut self, cx: &App) {
+        self.titles.clear();
+        self.ensure_titles(cx);
+    }
+
+    fn ensure_titles(&mut self, cx: &App) {
+        for &marker in &self.order {
+            self.titles
+                .entry(marker)
+                .or_insert_with(|| marker_title(marker, cx));
+        }
+    }
+
     fn retain_nearby(&mut self, candidates: &[Marker]) {
         self.order.clear();
         self.order.extend_from_slice(candidates);
         let nearby: HashSet<_> = candidates.iter().copied().collect();
+        self.titles.retain(|marker, _| nearby.contains(marker));
         self.entries
             .retain(|marker, entry| nearby.contains(marker) || matches!(entry, Entry::Pending));
     }
@@ -182,6 +205,7 @@ impl SeedMap {
         }
         let candidates = self.layout_candidates();
         self.layouts.retain_nearby(&candidates);
+        self.layouts.ensure_titles(cx);
         self.load_next_layout(cx);
     }
 
@@ -203,10 +227,7 @@ impl SeedMap {
         };
         self.layouts.entries.insert(marker, Entry::Pending);
         let job = cx.background_spawn(async move {
-            Renderer::acquire(0)
-                .map_err(|e| format!("{e:?}"))?
-                .footprints(&root, world, marker)
-                .await
+            Renderer::acquire(0)?.footprints(&root, world, marker).await
         });
         self.layouts.loading = Some(cx.spawn(async move |view, cx| {
             let result = job.await;
@@ -219,7 +240,7 @@ impl SeedMap {
         &mut self,
         world: World,
         marker: Marker,
-        result: Result<Vec<Part>, String>,
+        result: Result<Vec<Part>, QueryError>,
         cx: &mut Context<'_, Self>,
     ) {
         if !self
@@ -238,7 +259,7 @@ impl SeedMap {
         let entry = match result {
             Ok(parts) => Footprint::new(parts).map_or(Entry::Failed, Entry::Ready),
             Err(error) => {
-                tracing::debug!(%error, "Structure layout unavailable");
+                tracing::debug!(error_kind = error.kind(), "Structure layout unavailable");
                 Entry::Failed
             }
         };

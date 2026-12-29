@@ -3,13 +3,13 @@
 
 //! Structure lookup from a fixed map center, including starts beyond the viewport.
 
-use super::{Feature, LANES, Marker, Mode, SeedMap, features, panels::Nearby};
+use super::{Feature, LANES, Marker, Mode, SeedMap, features};
 use crate::picker::{OptionLabel, Picker};
 use axlauncher_core::desktop::{
     data::DataRoot,
     seed_map::{
-        InvalidSlice, Region, Renderer, World,
-        discovery::{NEARBY_RADII, NearbySearch, Rect},
+        QueryError, Renderer, World,
+        discovery::{NEARBY_RADII, NearbySearch},
     },
 };
 use axlauncher_ui::{
@@ -152,14 +152,11 @@ impl SeedMap {
 
     fn find_nearby(&mut self, cx: &mut Context<'_, Self>) {
         let state = &mut self.chrome.nearby;
-        state.cancel();
-        state.hits.clear();
-        state.progress = None;
-        state.failed = false;
+        state.reset_results();
         cx.notify();
         let (Some(root), Some(world), Some(kind)) = (self.root.clone(), self.world, state.kind)
         else {
-            state.failed = true;
+            state.error = Some(QueryError::InvalidInput);
             return;
         };
         let radius = NEARBY_RADII[state.radius_index()];
@@ -169,7 +166,6 @@ impl SeedMap {
         let source = Source {
             root,
             world,
-            kind,
             packs: self.packs.active.clone(),
         };
         state.task = Some(cx.spawn(async move |view, cx| {
@@ -206,43 +202,41 @@ impl SeedMap {
         mut query: NearbySearch,
         source: Source,
         generation: u64,
-        view: WeakEntity<SeedMap>,
+        view: WeakEntity<Self>,
         cx: &mut AsyncApp,
     ) {
-        let mut next = query.next_region();
-        while let Some(region) = next {
-            let request = scan_region(source.clone(), region, query.bounds());
-            let result = cx.background_spawn(request).await;
-            next = Self::accept_nearby(&view, generation, &mut query, result, cx);
+        let mut active = true;
+        while active && query.next_region().is_some() {
+            let shown = query.hits().len();
+            let result;
+            (query, result) = cx
+                .background_spawn(scan_region(source.clone(), query))
+                .await;
+            active = Self::accept_nearby(&view, generation, &query, shown, result, cx);
         }
     }
 
     fn accept_nearby(
         view: &WeakEntity<Self>,
         generation: u64,
-        query: &mut NearbySearch,
-        result: Result<Vec<Marker>, InvalidSlice>,
+        query: &NearbySearch,
+        shown: usize,
+        result: Result<(), QueryError>,
         cx: &mut AsyncApp,
-    ) -> Option<Region> {
-        let shown = query.hits().len();
-        let failed = result.is_err();
-        match result {
-            Ok(markers) => query.accept(&markers),
-            Err(error) => tracing::warn!(?error, "Nearby structure query failed"),
-        }
+    ) -> bool {
         let (done, total) = query.progress();
-        let next = if failed { None } else { query.next_region() };
-        if next.is_some()
+        if result.is_ok()
+            && query.next_region().is_some()
             && query.hits().len() == shown
             && !done.is_multiple_of((total / 20).max(1))
         {
-            return next;
+            return true;
         }
         let active = view.update(cx, |map, cx| {
             cx.notify();
-            map.chrome.nearby.update(generation, query, failed)
+            map.chrome.nearby.update(generation, query, result.err())
         });
-        next.filter(|_| active.unwrap_or(false))
+        result.is_ok() && active.unwrap_or(false)
     }
 }
 
@@ -250,19 +244,23 @@ impl SeedMap {
 struct Source {
     root: DataRoot,
     world: World,
-    kind: Feature,
     packs: super::ActivePacks,
 }
 
 async fn scan_region(
     source: Source,
-    region: Region,
-    bounds: Rect,
-) -> Result<Vec<Marker>, InvalidSlice> {
-    Renderer::acquire(LANES - 1)?
-        .with_data_packs(source.packs)
-        .structures_in(&source.root, source.world, region, bounds, &[source.kind])
-        .await
+    mut query: NearbySearch,
+) -> (NearbySearch, Result<(), QueryError>) {
+    let result = match Renderer::acquire(LANES - 1) {
+        Ok(renderer) => {
+            renderer
+                .with_data_packs(source.packs)
+                .scan_nearby(&source.root, source.world, &mut query)
+                .await
+        }
+        Err(error) => Err(QueryError::from(error)),
+    };
+    (query, result)
 }
 
 #[cfg(test)]

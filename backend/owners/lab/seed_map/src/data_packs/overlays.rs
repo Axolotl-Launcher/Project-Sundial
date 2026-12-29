@@ -4,6 +4,7 @@
 //! Minecraft compares both parts of a data format when enabling an overlay.
 
 use super::invalid;
+use axlauncher_attributes::compat;
 use serde_json::Value;
 use std::io;
 
@@ -44,19 +45,28 @@ fn bound(value: &Value, upper: bool) -> Option<Format> {
     Some((value[0].as_u64()?, value[1].as_u64()?))
 }
 
-fn range(entry: &Value) -> Option<(Format, Format)> {
-    let old = &entry["formats"];
-    if old.is_number() {
-        return Some((bound(old, false)?, bound(old, true)?));
-    }
-    let (min, max) = if old.is_array() {
-        (&old[0], &old[1])
-    } else if old.is_object() {
-        (&old["min_inclusive"], &old["max_inclusive"])
-    } else {
-        (&entry["min_format"], &entry["max_format"])
+#[compat(
+    reason = "Older pack.mcmeta overlays encode formats as a number, a pair or an inclusive range",
+    remove_when = "All supported data pack versions use min_format and max_format"
+)]
+fn legacy_range(formats: &Value) -> Option<(Format, Format)> {
+    let (min, max) = match formats {
+        Value::Number(_) => (formats, formats),
+        Value::Array(_) => (&formats[0], &formats[1]),
+        Value::Object(_) => (&formats["min_inclusive"], &formats["max_inclusive"]),
+        _ => return None,
     };
     Some((bound(min, false)?, bound(max, true)?))
+}
+
+fn range(entry: &Value) -> Option<(Format, Format)> {
+    if entry.get("min_format").is_none() && entry.get("max_format").is_none() {
+        return legacy_range(&entry["formats"]);
+    }
+    Some((
+        bound(&entry["min_format"], false)?,
+        bound(&entry["max_format"], true)?,
+    ))
 }
 
 pub(super) fn active_roots(meta: &Value, version: i32) -> io::Result<Vec<&str>> {

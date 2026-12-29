@@ -30,7 +30,7 @@ const SECTORS: [&str; 8] = [
 /// On a north-up map +Z points down and +X points right.
 #[derive(Clone, Copy)]
 pub(super) struct Bearing {
-    unit: Screen,
+    pub(super) unit: Screen,
     pub(super) label: &'static str,
 }
 
@@ -51,19 +51,19 @@ impl Bearing {
             label: SECTORS[sector.rem_euclid(8) as usize],
         }
     }
+}
 
-    pub(super) fn compass(self, cx: &App) -> AnyElement {
-        let ink = cx.theme().foreground;
-        canvas(
-            |_, _, _| {},
-            move |bounds, (), window, _| {
-                arrow(window, bounds.center(), self.unit, 7., ink);
-            },
-        )
-        .size_4()
-        .flex_shrink_0()
-        .into_any_element()
-    }
+pub(super) fn compass(unit: Screen, cx: &App) -> AnyElement {
+    let ink = cx.theme().foreground;
+    canvas(
+        |_, _, _| {},
+        move |bounds, (), window, _| {
+            arrow(window, bounds.center(), unit, 7., ink);
+        },
+    )
+    .size_4()
+    .flex_shrink_0()
+    .into_any_element()
 }
 
 fn arrow(window: &mut Window, at: Screen, unit: Screen, radius: f32, color: Hsla) {

@@ -18,7 +18,10 @@ impl SeedMap {
         let label = if busy {
             tr(cx, "seed-map.pack.loading").to_owned()
         } else if let Some(packs) = active {
-            tr(cx, "seed-map.pack.count").replace("{count}", &packs.names().len().to_string())
+            match packs.names().len() {
+                0 => tr(cx, "seed-map.pack.saved-generator").to_owned(),
+                count => tr(cx, "seed-map.pack.count").replace("{count}", &count.to_string()),
+            }
         } else {
             tr(cx, "seed-map.pack.title").to_owned()
         };

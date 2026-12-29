@@ -63,6 +63,7 @@ mod profiles;
 mod rows;
 #[path = "seed_map/canvas/rulers.rs"]
 mod rulers;
+mod session;
 #[path = "seed_map/overlays/settings.rs"]
 mod settings;
 #[path = "seed_map/canvas/sharp.rs"]
@@ -186,6 +187,16 @@ enum Pick {
     Ore(ores::Hit),
 }
 
+fn query_message(error: axlauncher_core::desktop::seed_map::QueryError) -> &'static str {
+    use axlauncher_core::desktop::seed_map::QueryError;
+    match error {
+        QueryError::InvalidInput => "seed-map.query.invalid-input",
+        QueryError::Unavailable => "seed-map.query.unavailable",
+        QueryError::MissingLoot => "seed-map.query.missing-loot",
+        QueryError::InvalidReply => "seed-map.query.invalid-reply",
+    }
+}
+
 impl SeedMap {
     /// Whether the split shows a side pane: structure details or area analysis.
     fn side_open(&self) -> bool {
@@ -302,39 +313,6 @@ impl SeedMap {
         }
     }
 
-    pub(super) fn open(&mut self, root: Option<DataRoot>, cx: &mut Context<'_, Self>) {
-        self.root = root;
-        self.hold_workers();
-        self.load_history(cx);
-        self.load_icons(cx);
-        if self.surface_mode == Mode::Ores || self.side_open() {
-            self.load_items(cx);
-        }
-        if self.world.is_none() || self.error.is_some() {
-            self.generate(cx);
-        } else {
-            self.refresh(cx);
-        }
-    }
-
-    pub(super) fn close(&mut self, cx: &mut Context<'_, Self>) {
-        self.chrome.nearby = panels::Nearby::default();
-        self.cancel_analysis(cx);
-        self.packs.loading = None;
-        self.root = None;
-        self.underground = None;
-        self.layouts = layouts::MapLayouts::default();
-        self.leases.clear();
-        self.tiles.clear(cx);
-        self.request_sharp(cx);
-        self.ores.release();
-        self.release_items(cx);
-        self.release_icons(cx);
-        self.drag = None;
-        self.pointer = None;
-        self.motion = None;
-    }
-
     fn generate(&mut self, cx: &mut Context<'_, Self>) {
         self.fit_packs(cx);
         self.fit_dimension(cx);
@@ -376,7 +354,9 @@ impl SeedMap {
         if self.root.is_some() {
             self.error = None;
         }
+        // A search belongs to one generator, independent of visible layers.
         if !previous.is_some_and(|old| old.same_ores(world)) {
+            self.chrome.nearby.close();
             self.motion = None;
         }
         self.apply_tint(cx);

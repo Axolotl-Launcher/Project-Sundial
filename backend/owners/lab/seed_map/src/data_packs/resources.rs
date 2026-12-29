@@ -7,6 +7,8 @@
 mod templates;
 
 use super::{invalid, overlays};
+use axlauncher_attributes::compat;
+use axlauncher_worker::seed_map::MAX_SNAPSHOT_BYTES;
 use serde_json::{Map, Value};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -38,8 +40,6 @@ const MAX_TEMPLATE_NBT_BYTES: usize = 32 * MIB;
 const MAX_JSON_BYTES: usize = 32 * MIB;
 /// Total uncompressed byte budget for structure start templates.
 const MAX_TEMPLATE_BYTES: usize = 192 * MIB;
-/// Maximum serialized world generation snapshot sent to a worker.
-const MAX_SNAPSHOT_BYTES: usize = 12 * MIB;
 
 const REGISTRIES: &[&str] = &[
     "worldgen/biome/",
@@ -57,6 +57,18 @@ const REGISTRIES: &[&str] = &[
 
 type Layer = Map<String, Value>;
 type Templates = BTreeMap<String, (usize, String)>;
+
+#[compat(
+    reason = "Java data packs before 1.21 use the plural structures folder",
+    remove_when = "Seed maps no longer support data packs before Java 1.21"
+)]
+fn template_registry(version: i32) -> &'static str {
+    if version >= 12101 {
+        "structure"
+    } else {
+        "structures"
+    }
+}
 
 enum Source {
     Folder(PathBuf),
@@ -215,14 +227,10 @@ impl Inputs {
     }
 
     fn read_templates(&mut self, version: i32) -> io::Result<()> {
-        let registry = if version >= 12101 {
-            "structure"
-        } else {
-            "structures"
-        };
+        let registry = template_registry(version);
         let mut layer = Layer::new();
         let mut budget = MAX_TEMPLATE_BYTES;
-        let files = roots(&self.layers, registry)
+        let files = roots(&self.layers, registry, self.templates.keys())
             .into_iter()
             .filter_map(|(key, named)| {
                 let entry = self.templates.get(&key)?;
@@ -256,10 +264,10 @@ impl Inputs {
     }
 
     fn snapshot(mut self, version: i32, dimensions: Option<Value>) -> io::Result<Option<Value>> {
-        if self.layers.is_empty() {
+        self.read_templates(version)?;
+        if self.layers.is_empty() && dimensions.is_none() {
             return Ok(None);
         }
-        self.read_templates(version)?;
         let mut data = Value::Object(Map::new());
         data["packs"] = Value::Array(self.layers.into_iter().map(Value::Object).collect());
         if let Some(dimensions) = dimensions {

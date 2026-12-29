@@ -180,3 +180,29 @@ fn saved_file_pack_names_are_single_components() {
         assert!(enabled_paths(dir.path(), &[name.into()]).is_err(), "{name}");
     }
 }
+
+#[test]
+fn large_biomes_survives_both_legacy_save_formats() {
+    let folder = tempfile::tempdir().unwrap();
+    write_level(
+        folder.path(),
+        nbt!({"DataVersion":2230_i32,"RandomSeed":12345_i64,"generatorName":"largeBiomes"}),
+    );
+    assert!(read_world(folder.path()).unwrap().large_biomes);
+    for flag in [0_i8, 1_i8] {
+        write_level(
+            folder.path(),
+            nbt!({
+                "DataVersion": 2730_i32,
+                "WorldGenSettings": {
+                    "seed":12345_i64,
+                    "dimensions":{"minecraft:overworld":{"generator":{
+                        "settings":"minecraft:overworld",
+                        "biome_source":{"type":"minecraft:vanilla_layered","large_biomes":flag}
+                    }}}
+                }
+            }),
+        );
+        assert_eq!(read_world(folder.path()).unwrap().large_biomes, flag == 1);
+    }
+}

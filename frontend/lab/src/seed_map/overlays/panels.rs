@@ -5,9 +5,10 @@
 
 use super::{Feature, Marker, SeedMap, features};
 use crate::picker::{OptionLabel, Picker};
-use axlauncher_core::desktop::seed_map::discovery::NearbySearch;
+use axlauncher_core::desktop::seed_map::{QueryError, discovery::NearbySearch};
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{App, Div, Pixels, Point, SurfaceLevels, Task, Window, div, px};
+use axlauncher_ui::{App, Div, Pixels, Point, SharedString, SurfaceLevels, Task, Window, div, px};
+use std::cell::OnceCell;
 
 /// Map surface toggles that do not change the generated world.
 #[derive(Default)]
@@ -22,6 +23,15 @@ pub(super) struct Chrome {
     pub(super) measuring: bool,
 }
 
+/// Cached presentation data, rebuilt only when results or language change.
+pub(super) struct NearbyRow {
+    pub(super) marker: Marker,
+    pub(super) direction: Point<Pixels>,
+    pub(super) at: SharedString,
+    pub(super) bearing: SharedString,
+    pub(super) description: SharedString,
+}
+
 #[derive(Default)]
 pub(super) struct Nearby {
     pub(super) open: bool,
@@ -31,9 +41,10 @@ pub(super) struct Nearby {
     pub(super) radius: Option<usize>,
     pub(super) origin: [i32; 2],
     pub(super) hits: Vec<Marker>,
+    pub(super) rows: OnceCell<Vec<NearbyRow>>,
     pub(super) preview: Option<Marker>,
     pub(super) progress: Option<(usize, usize)>,
-    pub(super) failed: bool,
+    pub(super) error: Option<QueryError>,
     pub(super) generation: u64,
     pub(super) task: Option<Task<()>>,
 }
@@ -53,12 +64,20 @@ impl Nearby {
 
     pub(super) fn close(&mut self) {
         self.open = false;
+        self.reset_results();
+    }
+
+    pub(super) fn reset_results(&mut self) {
         self.cancel();
+        self.hits.clear();
+        self.progress = None;
+        self.error = None;
     }
 
     pub(super) fn cancel(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.task = None;
+        self.rows.take();
         self.preview = None;
     }
 
@@ -77,20 +96,31 @@ impl Nearby {
         false
     }
 
-    pub(super) fn update(&mut self, generation: u64, query: &NearbySearch, failed: bool) -> bool {
+    pub(super) fn update(
+        &mut self,
+        generation: u64,
+        query: &NearbySearch,
+        error: Option<QueryError>,
+    ) -> bool {
         if !self.open || self.generation != generation {
             return false;
         }
-        self.failed = failed;
-        self.hits = query.hits().to_vec();
+        self.error = error;
+        if self.hits != query.hits() {
+            self.rows.take();
+            self.hits.clear();
+            self.hits.extend_from_slice(query.hits());
+        }
         self.preview = self.preview.filter(|m| self.hits.contains(m));
-        self.progress = (!failed && query.next_region().is_some()).then(|| query.progress());
+        self.progress =
+            (error.is_none() && query.next_region().is_some()).then(|| query.progress());
         true
     }
 }
 
 impl SeedMap {
-    pub(super) fn refresh_nearby_labels(&self, window: &mut Window, cx: &mut App) {
+    pub(super) fn refresh_nearby_labels(&mut self, window: &mut Window, cx: &mut App) {
+        self.chrome.nearby.rows.take();
         let Some(picker) = &self.chrome.nearby.picker else {
             return;
         };

@@ -104,10 +104,8 @@ fn ruins(root: &Path) {
 fn probe(data: &DataRoot, packs: Arc<DataPacks>, world: World, kind: Feature) {
     let renderer = Renderer::acquire(1).unwrap().with_data_packs(Some(packs));
     let mut search = NearbySearch::new(kind, [0; 2], 1024);
-    while let Some(region) = search.next_region() {
-        let starts =
-            run(renderer.structures_in(data, world, region, search.bounds(), &[kind])).unwrap();
-        search.accept(&starts);
+    while search.next_region().is_some() {
+        run(renderer.scan_nearby(data, world, &mut search)).unwrap();
     }
     assert_eq!(search.hits()[0].at, [-224, 528]);
     assert_eq!(search.hits()[1].at, [256, 608]);
@@ -277,7 +275,57 @@ fn other_dimensions(data: &DataRoot, base: &DataPacks) {
     }
 }
 
+// A replacement set is enumerated by the native pack engine, even when its
+// namespace is minecraft and the old vanilla config is Overworld-only.
+fn relocated_pyramids(data: &DataRoot) {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    write(
+        root,
+        "pack.mcmeta",
+        json!({"pack":{"min_format":129,"max_format":129}}),
+    );
+    write(
+        root,
+        "data/minecraft/dimension/the_nether.json",
+        json!({"generator":{
+            "type":"minecraft:noise", "settings":"minecraft:nether",
+            "biome_source":{"type":"minecraft:fixed","biome":"minecraft:crimson_forest"}
+        }}),
+    );
+    write(
+        root,
+        "data/minecraft/worldgen/structure/desert_pyramid.json",
+        json!({
+            "type":"minecraft:jigsaw", "biomes":"minecraft:crimson_forest",
+            "start_pool":"minecraft:bastion/starts", "start_height":{"absolute":32}
+        }),
+    );
+    write(
+        root,
+        "data/minecraft/worldgen/structure_set/desert_pyramids.json",
+        json!({
+            "placement":{"type":"minecraft:random_spread","spacing":2,"separation":1,"salt":1},
+            "structures":[{"structure":"minecraft:desert_pyramid","weight":1}]
+        }),
+    );
+    let packs = run(add_data_pack(data, None, root.to_owned(), "26.4", false)).unwrap();
+    let kind = packs.features(Dimension::Nether).next().unwrap();
+    assert_eq!(
+        packs.structure(kind).unwrap().name,
+        "minecraft:desert_pyramid"
+    );
+    let renderer = Renderer::acquire(1).unwrap().with_data_packs(Some(packs));
+    let world = World::new("12345", "26.4", Dimension::Nether, 64).unwrap();
+    let starts =
+        run(renderer.structures_in(data, world, REGION, [[-256, 0], [-193, 63]], &[kind])).unwrap();
+    let mut points = starts.iter().map(|m| m.at).collect::<Vec<_>>();
+    points.sort_unstable();
+    assert_eq!(points, [[-256, 0], [-256, 32], [-224, 0], [-224, 32]]);
+}
+
 pub(super) fn verify(data: &DataRoot) {
+    relocated_pyramids(data);
     let folder = tempfile::tempdir().unwrap();
     biomes(folder.path());
     ruins(folder.path());

@@ -1915,13 +1915,6 @@ value = "512"
 summary = "Maximum byte length of a relative data pack path."
 
 [[parameter]]
-name = "MAX_SNAPSHOT_BYTES"
-owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
-kind = "number"
-value = "12 * MIB"
-summary = "Maximum serialized world generation snapshot sent to a worker."
-
-[[parameter]]
 name = "MAX_TEMPLATE_BYTES"
 owner = "backend/owners/lab/seed_map/src/data_packs/resources.rs"
 kind = "number"
@@ -3343,6 +3336,13 @@ value = "Duration::from_secs(1)"
 summary = "Diagnostics timeout for the worker host client."
 
 [[parameter]]
+name = "REQUEST_TIMEOUT"
+owner = "backend/workers/host/src/client/lifetime.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Maximum queue and execution time for a seed map request before the lane drains."
+
+[[parameter]]
 name = "STOP_TIMEOUT"
 owner = "backend/workers/host/src/client/lifetime.rs"
 kind = "duration"
@@ -3358,10 +3358,17 @@ summary = "Wait interval of the worker host client."
 
 [[parameter]]
 name = "MAX_FRAME"
-owner = "backend/workers/host/src/protocol.rs"
+owner = "backend/workers/host/src/limits.rs"
 kind = "number"
 value = "16 * 1024 * 1024"
 summary = "Maximum frame bytes of the worker protocol."
+
+[[parameter]]
+name = "MAX_SNAPSHOT_BYTES"
+owner = "backend/workers/host/src/limits.rs"
+kind = "number"
+value = "12 * 1024 * 1024"
+summary = "Maximum serialized world generation snapshot sent to a worker."
 
 [[parameter]]
 name = "OPTIONAL_PAGE_SIZE"
@@ -4139,6 +4146,13 @@ owner = "frontend/lab/src/seed_map/navigation/area.rs"
 kind = "number"
 value = "4."
 summary = "A drag must travel this far before it selects an area instead of opening the marker draft."
+
+[[parameter]]
+name = "PASTE_LIMIT"
+owner = "frontend/lab/src/seed_map/navigation/coordinates/parse.rs"
+kind = "number"
+value = "512"
+summary = "Maximum bytes in a trimmed coordinate pair or teleport command."
 
 [[parameter]]
 name = "WHEEL_LIMIT"

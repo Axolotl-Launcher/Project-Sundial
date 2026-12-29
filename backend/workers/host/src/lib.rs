@@ -4,6 +4,7 @@ mod bootstrap;
 mod client;
 #[path = "workers/dns.rs"]
 mod dns;
+mod limits;
 mod native;
 mod process;
 mod protocol;

@@ -9,7 +9,7 @@ use crate::seed_map::items::Items;
 use axlauncher_core::desktop::{
     data::DataRoot,
     seed_map::{
-        Marker, Renderer, World,
+        Marker, QueryError, Renderer, World,
         discovery::{Rect, contains, discovery_regions},
         structure::{
             Container, Insight,
@@ -53,7 +53,7 @@ pub(in crate::seed_map) struct Tally {
 /// One structure's facts and the loot of its containers inside the area.
 struct Read {
     insight: Insight,
-    loot: Vec<(Container, Result<Loot, String>)>,
+    loot: Vec<(Container, Result<Loot, QueryError>)>,
 }
 
 #[derive(Clone)]
@@ -72,8 +72,8 @@ fn padded([min, max]: Rect) -> Rect {
     ]
 }
 
-async fn read(source: Source, marker: Marker, budget: usize) -> Result<Read, String> {
-    let renderer = Renderer::acquire(0).map_err(|error| format!("{error:?}"))?;
+async fn read(source: Source, marker: Marker, budget: usize) -> Result<Read, QueryError> {
+    let renderer = Renderer::acquire(0)?;
     let insight = renderer.insight(&source.root, source.world, marker).await?;
     let inside = insight
         .containers()
@@ -93,7 +93,7 @@ async fn region_markers(
     kinds: Vec<axlauncher_core::desktop::seed_map::Feature>,
     region: axlauncher_core::desktop::seed_map::Region,
     bounds: Rect,
-) -> Result<Vec<Marker>, axlauncher_core::desktop::seed_map::InvalidSlice> {
+) -> Result<Vec<Marker>, QueryError> {
     Renderer::acquire(0)?
         .with_data_packs(source.packs)
         .structures_in(&source.root, source.world, region, bounds, &kinds)
@@ -205,7 +205,7 @@ impl AreaPanel {
     fn discovered(
         &mut self,
         generation: u64,
-        markers: &Result<Vec<Marker>, axlauncher_core::desktop::seed_map::InvalidSlice>,
+        markers: &Result<Vec<Marker>, QueryError>,
         cx: &mut Context<'_, Self>,
     ) -> bool {
         if generation != self.generation {
@@ -246,7 +246,7 @@ impl AreaPanel {
         &mut self,
         generation: u64,
         marker: Marker,
-        result: Result<Read, String>,
+        result: Result<Read, QueryError>,
         cx: &mut Context<'_, Self>,
     ) -> bool {
         if generation != self.generation {
@@ -261,7 +261,7 @@ impl AreaPanel {
         match result {
             Ok(read) => tally.add(self.rect, marker, read, &catalog, cx),
             Err(error) => {
-                tracing::debug!(%error, "Could not read structure loot");
+                tracing::debug!(error_kind = error.kind(), "Could not read structure loot");
                 tally.failed += 1;
             }
         }
@@ -314,7 +314,7 @@ impl Tally {
     fn add_container(
         &mut self,
         found: Found,
-        loot: Result<Loot, String>,
+        loot: Result<Loot, QueryError>,
         query: &str,
         catalog: &Items,
         cx: &axlauncher_ui::App,

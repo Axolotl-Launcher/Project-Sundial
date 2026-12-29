@@ -7,12 +7,11 @@ use super::{Marker, SeedMap};
 use crate::seed_map::features;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Bounds, Context, Label, Pixels, SurfaceLevels, Window, div, img,
-    point, px, quiet_tooltip, size,
+    ActiveTheme, AnyElement, Bounds, COMPACT_INLINE_GAP as GAP, COMPACT_TEXT, Context, Label,
+    Pixels, SharedString, SurfaceLevels, Window, div, img, point, px, quiet_tooltip, size,
 };
 
 const SIDE: Pixels = px(32.);
-const GAP: Pixels = px(6.);
 const NAME_SPAN: Pixels = px(122.);
 
 type Rect = Bounds<Pixels>;
@@ -47,22 +46,29 @@ fn place(target: Rect, width: Pixels, area: Rect, occupied: &[Rect]) -> Option<R
             && rect.origin.y >= area.origin.y
             && end.x <= limit.x
             && end.y <= limit.y
-            && !occupied.iter().any(|b| b.intersects(&rect.dilate(px(3.))))
+            && !occupied
+                .iter()
+                .any(|b| b.intersects(&rect.dilate(GAP / 2.)))
     })
 }
 
 fn label_width(title: &'static str, window: &Window) -> Pixels {
-    let run = window.text_style().to_run(title.len());
+    let mut run = window.text_style().to_run(title.len());
+    run.font.weight = axlauncher_ui::FontWeight::SEMIBOLD;
     let text = window
         .text_system()
-        .shape_line(title.into(), px(13.), &[run], None);
+        .shape_line(title.into(), COMPACT_TEXT, &[run], None);
     (text.width + px(48.)).min(px(220.))
 }
 
 impl SeedMap {
     pub(in crate::seed_map) fn annotation_area(&self) -> Rect {
         let bounds = self.camera.bounds;
-        let top = if self.short_map() { px(66.) } else { px(34.) };
+        let top = if self.short_map() {
+            px(66.)
+        } else {
+            axlauncher_ui::COMPACT_BUTTON_HEIGHT
+        };
         let side = if self.short_map() { px(12.) } else { px(64.) };
         let bottom = if self.show_bottom_bar() {
             px(78.)
@@ -133,7 +139,8 @@ impl SeedMap {
                 let icon = || site.projected.then(|| try_width(SIDE)).flatten();
                 let rect = full.or_else(icon)?;
                 occupied.push(rect);
-                Some(self.badge(&site, rect, label, cx))
+                let title = self.layouts.titles.get(&site.marker)?;
+                Some(self.badge(&site, rect, label, title.clone(), cx))
             })
             .collect()
     }
@@ -143,6 +150,7 @@ impl SeedMap {
         site: &Site,
         rect: Rect,
         label: &'static str,
+        title: SharedString,
         cx: &Context<'_, Self>,
     ) -> AnyElement {
         let surfaces = SurfaceLevels::current(cx);
@@ -150,7 +158,6 @@ impl SeedMap {
         let [x, z] = marker.at;
         let origin = rect.origin - self.camera.bounds.origin;
         let id = (u64::from(x as u32) << 32) | u64::from(z as u32);
-        let title = format!("{label} · X {x}, Z {z}");
         let icon = self
             .icons
             .get(marker)
@@ -172,7 +179,7 @@ impl SeedMap {
             .border_color(surfaces.border)
             .bg(surfaces.overlay)
             .shadow_sm()
-            .text_xs()
+            .text_size(COMPACT_TEXT)
             .font_weight(axlauncher_ui::FontWeight::SEMIBOLD)
             .cursor_pointer()
             .hover(|b| b.bg(surfaces.raised))

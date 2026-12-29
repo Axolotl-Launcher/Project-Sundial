@@ -3,7 +3,10 @@
 
 //! Structure starts inside a block rectangle, found through marker-only map queries.
 
-use super::{DataDir, Feature, InvalidSlice, Layers, Marker, Region, Renderer, TILE_SIZE, World};
+use super::{
+    DataDir, Feature, Layers, Marker, Region, Renderer, TILE_SIZE, World,
+    query::{Query, QueryError},
+};
 
 mod nearby;
 pub use nearby::{NEARBY_RADII, NearbySearch};
@@ -36,6 +39,18 @@ pub fn contains([min, max]: Rect, [x, z]: [i32; 2]) -> bool {
 }
 
 impl Renderer {
+    /// Advance the caller's search by a single region.
+    pub async fn scan_nearby(
+        &self,
+        root: &DataDir,
+        world: World,
+        search: &mut NearbySearch,
+    ) -> Result<(), QueryError> {
+        search
+            .scan(&self.0, root, world, self.snapshot(world)?)
+            .await
+    }
+
     /// Starts of `kinds` in one discovery region that fall inside `rect`.
     pub async fn structures_in(
         &self,
@@ -44,22 +59,26 @@ impl Renderer {
         region: Region,
         rect: Rect,
         kinds: &[Feature],
-    ) -> Result<Vec<Marker>, InvalidSlice> {
+    ) -> Result<Vec<Marker>, QueryError> {
         let mut layers = Layers::default();
         for &kind in kinds {
             layers.set(kind, true);
         }
         let world = world.with_layers(layers);
-        let pack_structure = match kinds {
-            [Feature::DataPack(index)] => Some(*index),
-            _ => None,
-        };
-        let markers = self
-            .markers_for(root, world, region, pack_structure)
-            .await?;
-        Ok(markers
-            .into_iter()
-            .filter(|marker| kinds.contains(&marker.kind) && contains(rect, marker.at))
-            .collect())
+        let snapshot = self.snapshot(world)?;
+        let query = Query::start("seed_map.structures_in");
+        let markers = super::query_markers(
+            &self.0,
+            root,
+            world,
+            region,
+            kinds,
+            snapshot,
+            Some(&query.scope),
+        )
+        .await;
+        let mut markers = query.resolve(markers.map_err(QueryError::from))?;
+        markers.retain(|marker| kinds.contains(&marker.kind) && contains(rect, marker.at));
+        Ok(markers)
     }
 }

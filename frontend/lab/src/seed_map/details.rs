@@ -9,6 +9,7 @@ mod frame;
 mod interaction;
 pub(super) mod labels;
 mod landmarks;
+mod loading;
 mod loot;
 pub(super) use loot::matches_item;
 mod orientation;
@@ -20,7 +21,7 @@ mod view;
 use super::SeedMap;
 use axlauncher_core::desktop::{
     data::DataRoot,
-    seed_map::{Layout, Marker, Renderer, World},
+    seed_map::{Layout, Marker, QueryError, World},
 };
 use axlauncher_ui::{
     App, AppContext, Context, Entity, EventEmitter, InputState, Pixels, SliderState, Task, Window,
@@ -68,7 +69,7 @@ pub(super) struct Inspector {
     marker: Marker,
     /// Stable container ID for an inspector opened from a live area search.
     area_source: Option<u32>,
-    /// Absent only in tests that never query the engine.
+    /// Absent while the map is closed and in tests without a worker.
     source: Option<(DataRoot, World)>,
     tab: Tab,
     capabilities_open: bool,
@@ -82,7 +83,9 @@ pub(super) struct Inspector {
     /// Width of the fitted preview when it occupies the entire map workspace.
     expanded_width: Option<Pixels>,
     compact: bool,
-    error: Option<String>,
+    error: Option<QueryError>,
+    loading: Option<Task<()>>,
+    restoring: bool,
     orbit: Orbit,
     slice: Option<Entity<SliderState>>,
     drag: Option<interaction::Drag>,
@@ -227,20 +230,9 @@ impl Inspector {
         world: World,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let (job_root, job_world) = (root.clone(), world);
-        let job = cx.background_spawn(async move {
-            Renderer::acquire(0)
-                .map_err(|e| format!("{e:?}"))?
-                .structure(&job_root, job_world, marker)
-                .await
-        });
-        cx.spawn(async move |view, cx| {
-            let result = job.await;
-            view.update(cx, |panel, cx| panel.loaded(result, cx))
-                .unwrap_or_else(|error| tracing::debug!(%error,"Structure inspector closed"));
-        })
-        .detach();
-        Self::pending(inputs, marker, area_source, Some((root, world)), cx)
+        let mut panel = Self::pending(inputs, marker, area_source, None, cx);
+        panel.resume(root, world, cx);
+        panel
     }
 
     fn pending(
@@ -268,6 +260,8 @@ impl Inspector {
             expanded_width: None,
             compact: false,
             error: None,
+            loading: None,
+            restoring: false,
             orbit: Orbit::for_structure(marker.kind),
             slice: None,
             drag: None,
@@ -275,21 +269,6 @@ impl Inspector {
             frame: None,
             rendering: None,
         }
-    }
-
-    fn loaded(&mut self, result: Result<Layout, String>, cx: &mut Context<'_, Self>) {
-        match result {
-            Ok(layout) => self.install_layout(layout, cx),
-            Err(error) => self.error = Some(error),
-        }
-        let source = self.area_source;
-        match source {
-            Some(id) if self.align_container(id, cx) => self.tab = Tab::Layout,
-            Some(_) => self.tab = Tab::Loot,
-            None if self.tab == Tab::Loot => self.load_loot(cx),
-            None => {}
-        }
-        self.redraw(cx);
     }
 
     fn set_focus(&mut self, index: Option<usize>, window: &mut Window, cx: &mut Context<'_, Self>) {

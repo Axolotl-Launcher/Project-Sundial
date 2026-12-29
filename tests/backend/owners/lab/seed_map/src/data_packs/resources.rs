@@ -246,3 +246,47 @@ fn symlinked_packs_and_resources_are_rejected() {
     std::os::unix::fs::symlink(dir.path(), pack.join("data")).unwrap();
     assert!(read(&[pack], 260400, None).is_err());
 }
+
+#[test]
+fn saved_dimensions_do_not_require_a_worldgen_resource_layer() {
+    let dir = tempfile::tempdir().unwrap();
+    put(dir.path(), "pack.mcmeta", &json!({}));
+    put(dir.path(), "data/demo/recipe/stone.json", &json!({}));
+    let dimensions = json!({"minecraft:overworld":{"generator":{
+        "type":"minecraft:noise","settings":"minecraft:overworld",
+        "biome_source":{"type":"minecraft:fixed","biome":"minecraft:desert"}
+    }}});
+    for paths in [vec![], vec![dir.path().to_owned()]] {
+        let input = read(&paths, 260400, Some(dimensions.clone()))
+            .unwrap()
+            .unwrap();
+        assert_eq!(input["dimensions"], dimensions);
+        assert_eq!(input["packs"], json!([]));
+    }
+}
+
+#[test]
+fn a_vanilla_start_can_be_replaced_by_nbt_alone() {
+    let temp = tempfile::tempdir().unwrap();
+    let tower = fastnbt::to_bytes(&nbt!({"size":[33_i32,13_i32,33_i32]})).unwrap();
+    for (version, registry) in [(12006, "structures"), (260400, "structure")] {
+        let path = temp.path().join(format!("tower-{version}.zip"));
+        let key = format!("data/minecraft/{registry}/trail_ruins/tower/tower_1.nbt");
+        archive(&path, &[("pack.mcmeta", b"{}"), (&key, &tower)]);
+        let data = read(&[path], version, None).unwrap().unwrap();
+        assert_eq!(data["packs"][0][&key], json!([33, 13, 33]));
+    }
+}
+
+#[test]
+fn legacy_overlay_ranges_include_both_endpoints() {
+    for formats in [
+        json!(48),
+        json!([41, 48]),
+        json!({"min_inclusive":48,"max_inclusive":57}),
+    ] {
+        let meta = json!({"overlays":{"entries":[{"formats":formats,"directory":"patch"}]}});
+        assert_eq!(overlays::active_roots(&meta, 12101).unwrap(), ["", "patch"]);
+        assert_eq!(overlays::active_roots(&meta, 260400).unwrap(), [""]);
+    }
+}

@@ -80,7 +80,32 @@ fn vanilla_root(key: &str) -> Option<bool> {
     }
 }
 
-pub(super) fn roots(layers: &[Layer], registry: &str) -> BTreeMap<String, bool> {
+// Only load vanilla start templates here. A pack may replace their NBT
+// without defining a pool or structure of its own.
+fn builtin_template(name: &str) -> Option<bool> {
+    match name {
+        "bastion/units/air_base"
+        | "bastion/hoglin_stable/air_base"
+        | "bastion/treasure/big_air_full"
+        | "bastion/bridge/starting_pieces/entrance_base"
+        | "pillager_outpost/base_plate" => Some(false),
+        _ if name.starts_with("ancient_city/city_center/city_center_") => Some(true),
+        _ if name.starts_with("village/") && name.contains("/town_centers/") => Some(false),
+        _ if name.starts_with("trial_chambers/corridor/end_")
+            || name.starts_with("trail_ruins/tower/tower_")
+            || name.starts_with("abandoned_camp/tent/") =>
+        {
+            Some(false)
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn roots<'a>(
+    layers: &[Layer],
+    registry: &str,
+    templates: impl Iterator<Item = &'a String>,
+) -> BTreeMap<String, bool> {
     // Only the highest-priority definition of a structure or pool is active.
     let active: BTreeMap<_, _> = layers.iter().flatten().collect();
     let mut pools = BTreeMap::<String, bool>::new();
@@ -98,6 +123,16 @@ pub(super) fn roots(layers: &[Layer], registry: &str) -> BTreeMap<String, bool> 
         *pools.entry(key).or_default() |= value["start_jigsaw_name"].is_string();
     }
     let mut names = BTreeMap::<String, bool>::new();
+    let prefix = format!("data/minecraft/{registry}/");
+    for key in templates {
+        if let Some(name) = key
+            .strip_prefix(&prefix)
+            .and_then(|s| s.strip_suffix(".nbt"))
+            && let Some(named) = builtin_template(name)
+        {
+            names.insert(key.clone(), named);
+        }
+    }
     for (key, named) in pools {
         let Some(elements) = active
             .get(&key)

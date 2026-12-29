@@ -2,17 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use crate::{
-    Feature,
-    structure::{ContainerKind, FixedItem},
-};
+use crate::structure::{ContainerKind, FixedItem};
 use serde_json::json;
-
-const TRAIL: Marker = Marker {
-    kind: Feature::TrailRuins,
-    at: [608, 32],
-    ship: None,
-};
 
 fn container(id: u32) -> Container {
     Container {
@@ -47,7 +38,7 @@ fn replies_stay_with_their_containers_even_with_fixed_and_missing_inputs() {
     let mut missing = container(2);
     missing.loot_seed = None;
     let containers = [container(0), fixed(1), missing, container(3)];
-    let rolls = containers.iter().map(|c| plan(TRAIL, c)).collect();
+    let rolls = containers.iter().map(plan).collect();
     let reply = json!([
         {"supported":true,"truncated":true,"items":[{"id":"coal","count":1},{"id":"coal","count":3}]},
         {"supported":false,"unresolvedTables":["test"]},
@@ -73,9 +64,9 @@ fn wrong_reply_length_and_transport_errors_leave_local_loot_usable() {
     for reply in [
         Ok(json!([{}])),
         Ok(json!([{}, {}, {}])),
-        Err("stopped".into()),
+        Err(QueryError::Unavailable),
     ] {
-        let rolls = containers.iter().map(|c| plan(TRAIL, c)).collect();
+        let rolls = containers.iter().map(plan).collect();
         let results = assemble(rolls, 2, reply);
         assert!(results[0].is_err());
         assert_eq!(results[1], Ok(fixed_loot(&containers[1])));
@@ -86,15 +77,21 @@ fn wrong_reply_length_and_transport_errors_leave_local_loot_usable() {
 #[test]
 fn preserves_the_full_unsigned_seed_and_rejects_invalid_or_unbounded_rows() {
     let mut c = container(0);
-    let Roll::Named { seed, .. } = plan(TRAIL, &c) else {
+    let Roll::Named { seed, .. } = plan(&c) else {
         panic!("expected a named table")
     };
     assert_eq!(seed, "18446744073709551615");
     for value in ["-1", "+2", "3.5", "18446744073709551616", ""] {
         c.loot_seed = Some(value.into());
-        assert!(matches!(plan(TRAIL, &c), Roll::Local(Err(_))));
+        assert!(matches!(
+            plan(&c),
+            Roll::Local(Err(QueryError::MissingLoot))
+        ));
     }
     c.loot_seed = Some("0".into());
     c.table = Some("x".repeat(257));
-    assert!(matches!(plan(TRAIL, &c), Roll::Local(Err(_))));
+    assert!(matches!(
+        plan(&c),
+        Roll::Local(Err(QueryError::MissingLoot))
+    ));
 }

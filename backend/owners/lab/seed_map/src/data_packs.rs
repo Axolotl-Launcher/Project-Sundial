@@ -7,7 +7,11 @@
 mod overlays;
 mod resources;
 
-use super::{Dimension, Feature, InvalidSlice, World, version_code};
+use super::{
+    Dimension, Feature, InvalidSlice, World,
+    query::{Query, QueryError},
+    version_code,
+};
 use axlauncher_storage::DataDir;
 use axlauncher_worker::seed_map::{PackSnapshot, Renderer as Worker};
 use serde::Deserialize;
@@ -200,21 +204,42 @@ async fn compile(
     large: bool,
     saved: SavedGenerator,
 ) -> Result<Option<Arc<DataPacks>>, String> {
+    let query = Query::start("seed_map.data_packs");
     let release = saved.resource_version(version);
-    let Some(contents) =
-        resources::read(paths, release, saved.dimensions.clone()).map_err(|e| e.to_string())?
-    else {
-        return Ok(None);
+    let contents = match resources::read(paths, release, saved.dimensions.clone()) {
+        Ok(Some(contents)) => contents,
+        Ok(None) => {
+            query.finish(None);
+            return Ok(None);
+        }
+        Err(error) => {
+            query.finish(Some(QueryError::InvalidInput));
+            return Err(error.to_string());
+        }
     };
-    let (snapshot, metadata) = Worker::acquire(0)?
-        .prepare_pack(root, version, i32::from(large), contents)
-        .await?;
+    let prepared = match Worker::acquire(0) {
+        Ok(worker) => {
+            worker
+                .prepare_pack(root, version, i32::from(large), contents, &query.scope)
+                .await
+        }
+        Err(error) => Err(error),
+    };
+    let (snapshot, metadata) = match prepared {
+        Ok(pair) => pair,
+        Err(error) => {
+            query.finish(Some(QueryError::Unavailable));
+            return Err(error);
+        }
+    };
+    let catalog = serde_json::from_value(metadata);
+    query.finish(catalog.as_ref().err().map(|_| QueryError::InvalidReply));
     Ok(Some(Arc::new(DataPacks {
         paths: paths.to_vec(),
         saved,
         version,
         large,
         snapshot,
-        catalog: serde_json::from_value(metadata).map_err(|e| e.to_string())?,
+        catalog: catalog.map_err(|e| e.to_string())?,
     })))
 }

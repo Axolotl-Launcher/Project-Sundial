@@ -9,7 +9,7 @@ use super::{
     rotate,
 };
 use serde::Deserialize;
-use std::{collections::HashMap, sync::OnceLock};
+use std::collections::HashMap;
 use xz2::read::XzDecoder;
 
 #[derive(Deserialize)]
@@ -28,16 +28,13 @@ struct Snapshot {
     runs: Vec<(u32, u16)>,
 }
 
-fn pack() -> Result<&'static Pack, String> {
-    static PACK: OnceLock<Result<Pack, String>> = OnceLock::new();
-    PACK.get_or_init(|| {
-        let mut bytes = Vec::new();
-        std::io::Read::read_to_end(&mut XzDecoder::new(super::assets::JIGSAW), &mut bytes)
-            .map_err(|e| e.to_string())?;
-        serde_json::from_slice(&bytes).map_err(|e| e.to_string())
-    })
-    .as_ref()
-    .map_err(Clone::clone)
+// Only a full 3D preview needs templates. The finished layout owns its
+// blocks, so release the decoded data before returning to the map.
+fn pack() -> Result<Pack, String> {
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut XzDecoder::new(super::assets::JIGSAW), &mut bytes)
+        .map_err(|e| e.to_string())?;
+    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
 }
 
 pub(super) fn bounds(native: &Native) -> Result<Vec<Part>, String> {
@@ -57,7 +54,7 @@ pub(super) fn bounds(native: &Native) -> Result<Vec<Part>, String> {
 pub(super) fn assemble(native: Native, version: i32) -> Result<Layout, String> {
     let parts = bounds(&native)?;
     let mut scene = Scene::default();
-    let pack = pack()?;
+    let pack = &pack()?;
     // As in the worker, the bare 1.16 label denotes 1.16.5, not 1.16.1.
     let version = if version == 11600 { 11605 } else { version };
     for piece in &native.pieces {

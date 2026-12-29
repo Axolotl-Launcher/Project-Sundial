@@ -85,6 +85,8 @@ struct LevelData {
     /// Java 1.15 and earlier.
     #[serde(rename = "RandomSeed")]
     random_seed: Option<i64>,
+    #[serde(rename = "generatorName")]
+    generator_name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -103,6 +105,15 @@ struct PackConfig {
 struct Seeded {
     seed: Option<i64>,
     dimensions: Option<serde_json::Value>,
+}
+
+impl Seeded {
+    fn overworld_generator(&self) -> Option<&serde_json::Value> {
+        self.dimensions
+            .as_ref()?
+            .get("minecraft:overworld")?
+            .get("generator")
+    }
 }
 
 #[derive(Deserialize)]
@@ -141,11 +152,21 @@ fn decode_metadata<T: DeserializeOwned>(file: File) -> io::Result<T> {
 }
 
 #[compat(
-    reason = "Java 1.15 and earlier world metadata stores the seed in RandomSeed",
-    remove_when = "World import support for Java 1.15 and earlier is removed"
+    reason = "Java through 1.15 uses RandomSeed and generatorName, then 1.16 and 1.17 use biome_source.large_biomes",
+    remove_when = "World import support for versions before Java 1.18 is removed"
 )]
-fn legacy_seed(data: &LevelData) -> Option<i64> {
-    data.random_seed
+fn legacy_settings(data: &LevelData) -> (Option<i64>, bool) {
+    let large = match data.settings.as_ref().and_then(Seeded::overworld_generator) {
+        Some(generator) => {
+            let flag = &generator["biome_source"]["large_biomes"];
+            flag.as_bool() == Some(true) || flag.as_i64() == Some(1)
+        }
+        None => data
+            .generator_name
+            .as_deref()
+            .is_some_and(|name| name.eq_ignore_ascii_case("largeBiomes")),
+    };
+    (data.random_seed, large)
 }
 
 /// Recent snapshots move world generation settings into their own file.
@@ -177,19 +198,22 @@ fn version_of(data: &LevelData) -> Option<&'static str> {
 /// Blocking read of `level.dat`; call from a background task.
 pub fn read_world(folder: &Path) -> io::Result<ImportedWorld> {
     let Level { mut data } = read_nbt(&ManagedFile::WorldLevelData.path(folder))?;
+    let (old_seed, old_large_biomes) = legacy_settings(&data);
     let mut settings = data.settings.take().unwrap_or_default();
-    if settings.seed.is_none() && legacy_seed(&data).is_none() {
+    if settings.seed.is_none() && old_seed.is_none() {
         settings = split_settings(folder)?.unwrap_or_default();
     }
     let seed = settings
         .seed
-        .or_else(|| legacy_seed(&data))
+        .or(old_seed)
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "The world has no seed"))?;
-    let large_biomes = settings.dimensions.as_ref().is_some_and(|dimensions| {
-        dimensions["minecraft:overworld"]["generator"]["settings"]
-            .as_str()
-            .is_some_and(|s| matches!(s, "minecraft:large_biomes" | "large_biomes"))
-    });
+    let large_biomes = old_large_biomes
+        || matches!(
+            settings
+                .overworld_generator()
+                .and_then(|g| g["settings"].as_str()),
+            Some("minecraft:large_biomes" | "large_biomes")
+        );
     let name = data
         .name
         .clone()
@@ -238,7 +262,7 @@ impl ImportedWorld {
         folder: &Path,
     ) -> Result<Option<Arc<DataPacks>>, String> {
         let paths = enabled_paths(folder, &self.enabled).map_err(|e| e.to_string())?;
-        if paths.is_empty() {
+        if paths.is_empty() && self.generator.dimensions.is_none() {
             return Ok(None);
         }
         let version = self

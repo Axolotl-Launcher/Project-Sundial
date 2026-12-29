@@ -22,18 +22,6 @@ pub(super) fn scale_text(scale: f64) -> String {
 }
 
 impl SeedMap {
-    pub(crate) fn refresh_language(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.refresh_configuration_labels(window, cx);
-        self.refresh_nearby_labels(window, cx);
-        cx.notify();
-        let Some(inspector) = &self.details else {
-            return;
-        };
-        inspector.update(cx, |inspector, cx| {
-            inspector.refresh_loot_labels(window, cx)
-        });
-    }
-
     fn subtitle(&self, cx: &App) -> String {
         let version = self
             .version

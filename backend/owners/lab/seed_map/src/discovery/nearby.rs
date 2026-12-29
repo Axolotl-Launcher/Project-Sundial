@@ -4,7 +4,11 @@
 //! Nearest starts in a fixed-radius disk, independent of loaded map tiles.
 
 use super::{Feature, Marker, Rect, Region, TILE_SIZE, contains};
-use crate::WORLD_LIMIT;
+use crate::{
+    DataDir, Layers, WORLD_LIMIT, World,
+    query::{Query, QueryError},
+    query_markers,
+};
 
 /// Search radii in blocks offered by the nearby structure picker.
 pub const NEARBY_RADII: [i32; 3] = [1024, 4096, 16384];
@@ -19,9 +23,48 @@ pub struct NearbySearch {
     regions: Vec<(i64, Region)>,
     scanned: usize,
     hits: Vec<Marker>,
+    operation: Option<Query>,
 }
 
 impl NearbySearch {
+    /// Keep one logical search open across regions. Dropping the plan cancels
+    /// the observation even when the view closes between worker calls.
+    pub(super) async fn scan(
+        &mut self,
+        worker: &axlauncher_worker::seed_map::Renderer,
+        root: &DataDir,
+        world: World,
+        snapshot: Option<&axlauncher_worker::seed_map::PackSnapshot>,
+    ) -> Result<(), QueryError> {
+        let Some(region) = self.next_region() else {
+            return Ok(());
+        };
+        let mut layers = Layers::default();
+        layers.set(self.kind, true);
+        let query = self
+            .operation
+            .get_or_insert_with(|| Query::start("seed_map.nearby"));
+        let markers = query_markers(
+            worker,
+            root,
+            world.with_layers(layers),
+            region,
+            &[self.kind],
+            snapshot,
+            Some(&query.scope),
+        )
+        .await;
+        let result = markers
+            .map(|hits| self.accept(&hits))
+            .map_err(QueryError::from);
+        if (result.is_err() || self.next_region().is_none())
+            && let Some(operation) = self.operation.take()
+        {
+            return operation.resolve(result);
+        }
+        result
+    }
+
     /// Bound the amount of work even for a caller outside the map UI.
     pub fn new(kind: Feature, origin: [i32; 2], radius: i32) -> Self {
         let origin = origin.map(|v| v.clamp(-WORLD_LIMIT, WORLD_LIMIT));
@@ -38,6 +81,7 @@ impl NearbySearch {
             regions: search_regions(kind, origin, radius, bounds),
             scanned: 0,
             hits: Vec::new(),
+            operation: None,
         }
     }
 

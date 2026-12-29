@@ -3,20 +3,35 @@
 
 //! Radius and structure controls stay in reach above the nearest confirmed starts.
 
-use super::{Marker, NEARBY_RADII, Nearby, SeedMap, WIDTH, bearing::Bearing};
-use crate::i18n::tr;
+use super::{
+    Marker, NEARBY_RADII, SeedMap, WIDTH,
+    bearing::{Bearing, compass},
+};
+use crate::{i18n::tr, seed_map::panels::NearbyRow};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Context, DesignIcon, FontWeight, Icon, IconName, Label,
-    ProgressState, QuietTabs, Window, compact_select, div, h_flex, motion, px, quiet_progress,
-    secondary_button, skeleton_block, square_icon_button, v_flex,
+    ActiveTheme, AnyElement, App, COMPACT_BUTTON_HEIGHT, Context, DesignIcon, FontWeight, Icon,
+    IconName, Label, ProgressState, QuietTabs, Window, compact_select, div, h_flex, motion, px,
+    quiet_progress, secondary_button, skeleton_block, square_icon_button, v_flex,
 };
 
-impl Nearby {
-    fn distance(&self, [x, z]: [i32; 2], cx: &App) -> String {
-        let dx = f64::from(x - self.origin[0]);
-        let dz = f64::from(z - self.origin[1]);
-        tr(cx, "seed-map.distance").replace("{distance}", &format!("{:.0}", dx.hypot(dz)))
+fn result_row(origin: [i32; 2], marker: Marker, cx: &App) -> NearbyRow {
+    let [x, z] = marker.at;
+    let at = format!("X {x}   Z {z}");
+    let heading = Bearing::between(origin, marker);
+    let direction = tr(cx, heading.label);
+    let dx = f64::from(x - origin[0]);
+    let dz = f64::from(z - origin[1]);
+    let blocks = format!("{:.0}", dx.hypot(dz));
+    let distance = tr(cx, "seed-map.distance").replace("{distance}", &blocks);
+    NearbyRow {
+        marker,
+        direction: heading.unit,
+        description: format!("{at}, {direction}, {distance}").into(),
+        at: at.into(),
+        // The radius heading names the unit. Leave room for signed
+        // world-border coordinates and the completed checkmark.
+        bearing: format!("{direction} · {blocks}").into(),
     }
 }
 
@@ -93,36 +108,30 @@ impl SeedMap {
         window.focus(&self.focus, cx);
     }
 
-    fn nearby_row(&self, marker: Marker, i: usize, cx: &Context<'_, Self>) -> AnyElement {
-        let [x, z] = marker.at;
-        let at = format!("X {x}   Z {z}");
-        let state = &self.chrome.nearby;
-        let generation = state.generation;
-        let heading = Bearing::between(state.origin, marker);
-        let direction = tr(cx, heading.label);
-        let distance = state.distance(marker.at, cx);
+    fn nearby_row(&self, row: &NearbyRow, i: usize, cx: &Context<'_, Self>) -> AnyElement {
+        let marker = row.marker;
+        let generation = self.chrome.nearby.generation;
         let jump = secondary_button(("map-nearby-result", i), false, cx)
-            .accessibility_label(format!("{at}, {direction}, {distance}"))
+            .accessibility_label(row.description.clone())
             .flex_1()
             .min_w_0()
-            .h(px(34.))
+            .h(COMPACT_BUTTON_HEIGHT)
             .px_2()
             .child(
                 h_flex()
                     .w_full()
                     .gap_2()
                     .text_xs()
-                    .child(heading.compass(cx))
-                    .child(div().min_w_0().truncate().child(at))
+                    .child(compass(row.direction, cx))
+                    .child(Label::new(row.at.clone()).flex_shrink_0())
                     .when(self.is_completed(marker), |row| {
                         row.child(Icon::new(IconName::Check).size_3())
                     })
                     .child(
-                        div()
+                        Label::new(row.bearing.clone())
                             .ml_auto()
                             .flex_shrink_0()
-                            .text_color(cx.theme().muted_foreground)
-                            .child(format!("{direction} · {distance}")),
+                            .text_color(cx.theme().muted_foreground),
                     ),
             )
             .on_click(
@@ -166,13 +175,22 @@ impl SeedMap {
     fn nearby_rows(&self, cx: &Context<'_, Self>) -> AnyElement {
         let state = &self.chrome.nearby;
         let rows = state
-            .hits
+            .rows
+            .get_or_init(|| {
+                state
+                    .hits
+                    .iter()
+                    .map(|&marker| result_row(state.origin, marker, cx))
+                    .collect()
+            })
             .iter()
-            .copied()
             .enumerate()
             .map(|(i, m)| self.nearby_row(m, i, cx));
-        let message = if state.failed {
-            Some("seed-map.nearby.failed")
+        let message = if let Some(error) = state.error {
+            Some(match error {
+                super::QueryError::Unavailable => "seed-map.nearby.failed",
+                other => crate::seed_map::query_message(other),
+            })
         } else if state.hits.is_empty() {
             Some("seed-map.nearby.empty")
         } else {
@@ -202,7 +220,7 @@ impl SeedMap {
             v_flex()
                 .gap_1()
                 .w_full()
-                .children((0..3).map(|_| skeleton_block(cx).w_full().h(px(34.))))
+                .children((0..3).map(|_| skeleton_block(cx).w_full().h(COMPACT_BUTTON_HEIGHT)))
                 .into_any_element()
         })
     }

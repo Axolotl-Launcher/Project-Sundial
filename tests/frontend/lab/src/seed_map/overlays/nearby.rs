@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+use crate::seed_map::panels::Nearby;
 
 #[test]
 fn cancelling_a_lookup_rejects_late_progress() {
@@ -10,13 +11,13 @@ fn cancelling_a_lookup_rejects_late_progress() {
         ..Nearby::default()
     };
     let query = NearbySearch::new(Feature::Mansion, [0, 0], 16384);
-    assert!(state.update(0, &query, false));
+    assert!(state.update(0, &query, None));
     assert!(state.progress.is_some());
     state.cancel();
-    assert!(!state.update(0, &query, true));
-    assert!(!state.failed);
+    assert!(!state.update(0, &query, Some(QueryError::Unavailable)));
+    assert!(state.error.is_none());
     state.close();
-    assert!(!state.update(state.generation, &query, true));
+    assert!(!state.update(state.generation, &query, Some(QueryError::Unavailable)));
 }
 
 use crate::seed_map::{
@@ -95,6 +96,7 @@ fn a_delayed_leave_cannot_clear_the_next_bearing_or_reopen_a_cancelled_search() 
     assert!(state.hover(state.generation, b, true));
     state.close();
     assert_eq!(state.preview, None);
+    assert!(state.hits.is_empty());
 }
 
 #[test]
@@ -164,7 +166,7 @@ fn result_click_keeps_zoom_and_world_draft_and_opens_the_hidden_layer() -> gpui:
             let state = &mut map.chrome.nearby;
             let mut query = NearbySearch::new(target.kind, state.origin, 1024);
             query.accept(&[target]);
-            assert!(state.update(state.generation, &query, false));
+            assert!(state.update(state.generation, &query, None));
             assert_eq!(state.hits, [target]);
             cx.notify();
         });
@@ -209,6 +211,104 @@ fn switching_dimensions_cancels_the_panel_and_filters_the_next_picker() -> gpui:
             assert_eq!(state.choices, [Feature::EndCity, Feature::EndGateway]);
         });
     });
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn changing_the_generator_rejects_late_search_results_after_reopening() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (mut window, panel) = map_window(&app, true)?;
+    window.update(|window, cx| {
+        panel.update(cx, |map, cx| {
+            prepare(map, cx);
+            map.activate_world(
+                World::new("12345", "26.4", Dimension::Overworld, 64).unwrap(),
+                cx,
+            );
+            check_world_changes(map, window, cx);
+        });
+    });
+    app.quit();
+    Ok(())
+}
+
+fn check_world_changes(map: &mut SeedMap, window: &mut Window, cx: &mut Context<'_, SeedMap>) {
+    let world = |seed, version| World::new(seed, version, Dimension::Overworld, 64).unwrap();
+    for next in [
+        world("333", "26.4"),
+        world("333", "1.21.3"),
+        world("333", "1.21.3").with_large_biomes(true),
+    ] {
+        map.open_nearby(Some(Feature::Mansion), window, cx);
+        let old = map.chrome.nearby.generation;
+        let query = NearbySearch::new(Feature::Mansion, [0, 0], 4096);
+        assert!(map.chrome.nearby.open);
+        assert!(map.chrome.nearby.update(old, &query, None));
+        map.activate_world(next, cx);
+        let state = &mut map.chrome.nearby;
+        assert!(!state.open);
+        assert!(state.task.is_none());
+        assert!(state.progress.is_none() && state.error.is_none());
+        assert_ne!(old, state.generation);
+        assert!(!state.update(old, &query, Some(QueryError::Unavailable)));
+        map.open_nearby(Some(Feature::Mansion), window, cx);
+        let state = &mut map.chrome.nearby;
+        assert!(state.open);
+        assert!(!state.update(old, &query, Some(QueryError::Unavailable)));
+    }
+}
+
+#[test]
+fn long_coordinates_stay_accessible_when_the_window_or_language_changes() -> gpui::Result<()> {
+    use axlauncher_ui::{ElementId, accessibility_snapshots, set_interface_locale};
+    let app = TestAppContext::single();
+    let (mut window, panel) = map_window(&app, true)?;
+    let target = Marker {
+        at: [-29_999_999, -29_999_998],
+        kind: Feature::Outpost,
+        ship: None,
+    };
+    window.update(|window, cx| {
+        panel.update(cx, |map, cx| {
+            prepare(map, cx);
+            map.open_nearby(Some(target.kind), window, cx);
+            let state = &mut map.chrome.nearby;
+            state.origin = [-29_990_000; 2];
+            state.hits = vec![target];
+            state.error = None;
+            cx.notify();
+        });
+    });
+    for (width, locale, bearing, unit) in [
+        (640., "en-US", "NW", "blocks"),
+        (640., "zh-CN", "西北", "格"),
+        (1128., "en-US", "NW", "blocks"),
+        (1128., "zh-CN", "西北", "格"),
+    ] {
+        window.simulate_resize(size(px(width), px(890.)));
+        window.update(|window, cx| {
+            set_interface_locale(locale, cx);
+            panel.update(cx, |map, cx| map.refresh_language(window, cx));
+        });
+        let result = map_button(&mut window, ("map-nearby-result", 0_usize));
+        let copy = map_button(&mut window, ("map-nearby-copy", 0_usize));
+        assert!(result.right() <= copy.left() && copy.right() <= px(width));
+        window.update(|window, _| {
+            let id = ElementId::from(("map-nearby-result", 0_usize));
+            let nodes = accessibility_snapshots(window);
+            let label = nodes
+                .iter()
+                .find(|node| node.path().last() == Some(&id))
+                .and_then(|node| node.label())
+                .unwrap();
+            assert!(
+                label.contains("-29999999") && label.contains("-29999998"),
+                "{label}"
+            );
+            assert!(label.contains(bearing) && label.contains(unit), "{label}");
+        });
+    }
     app.quit();
     Ok(())
 }

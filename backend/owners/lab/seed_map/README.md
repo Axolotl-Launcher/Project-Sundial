@@ -82,9 +82,10 @@ registry IDs are stored in seed history.
 Importing a world loads its enabled `file/` packs in the order saved in
 `level.dat`. The saved data version selects the pack overlays even when
 two releases share a map preset. The saved dimension generators take
-precedence over the preset, including in releases with separate world
-generation settings.
-Disabled packs and unrelated files in the world's data pack folder stay
+precedence over the preset even when no external packs are enabled.
+This includes releases with separate world generation settings. Older
+worlds retain the Large Biomes setting from the biome source or the
+generator name. Disabled packs and unrelated files in the world's data pack folder stay
 out of the map. If the stack fails to load, the map reports that it has
 loaded the seed alone. Adding a pack manually is transactional and keeps
 the previous map on failure.
@@ -95,7 +96,8 @@ the previous map on failure.
   Each dimension can supply a separate noise router. The map uses colors from
   `data/c/worldgen/biome_colors.json` ahead of grass and foliage colors.
 - Java 1.19 and later support structure sets with random spread or concentric
-  rings. The **Pack structures** layer controls these markers together.
+  rings. The **Pack structures** layer also shows replacements for vanilla
+  structure sets. The original markers for those sets are hidden.
   Press **N** and search by ID to locate a particular type. Select a start
   to save a waypoint or copy teleport coordinates.
 - The map predicts fresh generation. Custom terrain can change heights.
