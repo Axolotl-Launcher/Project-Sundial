@@ -81,7 +81,7 @@ impl Inspector {
         let ratio = PREVIEW_PIXELS / f32::from(bounds.size.width).max(1.);
         let local = position - bounds.origin;
         let at = [f32::from(local.x) * ratio, f32::from(local.y) * ratio];
-        super::projection::pin_at(self.layout.as_deref()?, self.orbit, at)
+        super::projection::pin_at(&self.frame.as_ref()?.hits, at)
     }
 
     fn pan_from(&mut self, orbit: Orbit, [dx, dy]: [f32; 2]) {
@@ -217,7 +217,7 @@ impl Inspector {
             .into_any_element()
     }
 
-    fn preview(&self, cx: &Context<'_, Self>) -> AnyElement {
+    fn preview(&self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         let frame = div()
             .id("structure-preview")
             .relative()
@@ -250,6 +250,7 @@ impl Inspector {
             .when_some(self.frame.as_ref(), |view, frame| {
                 view.child(img(frame.image.clone()).absolute().inset_0().size_full())
             })
+            .children(self.located_pin(window, cx))
             .children(self.hover_card(cx));
         h_flex()
             .w_full()
@@ -351,7 +352,7 @@ impl Inspector {
             .gap_2()
             .flex_shrink_0()
             .child(self.modes(cx))
-            .child(self.preview(cx))
+            .child(self.preview(window, cx))
             .child(self.preview_toggles(layout, cx))
             .children(self.landmark_controls(layout, cx))
             .child(

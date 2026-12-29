@@ -18,8 +18,11 @@ use axlauncher_ui::{
 };
 use std::{collections::HashMap, sync::Arc};
 
+mod filter;
 mod hover;
+mod locate;
 mod view;
+pub(in crate::seed_map) use filter::matches_item;
 
 /// Keep a complete trial chamber warm when switching between individual and grouped loot.
 const CACHE_LIMIT: usize = 256;
@@ -28,6 +31,7 @@ const CACHE_LIMIT: usize = 256;
 #[derive(Default)]
 pub(super) struct LootPanel {
     select: Option<Picker<Option<u32>>>,
+    filter: filter::Filter,
     cache: HashMap<u32, Loot>,
     shown: Option<Shown>,
     pub busy: bool,
@@ -38,11 +42,22 @@ pub(super) struct LootPanel {
     preview_job: Option<axlauncher_ui::Task<()>>,
 }
 
-/// The displayed result; with all containers, each item remembers its source.
-#[derive(Clone)]
+impl LootPanel {
+    fn cancel_loading(&mut self) {
+        self.generation += 1;
+        self.job = None;
+        self.busy = false;
+    }
+
+    pub(super) fn loaded(&self) -> bool {
+        self.shown.is_some()
+    }
+}
+
+/// Grouped results keep one source ID per stack. Single inventories use the picker.
 struct Shown {
     loot: Loot,
-    items: Vec<(LootItem, Option<u32>)>,
+    sources: Vec<u32>,
 }
 
 /// Drops one cached container when a new one would exceed the cache limit.
@@ -103,7 +118,7 @@ fn restore_order(
 
 fn combine(results: &[(u32, Loot)]) -> Shown {
     let mut loot = Loot::default();
-    let mut items = Vec::new();
+    let mut sources = Vec::new();
     for (id, result) in results {
         loot.supported |= result.supported;
         loot.truncated |= result.truncated;
@@ -111,11 +126,11 @@ fn combine(results: &[(u32, Loot)]) -> Shown {
         loot.items.extend(result.items.iter().cloned());
         loot.unresolved_tables
             .extend(result.unresolved_tables.iter().cloned());
-        items.extend(result.items.iter().cloned().map(|item| (item, Some(*id))));
+        sources.extend(std::iter::repeat_n(*id, result.items.len()));
     }
     loot.unresolved_tables.sort();
     loot.unresolved_tables.dedup();
-    Shown { loot, items }
+    Shown { loot, sources }
 }
 
 impl Inspector {
@@ -157,12 +172,17 @@ impl Inspector {
         .collect()
     }
 
-    pub(in crate::seed_map) fn refresh_loot_labels(&self, window: &mut Window, cx: &mut App) {
+    pub(in crate::seed_map) fn refresh_loot_labels(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let Some(select) = &self.loot.select else {
             return;
         };
         let options = self.container_options(cx);
         select.update(cx, |picker, cx| picker.set_items(options, window, cx));
+        self.refresh_loot_filter(window, cx);
     }
 
     /// The container picker is available once structure details arrive.
@@ -171,12 +191,16 @@ impl Inspector {
             return;
         }
         let options = self.container_options(cx);
-        let select = cx.new(|cx| SelectState::new(options, Some(IndexPath::default()), window, cx));
+        let searchable = options.len() > 6;
+        let select = cx.new(|cx| {
+            SelectState::new(options, Some(IndexPath::default()), window, cx).searchable(searchable)
+        });
         cx.subscribe(&select, |this, _, _: &SelectEvent<_>, cx| {
             this.load_loot(cx)
         })
         .detach();
         self.loot.select = Some(select);
+        self.install_loot_filter(window, cx);
     }
 
     /// `None` selects every container.
@@ -217,15 +241,10 @@ impl Inspector {
 
     /// Fetches the chosen loot off the UI thread; a newer choice discards older replies.
     pub(super) fn load_loot(&mut self, cx: &mut Context<'_, Self>) {
-        self.loot.job = None;
-        self.loot.busy = false;
+        self.loot.cancel_loading();
         if self.tab != Tab::Loot || self.containers().next().is_none() {
             return;
-        }
-        let Some((root, world)) = self.source.clone() else {
-            return;
         };
-        self.loot.generation += 1;
         self.loot.busy = true;
         self.loot.failed = false;
         self.loot.copied = false;
@@ -244,7 +263,6 @@ impl Inspector {
             .into_iter()
             .filter(|c| !self.loot.cache.contains_key(&c.id))
             .collect::<Vec<_>>();
-        let marker = self.marker;
         let generation = self.loot.generation;
         if missing.is_empty() {
             let results = restore_order(cached, Vec::new());
@@ -258,10 +276,16 @@ impl Inspector {
             );
             return;
         }
+        let Some((root, world)) = self.source.clone() else {
+            self.loot.busy = false;
+            self.loot.failed = true;
+            cx.notify();
+            return;
+        };
         let request = Request {
             root,
             world,
-            marker,
+            marker: self.marker,
             missing,
             cached,
         };
@@ -306,14 +330,12 @@ impl Inspector {
                 .next()
                 .map(|(_, loot)| loot)
                 .unwrap_or_default();
-            let items = loot
-                .items
-                .iter()
-                .cloned()
-                .map(|item| (item, None))
-                .collect();
-            Shown { loot, items }
+            Shown {
+                loot,
+                sources: vec![],
+            }
         });
+        self.filter_loot(cx);
     }
 
     fn remember(&mut self, results: &[(u32, Loot)]) {
@@ -327,7 +349,7 @@ impl Inspector {
         let Some(shown) = &self.loot.shown else {
             return;
         };
-        match serde_json::to_string_pretty(&shown.loot) {
+        match serde_json::to_string_pretty(&shown.visible_loot(&self.loot.filter.rows)) {
             Ok(text) => {
                 cx.write_to_clipboard(ClipboardItem::new_string(text));
                 self.loot.copied = true;

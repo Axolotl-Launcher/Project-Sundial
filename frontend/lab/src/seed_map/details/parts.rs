@@ -21,6 +21,29 @@ pub(super) fn scroll() -> ListState {
     ListState::new(0, ListAlignment::Top, px(80.))
 }
 
+/// Both item rows and room descriptions have variable heights.
+pub(super) fn scrolled_rows(
+    state: &ListState,
+    render: impl FnMut(usize, &mut Window, &mut axlauncher_ui::App) -> AnyElement + 'static,
+) -> AnyElement {
+    div()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .w_full()
+        .child(list(state.clone(), render).size_full())
+        .child(
+            div()
+                .absolute()
+                .right_0()
+                .top_0()
+                .bottom_0()
+                .w(Scrollbar::width())
+                .child(Scrollbar::vertical(state).viewport_from_layout()),
+        )
+        .into_any_element()
+}
+
 /// The layout tab explains heights the engine cannot place in the world.
 fn height_note(layout: &Layout, cx: &axlauncher_ui::App) -> Option<AnyElement> {
     let insight = &layout.insight;
@@ -186,26 +209,10 @@ impl Inspector {
             this.reveal_part(this.orbit.focus);
             cx.notify();
         });
-        let rows = list(
-            self.part_scroll.clone(),
+        let list = scrolled_rows(
+            &self.part_scroll,
             cx.processor(|this, row, window, cx| this.part_row(row, window, cx)),
-        )
-        .size_full();
-        let list = div()
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .child(rows)
-            .child(
-                div()
-                    .absolute()
-                    .right_0()
-                    .top_0()
-                    .bottom_0()
-                    .w(Scrollbar::width())
-                    .child(Scrollbar::vertical(&self.part_scroll).viewport_from_layout()),
-            );
+        );
         v_flex()
             .id("structure-body")
             .relative()

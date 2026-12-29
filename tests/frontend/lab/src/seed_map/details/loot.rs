@@ -2,6 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+use crate::seed_map::{
+    details::{
+        projection::{Pins, Target},
+        tests::{chamber_window, draw, trial},
+    },
+    tests::map_button,
+};
+use axlauncher_core::desktop::seed_map::Layout;
+use axlauncher_ui::{ElementId, set_interface_locale};
+use gpui::{Modifiers, TestAppContext, px, size};
+use serde_json::json;
 
 fn sample(id: &str) -> Loot {
     Loot {
@@ -30,9 +41,11 @@ fn cached_and_new_inventories_retain_their_order_and_sources() {
     let restored = restore_order(cached, vec![Ok(fresh.clone()), Ok(fresh)]).unwrap();
     let shown = combine(&restored);
     let rows = shown
+        .loot
         .items
         .iter()
-        .map(|(item, source)| (item.id.as_str(), *source))
+        .zip(shown.sources)
+        .map(|(item, source)| (item.id.as_str(), Some(source)))
         .collect::<Vec<_>>();
     assert_eq!(
         rows,
@@ -55,4 +68,128 @@ fn fully_cached_results_need_no_worker_and_missing_results_can_be_retried() {
         restore_order(vec![(3, None)], vec![Err("stopped".into())]),
         Err("stopped".into())
     );
+}
+
+fn archaeology() -> Layout {
+    let mut layout = trial();
+    layout.insight = serde_json::from_value(json!({
+        "pieces": [],
+        "containers": [
+            {"id":34,"piece":0,"type":"suspicious_gravel","x":3,"y":1,"z":2,"table":"archaeology/trail_ruins_common"},
+            {"id":17,"piece":1,"type":"suspicious_gravel","x":2,"y":4,"z":1,"table":"archaeology/trail_ruins_rare"}
+        ]
+    })).unwrap();
+    layout
+}
+
+#[test]
+fn searching_copied_rows_uses_their_original_inventory_ids() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (mut window, panel) = chamber_window(&app, archaeology(), None)?;
+    window.simulate_resize(size(px(365.), px(800.)));
+    draw(&mut window);
+    window.update(|window, cx| {
+        panel.update(cx, |view, cx| {
+            view.remember(&[(34, sample("coal")), (17, sample("minecraft:diamond"))]);
+            view.set_tab(Tab::Loot, cx);
+        });
+        let field = panel.read(cx).loot.filter.field.clone().unwrap();
+        field.update(cx, |input, cx| {
+            input.focus(window, cx);
+            input.replace_all("  DiAmONd ", window, cx);
+        });
+    });
+    draw(&mut window);
+    app.read(|cx| assert_eq!(panel.read(cx).loot.filter.rows, [1]));
+    let copy = map_button(&mut window, "structure-copy-loot");
+    window.simulate_click(copy.center(), Modifiers::default());
+    draw(&mut window);
+    let text = window.update(|_, cx| cx.read_from_clipboard().unwrap().text().unwrap());
+    let loot: Loot = serde_json::from_str(&text)?;
+    assert_eq!(loot, sample("minecraft:diamond"));
+    let target = map_button(&mut window, ("structure-locate-loot", 1_usize));
+    window.simulate_click(target.center(), Modifiers::default());
+    draw(&mut window);
+    app.read(|cx| {
+        let view = panel.read(cx);
+        assert_eq!(view.tab, Tab::Layout);
+        assert_eq!(view.orbit.tracked, Some(17));
+        assert_eq!(view.orbit.pins, Pins::Containers);
+        let frame = view.frame.as_ref().unwrap();
+        let pin = frame.hits.last().unwrap();
+        assert_eq!(pin.target, Target::Container(17));
+        assert_eq!(pin.center, [320.5, 240.5]);
+    });
+    window.update(|_, cx| panel.update(cx, |view, cx| view.set_tab(Tab::Loot, cx)));
+    draw(&mut window);
+    app.read(|cx| assert_eq!(panel.read(cx).loot.filter.rows, [1]));
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn opening_loot_before_the_layout_arrives_then_filtering_rare_gravel() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (mut window, panel) = chamber_window(&app, trial(), None)?;
+    window.simulate_resize(size(px(320.), px(800.)));
+    window.update(|_, cx| {
+        panel.update(cx, |view, cx| {
+            view.layout = None;
+            view.loot = LootPanel::default();
+            view.remember(&[(34, sample("coal")), (17, sample("music_disc_relic"))]);
+            view.set_tab(Tab::Loot, cx);
+            assert!(!view.loot.loaded());
+            view.loaded(Ok(archaeology()), cx);
+            assert_eq!(view.loot.filter.rows, [0, 1]);
+        });
+    });
+    draw(&mut window);
+    let group = ElementId::NamedChild(Arc::new("structure-loot-rarity".into()), "1".into());
+    let rare = map_button(&mut window, group);
+    window.simulate_click(rare.center(), Modifiers::default());
+    draw(&mut window);
+    app.read(|cx| assert_eq!(panel.read(cx).loot.filter.rows, [1]));
+    window.update(|window, cx| {
+        panel.update(cx, |view, cx| {
+            view.locate_loot(17, window, cx);
+            assert_eq!(view.orbit.pins, Pins::Rare);
+            view.open_container(34, window, cx);
+            assert_eq!(view.loot.filter.rows, [0]);
+            assert_eq!(view.loot.shown.as_ref().unwrap().loot, sample("coal"));
+        });
+    });
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn names_effects_and_enchantments_can_be_found_with_localized_text() {
+    use axlauncher_core::desktop::seed_map::structure::loot::Enchantment;
+    let app = TestAppContext::single();
+    let items = Items::load().unwrap();
+    let mut book = sample("minecraft:enchanted_book").items.remove(0);
+    book.enchantments.push(Enchantment {
+        id: "minecraft:sharpness".into(),
+        level: 3,
+    });
+    let mut stew = sample("suspicious_stew").items.remove(0);
+    stew.effect = Some("minecraft:night_vision".into());
+    stew.duration = Some(120);
+    app.update(|cx| {
+        set_interface_locale("zh-CN", cx);
+        for term in ["附魔书", "锋利", "sharpness", "minecraft:enchanted_book"] {
+            assert!(matches_item(&book, term, &items, cx), "{term}");
+            assert!(!matches_item(&stew, term, &items, cx), "{term}");
+        }
+        for term in ["夜视", "night_vision", "minecraft:suspicious_stew"] {
+            assert!(matches_item(&stew, term, &items, cx), "{term}");
+        }
+        let trim = sample("wayfinder_armor_trim_smithing_template");
+        let disc = sample("music_disc_relic");
+        assert!(matches_item(&trim.items[0], "向导", &items, cx));
+        assert!(matches_item(&disc.items[0], "aaron cherof", &items, cx));
+        set_interface_locale("zh-TW", cx);
+        assert!(matches_item(&trim.items[0], "嚮導", &items, cx));
+    });
+    app.quit();
 }

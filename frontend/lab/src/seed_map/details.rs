@@ -5,9 +5,10 @@
 
 mod actions;
 mod frame;
-mod labels;
+pub(super) mod labels;
 mod landmarks;
 mod loot;
+pub(super) use loot::matches_item;
 mod parts;
 mod projection;
 mod rooms;
@@ -253,6 +254,9 @@ impl Inspector {
             Ok(layout) => self.install_layout(layout, cx),
             Err(error) => self.error = Some(error),
         }
+        if self.tab == Tab::Loot {
+            self.load_loot(cx);
+        }
         self.redraw(cx);
     }
 
@@ -273,6 +277,7 @@ impl Inspector {
         }
         self.reveal_part(index);
         self.orbit.focus = index;
+        self.orbit.tracked = None;
         self.orbit.zoom = 1.;
         self.orbit.pan = [0.; 3];
         self.tab = Tab::Layout;
@@ -319,7 +324,9 @@ impl Inspector {
 
     fn set_tab(&mut self, tab: Tab, cx: &mut Context<'_, Self>) {
         self.tab = tab;
-        self.load_loot(cx);
+        if tab != Tab::Loot || !self.loot.loaded() {
+            self.load_loot(cx);
+        }
         cx.notify();
     }
 

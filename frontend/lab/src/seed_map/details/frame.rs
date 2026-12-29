@@ -89,7 +89,7 @@ impl Inspector {
             .into_any_element()
     }
 
-    /// The layout tab controls its own scrolling to keep the model in view.
+    /// The model and loot filters stay in view while their lists scroll.
     fn content(
         &self,
         layout: &Layout,
@@ -107,6 +107,8 @@ impl Inspector {
         let body = v_flex().flex_1().min_h_0().gap_3();
         let body = if self.tab == Tab::Layout {
             body.child(self.body(layout, window, cx))
+        } else if self.tab == Tab::Loot && layout.insight.containers().next().is_some() {
+            body.child(self.loot_tab(cx))
         } else {
             let tab = match self.tab {
                 Tab::Loot => self.loot_tab(cx),

@@ -6,7 +6,10 @@
 use crate::i18n::{language, tr};
 use crate::seed_map::biomes::{BIOMES, biome};
 use crate::seed_map::items::Items;
-use axlauncher_core::desktop::seed_map::{Feature, structure::Variant};
+use axlauncher_core::desktop::seed_map::{
+    Feature,
+    structure::{Variant, loot::LootItem},
+};
 use axlauncher_ui::App;
 use keys::{end_key, piece_key, ship_key, table_key};
 
@@ -16,7 +19,7 @@ mod rooms;
 pub(super) use jigsaw::{job, mob};
 
 /// Vanilla names the curses differently from their enchantment ids.
-pub(super) fn enchantment_name(id: &str, items: &Items, cx: &App) -> String {
+fn enchantment_name(id: &str, items: &Items, cx: &App) -> String {
     let path = id.trim_start_matches("minecraft:");
     let path = match path {
         "curse_of_binding" => "binding_curse",
@@ -28,13 +31,13 @@ pub(super) fn enchantment_name(id: &str, items: &Items, cx: &App) -> String {
         .unwrap_or_else(|| tr(cx, "seed-map.names.unknown-enchantment").to_owned())
 }
 
-pub(super) fn enchantment_level(level: u32, items: &Items, cx: &App) -> String {
+fn enchantment_level(level: u32, items: &Items, cx: &App) -> String {
     items
         .translate(&format!("enchantment.level.{level}"), language(cx))
         .unwrap_or_else(|| level.to_string())
 }
 
-pub(super) fn effect_text(effect: &str, duration: Option<u32>, items: &Items, cx: &App) -> String {
+fn effect_text(effect: &str, duration: Option<u32>, items: &Items, cx: &App) -> String {
     let path = effect.trim_start_matches("minecraft:");
     let name = items
         .translate(&format!("effect.minecraft.{path}"), language(cx))
@@ -48,6 +51,25 @@ pub(super) fn effect_text(effect: &str, duration: Option<u32>, items: &Items, cx
             .replace("{duration}", &time),
         None => name,
     }
+}
+
+/// Keep the inspector and area search consistent, including text used for matches.
+pub(in crate::seed_map) fn loot_notes(item: &LootItem, items: &Items, cx: &App) -> Vec<String> {
+    let variant = items.variant(&item.id, language(cx));
+    let enchantments = item.enchantments.iter().map(|entry| {
+        tr(cx, "seed-map.details.enchantment-level")
+            .replace("{name}", &enchantment_name(&entry.id, items, cx))
+            .replace("{level}", &enchantment_level(entry.level, items, cx))
+    });
+    let effect = item
+        .effect
+        .as_deref()
+        .map(|id| effect_text(id, item.duration, items, cx));
+    variant
+        .into_iter()
+        .chain(enchantments)
+        .chain(effect)
+        .collect()
 }
 
 /// Shipwreck templates in the engine's start order; the second half is degraded.

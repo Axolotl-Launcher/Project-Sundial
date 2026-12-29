@@ -4,6 +4,10 @@
 use super::*;
 use axlauncher_core::desktop::seed_map::{Block, Part, structure::BlockShape};
 
+fn pin_at(layout: &Layout, orbit: Orbit, at: [f32; 2]) -> Option<PinHit> {
+    super::pin_at(&render(layout, orbit).hits, at)
+}
+
 #[test]
 fn plan_depth_and_cut_follow_world_height() {
     let layout = Layout {

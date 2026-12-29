@@ -30,6 +30,7 @@ pub(in crate::seed_map::details) struct PinHit {
     pub color: u32,
     /// Centre of the painted pixel in preview coordinates.
     pub center: [f32; 2],
+    pub selected: bool,
 }
 
 const CONTAINER_COLOR: u32 = 0xffbd28;
@@ -102,13 +103,42 @@ fn container_pins(layout: &Layout, orbit: Orbit) -> Vec<Pin> {
                 } else {
                     CONTAINER_COLOR
                 },
-                selected: false,
+                selected: orbit.tracked == Some(c.id),
             })
         })
         .collect();
-    // If two pieces of gravel share a column, keep rare finds on top.
-    points.sort_by_key(|point| point.color == RARE_COLOR);
+    // Keep the requested block on top even if rare gravel shares its column.
+    points.sort_by_key(|point| (point.selected, point.color == RARE_COLOR));
     points
+}
+
+/// Move the pivot to the block under the pin in both projections. Leave
+/// compatible slices, room isolation and the user's view settings alone.
+pub(in crate::seed_map::details) fn locate_container(
+    layout: &Layout,
+    mut orbit: Orbit,
+    id: u32,
+) -> Option<(Orbit, usize)> {
+    let container = layout.insight.containers().find(|c| c.id == id)?;
+    let (piece, y) = container_anchor(&layout.parts, container);
+    if layout.parts.is_empty() {
+        return None;
+    }
+    orbit.focus = orbit.focus.filter(|&focus| focus == piece);
+    if orbit.cut.zip(y).is_some_and(|(cut, height)| height > cut) {
+        orbit.cut = None;
+    }
+    if orbit.pins != Pins::Rare || !container.rare_archaeology() {
+        orbit.pins = Pins::Containers;
+    }
+    orbit.tracked = Some(id);
+    let pin = container_pins(layout, orbit)
+        .into_iter()
+        .find(|pin| pin.selected)?;
+    orbit.pan = [0.; 3];
+    let projection = Projection::new(layout, orbit);
+    orbit.pan = std::array::from_fn(|i| f64::from(pin.at[i]) + 0.5 - projection.center[i]);
+    Some((orbit, piece))
 }
 
 pub(super) fn pins(layout: &Layout, orbit: Orbit) -> Vec<Pin> {
@@ -142,36 +172,36 @@ fn screen(projection: &Projection, pin: Pin) -> [f32; 2] {
 
 const REACH: f32 = 11.;
 
-pub(in crate::seed_map::details) fn pin_at(
-    layout: &Layout,
-    orbit: Orbit,
-    at: [f32; 2],
-) -> Option<PinHit> {
-    if orbit.pins == Pins::Off {
-        return None;
-    }
-    let projection = Projection::new(layout, orbit);
-    pins(layout, orbit)
-        .into_iter()
+/// Use the exact positions from the displayed frame while a newer view renders.
+pub(in crate::seed_map::details) fn pin_at(hits: &[PinHit], at: [f32; 2]) -> Option<PinHit> {
+    let distance = |hit: &PinHit| {
+        let [x, y] = hit.center;
+        let dx = (x - at[0]).abs();
+        let dy = (y - at[1]).abs();
+        let extent = match hit.target {
+            Target::Landmark(_) => dx + dy,
+            Target::Container(_) => dx.max(dy),
+        };
+        if hit.selected && extent <= SELECTED_RADIUS as f32 {
+            0.
+        } else {
+            dx.hypot(dy)
+        }
+    };
+    hits.iter()
         .rev()
-        .map(|pin| {
-            let [x, y] = screen(&projection, pin);
-            let hit = PinHit {
-                target: pin.target,
-                color: pin.color,
-                center: [x, y].map(|v| v.round() + 0.5),
-            };
-            (hit, (x - at[0]).hypot(y - at[1]))
-        })
+        .map(|hit| (hit, distance(hit)))
         .filter(|(_, distance)| *distance <= REACH)
         .min_by(|a, b| a.1.total_cmp(&b.1))
-        .map(|(hit, _)| hit)
+        .map(|(hit, _)| *hit)
 }
 
-pub(super) fn paint(pixels: &mut RgbaImage, projection: &Projection, pin: Pin) {
+const SELECTED_RADIUS: i64 = 10;
+
+pub(super) fn paint(pixels: &mut RgbaImage, projection: &Projection, pin: Pin) -> PinHit {
     let [x, y] = screen(projection, pin);
     let (cx, cy) = (x.round() as i64, y.round() as i64);
-    let radius: i64 = if pin.selected { 10 } else { 5 };
+    let radius = if pin.selected { SELECTED_RADIUS } else { 5 };
     let offsets = (-radius..=radius).flat_map(|dy| (-radius..=radius).map(move |dx| (dx, dy)));
     for (dx, dy) in offsets {
         let distance = match pin.target {
@@ -194,4 +224,14 @@ pub(super) fn paint(pixels: &mut RgbaImage, projection: &Projection, pin: Pin) {
         };
         pixels.put_pixel(x as u32, y as u32, Rgba((color | 0xff000000).to_le_bytes()));
     }
+    PinHit {
+        target: pin.target,
+        color: pin.color,
+        center: [x, y].map(|value| value.round() + 0.5),
+        selected: pin.selected,
+    }
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/frontend/lab/src/seed_map/details/projection/pins.rs"]
+mod tests;

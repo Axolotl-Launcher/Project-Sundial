@@ -15,6 +15,8 @@ use xz2::read::XzDecoder;
 const ATLAS: &[u8] = include_bytes!("icons/items/texture-atlas.webp");
 const LAYOUT: &[u8] = include_bytes!(env!("LAB_ITEMS_TEXTURE_ATLAS"));
 const MANIFEST: &[u8] = include_bytes!(env!("LAB_ITEMS_MANIFEST"));
+// The same 26.4 language keys for all three locales, plus the variant
+// names of smithing templates and the titles shared by disc tooltips.
 const NAMES: &[u8] = include_bytes!(env!("LAB_ITEMS_NAMES"));
 
 // These 26.4 drops are absent from the bundled 26.3 atlas. Prefer the
@@ -161,6 +163,20 @@ impl Items {
             .unwrap_or(id)
     }
 
+    /// Templates and discs share a generic item name. Vanilla distinguishes
+    /// them using a second line in the tooltip.
+    pub fn variant(&self, id: &str, language: &str) -> Option<String> {
+        let path = id.trim_start_matches("minecraft:");
+        let key = if let Some(song) = path.strip_prefix("music_disc_") {
+            format!("jukebox_song.minecraft.{song}")
+        } else if path.ends_with("_smithing_template") {
+            format!("item.minecraft.{path}.new")
+        } else {
+            return None;
+        };
+        self.translate(&key, language)
+    }
+
     /// A translation key such as `enchantment.minecraft.sharpness`.
     pub fn translate(&self, key: &str, language: &str) -> Option<String> {
         let names = self.names.as_ref()?;
@@ -181,3 +197,7 @@ fn namespaced(id: &str) -> String {
         format!("minecraft:{id}")
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/frontend/lab/src/seed_map/items.rs"]
+mod tests;

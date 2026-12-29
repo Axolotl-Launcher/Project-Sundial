@@ -150,6 +150,7 @@ impl Inspector {
 
     pub(super) fn show_pins(&mut self, pins: Pins, cx: &mut Context<'_, Self>) {
         self.orbit.pins = pins;
+        self.orbit.tracked = None;
         self.redraw(cx);
     }
 

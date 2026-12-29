@@ -4,7 +4,7 @@
 //! Container loot search: find structures near the area, then match their predicted items.
 
 use super::{AreaPanel, Status};
-use crate::i18n::language;
+use crate::seed_map::details::matches_item;
 use crate::seed_map::items::Items;
 use axlauncher_core::desktop::{
     data::DataRoot,
@@ -156,21 +156,16 @@ impl AreaPanel {
     }
 }
 
-/// Items whose id or translated name contains the lowercase query.
+/// Apply the same item, enchantment and effect search as the inspector.
 fn matching(
     items: &[LootItem],
     query: &str,
     catalog: &Items,
     cx: &axlauncher_ui::App,
 ) -> Vec<LootItem> {
-    let language = language(cx);
-    let found = items.iter().filter(|item| {
-        item.id.to_lowercase().contains(query)
-            || catalog
-                .name(&item.id, language)
-                .to_lowercase()
-                .contains(query)
-    });
+    let found = items
+        .iter()
+        .filter(|item| matches_item(item, query, catalog, cx));
     merge(found.cloned().collect())
 }
 

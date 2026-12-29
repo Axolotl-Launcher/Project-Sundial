@@ -12,7 +12,9 @@ use axlauncher_core::desktop::seed_map::{Feature, Layout, Part};
 use axlauncher_ui::RenderImage;
 use image::{Frame, Rgba, RgbaImage};
 use pins::pins;
-pub(super) use pins::{PIN_BORDER, PinHit, Pins, Target, landmarks, pin_at, visible};
+pub(super) use pins::{
+    PIN_BORDER, PinHit, Pins, Target, landmarks, locate_container, pin_at, visible,
+};
 use std::sync::Arc;
 
 /// The preview renders at this size, in the original's 4:3 frame.
@@ -43,6 +45,7 @@ pub(super) struct Orbit {
     pub pan: [f64; 3],
     pub mode: Mode,
     pub pins: Pins,
+    pub tracked: Option<u32>,
 }
 
 impl Orbit {
@@ -78,6 +81,7 @@ impl Orbit {
             pan: [0.; 3],
             mode: Mode::Blocks,
             pins: Pins::Containers,
+            tracked: None,
         }
     }
 }
@@ -201,6 +205,7 @@ pub(super) fn panned(layout: &Layout, orbit: Orbit, delta: [f32; 2]) -> [f64; 3]
 pub(super) struct Preview {
     pub image: Arc<RenderImage>,
     pub rotation_pan: [f64; 3],
+    pub hits: Vec<PinHit>,
 }
 
 struct Surface {
@@ -352,11 +357,13 @@ pub(super) fn render(layout: &Layout, orbit: Orbit) -> Preview {
             .collect::<Vec<_>>();
         voxels::paint(&mut surface, &blocks);
     }
-    for pin in pins(layout, orbit) {
-        pins::paint(&mut surface.pixels, &surface.projection, pin);
-    }
+    let hits = pins(layout, orbit)
+        .into_iter()
+        .map(|pin| pins::paint(&mut surface.pixels, &surface.projection, pin))
+        .collect();
     let center_depth = surface.depth[((HEIGHT / 2) * WIDTH + WIDTH / 2) as usize];
     Preview {
+        hits,
         rotation_pan: surface.projection.rotation_pan(orbit.pan, center_depth),
         image: Arc::new(RenderImage::new(vec![Frame::new(surface.pixels)])),
     }
