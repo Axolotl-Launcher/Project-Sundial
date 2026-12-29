@@ -131,14 +131,14 @@ residency = "resident"
 
 [[service]]
 name = "desktop-events"
-modules = ["events.rs", "events/roots"]
+modules = ["events.rs", "events/roots", "events/shutdown"]
 owner = "backend/core/src/desktop/events.rs"
 scope = []
 events = []
 startup = ["DesktopEvents::with_instrumentation"]
 run = ["DesktopEvents::publish"]
 cancel = ["DesktopEvents::close_commands", "DesktopEvents::close_background", "DesktopEvents::cancel_services"]
-shutdown = ["DesktopEvents::run_shutdown_hooks", "DesktopEvents::close_downloads", "DesktopEvents::close_content", "backend/core/src/desktop/events/rooms.rs::DesktopEvents::close_rooms", "DesktopEvents::drain_commands", "backend/core/src/desktop/events/rooms.rs::DesktopEvents::drain_rooms", "DesktopEvents::stop_accounts"]
+shutdown = ["backend/core/src/desktop/events/shutdown.rs::DesktopEvents::run_shutdown_hooks", "DesktopEvents::close_downloads", "DesktopEvents::close_content", "backend/core/src/desktop/events/rooms.rs::DesktopEvents::close_rooms", "DesktopEvents::drain_commands", "backend/core/src/desktop/events/rooms.rs::DesktopEvents::drain_rooms", "DesktopEvents::stop_accounts"]
 terminal = ["DesktopEvents::publish_terminal"]
 deadline = ["ADMISSION_TIMEOUT", "COMMAND_DRAIN_TIMEOUT", "ROOM_DRAIN_TIMEOUT", "ACCOUNT_JOIN_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
 status = "wired"
@@ -261,7 +261,7 @@ events = ["LifecycleEvent"]
 startup = ["DesktopLifecycle::start"]
 run = ["DesktopLifecycle::observe"]
 cancel = ["backend/core/src/desktop/events.rs::DesktopEvents::cancel_services"]
-shutdown = ["DesktopLifecycle::begin_shutdown", "backend/core/src/desktop/events.rs::DesktopEvents::run_shutdown_hooks", "Dispatch::drain", "DesktopShutdown::finish"]
+shutdown = ["DesktopLifecycle::begin_shutdown", "backend/core/src/desktop/events/shutdown.rs::DesktopEvents::run_shutdown_hooks", "Dispatch::drain", "DesktopShutdown::finish"]
 terminal = ["Dispatch::drain"]
 deadline = ["EXIT_TIMEOUT", "RUNTIME_STOP_TIMEOUT", "COMMAND_DRAIN_TIMEOUT", "ROOM_DRAIN_TIMEOUT", "ACCOUNT_JOIN_TIMEOUT", "REPORTER_STOP_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
 status = "wired"
