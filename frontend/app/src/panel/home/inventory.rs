@@ -20,6 +20,9 @@ use crate::panel::instances::InstancesState;
 
 use super::RootView;
 
+/// Interval for scanning local instances in the home panel.
+const SCAN_INTERVAL: std::time::Duration = Duration::from_secs(60);
+
 type ScanResult = (PathBuf, std::io::Result<Inventory>);
 
 #[derive(Default)]
@@ -57,7 +60,7 @@ impl Folder {
 
     fn needs_scan(&self) -> bool {
         self.scanned
-            .is_none_or(|time| time.elapsed() >= Duration::from_secs(60))
+            .is_none_or(|time| time.elapsed() >= SCAN_INTERVAL)
     }
 
     fn record(&mut self, result: std::io::Result<Inventory>) {

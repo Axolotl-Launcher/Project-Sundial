@@ -14,6 +14,9 @@ use crate::desktop::DesktopRuntime;
 pub use axlauncher_accounts::model::{SavedSkin, SkinEdit, Wardrobe};
 use futures::{StreamExt, stream};
 
+/// Origin of the Mojang session server.
+const SESSION_SERVER_ORIGIN: &str = "https://sessionserver.mojang.com";
+
 pub fn read_skin(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
     use std::io::Read;
     let mut bytes = Vec::new();
@@ -49,7 +52,7 @@ impl SkinRequest {
         let profile = account.id().uuid();
         let root = match account.id() {
             AccountId::Offline(_) => return None,
-            AccountId::Microsoft(_) => "https://sessionserver.mojang.com".to_owned(),
+            AccountId::Microsoft(_) => SESSION_SERVER_ORIGIN.to_owned(),
             AccountId::Yggdrasil { .. } => {
                 format!(
                     "{}/sessionserver",

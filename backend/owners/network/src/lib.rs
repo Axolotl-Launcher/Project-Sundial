@@ -43,6 +43,13 @@ pub use dns::{DnsResolution, DohConfig, DohUpstream};
 pub use metadata::UnimplementedNetwork;
 pub use mirrors::{MirrorHosts, MirrorPreference, MirrorSettings};
 
+/// Default timeout for response headers.
+const DEFAULT_HEADER_TIMEOUT: std::time::Duration = Duration::from_secs(15);
+/// Lower bound of the adaptive header timeout.
+const MIN_HEADER_TIMEOUT: std::time::Duration = Duration::from_secs(4);
+/// Upper bound of the adaptive header timeout.
+const MAX_HEADER_TIMEOUT: std::time::Duration = Duration::from_secs(20);
+
 const METADATA_TIMEOUT: Duration = Duration::from_secs(120);
 static DOWNLOAD_CAP_ACTIVE: AtomicBool = AtomicBool::new(false);
 
@@ -386,7 +393,7 @@ fn status_error(status: reqwest::StatusCode, body: Vec<u8>) -> FetchError {
 mod tests;
 
 fn header_timeout(estimate: Option<Duration>) -> Duration {
-    estimate.map_or(Duration::from_secs(15), |t| {
-        (t * 4).clamp(Duration::from_secs(4), Duration::from_secs(20))
+    estimate.map_or(DEFAULT_HEADER_TIMEOUT, |t| {
+        (t * 4).clamp(MIN_HEADER_TIMEOUT, MAX_HEADER_TIMEOUT)
     })
 }

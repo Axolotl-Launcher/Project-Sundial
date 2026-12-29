@@ -1,0 +1,4524 @@
+# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Parameter registry for Axolotl-2.0.
+#
+# Every tunable constant in production Rust is listed here, and the value
+# mirrors the source expression so `pnpm config:check` can verify it.
+# Add a new tunable as a named constant and register it as a [[parameter]].
+# Constants that only look like tunables are listed under [[excluded]] with
+# the reason they stay out of the registry.
+version = 1
+
+[[parameter]]
+name = "DEFAULT_MAXIMUM_MIB"
+owner = "backend/contracts/domain/src/memory.rs"
+kind = "number"
+value = "3072"
+summary = "The maximum heap used when the user has not chosen one."
+
+[[parameter]]
+name = "MINIMUM_MIB"
+owner = "backend/contracts/domain/src/memory.rs"
+kind = "number"
+value = "16"
+summary = "A maximum large enough for the JVM itself to initialize."
+
+[[parameter]]
+name = "DEFAULT_CONCURRENCY"
+owner = "backend/contracts/download_spi/src/lib.rs"
+kind = "number"
+value = "256"
+summary = "Default concurrent transfer slots in the download SPI."
+
+[[parameter]]
+name = "DEFAULT_FILE_CONNECTIONS"
+owner = "backend/contracts/download_spi/src/lib.rs"
+kind = "number"
+value = "64"
+summary = "Default file connections per download source."
+
+[[parameter]]
+name = "FILES_PER_DIRECTORY"
+owner = "backend/contracts/download_spi/src/lib.rs"
+kind = "number"
+value = "1000"
+summary = "Files per CurseForge hash directory."
+
+[[parameter]]
+name = "MAX_BYTES"
+owner = "backend/contracts/install_marker/src/install_marker.rs"
+kind = "number"
+value = "4096"
+summary = "Largest marker the launcher reads, and the cap every writer enforces."
+
+[[parameter]]
+name = "MAX_TOKEN_BYTES"
+owner = "backend/contracts/install_marker/src/install_marker.rs"
+kind = "number"
+value = "64"
+summary = "Longest `channel` or `installer_kind` token."
+
+[[parameter]]
+name = "MAX_PAGE_SIZE"
+owner = "backend/contracts/spi/src/curseforge/files.rs"
+kind = "number"
+value = "50"
+summary = "Maximum page size of a CurseForge file listing."
+
+[[parameter]]
+name = "MAX_QUERY_BYTES"
+owner = "backend/contracts/spi/src/curseforge/files.rs"
+kind = "number"
+value = "512"
+summary = "Maximum query bytes for CurseForge file lookups."
+
+[[parameter]]
+name = "MAX_RESULT_WINDOW"
+owner = "backend/contracts/spi/src/curseforge/files.rs"
+kind = "number"
+value = "10_000"
+summary = "Maximum result window of a CurseForge file query."
+
+[[parameter]]
+name = "MAX_QUERY_BYTES"
+owner = "backend/contracts/spi/src/modrinth.rs"
+kind = "number"
+value = "512"
+summary = "Maximum query bytes for Modrinth requests."
+
+[[parameter]]
+name = "MAX_SEARCH_LIMIT"
+owner = "backend/contracts/spi/src/modrinth.rs"
+kind = "number"
+value = "100"
+summary = "Maximum search results requested from Modrinth."
+
+[[parameter]]
+name = "LIMIT"
+owner = "backend/contracts/spi/src/modrinth/keys.rs"
+kind = "number"
+value = "MAX_BATCH"
+summary = "Maximum number of items in one catalog request."
+
+[[parameter]]
+name = "MAX_BATCH"
+owner = "backend/contracts/spi/src/modrinth/keys.rs"
+kind = "number"
+value = "100"
+summary = "Maximum keys in one Modrinth lookup batch."
+
+[[parameter]]
+name = "MAX_KEY_BYTES"
+owner = "backend/contracts/spi/src/modrinth/queries.rs"
+kind = "number"
+value = "128"
+summary = "Maximum byte length of a Modrinth key."
+
+[[parameter]]
+name = "MAX_FILTER_VALUES"
+owner = "backend/contracts/spi/src/modrinth/query_filters.rs"
+kind = "number"
+value = "20"
+summary = "Maximum values in one Modrinth query filter."
+
+[[parameter]]
+name = "MAX_VERSION_VALUE"
+owner = "backend/contracts/spi/src/modrinth/query_filters.rs"
+kind = "number"
+value = "64"
+summary = "Maximum byte length of a Modrinth version value."
+
+[[parameter]]
+name = "LOAD_DATA_ROOT_TIMEOUT"
+owner = "backend/core/src/bootstrap.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Timeout for loading the launcher data root."
+
+[[parameter]]
+name = "SESSION_SERVER_ORIGIN"
+owner = "backend/core/src/desktop/accounts/skin.rs"
+kind = "url"
+value = "\"https://sessionserver.mojang.com\""
+summary = "Origin of the Mojang session server."
+
+[[parameter]]
+name = "LOOKUP_TIMEOUT"
+owner = "backend/core/src/desktop/content_catalog.rs"
+kind = "duration"
+value = "Duration::from_secs(25)"
+summary = "Timeout for content catalog lookups."
+
+[[parameter]]
+name = "PAGE_SIZE"
+owner = "backend/core/src/desktop/content_catalog.rs"
+kind = "number"
+value = "16"
+summary = "Maximum projects or releases displayed on one discovery page."
+
+[[parameter]]
+name = "SOURCE_TIMEOUT"
+owner = "backend/core/src/desktop/content_catalog.rs"
+kind = "duration"
+value = "Duration::from_secs(10)"
+summary = "Timeout for a single content catalog source."
+
+[[parameter]]
+name = "MAX_PAGES_PER_LOOKUP"
+owner = "backend/core/src/desktop/content_catalog/aggregate.rs"
+kind = "number"
+value = "8"
+summary = "A long jump yields a resumable cursor between pages."
+
+[[parameter]]
+name = "MAX_WINDOWS_PER_PAGE"
+owner = "backend/core/src/desktop/content_catalog/aggregate.rs"
+kind = "number"
+value = "2"
+summary = "Maximum catalog pages aggregated into one window."
+
+[[parameter]]
+name = "WINDOW"
+owner = "backend/core/src/desktop/content_catalog/aggregate.rs"
+kind = "number"
+value = "PAGE_SIZE as usize"
+summary = "Page window used when aggregating catalog pages."
+
+[[parameter]]
+name = "MAX_LOCAL_PROJECTS"
+owner = "backend/core/src/desktop/content_catalog/aggregate/local.rs"
+kind = "number"
+value = "100"
+summary = "Maximum local projects returned by the aggregator."
+
+[[parameter]]
+name = "PROJECT_ORIGIN"
+owner = "backend/core/src/desktop/content_catalog/bbsmc.rs"
+kind = "url"
+value = "\"https://bbsmc.net/\""
+summary = "BBSMC project page origin."
+
+[[parameter]]
+name = "FILE_CONCURRENCY"
+owner = "backend/core/src/desktop/content_catalog/bundle.rs"
+kind = "number"
+value = "4"
+summary = "Concurrent file operations when bundling content."
+
+[[parameter]]
+name = "MAX_ATTEMPTS"
+owner = "backend/core/src/desktop/content_catalog/bundle/names.rs"
+kind = "number"
+value = "10_000"
+summary = "Enough numbered candidates for any realistic folder before giving up on a name."
+
+[[parameter]]
+name = "RELEASE_LOOKUP_CONCURRENCY"
+owner = "backend/core/src/desktop/content_catalog/dependencies.rs"
+kind = "number"
+value = "8"
+summary = "Concurrent release lookups for content dependencies."
+
+[[parameter]]
+name = "RELEASE_WINDOW"
+owner = "backend/core/src/desktop/content_catalog/dependencies/curseforge.rs"
+kind = "number"
+value = "50"
+summary = "The largest file page CurseForge serves, newest first."
+
+[[parameter]]
+name = "MAX_REQUIREMENTS"
+owner = "backend/core/src/desktop/content_catalog/dependencies/graph.rs"
+kind = "number"
+value = "256"
+summary = "Match the instance installation planner's bound on remote expansion."
+
+[[parameter]]
+name = "RELEASE_WINDOW"
+owner = "backend/core/src/desktop/content_catalog/dependencies/modrinth.rs"
+kind = "number"
+value = "50"
+summary = "Release window size for Modrinth dependency lookups."
+
+[[parameter]]
+name = "IMAGE_TIMEOUT"
+owner = "backend/core/src/desktop/content_catalog/images.rs"
+kind = "duration"
+value = "Duration::from_secs(15)"
+summary = "Timeout for fetching catalog images."
+
+[[parameter]]
+name = "MAX_ACTIVE_REQUESTS"
+owner = "backend/core/src/desktop/content_catalog/images.rs"
+kind = "number"
+value = "8"
+summary = "Maximum active catalog image requests."
+
+[[parameter]]
+name = "WINDOW"
+owner = "backend/core/src/desktop/content_catalog/model/cursor.rs"
+kind = "number"
+value = "PAGE_SIZE as usize"
+summary = "Page window used when scanning catalog cursors."
+
+[[parameter]]
+name = "ALIAS_CHECK_CONCURRENCY"
+owner = "backend/core/src/desktop/content_catalog/modrinth.rs"
+kind = "number"
+value = "8"
+summary = "Concurrent Modrinth alias checks."
+
+[[parameter]]
+name = "PROJECT_ORIGIN"
+owner = "backend/core/src/desktop/content_catalog/modrinth.rs"
+kind = "url"
+value = "\"https://modrinth.com/\""
+summary = "Modrinth project page origin."
+
+[[parameter]]
+name = "CONTRIBUTORS_TIMEOUT"
+owner = "backend/core/src/desktop/content_catalog/modrinth/contributors.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for Modrinth contributor lookups."
+
+[[parameter]]
+name = "ADMISSION_TIMEOUT"
+owner = "backend/core/src/desktop/events.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Timeout for admitting a desktop event handler."
+
+[[parameter]]
+name = "FOLDER_RELEASE_TIMEOUT"
+owner = "backend/core/src/desktop/events/content.rs"
+kind = "duration"
+value = "Duration::from_secs(3)"
+summary = "Timeout before a folder content release is dropped."
+
+[[parameter]]
+name = "BOUNDED_CATALOG_BUDGET"
+owner = "backend/core/src/desktop/events/content/adapters.rs"
+kind = "duration"
+value = "Duration::from_millis(4400)"
+summary = "Time budget for a bounded catalog query."
+
+[[parameter]]
+name = "IDENTIFY_TIMEOUT"
+owner = "backend/core/src/desktop/events/content/adapters.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Timeout for content identification requests."
+
+[[parameter]]
+name = "CONTENT_HANDLER_TIMEOUT"
+owner = "backend/core/src/desktop/events/content/operations/command.rs"
+kind = "duration"
+value = "Duration::from_hours(24)"
+summary = "Lifetime of a content operation handler."
+
+[[parameter]]
+name = "PLAN_QUERY_TIMEOUT"
+owner = "backend/core/src/desktop/events/content/operations/plan.rs"
+kind = "duration"
+value = "Duration::from_secs(120)"
+summary = "Timeout for content plan queries."
+
+[[parameter]]
+name = "SAMPLE_INTERVAL"
+owner = "backend/core/src/desktop/events/content/round.rs"
+kind = "duration"
+value = "Duration::from_millis(250)"
+summary = "Sampling interval of the content round monitor."
+
+[[parameter]]
+name = "MAX_ACTIVE_REFRESHES"
+owner = "backend/core/src/desktop/events/content/tasks.rs"
+kind = "number"
+value = "2"
+summary = "Maximum content refreshes active at once."
+
+[[parameter]]
+name = "MAX_ADMITTED_REFRESHES"
+owner = "backend/core/src/desktop/events/content/tasks.rs"
+kind = "number"
+value = "8"
+summary = "Maximum content refreshes admitted at once."
+
+[[parameter]]
+name = "BATCH_INTERVAL"
+owner = "backend/core/src/desktop/events/content/tasks/maintenance.rs"
+kind = "duration"
+value = "Duration::from_secs(60)"
+summary = "Interval between maintenance batches."
+
+[[parameter]]
+name = "GAME_CHECK_INTERVAL"
+owner = "backend/core/src/desktop/events/content/tasks/maintenance.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Interval between game checks during maintenance."
+
+[[parameter]]
+name = "HASHES_PER_BATCH"
+owner = "backend/core/src/desktop/events/content/tasks/maintenance.rs"
+kind = "number"
+value = "16"
+summary = "Hashes hashed per maintenance batch."
+
+[[parameter]]
+name = "EXIT_TIMEOUT"
+owner = "backend/core/src/desktop/events/lifecycle.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Timeout for a desktop runtime to exit."
+
+[[parameter]]
+name = "RUNTIME_STOP_TIMEOUT"
+owner = "backend/core/src/desktop/events/lifecycle.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for stopping a desktop runtime."
+
+[[parameter]]
+name = "CALLBACK_TIMEOUT"
+owner = "backend/core/src/desktop/events/subscription.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "Timeout for an event subscription callback."
+
+[[parameter]]
+name = "PROGRESS_INTERVAL"
+owner = "backend/core/src/desktop/installation/observe.rs"
+kind = "duration"
+value = "Duration::from_millis(250)"
+summary = "Progress update interval while observing an installation."
+
+[[parameter]]
+name = "MAX_BYTES"
+owner = "backend/core/src/desktop/instance_settings/artwork.rs"
+kind = "number"
+value = "16 * 1024 * 1024"
+summary = "Maximum artwork bytes accepted for an instance."
+
+[[parameter]]
+name = "MAX_DECODED_BYTES"
+owner = "backend/core/src/desktop/instance_settings/artwork.rs"
+kind = "number"
+value = "128 * 1024 * 1024"
+summary = "Maximum decoded artwork bytes for an instance."
+
+[[parameter]]
+name = "MAX_ARCHIVE_BYTES"
+owner = "backend/core/src/desktop/instance_settings/browser.rs"
+kind = "number"
+value = "64 * 1024 * 1024"
+summary = "Maximum archive bytes opened by the instance browser."
+
+[[parameter]]
+name = "PREVIEW_BYTES"
+owner = "backend/core/src/desktop/instance_settings/browser.rs"
+kind = "number"
+value = "256 * 1024"
+summary = "Preview bytes returned for an instance browser entry."
+
+[[parameter]]
+name = "DIRECTORY_READ_TIMEOUT"
+owner = "backend/core/src/desktop/instance_settings/directory.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Timeout for reading an instance directory."
+
+[[parameter]]
+name = "MAX_BYTES"
+owner = "backend/core/src/desktop/instance_settings/screenshots.rs"
+kind = "number"
+value = "64 * 1024 * 1024"
+summary = "Maximum screenshot bytes accepted for an instance."
+
+[[parameter]]
+name = "CATALOG_QUERY_TIMEOUT"
+owner = "backend/core/src/desktop/launching/catalog.rs"
+kind = "duration"
+value = "Duration::from_secs(20)"
+summary = "Timeout for launch catalog queries."
+
+[[parameter]]
+name = "CATALOG_TIMEOUT"
+owner = "backend/core/src/desktop/launching/catalog.rs"
+kind = "duration"
+value = "Duration::from_secs(15)"
+summary = "Timeout for a launch catalog query."
+
+[[parameter]]
+name = "MAX_DIAGNOSTIC_MODS"
+owner = "backend/core/src/desktop/launching/diagnostics/build.rs"
+kind = "number"
+value = "4096"
+summary = "Maximum mods listed in a launch diagnostic report."
+
+[[parameter]]
+name = "PREFLIGHT_TIMEOUT"
+owner = "backend/core/src/desktop/launching/preflight.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Timeout for launch preflight checks."
+
+[[parameter]]
+name = "MAX_JOIN_RETRIES"
+owner = "backend/core/src/desktop/launching/rooms.rs"
+kind = "number"
+value = "5"
+summary = "Maximum join retries for a launch room."
+
+[[parameter]]
+name = "OPEN_TIMEOUT"
+owner = "backend/core/src/desktop/launching/rooms.rs"
+kind = "duration"
+value = "Duration::from_secs(90)"
+summary = "Timeout for opening a launch room."
+
+[[parameter]]
+name = "RETRY_DELAY"
+owner = "backend/core/src/desktop/launching/rooms.rs"
+kind = "duration"
+value = "Duration::from_millis(500)"
+summary = "Retry delay after a failed launch room join."
+
+[[parameter]]
+name = "MONITOR_TICK"
+owner = "backend/core/src/desktop/launching/rooms/session.rs"
+kind = "duration"
+value = "Duration::from_millis(500)"
+summary = "Polling interval of the room session monitor."
+
+[[parameter]]
+name = "FIRST_RETRY"
+owner = "backend/core/src/desktop/modpacks/acquisition/transfer.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "First retry delay for modpack acquisition."
+
+[[parameter]]
+name = "MAX_RETRY_DELAY"
+owner = "backend/core/src/desktop/modpacks/acquisition/transfer.rs"
+kind = "duration"
+value = "Duration::from_secs(60)"
+summary = "Maximum retry delay for modpack acquisition."
+
+[[parameter]]
+name = "RETRY_CONCURRENCY"
+owner = "backend/core/src/desktop/modpacks/acquisition/transfer.rs"
+kind = "number"
+value = "4"
+summary = "Concurrent retries for modpack acquisition."
+
+[[parameter]]
+name = "SAMPLING_INTERVAL"
+owner = "backend/core/src/desktop/modpacks/archive.rs"
+kind = "duration"
+value = "Duration::from_millis(150)"
+summary = "Interval between modpack archive samples."
+
+[[parameter]]
+name = "LOOKUP_TIMEOUT"
+owner = "backend/core/src/desktop/modpacks/archive/artwork.rs"
+kind = "duration"
+value = "Duration::from_secs(15)"
+summary = "Timeout for modpack artwork lookups."
+
+[[parameter]]
+name = "EXPORT_QUERY_TIMEOUT"
+owner = "backend/core/src/desktop/modpacks/export.rs"
+kind = "duration"
+value = "Duration::from_hours(24)"
+summary = "Lifetime of a modpack export query."
+
+[[parameter]]
+name = "SNAPSHOT_QUERY_TIMEOUT"
+owner = "backend/core/src/desktop/modpacks/export.rs"
+kind = "duration"
+value = "Duration::from_mins(10)"
+summary = "Lifetime of a modpack snapshot query."
+
+[[parameter]]
+name = "INSPECT_QUERY_TIMEOUT"
+owner = "backend/core/src/desktop/modpacks/facade.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Timeout for modpack inspection queries."
+
+[[parameter]]
+name = "INSTALL_HANDLER_TIMEOUT"
+owner = "backend/core/src/desktop/modpacks/facade.rs"
+kind = "duration"
+value = "Duration::from_hours(24)"
+summary = "Lifetime of a modpack install handler."
+
+[[parameter]]
+name = "LOOKUP_TIMEOUT"
+owner = "backend/core/src/desktop/modpacks/identify.rs"
+kind = "duration"
+value = "Duration::from_secs(12)"
+summary = "Timeout for modpack identification lookups."
+
+[[parameter]]
+name = "HASH_LOOKUP_TIMEOUT"
+owner = "backend/core/src/desktop/modpacks/identify/files.rs"
+kind = "duration"
+value = "Duration::from_secs(12)"
+summary = "Timeout for file hash lookups while identifying modpacks."
+
+[[parameter]]
+name = "CHECK_TIMEOUT"
+owner = "backend/core/src/desktop/modpacks/updates.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Timeout for modpack update checks."
+
+[[parameter]]
+name = "LATEST_TIMEOUT"
+owner = "backend/core/src/desktop/modpacks/updates.rs"
+kind = "duration"
+value = "Duration::from_secs(25)"
+summary = "Timeout for fetching the latest modpack release."
+
+[[parameter]]
+name = "SETTINGS_HANDLER_TIMEOUT"
+owner = "backend/core/src/desktop/settings/command.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Lifetime of a settings command handler."
+
+[[parameter]]
+name = "PROGRESS_INTERVAL"
+owner = "backend/core/src/desktop/workspace_relocation/events.rs"
+kind = "duration"
+value = "Duration::from_millis(250)"
+summary = "Progress update interval while relocating a workspace."
+
+[[parameter]]
+name = "CONTENT_CATALOG_TIMEOUT"
+owner = "backend/core/src/desktop_discovery.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Timeout for desktop content catalog queries."
+
+[[parameter]]
+name = "JAVA_LANE_TIMEOUT"
+owner = "backend/core/src/desktop_java/commands.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Timeout for desktop Java command lane tasks."
+
+[[parameter]]
+name = "FINISHED_LIMIT"
+owner = "backend/core/src/downloads/center.rs"
+kind = "number"
+value = "100"
+summary = "Maximum finished downloads kept in the download center."
+
+[[parameter]]
+name = "LABEL_LIMIT"
+owner = "backend/core/src/downloads/center.rs"
+kind = "number"
+value = "160"
+summary = "Maximum label length in the download center."
+
+[[parameter]]
+name = "PUBLISH_RETRY"
+owner = "backend/core/src/downloads/center.rs"
+kind = "duration"
+value = "Duration::from_millis(20)"
+summary = "Retry delay for publishing download center updates."
+
+[[parameter]]
+name = "DRAIN_TIMEOUT"
+owner = "backend/core/src/downloads/transport.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "A cancelled preparation must release its locks even if an engine task stops reporting."
+
+[[parameter]]
+name = "ROUTE_CACHE_LIMIT"
+owner = "backend/core/src/downloads/transport.rs"
+kind = "number"
+value = "8"
+summary = "Recently used route networks; each keeps its pooled connections warm."
+
+[[parameter]]
+name = "TIMEOUT"
+owner = "backend/event/src/processor.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "Timeout for an event processor task."
+
+[[parameter]]
+name = "INDEX_URL"
+owner = "backend/owners/content/ai_server/src/lib.rs"
+kind = "url"
+value = "\"https://models.dev/experimental/v2.0/index.json\""
+summary = "The public models.dev v2 index endpoint."
+
+[[parameter]]
+name = "PROVIDERS_URL"
+owner = "backend/owners/content/ai_server/src/lib.rs"
+kind = "url"
+value = "\"https://models.dev/experimental/v2.0/providers/\""
+summary = "The public models.dev v2 provider shard endpoint prefix."
+
+[[parameter]]
+name = "REFRESH_CONCURRENCY"
+owner = "backend/owners/content/ai_server/src/service.rs"
+kind = "number"
+value = "8"
+summary = "Concurrent AI provider catalog refreshes."
+
+[[parameter]]
+name = "SOURCE"
+owner = "backend/owners/content/ai_server/src/store.rs"
+kind = "url"
+value = "\"https://models.dev/experimental/v2.0/\""
+summary = "Source URL of the AI provider catalog."
+
+[[parameter]]
+name = "MAX_CACHE_BYTES"
+owner = "backend/owners/content/ai_server/src/validation.rs"
+kind = "number"
+value = "64 * 1024 * 1024"
+summary = "Maximum bytes of the AI catalog cache."
+
+[[parameter]]
+name = "MAX_INDEX_BYTES"
+owner = "backend/owners/content/ai_server/src/validation.rs"
+kind = "number"
+value = "4 * 1024 * 1024"
+summary = "Maximum bytes of the AI provider index."
+
+[[parameter]]
+name = "MAX_MODELS_PER_PROVIDER"
+owner = "backend/owners/content/ai_server/src/validation.rs"
+kind = "number"
+value = "10_000"
+summary = "Maximum models per AI provider."
+
+[[parameter]]
+name = "MAX_MODEL_ID_BYTES"
+owner = "backend/owners/content/ai_server/src/validation.rs"
+kind = "number"
+value = "256"
+summary = "Maximum bytes of an AI model id."
+
+[[parameter]]
+name = "MAX_PROVIDERS"
+owner = "backend/owners/content/ai_server/src/validation.rs"
+kind = "number"
+value = "4096"
+summary = "Maximum providers in the AI catalog."
+
+[[parameter]]
+name = "MAX_PROVIDER_BYTES"
+owner = "backend/owners/content/ai_server/src/validation.rs"
+kind = "number"
+value = "4 * 1024 * 1024"
+summary = "Maximum bytes of one AI provider entry."
+
+[[parameter]]
+name = "MAX_PROVIDER_ID_BYTES"
+owner = "backend/owners/content/ai_server/src/validation.rs"
+kind = "number"
+value = "128"
+summary = "Maximum bytes of an AI provider id."
+
+[[parameter]]
+name = "API_ORIGIN"
+owner = "backend/owners/content/catalog/src/bbsmc.rs"
+kind = "url"
+value = "\"https://api.bbsmc.net/\""
+summary = "API origin of BBSMC."
+
+[[parameter]]
+name = "API_ROOT"
+owner = "backend/owners/content/catalog/src/curseforge.rs"
+kind = "url"
+value = "\"https://api.curseforge.com/v1\""
+summary = "API root of CurseForge."
+
+[[parameter]]
+name = "BATCH_CONCURRENCY"
+owner = "backend/owners/content/catalog/src/curseforge.rs"
+kind = "number"
+value = "4"
+summary = "Concurrent CurseForge batch requests."
+
+[[parameter]]
+name = "DEFAULT_RETRY_SECONDS"
+owner = "backend/owners/content/catalog/src/curseforge.rs"
+kind = "number"
+value = "60"
+summary = "Default CurseForge retry delay in seconds."
+
+[[parameter]]
+name = "FILE_BATCH_LIMIT"
+owner = "backend/owners/content/catalog/src/curseforge.rs"
+kind = "number"
+value = "25"
+summary = "Maximum file ids per CurseForge batch."
+
+[[parameter]]
+name = "MAX_RETRY_SECONDS"
+owner = "backend/owners/content/catalog/src/curseforge.rs"
+kind = "number"
+value = "3600"
+summary = "Maximum CurseForge retry delay in seconds."
+
+[[parameter]]
+name = "MOD_BATCH_LIMIT"
+owner = "backend/owners/content/catalog/src/curseforge.rs"
+kind = "number"
+value = "10"
+summary = "Maximum mod ids per CurseForge batch."
+
+[[parameter]]
+name = "BATCH_LIMIT"
+owner = "backend/owners/content/catalog/src/curseforge/fingerprints.rs"
+kind = "number"
+value = "50"
+summary = "Maximum fingerprints per CurseForge lookup."
+
+[[parameter]]
+name = "MAX_QUERY_BYTES"
+owner = "backend/owners/content/catalog/src/curseforge/query.rs"
+kind = "number"
+value = "512"
+summary = "Maximum query bytes for CurseForge catalog queries."
+
+[[parameter]]
+name = "MAX_SEARCH_CATEGORIES"
+owner = "backend/owners/content/catalog/src/curseforge/query.rs"
+kind = "number"
+value = "10"
+summary = "Maximum categories in a CurseForge search query."
+
+[[parameter]]
+name = "MAX_SEARCH_GAME_VERSIONS"
+owner = "backend/owners/content/catalog/src/curseforge/query.rs"
+kind = "number"
+value = "4"
+summary = "Maximum game versions in a CurseForge search query."
+
+[[parameter]]
+name = "MAX_SEARCH_LOADERS"
+owner = "backend/owners/content/catalog/src/curseforge/query.rs"
+kind = "number"
+value = "5"
+summary = "Maximum loaders in a CurseForge search query."
+
+[[parameter]]
+name = "USER_AGENT"
+owner = "backend/owners/content/catalog/src/lib.rs"
+kind = "text"
+value = "concat!( \"Axolotl-2.0/\", env!(\"CARGO_PKG_VERSION\"), \" (\", env!(\"CARGO_PKG_REPOSITORY\"), \")\" )"
+summary = "User agent sent by the content catalog."
+
+[[parameter]]
+name = "LOOKUP"
+owner = "backend/owners/content/catalog/src/modgrade.rs"
+kind = "url"
+value = "\"https://modgrade.com/api/v1/projects\""
+summary = "Endpoint for Modgrade project lookups."
+
+[[parameter]]
+name = "MINUTE"
+owner = "backend/owners/content/catalog/src/modgrade.rs"
+kind = "duration"
+value = "Duration::from_secs(60)"
+summary = "One minute expressed as a duration."
+
+[[parameter]]
+name = "TTL"
+owner = "backend/owners/content/catalog/src/modgrade.rs"
+kind = "duration"
+value = "Duration::from_secs(300)"
+summary = "Cache lifetime of Modgrade lookups."
+
+[[parameter]]
+name = "API_ORIGIN"
+owner = "backend/owners/content/catalog/src/modrinth.rs"
+kind = "url"
+value = "\"https://api.modrinth.com/\""
+summary = "API origin of Modrinth."
+
+[[parameter]]
+name = "ENDPOINT"
+owner = "backend/owners/content/catalog/src/news.rs"
+kind = "url"
+value = "\"https://net-secondary.web.minecraft-services.net/api/v1.0/en-us/search?pageSize=24&sortType=Recent&category=News&newsOnly=true&geography=USA\""
+summary = "Endpoint of the Minecraft news feed."
+
+[[parameter]]
+name = "COLLECTION"
+owner = "backend/owners/content/catalog/src/wallpapers.rs"
+kind = "url"
+value = "\"https://www.minecraft.net/en-us/collectibles\""
+summary = "Minecraft collectibles page used for wallpapers."
+
+[[parameter]]
+name = "USER_AGENT"
+owner = "backend/owners/content/catalog/src/wallpapers.rs"
+kind = "text"
+value = "\"AxolotlLauncher/1.0 DesktopWallpapers/1.0\""
+summary = "User agent used to download Minecraft wallpapers."
+
+[[parameter]]
+name = "RACY_WINDOW_NS"
+owner = "backend/owners/content/content_index/src/cache.rs"
+kind = "number"
+value = "2_000_000_000"
+summary = "Race window of the content index cache."
+
+[[parameter]]
+name = "CHUNK_SIZE"
+owner = "backend/owners/content/content_index/src/hashing.rs"
+kind = "number"
+value = "256 * 1024"
+summary = "Chunk size for content index hashing."
+
+[[parameter]]
+name = "BUSY_TIMEOUT"
+owner = "backend/owners/content/content_index/src/index/database.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "SQLite busy timeout for the content index."
+
+[[parameter]]
+name = "CHECK_TTL"
+owner = "backend/owners/content/content_index/src/index/write.rs"
+kind = "number"
+value = "2 * DAY"
+summary = "Cache lifetime of a content index check."
+
+[[parameter]]
+name = "PROJECT_TTL"
+owner = "backend/owners/content/content_index/src/index/write.rs"
+kind = "number"
+value = "7 * DAY"
+summary = "Cache lifetime of an indexed project."
+
+[[parameter]]
+name = "MAX_DISTRIBUTION_BYTES"
+owner = "backend/owners/content/content_names/build.rs"
+kind = "number"
+value = "3_500_000"
+summary = "Maximum distribution size of content name data."
+
+[[parameter]]
+name = "CHECK_INTERVAL"
+owner = "backend/owners/content/content_names/src/database.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Interval between content name database checks."
+
+[[parameter]]
+name = "IDLE_TIMEOUT"
+owner = "backend/owners/content/content_names/src/database.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Idle timeout of the content name database."
+
+[[parameter]]
+name = "MAX_AMBIGUOUS"
+owner = "backend/owners/content/content_names/src/lib.rs"
+kind = "number"
+value = "20"
+summary = "Maximum ambiguous content names kept."
+
+[[parameter]]
+name = "MAX_SEGMENT_BYTES"
+owner = "backend/owners/content/content_names/src/lib.rs"
+kind = "number"
+value = "512"
+summary = "Maximum segment bytes of a content name."
+
+[[parameter]]
+name = "HASH_CONCURRENCY"
+owner = "backend/owners/content/instance_content/src/file_reads.rs"
+kind = "number"
+value = "2"
+summary = "Concurrent file hashing reads for instance content."
+
+[[parameter]]
+name = "ICON_DOWNLOAD_CONCURRENCY"
+owner = "backend/owners/content/instance_content/src/icons.rs"
+kind = "number"
+value = "4"
+summary = "Concurrent icon downloads allowed per instance."
+
+[[parameter]]
+name = "UPDATE_BATCH"
+owner = "backend/owners/content/instance_content/src/modrinth.rs"
+kind = "number"
+value = "25"
+summary = "Batch size for Modrinth update checks."
+
+[[parameter]]
+name = "MODRINTH_PAGE_SIZE"
+owner = "backend/owners/content/instance_content/src/operations/candidates.rs"
+kind = "number"
+value = "100"
+summary = "Modrinth page size for candidate discovery."
+
+[[parameter]]
+name = "MAX_CONCURRENT"
+owner = "backend/owners/content/instance_content/src/operations/plan/expand.rs"
+kind = "number"
+value = "8"
+summary = "Concurrent expansions in a content plan."
+
+[[parameter]]
+name = "MAX_PLAN_PROJECTS"
+owner = "backend/owners/content/instance_content/src/operations/plan/expand.rs"
+kind = "number"
+value = "256"
+summary = "Maximum projects in an expanded content plan."
+
+[[parameter]]
+name = "FIRST_BATCH"
+owner = "backend/owners/content/instance_content/src/resolve.rs"
+kind = "number"
+value = "16"
+summary = "First batch size when resolving instance content."
+
+[[parameter]]
+name = "FLUSH_DELAY"
+owner = "backend/owners/content/instance_content/src/resolve.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "Delay before flushing a content resolve batch."
+
+[[parameter]]
+name = "MAX_BATCH"
+owner = "backend/owners/content/instance_content/src/resolve.rs"
+kind = "number"
+value = "100"
+summary = "Maximum batch size when resolving instance content."
+
+[[parameter]]
+name = "MAX_DESCRIPTOR"
+owner = "backend/owners/content/mod_metadata/src/manifest.rs"
+kind = "number"
+value = "1024 * 1024"
+summary = "Maximum descriptor bytes of a mod manifest."
+
+[[parameter]]
+name = "BANNER_BUDGET"
+owner = "backend/owners/crash_analysis/src/budget.rs"
+kind = "number"
+value = "48"
+summary = "Maximum banner bytes in a crash report."
+
+[[parameter]]
+name = "ASSET_FLOOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "64"
+summary = "Slow-start asset window floor."
+
+[[parameter]]
+name = "ASSET_TINY_INTERVAL"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "duration"
+value = "Duration::from_millis(250)"
+summary = "Asset slow-start interval."
+
+[[parameter]]
+name = "BATCH_EXPAND_DIVISOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "2"
+summary = "Expand after 1/2 window of tiny completions."
+
+[[parameter]]
+name = "BUSY_DENOMINATOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "10"
+summary = "Busy denominator."
+
+[[parameter]]
+name = "BUSY_NUMERATOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "9"
+summary = "Busy when active slots reach 9/10 of the window."
+
+[[parameter]]
+name = "EVALUATION_INTERVAL"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "Default evaluation interval."
+
+[[parameter]]
+name = "FAILURE_DIVISOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "20"
+summary = "One tolerated failure per 20 completed files."
+
+[[parameter]]
+name = "FAILURE_MIN"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "3"
+summary = "Failures that always shrink the window."
+
+[[parameter]]
+name = "FREEZE_BYTES_PER_SLOT"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "256 * 1024"
+summary = "Speed-limit bytes/s per frozen slot."
+
+[[parameter]]
+name = "FREEZE_MAX"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "64"
+summary = "Largest speed-limited window."
+
+[[parameter]]
+name = "FREEZE_MIN"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "4"
+summary = "Smallest speed-limited window."
+
+[[parameter]]
+name = "GROWTH_DIVISOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "8"
+summary = "Steady growth step is 1/8 of the window."
+
+[[parameter]]
+name = "GROWTH_MIN_STEP"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "4"
+summary = "Smallest growth step."
+
+[[parameter]]
+name = "GROWTH_THRESHOLD"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "1.20"
+summary = "Rate gain that keeps slow start."
+
+[[parameter]]
+name = "REVERT_HOLD"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Pause after reverting."
+
+[[parameter]]
+name = "REVERT_THRESHOLD"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "1.05"
+summary = "Gain below which a trial reverts."
+
+[[parameter]]
+name = "SHRINK_DENOMINATOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "10"
+summary = "Shrink divisor."
+
+[[parameter]]
+name = "SHRINK_FLOOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "8"
+summary = "Smallest shrunk window."
+
+[[parameter]]
+name = "SHRINK_HOLD"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "duration"
+value = "Duration::from_secs(3)"
+summary = "Pause after shrinking."
+
+[[parameter]]
+name = "SHRINK_NUMERATOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "7"
+summary = "Shrink keeps 7/10 of the window."
+
+[[parameter]]
+name = "TINY_COMPLETION_THRESHOLD"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "32"
+summary = "Tiny completions needed for the asset interval."
+
+[[parameter]]
+name = "TINY_SHARE_FACTOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "2"
+summary = "Tiny completions dominate when twice their count reaches completed."
+
+[[parameter]]
+name = "WINDOW_INITIAL"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "32"
+summary = "Initial window slots."
+
+[[parameter]]
+name = "COLD_RACE_GRACE"
+owner = "backend/owners/download_engine/src/engine/admission.rs"
+kind = "duration"
+value = "std::time::Duration::from_secs(2)"
+summary = "Grace period for a cold connection race."
+
+[[parameter]]
+name = "PARK_WAIT"
+owner = "backend/owners/download_engine/src/engine/rescue.rs"
+kind = "duration"
+value = "Duration::from_secs(10)"
+summary = "Wait before a parked engine task is resumed."
+
+[[parameter]]
+name = "SCOUT_TIMEOUT"
+owner = "backend/owners/download_engine/src/hedge/range.rs"
+kind = "duration"
+value = "Duration::from_millis(750)"
+summary = "Timeout for hedge range scouting."
+
+[[parameter]]
+name = "DEFAULT_BUFFER_BUDGET"
+owner = "backend/owners/download_engine/src/profile.rs"
+kind = "number"
+value = "NonZeroUsize::new(16 * 1024 * 1024).unwrap()"
+summary = "Default download buffer budget."
+
+[[parameter]]
+name = "DEFAULT_MIN_SPLIT"
+owner = "backend/owners/download_engine/src/profile.rs"
+kind = "number"
+value = "NonZeroU64::new(512 * 1024).unwrap()"
+summary = "Default minimum split size for downloads."
+
+[[parameter]]
+name = "QUICK_OPEN"
+owner = "backend/owners/download_engine/src/profile.rs"
+kind = "duration"
+value = "std::time::Duration::from_millis(450)"
+summary = "Quick open window of a download profile."
+
+[[parameter]]
+name = "RANGE_THRESHOLD"
+owner = "backend/owners/download_engine/src/ranges.rs"
+kind = "number"
+value = "1024 * 1024 + 1"
+summary = "Range threshold above which downloads split."
+
+[[parameter]]
+name = "PAUSE_MAX_SLEEP"
+owner = "backend/owners/download_engine/src/ranges/download.rs"
+kind = "duration"
+value = "Duration::from_millis(600)"
+summary = "Maximum sleep between pause checks while downloading."
+
+[[parameter]]
+name = "PEER_READY_DELAY"
+owner = "backend/owners/download_engine/src/ranges/peers.rs"
+kind = "duration"
+value = "Duration::from_millis(350)"
+summary = "Delay before a range peer is considered ready."
+
+[[parameter]]
+name = "PEER_READY_RETRY"
+owner = "backend/owners/download_engine/src/ranges/peers.rs"
+kind = "duration"
+value = "Duration::from_millis(100)"
+summary = "Retry delay for range peer readiness."
+
+[[parameter]]
+name = "PROBE_MIN_DELAY"
+owner = "backend/owners/download_engine/src/ranges/ramp.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "Minimum delay before the next ramp probe."
+
+[[parameter]]
+name = "SAMPLE"
+owner = "backend/owners/download_engine/src/ranges/ramp.rs"
+kind = "duration"
+value = "Duration::from_millis(300)"
+summary = "Sample interval of the download ramp."
+
+[[parameter]]
+name = "SETTLE_TIME"
+owner = "backend/owners/download_engine/src/ranges/ramp.rs"
+kind = "duration"
+value = "Duration::from_secs(3)"
+summary = "Quiet time before the range ramp settles."
+
+[[parameter]]
+name = "MIN_PEERS"
+owner = "backend/owners/download_engine/src/ranges/segments.rs"
+kind = "number"
+value = "6"
+summary = "Minimum peers before range segments are used."
+
+[[parameter]]
+name = "SEGMENT_TIME"
+owner = "backend/owners/download_engine/src/ranges/segments.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Segment time of the download ramp."
+
+[[parameter]]
+name = "EARLY_CLASSIFY_WINDOW"
+owner = "backend/owners/download_engine/src/ranges/startup.rs"
+kind = "duration"
+value = "Duration::from_millis(900)"
+summary = "Classification window for early range samples."
+
+[[parameter]]
+name = "EARLY_SAMPLE_WINDOW"
+owner = "backend/owners/download_engine/src/ranges/startup.rs"
+kind = "duration"
+value = "Duration::from_millis(600)"
+summary = "Sampling window at the start of a range download."
+
+[[parameter]]
+name = "FOURTH_SAMPLE"
+owner = "backend/owners/download_engine/src/ranges/startup.rs"
+kind = "duration"
+value = "Duration::from_millis(1200)"
+summary = "Time of the fourth startup sample."
+
+[[parameter]]
+name = "LATE_WINDOW"
+owner = "backend/owners/download_engine/src/ranges/startup.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Late sampling window for range throughput."
+
+[[parameter]]
+name = "MISSING_WINDOW"
+owner = "backend/owners/download_engine/src/ranges/startup.rs"
+kind = "duration"
+value = "Duration::from_millis(1500)"
+summary = "Window tolerated with missing range samples."
+
+[[parameter]]
+name = "PAIR_MIN"
+owner = "backend/owners/download_engine/src/ranges/startup.rs"
+kind = "number"
+value = "48 * KIB"
+summary = "Minimum pair size for startup range sampling."
+
+[[parameter]]
+name = "DELAYED_AFTER"
+owner = "backend/owners/download_engine/src/ranges/startup/delayed.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Delay before a delayed startup check runs."
+
+[[parameter]]
+name = "INTERVAL"
+owner = "backend/owners/download_engine/src/ranges/startup/delayed.rs"
+kind = "duration"
+value = "Duration::from_millis(900)"
+summary = "Interval of delayed startup sampling."
+
+[[parameter]]
+name = "RECHECK_FLOOR"
+owner = "backend/owners/download_engine/src/ranges/startup/delayed.rs"
+kind = "duration"
+value = "Duration::from_millis(600)"
+summary = "Minimum interval between delayed rechecks."
+
+[[parameter]]
+name = "BUFFER_BYTES"
+owner = "backend/owners/download_engine/src/resources.rs"
+kind = "number"
+value = "64 * 1024"
+summary = "Buffer bytes for download resources."
+
+[[parameter]]
+name = "CHECKPOINT_BYTES"
+owner = "backend/owners/download_engine/src/resume.rs"
+kind = "number"
+value = "4 * 1024 * 1024"
+summary = "Checkpoint interval in bytes while downloading."
+
+[[parameter]]
+name = "CHECKPOINT_TIME"
+owner = "backend/owners/download_engine/src/resume.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Checkpoint interval in time while downloading."
+
+[[parameter]]
+name = "COOLDOWN_JITTER_MS"
+owner = "backend/owners/download_engine/src/retry.rs"
+kind = "number"
+value = "100"
+summary = "Cooldown jitter for download retries in milliseconds."
+
+[[parameter]]
+name = "EXPIRY_WINDOW"
+owner = "backend/owners/download_engine/src/retry.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Window before cached retry hints expire."
+
+[[parameter]]
+name = "FIRST_BACKOFF_MS"
+owner = "backend/owners/download_engine/src/retry.rs"
+kind = "number"
+value = "500"
+summary = "First download retry backoff in milliseconds."
+
+[[parameter]]
+name = "RECOVERIES"
+owner = "backend/owners/download_engine/src/retry.rs"
+kind = "number"
+value = "3"
+summary = "Number of download recoveries allowed."
+
+[[parameter]]
+name = "WAIT_LIMIT"
+owner = "backend/owners/download_engine/src/retry.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Maximum wait for a download retry."
+
+[[parameter]]
+name = "SAMPLE_HEADER_GRACE"
+owner = "backend/owners/download_engine/src/transfer/deadline.rs"
+kind = "duration"
+value = "Duration::from_millis(1500)"
+summary = "Grace period for sampling transfer headers."
+
+[[parameter]]
+name = "HANDSHAKES"
+owner = "backend/owners/download_engine/src/transfer/opening.rs"
+kind = "number"
+value = "10"
+summary = "Handshakes per transfer opening."
+
+[[parameter]]
+name = "INITIAL_HANDSHAKES"
+owner = "backend/owners/download_engine/src/transfer/opening.rs"
+kind = "number"
+value = "PROBES - 1"
+summary = "Initial handshakes sent during transfer opening."
+
+[[parameter]]
+name = "PACE_STEP_BUDGET"
+owner = "backend/owners/download_engine/src/transfer/opening.rs"
+kind = "duration"
+value = "Duration::from_millis(200)"
+summary = "Pacing step budget for transfer openings."
+
+[[parameter]]
+name = "PACE_STEP_FLOOR"
+owner = "backend/owners/download_engine/src/transfer/opening.rs"
+kind = "duration"
+value = "Duration::from_millis(3)"
+summary = "Minimum pacing step for transfer openings."
+
+[[parameter]]
+name = "PROBES"
+owner = "backend/owners/download_engine/src/transfer/opening.rs"
+kind = "number"
+value = "4"
+summary = "Probe requests per transfer opening."
+
+[[parameter]]
+name = "COLD_SLOW_LIMIT"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_millis(250)"
+summary = "Slow-connection limit for a cold transfer."
+
+[[parameter]]
+name = "EARLY_RATE_WINDOW"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "Window for the early transfer rate estimate."
+
+[[parameter]]
+name = "HEADER_WAIT_WINDOW"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_millis(900)"
+summary = "Window waited for response headers."
+
+[[parameter]]
+name = "LAG_ACTIVE_WINDOW"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_millis(1500)"
+summary = "Window watched while a transfer is active."
+
+[[parameter]]
+name = "LAG_BEHIND_WINDOW"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_millis(500)"
+summary = "Window watched when a transfer falls behind."
+
+[[parameter]]
+name = "LAG_CLOSING_WINDOW"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_millis(1100)"
+summary = "Window watched while a connection is closing."
+
+[[parameter]]
+name = "LAG_OPENING_WINDOW"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_millis(550)"
+summary = "Window watched while a connection is opening."
+
+[[parameter]]
+name = "LAG_POLL_INTERVAL"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_millis(200)"
+summary = "Polling interval of the lag watchdog."
+
+[[parameter]]
+name = "LAG_STALL_WINDOW"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_millis(500)"
+summary = "Stall window watched by the lag watchdog."
+
+[[parameter]]
+name = "MIN_SAMPLES"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "number"
+value = "4"
+summary = "Minimum samples before the transfer watchdog acts."
+
+[[parameter]]
+name = "RECENT_RATE_WINDOW"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_millis(190)"
+summary = "Window for the recent transfer rate estimate."
+
+[[parameter]]
+name = "SLOW_LIMIT_MAX"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_secs(6)"
+summary = "Upper bound of the adaptive slow limit."
+
+[[parameter]]
+name = "SLOW_LIMIT_MIN"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_millis(1500)"
+summary = "Lower bound of the adaptive slow limit."
+
+[[parameter]]
+name = "STALL_GRACE"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_millis(1250)"
+summary = "Time without progress before a transfer counts as stalled."
+
+[[parameter]]
+name = "TAIL_STALL_GRACE"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_millis(750)"
+summary = "Time without progress before the tail of a transfer counts as stalled."
+
+[[parameter]]
+name = "TICK"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_millis(250)"
+summary = "Tick interval of the transfer watchdog."
+
+[[parameter]]
+name = "WARM_SLOW_LIMIT"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Slow-connection limit for a warm transfer."
+
+[[parameter]]
+name = "WINDOW"
+owner = "backend/owners/download_engine/src/watch.rs"
+kind = "duration"
+value = "Duration::from_secs(3)"
+summary = "Window of the transfer watchdog."
+
+[[parameter]]
+name = "ASSET_OBJECT_BASE"
+owner = "backend/owners/installation/install/src/assets.rs"
+kind = "url"
+value = "\"https://resources.download.minecraft.net\""
+summary = "Where Mojang serves asset objects, as the asset index format defines them."
+
+[[parameter]]
+name = "MAX_FLAT_FAILURES"
+owner = "backend/owners/installation/install/src/assets.rs"
+kind = "number"
+value = "8"
+summary = "Maximum flat failures before asset retries stop."
+
+[[parameter]]
+name = "SIZE"
+owner = "backend/owners/installation/install/src/auth_agent.rs"
+kind = "number"
+value = "349_681"
+summary = "Expected size of the authlib-injector agent."
+
+[[parameter]]
+name = "URL"
+owner = "backend/owners/installation/install/src/auth_agent.rs"
+kind = "url"
+value = "\"https://authlib-injector.yushi.moe/artifact/56/authlib-injector-1.2.8.jar\""
+summary = "Download URL of the authlib-injector agent."
+
+[[parameter]]
+name = "CATALOG"
+owner = "backend/owners/installation/install/src/vanilla/catalog.rs"
+kind = "url"
+value = "\"https://piston-meta.mojang.com/mc/game/version_manifest_v2.json\""
+summary = "Minecraft version manifest URL."
+
+[[parameter]]
+name = "MAX_ID_LEN"
+owner = "backend/owners/installation/install_runtime/src/loader.rs"
+kind = "number"
+value = "120"
+summary = "Longest version id accepted; long enough for any loader's own scheme."
+
+[[parameter]]
+name = "ASSET_QUEUE_DEPTH"
+owner = "backend/owners/installation/install_runtime/src/prepare.rs"
+kind = "number"
+value = "1024"
+summary = "Asset queue depth while preparing installation."
+
+[[parameter]]
+name = "MAX_ERROR_BYTES"
+owner = "backend/owners/installation/install_runtime/src/processors.rs"
+kind = "number"
+value = "4096"
+summary = "Maximum error bytes kept per processor."
+
+[[parameter]]
+name = "POLL_INTERVAL"
+owner = "backend/owners/installation/install_runtime/src/processors.rs"
+kind = "duration"
+value = "Duration::from_millis(20)"
+summary = "Polling interval of installation processors."
+
+[[parameter]]
+name = "RUNTIME_INDEX"
+owner = "backend/owners/installation/install_runtime/src/runtime.rs"
+kind = "url"
+value = "\"https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json\""
+summary = "The index of every runtime Mojang publishes."
+
+[[parameter]]
+name = "LOCK_RETRY_DELAY"
+owner = "backend/owners/installation/install_runtime/src/runtime/lock.rs"
+kind = "duration"
+value = "std::time::Duration::from_millis(100)"
+summary = "How long a busy runtime lock waits before trying again."
+
+[[parameter]]
+name = "LZMA_MEMORY_LIMIT"
+owner = "backend/owners/installation/install_runtime/src/runtime/objects.rs"
+kind = "number"
+value = "256 * 1024 * 1024"
+summary = "Memory limit for LZMA decompression."
+
+[[parameter]]
+name = "CATALOG_PROMOTIONS_TIMEOUT"
+owner = "backend/owners/installation/loader/src/forge.rs"
+kind = "duration"
+value = "Duration::from_secs(3)"
+summary = "Limit how long optional recommendations can hold up the Maven listing."
+
+[[parameter]]
+name = "PROMOTIONS"
+owner = "backend/owners/installation/loader/src/forge.rs"
+kind = "url"
+value = "\"https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json\""
+summary = "Where Forge lists the versions it recommends."
+
+[[parameter]]
+name = "MAX_INSTALLER_CONTENTS"
+owner = "backend/owners/installation/loader/src/installer.rs"
+kind = "number"
+value = "256 * 1024 * 1024"
+summary = "Maximum installer contents bytes."
+
+[[parameter]]
+name = "MAX_INSTALLER_ENTRY"
+owner = "backend/owners/installation/loader/src/installer.rs"
+kind = "number"
+value = "64 * 1024 * 1024"
+summary = "Maximum bytes of a single installer entry."
+
+[[parameter]]
+name = "FORGE_FILES_MAVEN"
+owner = "backend/owners/installation/loader/src/installer/forge_inline.rs"
+kind = "url"
+value = "\"https://files.minecraftforge.net/maven\""
+summary = "HTTPS Maven repository for Forge files."
+
+[[parameter]]
+name = "FORGE_FILES_MAVEN_HTTP"
+owner = "backend/owners/installation/loader/src/installer/forge_inline.rs"
+kind = "url"
+value = "\"http://files.minecraftforge.net/maven\""
+summary = "Plain HTTP Maven repository for Forge files."
+
+[[parameter]]
+name = "FORGE_MAVEN"
+owner = "backend/owners/installation/loader/src/installer/forge_inline.rs"
+kind = "url"
+value = "\"https://maven.minecraftforge.net\""
+summary = "Forge Maven repository."
+
+[[parameter]]
+name = "FORGE_MAVEN_INSECURE"
+owner = "backend/owners/installation/loader/src/installer/forge_inline.rs"
+kind = "url"
+value = "\"http://maven.minecraftforge.net\""
+summary = "Insecure HTTP Forge Maven repository host."
+
+[[parameter]]
+name = "MAVEN_CENTRAL"
+owner = "backend/owners/installation/loader/src/installer/forge_inline.rs"
+kind = "url"
+value = "\"https://repo.maven.apache.org/maven2\""
+summary = "Maven Central repository."
+
+[[parameter]]
+name = "MOJANG_MAVEN"
+owner = "backend/owners/installation/loader/src/installer/forge_inline.rs"
+kind = "url"
+value = "\"https://libraries.minecraft.net\""
+summary = "Mojang Maven repository."
+
+[[parameter]]
+name = "FABRIC_META"
+owner = "backend/owners/installation/loader/src/lib.rs"
+kind = "url"
+value = "\"https://meta.fabricmc.net/v2\""
+summary = "Fabric's metadata service, whose scheme the `/versions/...` paths below are written for."
+
+[[parameter]]
+name = "LEGACY_FABRIC_META"
+owner = "backend/owners/installation/loader/src/lib.rs"
+kind = "url"
+value = "\"https://meta.legacyfabric.net/v2\""
+summary = "Legacy Fabric's separate catalog for older Minecraft releases."
+
+[[parameter]]
+name = "QUILT_META"
+owner = "backend/owners/installation/loader/src/lib.rs"
+kind = "url"
+value = "\"https://meta.quiltmc.org/v3\""
+summary = "Quilt's metadata service, whose scheme matches Fabric's."
+
+[[parameter]]
+name = "FORGE"
+owner = "backend/owners/installation/loader/src/maven_metadata.rs"
+kind = "url"
+value = "\"https://maven.minecraftforge.net/net/minecraftforge/forge\""
+summary = "Forge version metadata URL."
+
+[[parameter]]
+name = "NEOFORGE"
+owner = "backend/owners/installation/loader/src/maven_metadata.rs"
+kind = "url"
+value = "\"https://maven.neoforged.net/releases/net/neoforged/neoforge\""
+summary = "NeoForge version metadata URL."
+
+[[parameter]]
+name = "NEOFORGE_1201"
+owner = "backend/owners/installation/loader/src/maven_metadata.rs"
+kind = "url"
+value = "\"https://maven.neoforged.net/releases/net/neoforged/forge\""
+summary = "NeoForge 1.20.1 version metadata URL."
+
+[[parameter]]
+name = "SEARCH_DEPTH"
+owner = "backend/owners/java_discovery/src/scan.rs"
+kind = "number"
+value = "3"
+summary = "Directory search depth when scanning for Java."
+
+[[parameter]]
+name = "EXPLORATION_DEPTH"
+owner = "backend/owners/java_discovery/src/windows.rs"
+kind = "number"
+value = "6"
+summary = "Exploration depth when searching for Java on Windows."
+
+[[parameter]]
+name = "MAX_VERSION_DIRECTORY_LENGTH"
+owner = "backend/owners/java_discovery/src/windows.rs"
+kind = "number"
+value = "20"
+summary = "Maximum Java version directory name length."
+
+[[parameter]]
+name = "CHUNK_SIZE"
+owner = "backend/owners/lab/schematic/src/lib.rs"
+kind = "number"
+value = "16"
+summary = "Schematic chunk size."
+
+[[parameter]]
+name = "CHUNK_VOLUME"
+owner = "backend/owners/lab/schematic/src/lib.rs"
+kind = "number"
+value = "16 * 16 * 16"
+summary = "Blocks per schematic chunk."
+
+[[parameter]]
+name = "MAX_CHUNKS"
+owner = "backend/owners/lab/schematic/src/lib.rs"
+kind = "number"
+value = "32_768"
+summary = "Maximum chunks in a schematic."
+
+[[parameter]]
+name = "MAX_DECOMPRESSED_SIZE"
+owner = "backend/owners/lab/schematic/src/lib.rs"
+kind = "number"
+value = "512 * 1024 * 1024"
+summary = "Maximum decompressed schematic size."
+
+[[parameter]]
+name = "MAX_EDIT_BLOCKS"
+owner = "backend/owners/lab/schematic/src/lib.rs"
+kind = "number"
+value = "250_000"
+summary = "Maximum edited blocks in a schematic."
+
+[[parameter]]
+name = "MAX_FILE_SIZE"
+owner = "backend/owners/lab/schematic/src/lib.rs"
+kind = "number"
+value = "256 * 1024 * 1024"
+summary = "Maximum schematic file size."
+
+[[parameter]]
+name = "MAX_PALETTE_ENTRIES"
+owner = "backend/owners/lab/schematic/src/lib.rs"
+kind = "number"
+value = "1_048_576"
+summary = "Maximum palette entries in a schematic."
+
+[[parameter]]
+name = "MAX_PRESERVED_BYTES"
+owner = "backend/owners/lab/schematic/src/lib.rs"
+kind = "number"
+value = "128 * 1024 * 1024"
+summary = "Maximum preserved bytes in a schematic edit."
+
+[[parameter]]
+name = "MAX_VOLUME"
+owner = "backend/owners/lab/schematic/src/lib.rs"
+kind = "number"
+value = "128_000_000"
+summary = "Maximum block volume in a schematic."
+
+[[parameter]]
+name = "DISCOVERY_SCALE"
+owner = "backend/owners/lab/seed_map/src/discovery.rs"
+kind = "number"
+value = "4"
+summary = "Every structure with loot stays readable at this scale, so one pass finds them all."
+
+[[parameter]]
+name = "NEARBY_RADII"
+owner = "backend/owners/lab/seed_map/src/discovery/nearby.rs"
+kind = "array"
+value = "[1024, 4096, 16384]"
+summary = "Search radii in blocks offered by the nearby structure picker."
+
+[[parameter]]
+name = "RESULT_LIMIT"
+owner = "backend/owners/lab/seed_map/src/discovery/nearby.rs"
+kind = "number"
+value = "8"
+summary = "Maximum number of nearby structure results to keep."
+
+[[parameter]]
+name = "TILE_SIZE"
+owner = "backend/owners/lab/seed_map/src/lib.rs"
+kind = "number"
+value = "256"
+summary = "Tile size of the seed map."
+
+[[parameter]]
+name = "WORLD_LIMIT"
+owner = "backend/owners/lab/seed_map/src/lib.rs"
+kind = "number"
+value = "30_000_000"
+summary = "Maximum world coordinate of the seed map."
+
+[[parameter]]
+name = "CHUNK_LIMIT"
+owner = "backend/owners/lab/seed_map/src/ores.rs"
+kind = "number"
+value = "1_875_000"
+summary = "The engine accepts chunk coordinates within the 30 million block border."
+
+[[parameter]]
+name = "BLOCK_LIMIT"
+owner = "backend/owners/lab/seed_map/src/structure.rs"
+kind = "number"
+value = "2_000_000"
+summary = "Maximum structure blocks analysed."
+
+[[parameter]]
+name = "LOOT_BATCH"
+owner = "backend/owners/lab/seed_map/src/structure/loot.rs"
+kind = "number"
+value = "64"
+summary = "Keep even the most verbose supported tables well below the worker frame limit."
+
+[[parameter]]
+name = "CHUNK_LIMIT"
+owner = "backend/owners/lab/seed_map/src/underground.rs"
+kind = "number"
+value = "1_875_000"
+summary = "Maximum underground chunks scanned."
+
+[[parameter]]
+name = "MAX_METADATA_BYTES"
+owner = "backend/owners/lab/seed_map/src/world_import.rs"
+kind = "number"
+value = "16 * 1024 * 1024"
+summary = "Maximum metadata bytes of a world import."
+
+[[parameter]]
+name = "MAX_LOG_BYTES"
+owner = "backend/owners/launch/src/artifacts.rs"
+kind = "number"
+value = "8 * 1024 * 1024"
+summary = "Maximum launch log bytes."
+
+[[parameter]]
+name = "MAX_DEPTH"
+owner = "backend/owners/launch/src/chain.rs"
+kind = "number"
+value = "8"
+summary = "How many links a chain may have before it is treated as a loop. A real chain is two links, a nested loader at most three. The limit turns a corrupt document into an error instead of a stack exhausted mid-launch."
+
+[[parameter]]
+name = "MAX_DIAGNOSTIC_DOCUMENT_BYTES"
+owner = "backend/owners/launch/src/chain.rs"
+kind = "number"
+value = "8 * 1024 * 1024"
+summary = "Maximum diagnostic document bytes in a launch chain."
+
+[[parameter]]
+name = "MAX_METADATA_BYTES"
+owner = "backend/owners/launch/src/flow/skin_pack.rs"
+kind = "number"
+value = "64 * 1024"
+summary = "Maximum skin pack metadata bytes."
+
+[[parameter]]
+name = "MAX_DESCRIPTOR_BYTES"
+owner = "backend/owners/launch/src/jar.rs"
+kind = "number"
+value = "64 * 1024"
+summary = "Maximum jar descriptor bytes."
+
+[[parameter]]
+name = "BASE_HEAP_GIB"
+owner = "backend/owners/launch/src/java/memory.rs"
+kind = "number"
+value = "0.5"
+summary = "Base Java heap in GiB."
+
+[[parameter]]
+name = "HOST_RESERVE_DIVISOR"
+owner = "backend/owners/launch/src/java/memory.rs"
+kind = "number"
+value = "4"
+summary = "Divisor for host memory reserved from the heap."
+
+[[parameter]]
+name = "MODDED_TARGETS_GIB"
+owner = "backend/owners/launch/src/java/memory.rs"
+kind = "array"
+value = "[1.5, 2.7, 4.5]"
+summary = "Heap targets for modded games in GiB."
+
+[[parameter]]
+name = "MODS_PER_EXTRA_GIB"
+owner = "backend/owners/launch/src/java/memory.rs"
+kind = "array"
+value = "[150.0, 90.0, 50.0, 25.0]"
+summary = "Mods per extra GiB of heap."
+
+[[parameter]]
+name = "OPTIFINE_TARGETS_GIB"
+owner = "backend/owners/launch/src/java/memory.rs"
+kind = "array"
+value = "[1.5, 3.0, 5.0]"
+summary = "Heap targets for OptiFine in GiB."
+
+[[parameter]]
+name = "RAM_GRANULARITY_GIB"
+owner = "backend/owners/launch/src/java/memory.rs"
+kind = "number"
+value = "0.1"
+summary = "Heap granularity in GiB."
+
+[[parameter]]
+name = "STAGE_SHARES"
+owner = "backend/owners/launch/src/java/memory.rs"
+kind = "array"
+value = "[1.0, 0.7, 0.4, 0.15]"
+summary = "Heap stage shares by memory tier."
+
+[[parameter]]
+name = "VANILLA_TARGETS_GIB"
+owner = "backend/owners/launch/src/java/memory.rs"
+kind = "array"
+value = "[1.5, 2.5, 4.0]"
+summary = "Heap targets for vanilla in GiB."
+
+[[parameter]]
+name = "MAX_SKIPPED_NAMES"
+owner = "backend/owners/launch/src/natives.rs"
+kind = "number"
+value = "64"
+summary = "How many ignored entry names are worth reporting to a caller."
+
+[[parameter]]
+name = "EXIT_POLL_INTERVAL"
+owner = "backend/owners/launch/src/process.rs"
+kind = "duration"
+value = "Duration::from_millis(200)"
+summary = "Polling interval while waiting for a game process to exit."
+
+[[parameter]]
+name = "READER_DRAIN_TIMEOUT"
+owner = "backend/owners/launch/src/process.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for draining process output readers."
+
+[[parameter]]
+name = "CHUNK_SIZE"
+owner = "backend/owners/launch/src/process/console.rs"
+kind = "number"
+value = "8192"
+summary = "Chunk size of the process console."
+
+[[parameter]]
+name = "DRAIN_LIMIT"
+owner = "backend/owners/launch/src/process/contained.rs"
+kind = "duration"
+value = "Duration::from_secs(10)"
+summary = "A killed tree that is still alive after this long is reported as an error."
+
+[[parameter]]
+name = "DRAIN_POLL"
+owner = "backend/owners/launch/src/process/contained.rs"
+kind = "duration"
+value = "Duration::from_millis(20)"
+summary = "How often a stop polls for the last process in the tree."
+
+[[parameter]]
+name = "RING_BYTES"
+owner = "backend/owners/launch/src/process/exit.rs"
+kind = "number"
+value = "2 * 1024 * 1024"
+summary = "Ring buffer bytes kept for process exit."
+
+[[parameter]]
+name = "RING_LINES"
+owner = "backend/owners/launch/src/process/exit.rs"
+kind = "number"
+value = "4000"
+summary = "Ring buffer lines kept for process exit."
+
+[[parameter]]
+name = "WINDOW_SETTLE"
+owner = "backend/owners/launch/src/process/exit.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Settle window when reading process exit output."
+
+[[parameter]]
+name = "MAX_LINE"
+owner = "backend/owners/launch/src/process/lines.rs"
+kind = "number"
+value = "16 * 1024"
+summary = "Maximum line bytes of process output."
+
+[[parameter]]
+name = "MAX_MESSAGE"
+owner = "backend/owners/launch/src/process/markers.rs"
+kind = "number"
+value = "16 * 1024"
+summary = "Maximum message bytes of a process marker."
+
+[[parameter]]
+name = "GRACEFUL"
+owner = "backend/owners/launch/src/process/supervise.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Graceful stop timeout of process supervision."
+
+[[parameter]]
+name = "PROBE_INTERVAL"
+owner = "backend/owners/launch/src/process/supervise.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "Interval of the process supervision probe."
+
+[[parameter]]
+name = "SLOW_START"
+owner = "backend/owners/launch/src/process/supervise.rs"
+kind = "duration"
+value = "Duration::from_secs(180)"
+summary = "Slow start window of process supervision."
+
+[[parameter]]
+name = "MOJANG_MAVEN"
+owner = "backend/owners/launch/src/version/library.rs"
+kind = "url"
+value = "\"https://libraries.minecraft.net\""
+summary = "Mojang Maven repository."
+
+[[parameter]]
+name = "BASE"
+owner = "backend/owners/log_share/src/lib.rs"
+kind = "url"
+value = "\"https://api.logshare.cn\""
+summary = "Base URL of the log share service."
+
+[[parameter]]
+name = "MAX_REQUEST_BODY_BYTES"
+owner = "backend/owners/log_share/src/lib.rs"
+kind = "number"
+value = "32 * 1024 * 1024"
+summary = "Maximum request body bytes for log share uploads."
+
+[[parameter]]
+name = "MAX_RETRY_AFTER"
+owner = "backend/owners/log_share/src/lib.rs"
+kind = "number"
+value = "30"
+summary = "Maximum Retry-After seconds honoured by the log share client."
+
+[[parameter]]
+name = "REQUEST_TIMEOUT"
+owner = "backend/owners/log_share/src/lib.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Timeout for log share requests."
+
+[[parameter]]
+name = "USER_AGENT"
+owner = "backend/owners/log_share/src/lib.rs"
+kind = "text"
+value = "concat!(\"Axolotl-2.0/\", env!(\"CARGO_PKG_VERSION\"))"
+summary = "User agent of the log share client."
+
+[[parameter]]
+name = "LICENSE"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft.rs"
+kind = "url"
+value = "\"https://api.minecraftservices.com/entitlements/license\""
+summary = "Minecraft entitlements license URL."
+
+[[parameter]]
+name = "MINECRAFT_TOKEN"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft.rs"
+kind = "url"
+value = "\"https://api.minecraftservices.com/launcher/login\""
+summary = "Minecraft launcher login URL."
+
+[[parameter]]
+name = "PROFILE"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft.rs"
+kind = "url"
+value = "\"https://api.minecraftservices.com/minecraft/profile\""
+summary = "Minecraft profile URL."
+
+[[parameter]]
+name = "REFRESH_MARGIN"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft.rs"
+kind = "duration"
+value = "Duration::from_secs(300)"
+summary = "Refresh margin for Microsoft access tokens."
+
+[[parameter]]
+name = "SKINS_ACTIVE_URL"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft.rs"
+kind = "url"
+value = "\"https://api.minecraftservices.com/minecraft/profile/skins/active\""
+summary = "Endpoint for the active Minecraft skin."
+
+[[parameter]]
+name = "SKINS_URL"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft.rs"
+kind = "url"
+value = "\"https://api.minecraftservices.com/minecraft/profile/skins\""
+summary = "Endpoint for listing Minecraft skins."
+
+[[parameter]]
+name = "URL"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft.rs"
+kind = "url"
+value = "\"https://api.minecraftservices.com/minecraft/profile/capes/active\""
+summary = "Minecraft profile cape URL."
+
+[[parameter]]
+name = "USER_AGENT"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft.rs"
+kind = "text"
+value = "\"Axolotl-2.0\""
+summary = "User agent of the Microsoft account client."
+
+[[parameter]]
+name = "XBOX_AUTH"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft.rs"
+kind = "url"
+value = "\"https://user.auth.xboxlive.com/user/authenticate\""
+summary = "Xbox Live user authentication URL."
+
+[[parameter]]
+name = "XBOX_RELYING_PARTY"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft.rs"
+kind = "url"
+value = "\"http://auth.xboxlive.com\""
+summary = "Relying party used for Xbox Live authentication."
+
+[[parameter]]
+name = "XSTS_AUTH"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft.rs"
+kind = "url"
+value = "\"https://xsts.auth.xboxlive.com/xsts/authorize\""
+summary = "Xbox Live XSTS authorization URL."
+
+[[parameter]]
+name = "AUTHORIZE"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft/oauth.rs"
+kind = "url"
+value = "\"https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize\""
+summary = "Microsoft OAuth authorize URL."
+
+[[parameter]]
+name = "CALLBACK_PORT"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft/oauth.rs"
+kind = "number"
+value = "53682"
+summary = "Local callback port for Microsoft OAuth."
+
+[[parameter]]
+name = "DEVICE_CODE"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft/oauth.rs"
+kind = "url"
+value = "\"https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode\""
+summary = "Microsoft OAuth device code URL."
+
+[[parameter]]
+name = "POLL_SLOWDOWN_STEP"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft/oauth.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Extra delay added when device polling slows down."
+
+[[parameter]]
+name = "REDIRECT_URI"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft/oauth.rs"
+kind = "url"
+value = "\"http://127.0.0.1:53682/oauth/microsoft/callback\""
+summary = "Redirect URI for Microsoft OAuth."
+
+[[parameter]]
+name = "TOKEN"
+owner = "backend/owners/minecraft/accounts/src/accounts/microsoft/oauth.rs"
+kind = "url"
+value = "\"https://login.microsoftonline.com/consumers/oauth2/v2.0/token\""
+summary = "Microsoft OAuth token URL."
+
+[[parameter]]
+name = "REFRESH_RETRY_DELAY"
+owner = "backend/owners/minecraft/accounts/src/accounts/sessions.rs"
+kind = "duration"
+value = "Duration::from_secs(15)"
+summary = "Retry delay for session refreshes."
+
+[[parameter]]
+name = "EXCHANGE_TIMEOUT"
+owner = "backend/owners/minecraft/accounts/src/accounts/sessions/external.rs"
+kind = "duration"
+value = "Duration::from_secs(300)"
+summary = "Timeout for exchanging an external session token."
+
+[[parameter]]
+name = "ATTEMPT_AGE"
+owner = "backend/owners/minecraft/accounts/src/accounts/sessions/grants.rs"
+kind = "duration"
+value = "Duration::from_secs(300)"
+summary = "Age after which a pending login attempt expires."
+
+[[parameter]]
+name = "PROFILE_TIMEOUT"
+owner = "backend/owners/minecraft/accounts/src/accounts/sessions/sakurafrp.rs"
+kind = "duration"
+value = "Duration::from_secs(15)"
+summary = "Timeout for SakuraFrp profile requests."
+
+[[parameter]]
+name = "USER_INFO_URL"
+owner = "backend/owners/minecraft/accounts/src/accounts/sessions/sakurafrp.rs"
+kind = "url"
+value = "\"https://api.natfrp.com/v4/user/info\""
+summary = "Endpoint for SakuraFrp user information."
+
+[[parameter]]
+name = "AUTHORIZE"
+owner = "backend/owners/minecraft/accounts/src/accounts/sessions/shimu.rs"
+kind = "url"
+value = "\"https://www.mcimg.com/oauth/authorize\""
+summary = "Shimu OAuth authorize URL."
+
+[[parameter]]
+name = "PROFILE"
+owner = "backend/owners/minecraft/accounts/src/accounts/sessions/shimu.rs"
+kind = "url"
+value = "\"https://www.mcimg.com/shimu/getInfo\""
+summary = "Shimu profile URL."
+
+[[parameter]]
+name = "REQUEST_TIMEOUT"
+owner = "backend/owners/minecraft/accounts/src/accounts/sessions/shimu.rs"
+kind = "duration"
+value = "Duration::from_secs(15)"
+summary = "Timeout for Shimu account requests."
+
+[[parameter]]
+name = "TOKEN"
+owner = "backend/owners/minecraft/accounts/src/accounts/sessions/shimu.rs"
+kind = "url"
+value = "\"https://www.mcimg.com/shimu/api/oauth/token\""
+summary = "Shimu OAuth token URL."
+
+[[parameter]]
+name = "CHOICE_TTL"
+owner = "backend/owners/minecraft/accounts/src/accounts/yggdrasil.rs"
+kind = "duration"
+value = "Duration::from_secs(300)"
+summary = "Lifetime of a Yggdrasil account choice."
+
+[[parameter]]
+name = "SESSION_TTL"
+owner = "backend/owners/minecraft/accounts/src/accounts/yggdrasil.rs"
+kind = "duration"
+value = "Duration::from_secs(300)"
+summary = "Lifetime of a Yggdrasil session."
+
+[[parameter]]
+name = "USER_AGENT"
+owner = "backend/owners/minecraft/accounts/src/accounts/yggdrasil.rs"
+kind = "text"
+value = "\"Axolotl-2.0\""
+summary = "User agent of the Yggdrasil account client."
+
+[[parameter]]
+name = "NODES_URL"
+owner = "backend/owners/minecraft/accounts/src/rooms.rs"
+kind = "url"
+value = "\"https://api.natfrp.com/v4/nodes\""
+summary = "Endpoint listing room service nodes."
+
+[[parameter]]
+name = "REQUEST_TIMEOUT"
+owner = "backend/owners/minecraft/accounts/src/rooms.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Timeout for account room requests."
+
+[[parameter]]
+name = "TUNNELS_URL"
+owner = "backend/owners/minecraft/accounts/src/rooms.rs"
+kind = "url"
+value = "\"https://api.natfrp.com/v4/tunnels\""
+summary = "Endpoint listing room service tunnels."
+
+[[parameter]]
+name = "TUNNEL_DELETE_URL"
+owner = "backend/owners/minecraft/accounts/src/rooms.rs"
+kind = "url"
+value = "\"https://api.natfrp.com/v4/tunnel/delete\""
+summary = "Endpoint for deleting a room service tunnel."
+
+[[parameter]]
+name = "USER_INFO_URL"
+owner = "backend/owners/minecraft/accounts/src/rooms.rs"
+kind = "url"
+value = "\"https://api.natfrp.com/v4/user/info\""
+summary = "Endpoint for room service user information."
+
+[[parameter]]
+name = "QUERY_POLL_INTERVAL"
+owner = "backend/owners/minecraft/accounts/src/rooms/host.rs"
+kind = "duration"
+value = "Duration::from_millis(500)"
+summary = "Polling interval for room host queries."
+
+[[parameter]]
+name = "READY_RETRY_DELAY"
+owner = "backend/owners/minecraft/accounts/src/rooms/host.rs"
+kind = "duration"
+value = "Duration::from_millis(750)"
+summary = "Retry delay while waiting for a room host to become ready."
+
+[[parameter]]
+name = "LIMIT"
+owner = "backend/owners/minecraft/accounts/src/runtime.rs"
+kind = "number"
+value = "16"
+summary = "Limit of concurrent account runtime tasks."
+
+[[parameter]]
+name = "RUNTIME_STOP_TIMEOUT"
+owner = "backend/owners/minecraft/accounts/src/runtime.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for stopping the account runtime."
+
+[[parameter]]
+name = "MAX_PREFIX_CHARS"
+owner = "backend/owners/minecraft/instances/src/upgrade.rs"
+kind = "number"
+value = "48"
+summary = "Maximum prefix characters of an instance upgrade."
+
+[[parameter]]
+name = "INVITE_LIMIT"
+owner = "backend/owners/minecraft/multiplayer/src/invite.rs"
+kind = "number"
+value = "384"
+summary = "Invite code limit of multiplayer rooms."
+
+[[parameter]]
+name = "SAKURA_CODE_LIMIT"
+owner = "backend/owners/minecraft/multiplayer/src/invite.rs"
+kind = "number"
+value = "2 + (4 * INVITE_LIMIT).div_ceil(3)"
+summary = "SakuraFrp invite code limit."
+
+[[parameter]]
+name = "PROBE_TTL"
+owner = "backend/owners/minecraft/multiplayer/src/nodes.rs"
+kind = "duration"
+value = "Duration::from_secs(300)"
+summary = "Time a multiplayer node probe stays fresh."
+
+[[parameter]]
+name = "SOURCE"
+owner = "backend/owners/minecraft/multiplayer/src/nodes.rs"
+kind = "url"
+value = "\"https://github.com/burningtnt/Terracotta/releases/tag/v0.4.2\""
+summary = "Terracotta release page URL."
+
+[[parameter]]
+name = "IMAGE_POLL_INTERVAL"
+owner = "backend/owners/minecraft/multiplayer/src/terracotta.rs"
+kind = "duration"
+value = "Duration::from_millis(100)"
+summary = "Polling interval for Terracotta image status."
+
+[[parameter]]
+name = "POLL"
+owner = "backend/owners/minecraft/multiplayer/src/terracotta.rs"
+kind = "duration"
+value = "Duration::from_millis(500)"
+summary = "Polling interval of the Terracotta helper."
+
+[[parameter]]
+name = "PORT_POLL_INTERVAL"
+owner = "backend/owners/minecraft/multiplayer/src/terracotta.rs"
+kind = "duration"
+value = "Duration::from_millis(100)"
+summary = "Polling interval for the Terracotta port."
+
+[[parameter]]
+name = "ROOM_OPEN_TIMEOUT"
+owner = "backend/owners/minecraft/multiplayer/src/terracotta.rs"
+kind = "duration"
+value = "Duration::from_secs(40)"
+summary = "Timeout for opening a Terracotta room."
+
+[[parameter]]
+name = "DISCOVERY_TIMEOUT"
+owner = "backend/owners/minecraft/multiplayer/src/world.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for LAN world discovery."
+
+[[parameter]]
+name = "GUARD_SCAN_INTERVAL"
+owner = "backend/owners/minecraft/multiplayer/src/world.rs"
+kind = "duration"
+value = "Duration::from_millis(500)"
+summary = "Interval of the world guard scan."
+
+[[parameter]]
+name = "LAN_WINDOW"
+owner = "backend/owners/minecraft/multiplayer/src/world.rs"
+kind = "duration"
+value = "Duration::from_millis(1600)"
+summary = "LAN discovery window for a multiplayer world."
+
+[[parameter]]
+name = "MAX_ENTRIES"
+owner = "backend/owners/modpack/src/archive.rs"
+kind = "number"
+value = "100_000"
+summary = "Maximum entries in a modpack archive."
+
+[[parameter]]
+name = "MAX_MANIFEST_BYTES"
+owner = "backend/owners/modpack/src/archive.rs"
+kind = "number"
+value = "8 * 1024 * 1024"
+summary = "Maximum manifest bytes in a modpack archive."
+
+[[parameter]]
+name = "MAX_OVERRIDE_BYTES"
+owner = "backend/owners/modpack/src/archive.rs"
+kind = "number"
+value = "32 * 1024 * 1024 * 1024"
+summary = "Maximum override bytes in a modpack archive."
+
+[[parameter]]
+name = "MAX_TEXT"
+owner = "backend/owners/modpack/src/export.rs"
+kind = "number"
+value = "512"
+summary = "Maximum text bytes exported from a modpack."
+
+[[parameter]]
+name = "COPY_CHUNK"
+owner = "backend/owners/modpack/src/export/archive.rs"
+kind = "number"
+value = "256 * 1024"
+summary = "Copy chunk size for modpack export."
+
+[[parameter]]
+name = "MAX_ENTRIES"
+owner = "backend/owners/modpack/src/export/archive.rs"
+kind = "number"
+value = "100_000"
+summary = "Maximum entries when exporting a modpack archive."
+
+[[parameter]]
+name = "MAX_UNPACKED_BYTES"
+owner = "backend/owners/modpack/src/export/archive.rs"
+kind = "number"
+value = "32 * 1024 * 1024 * 1024"
+summary = "Maximum unpacked bytes when exporting a modpack archive."
+
+[[parameter]]
+name = "PROGRESS_STEP"
+owner = "backend/owners/modpack/src/export/archive.rs"
+kind = "number"
+value = "64 * 1024 * 1024"
+summary = "Progress step for modpack export."
+
+[[parameter]]
+name = "MAX_ACTIVE_PATCHES"
+owner = "backend/owners/modpack/src/multimc.rs"
+kind = "number"
+value = "128"
+summary = "Maximum active patches in a MultiMC export."
+
+[[parameter]]
+name = "MAX_PATCH_BYTES"
+owner = "backend/owners/modpack/src/multimc.rs"
+kind = "number"
+value = "2 * archive::MAX_MANIFEST_BYTES"
+summary = "Maximum patch bytes in a MultiMC export."
+
+[[parameter]]
+name = "CONNECT_TIMEOUT"
+owner = "backend/owners/network/src/auth.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Connect timeout for network authentication requests."
+
+[[parameter]]
+name = "MAX_BODY_BYTES"
+owner = "backend/owners/network/src/auth.rs"
+kind = "number"
+value = "256 * 1024"
+summary = "Maximum body bytes for authentication requests."
+
+[[parameter]]
+name = "MAX_KEYED_BODY_BYTES"
+owner = "backend/owners/network/src/auth.rs"
+kind = "number"
+value = "8 * 1024 * 1024"
+summary = "Maximum body bytes for keyed authentication requests."
+
+[[parameter]]
+name = "TIMEOUT"
+owner = "backend/owners/network/src/auth.rs"
+kind = "duration"
+value = "Duration::from_secs(20)"
+summary = "Timeout for network authentication requests."
+
+[[parameter]]
+name = "CONNECTION_TIMEOUT"
+owner = "backend/owners/network/src/auth/callback.rs"
+kind = "duration"
+value = "Duration::from_secs(3)"
+summary = "Connection timeout for the OAuth callback listener."
+
+[[parameter]]
+name = "TIMEOUT"
+owner = "backend/owners/network/src/auth/callback.rs"
+kind = "duration"
+value = "Duration::from_secs(600)"
+summary = "Timeout for the OAuth callback listener."
+
+[[parameter]]
+name = "DOH_CLOUDFLARE"
+owner = "backend/owners/network/src/dns.rs"
+kind = "url"
+value = "\"https://cloudflare-dns.com/dns-query\""
+summary = "DNS-over-HTTPS endpoint of Cloudflare."
+
+[[parameter]]
+name = "DOH_PUB"
+owner = "backend/owners/network/src/dns.rs"
+kind = "url"
+value = "\"https://doh.pub/dns-query\""
+summary = "DNS-over-HTTPS endpoint of the public resolver."
+
+[[parameter]]
+name = "DOH_PYSIO"
+owner = "backend/owners/network/src/dns.rs"
+kind = "url"
+value = "\"https://doh.pysio.online/dns-query\""
+summary = "DNS-over-HTTPS endpoint of Pysio DNS."
+
+[[parameter]]
+name = "DOH_TIMEOUT"
+owner = "backend/owners/network/src/dns.rs"
+kind = "duration"
+value = "Duration::from_secs(10)"
+summary = "Timeout for DNS-over-HTTPS requests."
+
+[[parameter]]
+name = "MIN_CACHE_TTL"
+owner = "backend/owners/network/src/dns.rs"
+kind = "duration"
+value = "Duration::from_secs(60)"
+summary = "Minimum DNS cache lifetime."
+
+[[parameter]]
+name = "PARALLEL_UPSTREAMS"
+owner = "backend/owners/network/src/dns.rs"
+kind = "number"
+value = "2"
+summary = "Parallel DNS upstreams queried."
+
+[[parameter]]
+name = "UPSTREAM_TIMEOUT"
+owner = "backend/owners/network/src/dns.rs"
+kind = "duration"
+value = "Duration::from_secs(4)"
+summary = "Timeout for DNS upstream requests."
+
+[[parameter]]
+name = "ANSWER_GRACE"
+owner = "backend/owners/network/src/dns/download.rs"
+kind = "duration"
+value = "Duration::from_millis(500)"
+summary = "Grace period for DNS download answers."
+
+[[parameter]]
+name = "HANDSHAKE_BUDGET"
+owner = "backend/owners/network/src/dns/download.rs"
+kind = "duration"
+value = "Duration::from_millis(1500)"
+summary = "Handshake budget for DNS download probing."
+
+[[parameter]]
+name = "HANDSHAKE_CONCURRENCY"
+owner = "backend/owners/network/src/dns/download.rs"
+kind = "number"
+value = "16"
+summary = "Concurrent DNS handshakes allowed."
+
+[[parameter]]
+name = "RATE_MIN_WINDOW"
+owner = "backend/owners/network/src/dns/download.rs"
+kind = "duration"
+value = "Duration::from_millis(10)"
+summary = "Minimum window for DNS download rate."
+
+[[parameter]]
+name = "SAMPLE_WINDOW"
+owner = "backend/owners/network/src/dns/download.rs"
+kind = "duration"
+value = "Duration::from_millis(200)"
+summary = "Sampling window for DNS download speed."
+
+[[parameter]]
+name = "TRIAL_INTERVAL"
+owner = "backend/owners/network/src/dns/download.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Interval between DNS download trials."
+
+[[parameter]]
+name = "CONNECTION_WINDOW"
+owner = "backend/owners/network/src/file_pool.rs"
+kind = "number"
+value = "16 * 1024 * 1024"
+summary = "Large enough for about 100 MiB/s per connection at a 150 ms round trip."
+
+[[parameter]]
+name = "CONNECT_TIMEOUT"
+owner = "backend/owners/network/src/file_pool.rs"
+kind = "duration"
+value = "Duration::from_secs(8)"
+summary = "Timeout for connecting to a download file pool."
+
+[[parameter]]
+name = "COOLDOWN_MARGIN"
+owner = "backend/owners/network/src/file_pool.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Extra cooldown after a file pool failure."
+
+[[parameter]]
+name = "HEAD_TIMEOUT"
+owner = "backend/owners/network/src/file_pool.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for file pool HEAD probes."
+
+[[parameter]]
+name = "KEEP_ALIVE_INTERVAL"
+owner = "backend/owners/network/src/file_pool.rs"
+kind = "duration"
+value = "Duration::from_secs(10)"
+summary = "A silent connection fails within seconds instead of holding its streams."
+
+[[parameter]]
+name = "KEEP_ALIVE_TIMEOUT"
+owner = "backend/owners/network/src/file_pool.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Keep-alive timeout of the file pool."
+
+[[parameter]]
+name = "STREAM_WINDOW"
+owner = "backend/owners/network/src/file_pool.rs"
+kind = "number"
+value = "4 * 1024 * 1024"
+summary = "Stream window of the file pool."
+
+[[parameter]]
+name = "DEFAULT_TTFB"
+owner = "backend/owners/network/src/health.rs"
+kind = "duration"
+value = "Duration::from_millis(250)"
+summary = "Default time-to-first-byte estimate."
+
+[[parameter]]
+name = "DEGRADED_WINDOW"
+owner = "backend/owners/network/src/health.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Window before a degraded source recovers."
+
+[[parameter]]
+name = "INTEGRITY_LIMIT"
+owner = "backend/owners/network/src/health.rs"
+kind = "duration"
+value = "Duration::from_secs(600)"
+summary = "Window for transfer integrity checks."
+
+[[parameter]]
+name = "MIN_ACTIVE_WINDOW"
+owner = "backend/owners/network/src/health.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "Minimum active window before health re-evaluation."
+
+[[parameter]]
+name = "RECENT_LOSS_WINDOW"
+owner = "backend/owners/network/src/health.rs"
+kind = "duration"
+value = "Duration::from_secs(15)"
+summary = "Window for recent loss statistics."
+
+[[parameter]]
+name = "UNRESPONSIVE_WINDOW"
+owner = "backend/owners/network/src/health.rs"
+kind = "duration"
+value = "Duration::from_secs(15)"
+summary = "Window before a silent source is considered unresponsive."
+
+[[parameter]]
+name = "STALE_SAMPLE_AGE"
+owner = "backend/owners/network/src/health/sources.rs"
+kind = "duration"
+value = "Duration::from_secs(60)"
+summary = "Age after which a health sample is stale."
+
+[[parameter]]
+name = "DEFAULT_HEADER_TIMEOUT"
+owner = "backend/owners/network/src/lib.rs"
+kind = "duration"
+value = "Duration::from_secs(15)"
+summary = "Default timeout for response headers."
+
+[[parameter]]
+name = "MAX_HEADER_TIMEOUT"
+owner = "backend/owners/network/src/lib.rs"
+kind = "duration"
+value = "Duration::from_secs(20)"
+summary = "Upper bound of the adaptive header timeout."
+
+[[parameter]]
+name = "METADATA_TIMEOUT"
+owner = "backend/owners/network/src/lib.rs"
+kind = "duration"
+value = "Duration::from_secs(120)"
+summary = "Timeout for metadata fetches."
+
+[[parameter]]
+name = "MIN_HEADER_TIMEOUT"
+owner = "backend/owners/network/src/lib.rs"
+kind = "duration"
+value = "Duration::from_secs(4)"
+summary = "Lower bound of the adaptive header timeout."
+
+[[parameter]]
+name = "ARCHIVE_TIMEOUT"
+owner = "backend/owners/network/src/metadata.rs"
+kind = "duration"
+value = "Duration::from_secs(90)"
+summary = "Timeout for metadata archive fetches."
+
+[[parameter]]
+name = "CONNECT_TIMEOUT"
+owner = "backend/owners/network/src/metadata.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Connect timeout for metadata fetches."
+
+[[parameter]]
+name = "DEFAULT_COOLDOWN_SECONDS"
+owner = "backend/owners/network/src/metadata.rs"
+kind = "number"
+value = "60"
+summary = "Default cooldown in seconds for metadata sources."
+
+[[parameter]]
+name = "MAX_ARCHIVE_BYTES"
+owner = "backend/owners/network/src/metadata.rs"
+kind = "number"
+value = "64 * 1024 * 1024"
+summary = "Maximum archive bytes for metadata fetches."
+
+[[parameter]]
+name = "MAX_BODY_BYTES"
+owner = "backend/owners/network/src/metadata.rs"
+kind = "number"
+value = "8 * 1024 * 1024"
+summary = "Maximum body bytes for metadata fetches."
+
+[[parameter]]
+name = "REQUEST_TIMEOUT"
+owner = "backend/owners/network/src/metadata.rs"
+kind = "duration"
+value = "Duration::from_secs(12)"
+summary = "Request timeout for metadata fetches."
+
+[[parameter]]
+name = "RETRY_DELAY"
+owner = "backend/owners/network/src/metadata.rs"
+kind = "duration"
+value = "Duration::from_millis(200)"
+summary = "Retry delay for metadata fetches."
+
+[[parameter]]
+name = "STATUS_TIMEOUT"
+owner = "backend/owners/network/src/minecraft_status.rs"
+kind = "duration"
+value = "Duration::from_secs(4)"
+summary = "Timeout for Minecraft status pings."
+
+[[parameter]]
+name = "SEEN_TTL"
+owner = "backend/owners/network/src/minecraft_status/lan.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Time a LAN server announcement stays valid."
+
+[[parameter]]
+name = "HELPER_TIMEOUT"
+owner = "backend/owners/network/src/minecraft_status/rooms.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for room helper requests."
+
+[[parameter]]
+name = "HELPER_URL"
+owner = "backend/owners/network/src/minecraft_status/rooms.rs"
+kind = "url"
+value = "\"http://127.0.0.1:\""
+summary = "Base URL of the local room status helper."
+
+[[parameter]]
+name = "LIMIT"
+owner = "backend/owners/network/src/minecraft_status/rooms.rs"
+kind = "duration"
+value = "Duration::from_secs(4)"
+summary = "Time limit for room status helpers."
+
+[[parameter]]
+name = "PORT_TIMEOUT"
+owner = "backend/owners/network/src/minecraft_status/rooms.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for resolving the room helper port."
+
+[[parameter]]
+name = "PROBE_TIMEOUT"
+owner = "backend/owners/network/src/minecraft_status/rooms.rs"
+kind = "duration"
+value = "Duration::from_secs(3)"
+summary = "Timeout for probing a room game status."
+
+[[parameter]]
+name = "ALIYUN_CONNECTIONS"
+owner = "backend/owners/network/src/mirrors.rs"
+kind = "number"
+value = "16"
+summary = "Connections allowed to the Aliyun mirror."
+
+[[parameter]]
+name = "BMCLAPI_CONNECTIONS"
+owner = "backend/owners/network/src/mirrors.rs"
+kind = "number"
+value = "16"
+summary = "Connections allowed to the BMCLAPI mirror."
+
+[[parameter]]
+name = "MCIM_CONNECTIONS"
+owner = "backend/owners/network/src/mirrors.rs"
+kind = "number"
+value = "4"
+summary = "Connections allowed to the MCIM mirror."
+
+[[parameter]]
+name = "CONNECT_TIMEOUT"
+owner = "backend/owners/network/src/project_images.rs"
+kind = "duration"
+value = "Duration::from_secs(15)"
+summary = "Connect timeout for project image requests."
+
+[[parameter]]
+name = "MAX_IDLE_CONNECTIONS_PER_HOST"
+owner = "backend/owners/network/src/project_images.rs"
+kind = "number"
+value = "4"
+summary = "Maximum idle connections per host for project images."
+
+[[parameter]]
+name = "MAX_IMAGE_BYTES"
+owner = "backend/owners/network/src/project_images.rs"
+kind = "number"
+value = "8 * 1024 * 1024"
+summary = "Maximum image bytes for project images."
+
+[[parameter]]
+name = "EXPLORE_INTERVAL"
+owner = "backend/owners/network/src/ranking.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Interval for exploring download mirrors."
+
+[[parameter]]
+name = "FILE_READ_TIMEOUT"
+owner = "backend/owners/network/src/transfer.rs"
+kind = "duration"
+value = "Duration::from_secs(15)"
+summary = "Read timeout for transfer file handles."
+
+[[parameter]]
+name = "RANGE_READ_TIMEOUT"
+owner = "backend/owners/network/src/transfer.rs"
+kind = "duration"
+value = "Duration::from_secs(15)"
+summary = "Read timeout for transfer ranges."
+
+[[parameter]]
+name = "REJECTION_BYTES"
+owner = "backend/owners/network/src/transfer.rs"
+kind = "number"
+value = "4096"
+summary = "Bytes inspected when a transfer is rejected."
+
+[[parameter]]
+name = "REJECTION_TIMEOUT"
+owner = "backend/owners/network/src/transfer.rs"
+kind = "duration"
+value = "Duration::from_millis(250)"
+summary = "Timeout before a rejected transfer is retried."
+
+[[parameter]]
+name = "RESPONSE_TIMEOUT"
+owner = "backend/owners/network/src/transfer.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Response timeout for transfers."
+
+[[parameter]]
+name = "COLD_CONCURRENCY"
+owner = "backend/owners/network/src/transfer/race.rs"
+kind = "number"
+value = "4"
+summary = "Concurrent cold race candidates."
+
+[[parameter]]
+name = "DEFAULT_ROUND_DELAY"
+owner = "backend/owners/network/src/transfer/race.rs"
+kind = "duration"
+value = "Duration::from_millis(250)"
+summary = "Default delay between transfer race rounds."
+
+[[parameter]]
+name = "MAX_ROUND_DELAY"
+owner = "backend/owners/network/src/transfer/race.rs"
+kind = "duration"
+value = "Duration::from_millis(1500)"
+summary = "Upper bound of the transfer race round delay."
+
+[[parameter]]
+name = "MIN_ROUND_DELAY"
+owner = "backend/owners/network/src/transfer/race.rs"
+kind = "duration"
+value = "Duration::from_millis(300)"
+summary = "Lower bound of the transfer race round delay."
+
+[[parameter]]
+name = "RACE_TIMEOUT"
+owner = "backend/owners/network/src/transfer/race.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Timeout for a transfer race round."
+
+[[parameter]]
+name = "RETRY_DELAY"
+owner = "backend/owners/network/src/transfer/race.rs"
+kind = "duration"
+value = "Duration::from_millis(500)"
+summary = "Delay before retrying a failed race candidate."
+
+[[parameter]]
+name = "DEFAULT_MAX_ENTRIES_PER_DIR"
+owner = "backend/owners/observability/src/cleanup.rs"
+kind = "number"
+value = "1_000"
+summary = "One sweep examines at most this many entries in each module directory."
+
+[[parameter]]
+name = "DEFAULT_RECENT_MTIME_GUARD"
+owner = "backend/owners/observability/src/cleanup.rs"
+kind = "duration"
+value = "Duration::from_secs(10 * 60)"
+summary = "Files touched more recently than this are left for a later sweep."
+
+[[parameter]]
+name = "DEFAULT_SWEEP_INTERVAL"
+owner = "backend/owners/observability/src/cleanup.rs"
+kind = "duration"
+value = "Duration::from_secs(30 * 60)"
+summary = "The delay between two periodic retention sweeps."
+
+[[parameter]]
+name = "MIN_SWEEP_INTERVAL"
+owner = "backend/owners/observability/src/cleanup.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "The shortest interval a cleaner may use between periodic sweeps."
+
+[[parameter]]
+name = "DEFAULT_QUEUE_CAPACITY"
+owner = "backend/owners/observability/src/file_sink.rs"
+kind = "number"
+value = "4_096"
+summary = "The default bounded queue between tracing callbacks and the writer thread."
+
+[[parameter]]
+name = "DEFAULT_FLUSH_TIMEOUT"
+owner = "backend/owners/observability/src/file_sink/handle.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "The default wait for a file flush."
+
+[[parameter]]
+name = "DEFAULT_SHUTDOWN_TIMEOUT"
+owner = "backend/owners/observability/src/file_sink/handle.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "The default wait for the writer and cleaner threads at shutdown."
+
+[[parameter]]
+name = "SEND_RETRY_INTERVAL"
+owner = "backend/owners/observability/src/file_sink/handle.rs"
+kind = "duration"
+value = "Duration::from_millis(1)"
+summary = "Retry interval for file sink log delivery."
+
+[[parameter]]
+name = "MAX_THROTTLE_ENTRIES"
+owner = "backend/owners/observability/src/file_sink/throttle.rs"
+kind = "number"
+value = "256"
+summary = "Maximum throttled log entries."
+
+[[parameter]]
+name = "OPEN_RETRY_DELAY"
+owner = "backend/owners/observability/src/file_sink/writer.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "Retry delay when opening a log file."
+
+[[parameter]]
+name = "MAX_WORKER_KIND_LENGTH"
+owner = "backend/owners/observability/src/log_name.rs"
+kind = "number"
+value = "48"
+summary = "Keeps a worker kind usable as one file-name component on every platform."
+
+[[parameter]]
+name = "DEFAULT_PANIC_FLUSH_TIMEOUT"
+owner = "backend/owners/observability/src/logs.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "Flush timeout for panic logs."
+
+[[parameter]]
+name = "DURATION_BUCKETS_MICROS"
+owner = "backend/owners/observability/src/metrics.rs"
+kind = "array"
+value = "[ 1_000, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000, 2_500_000, 5_000_000, 10_000_000, 30_000_000, 60_000_000, 120_000_000, 300_000_000, ]"
+summary = "Duration buckets in microseconds. The last bucket catches every longer operation in its own overflow counter."
+
+[[parameter]]
+name = "MAX_NAME_BYTES"
+owner = "backend/owners/state/src/profile/folders.rs"
+kind = "number"
+value = "255"
+summary = "Maximum folder name bytes."
+
+[[parameter]]
+name = "HISTORY_LIMIT"
+owner = "backend/owners/state/src/seed_map.rs"
+kind = "number"
+value = "30"
+summary = "The history keeps this many seeds; the oldest entry leaves first."
+
+[[parameter]]
+name = "DEFAULT_DOWNLOAD_CONNECTIONS"
+owner = "backend/owners/state/src/settings_data.rs"
+kind = "number"
+value = "256"
+summary = "The download connection count used when the setting is missing or invalid."
+
+[[parameter]]
+name = "MAX"
+owner = "backend/owners/storage/src/account_paths.rs"
+kind = "number"
+value = "64 * 1024 * 1024"
+summary = "Maximum account path message bytes."
+
+[[parameter]]
+name = "MAX_LINK"
+owner = "backend/owners/storage/src/account_paths/protocol.rs"
+kind = "number"
+value = "4096"
+summary = "Maximum link message bytes for account paths."
+
+[[parameter]]
+name = "RECEIVE_TIMEOUT"
+owner = "backend/owners/storage/src/account_paths/protocol/windows.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Timeout for receiving account path protocol messages."
+
+[[parameter]]
+name = "MAX_CERTIFICATE"
+owner = "backend/owners/storage/src/account_paths/rooms.rs"
+kind = "number"
+value = "64 * 1024"
+summary = "Maximum certificate bytes for account path rooms."
+
+[[parameter]]
+name = "MAX_HELPER"
+owner = "backend/owners/storage/src/account_paths/rooms.rs"
+kind = "number"
+value = "64 * 1024 * 1024"
+summary = "Maximum helper message bytes for account path rooms."
+
+[[parameter]]
+name = "MAX_FACE_BYTES"
+owner = "backend/owners/storage/src/atomic_file/fonts.rs"
+kind = "number"
+value = "16 * 1024 * 1024"
+summary = "Maximum font face bytes."
+
+[[parameter]]
+name = "MAX_TREE_DEPTH"
+owner = "backend/owners/storage/src/instance_files/tree.rs"
+kind = "number"
+value = "64"
+summary = "Maximum depth of an instance file tree."
+
+[[parameter]]
+name = "COPY_CHUNK_BYTES"
+owner = "backend/owners/storage/src/relocation/copy.rs"
+kind = "number"
+value = "64 * 1024"
+summary = "Copy chunk bytes when relocating an instance."
+
+[[parameter]]
+name = "START_TIMEOUT"
+owner = "backend/workers/host/src/client.rs"
+kind = "duration"
+value = "Duration::from_secs(10)"
+summary = "Start timeout for the worker host client."
+
+[[parameter]]
+name = "MAX_LINE_BYTES"
+owner = "backend/workers/host/src/client/diagnostics.rs"
+kind = "number"
+value = "8 * 1024"
+summary = "Maximum diagnostic line bytes from a worker."
+
+[[parameter]]
+name = "READ_BUFFER_BYTES"
+owner = "backend/workers/host/src/client/diagnostics.rs"
+kind = "number"
+value = "1024"
+summary = "Read buffer bytes for worker diagnostics."
+
+[[parameter]]
+name = "CLEANUP_TIMEOUT"
+owner = "backend/workers/host/src/client/lifetime.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "Cleanup timeout for the worker host client."
+
+[[parameter]]
+name = "DIAGNOSTICS_TIMEOUT"
+owner = "backend/workers/host/src/client/lifetime.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "Diagnostics timeout for the worker host client."
+
+[[parameter]]
+name = "STOP_TIMEOUT"
+owner = "backend/workers/host/src/client/lifetime.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Stop timeout for the worker host client."
+
+[[parameter]]
+name = "WAIT_INTERVAL"
+owner = "backend/workers/host/src/client/lifetime.rs"
+kind = "duration"
+value = "Duration::from_millis(20)"
+summary = "Wait interval of the worker host client."
+
+[[parameter]]
+name = "MAX_FRAME"
+owner = "backend/workers/host/src/protocol.rs"
+kind = "number"
+value = "16 * 1024 * 1024"
+summary = "Maximum frame bytes of the worker protocol."
+
+[[parameter]]
+name = "OPTIONAL_PAGE_SIZE"
+owner = "frontend/app/src/content_cart/view.rs"
+kind = "number"
+value = "8"
+summary = "Optional page size of the content cart."
+
+[[parameter]]
+name = "MAX_VISIBLE_MODELS"
+owner = "frontend/app/src/dev_tools/ai_server_debug.rs"
+kind = "number"
+value = "40"
+summary = "Maximum visible AI models in the debug panel."
+
+[[parameter]]
+name = "MAX_VISIBLE_PROVIDERS"
+owner = "frontend/app/src/dev_tools/ai_server_debug.rs"
+kind = "number"
+value = "24"
+summary = "Maximum visible AI providers in the debug panel."
+
+[[parameter]]
+name = "RESULTS_PER_PAGE"
+owner = "frontend/app/src/dev_tools/batch.rs"
+kind = "number"
+value = "10"
+summary = "Results per page in the debug batch view."
+
+[[parameter]]
+name = "KEYBOARD_STEP"
+owner = "frontend/app/src/dev_tools/content_debug.rs"
+kind = "number"
+value = "2."
+summary = "Keyboard step of the content debug preview."
+
+[[parameter]]
+name = "MAX_HEIGHT"
+owner = "frontend/app/src/dev_tools/content_debug.rs"
+kind = "number"
+value = "48."
+summary = "Maximum content debug preview height."
+
+[[parameter]]
+name = "MIN_HEIGHT"
+owner = "frontend/app/src/dev_tools/content_debug.rs"
+kind = "number"
+value = "16."
+summary = "Minimum content debug preview height."
+
+[[parameter]]
+name = "SAMPLE_INTERVAL"
+owner = "frontend/app/src/dev_tools/download_debug.rs"
+kind = "duration"
+value = "Duration::from_millis(300)"
+summary = "Sampling interval of the download debug view."
+
+[[parameter]]
+name = "URL_PLACEHOLDER"
+owner = "frontend/app/src/dev_tools/download_debug.rs"
+kind = "url"
+value = "\"https://…\""
+summary = "Placeholder shown in the debug download URL field."
+
+[[parameter]]
+name = "CACHE_GRACE"
+owner = "frontend/app/src/discover.rs"
+kind = "duration"
+value = "std::time::Duration::from_secs(30)"
+summary = "Cache grace window for discovery results."
+
+[[parameter]]
+name = "MAX_COLUMNS"
+owner = "frontend/app/src/discover/presentation.rs"
+kind = "number"
+value = "4"
+summary = "Maximum columns in discovery results."
+
+[[parameter]]
+name = "MAX_CATEGORIES"
+owner = "frontend/app/src/discover/project_labels.rs"
+kind = "number"
+value = "2"
+summary = "Category tags shown on one row before the rest are left out."
+
+[[parameter]]
+name = "MAX_EMPTY_SKIPS"
+owner = "frontend/app/src/discover/query.rs"
+kind = "number"
+value = "2"
+summary = "Merging providers can exhaust a whole batch on duplicates. Bound the work per click even if a provider repeatedly sends an empty batch with a cursor."
+
+[[parameter]]
+name = "PROJECT_LOAD_DELAY"
+owner = "frontend/app/src/discover/sidebar.rs"
+kind = "duration"
+value = "std::time::Duration::from_millis(200)"
+summary = "Delay before loading project details in the sidebar."
+
+[[parameter]]
+name = "PARALLEL"
+owner = "frontend/app/src/discover/sidebar/dependencies/browser.rs"
+kind = "number"
+value = "3"
+summary = "Concurrent dependency page requests."
+
+[[parameter]]
+name = "MAX_EDGES"
+owner = "frontend/app/src/discover/sidebar/dependencies/graph.rs"
+kind = "number"
+value = "512"
+summary = "Maximum edges in a dependency graph."
+
+[[parameter]]
+name = "MAX_NODES"
+owner = "frontend/app/src/discover/sidebar/dependencies/graph.rs"
+kind = "number"
+value = "128"
+summary = "Maximum nodes in a dependency graph."
+
+[[parameter]]
+name = "BBSMC_MODPACKS_URL"
+owner = "frontend/app/src/discover/toolbar/more.rs"
+kind = "url"
+value = "\"https://bbsmc.net/modpacks\""
+summary = "BBSMC modpack search page URL."
+
+[[parameter]]
+name = "CURSEFORGE_SEARCH_URL"
+owner = "frontend/app/src/discover/toolbar/more.rs"
+kind = "url"
+value = "\"https://www.curseforge.com/minecraft/search\""
+summary = "CurseForge search page URL."
+
+[[parameter]]
+name = "MODRINTH_SEARCH_URL"
+owner = "frontend/app/src/discover/toolbar/more.rs"
+kind = "url"
+value = "\"https://modrinth.com/\""
+summary = "Base URL for Modrinth search pages."
+
+[[parameter]]
+name = "MAX_LOADER_MARKS"
+owner = "frontend/app/src/discover/view/grid.rs"
+kind = "number"
+value = "3"
+summary = "Maximum loader marks on a result card."
+
+[[parameter]]
+name = "MAX_PAGES"
+owner = "frontend/app/src/discover/view/manual_download.rs"
+kind = "number"
+value = "6"
+summary = "Release pages read in the background so the version choices are complete."
+
+[[parameter]]
+name = "CHIP_EXPANSION_SPRING"
+owner = "frontend/app/src/discover/view/profile/chips.rs"
+kind = "duration"
+value = "Duration::from_millis(220)"
+summary = "Animation duration for expanding profile chips."
+
+[[parameter]]
+name = "BBSMC_ORIGIN"
+owner = "frontend/app/src/discover/view/results/links.rs"
+kind = "url"
+value = "\"https://bbsmc.net/\""
+summary = "BBSMC website origin."
+
+[[parameter]]
+name = "CURSEFORGE_ORIGIN"
+owner = "frontend/app/src/discover/view/results/links.rs"
+kind = "url"
+value = "\"https://www.curseforge.com/minecraft/\""
+summary = "CurseForge website origin."
+
+[[parameter]]
+name = "MODRINTH_ORIGIN"
+owner = "frontend/app/src/discover/view/results/links.rs"
+kind = "url"
+value = "\"https://modrinth.com/\""
+summary = "Modrinth website origin."
+
+[[parameter]]
+name = "MAX_WAITING"
+owner = "frontend/app/src/event_subscriptions/inbox.rs"
+kind = "number"
+value = "64"
+summary = "Maximum waiting event subscriptions."
+
+[[parameter]]
+name = "WINDOW_HEIGHT"
+owner = "frontend/app/src/lib.rs"
+kind = "number"
+value = "820."
+summary = "Initial window height."
+
+[[parameter]]
+name = "WINDOW_MIN_HEIGHT"
+owner = "frontend/app/src/lib.rs"
+kind = "number"
+value = "560."
+summary = "Minimum window height."
+
+[[parameter]]
+name = "WINDOW_MIN_WIDTH"
+owner = "frontend/app/src/lib.rs"
+kind = "number"
+value = "720."
+summary = "Minimum window width."
+
+[[parameter]]
+name = "WINDOW_WIDTH"
+owner = "frontend/app/src/lib.rs"
+kind = "number"
+value = "1080."
+summary = "Initial window width."
+
+[[parameter]]
+name = "MAX_SEED_BYTES"
+owner = "frontend/app/src/modpacks/install_folder.rs"
+kind = "number"
+value = "220"
+summary = "Maximum seed bytes of an install folder name."
+
+[[parameter]]
+name = "MIN_TIMER"
+owner = "frontend/app/src/panel/accounts/studio/stage.rs"
+kind = "duration"
+value = "Duration::from_millis(1)"
+summary = "Minimum delay of the studio stage timer."
+
+[[parameter]]
+name = "YGGDRASIL_PLACEHOLDER"
+owner = "frontend/app/src/panel/accounts/third_party.rs"
+kind = "url"
+value = "\"https://example.com/api/yggdrasil\""
+summary = "Placeholder for the Yggdrasil authentication URL."
+
+[[parameter]]
+name = "MAX_ENTRIES"
+owner = "frontend/app/src/panel/activity.rs"
+kind = "number"
+value = "100"
+summary = "Maximum entries in the activity panel."
+
+[[parameter]]
+name = "PANEL"
+owner = "frontend/app/src/panel/connections.rs"
+kind = "url"
+value = "\"https://www.natfrp.com/user/profile\""
+summary = "SakuraFrp profile panel URL."
+
+[[parameter]]
+name = "NATFRP_USER_URL"
+owner = "frontend/app/src/panel/connections/dialog.rs"
+kind = "url"
+value = "\"https://www.natfrp.com/user/\""
+summary = "SakuraFrp user dashboard URL."
+
+[[parameter]]
+name = "SHIMU_ORIGIN"
+owner = "frontend/app/src/panel/connections/rows.rs"
+kind = "url"
+value = "\"https://www.mcimg.com/\""
+summary = "Shimu website origin."
+
+[[parameter]]
+name = "SAMPLE_INTERVAL"
+owner = "frontend/app/src/panel/downloads/page.rs"
+kind = "duration"
+value = "Duration::from_millis(300)"
+summary = "Sampling interval of the downloads page."
+
+[[parameter]]
+name = "ART_TRANSITION"
+owner = "frontend/app/src/panel/home/hero.rs"
+kind = "duration"
+value = "Duration::from_millis(220)"
+summary = "Transition duration for hero artwork."
+
+[[parameter]]
+name = "FOREGROUND_TRANSITION"
+owner = "frontend/app/src/panel/home/hero.rs"
+kind = "duration"
+value = "Duration::from_millis(100)"
+summary = "Transition duration for the hero foreground."
+
+[[parameter]]
+name = "SCAN_INTERVAL"
+owner = "frontend/app/src/panel/home/inventory.rs"
+kind = "duration"
+value = "Duration::from_secs(60)"
+summary = "Interval for scanning local instances in the home panel."
+
+[[parameter]]
+name = "SITE"
+owner = "frontend/app/src/panel/home/news.rs"
+kind = "url"
+value = "\"https://www.minecraft.net/en-us/articles\""
+summary = "Minecraft news site URL."
+
+[[parameter]]
+name = "QUICK_LIMIT"
+owner = "frontend/app/src/panel/home/recent.rs"
+kind = "number"
+value = "5"
+summary = "Rows shown before opening the full list."
+
+[[parameter]]
+name = "ROW_TRANSITION"
+owner = "frontend/app/src/panel/home/recent/row.rs"
+kind = "duration"
+value = "std::time::Duration::from_millis(160)"
+summary = "Transition duration for recent instance rows."
+
+[[parameter]]
+name = "SCROLL"
+owner = "frontend/app/src/panel/home/scroll.rs"
+kind = "duration"
+value = "Duration::from_millis(155)"
+summary = "Scroll duration of home panel scrolling."
+
+[[parameter]]
+name = "SNAP"
+owner = "frontend/app/src/panel/home/scroll.rs"
+kind = "duration"
+value = "Duration::from_millis(320)"
+summary = "Snap duration of home panel scrolling."
+
+[[parameter]]
+name = "MAX_BELOW"
+owner = "frontend/app/src/panel/home/titles.rs"
+kind = "number"
+value = "5."
+summary = "Maximum title offset below the fold."
+
+[[parameter]]
+name = "SAMPLES"
+owner = "frontend/app/src/panel/home/titles.rs"
+kind = "number"
+value = "24"
+summary = "Samples used by home title animation."
+
+[[parameter]]
+name = "TITLE_POSITION_SPRING"
+owner = "frontend/app/src/panel/home/titles.rs"
+kind = "duration"
+value = "Duration::from_millis(300)"
+summary = "Spring duration for moving panel titles."
+
+[[parameter]]
+name = "TITLE_REVEAL_SPRING"
+owner = "frontend/app/src/panel/home/titles.rs"
+kind = "duration"
+value = "Duration::from_millis(320)"
+summary = "Spring duration for revealing panel titles."
+
+[[parameter]]
+name = "PER_PAGE"
+owner = "frontend/app/src/panel/instances/content_index/inventory.rs"
+kind = "number"
+value = "50"
+summary = "Items per page in the content index inventory."
+
+[[parameter]]
+name = "RETRY_DELAY"
+owner = "frontend/app/src/panel/instances/content_index/reload.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "Delay before retrying a failed content index reload."
+
+[[parameter]]
+name = "BANNER_TRANSITION"
+owner = "frontend/app/src/panel/instances/library/banner.rs"
+kind = "duration"
+value = "std::time::Duration::from_millis(220)"
+summary = "Transition duration for library banners."
+
+[[parameter]]
+name = "FRESH_WINDOW"
+owner = "frontend/app/src/panel/instances/library/wallpapers.rs"
+kind = "duration"
+value = "Duration::from_hours(24)"
+summary = "Time a cached wallpaper stays fresh."
+
+[[parameter]]
+name = "HEIGHT_RATIO"
+owner = "frontend/app/src/panel/instances/screenshots/card.rs"
+kind = "number"
+value = "9. / 16."
+summary = "Height ratio of a screenshot card."
+
+[[parameter]]
+name = "GAP_GRACE"
+owner = "frontend/app/src/panel/instances/screenshots/hover.rs"
+kind = "duration"
+value = "Duration::from_millis(100)"
+summary = "Grace period before hiding screenshot hover."
+
+[[parameter]]
+name = "HOVER_DELAY"
+owner = "frontend/app/src/panel/instances/screenshots/hover.rs"
+kind = "duration"
+value = "Duration::from_millis(500)"
+summary = "Hover delay for screenshot cards."
+
+[[parameter]]
+name = "SAKURA_DOWNLOAD_URL"
+owner = "frontend/app/src/panel/shell/rooms/helper.rs"
+kind = "url"
+value = "\"https://www.natfrp.com/user/download\""
+summary = "Download URL of the SakuraFrp helper."
+
+[[parameter]]
+name = "TERRACOTTA_RELEASE_URL"
+owner = "frontend/app/src/panel/shell/rooms/helper.rs"
+kind = "url"
+value = "\"https://github.com/burningtnt/Terracotta/releases/tag/v0.4.2\""
+summary = "Download URL of the Terracotta release."
+
+[[parameter]]
+name = "TERRACOTTA_URL"
+owner = "frontend/app/src/panel/shell/rooms/mode.rs"
+kind = "url"
+value = "\"https://github.com/burningtnt/Terracotta\""
+summary = "Homepage URL of Terracotta."
+
+[[parameter]]
+name = "POLL_INTERVAL"
+owner = "frontend/app/src/panel/shell/rooms/world.rs"
+kind = "duration"
+value = "Duration::from_secs(2)"
+summary = "Polling interval of the room world status."
+
+[[parameter]]
+name = "MAX_ENCODED_IMAGE_BYTES"
+owner = "frontend/content-render/src/image_cache.rs"
+kind = "number"
+value = "8 * 1024 * 1024"
+summary = "Maximum encoded image bytes in the cache."
+
+[[parameter]]
+name = "MAX_IMAGES"
+owner = "frontend/content-render/src/image_cache.rs"
+kind = "number"
+value = "128"
+summary = "Maximum images in the content image cache."
+
+[[parameter]]
+name = "MAX_IMAGE_DECODES"
+owner = "frontend/content-render/src/image_cache.rs"
+kind = "number"
+value = "2"
+summary = "Concurrent image decodes in the cache."
+
+[[parameter]]
+name = "MAX_IMAGE_LOADS"
+owner = "frontend/content-render/src/image_cache.rs"
+kind = "number"
+value = "8"
+summary = "Concurrent image loads in the cache."
+
+[[parameter]]
+name = "ICON_SIZE"
+owner = "frontend/content-render/src/image_placeholder.rs"
+kind = "number"
+value = "24"
+summary = "Icon placeholder size."
+
+[[parameter]]
+name = "INLINE_SIZE"
+owner = "frontend/content-render/src/image_placeholder.rs"
+kind = "number"
+value = "160"
+summary = "Inline placeholder size."
+
+[[parameter]]
+name = "BUTTON_ZOOM_STEP"
+owner = "frontend/content-render/src/image_preview.rs"
+kind = "number"
+value = "1.25"
+summary = "Zoom step of the image preview buttons."
+
+[[parameter]]
+name = "KEYBOARD_PAN_STEP_REMS"
+owner = "frontend/content-render/src/image_preview.rs"
+kind = "number"
+value = "2."
+summary = "Keyboard pan step of the image preview in rems."
+
+[[parameter]]
+name = "MAX_ZOOM"
+owner = "frontend/content-render/src/image_preview.rs"
+kind = "number"
+value = "8."
+summary = "Maximum zoom of the image preview."
+
+[[parameter]]
+name = "MIN_ZOOM"
+owner = "frontend/content-render/src/image_preview.rs"
+kind = "number"
+value = "0.25"
+summary = "Minimum zoom of the image preview."
+
+[[parameter]]
+name = "WHEEL_ZOOM_STEP"
+owner = "frontend/content-render/src/image_preview.rs"
+kind = "number"
+value = "1.15"
+summary = "Zoom step of the image preview wheel."
+
+[[parameter]]
+name = "BACKDROP_CONCURRENCY"
+owner = "frontend/content-render/src/images.rs"
+kind = "number"
+value = "1"
+summary = "Concurrent backdrop image requests."
+
+[[parameter]]
+name = "BLURRED_BACKDROP_SCALE_X"
+owner = "frontend/content-render/src/images.rs"
+kind = "number"
+value = "(BACKDROP_WIDTH + 2 * BACKDROP_GUTTER) as f32 / BACKDROP_WIDTH as f32"
+summary = "Horizontal scale of the blurred backdrop."
+
+[[parameter]]
+name = "BLURRED_BACKDROP_SCALE_Y"
+owner = "frontend/content-render/src/images.rs"
+kind = "number"
+value = "(BACKDROP_HEIGHT + 2 * BACKDROP_GUTTER) as f32 / BACKDROP_HEIGHT as f32"
+summary = "Vertical scale of the blurred backdrop."
+
+[[parameter]]
+name = "MAX_ANIMATION_FRAMES"
+owner = "frontend/content-render/src/images.rs"
+kind = "number"
+value = "1024"
+summary = "Maximum animation frames decoded."
+
+[[parameter]]
+name = "MAX_DECODED_BYTES"
+owner = "frontend/content-render/src/images.rs"
+kind = "number"
+value = "128 * 1024 * 1024"
+summary = "Maximum decoded image bytes."
+
+[[parameter]]
+name = "MAX_IMAGE_EDGE"
+owner = "frontend/content-render/src/images.rs"
+kind = "number"
+value = "4096"
+summary = "Maximum image edge accepted."
+
+[[parameter]]
+name = "SKELETON_CYCLE_MS"
+owner = "frontend/content-render/src/images.rs"
+kind = "number"
+value = "2_000"
+summary = "Skeleton animation cycle in milliseconds."
+
+[[parameter]]
+name = "SKELETON_FRAME_MS"
+owner = "frontend/content-render/src/images.rs"
+kind = "number"
+value = "50"
+summary = "Skeleton animation frame in milliseconds."
+
+[[parameter]]
+name = "MAX_XML_NODES"
+owner = "frontend/content-render/src/images/svg.rs"
+kind = "number"
+value = "16_384"
+summary = "Maximum XML nodes parsed from an SVG."
+
+[[parameter]]
+name = "WATCH_URL"
+owner = "frontend/content-render/src/youtube.rs"
+kind = "url"
+value = "\"https://www.youtube.com/watch?v=\""
+summary = "Base URL of a YouTube watch link."
+
+[[parameter]]
+name = "LOOT_MAX_CHUNKS"
+owner = "frontend/lab/src/seed_map/analysis.rs"
+kind = "number"
+value = "262_144"
+summary = "Loot search covers at most this many chunks."
+
+[[parameter]]
+name = "ORE_MAX_CHUNKS"
+owner = "frontend/lab/src/seed_map/analysis.rs"
+kind = "number"
+value = "16_536"
+summary = "Mineral counting scans at most this many chunks, like the original."
+
+[[parameter]]
+name = "BATCH"
+owner = "frontend/lab/src/seed_map/analysis/minerals.rs"
+kind = "number"
+value = "25"
+summary = "Chunks scanned per worker request; smaller batches make cancel react sooner."
+
+[[parameter]]
+name = "CHUNK_LIMIT"
+owner = "frontend/lab/src/seed_map/analysis/minerals.rs"
+kind = "number"
+value = "1_875_000"
+summary = "Maximum chunks scanned for minerals."
+
+[[parameter]]
+name = "MAX_CANDIDATES"
+owner = "frontend/lab/src/seed_map/analysis/minerals.rs"
+kind = "number"
+value = "1_000_000"
+summary = "The original stopped counting at a million candidates."
+
+[[parameter]]
+name = "TILE_CHUNKS"
+owner = "frontend/lab/src/seed_map/analysis/minerals.rs"
+kind = "number"
+value = "8"
+summary = "Ores generate across chunk borders, so each tile also scans one chunk around it."
+
+[[parameter]]
+name = "MARGIN"
+owner = "frontend/lab/src/seed_map/analysis/search.rs"
+kind = "number"
+value = "512"
+summary = "Structures starting this far outside the area can still place chests inside it."
+
+[[parameter]]
+name = "MAX_CONTAINERS"
+owner = "frontend/lab/src/seed_map/analysis/search.rs"
+kind = "number"
+value = "100_000"
+summary = "Maximum containers in a seed map search."
+
+[[parameter]]
+name = "MAX_MATCHES"
+owner = "frontend/lab/src/seed_map/analysis/search.rs"
+kind = "number"
+value = "2000"
+summary = "Maximum matches in a seed map search."
+
+[[parameter]]
+name = "MAX_STRUCTURES"
+owner = "frontend/lab/src/seed_map/analysis/search.rs"
+kind = "number"
+value = "50_000"
+summary = "Maximum structures in a seed map search."
+
+[[parameter]]
+name = "MAX_SCALE"
+owner = "frontend/lab/src/seed_map/canvas/camera.rs"
+kind = "number"
+value = "256."
+summary = "Maximum seed map canvas scale."
+
+[[parameter]]
+name = "MIN_SCALE"
+owner = "frontend/lab/src/seed_map/canvas/camera.rs"
+kind = "number"
+value = "1. / 16."
+summary = "Minimum seed map canvas scale."
+
+[[parameter]]
+name = "LAYOUT_LIMIT"
+owner = "frontend/lab/src/seed_map/canvas/layouts.rs"
+kind = "number"
+value = "128"
+summary = "Maximum layouts in the seed map canvas."
+
+[[parameter]]
+name = "LAYOUT_MAX_SCALE"
+owner = "frontend/lab/src/seed_map/canvas/layouts.rs"
+kind = "number"
+value = "2."
+summary = "Layouts appear at 2 blocks per pixel or closer, like the original map."
+
+[[parameter]]
+name = "MIN_FOOTPRINT"
+owner = "frontend/lab/src/seed_map/canvas/layouts.rs"
+kind = "number"
+value = "18."
+summary = "Keep a single icon until the outline would make a practical target."
+
+[[parameter]]
+name = "CHUNK_LABEL_ROOM"
+owner = "frontend/lab/src/seed_map/canvas/rulers.rs"
+kind = "number"
+value = "28."
+summary = "Chunk labels need this much room between grid lines to stay legible."
+
+[[parameter]]
+name = "MAX_FACTOR"
+owner = "frontend/lab/src/seed_map/canvas/sharp.rs"
+kind = "number"
+value = "8"
+summary = "Upscale factors stop here; above it the residual blur is under a quarter texel."
+
+[[parameter]]
+name = "CACHE_LIMIT"
+owner = "frontend/lab/src/seed_map/canvas/tiles.rs"
+kind = "number"
+value = "64 * 1024 * 1024"
+summary = "Cache limit of seed map tiles."
+
+[[parameter]]
+name = "PIN_SIZE"
+owner = "frontend/lab/src/seed_map/controls/journal_view.rs"
+kind = "number"
+value = "28."
+summary = "The pin glyph is drawn this large; its tip marks the position."
+
+[[parameter]]
+name = "MARGIN"
+owner = "frontend/lab/src/seed_map/controls/popup/placement.rs"
+kind = "number"
+value = "10."
+summary = "Inset in logical pixels between the map popup and the viewport edge."
+
+[[parameter]]
+name = "KEY_STEP"
+owner = "frontend/lab/src/seed_map/controls/split.rs"
+kind = "number"
+value = "0.03"
+summary = "Keyboard step of the split control."
+
+[[parameter]]
+name = "CACHE_LIMIT"
+owner = "frontend/lab/src/seed_map/details/loot.rs"
+kind = "number"
+value = "256"
+summary = "Keep a complete trial chamber warm when switching between individual and grouped loot."
+
+[[parameter]]
+name = "COUNT_TEXT"
+owner = "frontend/lab/src/seed_map/details/loot/hover.rs"
+kind = "number"
+value = "9."
+summary = "Font size of the loot count text."
+
+[[parameter]]
+name = "SLOTS_PER_ROW"
+owner = "frontend/lab/src/seed_map/details/loot/hover.rs"
+kind = "number"
+value = "9"
+summary = "Loot slots per row."
+
+[[parameter]]
+name = "MARGIN"
+owner = "frontend/lab/src/seed_map/details/orientation.rs"
+kind = "number"
+value = "6."
+summary = "Inset in logical pixels for the structure preview orientation axes."
+
+[[parameter]]
+name = "GRID_LIMIT"
+owner = "frontend/lab/src/seed_map/details/projection/voxels.rs"
+kind = "number"
+value = "8 * 1024 * 1024"
+summary = "Grid limit of the voxel projection."
+
+[[parameter]]
+name = "AREA_THRESHOLD"
+owner = "frontend/lab/src/seed_map/navigation/area.rs"
+kind = "number"
+value = "4."
+summary = "A drag must travel this far before it selects an area instead of opening the marker draft."
+
+[[parameter]]
+name = "WHEEL_LIMIT"
+owner = "frontend/lab/src/seed_map/navigation/gestures.rs"
+kind = "number"
+value = "300."
+summary = "Wheel limit of seed map gestures."
+
+[[parameter]]
+name = "WHEEL_DURATION"
+owner = "frontend/lab/src/seed_map/navigation/motion.rs"
+kind = "duration"
+value = "Duration::from_millis(150)"
+summary = "Duration of a mouse wheel zoom transition on the seed map."
+
+[[parameter]]
+name = "MIN_KEY_PAN"
+owner = "frontend/lab/src/seed_map/navigation/tools.rs"
+kind = "number"
+value = "64."
+summary = "Keyboard panning never moves less than this many blocks."
+
+[[parameter]]
+name = "NETHER_RATIO"
+owner = "frontend/lab/src/seed_map/navigation/tools.rs"
+kind = "number"
+value = "8."
+summary = "Nether coordinates map to Overworld coordinates at a ratio of one to eight."
+
+[[parameter]]
+name = "MAX_VISITS"
+owner = "frontend/lab/src/seed_map/navigation/visits.rs"
+kind = "number"
+value = "32"
+summary = "Maximum number of map positions in back navigation history."
+
+[[parameter]]
+name = "ORE_MAX_SCALE"
+owner = "frontend/lab/src/seed_map/ores.rs"
+kind = "number"
+value = "0.25"
+summary = "Ores scan only when the map shows at most this many blocks per pixel."
+
+[[parameter]]
+name = "CACHE_LIMIT"
+owner = "frontend/lab/src/seed_map/ores/scan.rs"
+kind = "number"
+value = "6_000"
+summary = "Cache limit of ore scanning."
+
+[[parameter]]
+name = "CACHE_TARGET"
+owner = "frontend/lab/src/seed_map/ores/scan.rs"
+kind = "number"
+value = "5_400"
+summary = "Cache target of ore scanning."
+
+[[parameter]]
+name = "SCAN_BATCH"
+owner = "frontend/lab/src/seed_map/ores/scan.rs"
+kind = "number"
+value = "8"
+summary = "Batch size of ore scanning."
+
+[[parameter]]
+name = "SCAN_DELAY"
+owner = "frontend/lab/src/seed_map/ores/scan.rs"
+kind = "duration"
+value = "Duration::from_millis(180)"
+summary = "Panning restarts the scan; it waits this long for the view to settle."
+
+[[parameter]]
+name = "ASCENT_SECONDS"
+owner = "frontend/lab/src/seed_map/underground/flight.rs"
+kind = "number"
+value = "0.52"
+summary = "Ascent seconds of underground flight."
+
+[[parameter]]
+name = "DESCENT_SECONDS"
+owner = "frontend/lab/src/seed_map/underground/flight.rs"
+kind = "number"
+value = "0.62"
+summary = "Descent seconds of underground flight."
+
+[[parameter]]
+name = "DEFAULT_SPEED"
+owner = "frontend/lab/src/seed_map/underground/fly.rs"
+kind = "number"
+value = "8."
+summary = "Default underground fly speed."
+
+[[parameter]]
+name = "FRAME"
+owner = "frontend/lab/src/seed_map/underground/fly.rs"
+kind = "duration"
+value = "std::time::Duration::from_millis(16)"
+summary = "The ticker's frame interval while flying."
+
+[[parameter]]
+name = "MAX_SPEED"
+owner = "frontend/lab/src/seed_map/underground/fly.rs"
+kind = "number"
+value = "60."
+summary = "Maximum underground fly speed."
+
+[[parameter]]
+name = "MIN_SPEED"
+owner = "frontend/lab/src/seed_map/underground/fly.rs"
+kind = "number"
+value = "4."
+summary = "Minimum underground fly speed."
+
+[[parameter]]
+name = "PITCH_LIMIT"
+owner = "frontend/lab/src/seed_map/underground/fly.rs"
+kind = "number"
+value = "1.55"
+summary = "Pitch limit of underground flight."
+
+[[parameter]]
+name = "SPEED_STEP"
+owner = "frontend/lab/src/seed_map/underground/fly.rs"
+kind = "number"
+value = "0.85"
+summary = "Each wheel notch scales the speed like the original walk view."
+
+[[parameter]]
+name = "FACE_LIMIT"
+owner = "frontend/lab/src/seed_map/underground/mesh.rs"
+kind = "number"
+value = "150_000"
+summary = "The original meshes at most this many faces per chunk."
+
+[[parameter]]
+name = "FOG_DEPTH"
+owner = "frontend/lab/src/seed_map/underground/raster.rs"
+kind = "number"
+value = "32."
+summary = "Fog thickens over this many blocks before the view distance."
+
+[[parameter]]
+name = "LIMIT"
+owner = "frontend/lab/src/workshop/edit.rs"
+kind = "number"
+value = "250_000"
+summary = "Block edit limit of the workshop."
+
+[[parameter]]
+name = "RETIRE_DELAY"
+owner = "frontend/lab/src/workshop/io.rs"
+kind = "duration"
+value = "std::time::Duration::from_secs(30)"
+summary = "Delay before retiring an unused workshop asset."
+
+[[parameter]]
+name = "IDLE_TIMEOUT"
+owner = "frontend/render/src/lib.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Idle timeout of the render target."
+
+[[parameter]]
+name = "MODEL_SAMPLES"
+owner = "frontend/render/src/lib.rs"
+kind = "number"
+value = "4"
+summary = "Model samples of the renderer."
+
+[[parameter]]
+name = "OPEN_COOLDOWN"
+owner = "frontend/render/src/lib.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Open cooldown of the render target."
+
+[[parameter]]
+name = "OPEN_TIMEOUT"
+owner = "frontend/render/src/lib.rs"
+kind = "duration"
+value = "Duration::from_secs(3)"
+summary = "Open timeout of the render target."
+
+[[parameter]]
+name = "MAX_JOINTS"
+owner = "frontend/render/src/model.rs"
+kind = "number"
+value = "32"
+summary = "Maximum joints in a render model."
+
+[[parameter]]
+name = "READ_TIMEOUT"
+owner = "frontend/render/src/target.rs"
+kind = "duration"
+value = "Duration::from_secs(3)"
+summary = "Timeout for reading from a render target."
+
+[[parameter]]
+name = "RECV_TIMEOUT"
+owner = "frontend/render/src/target.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "Timeout for receiving from a render target."
+
+[[parameter]]
+name = "KIT_ICON_SCALE"
+owner = "frontend/ui/src/card.rs"
+kind = "number"
+value = "0.75"
+summary = "Kit draws a button's icon at this fraction of the button's custom size."
+
+[[parameter]]
+name = "KIT_ICON_SCALE"
+owner = "frontend/ui/src/cart.rs"
+kind = "number"
+value = "0.75"
+summary = "Kit draws a button's icon at this fraction of the button's custom size."
+
+[[parameter]]
+name = "KIT_ICON_SCALE"
+owner = "frontend/ui/src/controls.rs"
+kind = "number"
+value = "0.75"
+summary = "Kit draws a button's icon at this fraction of the button's custom size."
+
+[[parameter]]
+name = "HOVER_DELAY"
+owner = "frontend/ui/src/discover/markers.rs"
+kind = "duration"
+value = "Duration::from_millis(140)"
+summary = "Hover delay of discover markers."
+
+[[parameter]]
+name = "INDETERMINATE_DURATION"
+owner = "frontend/ui/src/feedback.rs"
+kind = "duration"
+value = "Duration::from_millis(1350)"
+summary = "Indeterminate progress animation duration."
+
+[[parameter]]
+name = "KIT_ICON_SCALE"
+owner = "frontend/ui/src/list.rs"
+kind = "number"
+value = "0.75"
+summary = "Kit draws a button's icon at this fraction of the button's custom size."
+
+[[parameter]]
+name = "ENTER_DURATION"
+owner = "frontend/ui/src/motion.rs"
+kind = "duration"
+value = "Duration::from_millis(240)"
+summary = "How long a floating surface takes to arrive."
+
+[[parameter]]
+name = "EXIT_DURATION"
+owner = "frontend/ui/src/motion.rs"
+kind = "duration"
+value = "Duration::from_millis(160)"
+summary = "How long a floating surface takes to leave; shorter so dismissal feels immediate."
+
+[[parameter]]
+name = "HORIZONTAL_EXIT"
+owner = "frontend/ui/src/motion.rs"
+kind = "duration"
+value = "Duration::from_millis(100)"
+summary = "Exit duration of horizontal transitions."
+
+[[parameter]]
+name = "HORIZONTAL_SLIDE"
+owner = "frontend/ui/src/motion.rs"
+kind = "duration"
+value = "Duration::from_millis(280)"
+summary = "Slide duration of horizontal transitions."
+
+[[parameter]]
+name = "PAGE_EXIT"
+owner = "frontend/ui/src/motion.rs"
+kind = "duration"
+value = "Duration::from_millis(70)"
+summary = "Exit duration of page transitions."
+
+[[parameter]]
+name = "PAGE_FADE"
+owner = "frontend/ui/src/motion.rs"
+kind = "duration"
+value = "Duration::from_millis(100)"
+summary = "Fade duration of page transitions."
+
+[[parameter]]
+name = "PAGE_SLIDE"
+owner = "frontend/ui/src/motion.rs"
+kind = "duration"
+value = "Duration::from_millis(200)"
+summary = "Slide duration of page transitions."
+
+[[parameter]]
+name = "SWAP_DURATION"
+owner = "frontend/ui/src/motion.rs"
+kind = "duration"
+value = "Duration::from_millis(180)"
+summary = "How long swapped content takes to settle, such as a new preview or layout."
+
+[[parameter]]
+name = "NORMAL_MOTION_DURATION"
+owner = "frontend/ui/src/palette.rs"
+kind = "duration"
+value = "std::time::Duration::from_millis(200)"
+summary = "Default motion duration for palette transitions."
+
+[[parameter]]
+name = "MAX_BYTES"
+owner = "frontend/ui/src/palette/fonts.rs"
+kind = "number"
+value = "64 * 1024 * 1024"
+summary = "Maximum font bytes loaded."
+
+[[parameter]]
+name = "WHEEL_DURATION"
+owner = "frontend/ui/src/shell/page_scroll.rs"
+kind = "duration"
+value = "Duration::from_millis(150)"
+summary = "Wheel scroll duration of a page."
+
+[[parameter]]
+name = "COUNT_LIMIT"
+owner = "frontend/ui/src/shell/title_tools.rs"
+kind = "number"
+value = "99"
+summary = "Count limit of the title tools."
+
+[[excluded]]
+name = "SHA1_HEX_LENGTH"
+owner = "backend/contracts/domain/src/pack/locks.rs"
+reason = "SHA-1 hex digest width, a format constant rather than a tunable."
+
+[[excluded]]
+name = "BYTES_PER_MIB"
+owner = "backend/core/src/desktop/settings/configuration.rs"
+reason = "Unit conversion factor, not a tunable."
+
+[[excluded]]
+name = "DIGEST_HEX_BYTES"
+owner = "backend/owners/content/ai_server/src/validation.rs"
+reason = "SHA-256 hex digest width, a format constant."
+
+[[excluded]]
+name = "MIB"
+owner = "backend/owners/download_engine/src/ranges/ramp.rs"
+reason = "Unit conversion factor, not a tunable."
+
+[[excluded]]
+name = "KIB"
+owner = "backend/owners/download_engine/src/ranges/startup.rs"
+reason = "Unit conversion factor, not a tunable."
+
+[[excluded]]
+name = "CREATE_NO_WINDOW"
+owner = "backend/owners/installation/install_runtime/src/processors.rs"
+reason = "Win32 process creation flag, fixed by the platform."
+
+[[excluded]]
+name = "LARGE_BIOMES_MIN_CODE"
+owner = "backend/owners/lab/seed_map/src/lib.rs"
+reason = "Minecraft biome id threshold that marks large biomes."
+
+[[excluded]]
+name = "ORE_MIN_VERSION"
+owner = "backend/owners/lab/seed_map/src/ores.rs"
+reason = "Minecraft data version that introduces ore distribution."
+
+[[excluded]]
+name = "BYTES_PER_MIB"
+owner = "backend/owners/launch/src/java/memory.rs"
+reason = "Unit conversion factor, not a tunable."
+
+[[excluded]]
+name = "JAVA_32_BIT_MAX_MIB"
+owner = "backend/owners/launch/src/java/memory.rs"
+reason = "Address-space limit of a 32-bit JVM, fixed by the platform."
+
+[[excluded]]
+name = "MIB_PER_GIB"
+owner = "backend/owners/launch/src/java/memory.rs"
+reason = "Unit conversion factor, not a tunable."
+
+[[excluded]]
+name = "CREATE_NO_WINDOW"
+owner = "backend/owners/launch/src/platform.rs"
+reason = "Win32 process creation flag, fixed by the platform."
+
+[[excluded]]
+name = "MAX_DNS_MESSAGE"
+owner = "backend/owners/network/src/dns.rs"
+reason = "Largest DNS message size allowed by the protocol."
+
+[[excluded]]
+name = "CDN_ORIGIN_RESPONSE_TIMED_OUT"
+owner = "backend/owners/network/src/transfer.rs"
+reason = "HTTP status code from the CDN protocol, not a tunable."
+
+[[excluded]]
+name = "WINDOW_NANOS"
+owner = "backend/owners/observability/src/file_sink/throttle.rs"
+reason = "Conversion of the throttle window to nanoseconds."
+
+[[excluded]]
+name = "DATE_LENGTH"
+owner = "backend/owners/observability/src/log_name.rs"
+reason = "Width of the date prefix in log file names, a format constant."
+
+[[excluded]]
+name = "SHA1_HEX_LENGTH"
+owner = "backend/owners/storage/layout/src/game_dir.rs"
+reason = "SHA-1 hex digest width, a format constant rather than a tunable."
+
+[[excluded]]
+name = "CREATE_NO_WINDOW"
+owner = "backend/workers/host/src/native.rs"
+reason = "Win32 process creation flag, fixed by the platform."
+
+[[excluded]]
+name = "MIB"
+owner = "frontend/app/src/panel/downloads/page.rs"
+reason = "Unit conversion factor, not a tunable."
+
+[[excluded]]
+name = "SVG_NAMESPACE"
+owner = "frontend/content-render/src/images/svg.rs"
+reason = "XML namespace identifier required by the SVG format."
+
+[[excluded]]
+name = "CHUNK"
+owner = "frontend/lab/src/seed_map/canvas/rulers.rs"
+reason = "Minecraft chunks span 16 blocks on each horizontal axis, a game format constant."
+
+[[excluded]]
+name = "BEACHED_STARTS"
+owner = "frontend/lab/src/seed_map/details/labels.rs"
+reason = "Minecraft biome id table used for labelling, game data."
+
+[[excluded]]
+name = "OCEAN_BIOMES"
+owner = "frontend/lab/src/seed_map/details/labels.rs"
+reason = "Minecraft biome id table used for labelling, game data."
+
+[[excluded]]
+name = "EXTENT"
+owner = "frontend/lab/src/seed_map/details/projection.rs"
+reason = "Seed map projection extents derived from the map size."
+
+[[excluded]]
+name = "MARKER_COLORS"
+owner = "frontend/lab/src/seed_map/navigation/journal.rs"
+reason = "Marker colour palette of the seed map journal."
+
+[[excluded]]
+name = "FULL_RANGE"
+owner = "frontend/lab/src/seed_map/ores.rs"
+reason = "Lowest and highest block heights of a Minecraft world."
+
+[[excluded]]
+name = "BACKGROUND"
+owner = "frontend/lab/src/seed_map/underground/raster.rs"
+reason = "Background colour of the underground raster."
+
+[[excluded]]
+name = "SHADE"
+owner = "frontend/lab/src/seed_map/underground/raster.rs"
+reason = "Shade factors used when rendering underground layers."
+
+[[excluded]]
+name = "WATER_TINT"
+owner = "frontend/lab/src/seed_map/underground/textures.rs"
+reason = "Water tint colour used when rendering underground maps."

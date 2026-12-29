@@ -8,9 +8,12 @@ use axlauncher_spi::modrinth::{CatalogError, ProjectKey};
 use super::super::Contributor;
 use super::DesktopModrinth;
 
+/// Timeout for Modrinth contributor lookups.
+const CONTRIBUTORS_TIMEOUT: std::time::Duration = Duration::from_secs(2);
+
 /// Bound optional author lookups independently of the required project data.
 async fn optional<T>(request: impl Future<Output = Result<T, CatalogError>>) -> Option<T> {
-    match tokio::time::timeout(Duration::from_secs(2), request).await {
+    match tokio::time::timeout(CONTRIBUTORS_TIMEOUT, request).await {
         Ok(Ok(value)) => Some(value),
         Ok(Err(error)) => {
             tracing::debug!(%error, "project contributor lookup failed");

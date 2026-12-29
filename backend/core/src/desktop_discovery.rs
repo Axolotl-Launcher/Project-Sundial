@@ -11,6 +11,9 @@ use super::content_catalog::{Lookup, Query, read_lookup};
 use super::data::DataRoot;
 use super::events::DesktopEvents;
 
+/// Timeout for desktop content catalog queries.
+const CONTENT_CATALOG_TIMEOUT: std::time::Duration = Duration::from_secs(30);
+
 /// Catalog requests release their work when the view cancels.
 pub fn lookup(
     events: &DesktopEvents,
@@ -23,7 +26,7 @@ pub fn lookup(
         EventOrigin::User,
         LookupRequest { paths, query },
     );
-    let options = CallbackOptions::new("content-catalog", 0, Duration::from_secs(30));
+    let options = CallbackOptions::new("content-catalog", 0, CONTENT_CATALOG_TIMEOUT);
     events.query(envelope, options, move |request| async move {
         tokio::task::spawn_blocking(move || read_lookup(request.paths, request.query, cancelled))
             .await

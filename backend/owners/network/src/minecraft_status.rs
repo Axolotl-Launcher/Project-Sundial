@@ -10,8 +10,11 @@ use tokio::{
     net::TcpStream,
 };
 
+/// Timeout for Minecraft status pings.
+const STATUS_TIMEOUT: std::time::Duration = Duration::from_secs(4);
+
 pub async fn status(host: &str, port: u16) -> io::Result<Vec<u8>> {
-    tokio::time::timeout(Duration::from_secs(4), request(host, port, None))
+    tokio::time::timeout(STATUS_TIMEOUT, request(host, port, None))
         .await
         .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
 }

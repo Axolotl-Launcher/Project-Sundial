@@ -18,6 +18,11 @@ use std::{
 };
 use uuid::Uuid;
 
+/// Interval of the world guard scan.
+const GUARD_SCAN_INTERVAL: std::time::Duration = Duration::from_millis(500);
+/// Timeout for LAN world discovery.
+const DISCOVERY_TIMEOUT: std::time::Duration = Duration::from_secs(2);
+
 const LAN_WINDOW: Duration = Duration::from_millis(1600);
 
 #[derive(Clone, Default)]
@@ -165,7 +170,7 @@ impl Worlds {
         self.check_scan(world, &scan(LAN_WINDOW).await)?;
         tokio::pin!(opening);
         loop {
-            let check = scan(Duration::from_millis(500));
+            let check = scan(GUARD_SCAN_INTERVAL);
             tokio::pin!(check);
             tokio::select! {
                 announcements = &mut check => self.check_scan(world, &announcements)?,
@@ -229,7 +234,7 @@ impl Worlds {
             return Err(Failure::Ownership);
         }
         let check = check_worlds(self, candidates, previous);
-        tokio::time::timeout(Duration::from_secs(2), check)
+        tokio::time::timeout(DISCOVERY_TIMEOUT, check)
             .await
             .map_err(|_| Failure::Timeout)?
     }

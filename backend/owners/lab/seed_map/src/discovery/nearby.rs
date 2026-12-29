@@ -6,7 +6,9 @@
 use super::{Feature, Marker, Rect, Region, TILE_SIZE, contains};
 use crate::WORLD_LIMIT;
 
+/// Search radii in blocks offered by the nearby structure picker.
 pub const NEARBY_RADII: [i32; 3] = [1024, 4096, 16384];
+/// Maximum number of nearby structure results to keep.
 const RESULT_LIMIT: usize = 8;
 
 pub struct NearbySearch {

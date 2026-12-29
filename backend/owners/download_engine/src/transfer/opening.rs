@@ -16,6 +16,10 @@ use super::{Admission, SegmentActivity, Transfer, TransferError};
 use crate::resources::{Lease, Shared};
 use crate::retry::Accepted;
 
+/// Minimum pacing step for transfer openings.
+const PACE_STEP_FLOOR: std::time::Duration = Duration::from_millis(3);
+/// Pacing step budget for transfer openings.
+const PACE_STEP_BUDGET: std::time::Duration = Duration::from_millis(200);
 pub(crate) const FIRST: usize = 5;
 pub(crate) const SECOND: usize = 9;
 pub(crate) const PROBES: usize = 4;
@@ -246,7 +250,7 @@ impl Pipeline {
         // Tiny bodies can release a full window before a rejection gets
         // back. Spread sends over at most 200 ms per window, allowing
         // one probe group immediately after an idle period.
-        let step = Duration::from_millis(3).min(Duration::from_millis(200) / width);
+        let step = PACE_STEP_FLOOR.min(PACE_STEP_BUDGET / width);
         let burst = step * (PROBES as u32 - 1);
         // Only the head sleeps. Booking every deadline in advance would
         // release the whole queue together after a delayed timer.

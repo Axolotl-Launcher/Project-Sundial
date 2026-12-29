@@ -14,6 +14,7 @@ use axlauncher_ui::{
     point, px, rgb, rgba,
 };
 
+/// Inset in logical pixels for the structure preview orientation axes.
 const MARGIN: f32 = 6.;
 const TIP: f32 = 16.;
 const SIDE: f32 = 68.;

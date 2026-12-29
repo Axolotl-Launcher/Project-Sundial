@@ -5,6 +5,9 @@ use super::{Attempt, Error, Failure, Forward, Terracotta, World, service};
 use axlauncher_multiplayer::{GameStatus, SakuraGuest, local_game};
 use std::time::Duration;
 
+/// Polling interval of the room session monitor.
+const MONITOR_TICK: std::time::Duration = Duration::from_millis(500);
+
 impl Attempt {
     async fn poll(
         &self,
@@ -49,7 +52,7 @@ impl Attempt {
         while !self.canceled() {
             tokio::select! {
                 _ = stop.changed() => break,
-                () = tokio::time::sleep(Duration::from_millis(500)) => {},
+                () = tokio::time::sleep(MONITOR_TICK) => {},
             }
             tick = (tick + 1) % 16;
             let result = tokio::select! {

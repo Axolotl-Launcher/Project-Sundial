@@ -13,6 +13,9 @@ use std::time::Duration;
 
 use super::{ContentIndexDebug, PanelError, TerminalWatch};
 
+/// Delay before retrying a failed content index reload.
+const RETRY_DELAY: std::time::Duration = Duration::from_secs(1);
+
 #[derive(Default)]
 pub(super) struct Revision {
     generation: u64,
@@ -211,7 +214,7 @@ impl ContentIndexDebug {
         if self.auto_retry.is_some() {
             return;
         }
-        let delay = cx.background_executor().timer(Duration::from_secs(1));
+        let delay = cx.background_executor().timer(RETRY_DELAY);
         self.auto_retry = Some(cx.spawn(async move |view, cx| {
             delay.await;
             view.update(cx, Self::retry_open_after_delay)

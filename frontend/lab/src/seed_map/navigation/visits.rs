@@ -12,6 +12,7 @@ use axlauncher_ui::{
 };
 use std::collections::VecDeque;
 
+/// Maximum number of map positions in back navigation history.
 const MAX_VISITS: usize = 32;
 
 #[derive(Clone, Copy, PartialEq)]

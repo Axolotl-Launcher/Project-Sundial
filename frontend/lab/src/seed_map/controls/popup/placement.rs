@@ -5,6 +5,7 @@
 
 use axlauncher_ui::{ElementId, Pixels, Point, kit::Size};
 
+/// Inset in logical pixels between the map popup and the viewport edge.
 const MARGIN: f32 = 10.;
 const GAP: f32 = 18.;
 const CARD_WIDTH: f32 = 272.;

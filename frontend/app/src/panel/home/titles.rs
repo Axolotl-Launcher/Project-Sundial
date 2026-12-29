@@ -15,6 +15,11 @@ use axlauncher_ui::{
 
 use super::{Geometry, RootView, TITLE_GUTTER, TITLE_WIDTH_EM};
 
+/// Spring duration for revealing panel titles.
+const TITLE_REVEAL_SPRING: std::time::Duration = Duration::from_millis(320);
+/// Spring duration for moving panel titles.
+const TITLE_POSITION_SPRING: std::time::Duration = Duration::from_millis(300);
+
 const TAIL_GROUP: &str = "home-title-tail";
 const MAX_BELOW: f32 = 5.;
 
@@ -120,14 +125,14 @@ impl RootView {
         let reveal = spring(
             "home-title-reveal",
             f32::from(titles.open),
-            Spring::new(Duration::from_millis(320)),
+            Spring::new(TITLE_REVEAL_SPRING),
             window,
             cx,
         );
         let position = spring(
             "home-title-position",
             titles.destination,
-            Spring::new(Duration::from_millis(300)),
+            Spring::new(TITLE_POSITION_SPRING),
             window,
             cx,
         );

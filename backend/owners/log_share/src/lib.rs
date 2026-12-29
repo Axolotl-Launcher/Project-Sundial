@@ -12,6 +12,9 @@ use url::Url;
 mod models;
 pub use models::*;
 
+/// Timeout for log share requests.
+const REQUEST_TIMEOUT: std::time::Duration = Duration::from_secs(30);
+
 const BASE: &str = "https://api.logshare.cn";
 const USER_AGENT: &str = concat!("Axolotl-2.0/", env!("CARGO_PKG_VERSION"));
 const MAX_RETRY_AFTER: u32 = 30;
@@ -122,7 +125,7 @@ fn request_for<'a>(
     } else {
         Request::new(url, USER_AGENT)
     }
-    .with_timeout(Duration::from_secs(30))
+    .with_timeout(REQUEST_TIMEOUT)
     .with_response_limit(8 * 1024 * 1024);
     if let Some(body) = body {
         request = request.with_body(Body::GzipJson(body.to_owned()));

@@ -15,6 +15,13 @@ use uuid::Uuid;
 mod oauth;
 pub use oauth::{BrowserLogin, CALLBACK_PATH, CALLBACK_PORT, DeviceLogin};
 
+/// Relying party used for Xbox Live authentication.
+const XBOX_RELYING_PARTY: &str = "http://auth.xboxlive.com";
+/// Endpoint for listing Minecraft skins.
+const SKINS_URL: &str = "https://api.minecraftservices.com/minecraft/profile/skins";
+/// Endpoint for the active Minecraft skin.
+const SKINS_ACTIVE_URL: &str = "https://api.minecraftservices.com/minecraft/profile/skins/active";
+
 // The public OAuth application registration used by Axolotl-2.0.
 const CLIENT_ID: &str = "c7104738-eff0-4fc9-a4ad-59e2c72ec691";
 const USER_AGENT: &str = "Axolotl-2.0";
@@ -235,7 +242,7 @@ async fn authorize_xbox(
                 "SiteName": "user.auth.xboxlive.com",
                 "RpsTicket": format!("d={access}"),
             },
-            "RelyingParty": "http://auth.xboxlive.com",
+            "RelyingParty": XBOX_RELYING_PARTY,
             "TokenType": "JWT",
         }),
     );
@@ -270,15 +277,10 @@ pub(super) async fn change_skin(
     skin: Option<(Vec<u8>, bool)>,
 ) -> Result<(), MicrosoftError> {
     let request = match skin {
-        Some((png, slim)) => Request::new(
-            "https://api.minecraftservices.com/minecraft/profile/skins",
-            USER_AGENT,
-        )
-        .with_body(Body::Skin { png, slim }),
-        None => Request::delete(
-            "https://api.minecraftservices.com/minecraft/profile/skins/active",
-            USER_AGENT,
-        ),
+        Some((png, slim)) => {
+            Request::new(SKINS_URL, USER_AGENT).with_body(Body::Skin { png, slim })
+        }
+        None => Request::delete(SKINS_ACTIVE_URL, USER_AGENT),
     };
     change_appearance(
         network,

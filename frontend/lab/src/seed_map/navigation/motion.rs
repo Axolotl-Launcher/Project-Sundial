@@ -14,6 +14,7 @@ use axlauncher_ui::{
     motion::{DECELERATE_MID, SWAP_DURATION},
 };
 
+/// Duration of a mouse wheel zoom transition on the seed map.
 const WHEEL_DURATION: Duration = Duration::from_millis(150);
 
 #[derive(Clone, Copy)]

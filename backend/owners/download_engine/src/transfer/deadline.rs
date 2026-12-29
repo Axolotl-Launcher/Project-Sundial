@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Duration, FetchError, Network, Transfer, TransferError};
+
+/// Grace period for sampling transfer headers.
+const SAMPLE_HEADER_GRACE: std::time::Duration = Duration::from_millis(1500);
+
 impl<Net: Network> Transfer<'_, Net> {
     pub(super) async fn with_deadline<T>(
         &self,
@@ -25,7 +29,7 @@ impl<Net: Network> Transfer<'_, Net> {
             && self.network.download_estimate(self.source).cold_loss
         {
             let timeout = || self.timeout("asset sample timed out");
-            return timed(&self.signal, request, Duration::from_millis(1500), timeout).await;
+            return timed(&self.signal, request, SAMPLE_HEADER_GRACE, timeout).await;
         }
         Ok(request.await)
     }
