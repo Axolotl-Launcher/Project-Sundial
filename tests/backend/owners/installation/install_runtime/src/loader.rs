@@ -39,6 +39,7 @@ fn a_profile_lands_where_a_launch_looks_for_it() {
     profile.launch.id = "fabric-loader-0.20.1-1.21.11".into();
     profile.launch.inherits_from = Some("1.21.11".into());
     profile.launch.main_class = "net.example.Fabric".into();
+    profile.launch.jar = Some("1.21 Pre-Release".into());
     let placed = place(&game, &profile).expect("place");
 
     assert_eq!(
@@ -49,14 +50,13 @@ fn a_profile_lands_where_a_launch_looks_for_it() {
         axlauncher_launch::version::load(&game, &placed.version_id).expect("read merged profile");
     assert_eq!(installed.main_class, "net.example.Fabric");
     assert_eq!(installed.inherits_from, None);
-    assert_eq!(
-        installed.jar_id(),
-        "1.21.11",
-        "the parent's client jar runs"
-    );
+    assert_eq!(installed.jar_id(), "1.21 Pre-Release");
     let client =
         axlauncher_install::assets::client_jar(&game, &installed, None).expect("client download");
-    assert_eq!(client.path, root.join("versions/1.21.11/1.21.11.jar"));
+    assert_eq!(
+        client.path,
+        root.join("versions/1.21 Pre-Release/1.21 Pre-Release.jar")
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

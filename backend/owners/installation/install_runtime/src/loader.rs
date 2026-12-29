@@ -104,8 +104,10 @@ pub(crate) fn write_embedded(
 
 fn resolve_profile(game_root: &GameDir, profile: &LoaderProfile) -> Result<Version, PlaceError> {
     let mut version = profile.launch.clone();
-    if let Some(jar) = &version.jar {
-        check_id(jar)?;
+    if let Some(jar) = &version.jar
+        && axlauncher_install::vanilla::check_id(jar).is_err()
+    {
+        return Err(PlaceError::InvalidId { id: jar.clone() });
     }
     // An installer's id must not equal the vanilla version it inherits from:
     // the document under `versions/<game>/` is that parent, and writing over it
@@ -141,7 +143,7 @@ fn check_id(id: &str) -> Result<(), PlaceError> {
         && id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '+'));
-    if usable {
+    if usable && axlauncher_install::vanilla::check_id(id).is_ok() {
         Ok(())
     } else {
         Err(PlaceError::InvalidId { id: id.to_owned() })
