@@ -27,23 +27,6 @@ pub(super) use language::LanguagePicker;
 pub(super) use root_init::RootInit;
 pub(super) use state::{EnvironmentFeedback, GameLanguageField};
 
-pub(super) const APPEARANCE_FIELDS: &[&str] = &[
-    "settings.appearance",
-    "settings.navigation.title",
-    "settings.navigation.position",
-    "settings.navigation.left",
-    "settings.navigation.top",
-    "settings.navigation.labels",
-    "settings.navigation.separate",
-    "settings.navigation.separate-description",
-    "settings.theme",
-    "settings.languages",
-    "settings.theme.dark",
-    "settings.theme.light",
-    "settings.launcher-language.label",
-    "settings.game-language.label",
-];
-
 pub(super) fn settings_appearance(settings: Option<&SettingsSnapshot>) -> (ThemeChoice, &str) {
     settings.map_or((ThemeChoice::default(), ""), |settings| {
         (settings.theme(), settings.default_game_language())

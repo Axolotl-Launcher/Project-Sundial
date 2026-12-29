@@ -1,14 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Chrome shared by the shell and pages that measure their own viewport.
-
 use super::TITLE_BAR_HEIGHT;
 use crate::{App, Div, Global, Pixels, Styled, Window, h_flex, motion, px, tokens};
 use gpui_kit::base::{Transition, transition};
 use gpui_kit::prelude::FluentBuilder;
 
-/// Measured title action and its priority when horizontal space runs short.
 #[derive(Clone, Copy, Default)]
 pub struct TitleAccount {
     pub(super) width: Pixels,
@@ -23,7 +20,6 @@ pub(super) struct AccountSlot {
     pub(super) reveal: f32,
 }
 
-/// Keep text inside its animated slot and release the mask once it is fully open.
 pub(super) fn revealing_row(progress: f32) -> Div {
     h_flex()
         .min_w_0()
@@ -40,13 +36,12 @@ pub(super) fn title_reveal(
     transition(
         id,
         f32::from(visible),
-        Transition::new(motion::SWAP_DURATION).easing(tokens::DECELERATE_MIN),
+        Transition::new(motion::SWAP_DURATION).easing(motion::DECELERATE_MIN),
         window,
         cx,
     )
 }
 
-/// Where the shell reserves space around page content.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum NavigationLayout {
     Sidebar,
@@ -95,7 +90,6 @@ impl NavigationLayout {
         matches!(self, Self::TitleBar | Self::SeparateRow)
     }
 
-    /// Only a page meeting the sidebar has an inset upper-left corner.
     pub fn page_corner(self) -> Pixels {
         if self.is_top() {
             Pixels::ZERO
@@ -105,7 +99,7 @@ impl NavigationLayout {
     }
 
     pub fn frame(self, window: &mut Window, cx: &mut App) -> NavigationFrame {
-        let resize = Transition::new(motion::ENTER_DURATION).easing(tokens::DECELERATE_MIN);
+        let resize = Transition::new(motion::ENTER_DURATION).easing(motion::DECELERATE_MIN);
         let reveal = Transition::new(motion::SWAP_DURATION).easing(motion::DECELERATE_MID);
         let compact = self == Self::CompactSidebar;
         let top = transition(
@@ -136,7 +130,6 @@ impl NavigationLayout {
     }
 }
 
-/// Share one reversible sample between the menu and the space reserved for it.
 #[derive(Clone, Copy)]
 pub struct NavigationFrame {
     pub(super) menu_width: Pixels,

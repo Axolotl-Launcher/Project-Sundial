@@ -207,6 +207,10 @@ fn sidebar_fades_the_old_page_before_the_latest_destination_rises() -> gpui::Res
 }
 
 #[cfg(debug_assertions)]
+#[path = "shell/adaptive.rs"]
+mod adaptive;
+
+#[cfg(debug_assertions)]
 #[path = "shell/layout.rs"]
 mod layout;
 

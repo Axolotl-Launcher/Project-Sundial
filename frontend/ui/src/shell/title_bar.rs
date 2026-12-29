@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Keep navigation centered on the window, independently of the visible title tools.
-
 use super::{
     CONTROL_WIDTH, NavigationFrame, TITLE_BAR_HEIGHT, TITLE_BAR_START, TRAFFIC_LIGHT_INSET,
     TitleNavigation, brand_mark, breadcrumb, drag_region, macos_fullscreen_controls, title_tools,
@@ -21,7 +19,6 @@ struct Bar {
     dragging: Entity<bool>,
 }
 
-/// The menu travels between the title bar and its own row without remounting its buttons.
 pub fn shell_title_bar(
     brand: impl Into<SharedString>,
     navigation: Option<TitleNavigation>,

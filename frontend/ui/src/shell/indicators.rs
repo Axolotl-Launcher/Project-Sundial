@@ -223,7 +223,6 @@ fn tile_button(
 }
 
 impl NavigationFrame {
-    /// Keep the outgoing rail visual only. The title buttons already own input.
     pub fn departing_tile(
         self,
         icon: Icon,
@@ -244,7 +243,6 @@ impl NavigationFrame {
             })
     }
 
-    /// Short captions use the full page name for the tooltip and accessible name.
     pub fn sidebar_tile(
         self,
         id: &'static str,
@@ -266,7 +264,7 @@ impl NavigationFrame {
         let amount = transition(
             (id, "rail-selection"),
             f32::from(selected),
-            Transition::new(motion::SWAP_DURATION).easing(tokens::DECELERATE_MIN),
+            Transition::new(motion::SWAP_DURATION).easing(motion::DECELERATE_MIN),
             window,
             cx,
         );

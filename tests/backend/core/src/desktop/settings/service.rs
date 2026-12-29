@@ -215,12 +215,8 @@ fn an_invalid_language_publishes_one_failed_terminal() {
     .unwrap_err();
     assert!(matches!(error, SettingsCommandError::InvalidGameLanguage));
     assert_unversioned_terminal(&fixture, SettingsOutcome::Failed);
-    assert_eq!(
-        SettingsClient::load(&fixture.data)
-            .unwrap()
-            .default_game_language(),
-        ""
-    );
+    let saved = SettingsClient::load(&fixture.data).unwrap();
+    assert_eq!(saved.default_game_language(), "");
 }
 
 #[test]

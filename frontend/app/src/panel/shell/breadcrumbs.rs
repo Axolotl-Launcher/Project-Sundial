@@ -55,7 +55,6 @@ impl RootView {
             ]
         });
         let trail = if top {
-            // The current page identifies itself. Keep the nearest actionable parent.
             let parent = items
                 .into_iter()
                 .rev()

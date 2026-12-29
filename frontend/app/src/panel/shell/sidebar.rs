@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Both menu placements use the same ordered destinations and routes.
-
 use super::{Page, RootView};
 use crate::i18n::{language, text, tr};
 use axlauncher_ui::prelude::*;
@@ -83,7 +81,6 @@ impl RootView {
             .on_click(cx.listener(move |view, _, window, cx| view.select_page(page, window, cx)))
     }
 
-    // Erase each tile before collecting it to keep the Windows debug stack bounded.
     fn rail_tile(
         page: Page,
         frame: NavigationFrame,

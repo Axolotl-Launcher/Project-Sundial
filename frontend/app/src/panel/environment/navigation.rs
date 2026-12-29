@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Navigation choices preview immediately and share the appearance draft.
-
 use super::RootView;
 use crate::i18n::tr;
 use axlauncher_core::desktop::settings::NavigationPosition;

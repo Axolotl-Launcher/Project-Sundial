@@ -186,6 +186,7 @@ impl SettingsData {
         self.theme
     }
 
+    // no-trace: Copies the navigation preferences from the in-memory settings document.
     pub const fn navigation(&self) -> NavigationPreferences {
         self.navigation.preferences
     }
@@ -215,6 +216,7 @@ impl SettingsData {
         self.use_doh
     }
 
+    // no-trace: The settings.commit span covers this in-memory mutation of the prepared document.
     pub fn apply_change(&mut self, change: SettingsChange) -> bool {
         match change {
             SettingsChange::InstanceFavorite(key, true) => {

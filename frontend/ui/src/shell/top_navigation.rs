@@ -1,8 +1,6 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The centered menu reserves the same space whichever caption is expanded.
-
 use super::{NavigationFrame, title_bar::title_tools_width};
 use crate::prelude::*;
 use crate::{
@@ -51,7 +49,7 @@ impl Tab {
     }
 
     fn animate(&mut self, show: bool, hovered: bool, window: &mut Window, cx: &mut App) {
-        let slide = Transition::new(motion::SWAP_DURATION).easing(tokens::DECELERATE_MIN);
+        let slide = Transition::new(motion::SWAP_DURATION).easing(motion::DECELERATE_MIN);
         self.emphasis = transition(
             (self.id, "selection"),
             f32::from(self.selected),
@@ -72,8 +70,6 @@ impl Tab {
 
     fn fit(tabs: &mut [Self], available: Pixels, adaptive: bool) {
         let count = tabs.len() as f32;
-        // A reversal can leave more than one channel in flight. Normalize their sum
-        // so the strip stays centered and the hovered button keeps its hit area.
         let (fixed, weight) = if adaptive {
             let sum = tabs.iter().map(|tab| tab.reveal).sum::<f32>();
             (tabs.iter().map(Tab::caption_width).max(), sum.max(1.))
@@ -86,8 +82,6 @@ impl Tab {
         }
         let captions = tabs.iter().map(|tab| tab.width).sum::<Pixels>();
         let column = ((available - captions) / count).min(tokens::NAV_COMPACT_SIDE);
-        // Round shared edges once. Rounding each animated width separately makes
-        // the whole strip drift as multiple captions cross a pixel boundary.
         let mut edge = Pixels::ZERO;
         for tab in tabs {
             let left = edge.round();
@@ -162,7 +156,6 @@ impl MenuSpace {
         }
         let end = tools + account;
         let centered = viewport - end * 2.;
-        // Compress the gaps before shifting an otherwise centered strip.
         let width = centered.max(minimum).min(viewport - start - end);
         Self {
             viewport,
@@ -178,7 +171,6 @@ impl MenuSpace {
     }
 }
 
-/// A measured strip of primary destinations followed by the settings group.
 pub struct TopNavigation {
     tabs: Vec<Tab>,
     icon: Pixels,
@@ -337,7 +329,6 @@ impl TopNavigation {
 
 fn set_hover(state: &Entity<Option<&'static str>>, id: &'static str, over: bool, cx: &mut App) {
     state.update(cx, |current, cx| {
-        // The previous button's leave can arrive after the next button's enter.
         if over != (*current == Some(id)) {
             *current = over.then_some(id);
             cx.notify();

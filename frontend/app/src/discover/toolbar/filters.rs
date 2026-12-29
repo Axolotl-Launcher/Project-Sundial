@@ -289,7 +289,6 @@ impl Discover {
     }
 }
 
-// Include horizontal insets, the following gap and any icon or caret.
 const TAG_EXTRA: Pixels = px(32.);
 const MENU_EXTRA: Pixels = px(56.);
 const TRIGGER_EXTRA: Pixels = px(78.);

@@ -20,7 +20,7 @@ pub fn settings_reveal(
     let progress = transition(
         (key, "visibility"),
         if visible { 1_f32 } else { 0. },
-        Transition::new(motion::SWAP_DURATION).easing(tokens::DECELERATE_MIN),
+        Transition::new(motion::SWAP_DURATION).easing(motion::DECELERATE_MIN),
         window,
         cx,
     );
