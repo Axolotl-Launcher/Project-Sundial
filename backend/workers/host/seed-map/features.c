@@ -96,6 +96,67 @@ static int8_t axolotl_end_city_has_ship(uint64_t seed, int block_x, int block_z)
     return 0;
 }
 
+// Each worker handles one request at a time. Keep only its last Overworld.
+// Older releases consume the biome search RNG while choosing the next position,
+// so their cursor has to advance in order even for a tile in an outer ring.
+enum { STRONGHOLDS = 128 };
+
+typedef struct {
+    uint64_t seed;
+    int mc;
+    uint32_t flags;
+    StrongholdIter cursor;
+    Pos positions[STRONGHOLDS];
+    uint8_t known[STRONGHOLDS];
+} Strongholds;
+
+static int add_strongholds(const Generator *g, int left, int top, int right, int bottom,
+                           AxolotlSeedMapFeature *out, size_t length, size_t *count) {
+    if (g->mc < MC_B1_8) return 1;
+    static Strongholds cache;
+    if (cache.seed != g->seed || cache.mc != g->mc || cache.flags != g->flags) {
+        cache = (Strongholds){.seed = g->seed, .mc = g->mc, .flags = g->flags};
+        initFirstStronghold(&cache.cursor, g->mc, g->seed);
+    }
+
+    const int independent = g->mc > MC_1_19_2;
+    const int total = g->mc >= MC_1_9 ? STRONGHOLDS : 3;
+    const int64_t far_x = -(int64_t)left > right ? -(int64_t)left : right;
+    const int64_t far_z = -(int64_t)top > bottom ? -(int64_t)top : bottom;
+    StrongholdIter it = cache.cursor;
+    for (int i = 0; i < total; i++) {
+        if (independent) {
+            // 1.19.3+ can skip a biome lookup without changing subsequent rings.
+            // Allow 112 blocks for relocation plus one chunk for alignment.
+            Pos p = it.nextapprox;
+            if (cache.known[i] || p.x < left - 128 || p.x > right + 128 ||
+                                  p.z < top - 128 || p.z > bottom + 128) {
+                nextStronghold(&it, NULL);
+                if (!cache.known[i]) continue;
+            } else {
+                nextStronghold(&it, g);
+                cache.positions[i] = it.pos;
+                cache.known[i] = 1;
+            }
+        } else if (!cache.known[i]) {
+            // Rings start at 128 chunks, spaced by 192, with up to 40 chunks
+            // of jitter. Leave 256 blocks for rounding and biome relocation.
+            int64_t radius = (128 + 192 * it.ringnum - 40) * 16 - 256;
+            if (g->mc >= MC_1_9 && radius * radius > far_x * far_x + far_z * far_z)
+                break;
+            nextStronghold(&it, g);
+            cache.cursor = it;
+            cache.positions[i] = it.pos;
+            cache.known[i] = 1;
+        }
+        Pos p = cache.positions[i];
+        if (p.x < left || p.x > right || p.z < top || p.z > bottom) continue;
+        if (!add_feature(out, length, count, p.x, p.z, AXOLOTL_FEATURE_STRONGHOLD, 0, -1))
+            return 0;
+    }
+    return 1;
+}
+
 size_t axolotl_seed_map_find_features(
     uint64_t seed,
     int32_t minecraft_version,
@@ -168,18 +229,9 @@ size_t axolotl_seed_map_find_features(
         }
     }
 
-    if (dimension == DIM_OVERWORLD && feature_mask & AXOLOTL_FEATURE_STRONGHOLD) {
-        StrongholdIter stronghold;
-        initFirstStronghold(&stronghold, minecraft_version, seed);
-        for (int index = 0; index < 32; index++) {
-            if (nextStronghold(&stronghold, &generator) <= 0) break;
-            if (stronghold.pos.x >= min_x && stronghold.pos.x <= max_x && stronghold.pos.z >= min_z && stronghold.pos.z <= max_z) {
-                if (!add_feature(
-                        out, out_len, &count, stronghold.pos.x, stronghold.pos.z,
-                        AXOLOTL_FEATURE_STRONGHOLD, 0, -1)) return count;
-            }
-        }
-    }
+    if (dimension == DIM_OVERWORLD && (feature_mask & AXOLOTL_FEATURE_STRONGHOLD) &&
+        !add_strongholds(&generator, min_x, min_z, max_x, max_z, out, out_len, &count))
+        return count;
 
     if (dimension == DIM_OVERWORLD && feature_mask & AXOLOTL_FEATURE_SLIME_CHUNK) {
         const int min_chunk_x = min_x >= 0 ? min_x / 16 : (min_x - 15) / 16;

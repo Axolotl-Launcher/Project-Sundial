@@ -34,7 +34,8 @@ const INCOMPLETE: [&str; 3] = [
     "piece_positions_unavailable",
 ];
 /// Limits explained under every tab, with their notes.
-const LIMIT_NOTES: [(&str, &str); 4] = [
+const LIMIT_NOTES: [(&str, &str); 5] = [
+    ("legacy_decoration", "seed-map.details.legacy-decoration"),
     ("partial_layout", "seed-map.details.partial"),
     ("terrain_unverified", "seed-map.details.terrain"),
     (
@@ -259,11 +260,7 @@ impl Inspector {
             lines.push(count("seed-map.details.eyes", usize::from(eyes), cx));
         }
         lines.push(count("seed-map.details.pieces", insight.pieces().len(), cx));
-        lines.push(count(
-            "seed-map.details.containers",
-            insight.containers().len(),
-            cx,
-        ));
+        lines.extend(super::rooms::facts(kind, insight, cx));
         lines.extend(super::landmarks::summary(insight, cx));
         v_flex()
             .gap_3()
@@ -336,6 +333,8 @@ impl Inspector {
                 "engineName": piece.name,
                 "position": piece.position,
                 "rotation": piece.rotation,
+                "mirror": piece.mirror,
+                "floor": piece.floor,
                 "identifier": labels::piece_id(&piece.name, insight.variant().as_ref()),
             })
         });

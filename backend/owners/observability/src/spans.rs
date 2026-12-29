@@ -70,6 +70,18 @@ impl OperationGuard {
         }
     }
 
+    /// Use for futures that resolve every returned result explicitly. If
+    /// their owner drops the pending future, the operation was cancelled.
+    #[must_use]
+    pub fn cancellable(mut self) -> Self {
+        self.outcome = Outcome::Cancelled;
+        self
+    }
+
+    pub fn record_error(&self, kind: &'static str) {
+        record_error(&self.span, kind);
+    }
+
     pub fn enter(&self) -> tracing::span::Entered<'_> {
         self.span.enter()
     }
@@ -89,7 +101,12 @@ impl OperationGuard {
 
 impl Drop for OperationGuard {
     fn drop(&mut self) {
-        record_outcome(&self.span, self.started, self.outcome);
+        let outcome = if self.outcome == Outcome::Cancelled && std::thread::panicking() {
+            Outcome::Panic
+        } else {
+            self.outcome
+        };
+        record_outcome(&self.span, self.started, outcome);
     }
 }
 

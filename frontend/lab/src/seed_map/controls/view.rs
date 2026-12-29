@@ -76,7 +76,15 @@ impl SeedMap {
                             ),
                     ),
             )
-            .child(h_flex().gap_2().child(badge).child(info))
+            .child(
+                h_flex()
+                    .min_w_0()
+                    .gap_2()
+                    .children(self.cursor_readout(cx))
+                    .children(self.visit_controls(cx))
+                    .child(badge)
+                    .child(info),
+            )
             .into_any_element()
     }
 
@@ -109,8 +117,9 @@ impl SeedMap {
     }
 
     fn side_panel(&self) -> Option<AnyElement> {
-        let area = self.area.panel.clone().map(IntoElement::into_any_element);
-        area.or_else(|| self.details.clone().map(IntoElement::into_any_element))
+        // Opening a result temporarily covers the live analysis, preserving its scroll anchor.
+        let inspector = self.details.clone().map(IntoElement::into_any_element);
+        inspector.or_else(|| self.area.panel.clone().map(IntoElement::into_any_element))
     }
 
     fn experience(&self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
@@ -148,16 +157,24 @@ impl SeedMap {
         cx: &mut Context<'_, Self>,
     ) -> axlauncher_ui::Stateful<axlauncher_ui::Div> {
         map.children(self.chunk_labels())
-            .children(self.structure_badges(cx))
+            .when(!self.chrome.measuring, |map| {
+                map.children(self.structure_badges(window, cx))
+            })
             .children(self.custom_pins(cx))
             .children(self.coordinate_rulers(cx))
+            .children(self.selection_ring(window, cx))
             .children(self.selection_mark())
-            .child(self.zoom_stack(cx))
-            .child(self.tool_stack(cx))
+            .children(self.nearby_guide(window, cx))
+            .when(!self.chrome.nearby.open || !self.narrow_search(), |map| {
+                map.child(self.zoom_stack(cx)).child(self.tool_stack(cx))
+            })
             .children(self.status_chips(cx))
+            .when(self.show_bottom_bar(), |map| {
+                map.child(self.bottom_toolbar(window, cx))
+            })
             .children(self.selection_popup(window, cx))
-            .children(self.settings_panel(cx))
-            .child(self.bottom_toolbar(window, cx))
+            .children(self.settings_panel(window, cx))
+            .children(self.nearby_panel(window, cx))
     }
 
     fn surface_plane(
@@ -229,7 +246,7 @@ impl SeedMap {
         let surfaces = SurfaceLevels::current(cx);
         v_flex()
             .flex_1()
-            .min_h(px(320.))
+            .min_h_0()
             .rounded_md()
             .child(self.layer_strip(window, cx))
             .child(
@@ -257,46 +274,52 @@ impl SeedMap {
 
 impl Render for SeedMap {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        self.animate_camera(window, cx);
+        self.sync_nearby(window, cx);
         let expanded = self.chrome.expanded;
         let surfaces = SurfaceLevels::current(cx);
         if self.mode == super::Mode::Ores {
             self.sync_range_sliders(window, cx);
         }
         self.sync_underground(window, cx);
-        v_flex()
+        let page = v_flex()
             .id("seed-map-page")
+            .on_key_down(cx.listener(Self::dismiss_key))
             .size_full()
             .min_h_0()
             .when(expanded, |page| page.p_3())
             .when(!expanded, |page| page.p_4())
             .gap_3()
-            .bg(surfaces.floor)
-            .when(!expanded, |page| {
-                page.child(self.header(cx)).child(self.configuration(cx))
-            })
-            .when_some(self.notice.clone(), |page, notice| {
-                let warning = cx.theme().warning;
-                page.child(
-                    h_flex()
-                        .gap_2()
-                        .p_3()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(warning.opacity(0.35))
-                        .bg(warning.opacity(0.1))
-                        .child(axlauncher_ui::Icon::new(IconName::Info).text_color(warning))
-                        .child(
-                            Label::new(notice)
-                                .min_w_0()
-                                .text_sm()
-                                .text_color(cx.theme().foreground),
-                        ),
-                )
-            })
-            .when_some(self.error.as_ref().filter(|_| !expanded), |page, error| {
-                page.child(self.error_banner(error, cx))
-            })
-            .child(self.experience(window, cx))
+            .bg(surfaces.floor);
+        if let Some(inspector) = self.expanded_preview(cx) {
+            return page.track_focus(&self.focus).child(inspector);
+        }
+        page.when(!expanded, |page| {
+            page.child(self.header(cx)).child(self.configuration(cx))
+        })
+        .when_some(self.notice.clone(), |page, notice| {
+            let warning = cx.theme().warning;
+            page.child(
+                h_flex()
+                    .gap_2()
+                    .p_3()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(warning.opacity(0.35))
+                    .bg(warning.opacity(0.1))
+                    .child(axlauncher_ui::Icon::new(IconName::Info).text_color(warning))
+                    .child(
+                        Label::new(notice)
+                            .min_w_0()
+                            .text_sm()
+                            .text_color(cx.theme().foreground),
+                    ),
+            )
+        })
+        .when_some(self.error.as_ref().filter(|_| !expanded), |page, error| {
+            page.child(self.error_banner(error, cx))
+        })
+        .child(self.experience(window, cx))
     }
 }
 

@@ -283,17 +283,26 @@ impl Tiles {
         true
     }
 
-    pub fn sample(&self, world: [i32; 2], level: i32) -> Option<u8> {
+    fn covering(world: [i32; 2], level: i32) -> Region {
         let span = level * axlauncher_core::desktop::seed_map::TILE_SIZE;
         let [x, z] = world.map(|v| v.div_euclid(span) * span);
-        let key = Region {
+        Region {
             x,
             z,
             scale: level,
             preview: false,
-        };
+        }
+    }
+
+    pub(super) fn markers_ready(&self, world: [i32; 2], level: i32) -> bool {
+        self.get(&Self::covering(world, level))
+            .is_some_and(|tile| !tile.stale)
+    }
+
+    pub fn sample(&self, world: [i32; 2], level: i32) -> Option<u8> {
+        let key = Self::covering(world, level);
         let tile = self.cache.get(&key)?;
-        let pixel = (world[1] - z) / level * key.side() + (world[0] - x) / level;
+        let pixel = (world[1] - key.z) / level * key.side() + (world[0] - key.x) / level;
         tile.ids.get(pixel as usize).copied()
     }
 }

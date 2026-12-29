@@ -9,7 +9,9 @@ use axlauncher_core::desktop::seed_map::Layout;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Context, IconName, IntoElement, Label, QuietTabs, Render,
-    ScrollableElement, Window, div, h_flex, motion, square_icon_button, v_flex,
+    ScrollableElement, Window, div, h_flex,
+    kit::base::{Transition, transition},
+    motion, px, skeleton_block, skeleton_group, skeleton_line, square_icon_button, v_flex,
 };
 
 impl Inspector {
@@ -17,23 +19,24 @@ impl Inspector {
         let title = features::marker_title(self.marker, cx);
         let [x, z] = self.marker.at;
         let version = self.inputs.version;
-        let close = square_icon_button(
-            "close-structure",
-            IconName::Close,
-            tr(cx, "seed-map.details.close"),
-            false,
-            cx,
-        )
-        .on_click(cx.listener(|this, _, _, cx| this.close(cx)));
+        let (icon, action) = if self.area_source.is_some() {
+            (IconName::ArrowLeft, "seed-map.area.back")
+        } else {
+            (IconName::Close, "seed-map.details.close")
+        };
+        let close = square_icon_button("close-structure", icon, tr(cx, action), false, cx)
+            .on_click(cx.listener(|this, _, _, cx| this.close(cx)));
         h_flex()
             .flex_shrink_0()
             .justify_between()
+            .when(self.area_source.is_some(), |row| row.flex_row_reverse())
             .gap_3()
             .pb_2()
             .border_b_1()
             .border_color(cx.theme().border)
             .child(
                 v_flex()
+                    .flex_1()
                     .min_w_0()
                     .child(
                         Label::new(title)
@@ -46,7 +49,8 @@ impl Inspector {
                             .text_color(cx.theme().muted_foreground),
                     ),
             )
-            .child(close)
+            .children(self.resize_button(cx))
+            .when(self.expanded_width.is_none(), |row| row.child(close))
             .into_any_element()
     }
 
@@ -87,7 +91,7 @@ impl Inspector {
             .into_any_element()
     }
 
-    /// The layout tab controls its own scrolling to keep the model in view.
+    /// The model and loot filters stay in view while their lists scroll.
     fn content(
         &self,
         layout: &Layout,
@@ -105,6 +109,8 @@ impl Inspector {
         let body = v_flex().flex_1().min_h_0().gap_3();
         let body = if self.tab == Tab::Layout {
             body.child(self.body(layout, window, cx))
+        } else if self.tab == Tab::Loot && layout.insight.containers().next().is_some() {
+            body.child(self.loot_tab(cx))
         } else {
             let tab = match self.tab {
                 Tab::Loot => self.loot_tab(cx),
@@ -134,12 +140,55 @@ impl Inspector {
     }
 }
 
+fn loading(cx: &axlauncher_ui::App) -> AnyElement {
+    let label = tr(cx, "seed-map.details.loading");
+    skeleton_group("structure-loading", label)
+        .flex_1()
+        .min_h_0()
+        .gap_3()
+        .child(
+            Label::new(label)
+                .text_sm()
+                .text_color(cx.theme().muted_foreground),
+        )
+        .child(skeleton_block(cx).w_full().h_8())
+        .child(skeleton_line("structure-placeholder-heading", 0.58, cx))
+        .child(skeleton_line("structure-placeholder-text", 0.82, cx))
+        .child(
+            skeleton_block(cx)
+                .w_full()
+                .min_h_0()
+                .flex_1()
+                .max_h(px(96.)),
+        )
+        .into_any_element()
+}
+
 impl Render for Inspector {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        if let Some(width) = self.expanded_width
+            && let Some(layout) = &self.layout
+        {
+            let page = v_flex()
+                .size_full()
+                .min_h_0()
+                .gap_2()
+                .child(self.header(cx))
+                .child(self.large_preview(layout, width, window, cx));
+            return motion::unfold_above(page, "inspect-expanded", px(6.)).into_any_element();
+        }
         if self.layout.is_some() {
             self.sync_loot_select(window, cx);
         }
+        let progress = transition(
+            "structure-loaded",
+            if self.layout.is_some() { 1_f32 } else { 0. },
+            Transition::new(motion::SWAP_DURATION).easing(motion::DECELERATE_MID),
+            window,
+            cx,
+        );
         let mut panel = v_flex()
+            .id("structure-inspector")
             .flex_1()
             .min_w_0()
             .min_h_0()
@@ -150,18 +199,24 @@ impl Render for Inspector {
             .gap_3()
             .child(self.header(cx));
         if let Some(layout) = self.layout.clone() {
-            panel = panel.child(self.content(&layout, window, cx));
+            panel = panel.child(
+                v_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .opacity(progress)
+                    .child(self.content(&layout, window, cx)),
+            );
         } else if let Some(error) = &self.error {
             panel = panel
                 .child(Label::new(tr(cx, "seed-map.details.failed")).text_sm())
                 .child(
-                    Label::new(error.clone())
+                    Label::new(tr(cx, crate::seed_map::query_message(*error)))
                         .text_xs()
                         .text_color(cx.theme().muted_foreground),
                 );
         } else {
-            panel = panel.child(Label::new(tr(cx, "seed-map.details.loading")).text_sm());
+            panel = panel.child(loading(cx));
         }
-        panel
+        motion::unfold_above(panel, "inspect-structure", px(8.)).into_any_element()
     }
 }

@@ -13,27 +13,20 @@
 
 enum { ORE_KINDS = 25, ORE_CAPACITY = 16384, MAX_UNDERGROUND = 64 };
 
-static int send_result(double id, cJSON *result) {
+static int send_result(AxlRequest request, cJSON *result) {
     char *json = cJSON_PrintUnformatted(result);
     cJSON_Delete(result);
     if (!json) return 0;
-    size_t size = strlen(json) + 96;
-    char *frame = malloc(size);
-    int sent = 0;
-    if (frame) {
-        snprintf(frame, size, "{\"Event\":{\"id\":%.0f,\"reply\":{\"result\":%s}}}", id, json);
-        sent = send_frame(frame);
-    }
-    free(frame);
+    int sent = send_event(request, "result", json);
     cJSON_free(json);
     return sent;
 }
 
-static int send_text(double id, char *json) {
+static int send_text(AxlRequest request, char *json) {
     if (!json) return 0;
     cJSON *parsed = cJSON_Parse(json);
     axolotl_seed_map_free_result(json);
-    return parsed && send_result(id, parsed);
+    return parsed && send_result(request, parsed);
 }
 
 static char *hex(const uint8_t *bytes, size_t length) {
@@ -56,7 +49,7 @@ static cJSON *masks(int mc, int capability) {
     return list;
 }
 
-static int profile(double id, int mc) {
+static int profile(AxlRequest request, int mc) {
     cJSON *result = cJSON_CreateObject();
     cJSON_AddItemToObject(result, "features", masks(mc, 1));
     cJSON_AddItemToObject(result, "underground", masks(mc, 3));
@@ -66,10 +59,10 @@ static int profile(double id, int mc) {
     cJSON *ores = cJSON_AddArrayToObject(result, "ores");
     for (int kind = 0; kind < ORE_KINDS; kind++)
         if (axolotl_seed_map_capability(mc, 2, kind)) cJSON_AddItemToArray(ores, cJSON_CreateNumber(kind));
-    return send_result(id, result);
+    return send_result(request, result);
 }
 
-static int ores(double id, const cJSON *command, uint64_t seed, int mc, int flags, int dimension) {
+static int ores(AxlRequest request, const cJSON *command, uint64_t seed, int mc, int flags, int dimension) {
     const cJSON *kinds = cJSON_GetObjectItem(command, "kinds");
     int cx = number(command, "cx"), cz = number(command, "cz");
     int count = cJSON_GetArraySize(kinds);
@@ -96,20 +89,20 @@ static int ores(double id, const cJSON *command, uint64_t seed, int mc, int flag
     }
     free(xyz);
     cJSON_AddBoolToObject(result, "truncated", truncated);
-    return send_result(id, result);
+    return send_result(request, result);
 }
 
-static int loot(double id, const cJSON *command, int mc) {
+static int loot(AxlRequest request, const cJSON *command, int mc) {
     const char *table = cJSON_GetStringValue(cJSON_GetObjectItem(command, "table"));
     const char *loot_seed = cJSON_GetStringValue(cJSON_GetObjectItem(command, "loot_seed"));
     const char *name = cJSON_GetStringValue(cJSON_GetObjectItem(command, "name"));
     if (!loot_seed) return 0;
-    if (name) return send_text(id, axolotl_seed_map_named_loot(name, strtoull(loot_seed, NULL, 10), mc));
+    if (name) return send_text(request, axolotl_seed_map_named_loot(name, strtoull(loot_seed, NULL, 10), mc));
     if (!table) return 0;
-    return send_text(id, axolotl_seed_map_generate_loot(table, strlen(table), strtoull(loot_seed, NULL, 10), mc));
+    return send_text(request, axolotl_seed_map_generate_loot(table, strlen(table), strtoull(loot_seed, NULL, 10), mc));
 }
 
-static int underground(double id, const cJSON *command, uint64_t seed, int mc, int flags, int dimension) {
+static int underground(AxlRequest request, const cJSON *command, uint64_t seed, int mc, int flags, int dimension) {
     int x = number(command, "x"), z = number(command, "z"), scale = number(command, "scale");
     int width = number(command, "width"), height = number(command, "height"), y = number(command, "y");
     int layers = number(command, "layers");
@@ -125,15 +118,15 @@ static int underground(double id, const cJSON *command, uint64_t seed, int mc, i
     cJSON *result = cJSON_CreateObject();
     cJSON_AddStringToObject(result, "pixels", pixels);
     free(pixels);
-    return send_result(id, result);
+    return send_result(request, result);
 }
 
-static int biome(double id, const cJSON *command, uint64_t seed, int mc, int flags, int dimension) {
+static int biome(AxlRequest request, const cJSON *command, uint64_t seed, int mc, int flags, int dimension) {
     cJSON *result = cJSON_CreateObject();
     int value = axolotl_seed_map_biome_at(seed, mc, flags, dimension, number(command, "x"), number(command, "y"),
         number(command, "z"));
     cJSON_AddNumberToObject(result, "biome", value);
-    return send_result(id, result);
+    return send_result(request, result);
 }
 
 static int32_t never_canceled(uint64_t request) {
@@ -142,7 +135,7 @@ static int32_t never_canceled(uint64_t request) {
 }
 
 /* One full-height column block with a one-block halo, plus surface heights. */
-static int chunk(double id, const cJSON *command, uint64_t seed, int mc, int flags, int dimension) {
+static int chunk(AxlRequest request, const cJSON *command, uint64_t seed, int mc, int flags, int dimension) {
     int x = number(command, "x"), z = number(command, "z"), height = number(command, "height");
     if (height < 8 || height > 384) return 0;
     size_t length = (size_t)18 * 18 * height;
@@ -158,17 +151,21 @@ static int chunk(double id, const cJSON *command, uint64_t seed, int mc, int fla
     cJSON_AddStringToObject(result, "blocks", encoded);
     cJSON_AddItemToObject(result, "heights", cJSON_CreateIntArray(heights, 18 * 18));
     free(encoded);
-    return send_result(id, result);
+    return send_result(request, result);
 }
 
-int axl_dispatch(double id, const char *op, const cJSON *command, uint64_t seed, int mc, int flags,
+int axl_dispatch(AxlRequest request, const char *op, const cJSON *command, uint64_t seed, int mc, int flags,
     int dimension) {
     if (!mc || dimension < -1 || dimension > 1) return 0;
-    if (!strcmp(op, "profile")) return profile(id, mc);
-    if (!strcmp(op, "ores")) return ores(id, command, seed, mc, flags, dimension);
-    if (!strcmp(op, "loot")) return loot(id, command, mc);
-    if (!strcmp(op, "underground")) return underground(id, command, seed, mc, flags, dimension);
-    if (!strcmp(op, "biome")) return biome(id, command, seed, mc, flags, dimension);
-    if (!strcmp(op, "chunk")) return chunk(id, command, seed, mc, flags, dimension);
+    if (!strcmp(op, "profile")) return profile(request, mc);
+    if (!strcmp(op, "ores")) return ores(request, command, seed, mc, flags, dimension);
+    if (!strcmp(op, "loot")) return loot(request, command, mc);
+    if (!strcmp(op, "loot_batch")) {
+        cJSON *result = axl_named_loot_batch(cJSON_GetObjectItem(command, "rolls"), mc);
+        return result && send_result(request, result);
+    }
+    if (!strcmp(op, "underground")) return underground(request, command, seed, mc, flags, dimension);
+    if (!strcmp(op, "biome")) return biome(request, command, seed, mc, flags, dimension);
+    if (!strcmp(op, "chunk")) return chunk(request, command, seed, mc, flags, dimension);
     return 0;
 }

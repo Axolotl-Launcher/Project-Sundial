@@ -40,13 +40,19 @@ fn rejects_an_oversized_frame_before_reading_it() {
 
 #[test]
 fn request_and_reply_frames_preserve_trace_context() {
-    let trace = TraceContext::from_parts(uuid::Uuid::from_u128(7), 9, Some(3));
+    let trace = TraceContext::from_parts(uuid::Uuid::from_u128(7), u64::MAX, Some((1 << 53) + 1));
     let frame = encode(&Input::Request {
         id: 21,
         command: "run".to_owned(),
         trace: Some(trace),
     })
     .unwrap();
+    let wire: serde_json::Value = serde_json::from_slice(&frame[4..]).unwrap();
+    assert_eq!(wire["Request"]["trace"]["span_id"], "18446744073709551615");
+    assert_eq!(
+        wire["Request"]["trace"]["parent_span_id"],
+        "9007199254740993"
+    );
     let Some(Input::Request {
         id: 21,
         trace: decoded,
@@ -69,4 +75,18 @@ fn request_and_reply_frames_preserve_trace_context() {
         panic!("expected a traced reply");
     };
     assert_eq!(decoded, Some(trace));
+
+    let frame = encode(&Output::<String>::Finished {
+        id: 21,
+        result: Ok(()),
+        trace: Some(trace),
+    })
+    .unwrap();
+    assert_eq!(
+        read::<Output<String>>(&mut frame.as_slice())
+            .unwrap()
+            .unwrap()
+            .trace(),
+        Some(trace)
+    );
 }

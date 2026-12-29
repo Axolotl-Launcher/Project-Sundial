@@ -134,25 +134,27 @@ impl SeedMap {
         let Some(spawn) = self.spawn else {
             return;
         };
-        self.details = None;
+        self.remember_jump(self.dimension, spawn);
+        self.chrome.dismiss_panels();
+        self.clear_selection();
         self.pin = Some(spawn);
         self.pick = super::Pick::Spawn;
         self.center_on(spawn, window, cx);
     }
 
-    /// Jumps to the closest loaded marker and opens it like a click would.
-    pub(super) fn nearest_feature(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+    /// Quick jump to a visible start, excluding the spawn and slime overlays.
+    fn nearest_feature(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let [cx_, cz] = self.camera.center;
         let distance = |at: [i32; 2]| (f64::from(at[0]) - cx_).hypot(f64::from(at[1]) - cz);
         let Some(marker) = self
             .markers()
             .into_iter()
+            .filter(|m| super::features::searchable(m.kind))
             .min_by(|a, b| distance(a.at).total_cmp(&distance(b.at)))
         else {
             return;
         };
-        self.center_on(marker.at, window, cx);
-        self.select_marker(marker, window, cx);
+        self.visit_structure(marker, window, cx);
     }
 
     /// Moves the view to the linked position when switching between Overworld and Nether.
@@ -188,6 +190,14 @@ impl SeedMap {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let modifiers = event.keystroke.modifiers;
+        if modifiers.control || modifiers.platform {
+            return;
+        }
+        if modifiers.alt {
+            self.visit_key(event, window, cx);
+            return;
+        }
         let pan = self.key_pan();
         let [x, z] = self.camera.center;
         let center = self.camera.bounds.center();
@@ -198,8 +208,9 @@ impl SeedMap {
             "down" => self.pan_to([x, z + pan], window, cx),
             "+" | "=" => self.zoom(center, 2., window, cx),
             "-" => self.zoom(center, 0.5, window, cx),
-            "f" => self.chrome.expanded = !self.chrome.expanded,
-            "escape" => self.dismiss(),
+            "f" if !event.is_held => self.chrome.expanded = !self.chrome.expanded,
+            "n" if !event.is_held && modifiers.shift => self.nearest_feature(window, cx),
+            "n" if !event.is_held => self.toggle_nearby(window, cx),
             _ => return,
         }
         cx.notify();
@@ -217,30 +228,68 @@ impl SeedMap {
     }
 
     fn pan_to(&mut self, at: [f64; 2], window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.zoom_target = None;
+        self.motion = None;
         self.camera.move_to(at);
         self.sync_center(window, cx);
         self.refresh(cx);
     }
 
-    fn dismiss(&mut self) {
-        self.pin = None;
-        self.drafting = false;
-        self.details = None;
-        self.chrome.settings_open = false;
-        self.chrome.layers_open = false;
-        self.chrome.expanded = false;
-    }
-
-    /// Centers the typed coordinates and selects that point.
-    pub(super) fn go_to_coordinates(&mut self, cx: &mut Context<'_, Self>) {
-        self.generate(cx);
-        if self.error.is_some() {
+    /// A linked pin survives a dimension change as a point, never as the old structure.
+    pub(super) fn reconcile_selection(&mut self, world: World) {
+        let same_generator = self.world.is_some_and(|old| old.same_ores(world));
+        if same_generator
+            && self
+                .selected_marker()
+                .is_some_and(|m| !self.layers.contains(m.kind))
+        {
+            self.clear_selection();
+        }
+        if same_generator {
             return;
         }
-        self.pin = Some(self.camera.center.map(|v| v.round() as i32));
-        self.pick = super::Pick::Point;
-        self.details = None;
+        if !self.world.is_some_and(|old| old.same_spawn(world)) {
+            self.linked = None;
+            self.visits = super::visits::Visits::default();
+        }
+        let point = self
+            .pin
+            .filter(|_| self.world.is_some_and(|old| old.same_seed(world)));
+        self.clear_selection();
+        self.pin = point;
+        self.close_analysis();
+        self.stop_measuring();
+    }
+
+    /// Let text fields and popovers handle Escape first. Only dismiss the top map surface.
+    pub(super) fn dismiss_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if event.keystroke.key != "escape" || event.is_held || self.underground_mode() {
+            return;
+        }
+        if let Some(panel) = self.expanded_preview(cx) {
+            panel.update(cx, |panel, cx| panel.set_expanded(false, cx));
+        } else if self.chrome.layers_open || self.chrome.settings_open || self.chrome.nearby.open {
+            self.chrome.dismiss_panels();
+        } else if self.drafting {
+            self.drafting = false;
+        } else if self.chrome.measuring {
+            self.stop_measuring();
+        } else if self.pin.is_some() || self.details.is_some() {
+            self.clear_selection();
+        } else if self.area.selected.is_some() {
+            self.close_analysis();
+        } else if self.chrome.expanded {
+            self.chrome.expanded = false;
+        } else {
+            return;
+        }
+        window.focus(&self.focus, cx);
+        cx.stop_propagation();
+        cx.notify();
     }
 }
 
