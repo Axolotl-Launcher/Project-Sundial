@@ -49,34 +49,31 @@ impl SeedMap {
 
     pub(super) fn paint_marks(&self, window: &mut Window) {
         let camera = self.camera;
+        let markers = self.markers();
         if self.chrome.grid || self.chrome.chunk_grid {
             paint_grid(camera, window);
         }
         if self.surface_mode == super::Mode::Structures {
-            self.paint_structures(window);
+            self.paint_structures(&markers, window);
         }
         self.paint_ores(window);
-        for marker in self
-            .markers()
-            .into_iter()
-            .filter(|m| m.kind == Feature::Spawn)
-        {
+        for marker in markers.into_iter().filter(|m| m.kind == Feature::Spawn) {
             self.paint_spawn(marker, window);
         }
         self.paint_ruler(window);
         self.paint_area(window);
     }
 
-    fn paint_structures(&self, window: &mut Window) {
+    fn paint_structures(&self, markers: &[Marker], window: &mut Window) {
         let done = self.completed_set();
-        let drawn = self
-            .markers()
-            .into_iter()
+        let drawn = markers
+            .iter()
+            .copied()
             .filter(|m| m.kind != Feature::Spawn && !self.projected(*m));
-        for marker in drawn {
-            self.paint_feature(marker, &done, window);
-        }
         self.paint_layouts(window);
+        for marker in drawn {
+            self.paint_feature(marker, done, window);
+        }
     }
 
     fn paint_tiles(&self, camera: Camera, window: &mut Window) {

@@ -243,9 +243,9 @@ impl SeedMap {
             .is_some_and(|entry| entry.completed.contains(&key))
     }
 
-    pub(super) fn completed_set(&self) -> Vec<Completed> {
+    pub(super) fn completed_set(&self) -> &[Completed] {
         self.current_entry()
-            .map(|entry| entry.completed.clone())
+            .map(|entry| entry.completed.as_slice())
             .unwrap_or_default()
     }
 

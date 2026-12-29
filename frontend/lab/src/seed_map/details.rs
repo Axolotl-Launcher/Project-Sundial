@@ -90,6 +90,9 @@ impl SeedMap {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        if self.selected_marker() == Some(marker) && self.details.is_some() {
+            return;
+        }
         self.clear_selection();
         self.pin = Some(marker.at);
         if marker.kind == axlauncher_core::desktop::seed_map::Feature::Spawn {

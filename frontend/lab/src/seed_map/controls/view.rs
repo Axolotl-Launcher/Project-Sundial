@@ -153,7 +153,7 @@ impl SeedMap {
         cx: &mut Context<'_, Self>,
     ) -> axlauncher_ui::Stateful<axlauncher_ui::Div> {
         map.children(self.chunk_labels())
-            .children(self.structure_badges(cx))
+            .children(self.structure_badges(window, cx))
             .children(self.custom_pins(cx))
             .children(self.coordinate_rulers(cx))
             .children(self.selection_ring(window, cx))

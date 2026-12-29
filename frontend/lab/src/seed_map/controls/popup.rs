@@ -91,13 +91,12 @@ impl SeedMap {
             self.select_ore(hit);
             return;
         }
-        let structures = self.mode == super::Mode::Structures;
-        if let Some((marker, index)) = self.layout_hit(world).filter(|_| structures) {
-            self.select_piece(marker, index, window, cx);
-            return;
-        }
         if let Some(marker) = self.marker_at(at) {
             self.select_marker(marker, window, cx);
+            return;
+        }
+        if let Some((marker, index)) = self.layout_hit(world) {
+            self.select_piece(marker, index, window, cx);
             return;
         }
         self.clear_selection();
