@@ -316,3 +316,38 @@ async fn drop_install_routes_mixed_archives_and_preserves_conflicts() {
         );
     }
 }
+
+#[tokio::test]
+async fn drop_data_pack_uses_only_the_chosen_world() {
+    use profile::ContentDestination::DataPacks;
+    let fixture = Fixture::new();
+    let client = content_client(&fixture.lifecycle.events()).bind(fixture.data.clone());
+    let saves = fixture.instance.directory().join("saves");
+    for name in ["Lake", "Valley"] {
+        let world = saves.join(name);
+        fs::create_dir_all(&world).unwrap();
+        fs::write(world.join("level.dat"), "world").unwrap();
+    }
+    let archive = local(
+        &fixture,
+        "garden.zip",
+        &[
+            ("pack.mcmeta", r#"{"pack":{"pack_format":48}}"#),
+            ("data/garden/function/load.mcfunction", "say hello"),
+        ],
+    );
+    let selection = archive.select(DataPacks("Valley".into())).unwrap();
+    let report = client
+        .install_local(&fixture.instance, vec![selection])
+        .unwrap()
+        .result()
+        .await
+        .unwrap()
+        .report;
+    assert_eq!(report.installed(), 1);
+    assert!(!saves.join("Lake/datapacks").exists());
+    assert_eq!(
+        fs::read(fixture._root.path().join("garden.zip")).unwrap(),
+        fs::read(saves.join("Valley/datapacks/garden.zip")).unwrap()
+    );
+}

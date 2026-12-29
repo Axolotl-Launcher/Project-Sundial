@@ -56,8 +56,15 @@ impl LocalArchive {
         })
     }
 
-    pub fn kinds(&self) -> &[ResourceKind] {
-        &self.kinds
+    pub fn unambiguous_kind(&self) -> Option<ResourceKind> {
+        match self.kinds.as_slice() {
+            [kind] => Some(*kind),
+            _ => None,
+        }
+    }
+
+    pub fn choices(&self) -> impl Iterator<Item = ResourceKind> + '_ {
+        self.kinds.iter().copied()
     }
 
     pub fn select(&self, destination: ContentDestination) -> Option<LocalInstall> {
@@ -118,6 +125,23 @@ struct Group {
 }
 
 impl LocalInstall {
+    fn stage_file(
+        self,
+        stage: &ContentStage,
+        index: usize,
+        taken: &mut std::collections::BTreeSet<String>,
+    ) -> Result<(String, PathBuf), String> {
+        let key = self.name.to_lowercase();
+        if !taken.contains(&key)
+            && let Ok(path) = self.copy(stage, index)
+        {
+            taken.insert(key);
+            Ok((self.name, path))
+        } else {
+            Err(self.name)
+        }
+    }
+
     fn copy(&self, stage: &ContentStage, index: usize) -> io::Result<PathBuf> {
         let mut file = open_selected_file(&self.archive.source)?;
         if stamp(&file)? != self.archive.stamp {
@@ -156,14 +180,9 @@ pub(super) fn stage(
                 return Err(OperationError::Cancelled);
             }
             index += 1;
-            let key = item.name.to_lowercase();
-            if !taken.contains(&key)
-                && let Ok(path) = item.copy(&stage, index)
-            {
-                taken.insert(key);
-                files.push((item.name, path));
-            } else {
-                report.skipped.push(item.name);
+            match item.stage_file(&stage, index, &mut taken) {
+                Ok(file) => files.push(file),
+                Err(name) => report.skipped.push(name),
             }
         }
         if !files.is_empty() {

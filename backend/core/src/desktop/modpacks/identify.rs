@@ -42,11 +42,17 @@ fn stamp(path: &Path) -> Option<ArchiveStamp> {
     })
 }
 
+/// A modpack already inspected by the registered readers or a local content selection.
+pub enum DroppedFile {
+    Pack(ModpackInspectView),
+    Resource(crate::desktop::content::LocalArchive),
+    Shortcut(&'static str),
+}
+
 /// Maximum bytes read from a dropped browser shortcut.
 const MAX_SHORTCUT_BYTES: u64 = 8192;
 
-pub(super) fn inspect_drop(path: PathBuf) -> Result<super::DroppedFile, PackError> {
-    use super::DroppedFile;
+pub(super) fn inspect_drop(path: PathBuf) -> Result<DroppedFile, PackError> {
     use std::io::Read;
     let file = axlauncher_storage::open_selected_file(&path)?;
     if path.extension().is_some_and(|extension| {

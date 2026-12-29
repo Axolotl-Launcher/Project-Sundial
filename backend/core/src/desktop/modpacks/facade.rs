@@ -13,7 +13,7 @@ use super::command::{ModpackCommand, ModpackHandler};
 use super::finalize::ModpackFinalizer;
 use super::suspended::Suspended;
 use super::{
-    ModpackCancellation, ModpackInspectError, ModpackInspectView, ModpackInstallError,
+    DroppedFile, ModpackCancellation, ModpackInspectError, ModpackInspectView, ModpackInstallError,
     ModpackInstallResult, ModpackRequest, blocking,
 };
 use crate::desktop::content::ContentClient;
@@ -23,13 +23,6 @@ use crate::desktop::events::DesktopEvents;
 const INSTALL_HANDLER_TIMEOUT: std::time::Duration = Duration::from_hours(24);
 /// Timeout for modpack inspection queries.
 const INSPECT_QUERY_TIMEOUT: std::time::Duration = Duration::from_secs(30);
-
-/// A modpack already inspected by the registered readers or a local content selection.
-pub enum DroppedFile {
-    Pack(ModpackInspectView),
-    Resource(crate::desktop::content::LocalArchive),
-    Shortcut(&'static str),
-}
 
 pub type ModpackInspectReply = Reply<ModpackInspectView, ModpackInspectError>;
 pub type ModpackInstallReply = Reply<ModpackInstallResult, ModpackInstallError>;

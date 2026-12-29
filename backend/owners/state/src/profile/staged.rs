@@ -1,15 +1,34 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 
 use axlauncher_domain::pack::PackLock;
 use axlauncher_storage::{move_instance_folder, stage_instance};
 
-use super::{
-    ContentStage, Profile, ProfileFolderName, ProfileWriteError, pack::write_staged_lock, save,
-};
+use super::{Profile, ProfileFolderName, ProfileWriteError, pack::write_staged_lock, save};
+
+/// A same-filesystem work directory for one replacement download.
+pub struct ContentStage(tempfile::TempDir);
+
+impl ContentStage {
+    pub(super) fn new_in(directory: &Path) -> io::Result<Self> {
+        tempfile::tempdir_in(directory).map(Self)
+    }
+
+    /// Copy into a vacant, private stage slot before a content transaction.
+    pub fn copy_selected(&self, index: usize, source: &mut fs::File) -> io::Result<PathBuf> {
+        let path = self.path().join(index.to_string());
+        let mut output = fs::File::create_new(&path)?;
+        io::copy(source, &mut output)?;
+        Ok(path)
+    }
+
+    pub fn path(&self) -> &Path {
+        self.0.path()
+    }
+}
 
 /// A new instance that becomes discoverable only when it is published.
 pub struct StagedProfile {

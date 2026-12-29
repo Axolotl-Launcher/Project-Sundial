@@ -35,3 +35,21 @@ fn invalid_urls_do_not_echo_the_input() {
     assert_eq!(rendered, "<invalid-url>");
     assert!(!rendered.contains("secret"));
 }
+
+#[test]
+fn drop_diagnostic_is_filtered_before_formatting_other_errors_still_pass() {
+    use tracing_subscriber::prelude::*;
+
+    let output = tempfile::NamedTempFile::new().unwrap();
+    let subscriber = tracing_subscriber::registry()
+        .with(super::DropPrivacy)
+        .with(tracing_subscriber::fmt::layer().with_writer(output.reopen().unwrap()));
+    tracing::subscriber::with_default(subscriber, || {
+        let url = url::Url::parse("https://example.org/private-example").unwrap();
+        tracing::error!("Failed turn {url:?} into a file path");
+        tracing::error!("unrelated error");
+    });
+    let text = std::fs::read_to_string(output.path()).unwrap();
+    assert!(text.contains("unrelated error"));
+    assert!(!text.contains("private-example"));
+}

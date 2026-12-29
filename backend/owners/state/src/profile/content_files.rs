@@ -8,6 +8,7 @@ use axlauncher_storage::{
     ContentWriterLock, DataDir, ManagedFile, move_file, recycle_file, remove_file_permanently,
 };
 
+use super::ContentStage;
 use super::content_journal;
 use super::resource_directory::{
     ContentFileError, ContentFileStamp, ResourceDirectory, file_error, require_directory,
@@ -45,27 +46,6 @@ pub struct ContentReplacement<'a> {
 pub struct ReplacedContent {
     pub relative_path: String,
     pub backup: BackupOutcome,
-}
-
-/// A same-filesystem work directory for one replacement download.
-pub struct ContentStage(tempfile::TempDir);
-
-impl ContentStage {
-    pub(super) fn new_in(directory: &Path) -> io::Result<Self> {
-        tempfile::tempdir_in(directory).map(Self)
-    }
-
-    /// Copy into a vacant, private stage slot before a content transaction.
-    pub fn copy_selected(&self, index: usize, source: &mut fs::File) -> io::Result<PathBuf> {
-        let path = self.path().join(index.to_string());
-        let mut output = fs::File::create_new(&path)?;
-        io::copy(source, &mut output)?;
-        Ok(path)
-    }
-
-    pub fn path(&self) -> &Path {
-        self.0.path()
-    }
 }
 
 /// Reserves an operation directory under the current instance's staging root.

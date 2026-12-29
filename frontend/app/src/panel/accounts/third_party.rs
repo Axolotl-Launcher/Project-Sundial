@@ -196,21 +196,17 @@ impl Form {
             self.focus_scope.focus(window, cx);
         }
     }
-    fn open(&mut self, server: Option<(AccountKey, String)>, window: &mut Window, cx: &mut App) {
+    fn open(&mut self, server: (Option<AccountKey>, String), window: &mut Window, cx: &mut App) {
         self.reset(window, cx);
         self.open = true;
-        let (expected, url) =
-            server.map_or_else(|| (None, String::new()), |(id, url)| (Some(id), url));
+        let (expected, url) = server;
+        let prefilled = !url.is_empty();
         self.expected = expected;
         self.url
             .update(cx, |input, cx| input.set_value(url, window, cx));
         self.username
             .update(cx, |input, cx| input.set_value("", window, cx));
-        let focus = if expected.is_some() {
-            &self.username
-        } else {
-            &self.url
-        };
+        let focus = if prefilled { &self.username } else { &self.url };
         focus.read(cx).focus_handle(cx).focus(window, cx);
     }
 
@@ -301,31 +297,9 @@ impl AccountsPanel {
             }))
     }
 
-    pub(in crate::panel) fn offer_server(
-        &mut self,
-        url: &'static str,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> bool {
-        if self.is_busy() || self.service.is_none() || self.dialog_step().is_some() {
-            return false;
-        }
-        self.begin_adding(cx);
-        self.open_third_party(None, window, cx);
-        self.third_party
-            .url
-            .update(cx, |field, cx| field.set_value(url, window, cx));
-        self.third_party
-            .username
-            .read(cx)
-            .focus_handle(cx)
-            .focus(window, cx);
-        true
-    }
-
     pub(super) fn open_third_party(
         &mut self,
-        server: Option<(AccountKey, String)>,
+        server: (Option<AccountKey>, String),
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {

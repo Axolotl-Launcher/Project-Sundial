@@ -29,7 +29,8 @@ pub use export::{
     ModpackExportReply, ModpackExportRequest, ModpackExportResult, ModpackExportSnapshot,
     ModpackExportSnapshotReply, ModpackExportStage, default_export_directory,
 };
-pub use facade::{DroppedFile, ModpackClient, ModpackInspectReply, ModpackInstallReply};
+pub use facade::{ModpackClient, ModpackInspectReply, ModpackInstallReply};
+pub use identify::DroppedFile;
 pub use request::ModpackRequest;
 pub use types::progress::{
     ModpackGameStage, ModpackGameState, ModpackPackState, ModpackProgressEvent,

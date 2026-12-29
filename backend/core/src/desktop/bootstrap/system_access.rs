@@ -26,3 +26,21 @@ pub(crate) fn check_install() -> Result<(), String> {
     }
     Err("Game installation is not enabled in this process.".into())
 }
+
+/// GPUI exposes files only. Resolve the native drop on the background executor,
+/// keeping untrusted text out of UI state and event payloads.
+pub fn dropped_server(window: Option<u32>) -> Option<&'static str> {
+    #[cfg(target_os = "linux")]
+    {
+        if !enabled() {
+            return None;
+        }
+        let text = axlauncher_launch::take_drop_text(window?)?;
+        axlauncher_accounts::dropped_server(&text)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _window = window;
+        None
+    }
+}
