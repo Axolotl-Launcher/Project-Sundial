@@ -160,7 +160,7 @@ impl RenderOnce for TaskCard {
                         .stages()
                         .iter()
                         .copied()
-                        .map(|stage| render_stage(stage, narrow, cx)),
+                        .map(|stage| render_stage(stage, narrow, self.task.cancelling(), cx)),
                 ),
             )
     }
@@ -191,16 +191,29 @@ fn stage_mark(state: StageState, cx: &App) -> Icon {
     Icon::new(icon).size(px(15.)).text_color(color)
 }
 
-/// The status word of a stage and the color that marks it.
-fn stage_status(state: StageState, cx: &App) -> (&'static str, Hsla) {
-    let muted = cx.theme().muted_foreground;
-    match state {
-        StageState::Pending => ("downloads.stage.pending", muted),
-        StageState::Running => ("downloads.running", cx.theme().primary),
-        StageState::Done => ("downloads.completed", cx.theme().success),
-        StageState::Skipped => ("downloads.stage.skipped", muted),
-        StageState::Failed => ("downloads.failed", cx.theme().danger),
+fn stage_status_key(state: StageState, cancelling: bool) -> &'static str {
+    if state == StageState::Running && cancelling {
+        return "downloads.cancelling";
     }
+    match state {
+        StageState::Pending => "downloads.stage.pending",
+        StageState::Running => "downloads.running",
+        StageState::Done => "downloads.completed",
+        StageState::Skipped => "downloads.stage.skipped",
+        StageState::Failed => "downloads.failed",
+    }
+}
+
+/// The status word of a stage and the color that marks it.
+fn stage_status(state: StageState, cancelling: bool, cx: &App) -> (&'static str, Hsla) {
+    let muted = cx.theme().muted_foreground;
+    let color = match state {
+        StageState::Pending | StageState::Skipped => muted,
+        StageState::Running => cx.theme().primary,
+        StageState::Done => cx.theme().success,
+        StageState::Failed => cx.theme().danger,
+    };
+    (stage_status_key(state, cancelling), color)
 }
 
 fn file_count(stage: StageSnapshot, cx: &App) -> Option<String> {
@@ -227,10 +240,15 @@ fn stage_cell(width: Pixels, value: Option<String>, cx: &App) -> gpui::Div {
         .children(value)
 }
 
-fn render_stage(stage: StageSnapshot, narrow: bool, cx: &App) -> impl IntoElement + use<> {
+fn render_stage(
+    stage: StageSnapshot,
+    narrow: bool,
+    cancelling: bool,
+    cx: &App,
+) -> impl IntoElement + use<> {
     let label = tr(cx, stage_key(stage.kind()));
     let state = stage.state();
-    let (status, status_color) = stage_status(state, cx);
+    let (status, status_color) = stage_status(state, cancelling, cx);
     let text = if matches!(state, StageState::Pending | StageState::Skipped) {
         cx.theme().muted_foreground
     } else {

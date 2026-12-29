@@ -83,13 +83,13 @@ jobs:
         env:
           CACHIX_AUTH_TOKEN: ${{ env.AXLM_BUILD_TOKEN }}
         run: |
-          paths=$(nix build --print-out-paths .#axlauncher-newest-deps)
-          nix path-info --recursive $paths | xargs cachix push axlmc-cache
-          nix path-info --store https://axlmc-cache.cachix.org $paths >/dev/null
+          mapfile -t paths < <(nix build --print-out-paths .#axlauncher-newest-deps)
+          nix path-info --recursive "${paths[@]}" | xargs cachix push axlmc-cache
+          nix path-info --store https://axlmc-cache.cachix.org "${paths[@]}" >/dev/null
           # The stage is large and only serves the build it was made for. The
           # vendored crates it references survive every workspace change, so pin
           # them for a day and let the stage be collected first.
-          vendor=$(nix path-info --recursive $paths | grep -- '-vendor-cargo-deps$')
+          vendor=$(nix path-info --recursive "${paths[@]}" | grep -- '-vendor-cargo-deps$')
           test -n "$vendor"
           cachix pin axlmc-cache vendor "$vendor" --keep-days 1
 
@@ -98,12 +98,12 @@ jobs:
         env:
           CACHIX_AUTH_TOKEN: ${{ env.AXLM_BUILD_TOKEN }}
         run: |
-          paths=$(nix build --print-out-paths .#axlauncher-legacy-deps)
-          nix path-info --recursive $paths | xargs cachix push axlmc-cache
-          nix path-info --store https://axlmc-cache.cachix.org $paths >/dev/null
+          mapfile -t paths < <(nix build --print-out-paths .#axlauncher-legacy-deps)
+          nix path-info --recursive "${paths[@]}" | xargs cachix push axlmc-cache
+          nix path-info --store https://axlmc-cache.cachix.org "${paths[@]}" >/dev/null
           # Both stages reference the same vendored crates; pinning them from
           # either job keeps the shared half of the cache alive.
-          vendor=$(nix path-info --recursive $paths | grep -- '-vendor-cargo-deps$')
+          vendor=$(nix path-info --recursive "${paths[@]}" | grep -- '-vendor-cargo-deps$')
           test -n "$vendor"
           cachix pin axlmc-cache vendor "$vendor" --keep-days 1
 
