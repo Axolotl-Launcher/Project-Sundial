@@ -12,6 +12,9 @@ use std::{
 };
 use tokio::net::UdpSocket;
 
+/// Time a LAN server announcement stays valid.
+const SEEN_TTL: std::time::Duration = Duration::from_secs(5);
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct Announcement {
     pub label: String,
@@ -99,8 +102,7 @@ impl Discovery {
                 packet = receive(&self.v6, &mut b) => self.record(packet, &b),
             }
         }
-        self.seen
-            .retain(|_, (seen, _)| seen.elapsed() < Duration::from_secs(5));
+        self.seen.retain(|_, (seen, _)| seen.elapsed() < SEEN_TTL);
         self.seen.values().map(|(_, a)| a.clone()).collect()
     }
 

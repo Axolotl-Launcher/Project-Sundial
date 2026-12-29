@@ -4,6 +4,15 @@
 use std::num::NonZeroU64;
 use tokio::time::{Duration, Instant};
 
+/// Connection window interval for tiny assets.
+const TINY_ASSET_INTERVAL: std::time::Duration = Duration::from_millis(250);
+/// Default connection window interval.
+const STANDARD_INTERVAL: std::time::Duration = Duration::from_secs(1);
+/// How long a failed connection stays out of rotation.
+const FAILURE_HOLD: std::time::Duration = Duration::from_secs(3);
+/// How long a slow connection is held back.
+const SLOW_HOLD: std::time::Duration = Duration::from_secs(5);
+
 pub(crate) struct Window {
     pub cap: usize,
     pub size: usize,
@@ -124,9 +133,9 @@ impl Window {
     }
     fn interval(&self) -> Duration {
         if self.assets && self.slow_start && self.tiny >= 32 {
-            Duration::from_millis(250)
+            TINY_ASSET_INTERVAL
         } else {
-            Duration::from_secs(1)
+            STANDARD_INTERVAL
         }
     }
     pub fn evaluate(&mut self, active: usize, queued: bool) {
@@ -167,7 +176,7 @@ impl Window {
             self.size = (self.size * 7 / 10).max(8).min(self.cap);
             self.increased_from = None;
             self.slow_start = false;
-            self.hold = now + Duration::from_secs(3);
+            self.hold = now + FAILURE_HOLD;
             return;
         }
         let Some((_, prior)) = previous.filter(|(unit, prior)| *unit == tiny && *prior > 0.) else {
@@ -182,7 +191,7 @@ impl Window {
         {
             self.slow_start = false;
             self.size = old.min(self.cap);
-            self.hold = now + Duration::from_secs(5);
+            self.hold = now + SLOW_HOLD;
         } else if self.size < self.cap && failures == 0 && !isolated && (self.slow_start || busy) {
             self.increased_from = Some(self.size);
             self.grow();

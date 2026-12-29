@@ -12,6 +12,9 @@ use axlauncher_ui::{
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Minimum delay of the studio stage timer.
+const MIN_TIMER: std::time::Duration = Duration::from_millis(1);
+
 /// Room the stage leaves at its start for the slot column.
 const SLOT_COLUMN_SPACE: axlauncher_ui::Pixels = px(96.);
 
@@ -86,9 +89,7 @@ impl Studio {
             40
         };
         let remaining = Duration::from_millis(interval).saturating_sub(self.clock.elapsed());
-        let delay = cx
-            .background_executor()
-            .timer(remaining.max(Duration::from_millis(1)));
+        let delay = cx.background_executor().timer(remaining.max(MIN_TIMER));
         self.wake = Some(cx.spawn(async move |view, cx| {
             delay.await;
             view.update(cx, |studio, cx| studio.redraw(cx))

@@ -10,6 +10,9 @@ use axlauncher_network_spi::FetchError;
 use tokio::time::Instant;
 use url::Origin;
 
+/// Window before cached retry hints expire.
+const EXPIRY_WINDOW: std::time::Duration = Duration::from_secs(30);
+
 const RECOVERIES: usize = 3;
 const FIRST_BACKOFF_MS: u64 = 500;
 const COOLDOWN_JITTER_MS: u64 = 100;
@@ -71,7 +74,7 @@ impl OriginLimit {
     }
 
     fn expires_in(&self) -> Duration {
-        self.retry.remaining_with(Duration::from_secs(30))
+        self.retry.remaining_with(EXPIRY_WINDOW)
     }
 
     fn active(&self) -> bool {

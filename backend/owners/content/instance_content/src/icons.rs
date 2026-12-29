@@ -13,7 +13,10 @@ use super::{
     ports::{IconError, IconSource},
 };
 
-static DOWNLOADS: Semaphore = Semaphore::const_new(4);
+/// Concurrent icon downloads allowed per instance.
+const ICON_DOWNLOAD_CONCURRENCY: usize = 4;
+
+static DOWNLOADS: Semaphore = Semaphore::const_new(ICON_DOWNLOAD_CONCURRENCY);
 
 pub(super) async fn fetch(
     source: &impl IconSource,

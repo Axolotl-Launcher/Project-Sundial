@@ -19,6 +19,9 @@ use crate::i18n::tr;
 
 use super::{AccountsPanel, DesktopAccounts, FormInput, SignInCancellation};
 
+/// Placeholder for the Yggdrasil authentication URL.
+const YGGDRASIL_PLACEHOLDER: &str = "https://example.com/api/yggdrasil";
+
 type ResultState = Result<Outcome, String>;
 
 enum Outcome {
@@ -55,8 +58,7 @@ impl Form {
         cx: &mut Context<'_, Owner>,
         on_input: FormInput<Owner>,
     ) -> Self {
-        let url = cx
-            .new(|cx| InputState::new(window, cx).placeholder("https://example.com/api/yggdrasil"));
+        let url = cx.new(|cx| InputState::new(window, cx).placeholder(YGGDRASIL_PLACEHOLDER));
         let username = cx.new(|cx| InputState::new(window, cx));
         let password = cx.new(|cx| InputState::new(window, cx).masked(true));
         for input in [&url, &username, &password] {

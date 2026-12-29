@@ -25,9 +25,12 @@ use crate::desktop::settings::DownloadOptions;
 pub use axlauncher_loader::supported_kinds as supported_loaders;
 pub use axlauncher_spi::LoaderKind;
 
+/// Timeout for launch catalog queries.
+const CATALOG_QUERY_TIMEOUT: std::time::Duration = Duration::from_secs(20);
+
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(15);
 const CATALOG_QUERY: CallbackOptions =
-    CallbackOptions::new("version-catalog", 0, Duration::from_secs(20));
+    CallbackOptions::new("version-catalog", 0, CATALOG_QUERY_TIMEOUT);
 
 /// The selectable game versions in Mojang's published order.
 pub struct MinecraftCatalog {

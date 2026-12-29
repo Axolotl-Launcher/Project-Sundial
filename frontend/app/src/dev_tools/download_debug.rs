@@ -20,6 +20,9 @@ use axlauncher_ui::{
 
 use crate::i18n::tr;
 
+/// Placeholder shown in the debug download URL field.
+const URL_PLACEHOLDER: &str = "https://…";
+
 #[path = "batch.rs"]
 mod batch;
 #[path = "download_state.rs"]
@@ -74,7 +77,7 @@ impl DownloadDebug {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
-        let url = cx.new(|cx| InputState::new(window, cx).placeholder("https://…"));
+        let url = cx.new(|cx| InputState::new(window, cx).placeholder(URL_PLACEHOLDER));
         cx.subscribe(&url, Self::download_probe_event).detach();
         let batch = cx.new(|cx| {
             batch::BatchDebug::new(paths.clone(), options.clone(), center.clone(), window, cx)

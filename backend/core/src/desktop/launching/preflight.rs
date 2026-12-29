@@ -10,6 +10,9 @@ pub use diagnostics::{LaunchPreflight, LaunchQueryError, preflight};
 
 #[cfg(feature = "dev-tools")]
 mod diagnostics {
+    /// Timeout for launch preflight checks.
+    const PREFLIGHT_TIMEOUT: std::time::Duration = Duration::from_secs(30);
+
     use std::num::NonZeroU16;
     use std::time::Duration;
 
@@ -69,7 +72,7 @@ mod diagnostics {
         );
         events.query(
             query,
-            CallbackOptions::new("launch-preflight", 0, Duration::from_secs(30)),
+            CallbackOptions::new("launch-preflight", 0, PREFLIGHT_TIMEOUT),
             |query| async move {
                 tokio::task::spawn_blocking(move || query.read())
                     .await

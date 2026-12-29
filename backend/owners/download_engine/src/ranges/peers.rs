@@ -14,6 +14,11 @@ use axlauncher_network_spi::{DownloadBody, DownloadCandidate, Gate, Network, Rol
 use std::time::Duration;
 use url::{Origin, Url};
 
+/// Delay before a range peer is considered ready.
+const PEER_READY_DELAY: std::time::Duration = Duration::from_millis(350);
+/// Retry delay for range peer readiness.
+const PEER_READY_RETRY: std::time::Duration = Duration::from_millis(100);
+
 struct Peer {
     url: String,
     origin: Origin,
@@ -107,7 +112,7 @@ impl<Net: Network> Transfer<'_, Net> {
     // A slow handshake must not hold the final interval after the primary has
     // already completed a range. The caller retries the same interval once.
     async fn ready_before_peer(&self) {
-        tokio::time::sleep(Duration::from_millis(350)).await;
+        tokio::time::sleep(PEER_READY_DELAY).await;
         while !self.plan.budget.has_fast_peer()
             || self.host.full()
             || self.resources.limited()
@@ -116,7 +121,7 @@ impl<Net: Network> Transfer<'_, Net> {
                 .cooldown(self.origin, Duration::ZERO)
                 .is_some()
         {
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            tokio::time::sleep(PEER_READY_RETRY).await;
         }
     }
 

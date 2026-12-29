@@ -14,6 +14,9 @@ use super::layer::encode_level;
 use super::writer::{WriterCommand, WriterSender};
 use crate::cleanup::{CleanerHandle, LogMetrics};
 
+/// Retry interval for file sink log delivery.
+const SEND_RETRY_INTERVAL: std::time::Duration = Duration::from_millis(1);
+
 /// The default wait for a file flush.
 pub const DEFAULT_FLUSH_TIMEOUT: Duration = Duration::from_secs(2);
 
@@ -324,7 +327,7 @@ fn send_until(
             Err(TrySendError::Full(_)) if Instant::now() >= deadline => return false,
             Err(TrySendError::Full(returned)) => {
                 command = returned;
-                std::thread::sleep(Duration::from_millis(1));
+                std::thread::sleep(SEND_RETRY_INTERVAL);
             }
             Err(TrySendError::Disconnected(_)) => return false,
         }

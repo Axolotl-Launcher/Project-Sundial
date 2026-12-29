@@ -10,6 +10,9 @@ use axlauncher_ui::{
     AnyElement, Context, DesignIcon, Div, FontWeight, Window, div, h_flex, library, px, v_flex,
 };
 
+/// Transition duration for library banners.
+const BANNER_TRANSITION: std::time::Duration = std::time::Duration::from_millis(220);
+
 impl RootView {
     pub(in crate::panel) fn preload_nearby_art(&self, entries: &[&Instance], index: usize) {
         let (before, after) = entries.split_at(index);
@@ -57,7 +60,7 @@ impl RootView {
         let amount = transition(
             key,
             f32::from(loaded),
-            Transition::new(std::time::Duration::from_millis(220)),
+            Transition::new(BANNER_TRANSITION),
             window,
             cx,
         );

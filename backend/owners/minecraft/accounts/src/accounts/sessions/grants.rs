@@ -10,6 +10,10 @@ use crate::external::*;
 use axlauncher_network_spi::auth::ApiKey;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
+
+/// Age after which a pending login attempt expires.
+const ATTEMPT_AGE: std::time::Duration = Duration::from_secs(300);
+
 type Result<T> = std::result::Result<T, Failure>;
 
 #[derive(Default)]
@@ -149,7 +153,7 @@ impl Slot {
         if self
             .attempt
             .as_ref()
-            .is_some_and(|a| a.target != target || a.created.elapsed() >= Duration::from_secs(300))
+            .is_some_and(|a| a.target != target || a.created.elapsed() >= ATTEMPT_AGE)
         {
             self.attempt = None;
         }

@@ -10,6 +10,9 @@ use axlauncher_scheduler_backend::{Reply, SchedulerError};
 use super::{DataDir, DesktopEvents, Instance, JavaCatalog, JavaCatalogError};
 use crate::desktop::data::DataRoot;
 
+/// Timeout for desktop Java command lane tasks.
+const JAVA_LANE_TIMEOUT: std::time::Duration = Duration::from_secs(30);
+
 /// Desktop operations on the per-root Java catalog.
 #[derive(Clone)]
 pub enum JavaOperation {
@@ -61,7 +64,7 @@ impl EventPayload for JavaOperation {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
-const JAVA_LANE: CallbackOptions = CallbackOptions::new("java-catalog", 0, Duration::from_secs(30));
+const JAVA_LANE: CallbackOptions = CallbackOptions::new("java-catalog", 0, JAVA_LANE_TIMEOUT);
 
 /// Reads or edits the Java catalog without running owner code on the view executor.
 ///

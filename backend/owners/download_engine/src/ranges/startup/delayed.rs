@@ -6,6 +6,11 @@
 use super::{BURST, Decision, GROUP, KIB, Opening};
 use std::time::Duration;
 
+/// Delay before a delayed startup check runs.
+const DELAYED_AFTER: std::time::Duration = Duration::from_secs(2);
+/// Minimum interval between delayed rechecks.
+const RECHECK_FLOOR: std::time::Duration = Duration::from_millis(600);
+
 const INTERVAL: Duration = Duration::from_millis(900);
 
 #[derive(Clone, Copy)]
@@ -25,7 +30,7 @@ impl Opening {
         // Even a small file can pass the progress threshold before the
         // last peers are ready. Keep the original streams running.
         if self.width >= 32
-            && elapsed >= Duration::from_secs(2)
+            && elapsed >= DELAYED_AFTER
             && fastest < 1536 * KIB
             && matches!(decision, Decision::Keep | Decision::Reuse)
         {
@@ -58,7 +63,7 @@ impl Opening {
         // deadline or delaying an expansion on the original evidence.
         if baseline.later.is_none()
             && fastest >= 1024 * KIB
-            && (Duration::from_millis(600)..=INTERVAL).contains(&interval)
+            && (RECHECK_FLOOR..=INTERVAL).contains(&interval)
             && baseline.moved[2..].iter().filter(|&&n| n == 0).count() >= 2
         {
             baseline.later = Some((elapsed, moved));

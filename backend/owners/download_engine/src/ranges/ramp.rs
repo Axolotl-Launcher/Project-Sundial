@@ -14,6 +14,11 @@ use axlauncher_network_spi::{ByteRange, Network};
 use std::time::Duration;
 use tokio::time::Instant;
 
+/// Quiet time before the range ramp settles.
+const SETTLE_TIME: std::time::Duration = Duration::from_secs(3);
+/// Minimum delay before the next ramp probe.
+const PROBE_MIN_DELAY: std::time::Duration = Duration::from_secs(1);
+
 const INITIAL: usize = 8;
 const TRIAL: usize = 16;
 const SAMPLE: Duration = Duration::from_millis(300);
@@ -124,10 +129,7 @@ impl Ramp {
         self.measured = now;
         self.next = None;
         let elapsed = now - self.start;
-        if self.startup.is_none()
-            && segments.waiting_for_peers()
-            && elapsed < Duration::from_secs(3)
-        {
+        if self.startup.is_none() && segments.waiting_for_peers() && elapsed < SETTLE_TIME {
             self.next = Some(now + SAMPLE);
             return self.width;
         }
@@ -142,13 +144,13 @@ impl Ramp {
         let slow = sustained.is_some() && rate < 2. * MIB;
         let pace = segments.pace(slow);
         let steady = rate > 0. && pace == Pace::Uniform;
-        if slow && pace == Pace::Uneven && elapsed >= Duration::from_secs(3) {
+        if slow && pace == Pace::Uneven && elapsed >= SETTLE_TIME {
             work.combine_fresh(INITIAL);
             return self.width;
         }
         // Probe before expanding when the signal is late and ambiguous.
         let uncertain = elapsed >= SAMPLE * 6 && steady && (MIB..2. * MIB).contains(&rate);
-        if uncertain || elapsed >= Duration::from_secs(3) && !(steady && rate < MIB) {
+        if uncertain || elapsed >= SETTLE_TIME && !(steady && rate < MIB) {
             return self.probe_slow_path(now, rate, steady);
         }
         if rate >= 2. * MIB || steady {
@@ -204,7 +206,7 @@ impl Ramp {
 
     fn probe_slow_path(&mut self, now: Instant, rate: f64, steady: bool) -> usize {
         if rate > 0. && (rate < MIB || steady) {
-            self.probe(now, rate, Duration::from_secs(3), TRIAL);
+            self.probe(now, rate, SETTLE_TIME, TRIAL);
         }
         self.width
     }
@@ -230,7 +232,7 @@ impl Ramp {
 
     fn probe_delay(&self) -> Duration {
         let (startup, _) = self.startup.unwrap_or_default();
-        (startup * 2).max(Duration::from_secs(1))
+        (startup * 2).max(PROBE_MIN_DELAY)
     }
 
     // Compare committed bytes over the probe interval, including setup cost.

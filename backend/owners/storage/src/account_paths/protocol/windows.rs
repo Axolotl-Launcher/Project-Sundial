@@ -11,6 +11,9 @@ use tokio::{
 use windows_registry::{CURRENT_USER, Key};
 use windows_sys::Win32::Foundation::ERROR_PIPE_NOT_CONNECTED;
 
+/// Timeout for receiving account path protocol messages.
+const RECEIVE_TIMEOUT: std::time::Duration = Duration::from_secs(2);
+
 const PROG_ID: &str = "Axolotl2.OAuth";
 const CAPABILITIES: &str = r"Software\Axolotl-2.0\Capabilities";
 const CHOICE: &str =
@@ -79,7 +82,7 @@ impl Inbox {
 
     pub async fn receive(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         self.0.connect().await?;
-        let result = tokio::time::timeout(Duration::from_secs(2), async {
+        let result = tokio::time::timeout(RECEIVE_TIMEOUT, async {
             let len = usize::from(self.0.read_u16().await?);
             let slice = buffer.get_mut(..len).ok_or(io::ErrorKind::InvalidData)?;
             self.0.read_exact(slice).await

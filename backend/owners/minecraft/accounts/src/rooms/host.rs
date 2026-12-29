@@ -15,6 +15,11 @@ use std::{
 };
 use uuid::Uuid;
 
+/// Polling interval for room host queries.
+const QUERY_POLL_INTERVAL: std::time::Duration = Duration::from_millis(500);
+/// Retry delay while waiting for a room host to become ready.
+const READY_RETRY_DELAY: std::time::Duration = Duration::from_millis(750);
+
 pub struct Forward {
     child: ContainedChild,
     files: HelperFiles,
@@ -200,7 +205,7 @@ impl Forward {
         loop {
             tokio::select! {
                 result = &mut query => return result,
-                () = tokio::time::sleep(Duration::from_millis(500)) => check_process(&self.target,&mut self.child)?,
+                () = tokio::time::sleep(QUERY_POLL_INTERVAL) => check_process(&self.target,&mut self.child)?,
             }
         }
     }
@@ -212,7 +217,7 @@ impl Forward {
     ) -> Result<Option<Protection>, Error> {
         let mut remaining = 8;
         while remaining > 0 && !self.check_tunnel(extra).await? {
-            tokio::time::sleep(Duration::from_millis(750)).await;
+            tokio::time::sleep(READY_RETRY_DELAY).await;
             remaining -= 1;
         }
         if remaining == 0 {
@@ -228,7 +233,7 @@ impl Forward {
         };
         let mut pem = certificate()?;
         while pem.is_none() && remaining > 1 {
-            tokio::time::sleep(Duration::from_millis(750)).await;
+            tokio::time::sleep(READY_RETRY_DELAY).await;
             check_process(&self.target, &mut self.child)?;
             remaining -= 1;
             pem = certificate()?;

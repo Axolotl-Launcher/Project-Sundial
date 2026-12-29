@@ -15,6 +15,17 @@ mod journal;
 pub use host::Forward;
 use journal::Intent;
 
+/// Timeout for account room requests.
+const REQUEST_TIMEOUT: std::time::Duration = Duration::from_secs(5);
+/// Endpoint for room service user information.
+const USER_INFO_URL: &str = "https://api.natfrp.com/v4/user/info";
+/// Endpoint listing room service nodes.
+const NODES_URL: &str = "https://api.natfrp.com/v4/nodes";
+/// Endpoint listing room service tunnels.
+const TUNNELS_URL: &str = "https://api.natfrp.com/v4/tunnels";
+/// Endpoint for deleting a room service tunnel.
+const TUNNEL_DELETE_URL: &str = "https://api.natfrp.com/v4/tunnel/delete";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Error {
     Login,
@@ -170,10 +181,10 @@ enum Resource {
 impl Resource {
     fn url(&self) -> &'static str {
         match self {
-            Self::User => "https://api.natfrp.com/v4/user/info",
-            Self::Nodes => "https://api.natfrp.com/v4/nodes",
-            Self::Tunnels | Self::Create => "https://api.natfrp.com/v4/tunnels",
-            Self::Delete => "https://api.natfrp.com/v4/tunnel/delete",
+            Self::User => USER_INFO_URL,
+            Self::Nodes => NODES_URL,
+            Self::Tunnels | Self::Create => TUNNELS_URL,
+            Self::Delete => TUNNEL_DELETE_URL,
         }
     }
 }
@@ -187,7 +198,7 @@ impl<N: AuthNetwork> Access<N> {
     ) -> Result<T, Error> {
         let mut request = Request::new(resource.url(), "Axolotl")
             .with_bearer(self.key.expose_secret())
-            .with_timeout(Duration::from_secs(5))
+            .with_timeout(REQUEST_TIMEOUT)
             .with_response_limit(1024 * 1024);
         if let Some(body) = body {
             request = request.with_body(Body::Json(body.to_string()))
