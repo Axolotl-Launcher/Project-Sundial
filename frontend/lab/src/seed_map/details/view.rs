@@ -163,6 +163,7 @@ impl Inspector {
             .when_some(self.frame.as_ref(), |view, frame| {
                 view.child(img(frame.image.clone()).absolute().inset_0().size_full())
             })
+            .children(self.world_axes(cx))
             .children(self.located_pin(window, cx))
             .children(self.hover_card(cx));
         h_flex()

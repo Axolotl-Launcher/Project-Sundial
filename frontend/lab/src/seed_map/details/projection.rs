@@ -126,7 +126,7 @@ fn projected_bounds(parts: &[Part], origin: [i32; 3], axes: &[Vec3; 3]) -> ([f64
     (min, max)
 }
 
-fn axes([yaw, pitch]: [f32; 2]) -> [Vec3; 3] {
+pub(super) fn axes([yaw, pitch]: [f32; 2]) -> [Vec3; 3] {
     let (s, c) = yaw.sin_cos();
     let (p, q) = pitch.sin_cos();
     [[c, s * p, s * q], [0., -q, p], [-s, c * p, c * q]]

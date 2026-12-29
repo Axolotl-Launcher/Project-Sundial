@@ -10,6 +10,7 @@ pub(super) mod labels;
 mod landmarks;
 mod loot;
 pub(super) use loot::matches_item;
+mod orientation;
 mod parts;
 mod projection;
 mod rooms;
