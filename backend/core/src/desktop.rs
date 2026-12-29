@@ -73,6 +73,8 @@ pub mod rooms;
 #[path = "desktop/workspace_relocation.rs"]
 pub mod workspace_relocation;
 pub use content_catalog::images as project_images;
+#[path = "desktop/bootstrap/name_resolution.rs"]
+pub(crate) mod name_resolution;
 #[path = "schematic/service.rs"]
 pub mod schematic;
 #[path = "seed_history.rs"]
@@ -88,11 +90,12 @@ const EVENT_SCHEMA_VERSION: NonZeroU16 = NonZeroU16::MIN.saturating_add(1);
 
 /// The shared desktop runtime, for driving Core work from threads outside it.
 #[derive(Clone)]
-pub struct DesktopRuntime(
-    tokio::runtime::Handle,
-    CancellationToken,
-    Arc<tokio::sync::RwLock<()>>,
-);
+pub struct DesktopRuntime {
+    handle: tokio::runtime::Handle,
+    stop: CancellationToken,
+    local_reads: Arc<tokio::sync::RwLock<()>>,
+    _dns_binding: Option<Arc<name_resolution::DnsBinding>>,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum BackgroundError {
@@ -103,26 +106,41 @@ pub enum BackgroundError {
 }
 
 impl DesktopRuntime {
+    #[cfg(test)]
     fn new(handle: &tokio::runtime::Handle) -> Self {
-        Self(handle.clone(), CancellationToken::new(), Arc::default())
+        Self {
+            handle: handle.clone(),
+            stop: CancellationToken::new(),
+            local_reads: Arc::default(),
+            _dns_binding: None,
+        }
+    }
+
+    fn with_dns(handle: &tokio::runtime::Handle, dns: name_resolution::DnsHandle) -> Self {
+        Self {
+            handle: handle.clone(),
+            stop: CancellationToken::new(),
+            local_reads: Arc::default(),
+            _dns_binding: Some(Arc::new(dns.bind(handle))),
+        }
     }
 
     fn close_background(&self) {
-        self.1.cancel();
+        self.stop.cancel();
     }
 
     fn spawn<T: Send + 'static>(
         &self,
         work: impl Future<Output = T> + Send + 'static,
     ) -> tokio::task::JoinHandle<T> {
-        self.0.spawn(work)
+        self.handle.spawn(work)
     }
 
     fn spawn_blocking<T: Send + 'static>(
         &self,
         work: impl FnOnce() -> T + Send + 'static,
     ) -> tokio::task::JoinHandle<T> {
-        self.0.spawn_blocking(work)
+        self.handle.spawn_blocking(work)
     }
 
     fn timeout<F: Future>(
@@ -130,12 +148,12 @@ impl DesktopRuntime {
         deadline: std::time::Duration,
         work: F,
     ) -> tokio::time::Timeout<F> {
-        let _runtime = self.0.enter();
+        let _runtime = self.handle.enter();
         tokio::time::timeout(deadline, work)
     }
 
     async fn drain_local_reads(&self) {
-        drop(self.2.write().await);
+        drop(self.local_reads.write().await);
     }
 
     /// Drives a disposable future that must stay on the caller's thread.
@@ -143,14 +161,17 @@ impl DesktopRuntime {
         &self,
         operation: impl Future<Output = T>,
     ) -> Result<T, BackgroundError> {
-        let _reader = self.2.try_read().map_err(|_| BackgroundError::Closed)?;
-        if self.1.is_cancelled() {
+        let _reader = self
+            .local_reads
+            .try_read()
+            .map_err(|_| BackgroundError::Closed)?;
+        if self.stop.is_cancelled() {
             return Err(BackgroundError::Closed);
         }
         self.drive_owner_work(async {
             tokio::select! {
                 biased;
-                () = self.1.cancelled() => Err(BackgroundError::Closed),
+                () = self.stop.cancelled() => Err(BackgroundError::Closed),
                 result = operation => Ok(result),
             }
         })
@@ -162,11 +183,11 @@ impl DesktopRuntime {
         &self,
         operation: impl Future<Output = T> + Send + 'static,
     ) -> Result<T, BackgroundError> {
-        if self.1.is_cancelled() {
+        if self.stop.is_cancelled() {
             return Err(BackgroundError::Closed);
         }
-        let stop = self.1.clone();
-        let task = AbortOnDropHandle::new(self.0.spawn(async move {
+        let stop = self.stop.clone();
+        let task = AbortOnDropHandle::new(self.handle.spawn(async move {
             tokio::select! {
                 biased;
                 () = stop.cancelled() => Err(BackgroundError::Closed),
@@ -175,7 +196,7 @@ impl DesktopRuntime {
         }));
         match task.await {
             Ok(result) => result,
-            Err(error) if error.is_cancelled() && self.1.is_cancelled() => {
+            Err(error) if error.is_cancelled() && self.stop.is_cancelled() => {
                 Err(BackgroundError::Closed)
             }
             Err(error) => {
@@ -197,7 +218,7 @@ impl DesktopRuntime {
     /// The future runs on the calling thread, while tasks it spawns, such as
     /// pooled HTTP connections, live on the shared runtime and outlive the call.
     pub(crate) fn drive_owner_work<T>(&self, operation: impl Future<Output = T>) -> T {
-        self.0.block_on(operation)
+        self.handle.block_on(operation)
     }
 }
 

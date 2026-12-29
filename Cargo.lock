@@ -1566,7 +1566,6 @@ dependencies = [
 name = "axlauncher_worker"
 version = "0.1.0"
 dependencies = [
- "axlauncher_network",
  "axlauncher_observability",
  "axlauncher_spi",
  "axlauncher_storage",

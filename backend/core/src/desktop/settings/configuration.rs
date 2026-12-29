@@ -173,7 +173,6 @@ impl SettingsSnapshot {
             axlauncher_network::DnsResolution::System
         };
         drivers.configure_network(Self::download_options(Some(settings)).mirrors(), dns);
-        axlauncher_worker::configure_dns(dns);
     }
 
     pub fn service_sources(&self) -> ServiceSourceOptions {

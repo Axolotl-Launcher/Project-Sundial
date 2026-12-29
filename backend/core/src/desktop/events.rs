@@ -131,7 +131,7 @@ impl DesktopEvents {
         instrumentation: Arc<Instrumentation>,
         drivers: DesktopDrivers,
     ) -> Self {
-        let desktop = super::DesktopRuntime::new(runtime);
+        let desktop = super::DesktopRuntime::with_dns(runtime, drivers.dns_handle());
         let clock = drivers.clone();
         Self {
             subscriber: None,

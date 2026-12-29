@@ -108,7 +108,7 @@ pub fn for_root(data: impl Into<DataRoot>, events: &DesktopEvents) -> Arc<Deskto
         client: Client::new(
             data,
             events.account_runtime(),
-            axlauncher_worker::dns_resolution,
+            crate::desktop::name_resolution::current,
         ),
         events: events.clone(),
         root,

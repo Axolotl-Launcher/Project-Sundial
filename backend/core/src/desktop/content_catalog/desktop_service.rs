@@ -43,7 +43,7 @@ pub(crate) fn cached_catalog<N: AuthNetwork>(
 }
 
 fn catalog() -> Result<Arc<Catalog<AuthHttp>>, CatalogError> {
-    let dns = axlauncher_worker::dns_resolution();
+    let dns = crate::desktop::name_resolution::current();
     let cache = match dns {
         DnsResolution::Doh => &DOH_CATALOG,
         DnsResolution::System => &SYSTEM_CATALOG,

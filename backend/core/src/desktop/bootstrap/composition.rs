@@ -24,6 +24,8 @@ use axlauncher_spi::Java;
 use axlauncher_spi::game::{GameLaunch, GameRun, LaunchError, Launcher};
 use axlauncher_storage::DataDir;
 
+use super::name_resolution::DnsHandle;
+
 /// Session clock with separate wall and monotonic time sources.
 pub trait Clock: Send + Sync {
     /// The current wall-clock time.
@@ -46,6 +48,11 @@ impl Clock for SystemClock {
 
 type NetworkFactory =
     Arc<dyn Fn(&MirrorSettings, DnsResolution) -> Result<ReqwestNetwork, String> + Send + Sync>;
+type RouteNetworkFactory = Arc<
+    dyn Fn(NetworkRoute, &MirrorSettings, DnsResolution) -> Result<ReqwestNetwork, String>
+        + Send
+        + Sync,
+>;
 type GameProcess = Arc<dyn for<'a> Fn(GameLaunch<'a>) -> ProcessResult<'a> + Send + Sync>;
 type ProcessResult<'a> = Pin<Box<dyn Future<Output = Result<GameRun, LaunchError>> + 'a>>;
 
@@ -67,6 +74,7 @@ struct SessionNetworks {
         )>,
     >,
     preferences: Mutex<Option<(MirrorSettings, DnsResolution)>>,
+    dns: DnsHandle,
 }
 
 /// A download engine either shared with the process or owned by this session.
@@ -107,6 +115,7 @@ pub struct DesktopDrivers {
     java_discovery: Arc<dyn Fn() -> (Vec<PathBuf>, axlauncher_launch::SystemJava) + Send + Sync>,
     downloads: DownloadEngineHandle,
     network: NetworkFactory,
+    route_network: Option<RouteNetworkFactory>,
     networks: Arc<SessionNetworks>,
 }
 
@@ -128,6 +137,7 @@ impl DesktopDrivers {
                 ReqwestNetwork::desktop_with_mirrors(mirrors.clone(), dns)
                     .map_err(|error| error.to_string())
             }),
+            route_network: None,
             networks: Arc::default(),
         }
     }
@@ -185,7 +195,10 @@ impl DesktopDrivers {
         + Sync
         + 'static,
     ) -> Self {
-        self.network = Arc::new(network);
+        let network: NetworkFactory = Arc::new(network);
+        let routes = Arc::clone(&network);
+        self.network = network;
+        self.route_network = Some(Arc::new(move |_, mirrors, dns| routes(mirrors, dns)));
         self.networks = Arc::default();
         self
     }
@@ -240,7 +253,12 @@ impl DesktopDrivers {
         }) {
             return Ok(network.clone());
         }
-        let network = build()?;
+        let network = match (&self.route_network, route) {
+            (Some(factory), route) if !matches!(route, NetworkRoute::Mirrors) => {
+                factory(route, mirrors, dns)?
+            }
+            _ => build()?,
+        };
         if clients.len() == ROUTE_CACHE_LIMIT {
             clients.remove(0);
         }
@@ -249,6 +267,7 @@ impl DesktopDrivers {
     }
 
     pub(super) fn configure_network(&self, mirrors: MirrorSettings, dns: DnsResolution) {
+        self.networks.dns.configure(dns);
         *self
             .networks
             .preferences
@@ -266,12 +285,16 @@ impl DesktopDrivers {
     }
 
     pub(super) fn dns(&self) -> DnsResolution {
-        self.networks
-            .preferences
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
-            .map_or(DnsResolution::System, |(_, dns)| *dns)
+        self.networks.dns.resolution()
+    }
+
+    pub(super) fn dns_handle(&self) -> DnsHandle {
+        self.networks.dns.clone()
+    }
+
+    /// The DNS choice active for this session's content and worker clients.
+    pub fn dns_resolution(&self) -> DnsResolution {
+        self.dns()
     }
 }
 

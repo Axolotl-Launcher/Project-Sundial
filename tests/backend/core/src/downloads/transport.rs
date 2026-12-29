@@ -182,4 +182,10 @@ fn routes_reuse_one_network_per_policy() {
     drivers.configure_network(MirrorSettings::default(), DnsResolution::Doh);
     route.network(&drivers).unwrap();
     assert_eq!(builds.load(Ordering::Relaxed), 2);
+    let pack = Route::pack(PackOrigins::Modrinth, &drivers);
+    pack.network(&drivers).unwrap();
+    pack.network(&drivers).unwrap();
+    assert_eq!(builds.load(Ordering::Relaxed), 3);
+    Route::RoomHelper.network(&drivers).unwrap();
+    assert_eq!(builds.load(Ordering::Relaxed), 4);
 }
