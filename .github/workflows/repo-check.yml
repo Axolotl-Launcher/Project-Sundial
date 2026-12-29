@@ -56,6 +56,12 @@ jobs:
       - name: Check parameter registry
         run: pnpm config:check
 
+      - name: Check lifecycle registry
+        run: pnpm lifecycle:check
+
+      - name: Check development standard
+        run: pnpm standard:check
+
       - name: Check launcher versions
         run: pnpm version:check
 
