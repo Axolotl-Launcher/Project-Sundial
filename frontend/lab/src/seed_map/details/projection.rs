@@ -212,9 +212,19 @@ struct Surface {
     projection: Projection,
     pixels: RgbaImage,
     depth: Vec<f32>,
+    reversed: bool,
 }
 
 impl Surface {
+    /// Draw the nearer layers first. Reversing the entire stream, including
+    /// small boxes and faces, keeps equal-depth fragments in their original
+    /// priority order when paired with the strict depth test in Scan.
+    fn draw_order<T>(&self, items: &mut [T]) {
+        if self.reversed {
+            items.reverse();
+        }
+    }
+
     fn cuboid(&mut self, min: [i32; 3], max: [i32; 3], color: [u8; 3], outline: bool) {
         let origin = self.projection.project_offset(min, 0.);
         let edges = self.projection.edges(min, max);
@@ -222,7 +232,8 @@ impl Surface {
     }
 
     fn paint_box(&mut self, origin: Vec3, edges: [Vec3; 3], color: [u8; 3], outline: bool) {
-        let faces = [(0, 1, 2, 0.76), (1, 2, 0, 1.), (2, 0, 1, 0.59)];
+        let mut faces = [(0, 1, 2, 0.76), (1, 2, 0, 1.), (2, 0, 1, 0.59)];
+        self.draw_order(&mut faces);
         for (normal, u, v, shade) in faces
             .into_iter()
             .filter(|&(n, _, _, _)| edges[n][2].abs() >= 0.0001)
@@ -255,16 +266,17 @@ impl Scan {
         let dx = x as f32 + 0.5 - self.origin[0];
         let along = (dx * self.down[1] - dy * self.down[0]) / self.det;
         let vertical = (dy * self.across[0] - dx * self.across[1]) / self.det;
-        let distance = along.min(1. - along).min(vertical.min(1. - vertical));
-        if distance < -0.0003 {
+        let outside = |t: f32| t < -0.0003 || 1. - t < -0.0003;
+        if outside(along) || outside(vertical) {
             return;
         }
         let z = self.origin[2] + self.across[2] * along + self.down[2] * vertical;
         let depth = &mut surface.depth[(y * WIDTH + x) as usize];
-        if z < *depth {
+        if z < *depth || (surface.reversed && z == *depth) {
             return;
         }
         *depth = z;
+        let distance = along.min(1. - along).min(vertical.min(1. - vertical));
         let pixel = if self.edge > 0. && distance < self.edge {
             Rgba([38, 30, 25, 255])
         } else if let Some([nw, ne, sw, se]) = self.corners {
@@ -273,7 +285,7 @@ impl Scan {
             let seam = 0.86 + (distance * 3.5).clamp(0., 0.14);
             let light = (top + (bottom - top) * vertical) * seam;
             let [blue, green, red, _] = self.ink.0;
-            let lit = |component| (f32::from(component) * light).round() as u8;
+            let lit = |component| (f32::from(component) * light + 0.5) as u8;
             Rgba([lit(blue), lit(green), lit(red), 255])
         } else {
             self.ink
@@ -301,18 +313,22 @@ fn face(
     };
     let [red, green, blue] = color;
     let edge = if outline { 0.04 } else { 0. };
+    let span = range(0);
+    if span.is_empty() {
+        return;
+    }
+    let row = Scan {
+        origin,
+        across,
+        down,
+        det,
+        edge,
+        corners,
+        ink: Rgba([blue, green, red, 255]),
+    };
     for y in range(1) {
         let dy = y as f32 + 0.5 - origin[1];
-        let row = Scan {
-            origin,
-            across,
-            down,
-            det,
-            edge,
-            corners,
-            ink: Rgba([blue, green, red, 255]),
-        };
-        for x in range(0) {
+        for x in span.clone() {
             row.paint(surface, x, y, dy);
         }
     }
@@ -322,6 +338,7 @@ pub(super) fn render(layout: &Layout, orbit: Orbit) -> Preview {
         projection: Projection::new(layout, orbit),
         pixels: RgbaImage::new(WIDTH, HEIGHT),
         depth: vec![f32::NEG_INFINITY; (WIDTH * HEIGHT) as usize],
+        reversed: false,
     };
     let cut = orbit.cut.unwrap_or(i32::MAX);
     let empty_focus = orbit
@@ -344,7 +361,7 @@ pub(super) fn render(layout: &Layout, orbit: Orbit) -> Preview {
     let ceilings = (orbit.mode == Mode::Cutaway && orbit.focus.is_none())
         .then(|| cutaway::ceilings(&layout.parts));
     if !frames {
-        let blocks = layout
+        let mut blocks = layout
             .blocks
             .iter()
             .filter(|block| {
@@ -355,7 +372,9 @@ pub(super) fn render(layout: &Layout, orbit: Orbit) -> Preview {
                         .is_none_or(|tops| block.at[1] <= tops[block.part])
             })
             .collect::<Vec<_>>();
-        voxels::paint(&mut surface, &blocks);
+        // Layout cells arrive in ascending world Y. Looking down, visit the roof first.
+        surface.reversed = surface.projection.axes[1][2] > 0.;
+        voxels::paint(&mut surface, &mut blocks);
     }
     let hits = pins(layout, orbit)
         .into_iter()

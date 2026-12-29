@@ -46,9 +46,17 @@ fn connected(sides: u8, r: u8, rails: &[(u8, u8)], mut put: impl FnMut(Corner, C
     }
 }
 
-pub(super) fn paint(surface: &mut Surface, block: &Block, edges: &[Vec3; 3]) {
-    let origin = surface.projection.project_offset(block.at, 0.);
-    boxes(block.shape, |low, high| {
+pub(super) fn paint(
+    surface: &mut Surface,
+    block: &Block,
+    edges: &[Vec3; 3],
+    origin: Vec3,
+    parts: &mut Vec<(Corner, Corner)>,
+) {
+    parts.clear();
+    boxes(block.shape, |low, high| parts.push((low, high)));
+    surface.draw_order(parts);
+    for &(low, high) in parts.iter() {
         let start = std::array::from_fn(|i| {
             let delta = (0..3).map(|axis| edges[axis][i] * f32::from(low[axis]));
             origin[i] + delta.sum::<f32>() / 16.
@@ -58,7 +66,7 @@ pub(super) fn paint(surface: &mut Surface, block: &Block, edges: &[Vec3; 3]) {
             edges[axis].map(|value| value * length)
         });
         surface.paint_box(start, sides, block.color, false);
-    });
+    }
 }
 
 #[cfg(test)]
