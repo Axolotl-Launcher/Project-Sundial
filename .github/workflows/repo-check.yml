@@ -56,6 +56,9 @@ jobs:
       - name: Check parameter registry
         run: pnpm config:check
 
+      - name: Check launcher versions
+        run: pnpm version:check
+
       - name: Lint scripts
         run: pnpm eslint
 

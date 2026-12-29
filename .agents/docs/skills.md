@@ -37,7 +37,8 @@ and the surrounding labels. Keep the existing layout unless the text no longer f
   Reuse [existing terms](../../shared/i18n/locales/en-US.json) in each locale.
 - Inspect layout at normal and narrow widths with a long name or translation.
   [List tests](../../tests/frontend/app/src/panel/component_preview/lists.rs) show
-  how to compare column edges at 640 and 1128 px. For interaction changes, check
+  how to compare column edges at 640 and 1128 px; a new screen records both
+  checks in its pull request. For interaction changes, check
   focus, feedback and dismissal. Inspect the rendered result when available.
   If visual inspection is unavailable, run applicable tests and report the gap.
 

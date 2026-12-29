@@ -1019,32 +1019,165 @@ value = "48"
 summary = "Maximum banner bytes in a crash report."
 
 [[parameter]]
-name = "FAILURE_HOLD"
+name = "ASSET_FLOOR"
 owner = "backend/owners/download_engine/src/connections/window.rs"
-kind = "duration"
-value = "Duration::from_secs(3)"
-summary = "How long a failed connection stays out of rotation."
+kind = "number"
+value = "64"
+summary = "Slow-start asset window floor."
 
 [[parameter]]
-name = "SLOW_HOLD"
-owner = "backend/owners/download_engine/src/connections/window.rs"
-kind = "duration"
-value = "Duration::from_secs(5)"
-summary = "How long a slow connection is held back."
-
-[[parameter]]
-name = "STANDARD_INTERVAL"
-owner = "backend/owners/download_engine/src/connections/window.rs"
-kind = "duration"
-value = "Duration::from_secs(1)"
-summary = "Default connection window interval."
-
-[[parameter]]
-name = "TINY_ASSET_INTERVAL"
+name = "ASSET_TINY_INTERVAL"
 owner = "backend/owners/download_engine/src/connections/window.rs"
 kind = "duration"
 value = "Duration::from_millis(250)"
-summary = "Connection window interval for tiny assets."
+summary = "Asset slow-start interval."
+
+[[parameter]]
+name = "BATCH_EXPAND_DIVISOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "2"
+summary = "Expand after 1/2 window of tiny completions."
+
+[[parameter]]
+name = "BUSY_DENOMINATOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "10"
+summary = "Busy denominator."
+
+[[parameter]]
+name = "BUSY_NUMERATOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "9"
+summary = "Busy when active slots reach 9/10 of the window."
+
+[[parameter]]
+name = "EVALUATION_INTERVAL"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "duration"
+value = "Duration::from_secs(1)"
+summary = "Default evaluation interval."
+
+[[parameter]]
+name = "FAILURE_DIVISOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "20"
+summary = "One tolerated failure per 20 completed files."
+
+[[parameter]]
+name = "FAILURE_MIN"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "3"
+summary = "Failures that always shrink the window."
+
+[[parameter]]
+name = "FREEZE_BYTES_PER_SLOT"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "256 * 1024"
+summary = "Speed-limit bytes/s per frozen slot."
+
+[[parameter]]
+name = "FREEZE_MAX"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "64"
+summary = "Largest speed-limited window."
+
+[[parameter]]
+name = "FREEZE_MIN"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "4"
+summary = "Smallest speed-limited window."
+
+[[parameter]]
+name = "GROWTH_DIVISOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "8"
+summary = "Steady growth step is 1/8 of the window."
+
+[[parameter]]
+name = "GROWTH_MIN_STEP"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "4"
+summary = "Smallest growth step."
+
+[[parameter]]
+name = "GROWTH_THRESHOLD"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "1.20"
+summary = "Rate gain that keeps slow start."
+
+[[parameter]]
+name = "REVERT_HOLD"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "duration"
+value = "Duration::from_secs(5)"
+summary = "Pause after reverting."
+
+[[parameter]]
+name = "REVERT_THRESHOLD"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "1.05"
+summary = "Gain below which a trial reverts."
+
+[[parameter]]
+name = "SHRINK_DENOMINATOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "10"
+summary = "Shrink divisor."
+
+[[parameter]]
+name = "SHRINK_FLOOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "8"
+summary = "Smallest shrunk window."
+
+[[parameter]]
+name = "SHRINK_HOLD"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "duration"
+value = "Duration::from_secs(3)"
+summary = "Pause after shrinking."
+
+[[parameter]]
+name = "SHRINK_NUMERATOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "7"
+summary = "Shrink keeps 7/10 of the window."
+
+[[parameter]]
+name = "TINY_COMPLETION_THRESHOLD"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "32"
+summary = "Tiny completions needed for the asset interval."
+
+[[parameter]]
+name = "TINY_SHARE_FACTOR"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "2"
+summary = "Tiny completions dominate when twice their count reaches completed."
+
+[[parameter]]
+name = "WINDOW_INITIAL"
+owner = "backend/owners/download_engine/src/connections/window.rs"
+kind = "number"
+value = "32"
+summary = "Initial window slots."
 
 [[parameter]]
 name = "COLD_RACE_GRACE"

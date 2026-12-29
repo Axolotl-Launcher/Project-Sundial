@@ -17,17 +17,18 @@ const IGNORED = [
 ];
 
 // Rules this repository applies to its own TypeScript. The coding rules in
-// AGENTS.md appear here where a lint can express them.
+// AGENTS.md appear here where a lint can express them. They are errors, not
+// warnings, so a violation fails the lint step instead of being filtered out.
 const projectRules = {
   "max-lines-per-function": [
-    "warn",
+    "error",
     { max: 60, skipBlankLines: true, skipComments: true },
   ],
-  "max-depth": ["warn", 3],
-  "no-magic-numbers": ["warn", { ignore: [0, 1], ignoreArrayIndexes: true }],
-  "no-else-return": "warn",
-  "consistent-return": "warn",
-  "@typescript-eslint/explicit-function-return-type": "warn",
+  "max-depth": ["error", 3],
+  "no-magic-numbers": ["error", { ignore: [0, 1], ignoreArrayIndexes: true }],
+  "no-else-return": "error",
+  "consistent-return": "error",
+  "@typescript-eslint/explicit-function-return-type": "error",
 };
 
 export default tseslint.config(

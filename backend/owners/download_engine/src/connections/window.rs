@@ -4,14 +4,30 @@
 use std::num::NonZeroU64;
 use tokio::time::{Duration, Instant};
 
-/// Connection window interval for tiny assets.
-const TINY_ASSET_INTERVAL: std::time::Duration = Duration::from_millis(250);
-/// Default connection window interval.
-const STANDARD_INTERVAL: std::time::Duration = Duration::from_secs(1);
-/// How long a failed connection stays out of rotation.
-const FAILURE_HOLD: std::time::Duration = Duration::from_secs(3);
-/// How long a slow connection is held back.
-const SLOW_HOLD: std::time::Duration = Duration::from_secs(5);
+// Numeric protocol constants for the shared download window.
+pub(crate) const WINDOW_INITIAL: usize = 32; // Initial window slots.
+pub(crate) const ASSET_FLOOR: usize = 64; // Slow-start asset window floor.
+pub(crate) const FREEZE_BYTES_PER_SLOT: u64 = 256 * 1024; // Speed-limit bytes/s per frozen slot.
+pub(crate) const FREEZE_MIN: usize = 4; // Smallest speed-limited window.
+pub(crate) const FREEZE_MAX: usize = 64; // Largest speed-limited window.
+pub(crate) const ASSET_TINY_INTERVAL: Duration = Duration::from_millis(250); // Asset slow-start interval.
+pub(crate) const TINY_COMPLETION_THRESHOLD: usize = 32; // Tiny completions needed for the asset interval.
+pub(crate) const EVALUATION_INTERVAL: Duration = Duration::from_secs(1); // Default evaluation interval.
+pub(crate) const FAILURE_MIN: usize = 3; // Failures that always shrink the window.
+pub(crate) const FAILURE_DIVISOR: usize = 20; // One tolerated failure per 20 completed files.
+pub(crate) const SHRINK_NUMERATOR: usize = 7; // Shrink keeps 7/10 of the window.
+pub(crate) const SHRINK_DENOMINATOR: usize = 10; // Shrink divisor.
+pub(crate) const SHRINK_FLOOR: usize = 8; // Smallest shrunk window.
+pub(crate) const SHRINK_HOLD: Duration = Duration::from_secs(3); // Pause after shrinking.
+pub(crate) const GROWTH_THRESHOLD: f64 = 1.20; // Rate gain that keeps slow start.
+pub(crate) const REVERT_THRESHOLD: f64 = 1.05; // Gain below which a trial reverts.
+pub(crate) const REVERT_HOLD: Duration = Duration::from_secs(5); // Pause after reverting.
+pub(crate) const GROWTH_DIVISOR: usize = 8; // Steady growth step is 1/8 of the window.
+pub(crate) const GROWTH_MIN_STEP: usize = 4; // Smallest growth step.
+pub(crate) const BATCH_EXPAND_DIVISOR: usize = 2; // Expand after 1/2 window of tiny completions.
+pub(crate) const TINY_SHARE_FACTOR: usize = 2; // Tiny completions dominate when twice their count reaches completed.
+pub(crate) const BUSY_NUMERATOR: usize = 9; // Busy when active slots reach 9/10 of the window.
+pub(crate) const BUSY_DENOMINATOR: usize = 10; // Busy denominator.
 
 pub(crate) struct Window {
     pub cap: usize,
@@ -38,7 +54,7 @@ impl Window {
         let now = Instant::now();
         Self {
             cap,
-            size: cap.min(32),
+            size: cap.min(WINDOW_INITIAL),
             frozen: None,
             start: now,
             hold: now,
@@ -58,7 +74,7 @@ impl Window {
     }
     pub fn set_cap(&mut self, cap: usize) {
         let desired = if self.size == self.cap {
-            cap.min(32).max(self.size)
+            cap.min(WINDOW_INITIAL).max(self.size)
         } else {
             self.size
         };
@@ -66,7 +82,9 @@ impl Window {
         self.cap = cap;
     }
     pub fn set_rate(&mut self, rate: Option<NonZeroU64>) {
-        let freeze = rate.map(|r| (r.get() / (256 * 1024)).clamp(4, 64) as usize);
+        let freeze = rate.map(|r| {
+            (r.get() / FREEZE_BYTES_PER_SLOT).clamp(FREEZE_MIN as u64, FREEZE_MAX as u64) as usize
+        });
         if self.frozen != freeze {
             *self = Self::new(self.cap);
             self.frozen = freeze;
@@ -92,7 +110,7 @@ impl Window {
             return;
         }
         self.batch_successes += 1;
-        if self.batch_successes >= self.size.div_ceil(2) {
+        if self.batch_successes >= self.size.div_ceil(BATCH_EXPAND_DIVISOR) {
             self.batch_successes = 0;
             self.increased_from = Some(self.size);
             self.size = self.size.saturating_mul(2).min(self.cap);
@@ -104,7 +122,7 @@ impl Window {
             return false;
         }
         self.assets = true;
-        self.size = self.size.max(64).min(self.cap);
+        self.size = self.size.max(ASSET_FLOOR).min(self.cap);
         self.start = Instant::now();
         self.previous = None;
         self.increased_from = None;
@@ -127,15 +145,15 @@ impl Window {
         let step = if self.slow_start {
             self.size
         } else {
-            4.max(self.size / 8)
+            GROWTH_MIN_STEP.max(self.size / GROWTH_DIVISOR)
         };
         self.size = (self.size + step).min(self.cap);
     }
     fn interval(&self) -> Duration {
-        if self.assets && self.slow_start && self.tiny >= 32 {
-            TINY_ASSET_INTERVAL
+        if self.assets && self.slow_start && self.tiny >= TINY_COMPLETION_THRESHOLD {
+            ASSET_TINY_INTERVAL
         } else {
-            STANDARD_INTERVAL
+            EVALUATION_INTERVAL
         }
     }
     pub fn evaluate(&mut self, active: usize, queued: bool) {
@@ -144,7 +162,7 @@ impl Window {
         if elapsed < self.interval() {
             return;
         }
-        let tiny = self.tiny > 0 && self.tiny * 2 >= self.completed;
+        let tiny = self.tiny > 0 && self.tiny * TINY_SHARE_FACTOR >= self.completed;
         let work = if tiny {
             self.tiny as f64
         } else {
@@ -172,26 +190,28 @@ impl Window {
         if now < self.hold {
             return;
         }
-        if failures >= 3.max(completed.div_ceil(20)) {
-            self.size = (self.size * 7 / 10).max(8).min(self.cap);
+        if failures >= FAILURE_MIN.max(completed.div_ceil(FAILURE_DIVISOR)) {
+            self.size = (self.size * SHRINK_NUMERATOR / SHRINK_DENOMINATOR)
+                .max(SHRINK_FLOOR)
+                .min(self.cap);
             self.increased_from = None;
             self.slow_start = false;
-            self.hold = now + FAILURE_HOLD;
+            self.hold = now + SHRINK_HOLD;
             return;
         }
         let Some((_, prior)) = previous.filter(|(unit, prior)| *unit == tiny && *prior > 0.) else {
             return;
         };
         let growth = rate / prior;
-        let busy = saturated || active * 10 >= self.size * 9;
+        let busy = saturated || active * BUSY_DENOMINATOR >= self.size * BUSY_NUMERATOR;
         self.slow_start &=
-            failures == 0 && (growth >= 1.20 || self.increased_from.is_none() && busy);
+            failures == 0 && (growth >= GROWTH_THRESHOLD || self.increased_from.is_none() && busy);
         if let Some(old) = self.increased_from.take()
-            && growth < 1.05
+            && growth < REVERT_THRESHOLD
         {
             self.slow_start = false;
             self.size = old.min(self.cap);
-            self.hold = now + SLOW_HOLD;
+            self.hold = now + REVERT_HOLD;
         } else if self.size < self.cap && failures == 0 && !isolated && (self.slow_start || busy) {
             self.increased_from = Some(self.size);
             self.grow();

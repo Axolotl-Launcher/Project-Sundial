@@ -53,7 +53,7 @@ export const PARAMETER_TOKENS: ReadonlySet<string> = new Set([
   "WORKERS", "PARALLEL", "SAMPLE", "SAMPLES", "PROBES", "HANDSHAKES", "RETRY",
   "RETRIES", "RECOVERIES", "ATTEMPTS", "RATE", "RATES", "SPEED", "SPEEDS",
   "SLOTS", "BUDGET", "CACHE", "FACTOR", "SCALE", "RATIO", "STEP", "DIVISOR",
-  "NUMERATOR", "MARGIN",
+  "NUMERATOR", "DENOMINATOR", "FLOOR", "MARGIN",
 ]);
 
 const DURATION_TYPES: ReadonlySet<string> = new Set([

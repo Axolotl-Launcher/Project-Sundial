@@ -18,14 +18,14 @@ const LATE_WINDOW: std::time::Duration = Duration::from_secs(2);
 /// Window tolerated with missing range samples.
 const MISSING_WINDOW: std::time::Duration = Duration::from_millis(1500);
 
-mod delayed;
+pub(crate) mod delayed;
 
-const GROUP: usize = 5;
-const QUICK: usize = 8;
-const KIB: u64 = 1024;
-const PAIR_MIN: u64 = 48 * KIB;
-const BURST: u64 = 320 * KIB;
-const FOURTH_SAMPLE: Duration = Duration::from_millis(1200);
+pub(crate) const GROUP: usize = 5;
+pub(crate) const QUICK: usize = 8;
+pub(crate) const KIB: u64 = 1024;
+pub(crate) const PAIR_MIN: u64 = 48 * KIB;
+pub(crate) const BURST: u64 = 320 * KIB;
+pub(crate) const FOURTH_SAMPLE: Duration = Duration::from_millis(1200);
 
 #[derive(Debug, PartialEq, Eq)]
 pub(super) enum Decision {

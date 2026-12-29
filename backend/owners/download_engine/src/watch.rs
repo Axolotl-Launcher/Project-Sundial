@@ -44,7 +44,7 @@ const STALL_GRACE: std::time::Duration = Duration::from_millis(1250);
 /// Time without progress before the tail of a transfer counts as stalled.
 const TAIL_STALL_GRACE: std::time::Duration = Duration::from_millis(750);
 
-const MIN_SAMPLES: usize = 4;
+pub(crate) const MIN_SAMPLES: usize = 4;
 
 #[derive(Default)]
 pub(crate) struct Rates {
@@ -229,8 +229,8 @@ fn can_save_time(left: f64, rate: f64, peer: f64) -> bool {
         && left / rate.max(1.) - left / peer > 0.65
 }
 
-const TICK: Duration = Duration::from_millis(250);
-const WINDOW: Duration = Duration::from_secs(3);
+pub(crate) const TICK: Duration = Duration::from_millis(250);
+pub(crate) const WINDOW: Duration = Duration::from_secs(3);
 
 #[derive(Default)]
 pub(crate) struct Signal {

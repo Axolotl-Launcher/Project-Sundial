@@ -51,5 +51,9 @@ here and the source module re-exports it under `#[cfg(test)]`.
 - A test that needs only a crate's public API lives under
   `tests/<workspace-relative crate path>/tests/` and is declared as a `[[test]]` target in
   `Cargo.toml`.
+- A policy test at `tests/tests/<name>.rs` is discovered automatically. One under
+  `tests/tests/policy/<name>.rs` is not, so declare it as a `[[test]]` target in
+  `tests/Cargo.toml` with `path = "tests/policy/<name>.rs"`. Name the file after
+  the rule it guards and keep helper modules in a directory named after the test.
 
 Split test files by module or scenario to stay within the 500-line code limit.

@@ -13,10 +13,10 @@ use url::Origin;
 /// Window before cached retry hints expire.
 const EXPIRY_WINDOW: std::time::Duration = Duration::from_secs(30);
 
-const RECOVERIES: usize = 3;
-const FIRST_BACKOFF_MS: u64 = 500;
-const COOLDOWN_JITTER_MS: u64 = 100;
-const WAIT_LIMIT: Duration = Duration::from_secs(30);
+pub(crate) const RECOVERIES: usize = 3;
+pub(crate) const FIRST_BACKOFF_MS: u64 = 500;
+pub(crate) const COOLDOWN_JITTER_MS: u64 = 100;
+pub(crate) const WAIT_LIMIT: Duration = Duration::from_secs(30);
 const TOO_MANY_REQUESTS: u16 = 429;
 const SERVICE_UNAVAILABLE: u16 = 503;
 

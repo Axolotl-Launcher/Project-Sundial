@@ -63,6 +63,7 @@ const RAW_DIALOG_SITES: ReadonlyMap<string, readonly string[]> = new Map([
 export const FILE_THRESHOLD_400 = 400;
 export const FILE_THRESHOLD_450 = 450;
 export const FILE_THRESHOLD_480 = 480;
+const QUALIFIER_SEPARATOR_LENGTH = 2;
 
 function scan(
   snapshot: RepositorySnapshot,
@@ -267,7 +268,8 @@ function functionRange(
 ): readonly [number, number] | undefined {
   const separator = qualifiedName.indexOf("::");
   const implementation = separator < 0 ? undefined : qualifiedName.slice(0, separator);
-  const name = separator < 0 ? qualifiedName : qualifiedName.slice(separator + 2);
+  const name =
+    separator < 0 ? qualifiedName : qualifiedName.slice(separator + QUALIFIER_SEPARATOR_LENGTH);
   const signature = new RegExp(`\\bfn\\s+${name}\\s*[(<]`);
   const implementations: (readonly [number, number])[] = [];
   if (implementation !== undefined) {

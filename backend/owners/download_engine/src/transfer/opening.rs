@@ -20,13 +20,13 @@ use crate::retry::Accepted;
 const PACE_STEP_FLOOR: std::time::Duration = Duration::from_millis(3);
 /// Pacing step budget for transfer openings.
 const PACE_STEP_BUDGET: std::time::Duration = Duration::from_millis(200);
-const FIRST: usize = 5;
-const SECOND: usize = 9;
-const PROBES: usize = 4;
+pub(crate) const FIRST: usize = 5;
+pub(crate) const SECOND: usize = 9;
+pub(crate) const PROBES: usize = 4;
 // Prepare the rest of the first probe group, then overlap two to three
 // round trips of TCP/TLS setup with one round trip for response headers.
-const INITIAL_HANDSHAKES: usize = PROBES - 1;
-const HANDSHAKES: usize = 10;
+pub(crate) const INITIAL_HANDSHAKES: usize = PROBES - 1;
+pub(crate) const HANDSHAKES: usize = 10;
 
 #[derive(Default)]
 pub(super) struct Origins(Shared<Origin, Window>);

@@ -244,7 +244,7 @@ fn narrow_guest_retries_keep_the_hosts_node_without_offering_a_picker() -> gpui:
     let app = TestAppContext::single();
     let (handle, view) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Light.install(cx);
-        axlauncher_ui::set_interface_locale("zh-TW", cx);
+        axlauncher_ui::set_interface_locale("zh-CN", cx);
         cx.set_reduce_motion(true);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| RootView::new(crate::Startup::from_snapshot(snapshot), window, cx))

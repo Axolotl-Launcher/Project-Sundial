@@ -11,7 +11,7 @@ const DELAYED_AFTER: std::time::Duration = Duration::from_secs(2);
 /// Minimum interval between delayed rechecks.
 const RECHECK_FLOOR: std::time::Duration = Duration::from_millis(600);
 
-const INTERVAL: Duration = Duration::from_millis(900);
+pub(crate) const INTERVAL: Duration = Duration::from_millis(900);
 
 #[derive(Clone, Copy)]
 pub(super) struct Baseline {

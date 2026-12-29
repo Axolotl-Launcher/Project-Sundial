@@ -19,9 +19,9 @@ const SETTLE_TIME: std::time::Duration = Duration::from_secs(3);
 /// Minimum delay before the next ramp probe.
 const PROBE_MIN_DELAY: std::time::Duration = Duration::from_secs(1);
 
-const INITIAL: usize = 8;
-const TRIAL: usize = 16;
-const SAMPLE: Duration = Duration::from_millis(300);
+pub(crate) const INITIAL: usize = 8;
+pub(crate) const TRIAL: usize = 16;
+pub(crate) const SAMPLE: Duration = Duration::from_millis(300);
 const MIB: f64 = 1024. * 1024.;
 
 pub(super) struct Ramp {
