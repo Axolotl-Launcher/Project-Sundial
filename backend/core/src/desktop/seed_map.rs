@@ -92,6 +92,16 @@ impl Renderer {
         self.0.loot(&root.0, world, marker, container).await
     }
 
+    pub async fn loot_many(
+        &self,
+        root: &DataRoot,
+        world: World,
+        marker: Marker,
+        containers: &[Container],
+    ) -> Vec<Result<Loot, String>> {
+        self.0.loot_many(&root.0, world, marker, containers).await
+    }
+
     pub async fn structures_in(
         &self,
         root: &DataRoot,

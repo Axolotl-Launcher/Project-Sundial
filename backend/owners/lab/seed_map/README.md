@@ -58,7 +58,9 @@ in the preview, list and map. Allay markers identify spawn sites. The number
 of allays in each group can vary.
 
 A container carries fixed contents or a table and an unsigned decimal loot
-seed. Each loot call has its own random state. The inspector flags estimates
+seed. The loot tab and area search send up to 64 named rolls per request.
+Each roll has its own random state. Fixed inventories bypass the worker and
+stay in the original order with their container IDs. The inspector flags estimates
 when earlier features consumed an unknown number of random draws. Loot is
 summarized before inventory splitting and shuffling. Empty containers,
 spawners and vaults are separate points. Opening a vault depends on gameplay.

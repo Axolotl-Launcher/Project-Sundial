@@ -167,6 +167,10 @@ int axl_dispatch(double id, const char *op, const cJSON *command, uint64_t seed,
     if (!strcmp(op, "profile")) return profile(id, mc);
     if (!strcmp(op, "ores")) return ores(id, command, seed, mc, flags, dimension);
     if (!strcmp(op, "loot")) return loot(id, command, mc);
+    if (!strcmp(op, "loot_batch")) {
+        cJSON *result = axl_named_loot_batch(cJSON_GetObjectItem(command, "rolls"), mc);
+        return result && send_result(id, result);
+    }
     if (!strcmp(op, "underground")) return underground(id, command, seed, mc, flags, dimension);
     if (!strcmp(op, "biome")) return biome(id, command, seed, mc, flags, dimension);
     if (!strcmp(op, "chunk")) return chunk(id, command, seed, mc, flags, dimension);

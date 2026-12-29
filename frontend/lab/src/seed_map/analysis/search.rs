@@ -79,13 +79,10 @@ async fn read(source: Source, marker: Marker, budget: usize) -> Result<Read, Str
         .take(budget)
         .cloned()
         .collect::<Vec<_>>();
-    let mut loot = Vec::with_capacity(inside.len());
-    for chest in inside {
-        let result = renderer
-            .loot(&source.root, source.world, marker, &chest)
-            .await;
-        loot.push((chest, result));
-    }
+    let rolls = renderer
+        .loot_many(&source.root, source.world, marker, &inside)
+        .await;
+    let loot = inside.into_iter().zip(rolls).collect();
     Ok(Read { insight, loot })
 }
 

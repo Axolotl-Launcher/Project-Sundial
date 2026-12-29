@@ -38,6 +38,7 @@ impl Inspector {
             return;
         }
         self.hover = hit;
+        self.loot.preview_job = None;
         if let Some(Target::Container(id)) = target {
             self.preview_loot(id, cx);
         }
@@ -59,16 +60,15 @@ impl Inspector {
             root,
             world,
             marker: self.marker,
-            wanted: vec![container],
+            missing: vec![container],
             cached: vec![(id, None)],
         };
         let job = cx.background_spawn(fetch(request));
-        cx.spawn(async move |view, cx| {
+        self.loot.preview_job = Some(cx.spawn(async move |view, cx| {
             let results = job.await;
             let update = view.update(cx, |panel, cx| panel.hover_loaded(results, cx));
             update.unwrap_or_else(|error| tracing::debug!(%error, "Structure inspector closed"));
-        })
-        .detach();
+        }));
     }
 
     fn hover_loaded(

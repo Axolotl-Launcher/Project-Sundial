@@ -169,9 +169,13 @@ fn archaeology(
             .count(),
         20
     );
-    for c in layout.insight.containers() {
+    let containers = layout.insight.containers().cloned().collect::<Vec<_>>();
+    let group = run(renderer.loot_many(data, world, marker, &containers));
+    assert_eq!(group.len(), containers.len());
+    for (c, batched) in containers.iter().zip(group) {
         assert_eq!(c.kind, ContainerKind::SuspiciousGravel);
         let loot = run(renderer.loot(data, world, marker, c)).unwrap();
+        assert_eq!(batched.as_ref().unwrap(), &loot, "container {}", c.id);
         assert!(loot.supported && !loot.estimated && !loot.truncated);
         assert_eq!(loot.items.len(), 1);
         assert_eq!(loot.items[0].count, 1);

@@ -34,6 +34,8 @@ pub(super) struct LootPanel {
     failed: bool,
     copied: bool,
     generation: u64,
+    job: Option<axlauncher_ui::Task<()>>,
+    preview_job: Option<axlauncher_ui::Task<()>>,
 }
 
 /// The displayed result; with all containers, each item remembers its source.
@@ -58,7 +60,7 @@ struct Request {
     root: DataRoot,
     world: World,
     marker: Marker,
-    wanted: Vec<Container>,
+    missing: Vec<Container>,
     cached: Vec<(u32, Option<Loot>)>,
 }
 
@@ -70,18 +72,33 @@ struct Reply {
 
 async fn fetch(request: Request) -> Result<Vec<(u32, Loot)>, String> {
     let renderer = Renderer::acquire(0).map_err(|error| format!("{error:?}"))?;
-    let mut results = Vec::new();
-    for (container, (id, cached)) in request.wanted.iter().zip(request.cached) {
-        let loot = match cached {
-            Some(loot) => loot,
-            None => {
-                let (root, world, marker) = (&request.root, request.world, request.marker);
-                renderer.loot(root, world, marker, container).await?
-            }
-        };
-        results.push((id, loot));
-    }
-    Ok(results)
+    let fresh = renderer
+        .loot_many(
+            &request.root,
+            request.world,
+            request.marker,
+            &request.missing,
+        )
+        .await;
+    restore_order(request.cached, fresh)
+}
+
+/// Preserve the inspector's container order even when only a subset was fetched.
+fn restore_order(
+    cached: Vec<(u32, Option<Loot>)>,
+    fresh: Vec<Result<Loot, String>>,
+) -> Result<Vec<(u32, Loot)>, String> {
+    let mut fresh = fresh.into_iter();
+    cached
+        .into_iter()
+        .map(|(id, cached)| {
+            let loot = match cached {
+                Some(loot) => loot,
+                None => fresh.next().ok_or("Missing inventory result")??,
+            };
+            Ok((id, loot))
+        })
+        .collect()
 }
 
 fn combine(results: &[(u32, Loot)]) -> Shown {
@@ -200,9 +217,14 @@ impl Inspector {
 
     /// Fetches the chosen loot off the UI thread; a newer choice discards older replies.
     pub(super) fn load_loot(&mut self, cx: &mut Context<'_, Self>) {
-        if self.tab != Tab::Loot || self.containers().next().is_none() || self.source.is_none() {
+        self.loot.job = None;
+        self.loot.busy = false;
+        if self.tab != Tab::Loot || self.containers().next().is_none() {
             return;
         }
+        let Some((root, world)) = self.source.clone() else {
+            return;
+        };
         self.loot.generation += 1;
         self.loot.busy = true;
         self.loot.failed = false;
@@ -218,20 +240,33 @@ impl Inspector {
             .iter()
             .map(|container| (container.id, self.loot.cache.get(&container.id).cloned()))
             .collect::<Vec<_>>();
-        let Some((root, world)) = self.source.clone() else {
-            return;
-        };
+        let missing = wanted
+            .into_iter()
+            .filter(|c| !self.loot.cache.contains_key(&c.id))
+            .collect::<Vec<_>>();
         let marker = self.marker;
         let generation = self.loot.generation;
+        if missing.is_empty() {
+            let results = restore_order(cached, Vec::new());
+            self.loot_loaded(
+                Reply {
+                    generation,
+                    all,
+                    results,
+                },
+                cx,
+            );
+            return;
+        }
         let request = Request {
             root,
             world,
             marker,
-            wanted,
+            missing,
             cached,
         };
         let job = cx.background_spawn(fetch(request));
-        cx.spawn(async move |view, cx| {
+        self.loot.job = Some(cx.spawn(async move |view, cx| {
             let reply = Reply {
                 generation,
                 all,
@@ -239,8 +274,8 @@ impl Inspector {
             };
             view.update(cx, |panel, cx| panel.loot_loaded(reply, cx))
                 .unwrap_or_else(|error| tracing::debug!(%error, "Structure inspector closed"));
-        })
-        .detach();
+        }));
+        cx.notify();
     }
 
     fn loot_loaded(&mut self, reply: Reply, cx: &mut Context<'_, Self>) {
@@ -309,3 +344,7 @@ impl Inspector {
         self.inputs.items.read(cx).clone()
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/frontend/lab/src/seed_map/details/loot.rs"]
+mod tests;

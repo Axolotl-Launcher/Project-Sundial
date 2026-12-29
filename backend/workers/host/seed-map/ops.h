@@ -9,6 +9,7 @@
 
 int send_frame(const char *json);
 int number(const cJSON *command, const char *name);
+cJSON *axl_named_loot_batch(const cJSON *rolls, int mc);
 
 /* Answers one named request with an {"Event":{"reply":{"result":...}}} frame. */
 int axl_dispatch(double id, const char *op, const cJSON *command, uint64_t seed, int mc, int flags,
