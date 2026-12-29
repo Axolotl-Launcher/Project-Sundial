@@ -2,7 +2,9 @@ use axlauncher_storage::GameLayout;
 use std::fs;
 use std::io::{Cursor, Write};
 use std::process::Command;
+use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Notify;
 
 use axlauncher_install::loader::check_files;
 use axlauncher_launch::Target;
@@ -79,10 +81,18 @@ impl Fixture {
     }
 
     async fn install(&self, cancel: &Cancellation) -> Result<LoaderInstalled, LoaderInstallError> {
+        self.install_with(&Offline, cancel).await
+    }
+
+    async fn install_with<N: Network>(
+        &self,
+        network: &N,
+        cancel: &Cancellation,
+    ) -> Result<LoaderInstalled, LoaderInstallError> {
         let _lock = self.game.lock(GameAccess::Install).unwrap();
         InstallRequest {
-            network: &Offline,
-            downloader: &axlauncher_download_engine::Direct(&Offline),
+            network,
+            downloader: &axlauncher_download_engine::Direct(network),
             loader: self,
             java: self,
             game_root: &self.game,
@@ -144,6 +154,17 @@ struct Offline;
 impl Network for Offline {
     async fn fetch(&self, url: &str) -> Result<Vec<u8>, FetchError> {
         panic!("unexpected fixture network request: {url}");
+    }
+}
+
+struct Stalled {
+    started: Arc<Notify>,
+}
+
+impl Network for Stalled {
+    async fn fetch(&self, _: &str) -> Result<Vec<u8>, FetchError> {
+        self.started.notify_one();
+        std::future::pending().await
     }
 }
 
@@ -237,4 +258,25 @@ fn cancelling_waits_for_java_before_returning_and_keeps_the_incomplete_marker() 
             .unwrap()
     );
     assert!(fixture.game.lock(GameAccess::Launch).is_ok());
+}
+
+#[test]
+fn cancelling_while_metadata_is_stalled_settles_and_releases_the_game_lock() {
+    let fixture = Fixture::new();
+    fs::remove_file(fixture.game.version_path(VANILLA, VersionPath::Document)).unwrap();
+    run(async {
+        let started = Arc::new(Notify::new());
+        let network = Stalled {
+            started: started.clone(),
+        };
+        let cancel = Cancellation::default();
+        let install = fixture.install_with(&network, &cancel);
+        let watcher = async {
+            started.notified().await;
+            cancel.cancel();
+        };
+        let (result, ()) = tokio::join!(install, watcher);
+        assert!(matches!(result, Err(LoaderInstallError::Cancelled)));
+        assert!(fixture.game.lock(GameAccess::Install).is_ok());
+    });
 }

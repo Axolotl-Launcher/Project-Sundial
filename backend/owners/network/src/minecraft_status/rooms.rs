@@ -92,12 +92,13 @@ async fn resolve(
     public_nodes(addresses, port)
 }
 
-fn client(host: &str, addresses: &[SocketAddr]) -> reqwest::ClientBuilder {
-    Client::builder()
+fn client(host: &str, addresses: &[SocketAddr]) -> Result<reqwest::ClientBuilder, ProbeFailure> {
+    let builder = Client::builder()
         .no_proxy()
         .resolve_to_addrs(host, addresses)
         .redirect(Policy::none())
-        .timeout(LIMIT)
+        .timeout(LIMIT);
+    crate::tls::builder(builder).map_err(|_| ProbeFailure::Connection)
 }
 
 async fn bounded(mut response: reqwest::Response, limit: usize) -> Option<Vec<u8>> {
@@ -185,7 +186,7 @@ impl NodeProber {
     async fn get(&self, url: Url) -> Result<reqwest::Response, ProbeFailure> {
         let addresses = self.addresses(&url).await?;
         let host = url.host_str().ok_or(ProbeFailure::Invalid)?;
-        client(host, &addresses)
+        client(host, &addresses)?
             .build()
             .map_err(|_| ProbeFailure::Connection)?
             .get(url)

@@ -31,12 +31,14 @@ impl AuthHttp {
     pub fn desktop(dns: super::DnsResolution) -> Result<Self, TransportError> {
         let resolver = super::dns::DohResolver::new(super::DohConfig::for_resolution(dns))
             .map_err(|_| TransportError::Unavailable)?;
-        reqwest::Client::builder()
+        let builder = reqwest::Client::builder()
             .dns_resolver(std::sync::Arc::new(resolver))
             .https_only(true)
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(TIMEOUT)
+            .timeout(TIMEOUT);
+        super::tls::builder(builder)
+            .map_err(|_| TransportError::Unavailable)?
             .build()
             .map(|client| Self {
                 client,

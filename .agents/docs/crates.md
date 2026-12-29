@@ -98,9 +98,9 @@ validation.
 
 ## Download protocol behavior
 
-Admission lanes and request limits, size profiles and range splitting, source
-selection and recovery, and name resolution for the download engine live in
-[download protocol behavior](download-protocol.md).
+TLS trust, admission lanes and request limits, size profiles and range
+splitting, source selection and recovery, and name resolution for the download
+engine live in [download protocol behavior](download-protocol.md).
 
 ## Workspace inventory
 

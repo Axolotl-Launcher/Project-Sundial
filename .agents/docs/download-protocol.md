@@ -69,6 +69,13 @@ changing a number in this document.
 | `BUSY_NUMERATOR` | 9 |
 | `BUSY_DENOMINATOR` | 10 |
 
+### TLS trust
+Outbound HTTPS clients load the installed native roots once through
+`rustls-native-certs` and verify certificates with rustls WebPKI using only
+those roots. They do not run the platform chain builder's online revocation
+retrieval, so validation cannot block a runtime poller or delay cancellation.
+Handshake probes use the same trust anchors.
+
 ### Admission and limits
 
 Core submits desktop file jobs to the shared engine. `DownloadPurpose` selects
