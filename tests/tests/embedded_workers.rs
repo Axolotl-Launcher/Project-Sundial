@@ -8,6 +8,8 @@ use axlauncher_storage::{DataDir, DataPath, WorkerLibrary};
 use axlauncher_worker::{Image, Images, Service, WorkerKind};
 #[path = "embedded_workers/accounts.rs"]
 mod accounts;
+#[path = "embedded_workers/discovery.rs"]
+mod discovery;
 #[path = "embedded_workers/jigsaw.rs"]
 mod jigsaw;
 #[path = "embedded_workers/landmarks.rs"]
@@ -142,6 +144,7 @@ fn assert_seed_map(fixture: &Fixture) {
         assert_eq!(tile.pixels.len(), (TILE_SIZE * TILE_SIZE * 4) as usize);
     }
     assert_seed_features(&renderer, &data);
+    discovery::strongholds(&renderer, &data);
     assert_city_models(&renderer, &data);
     jigsaw::verify(&renderer, &data);
     landmarks::verify(&renderer, &data);

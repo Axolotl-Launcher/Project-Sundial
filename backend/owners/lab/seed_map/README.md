@@ -9,6 +9,12 @@ owns template selection, placement, building counts, points of interest and
 loot seeds. The Rust owner applies template colors to those placements on
 demand. Map footprints and area searches skip block assembly.
 
+Stronghold markers cover all 128 starts from Java 1.9 and all three on
+earlier supported releases. Each worker remembers the last world's resolved
+positions, including its version and biome size. Before 1.19.3 the biome search
+also advances the ring generator, so the worker resolves those rings in order.
+Newer releases can skip biome searches outside the requested region.
+
 Java 26.4 worlds (data version 5136) use the engine's `MC_26_4` rules.
 The 81 non-jigsaw templates share the 26.3 pack because only their data
 version changed. The map and loot inspector use the selected release's
