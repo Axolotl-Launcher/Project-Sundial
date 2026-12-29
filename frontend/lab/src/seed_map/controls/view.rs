@@ -23,7 +23,7 @@ pub(super) fn scale_text(scale: f64) -> String {
 }
 
 impl SeedMap {
-    fn header(&self, cx: &Context<'_, Self>) -> AnyElement {
+    fn subtitle(&self, cx: &App) -> impl IntoElement {
         let version = self
             .version
             .read(cx)
@@ -36,6 +36,20 @@ impl SeedMap {
             tr(cx, "seed-map.edition.java")
         };
         let dimension = dimension_label(self.dimension, cx);
+        let muted = cx.theme().muted_foreground;
+        h_flex()
+            .items_center()
+            .gap_1()
+            .child(Label::new(edition).text_xs().text_color(muted))
+            .child(code_tag("seed-map-version", version, cx))
+            .child(
+                Label::new(format!("· {dimension}"))
+                    .text_xs()
+                    .text_color(muted),
+            )
+    }
+
+    fn header(&self, cx: &Context<'_, Self>) -> AnyElement {
         let scale = tr(cx, "seed-map.map-scale").replace("{scale}", &scale_text(self.camera.scale));
         let badge = tag("map-scale", TagKind::Neutral, scale, cx);
         let info = square_icon_button(
@@ -59,22 +73,7 @@ impl SeedMap {
                             .text_xl()
                             .font_weight(axlauncher_ui::FontWeight::BOLD),
                     )
-                    .child(
-                        h_flex()
-                            .items_center()
-                            .gap_1()
-                            .child(
-                                Label::new(edition)
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground),
-                            )
-                            .child(code_tag("seed-map-version", version, cx))
-                            .child(
-                                Label::new(format!("· {dimension}"))
-                                    .text_xs()
-                                    .text_color(cx.theme().muted_foreground),
-                            ),
-                    ),
+                    .child(self.subtitle(cx)),
             )
             .child(
                 h_flex()
