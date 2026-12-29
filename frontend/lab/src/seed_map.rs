@@ -11,6 +11,8 @@ mod biome_panel;
 mod biomes;
 #[path = "seed_map/canvas/camera.rs"]
 mod camera;
+#[path = "seed_map/navigation/coordinates.rs"]
+mod coordinates;
 mod details;
 mod features;
 #[path = "seed_map/navigation/gestures.rs"]
@@ -108,6 +110,7 @@ pub(super) struct SeedMap {
     contours: bool,
     seed: Entity<InputState>,
     coordinates: [Entity<InputState>; 2],
+    destination: Option<Dimension>,
     version: Entity<SelectState<Vec<&'static str>>>,
     edition: Picker<Edition>,
     depth: Picker<i32>,
@@ -210,9 +213,6 @@ impl SeedMap {
     }
 
     pub(super) fn new(window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
-        let marker_name = cx.new(|cx| {
-            InputState::new(window, cx).placeholder(crate::i18n::tr(cx, "seed-map.marker-name"))
-        });
         Self {
             root: None,
             highlight: biome_panel::Highlight::default(),
@@ -223,7 +223,7 @@ impl SeedMap {
             seed_source: None,
             seed_label: None,
             notice: None,
-            marker_name,
+            marker_name: Self::marker_field(window, cx),
             marker_color: journal::MARKER_COLORS[0],
             drafting: false,
             layers: features::default_layers(),
@@ -233,8 +233,9 @@ impl SeedMap {
             details: None,
             terrain: true,
             contours: false,
-            seed: Self::field("10292992", window, cx),
-            coordinates: [Self::field("0", window, cx), Self::field("0", window, cx)],
+            seed: Self::seed_field(window, cx),
+            coordinates: std::array::from_fn(|_| Self::coordinate_field(window, cx)),
+            destination: None,
             version: Self::version_picker(window, cx),
             edition: Self::edition_picker(window, cx),
             depth: Self::depth_picker(window, cx),
@@ -329,8 +330,8 @@ impl SeedMap {
     fn generate(&mut self, cx: &mut Context<'_, Self>) {
         self.fit_dimension(cx);
         self.fit_mode(cx);
-        let (world, center) = match self.request(cx) {
-            Ok(request) => request,
+        let world = match self.configured_world(self.dimension, cx) {
+            Ok(world) => world,
             Err(error) => {
                 self.error = Some(error);
                 self.tiles.stop();
@@ -343,6 +344,11 @@ impl SeedMap {
             cx.notify();
             return;
         }
+        self.activate_world(world, cx);
+        self.refresh(cx);
+    }
+
+    fn activate_world(&mut self, world: World, cx: &mut Context<'_, Self>) {
         let previous = self.world;
         let new_seed = !previous.is_some_and(|old| old.same_seed(world));
         if previous != Some(world) {
@@ -353,11 +359,13 @@ impl SeedMap {
         }
         self.record_generated_seed(new_seed, cx);
         self.load_profile(cx);
-        self.error = None;
-        self.motion = None;
-        self.camera.move_to(center.map(f64::from));
+        if self.root.is_some() {
+            self.error = None;
+        }
+        if !previous.is_some_and(|old| old.same_ores(world)) {
+            self.motion = None;
+        }
         self.apply_tint(cx);
-        self.refresh(cx);
     }
     fn invalidate(&mut self, world: World, cx: &mut App) {
         let same_map = self.world.is_some_and(|old| old.same_map(world));

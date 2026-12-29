@@ -24,12 +24,22 @@ const LABELS_WIDTH: f32 = 840.;
 const DIMENSION_LABELS_WIDTH: f32 = 698.;
 
 fn group(label: &'static str, control: impl IntoElement, cx: &App) -> Div {
+    titled_group(label, tr(cx, label), control, cx)
+}
+
+fn titled_group(
+    id: &'static str,
+    title: impl Into<axlauncher_ui::SharedString>,
+    control: impl IntoElement,
+    cx: &App,
+) -> Div {
     v_flex()
         .min_w_0()
         .gap(px(5.))
         .child(
-            Label::new(tr(cx, label))
-                .id(label)
+            Label::new(title)
+                .id(id)
+                .truncate()
                 .text_xs()
                 .font_weight(axlauncher_ui::FontWeight::BOLD)
                 .text_color(cx.theme().muted_foreground),
@@ -202,15 +212,20 @@ impl SeedMap {
 
     fn coordinate_row(&self, cx: &Context<'_, Self>) -> AnyElement {
         let [east, south] = &self.coordinates;
-        let field = |state, axis: &'static str| {
-            div().flex_1().min_w_0().child(
-                text_input(state, false, cx)
-                    .id(axis)
-                    .aria_label(axis)
-                    .prefix(axis_prefix(axis, cx))
-                    .h(px(ROW_HEIGHT))
-                    .w_full(),
-            )
+        let field = |state, axis: &'static str, id: &'static str| {
+            div()
+                .id(id)
+                .flex_1()
+                .min_w_0()
+                .tooltip(|w, cx| quiet_tooltip(tr(cx, "seed-map.coordinate-hint"), w, cx))
+                .child(
+                    text_input(state, false, cx)
+                        .id(axis)
+                        .aria_label(axis)
+                        .prefix(axis_prefix(axis, cx))
+                        .h(px(ROW_HEIGHT))
+                        .w_full(),
+                )
         };
         let label = tr(cx, "seed-map.go");
         let go = if self.split.width() < 630. {
@@ -221,17 +236,21 @@ impl SeedMap {
                 .label(label)
         }
         .h(px(ROW_HEIGHT))
-        .on_click(cx.listener(|this, _, _, cx| this.go_to_coordinates(cx)));
+        .on_click(cx.listener(|this, _, window, cx| this.go_to_coordinates(window, cx)));
         h_flex()
             .w_full()
             .gap_2()
-            .child(field(east, "X"))
-            .child(field(south, "Z"))
+            .child(field(east, "X", "map-axis-x"))
+            .child(field(south, "Z", "map-axis-z"))
             .child(go)
             .into_any_element()
     }
 
     fn secondary_row(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let mut title = tr(cx, "seed-map.coordinates").to_owned();
+        if let Some(dimension) = self.destination.filter(|d| *d != self.dimension) {
+            title = format!("{title} · {}", dimension_label(dimension, cx));
+        }
         let depth_width = if self.split.width() < LABELS_WIDTH {
             146.
         } else {
@@ -247,7 +266,7 @@ impl SeedMap {
             .items_end()
             .child(group("seed-map.dimension", self.dimension_switch(cx), cx).flex_shrink_0())
             .child(
-                group("seed-map.coordinates", self.coordinate_row(cx), cx)
+                titled_group("seed-map.coordinates", title, self.coordinate_row(cx), cx)
                     .flex_1()
                     .min_w_0(),
             )

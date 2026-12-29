@@ -286,16 +286,6 @@ impl SeedMap {
         cx.stop_propagation();
         cx.notify();
     }
-
-    /// Centers the typed coordinates and selects that point.
-    pub(super) fn go_to_coordinates(&mut self, cx: &mut Context<'_, Self>) {
-        self.generate(cx);
-        if self.error.is_some() {
-            return;
-        }
-        self.clear_selection();
-        self.pin = Some(self.camera.center.map(|v| v.round() as i32));
-    }
 }
 
 #[cfg(test)]

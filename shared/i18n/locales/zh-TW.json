@@ -1759,6 +1759,8 @@
   "seed-map.ruler-start": "選擇測量起點",
   "seed-map.ruler-end": "選擇測量終點",
   "seed-map.cursor-chunk": "區塊 {x}, {z}",
+  "seed-map.coordinate-hint": "可在任一欄貼上 X、Z 或 X、Y、Z，也支援 F3+C 和 /tp。按 Enter 前往。",
+  "seed-map.coordinate-invalid": "請輸入 −30,000,000 到 30,000,000 之間的絕對 X、Z 座標，或貼上 F3+C 複製的指令。",
   "seed-map.jigsaw.buildings": "職業建築",
   "seed-map.jigsaw.chamber": "試煉室",
   "seed-map.jigsaw.chest": "儲物箱",

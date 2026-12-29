@@ -121,10 +121,8 @@ impl Camera {
     }
 }
 impl SeedMap {
-    pub(super) fn sync_center(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let [east, south] = &self.coordinates;
-        let [x, z] = self.camera.center.map(|n| n.round().to_string());
-        east.update(cx, |field, cx| field.set_value(x, window, cx));
-        south.update(cx, |field, cx| field.set_value(z, window, cx));
+    pub(super) fn sync_center(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.destination = None;
+        self.set_coordinates(self.camera.center.map(|n| n.round() as i32), window, cx);
     }
 }
