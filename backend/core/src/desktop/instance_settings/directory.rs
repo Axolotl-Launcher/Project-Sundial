@@ -15,7 +15,7 @@ use crate::desktop::instance_model::{
 use crate::desktop::instance_pipeline::{InstanceCommandError, edit_error, submit};
 
 const DIRECTORY_READ: CallbackOptions =
-    CallbackOptions::new("instance-directory-read", 0, Duration::from_secs(30));
+    CallbackOptions::new("instance-directory-read", 0, DIRECTORY_READ_TIMEOUT);
 
 #[path = "artwork.rs"]
 mod artwork;
@@ -30,6 +30,10 @@ pub use wallpaper::{WallpaperCover, download_wallpaper, save_wallpaper};
 #[path = "browser.rs"]
 mod browser;
 pub use browser::{BrowseError, BrowserItem, FolderLocation};
+
+/// Timeout for reading an instance directory.
+const DIRECTORY_READ_TIMEOUT: std::time::Duration = Duration::from_secs(30);
+
 #[path = "screenshots.rs"]
 pub mod screenshots;
 
@@ -73,6 +77,8 @@ pub struct InstanceReadError(#[from] SchedulerError);
 struct DirectoryRead<T>(T);
 
 impl<T: Send + Sync + 'static> EventPayload for DirectoryRead<T> {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;

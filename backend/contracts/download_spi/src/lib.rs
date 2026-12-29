@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha512};
 use url::Url;
 
+/// Scheme prefix for CurseForge file URLs.
+const FILES_URL_SCHEME: &str = "https://";
+
 pub const DEFAULT_CONCURRENCY: usize = 256;
 pub const DEFAULT_FILE_CONNECTIONS: usize = 64;
 
@@ -164,7 +167,7 @@ impl PackOrigins {
         }
         let encoded: String = url::form_urlencoded::byte_serialize(name.as_bytes()).collect();
         Url::parse(&format!(
-            "https://{}/files/{}/{}/{}",
+            "{FILES_URL_SCHEME}{}/files/{}/{}/{}",
             Self::CURSEFORGE_EDGE,
             id / FILES_PER_DIRECTORY,
             id % FILES_PER_DIRECTORY,

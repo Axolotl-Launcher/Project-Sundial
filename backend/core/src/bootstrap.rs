@@ -23,6 +23,9 @@ use super::modpacks::ModpackClient;
 use super::settings::{SettingsClient, SettingsOriginView, SettingsSnapshot, WorkspaceAction};
 use super::workspace_relocation::WorkspaceRelocationClient;
 
+/// Timeout for loading the launcher data root.
+const LOAD_DATA_ROOT_TIMEOUT: std::time::Duration = Duration::from_secs(30);
+
 #[path = "desktop/bootstrap/maintenance.rs"]
 mod maintenance;
 
@@ -184,6 +187,8 @@ pub enum DataRootError {
 }
 
 impl EventPayload for DataRootRequest {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
@@ -199,7 +204,7 @@ pub fn load_data_root(
     let worker = events.clone();
     events.query(
         EventEnvelope::new(scope, EventOrigin::User, request),
-        CallbackOptions::new("load-data-root", 0, Duration::from_secs(30)),
+        CallbackOptions::new("load-data-root", 0, LOAD_DATA_ROOT_TIMEOUT),
         move |request| async move {
             tokio::task::spawn_blocking(move || read_data_root(request, &worker))
                 .await

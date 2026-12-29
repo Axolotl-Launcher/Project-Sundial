@@ -53,11 +53,20 @@ jobs:
       - name: Type-check scripts
         run: pnpm tsc
 
+      - name: Check parameter registry
+        run: pnpm config:check
+
+      - name: Check launcher versions
+        run: pnpm version:check
+
       - name: Lint scripts
         run: pnpm eslint
 
       - name: Test scripts
         run: pnpm test:scripts
+
+      - name: Check quality ratchets
+        run: pnpm ratchet:check
 
   dependencies:
     name: Rust dependency policy
@@ -73,7 +82,7 @@ jobs:
         run: rustup toolchain install --profile minimal
 
       - name: Install dependency checks
-        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2.91.8
         with:
           tool: cargo-shear@1.14.1, cargo-deny@0.22.0
 

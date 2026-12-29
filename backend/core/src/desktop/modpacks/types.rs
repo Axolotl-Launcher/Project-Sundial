@@ -275,6 +275,8 @@ impl ModpackInstallResult {
 }
 
 impl EventPayload for ModpackInstallTerminal {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::WITH_HANDLE_HOOKS;
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Completed;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;

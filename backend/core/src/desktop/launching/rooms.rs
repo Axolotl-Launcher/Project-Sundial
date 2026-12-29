@@ -91,10 +91,10 @@ pub fn start(
     let mut attempt = Attempt::begin(events, matches!(request, Request::Probe))?;
     let runtime = events.runtime();
     let task = move || {
-        let result = runtime.block_on(attempt.run(request, accounts.as_deref()));
+        let result = runtime.drive_owner_work(attempt.run(request, accounts.as_deref()));
         attempt.finish(result);
     };
-    drop(events.runtime().0.spawn_blocking(task));
+    drop(events.runtime().spawn_blocking(task));
     Ok(())
 }
 
@@ -136,7 +136,10 @@ impl Attempt {
         if self.canceled() {
             return Ok(());
         }
-        let client = self.prepare_client(&request, accounts).await?;
+        let client = match self.prepare_client(&request, accounts).await {
+            Err(Failure::Interrupted) if self.canceled() => return Ok(()),
+            result => result?,
+        };
         let publishing = matches!(request, Request::HostSakura { .. });
         let opening = self
             .connect(&request, OPEN_TIMEOUT, || {

@@ -83,8 +83,8 @@ impl AccountsPanel {
             return;
         };
         let runtime = self.events.runtime();
-        let job =
-            cx.background_spawn(async move { Skin::online(request.load(&runtime)?, id.id()) });
+        let job = cx
+            .background_spawn(async move { Skin::online(request.load(&runtime).await?, id.id()) });
         let lookup = cx.spawn(async move |view, cx| {
             let skin = job.await.ok();
             view.update(cx, |panel, cx| panel.show_portrait(id, skin.as_ref(), cx))

@@ -278,6 +278,7 @@ fn callback_failures(bus: &EventBus) -> Vec<crate::CallbackFailure> {
 struct RedactionFixture(&'static str);
 
 impl EventPayload for RedactionFixture {
+    const PROCESSORS: crate::EventProcessors<Self> = crate::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Account;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = NonZeroU16::MIN;

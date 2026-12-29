@@ -14,6 +14,9 @@ use crate::desktop::DesktopRuntime;
 pub use axlauncher_accounts::model::{SavedSkin, SkinEdit, Wardrobe};
 use futures::{StreamExt, stream};
 
+/// Origin of the Mojang session server.
+const SESSION_SERVER_ORIGIN: &str = "https://sessionserver.mojang.com";
+
 pub fn read_skin(path: &std::path::Path) -> std::io::Result<Vec<u8>> {
     use std::io::Read;
     let mut bytes = Vec::new();
@@ -49,7 +52,7 @@ impl SkinRequest {
         let profile = account.id().uuid();
         let root = match account.id() {
             AccountId::Offline(_) => return None,
-            AccountId::Microsoft(_) => "https://sessionserver.mojang.com".to_owned(),
+            AccountId::Microsoft(_) => SESSION_SERVER_ORIGIN.to_owned(),
             AccountId::Yggdrasil { .. } => {
                 format!(
                     "{}/sessionserver",
@@ -65,21 +68,24 @@ impl SkinRequest {
         Some(Self { profile, endpoint })
     }
 
-    pub fn capes(
+    pub async fn capes(
         self,
         runtime: &DesktopRuntime,
-        service: &DesktopAccounts,
+        service: std::sync::Arc<DesktopAccounts>,
         key: AccountKey,
         proxy: Option<SignInProxy>,
     ) -> Result<Vec<CapeTexture>, String> {
-        runtime.block_on(async {
-            let capes = service.capes(key, proxy).await?;
-            let client = MetadataHttp::desktop(crate::BRAND_NAME).map_err(|_| "cape client")?;
-            let requests = capes
-                .into_iter()
-                .map(|cape| self.cape_texture(&client, cape));
-            Ok(stream::iter(requests).buffered(4).collect().await)
-        })
+        runtime
+            .background(async move {
+                let capes = service.capes(key, proxy).await?;
+                let client = MetadataHttp::desktop(crate::BRAND_NAME).map_err(|_| "cape client")?;
+                let requests = capes
+                    .into_iter()
+                    .map(|cape| self.cape_texture(&client, cape));
+                Ok(stream::iter(requests).buffered(4).collect().await)
+            })
+            .await
+            .map_err(|error| error.to_string())?
     }
 
     async fn cape_texture(
@@ -102,8 +108,14 @@ impl SkinRequest {
         }
     }
 
-    pub fn load(self, runtime: &DesktopRuntime) -> Result<PlayerTextures, &'static str> {
-        runtime.block_on(self.fetch())
+    pub async fn load(self, runtime: &DesktopRuntime) -> Result<PlayerTextures, &'static str> {
+        runtime
+            .background(self.fetch())
+            .await
+            .map_err(|error| match error {
+                crate::desktop::BackgroundError::Closed => "Launcher is closing.",
+                crate::desktop::BackgroundError::Failed(_) => "Skin request failed.",
+            })?
     }
 
     async fn fetch(self) -> Result<PlayerTextures, &'static str> {

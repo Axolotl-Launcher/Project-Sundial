@@ -325,18 +325,15 @@ fn texture_rect(rect: &Value, desc: &Value) -> [f32; 4] {
     ]
 }
 fn property_values(definition: &Value, key: &str) -> BTreeSet<String> {
-    let mut choices = BTreeSet::new();
-    for (k, value) in definition["variants"]
+    let mut choices: BTreeSet<_> = definition["variants"]
         .as_object()
         .into_iter()
         .flat_map(|v| v.keys())
         .flat_map(|variant| variant.split(','))
         .filter_map(|p| p.split_once('='))
-    {
-        if k == key {
-            choices.insert(value.to_owned());
-        }
-    }
+        .filter(|(property, _)| *property == key)
+        .map(|(_, value)| value.to_owned())
+        .collect();
     for part in definition["multipart"].as_array().into_iter().flatten() {
         if let Some(v) = part["when"][key].as_str() {
             choices.extend(v.split('|').map(str::to_owned));

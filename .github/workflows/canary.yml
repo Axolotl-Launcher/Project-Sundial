@@ -9,6 +9,8 @@
 # The lockfile trigger exists because a pull request that did not touch a
 # lockfile still needs the stages that lockfile describes, and waiting for the
 # next schedule means recompiling them every run until it arrives.
+# Eight hours is the compromise between keeping the dependency caches warm and
+# the runner cost of a full release build for both architectures.
 
 name: Canary
 

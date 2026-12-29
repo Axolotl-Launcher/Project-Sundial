@@ -107,7 +107,7 @@ pub fn save_files(
     let cancellation = owner.cancellation();
     let fetched = center
         .runtime()
-        .block_on(fetch(files, scratch.path(), |source| {
+        .drive_owner_work(fetch(files, scratch.path(), |source| {
             stage
                 .pack_downloader(source.origins)
                 .with_cancellation(cancellation.clone())

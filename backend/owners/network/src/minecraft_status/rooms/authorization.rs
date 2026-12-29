@@ -8,6 +8,9 @@ use super::{
 use std::net::SocketAddr;
 use tokio::time::timeout;
 
+/// Scheme prefix for the room authorization URL.
+const AUTHORIZE_SCHEME: &str = "https://";
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Gate {
     Untrusted,
@@ -87,8 +90,10 @@ async fn authorize(
     password: &str,
     pin: Option<[u8; 32]>,
 ) -> Result<GameStatus, Gate> {
-    let url = format!("https://{host}:{}/", addr.port());
-    let mut builder = client(host, &[addr]).https_only(true);
+    let url = format!("{AUTHORIZE_SCHEME}{host}:{}/", addr.port());
+    let mut builder = client(host, &[addr])
+        .map_err(|_| Gate::Unreachable)?
+        .https_only(true);
     if let Some(pin) = pin {
         let config = certificate::pinned_tls(pin).map_err(|_| Gate::Manual)?;
         builder = builder.tls_backend_preconfigured(config);

@@ -108,7 +108,8 @@ impl AccountsPanel {
         let runtime = self.events.runtime();
         let job = cx.background_spawn(async move {
             request
-                .capes(&runtime, &service, key, proxy)
+                .capes(&runtime, service, key, proxy)
+                .await
                 .map(|list| list.into_iter().map(Choice::decode).collect())
         });
         self.appearance.capes.loading = Some(cx.spawn(async move |view, cx| {

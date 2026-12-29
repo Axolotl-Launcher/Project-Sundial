@@ -21,6 +21,12 @@ use url::Url;
 pub(crate) mod handshake;
 use handshake::Shard;
 
+/// Timeout for connecting to a download file pool.
+const CONNECT_TIMEOUT: std::time::Duration = Duration::from_secs(8);
+/// Timeout for file pool HEAD probes.
+const HEAD_TIMEOUT: std::time::Duration = Duration::from_secs(2);
+/// Extra cooldown after a file pool failure.
+const COOLDOWN_MARGIN: std::time::Duration = Duration::from_secs(30);
 /// Connection pools per multiplexed file client.
 const SHARDS: usize = 8;
 
@@ -35,6 +41,7 @@ const KEEP_ALIVE_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Clone)]
 pub(super) struct ClientFactory {
     pub(super) resolver: Arc<FileResolver>,
+    pub(super) trust: &'static crate::tls::TrustAnchors,
     pub(super) user_agent: String,
     pub(super) policy: super::redirects::Policy,
 }
@@ -42,13 +49,14 @@ pub(super) struct ClientFactory {
 impl ClientFactory {
     pub(super) fn builder(&self) -> ClientBuilder {
         Client::builder()
+            .tls_certs_only(self.trust.certificates.iter().cloned())
             .dns_resolver(self.resolver.clone())
             .user_agent(&self.user_agent)
             .redirect(self.policy.redirects())
             .pool_idle_timeout(Duration::from_secs(15 * 60))
             // Reqwest's connect_timeout wraps every custom layer, including
             // our wait for a send slot. Time just the underlying connector.
-            .connector_layer(tower::timeout::TimeoutLayer::new(Duration::from_secs(8)))
+            .connector_layer(tower::timeout::TimeoutLayer::new(CONNECT_TIMEOUT))
     }
 }
 
@@ -149,7 +157,7 @@ impl FileClients {
         let head = async |client: &Client| {
             let response = client
                 .head(origin)
-                .timeout(Duration::from_secs(2))
+                .timeout(HEAD_TIMEOUT)
                 .send()
                 .await
                 .map_err(|_| ())?;
@@ -328,7 +336,7 @@ impl OriginPool {
             .limited
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let duration = retry.saturating_add(Duration::from_secs(30));
+        let duration = retry.saturating_add(COOLDOWN_MARGIN);
         if limit.is_none_or(|(at, ttl)| ttl.saturating_sub(at.elapsed()) < duration) {
             *limit = Some((Instant::now(), duration));
         }

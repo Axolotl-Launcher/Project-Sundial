@@ -168,6 +168,11 @@ In the download source settings, **Automatic** uses upstream for
 installation data without an independent digest. **Trust built-in mirror**
 also permits those inputs from the mirror for that category.
 MCIM still follows the upstream source. Fallen-Proxy has a separate opt-in.
+A new mirror or CDN needs maintainer approval before it ships: an HTTPS origin,
+a documented download path, and trusted SHA-1 or SHA-512 digests for the files
+it serves. Mirror preference changes ranking only; verification, redirect
+checks and quotas stay the same. Record the decision in the pull request that
+adds the endpoint.
 
 ### CurseForge catalog and modpack imports
 
@@ -260,9 +265,19 @@ tweakers, or refers to an external artifact requires additional translation.
 | `frontend/content-render` | Native Markdown and HTML rendering |
 | `frontend/app` | Application state, layouts, windows, and provider selection |
 | `shared/scheduler*` | Frontend-facing scheduling and the backend command pipeline |
-| `host/{linux,macos,windows}` | Thin executable entry points for Windows, Linux, and macOS |
+| `shared/i18n`, `shared/attributes` | Embedded translation catalogs; `#[compat]` proc-macro markers |
+| `frontend/lab`, `frontend/render` | Lab tool views; shared GPU device and offscreen targets |
+| `host/{linux,macos,windows}`, `host/entry` | Thin executable entry points and shared process bootstrap |
+| `tools/mmc-convert` | Standalone MultiMC export converter |
 | `tests` | Repository policy and cross-crate contract tests |
 
+New crates keep the existing depth and naming: owner crates live under
+`backend/owners/<domain>/<name>`, contracts under `backend/contracts`, shared
+libraries under `shared/<name>`, frontends under `frontend/<name>` and platform
+shells under `host/<name>`. A new member inherits `version`, `edition`,
+`rust-version`, `repository` and `license` from the workspace, uses
+`[lints] workspace = true`, is added to the root `Cargo.toml` members and gets a
+row in the [crate inventory](.agents/docs/crates.md).
 Core callers use SPI ports such as `Network`, `Storage`, and `Launcher`.
 The resource owners implement those ports and Core wires the providers.
 Asynchronous ports use return-position `impl Trait` to avoid boxing
@@ -273,26 +288,30 @@ permitted dependencies, and shared helpers.
 
 ## Before opening a pull request
 
-```bash
-cargo fmt --all --check
-node scripts/desktop.ts exec cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-node scripts/desktop.ts exec cargo nextest run --workspace --locked
-cargo shear
-cargo deny check
-typos
-tombi format --check
-tombi lint
-reuse lint
-pnpm architecture
-```
+Run `pnpm check`. It is the single list of local checks, and the
+[repository checks](.github/workflows/repo-check.yml) run the same scripts. It
+covers:
 
-`pnpm check` runs the locked workspace Clippy and Nextest commands through
-`pnpm lint` and `pnpm test`, then runs formatters, script checks, and hooks.
-`pnpm nextest` is the workspace test command used by `pnpm test`. CI runs the
-[repository checks](.github/workflows/repo-check.yml) on Ubuntu, then runs
-Clippy and Nextest on Ubuntu, Windows, and macOS, and the
+- lint and tests: `pnpm lint` runs Clippy on the workspace through
+  `scripts/desktop.ts`, and `pnpm test` runs Nextest (`pnpm nextest`);
+- dependency policy: `pnpm shear` and `pnpm deny`;
+- formatting: `pnpm fmt:check` runs `cargo fmt --all --check` and
+  `tombi format --check`, and `pnpm toml:check` runs `tombi lint`;
+- spelling and licence headers: `pnpm spell` and `pnpm reuse`;
+- scripts: `pnpm tsc`, `pnpm nojs`, `pnpm version:check`, `pnpm file-length`,
+  `pnpm eslint`, and `pnpm test:scripts`;
+- hooks and the ratchet: `prek run --all-files` and `pnpm ratchet:check`.
+
+`pnpm architecture` is separate and is not part of `pnpm check`; run it when
+the change touches Rust module structure. CI runs the repository checks on
+Ubuntu, then runs Clippy and Nextest on Ubuntu, Windows, and macOS, and the
 [architecture check](.github/workflows/ci.yml) on Ubuntu. The
-[`CI result` job](.github/workflows/ci.yml) reports every stage.
+[`CI result` job](.github/workflows/ci.yml) reports every stage. It tolerates
+one failed or cancelled Desktop Rust OS once the other two pass: the job
+succeeds with a warning and marks Desktop Rust neutral in its summary, while
+every other required check stays strict. The standalone
+[`Actionlint` workflow](.github/workflows/actionlint.yml) runs
+automatically when workflow or action files change.
 
 ## Architecture check
 
@@ -340,6 +359,18 @@ one immediate directory entry. Both are still scanned individually.
 week will not install. If `pnpm install` refuses a version, wait or choose a
 version older than the cutoff. Dependabot covers Cargo, npm, and GitHub Actions.
 Pin GitHub Actions to full commit SHAs.
+
+### Adding a Rust dependency
+
+- Check the "Deliberately absent" list at the end of `[workspace.dependencies]`
+  in the root `Cargo.toml` before choosing a crate.
+- Confirm the licence is on the `deny.toml` allowlist and the crate comes from
+  crates.io. A copyleft licence outside the allowlist needs a maintainer
+  decision.
+- Declare the version once in `[workspace.dependencies]` and inherit it with
+  `{ workspace = true }` in the member that uses it. `cargo shear` fails on a
+  declared dependency that nothing uses.
+- Run `cargo deny check` and `cargo shear`.
 
 ### GPUI Kit upgrades
 
@@ -500,7 +531,22 @@ The [Release workflow](.github/workflows/release.yml) uses GitHub to select the
 merged PRs in the release range. It strips Conventional Commit prefixes from
 their titles and omits `ci`, `chore` and `test` entries unless marked breaking
 with `!`. PR links, contributor credits and the full changelog link provided
-by GitHub are retained.
+by GitHub are retained. Every pull request ends with the `Release Notes:`
+section that [AGENTS.md](AGENTS.md) requires: the heading, a blank line and one
+bullet starting with `Added`, `Fixed` or `Improved`, or `- N/A`. The one
+exception to `- N/A` is a change to `gpui` itself (including its benchmark and
+test harnesses): it always gets a `- [GPUI] Improved ...` bullet, even when
+nothing is user-facing, because GPUI is consumed as a library.
+
+## Releases
+Versions follow Semantic Versioning as 0.x releases: while the major version is
+0, a minor bump may include breaking changes and a patch release fixes
+regressions. Release tags are `v<version>` (for example `v0.1.0`), and pushing
+one runs the [Release workflow](.github/workflows/release.yml). Keep the version
+equal in the root `Cargo.toml` (`[workspace.package]`), `package.json`, the
+three `host/*/package.json` manifests and `packaging/macos/Info.plist`.
+`pnpm version:check` reads the workspace version from `Cargo.toml` and fails
+when any other declaration disagrees.
 
 ## Scripts
 
@@ -518,6 +564,25 @@ pnpm file-length  # rejects any code file over 500 lines
 `eslint.config.js` is the one JavaScript file allowed, because ESLint loads its
 config before TypeScript tooling exists. It is allowlisted by exact path in
 `scripts/check-language.ts`.
+A new script follows the same shape as the existing ones: an SPDX header,
+explicit types on exported functions, and an entry guard (`if (import.meta.main)`
+or an equivalent direct-invocation check) so importing it in a test runs
+nothing. Its tests live beside it as `scripts/<name>.test.ts` or under
+`tests/scripts/`. `node scripts/desktop.ts exec <command> ...` runs a command
+from the repository root; `pnpm lint` and `pnpm nextest` use it so workspace
+builds, Clippy and tests start from the same entry point.
+
+`scripts/desktop.ts` changes the environment only for its own build modes:
+
+- `pnpm build:release` sets `CARGO_PROFILE_RELEASE_LTO=fat` and
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1`; `pnpm build` leaves both unset.
+- `pnpm build` and `pnpm build:release` read `CURSEFORGE_API_KEY`, preferring
+  the environment variable over `.env.prod`. They report only which source
+  supplied the key and never print its value.
+- `pnpm build`, `pnpm build:release`, and any other Cargo mode given
+  `--release` use the release profile; the remaining Cargo modes use the dev
+  profile.
+- `exec` forwards the command and its arguments without injecting anything.
 
 ## Code graph
 
@@ -616,6 +681,11 @@ the catalog. Named arguments such as `{code}` may be reordered, but their names
 must not change. Keep technical diagnostics and user-supplied content separate
 from interface copy.
 
+Only English (`en-US`, the source) and Simplified Chinese (`zh-CN`) are
+supported for now. Other locales, including `zh-TW`, are deferred: do not add a
+catalog or a language option until maintainers approve the locale and list it in
+`crowdin.yml`. A stored value for an unsupported locale stays on disk unchanged
+and the interface falls back to English.
 The root `crowdin.yml` configures the source and export paths for a file-based
 Crowdin project. A maintainer can connect the repository in Crowdin's GitHub
 integration, select the default branch and that configuration file, and set

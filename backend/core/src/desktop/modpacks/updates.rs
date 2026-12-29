@@ -24,10 +24,17 @@ use crate::desktop::{
 
 use super::{ModpackInstallError, blocking, catalog::has_archive};
 
+/// Timeout for modpack update checks.
+const CHECK_TIMEOUT: std::time::Duration = Duration::from_secs(30);
+/// Timeout for fetching the latest modpack release.
+const LATEST_TIMEOUT: std::time::Duration = Duration::from_secs(25);
+
 #[derive(Clone)]
 struct Check(ContentInstance);
 
 impl EventPayload for Check {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
@@ -38,8 +45,7 @@ pub(super) fn check(
     data: DataRoot,
     source: ContentInstance,
 ) -> Reply<Option<PackUpdate>, ModpackInstallError> {
-    const CHECK: CallbackOptions =
-        CallbackOptions::new("modpack-check-update", 0, Duration::from_secs(30));
+    const CHECK: CallbackOptions = CallbackOptions::new("modpack-check-update", 0, CHECK_TIMEOUT);
     // A private scope keeps the check off the System lane that modpack finalization reserves.
     let scope = EventScope::Installation(Uuid::new_v4());
     let request = EventEnvelope::new(scope, EventOrigin::User, Check(source));
@@ -60,7 +66,7 @@ async fn latest_with_timeout(
     data: &DataRoot,
     installed: PackLink,
 ) -> Result<Option<PackUpdate>, String> {
-    tokio::time::timeout(Duration::from_secs(25), latest(data, installed))
+    tokio::time::timeout(LATEST_TIMEOUT, latest(data, installed))
         .await
         .map_err(|_| "The catalog lookup timed out.".to_owned())?
 }

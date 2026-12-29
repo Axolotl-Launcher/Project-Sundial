@@ -38,10 +38,15 @@ pub use categories::ExportCategory;
 pub use publish::{ModpackExportProgressEvent, ModpackExportStage};
 pub use snapshot::{ExportCandidate, ExportGroup, ExportSources, ModpackExportSnapshot};
 
+/// Lifetime of a modpack export query.
+const EXPORT_QUERY_TIMEOUT: std::time::Duration = Duration::from_hours(24);
+/// Lifetime of a modpack snapshot query.
+const SNAPSHOT_QUERY_TIMEOUT: std::time::Duration = Duration::from_mins(10);
+
 const EXPORT_QUERY: CallbackOptions =
-    CallbackOptions::new("modpack-export", 0, Duration::from_hours(24));
+    CallbackOptions::new("modpack-export", 0, EXPORT_QUERY_TIMEOUT);
 const SNAPSHOT_QUERY: CallbackOptions =
-    CallbackOptions::new("modpack-export-snapshot", 0, Duration::from_mins(10));
+    CallbackOptions::new("modpack-export-snapshot", 0, SNAPSHOT_QUERY_TIMEOUT);
 
 pub type ModpackExportReply = Reply<ModpackExportResult, ModpackExportError>;
 pub type ModpackExportSnapshotReply = Reply<ModpackExportSnapshot, ModpackExportError>;
@@ -224,6 +229,8 @@ impl ModpackClient {
 struct SnapshotQuery(DataRoot, Instance);
 
 impl EventPayload for SnapshotQuery {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
@@ -233,6 +240,8 @@ impl EventPayload for SnapshotQuery {
 struct ExportCommand(ModpackExportRequest);
 
 impl EventPayload for ExportCommand {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;

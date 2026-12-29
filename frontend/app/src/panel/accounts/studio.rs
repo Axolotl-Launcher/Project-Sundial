@@ -138,8 +138,8 @@ impl AccountsPanel {
         };
         self.appearance.lookup_failed = false;
         let runtime = self.events.runtime();
-        let job =
-            cx.background_spawn(async move { Skin::online(request.load(&runtime)?, key.id()) });
+        let job = cx
+            .background_spawn(async move { Skin::online(request.load(&runtime).await?, key.id()) });
         self.appearance.lookup = Some(cx.spawn(async move |view, cx| {
             let result = job.await;
             view.update(cx, |panel, cx| panel.finish_lookup(key, result, cx))

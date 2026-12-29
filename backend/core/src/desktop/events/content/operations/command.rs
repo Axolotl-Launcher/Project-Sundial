@@ -29,6 +29,9 @@ use super::{
 mod submit;
 pub use submit::ContentOperation;
 
+/// Lifetime of a content operation handler.
+const CONTENT_HANDLER_TIMEOUT: std::time::Duration = Duration::from_hours(24);
+
 /// The result and inventory revision produced by a content mutation.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ContentOutput<R> {
@@ -37,7 +40,7 @@ pub struct ContentOutput<R> {
 }
 
 pub(super) const CONTENT_HANDLER: CallbackOptions =
-    CallbackOptions::new("content-mutation", 0, Duration::from_hours(24));
+    CallbackOptions::new("content-mutation", 0, CONTENT_HANDLER_TIMEOUT);
 
 pub(super) enum ContentRequest {
     Install(ContentPlan, std::sync::Mutex<Option<oneshot::Sender<()>>>),
@@ -79,6 +82,8 @@ pub(in crate::desktop::events::content) struct ContentCommand {
 }
 
 impl EventPayload for ContentCommand {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;

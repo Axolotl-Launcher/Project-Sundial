@@ -73,9 +73,11 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/codegraph"
           npm install --prefix "$RUNNER_TEMP/codegraph" --no-save @colbymchenry/codegraph@1.6.4
-          echo "CODEGRAPH_COMMAND=$RUNNER_TEMP/codegraph/node_modules/.bin/codegraph" >> "$GITHUB_ENV"
-          echo 'CODEGRAPH_ARGS=[]' >> "$GITHUB_ENV"
-          echo 'CODEGRAPH_TELEMETRY=0' >> "$GITHUB_ENV"
+          {
+            echo "CODEGRAPH_COMMAND=$RUNNER_TEMP/codegraph/node_modules/.bin/codegraph"
+            echo 'CODEGRAPH_ARGS=[]'
+            echo 'CODEGRAPH_TELEMETRY=0'
+          } >> "$GITHUB_ENV"
 
       - name: Build the code graph
         if: steps.source.outputs.ready == 'true'

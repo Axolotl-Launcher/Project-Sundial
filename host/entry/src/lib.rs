@@ -8,13 +8,11 @@
 //! Worker mode must be dispatched before the desktop file sink is installed so
 //! the loaded worker library owns its own sink.
 
+use axlauncher_core::desktop::events::{DesktopLifecycle, DesktopShutdown};
+use axlauncher_core::host_bootstrap::{self as bootstrap, DataDirectory};
 use std::cell::{Cell, RefCell};
 use std::io;
 use std::rc::Rc;
-use std::thread::JoinHandle;
-
-use axlauncher_core::desktop::events::DesktopLifecycle;
-use axlauncher_core::host_bootstrap::{self as bootstrap, DataDirectory};
 
 use axlauncher_worker::Images;
 
@@ -63,15 +61,12 @@ fn run_desktop(paths: io::Result<DataDirectory>) -> io::Result<()> {
     Ok(())
 }
 
-fn finish_desktop(lifecycle: &RefCell<DesktopLifecycle>, shutdown: &Cell<Option<JoinHandle<()>>>) {
+fn finish_desktop(lifecycle: &RefCell<DesktopLifecycle>, shutdown: &Cell<Option<DesktopShutdown>>) {
     let reaper = shutdown
         .take()
         .or_else(|| lifecycle.borrow_mut().begin_shutdown());
     if let Some(reaper) = reaper {
-        if reaper.join().is_err() {
-            tracing::error!("desktop shutdown reaper panicked");
-        }
-        tracing::info!("desktop workers stopped");
+        reaper.finish();
     }
     bootstrap::shutdown_logging();
 }

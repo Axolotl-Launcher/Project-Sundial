@@ -16,6 +16,7 @@ const DEADLINE: Duration = Duration::from_secs(5);
 struct Sample;
 
 impl EventPayload for Sample {
+    const PROCESSORS: crate::EventProcessors<Self> = crate::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::System;
     const PHASE: LifecyclePhase = LifecyclePhase::Observed;
     const SCHEMA_VERSION: NonZeroU16 = NonZeroU16::MIN;
@@ -102,7 +103,7 @@ async fn wait(delivery: Delivery) -> DispatchReport {
 async fn bus_observers_see_admission_and_dispatch_with_trace_context() {
     let recorder = Arc::new(BusRecorder::default());
     let (bus, _diagnostics) =
-        EventBus::with_diagnostics_and_observer(BusConfig::default(), Some(recorder.clone()))
+        EventBus::with_diagnostics_and_observer(BusConfig::default(), Some(recorder.clone()), None)
             .unwrap();
     let _registration = bus
         .register(
@@ -131,6 +132,7 @@ async fn observer_panics_do_not_change_delivery() {
     let (bus, _diagnostics) = EventBus::with_diagnostics_and_observer(
         BusConfig::default(),
         Some(Arc::new(PanickingObserver)),
+        None,
     )
     .unwrap();
     let _registration = bus
@@ -157,7 +159,7 @@ async fn observer_panics_do_not_change_delivery() {
 async fn callback_observers_follow_priority_order_and_attempts() {
     let recorder = Arc::new(CallbackRecorder::default());
     let (bus, _diagnostics) =
-        EventBus::with_diagnostics_and_observer(BusConfig::default(), None).unwrap();
+        EventBus::with_diagnostics_and_observer(BusConfig::default(), None, None).unwrap();
     let _low = bus
         .register(
             EventScope::System,

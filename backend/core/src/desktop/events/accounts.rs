@@ -18,6 +18,8 @@ pub enum AccountSessionApplied {
 }
 
 impl EventPayload for AccountSessionApplied {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::WITH_HANDLE_HOOKS;
     const CATEGORY: EventCategory = EventCategory::Account;
     const PHASE: LifecyclePhase = LifecyclePhase::Observed;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
@@ -62,6 +64,8 @@ impl AccountSnapshotSlot {
 pub struct AccountRequestSettled;
 
 impl EventPayload for AccountRequestSettled {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::WITH_HANDLE_HOOKS;
     const CATEGORY: EventCategory = EventCategory::Account;
     const PHASE: LifecyclePhase = LifecyclePhase::Completed;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
@@ -84,6 +88,8 @@ impl LaunchAccountSettled {
 }
 
 impl EventPayload for LaunchAccountSettled {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::WITH_HANDLE_HOOKS;
     const CATEGORY: EventCategory = EventCategory::Account;
     const PHASE: LifecyclePhase = LifecyclePhase::Observed;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
@@ -96,7 +102,7 @@ impl RequestCompletion<AccountRequestSettled> {
         runtime: crate::desktop::DesktopRuntime,
         request: impl Future<Output = T> + Send + 'static,
     ) -> impl Future<Output = Result<T, String>> {
-        let task = runtime.0.spawn(self.run(request));
+        let task = runtime.spawn(self.run(request));
         async move {
             task.await
                 .map_err(|_| "Account request interrupted. Please retry.".to_owned())

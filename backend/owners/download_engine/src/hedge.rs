@@ -3,6 +3,7 @@
 
 //! Whole files race one backup. Independent, verified ranges share a bounded rescue budget.
 mod range;
+pub(crate) mod slow;
 
 use crate::{
     resources::{Lease, Quota},
@@ -271,7 +272,7 @@ impl<Net: Network> Transfer<'_, Net> {
     }
     async fn slow(&self, signal: &Signal, size: Option<u64>) -> bool {
         let estimate = self.network.download_estimate(self.source);
-        crate::watch::slow(
+        slow::slow(
             signal,
             estimate,
             size,

@@ -11,6 +11,7 @@ use std::{
     path::Path,
     sync::{Arc, Mutex},
     thread::{self, JoinHandle},
+    time::Duration,
 };
 use tokio::{
     sync::mpsc,
@@ -24,6 +25,7 @@ use crate::{
 };
 
 const LIMIT: usize = 16;
+const RUNTIME_STOP_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Default)]
 pub struct AccountRuntime(Arc<Mutex<State>>);
@@ -93,7 +95,10 @@ fn thread_main(receiver: mpsc::Receiver<Request>, signal: Cancellation) {
         .max_blocking_threads(8)
         .build();
     match runtime {
-        Ok(runtime) => LocalSet::new().block_on(&runtime, run(receiver, signal)),
+        Ok(runtime) => {
+            LocalSet::new().block_on(&runtime, run(receiver, signal));
+            runtime.shutdown_timeout(RUNTIME_STOP_TIMEOUT);
+        }
         Err(error) => eprintln!("Unable to start account service: {error}"),
     }
 }
@@ -114,7 +119,7 @@ async fn run(mut receiver: mpsc::Receiver<Request>, stop: Cancellation) {
         }
     }
     stop.cancel();
-    receiver.close();
+    drop(receiver);
     while tasks.join_next().await.is_some() {}
 }
 

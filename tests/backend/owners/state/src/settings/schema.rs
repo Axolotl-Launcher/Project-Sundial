@@ -162,22 +162,23 @@ fn a_saved_download_limit_survives_renaming_and_other_settings_edits() {
 }
 
 #[test]
-fn traditional_chinese_round_trips_through_launcher_settings() {
+fn a_deferred_language_stays_on_disk_without_changing_the_interface() {
     let temp = TempRoot::new();
     let data = DataDir::isolated(temp.path()).unwrap();
-    let path = seed(&data, r#"{"schema_version":1,"data":{}}"#);
+    let path = seed(
+        &data,
+        r#"{"schema_version":1,"data":{"launcher_language":"zh-TW"}}"#,
+    );
+    let loaded = load_settings(&data).unwrap();
+    assert_eq!(loaded.data.launcher_language(), LauncherLanguage::English);
     update_settings(&data, |settings| {
         settings.apply_change(SettingsChange::LauncherLanguage(
-            LauncherLanguage::TraditionalChinese,
+            LauncherLanguage::SimplifiedChinese,
         ));
     })
     .unwrap();
     let document: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-    assert_eq!(document["data"]["launcher_language"], "zh-TW");
-    assert_eq!(
-        load_settings(&data).unwrap().data.launcher_language(),
-        LauncherLanguage::TraditionalChinese
-    );
+    assert_eq!(document["data"]["launcher_language"], "zh-CN");
 }
 
 #[test]

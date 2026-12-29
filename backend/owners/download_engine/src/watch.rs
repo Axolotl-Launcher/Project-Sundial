@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Per-request clocks start at dispatch, excluding time queued for admission.
-use axlauncher_network_spi::Estimate;
 use std::collections::VecDeque;
 use std::sync::{
     Arc, Mutex, PoisonError, Weak,
@@ -11,7 +10,38 @@ use std::sync::{
 use std::time::Duration;
 use tokio::time::{Instant, sleep};
 
-const MIN_SAMPLES: usize = 4;
+/// Polling interval of the lag watchdog.
+const LAG_POLL_INTERVAL: std::time::Duration = Duration::from_millis(200);
+/// Window watched while a connection is opening.
+const LAG_OPENING_WINDOW: std::time::Duration = Duration::from_millis(550);
+/// Window watched while a transfer is active.
+const LAG_ACTIVE_WINDOW: std::time::Duration = Duration::from_millis(1500);
+/// Stall window watched by the lag watchdog.
+const LAG_STALL_WINDOW: std::time::Duration = Duration::from_millis(500);
+/// Window watched while a connection is closing.
+const LAG_CLOSING_WINDOW: std::time::Duration = Duration::from_millis(1100);
+/// Window watched when a transfer falls behind.
+const LAG_BEHIND_WINDOW: std::time::Duration = Duration::from_millis(500);
+/// Window for the recent transfer rate estimate.
+const RECENT_RATE_WINDOW: std::time::Duration = Duration::from_millis(190);
+/// Window waited for response headers.
+const HEADER_WAIT_WINDOW: std::time::Duration = Duration::from_millis(900);
+/// Slow-connection limit for a cold transfer.
+pub(crate) const COLD_SLOW_LIMIT: std::time::Duration = Duration::from_millis(250);
+/// Slow-connection limit for a warm transfer.
+pub(crate) const WARM_SLOW_LIMIT: std::time::Duration = Duration::from_secs(2);
+/// Lower bound of the adaptive slow limit.
+pub(crate) const SLOW_LIMIT_MIN: std::time::Duration = Duration::from_millis(1500);
+/// Upper bound of the adaptive slow limit.
+pub(crate) const SLOW_LIMIT_MAX: std::time::Duration = Duration::from_secs(6);
+/// Window for the early transfer rate estimate.
+pub(crate) const EARLY_RATE_WINDOW: std::time::Duration = Duration::from_secs(1);
+/// Time without progress before a transfer counts as stalled.
+pub(crate) const STALL_GRACE: std::time::Duration = Duration::from_millis(1250);
+/// Time without progress before the tail of a transfer counts as stalled.
+pub(crate) const TAIL_STALL_GRACE: std::time::Duration = Duration::from_millis(750);
+
+pub(crate) const MIN_SAMPLES: usize = 4;
 
 #[derive(Default)]
 pub(crate) struct Rates {
@@ -19,7 +49,7 @@ pub(crate) struct Rates {
     completed: Mutex<VecDeque<(Instant, u64)>>,
 }
 impl Rates {
-    fn register(&self) -> Arc<AtomicU64> {
+    pub(crate) fn register(&self) -> Arc<AtomicU64> {
         let rate = Arc::new(AtomicU64::new(0));
         let mut all = self.active.lock().unwrap_or_else(PoisonError::into_inner);
         all.retain(|v| v.strong_count() != 0);
@@ -54,7 +84,7 @@ impl Rates {
         self.sample_median(Some(own), 0)
     }
 
-    fn median(&self) -> Option<f64> {
+    pub(crate) fn median(&self) -> Option<f64> {
         self.sample_median(None, MIN_SAMPLES)
     }
 
@@ -104,7 +134,7 @@ pub(crate) async fn lagging(
     let mut windows = 0;
     let mut trickle = false;
     loop {
-        sleep(Duration::from_millis(200)).await;
+        sleep(LAG_POLL_INTERVAL).await;
         if signal.waiting_for_headers() && rates.fast_peer() {
             return;
         }
@@ -121,22 +151,20 @@ pub(crate) async fn lagging(
         // A fast prefix can hide a slow last chunk in the lifetime average.
         // Confirm the slowdown twice and only when queued work has drained.
         let other = rates.other_rate(&own);
-        let recent_slowdown = closing()
-            && elapsed >= Duration::from_millis(550)
-            && trickling(bytes, age, rate, left, other);
+        let recent_slowdown =
+            closing() && elapsed >= LAG_OPENING_WINDOW && trickling(bytes, age, rate, left, other);
         if recent_slowdown && trickle {
             return;
         }
         trickle = recent_slowdown;
         // Warm connections can briefly outrun new ones on a shared path.
         // Keep sampling a moving same-source request until it really slows.
-        let warming =
-            age < Duration::from_millis(1500) && bytes as f64 >= age.as_secs_f64() * 32. * 1024.;
+        let warming = age < LAG_ACTIVE_WINDOW && bytes as f64 >= age.as_secs_f64() * 32. * 1024.;
         if same_source && (signal.moving() || warming) {
             windows = 0;
             continue;
         }
-        if age >= Duration::from_millis(500)
+        if age >= LAG_STALL_WINDOW
             && left > 128. * 1024.
             && bytes as f64 / age.as_secs_f64() < 32. * 1024.
             && other.is_none_or(|peer| peer > 128. * 1024.)
@@ -144,15 +172,15 @@ pub(crate) async fn lagging(
             return;
         }
         if closing()
-            && age >= Duration::from_millis(1100)
+            && age >= LAG_CLOSING_WINDOW
             && left > 96. * 1024.
             && rate < 128. * 1024.
             && left / rate.max(1.) > 1.2
         {
             return;
         }
-        let behind = age >= Duration::from_millis(500)
-            && other.is_some_and(|peer| can_save_time(left, rate, peer));
+        let behind =
+            age >= LAG_BEHIND_WINDOW && other.is_some_and(|peer| can_save_time(left, rate, peer));
         windows = if behind { windows + 1 } else { 0 };
         if windows >= 2 {
             return;
@@ -168,7 +196,7 @@ fn recent_rate(samples: &mut VecDeque<(Instant, u64)>, bytes: u64) -> Option<(Du
     }
     let (at, earlier) = samples[0];
     let elapsed = now.saturating_duration_since(at);
-    if elapsed < Duration::from_millis(190) {
+    if elapsed < RECENT_RATE_WINDOW {
         return None;
     }
     let rate = bytes.saturating_sub(earlier) as f64 / elapsed.as_secs_f64();
@@ -198,31 +226,8 @@ fn can_save_time(left: f64, rate: f64, peer: f64) -> bool {
         && left / rate.max(1.) - left / peer > 0.65
 }
 
-const TICK: Duration = Duration::from_millis(250);
-const WINDOW: Duration = Duration::from_secs(3);
-
-struct RateThresholds {
-    early: f64,
-    sustained: f64,
-}
-
-impl RateThresholds {
-    fn new(median: Option<f64>, estimate: Estimate, tail: bool) -> Self {
-        let fraction = if tail { 0.5 } else { 0.25 };
-        // A busy link can give every transfer less than the standalone thresholds.
-        match median {
-            Some(rate) => Self {
-                early: (rate * fraction).min(32. * 1024.),
-                sustained: rate * fraction,
-            },
-            None => Self {
-                early: 32. * 1024.,
-                sustained: (estimate.bytes_per_second.unwrap_or_default() * fraction)
-                    .max(16. * 1024.),
-            },
-        }
-    }
-}
+pub(crate) const TICK: Duration = Duration::from_millis(250);
+pub(crate) const WINDOW: Duration = Duration::from_secs(3);
 
 #[derive(Default)]
 pub(crate) struct Signal {
@@ -230,8 +235,8 @@ pub(crate) struct Signal {
     pub(crate) ranged: std::sync::atomic::AtomicBool,
     pub(crate) queued: std::sync::atomic::AtomicBool,
     pub(crate) generation: std::sync::OnceLock<u64>,
-    start: std::sync::OnceLock<Instant>,
-    headers: std::sync::OnceLock<Instant>,
+    pub(crate) start: std::sync::OnceLock<Instant>,
+    pub(crate) headers: std::sync::OnceLock<Instant>,
     pub(crate) bytes: AtomicU64,
 }
 impl Signal {
@@ -249,7 +254,7 @@ impl Signal {
             && self
                 .start
                 .get()
-                .is_some_and(|at| at.elapsed() >= Duration::from_millis(900))
+                .is_some_and(|at| at.elapsed() >= HEADER_WAIT_WINDOW)
     }
     pub(crate) fn header_time(&self) -> Option<Duration> {
         Some(
@@ -277,114 +282,6 @@ impl Signal {
         self.headers.get_or_init(Instant::now);
     }
 }
-pub(crate) async fn slow(
-    signal: &Signal,
-    estimate: Estimate,
-    size: Option<u64>,
-    rates: &Rates,
-    endgame: impl Fn() -> bool,
-) -> bool {
-    let cold = estimate.empirical && estimate.ttfb.is_none();
-    let limit = estimate.ttfb.map_or(
-        if cold {
-            Duration::from_millis(250)
-        } else {
-            Duration::from_secs(2)
-        },
-        |t| (t * 3).clamp(Duration::from_millis(1500), Duration::from_secs(6)),
-    );
-    let mut detector = Detector::default();
-    let sample = rates.register();
-    loop {
-        sleep(if cold && signal.headers.get().is_none() {
-            limit
-        } else {
-            TICK
-        })
-        .await;
-        let Some(start) = signal.start.get() else {
-            continue;
-        };
-        let tail = endgame();
-        let threshold = if tail && !cold {
-            // The first range still has to establish the connection. Give
-            // it one more tick before duplicating it on an unmeasured path.
-            let first = estimate.ttfb.is_none() && signal.ranged.load(Relaxed);
-            (limit / 2).max(TICK * (4 + u32::from(first)))
-        } else {
-            limit
-        };
-        if signal.headers.get().is_none() && start.elapsed() >= threshold {
-            return cold;
-        }
-        let Some(headers) = signal.headers.get() else {
-            continue;
-        };
-        if detector.slow(
-            *headers,
-            signal.bytes.load(Relaxed),
-            size,
-            RateThresholds::new(rates.median(), estimate, tail),
-            &sample,
-            tail,
-        ) {
-            return false;
-        }
-    }
-}
-#[derive(Default)]
-struct Detector {
-    history: VecDeque<(Instant, u64)>,
-    progress: Option<Instant>,
-    below: Option<Instant>,
-}
-impl Detector {
-    fn slow(
-        &mut self,
-        headers: Instant,
-        bytes: u64,
-        size: Option<u64>,
-        thresholds: RateThresholds,
-        sample: &AtomicU64,
-        tail: bool,
-    ) -> bool {
-        let now = Instant::now();
-        if self.history.back().map_or(0, |v| v.1) != bytes {
-            self.progress = Some(now);
-        }
-        if now.duration_since(self.progress.unwrap_or(headers))
-            >= Duration::from_millis(if tail { 750 } else { 1250 })
-        {
-            return true;
-        }
-        let elapsed = now.duration_since(headers);
-        if elapsed >= Duration::from_secs(1)
-            && bytes as f64 / elapsed.as_secs_f64() < thresholds.early
-            && size.is_some_and(|n| n.saturating_sub(bytes) > 128 * 1024)
-        {
-            return true;
-        }
-        self.history.push_back((now, bytes));
-        while self
-            .history
-            .get(1)
-            .is_some_and(|v| now.duration_since(v.0) >= WINDOW)
-        {
-            self.history.pop_front();
-        }
-        let (then, old) = self.history[0];
-        let rate =
-            bytes.saturating_sub(old) as f64 / now.duration_since(then).as_secs_f64().max(0.001);
-        sample.store(rate as u64, Relaxed);
-        if now.duration_since(then) < WINDOW || rate >= thresholds.sustained {
-            self.below = None;
-            return false;
-        }
-        now.duration_since(*self.below.get_or_insert(now)) >= WINDOW
-            && size.is_none_or(|n| n.saturating_sub(bytes) as f64 > 4. * rate)
-    }
-}
-
 #[cfg(test)]
 #[path = "../../../../tests/backend/owners/download_engine/src/watch.rs"]
 mod tests;

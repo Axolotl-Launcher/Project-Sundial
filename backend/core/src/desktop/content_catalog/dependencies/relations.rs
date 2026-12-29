@@ -50,7 +50,8 @@ pub fn containing_packs(
 ) -> Result<PackPage, String> {
     let search = pack_search(id, offset).map_err(|e| e.to_string())?;
     let SearchResult::Offset(page) = runtime
-        .block_on(DesktopModrinth.search(search))
+        .wait_local_background(DesktopModrinth.search(search))
+        .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?
     else {
         return Err("Unexpected Modrinth search result".into());
@@ -70,7 +71,9 @@ pub fn related_projects(
     provider: Provider,
     relations: Vec<Relation>,
 ) -> Result<Vec<RelatedProject>, String> {
-    runtime.block_on(describe(provider, relations))
+    runtime
+        .wait_local_background(describe(provider, relations))
+        .map_err(|error| error.to_string())?
 }
 
 async fn describe(
@@ -176,18 +179,20 @@ pub fn indirect_relations(
     link: Relation,
     target: Option<SearchTarget>,
 ) -> Result<Option<(String, Vec<RelatedProject>)>, String> {
-    runtime.block_on(async move {
-        let Some(id) = link.project_id else {
-            return Ok(None);
-        };
-        let child =
-            child_version(provider, &id, link.version_id.as_deref(), target.as_ref()).await?;
-        let Some(version) = child.filter(|v| v.project_id == id) else {
-            return Ok(None);
-        };
-        let children = describe(provider, version.relations).await?;
-        Ok(Some((version.number, children)))
-    })
+    runtime
+        .wait_local_background(async move {
+            let Some(id) = link.project_id else {
+                return Ok(None);
+            };
+            let child =
+                child_version(provider, &id, link.version_id.as_deref(), target.as_ref()).await?;
+            let Some(version) = child.filter(|v| v.project_id == id) else {
+                return Ok(None);
+            };
+            let children = describe(provider, version.relations).await?;
+            Ok(Some((version.number, children)))
+        })
+        .map_err(|error| error.to_string())?
 }
 
 async fn child_version(

@@ -6,7 +6,7 @@
 Core owns desktop download tasks through `desktop::downloads::DownloadCenter`.
 Core dispatches transfers to two download workers. The
 Downloads page projects snapshots and submits typed actions. See
-[download protocol behavior](crates.md#download-protocol-behavior) for source
+[download protocol behavior](download-protocol.md) for source
 selection, admission, retries, verification and mirror limits.
 
 ## Rules
@@ -65,6 +65,11 @@ selection, admission, retries, verification and mirror limits.
 16. A finished task always has a terminal state and every stage settled. Debug
     invariants and the download pipeline policy gate reject dangling tasks or
     unfinished stages.
+17. Metadata install phases stay inside the installation cancellation select
+    and never run blocking certificate-chain retrieval on the polling thread.
+    Cancelling a stalled metadata request settles the task and releases its
+    locks without waiting for a retry or network timeout. The active stage row
+    shows the task's cancelling state.
 
 ## Reading task and source status
 
@@ -176,7 +181,7 @@ round shares distinct ranges across sources. Without a speed cap, later
 splits prefer measured sources ranked for the size of the new range. The
 initial source handles unsampled work after the first round. In automatic mode, a healthy
 content CDN keeps MCIM in `Fallback`, including during range discovery.
-[Source policy](crates.md#download-protocol-behavior) governs failover, slow
+[Source policy](download-protocol.md) governs failover, slow
 hedges and circuit-based promotion. Mirror assets use whole requests.
 
 Reject unsolicited partial responses to whole-file requests. Check the

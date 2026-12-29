@@ -318,7 +318,7 @@ impl InstallRequest {
         ))?
         .with_workspace_lock(workspace)?;
         crate::desktop::system_access::check_install()?;
-        self.events.runtime().block_on(session::install(
+        self.events.runtime().drive_owner_work(session::install(
             &self.data,
             command,
             || Ok(stages.stage(tracking.active()?).downloader(&self.options)),

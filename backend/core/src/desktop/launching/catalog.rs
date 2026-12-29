@@ -25,9 +25,12 @@ use crate::desktop::settings::DownloadOptions;
 pub use axlauncher_loader::supported_kinds as supported_loaders;
 pub use axlauncher_spi::LoaderKind;
 
+/// Timeout for launch catalog queries.
+const CATALOG_QUERY_TIMEOUT: std::time::Duration = Duration::from_secs(20);
+
 const CATALOG_TIMEOUT: Duration = Duration::from_secs(15);
 const CATALOG_QUERY: CallbackOptions =
-    CallbackOptions::new("version-catalog", 0, Duration::from_secs(20));
+    CallbackOptions::new("version-catalog", 0, CATALOG_QUERY_TIMEOUT);
 
 /// The selectable game versions in Mojang's published order.
 pub struct MinecraftCatalog {
@@ -108,6 +111,8 @@ impl LoaderBuild {
 struct CatalogQuery<T>(T);
 
 impl<T: Send + Sync + 'static> EventPayload for CatalogQuery<T> {
+    const PROCESSORS: axlauncher_event::EventProcessors<Self> =
+        axlauncher_event::EventProcessors::OBSERVE_ONLY;
     const CATEGORY: EventCategory = EventCategory::Instance;
     const PHASE: LifecyclePhase = LifecyclePhase::Requested;
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
@@ -188,13 +193,14 @@ async fn blocking_catalog<T: Send + 'static, F: Future<Output = Result<T, String
 ) -> Result<T, CatalogQueryError> {
     let (mut reply, waiting) = tokio::sync::oneshot::channel::<()>();
     let work = tokio::task::spawn_blocking(move || {
-        tokio::runtime::Handle::current().block_on(async {
+        super::super::on_current_runtime(async {
             tokio::select! {
                 biased;
                 () = reply.closed() => Err("The catalog request was cancelled.".to_owned()),
                 result = catalog_request(async { read().await }) => result,
             }
         })
+        .map_err(|error| error.to_string())?
     });
     let result = work
         .await

@@ -15,6 +15,9 @@ use axlauncher_ui::{
 };
 use std::rc::Rc;
 
+/// Delay before loading project details in the sidebar.
+const PROJECT_LOAD_DELAY: std::time::Duration = std::time::Duration::from_millis(200);
+
 mod dependencies;
 mod packs;
 mod safety;
@@ -179,9 +182,7 @@ fn request<V: 'static, T: Send + 'static>(
 ) -> Task<()> {
     cx.spawn(async move |view, cx| {
         // Skip projects the user passes over while moving through search results.
-        cx.background_executor()
-            .timer(std::time::Duration::from_millis(200))
-            .await;
+        cx.background_executor().timer(PROJECT_LOAD_DELAY).await;
         let result = cx.background_spawn(async move { load() }).await;
         if view
             .update(cx, |view, cx| {

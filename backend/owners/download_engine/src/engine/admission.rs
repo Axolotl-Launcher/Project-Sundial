@@ -10,6 +10,10 @@ use crate::{
     weighted::{FileShare, WeightedConnections},
 };
 use axlauncher_network_spi::Network;
+
+/// Grace period for a cold connection race.
+const COLD_RACE_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
 pub(super) struct SourceResources<'a> {
     resume: crate::resume::Resume,
     budget: crate::transfer::Budget,
@@ -112,7 +116,7 @@ impl<'a> SourceResources<'a> {
         tokio::select! {
             biased;
             winner = connected.next() => winner,
-            () = async { tokio::time::sleep(std::time::Duration::from_secs(2)).await } => None,
+            () = async { tokio::time::sleep(COLD_RACE_GRACE).await } => None,
         }
     }
     pub(super) async fn preconnect(

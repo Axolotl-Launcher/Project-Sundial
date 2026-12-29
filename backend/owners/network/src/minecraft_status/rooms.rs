@@ -28,6 +28,15 @@ mod form;
 pub use authorization::{Gate, SakuraGuest, guest};
 pub use certificate::certificate_pin;
 
+/// Timeout for probing a room game status.
+const PROBE_TIMEOUT: std::time::Duration = Duration::from_secs(3);
+/// Timeout for room helper requests.
+const HELPER_TIMEOUT: std::time::Duration = Duration::from_secs(2);
+/// Timeout for resolving the room helper port.
+const PORT_TIMEOUT: std::time::Duration = Duration::from_secs(2);
+/// Base URL of the local room status helper.
+const HELPER_URL: &str = "http://127.0.0.1:";
+
 const LIMIT: Duration = Duration::from_secs(4);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -92,12 +101,13 @@ async fn resolve(
     public_nodes(addresses, port)
 }
 
-fn client(host: &str, addresses: &[SocketAddr]) -> reqwest::ClientBuilder {
-    Client::builder()
+fn client(host: &str, addresses: &[SocketAddr]) -> Result<reqwest::ClientBuilder, ProbeFailure> {
+    let builder = Client::builder()
         .no_proxy()
         .resolve_to_addrs(host, addresses)
         .redirect(Policy::none())
-        .timeout(LIMIT)
+        .timeout(LIMIT);
+    crate::tls::builder(builder).map_err(|_| ProbeFailure::Connection)
 }
 
 async fn bounded(mut response: reqwest::Response, limit: usize) -> Option<Vec<u8>> {
@@ -153,7 +163,7 @@ impl NodeProber {
     }
 
     pub async fn probe(&self, endpoint: &str) -> Result<(), ProbeFailure> {
-        timeout(Duration::from_secs(3), self.check(node_url(endpoint)?))
+        timeout(PROBE_TIMEOUT, self.check(node_url(endpoint)?))
             .await
             .map_err(|_| ProbeFailure::Timeout)?
     }
@@ -185,7 +195,7 @@ impl NodeProber {
     async fn get(&self, url: Url) -> Result<reqwest::Response, ProbeFailure> {
         let addresses = self.addresses(&url).await?;
         let host = url.host_str().ok_or(ProbeFailure::Invalid)?;
-        client(host, &addresses)
+        client(host, &addresses)?
             .build()
             .map_err(|_| ProbeFailure::Connection)?
             .get(url)
@@ -262,7 +272,7 @@ async fn connect(addresses: Vec<SocketAddr>) -> Result<(), ProbeFailure> {
 
 /// The private helper is always reached directly on this machine.
 pub async fn helper(port: u16, route: &str, query: &[(&str, &str)]) -> io::Result<Vec<u8>> {
-    let mut url = Url::parse(&format!("http://127.0.0.1:{port}/{route}"))
+    let mut url = Url::parse(&format!("{HELPER_URL}{port}/{route}"))
         .map_err(|_| io::ErrorKind::InvalidInput)?;
     if !query.is_empty() {
         url.query_pairs_mut().extend_pairs(query.iter().copied());
@@ -270,7 +280,7 @@ pub async fn helper(port: u16, route: &str, query: &[(&str, &str)]) -> io::Resul
     let client = Client::builder()
         .no_proxy()
         .redirect(Policy::none())
-        .timeout(Duration::from_secs(2))
+        .timeout(HELPER_TIMEOUT)
         .build()
         .map_err(|_| io::ErrorKind::NotConnected)?;
     let response = client
@@ -285,7 +295,7 @@ pub async fn helper(port: u16, route: &str, query: &[(&str, &str)]) -> io::Resul
 
 /// Read the game port selected by Terracotta after it reports `host-ok`.
 pub async fn terracotta_server_port(scaffolding: NonZeroU16) -> io::Result<NonZeroU16> {
-    timeout(Duration::from_secs(2), async {
+    timeout(PORT_TIMEOUT, async {
         let mut socket = TcpStream::connect((Ipv4Addr::LOCALHOST, scaffolding.get())).await?;
         socket.write_all(b"\x0dc:server_port\0\0\0\0").await?;
         // The server keeps the stream open. Read one success frame with a two-byte body.

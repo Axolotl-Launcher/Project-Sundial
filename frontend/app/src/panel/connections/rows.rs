@@ -3,6 +3,9 @@
 
 use super::*;
 
+/// Shimu website origin.
+const SHIMU_ORIGIN: &str = "https://www.mcimg.com/";
+
 impl Connections {
     pub(in crate::panel) fn room_button(&self, login: bool, cx: &App) -> axlauncher_ui::Button {
         let key = match self
@@ -112,7 +115,7 @@ impl Connections {
             "connections.reconnect" => self.request(Command::Begin(id.provider()), window, cx),
             "connections.website" => cx.open_url(match id.provider() {
                 Provider::SakuraFrp => PANEL,
-                Provider::Shimu => "https://www.mcimg.com/",
+                Provider::Shimu => SHIMU_ORIGIN,
             }),
             _ => self.dialog(Step::Disconnect(id), cx),
         }

@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::desktop::downloads::TaskState;
-use crate::desktop::events::DesktopLifecycle;
+use crate::desktop::events::{DesktopEvents, DesktopLifecycle};
 use crate::desktop::settings::SettingsSnapshot;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
@@ -49,7 +49,7 @@ fn client_download_runs_only_for_missing_or_corrupt_files() {
         .unwrap()
         .with_isolated_accounts();
     let mut attempt = Attempt::begin(&events, false).unwrap();
-    events.runtime().block_on(async {
+    events.runtime().drive_owner_work(async {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/test", listener.local_addr().unwrap());
         let server = tokio::spawn(serve(listener));
@@ -86,6 +86,15 @@ fn client_download_runs_only_for_missing_or_corrupt_files() {
 
 #[test]
 fn cancelling_the_file_transfer_stops_the_room_before_starting_a_client() {
+    assert_helper_download_cancelled(|events| {
+        let center = events.download_center();
+        let task = center.snapshot().1.remove(0);
+        assert!(center.cancel(task.id()));
+    });
+    assert_helper_download_cancelled(DesktopEvents::stop_room);
+}
+
+fn assert_helper_download_cancelled(cancel: impl FnOnce(&DesktopEvents)) {
     let lifecycle = DesktopLifecycle::start().unwrap();
     let events = lifecycle.events();
     let tmp = tempfile::tempdir().unwrap();
@@ -93,22 +102,21 @@ fn cancelling_the_file_transfer_stops_the_room_before_starting_a_client() {
         .unwrap()
         .with_isolated_accounts();
     let mut attempt = Attempt::begin(&events, false).unwrap();
-    events.runtime().block_on(async {
+    events.runtime().drive_owner_work(async {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/test", listener.local_addr().unwrap());
         let sources = [url.as_str()];
         let release = fixture(&sources);
         let center = events.download_center();
-        let cancel = async {
+        let stop = async {
             let _socket =
                 tokio::time::timeout(std::time::Duration::from_secs(10), listener.accept())
                     .await
                     .unwrap()
                     .unwrap();
-            let task = center.snapshot().1.remove(0);
-            assert!(center.cancel(task.id()));
+            cancel(&events);
         };
-        let (result, ()) = tokio::join!(attempt.acquire(&release, &data, local_transfer), cancel);
+        let (result, ()) = tokio::join!(attempt.acquire(&release, &data, local_transfer), stop);
         assert!(matches!(result, Err(Failure::Interrupted)));
         assert!(attempt.canceled());
         assert_eq!(center.snapshot().1[0].state(), TaskState::Cancelled);
@@ -130,7 +138,7 @@ fn a_sakura_guest_needs_no_helper_or_service_account() {
     };
     let prepared = events
         .runtime()
-        .block_on(attempt.prepare_client(&request, None))
+        .drive_owner_work(attempt.prepare_client(&request, None))
         .unwrap();
     assert!(prepared.is_none());
     assert!(events.download_center().snapshot().1.is_empty());
@@ -153,7 +161,7 @@ fn manual_terracotta_checks_the_bundled_runtime_without_downloading() {
     let prepare = || {
         events
             .runtime()
-            .block_on(attempt.prepare_client(&request, None))
+            .drive_owner_work(attempt.prepare_client(&request, None))
     };
     let client = prepare().unwrap().unwrap();
     assert_eq!(client.executable, executable);
