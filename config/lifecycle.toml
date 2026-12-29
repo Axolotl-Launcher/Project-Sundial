@@ -18,6 +18,7 @@ shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::stop_accounts", 
 terminal = ["backend/core/src/desktop/events/accounts.rs::AccountSnapshotSlot::applied"]
 deadline = ["EXIT_TIMEOUT", "RUNTIME_STOP_TIMEOUT", "ACCOUNT_JOIN_TIMEOUT"]
 status = "wired"
+residency = "resident"
 [[service]]
 name = "background-runtime"
 modules = ["desktop.rs"]
@@ -31,6 +32,7 @@ shutdown = ["DesktopRuntime::drain_local_reads"]
 terminal = ["DesktopRuntime::wait_local_background"]
 deadline = ["EXIT_TIMEOUT", "RUNTIME_STOP_TIMEOUT"]
 status = "wired"
+residency = "resident"
 [[service]]
 name = "bootstrap"
 modules = ["bootstrap"]
@@ -44,6 +46,7 @@ shutdown = ["shutdown"]
 terminal = ["finish_startup"]
 deadline = ["LOAD_DATA_ROOT_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
 status = "wired"
+residency = "transient"
 [[service]]
 name = "commands"
 modules = ["events/pipeline"]
@@ -57,6 +60,7 @@ shutdown = ["BackendScheduler::drained"]
 terminal = ["backend/core/src/desktop/events.rs::DesktopEvents::publish_terminal"]
 deadline = ["COMMAND_DRAIN_TIMEOUT"]
 status = "wired"
+residency = "resident"
 [[service]]
 name = "completion"
 modules = ["events/completion"]
@@ -71,6 +75,7 @@ terminal = ["RequestCompletion::run"]
 deadline = []
 status = "partial"
 gap = "Generic terminal reservation helper; it has no independent service state, no cancel or shutdown hook of its own, and callers bound it through their own deadlines."
+residency = "transient"
 [[service]]
 name = "content"
 modules = ["events/content"]
@@ -85,6 +90,7 @@ terminal = ["backend/core/src/desktop/events/content/observe.rs::ContentObservat
 deadline = ["FOLDER_RELEASE_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
 status = "partial"
 gap = "ContentTasks::close cancels the shared token and close_content closes admission, but content tasks are not individually joined; reservations drain through bounded EventBus::shutdown (BUS_SHUTDOWN_TIMEOUT), which warns instead of blocking exit."
+residency = "resident"
 [[service]]
 name = "content-catalog"
 modules = ["content_catalog", "content_catalog.rs"]
@@ -98,6 +104,7 @@ shutdown = ["shutdown"]
 terminal = ["terminal"]
 deadline = ["LOOKUP_TIMEOUT", "SOURCE_TIMEOUT", "CATALOG_TIMEOUT", "IMAGE_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
 status = "wired"
+residency = "on-demand"
 [[service]]
 name = "delivery"
 modules = ["events/delivery"]
@@ -112,6 +119,7 @@ terminal = ["publish_terminal"]
 deadline = []
 status = "partial"
 gap = "Publication helpers only; delivery gaps are reported through instrumentation rather than a service-level cancel or shutdown hook."
+residency = "resident"
 [[service]]
 name = "desktop-events"
 modules = ["events.rs", "events/roots"]
@@ -125,6 +133,7 @@ shutdown = ["DesktopEvents::run_shutdown_hooks", "DesktopEvents::close_downloads
 terminal = ["DesktopEvents::publish_terminal"]
 deadline = ["ADMISSION_TIMEOUT", "COMMAND_DRAIN_TIMEOUT", "ROOM_DRAIN_TIMEOUT", "ACCOUNT_JOIN_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
 status = "wired"
+residency = "resident"
 [[service]]
 name = "downloads"
 modules = ["downloads"]
@@ -139,6 +148,7 @@ terminal = ["DownloadCenter::finish"]
 deadline = ["DRAIN_TIMEOUT", "EXIT_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
 status = "partial"
 gap = "DownloadCenter::close cancels unfinished tasks and publishes the changed snapshot without joining them, and downloads publish no per-task terminal event; reservations drain through bounded EventBus::shutdown (BUS_SHUTDOWN_TIMEOUT), which warns instead of blocking exit."
+residency = "resident"
 [[service]]
 name = "installation"
 modules = ["installation"]
@@ -152,6 +162,7 @@ shutdown = ["InstallRequest::shutdown"]
 terminal = ["backend/core/src/desktop/installation/observe.rs::Observation::finish"]
 deadline = ["EXIT_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
 status = "wired"
+residency = "transient"
 [[service]]
 name = "instance-settings"
 modules = ["instance_settings", "instance_settings.rs"]
@@ -166,6 +177,7 @@ terminal = ["backend/core/src/desktop/instance_settings/tree_commands.rs::submit
 deadline = ["DIRECTORY_READ_TIMEOUT", "COMMAND_DRAIN_TIMEOUT"]
 status = "partial"
 gap = "No service-owned startup hook; per-edit cancellation and shared scheduler cancellation stop admitted edits, and shutdown drains through bounded BackendScheduler::drained."
+residency = "resident"
 [[service]]
 name = "instances"
 modules = ["instances", "instances.rs"]
@@ -179,6 +191,7 @@ shutdown = ["shared/scheduler-backend/src/scheduler.rs::BackendScheduler::draine
 terminal = ["InstanceCommits::publish_in_place"]
 deadline = ["COMMAND_DRAIN_TIMEOUT"]
 status = "wired"
+residency = "resident"
 [[service]]
 name = "java"
 modules = ["java.rs"]
@@ -192,6 +205,7 @@ shutdown = ["shared/scheduler-backend/src/scheduler.rs::BackendScheduler::draine
 terminal = ["backend/core/src/desktop_java/commands.rs::submit"]
 deadline = ["JAVA_LANE_TIMEOUT", "COMMAND_DRAIN_TIMEOUT"]
 status = "wired"
+residency = "resident"
 [[service]]
 name = "launch-access"
 modules = ["events/launch_access"]
@@ -206,6 +220,7 @@ terminal = []
 deadline = []
 status = "partial"
 gap = "Reservation helper for launch directory holds; it has no independent lifecycle state, cancellation or shutdown hook, and the hold is released by dropping the returned guard."
+residency = "resident"
 [[service]]
 name = "launching"
 modules = ["launching", "launching.rs"]
@@ -219,6 +234,7 @@ shutdown = ["LaunchAttempt::shutdown"]
 terminal = ["backend/core/src/desktop/launching/observe.rs::Observation::finish"]
 deadline = ["PREFLIGHT_TIMEOUT", "CATALOG_QUERY_TIMEOUT", "CATALOG_TIMEOUT", "OPEN_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
 status = "wired"
+residency = "transient"
 [[service]]
 name = "lifecycle"
 modules = ["events", "events/lifecycle"]
@@ -232,6 +248,7 @@ shutdown = ["DesktopLifecycle::begin_shutdown", "backend/core/src/desktop/events
 terminal = ["Dispatch::close"]
 deadline = ["EXIT_TIMEOUT", "RUNTIME_STOP_TIMEOUT", "COMMAND_DRAIN_TIMEOUT", "ROOM_DRAIN_TIMEOUT", "ACCOUNT_JOIN_TIMEOUT", "REPORTER_STOP_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
 status = "wired"
+residency = "resident"
 [[service]]
 name = "modpacks"
 modules = ["modpacks"]
@@ -245,6 +262,7 @@ shutdown = ["ModpackClient::shutdown"]
 terminal = ["backend/core/src/desktop/modpacks/finalize.rs::ModpackFinalizer::publish"]
 deadline = ["EXPORT_QUERY_TIMEOUT", "SNAPSHOT_QUERY_TIMEOUT", "INSPECT_QUERY_TIMEOUT", "INSTALL_HANDLER_TIMEOUT", "COMMAND_DRAIN_TIMEOUT"]
 status = "wired"
+residency = "resident"
 [[service]]
 name = "observability"
 modules = ["events/observability"]
@@ -258,6 +276,7 @@ shutdown = ["shutdown"]
 terminal = ["backend/core/src/desktop/events/observability.rs::report_diagnostics"]
 deadline = ["EXIT_TIMEOUT", "REPORTER_STOP_TIMEOUT"]
 status = "wired"
+residency = "resident"
 [[service]]
 name = "rooms"
 modules = ["events/rooms"]
@@ -271,6 +290,7 @@ shutdown = ["DesktopEvents::close_rooms", "DesktopEvents::drain_rooms"]
 terminal = ["Attempt::finish"]
 deadline = ["ROOM_DRAIN_TIMEOUT"]
 status = "wired"
+residency = "resident"
 [[service]]
 name = "seed-map"
 modules = ["seed_map.rs"]
@@ -285,6 +305,7 @@ terminal = []
 deadline = ["STOP_TIMEOUT", "CLEANUP_TIMEOUT", "DIAGNOSTICS_TIMEOUT"]
 status = "partial"
 gap = "Renderer lanes have no terminal event of their own; worker lifecycle events are published by the workers service, and cancellation is owned by the worker host close and reap path."
+residency = "on-demand"
 [[service]]
 name = "settings"
 modules = ["settings", "settings.rs"]
@@ -298,6 +319,7 @@ shutdown = ["SettingsClient::shutdown"]
 terminal = ["backend/core/src/desktop/settings/finalize.rs::SettingsFinalizer::publish"]
 deadline = ["SETTINGS_HANDLER_TIMEOUT", "COMMAND_DRAIN_TIMEOUT"]
 status = "wired"
+residency = "resident"
 [[service]]
 name = "subscription"
 modules = ["events/subscription"]
@@ -312,6 +334,7 @@ terminal = ["DesktopEvents::register_terminal_hook"]
 deadline = ["CALLBACK_TIMEOUT"]
 status = "partial"
 gap = "Registration helpers for scoped subscriptions and hooks; they hold no service state and expose no cancel or shutdown hook."
+residency = "resident"
 [[service]]
 name = "workers"
 modules = ["events/workers"]
@@ -325,6 +348,7 @@ shutdown = ["backend/workers/host/src/bootstrap.rs::Images::begin_shutdown", "ba
 terminal = ["backend/workers/host/src/client.rs::Service::close_and_wait"]
 deadline = ["STOP_TIMEOUT", "CLEANUP_TIMEOUT", "DIAGNOSTICS_TIMEOUT", "EXIT_TIMEOUT"]
 status = "wired"
+residency = "resident"
 [[service]]
 name = "workspace-relocation"
 modules = ["workspace_relocation", "workspace_relocation.rs"]
@@ -338,6 +362,7 @@ shutdown = ["WorkspaceRelocationClient::shutdown"]
 terminal = ["backend/core/src/desktop/workspace_relocation/events.rs::terminal"]
 deadline = ["EXIT_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
 status = "wired"
+residency = "transient"
 [[excluded]]
 name = "ai-server"
 modules = ["ai_server"]

@@ -14,11 +14,11 @@ wired. Known violations are recorded as gaps instead of being hidden.
 Every implementation PR must confirm the checklists in the
 [special development standard](development-standard.md) item by item, with a
 reason for any item that does not apply.
-The registry schema does not yet have a residency field. Record an on-demand or
-non-resident service in `status`, `gap`, or explanatory text now, and add a
-dedicated residency field to the registry in a separate follow-up PR. Inactive
-or transient heavy modules stay behind a lightweight lib-style service and must
-not stay resident in memory.
+Every `[[service]]` also declares its `residency`: `resident` for a service that
+stays alive for the whole desktop session, `on-demand` for a non-resident
+capability that is constructed when called and released again, and `transient`
+for a one-shot task. Inactive or transient heavy modules stay behind a
+lightweight lib-style service and must not stay resident in memory.
 ## How the lifecycle is organized
 [`DesktopLifecycle`](../../backend/core/src/desktop/events/lifecycle.rs) owns one
 event bus and one runtime per desktop session. Services publish typed events
@@ -67,6 +67,7 @@ lists a wait point that has no deadline.
 | `deadline` | `service` | `duration` parameter names from [`config/parameters.toml`](../../config/parameters.toml) that bound the entry's work. |
 | `status` | `service` | `wired`, `partial`, or `gap`. |
 | `gap` | `service` | Required for `partial` and `gap`; states what is missing or unbounded. |
+| `residency` | `service` | `resident`, `on-demand`, or `transient`; see [Residency](#residency). |
 | `reason` | `excluded` | Why the module has no lifecycle hooks. |
 | `service` | `unbounded_wait` | Service entry that owns the impact of the wait. |
 | `symbol` | `unbounded_wait` | Function or method in the owner file, as `fn` or `Type::fn`. |
@@ -77,6 +78,29 @@ and no unbounded wait entries. A `partial` entry is a helper or domain without
 independent shutdown state; its gap explains what it does not own. A `gap` entry
 has an empty hook phase, no deadline, or at least one `[[unbounded_wait]]` entry,
 and its gap text states the concrete problem.
+## Residency
+`residency` records whether a service adds its own lifetime beyond the desktop
+session. `[[excluded]]` entries have no residency because they own no hooks.
+- `resident` is a service, event domain, or helper on the resident
+  `DesktopEvents` pipeline whose state or subscriptions live for the whole
+  desktop session. Stateless helpers and facades that hold no independent state
+  and run inside the resident pipeline (`delivery`, `launch-access`,
+  `subscription`, `instance-settings`) inherit the resident core and are
+  recorded as `resident`.
+- `on-demand` is a non-resident capability that is not initialized at desktop
+  startup. A caller acquires it when it is used, and its `shutdown` or
+  `terminal` hook releases the state, caches, tasks, and worker lanes it held.
+  The registered startup hook must not be called from the desktop startup path
+  (`desktop.rs`, `bootstrap.rs`, `host_bootstrap.rs`, `events.rs`, and
+  `events/lifecycle.rs`).
+- `transient` is a one-shot task or per-request object that is created for a
+  single operation and finished by its `terminal` hook.
+
+Current classification: 18 `resident`, 2 `on-demand` (`content-catalog`, which
+loads and caches the CurseForge catalog on first lookup and drops the caches at
+terminal, and `seed-map`, whose worker lanes are acquired per request and
+reaped on shutdown), and 5 `transient` (`bootstrap`, `completion`,
+`installation`, `launching`, and `workspace-relocation`).
 Hook symbols are `fn`, `Type::fn`, `path::fn`, or `path::Type::fn`. A relative
 symbol resolves in the entry's `owner` file; a path prefix resolves in that file.
 The check requires the function to exist, and the type to be declared or
@@ -121,6 +145,10 @@ implemented in the same file when one is named. Event names must match a
    exists, and a wait kind that appears in that function body.
 9. `[[excluded]]` entries have a tracked owner, resolvable modules, and a reason;
    an excluded module still covers its desktop path.
+10. Every `[[service]]` declares a `residency` of `resident`, `on-demand`, or
+    `transient`. An `on-demand` service has a `shutdown` or `terminal` hook that
+    releases its state, and its startup hook is not called from the desktop
+    startup path. A `transient` service has a `terminal` hook.
 ## Current gaps
 The registry no longer records any `[[unbounded_wait]]` entries. The remaining
 partial services are deliberate limitations, not unbounded shutdown waits:
