@@ -9,7 +9,7 @@ use axlauncher_core::desktop::{
         ContentDestination, ContentInstance, DesktopContent, LocalArchive, LocalInstall,
         ResourceKind,
     },
-    modpacks::{DroppedFile, ModpackInspectView},
+    modpacks::ModpackInspectView,
     system_access::dropped_server,
 };
 use axlauncher_scheduler::FrontendScheduler;
@@ -23,6 +23,7 @@ use crate::{
 };
 
 use super::RootView;
+mod append;
 mod feedback;
 mod fields;
 mod tray;
@@ -33,39 +34,12 @@ const MAX_DROP_FILES: usize = 128;
 #[derive(Default)]
 struct Batch {
     resources: Vec<Row>,
-    packs: Vec<ModpackInspectView>,
-    skipped: Vec<String>,
-}
-
-impl Batch {
-    async fn inspect(
-        paths: Vec<std::path::PathBuf>,
-        inspector: axlauncher_core::desktop::modpacks::ModpackClient,
-    ) -> Result<Self, &'static str> {
-        let mut batch = Batch::default();
-        let single = paths.len() == 1;
-        for path in paths {
-            let name = path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
-            match inspector.inspect_drop(path).await {
-                Ok(DroppedFile::Pack(pack)) => batch.packs.push(pack),
-                Ok(DroppedFile::Resource(archive)) => batch.resources.push(Row {
-                    name,
-                    kind: archive.unambiguous_kind(),
-                    archive,
-                }),
-                Ok(DroppedFile::Shortcut(server)) if single => return Err(server),
-                _ => batch.skipped.push(name),
-            }
-        }
-        Ok(batch)
-    }
+    packs: Vec<(std::path::PathBuf, ModpackInspectView)>,
+    skipped: Vec<(std::path::PathBuf, String)>,
 }
 
 struct Row {
+    source: std::path::PathBuf,
     name: String,
     archive: LocalArchive,
     kind: Option<ResourceKind>,
@@ -154,8 +128,16 @@ impl RootView {
             Err(server) => return self.offer_login(Some(server), window, cx),
         };
         if batch.resources.is_empty() {
-            self.show_skipped(batch.skipped, cx);
-            self.review_packs(&data, batch.packs, window, cx);
+            self.show_skipped(
+                batch.skipped.into_iter().map(|(_, name)| name).collect(),
+                cx,
+            );
+            self.review_packs(
+                &data,
+                batch.packs.into_iter().map(|(_, pack)| pack).collect(),
+                window,
+                cx,
+            );
             return;
         }
         self.review_batch(data, batch, selected, window, cx);
@@ -186,13 +168,18 @@ impl RootView {
             .collect::<Vec<_>>();
         if targets.is_empty() {
             self.show_operation_error(tr(cx, "content-index.no-instance"));
-            self.review_packs(&data, batch.packs, window, cx);
+            self.review_packs(
+                &data,
+                batch.packs.into_iter().map(|(_, pack)| pack).collect(),
+                window,
+                cx,
+            );
             return;
         }
         let service = self.content_client.bind(data.clone());
         let root = cx.entity().downgrade();
         let form = cx.new(|cx| {
-            let mut form = Review::new(data, batch, targets, service, cx);
+            let mut form = Review::new(data, batch, targets, service, self.modpacks.clone(), cx);
             form.load_worlds(window, cx);
             form
         });
@@ -209,8 +196,15 @@ impl RootView {
                 sheet.size(rems(26.))
             };
             let confirm = Self::confirmation(root.clone());
-            let (body, footer) =
-                form.update(cx, |form, cx| (form.body(cx), form.footer(cx, confirm)));
+            let (body, footer) = form.update(cx, |form, cx| {
+                (
+                    form.body(cx)
+                        .id("tray-drop")
+                        .min_h_full()
+                        .on_drop(cx.listener(Review::append_drop)),
+                    form.footer(cx, confirm),
+                )
+            });
             sheet
                 .resizable(false)
                 .title(tr(cx, "drop.title"))
@@ -348,6 +342,8 @@ struct Selection<'a> {
 
 struct Review {
     data: DataRoot,
+    inspector: axlauncher_core::desktop::modpacks::ModpackClient,
+    inspecting: bool,
     service: DesktopContent,
     ui: FrontendScheduler,
     batch: Batch,

@@ -124,7 +124,7 @@ impl Review {
         if !self.batch.packs.is_empty() {
             rows = rows.child(group("drop.create", self.batch.packs.len(), cx));
         }
-        for (i, pack) in self.batch.packs.iter().enumerate() {
+        for (i, (_, pack)) in self.batch.packs.iter().enumerate() {
             let item = file(
                 pack.name(),
                 tr(cx, "drop.review-pack"),
@@ -136,7 +136,7 @@ impl Review {
         if !self.batch.skipped.is_empty() {
             rows = rows.child(group("drop.skip", self.batch.skipped.len(), cx));
         }
-        for (i, name) in self.batch.skipped.iter().enumerate() {
+        for (i, (_, name)) in self.batch.skipped.iter().enumerate() {
             let item = file(name, tr(cx, "drop.skipped"), DesignIcon::Files, cx);
             rows = rows.child(self.row(Item::Skipped(i), item, cx));
         }
