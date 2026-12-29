@@ -110,9 +110,9 @@ jobs:
       - name: Build
         run: |
           if [ "${{ inputs.isLegacy }}" = "true" ]; then
-            nix build --print-build-logs --out-link binary .#axlauncher-legacy
+            nix build --out-link binary .#axlauncher-legacy
           else
-            nix build --print-build-logs --out-link binary .#axlauncher-newest
+            nix build --out-link binary .#axlauncher-newest
           fi
 
       - name: Check the ELF gate
