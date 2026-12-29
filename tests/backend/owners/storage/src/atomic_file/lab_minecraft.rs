@@ -3,8 +3,7 @@
 
 use super::*;
 use std::fs;
-use std::thread;
-use std::time::Duration;
+use std::time::{Duration, UNIX_EPOCH};
 
 #[test]
 fn warm_cache_reuses_the_verified_bundle_without_rewriting_it() -> io::Result<()> {
@@ -18,8 +17,11 @@ fn warm_cache_reuses_the_verified_bundle_without_rewriting_it() -> io::Result<()
     assert_eq!(first.root(), expected);
     minecraft::verify(first.root())?;
     let marker = expected.join("items/26.3.json");
-    let modified = fs::metadata(&marker)?.modified()?;
-    thread::sleep(Duration::from_millis(20));
+    let modified = SystemTime::now() - Duration::from_secs(60);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&marker)?
+        .set_modified(modified)?;
     let second = cached_lab_minecraft(&data)?;
     assert_eq!(second.root(), expected);
     assert_eq!(fs::metadata(&marker)?.modified()?, modified);
