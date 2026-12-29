@@ -3,14 +3,16 @@
 
 //! Radius and structure controls stay in reach above the nearest confirmed starts.
 
-use super::{Marker, NEARBY_RADII, Nearby, SeedMap};
+use super::{Marker, NEARBY_RADII, Nearby, SeedMap, bearing::Bearing};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, DesignIcon, FontWeight, Icon, IconName, Label,
-    ProgressState, QuietTabs, Window, compact_select, div, h_flex, img, motion, px, quiet_progress,
+    ProgressState, QuietTabs, Window, compact_select, div, h_flex, motion, px, quiet_progress,
     secondary_button, skeleton_block, square_icon_button, v_flex,
 };
+
+const WIDTH: f32 = 364.;
 
 impl Nearby {
     fn distance(&self, [x, z]: [i32; 2], cx: &App) -> String {
@@ -23,7 +25,21 @@ impl Nearby {
 impl SeedMap {
     pub(in crate::seed_map) fn narrow_search(&self) -> bool {
         let controls = if self.short_map() { 300. } else { 150. };
-        self.camera.bounds.size.width < px(364. + controls)
+        self.camera.bounds.size.width < px(WIDTH + controls)
+    }
+
+    fn nearby_side(&self) -> f32 {
+        if self.narrow_search() {
+            12.
+        } else if self.short_map() {
+            146.
+        } else {
+            68.
+        }
+    }
+
+    pub(super) fn nearby_inset(&self) -> f32 {
+        WIDTH + self.nearby_side()
     }
 
     fn nearby_heading(&self, cx: &Context<'_, Self>) -> AnyElement {
@@ -101,9 +117,13 @@ impl SeedMap {
     fn nearby_row(&self, marker: Marker, i: usize, cx: &Context<'_, Self>) -> AnyElement {
         let [x, z] = marker.at;
         let at = format!("X {x}   Z {z}");
-        let distance = self.chrome.nearby.distance(marker.at, cx);
+        let state = &self.chrome.nearby;
+        let generation = state.generation;
+        let heading = Bearing::between(state.origin, marker);
+        let direction = tr(cx, heading.label);
+        let distance = state.distance(marker.at, cx);
         let jump = secondary_button(("map-nearby-result", i), false, cx)
-            .accessibility_label(format!("{at}, {distance}"))
+            .accessibility_label(format!("{at}, {direction}, {distance}"))
             .flex_1()
             .min_w_0()
             .h(px(34.))
@@ -113,9 +133,7 @@ impl SeedMap {
                     .w_full()
                     .gap_2()
                     .text_xs()
-                    .when_some(self.icons.get(marker), |row, icon| {
-                        row.child(img(icon).size_5())
-                    })
+                    .child(heading.compass(cx))
                     .child(div().min_w_0().truncate().child(at))
                     .when(self.is_completed(marker), |row| {
                         row.child(Icon::new(IconName::Check).size_3())
@@ -125,7 +143,7 @@ impl SeedMap {
                             .ml_auto()
                             .flex_shrink_0()
                             .text_color(cx.theme().muted_foreground)
-                            .child(distance),
+                            .child(format!("{direction} · {distance}")),
                     ),
             )
             .on_click(
@@ -142,12 +160,28 @@ impl SeedMap {
             this.copy_teleport(marker.at, None, window, cx);
         }));
         h_flex()
+            .id(("map-nearby-row", i))
             .w_full()
             .flex_shrink_0()
             .gap_1()
+            .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                this.preview_structure(generation, marker, *over, cx);
+            }))
             .child(jump)
             .child(copy)
             .into_any_element()
+    }
+
+    fn preview_structure(
+        &mut self,
+        generation: u64,
+        marker: Marker,
+        over: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if self.chrome.nearby.hover(generation, marker, over) {
+            cx.notify();
+        }
     }
 
     fn nearby_rows(&self, cx: &Context<'_, Self>) -> AnyElement {
@@ -205,7 +239,7 @@ impl SeedMap {
             .id("map-nearby-type")
             .accessibility_label(tr(cx, "seed-map.mode.structures"))
             .w_full();
-        let (panel, height, bottom) = self.map_flyout(364., progress, cx);
+        let (panel, height, bottom) = self.map_flyout(WIDTH, progress, cx);
         let header = v_flex()
             .flex_shrink_0()
             .gap_1()
@@ -232,10 +266,9 @@ impl SeedMap {
                 )
             });
         // Anchor the header so new results grow down without moving earlier buttons.
-        let side = if self.short_map() { 146. } else { 68. };
         let panel = panel
             .top(self.camera.bounds.size.height - bottom - height)
-            .when(!self.narrow_search(), |panel| panel.right(px(side)))
+            .right(px(self.nearby_side()))
             .flex()
             .flex_col()
             .gap_1();

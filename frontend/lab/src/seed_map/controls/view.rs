@@ -171,6 +171,7 @@ impl SeedMap {
             .children(self.coordinate_rulers(cx))
             .children(self.selection_ring(window, cx))
             .children(self.selection_mark())
+            .children(self.nearby_guide(window, cx))
             .when(!self.chrome.nearby.open || !self.narrow_search(), |map| {
                 map.child(self.zoom_stack(cx)).child(self.tool_stack(cx))
             })

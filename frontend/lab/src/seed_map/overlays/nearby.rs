@@ -16,6 +16,8 @@ use axlauncher_ui::{
     App, AppContext, AsyncApp, Context, SelectEvent, SelectState, Task, WeakEntity, Window,
 };
 
+#[path = "nearby/bearing.rs"]
+mod bearing;
 #[path = "nearby/view.rs"]
 mod view;
 
@@ -28,6 +30,7 @@ pub(super) struct Nearby {
     radius: Option<usize>,
     origin: [i32; 2],
     hits: Vec<Marker>,
+    preview: Option<Marker>,
     progress: Option<(usize, usize)>,
     failed: bool,
     generation: u64,
@@ -55,6 +58,22 @@ impl Nearby {
     fn cancel(&mut self) {
         self.generation = self.generation.wrapping_add(1);
         self.task = None;
+        self.preview = None;
+    }
+
+    fn hover(&mut self, generation: u64, marker: Marker, over: bool) -> bool {
+        if !self.open || self.generation != generation {
+            return false;
+        }
+        if over && self.hits.contains(&marker) && self.preview != Some(marker) {
+            self.preview = Some(marker);
+            return true;
+        }
+        if !over && self.preview == Some(marker) {
+            self.preview = None;
+            return true;
+        }
+        false
     }
 
     fn update(&mut self, generation: u64, query: &NearbySearch, failed: bool) -> bool {
@@ -63,6 +82,7 @@ impl Nearby {
         }
         self.failed = failed;
         self.hits = query.hits().to_vec();
+        self.preview = self.preview.filter(|m| self.hits.contains(m));
         self.progress = (!failed && query.next_region().is_some()).then(|| query.progress());
         true
     }

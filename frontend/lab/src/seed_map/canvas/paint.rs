@@ -273,7 +273,12 @@ fn paint_tile(
 }
 
 /// Icons carry a baked drop shadow, so their image extends past the nominal icon side.
-fn paint_icon(center: Point<Pixels>, side: f32, image: Arc<RenderImage>, window: &mut Window) {
+pub(super) fn paint_icon(
+    center: Point<Pixels>,
+    side: f32,
+    image: Arc<RenderImage>,
+    window: &mut Window,
+) {
     let full = side * super::icons::SHADOW_FRAME;
     let rect = Bounds::centered_at(center, size(px(full), px(full)));
     if let Err(error) = window.paint_image(rect, rect, Corners::default(), image, 0, false) {

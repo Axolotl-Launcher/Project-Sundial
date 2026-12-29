@@ -34,6 +34,70 @@ fn prepare(map: &mut SeedMap, cx: &mut Context<'_, SeedMap>) {
 }
 
 #[test]
+fn passing_over_rows_never_activates_their_layers_or_moves_the_map() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (mut window, panel) = map_window(&app, true)?;
+    window.simulate_resize(size(px(1320.), px(940.)));
+    let hits = [[608, 32], [-3280, 1216]].map(|at| Marker {
+        kind: Feature::TrailRuins,
+        at,
+        ship: None,
+    });
+    window.update(|window, cx| {
+        panel.update(cx, |map, cx| {
+            prepare(map, cx);
+            map.camera.scale = 1.5;
+            map.pin = Some([123, -456]);
+            map.open_nearby(Some(Feature::TrailRuins), window, cx);
+            map.chrome.nearby.hits = hits.to_vec();
+            cx.notify();
+        });
+    });
+    for (index, marker) in hits.into_iter().enumerate() {
+        let row = map_button(&mut window, ("map-nearby-result", index));
+        window.simulate_mouse_move(row.center(), None, Modifiers::default());
+        window.run_until_parked();
+        app.read(|cx| {
+            let map = panel.read(cx);
+            assert_eq!(map.chrome.nearby.preview, Some(marker));
+            assert_eq!(map.pin, Some([123, -456]));
+            assert!(!map.layers.contains(Feature::TrailRuins));
+            assert_eq!(map.camera.center, [-12.25, 300.5]);
+            assert_eq!(map.camera.scale, 1.5);
+        });
+    }
+    let close = map_button(&mut window, "map-nearby-close");
+    window.simulate_mouse_move(close.center(), None, Modifiers::default());
+    app.read(|cx| assert_eq!(panel.read(cx).chrome.nearby.preview, None));
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn a_delayed_leave_cannot_clear_the_next_bearing_or_reopen_a_cancelled_search() {
+    let [a, b] = [[-3440, 96], [48, 2944]].map(|at| Marker {
+        kind: Feature::Outpost,
+        at,
+        ship: None,
+    });
+    let mut state = Nearby {
+        open: true,
+        hits: vec![a, b],
+        ..Nearby::default()
+    };
+    assert!(state.hover(0, a, true));
+    assert!(state.hover(0, b, true));
+    assert!(!state.hover(0, a, false));
+    assert_eq!(state.preview, Some(b));
+    state.cancel();
+    assert!(state.preview.is_none());
+    assert!(!state.hover(0, a, true));
+    assert!(state.hover(state.generation, b, true));
+    state.close();
+    assert_eq!(state.preview, None);
+}
+
+#[test]
 fn search_uses_a_fixed_center_until_refreshed_and_escape_restores_the_map() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let (mut window, panel) = map_window(&app, true)?;

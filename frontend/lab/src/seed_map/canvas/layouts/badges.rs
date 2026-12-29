@@ -60,7 +60,7 @@ fn label_width(title: &'static str, window: &Window) -> Pixels {
 }
 
 impl SeedMap {
-    fn badge_area(&self) -> Rect {
+    pub(in crate::seed_map) fn annotation_area(&self) -> Rect {
         let bounds = self.camera.bounds;
         let top = if self.short_map() { px(66.) } else { px(34.) };
         let side = if self.short_map() { px(12.) } else { px(64.) };
@@ -120,7 +120,7 @@ impl SeedMap {
                 size(px(26.), px(26.)),
             ));
         }
-        let area = self.badge_area();
+        let area = self.annotation_area();
         sites
             .into_iter()
             .filter(|s| s.projected || self.chrome.names)
