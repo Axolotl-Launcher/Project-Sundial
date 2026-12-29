@@ -11,6 +11,7 @@
 use std::fmt;
 use std::future::Future;
 
+use axlauncher_domain::minecraft_version::VersionDocument;
 use axlauncher_network_spi::FetchError;
 
 /// Which mod loader a provider implements.
@@ -165,20 +166,6 @@ pub struct LoaderRequest {
 }
 
 pub use axlauncher_domain::minecraft_version::LaunchProfile;
-
-/// An adapter's version document, retained for verbatim persistence.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct VersionDocument(Vec<u8>);
-
-impl VersionDocument {
-    pub fn new(bytes: Vec<u8>) -> Self {
-        Self(bytes)
-    }
-
-    pub fn persistence_bytes(&self) -> &[u8] {
-        &self.0
-    }
-}
 
 /// A loader resolved into what an install needs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

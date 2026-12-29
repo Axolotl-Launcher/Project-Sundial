@@ -59,11 +59,11 @@ impl Fixture {
         let profile = LoaderProfile {
             launch: serde_json::from_slice(&bytes).unwrap(),
             version_id: LOADER.into(),
-            document: axlauncher_spi::VersionDocument::new(bytes),
             files: vec![LoaderFile {
                 path: "libraries/fixture/binarypatcher/1/binarypatcher-1.jar".into(),
                 bytes: jar(),
             }],
+            ..Default::default()
         };
         Self {
             _scratch: scratch,

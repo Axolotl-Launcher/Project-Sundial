@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use axlauncher_spi::VersionDocument;
+use axlauncher_domain::minecraft_version::VersionDocument;
 use serde_json::{Map, Value};
 
 /// Composes a native launcher's persisted document, preserving external fields.

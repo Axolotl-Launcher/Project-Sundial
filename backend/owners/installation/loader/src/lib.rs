@@ -13,11 +13,12 @@
 //! [`provider`] selects a [`ModLoader`] for both catalog requests and installs.
 //! Loaders with different formats keep their parsing and resolution separate.
 
+use axlauncher_domain::minecraft_version::VersionDocument;
 use axlauncher_mc_version::is_path_safe_version;
 use axlauncher_network_spi::{FetchError, FetchKind, Network};
 use axlauncher_spi::{
     LoaderCapabilities, LoaderError, LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution,
-    LoaderVersion, ModLoader, VersionDocument,
+    LoaderVersion, ModLoader,
 };
 use serde::Deserialize;
 

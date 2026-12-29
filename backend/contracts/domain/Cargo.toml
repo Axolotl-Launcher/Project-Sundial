@@ -6,7 +6,7 @@ name = "axlauncher_domain"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "Domain types shared by every system: identifiers, versions, and the error taxonomy. No I/O, no dependencies beyond serde."
+description = "Shared domain types for identifiers, versions, and the error taxonomy, with no I/O."
 repository.workspace = true
 license.workspace = true
 

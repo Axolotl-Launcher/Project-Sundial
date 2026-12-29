@@ -8,35 +8,21 @@ use crate::features::{SettingsSection as Section, settings_groups, spec};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, Button, Context, DesignIcon, Div, Entity, FontWeight, Icon,
-    InputEvent, InputState, IntoElement, PageLayout, SurfaceLevels, Window, div, h_flex,
+    ActiveTheme, AnyElement, App, Button, Context, Div, Entity, FontWeight, Icon, InputEvent,
+    InputState, IntoElement, PageLayout, SurfaceLevels, Window, div, h_flex,
     library::{self, Tone, button},
     page_scroll, px, search_input, settings_disclosure, settings_transition, v_flex,
 };
 
 mod contributions;
 
-impl Section {
-    fn title(self) -> &'static str {
-        spec(self).title_key
+fn matches_search(section: &crate::features::SettingsSectionSpec, query: &str, cx: &App) -> bool {
+    if query.is_empty() || section.aliases.iter().any(|term| term.contains(query)) {
+        return true;
     }
-
-    fn icon(self) -> DesignIcon {
-        spec(self).icon
-    }
-
-    fn matches(self, query: &str, cx: &App) -> bool {
-        if query.is_empty() {
-            return true;
-        }
-        let spec = spec(self);
-        if spec.aliases.iter().any(|term| term.contains(query)) {
-            return true;
-        }
-        std::iter::once(self.title())
-            .chain(spec.fields.iter().copied())
-            .any(|key| tr(cx, key).to_lowercase().contains(query))
-    }
+    std::iter::once(section.title_key)
+        .chain(section.fields.iter().copied())
+        .any(|key| tr(cx, key).to_lowercase().contains(query))
 }
 
 impl RootView {
@@ -101,8 +87,9 @@ impl RootView {
         let query = self.settings_search.read(cx).value().trim().to_lowercase();
         let matches = settings_groups()
             .iter()
-            .flat_map(|group| group.sections.iter().map(|spec| spec.section))
-            .filter(|section| section.matches(&query, cx))
+            .flat_map(|group| group.sections)
+            .filter(|section| matches_search(section, &query, cx))
+            .map(|section| section.section)
             .collect::<Vec<_>>();
         let current = matches
             .iter()
@@ -248,7 +235,7 @@ impl RootView {
                             .rounded_full()
                             .when(active, |d| d.bg(cx.theme().primary)),
                     )
-                    .child(Icon::new(section.icon()).size_4().flex_shrink_0())
+                    .child(Icon::new(spec.icon).size_4().flex_shrink_0())
                     .child(div().min_w_0().flex_1().whitespace_normal().child(label)),
             )
             .on_click(cx.listener(move |view, _, _, cx| {

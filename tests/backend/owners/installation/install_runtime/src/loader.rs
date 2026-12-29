@@ -4,7 +4,7 @@
 use super::*;
 use axlauncher_install::loader::check_files;
 use axlauncher_network_spi::{FetchError, Network};
-use axlauncher_spi::{LoaderCapabilities, LoaderFile, VersionDocument};
+use axlauncher_spi::{LoaderCapabilities, LoaderFile};
 use axlauncher_storage::GameLayout;
 
 fn profile(id: &str) -> LoaderProfile {
@@ -14,7 +14,6 @@ fn profile(id: &str) -> LoaderProfile {
             id: id.into(),
             ..Default::default()
         },
-        document: VersionDocument::new(format!(r#"{{"id":"{id}"}}"#).into_bytes()),
         ..Default::default()
     }
 }

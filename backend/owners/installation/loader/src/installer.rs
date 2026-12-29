@@ -22,7 +22,8 @@ use std::io::{Cursor, Read};
 use std::path::Path;
 
 use axlauncher_domain::maven;
-use axlauncher_spi::{LoaderError, LoaderFile, LoaderKind, LoaderProfile, VersionDocument};
+use axlauncher_domain::minecraft_version::VersionDocument;
+use axlauncher_spi::{LoaderError, LoaderFile, LoaderKind, LoaderProfile};
 use serde_json::{Map, Value};
 
 mod forge_inline;

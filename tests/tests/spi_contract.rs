@@ -146,7 +146,7 @@ impl axlauncher_spi::ModLoader for FixedLoader {
             axlauncher_spi::LoaderProfile {
                 launch: serde_json::from_slice(&bytes).expect("fixture launch profile"),
                 version_id: format!("{}-0.20.1", request.game_version),
-                document: axlauncher_spi::VersionDocument::new(bytes),
+                document: axlauncher_domain::minecraft_version::VersionDocument::new(bytes),
                 files: vec![axlauncher_spi::LoaderFile {
                     path: "libraries/example.jar".into(),
                     bytes: b"jar".to_vec(),

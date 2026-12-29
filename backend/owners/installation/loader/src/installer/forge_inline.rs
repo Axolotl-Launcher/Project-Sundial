@@ -3,7 +3,8 @@
 
 //! Converts Forge's inline installer profile to a version with explicit downloads.
 
-use axlauncher_spi::{LoaderError, LoaderFile, LoaderKind, LoaderProfile, VersionDocument};
+use axlauncher_domain::minecraft_version::VersionDocument;
+use axlauncher_spi::{LoaderError, LoaderFile, LoaderKind, LoaderProfile};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 

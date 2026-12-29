@@ -13,6 +13,20 @@ use std::collections::BTreeMap;
 mod library;
 pub use library::{Artifact, Library, LibraryDownloads, maven_path};
 
+/// An adapter's version document, retained for verbatim persistence.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct VersionDocument(Vec<u8>);
+
+impl VersionDocument {
+    pub fn new(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+
+    pub fn persistence_bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
 /// A version document as Mojang publishes it.
 ///
 /// A loader's profile is the same shape plus the fields that describe how it
