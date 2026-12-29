@@ -60,8 +60,10 @@ with a reason for any item that does not apply.
 - [ ] Confirmed every item in the Error handling checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
 - [ ] Confirmed every item in the Removal checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
 - [ ] Confirmed every item in the Persistence and migration checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Settings and schema checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
 - [ ] Confirmed every item in the Security boundary checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
 - [ ] Confirmed every item in the Tests and reproduction checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
+- [ ] Confirmed every item in the Delivery and review checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
 - [ ] Confirmed every item in the Code comments and tests checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
 - [ ] Confirmed every item in the Feature flag and compatibility branch checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR
 - [ ] Confirmed every item in the Hot-path performance checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR

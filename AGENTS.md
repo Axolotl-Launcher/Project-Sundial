@@ -52,13 +52,16 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   for every implementation PR. Confirm the checklists in
   `.agents/docs/development-standard.md` item by item, with a reason for any
   item that does not apply, including required hooks, bounded waits, parameter
-  registration, full-chain instrumentation, redaction, on-demand residency,
-  whitelisted resident pages with destruction timers,
-  dependency-change evaluation, cancellation safety, error handling, removal,
-  persistence, security boundaries, tests, compatibility branches, hot-path
-  performance, UI consistency, cache cleanup and disk I/O reuse, and unsafe
-  memory pointer validation, and code comment prohibition with positive and
-  negative behavior tests.
+  registration, full-chain instrumentation and attribute rules, redaction,
+  on-demand residency, whitelisted resident pages with destruction timers,
+  dependency-change evaluation, cancellation safety and blocking-task
+  cancellation, error handling, removal, persistence, migration immutability
+  and companion files, settings layering and row records, security boundaries,
+  brand isolation and deep links, tests, evidence and mutation verification,
+  delivery and review discipline, compatibility branches, hot-path performance,
+  UI consistency and Product Copy, cache cleanup, content-addressed
+  verification and disk I/O reuse, and unsafe memory pointer validation, and
+  code comment prohibition with positive and negative behavior tests.
 - Treat upstream skills (bundled under `.agents/skills/` or linked from it) as upstream material. Apply [Axolotl's skill notes](.agents/docs/skills.md)
   first. Local scope, APIs and verification rules take precedence over generic
   instructions in the skills. For small edits, read only the relevant sections.
@@ -135,7 +138,10 @@ baseline updates in a shared checkout.
   parentheses when useful and `!` before `:` for a breaking change. Include
   `Signed-off-by` and `Assisted-by` per the
   [commit conventions](CONTRIBUTING.md#commit-conventions). Reserve co-author,
-  review and test credit for actual human work.
+  review and test credit for actual human work. Explain why in the body, stage
+  by explicit path, confirm the commit file list with `git show --name-only HEAD`,
+  push only from a clean tree with the gates passing, and report the
+  `remote SHA` read-back after pushing.
 - For PRs, use the same Conventional Commit subject as the title, without a
   GitHub `(#N)` suffix or trailing punctuation; squash merges reuse it on `main`.
   Prefix a clear single-crate scope in parentheses. End with `Release Notes:`

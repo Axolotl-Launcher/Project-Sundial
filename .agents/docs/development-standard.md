@@ -4,7 +4,7 @@
 
 This is the repository-wide development standard for every implementation PR.
 It applies to every change, not only to changes that touch a desktop service or
-an observability file. This document currently has 16 checklists. All of them
+an observability file. This document currently has 18 checklists. All of them
 apply to every implementation PR: confirm every checklist item by item, and
 write `N/A: <reason>` for any item that does not apply.
 
@@ -25,6 +25,12 @@ Where an older document still states the previous comment guidance, the Code
 comments and tests checklist and P-22 in
 [review-lessons.md](review-lessons.md) take precedence until a separate change
 updates that document.
+
+The Settings and schema checklist records the layered settings document model
+and the entry points every new setting must touch. The Delivery and review
+checklist records evidence, mutation verification, review boundaries, and commit
+and push discipline; Product Copy and the deep-link security model live in the
+UI consistency and Security boundary checklists.
 
 ## Lifecycle checklist
 
@@ -71,6 +77,12 @@ rather than adding a second logging, tracing, or metrics vocabulary.
 - [ ] Instrumentation never blocks business work: metrics use atomic counters, gauges, and histograms with bounded registries; hooks are panic-isolated; logs use the bounded file-sink queue. Do not await logging, metrics, hooks, or file I/O on the business path, and do not add unbounded queues or locks around instrumentation.
 - [ ] Debug diagnostics let a reviewer follow one operation end to end: include the operation name, trace ID, bounded outcome, relevant opaque IDs, and a redacted target summary; prefer structured fields over free-form strings and avoid duplicate noisy events.
 - [ ] If an existing observability helper does not fit, extend `axlauncher_observability` rather than adding a parallel vocabulary. Update this document and [crates.md](crates.md) when a new shared helper or metric category is added.
+- [ ] Every command handler and entry span uses `#[instrument(skip_all, level = "info")]` or the existing `axlauncher_observability` span helpers, and a bare `#[instrument]` that records every argument is forbidden; a span declares only bounded attributes.
+- [ ] Span and metric `attribute keys` are declared once in the observability attribute and event constant module; call sites use those constants and never pass arbitrary keys.
+- [ ] Span attributes, metric labels, log fields, and hook observations never contain file paths, URLs, account names, instance names, or raw error text; only opaque identifiers and stable classifications are recorded.
+- [ ] A command span parity test enumerates the registered commands and handlers and asserts each has a span, so a new command cannot ship without instrumentation.
+- [ ] On process exit the observability flush waits at most the registered 3-second deadline and then gives up; the deadline is a named parameter in `config/parameters.toml`, and the wait never blocks the shutdown broadcast or another service's hooks.
+- [ ] Spans have a registered export and flush path with a bounded flush before exit; changing the log level never silently disables trace export; high-frequency progress events aggregate instead of creating a span per tick; closing collection clears buffered data; log reading handles `\r\n` and UTF-8 split across chunks, and a log-level change takes effect immediately.
 - [ ] I confirmed every item in this checklist; every N/A item has a reason in the PR description, and `pnpm standard:check`, `pnpm lifecycle:check`, `pnpm config:check`, and the relevant tests for the touched code pass.
 
 ## Residency checklist
@@ -128,6 +140,7 @@ upstream refactor must stop at this repository's adapter boundary.
 - [ ] Dependency declarations follow the repository policy: Rust crates inherit from `Cargo.toml [workspace.dependencies]` as required by `AGENTS.md`, JavaScript packages follow `pnpm-workspace.yaml`, licences and sources follow `deny.toml`, dependency-introduced tunables are registered in `config/parameters.toml`, and ownership notes in `crates.md` and the relevant `.agents/docs` are updated.
 - [ ] Removing or replacing a dependency also removes all references, feature flags, lockfile entries, registry entries, and documentation mentions.
 - [ ] I recorded the dependency change evaluation conclusion in the PR description: impact, compatibility cleanup list, whether breaking changes are involved, and the migration method.
+- [ ] A new dependency is declared once in the workspace and inherited by member crates; a member crate does not pin its own version.
 
 ## Cancellation safety checklist
 
@@ -140,6 +153,8 @@ The cancellation safety rule is required at every async boundary and background 
 - [ ] Cancellation is reported as a bounded `Outcome` and recorded through `record_outcome`, not treated as an error or failure.
 - [ ] `cancel` stops new admission before signalling in-flight work, and every wait uses a deadline parameter from `config/parameters.toml`.
 - [ ] Tests cancel an in-flight operation and verify that state, locks, reservations, and subscriptions are released.
+- [ ] One instance or content item has at most one change job at a time keyed by instance and content, not by job id; paused jobs still count as active; after cancellation a job writes nothing to disk, is not reported as interrupted or failed, and is not re-queued; an interrupted install returns to a definite state on restart (completed, retryable, or rolled back), a partial failure does not mark valid files as corrupt, and rollback covers a dropped future as well as an `Err` return.
+- [ ] Cancellation of a `blocking task` (`spawn_blocking` or a thread-pool job) is passed explicitly because dropping a future does not stop it; the result distinguishes cancelled from a missing dependency or a failure, and a timeout that only ends the wait does not release the lock, delete the temporary directory, or remove the job from the active set; the UI does not add a shorter absolute timeout that leaves the task running.
 
 ## Error handling checklist
 
@@ -153,6 +168,7 @@ result.
 - [ ] Retryable errors have a retry limit and backoff, and both parameters are registered in `config/parameters.toml`.
 - [ ] Error mapping happens at the boundary (worker, IPC, or command layer), and upstream error types do not leak into the UI or business layer.
 - [ ] Errors are recorded with `record_error` and a bounded `error_kind` through `axlauncher_observability`, without payloads, credentials, or URLs; failed operations still release locks, reservations, and subscriptions.
+- [ ] Error classification and the cause chain survive every layer: parse errors are not all folded into one input error, non-HTTP errors are not all reported as network errors, an install or rollback failure keeps its category, a poller does not treat a permanent error as retryable, and one corrupt row or value does not block startup or a whole read; panic logs have a size limit and rotate.
 
 ## Removal checklist
 
@@ -173,6 +189,30 @@ result.
 - [ ] Migration paths and version constants are registered in `config/parameters.toml` or as named struct constants, and old-version fixtures cover the migration.
 - [ ] Runtime state is not written into user data directories; persisted files use the directories defined in `.agents/docs/filesystem-paths.md`.
 - [ ] Tests cover an old-version fixture, an interrupted migration, and an unknown newer version, and verify the original data remains recoverable.
+- [ ] `applied migrations` are immutable: a migration that has been applied anywhere, including a local development database, is never renamed, reordered, edited, or deleted, and an error is corrected by a new higher-version migration; before editing a migration file, I checked the migration record to confirm it has not been applied.
+- [ ] A migration with an unknown or mismatched checksum fails explicitly instead of being skipped; reconciling a historical checksum requires an explicit allowlist, structured validation, and a test.
+- [ ] Migrations perform local deterministic conversion only: no network access and no dependence on caches or remote state, and no process that applies migrations automatically is started while a migration file is being edited.
+- [ ] The `migration test matrix` covers a fresh database, an upgrade from every historical version, malformed or missing optional data, an interrupted migration, and post-migration integrity (foreign keys, indexes, removed old tables, and provider or account identity).
+- [ ] When a downgrade mechanism exists, every new migration updates the downgrade mapping and its tests in the same change, and the mapping is not bypassed with an allow-missing flag.
+- [ ] A SQLite migration moves or copies the database together with its `-wal` and `-shm` `companion files`, a migration that fails after creating a table rolls back instead of leaving a half migration, the default database path follows the data-directory environment variable, and the downgrade mapping is generated from or validated against the same migration list; a rollback returns only to a snapshot created by the same operation, never overwrites newer data, preserves unknown fields, and deletes old-format files only after a recoverable backup succeeds.
+
+## Settings and schema checklist
+
+Settings merge per key from the built-in default, the deployment document,
+and the local document. A new setting changes the settings model and every
+entry point that reads it, never the database schema. The full settings model
+is recorded in P-28 in [review-lessons.md](review-lessons.md).
+
+- [ ] Settings merge per key in the order built-in default, deployment document, local document, and the local document stores only keys whose value differs from the effective default.
+- [ ] `schema_version` is bumped only when the set of keys changes; reading, adopting, or cleaning a document never rewrites the version, a write refuses to lower it, and only an explicit user operation such as sanitise or import may replace a document.
+- [ ] A new setting does not add a database column, a SQL mirror, or a migration; it is defined in the settings structure and its domain key mapping.
+- [ ] Every `settings entry points` item is decided and updated in the same change: the settings structure, `config/parameters.toml` when the value is tunable, the settings page row, the search index, the command and deep link key allowlist, every locale key, and serialization compatibility.
+- [ ] Deleting a setting removes its structure field, domain key, allowlist entry, settings page row, search index entry, and locale keys, while an unknown key written by an older build is still read without error.
+- [ ] Changing a default changes only the default implementation and mapping; it never rewrites a local override or triggers a data migration.
+- [ ] A scoped write declares only the affected domain, a deployment-owned key is written locally only on an explicit write, and a targeted write rejects a missing or unreadable document instead of overwriting it.
+- [ ] When a settings document and core data change in the same operation, the document stage is prepared first and committed after the core decision, with rollback on failure; no path commits the core write before a best-effort document write.
+- [ ] When a setting is stored as both a `row record` and a JSON document, writes follow one atomic path: a missing document key does not ignore the row value, a row write does not erase an uncommitted document edit, a newer document is not overwritten by an older row, deployment defaults stay distinguishable from user values, a field type change migrates the old document, and a failed onboarding write does not enter a later snapshot.
+- [ ] The PR description lists every setting added, changed, or removed with its merge layer, `schema_version` impact, and entry points.
 
 ## Security boundary checklist
 
@@ -184,6 +224,13 @@ result.
 - [ ] Frontend messages, IPC frames, and worker requests are treated as untrusted input and validated before dispatch.
 - [ ] New external entry points have a policy test under `tests/tests/policy/*` or a focused unit test.
 - [ ] Boundary error messages do not expose secrets, raw URLs, or internal paths.
+- [ ] The `brand gate` fails on any upstream product name, repository path, email address, URL scheme, telemetry endpoint, update source, or signing credential in source, and positively asserts this product's name, bundle identifier, deep link scheme, and User-Agent format.
+- [ ] A `deep link` is accepted only for this application's own scheme; `file:`, `javascript:`, `data:`, and unknown namespaces are rejected, and parsing is centralized in one module that emits typed commands.
+- [ ] Side-effect deep-link actions such as launch, install, and join require an explicit user confirmation and never skip version, hash, or instance validation; navigation is limited to allowlisted paths and an unknown path falls back to the library or home page; when the external-link setting is off, every deep link only informs the user and performs nothing.
+- [ ] A privileged deep-link write is off by default and needs both gates, a 10-second countdown, an explicit risk acknowledgement, and a notification after it is enabled; unknown keys, invalid values, and duplicate keys reject the whole request.
+- [ ] The `never-open key` list is never exposed to deep links: telemetry and privacy switches, proxy and AI credentials, array-valued settings, and default account or sign-in state; any new key is checked against this list.
+- [ ] Redaction and export sanitising `fail closed`: when redaction cannot run, it returns an error or omits the data instead of returning the original text; support bundles, logs, and telemetry exports strip tokens, absolute paths, and account identifiers by default, deleting an account deletes its credentials, a cleared sign-in proof no longer works, and a log prefix truncates by a byte budget that backs off to a character boundary without panicking.
+- [ ] Imported settings, instances, and theme packages are untrusted input: import never executes embedded commands or hooks, never writes to a path the user did not select, never applies without the confirmation warning, and never reads the whole archive into memory before checking its size; an interrupted import is not re-queued, export can be re-imported, and a failed export never overwrites the target file.
 
 ## Tests and reproduction checklist
 
@@ -194,6 +241,27 @@ result.
 - [ ] The PR Testing section lists every command actually run and its real result; any test not run states why.
 - [ ] Tests avoid fixed sleeps and use bounded waits or explicit synchronization for timing-sensitive behavior.
 - [ ] Regression tests keep the reproduction case alongside the fix so the bug cannot return silently.
+- [ ] Evidence is reported in three parts: what was executed with its command and exit code, what was checked by `file:line`, commit, or `remote SHA`, and what is `unverified` with its reason and impact; a command that was not run is never listed, attribution separates this change from baseline or another author's work, and a failure is compared with an unchanged baseline.
+- [ ] Every new test, guard, gate, policy test, lint, or ratchet rule ships with `mutation verification`: temporarily break the protected behavior or input, observe the expected failure, restore it, and observe a pass; the temporary break is never committed.
+- [ ] A focused test pass is reported as a focused pass, not as a full suite or CI pass; focused tests, package suites, and unrun checks are reported separately, and a defect is only claimed prevented when its negative case failed before the fix or under mutation verification.
+- [ ] A test for a new or changed behavior includes an assertion that fails on the old implementation (revert or `mutation verification`); tautological assertions, wrong expected values, and a copy of the tested logic inside the test are forbidden, tests cross the real persistence or IPC boundary instead of bypassing storage to build state, and timing-sensitive tests use a deterministic clock.
+- [ ] Tests never modify or delete real user data, a test setup failure is not hidden, Rust changes ship with tests, test code passes formatting, and the coverage script neither drops nor double-counts.
+
+## Delivery and review checklist
+
+This checklist covers how a change is reported, reviewed, committed, and
+pushed. Evidence comes before self-report, a review request is read-only, and
+a commit states why the change was made. P-23 to P-25 and P-29 in
+[review-lessons.md](review-lessons.md) record the full rules.
+
+- [ ] The PR description reports evidence in three parts: executed commands with exit codes, checked `file:line` or `remote SHA`, and `unverified` items with their reason and impact; an unrun command is never listed and attribution separates this change from baseline or another author's work.
+- [ ] Every new guard, test, gate, or check has `mutation verification` evidence, and the self-review answers the five questions: does the diff match the plan, was every gate and exit code read, are there negative cases, is any single source treated as fact, and are unverified items stated.
+- [ ] A review request is read-only: the reviewer does not edit the reviewed branch, rewrite its commits, or push to a contributor fork; each finding gives `path:line`, the problem, a reproduction command, and a suggested change; a merge rehearsal uses a side-effect-free tree merge.
+- [ ] Review covers the `seven items`: contract and interface, error paths, concurrency and races, immutability of `applied migrations`, brand and upstream isolation, i18n and source language, and whether the gate really covers the failure and the root cause is fixed.
+- [ ] Commit messages explain why instead of restating the diff, use only the repository trailer vocabulary (`Signed-off-by`, `Co-authored-by`, `Assisted-by`, `Suggested-by`, `Reported-by`, `Tested-by`, `Reviewed-by`, `Acked-by`, `Fixes`, `Closes`, `Link`, `BREAKING CHANGE`) with names and emails from git configuration or the user, and never invent a trailer or a co-author.
+- [ ] Files are staged by explicit path, never with `git add -A` or `git add .` in a shared checkout; after committing, `git show --name-only HEAD` confirms the file list; before pushing, the working tree is clean, the gates pass, and the remote is fetched; after pushing, the remote branch is fetched and `git rev-parse origin/<branch>` is compared with local `HEAD`, and the `remote SHA` is reported.
+- [ ] One pull request has one purpose: out-of-scope findings are recorded for a follow-up instead of fixed in the same change, documents and implementation are committed separately where practical, already-pushed history is corrected with a follow-up commit unless the user explicitly asks for a rewrite after confirming no one else references the branch, and text sent outside the repository is confirmed as a final draft before it is posted.
+- [ ] A rejected review finding cites the code or document that answers it, a "designed this way" decision is recorded in the owning document or PR description so it is not raised again, and an architectural disagreement asks for a proposed design before patching.
 
 ## Code comments and tests checklist
 
@@ -246,6 +314,7 @@ render loop, download scheduling, and list scrolling.
 - [ ] Hot-path changes include an overhead assessment in the PR description (allocations, lock contention, I/O, and expected scale).
 - [ ] Hot loops avoid unbounded channels, queues, or per-item task spawns; backpressure or batching is explicit.
 - [ ] Benchmarks or focused measurements cover the changed hot path when practical, and results are recorded in the PR.
+- [ ] Every collection that grows with input is bounded or streamed, a whole archive is never read into memory before its size is checked, quota accounting and rejection are atomic under concurrent requests, a rejected request consumes no quota, pagination agrees with the total, and `u64` sums use checked arithmetic.
 
 ## UI consistency checklist
 
@@ -260,6 +329,12 @@ visual language.
 - [ ] Selected, unselected, hover, and pressed each have an independent color token; the hover color for a selected item must not equal the hover color for an unselected item; verify both light and dark themes, and keep a shape or font-weight difference when state is not conveyed by color alone.
 - [ ] Navigation, labels, and buttons do not truncate in Chinese or English; long text wraps or abbreviates first.
 - [ ] The PR includes 640 px and 1128 px screenshots in Chinese and English, or explains why visual inspection is unavailable (consistent with `.agents/docs/skills.md`).
+- [ ] A confirmation or danger dialog renders its title, buttons, and warning from one selection snapshot instead of live props; optimistic selection, navigation highlight, and filter state share the real data source and roll back on failure; an async callback captures the source or project that started it; dialogs have an accessible name and a correct focus trap, clipboard failure reports back, clearing an input does not deserialize `null` into a narrow integer type, and holding a control does not toggle an overlay.
+- [ ] Every new or changed visible string helps the user make a decision, states a consequence, or reports a result; a sentence that does none of these is deleted, as required by `Product Copy`.
+- [ ] `Product Copy` does not describe implementation details, internal thresholds, iteration rules, unsupported lists, or development notes, and does not hide them in a tooltip.
+- [ ] When a limitation changes a decision, the related state states the actual consequence briefly; uncertainty is not hidden and completeness is not claimed when it is not true, and an accurate label, sensible default, or direct result state is preferred over a paragraph explaining a control.
+- [ ] Before requesting review, I re-read every added visible string and deleted sentences that only make sense to a developer.
+- [ ] Production source contains no hard-coded `CJK` text: user-visible strings come from locale resources; the `CJK` scan excludes tests, locales, announcement catalogs, generated files, and `-zh` assets, and a hit fails the check.
 
 ## Cache and disk I/O checklist
 
@@ -279,6 +354,7 @@ parameter registry in [configuration.md](configuration.md) apply.
 - [ ] Cache and disk-I/O paths record reuse and cleanup outcomes through the existing observability facilities (hit, miss, rejected and released entries or bytes, bounded `error_kind`) without logging raw paths, URLs, or credentials.
 - [ ] Tests cover reuse and cleanup: a corrupt, stale, expired, or wrong-version entry is rejected and released, an interrupted write leaves no reusable partial data, a full cache evicts, and cleanup releases locks, handles, reservations, and index entries.
 - [ ] The PR description lists every cache added or changed with its cleanup measure, and how each changed disk I/O path decides reusability and releases what it cannot reuse.
+- [ ] A `content-addressed` object is verified on every hit by rechecking its content hash or by provable immutability; path existence, size, mtime, and inode are not proof that a file is unchanged, a fast path that skips the disk check has a provable invalidation condition, content shared across instances never shares a writable hard-linked inode unless writes are copy-on-write, case-conflict detection follows the filesystem's case semantics, and path separators are normalized per platform.
 
 ## Unsafe memory checklist
 

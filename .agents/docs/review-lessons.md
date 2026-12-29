@@ -9,13 +9,16 @@ to go (swallowed errors, lost logs, unbounded queues). This page turns those
 findings into rules an author checks before requesting review and a reviewer
 cites in a comment.
 
-Each rule has a stable identifier, `P-01` to `P-22`, and clauses marked
+Each rule has a stable identifier, `P-01` to `P-32`, and clauses marked
 **MUST** or **SHOULD** with the means that enforces them: a type, a hook, a
 test or review. The identifier is for citation, not priority. Where an owning
 document already defines the contract, that document stays authoritative and
 this page records the review lens and the failure it prevents. The adjudicated
 rulings at the end record decisions already made in review; cite them instead
-of reopening the question.
+of reopening the question. Rules P-01 to P-21 also carry increments taken from
+the historical pull request reviews of the Axolotl 1 repository, marked as
+Axolotl 1 evidence with their pull request numbers; those increments refine the
+existing rule and do not add new identifiers.
 
 ## Using this page
 
@@ -49,6 +52,18 @@ created.
   `..`, an absolute path, a symbolic link, a case variant, and a Windows
   junction.
 
+- **MUST** (hook). Temporary staging files and directories use `0700`
+  permissions and unpredictable random names through `tempfile` or `TempDir`;
+  predictable names in a shared temporary directory are forbidden, especially
+  for scripts or packages run with elevated privileges. Archive extraction
+  preflight rejects symbolic links, hard links, FIFOs, and device files, path
+  checks happen at open time (`O_NOFOLLOW` or a directory file descriptor)
+  instead of check-then-open, exported or downloaded targets cannot escape the
+  instance directory or overwrite an arbitrary file, and invalid platform file
+  names are rejected before generation.
+
+Axolotl 1 evidence: #495, #907, #1016, #408, #694, #486, #1172, #1052.
+
 Seen in #121, #13, #77, #73. Owning documents:
 [filesystem-paths.md](filesystem-paths.md) and the Security boundary checklist
 in [development-standard.md](development-standard.md).
@@ -71,6 +86,22 @@ but not the bytes.
   Third-party preview and description image requests must not reach loopback or
   private network ranges.
 
+- **MUST** (hook). Redaction and export sanitising fail closed: when the
+  redaction function cannot run, it returns an error or omits the data instead
+  of returning the original text; support bundles, logs, and telemetry exports
+  strip tokens, absolute paths, and account identifiers by default; deleting an
+  account deletes its credentials, and a cleared sign-in proof no longer works.
+  Log prefixes are truncated by a byte budget that backs off to a character
+  boundary and never panics.
+- **MUST**. Imported settings, instances, or theme packages are untrusted
+  input: import never executes embedded commands or hooks, never writes to a
+  path the user did not select, never applies without the confirmation warning,
+  and never reads a whole archive into memory before checking its size. An
+  interrupted import is not re-queued, export is complete enough to re-import,
+  and a failed export never overwrites the target file.
+
+Axolotl 1 evidence: #534, #942, #724, #1011, #1034, #1053, #399, #379, #1052, #1171, #1057, #1095.
+
 Seen in #26, #49, #22, #16, #42, #134. Owning documents:
 [crates.md](crates.md) (CurseForge key, observability redaction) and the
 Security boundary and Observability checklists in
@@ -92,6 +123,17 @@ fails verification is removed and fetched again.
 - **SHOULD**. A verification failure is logged without sensitive paths, and a
   failing path does not force a full rescan on every open; remember the failure
   or fall back to verifying on demand.
+
+- **MUST** (hook). A content-addressed object is verified on every hit: recheck
+  its content hash (for example SHA-512) or rely on a provably immutable
+  object. Path existence, size, mtime, or inode are not proof that a file is
+  unchanged, and a fast path that trusts the database hash without a disk check
+  needs a provable invalidation condition. Content reused across instances is
+  never shared through a writable hard-linked inode unless writes are
+  copy-on-write; case-conflict detection follows the filesystem's case
+  semantics, and path separators are normalized per platform.
+
+Axolotl 1 evidence: #664, #694, #948, #909, #447.
 
 Seen in #121, #14, #13, #128, #131. Owning documents:
 [filesystem-paths.md](filesystem-paths.md) (Partial downloads) and the
@@ -116,6 +158,18 @@ rejected and not downgraded.
   phase says "no consumer yet" in its document and is covered by a test that
   asserts the reservation has no consumer yet.
 
+- **MUST** (hook). A SQLite migration moves or copies the `-wal` and `-shm`
+  companion files with the database, never the main file alone; a migration
+  that fails after creating a table rolls back instead of leaving a half
+  migration; the default database path follows the data-directory environment
+  variable. The downgrade mapping is generated from, or validated against, the
+  same migration list so duplicate keys, missing keys, or wrong timestamps fail
+  the check instead of being written by hand, and the script finds the database
+  from the actual build or data-directory suffix rather than guessing the
+  default.
+
+Axolotl 1 evidence: #529, #539, #592, #1001, #548, #664.
+
 Seen in #116, #196, #43, #45, #34, #78. Owning documents: the Persistence and
 migration checklist in [development-standard.md](development-standard.md) and
 the compatibility policy in [AGENTS.md](../../AGENTS.md).
@@ -136,6 +190,23 @@ state transition.
 - **SHOULD**. Switching the data root runs one complete migration with
   verification at the entry point, refuses concurrent writes while it runs, and
   leaves the old root usable on failure.
+
+- **MUST** (hook). When settings exist as both row records and a JSON document,
+  writes have one atomic path: a missing document key does not make the row
+  value ignored, a row write does not erase an uncommitted document edit, a
+  newer document is not overwritten by an older row, deployment defaults stay
+  distinguishable from user values, and a field type change migrates the old
+  document. A failed first-run or onboarding write does not enter a later
+  snapshot, and a credential is deleted when the user did not choose to
+  remember it.
+- **MUST**. Rollback returns only to a snapshot created by the operation itself
+  and never overwrites newer data produced after that snapshot; restoring a
+  snapshot does not restore a revoked permission or authority. Deleting an
+  old-format instance first completes a recoverable backup and leaves the files
+  untouched when the backup fails. Backups are verifiable and have a retention
+  policy, and restore preserves unknown fields instead of dropping them.
+
+Axolotl 1 evidence: #936, #1026, #1038, #1042, #1046, #1052, #1189, #1095, #1005, #997, #1039, #1239.
 
 Seen in #116, #136, #130, #73, #48, #12, #128. Owning documents:
 [filesystem-paths.md](filesystem-paths.md) and the Persistence and migration
@@ -159,6 +230,17 @@ that finishes late discards its result instead of overwriting a newer one.
   [`config/parameters.toml`](../../config/parameters.toml); no unbounded
   `spawn` or `buffer_unordered` by default.
 
+- **MUST** (hook and tests). Every read-modify-write value (settings,
+  favourites, mappings, appearance, cache index) uses a single write queue or a
+  version or generation compare-and-swap; a late response from an older
+  request never overwrites a newer state, a startup concurrent write does not
+  bypass the serialization, and registering and unregistering a watcher use the
+  same lock over the whole lifetime. Background loops keep their deadline and
+  retry limit, and delivering the same job concurrently produces no duplicate
+  side effect.
+
+Axolotl 1 evidence: #614, #936, #942, #961, #967, #968, #1030, #1042, #1052, #1039, #1176, #1267, #1279.
+
 Seen in #65, #91, #136, #16, #48, #66, #169. Owning documents:
 [crates.md](crates.md) (generations, panel subscriptions) and
 [configuration.md](configuration.md).
@@ -180,6 +262,25 @@ no side effect runs; cancellation is reported as cancelled, not as a failure.
   threads, child processes, temporary files), not only that the function
   returned.
 
+- **MUST** (hook and tests). One instance or content item has at most one
+  change job at a time, keyed by instance and content rather than by job id;
+  paused jobs still count as active. After cancellation a job writes nothing to
+  disk, is not reported as interrupted or failed, and is not re-queued by
+  recovery; cancelling during a preview also rolls back the instance it
+  created. An interrupted install returns to a definite state on restart
+  (completed, retryable, or rolled back), a partial failure does not mark valid
+  files as corrupt, and rollback covers a dropped future, not only an `Err`
+  return.
+- **MUST**. Cancellation of a blocking task (`spawn_blocking` or a thread-pool
+  job) is passed explicitly to the blocking work because dropping a future does
+  not stop it; the result distinguishes cancelled from a missing dependency or
+  a failure, and a timeout that only ends the wait does not release the lock,
+  delete the temporary directory, or remove the job from the active set. The UI
+  does not add a shorter absolute timeout that leaves the task running in the
+  background.
+
+Axolotl 1 evidence: #591, #664, #694, #740, #996, #999, #1000, #1003, #1158, #1335, #1354, #1359, #650, #1180, #643, #1095.
+
 Seen in #69, #31, #40, #67, #70, #255, #136. Owning documents:
 [lifecycle.md](lifecycle.md) and the Lifecycle and Cancellation safety
 checklists in [development-standard.md](development-standard.md).
@@ -200,6 +301,15 @@ degraded state, or shown to the user as an actionable message.
   phase, and an early failure is not lost because a buffer is not initialized
   yet.
 
+- **MUST**. Classification and cause chain survive every layer: parse errors
+  are not all folded into one input error, non-HTTP errors are not all reported
+  as network errors, an install failure keeps its category, a rollback error is
+  not dropped, a poller does not treat a permanent error as retryable, and one
+  corrupt row or value does not block startup or the whole read. Empty catches
+  record a line, and panic logs have a size limit and rotate.
+
+Axolotl 1 evidence: #106, #315, #408, #671, #694, #495, #650, #895, #1001, #1031, #1052, #993, #996.
+
 Seen in #66, #30, #65, #63, #103. Owning documents: the Error handling and
 Observability checklists in [development-standard.md](development-standard.md).
 
@@ -218,6 +328,16 @@ work or exhausts memory.
   guard does not stop working because its counter overflowed.
 - **SHOULD**. A derived capacity (heap size, concurrency) is compared with the
   real memory and CPU and clamped into a safe range.
+
+- **MUST**. Every collection that grows with input (PTY output, log buffer,
+  archive entries, import content, preview decoding) has a bound or is streamed;
+  reading a whole archive before checking its size is a defect. Quota
+  accounting and rejection are atomic under concurrent requests, and a rejected
+  request consumes no quota. Pagination and cursors agree with the total
+  without duplicates or gaps, and `u64` sums use checked arithmetic.
+  Memory-threshold tests must fail when the threshold is crossed.
+
+Axolotl 1 evidence: #521, #907, #961, #1052, #1057, #1068, #1097, #971, #1016, #1171, #694, #1000, #999.
 
 Seen in #19, #34, #73, #65, #169. Owning documents:
 [configuration.md](configuration.md) and the Hot-path performance checklist in
@@ -238,6 +358,20 @@ bound together. Retry and fallback are explicit policies, not loops.
 - **SHOULD**. A mirror or source fallback has a condition (only after a 404 or a
   checksum failure) and records why it switched. Older servers (HTTP/1.0, a
   missing checksum) have dedicated test cases.
+
+- **MUST** (hook). Authentication headers such as `x-api-key` go only to a URL
+  with the same origin as the configured service, decided from the actual
+  request URL rather than the route configuration; a redirect to a private
+  network or another host is rejected. Proxy settings apply consistently to
+  every outbound path (update check, downloads, game processes), and proxy
+  credentials are never sent to a different proxy; a user-defined host is not
+  overwritten by an update. A Range response is accepted only with status 206
+  and falls back to a full GET when the server returns 200; circuit breakers
+  bucket by status code so one success does not clear a 429 or 503 bucket, the
+  connection pool reclaims idle connections, and the order between
+  official-source preference and the breaker is explicit.
+
+Axolotl 1 evidence: #300, #281, #664, #671, #673, #1246, #918, #967, #971, #1100.
 
 Seen in #15, #30, #28, #194. Owning documents: [downloads.md](downloads.md) and
 [download-protocol.md](download-protocol.md).
@@ -263,6 +397,18 @@ with both a case that passes and a case that must fail.
   blanket exemption by directory or depth. Assertions on behavior come before
   assertions on strings.
 
+- **MUST** (tests). A test for a new or changed behavior includes an assertion
+  that fails on the old implementation (revert or mutation verification);
+  tautological assertions such as a defined check or a type-only assertion,
+  wrong expected values, and a copy of the tested logic inside the test are
+  forbidden. Tests pass through the real persistence or IPC boundary instead of
+  bypassing the storage layer to build state, never modify or delete real user
+  data, use a deterministic clock for timing-sensitive behavior, and do not
+  hide a setup failure. Rust changes ship with tests, test code passes
+  formatting, and the coverage script neither drops nor double-counts.
+
+Axolotl 1 evidence: #1252, #1186, #1052, #1072, #824, #851, #971, #1038, #1152, #1192, #947, #1026, #1079, #1031, #1013.
+
 Seen in #75, #123, #68, #190. Owning documents: [tests/AGENTS.md](../../tests/AGENTS.md)
 and the Tests and reproduction checklist in
 [development-standard.md](development-standard.md).
@@ -284,6 +430,18 @@ runs.
 - **SHOULD**. An aggregate result job depends on every sub-job and reads its
   conclusion; any required sub-job failure fails the aggregate.
 
+- **MUST** (hook). A workflow triggered by a fork pull request holds no write
+  token and cannot bypass the fork restriction through `workflow_dispatch`; a
+  write token is never exposed to a script or label controlled by pull-request
+  content. Automated updates (dependency refresh, hash update) fail red on
+  failure and never overwrite the branch on a failed refresh. A run with zero
+  executed tests reports failure, coverage floors and release digest checks
+  fail when a required field is missing, and a release job type-checks the
+  packaged artifact before packaging. Skipping a required check counts as a CI
+  defect.
+
+Axolotl 1 evidence: #381, #549, #672, #737, #741, #906, #1092, #1094, #1066, #934, #1378, #1252.
+
 Seen in #37, #92, #39, #244. Owning documents: the
 [before-opening-a-pull-request section](../../CONTRIBUTING.md#before-opening-a-pull-request)
 and `.github/workflows`.
@@ -304,6 +462,11 @@ checks is split instead of patched in place.
   combinations enter the CI matrix, at least one debug-only build and one
   default build.
 
+- **MUST** (hook). A new dependency is declared once in the workspace and
+  inherited by member crates; a member crate does not pin its own version.
+
+Axolotl 1 evidence: #694.
+
 Seen in #54, #51, #212, #231, #103. Owning documents: the Dependency change
 checklist in [development-standard.md](development-standard.md),
 [`Cargo.toml`](../../Cargo.toml) and [`deny.toml`](../../deny.toml).
@@ -322,6 +485,16 @@ rather than left behind.
   by independent positive and negative tests rather than comments. See P-22.
 - **SHOULD**. A new `pub` item has a caller or a test, otherwise it is not
   exported. The same decision logic written twice becomes a named function.
+
+- **MUST** (hook and tests). Command and IPC names, argument names, field
+  naming such as camelCase conversion, and enum semantics come from one source
+  or are held together by a compile-time or contract test; the UI does not
+  hardcode a command name or platform URL. An optimistic-lock revision
+  increments on every write, a batch write has no duplicate keys, shared
+  constants and URL construction are centralized, callback and slot props are
+  typed, and enum `all` and `any` meanings are not mixed.
+
+Axolotl 1 evidence: #664, #694, #742, #876, #916, #922, #1246, #1359, #927, #1069, #1071, #447.
 
 Seen in #25, #31, #15, #21, #79. Owning documents:
 [configuration.md](configuration.md), [`clippy.toml`](../../clippy.toml) and the
@@ -342,6 +515,17 @@ or a credential.
   [`config/parameters.toml`](../../config/parameters.toml).
 - **SHOULD**. A protection counter handles overflow and enters a conservative
   mode instead of stopping to protect.
+
+- **MUST** (hook and tests). Spans have a registered export and flush path with
+  a bounded flush before exit; changing the log level does not silently disable
+  trace export; high-frequency progress events aggregate instead of creating a
+  span per tick. Exported trace data contains no absolute paths or user
+  content, local telemetry is not sent to a remote proxy, and closing
+  collection clears buffered data. Log reading handles `\r\n` and UTF-8 split
+  across chunks, deduplication and cursors do not assume a prefix or a whole
+  buffer, and a log-level change takes effect immediately.
+
+Axolotl 1 evidence: #1235, #1236, #1256, #1271, #436, #452, #673, #1052, #1086, #1359.
 
 Seen in #73, #76, #63, #103. Owning documents: [crates.md](crates.md)
 (observability) and the Observability checklist in
@@ -364,6 +548,19 @@ started it, and the UI thread never waits on disk or CPU work.
 - **SHOULD**. Previews and image rendering have size and pixel limits and load
   on demand.
 
+- **MUST** (review). A confirmation or danger dialog renders its title,
+  buttons, and warning from the snapshot of one selection, not live props;
+  optimistic selection, navigation highlight, and filter state share the real
+  data source and roll back on failure. An async callback captures the source
+  or project that started it instead of reading a mutable global. A dialog has
+  an accessible name and a correct focus trap (topmost dialog first, hidden
+  controls not focusable, negative tabindex does not break the trap), clipboard
+  or copy failure reports back, clearing an input does not become `null` and
+  then deserialize into a narrow integer type, and holding a control does not
+  toggle an overlay.
+
+Axolotl 1 evidence: #823, #694, #848, #851, #1173, #1186, #690, #1069, #1013, #1172.
+
 Seen in #33, #66, #74, #87, #42, #147, #152. Owning documents:
 [skills.md](skills.md) and the UI consistency checklist in
 [development-standard.md](development-standard.md).
@@ -381,6 +578,17 @@ mounted view.
 - **SHOULD**. New text ships in zh-CN and en-US, the only supported locales, and
   no Chinese string is hardcoded. CJK fonts declare a fallback chain. A variant
   such as zh-TW never maps directly to Simplified resource names.
+
+- **MUST** (tests). Locale codes are normalized to the supported list
+  (`zh-Hant-TW`, `zh-TW`, and `zh_CN` all resolve to a supported value), and
+  parsing returns only a supported value; when only English and Chinese are
+  source languages, a missing key has an explicit fallback order and
+  Traditional Chinese is not overwritten by Simplified. Switching the language
+  refreshes cached or favourite translated titles, the i18n check does not
+  treat a fallback translation as passing, keys of deleted pages are removed,
+  and the saved language value is not stale.
+
+Axolotl 1 evidence: #92, #351, #355, #399, #694, #1148, #1149, #823, #1098, #833, #818, #989, #1039, #1095, #1165.
 
 Seen in #43, #19, #45, #165, #221. Owning documents: the UI consistency
 checklist in [development-standard.md](development-standard.md).
@@ -404,6 +612,12 @@ disagrees with the implementation is a defect.
 - **SHOULD**. Contributor-facing documentation (skills, guides) states when to
   use it and when not to, not only the steps.
 
+- **SHOULD** (hook). Examples and command or IPC names in documentation exist
+  and run, and documentation is updated in the same pull request as the
+  implementation; a script checks the documented names where practical.
+
+Axolotl 1 evidence: #563, #918, #1189, #552, #1286.
+
 Seen in #76, #25, #29, #57, #242. Owning documents:
 [CONTRIBUTING.md](../../CONTRIBUTING.md#commit-conventions) and the Delivery
 section of [AGENTS.md](../../AGENTS.md).
@@ -420,6 +634,19 @@ limits account for each platform's real layout.
   matches the architecture explicitly. Memory limits are compared with physical
   memory and clamped. The temporary directory is probed for executability, with
   a fallback and a clear message when it is mounted `noexec`.
+
+- **MUST** (tests). A runtime discovery failure reports its reason instead of
+  silently falling back to a download; an installed but undiscovered runtime
+  has a diagnostic path. Removing a managed runtime deletes only files it
+  recorded and never deletes the user's own runtime or unrelated files, and the
+  removed runtime is no longer registered or shown in settings. A process
+  record carries a start identifier so PID reuse cannot mistake a new process
+  for an old one; a user-terminated process is not reported as a crash; the
+  game tick does not lose time to a background wait; a world import does not
+  run concurrently with a content write; the launcher and the game process use
+  the same proxy configuration.
+
+Axolotl 1 evidence: #110, #1180, #1341, #699, #997, #999, #1001, #1246, #712, #1086.
 
 Seen in #14, #32, #34, #31. Owning documents: [crates.md](crates.md) and
 [minecraft-instance-layouts.md](minecraft-instance-layouts.md).
@@ -439,6 +666,12 @@ phase.
   reserved schema states its phase and enable condition in the documentation and
   a test that asserts the phase or enable condition.
 
+- **MUST** (hook). A business module does not write raw SQL and reads or writes
+  only through its store; dependencies point from the outside toward the domain
+  and never back.
+
+Axolotl 1 evidence: #1001, #923, #876, #988.
+
 Seen in #14, #34, #32, #64, #94, #116. Owning documents: [crates.md](crates.md)
 and `pnpm architecture`.
 
@@ -452,6 +685,11 @@ ceiling change is reviewed on its own.
   change.
 - **SHOULD**. A metric counts only items this diff introduces and filters by PR
   ownership. Raising a ceiling needs two maintainers to confirm.
+
+- **SHOULD** (review). An automation script performs a real dry run before it
+  writes, and its failure path leaves the workspace recoverable.
+
+Axolotl 1 evidence: #548.
 
 Seen in #91, #92, #75. Owning documents: the Verification section of
 [AGENTS.md](../../AGENTS.md), [`tests/ci-ratchet.toml`](../../tests/ci-ratchet.toml)
@@ -489,6 +727,329 @@ take precedence.
 
 Recorded in #258. Owning documents: the Code comments and tests checklist in
 [development-standard.md](development-standard.md) and [AGENTS.md](../../AGENTS.md).
+
+## F. Evidence, verification and review
+
+### P-23 Evidence over self-report
+
+A delivery note or review reply states three things: what was executed, what
+was checked, and what remains unverified. A pass claim without a command, an
+exit code, and a location is not evidence.
+
+- **Proposal.** Report evidence in three parts: what was executed with its
+  command and exit code, what was checked by `file:line`, commit, or remote
+  SHA, and what is unverified with its reason and impact. A command that was
+  not run is never listed. Attribution separates this change from baseline or
+  another author's work, and a failure is compared with an unchanged baseline
+  to separate an existing failure from a regression.
+- **Why.** Self-report collapses "I ran it" and "it passed" into one claim and
+  hides which checks were skipped, so a reviewer cannot reproduce or challenge
+  it.
+- **Benefit.** Every pass or fixed claim can be checked from the pull request
+  alone, and unverified areas stay visible.
+- **Recommended decision.** MUST in the PR Testing section and every review
+  reply. Report focused tests, package suites, and unrun checks separately; a
+  focused pass does not claim a full suite or CI pass, and a defect is only
+  claimed prevented when its negative case failed before the fix or under
+  mutation verification.
+
+Source: Axolotl 1 `REVIEW.md` §2 Core principles, §6 Opening pull requests,
+§7–§8 (A3, A5, C1, E3, E5, E6). Owning documents: Tests and reproduction
+checklist and Delivery and review checklist in
+[development-standard.md](development-standard.md).
+
+### P-24 Mutation verification
+
+Every new test, guard, gate, policy test, lint, or ratchet rule is proven able
+to fail.
+
+- **Proposal.** Temporarily break the protected behavior or input, observe the
+  expected failure, restore it, and observe a pass. The temporary break is
+  never committed.
+- **Why.** A check that never failed may be vacuous or wired to nothing; a
+  green run does not show that the check would catch the defect.
+- **Benefit.** Each guard has evidence that it catches its failure, so a later
+  change cannot hollow it out silently.
+- **Recommended decision.** MUST for new guards and assertions; record the
+  break, the expected failure message, the restore, and the pass in the PR. A
+  guard without a failing case is unfinished, consistent with P-11.
+
+Source: Axolotl 1 `REVIEW.md` §7 Reviewing code changes and §8 Self-review
+before delivery (E4), with Axolotl 1 PR evidence #824, #851, #971, #1052,
+#1074, #1186. Owning documents: Tests and reproduction checklist, Delivery and
+review checklist, and P-11.
+
+### P-25 Review read-only and seven-item coverage
+
+A review request is read-only, and every finding can be checked and
+reproduced.
+
+- **Proposal.** The reviewer does not edit the reviewed branch, rewrite its
+  commits, or push to a contributor fork; the author applies fixes. Each
+  finding gives `path:line`, the problem, a reproduction command, and a
+  suggested change. Review covers the seven items: contract and interface,
+  error paths, concurrency and races, immutability of applied migrations,
+  brand and upstream isolation, i18n and source language, and whether the gate
+  really covers the failure and the root cause is fixed. A rejected finding
+  cites the code or document that answers it, and a "designed this way"
+  decision is recorded in the owning document or PR description so it is not
+  raised again.
+- **Why.** A reviewer who writes to the branch destroys the author's ownership
+  and the review trail; a vague finding such as "looks fine" cannot be
+  verified or reproduced, and an unrecorded design decision is raised again on
+  the next change.
+- **Benefit.** The author keeps control of the branch, and every finding ends
+  in a change or a recorded ruling.
+- **Recommended decision.** MUST for read-only review, the finding format, and
+  the seven-item coverage. Review focus follows the change type: behavior
+  changes check contract, boundary, and concurrency; migration changes check
+  immutability and the migration test matrix; UI changes check surface
+  hierarchy, i18n, and Product Copy. A merge rehearsal uses a side-effect-free
+  tree merge (`git merge-tree --write-tree --name-only`) without checking out
+  the branch, and an architectural disagreement asks for a proposed design
+  before patching.
+
+Source: Axolotl 1 `REVIEW.md` §1–§2 and §6–§7 (A2, A10–A12, C3, C5), with
+Axolotl 1 PR evidence #592, #907, #532, #818. Owning documents: Delivery and
+review checklist and Security boundary checklist.
+
+## G. Data, settings and observability
+
+### P-26 Migration immutability and test matrix
+
+A migration that has been applied anywhere, including a local development
+database, is immutable, and every database upgrade path is tested.
+
+- **Proposal.** Applied migrations are never renamed, reordered, edited, or
+  deleted; an error is corrected by a new higher-version migration, and before
+  editing a migration file the migration record is checked to confirm it has
+  not been applied. A migration with an unknown or mismatched checksum fails
+  explicitly instead of being skipped; reconciling a historical checksum
+  requires an explicit allowlist, structured validation, and a test. Migrations
+  perform local deterministic conversion only: no network access, no
+  dependence on caches or remote state, and no process that applies migrations
+  automatically is started while a migration file is being edited. The
+  migration test matrix covers a fresh database, an upgrade from every
+  historical version, malformed or missing optional data, an interrupted
+  migration, and post-migration integrity (foreign keys, indexes, removed old
+  tables, and provider or account identity). When a downgrade mechanism
+  exists, every new migration updates the downgrade mapping and its tests in
+  the same change, without an allow-missing bypass flag.
+- **Why.** An edited applied migration leaves databases with the same version
+  but different contents, so checksums, upgrades, and rollbacks diverge
+  silently; without a matrix only the fresh-install path is tested.
+- **Benefit.** Every user database follows one deterministic path, and a broken
+  migration is caught before release.
+- **Recommended decision.** MUST for immutability, checksum failure, local-only
+  conversion, the test matrix, and the downgrade mapping when the mechanism
+  exists.
+
+Source: Axolotl 1 `packages/app-lib/AGENTS.md` Database Migration Safety,
+`CONTRIBUTING.md` data directory and database migrations, and
+`scripts/axolotl/check-migrations.mjs` (H1–H3, H5–H8), with Axolotl 1 PR
+evidence #529, #539, #592, #548, #664, #1001. Owning documents: Persistence
+and migration checklist and P-04.
+
+### P-27 Observability hard rules
+
+Instrumentation is bounded, centralized, and free of user content.
+
+- **Proposal.** Every command handler or entry span uses
+  `#[instrument(skip_all, level = "info")]` or the existing observability span
+  helpers; a bare `#[instrument]` that records every argument is forbidden, and
+  a span declares only bounded attributes. Attribute keys are declared once in
+  the observability attribute and event constant module, and call sites never
+  pass arbitrary keys. Span attributes, metric labels, log fields, and hook
+  observations never contain file paths, URLs, account names, instance names,
+  or raw error text; only opaque identifiers and stable classifications are
+  recorded. A command span parity test enumerates the registered commands and
+  handlers and asserts each has a span. On process exit the observability
+  flush waits at most the registered 3-second deadline and then gives up,
+  never blocking the shutdown broadcast. Local capture buffers, series, and
+  span limits are bounded and registered in `config/parameters.toml`; closing
+  capture drops captured data and capture never writes to disk or the network.
+- **Why.** A bare instrument records every argument, including paths, URLs, and
+  user content; unregistered spans and unbounded exit flushes fail silently or
+  stall shutdown.
+- **Benefit.** Instrumentation cannot leak user content or be omitted for a new
+  command, and shutdown stays bounded.
+- **Recommended decision.** MUST for `skip_all`, centralized attribute keys,
+  the forbidden-field list, the command parity test, the 3-second exit flush
+  parameter, and bounded local capture.
+
+Source: Axolotl 1 `docs/observability.md` and `apps/app/AGENTS.md` Tauri
+Command Completion (G4–G10), with Axolotl 1 PR evidence #1235, #1236, #1256,
+#436. Owning documents: Observability checklist and [crates.md](crates.md).
+
+### P-28 Settings layering, schema_version and entry points
+
+Settings are layered documents merged per key, versioned only by their key
+set, and complete across every entry point.
+
+- **Proposal.** Settings merge per key from the built-in default, the
+  deployment document, and the local document, and the local document stores
+  only keys that differ from the effective default. `schema_version` is bumped
+  only when the key set changes; reading, adopting, or cleaning a document
+  never rewrites the version, a write refuses to lower it, and only an explicit
+  user operation such as sanitise or import may replace a document. A new
+  setting does not add a database column, a SQL mirror, or a migration. Every
+  new setting decides and updates the full settings entry points in the same
+  change: the settings structure, `config/parameters.toml` when tunable, the
+  settings page row, the search index, the command and deep-link key
+  allowlist, every locale key, and serialization compatibility. Deleting a
+  setting removes those entry points while an unknown key written by an older
+  build is still read without error. Changing a default changes only the
+  default implementation and never rewrites a local override or triggers a
+  data migration. A scoped write declares only the affected domain, a
+  deployment-owned key is written locally only on an explicit write, and a
+  targeted write rejects a missing or unreadable document. When a settings
+  document and core data change in the same operation, the document stage is
+  prepared first and committed after the core decision, with rollback on
+  failure. When a setting is also stored as a row record, one atomic write path
+  keeps the row and document consistent: a missing document key does not
+  ignore the row value, a row write does not erase an uncommitted document
+  edit, and a newer document is not overwritten by an older row.
+- **Why.** Layered settings drift when local documents copy defaults, when a
+  version bump follows a value change instead of a key change, when a row
+  write and a document write disagree, or when a new setting touches only one
+  of its entry points.
+- **Benefit.** Settings stay small, forward compatible, and complete across
+  UI, search, commands, deep links, and locales.
+- **Recommended decision.** MUST for the merge order, `schema_version` rules,
+  the no-database-change rule, the entry point list, deletion compatibility,
+  default-only changes, scoped writes, prepare-then-commit, and row and
+  document projection consistency.
+
+Source: Axolotl 1 `.agents/skills/launcher-settings/SKILL.md` and
+`packages/app-lib/AGENTS.md` Data Access Interface (H18–H26), with Axolotl 1
+PR evidence #936, #1026, #1038, #1042, #1046, #1052, #1189, #1095. Owning
+documents: Settings and schema checklist and Persistence and migration
+checklist.
+
+## H. Delivery, brand, copy and deep links
+
+### P-29 Commit and push discipline
+
+A commit explains why, stages only its own paths, and a push is confirmed from
+the remote.
+
+- **Proposal.** A commit body explains why the change was made and which
+  alternatives were rejected instead of restating the diff. Trailers use only
+  the repository vocabulary (`Signed-off-by`, `Co-authored-by`, `Assisted-by`,
+  `Suggested-by`, `Reported-by`, `Tested-by`, `Reviewed-by`, `Acked-by`,
+  `Fixes`, `Closes`, `Link`, `BREAKING CHANGE`), with names and emails from git
+  configuration or the user; no trailer or co-author is invented. Files are
+  staged by explicit path; `git add -A` and `git add .` are not used in a
+  shared checkout; after committing, `git show --name-only HEAD` confirms the
+  file list. Before pushing, the working tree is clean, the gates pass, and
+  the remote is fetched. After pushing, fetch again, compare
+  `git rev-parse origin/<branch>` with local `HEAD`, and report the remote SHA.
+  One commit has one purpose, and documents and implementation are committed
+  separately where practical. Already-pushed history is corrected with a
+  follow-up commit unless the user explicitly asks for a rewrite after
+  confirming no one else references the branch. An in-flight change by another
+  author stops the commit for confirmation instead of being included or
+  cleaned up.
+- **Why.** Multi-agent checkouts share one working tree; broad staging,
+  invented trailers, and unverified pushes mix other authors' work into a
+  commit and hide whether the remote actually received it.
+- **Benefit.** Each commit is attributable, reviewable, and provably on the
+  remote branch.
+- **Recommended decision.** MUST for staging by path, the trailer vocabulary
+  and real identities, the post-commit file check, the three push
+  preconditions, and the remote SHA read-back; SHOULD for separating document
+  and implementation commits and one-purpose commits.
+
+Source: Axolotl 1 `AGENTS.md` Global Safeguards and Verification and Commits,
+`REVIEW.md` §3–§5 and §4 Trailers (B2, B4, B7–B11, B13). Owning documents:
+Delivery and review checklist, [CONTRIBUTING.md](../../CONTRIBUTING.md#commit-conventions),
+and P-18.
+
+### P-30 Brand and upstream identity isolation, source CJK scan
+
+A fresh brand fails most often through a leftover upstream identity or an
+untranslated hard-coded string, so both fail in CI.
+
+- **Proposal.** A brand gate fails on any upstream product name, repository
+  path, email address, URL scheme, telemetry endpoint, update source, or
+  signing credential in source, and positively asserts this product's name,
+  bundle identifier, deep-link scheme, and User-Agent format. A source CJK
+  scan fails the check on hard-coded Chinese text in production source; tests,
+  locales, announcement catalogs, generated files, and `-zh` assets are
+  excluded, and the exclusion list lives with the script. New source files
+  carry the SPDX header, upstream files keep their original notice beside the
+  added notice, GitHub Actions are pinned to a full commit SHA, and installs
+  and builds use `--locked` or `--frozen-lockfile`.
+- **Why.** A leftover upstream name, endpoint, or signing credential leaks
+  identity, and a hard-coded string never reaches the locale files.
+- **Benefit.** Identity leaks and missed translations fail in CI instead of
+  reaching a release.
+- **Recommended decision.** MUST for the brand gate with positive assertions,
+  the CJK scan in CI, SPDX headers, and pinned Actions; SHOULD for keeping the
+  CJK exclusion list next to the script.
+
+Source: Axolotl 1 `scripts/axolotl/brand-guard.mjs`, `AGENTS.md` SPDX and
+Global Safeguards, and `scripts/axolotl/check-chinese-hardcoded.mjs` (I1, I2,
+I6, I8, I9, K16). Owning documents: Security boundary checklist and UI
+consistency checklist.
+
+### P-31 Product Copy
+
+Every visible sentence earns its space by helping the user decide, understand a
+consequence, or see a result.
+
+- **Proposal.** Every added or changed visible string helps the user make a
+  decision, states a consequence, or reports a result; a sentence that does
+  none of these is deleted. Product Copy does not describe implementation
+  details, internal thresholds, iteration rules, unsupported lists, or
+  development notes, and does not hide them in a tooltip. When a limitation
+  changes a decision, the related state states the actual consequence briefly;
+  uncertainty is not hidden and completeness is not claimed when it is not
+  true. Prefer an accurate label, a sensible default, or a direct result state
+  over a paragraph explaining a control. Before requesting review, re-read
+  every added visible string and delete sentences that only make sense to a
+  developer.
+- **Why.** Interface text written from the implementation explains the code
+  instead of helping the user, and tooltip-hidden details still carry the same
+  maintenance cost.
+- **Benefit.** Screens stay calm, translated text stays short, and each
+  sentence earns its space.
+- **Recommended decision.** MUST for the visible-string test and for deleting
+  developer-facing sentences; SHOULD for preferring labels and defaults over
+  explanatory paragraphs.
+
+Source: Axolotl 1 `standards/frontend/DEVELOPMENT.md` Product Copy (J8).
+Owning documents: UI consistency checklist.
+
+### P-32 Deep link security model
+
+A deep link is untrusted input from any web page; it is a navigation
+convenience, never a remote control.
+
+- **Proposal.** A deep link is accepted only for this application's own scheme;
+  `file:`, `javascript:`, `data:`, and unknown namespaces are rejected.
+  Parsing is centralized in one module that emits typed commands, and
+  side-effect actions such as launch, install, and join require an explicit
+  user confirmation and never skip version, hash, or instance validation.
+  Navigation is limited to allowlisted paths, and an unknown path falls back to
+  the library or home page. When the external-link setting is off, every deep
+  link only informs the user and performs nothing. A privileged deep-link write
+  is off by default and needs both gates, a 10-second countdown, an explicit
+  risk acknowledgement, and a notification after it is enabled; unknown keys,
+  invalid values, and duplicate keys reject the whole request. A never-open
+  key list is never exposed: telemetry and privacy switches, proxy and AI
+  credentials, array-valued settings, and default account or sign-in state.
+- **Why.** An action that runs without confirmation, a navigation path outside
+  the allowlist, or a writable secret turns the scheme into a remote control.
+- **Benefit.** Deep links cannot silently install, launch, join, or change
+  sensitive settings.
+- **Recommended decision.** MUST for own-scheme-only parsing, confirmation of
+  side-effect actions, allowlisted navigation, the disabled-switch behaviour,
+  the two-gate privileged flow, whole-request rejection, and the never-open
+  key list; SHOULD for documenting how each action's identifier is obtained.
+
+Source: Axolotl 1 `standards/DEEP_LINKS.md` §1–§4 and §6 (L2, L4, L5, L7–L11).
+Owning documents: Security boundary checklist.
 
 ## Adjudicated review rulings
 
