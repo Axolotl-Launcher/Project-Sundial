@@ -1694,7 +1694,7 @@
   "seed-map.monument.guardian": "Elder guardian",
   "seed-map.monument.long": "Double room (depth)",
   "seed-map.monument.long-tall": "Double-height long room",
-  "seed-map.monument.model": "Room connections and landmarks follow the seed. The masonry is simplified.",
+  "seed-map.monument.model": "The model shows the masonry above the seabed. Foundations below the monument depend on terrain.",
   "seed-map.monument.penthouse": "Top chamber",
   "seed-map.monument.room": "Room",
   "seed-map.monument.shell": "Outer shell",

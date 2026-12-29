@@ -1694,7 +1694,7 @@
   "seed-map.monument.guardian": "遠古深海守衛",
   "seed-map.monument.long": "縱向雙室",
   "seed-map.monument.long-tall": "縱向挑高雙室",
-  "seed-map.monument.model": "房間連通關係和地標依種子生成。牆體和外殼為簡化示意。",
+  "seed-map.monument.model": "模型顯示神殿主體，未包含隨海床起伏的地基。",
   "seed-map.monument.penthouse": "頂層大廳",
   "seed-map.monument.room": "單室",
   "seed-map.monument.shell": "神殿外殼",

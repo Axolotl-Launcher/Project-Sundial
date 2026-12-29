@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Cutaway of the procedurally generated monument. The worker owns the maze,
-//! room grouping, design choices and decoration. Masonry is schematic.
+//! room grouping, design choices and decoration.
 
-use super::{Block, Layout, Native, Piece, Position, jigsaw};
+use super::{Block, Layout, Native, Part, Piece, Position, jigsaw};
 use serde::Deserialize;
 use std::collections::HashMap;
 
@@ -39,6 +39,7 @@ const SPONGE: Color = [211, 190, 65];
 struct Brush<'a> {
     blocks: &'a mut HashMap<Position, Block>,
     piece: &'a Piece,
+    bounds: &'a Part,
 }
 
 fn cuboid([x0, y0, z0]: Position, [x1, y1, z1]: Position) -> impl Iterator<Item = Position> {
@@ -56,17 +57,23 @@ impl Brush<'_> {
         super::add(self.piece.position.xyz(), offset)
     }
 
-    fn put(&mut self, point: Position, color: Color) {
+    fn block(&self, point: Position, color: Color) -> Block {
         let at = self.world(point);
-        self.blocks.insert(
+        // Ceilings, the penthouse floor and the rear wing supports can
+        // cross the generating room's box. They belong to the outer shell
+        // for picking and isolation. Keep the generator's room bounds intact.
+        let inside = (0..3).all(|i| (self.bounds.min[i]..=self.bounds.max[i]).contains(&at[i]));
+        Block {
             at,
-            Block {
-                at,
-                color,
-                part: self.piece.id,
-                shape: super::BlockShape::Cube,
-            },
-        );
+            color,
+            part: if inside { self.piece.id } else { 0 },
+            shape: super::BlockShape::Cube,
+        }
+    }
+
+    fn put(&mut self, point: Position, color: Color) {
+        let block = self.block(point, color);
+        self.blocks.insert(block.at, block);
     }
 
     fn fill(&mut self, from: Position, to: Position, color: Color) {
@@ -78,6 +85,14 @@ impl Brush<'_> {
     fn clear(&mut self, from: Position, to: Position) {
         for point in cuboid(from, to) {
             self.blocks.remove(&self.world(point));
+        }
+    }
+
+    /// Ceiling patches fill open water without replacing the exterior steps.
+    fn ceiling(&mut self, from: Position, to: Position) {
+        for point in cuboid(from, to) {
+            let block = self.block(point, STONE);
+            self.blocks.entry(block.at).or_insert(block);
         }
     }
 
@@ -100,11 +115,12 @@ pub(super) fn assemble(native: Native) -> Result<Layout, String> {
     if model.openings.len() != 75 || model.rooms.len() != parts.len() || parts.len() > 43 {
         return Err("Invalid monument room graph".into());
     }
-    let mut blocks = HashMap::new();
+    let mut blocks = HashMap::with_capacity(14_000);
     for (piece, room) in native.pieces.iter().zip(&model.rooms) {
         let mut brush = Brush {
             piece,
             blocks: &mut blocks,
+            bounds: &parts[piece.id],
         };
         match piece.name.as_str() {
             "monument/building" => shell::exterior(&mut brush),

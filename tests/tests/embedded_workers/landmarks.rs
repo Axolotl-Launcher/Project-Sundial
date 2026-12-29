@@ -80,6 +80,27 @@ fn geometry(layout: &Layout) {
 }
 
 fn monument(layout: &Layout) {
+    // Solid blocks by height in the Java 26.4 building at seed 12345,
+    // chunk (38, -115), excluding the supports below Y 39.
+    let mut layers = [0_u16; 23];
+    for block in &layout.blocks {
+        layers[(block.at[1] - 39) as usize] += 1;
+    }
+    assert_eq!(
+        layers,
+        [
+            3196, 1013, 887, 946, 1919, 849, 740, 822, 1279, 330, 288, 332, 480, 194, 60, 52, 100,
+            4, 4, 4, 8, 12, 0,
+        ]
+    );
+    assert_eq!(
+        layout
+            .blocks
+            .iter()
+            .filter(|b| b.color == [213, 253, 240])
+            .count(),
+        122
+    );
     let markers = || layout.insight.markers();
     assert_eq!(
         markers()

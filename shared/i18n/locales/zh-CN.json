@@ -1694,7 +1694,7 @@
   "seed-map.monument.guardian": "远古守卫者",
   "seed-map.monument.long": "纵向双室",
   "seed-map.monument.long-tall": "纵向挑高双室",
-  "seed-map.monument.model": "房间连通关系和地标按种子生成。墙体和外壳为简化示意。",
+  "seed-map.monument.model": "模型展示神殿主体，底部随海床起伏的地基未显示。",
   "seed-map.monument.penthouse": "顶层大厅",
   "seed-map.monument.room": "单室",
   "seed-map.monument.shell": "神殿外壳",

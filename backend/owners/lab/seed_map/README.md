@@ -47,10 +47,14 @@ retain their piece indices and bounds but have no template blocks. Terrain
 processors, entities, custom data packs and later world changes can alter
 what appears in the game.
 
-The [monument renderer](src/structure/monument.rs) draws a schematic shell
-and masonry around the generator's room graph. Room openings, pillar masks,
-gold and elder guardian positions come from the worker. Before 1.13 only
-sponge rooms are known. Later versions also include individual wet sponges.
+The [monument renderer](src/structure/monument.rs) builds the stepped
+exterior, lit wing galleries, penthouse, vault, passageways and room designs
+from the worker's oriented boxes and opening masks. The model starts at Y 39.
+It omits water and the terrain-dependent foundations below the building.
+A room can contribute blocks beyond its bounding box. The viewer assigns
+those shared ceilings and supports to the building so the selectable room
+bounds match the native pieces. Before 1.13 only sponge rooms are known.
+Later versions also include individual wet sponges.
 Early mansion chests with unknown random contents still have positions.
 Fixed stacks, including the enchanted axe, remain visible in every version.
 Outpost connector plates reserve their engine indices but stay invisible
