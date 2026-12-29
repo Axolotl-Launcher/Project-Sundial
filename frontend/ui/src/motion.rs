@@ -4,10 +4,13 @@
 //! Short transitions for content and floating surfaces. GPUI renders every
 //! animation in its settled state when the platform asks for reduced motion.
 
+mod curves;
+
+pub use curves::{DECELERATE_MID, DECELERATE_MIN, EASE_MOVE, EASY_EASE, SLIDE_IN, SLIDE_OUT};
+
 use std::{cell::Cell, rc::Rc, time::Duration};
 
-use crate::tokens::DECELERATE_MIN;
-use gpui_kit::base::{Easing, LogicalStyledExt, Presence, Transition, transition};
+use gpui_kit::base::{LogicalStyledExt, Presence, Transition, transition};
 
 use crate::{
     ActiveTheme, Animation, AnimationElement, AnimationExt, AnyElement, App, Bounds, Div,
@@ -21,6 +24,10 @@ pub const ENTER_DURATION: Duration = Duration::from_millis(240);
 pub const EXIT_DURATION: Duration = Duration::from_millis(160);
 /// How long swapped content takes to settle, such as a new preview or layout.
 pub const SWAP_DURATION: Duration = Duration::from_millis(180);
+/// How long hover, row and list-item state changes take.
+pub const HOVER_DURATION: Duration = Duration::from_millis(160);
+/// How long a plain fade takes, such as a foreground crossfade.
+pub const FADE_DURATION: Duration = Duration::from_millis(100);
 
 fn ease_out(delta: f32) -> f32 {
     1. - (1. - delta).powi(4)
@@ -30,39 +37,10 @@ fn arrival(duration: Duration) -> Animation {
     Animation::new(duration).with_easing(ease_out)
 }
 
-// Fluent UI curveEasyEase, curveDecelerateMid and curveDecelerateMin.
-// Reveal the incoming content early so its travel is visible.
-const EASY_EASE: Easing = Easing::CubicBezier {
-    x1: 0.33,
-    y1: 0.,
-    x2: 0.67,
-    y2: 1.,
-};
-pub(crate) const DECELERATE_MID: Easing = Easing::CubicBezier {
-    x1: 0.,
-    y1: 0.,
-    x2: 0.,
-    y2: 1.,
-};
-// WinUI SlideNavigationTransitionInfo uses different splines on either
-// side of the swap. The incoming page covers most of its travel early.
-const SLIDE_IN: Easing = Easing::CubicBezier {
-    x1: 0.1,
-    y1: 0.9,
-    x2: 0.2,
-    y2: 1.,
-};
-const SLIDE_OUT: Easing = Easing::CubicBezier {
-    x1: 0.7,
-    y1: 0.,
-    x2: 1.,
-    y2: 0.5,
-};
-const PAGE_EXIT: Duration = Duration::from_millis(70);
-const PAGE_FADE: Duration = Duration::from_millis(100);
-const PAGE_SLIDE: Duration = Duration::from_millis(200);
-const HORIZONTAL_EXIT: Duration = Duration::from_millis(100);
-const HORIZONTAL_SLIDE: Duration = Duration::from_millis(280);
+pub const PAGE_EXIT: Duration = Duration::from_millis(70);
+pub const PAGE_SLIDE: Duration = Duration::from_millis(200);
+pub const HORIZONTAL_EXIT: Duration = Duration::from_millis(100);
+pub const HORIZONTAL_SLIDE: Duration = Duration::from_millis(280);
 const PAGE_RISE: Pixels = px(28.);
 const PAGE_TRAVEL: Pixels = px(200.);
 const RETURN_TRAVEL: Pixels = px(150.);
@@ -110,7 +88,7 @@ impl PageSlide {
             Transition::new(HORIZONTAL_SLIDE).easing(SLIDE_IN)
         };
         let opacity = Presence::new((id.clone(), "fade"), true)
-            .transition(Transition::new(PAGE_FADE).easing(DECELERATE_MID))
+            .transition(Transition::new(FADE_DURATION).easing(DECELERATE_MID))
             .sample(window, cx)
             .progress;
         let position = Presence::new((id, "slide"), true)
@@ -286,7 +264,7 @@ pub fn slide_preview(element: Div, index: usize, window: &mut Window, cx: &mut A
         .sample(window, cx)
         .progress;
     let opacity = Presence::new((key, "fade"), true)
-        .transition(Transition::new(PAGE_FADE).easing(DECELERATE_MID))
+        .transition(Transition::new(FADE_DURATION).easing(DECELERATE_MID))
         .sample(window, cx)
         .progress;
     element

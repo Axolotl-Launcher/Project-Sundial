@@ -70,7 +70,7 @@ pub fn settings_transition(
         let visible = transition(
             crate::ElementId::named_usize("settings-visibility", index),
             if active { 1_f32 } else { 0. },
-            Transition::new(motion::ENTER_DURATION).easing(tokens::DECELERATE_MIN),
+            Transition::new(motion::ENTER_DURATION).easing(motion::DECELERATE_MIN),
             window,
             cx,
         );

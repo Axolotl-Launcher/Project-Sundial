@@ -9,7 +9,8 @@ use axlauncher_core::desktop::seed_map::InvalidSlice;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, IconName, IntoElement, Label, Render, SurfaceLevels,
-    Window, div, h_flex, open_quiet_dialog, px, secondary_button, square_icon_button, v_flex,
+    TagKind, Window, code_tag, div, h_flex, open_quiet_dialog, px, secondary_button,
+    square_icon_button, tag, v_flex,
 };
 
 /// Formats blocks per pixel the way the original scale badge does.
@@ -23,37 +24,20 @@ pub(super) fn scale_text(scale: f64) -> String {
 
 impl SeedMap {
     fn header(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let surfaces = SurfaceLevels::current(cx);
         let version = self
             .version
             .read(cx)
             .selected_value()
             .copied()
             .unwrap_or_default();
-        let subtitle = format!(
-            "{} {version} · {}",
-            if self.large_biomes(cx) {
-                tr(cx, "seed-map.edition.java-large-biomes")
-            } else {
-                tr(cx, "seed-map.edition.java")
-            },
-            dimension_label(self.dimension, cx)
-        );
+        let edition = if self.large_biomes(cx) {
+            tr(cx, "seed-map.edition.java-large-biomes")
+        } else {
+            tr(cx, "seed-map.edition.java")
+        };
+        let dimension = dimension_label(self.dimension, cx);
         let scale = tr(cx, "seed-map.map-scale").replace("{scale}", &scale_text(self.camera.scale));
-        let badge = div()
-            .min_w(px(120.))
-            .px(px(9.))
-            .py(px(5.))
-            .rounded_sm()
-            .border_1()
-            .border_color(surfaces.border)
-            .bg(surfaces.card)
-            .text_color(cx.theme().muted_foreground)
-            .text_xs()
-            .font_weight(axlauncher_ui::FontWeight::BOLD)
-            .flex()
-            .justify_center()
-            .child(scale);
+        let badge = tag("map-scale", TagKind::Neutral, scale, cx);
         let info = square_icon_button(
             "map-copyright",
             IconName::Info,
@@ -76,9 +60,20 @@ impl SeedMap {
                             .font_weight(axlauncher_ui::FontWeight::BOLD),
                     )
                     .child(
-                        Label::new(subtitle)
-                            .text_xs()
-                            .text_color(cx.theme().muted_foreground),
+                        h_flex()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                Label::new(edition)
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground),
+                            )
+                            .child(code_tag("seed-map-version", version, cx))
+                            .child(
+                                Label::new(format!("· {dimension}"))
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground),
+                            ),
                     ),
             )
             .child(h_flex().gap_2().child(badge).child(info))
@@ -272,14 +267,31 @@ impl Render for SeedMap {
             .id("seed-map-page")
             .size_full()
             .min_h_0()
-            .p(px(if expanded { 12. } else { 16. }))
+            .when(expanded, |page| page.p_3())
+            .when(!expanded, |page| page.p_4())
             .gap_3()
             .bg(surfaces.floor)
             .when(!expanded, |page| {
                 page.child(self.header(cx)).child(self.configuration(cx))
             })
             .when_some(self.notice.clone(), |page, notice| {
-                page.child(Label::new(notice).text_sm().text_color(cx.theme().warning))
+                let warning = cx.theme().warning;
+                page.child(
+                    h_flex()
+                        .gap_2()
+                        .p_3()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(warning.opacity(0.35))
+                        .bg(warning.opacity(0.1))
+                        .child(axlauncher_ui::Icon::new(IconName::Info).text_color(warning))
+                        .child(
+                            Label::new(notice)
+                                .min_w_0()
+                                .text_sm()
+                                .text_color(cx.theme().foreground),
+                        ),
+                )
             })
             .when_some(self.error.as_ref().filter(|_| !expanded), |page, error| {
                 page.child(self.error_banner(error, cx))

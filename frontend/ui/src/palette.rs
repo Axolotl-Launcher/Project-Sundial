@@ -3,11 +3,10 @@
 
 use std::{borrow::Cow, io, rc::Rc};
 
-use crate::{ActiveTheme, App, Hsla, SharedString, fonts, kit, palette_colors, rgb, tokens};
+use crate::{
+    ActiveTheme, App, Hsla, SharedString, fonts, kit, motion, palette_colors, rgb, tokens,
+};
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode, ThemeRegistry};
-
-/// Default motion duration for palette transitions.
-const NORMAL_MOTION_DURATION: std::time::Duration = std::time::Duration::from_millis(200);
 
 /// Axolotl's desktop appearance modes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,9 +62,13 @@ impl Palette {
         let config = Rc::new(config);
         Theme::update(cx, |theme| {
             theme.apply_config(&config);
-            theme.motion.duration_normal = NORMAL_MOTION_DURATION;
+            theme.motion.duration_fast = motion::HOVER_DURATION;
+            theme.motion.duration_normal = motion::PAGE_SLIDE;
+            theme.motion.duration_slow = motion::HORIZONTAL_SLIDE;
             theme.motion.distance_short = crate::rems(0.75);
-            theme.motion.easing_enter = tokens::DECELERATE_MIN;
+            theme.motion.easing_enter = motion::DECELERATE_MIN;
+            theme.motion.easing_exit = motion::EASY_EASE;
+            theme.motion.easing_move = motion::EASE_MOVE;
             theme.notification.width = tokens::TOAST_WIDTH;
             theme.notification.placement = crate::Anchor::BottomRight;
             theme.notification.max_items = 3;

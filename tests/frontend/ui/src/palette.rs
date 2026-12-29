@@ -172,6 +172,13 @@ fn normal_control_text_has_readable_contrast() {
             ) >= 3.
         );
         assert!(contrast(rgb(colors.accent_soft), rgb(colors.accent_text)) >= 4.5);
+        for fill in [
+            colors.accent_soft_hover,
+            colors.accent_soft_active,
+            colors.menu_selected_hover,
+        ] {
+            assert!(contrast(rgb(fill), rgb(colors.accent_text)) >= 4.5);
+        }
         assert!(contrast(rgb(colors.nav_selected), rgb(colors.accent_text)) >= 4.5);
         assert!(contrast(rgb(colors.menu_selected_bg), rgb(colors.accent_text)) >= 4.5);
         assert!(contrast(rgb(colors.preview_surface), rgb(colors.teal)) >= 4.5);
@@ -185,6 +192,20 @@ fn normal_control_text_has_readable_contrast() {
         ] {
             assert!(contrast(rgb(surface), color(colors.muted_text).into()) >= 4.5);
         }
+    }
+}
+
+#[test]
+fn selected_hover_and_pressed_fills_are_independent_in_both_palettes() {
+    for palette in [Palette::Dark, Palette::Light] {
+        let colors = palette.colors();
+        assert_ne!(colors.accent_soft_hover, colors.accent_soft);
+        assert_ne!(colors.accent_soft_active, colors.accent_soft);
+        assert_ne!(colors.accent_soft_active, colors.accent_soft_hover);
+        assert_ne!(colors.accent_soft_hover, colors.icon_button_hover);
+        assert_ne!(colors.icon_button_active, colors.icon_button_hover);
+        assert_ne!(colors.menu_selected_hover, colors.menu_selected_bg);
+        assert_ne!(colors.menu_selected_hover, colors.menu_hover);
     }
 }
 
