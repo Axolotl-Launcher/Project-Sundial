@@ -135,18 +135,7 @@ impl ContentHandler {
             .quiesce(command.instance.game_directory())
             .await?;
         match &command.request {
-            ContentRequest::Local(items) => {
-                let data = command.data.clone();
-                let instance = command.instance.clone();
-                let items = items.clone();
-                let cancel = context.cancellation().clone();
-                tokio::task::spawn_blocking(move || {
-                    local::stage(&data, &instance, items, || cancel.is_cancelled())
-                })
-                .await
-                .map_err(|_| OperationError::Runtime)?
-                .map(Prepared::Local)
-            }
+            ContentRequest::Local(items) => Self::stage_local(command, items, context).await,
             ContentRequest::Install(..) => {
                 self.stage(command, context, DownloadTaskKind::ContentInstall)
                     .await
@@ -164,6 +153,23 @@ impl ContentHandler {
                     .await
             }
         }
+    }
+
+    async fn stage_local(
+        command: &ContentCommand,
+        items: &[LocalInstall],
+        context: &CommandContext<()>,
+    ) -> Result<Prepared, OperationError> {
+        let data = command.data.clone();
+        let instance = command.instance.clone();
+        let items = items.to_vec();
+        let cancel = context.cancellation().clone();
+        tokio::task::spawn_blocking(move || {
+            local::stage(&data, &instance, items, || cancel.is_cancelled())
+        })
+        .await
+        .map_err(|_| OperationError::Runtime)?
+        .map(Prepared::Local)
     }
 
     async fn stage(

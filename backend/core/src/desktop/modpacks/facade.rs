@@ -91,21 +91,13 @@ impl ModpackClient {
             Inspect(path),
         );
         let trace = crate::desktop::events::trace(*query.metadata());
-        self.events
-            .query(query, INSPECT_QUERY, move |query| async move {
-                axlauncher_observability::instrument_result(
-                    "content.inspect_drop",
-                    trace,
-                    async move {
-                        blocking(move || super::identify::inspect_drop(query.0))
-                            .await?
-                            .map_err(|_| {
-                                ModpackInspectError("Unsupported or unreadable file".into())
-                            })
-                    },
-                )
-                .await
-            })
+        self.events.query(query, INSPECT_QUERY, move |query| {
+            axlauncher_observability::instrument_result(
+                "content.inspect_drop",
+                trace,
+                query.drop_result(),
+            )
+        })
     }
 
     /// Submits an install or resume after the caller binds its progress scope.
@@ -147,6 +139,14 @@ impl ModpackClient {
 
 #[derive(Clone)]
 struct Inspect(PathBuf);
+
+impl Inspect {
+    async fn drop_result(self) -> Result<DroppedFile, ModpackInspectError> {
+        blocking(move || super::identify::inspect_drop(self.0))
+            .await?
+            .map_err(|_| ModpackInspectError("Unsupported or unreadable file".into()))
+    }
+}
 
 impl EventPayload for Inspect {
     const PROCESSORS: axlauncher_event::EventProcessors<Self> =

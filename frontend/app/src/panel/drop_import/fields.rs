@@ -1,54 +1,130 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::Review;
+use super::{Batch, LocalInstall, ResourceKind, Review, Selection, Target};
+use crate::ui_scheduler::ui_scheduler;
 use crate::{i18n::tr, project_content::kind_label};
+use axlauncher_core::desktop::{bootstrap::DataRoot, content::DesktopContent};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     Anchor, AnyElement, App, Context, Div, ElementId, NoteTone, QuietMenuItem, Window,
-    cart_field_trigger, cart_row_status, div, h_flex, quiet_dropdown,
+    cart_field_trigger, h_flex, quiet_dropdown,
 };
-use axlauncher_ui::{
-    DialogFooter, WindowExt, cart_field, cart_note, page_scroll, primary_button, rems,
-    secondary_button, v_flex,
-};
+use axlauncher_ui::{WindowExt, cart_field, cart_note, primary_button, secondary_button, v_flex};
 
 impl Review {
-    fn picker(
-        id: impl Into<ElementId>,
-        label: String,
-        selected: Option<usize>,
-        choices: Vec<String>,
-        choose: impl Fn(&mut Review, usize, &mut Window, &mut Context<'_, Review>) + Copy + 'static,
-        cx: &Context<'_, Review>,
-    ) -> AnyElement {
-        let trigger = cart_field_trigger(id, label, None, false, cx);
-        let view = cx.entity().downgrade();
-        quiet_dropdown(trigger, Anchor::TopLeft, false, move |mut menu, _, _| {
-            for (index, label) in choices.iter().enumerate() {
-                let view = view.clone();
-                menu = menu.item(
-                    QuietMenuItem::new(label.clone())
-                        .checked(selected == Some(index))
-                        .on_click(move |window, cx| {
-                            if let Some(form) = view.upgrade() {
-                                form.update(cx, |form, cx| choose(form, index, window, cx));
-                                cx.refresh_windows();
-                            }
-                        }),
-                );
-            }
-            menu
+    pub(super) fn new(
+        data: DataRoot,
+        batch: Batch,
+        targets: Vec<Target>,
+        service: DesktopContent,
+        cx: &mut Context<'_, Self>,
+    ) -> Self {
+        let target = targets
+            .iter()
+            .position(|choice| choice.selected)
+            .or_else(|| (targets.len() == 1).then_some(0));
+        Self {
+            data,
+            batch,
+            targets,
+            target,
+            worlds: Vec::new(),
+            world: None,
+            status: None,
+            service,
+            ui: ui_scheduler(cx),
+        }
+    }
+
+    fn selection(&self) -> Option<Selection<'_>> {
+        if !self.can_import() {
+            return None;
+        }
+        Some(Selection {
+            data: &self.data,
+            target: self.selected(),
+            service: &self.service,
+            items: self.items(),
+            packs: self.batch.packs.clone(),
         })
+    }
+
+    fn items(&self) -> Vec<LocalInstall> {
+        let world = self.world.and_then(|index| self.worlds.get(index));
+        self.batch
+            .resources
+            .iter()
+            .filter_map(|row| row.install(world))
+            .collect()
+    }
+
+    fn confirm(
+        &self,
+        confirm: &impl Fn(Selection<'_>, &mut Window, &mut App),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        if let Some(selection) = self.selection() {
+            window.close_sheet(cx);
+            confirm(selection, window, cx);
+        }
+    }
+
+    pub(super) fn needs_world(&self) -> bool {
+        self.batch
+            .resources
+            .iter()
+            .any(|row| row.kind == Some(ResourceKind::DataPack))
+    }
+
+    fn can_import(&self) -> bool {
+        if self.batch.resources.is_empty() {
+            return !self.batch.packs.is_empty();
+        }
+        if self.target.is_none() || self.batch.resources.iter().any(|row| row.kind.is_none()) {
+            return false;
+        }
+        if self.needs_world() && self.world.is_none() {
+            return self.status == Some("content-cart.no-worlds")
+                && (!self.batch.packs.is_empty()
+                    || self
+                        .batch
+                        .resources
+                        .iter()
+                        .any(|row| row.kind != Some(ResourceKind::DataPack)));
+        }
+        true
     }
 }
 
-fn file_row(name: &str, kind: &str, cx: &App) -> Div {
-    h_flex()
-        .gap_2()
-        .w_full()
-        .child(div().min_w_0().flex_1().truncate().child(name.to_owned()))
-        .child(cart_row_status(kind.to_owned(), NoteTone::Muted, cx))
+fn picker<T: 'static>(
+    id: impl Into<ElementId>,
+    label: String,
+    selected: Option<usize>,
+    choices: Vec<String>,
+    choose: impl Fn(&mut T, usize, &mut Window, &mut Context<'_, T>) + Copy + 'static,
+    cx: &Context<'_, T>,
+) -> AnyElement {
+    let trigger = cart_field_trigger(id, label, None, false, cx);
+    let view = cx.entity().downgrade();
+    let select = move |index, window: &mut Window, cx: &mut App| {
+        if let Some(form) = view.upgrade() {
+            form.update(cx, |form, cx| choose(form, index, window, cx));
+            cx.refresh_windows();
+        }
+    };
+    quiet_dropdown(trigger, Anchor::TopLeft, false, move |mut menu, _, _| {
+        for (index, label) in choices.iter().enumerate() {
+            let select = select.clone();
+            menu = menu.item(
+                QuietMenuItem::new(label.clone())
+                    .checked(selected == Some(index))
+                    .on_click(move |window, cx| select(index, window, cx)),
+            );
+        }
+        menu
+    })
 }
 
 impl Review {
@@ -57,7 +133,7 @@ impl Review {
             || tr(cx, "home.choose-instance").to_owned(),
             |target| target.label.clone(),
         );
-        let picker = Self::picker(
+        let picker = self::picker(
             "drop-target",
             label,
             self.target,
@@ -71,95 +147,94 @@ impl Review {
             },
             cx,
         );
-        let mut body = v_flex()
-            .gap_3()
-            .child(cart_field(tr(cx, "drop.target"), picker, cx));
-        if self.needs_world() && self.target.is_some() {
-            if let Some(key) = self.status {
-                body = body.child(cart_note(tr(cx, key), NoteTone::Muted, None, cx));
-            } else {
-                let label = self
-                    .world
-                    .and_then(|index| self.worlds.get(index))
-                    .cloned()
-                    .unwrap_or_else(|| tr(cx, "drop.choose-world").to_owned());
-                let picker = Self::picker(
-                    "drop-world",
-                    label,
-                    self.world,
-                    self.worlds.clone(),
-                    |form, index, _, _| form.world = Some(index),
+        let mut body = v_flex().gap_3().pb_3().flex_none().w_full();
+        if !self.batch.resources.is_empty() {
+            body = body
+                .child(super::tray::group(
+                    "drop.existing",
+                    self.batch.resources.len(),
                     cx,
-                );
-                body = body.child(cart_field(tr(cx, "content-cart.world"), picker, cx));
-            }
+                ))
+                .child(picker);
         }
-        body.child(self.rows(cx))
+        if self.needs_world() && self.target.is_some() {
+            body = body.child(self.world_field(cx));
+        }
+        body.child(self.groups(cx))
             .child(cart_note(tr(cx, "drop.note"), NoteTone::Muted, None, cx))
     }
 
-    fn rows(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
-        let mut rows = v_flex().gap_2();
-        for (index, row) in self.batch.resources.iter().enumerate() {
-            if let Some(kind) = row.archive.unambiguous_kind() {
-                rows = rows.child(file_row(&row.name, kind_label(kind, cx), cx));
-            } else {
-                let selected = row
-                    .archive
-                    .choices()
-                    .position(|kind| Some(kind) == row.kind);
-                let label = row
-                    .kind
-                    .map_or_else(|| tr(cx, "drop.choose-kind"), |kind| kind_label(kind, cx));
-                let choices = row
-                    .archive
-                    .choices()
-                    .map(|kind| kind_label(kind, cx).to_owned())
-                    .collect();
-                let picker = Self::picker(
-                    ("drop-kind", index),
-                    label.to_owned(),
-                    selected,
-                    choices,
-                    move |form, choice, window, cx| {
-                        let row = &mut form.batch.resources[index];
-                        row.kind = row.archive.choices().nth(choice);
-                        form.load_worlds(window, cx);
-                    },
-                    cx,
-                );
-                rows = rows.child(cart_field(row.name.clone(), picker, cx));
-            }
-        }
-        for pack in &self.batch.packs {
-            rows = rows.child(file_row(pack.name(), tr(cx, "drop.review-pack"), cx));
-        }
-        for name in &self.batch.skipped {
-            rows = rows.child(file_row(name, tr(cx, "drop.skipped"), cx));
-        }
-        let count = self.batch.resources.len() + self.batch.packs.len() + self.batch.skipped.len();
-        if count <= 5 {
-            rows
+    fn world_field(&self, cx: &Context<'_, Self>) -> AnyElement {
+        if let Some(key) = self.status {
+            cart_note(tr(cx, key), NoteTone::Muted, None, cx).into_any_element()
         } else {
-            v_flex().h(rems(15.)).child(page_scroll("drop-files", rows))
+            let label = self
+                .world
+                .and_then(|index| self.worlds.get(index))
+                .cloned()
+                .unwrap_or_else(|| tr(cx, "drop.choose-world").to_owned());
+            let picker = self::picker(
+                "drop-world",
+                label,
+                self.world,
+                self.worlds.clone(),
+                |form, index, _, _| form.world = Some(index),
+                cx,
+            );
+            cart_field(tr(cx, "content-cart.world"), picker, cx).into_any_element()
         }
+    }
+
+    pub(super) fn resource(&self, index: usize, row: &super::Row, cx: &Context<'_, Self>) -> Div {
+        if let Some(kind) = row.archive.unambiguous_kind() {
+            return self.resource_row(&row.name, kind, cx);
+        }
+        let selected = row
+            .archive
+            .choices()
+            .position(|kind| Some(kind) == row.kind);
+        let label = row
+            .kind
+            .map_or_else(|| tr(cx, "drop.choose-kind"), |kind| kind_label(kind, cx));
+        let choices = row
+            .archive
+            .choices()
+            .map(|kind| kind_label(kind, cx).to_owned())
+            .collect();
+        let picker = self::picker(
+            ("drop-kind", index),
+            label.to_owned(),
+            selected,
+            choices,
+            move |form, choice, window, cx| {
+                let row = &mut form.batch.resources[index];
+                row.kind = row.archive.choices().nth(choice);
+                form.load_worlds(window, cx);
+            },
+            cx,
+        );
+        cart_field(row.name.clone(), picker, cx)
     }
 
     pub(super) fn footer(
         &self,
         cx: &Context<'_, Self>,
-        confirm: impl Fn(&Self, &mut Window, &mut App) + 'static,
-    ) -> DialogFooter {
+        confirm: impl Fn(Selection<'_>, &mut Window, &mut App) + 'static,
+    ) -> Div {
         let cancel = secondary_button("drop-cancel", false, cx)
             .label(tr(cx, "modpacks.cancel"))
-            .on_click(|_, window, cx| window.close_dialog(cx));
-        let disabled = self.target.is_none() || self.items().len() != self.batch.resources.len();
+            .on_click(|_, window, cx| window.close_sheet(cx));
+        let disabled = !self.can_import();
         let submit = primary_button("drop-import", disabled, cx)
-            .label(tr(cx, "library.import"))
+            .label(tr(cx, "drop.start"))
             .on_click(cx.listener(move |form, _, window, cx| {
-                window.close_dialog(cx);
-                confirm(form, window, cx);
+                form.confirm(&confirm, window, cx);
             }));
-        DialogFooter::new().child(cancel).child(submit)
+        h_flex()
+            .w_full()
+            .justify_end()
+            .gap_2()
+            .child(cancel)
+            .child(submit)
     }
 }

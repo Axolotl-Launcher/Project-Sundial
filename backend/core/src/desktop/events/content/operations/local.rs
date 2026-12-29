@@ -44,6 +44,13 @@ fn detect(path: &Path) -> io::Result<Vec<ResourceKind>> {
 
 impl LocalArchive {
     pub(in crate::desktop) fn inspect(source: PathBuf) -> io::Result<Self> {
+        if !source
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(axlauncher_domain::is_portable_directory_name)
+        {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         let original = stamp(&open_selected_file(&source)?)?;
         let kinds = detect(&source)?;
         if kinds.is_empty() || stamp(&open_selected_file(&source)?)? != original {
@@ -156,6 +163,13 @@ impl LocalInstall {
     }
 }
 
+fn check_cancelled(cancelled: impl Fn() -> bool) -> Result<(), OperationError> {
+    if cancelled() {
+        return Err(OperationError::Cancelled);
+    }
+    Ok(())
+}
+
 pub(super) fn stage(
     data: &DataDir,
     instance: &ContentInstance,
@@ -176,9 +190,7 @@ pub(super) fn stage(
         let mut taken = basis.occupied_names();
         let mut files = Vec::new();
         for item in items.extract_if(.., |item| item.destination == destination) {
-            if cancelled() {
-                return Err(OperationError::Cancelled);
-            }
+            check_cancelled(&cancelled)?;
             index += 1;
             match item.stage_file(&stage, index, &mut taken) {
                 Ok(file) => files.push(file),

@@ -14,17 +14,18 @@ use axlauncher_core::desktop::{
 };
 use axlauncher_scheduler::FrontendScheduler;
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{Context, ExternalPaths, Window, WindowExt, open_quiet_dialog};
+use axlauncher_ui::{Context, ExternalPaths, Placement, Window, WindowExt, px, rems};
 
 use crate::{
     i18n::{interpolate, tr},
     project_content::operation_error_key,
-    ui_scheduler::{submit_latest_window_reply, submit_window_reply, ui_scheduler},
+    ui_scheduler::{submit_latest_window_reply, submit_window_reply},
 };
 
 use super::RootView;
 mod feedback;
 mod fields;
+mod tray;
 
 /// Maximum number of local files inspected in a single drop.
 const MAX_DROP_FILES: usize = 128;
@@ -51,13 +52,11 @@ impl Batch {
                 .into_owned();
             match inspector.inspect_drop(path).await {
                 Ok(DroppedFile::Pack(pack)) => batch.packs.push(pack),
-                Ok(DroppedFile::Resource(archive)) => {
-                    batch.resources.push(Row {
-                        name,
-                        kind: archive.unambiguous_kind(),
-                        archive,
-                    });
-                }
+                Ok(DroppedFile::Resource(archive)) => batch.resources.push(Row {
+                    name,
+                    kind: archive.unambiguous_kind(),
+                    archive,
+                }),
                 Ok(DroppedFile::Shortcut(server)) if single => return Err(server),
                 _ => batch.skipped.push(name),
             }
@@ -93,7 +92,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) {
         let paths = paths.paths();
-        if window.has_active_dialog(cx) {
+        if window.has_active_dialog(cx) || window.has_active_sheet(cx) {
             return;
         }
         if paths.is_empty() {
@@ -124,31 +123,42 @@ impl RootView {
             "inspect-drop",
             inspect,
             move |view, result, window, cx| {
-                if !view
-                    .paths
-                    .as_ref()
-                    .is_some_and(|root| root.same_content_scope(&data))
-                {
-                    view.show_operation_error(tr(cx, "content-index.instance-changed"));
-                    return;
-                }
-                if window.has_active_dialog(cx) {
-                    return;
-                }
-                let batch = match result {
-                    Ok(batch) => batch,
-                    Err(server) => return view.offer_login(Some(server), window, cx),
-                };
-                if batch.resources.is_empty() {
-                    view.show_skipped(batch.skipped, cx);
-                    view.review_packs(&data, batch.packs, window, cx);
-                    return;
-                }
-                view.review_batch(data, batch, selected, window, cx);
+                view.review_drop(data, result, selected, window, cx);
             },
             window,
             cx,
         );
+    }
+
+    fn review_drop(
+        &mut self,
+        data: DataRoot,
+        result: Result<Batch, &'static str>,
+        selected: Option<super::InstanceId>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if !self
+            .paths
+            .as_ref()
+            .is_some_and(|root| root.same_content_scope(&data))
+        {
+            self.show_operation_error(tr(cx, "content-index.instance-changed"));
+            return;
+        }
+        if window.has_active_dialog(cx) || window.has_active_sheet(cx) {
+            return;
+        }
+        let batch = match result {
+            Ok(batch) => batch,
+            Err(server) => return self.offer_login(Some(server), window, cx),
+        };
+        if batch.resources.is_empty() {
+            self.show_skipped(batch.skipped, cx);
+            self.review_packs(&data, batch.packs, window, cx);
+            return;
+        }
+        self.review_batch(data, batch, selected, window, cx);
     }
 
     fn review_batch(
@@ -186,21 +196,36 @@ impl RootView {
             form.load_worlds(window, cx);
             form
         });
-        open_quiet_dialog(window, cx, move |dialog, _, cx| {
-            let root = root.clone();
-            let (body, footer) = form.update(cx, |form, cx| {
-                let footer = form.footer(cx, move |form, window, cx| {
-                    if let Some(view) = root.upgrade() {
-                        view.update(cx, |view, cx| view.import_resources(form, window, cx));
-                    }
-                });
-                (form.body(cx), footer)
-            });
-            dialog
+        let narrow = window.viewport_size().width < px(920.);
+        let placement = if narrow {
+            Placement::Bottom
+        } else {
+            Placement::Right
+        };
+        window.open_sheet_at(placement, cx, move |sheet, window, cx| {
+            let sheet = if narrow {
+                sheet.size(window.viewport_size().height * 0.8)
+            } else {
+                sheet.size(rems(26.))
+            };
+            let confirm = Self::confirmation(root.clone());
+            let (body, footer) =
+                form.update(cx, |form, cx| (form.body(cx), form.footer(cx, confirm)));
+            sheet
+                .resizable(false)
                 .title(tr(cx, "drop.title"))
                 .child(body)
                 .footer(footer)
         });
+    }
+
+    fn confirmation(
+        root: axlauncher_ui::WeakEntity<Self>,
+    ) -> impl Fn(Selection<'_>, &mut Window, &mut axlauncher_ui::App) {
+        move |selection, window, cx| {
+            root.update(cx, |view, cx| view.import_resources(selection, window, cx))
+                .unwrap_or_else(|error| tracing::debug!(%error, "Drop target closed"));
+        }
     }
 
     fn receive_text(&self, window: &Window, cx: &mut Context<'_, Self>) {
@@ -226,7 +251,7 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        if window.has_active_dialog(cx) {
+        if window.has_active_dialog(cx) || window.has_active_sheet(cx) {
             return;
         }
         let Some(server) = server else {
@@ -255,49 +280,53 @@ impl RootView {
 
     fn import_resources(
         &mut self,
-        review: &Review,
+        selection: Selection<'_>,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(target) = review.selected() else {
-            return;
-        };
+        let Selection {
+            data,
+            target,
+            service,
+            items,
+            packs,
+        } = selection;
         if !self
             .paths
             .as_ref()
-            .is_some_and(|data| data.same_content_scope(&review.data))
-            || self
-                .instances
-                .find(target.instance.directory())
-                .and_then(|entry| entry.content_instance())
-                .as_ref()
-                != Some(&target.instance)
+            .is_some_and(|current| current.same_content_scope(data))
         {
             self.show_operation_error(tr(cx, "content-index.instance-changed"));
             return;
         }
-        let items = review.items();
-        if !items.is_empty() {
-            let operation = review.service.install_local(&target.instance, items);
-            let label = target.label.clone();
-            submit_window_reply(
-                &self.ui,
-                "drop-install",
-                async move { operation?.result().await },
-                move |view, result, _, cx| {
-                    let output = match result {
-                        Ok(output) => output,
-                        Err(error) => {
-                            return view.show_operation_error(tr(cx, operation_error_key(error)));
-                        }
-                    };
-                    view.finish_drop(output.report, &label, cx);
-                },
-                window,
-                cx,
-            );
+        self.review_packs(data, packs, window, cx);
+        let Some(target) = target.filter(|_| !items.is_empty()) else {
+            return;
+        };
+        if self
+            .instances
+            .find(target.instance.directory())
+            .and_then(|entry| entry.content_instance())
+            .as_ref()
+            != Some(&target.instance)
+        {
+            self.show_operation_error(tr(cx, "content-index.instance-changed"));
+            return;
         }
-        self.review_packs(&review.data, review.batch.packs.clone(), window, cx);
+
+        let operation = service.install_local(&target.instance, items);
+        let label = target.label.clone();
+        submit_window_reply(
+            &self.ui,
+            "drop-install",
+            async move { operation?.result().await },
+            move |view, result, _, cx| match result {
+                Ok(output) => view.finish_drop(output.report, &label, cx),
+                Err(error) => view.show_operation_error(tr(cx, operation_error_key(error))),
+            },
+            window,
+            cx,
+        );
     }
 }
 
@@ -306,6 +335,15 @@ struct Target {
     label: String,
     detail: String,
     selected: bool,
+}
+
+/// Only a confirmed selection crosses the dialog boundary.
+struct Selection<'a> {
+    data: &'a DataRoot,
+    target: Option<&'a Target>,
+    service: &'a DesktopContent,
+    items: Vec<LocalInstall>,
+    packs: Vec<ModpackInspectView>,
 }
 
 struct Review {
@@ -321,48 +359,8 @@ struct Review {
 }
 
 impl Review {
-    fn new(
-        data: DataRoot,
-        batch: Batch,
-        targets: Vec<Target>,
-        service: DesktopContent,
-        cx: &mut Context<'_, Self>,
-    ) -> Self {
-        let target = targets
-            .iter()
-            .position(|choice| choice.selected)
-            .or_else(|| (targets.len() == 1).then_some(0));
-        Self {
-            data,
-            batch,
-            targets,
-            target,
-            worlds: Vec::new(),
-            world: None,
-            status: None,
-            service,
-            ui: ui_scheduler(cx),
-        }
-    }
-
     fn selected(&self) -> Option<&Target> {
         self.targets.get(self.target?)
-    }
-
-    fn items(&self) -> Vec<LocalInstall> {
-        let world = self.world.and_then(|index| self.worlds.get(index));
-        self.batch
-            .resources
-            .iter()
-            .filter_map(|row| row.install(world))
-            .collect()
-    }
-
-    fn needs_world(&self) -> bool {
-        self.batch
-            .resources
-            .iter()
-            .any(|row| row.kind == Some(ResourceKind::DataPack))
     }
 
     fn load_worlds(&mut self, window: &Window, cx: &mut Context<'_, Self>) {
@@ -380,14 +378,13 @@ impl Review {
             "drop-worlds",
             async move { service.data_pack_worlds(&instance).await },
             |form, result, _, cx| {
-                form.status = match result {
-                    Ok(worlds) if worlds.is_empty() => Some("content-cart.no-worlds"),
-                    Ok(worlds) => {
-                        form.world = (worlds.len() == 1).then_some(0);
-                        form.worlds = worlds;
-                        None
-                    }
-                    Err(_) => Some("content-cart.worlds-failed"),
+                let error = result.is_err();
+                form.worlds = result.unwrap_or_default();
+                form.world = (form.worlds.len() == 1).then_some(0);
+                form.status = match (error, form.worlds.is_empty()) {
+                    (true, _) => Some("content-cart.worlds-failed"),
+                    (_, true) => Some("content-cart.no-worlds"),
+                    _ => None,
                 };
                 cx.refresh_windows();
             },
