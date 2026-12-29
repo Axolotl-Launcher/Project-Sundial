@@ -228,7 +228,7 @@ fn validate_target(instance: &ContentInstance, plan: &ContentPlan) -> Result<(),
     Ok(())
 }
 
-fn file_failure(error: ContentFileError) -> OperationError {
+pub(super) fn file_failure(error: ContentFileError) -> OperationError {
     match error {
         ContentFileError::InstanceChanged => OperationError::InstanceChanged,
         ContentFileError::InUse => OperationError::Running,

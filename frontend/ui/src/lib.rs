@@ -29,6 +29,8 @@ mod discover_card;
 mod discover_markers;
 #[path = "discover/overlay.rs"]
 mod discover_overlay;
+#[path = "shell/drop_text.rs"]
+mod drop_text;
 mod feedback;
 #[path = "palette/fonts.rs"]
 pub mod fonts;
@@ -49,6 +51,7 @@ mod palette;
 #[path = "palette/colors.rs"]
 mod palette_colors;
 mod shell;
+pub use drop_text::drop_window;
 #[path = "palette/surfaces.rs"]
 mod surfaces;
 mod tokens;

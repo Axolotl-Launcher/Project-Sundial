@@ -20,6 +20,7 @@ use super::super::{
 use super::{
     download_task::PendingDownload,
     install::{ContentInstallReport, StagedInstall, prepare_install},
+    local::{self, LocalInstall, LocalReport, StagedLocal},
     plan::ContentPlan,
     switch::stage_switch,
     upgrade::{self, StagedItem},
@@ -43,6 +44,7 @@ pub(super) const CONTENT_HANDLER: CallbackOptions =
     CallbackOptions::new("content-mutation", 0, CONTENT_HANDLER_TIMEOUT);
 
 pub(super) enum ContentRequest {
+    Local(Vec<LocalInstall>),
     Install(ContentPlan, std::sync::Mutex<Option<oneshot::Sender<()>>>),
     Remove(Vec<ContentSelection>, ContentRemoval),
     SetEnabled(ContentSelection, bool),
@@ -66,7 +68,7 @@ impl ContentRequest {
 
     pub(super) fn kind(&self) -> ContentOperationKind {
         match self {
-            Self::Install(..) => ContentOperationKind::Install,
+            Self::Local(..) | Self::Install(..) => ContentOperationKind::Install,
             Self::Remove(..) => ContentOperationKind::Remove,
             Self::SetEnabled(..) => ContentOperationKind::SetEnabled,
             Self::Switch(..) => ContentOperationKind::Switch,
@@ -97,6 +99,7 @@ impl Command for ContentCommand {
 }
 
 pub(in crate::desktop::events::content) enum Prepared {
+    Local(StagedLocal),
     Install(PendingDownload, StagedInstall),
     Remove(Vec<ContentSelection>, ContentRemoval),
     SetEnabled(ContentSelection, bool),
@@ -105,6 +108,7 @@ pub(in crate::desktop::events::content) enum Prepared {
 }
 
 pub(in crate::desktop::events::content) enum Report {
+    Local(LocalReport),
     Install(ContentInstallReport),
     Remove(RemovalReport),
     SetEnabled(SetEnabledOutcome),
@@ -131,6 +135,18 @@ impl ContentHandler {
             .quiesce(command.instance.game_directory())
             .await?;
         match &command.request {
+            ContentRequest::Local(items) => {
+                let data = command.data.clone();
+                let instance = command.instance.clone();
+                let items = items.clone();
+                let cancel = context.cancellation().clone();
+                tokio::task::spawn_blocking(move || {
+                    local::stage(&data, &instance, items, || cancel.is_cancelled())
+                })
+                .await
+                .map_err(|_| OperationError::Runtime)?
+                .map(Prepared::Local)
+            }
             ContentRequest::Install(..) => {
                 self.stage(command, context, DownloadTaskKind::ContentInstall)
                     .await

@@ -35,6 +35,7 @@ mod delivery;
 mod launch_access;
 mod lifecycle;
 mod observability;
+pub(super) use observability::trace;
 mod pipeline;
 pub(super) mod rooms;
 mod subscription;

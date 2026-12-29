@@ -111,3 +111,20 @@ pub(super) fn request_close(window: &GameWindow) -> io::Result<()> {
         .map_err(io::Error::other)?;
     connection.flush().map_err(io::Error::other)
 }
+
+/// Read just the drop GPUI received on this window. Never read the clipboard.
+pub fn take_drop_text(window: u32) -> Option<String> {
+    /// Maximum number of 32-bit units read from the native drop property.
+    const MAX_DROP_WORDS: u32 = 1024;
+    let (connection, _) = x11rb::connect(None).ok()?;
+    let atom = atom(&connection, b"XDND_DATA").ok()?;
+    let reply = connection
+        .get_property(true, window, atom, AtomEnum::ANY, 0, MAX_DROP_WORDS)
+        .ok()?
+        .reply()
+        .ok()?;
+    if reply.bytes_after != 0 || reply.format != 8 {
+        return None;
+    }
+    String::from_utf8(reply.value).ok()
+}

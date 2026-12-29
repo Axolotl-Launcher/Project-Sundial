@@ -301,6 +301,28 @@ impl AccountsPanel {
             }))
     }
 
+    pub(in crate::panel) fn offer_server(
+        &mut self,
+        url: &'static str,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if self.is_busy() || self.service.is_none() || self.dialog_step().is_some() {
+            return false;
+        }
+        self.begin_adding(cx);
+        self.open_third_party(None, window, cx);
+        self.third_party
+            .url
+            .update(cx, |field, cx| field.set_value(url, window, cx));
+        self.third_party
+            .username
+            .read(cx)
+            .focus_handle(cx)
+            .focus(window, cx);
+        true
+    }
+
     pub(super) fn open_third_party(
         &mut self,
         server: Option<(AccountKey, String)>,

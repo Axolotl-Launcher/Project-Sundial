@@ -42,6 +42,39 @@ fn stamp(path: &Path) -> Option<ArchiveStamp> {
     })
 }
 
+/// Maximum bytes read from a dropped browser shortcut.
+const MAX_SHORTCUT_BYTES: u64 = 8192;
+
+pub(super) fn inspect_drop(path: PathBuf) -> Result<super::DroppedFile, PackError> {
+    use super::DroppedFile;
+    use std::io::Read;
+    let file = axlauncher_storage::open_selected_file(&path)?;
+    if path.extension().is_some_and(|extension| {
+        extension.eq_ignore_ascii_case("url") || extension.eq_ignore_ascii_case("desktop")
+    }) {
+        let mut text = String::new();
+        file.take(MAX_SHORTCUT_BYTES + 1)
+            .read_to_string(&mut text)?;
+        let mut urls = text.lines().filter_map(|line| line.strip_prefix("URL="));
+        if text.len() as u64 <= MAX_SHORTCUT_BYTES
+            && let Some(url) = urls.next()
+            && urls.next().is_none()
+        {
+            return axlauncher_accounts::dropped_server(url)
+                .map(DroppedFile::Shortcut)
+                .ok_or(PackError::UnknownFormat);
+        }
+        return Err(PackError::UnknownFormat);
+    }
+    match inspect(path.clone()) {
+        Ok(pack) => Ok(DroppedFile::Pack(pack)),
+        Err(PackError::UnknownFormat) => Ok(DroppedFile::Resource(
+            crate::desktop::content::LocalArchive::inspect(path)?,
+        )),
+        Err(error) => Err(error),
+    }
+}
+
 pub(super) fn inspect(path: PathBuf) -> Result<ModpackInspectView, PackError> {
     let original = stamp(&path);
     let pack = ModpackPlugin::builtin().inspect(&path)?;

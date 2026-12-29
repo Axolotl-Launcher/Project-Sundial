@@ -16,6 +16,25 @@ use uuid::Uuid;
 use super::AccountId;
 use crate::model::Server;
 
+/// Official LittleSkin API offered by the browser drag button.
+const LITTLE_SKIN_API: &str = "https://littleskin.cn/api/yggdrasil";
+
+/// Accept a single explicit server, never credentials, navigation URLs or arbitrary hosts.
+pub fn dropped_server(text: &str) -> Option<&'static str> {
+    let text = text.trim();
+    let encoded = text.strip_prefix("authlib-injector:yggdrasil-server:");
+    let endpoint = if let Some(value) = encoded {
+        if value.contains(['&', '=', '+']) {
+            return None;
+        }
+        url::form_urlencoded::parse(value.as_bytes()).next()?.0
+    } else {
+        text.into()
+    };
+    let root = endpoint.strip_suffix('/').unwrap_or(&endpoint);
+    (root == LITTLE_SKIN_API).then_some(LITTLE_SKIN_API)
+}
+
 const USER_AGENT: &str = "Axolotl-2.0";
 pub(super) const SESSION_TTL: Duration = Duration::from_secs(300);
 pub(crate) const CHOICE_TTL: Duration = Duration::from_secs(300);

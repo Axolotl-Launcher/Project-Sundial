@@ -22,6 +22,21 @@ pub struct ContentBasis {
     directory_exists: bool,
 }
 
+impl ContentBasis {
+    /// Reserve enabled names once per batch, including disabled counterparts.
+    pub fn occupied_names(&self) -> BTreeSet<String> {
+        self.entries
+            .iter()
+            .map(|(name, _)| {
+                let name = name.to_string_lossy().to_lowercase();
+                super::toggle_state(self.destination.kind(), &name)
+                    .filter(|state| !state.enabled)
+                    .map_or(name, |state| state.counterpart)
+            })
+            .collect()
+    }
+}
+
 /// One verified file in the instance's staging directory and its final filename.
 pub struct ContentAddition<'a> {
     pub staged: &'a Path,

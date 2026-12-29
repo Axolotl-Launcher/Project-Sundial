@@ -564,6 +564,13 @@ value = "Duration::from_secs(12)"
 summary = "Timeout for modpack identification lookups."
 
 [[parameter]]
+name = "MAX_SHORTCUT_BYTES"
+owner = "backend/core/src/desktop/modpacks/identify.rs"
+kind = "number"
+value = "8192"
+summary = "Maximum bytes read from a dropped browser shortcut."
+
+[[parameter]]
 name = "HASH_LOOKUP_TIMEOUT"
 owner = "backend/core/src/desktop/modpacks/identify/files.rs"
 kind = "duration"
@@ -1572,6 +1579,13 @@ value = "Duration::from_secs(3)"
 summary = "Window of the transfer watchdog."
 
 [[parameter]]
+name = "MAX_DROP_WORDS"
+owner = "backend/owners/game_window/src/x11.rs"
+kind = "number"
+value = "1024"
+summary = "Maximum number of 32-bit units read from the native drop property."
+
+[[parameter]]
 name = "ASSET_OBJECT_BASE"
 owner = "backend/owners/installation/install/src/assets.rs"
 kind = "url"
@@ -2319,6 +2333,13 @@ owner = "backend/owners/minecraft/accounts/src/accounts/yggdrasil.rs"
 kind = "duration"
 value = "Duration::from_secs(300)"
 summary = "Lifetime of a Yggdrasil account choice."
+
+[[parameter]]
+name = "LITTLE_SKIN_API"
+owner = "backend/owners/minecraft/accounts/src/accounts/yggdrasil.rs"
+kind = "url"
+value = "\"https://littleskin.cn/api/yggdrasil\""
+summary = "Official LittleSkin API offered by the browser drag button."
 
 [[parameter]]
 name = "SESSION_TTL"
@@ -3530,6 +3551,13 @@ owner = "frontend/app/src/panel/downloads/page.rs"
 kind = "duration"
 value = "Duration::from_millis(300)"
 summary = "Sampling interval of the downloads page."
+
+[[parameter]]
+name = "MAX_DROP_FILES"
+owner = "frontend/app/src/panel/drop_import.rs"
+kind = "number"
+value = "128"
+summary = "Maximum number of local files inspected in a single drop."
 
 [[parameter]]
 name = "ART_TRANSITION"

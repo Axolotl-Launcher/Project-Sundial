@@ -55,6 +55,14 @@ impl ContentStage {
         tempfile::tempdir_in(directory).map(Self)
     }
 
+    /// Copy into a vacant, private stage slot before a content transaction.
+    pub fn copy_selected(&self, index: usize, source: &mut fs::File) -> io::Result<PathBuf> {
+        let path = self.path().join(index.to_string());
+        let mut output = fs::File::create_new(&path)?;
+        io::copy(source, &mut output)?;
+        Ok(path)
+    }
+
     pub fn path(&self) -> &Path {
         self.0.path()
     }

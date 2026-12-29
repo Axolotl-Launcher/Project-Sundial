@@ -309,6 +309,11 @@ impl Render for RootView {
         let radii = axlauncher_ui::kit::component::window_corner_radii(window, cx);
         v_flex()
             .size_full()
+            .id("launcher-external-drop")
+            .on_drop(cx.listener(Self::receive_drop))
+            .drag_over::<axlauncher_ui::ExternalPaths>(|style, _, _, cx| {
+                style.border_2().border_color(cx.theme().primary)
+            })
             .rounded_tl(radii.top_left)
             .rounded_tr(radii.top_right)
             .rounded_bl(radii.bottom_left)

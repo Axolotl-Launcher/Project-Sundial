@@ -14,6 +14,8 @@ mod command;
 mod download_task;
 mod finalize;
 mod install;
+mod local;
+pub use local::{LocalArchive, LocalInstall, LocalReport};
 mod installed_projects;
 mod plan;
 mod remove;

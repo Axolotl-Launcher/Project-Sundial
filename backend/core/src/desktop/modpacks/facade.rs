@@ -24,6 +24,13 @@ const INSTALL_HANDLER_TIMEOUT: std::time::Duration = Duration::from_hours(24);
 /// Timeout for modpack inspection queries.
 const INSPECT_QUERY_TIMEOUT: std::time::Duration = Duration::from_secs(30);
 
+/// A modpack already inspected by the registered readers or a local content selection.
+pub enum DroppedFile {
+    Pack(ModpackInspectView),
+    Resource(crate::desktop::content::LocalArchive),
+    Shortcut(&'static str),
+}
+
 pub type ModpackInspectReply = Reply<ModpackInspectView, ModpackInspectError>;
 pub type ModpackInstallReply = Reply<ModpackInstallResult, ModpackInstallError>;
 
@@ -81,6 +88,31 @@ impl ModpackClient {
                 .await?
                 .map_err(|error| ModpackInspectError(error.to_string()))
         })
+    }
+
+    /// Give registered modpack readers priority over embedded content markers.
+    pub fn inspect_drop(&self, path: PathBuf) -> Reply<DroppedFile, ModpackInspectError> {
+        let query = EventEnvelope::new(
+            EventScope::Installation(Uuid::new_v4()),
+            EventOrigin::User,
+            Inspect(path),
+        );
+        let trace = crate::desktop::events::trace(*query.metadata());
+        self.events
+            .query(query, INSPECT_QUERY, move |query| async move {
+                axlauncher_observability::instrument_result(
+                    "content.inspect_drop",
+                    trace,
+                    async move {
+                        blocking(move || super::identify::inspect_drop(query.0))
+                            .await?
+                            .map_err(|_| {
+                                ModpackInspectError("Unsupported or unreadable file".into())
+                            })
+                    },
+                )
+                .await
+            })
     }
 
     /// Submits an install or resume after the caller binds its progress scope.

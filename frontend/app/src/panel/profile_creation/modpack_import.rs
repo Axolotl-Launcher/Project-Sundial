@@ -66,7 +66,7 @@ impl RootView {
         );
     }
 
-    fn show_local_pack(
+    pub(in crate::panel) fn show_local_pack(
         &self,
         data: &DataRoot,
         outcome: Result<Option<ModpackInspectView>, String>,

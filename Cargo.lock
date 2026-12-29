@@ -1553,6 +1553,7 @@ dependencies = [
  "gpui-component",
  "gpui-kit",
  "image",
+ "raw-window-handle",
  "skrifa 0.50.0",
  "tracing",
  "xz2",

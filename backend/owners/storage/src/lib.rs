@@ -59,6 +59,16 @@ pub fn open_for_read(path: &Path) -> io::Result<fs::File> {
     fs::File::open(path)
 }
 
+/// Accept only regular user-selected files, never link targets, devices or pipes.
+pub fn open_selected_file(path: &Path) -> io::Result<fs::File> {
+    folders::require_file(path)?;
+    let file = open_for_read(path)?;
+    if !folders::regular(&file.metadata()?) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    Ok(file)
+}
+
 /// Lists the names already taken in a destination folder, including directories and links.
 pub fn folder_entry_names(folder: &Path) -> io::Result<impl Iterator<Item = io::Result<OsString>>> {
     Ok(fs::read_dir(folder)?.map(|entry| entry.map(|entry| entry.file_name())))

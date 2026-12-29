@@ -241,3 +241,78 @@ async fn resource_and_shader_plans_publish_only_into_their_reviewed_folders() {
     }
     assert!(!fixture.mods().join("pack.zip").exists());
 }
+
+fn local(
+    fixture: &Fixture,
+    name: &str,
+    entries: &[(&str, &str)],
+) -> crate::desktop::content::LocalArchive {
+    use std::io::Write;
+    let path = fixture._root.path().join(name);
+    let mut archive = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+    for (name, body) in entries {
+        archive
+            .start_file(*name, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        archive.write_all(body.as_bytes()).unwrap();
+    }
+    archive.finish().unwrap();
+    crate::desktop::content::LocalArchive::inspect(path).unwrap()
+}
+
+#[tokio::test]
+async fn drop_install_routes_mixed_archives_and_preserves_conflicts() {
+    use profile::ContentDestination::{Mods, ResourcePacks, ShaderPacks};
+    let fixture = Fixture::new();
+    let client = content_client(&fixture.lifecycle.events()).bind(fixture.data.clone());
+    let descriptor = [("fabric.mod.json", r#"{"id":"demo"}"#)];
+    let item = local(&fixture, "new.zip", &descriptor);
+    assert!(item.select(ShaderPacks).is_none());
+    let shader = local(&fixture, "sky.jar", &[("shaders/main.fsh", "shader")]);
+    let texture = local(
+        &fixture,
+        "snow.zip",
+        &[
+            ("pack.mcmeta", r#"{"pack":{}}"#),
+            ("assets/example/snow.png", "png"),
+        ],
+    );
+    let conflict = local(&fixture, "taken.jar", &descriptor);
+    let changed = local(&fixture, "changed.jar", &descriptor);
+    fs::write(fixture._root.path().join("changed.jar"), "changed").unwrap();
+    fs::create_dir(fixture.mods()).unwrap();
+    let existing = fixture.mods().join("Taken.jar.disabled");
+    fs::write(&existing, "original").unwrap();
+    let report = client
+        .install_local(
+            &fixture.instance,
+            vec![
+                item.select(Mods).unwrap(),
+                shader.select(ShaderPacks).unwrap(),
+                texture.select(ResourcePacks).unwrap(),
+                conflict.select(Mods).unwrap(),
+                changed.select(Mods).unwrap(),
+                item.select(Mods).unwrap(),
+            ],
+        )
+        .unwrap()
+        .result()
+        .await
+        .unwrap()
+        .report;
+    assert_eq!(report.installed(), 3);
+    assert_eq!(report.skipped().len(), 3);
+    assert_eq!(fs::read(existing).unwrap(), b"original");
+    assert!(!fixture.mods().join("taken.jar").exists());
+    assert!(!fixture.mods().join("changed.jar").exists());
+    for (source, relative) in [
+        ("new.zip", "mods/new.jar"),
+        ("sky.jar", "shaderpacks/sky.zip"),
+        ("snow.zip", "resourcepacks/snow.zip"),
+    ] {
+        assert_eq!(
+            fs::read(fixture._root.path().join(source)).unwrap(),
+            fs::read(fixture.instance.directory().join(relative)).unwrap()
+        );
+    }
+}

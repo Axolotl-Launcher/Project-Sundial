@@ -53,3 +53,38 @@ fn oversized_descriptors_are_skipped_and_malformed_descriptors_report_errors() {
     );
     assert!(read_manifest(archive(&[("fabric.mod.json", "{")])).is_err());
 }
+
+#[test]
+fn drop_classification_uses_root_content_and_preserves_ambiguous_packs() {
+    let meta = ("pack.mcmeta", r#"{"pack":{"pack_format":15}}"#);
+    let assets = ("assets/example/texture.png", "texture");
+    let data = ("data/example/function/test.mcfunction", "say hello");
+    assert_eq!(
+        archive_kinds(archive(&[meta, assets, data])).unwrap(),
+        [ArchiveKind::Resources, ArchiveKind::Data]
+    );
+    assert_eq!(
+        archive_kinds(archive(&[
+            meta,
+            assets,
+            data,
+            ("fabric.mod.json", r#"{"id":"demo"}"#)
+        ]))
+        .unwrap(),
+        [ArchiveKind::Mod]
+    );
+    assert_eq!(
+        archive_kinds(archive(&[("shaders/world0/main.fsh", "source")])).unwrap(),
+        [ArchiveKind::Shaders]
+    );
+    for entries in [
+        vec![("lib/fabric.mod.json", "{}")],
+        vec![("shaders/license.txt", "")],
+        vec![meta],
+        vec![assets],
+        vec![("pack.mcmeta", "invalid"), data],
+    ] {
+        assert!(archive_kinds(archive(&entries)).unwrap().is_empty());
+    }
+    assert!(archive_kinds(Cursor::new(b"not a zip")).is_err());
+}

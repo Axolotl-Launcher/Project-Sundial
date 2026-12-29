@@ -392,3 +392,28 @@ fn an_already_cancelled_command_still_delivers_one_terminal() {
     assert!(terminals.try_recv().is_err());
     assert!(discover(fixture.profiles()).instances.is_empty());
 }
+
+#[test]
+fn drop_inspection_reuses_pack_readers_and_rejects_invalid_shortcuts() {
+    let fixture = Fixture::new(game_ready);
+    let pack = fixture.pack();
+    let path = fixture.root.path().join("fixture.mrpack");
+    let inspected = block_on(fixture.client.inspect_drop(path)).unwrap();
+    assert!(matches!(inspected,DroppedFile::Pack(view) if view.name()==pack.name()));
+    let shortcut = fixture.root.path().join("login.url");
+    fs::write(
+        &shortcut,
+        "[InternetShortcut]\nURL=https://littleskin.cn/api/yggdrasil\n",
+    )
+    .unwrap();
+    assert!(matches!(
+        block_on(fixture.client.inspect_drop(shortcut.clone())).unwrap(),
+        DroppedFile::Shortcut(_)
+    ));
+    fs::write(
+        &shortcut,
+        "[InternetShortcut]\nURL=https://example.org/api/yggdrasil\n",
+    )
+    .unwrap();
+    assert!(block_on(fixture.client.inspect_drop(shortcut)).is_err());
+}

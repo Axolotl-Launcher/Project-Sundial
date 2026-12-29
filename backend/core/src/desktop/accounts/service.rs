@@ -30,6 +30,21 @@ pub use axlauncher_accounts::model::{
     Account, AccountCommit, AccountId, AccountKey, AccountSnapshot, Change, ChoiceId,
     CommittedChange, Method, Persistence, Profile, SelectionChange,
 };
+
+/// GPUI exposes files only. Resolve the native drop on the background executor,
+/// keeping untrusted text out of UI state and event payloads.
+pub fn dropped_server(window: Option<u32>) -> Option<&'static str> {
+    #[cfg(target_os = "linux")]
+    {
+        let text = axlauncher_launch::take_drop_text(window?)?;
+        axlauncher_accounts::dropped_server(&text)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _window = window;
+        None
+    }
+}
 pub use axlauncher_network_spi::ServiceHost as SignInProxy;
 
 /// Local launch identity for diagnostics; never contains a live access token.

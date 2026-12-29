@@ -24,6 +24,8 @@ pub mod rules;
 pub mod version;
 
 pub use arguments::Values;
+#[cfg(target_os = "linux")]
+pub use axlauncher_game_window::take_drop_text;
 pub use chain::{ChainError, merge, resolve};
 pub use flow::{FlowError, LaunchOutcome, LaunchRequest};
 pub use jar::JarReader;

@@ -59,6 +59,22 @@ impl DesktopContent {
         )
     }
 
+    /// Publish reviewed local archives through the same scoped writer as catalog installs.
+    pub fn install_local(
+        &self,
+        instance: &ContentInstance,
+        items: Vec<super::LocalInstall>,
+    ) -> Result<ContentOperation<super::LocalReport>, OperationError> {
+        self.submit(
+            instance,
+            ContentRequest::Local(items),
+            |report| match report {
+                Report::Local(report) => Some(report),
+                _ => None,
+            },
+        )
+    }
+
     /// Submits the plan and reports when its Downloads task has been registered.
     pub fn install(
         &self,

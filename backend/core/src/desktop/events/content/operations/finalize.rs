@@ -101,10 +101,11 @@ impl Finalizer<ContentCommand> for ContentFinalizer {
         let delivery = publish_reserved(terminal, event);
         drop(hold);
         if matches!(outcome, OperationOutcome::Completed { succeeded, .. } if succeeded > 0) {
-            self.events.publish(EventEnvelope::new(
+            self.events.publish(EventEnvelope::caused_by(
                 payload.subject,
                 metadata.origin,
                 ContentInventoryChanged,
+                metadata,
             ));
         }
         if refreshes_metadata(request.kind()) {
@@ -150,6 +151,12 @@ fn commit_prepared(
         return Err(OperationError::Cancelled);
     }
     let (result, owner) = match prepared {
+        Prepared::Local(staged) => (
+            writer
+                .commit_local(instance, staged)
+                .map(|(report, outcome)| (Report::Local(report), outcome)),
+            None,
+        ),
         Prepared::Install(owner, staged) => {
             let result = owner
                 .begin_commit()

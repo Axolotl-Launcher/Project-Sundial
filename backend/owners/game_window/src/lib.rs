@@ -17,6 +17,8 @@ use macos as platform;
 use windows as platform;
 #[cfg(target_os = "linux")]
 use x11 as platform;
+#[cfg(target_os = "linux")]
+pub use x11::take_drop_text;
 
 #[derive(Debug, Clone)]
 pub struct GameWindow {
