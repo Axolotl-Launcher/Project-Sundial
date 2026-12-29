@@ -195,7 +195,9 @@ fn mingw() -> Result<Command, Box<dyn std::error::Error>> {
         if arch == "aarch64" {
             "--rtlib=compiler-rt"
         } else {
-            "-static-libgcc"
+            // MinGW can use winpthreads for cubiomes' thread-local sampler.
+            // The launcher extracts only the worker DLL, so bundle its runtime.
+            "-static"
         },
         "-Wl,--export-all-symbols",
         "-Wl,--no-insert-timestamp",
