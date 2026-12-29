@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: 2026 Axolotl Team -->
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
 
-# Seed map structure previews
+# Seed map world generation and structure previews
 
 The desktop app runs the pinned [Cubiomes fork](../../../../vendor/cubiomes)
 in an isolated [worker](../../../workers/host/seed-map/details.c). The engine
@@ -68,6 +68,51 @@ stay in the original order with their container IDs. The inspector flags estimat
 when earlier features consumed an unknown number of random draws. Loot is
 summarized before inventory splitting and shuffling. Empty containers,
 spawners and vaults are separate points. Opening a vault depends on gameplay.
+
+## Data packs
+
+Select a Java release and world type, then choose **Data packs** in the
+map header. Add a folder containing `pack.mcmeta`, a ZIP with that file
+at its root, or a mod JAR with a `data/` tree. Add dependencies first.
+Re-adding a pack rereads it at the highest priority. **Unload all**
+restores the vanilla map. This stack lasts for the current session.
+Changing the release or world type unloads it. No pack paths or numeric
+registry IDs are stored in seed history.
+
+Importing a world loads its enabled `file/` packs in the order saved in
+`level.dat`. The saved data version selects the pack overlays even when
+two releases share a map preset. The saved dimension generators take
+precedence over the preset, including in releases with separate world
+generation settings.
+Disabled packs and unrelated files in the world's data pack folder stay
+out of the map. If the stack fails to load, the map reports that it has
+loaded the seed alone. Adding a pack manually is transactional and keeps
+the previous map on failure.
+
+- Java 1.18 and later support fixed and multi-noise biomes in the three
+  standard dimensions. A definition needs an active distribution to
+  appear. Search the biome picker for a namespaced ID and enable highlighting.
+  Each dimension can supply a separate noise router. The map uses colors from
+  `data/c/worldgen/biome_colors.json` ahead of grass and foliage colors.
+- Java 1.19 and later support structure sets with random spread or concentric
+  rings. The **Pack structures** layer controls these markers together.
+  Press **N** and search by ID to locate a particular type. Select a start
+  to save a waypoint or copy teleport coordinates.
+- The map predicts fresh generation. Custom terrain can change heights.
+  Unsupported placements are omitted and approximate starts are labelled.
+  Ore, spawn, terrain, loot and 3D building queries still use vanilla rules.
+  The map does not execute Java, mod hooks or custom codecs.
+
+The [reader](src/data_packs/resources.rs) applies version overlays, parses
+world generation JSON and reads size and named jigsaw anchors from starting
+templates. It never extracts an archive. It accepts at most 64 packs,
+65,536 entries in total and a 12 MiB serialized snapshot. Resource files
+can be up to 8 MiB. After gzip decoding, a starting template can occupy
+up to 32 MiB, with a combined limit of 192 MiB for all templates. The worker caches
+one compiled snapshot per lane. A cache miss resends that snapshot with
+the query. Replacing it drains old tiles and cancels discovery before
+using the new profile's IDs. See the [native contract](../../../../vendor/cubiomes/docs/datapacks.md)
+for registry precedence, climate support and accuracy limits.
 
 ## Updating the engine and resources
 

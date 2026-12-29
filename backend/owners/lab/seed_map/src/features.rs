@@ -3,68 +3,67 @@
 
 //! Map features as engine bit flags, and the set of layers a map draws.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[repr(u32)]
-pub enum Feature {
-    Village = 1 << 0,
-    Outpost = 1 << 1,
-    Shipwreck = 1 << 2,
-    Monument = 1 << 3,
-    Mansion = 1 << 4,
-    AncientCity = 1 << 5,
-    TrailRuins = 1 << 6,
-    TrialChambers = 1 << 7,
-    RuinedPortal = 1 << 8,
-    Stronghold = 1 << 9,
-    SlimeChunk = 1 << 10,
-    DesertPyramid = 1 << 11,
-    JungleTemple = 1 << 12,
-    SwampHut = 1 << 13,
-    Igloo = 1 << 14,
-    OceanRuin = 1 << 15,
-    BuriedTreasure = 1 << 16,
-    Mineshaft = 1 << 17,
-    DesertWell = 1 << 18,
-    Geode = 1 << 19,
-    Fortress = 1 << 20,
-    Bastion = 1 << 21,
-    EndCity = 1 << 22,
-    EndGateway = 1 << 23,
-    AbandonedCamp = 1 << 24,
-    NetherFossil = 1 << 25,
-    Spawn = 1 << 26,
+// Keep the worker mask, reverse lookup and toolbar order in one table.
+// Data pack entries share one layer, with a profile-local index on each point.
+macro_rules! layers {
+    ($($name:ident = $bit:literal),+ $(,)?) => {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+        pub enum Feature {
+            $($name,)+
+            DataPack(u16),
+        }
+
+        impl Feature {
+            pub const ALL: [Self; 27] = [$(Self::$name,)+];
+
+            pub const fn mask(self) -> u32 {
+                match self {
+                    $(Self::$name => 1 << $bit,)+
+                    Self::DataPack(_) => 1 << 27,
+                }
+            }
+        }
+    };
+}
+
+layers! {
+    Village = 0,
+    Outpost = 1,
+    Shipwreck = 2,
+    Monument = 3,
+    Mansion = 4,
+    AncientCity = 5,
+    TrailRuins = 6,
+    TrialChambers = 7,
+    RuinedPortal = 8,
+    Stronghold = 9,
+    SlimeChunk = 10,
+    DesertPyramid = 11,
+    JungleTemple = 12,
+    SwampHut = 13,
+    Igloo = 14,
+    OceanRuin = 15,
+    BuriedTreasure = 16,
+    Mineshaft = 17,
+    DesertWell = 18,
+    Geode = 19,
+    Fortress = 20,
+    Bastion = 21,
+    EndCity = 22,
+    EndGateway = 23,
+    AbandonedCamp = 24,
+    NetherFossil = 25,
+    Spawn = 26,
 }
 
 impl Feature {
-    pub const ALL: [Self; 27] = [
-        Self::Village,
-        Self::Outpost,
-        Self::Shipwreck,
-        Self::Monument,
-        Self::Mansion,
-        Self::AncientCity,
-        Self::TrailRuins,
-        Self::TrialChambers,
-        Self::RuinedPortal,
-        Self::Stronghold,
-        Self::SlimeChunk,
-        Self::DesertPyramid,
-        Self::JungleTemple,
-        Self::SwampHut,
-        Self::Igloo,
-        Self::OceanRuin,
-        Self::BuriedTreasure,
-        Self::Mineshaft,
-        Self::DesertWell,
-        Self::Geode,
-        Self::Fortress,
-        Self::Bastion,
-        Self::EndCity,
-        Self::EndGateway,
-        Self::AbandonedCamp,
-        Self::NetherFossil,
-        Self::Spawn,
-    ];
+    pub(super) fn decode(value: u32) -> Option<Self> {
+        let custom = Self::DataPack(0).mask();
+        if (custom..custom + 1024).contains(&value) {
+            return Some(Self::DataPack((value - custom) as u16));
+        }
+        Self::ALL.into_iter().find(|kind| kind.mask() == value)
+    }
 
     /// Families assembled from multiple oriented templates with per-piece bounds.
     pub fn has_jigsaw_layout(self) -> bool {
@@ -102,16 +101,16 @@ pub struct Layers(pub(super) u32);
 
 impl Layers {
     pub fn contains(self, feature: Feature) -> bool {
-        self.0 & feature as u32 != 0
+        self.0 & feature.mask() != 0
     }
     pub fn toggle(&mut self, feature: Feature) {
-        self.0 ^= feature as u32;
+        self.0 ^= feature.mask();
     }
     pub fn set(&mut self, feature: Feature, on: bool) {
         if on {
-            self.0 |= feature as u32;
+            self.0 |= feature.mask();
         } else {
-            self.0 &= !(feature as u32);
+            self.0 &= !(feature.mask());
         }
     }
     pub fn count(self) -> u32 {
@@ -121,8 +120,9 @@ impl Layers {
     pub fn at_scale(self, scale: i32) -> Self {
         let visible = Feature::ALL
             .into_iter()
+            .chain([Feature::DataPack(0)])
             .filter(|feature| self.contains(*feature) && scale <= feature.max_scale())
-            .fold(0, |mask, feature| mask | feature as u32);
+            .fold(0, |mask, feature| mask | feature.mask());
         Self(visible)
     }
 }

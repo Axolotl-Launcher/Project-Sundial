@@ -13,6 +13,8 @@ mod biomes;
 mod camera;
 #[path = "seed_map/navigation/coordinates.rs"]
 mod coordinates;
+#[path = "seed_map/navigation/data_packs.rs"]
+mod data_packs;
 mod details;
 mod features;
 #[path = "seed_map/navigation/gestures.rs"]
@@ -45,6 +47,8 @@ mod ore_picker;
 mod ore_scan;
 mod ores;
 mod overlays;
+#[path = "seed_map/controls/packs.rs"]
+mod packs;
 #[path = "seed_map/canvas/paint.rs"]
 mod paint;
 #[path = "seed_map/overlays/panels.rs"]
@@ -98,7 +102,10 @@ use panels::Chrome;
 use pickers::Edition;
 use tiles::Tiles;
 
+type ActivePacks = Option<std::sync::Arc<axlauncher_core::desktop::seed_map::DataPacks>>;
+
 pub(super) struct SeedMap {
+    packs: profiles::PackState,
     root: Option<DataRoot>,
     layers: Layers,
     icons: icons::Icons,
@@ -235,6 +242,7 @@ impl SeedMap {
     pub(super) fn new(window: &mut Window, cx: &mut Context<'_, Self>) -> Self {
         Self {
             root: None,
+            packs: profiles::PackState::default(),
             highlight: biome_panel::Highlight::default(),
             biome_search: Self::search_field(window, cx),
             history: SeedHistory::default(),
@@ -312,6 +320,7 @@ impl SeedMap {
     pub(super) fn close(&mut self, cx: &mut Context<'_, Self>) {
         self.chrome.nearby = panels::Nearby::default();
         self.cancel_analysis(cx);
+        self.packs.loading = None;
         self.root = None;
         self.underground = None;
         self.layouts = layouts::MapLayouts::default();
@@ -326,19 +335,8 @@ impl SeedMap {
         self.motion = None;
     }
 
-    pub(super) fn refresh_language(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.refresh_configuration_labels(window, cx);
-        self.chrome.nearby.refresh_labels(window, cx);
-        cx.notify();
-        let Some(inspector) = &self.details else {
-            return;
-        };
-        inspector.update(cx, |inspector, cx| {
-            inspector.refresh_loot_labels(window, cx)
-        });
-    }
-
     fn generate(&mut self, cx: &mut Context<'_, Self>) {
+        self.fit_packs(cx);
         self.fit_dimension(cx);
         self.fit_mode(cx);
         let world = match self.configured_world(self.dimension, cx) {

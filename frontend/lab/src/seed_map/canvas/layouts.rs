@@ -152,7 +152,12 @@ impl SeedMap {
         let [cx, cz] = self.camera.center;
         let mut found = self
             .cached_markers(margin)
-            .filter(|m| !matches!(m.kind, Feature::SlimeChunk | Feature::Spawn))
+            .filter(|m| {
+                !matches!(
+                    m.kind,
+                    Feature::SlimeChunk | Feature::Spawn | Feature::DataPack(_)
+                )
+            })
             .collect::<Vec<_>>();
         let distance = |m: &Marker| (f64::from(m.at[0]) - cx).hypot(f64::from(m.at[1]) - cz);
         found.sort_by(|a, b| distance(a).total_cmp(&distance(b)).then(a.cmp(b)));

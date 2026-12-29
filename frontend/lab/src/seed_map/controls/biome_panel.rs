@@ -3,18 +3,21 @@
 
 //! The bottom-bar biome cluster: highlight switch and the grouped picker.
 
+#[path = "biome_panel/entries.rs"]
+mod entries;
+
 use super::{
     SeedMap,
-    biomes::{BIOMES, Biome, Category, in_dimension},
+    biomes::{BIOMES, Biome, Category},
     highlight::Tint,
     pickers::dimension_label,
 };
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, CheckboxState, Context, DesignIcon, IconName, Label,
-    QuietSwitch, ScrollableElement, SurfaceLevels, Window, div, h_flex, img, px, quiet_checkbox,
-    quiet_popover_at, quiet_tooltip, secondary_button, square_icon_button, text_input, v_flex,
+    ActiveTheme, Anchor, AnyElement, Context, DesignIcon, IconName, Label, QuietSwitch,
+    ScrollableElement, SurfaceLevels, Window, div, h_flex, px, quiet_popover_at, quiet_tooltip,
+    secondary_button, square_icon_button, text_input, v_flex,
 };
 use std::collections::BTreeSet;
 
@@ -44,8 +47,8 @@ enum Bulk {
 impl SeedMap {
     /// Pushes the current selection to the cached rasters.
     pub(super) fn apply_tint(&mut self, cx: &mut Context<'_, Self>) {
-        let selected = in_dimension(self.dimension)
-            .map(|biome| biome.id)
+        let selected = self
+            .local_biomes()
             .filter(|id| self.highlight.selected.contains(id))
             .collect::<Vec<_>>();
         let tint = self
@@ -59,9 +62,10 @@ impl SeedMap {
     }
 
     fn set_highlight(&mut self, enabled: bool, cx: &mut Context<'_, Self>) {
-        let first = in_dimension(self.dimension).next().map(|biome| biome.id);
-        let none_here =
-            in_dimension(self.dimension).all(|b| !self.highlight.selected.contains(&b.id));
+        let first = self.local_biomes().next();
+        let none_here = self
+            .local_biomes()
+            .all(|id| !self.highlight.selected.contains(&id));
         if let Some(first) = first.filter(|_| enabled && none_here) {
             self.highlight.selected.insert(first);
         }
@@ -70,29 +74,35 @@ impl SeedMap {
     }
 
     fn bulk_biomes(&mut self, action: &Bulk, cx: &mut Context<'_, Self>) {
+        let all = self.offered_ids(cx);
         let selected = &mut self.highlight.selected;
         match action {
-            Bulk::All => selected.extend(BIOMES.iter().map(|b| b.id)),
+            Bulk::All => *selected = all,
             Bulk::Clear => selected.clear(),
-            Bulk::Invert => {
-                let next = BIOMES
-                    .iter()
-                    .map(|b| b.id)
-                    .filter(|id| !selected.contains(id));
-                *selected = next.collect();
-            }
+            Bulk::Invert => *selected = all.difference(selected).copied().collect(),
         }
         self.highlight.enabled = !self.highlight.selected.is_empty();
         self.apply_tint(cx);
     }
 
-    fn pick_biome(&mut self, biome: Biome, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let added = self.highlight.selected.insert(biome.id);
+    fn pick_biome(
+        &mut self,
+        id: u8,
+        home: super::Dimension,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        let added = self.highlight.selected.insert(id);
         if !added {
-            self.highlight.selected.remove(&biome.id);
+            self.highlight.selected.remove(&id);
         }
         self.highlight.enabled = !self.highlight.selected.is_empty();
-        let home = biome.category.dimension();
+        let home = self
+            .packs
+            .active
+            .as_ref()
+            .and_then(|p| p.home(id, self.dimension))
+            .unwrap_or(home);
         if added && home != self.dimension {
             self.select_dimension(home, window, cx);
         }
@@ -105,7 +115,7 @@ impl SeedMap {
             0 => tr(cx, "seed-map.choose-biome").into(),
             1 => selected
                 .first()
-                .map(|id| tr(cx, super::biomes::biome(*id).1).to_owned())
+                .map(|id| self.biome_label(*id, cx).1)
                 .unwrap_or_default(),
             count => tr(cx, "seed-map.selected-biomes").replace("{count}", &count.to_string()),
         }
@@ -174,7 +184,7 @@ impl SeedMap {
     fn biome_menu(&self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         let count = tr(cx, "seed-map.biome-selection-count")
             .replace("{selected}", &self.highlight.selected.len().to_string())
-            .replace("{total}", &BIOMES.len().to_string());
+            .replace("{total}", &self.offered_ids(cx).len().to_string());
         let bulk = |id: &'static str, key: &'static str, action: Bulk, cx: &Context<'_, Self>| {
             secondary_button(id, false, cx)
                 .label(tr(cx, key))
@@ -235,7 +245,9 @@ impl SeedMap {
             .map(|(index, category)| (index, category, self.offered(category, &query, cx)))
             .filter(|(_, _, members)| !members.is_empty())
             .collect::<Vec<_>>();
-        let empty = groups.is_empty();
+        let custom = self.pack_biome_list(&query, window, cx);
+        let empty = groups.is_empty() && custom.is_none();
+        list = list.children(custom);
         let searching = !query.is_empty();
         for (index, category, members) in groups {
             list = list.child(self.biome_group(index, category, &members, searching, window, cx));
@@ -320,65 +332,10 @@ impl SeedMap {
         group.into_any_element()
     }
 
-    fn biome_grid(
-        &self,
-        members: &[Biome],
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
-        let mut grid = div().grid().grid_cols(2).gap(px(7.)).px_2().pb_2();
-        for &biome in members {
-            grid = grid.child(self.biome_option(biome, window, cx));
-        }
-        grid.into_any_element()
-    }
-
     fn toggle_group(&mut self, index: usize, cx: &mut Context<'_, Self>) {
         if !self.highlight.open_groups.remove(&index) {
             self.highlight.open_groups.insert(index);
         }
         cx.notify();
-    }
-
-    fn biome_option(
-        &self,
-        biome: Biome,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
-        let state = if self.highlight.selected.contains(&biome.id) {
-            CheckboxState::Checked
-        } else {
-            CheckboxState::Unchecked
-        };
-        let pick = cx.listener(move |this, _: &(), window, cx| this.pick_biome(biome, window, cx));
-        let art = self.icons.biome(biome.id);
-        h_flex()
-            .id(("map-biome-option", usize::from(biome.id)))
-            .gap_2()
-            .min_w_0()
-            .child(
-                div()
-                    .size(px(22.))
-                    .flex_shrink_0()
-                    .rounded_sm()
-                    .border_1()
-                    .border_color(axlauncher_ui::rgb(biome.color))
-                    .when_some(art, |frame, art| {
-                        frame.child(img(art).size_full().rounded_sm())
-                    }),
-            )
-            .child(
-                quiet_checkbox(
-                    ("map-biome", usize::from(biome.id)),
-                    tr(cx, biome.key),
-                    state,
-                    false,
-                    window,
-                    cx,
-                )
-                .on_change(move |_, _, window, cx| pick(&(), window, cx)),
-            )
-            .into_any_element()
     }
 }

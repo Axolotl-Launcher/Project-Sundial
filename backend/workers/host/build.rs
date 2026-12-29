@@ -12,7 +12,8 @@ mod loot_bounds;
 const ENGINE: &str = "../../../vendor/cubiomes";
 
 /// Engine directories compiled into the worker; tests and tooling stay out.
-const ENGINE_DIRECTORIES: [&str; 7] = [
+const ENGINE_DIRECTORIES: [&str; 8] = [
+    "datapack",
     "features",
     "loot",
     "loot_tables",
@@ -22,7 +23,8 @@ const ENGINE_DIRECTORIES: [&str; 7] = [
     "cjson",
 ];
 /// Worker sources: the protocol loop and the original seed map bridge.
-const WORKER_SOURCES: [&str; 9] = [
+const WORKER_SOURCES: [&str; 10] = [
+    "seed-map/datapacks.c",
     "seed-map/worker.c",
     "seed-map/ops.c",
     "seed-map/renderer.c",

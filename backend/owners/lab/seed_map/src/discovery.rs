@@ -50,7 +50,13 @@ impl Renderer {
             layers.set(kind, true);
         }
         let world = world.with_layers(layers);
-        let markers = self.markers(root, world, region).await?;
+        let pack_structure = match kinds {
+            [Feature::DataPack(index)] => Some(*index),
+            _ => None,
+        };
+        let markers = self
+            .markers_for(root, world, region, pack_structure)
+            .await?;
         Ok(markers
             .into_iter()
             .filter(|marker| kinds.contains(&marker.kind) && contains(rect, marker.at))

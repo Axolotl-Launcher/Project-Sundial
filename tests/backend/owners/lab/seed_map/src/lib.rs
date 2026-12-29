@@ -47,7 +47,7 @@ fn layer_toggle_preserves_other_types_and_ship_variants() {
     layers.toggle(Feature::Village);
     assert_eq!(layers.count(), 1);
     assert!(layers.contains(Feature::Spawn));
-    let city = Marker::decode([-38, 52, Feature::EndCity as i32, 1]).unwrap();
+    let city = Marker::decode([-38, 52, Feature::EndCity.mask() as i32, 1]).unwrap();
     assert_eq!(city.ship, Some(true));
     assert_eq!(city.kind, Feature::EndCity);
     assert!(Marker::decode([0, 0, 3, -1]).is_err());
@@ -70,13 +70,13 @@ fn coarse_tiles_request_only_markers_that_stay_readable() {
             .unwrap()
             .feature
     };
-    let all = Feature::SlimeChunk as u32 | Feature::Village as u32 | Feature::Stronghold as u32;
+    let all = Feature::SlimeChunk.mask() | Feature::Village.mask() | Feature::Stronghold.mask();
     assert_eq!(mask(4), all);
     assert_eq!(
         mask(16),
-        Feature::Village as u32 | Feature::Stronghold as u32
+        Feature::Village.mask() | Feature::Stronghold.mask()
     );
-    assert_eq!(mask(64), Feature::Stronghold as u32);
+    assert_eq!(mask(64), Feature::Stronghold.mask());
     assert_eq!(mask(256), 0);
 }
 

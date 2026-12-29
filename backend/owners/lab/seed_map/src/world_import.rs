@@ -3,15 +3,19 @@
 
 //! Reads the seed and game version from a user-selected Java world folder.
 
-use super::VERSIONS;
+use super::{
+    VERSIONS,
+    data_packs::{self, DataPacks, SavedGenerator},
+};
 use axlauncher_attributes::compat;
-use axlauncher_storage::ManagedFile;
+use axlauncher_storage::{DataDir, ManagedFile};
 use flate2::read::{GzDecoder, ZlibDecoder};
 use serde::{Deserialize, de::DeserializeOwned};
 use std::{
     fs::File,
     io::{self, Read},
-    path::Path,
+    path::{Path, PathBuf},
+    sync::Arc,
 };
 
 const MAX_METADATA_BYTES: u64 = 16 * 1024 * 1024;
@@ -23,25 +27,31 @@ pub struct ImportedWorld {
     pub seed: i64,
     /// A version label from [`super::versions`], when the world's version is known.
     pub version: Option<&'static str>,
+    pub large_biomes: bool,
+    enabled: Vec<String>,
+    generator: SavedGenerator,
 }
 
-/// Data versions of the releases the seed map lists, newest first.
+/// Earliest data version for each supported generator preset, newest first.
 const DATA_VERSIONS: &[(i32, &str)] = &[
     (5136, "26.4"),
     (5023, "26.3"),
     (4903, "26.2"),
+    (4790, "26.1.2"),
     (4786, "26.1"),
     (4671, "1.21.11"),
     (4554, "1.21.9"),
-    (4437, "1.21.6"),
+    (4435, "1.21.6"),
     (4325, "1.21.5"),
     (4189, "1.21.4"),
-    (4082, "1.21.3"),
+    (4080, "1.21.3"),
     (3953, "1.21.1"),
-    (3463, "1.20.6"),
+    (3837, "1.20.6"),
+    (3463, "1.20"),
     (3337, "1.19.4"),
     (3105, "1.19.2"),
-    (2860, "1.18.2"),
+    (2975, "1.18.2"),
+    (2860, "1.18"),
     (2724, "1.17.1"),
     (2566, "1.16.5"),
     (2225, "1.15.2"),
@@ -65,6 +75,8 @@ struct LevelData {
     name: Option<String>,
     #[serde(rename = "DataVersion")]
     data_version: Option<i32>,
+    #[serde(rename = "DataPacks")]
+    packs: Option<PackConfig>,
     #[serde(rename = "Version")]
     version: Option<VersionTag>,
     /// Java 1.16 and later.
@@ -82,8 +94,15 @@ struct VersionTag {
 }
 
 #[derive(Deserialize)]
+struct PackConfig {
+    #[serde(rename = "Enabled", default)]
+    enabled: Vec<String>,
+}
+
+#[derive(Deserialize, Default)]
 struct Seeded {
     seed: Option<i64>,
+    dimensions: Option<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -130,9 +149,9 @@ fn legacy_seed(data: &LevelData) -> Option<i64> {
 }
 
 /// Recent snapshots move world generation settings into their own file.
-fn split_seed(world: &Path) -> io::Result<Option<i64>> {
+fn split_settings(world: &Path) -> io::Result<Option<Seeded>> {
     match read_nbt::<SplitSettings>(&ManagedFile::WorldGenSettings.path(world)) {
-        Ok(settings) => Ok(settings.data.seed),
+        Ok(settings) => Ok(Some(settings.data)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error),
     }
@@ -157,17 +176,20 @@ fn version_of(data: &LevelData) -> Option<&'static str> {
 
 /// Blocking read of `level.dat`; call from a background task.
 pub fn read_world(folder: &Path) -> io::Result<ImportedWorld> {
-    let Level { data } = read_nbt(&ManagedFile::WorldLevelData.path(folder))?;
-    let seed = data
-        .settings
-        .as_ref()
-        .and_then(|settings| settings.seed)
-        .or_else(|| legacy_seed(&data));
-    let seed = match seed {
-        Some(seed) => seed,
-        None => split_seed(folder)?
-            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "The world has no seed"))?,
-    };
+    let Level { mut data } = read_nbt(&ManagedFile::WorldLevelData.path(folder))?;
+    let mut settings = data.settings.take().unwrap_or_default();
+    if settings.seed.is_none() && legacy_seed(&data).is_none() {
+        settings = split_settings(folder)?.unwrap_or_default();
+    }
+    let seed = settings
+        .seed
+        .or_else(|| legacy_seed(&data))
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "The world has no seed"))?;
+    let large_biomes = settings.dimensions.as_ref().is_some_and(|dimensions| {
+        dimensions["minecraft:overworld"]["generator"]["settings"]
+            .as_str()
+            .is_some_and(|s| matches!(s, "minecraft:large_biomes" | "large_biomes"))
+    });
     let name = data
         .name
         .clone()
@@ -177,7 +199,63 @@ pub fn read_world(folder: &Path) -> io::Result<ImportedWorld> {
         name,
         seed,
         version: version_of(&data),
+        large_biomes,
+        enabled: data.packs.map(|p| p.enabled).unwrap_or_default(),
+        generator: SavedGenerator {
+            data_version: data.data_version,
+            dimensions: settings.dimensions,
+        },
     })
+}
+
+fn enabled_paths(folder: &Path, enabled: &[String]) -> io::Result<Vec<PathBuf>> {
+    let dir = ManagedFile::WorldDataPacks.path(folder);
+    let mut paths = Vec::new();
+    for entry in enabled {
+        let Some(name) = entry.strip_prefix("file/") else {
+            continue;
+        };
+        if name.is_empty()
+            || name.contains(['/', '\\', ':', '\0'])
+            || matches!(name, "." | "..")
+            || dir.is_symlink()
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Unsafe world data pack path",
+            ));
+        }
+        paths.push(dir.join(name));
+    }
+    Ok(paths)
+}
+
+impl ImportedWorld {
+    /// Honor the saved file order. Disabled or merely installed packs are ignored.
+    pub async fn data_packs(
+        &self,
+        root: &DataDir,
+        folder: &Path,
+    ) -> Result<Option<Arc<DataPacks>>, String> {
+        let paths = enabled_paths(folder, &self.enabled).map_err(|e| e.to_string())?;
+        if paths.is_empty() {
+            return Ok(None);
+        }
+        let version = self
+            .version
+            .ok_or("Cannot resolve the data pack version of this world")?;
+        if super::version_code(version).is_some_and(|code| code < 11800) {
+            return Ok(None);
+        }
+        data_packs::load_with_generator(
+            root,
+            &paths,
+            version,
+            self.large_biomes,
+            self.generator.clone(),
+        )
+        .await
+    }
 }
 
 #[cfg(test)]

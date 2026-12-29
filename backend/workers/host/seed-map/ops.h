@@ -6,6 +6,11 @@
 
 #include "loot/cjson/cJSON.h"
 #include <stdint.h>
+#include "datapack.h"
+
+int send_result(double id, cJSON *result);
+void axl_drop_packs(void);
+cJSON *axl_resolve_packs(const cJSON *command, int mc, int flags, int inspect, DataPack **pack);
 
 int send_frame(const char *json);
 int number(const cJSON *command, const char *name);

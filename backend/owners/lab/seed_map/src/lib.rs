@@ -4,6 +4,7 @@
 //! Java Edition seed map queries and interpretation of the worker's results.
 
 mod assets;
+pub mod data_packs;
 pub mod discovery;
 mod features;
 pub mod ores;
@@ -14,7 +15,9 @@ mod versions;
 pub mod world_import;
 use axlauncher_storage::DataDir;
 use axlauncher_worker::seed_map;
+use data_packs::DataPacks;
 pub use features::{Feature, Layers};
+use std::sync::Arc;
 pub use structure::{Block, Layout, Part};
 use versions::VERSIONS;
 use versions::version_code;
@@ -40,9 +43,7 @@ pub struct Marker {
 
 impl Marker {
     fn decode([x, z, mask, ship]: [i32; 4]) -> Result<Self, InvalidSlice> {
-        let kind = Feature::ALL
-            .into_iter()
-            .find(|k| *k as i32 == mask)
+        let kind = Feature::decode(mask as u32)
             .ok_or_else(|| InvalidSlice::Engine("Unknown marker kind".into()))?;
         Ok(Self {
             kind,
@@ -187,7 +188,7 @@ impl World {
     fn spawn_query(self) -> Self {
         Self {
             dimension: Dimension::Overworld,
-            layers: Layers(Feature::Spawn as u32),
+            layers: Layers(Feature::Spawn.mask()),
             ..self
         }
     }
@@ -241,6 +242,7 @@ impl World {
             version: self.version,
             dimension: self.dimension as i32,
             markers_only: false,
+            pack_structure: None,
             feature: if region.preview {
                 0
             } else {
@@ -259,13 +261,26 @@ impl World {
 }
 
 /// A batch holds a single native worker alive across adjacent tiles.
-pub struct Renderer(seed_map::Renderer);
+pub struct Renderer(seed_map::Renderer, Option<Arc<DataPacks>>);
 
 impl Renderer {
     pub fn acquire(lane: usize) -> Result<Self, InvalidSlice> {
         seed_map::Renderer::acquire(lane)
-            .map(Self)
+            .map(|worker| Self(worker, None))
             .map_err(InvalidSlice::Engine)
+    }
+
+    /// Associate this batch with an immutable snapshot shared by map and discovery jobs.
+    pub fn with_data_packs(mut self, packs: Option<Arc<DataPacks>>) -> Self {
+        self.1 = packs;
+        self
+    }
+
+    fn snapshot(&self, world: World) -> Result<Option<&seed_map::PackSnapshot>, InvalidSlice> {
+        self.1
+            .as_ref()
+            .map(|packs| packs.snapshot(world))
+            .transpose()
     }
 
     /// Layer changes reuse the cached terrain and only query structure positions.
@@ -275,14 +290,25 @@ impl Renderer {
         world: World,
         region: Region,
     ) -> Result<Vec<Marker>, InvalidSlice> {
+        self.markers_for(root, world, region, None).await
+    }
+
+    async fn markers_for(
+        &self,
+        root: &DataDir,
+        world: World,
+        region: Region,
+        pack_structure: Option<u16>,
+    ) -> Result<Vec<Marker>, InvalidSlice> {
         let mut query = world.request(region)?;
+        query.pack_structure = pack_structure;
         if query.feature == 0 {
             return Ok(Vec::new());
         }
         query.markers_only = true;
         let (_, markers) = self
             .0
-            .render(root, query)
+            .render(root, query, self.snapshot(world)?)
             .await
             .map_err(InvalidSlice::Engine)?;
         markers.into_iter().map(Marker::decode).collect()
@@ -317,7 +343,7 @@ impl Renderer {
     ) -> Result<Tile, InvalidSlice> {
         let (pixels, markers) = self
             .0
-            .render(root, world.request(region)?)
+            .render(root, world.request(region)?, self.snapshot(world)?)
             .await
             .map_err(InvalidSlice::Engine)?;
         if pixels.len() != (region.side().pow(2) * 4) as usize {

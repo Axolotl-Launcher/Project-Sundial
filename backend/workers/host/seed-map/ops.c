@@ -13,7 +13,7 @@
 
 enum { ORE_KINDS = 25, ORE_CAPACITY = 16384, MAX_UNDERGROUND = 64 };
 
-static int send_result(double id, cJSON *result) {
+int send_result(double id, cJSON *result) {
     char *json = cJSON_PrintUnformatted(result);
     cJSON_Delete(result);
     if (!json) return 0;

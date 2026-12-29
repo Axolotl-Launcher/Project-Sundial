@@ -133,7 +133,9 @@ impl SeedMap {
                 .icon(DesignIcon::Download)
                 .label(label)
         }
-        .on_click(cx.listener(|this, _, window, cx| this.import_world(window, cx)));
+        .on_click(cx.listener(|this, _, window, cx| {
+            this.import(super::data_packs::Input::World, window, cx)
+        }));
         h_flex()
             .w_full()
             .gap_2()

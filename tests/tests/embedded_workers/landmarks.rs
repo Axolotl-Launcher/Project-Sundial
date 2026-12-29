@@ -52,6 +52,7 @@ pub(super) fn verify(renderer: &Renderer, data: &DataRoot) {
             _ => unreachable!(),
         }
     }
+    camps(renderer, data, world);
     legacy(renderer, data);
 }
 
@@ -209,6 +210,26 @@ fn archaeology(
             _ => {}
         }
     }
+}
+
+fn camps(renderer: &Renderer, data: &DataRoot, world: World) {
+    // Tent 8 is in forest even though its chunk origin is in taiga.
+    let marker = Marker {
+        kind: Feature::AbandonedCamp,
+        at: [2976, -1152],
+        ship: None,
+    };
+    let insight = run(renderer.insight(data, world, marker)).unwrap();
+    let variant = insight.variant().unwrap();
+    assert_eq!((variant.start, variant.biome), (8, 4));
+    assert_eq!(insight.containers().len(), 2);
+    let river = Marker {
+        at: [-1968, -816],
+        ..marker
+    };
+    let rejected = run(renderer.insight(data, world, river)).unwrap();
+    assert!(!rejected.supported);
+    assert_eq!(rejected.containers().len(), 0);
 }
 
 fn legacy(renderer: &Renderer, data: &DataRoot) {

@@ -50,7 +50,7 @@ static cJSON *read_frame(void) {
 
     if (fread(header, 1, 4, stdin) != 4) return NULL;
     size_t len = header[0] + 256u * header[1] + 65536u * header[2];
-    if (header[3] || len > 128 * 1024) return NULL;
+    if (header[3] || len > 15 * 1024 * 1024) return NULL;
     char *frame = malloc(len + 1);
     if (!frame) return NULL;
     frame[len] = 0;
@@ -62,7 +62,8 @@ static cJSON *read_frame(void) {
 enum { MAX_MARKERS = 65536, SPAWN = 1 << 26 };
 
 static size_t markers_for(AxolotlSeedMapFeature *out, uint64_t seed, int version, int flags,
-                          int dim, int x, int z, int w, int h, int scale, int mask) {
+                          int dim, int x, int z, int w, int h, int scale, int mask,
+                          DataPack *pack, int structure) {
     if (!mask || scale > 64) return 0;
     int left = x * scale, top = z * scale;
     int right = left + w * scale - 1, bottom = top + h * scale - 1;
@@ -73,8 +74,14 @@ static size_t markers_for(AxolotlSeedMapFeature *out, uint64_t seed, int version
         out->end_ship = -1;
         n++;
     }
-    if (mask & ~SPAWN) n += axolotl_seed_map_find_features(seed, version, flags, dim, left, top,
-        right, bottom, mask & ~SPAWN, out + n, MAX_MARKERS - n);
+    if (pack && (mask & AXOLOTL_FEATURE_DATA_PACK)) {
+        size_t added = axl_pack_starts(pack, structure, left, top, right, bottom, out + n, MAX_MARKERS - n);
+        if (added == SIZE_MAX) return SIZE_MAX;
+        n += added;
+    }
+    mask &= ~(SPAWN | AXOLOTL_FEATURE_DATA_PACK);
+    if (mask) n += axolotl_seed_map_find_features(seed, version, flags, dim, left, top,
+        right, bottom, mask, out + n, MAX_MARKERS - n, pack);
     return n;
 }
 
@@ -128,6 +135,12 @@ static int render(double id, const cJSON *command) {
     int x = number(command,"x"), z = number(command,"z");
     int flags = number(command, "flags") == 1 ? 1 : 0;
     const char *op = cJSON_GetStringValue(cJSON_GetObjectItem(command, "op"));
+    DataPack *pack = NULL;
+    if (!op || !strcmp(op, "data_pack")) {
+        cJSON *reply = axl_resolve_packs(command, version, flags, op != NULL, &pack);
+        if (reply) return send_result(id, reply);
+        if (pack && !applyDataPackSeed(pack, dim, strtoull(seed, NULL, 10))) return 0;
+    }
     if (op) return axl_dispatch(id, op, command, strtoull(seed, NULL, 10), version, flags, dim);
     if (cJSON_IsTrue(cJSON_GetObjectItem(command, "details")))
         return details(id, command, strtoull(seed, NULL, 10), version, flags, dim, x, z);
@@ -143,13 +156,15 @@ static int render(double id, const cJSON *command) {
     if (!rgb) return 0;
     uint8_t *biomes = rgb + count * 3;
     int status = markers_only ? 0 : axolotl_seed_map_render(strtoull(seed, NULL, 10), version, flags, dim,
-        x, z, scale, w, h, y, terrain, contours, biomes, rgb, count * 3);
+        x, z, scale, w, h, y, terrain, contours, biomes, rgb, count * 3, pack);
     const cJSON *mask = cJSON_GetObjectItem(command, "feature");
     AxolotlSeedMapFeature *markers = calloc(cJSON_IsNumber(mask) && mask->valueint ? MAX_MARKERS : 1, sizeof(*markers));
     if (!markers) { free(rgb); return 0; }
+    int structure = number(command, "pack_structure");
     size_t n = markers_for(markers, strtoull(seed, NULL, 10), version, flags, dim,
-        x, z, w, h, scale, cJSON_IsNumber(mask) ? mask->valueint : 0);
-    int sent = status == 0 && send_tile(id, rgb, biomes, count, markers, n);
+        x, z, w, h, scale, cJSON_IsNumber(mask) ? mask->valueint : 0, pack,
+        structure == INT32_MIN ? -1 : structure);
+    int sent = status == 0 && n != SIZE_MAX && send_tile(id, rgb, biomes, count, markers, n);
     free(markers);
     free(rgb);
     return sent;
@@ -172,10 +187,15 @@ int axlauncher_seed_map_v1(void) {
     if (!send_frame("\"Ready\"")) return 1;
     for (;;) {
         cJSON *frame = read_frame();
-        if (!frame) return 1;
+        if (!frame) break;
         int shutdown = cJSON_IsString(frame) && !strcmp(frame->valuestring, "Shutdown");
         int ok = shutdown || cJSON_HasObjectItem(frame, "Cancel") || handle(cJSON_GetObjectItem(frame, "Request"));
         cJSON_Delete(frame);
-        if (shutdown || !ok) return ok ? 0 : 1;
+        if (shutdown || !ok) {
+            axl_drop_packs();
+            return ok ? 0 : 1;
+        }
     }
+    axl_drop_packs();
+    return 1;
 }

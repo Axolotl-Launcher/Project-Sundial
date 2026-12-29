@@ -5,7 +5,13 @@
 
 use crate::{Event, Image, Service, WorkerKind};
 use axlauncher_storage::{DataDir, WorkerLibrary};
-use std::{path::PathBuf, sync::OnceLock};
+use std::{
+    path::PathBuf,
+    sync::{
+        OnceLock,
+        atomic::{AtomicI32, Ordering},
+    },
+};
 
 pub(crate) const IMAGE: Image = Image::new(
     WorkerLibrary::SeedMap,
@@ -33,6 +39,21 @@ pub(crate) fn reap() {
     }
 }
 
+/// An immutable snapshot. Workers cache the last key they successfully compiled.
+pub struct PackSnapshot {
+    key: i32,
+    contents: serde_json::Value,
+}
+
+#[derive(serde::Serialize)]
+struct PackedTile<'a> {
+    #[serde(flatten)]
+    tile: &'a Tile,
+    pack: i32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    snapshot: Option<&'a serde_json::Value>,
+}
+
 #[derive(serde::Serialize)]
 pub struct Tile {
     // JSON numbers in cJSON cannot represent every Java long.
@@ -41,6 +62,9 @@ pub struct Tile {
     pub flags: i32,
     pub feature: u32,
     pub markers_only: bool,
+    /// Narrow a discovery request while keeping the whole weighted set in the draw.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pack_structure: Option<u16>,
     pub version: i32,
     pub dimension: i32,
     pub x: i32,
@@ -108,14 +132,56 @@ impl Renderer {
         }
     }
 
+    /// Load and validate a snapshot before changing any map state.
+    pub async fn prepare_pack(
+        &self,
+        data: &DataDir,
+        version: i32,
+        flags: i32,
+        contents: serde_json::Value,
+    ) -> Result<(PackSnapshot, serde_json::Value), String> {
+        static NEXT: AtomicI32 = AtomicI32::new(1);
+        let key = NEXT
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |i| i.checked_add(1))
+            .map_err(|_| "Exhausted seed map profile IDs")?;
+        let mut command = serde_json::json!({
+            "op": "data_pack", "seed": "0", "dimension": 0,
+            "version": version, "flags": flags, "pack": key
+        });
+        command["snapshot"] = contents;
+        let reply = receive(self.worker.request(data, &command)?).await?;
+        let Reply::Result { result } = reply else {
+            return Err("Expected data pack metadata".into());
+        };
+        if let Some(message) = result["error"].as_str() {
+            return Err(message.to_owned());
+        }
+        let contents = command["snapshot"].take();
+        Ok((PackSnapshot { key, contents }, result))
+    }
+
     /// Each tile carries interleaved red, green, blue and biome ID bytes.
     pub async fn render(
         &self,
         data: &DataDir,
         tile: Tile,
+        pack: Option<&PackSnapshot>,
     ) -> Result<(Vec<u8>, Vec<[i32; 4]>), String> {
-        let Reply::Tile { pixels, markers } = receive(self.worker.request(data, tile)?).await?
-        else {
+        let mut command = PackedTile {
+            tile: &tile,
+            pack: pack.map_or(0, |p| p.key),
+            snapshot: None,
+        };
+        let mut reply = receive(self.worker.request(data, &command)?).await?;
+        // A lane can restart or switch between two maps at any point.
+        // Resend the resources and the tile in one atomic request.
+        if let Some(pack) = pack
+            && matches!(&reply, Reply::Result { result } if result["need_pack"] == true)
+        {
+            command.snapshot = Some(&pack.contents);
+            reply = receive(self.worker.request(data, command)?).await?;
+        }
+        let Reply::Tile { pixels, markers } = reply else {
             return Err("Expected a map tile".into());
         };
         Ok((

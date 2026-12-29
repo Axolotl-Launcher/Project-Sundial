@@ -126,7 +126,7 @@ fn details_query(world: World, marker: Marker) -> serde_json::Value {
         "version": world.version,
         "dimension": world.dimension as i32,
         "flags": world.flags(),
-        "feature": marker.kind as u32,
+        "feature": marker.kind.mask(),
         "x": x,
         "z": z,
     })
