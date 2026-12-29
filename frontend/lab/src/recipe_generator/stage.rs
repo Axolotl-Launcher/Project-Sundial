@@ -5,7 +5,7 @@
 
 use super::RecipeGenerator;
 use super::drag::DRAG_THRESHOLD;
-use super::drag::{self, DragSource, DropEffect, HoverKind};
+use super::drag::{self, DragSource, DropEffect};
 use axlauncher_recipe::{
     RECIPE_IMAGE_HEIGHT, RECIPE_IMAGE_WIDTH, RecipeSlot, RecipeState, SlotBox, SlotValue,
     get_recipe_layout, hit_slot, layout_target_slot,
@@ -14,7 +14,7 @@ use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     AnyElement, App, Bounds, Context, DispatchPhase, Entity, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollDelta, ScrollEvent, Window, canvas, div,
-    point, px, rgb, rgba, size,
+    point, px, size,
 };
 
 /// The side of the dragged ghost icon in logical pixels.
@@ -82,40 +82,6 @@ impl RecipeGenerator {
             .child(canvas)
             .children(self.stage_hint(cx))
             .into_any_element()
-    }
-
-    fn stage_hint(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        let drag = self.stage.drag.as_ref()?;
-        let recipe = self.recipe()?;
-        let target = drag::hover_target(recipe, self.slot_under(self.stage.pointer));
-        let kind = drag::hover_kind(recipe, &drag.source, target);
-        let key = match kind {
-            HoverKind::Move => "recipe-generator.drag.move",
-            HoverKind::Swap => "recipe-generator.drag.swap",
-            HoverKind::Copy => "recipe-generator.drag.copy",
-            HoverKind::Delete => "recipe-generator.drag.delete",
-            HoverKind::Blocked => "recipe-generator.drag.blocked",
-        };
-        Some(
-            div()
-                .absolute()
-                .top(px(8.))
-                .left(px(0.))
-                .right(px(0.))
-                .flex()
-                .justify_center()
-                .child(
-                    div()
-                        .px(px(10.))
-                        .py(px(4.))
-                        .rounded_md()
-                        .bg(rgba(0x000000B8))
-                        .text_xs()
-                        .text_color(rgb(0xFFFFFF))
-                        .child(super::tr(cx, key)),
-                )
-                .into_any_element(),
-        )
     }
 
     fn stage_resize(&mut self, area: &Bounds<Pixels>, _: &mut Window, cx: &mut Context<'_, Self>) {
@@ -208,7 +174,7 @@ impl RecipeGenerator {
         let Some(recipe) = self.recipe() else {
             return DropEffect::None;
         };
-        let target = drag::hover_target(recipe, self.slot_under(Some(position)));
+        let target = self.drag_target(recipe, Some(position));
         drag::effect_for(recipe, &active.source, target)
     }
 

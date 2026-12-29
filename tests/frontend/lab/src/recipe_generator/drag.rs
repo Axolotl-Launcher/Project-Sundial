@@ -28,7 +28,7 @@ fn moving_into_an_empty_slot_clears_the_source() {
         crafting(),
         &[(RecipeSlot::Crafting1, item("minecraft:stick"))],
     );
-    let target = hover_target(&recipe, Some(RecipeSlot::Crafting5));
+    let target = hover_target(&recipe, true, Some(RecipeSlot::Crafting5));
     assert_eq!(target, DropTarget::Slot(RecipeSlot::Crafting5));
     let effect = effect_for(&recipe, &DragSource::Slot(RecipeSlot::Crafting1), target);
     assert_eq!(
@@ -59,7 +59,7 @@ fn dropping_onto_an_occupied_slot_swaps_both_values() {
             (RecipeSlot::Crafting2, item("minecraft:stick")),
         ],
     );
-    let target = hover_target(&recipe, Some(RecipeSlot::Crafting2));
+    let target = hover_target(&recipe, true, Some(RecipeSlot::Crafting2));
     let effect = effect_for(&recipe, &DragSource::Slot(RecipeSlot::Crafting1), target);
     assert_eq!(
         effect,
@@ -85,7 +85,25 @@ fn dropping_the_same_slot_back_is_a_no_op() {
         crafting(),
         &[(RecipeSlot::Crafting1, item("minecraft:stick"))],
     );
-    let target = hover_target(&recipe, Some(RecipeSlot::Crafting1));
+    let target = hover_target(&recipe, true, Some(RecipeSlot::Crafting1));
+    assert_eq!(
+        effect_for(&recipe, &DragSource::Slot(RecipeSlot::Crafting1), target),
+        DropEffect::None
+    );
+    assert_eq!(
+        hover_kind(&recipe, &DragSource::Slot(RecipeSlot::Crafting1), target),
+        HoverKind::Blocked
+    );
+}
+
+#[test]
+fn gaps_inside_the_stage_are_neutral_and_never_delete() {
+    let recipe = filled(
+        crafting(),
+        &[(RecipeSlot::Crafting1, item("minecraft:stick"))],
+    );
+    let target = hover_target(&recipe, true, None);
+    assert_eq!(target, DropTarget::Void);
     assert_eq!(
         effect_for(&recipe, &DragSource::Slot(RecipeSlot::Crafting1), target),
         DropEffect::None
@@ -102,7 +120,7 @@ fn leaving_the_stage_deletes_the_dragged_value() {
         crafting(),
         &[(RecipeSlot::Crafting1, item("minecraft:stick"))],
     );
-    let target = hover_target(&recipe, None);
+    let target = hover_target(&recipe, false, None);
     assert_eq!(target, DropTarget::Delete);
     let effect = effect_for(&recipe, &DragSource::Slot(RecipeSlot::Crafting1), target);
     assert_eq!(
@@ -129,7 +147,7 @@ fn disabled_two_by_two_cells_reject_drops() {
     recipe
         .slots
         .insert(RecipeSlot::Crafting1, item("minecraft:oak_planks"));
-    let target = hover_target(&recipe, Some(RecipeSlot::Crafting3));
+    let target = hover_target(&recipe, true, Some(RecipeSlot::Crafting3));
     assert_eq!(target, DropTarget::Invalid);
     assert_eq!(
         effect_for(&recipe, &DragSource::Slot(RecipeSlot::Crafting1), target),
@@ -143,7 +161,7 @@ fn result_slots_only_accept_copied_items() {
         crafting(),
         &[(RecipeSlot::Crafting1, item("minecraft:stick"))],
     );
-    let target = hover_target(&recipe, Some(RecipeSlot::CraftingResult));
+    let target = hover_target(&recipe, true, Some(RecipeSlot::CraftingResult));
     assert_eq!(target, DropTarget::Result(RecipeSlot::CraftingResult));
     let effect = effect_for(&recipe, &DragSource::Slot(RecipeSlot::Crafting1), target);
     assert_eq!(
@@ -167,7 +185,7 @@ fn result_slots_only_accept_copied_items() {
         id: "minecraft:planks".to_string(),
     };
     let tag_recipe = filled(crafting(), &[(RecipeSlot::Crafting2, tag)]);
-    let target = hover_target(&tag_recipe, Some(RecipeSlot::CraftingResult));
+    let target = hover_target(&tag_recipe, true, Some(RecipeSlot::CraftingResult));
     assert_eq!(
         effect_for(
             &tag_recipe,
@@ -187,7 +205,7 @@ fn trim_layouts_swap_through_the_shared_base_box() {
     recipe
         .slots
         .insert(RecipeSlot::SmithingAddition, item("minecraft:diamond"));
-    let target = hover_target(&recipe, Some(RecipeSlot::SmithingResult));
+    let target = hover_target(&recipe, true, Some(RecipeSlot::SmithingResult));
     assert_eq!(target, DropTarget::Slot(RecipeSlot::SmithingBase));
     assert_eq!(
         effect_for(
@@ -223,7 +241,7 @@ fn counts_travel_with_swapped_values() {
             ),
         ],
     );
-    let target = hover_target(&recipe, Some(RecipeSlot::Crafting2));
+    let target = hover_target(&recipe, true, Some(RecipeSlot::Crafting2));
     let effect = effect_for(&recipe, &DragSource::Slot(RecipeSlot::Crafting1), target);
     apply_effect(&mut recipe, &effect);
     assert_eq!(

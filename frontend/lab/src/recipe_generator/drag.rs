@@ -35,10 +35,12 @@ pub enum DropTarget {
     Slot(RecipeSlot),
     /// A result slot, which only accepts a copied item.
     Result(RecipeSlot),
-    /// The pointer left every valid drop area.
+    /// The pointer left the stage.
     Delete,
     /// A disabled cell or a slot that cannot accept this drag.
     Invalid,
+    /// The pointer is inside the stage but between slot boxes.
+    Void,
 }
 
 /// The committed effect of a drop.
@@ -68,10 +70,20 @@ pub fn is_editable(recipe: &RecipeState, slot: RecipeSlot) -> bool {
     !is_result(recipe.recipe_type, slot) && !is_disabled(recipe, slot)
 }
 
-/// The target for a pointer that is over `layout_slot`, or outside the stage.
-pub fn hover_target(recipe: &RecipeState, layout_slot: Option<RecipeSlot>) -> DropTarget {
-    let Some(layout_slot) = layout_slot else {
+/// The target for a pointer with the given stage membership and hovered layout slot.
+///
+/// Only leaving the stage deletes; gaps between slot boxes stay neutral so
+/// dragging across the grid lines never removes a value.
+pub fn hover_target(
+    recipe: &RecipeState,
+    in_stage: bool,
+    layout_slot: Option<RecipeSlot>,
+) -> DropTarget {
+    if !in_stage {
         return DropTarget::Delete;
+    }
+    let Some(layout_slot) = layout_slot else {
+        return DropTarget::Void;
     };
     let slot = layout_target_slot(recipe.recipe_type, layout_slot);
     if is_disabled(recipe, slot) {
@@ -102,7 +114,7 @@ fn effect_for_slot(recipe: &RecipeState, from: RecipeSlot, target: DropTarget) -
             }
         }
         DropTarget::Delete => DropEffect::Delete { from },
-        DropTarget::Invalid => DropEffect::None,
+        DropTarget::Invalid | DropTarget::Void => DropEffect::None,
     }
 }
 
