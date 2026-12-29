@@ -6,7 +6,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axlauncher_lab_minecraft as minecraft;
 
@@ -16,7 +16,6 @@ const CACHE_DIRECTORY: &str = "lab-minecraft";
 const LOCK_FILE: &str = ".lock";
 const STAGING_PREFIX: &str = ".staging-";
 const STAGING_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
-const DIGEST_LENGTH: usize = 64;
 
 /// An extracted Lab Minecraft bundle root that stays alive while held.
 ///
@@ -64,7 +63,7 @@ fn cached(data: &DataDir) -> io::Result<PathBuf> {
     let _lock = lock_directory(&parent)?;
     let exists = target_is_real_directory(&target)?;
     if exists && minecraft::verify(&target).is_ok() {
-        prune(&parent, digest);
+        prune_stale_staging(&parent);
         return Ok(target);
     }
     if exists {
@@ -72,7 +71,7 @@ fn cached(data: &DataDir) -> io::Result<PathBuf> {
         fs::remove_dir_all(&target)?;
     }
     publish(&parent, &target)?;
-    prune(&parent, digest);
+    prune_stale_staging(&parent);
     Ok(target)
 }
 
@@ -100,8 +99,15 @@ fn lock_directory(parent: &Path) -> io::Result<fs::File> {
 }
 
 fn publish(parent: &Path, target: &Path) -> io::Result<()> {
+    let prefix = format!(
+        "{STAGING_PREFIX}{}-",
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs()
+    );
     let staging = tempfile::Builder::new()
-        .prefix(STAGING_PREFIX)
+        .prefix(&prefix)
         .tempdir_in(parent)?;
     minecraft::unpack_into(staging.path())?;
     let staged = staging.keep();
@@ -116,61 +122,47 @@ fn publish(parent: &Path, target: &Path) -> io::Result<()> {
     }
 }
 
-fn prune(parent: &Path, current: &str) {
+/// Older digest directories stay on disk: an older launcher process may still
+/// hold a handle to one and read its files lazily after a newer version starts.
+fn prune_stale_staging(parent: &Path) {
     let entries = match fs::read_dir(parent) {
         Ok(entries) => entries,
         Err(error) => {
-            tracing::debug!(%error, "cannot scan the Lab Minecraft cache for obsolete entries");
+            tracing::debug!(%error, "cannot scan the Lab Minecraft cache for stale staging");
             return;
         }
     };
-    for entry in entries {
-        let entry = match entry {
-            Ok(entry) => entry,
-            Err(error) => {
-                tracing::debug!(%error, "cannot read a Lab Minecraft cache entry");
-                continue;
-            }
-        };
-        prune_entry(entry, current);
+    for entry in entries.flatten() {
+        remove_if_stale_staging(&entry);
     }
 }
 
-fn prune_entry(entry: fs::DirEntry, current: &str) {
-    let name = entry.file_name();
-    let Some(name) = name.to_str() else {
+fn remove_if_stale_staging(entry: &fs::DirEntry) {
+    let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
         return;
     };
-    let metadata = match fs::symlink_metadata(entry.path()) {
-        Ok(metadata) => metadata,
-        Err(error) => {
-            tracing::debug!(%error, "cannot inspect a Lab Minecraft cache entry");
-            return;
-        }
+    if !name.starts_with(STAGING_PREFIX) {
+        return;
+    }
+    let Ok(metadata) = fs::symlink_metadata(entry.path()) else {
+        return;
     };
-    if !is_real_directory(&metadata) || !obsolete_entry(name, &metadata, current) {
+    if !is_real_directory(&metadata) {
+        return;
+    }
+    if !staging_age_seconds(&name).is_some_and(|age| age > STAGING_MAX_AGE.as_secs()) {
         return;
     }
     if let Err(error) = fs::remove_dir_all(entry.path()) {
-        tracing::debug!(%error, %name, "could not remove an obsolete Lab Minecraft cache entry");
+        tracing::debug!(%error, %name, "could not remove a stale Lab Minecraft staging directory");
     }
 }
 
-fn obsolete_entry(name: &str, metadata: &fs::Metadata, current: &str) -> bool {
-    let obsolete_digest = name.len() == DIGEST_LENGTH
-        && name.bytes().all(|byte| byte.is_ascii_hexdigit())
-        && name != current;
-    if obsolete_digest {
-        return true;
-    }
-    if !name.starts_with(STAGING_PREFIX) {
-        return false;
-    }
-    metadata
-        .modified()
-        .ok()
-        .and_then(|modified| SystemTime::now().duration_since(modified).ok())
-        .is_some_and(|age| age > STAGING_MAX_AGE)
+fn staging_age_seconds(name: &str) -> Option<u64> {
+    let timestamp = name.strip_prefix(STAGING_PREFIX)?.split('-').next()?;
+    let created = timestamp.parse::<u64>().ok()?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+    Some(now.saturating_sub(created))
 }
 
 fn ensure_directory(directory: &Path) -> io::Result<()> {

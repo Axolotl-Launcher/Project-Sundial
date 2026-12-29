@@ -32,22 +32,30 @@ fn warm_cache_reuses_the_verified_bundle_without_rewriting_it() -> io::Result<()
 }
 
 #[test]
-fn obsolete_digest_directories_are_pruned() -> io::Result<()> {
+fn digest_directories_are_kept_for_active_launchers_while_stale_staging_is_cleaned()
+-> io::Result<()> {
     let root = tempfile::tempdir()?;
     let data = DataDir::isolated(root.path())?;
     let bundle = cached_lab_minecraft(&data)?;
     let parent = data.path(DataPath::Cache).join(CACHE_DIRECTORY);
-    let obsolete = parent.join("0".repeat(DIGEST_LENGTH));
-    fs::create_dir_all(&obsolete)?;
-    fs::write(obsolete.join("stale.txt"), b"stale")?;
+    let previous = parent.join("0".repeat(64));
+    fs::create_dir_all(&previous)?;
+    fs::write(previous.join("keep.txt"), b"still in use")?;
     let unrelated = parent.join("keep");
     fs::create_dir_all(&unrelated)?;
-    let recent_staging = parent.join(".staging-recent");
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    let recent_staging = parent.join(format!(".staging-{now}-recent"));
     fs::create_dir_all(&recent_staging)?;
+    let stale_staging = parent.join(format!(".staging-{}-old", now.saturating_sub(25 * 60 * 60)));
+    fs::create_dir_all(&stale_staging)?;
     cached_lab_minecraft(&data)?;
-    assert!(!obsolete.exists());
+    assert_eq!(fs::read(previous.join("keep.txt"))?, b"still in use");
     assert!(unrelated.is_dir());
     assert!(recent_staging.is_dir());
+    assert!(!stale_staging.exists());
     assert!(bundle.root().is_dir());
     Ok(())
 }
