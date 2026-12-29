@@ -35,15 +35,19 @@ pub(super) struct Inputs {
 impl Inputs {
     pub(super) fn new(window: &mut Window, cx: &mut App) -> Self {
         Self {
-            group: text_input(window, cx, "recipe-generator.group-placeholder"),
-            name: text_input(window, cx, "recipe-generator.name-placeholder"),
+            group: text_input(window, cx, tr(cx, "recipe-generator.group-placeholder")),
+            name: text_input(window, cx, tr(cx, "recipe-generator.name-placeholder")),
             experience: text_input(window, cx, "0"),
             cooking_time: text_input(window, cx, "200"),
             result_count: text_input(window, cx, "1"),
             predicates: std::array::from_fn(|_| text_input(window, cx, "{}")),
-            search: text_input(window, cx, "recipe-generator.search-placeholder"),
+            search: text_input(window, cx, tr(cx, "recipe-generator.search-placeholder")),
             custom_item_id: text_input(window, cx, "minecraft:item_id"),
-            custom_item_name: text_input(window, cx, "recipe-generator.custom-name-placeholder"),
+            custom_item_name: text_input(
+                window,
+                cx,
+                tr(cx, "recipe-generator.custom-name-placeholder"),
+            ),
             custom_item_texture: text_input(window, cx, CUSTOM_TEXTURE_PLACEHOLDER),
             custom_tag_id: text_input(window, cx, "namespace:tag_id"),
             custom_tag_values: text_input(window, cx, "minecraft:oak_planks"),
