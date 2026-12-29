@@ -53,6 +53,8 @@ mod pickers;
 mod popup;
 #[path = "seed_map/navigation/profiles.rs"]
 mod profiles;
+#[path = "seed_map/controls/rows.rs"]
+mod rows;
 #[path = "seed_map/canvas/rulers.rs"]
 mod rulers;
 #[path = "seed_map/canvas/sharp.rs"]

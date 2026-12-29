@@ -5,7 +5,7 @@ use super::*;
 use crate::seed_map::{
     details::{
         projection::{Pins, Target},
-        tests::{chamber_window, draw, trial},
+        tests::{chamber_window, draw, source_window, trial},
     },
     tests::map_button,
 };
@@ -83,6 +83,43 @@ fn archaeology() -> Layout {
 }
 
 #[test]
+fn area_results_select_the_original_container_before_the_first_frame() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (mut window, panel) = source_window(&app, archaeology(), None, Some(17))?;
+    window.simulate_resize(size(px(470.), px(840.)));
+    draw(&mut window);
+    app.read(|cx| {
+        let view = panel.read(cx);
+        assert_eq!(view.tab, Tab::Layout);
+        assert_eq!(view.orbit.tracked, Some(17));
+        assert_eq!(view.chosen_container(cx).unwrap().id, 17);
+        let hit = view.frame.as_ref().unwrap().hits.last().unwrap();
+        assert_eq!(hit.target, Target::Container(17));
+        assert!(hit.selected);
+    });
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn sources_without_a_piece_model_open_the_matched_inventory() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let mut layout = archaeology();
+    layout.parts.clear();
+    layout.blocks.clear();
+    let (mut window, panel) = source_window(&app, layout, None, Some(34))?;
+    draw(&mut window);
+    app.read(|cx| {
+        let view = panel.read(cx);
+        assert_eq!(view.tab, Tab::Loot);
+        assert_eq!(view.chosen_container(cx).unwrap().id, 34);
+        assert_eq!(view.orbit.tracked, None);
+    });
+    app.quit();
+    Ok(())
+}
+
+#[test]
 fn searching_copied_rows_uses_their_original_inventory_ids() -> gpui::Result<()> {
     let app = TestAppContext::single();
     let (mut window, panel) = chamber_window(&app, archaeology(), None)?;
@@ -96,7 +133,7 @@ fn searching_copied_rows_uses_their_original_inventory_ids() -> gpui::Result<()>
         let field = panel.read(cx).loot.filter.field.clone().unwrap();
         field.update(cx, |input, cx| {
             input.focus(window, cx);
-            input.replace_all("  DiAmONd ", window, cx);
+            input.replace_all("  DIAMOND ", window, cx);
         });
     });
     draw(&mut window);

@@ -5,7 +5,7 @@
 
 use super::{Inspector, Loot, LootItem, Shown, labels};
 use crate::i18n::{language, tr};
-use crate::seed_map::{details::parts, items::Items};
+use crate::seed_map::{items::Items, rows};
 use axlauncher_ui::{App, AppContext, Context, Entity, InputEvent, InputState, ListState, Window};
 use std::{borrow::Cow, collections::HashSet};
 
@@ -22,7 +22,7 @@ impl Default for Filter {
             field: None,
             rare: false,
             rows: Vec::new(),
-            scroll: parts::scroll(),
+            scroll: rows::state(),
         }
     }
 }

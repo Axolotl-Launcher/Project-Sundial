@@ -4,11 +4,11 @@
 //! The loot tab's rows: item art, names, enchantments, effects and sources.
 
 use super::{
-    super::{Inspector, labels, parts},
+    super::{Inspector, labels},
     Shown,
 };
 use crate::i18n::{language, tr};
-use crate::seed_map::items::Items;
+use crate::seed_map::{items::Items, rows};
 use axlauncher_core::desktop::seed_map::structure::loot::LootItem;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -52,7 +52,7 @@ impl Inspector {
         let Some(shown) = &self.loot.shown else {
             return tab.into_any_element();
         };
-        let rows = parts::scrolled_rows(
+        let rows = rows::viewport(
             &self.loot.filter.scroll,
             cx.processor(|this, row, window, cx| this.inventory_row(row, window, cx)),
         );

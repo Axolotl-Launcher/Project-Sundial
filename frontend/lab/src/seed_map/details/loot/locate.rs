@@ -21,15 +21,31 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        let Some(layout) = &self.layout else {
+        let cut = self.orbit.cut;
+        if !self.align_container(id, cx) {
             return;
+        }
+        if self.orbit.cut != cut {
+            self.reset_slice(window, cx);
+        }
+        self.set_tab(Tab::Layout, cx);
+        self.redraw(cx);
+    }
+
+    pub(in crate::seed_map::details) fn align_container(
+        &mut self,
+        id: u32,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        let Some(layout) = &self.layout else {
+            return false;
         };
         let mut orbit = self.orbit;
         if self.loot.filter.rare && self.chosen_container(cx).is_none() {
             orbit.pins = Pins::Rare;
         }
         let Some((next, piece)) = projection::locate_container(layout, orbit, id) else {
-            return;
+            return false;
         };
         if !self.part_order.contains(&piece) {
             self.clear_filter();
@@ -38,12 +54,8 @@ impl Inspector {
         if self.orbit.focus != next.focus {
             cx.emit(Action::Focus(next.focus));
         }
-        if self.orbit.cut != next.cut {
-            self.reset_slice(window, cx);
-        }
         self.orbit = next;
-        self.set_tab(Tab::Layout, cx);
-        self.redraw(cx);
+        true
     }
 
     /// Begin the cue on the first frame that actually contains the new pin.

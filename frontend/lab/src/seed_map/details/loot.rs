@@ -14,7 +14,8 @@ use axlauncher_core::desktop::seed_map::structure::{
 };
 use axlauncher_core::desktop::seed_map::{Marker, Renderer, World};
 use axlauncher_ui::{
-    App, AppContext, ClipboardItem, Context, IndexPath, SelectEvent, SelectState, Window,
+    App, AppContext, ClipboardItem, Context, IndexPath, SelectEvent, SelectItem, SelectState,
+    Window,
 };
 use std::{collections::HashMap, sync::Arc};
 
@@ -192,8 +193,12 @@ impl Inspector {
         }
         let options = self.container_options(cx);
         let searchable = options.len() > 6;
+        let row = options
+            .iter()
+            .position(|option| *option.value() == self.area_source)
+            .unwrap_or(0);
         let select = cx.new(|cx| {
-            SelectState::new(options, Some(IndexPath::default()), window, cx).searchable(searchable)
+            SelectState::new(options, Some(IndexPath::new(row)), window, cx).searchable(searchable)
         });
         cx.subscribe(&select, |this, _, _: &SelectEvent<_>, cx| {
             this.load_loot(cx)
@@ -201,6 +206,10 @@ impl Inspector {
         .detach();
         self.loot.select = Some(select);
         self.install_loot_filter(window, cx);
+        // A source without a piece model opens its own inventory directly.
+        if self.area_source.is_some() && self.tab == Tab::Loot {
+            self.load_loot(cx);
+        }
     }
 
     /// `None` selects every container.

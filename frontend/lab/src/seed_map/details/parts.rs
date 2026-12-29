@@ -9,40 +9,12 @@ use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{Layout, Part};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Context, Label, ListAlignment, ListOffset, ListState, Scrollbar,
-    Window, canvas, div, kit::list, px, v_flex,
+    ActiveTheme, AnyElement, Context, Label, ListOffset, Window, canvas, div, px, v_flex,
 };
 use std::sync::Arc;
 
 /// Reserve room for the actions, view controls and at least one part.
 const CONTROL_SPACE: f32 = 360.;
-
-pub(super) fn scroll() -> ListState {
-    ListState::new(0, ListAlignment::Top, px(80.))
-}
-
-/// Both item rows and room descriptions have variable heights.
-pub(super) fn scrolled_rows(
-    state: &ListState,
-    render: impl FnMut(usize, &mut Window, &mut axlauncher_ui::App) -> AnyElement + 'static,
-) -> AnyElement {
-    div()
-        .relative()
-        .flex_1()
-        .min_h_0()
-        .w_full()
-        .child(list(state.clone(), render).size_full())
-        .child(
-            div()
-                .absolute()
-                .right_0()
-                .top_0()
-                .bottom_0()
-                .w(Scrollbar::width())
-                .child(Scrollbar::vertical(state).viewport_from_layout()),
-        )
-        .into_any_element()
-}
 
 /// The layout tab explains heights the engine cannot place in the world.
 fn height_note(layout: &Layout, cx: &axlauncher_ui::App) -> Option<AnyElement> {
@@ -209,7 +181,7 @@ impl Inspector {
             this.reveal_part(this.orbit.focus);
             cx.notify();
         });
-        let list = scrolled_rows(
+        let list = crate::seed_map::rows::viewport(
             &self.part_scroll,
             cx.processor(|this, row, window, cx| this.part_row(row, window, cx)),
         );

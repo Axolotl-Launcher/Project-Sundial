@@ -45,6 +45,7 @@ pub(in crate::seed_map) struct Tally {
     pub unsupported: usize,
     pub failed: usize,
     pub truncated: bool,
+    pub partial_layout: bool,
     pub unresolved: bool,
     attempted: usize,
 }
@@ -255,7 +256,7 @@ impl AreaPanel {
             return false;
         };
         match result {
-            Ok(read) => tally.add(marker, read, &catalog, cx),
+            Ok(read) => tally.add(self.rect, marker, read, &catalog, cx),
             Err(error) => {
                 tracing::debug!(%error, "Could not read structure loot");
                 tally.failed += 1;
@@ -275,13 +276,16 @@ impl AreaPanel {
 }
 
 impl Tally {
-    fn add(&mut self, marker: Marker, read: Read, catalog: &Items, cx: &axlauncher_ui::App) {
-        let insight = read.insight;
-        self.truncated |= insight.truncated || insight.has_limit("partial_layout");
-        if !insight.supported {
-            self.unsupported += 1;
-        }
-        let position_estimated = insight.has_limit("container_positions_approximate");
+    fn add(
+        &mut self,
+        rect: Rect,
+        marker: Marker,
+        read: Read,
+        catalog: &Items,
+        cx: &axlauncher_ui::App,
+    ) {
+        self.record_layout(rect, marker, &read);
+        let position_estimated = read.insight.has_limit("container_positions_approximate");
         let query = self.query.to_lowercase();
         for (container, loot) in read.loot {
             let found = Found {
@@ -291,6 +295,17 @@ impl Tally {
             };
             self.add_container(found, loot, &query, catalog, cx);
         }
+    }
+
+    fn record_layout(&mut self, rect: Rect, marker: Marker, read: &Read) {
+        // Truncation can hide containers even when we found none. A partial
+        // template in the discovery margin alone says nothing about this area.
+        self.truncated |= read.insight.truncated;
+        if read.loot.is_empty() && !contains(rect, marker.at) {
+            return;
+        }
+        self.partial_layout |= read.insight.has_limit("partial_layout");
+        self.unsupported += usize::from(!read.insight.supported);
     }
 
     fn add_container(
@@ -333,3 +348,7 @@ struct Found {
     container: Container,
     position_estimated: bool,
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/frontend/lab/src/seed_map/analysis/search.rs"]
+mod tests;

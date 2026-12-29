@@ -19,23 +19,24 @@ impl Inspector {
         let title = features::marker_title(self.marker, cx);
         let [x, z] = self.marker.at;
         let version = self.inputs.version;
-        let close = square_icon_button(
-            "close-structure",
-            IconName::Close,
-            tr(cx, "seed-map.details.close"),
-            false,
-            cx,
-        )
-        .on_click(cx.listener(|this, _, _, cx| this.close(cx)));
+        let (icon, action) = if self.area_source.is_some() {
+            (IconName::ArrowLeft, "seed-map.area.back")
+        } else {
+            (IconName::Close, "seed-map.details.close")
+        };
+        let close = square_icon_button("close-structure", icon, tr(cx, action), false, cx)
+            .on_click(cx.listener(|this, _, _, cx| this.close(cx)));
         h_flex()
             .flex_shrink_0()
             .justify_between()
+            .when(self.area_source.is_some(), |row| row.flex_row_reverse())
             .gap_3()
             .pb_2()
             .border_b_1()
             .border_color(cx.theme().border)
             .child(
                 v_flex()
+                    .flex_1()
                     .min_w_0()
                     .child(
                         Label::new(title)

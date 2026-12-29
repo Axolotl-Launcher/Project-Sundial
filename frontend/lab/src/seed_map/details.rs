@@ -62,6 +62,8 @@ struct MarkerState {
 pub(super) struct Inspector {
     inputs: InspectorInputs,
     marker: Marker,
+    /// Stable container ID for an inspector opened from a live area search.
+    area_source: Option<u32>,
     /// Absent only in tests that never query the engine.
     source: Option<(DataRoot, World)>,
     tab: Tab,
@@ -94,6 +96,16 @@ impl SeedMap {
         if self.selected_marker() == Some(marker) && self.details.is_some() {
             return;
         }
+        self.open_inspector(marker, None, window, cx);
+    }
+
+    pub(super) fn open_inspector(
+        &mut self,
+        marker: Marker,
+        area_source: Option<u32>,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         self.clear_selection();
         self.pin = Some(marker.at);
         if marker.kind == axlauncher_core::desktop::seed_map::Feature::Spawn {
@@ -101,13 +113,19 @@ impl SeedMap {
             return;
         }
         self.pick = super::Pick::Feature(marker);
-        self.close_analysis();
+        if area_source.is_none() {
+            self.close_analysis();
+        }
         let (Some(root), Some(world)) = (self.root.clone(), self.world) else {
             return;
         };
         self.load_items(cx);
         let inputs = self.inspector_inputs(marker, cx);
-        let panel = cx.new(|cx| Inspector::new(inputs, marker, root, world, cx));
+        let panel = cx.new(|cx| {
+            let mut panel = Inspector::new(inputs, marker, root, world, cx);
+            panel.area_source = area_source;
+            panel
+        });
         self.bind_inspector(panel, window, cx);
     }
 
@@ -228,6 +246,7 @@ impl Inspector {
         Self {
             inputs,
             marker,
+            area_source: None,
             source,
             tab: Tab::default(),
             capabilities_open: false,
@@ -237,7 +256,7 @@ impl Inspector {
             layout: None,
             filter: rooms::RoomFilter::default(),
             part_order: Vec::new(),
-            part_scroll: parts::scroll(),
+            part_scroll: super::rows::state(),
             compact: false,
             error: None,
             orbit: Orbit::for_structure(marker.kind),
@@ -254,8 +273,12 @@ impl Inspector {
             Ok(layout) => self.install_layout(layout, cx),
             Err(error) => self.error = Some(error),
         }
-        if self.tab == Tab::Loot {
-            self.load_loot(cx);
+        let source = self.area_source;
+        match source {
+            Some(id) if self.align_container(id, cx) => self.tab = Tab::Layout,
+            Some(_) => self.tab = Tab::Loot,
+            None if self.tab == Tab::Loot => self.load_loot(cx),
+            None => {}
         }
         self.redraw(cx);
     }
