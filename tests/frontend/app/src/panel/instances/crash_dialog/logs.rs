@@ -116,7 +116,7 @@ impl Render for Empty {
     }
 }
 
-fn open_reader(window: &mut Window, cx: &mut App) -> Entity<Reader> {
+fn open_reader(files: Vec<File>, window: &mut Window, cx: &mut App) -> Entity<Reader> {
     use super::super::{Attempt, Guide, view};
     use axlauncher_core::desktop::launching::{CrashKind, LaunchOutcome};
     let guide = Guide {
@@ -130,24 +130,25 @@ fn open_reader(window: &mut Window, cx: &mut App) -> Entity<Reader> {
         report: None,
     };
     let reader = cx.new(|cx| Reader::empty(window, cx));
-    reader.update(cx, |reader, cx| {
-        reader.loaded(
-            vec![
-                File::inline("console.log".into(), "Starting\nERROR console".into(), None),
-                File::inline(
-                    "latest.log".into(),
-                    "first\r\nERROR [player]\r\ncontext\nError 模组\nlast".into(),
-                    Some(2),
-                ),
-            ],
-            cx,
-        );
-    });
+    reader.update(cx, |reader, cx| reader.loaded(files, cx));
     view::show(guide, Some(reader.clone()), window, cx);
     reader
 }
 
 pub(super) fn reader_window() -> gpui::Result<(TestAppContext, VisualTestContext, Entity<Reader>)> {
+    reader_window_with(vec![
+        File::inline("console.log".into(), "Starting\nERROR console".into(), None),
+        File::inline(
+            "latest.log".into(),
+            "first\r\nERROR [player]\r\ncontext\nError 模组\nlast".into(),
+            Some(2),
+        ),
+    ])
+}
+
+pub(super) fn reader_window_with(
+    files: Vec<File>,
+) -> gpui::Result<(TestAppContext, VisualTestContext, Entity<Reader>)> {
     let app = TestAppContext::single();
     let (handle, _) = axlauncher_ui::test_window!(&app, |cx| {
         Palette::Light.install(cx);
@@ -155,7 +156,7 @@ pub(super) fn reader_window() -> gpui::Result<(TestAppContext, VisualTestContext
         kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Empty))
     })?;
     let mut window = VisualTestContext::from_window(handle, &app);
-    let reader = window.update(open_reader);
+    let reader = window.update(|window, cx| open_reader(files, window, cx));
     draw(&mut window);
     Ok((app, window, reader))
 }

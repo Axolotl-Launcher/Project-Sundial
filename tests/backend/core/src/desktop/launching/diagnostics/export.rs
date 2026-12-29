@@ -65,6 +65,7 @@ fn export_and_share_use_the_same_redaction_for_comma_separated_tokens() {
     assert!(preview.counts().tokens > 0);
     assert!(report.log_preview("analysis.json").is_none());
     assert_eq!(report.log_names().collect::<Vec<_>>(), ["latest.log"]);
+    assert!(!report.has_console_output());
     assert_eq!(local.name, "latest.log");
     assert_eq!(local.text(), expected);
     assert_eq!(report.primary_location(), None);
@@ -137,6 +138,7 @@ fn crash_dialog_matches_the_evidence_content_in_the_correct_snapshot() {
     assert!(report.log_preview("debug.log").is_none());
     assert!(report.log_preview("versions/1.21.json").is_none());
     assert!(report.log_preview("../console.log").is_none());
+    assert!(report.has_console_output());
     let location = report.primary_location().unwrap();
     assert_eq!(location.name, "crash-report.txt");
     assert_eq!(location.line, 3);

@@ -33,13 +33,15 @@ pub(super) fn show(
         .map(|reader| reader.read(cx).guide_tab.clone())
         .unwrap_or_default();
     let focus = cx.focus_handle();
-    let has_reader = reader.is_some();
+    let has_logs = reader
+        .as_ref()
+        .is_some_and(|reader| reader.read(cx).has_logs());
     let initial = focus.clone();
     open_quiet_dialog(window, cx, move |dialog, window, cx| {
         let size = window.viewport_size();
         let wide = size.width >= super::SPLIT_WIDTH;
         let width = if wide { px(918.) } else { px(588.) }.min(size.width - px(32.));
-        let height = if reader.is_some() { px(422.) } else { px(252.) };
+        let height = if has_logs { px(422.) } else { px(252.) };
         let top = if wide { px(160.) } else { px(256.) };
         let height = (size.height - top).max(px(168.)).min(height);
         let body = v_flex().w_full().min_w_0().gap_3().child(heading::heading(
@@ -72,12 +74,12 @@ pub(super) fn show(
         } else {
             body.child(pages(&guide, reader.clone(), &tab, height, window, cx))
         };
-        let body = body.when_some(reader.clone(), |body, reader| {
+        let body = body.when_some(reader.clone().filter(|_| has_logs), |body, reader| {
             super::logs::shortcuts(body, reader, (!wide).then(|| tab.clone()), &focus)
         });
         dialog.width(width).on_ok(|_, _, _| false).child(body)
     });
-    if has_reader {
+    if has_logs {
         initial.focus(window, cx);
     }
 }
@@ -135,6 +137,11 @@ fn diagnosis(
     let Some(reader) = reader else {
         return column.child(advice(guide, None, cx));
     };
+    if !reader.read(cx).has_logs() {
+        return column
+            .child(advice(guide, Some(&reader), cx))
+            .child(actions::no_log_output(guide, cx));
+    }
     // Leave room for several results when a short viewport also has a filter bar.
     let expanded = height >= px(352.) || !reader.read(cx).search_open();
     let amount = super::transition_progress("crash-summary-open", expanded, window, cx);

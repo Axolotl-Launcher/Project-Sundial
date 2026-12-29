@@ -30,6 +30,13 @@ fn plan(guide: &Guide) -> [&'static str; 3] {
         _ if guide.attempt.needs_install() => ("crash.check-install", "crash.restore-install"),
         _ if guide.attempt.needs_java() => ("crash.check-java", "crash.choose-java"),
         _ if guide.attempt.startup() => ("crash.check-start", "crash.unknown-start"),
+        _ if guide
+            .report
+            .as_ref()
+            .is_some_and(|report| report.log_names().next().is_none()) =>
+        {
+            ("crash.check-game", "crash.unknown-start")
+        }
         _ => ("crash.check-game", "crash.unknown-game"),
     };
     [

@@ -151,6 +151,10 @@ impl RunReport {
     pub fn termination(&self) -> axlauncher_spi::game::GameTermination {
         self.termination
     }
+    pub fn has_console_output(&self) -> bool {
+        self.log_names()
+            .any(|name| name == log_name(LogSource::Console))
+    }
     pub fn console_log(&self) -> &Path {
         &self.console_log
     }

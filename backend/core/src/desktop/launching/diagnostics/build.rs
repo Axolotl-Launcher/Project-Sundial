@@ -103,30 +103,37 @@ fn redactor(
 }
 
 fn log_entries(artifacts: &RunArtifacts) -> Vec<BundleEntry> {
-    let console = artifacts
+    let mut entries = Vec::new();
+    // A silent process can still produce an empty record for each pipe.
+    // Keep blank lines in a real console so evidence line numbers stay valid.
+    if artifacts
         .console
         .iter()
-        .map(|record| format!("[{:?}] {}\n", record.stream, record.text))
-        .collect();
-    let mut entries = vec![BundleEntry {
-        name: format!("logs/{}", log_name(LogSource::Console)),
-        content: console,
-    }];
-    entries.extend(
-        [
-            (LogSource::CrashReport, &artifacts.crash_report),
-            (LogSource::HsErr, &artifacts.jvm_fatal_error),
-            (LogSource::Latest, &artifacts.latest_log),
-            (LogSource::Debug, &artifacts.debug_log),
-        ]
-        .into_iter()
-        .filter_map(|(source, content)| {
-            Some(BundleEntry {
+        .any(|record| !record.text.trim().is_empty())
+    {
+        let console = artifacts
+            .console
+            .iter()
+            .map(|record| format!("[{:?}] {}\n", record.stream, record.text))
+            .collect();
+        entries.push(BundleEntry {
+            name: format!("logs/{}", log_name(LogSource::Console)),
+            content: console,
+        });
+    }
+    for (source, content) in [
+        (LogSource::CrashReport, &artifacts.crash_report),
+        (LogSource::HsErr, &artifacts.jvm_fatal_error),
+        (LogSource::Latest, &artifacts.latest_log),
+        (LogSource::Debug, &artifacts.debug_log),
+    ] {
+        if let Some(text) = content.as_ref().filter(|text| !text.trim().is_empty()) {
+            entries.push(BundleEntry {
                 name: format!("logs/{}", log_name(source)),
-                content: content.as_ref()?.clone(),
-            })
-        }),
-    );
+                content: text.clone(),
+            });
+        }
+    }
     entries
 }
 
@@ -295,3 +302,7 @@ fn command_text(command: &LaunchCommand) -> String {
         .collect::<Vec<_>>();
     <[_]>::join(&arguments, "\n")
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/backend/core/src/desktop/launching/diagnostics/build.rs"]
+mod tests;

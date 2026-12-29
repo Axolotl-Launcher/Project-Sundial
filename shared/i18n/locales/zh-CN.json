@@ -829,6 +829,7 @@
   "crash.copied": "已复制到剪贴板",
   "crash.local": "分享前请检查日志内容",
   "crash.unavailable": "实例已变更或正在使用，请从实例库重新打开。",
+  "crash.no-log-output": "没有可读的游戏日志。诊断包仍包含退出信息和运行环境。",
   "crash.no-report": "本次启动没有可用的诊断包。",
   "crash.unknown-start": "检查 Java 参数和模组，恢复上次可用的配置。",
   "crash.unknown-game": "查看最后的报错，逐项撤销改动。",

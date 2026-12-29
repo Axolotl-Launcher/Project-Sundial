@@ -829,6 +829,7 @@
   "crash.copied": "Copied to clipboard",
   "crash.local": "Review the log before sharing",
   "crash.unavailable": "This instance has changed or is busy. Reopen it from your library.",
+  "crash.no-log-output": "No game logs were captured. The diagnostics ZIP still includes the exit details and runtime environment.",
   "crash.no-report": "No diagnostic bundle is available for this attempt.",
   "crash.unknown-start": "Check recent Java arguments and mod changes. Restore known working settings.",
   "crash.unknown-game": "Review the last errors and undo one recent change at a time.",

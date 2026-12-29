@@ -829,6 +829,7 @@
   "crash.copied": "已複製到剪貼簿",
   "crash.local": "分享前請檢查記錄檔內容",
   "crash.unavailable": "實例已變更或正在使用，請從實例庫重新開啟。",
+  "crash.no-log-output": "沒有可讀的遊戲記錄。診斷包仍包含結束資訊和執行環境。",
   "crash.no-report": "這次啟動沒有可用的診斷檔案。",
   "crash.unknown-start": "檢查 Java 參數和模組，還原上次可用的設定。",
   "crash.unknown-game": "查看最後的錯誤，逐項復原變更。",

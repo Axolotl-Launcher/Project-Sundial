@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::super::File;
-use super::super::tests::{draw, reader_window};
+use super::super::tests::{draw, reader_window, reader_window_with};
 use axlauncher_ui::{ScrollStrategy, accessibility_snapshots, px, size};
 use gpui::VisualTestContext;
 
@@ -249,6 +249,30 @@ fn the_match_counter_and_keyboard_jump_to_the_selected_unfiltered_line() -> gpui
         assert!(!reader.search_open());
         assert_eq!(reader.anchor, Some(1));
     });
+    app.quit();
+    Ok(())
+}
+
+#[test]
+fn a_silent_exit_explains_the_missing_log_without_capturing_search() -> gpui::Result<()> {
+    let (app, mut window, reader) = reader_window_with(Vec::new())?;
+    for viewport in [size(px(720.), px(560.)), size(px(1100.), px(760.))] {
+        window.simulate_resize(viewport);
+        draw(&mut window);
+        window.simulate_keystrokes("secondary-f");
+        draw(&mut window);
+        assert!(window.debug_bounds("crash-reader").is_none());
+        assert!(window.debug_bounds("crash-actions").is_some());
+        window.update(|w, cx| {
+            assert!(!reader.read(cx).search_open());
+            let message = crate::i18n::tr(cx, "crash.no-log-output");
+            assert!(
+                accessibility_snapshots(w)
+                    .iter()
+                    .any(|node| node.visible() && node.value() == Some(message))
+            );
+        });
+    }
     app.quit();
     Ok(())
 }

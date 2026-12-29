@@ -43,6 +43,10 @@ pub(super) struct Reader {
 }
 
 impl Reader {
+    pub(super) fn has_logs(&self) -> bool {
+        !self.files.is_empty()
+    }
+
     pub(super) fn search_open(&self) -> bool {
         self.searching
     }

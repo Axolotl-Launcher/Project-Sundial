@@ -7,17 +7,20 @@ use crate::launches::Launch;
 use axlauncher_core::desktop::diagnostics::{self, RunReport};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, AsyncApp, ClipboardItem, DesignIcon, Div, NotificationType,
-    QuietMenuItem, Window, WindowExt, h_flex, library, primary_button, px, quiet_dropdown,
-    quiet_toast, secondary_button,
+    ActiveTheme, Anchor, AnyElement, App, AsyncApp, ClipboardItem, DesignIcon, Div, Label,
+    NotificationType, QuietMenuItem, Window, WindowExt, h_flex, library, primary_button, px,
+    quiet_dropdown, quiet_toast, secondary_button, v_flex,
 };
 use std::fmt::Display;
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-fn destination(actions: &[String]) -> Option<(Action, &'static str)> {
-    actions.iter().find_map(|s| match s.as_str() {
+fn destination(report: &RunReport) -> Option<(Action, &'static str)> {
+    let Some(finding) = &report.analysis().primary else {
+        return Some((Action::Settings, "instance-settings.title"));
+    };
+    finding.actions.iter().find_map(|s| match s.as_str() {
         "change-java" => Some((Action::Java, "crash.java")),
         "raise-memory" | "review-memory" => Some((Action::Settings, "crash.memory")),
         "review-mods" => Some((Action::Mods, "crash.mods")),
@@ -38,10 +41,8 @@ pub(super) fn buttons(guide: &Guide, window: &Window, cx: &App) -> Div {
     let Some(report) = guide.report.clone() else {
         return fallback_buttons(guide, row.justify_end(), cx);
     };
-    let target = match &report.analysis().primary {
-        Some(finding) => destination(&finding.actions),
-        None => Some((Action::Settings, "instance-settings.title")),
-    };
+    let target = destination(&report);
+    let has_logs = report.log_names().next().is_some();
     let mut tools = h_flex()
         .flex_1()
         .gap_1()
@@ -54,16 +55,18 @@ pub(super) fn buttons(guide: &Guide, window: &Window, cx: &App) -> Div {
         .label(tr(cx, "crash.retry"))
         .on_click(move |_, window, cx| retry(Action::Retry, window, cx));
     let primary = if let Some((target, label)) = target {
-        tools = tools.child(
-            library::icon_button(
-                "crash-export",
-                DesignIcon::Download,
-                tr(cx, "crash.export"),
-                cx,
+        tools = tools.when(has_logs, |tools| {
+            tools.child(
+                library::icon_button(
+                    "crash-export",
+                    DesignIcon::Download,
+                    tr(cx, "crash.export"),
+                    cx,
+                )
+                .size(px(36.))
+                .on_click(export),
             )
-            .size(px(36.))
-            .on_click(export),
-        );
+        });
         primary_button("crash-resolve", false, cx)
             .label(tr(cx, label))
             .on_click(move |_, window, cx| action(target, window, cx))
@@ -74,6 +77,25 @@ pub(super) fn buttons(guide: &Guide, window: &Window, cx: &App) -> Div {
             .on_click(export)
     };
     row.child(tools).child(retry).child(primary)
+}
+
+/// Put the remaining diagnostic action next to the explanation when the
+/// reader is absent. An export that is already the primary action stays there.
+pub(super) fn no_log_output(guide: &Guide, cx: &App) -> Div {
+    let message = Label::new(tr(cx, "crash.no-log-output"))
+        .id("crash-no-log-output")
+        .text_color(cx.theme().muted_foreground);
+    let body = v_flex().gap_3().child(message);
+    let Some(report) = guide.report.clone().filter(|r| destination(r).is_some()) else {
+        return body;
+    };
+    let export = secondary_button("crash-export", false, cx)
+        .icon(DesignIcon::Download)
+        .label(tr(cx, "crash.export"))
+        .on_click(move |_, window, cx| {
+            choose_export_path(report.clone(), window.window_handle(), cx);
+        });
+    body.child(h_flex().child(export))
 }
 
 fn fallback_buttons(guide: &Guide, row: Div, cx: &App) -> Div {
@@ -109,7 +131,10 @@ fn more(guide: &Guide, report: Arc<RunReport>, cx: &App) -> AnyElement {
     .size(px(36.));
     let status = guide.status.clone();
     quiet_dropdown(trigger, Anchor::BottomLeft, false, move |menu, _, cx| {
-        let log = report.console_log().to_path_buf();
+        let has_logs = report.log_names().next().is_some();
+        let log = report
+            .has_console_output()
+            .then(|| report.console_log().to_path_buf());
         let upload = report.clone();
         let summary = report.clone();
         let status = status.clone();
@@ -120,17 +145,21 @@ fn more(guide: &Guide, report: Arc<RunReport>, cx: &App) -> AnyElement {
                     copy_text(diagnosis_summary(&status, &summary, cx), window, cx);
                 }),
         )
-        .item(
-            QuietMenuItem::new(tr(cx, "crash.open-log"))
-                .icon(DesignIcon::FileText)
-                .on_click(move |_, cx| cx.open_with_system(&log)),
-        )
+        .when_some(log, |menu, log| {
+            menu.item(
+                QuietMenuItem::new(tr(cx, "crash.open-log"))
+                    .icon(DesignIcon::FileText)
+                    .on_click(move |_, cx| cx.open_with_system(&log)),
+            )
+        })
         .separator()
-        .item(
-            QuietMenuItem::new(tr(cx, "crash.upload"))
-                .icon(DesignIcon::Upload)
-                .on_click(move |window, cx| share::prepare_bundle(upload.clone(), window, cx)),
-        )
+        .when(has_logs, |menu| {
+            menu.item(
+                QuietMenuItem::new(tr(cx, "crash.upload"))
+                    .icon(DesignIcon::Upload)
+                    .on_click(move |window, cx| share::prepare_bundle(upload.clone(), window, cx)),
+            )
+        })
         .item(
             QuietMenuItem::new(tr(cx, "log-share.history"))
                 .icon(DesignIcon::Clock)
