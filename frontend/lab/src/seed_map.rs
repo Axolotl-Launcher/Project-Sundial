@@ -47,6 +47,8 @@ mod ores;
 mod overlays;
 #[path = "seed_map/canvas/paint.rs"]
 mod paint;
+#[path = "seed_map/overlays/panels.rs"]
+mod panels;
 #[path = "seed_map/controls/pickers.rs"]
 mod pickers;
 #[path = "seed_map/controls/popup.rs"]
@@ -57,6 +59,8 @@ mod profiles;
 mod rows;
 #[path = "seed_map/canvas/rulers.rs"]
 mod rulers;
+#[path = "seed_map/overlays/settings.rs"]
+mod settings;
 #[path = "seed_map/canvas/sharp.rs"]
 mod sharp;
 #[path = "seed_map/controls/split.rs"]
@@ -90,21 +94,9 @@ use axlauncher_ui::{
     App, Context, Entity, FocusHandle, InputState, Pixels, Point, SelectState, Task, Window,
 };
 use camera::Camera;
+use panels::Chrome;
 use pickers::Edition;
 use tiles::Tiles;
-
-/// Map surface toggles that do not change the generated world.
-#[derive(Default)]
-struct Chrome {
-    nearby: nearby::Nearby,
-    names: bool,
-    layers_open: bool,
-    settings_open: bool,
-    grid: bool,
-    chunk_grid: bool,
-    expanded: bool,
-    measuring: bool,
-}
 
 pub(super) struct SeedMap {
     root: Option<DataRoot>,
@@ -188,6 +180,25 @@ enum Pick {
 }
 
 impl SeedMap {
+    /// Whether the split shows a side pane: structure details or area analysis.
+    fn side_open(&self) -> bool {
+        self.details.is_some() || self.area.panel.is_some()
+    }
+
+    /// Clears the selection and its pane when the world it analyzed changes.
+    fn close_analysis(&mut self) {
+        self.area.selected = None;
+        self.area.panel = None;
+    }
+
+    fn clear_selection(&mut self) {
+        self.pin = None;
+        self.drafting = false;
+        self.details = None;
+        self.part_focus = None;
+        self.pick = Pick::Point;
+    }
+
     fn select_dimension(
         &mut self,
         dimension: Dimension,
@@ -299,7 +310,7 @@ impl SeedMap {
     }
 
     pub(super) fn close(&mut self, cx: &mut Context<'_, Self>) {
-        self.chrome.nearby = nearby::Nearby::default();
+        self.chrome.nearby = panels::Nearby::default();
         self.cancel_analysis(cx);
         self.root = None;
         self.underground = None;
@@ -325,18 +336,6 @@ impl SeedMap {
         inspector.update(cx, |inspector, cx| {
             inspector.refresh_loot_labels(window, cx)
         });
-    }
-
-    fn hold_workers(&mut self) {
-        if !self.leases.is_empty() {
-            return;
-        }
-        let acquired = (0..axlauncher_core::desktop::seed_map::LANES)
-            .map(axlauncher_core::desktop::seed_map::Renderer::acquire);
-        match acquired.collect::<Result<Vec<_>, _>>() {
-            Ok(leases) => self.leases = leases,
-            Err(error) => tracing::warn!(?error, "Could not hold the seed map workers"),
-        }
     }
 
     fn generate(&mut self, cx: &mut Context<'_, Self>) {

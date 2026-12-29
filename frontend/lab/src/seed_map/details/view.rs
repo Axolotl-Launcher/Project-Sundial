@@ -5,7 +5,7 @@ use super::{
     Inspector, Orbit,
     projection::{Mode, Pins},
 };
-use crate::{i18n::tr, seed_map::stage::capture_motion};
+use crate::{i18n::tr, seed_map::camera::capture_motion};
 use axlauncher_core::desktop::seed_map::{Feature, Layout};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -213,16 +213,6 @@ impl Inspector {
             self.orbit.cut = cut;
             self.redraw(cx);
         }
-    }
-
-    pub(super) fn reset_slice(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.orbit.cut = None;
-        let Some(slider) = &self.slice else {
-            return;
-        };
-        slider.update(cx, |state, cx| {
-            state.set_value(state.max_value(), window, cx)
-        });
     }
 
     fn slice_controls(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {

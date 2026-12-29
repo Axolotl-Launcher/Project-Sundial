@@ -8,9 +8,7 @@ use super::{Inspector, view::PREVIEW_ASPECT};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::{Layout, Part};
 use axlauncher_ui::prelude::*;
-use axlauncher_ui::{
-    ActiveTheme, AnyElement, Context, Label, ListOffset, Window, canvas, div, px, v_flex,
-};
+use axlauncher_ui::{ActiveTheme, AnyElement, Context, Label, Window, canvas, div, v_flex};
 use std::sync::Arc;
 
 /// Reserve room for the actions, view controls and at least one part.
@@ -40,17 +38,6 @@ impl Inspector {
         self.layout = Some(Arc::new(layout));
         self.clear_filter();
         self.reveal_part(self.orbit.focus);
-    }
-
-    pub(super) fn reveal_part(&self, index: Option<usize>) {
-        if self.compact || index.is_none() {
-            self.part_scroll.scroll_to(ListOffset::default());
-        } else if let Some(row) = self.part_order.iter().position(|&id| Some(id) == index) {
-            self.part_scroll.scroll_to(ListOffset {
-                item_ix: row + 1,
-                offset_in_item: px(0.),
-            });
-        }
     }
 
     fn part_caption(&self, layout: &Layout, cx: &Context<'_, Self>) -> AnyElement {

@@ -77,7 +77,7 @@ impl Inspector {
         cx: &mut Context<'_, Self>,
     ) {
         match results {
-            Ok(results) => self.remember(&results),
+            Ok(results) => self.loot.remember(&results),
             Err(error) => tracing::debug!(%error, "Could not preview chest loot"),
         }
         cx.notify();

@@ -3,17 +3,20 @@
 
 //! Structure lookup from a fixed map center, including starts beyond the viewport.
 
-use super::{Chrome, Feature, LANES, Marker, Mode, SeedMap, features};
+use super::{
+    Feature, LANES, Marker, Mode, SeedMap, features,
+    panels::{Nearby, options},
+};
 use crate::picker::{OptionLabel, Picker};
 use axlauncher_core::desktop::{
     data::DataRoot,
     seed_map::{
-        Renderer, World,
-        discovery::{NEARBY_RADII, NearbySearch},
+        InvalidSlice, Region, Renderer, World,
+        discovery::{NEARBY_RADII, NearbySearch, Rect},
     },
 };
 use axlauncher_ui::{
-    App, AppContext, AsyncApp, Context, SelectEvent, SelectState, Task, WeakEntity, Window,
+    App, AppContext, AsyncApp, Context, SelectEvent, SelectState, WeakEntity, Window, px,
 };
 
 #[path = "nearby/bearing.rs"]
@@ -21,88 +24,28 @@ mod bearing;
 #[path = "nearby/view.rs"]
 mod view;
 
-#[derive(Default)]
-pub(super) struct Nearby {
-    pub(super) open: bool,
-    choices: Vec<Feature>,
-    picker: Option<Picker<Feature>>,
-    kind: Option<Feature>,
-    radius: Option<usize>,
-    origin: [i32; 2],
-    hits: Vec<Marker>,
-    preview: Option<Marker>,
-    progress: Option<(usize, usize)>,
-    failed: bool,
-    generation: u64,
-    task: Option<Task<()>>,
-}
-
-impl Chrome {
-    pub(super) fn dismiss_panels(&mut self) {
-        self.settings_open = false;
-        self.layers_open = false;
-        self.nearby.close();
-    }
-}
-
-impl Nearby {
-    fn radius_index(&self) -> usize {
-        self.radius.unwrap_or(1)
-    }
-
-    pub(super) fn close(&mut self) {
-        self.open = false;
-        self.cancel();
-    }
-
-    fn cancel(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
-        self.task = None;
-        self.preview = None;
-    }
-
-    fn hover(&mut self, generation: u64, marker: Marker, over: bool) -> bool {
-        if !self.open || self.generation != generation {
-            return false;
-        }
-        if over && self.hits.contains(&marker) && self.preview != Some(marker) {
-            self.preview = Some(marker);
-            return true;
-        }
-        if !over && self.preview == Some(marker) {
-            self.preview = None;
-            return true;
-        }
-        false
-    }
-
-    fn update(&mut self, generation: u64, query: &NearbySearch, failed: bool) -> bool {
-        if !self.open || self.generation != generation {
-            return false;
-        }
-        self.failed = failed;
-        self.hits = query.hits().to_vec();
-        self.preview = self.preview.filter(|m| self.hits.contains(m));
-        self.progress = (!failed && query.next_region().is_some()).then(|| query.progress());
-        true
-    }
-
-    pub(super) fn refresh_labels(&self, window: &mut Window, cx: &mut App) {
-        let Some(picker) = &self.picker else { return };
-        picker.update(cx, |state, cx| {
-            state.set_items(options(&self.choices, cx), window, cx)
-        });
-    }
-}
-
-fn options(kinds: &[Feature], cx: &App) -> Vec<OptionLabel<Feature>> {
-    kinds
-        .iter()
-        .map(|&k| OptionLabel::new(k, features::label(k, cx)))
-        .collect()
-}
+const WIDTH: f32 = 364.;
 
 impl SeedMap {
+    pub(in crate::seed_map) fn narrow_search(&self) -> bool {
+        let controls = if self.short_map() { 300. } else { 150. };
+        self.camera.bounds.size.width < px(WIDTH + controls)
+    }
+
+    fn nearby_side(&self) -> f32 {
+        if self.narrow_search() {
+            12.
+        } else if self.short_map() {
+            146.
+        } else {
+            68.
+        }
+    }
+
+    fn nearby_inset(&self) -> f32 {
+        WIDTH + self.nearby_side()
+    }
+
     pub(super) fn nearby_choices(&self, cx: &App) -> Vec<Feature> {
         features::choices(self.dimension)
             .iter()
@@ -227,7 +170,7 @@ impl SeedMap {
         state.progress = Some(query.progress());
         let generation = state.generation;
         state.task = Some(cx.spawn(async move |view, cx| {
-            scan(query, root, world, kind, generation, view, cx).await;
+            Self::scan_nearby(query, root, world, kind, generation, view, cx).await;
         }));
     }
 
@@ -254,48 +197,64 @@ impl SeedMap {
         window.focus(&self.focus, cx);
         cx.notify();
     }
-}
 
-/// Yield between worker requests so closing or replacing the query stops the scan.
-async fn scan(
-    mut query: NearbySearch,
-    root: DataRoot,
-    world: World,
-    kind: Feature,
-    generation: u64,
-    view: WeakEntity<SeedMap>,
-    cx: &mut AsyncApp,
-) {
-    let mut shown = 0;
-    while let Some(region) = query.next_region() {
-        let data = root.clone();
-        let bounds = query.bounds();
-        let result = cx
-            .background_spawn(async move {
-                Renderer::acquire(LANES - 1)?
-                    .structures_in(&data, world, region, bounds, &[kind])
-                    .await
-            })
-            .await;
+    /// Yield between worker requests so closing or replacing the query stops the scan.
+    async fn scan_nearby(
+        mut query: NearbySearch,
+        root: DataRoot,
+        world: World,
+        kind: Feature,
+        generation: u64,
+        view: WeakEntity<SeedMap>,
+        cx: &mut AsyncApp,
+    ) {
+        let mut next = query.next_region();
+        while let Some(region) = next {
+            let request = scan_region(root.clone(), world, kind, region, query.bounds());
+            let result = cx.background_spawn(request).await;
+            next = Self::accept_nearby(&view, generation, &mut query, result, cx);
+        }
+    }
+
+    fn accept_nearby(
+        view: &WeakEntity<Self>,
+        generation: u64,
+        query: &mut NearbySearch,
+        result: Result<Vec<Marker>, InvalidSlice>,
+        cx: &mut AsyncApp,
+    ) -> Option<Region> {
+        let shown = query.hits().len();
         let failed = result.is_err();
         match result {
             Ok(markers) => query.accept(&markers),
             Err(error) => tracing::warn!(?error, "Nearby structure query failed"),
         }
         let (done, total) = query.progress();
-        let complete = failed || query.next_region().is_none();
-        if !complete && shown == query.hits().len() && !done.is_multiple_of((total / 20).max(1)) {
-            continue;
+        let next = if failed { None } else { query.next_region() };
+        if next.is_some()
+            && query.hits().len() == shown
+            && !done.is_multiple_of((total / 20).max(1))
+        {
+            return next;
         }
-        shown = query.hits().len();
         let active = view.update(cx, |map, cx| {
             cx.notify();
-            map.chrome.nearby.update(generation, &query, failed)
+            map.chrome.nearby.update(generation, query, failed)
         });
-        if !active.unwrap_or(false) || complete {
-            return;
-        }
+        next.filter(|_| active.unwrap_or(false))
     }
+}
+
+async fn scan_region(
+    root: DataRoot,
+    world: World,
+    kind: Feature,
+    region: Region,
+    bounds: Rect,
+) -> Result<Vec<Marker>, InvalidSlice> {
+    Renderer::acquire(LANES - 1)?
+        .structures_in(&root, world, region, bounds, &[kind])
+        .await
 }
 
 #[cfg(test)]

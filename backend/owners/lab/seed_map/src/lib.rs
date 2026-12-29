@@ -168,6 +168,14 @@ impl World {
         }
     }
 
+    /// Restore a saved world with the current map slice, keeping the supported Y range.
+    pub fn with_elevation(self, elevation: i32) -> Self {
+        Self {
+            elevation: elevation.clamp(-64, 319),
+            ..self
+        }
+    }
+
     pub fn with_layers(self, layers: Layers) -> Self {
         Self { layers, ..self }
     }

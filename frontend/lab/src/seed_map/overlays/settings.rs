@@ -3,7 +3,10 @@
 
 //! A reversible settings flyout that stays inside the visible map.
 
-use super::{EDGE, SeedMap, floating};
+use super::{
+    SeedMap,
+    panels::{EDGE, floating},
+};
 use crate::i18n::tr;
 use axlauncher_core::desktop::seed_map::Dimension;
 use axlauncher_ui::prelude::*;

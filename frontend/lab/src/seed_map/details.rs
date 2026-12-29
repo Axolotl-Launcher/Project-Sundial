@@ -123,11 +123,7 @@ impl SeedMap {
         };
         self.load_items(cx);
         let inputs = self.inspector_inputs(marker, cx);
-        let panel = cx.new(|cx| {
-            let mut panel = Inspector::new(inputs, marker, root, world, cx);
-            panel.area_source = area_source;
-            panel
-        });
+        let panel = cx.new(|cx| Inspector::new(inputs, marker, area_source, root, world, cx));
         self.bind_inspector(panel, window, cx);
     }
 
@@ -218,6 +214,7 @@ impl Inspector {
     fn new(
         inputs: InspectorInputs,
         marker: Marker,
+        area_source: Option<u32>,
         root: DataRoot,
         world: World,
         cx: &mut Context<'_, Self>,
@@ -235,12 +232,13 @@ impl Inspector {
                 .unwrap_or_else(|error| tracing::debug!(%error,"Structure inspector closed"));
         })
         .detach();
-        Self::pending(inputs, marker, Some((root, world)), cx)
+        Self::pending(inputs, marker, area_source, Some((root, world)), cx)
     }
 
     fn pending(
         inputs: InspectorInputs,
         marker: Marker,
+        area_source: Option<u32>,
         source: Option<(DataRoot, World)>,
         cx: &mut Context<'_, Self>,
     ) -> Self {
@@ -248,7 +246,7 @@ impl Inspector {
         Self {
             inputs,
             marker,
-            area_source: None,
+            area_source,
             source,
             tab: Tab::default(),
             capabilities_open: false,
@@ -344,6 +342,16 @@ impl Inspector {
         } else {
             cx.notify();
         }
+    }
+
+    fn reset_slice(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.orbit.cut = None;
+        let Some(slider) = &self.slice else {
+            return;
+        };
+        slider.update(cx, |state, cx| {
+            state.set_value(state.max_value(), window, cx)
+        });
     }
 
     fn set_tab(&mut self, tab: Tab, cx: &mut Context<'_, Self>) {

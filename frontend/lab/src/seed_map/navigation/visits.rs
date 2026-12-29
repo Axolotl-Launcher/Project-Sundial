@@ -173,11 +173,11 @@ impl SeedMap {
         let switched = self.dimension != view.world.dimension();
         if switched {
             self.dimension = view.world.dimension();
-            let mut world = view
+            let world = view
                 .world
                 .with_terrain(self.terrain, self.contours)
+                .with_elevation(self.elevation(self.dimension, cx))
                 .with_layers(features::visible(self.layers, self.dimension));
-            world.elevation = self.elevation(self.dimension, cx);
             self.fit_mode(cx);
             self.apply_world(world, cx);
         }

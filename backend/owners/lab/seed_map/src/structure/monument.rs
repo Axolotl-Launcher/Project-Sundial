@@ -4,27 +4,12 @@
 //! Cutaway of the procedurally generated monument. The worker owns the maze,
 //! room grouping, design choices and decoration.
 
+use super::native::Room;
 use super::{Block, Layout, Native, Part, Piece, Position, jigsaw};
-use serde::Deserialize;
 use std::collections::HashMap;
 
 mod rooms;
 mod shell;
-
-#[derive(Deserialize)]
-pub(super) struct Model {
-    openings: Vec<u8>,
-    rooms: Vec<Room>,
-}
-
-#[derive(Deserialize)]
-struct Room {
-    cell: i8,
-    design: u8,
-    pillar: u8,
-    #[serde(default)]
-    sponges: [u64; 2],
-}
 
 type Color = [u8; 3];
 const BRICK: Color = [93, 179, 163];

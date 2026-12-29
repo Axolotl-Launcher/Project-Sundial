@@ -13,11 +13,32 @@ const fn yes() -> bool {
 }
 
 #[derive(Deserialize)]
+pub(super) struct Monument {
+    pub(super) openings: Vec<u8>,
+    pub(super) rooms: Vec<Room>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Room {
+    pub(super) cell: i8,
+    pub(super) design: u8,
+    pub(super) pillar: u8,
+    #[serde(default)]
+    pub(super) sponges: [u64; 2],
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Enchantment {
+    pub id: String,
+    pub level: u32,
+}
+
+#[derive(Deserialize)]
 pub(crate) struct Native {
     #[serde(default = "yes")]
     pub supported: bool,
     pub pieces: Vec<Piece>,
-    pub(super) monument: Option<super::monument::Model>,
+    pub(super) monument: Option<Monument>,
     #[serde(default)]
     pub variant: Option<Variant>,
     #[serde(default)]
@@ -121,7 +142,7 @@ pub struct FixedItem {
     pub id: String,
     pub count: u32,
     #[serde(default)]
-    pub enchantments: Vec<super::loot::Enchantment>,
+    pub enchantments: Vec<Enchantment>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]

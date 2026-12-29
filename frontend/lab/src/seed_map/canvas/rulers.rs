@@ -199,11 +199,6 @@ impl SeedMap {
         }
     }
 
-    pub(super) fn stop_measuring(&mut self) {
-        self.chrome.measuring = false;
-        self.ruler.clear();
-    }
-
     pub(super) fn measurement(&self) -> Option<[[i32; 2]; 2]> {
         match self.ruler.as_slice() {
             [a, b] => Some([*a, *b]),

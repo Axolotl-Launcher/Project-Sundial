@@ -61,6 +61,55 @@ impl Footprint {
         let span = (self.max[0] - self.min[0]).max(self.max[1] - self.min[1]);
         f64::from(span) >= scale * f64::from(MIN_FOOTPRINT)
     }
+
+    /// Overlapping pieces are ordered smallest first; a repeat click advances to the next.
+    fn next_piece(&self, at: [i32; 2], current: Option<usize>) -> Option<usize> {
+        let mut hits = self
+            .parts
+            .iter()
+            .enumerate()
+            .filter(|(_, part)| !part.is_guide() && covers(part, at))
+            .map(|(index, p)| (index, (p.max[0] - p.min[0] + 1) * (p.max[2] - p.min[2] + 1)))
+            .collect::<Vec<_>>();
+        hits.sort_by_key(|&(index, area)| (area, index));
+        let position = current.and_then(|f| hits.iter().position(|(index, _)| *index == f));
+        let next = position.map_or(0, |p| (p + 1) % hits.len().max(1));
+        hits.get(next).map(|&(index, _)| index)
+    }
+
+    fn paint(&self, camera: Camera, selected: Option<usize>, window: &mut Window) {
+        let others = self
+            .parts
+            .iter()
+            .enumerate()
+            .filter(|(index, part)| Some(*index) != selected && !part.is_guide());
+        for (_, part) in others {
+            Self::paint_piece(camera, part, false, window);
+        }
+        // A roof or the next floor must not cover the active room.
+        if let Some(part) = selected
+            .and_then(|i| self.parts.get(i))
+            .filter(|p| !p.is_guide())
+        {
+            Self::paint_piece(camera, part, true, window);
+        }
+    }
+
+    fn paint_piece(camera: Camera, part: &Part, selected: bool, window: &mut Window) {
+        let rect = Bounds::from_corners(
+            camera.screen([part.min[0], part.min[2]]),
+            camera.screen([part.max[0] + 1, part.max[2] + 1]),
+        );
+        if !rect.intersects(&camera.bounds) {
+            return;
+        }
+        let (color, alpha, line) = piece_style(selected, part.portal);
+        window.paint_quad(
+            fill(rect, rgb(color).opacity(alpha))
+                .border_widths(px(line))
+                .border_color(rgb(color)),
+        );
+    }
 }
 
 impl MapLayouts {
@@ -213,7 +262,7 @@ impl SeedMap {
         let rest = self.ready_layouts().filter(|(m, _)| Some(*m) != selected);
         active.into_iter().chain(rest).find_map(|(marker, layout)| {
             let current = focused.filter(|_| selected == Some(marker));
-            next_piece(&layout.parts, at, current).map(|index| (marker, index))
+            layout.next_piece(at, current).map(|index| (marker, index))
         })
     }
 
@@ -229,41 +278,8 @@ impl SeedMap {
             .filter(|(_, layout)| layout.screen(self.camera).intersects(&self.camera.bounds));
         for (marker, layout) in visible {
             let focus = self.focused_part().filter(|_| Some(marker) == selected);
-            self.paint_pieces(&layout.parts, focus, window);
+            layout.paint(self.camera, focus, window);
         }
-    }
-
-    fn paint_pieces(&self, parts: &[Part], selected: Option<usize>, window: &mut Window) {
-        let others = parts
-            .iter()
-            .enumerate()
-            .filter(|(index, part)| Some(*index) != selected && !part.is_guide());
-        for (_, part) in others {
-            self.paint_piece(part, false, window);
-        }
-        // A roof or the next floor must not cover the active room.
-        if let Some(part) = selected
-            .and_then(|i| parts.get(i))
-            .filter(|p| !p.is_guide())
-        {
-            self.paint_piece(part, true, window);
-        }
-    }
-
-    fn paint_piece(&self, part: &Part, selected: bool, window: &mut Window) {
-        let rect = Bounds::from_corners(
-            self.camera.screen([part.min[0], part.min[2]]),
-            self.camera.screen([part.max[0] + 1, part.max[2] + 1]),
-        );
-        if !rect.intersects(&self.camera.bounds) {
-            return;
-        }
-        let (color, alpha, line) = piece_style(selected, part.portal);
-        window.paint_quad(
-            fill(rect, rgb(color).opacity(alpha))
-                .border_widths(px(line))
-                .border_color(rgb(color)),
-        );
     }
 }
 
@@ -277,20 +293,6 @@ fn piece_style(selected: bool, portal: bool) -> (u32, f32, f32) {
 
 fn covers(part: &axlauncher_core::desktop::seed_map::Part, [x, z]: [i32; 2]) -> bool {
     (part.min[0]..=part.max[0]).contains(&x) && (part.min[2]..=part.max[2]).contains(&z)
-}
-
-/// Overlapping pieces are ordered smallest first; a repeat click advances to the next.
-fn next_piece(parts: &[Part], at: [i32; 2], current: Option<usize>) -> Option<usize> {
-    let mut hits = parts
-        .iter()
-        .enumerate()
-        .filter(|(_, part)| !part.is_guide() && covers(part, at))
-        .map(|(index, p)| (index, (p.max[0] - p.min[0] + 1) * (p.max[2] - p.min[2] + 1)))
-        .collect::<Vec<_>>();
-    hits.sort_by_key(|&(index, area)| (area, index));
-    let position = current.and_then(|f| hits.iter().position(|(index, _)| *index == f));
-    let next = position.map_or(0, |p| (p + 1) % hits.len().max(1));
-    hits.get(next).map(|&(index, _)| index)
 }
 
 #[cfg(test)]

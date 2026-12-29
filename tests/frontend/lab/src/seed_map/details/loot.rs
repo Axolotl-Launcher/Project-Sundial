@@ -127,7 +127,8 @@ fn searching_copied_rows_uses_their_original_inventory_ids() -> gpui::Result<()>
     draw(&mut window);
     window.update(|window, cx| {
         panel.update(cx, |view, cx| {
-            view.remember(&[(34, sample("coal")), (17, sample("minecraft:diamond"))]);
+            view.loot
+                .remember(&[(34, sample("coal")), (17, sample("minecraft:diamond"))]);
             view.set_tab(Tab::Loot, cx);
         });
         let field = panel.read(cx).loot.filter.field.clone().unwrap();
@@ -173,7 +174,8 @@ fn opening_loot_before_the_layout_arrives_then_filtering_rare_gravel() -> gpui::
         panel.update(cx, |view, cx| {
             view.layout = None;
             view.loot = LootPanel::default();
-            view.remember(&[(34, sample("coal")), (17, sample("music_disc_relic"))]);
+            view.loot
+                .remember(&[(34, sample("coal")), (17, sample("music_disc_relic"))]);
             view.set_tab(Tab::Loot, cx);
             assert!(!view.loot.loaded());
             view.loaded(Ok(archaeology()), cx);

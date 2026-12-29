@@ -146,11 +146,6 @@ fn heights(world: World) -> [i32; 2] {
 }
 
 impl SeedMap {
-    /// Whether the split shows a side pane: structure details or area analysis.
-    pub(super) fn side_open(&self) -> bool {
-        self.details.is_some() || self.area.panel.is_some()
-    }
-
     fn analysis_scope(&self, cx: &axlauncher_ui::App) -> Option<Scope> {
         let (root, world) = (self.root.clone()?, self.world?);
         let minerals = if world.version_code() >= ORE_MIN_VERSION {
@@ -215,12 +210,6 @@ impl SeedMap {
                 cx.notify();
             }
         }
-    }
-
-    /// Clears the selection and its pane when the world it analyzed changes.
-    pub(super) fn close_analysis(&mut self) {
-        self.area.selected = None;
-        self.area.panel = None;
     }
 
     pub(super) fn cancel_analysis(&self, cx: &mut Context<'_, Self>) {

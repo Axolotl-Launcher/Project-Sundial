@@ -6,34 +6,21 @@
 use super::{
     SeedMap,
     camera::{MAX_SCALE, MIN_SCALE},
+    panels::{EDGE, floating},
 };
 use crate::i18n::tr;
-mod settings;
 mod status;
 use axlauncher_core::desktop::seed_map::Dimension;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Button, Context, DesignIcon, Disableable, Div, IconName,
-    SurfaceLevels, Window, div, h_flex, px, secondary_button, square_icon_button, tonal_button,
+    ActiveTheme, AnyElement, Button, Context, DesignIcon, Disableable, Div, IconName, Window, div,
+    h_flex, px, secondary_button, square_icon_button, tonal_button,
 };
 
 /// Stacks start below the coordinate ruler, matching the original 2.5rem inset.
 const STACK_TOP: f32 = 40.;
-const EDGE: f32 = 12.;
 /// Bottom-bar actions share one width so the bar reads as a single toolbar.
 const ACTION_WIDTH: f32 = 116.;
-
-fn floating(cx: &axlauncher_ui::App) -> Div {
-    let surfaces = SurfaceLevels::current(cx);
-    div()
-        .absolute()
-        .border_1()
-        .border_color(surfaces.border)
-        .rounded_md()
-        .bg(surfaces.raised)
-        .shadow(surfaces.float_shadow(cx))
-        .occlude()
-}
 
 /// Centers a status chip horizontally at the top of the map, like `translateX(-50%)`.
 pub(super) fn top_center(chip: Div) -> AnyElement {
@@ -49,17 +36,6 @@ pub(super) fn top_center(chip: Div) -> AnyElement {
 }
 
 impl SeedMap {
-    pub(super) fn short_map(&self) -> bool {
-        self.camera.bounds.size.height < px(270.)
-    }
-
-    pub(super) fn show_bottom_bar(&self) -> bool {
-        !self.short_map()
-            || !(self.chrome.settings_open
-                || self.chrome.nearby.open
-                || self.popup_anchor().is_some())
-    }
-
     fn controls_stack(&self, cx: &axlauncher_ui::App) -> Div {
         let short = self.short_map();
         floating(cx)

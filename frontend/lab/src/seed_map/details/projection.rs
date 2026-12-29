@@ -133,6 +133,10 @@ pub(super) fn axes([yaw, pitch]: [f32; 2]) -> [Vec3; 3] {
 }
 
 impl Projection {
+    fn looking_down(&self) -> bool {
+        self.axes[1][2] > 0.
+    }
+
     fn new(layout: &Layout, orbit: Orbit) -> Self {
         let (frame, view) = if orbit.plan {
             let plan = [[1., 0., 0.], [0., 0., 1.], [0., 1., 0.]];
@@ -374,7 +378,7 @@ pub(super) fn render(layout: &Layout, orbit: Orbit) -> Preview {
             })
             .collect::<Vec<_>>();
         // Layout cells arrive in ascending world Y. Looking down, visit the roof first.
-        surface.reversed = surface.projection.axes[1][2] > 0.;
+        surface.reversed = surface.projection.looking_down();
         voxels::paint(&mut surface, &mut blocks);
     }
     let hits = pins(layout, orbit)

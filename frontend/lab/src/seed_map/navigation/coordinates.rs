@@ -88,17 +88,6 @@ impl SeedMap {
         cx.notify();
     }
 
-    pub(super) fn set_coordinates(
-        &self,
-        at: [i32; 2],
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        for (input, value) in self.coordinates.iter().zip(at) {
-            write_axis(input, value, window, cx);
-        }
-    }
-
     pub(super) fn request(&self, cx: &App) -> Result<(World, [i32; 2]), InvalidSlice> {
         let [x, z] = self
             .coordinates
@@ -143,13 +132,6 @@ impl SeedMap {
             self.sync_center(window, cx);
             self.refresh(cx);
         }
-    }
-}
-
-fn write_axis(input: &Entity<InputState>, value: i32, window: &mut Window, cx: &mut App) {
-    let text = value.to_string();
-    if input.read(cx).value().as_ref() != text {
-        input.update(cx, |field, cx| field.set_value(text, window, cx));
     }
 }
 

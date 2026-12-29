@@ -145,6 +145,16 @@ fn overgrown(piece: &Piece, [x, y, z]: Position) -> bool {
     u16::try_from(index).is_ok_and(|i| piece.overgrowth.binary_search(&i).is_ok())
 }
 
+impl Pack {
+    fn template(&self, name: &str, version: i32) -> Option<&Snapshot> {
+        self.templates
+            .get(name)?
+            .iter()
+            .rev()
+            .find(|model| model.since <= version)
+    }
+}
+
 fn place(
     scene: &mut Scene,
     pack: &Pack,
@@ -152,11 +162,7 @@ fn place(
     name: &str,
     version: i32,
 ) -> Result<(), String> {
-    let Some(model) = pack
-        .templates
-        .get(name)
-        .and_then(|versions| versions.iter().rev().find(|model| model.since <= version))
-    else {
+    let Some(model) = pack.template(name, version) else {
         scene.missing = true;
         return Ok(());
     };

@@ -9,7 +9,7 @@ use axlauncher_core::desktop::seed_map::{
     Feature, Layout,
     structure::{Insight, LandmarkKind, MansionPart, PieceInfo},
 };
-use axlauncher_ui::{AnyElement, App, Context, IntoElement, QuietTabs};
+use axlauncher_ui::{AnyElement, App, Context, IntoElement, ListOffset, QuietTabs, px};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Group {
@@ -141,6 +141,17 @@ pub(super) fn facts(kind: Feature, insight: &Insight, cx: &App) -> Vec<String> {
 }
 
 impl Inspector {
+    pub(super) fn reveal_part(&self, index: Option<usize>) {
+        if self.compact || index.is_none() {
+            self.part_scroll.scroll_to(ListOffset::default());
+        } else if let Some(row) = self.part_order.iter().position(|&id| Some(id) == index) {
+            self.part_scroll.scroll_to(ListOffset {
+                item_ix: row + 1,
+                offset_in_item: px(0.),
+            });
+        }
+    }
+
     pub(super) fn clear_filter(&mut self) {
         self.filter = RoomFilter::default();
         self.filter_parts();

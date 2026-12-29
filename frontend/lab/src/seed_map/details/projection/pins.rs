@@ -112,6 +112,12 @@ fn container_pins(layout: &Layout, orbit: Orbit) -> Vec<Pin> {
     points
 }
 
+impl Projection {
+    fn center_block(&self, at: [i32; 3]) -> [f64; 3] {
+        std::array::from_fn(|i| f64::from(at[i]) + 0.5 - self.center[i])
+    }
+}
+
 /// Move the pivot to the block under the pin in both projections. Leave
 /// compatible slices, room isolation and the user's view settings alone.
 pub(in crate::seed_map::details) fn locate_container(
@@ -137,7 +143,7 @@ pub(in crate::seed_map::details) fn locate_container(
         .find(|pin| pin.selected)?;
     orbit.pan = [0.; 3];
     let projection = Projection::new(layout, orbit);
-    orbit.pan = std::array::from_fn(|i| f64::from(pin.at[i]) + 0.5 - projection.center[i]);
+    orbit.pan = projection.center_block(pin.at);
     Some((orbit, piece))
 }
 

@@ -3,12 +3,12 @@
 
 //! The map canvas element, its input wiring and marker hit testing.
 
-use super::{Camera, SeedMap};
+use super::{Camera, SeedMap, camera::capture_motion};
 
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    App, Bounds, Context, CursorStyle, DispatchPhase, IntoElement, MouseButton, MouseMoveEvent,
-    NavigationDirection, Pixels, Window, canvas, div,
+    App, Bounds, Context, CursorStyle, IntoElement, MouseButton, NavigationDirection, Pixels,
+    Window, canvas, div,
 };
 
 impl SeedMap {
@@ -91,16 +91,4 @@ fn resize_if_needed(
     if camera.bounds != area || camera.density != window.scale_factor() {
         window.defer(cx, move |window, cx| resize(&area, window, cx));
     }
-}
-
-pub(super) fn capture_motion(
-    area: Bounds<Pixels>,
-    window: &mut Window,
-    drag: impl Fn(&MouseMoveEvent, &mut Window, &mut App) + 'static,
-) {
-    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-        if phase == DispatchPhase::Capture && !area.contains(&event.position) {
-            drag(event, window, cx);
-        }
-    });
 }

@@ -4,6 +4,7 @@
 //! Roll inventories using the placement seeds returned by the worker.
 
 use super::Container;
+pub use super::native::Enchantment;
 use crate::{DataDir, Marker, Renderer, World};
 use serde::{Deserialize, Serialize};
 
@@ -27,12 +28,6 @@ pub struct LootItem {
     pub effect: Option<String>,
     #[serde(default)]
     pub duration: Option<u32>,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Enchantment {
-    pub id: String,
-    pub level: u32,
 }
 
 impl LootItem {

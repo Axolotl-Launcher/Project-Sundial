@@ -335,18 +335,6 @@ impl SeedMap {
         cx.notify();
     }
 
-    pub(super) fn popup_anchor(&self) -> Option<([i32; 2], Point<Pixels>)> {
-        let at = self.pin.filter(|_| {
-            self.details.is_none() && !self.chrome.settings_open && !self.chrome.nearby.open
-        })?;
-        let screen = self.camera.screen(at);
-        self.camera
-            .bounds
-            .dilate(px(12.))
-            .contains(&screen)
-            .then_some((at, screen))
-    }
-
     pub(super) fn selection_popup(
         &self,
         window: &mut axlauncher_ui::Window,

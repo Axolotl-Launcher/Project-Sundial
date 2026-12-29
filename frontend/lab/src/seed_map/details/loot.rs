@@ -44,6 +44,13 @@ pub(super) struct LootPanel {
 }
 
 impl LootPanel {
+    fn remember(&mut self, results: &[(u32, Loot)]) {
+        for (id, loot) in results {
+            make_room(&mut self.cache, *id);
+            self.cache.insert(*id, loot.clone());
+        }
+    }
+
     fn cancel_loading(&mut self) {
         self.generation += 1;
         self.job = None;
@@ -330,7 +337,7 @@ impl Inspector {
                 return;
             }
         };
-        self.remember(&results);
+        self.loot.remember(&results);
         self.loot.shown = Some(if all {
             combine(&results)
         } else {
@@ -345,13 +352,6 @@ impl Inspector {
             }
         });
         self.filter_loot(cx);
-    }
-
-    fn remember(&mut self, results: &[(u32, Loot)]) {
-        for (id, loot) in results {
-            make_room(&mut self.loot.cache, *id);
-            self.loot.cache.insert(*id, loot.clone());
-        }
     }
 
     fn copy_loot(&mut self, cx: &mut Context<'_, Self>) {

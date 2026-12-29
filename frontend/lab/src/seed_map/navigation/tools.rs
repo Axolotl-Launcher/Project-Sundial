@@ -234,14 +234,6 @@ impl SeedMap {
         self.refresh(cx);
     }
 
-    pub(super) fn clear_selection(&mut self) {
-        self.pin = None;
-        self.drafting = false;
-        self.details = None;
-        self.part_focus = None;
-        self.pick = super::Pick::Point;
-    }
-
     /// A linked pin survives a dimension change as a point, never as the old structure.
     pub(super) fn reconcile_selection(&mut self, world: World) {
         let same_generator = self.world.is_some_and(|old| old.same_ores(world));

@@ -5,7 +5,10 @@
 
 use super::SeedMap;
 use axlauncher_core::desktop::seed_map::{Region, TILE_SIZE, WORLD_LIMIT};
-use axlauncher_ui::{Bounds, Context, Pixels, Point, Window, point, px, size};
+use axlauncher_ui::{
+    App, Bounds, Context, DispatchPhase, Entity, InputState, MouseMoveEvent, Pixels, Point, Window,
+    point, px, size,
+};
 
 pub(super) const MIN_SCALE: f64 = 1. / 16.;
 pub(super) const MAX_SCALE: f64 = 256.;
@@ -121,8 +124,38 @@ impl Camera {
     }
 }
 impl SeedMap {
+    pub(super) fn set_coordinates(
+        &self,
+        at: [i32; 2],
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        for (input, value) in self.coordinates.iter().zip(at) {
+            write_axis(input, value, window, cx);
+        }
+    }
+
     pub(super) fn sync_center(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
         self.destination = None;
         self.set_coordinates(self.camera.center.map(|n| n.round() as i32), window, cx);
     }
+}
+
+fn write_axis(input: &Entity<InputState>, value: i32, window: &mut Window, cx: &mut App) {
+    let text = value.to_string();
+    if input.read(cx).value().as_ref() != text {
+        input.update(cx, |field, cx| field.set_value(text, window, cx));
+    }
+}
+
+pub(super) fn capture_motion(
+    area: Bounds<Pixels>,
+    window: &mut Window,
+    drag: impl Fn(&MouseMoveEvent, &mut Window, &mut App) + 'static,
+) {
+    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+        if phase == DispatchPhase::Capture && !area.contains(&event.position) {
+            drag(event, window, cx);
+        }
+    });
 }

@@ -41,7 +41,7 @@ fn inspector_draws_both_modes_without_moving_the_map_and_closes() -> gpui::Resul
     };
     let panel = window.update(|window, cx| {
         let inputs = lab.update(cx, |map, cx| map.inspector_inputs(marker, cx));
-        let panel = cx.new(|cx| Inspector::pending(inputs, marker, None, cx));
+        let panel = cx.new(|cx| Inspector::pending(inputs, marker, None, None, cx));
         lab.update(cx, |map, cx| {
             map.bind_inspector(panel.clone(), window, cx);
             cx.notify();
@@ -147,8 +147,7 @@ pub(super) fn source_window(
             };
             let inputs = map.update(cx, |map, cx| map.inspector_inputs(marker, cx));
             cx.new(|cx| {
-                let mut panel = Inspector::pending(inputs, marker, None, cx);
-                panel.area_source = area_source;
+                let mut panel = Inspector::pending(inputs, marker, area_source, None, cx);
                 panel.orbit.plan = true;
                 panel.focus_quietly(initial_focus, window, cx);
                 panel.loaded(Ok(layout), cx);

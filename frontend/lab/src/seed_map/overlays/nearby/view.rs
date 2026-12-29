@@ -3,7 +3,7 @@
 
 //! Radius and structure controls stay in reach above the nearest confirmed starts.
 
-use super::{Marker, NEARBY_RADII, Nearby, SeedMap, bearing::Bearing};
+use super::{Marker, NEARBY_RADII, Nearby, SeedMap, WIDTH, bearing::Bearing};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
@@ -11,8 +11,6 @@ use axlauncher_ui::{
     ProgressState, QuietTabs, Window, compact_select, div, h_flex, motion, px, quiet_progress,
     secondary_button, skeleton_block, square_icon_button, v_flex,
 };
-
-const WIDTH: f32 = 364.;
 
 impl Nearby {
     fn distance(&self, [x, z]: [i32; 2], cx: &App) -> String {
@@ -23,25 +21,6 @@ impl Nearby {
 }
 
 impl SeedMap {
-    pub(in crate::seed_map) fn narrow_search(&self) -> bool {
-        let controls = if self.short_map() { 300. } else { 150. };
-        self.camera.bounds.size.width < px(WIDTH + controls)
-    }
-
-    fn nearby_side(&self) -> f32 {
-        if self.narrow_search() {
-            12.
-        } else if self.short_map() {
-            146.
-        } else {
-            68.
-        }
-    }
-
-    pub(super) fn nearby_inset(&self) -> f32 {
-        WIDTH + self.nearby_side()
-    }
-
     fn nearby_heading(&self, cx: &Context<'_, Self>) -> AnyElement {
         let [x, z] = self.chrome.nearby.origin;
         let refresh = square_icon_button(
