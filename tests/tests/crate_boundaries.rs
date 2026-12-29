@@ -67,6 +67,7 @@ fn provider_contract(package: &str) -> bool {
 
 fn core_system(directory: &Path) -> bool {
     directory == Path::new("backend/workers/host")
+        || directory == Path::new("backend/owners/lab/recipe")
         || directory == Path::new("backend/owners/lab/schematic")
         || directory == Path::new("backend/owners/lab/seed_map")
         || directory.parent().is_some_and(|parent| {
@@ -145,7 +146,11 @@ fn core_edge(owner: &str, dependency: &str, target_dir: &Path) -> bool {
         "axlauncher_lab" | "axlauncher_frontend" => {
             matches!(
                 dependency,
-                "axlauncher_ui" | "axlauncher_core" | "axlauncher_i18n" | "axlauncher_render"
+                "axlauncher_ui"
+                    | "axlauncher_core"
+                    | "axlauncher_i18n"
+                    | "axlauncher_render"
+                    | "axlauncher_recipe"
             ) || (owner == "axlauncher_frontend"
                 && matches!(dependency, "axlauncher_content_render" | "axlauncher_lab"))
         }
@@ -220,6 +225,7 @@ fn implementation_edge(owner: &str, dependency: &str) -> bool {
             )
         }
         "axlauncher_observability" => matches!(owner, "axlauncher_network" | "axlauncher_worker"),
+        "axlauncher_recipe" => matches!(owner, "axlauncher_state"),
         _ => false,
     }
 }
@@ -244,10 +250,16 @@ fn dependency_allowed(owner: &str, name: &str, directory: Option<&Path>) -> bool
     if name == "axlauncher_attributes" {
         return owner != "axlauncher_attributes";
     }
+    if name == "axlauncher_recipe" {
+        return matches!(
+            owner,
+            "axlauncher_core" | "axlauncher_state" | "axlauncher_lab"
+        );
+    }
     if name == "axlauncher_lab_minecraft" {
         return matches!(
             owner,
-            "axlauncher_core" | "axlauncher_storage" | "axlauncher_lab"
+            "axlauncher_core" | "axlauncher_storage" | "axlauncher_lab" | "axlauncher_recipe"
         );
     }
     if name == "axlauncher_event" {

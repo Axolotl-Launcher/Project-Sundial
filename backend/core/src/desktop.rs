@@ -70,6 +70,7 @@ pub mod launching;
 pub mod loader_support;
 #[path = "desktop/modpacks/service.rs"]
 pub mod modpacks;
+pub mod recipe_generator;
 #[path = "desktop/launching/rooms.rs"]
 pub mod rooms;
 #[path = "desktop/workspace_relocation.rs"]

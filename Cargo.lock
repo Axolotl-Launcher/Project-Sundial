@@ -914,6 +914,7 @@ dependencies = [
  "axlauncher_network",
  "axlauncher_network_spi",
  "axlauncher_observability",
+ "axlauncher_recipe",
  "axlauncher_scheduler_backend",
  "axlauncher_schematic",
  "axlauncher_seed_map",
@@ -1520,6 +1521,7 @@ version = "0.1.0"
 dependencies = [
  "axlauncher_attributes",
  "axlauncher_domain",
+ "axlauncher_recipe",
  "axlauncher_storage",
  "dunce",
  "serde",
