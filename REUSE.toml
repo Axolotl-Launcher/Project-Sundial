@@ -2,6 +2,13 @@
 #
 # Most files carry their own SPDX tags. This file covers exceptions such as
 # the root README, generated lockfiles, and formats without comment syntax.
+# LicenseRef identifiers cover third-party material the repository does not
+# license itself; each has a matching text in LICENSES/:
+# - LicenseRef-Catalog-Marks: Modrinth, CurseForge and BBSMC marks.
+# - LicenseRef-Loader-Marks: Fabric, Forge and NeoForge marks.
+# - LicenseRef-MCMod-Data: MCMod.cn name data.
+# - LicenseRef-Minecraft-Resources: Mojang Studios / Microsoft game assets.
+# - LicenseRef-Third-Party-Assets: provider artwork and other third-party assets.
 
 version = 1
 

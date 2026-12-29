@@ -25,7 +25,6 @@ impl SelectItem for LanguageOption {
         match self.0 {
             LauncherLanguage::English => "English",
             LauncherLanguage::SimplifiedChinese => "简体中文",
-            LauncherLanguage::TraditionalChinese => "繁體中文",
         }
         .into()
     }
@@ -35,10 +34,9 @@ impl SelectItem for LanguageOption {
     }
 }
 
-const OPTIONS: [LanguageOption; 3] = [
+const OPTIONS: [LanguageOption; 2] = [
     LanguageOption(LauncherLanguage::English),
     LanguageOption(LauncherLanguage::SimplifiedChinese),
-    LanguageOption(LauncherLanguage::TraditionalChinese),
 ];
 
 pub(in crate::panel) type LanguagePicker = Entity<SelectState<Vec<LanguageOption>>>;

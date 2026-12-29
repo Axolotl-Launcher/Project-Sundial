@@ -13,8 +13,8 @@ use crate::{DownloadJob, blocking::blocking, profile::LARGE};
 use axlauncher_storage::DataDir;
 use std::fs::File;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-const CHECKPOINT_BYTES: u64 = 4 * 1024 * 1024;
-const CHECKPOINT_TIME: Duration = Duration::from_secs(2);
+pub(crate) const CHECKPOINT_BYTES: u64 = 4 * 1024 * 1024;
+pub(crate) const CHECKPOINT_TIME: Duration = Duration::from_secs(2);
 
 pub(crate) fn identity(size: u64, sha1: &str) -> io::Result<Option<PartialIdentity>> {
     if size < LARGE {
