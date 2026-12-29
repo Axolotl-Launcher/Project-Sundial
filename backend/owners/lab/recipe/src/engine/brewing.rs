@@ -111,3 +111,7 @@ pub(super) fn build(
     map.insert("output".to_string(), output);
     Ok(map)
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/backend/owners/lab/recipe/src/engine/brewing.rs"]
+mod tests;

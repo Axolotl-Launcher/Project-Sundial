@@ -7,8 +7,8 @@ use super::*;
 use axlauncher_recipe::{ResolvedRecipeNaming, resolve_recipe_names};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, FontWeight, IconName, IntoElement, Label, ScrollableElement,
-    SurfaceLevels, div, h_flex, px, square_icon_button, v_flex,
+    ActiveTheme, AnyElement, FontWeight, IconName, IntoElement, Label, SurfaceLevels, div, h_flex,
+    px, square_icon_button, v_flex,
 };
 use std::collections::HashMap;
 
@@ -36,15 +36,10 @@ impl RecipeGenerator {
             .p_2()
             .gap_2()
             .child(self.sidebar_heading(cx))
-            .child(
-                v_flex()
-                    .id("recipe-list")
-                    .flex_1()
-                    .min_h_0()
-                    .gap_1()
-                    .overflow_y_scrollbar()
-                    .children(rows),
-            )
+            .child(div().flex_1().min_h_0().child(axlauncher_ui::page_scroll(
+                "recipe-list",
+                v_flex().gap_1().children(rows),
+            )))
             .into_any_element()
     }
 

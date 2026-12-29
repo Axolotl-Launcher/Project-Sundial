@@ -4029,13 +4029,6 @@ value = "0.9"
 summary = "Slot icon side relative to its layout box on the recipe stage."
 
 [[parameter]]
-name = "JSON_MAX_HEIGHT"
-owner = "frontend/lab/src/recipe_generator/view.rs"
-kind = "number"
-value = "240."
-summary = "Scrollable height of the recipe JSON output panel."
-
-[[parameter]]
 name = "LOOT_MAX_CHUNKS"
 owner = "frontend/lab/src/seed_map/analysis.rs"
 kind = "number"

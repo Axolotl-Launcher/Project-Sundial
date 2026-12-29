@@ -22,8 +22,10 @@ fn missing_document_loads_the_default_project() {
 #[test]
 fn saved_project_round_trips_through_the_document() {
     let (_root, data) = data_dir();
-    let mut project = RecipeProject::default();
-    project.selected_version = "26.3".to_string();
+    let mut project = RecipeProject {
+        selected_version: "26.3".to_string(),
+        ..RecipeProject::default()
+    };
     project.recipes[0].recipe_type = RecipeType::Smelting;
     project.recipes[0].slots.insert(
         RecipeSlot::CookingIngredient,

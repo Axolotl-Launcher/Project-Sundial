@@ -9,12 +9,11 @@ use axlauncher_recipe::default_cooking_time;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Div, FontWeight, IntoElement, Label, NotificationType, PageLayout,
-    Render, ScrollableElement, SurfaceLevels, WindowExt, compact_select, div, h_flex,
-    primary_button, px, quiet_toast, secondary_button, v_flex,
+    Render, SurfaceLevels, WindowExt, compact_select, div, h_flex, primary_button, px, quiet_toast,
+    secondary_button, v_flex,
 };
 
 const PALETTE_WIDTH: f32 = 300.;
-const JSON_MAX_HEIGHT: f32 = 240.;
 
 impl RecipeGenerator {
     fn sync_if_pending(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -175,16 +174,16 @@ impl RecipeGenerator {
     }
 
     fn editor(&self, cx: &Context<'_, Self>) -> AnyElement {
-        v_flex()
-            .id("recipe-editor")
+        let content = v_flex()
+            .gap_3()
+            .child(self.options_section(cx))
+            .child(self.stage_section(cx))
+            .child(self.json_section(cx));
+        div()
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .gap_3()
-            .overflow_y_scrollbar()
-            .child(self.options_section(cx))
-            .child(self.stage_section(cx))
-            .child(self.json_section(cx))
+            .child(axlauncher_ui::page_scroll("recipe-editor", content))
             .into_any_element()
     }
 
@@ -273,16 +272,7 @@ impl RecipeGenerator {
                     .text_sm()
                     .font_weight(FontWeight::BOLD),
             )
-            .child(
-                div()
-                    .id("recipe-json")
-                    .max_h(px(JSON_MAX_HEIGHT))
-                    .overflow_y_scrollbar()
-                    .p_3()
-                    .rounded_md()
-                    .bg(levels.raised)
-                    .child(body),
-            )
+            .child(div().p_3().rounded_md().bg(levels.raised).child(body))
             .into_any_element()
     }
 

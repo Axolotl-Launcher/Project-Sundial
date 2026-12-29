@@ -72,7 +72,6 @@ impl RecipeGenerator {
             .relative()
             .w_full()
             .aspect_ratio(RECIPE_IMAGE_WIDTH as f32 / RECIPE_IMAGE_HEIGHT as f32)
-            .overflow_hidden()
             .rounded_lg()
             .cursor_pointer()
             .on_mouse_down(MouseButton::Left, cx.listener(Self::stage_down))

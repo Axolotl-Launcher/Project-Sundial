@@ -9,6 +9,7 @@ mod drag;
 mod export;
 mod icons;
 mod inputs;
+mod mutations;
 mod options;
 mod paint;
 mod palette;

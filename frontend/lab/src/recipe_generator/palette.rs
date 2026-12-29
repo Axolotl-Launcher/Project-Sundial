@@ -8,8 +8,7 @@ use axlauncher_recipe::{RecipeType, SlotValue};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, ElementId, FontWeight, IntoElement, Label, NotificationType,
-    RenderImage, ScrollableElement, SurfaceLevels, WindowExt, div, h_flex, img, px, quiet_toast,
-    search_input, v_flex,
+    RenderImage, SurfaceLevels, WindowExt, div, h_flex, img, px, quiet_toast, search_input, v_flex,
 };
 
 /// Upper bound of palette rows rendered at once; search narrows the rest.
@@ -48,15 +47,10 @@ impl RecipeGenerator {
             .gap_2()
             .child(tabs)
             .child(search)
-            .child(
-                v_flex()
-                    .id("recipe-palette")
-                    .flex_1()
-                    .min_h_0()
-                    .gap_1()
-                    .overflow_y_scrollbar()
-                    .child(content),
-            )
+            .child(div().flex_1().min_h_0().child(axlauncher_ui::page_scroll(
+                "recipe-palette",
+                v_flex().gap_1().child(content),
+            )))
             .into_any_element()
     }
 
