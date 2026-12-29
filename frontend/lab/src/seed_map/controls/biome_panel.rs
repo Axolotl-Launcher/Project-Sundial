@@ -15,9 +15,9 @@ use super::{
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, Context, DesignIcon, IconName, Label, QuietSwitch,
-    ScrollableElement, SurfaceLevels, Window, div, h_flex, px, quiet_popover_at, quiet_tooltip,
-    secondary_button, square_icon_button, text_input, v_flex,
+    ActiveTheme, Anchor, AnyElement, CheckboxState, Context, DesignIcon, IconName, Label,
+    QuietSwitch, ScrollableElement, SurfaceLevels, Window, div, h_flex, img, px, quiet_checkbox,
+    quiet_popover_at, quiet_tooltip, secondary_button, square_icon_button, text_input, v_flex,
 };
 use std::collections::BTreeSet;
 
@@ -27,6 +27,16 @@ pub(super) struct Highlight {
     pub enabled: bool,
     pub selected: BTreeSet<u8>,
     pub open_groups: BTreeSet<usize>,
+}
+
+impl Highlight {
+    fn checkbox(&self, id: u8) -> CheckboxState {
+        if self.selected.contains(&id) {
+            CheckboxState::Checked
+        } else {
+            CheckboxState::Unchecked
+        }
+    }
 }
 
 fn matching(category: Category, query: &str, cx: &axlauncher_ui::App) -> Vec<Biome> {
@@ -82,30 +92,6 @@ impl SeedMap {
             Bulk::Invert => *selected = all.difference(selected).copied().collect(),
         }
         self.highlight.enabled = !self.highlight.selected.is_empty();
-        self.apply_tint(cx);
-    }
-
-    fn pick_biome(
-        &mut self,
-        id: u8,
-        home: super::Dimension,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        let added = self.highlight.selected.insert(id);
-        if !added {
-            self.highlight.selected.remove(&id);
-        }
-        self.highlight.enabled = !self.highlight.selected.is_empty();
-        let home = self
-            .packs
-            .active
-            .as_ref()
-            .and_then(|p| p.home(id, self.dimension))
-            .unwrap_or(home);
-        if added && home != self.dimension {
-            self.select_dimension(home, window, cx);
-        }
         self.apply_tint(cx);
     }
 
@@ -332,10 +318,63 @@ impl SeedMap {
         group.into_any_element()
     }
 
+    fn biome_grid(
+        &self,
+        members: &[Biome],
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let mut grid = div().grid().grid_cols(2).gap(px(7.)).px_2().pb_2();
+        for &biome in members {
+            grid = grid.child(self.biome_option(biome, window, cx));
+        }
+        grid.into_any_element()
+    }
+
     fn toggle_group(&mut self, index: usize, cx: &mut Context<'_, Self>) {
         if !self.highlight.open_groups.remove(&index) {
             self.highlight.open_groups.insert(index);
         }
         cx.notify();
+    }
+
+    fn biome_option(
+        &self,
+        biome: Biome,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let state = self.highlight.checkbox(biome.id);
+        let pick = cx.listener(move |this, _: &(), window, cx| {
+            this.pick_biome(biome.id, biome.category.dimension(), window, cx)
+        });
+        let art = self.icons.biome(biome.id);
+        h_flex()
+            .id(("map-biome-option", usize::from(biome.id)))
+            .gap_2()
+            .min_w_0()
+            .child(
+                div()
+                    .size(px(22.))
+                    .flex_shrink_0()
+                    .rounded_sm()
+                    .border_1()
+                    .border_color(axlauncher_ui::rgb(biome.color))
+                    .when_some(art, |frame, art| {
+                        frame.child(img(art).size_full().rounded_sm())
+                    }),
+            )
+            .child(
+                quiet_checkbox(
+                    ("map-biome", usize::from(biome.id)),
+                    tr(cx, biome.key),
+                    state,
+                    false,
+                    window,
+                    cx,
+                )
+                .on_change(move |_, _, window, cx| pick(&(), window, cx)),
+            )
+            .into_any_element()
     }
 }

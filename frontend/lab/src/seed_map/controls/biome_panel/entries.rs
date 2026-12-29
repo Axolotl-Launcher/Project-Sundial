@@ -1,72 +1,39 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Biome picker rows for vanilla artwork and namespaced data pack IDs.
+//! Resolve the dimension for a selection and show extra biomes by registry ID.
 
-use super::{Biome, SeedMap};
+use super::{super::Dimension, SeedMap};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    AnyElement, CheckboxState, Context, FontWeight, Label, Window, div, h_flex, img, px,
-    quiet_checkbox, quiet_row_checkbox, quiet_tooltip, rgb, v_flex,
+    AnyElement, Context, FontWeight, Label, Window, div, h_flex, px, quiet_row_checkbox,
+    quiet_tooltip, rgb, v_flex,
 };
 
 impl SeedMap {
-    pub(super) fn biome_grid(
-        &self,
-        members: &[Biome],
+    pub(super) fn pick_biome(
+        &mut self,
+        id: u8,
+        home: Dimension,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
-        let mut grid = div().grid().grid_cols(2).gap(px(7.)).px_2().pb_2();
-        for &biome in members {
-            grid = grid.child(self.biome_option(biome, window, cx));
+    ) {
+        let added = self.highlight.selected.insert(id);
+        if !added {
+            self.highlight.selected.remove(&id);
         }
-        grid.into_any_element()
-    }
-
-    fn biome_option(
-        &self,
-        biome: Biome,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) -> AnyElement {
-        let state = if self.highlight.selected.contains(&biome.id) {
-            CheckboxState::Checked
-        } else {
-            CheckboxState::Unchecked
-        };
-        let pick = cx.listener(move |this, _: &(), window, cx| {
-            this.pick_biome(biome.id, biome.category.dimension(), window, cx)
-        });
-        let art = self.icons.biome(biome.id);
-        h_flex()
-            .id(("map-biome-option", usize::from(biome.id)))
-            .gap_2()
-            .min_w_0()
-            .child(
-                div()
-                    .size(px(22.))
-                    .flex_shrink_0()
-                    .rounded_sm()
-                    .border_1()
-                    .border_color(rgb(biome.color))
-                    .when_some(art, |frame, art| {
-                        frame.child(img(art).size_full().rounded_sm())
-                    }),
-            )
-            .child(
-                quiet_checkbox(
-                    ("map-biome", usize::from(biome.id)),
-                    tr(cx, biome.key),
-                    state,
-                    false,
-                    window,
-                    cx,
-                )
-                .on_change(move |_, _, window, cx| pick(&(), window, cx)),
-            )
-            .into_any_element()
+        self.highlight.enabled = !self.highlight.selected.is_empty();
+        let home = self
+            .packs
+            .active
+            .as_ref()
+            .and_then(|p| p.home(id, self.dimension))
+            .unwrap_or(home);
+        if added && home != self.dimension {
+            self.select_dimension(home, window, cx);
+        }
+        self.apply_tint(cx);
     }
 
     pub(super) fn pack_biome_list(
@@ -107,11 +74,7 @@ impl SeedMap {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        let state = if self.highlight.selected.contains(&id) {
-            CheckboxState::Checked
-        } else {
-            CheckboxState::Unchecked
-        };
+        let state = self.highlight.checkbox(id);
         let pick = cx.listener(move |map, _: &(), window, cx| {
             map.pick_biome(id, map.dimension, window, cx);
         });
