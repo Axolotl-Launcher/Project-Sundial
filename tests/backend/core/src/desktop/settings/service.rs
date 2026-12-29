@@ -12,9 +12,9 @@ use super::*;
 use crate::desktop::events::{DesktopLifecycle, EventView, ScopedSubscription, UiDelivery};
 use crate::desktop::instance_settings::EditError;
 use crate::desktop::settings::{
-    DownloadSource, SettingsChangeView, SettingsClient, SettingsCommandError, SettingsCommitted,
-    SettingsOriginView, SettingsOutcome, SettingsReply, SettingsRequest, SettingsRequestSettled,
-    SourcePreference, ThemeChoice,
+    DownloadSource, NavigationPosition, NavigationPreferences, SettingsChangeView, SettingsClient,
+    SettingsCommandError, SettingsCommitted, SettingsOriginView, SettingsOutcome, SettingsReply,
+    SettingsRequest, SettingsRequestSettled, SourcePreference, ThemeChoice,
 };
 use axlauncher_scheduler_backend::SchedulerError;
 
@@ -196,6 +196,7 @@ fn an_empty_environment_save_publishes_only_an_unchanged_terminal() {
     fixture.settled();
     let unchanged = reply(fixture.service.submit(SettingsRequest::Environment {
         theme: None,
+        navigation: None,
         default_game_language: None,
     }))
     .unwrap();
@@ -220,6 +221,25 @@ fn an_invalid_language_publishes_one_failed_terminal() {
             .default_game_language(),
         ""
     );
+}
+
+#[test]
+fn invalid_language_does_not_partially_save_navigation() {
+    let fixture = fixture();
+    let mut navigation = NavigationPreferences::default();
+    navigation.position = NavigationPosition::Left;
+    navigation.separate_row = true;
+    let error = reply(fixture.service.submit(SettingsRequest::Environment {
+        theme: Some(ThemeChoice::Light),
+        navigation: Some(navigation),
+        default_game_language: Some("invalid!".into()),
+    }))
+    .unwrap_err();
+    assert!(matches!(error, SettingsCommandError::InvalidGameLanguage));
+    assert_unversioned_terminal(&fixture, SettingsOutcome::Failed);
+    let saved = SettingsClient::load(&fixture.data).unwrap();
+    assert_eq!(saved.navigation(), NavigationPreferences::default());
+    assert_eq!(saved.theme(), ThemeChoice::default());
 }
 
 #[test]
@@ -298,13 +318,18 @@ fn assert_unversioned_terminal(fixture: &Fixture, outcome: SettingsOutcome) {
 #[test]
 fn environment_and_source_commands_commit_once() {
     let fixture = fixture();
+    let mut navigation = NavigationPreferences::default();
+    navigation.position = NavigationPosition::Left;
+    navigation.show_labels = false;
     let commit = reply(fixture.service.submit(SettingsRequest::Environment {
         theme: Some(ThemeChoice::Light),
+        navigation: Some(navigation),
         default_game_language: Some("ja_jp".into()),
     }))
     .unwrap()
     .unwrap();
     assert_eq!(commit.payload().snapshot().default_game_language(), "ja_jp");
+    assert_eq!(commit.payload().snapshot().navigation(), navigation);
     fixture.committed();
     fixture.settled();
 
@@ -323,6 +348,7 @@ fn environment_and_source_commands_commit_once() {
 
     let loaded = SettingsClient::load(&fixture.data).unwrap();
     assert_eq!(loaded.download_connections().get(), 24);
+    assert_eq!(loaded.navigation(), navigation);
     assert!(loaded.service_sources().fallen_proxy());
     assert!(!loaded.use_doh());
     assert_eq!(

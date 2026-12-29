@@ -100,6 +100,10 @@ impl SettingsSnapshot {
         self.data.theme()
     }
 
+    pub fn navigation(&self) -> super::NavigationPreferences {
+        self.data.navigation()
+    }
+
     pub fn launcher_language(&self) -> LauncherLanguage {
         self.data.launcher_language()
     }

@@ -18,7 +18,8 @@ use axlauncher_state::SettingsChange;
 
 use super::super::instance_settings::EditError;
 use super::{
-    DownloadSource, GlobalHeap, LauncherLanguage, SettingsSnapshot, SourcePreference, ThemeChoice,
+    DownloadSource, GlobalHeap, LauncherLanguage, NavigationPreferences, SettingsSnapshot,
+    SourcePreference, ThemeChoice,
 };
 
 const SETTINGS_HANDLER_TIMEOUT: std::time::Duration = Duration::from_secs(5);
@@ -132,6 +133,7 @@ pub enum SettingsChangeView {
     GlobalHeap(MemoryAllocation),
     Environment {
         theme: Option<ThemeChoice>,
+        navigation: Option<NavigationPreferences>,
         default_game_language: Option<String>,
     },
 }
@@ -156,6 +158,7 @@ pub enum SettingsRequest {
     Doh(bool),
     Environment {
         theme: Option<ThemeChoice>,
+        navigation: Option<NavigationPreferences>,
         default_game_language: Option<String>,
     },
 }
@@ -231,10 +234,15 @@ impl Handler<SettingsCommand> for SettingsHandler {
         context: CommandContext<()>,
         prepared: &'work mut Option<PreparedSettings>,
     ) -> futures::future::BoxFuture<'work, Result<HandlerOutcome, SettingsCommandError>> {
-        Box::pin(async move {
-            *prepared = Some(prepare_edit(&command.payload().0, context.cancellation())?);
-            Ok(HandlerOutcome::Continue)
-        })
+        let trace = super::super::events::event_trace(*command.metadata()).child();
+        Box::pin(axlauncher_observability::instrument_result(
+            "settings.prepare",
+            trace,
+            async move {
+                *prepared = Some(prepare_edit(&command.payload().0, context.cancellation())?);
+                Ok(HandlerOutcome::Continue)
+            },
+        ))
     }
 }
 
@@ -303,8 +311,9 @@ fn prepare(request: &SettingsRequest) -> Result<PreparedSettings, SettingsComman
         )),
         SettingsRequest::Environment {
             theme,
+            navigation,
             default_game_language,
-        } => environment(theme, default_game_language),
+        } => environment(*theme, *navigation, default_game_language.as_deref()),
     }
 }
 
@@ -339,23 +348,27 @@ fn single(view: SettingsChangeView, change: SettingsChange) -> PreparedSettings 
 }
 
 fn environment(
-    theme: &Option<ThemeChoice>,
-    default_game_language: &Option<String>,
+    theme: Option<ThemeChoice>,
+    navigation: Option<NavigationPreferences>,
+    default_game_language: Option<&str>,
 ) -> Result<PreparedSettings, SettingsCommandError> {
     let language = default_game_language
-        .as_deref()
         .map(|raw| normalize_game_language(raw).ok_or(SettingsCommandError::InvalidGameLanguage))
         .transpose()?;
-    let mut changes = Vec::with_capacity(2);
+    let mut changes = Vec::with_capacity(3);
     if let Some(theme) = theme {
-        changes.push(SettingsChange::Theme(*theme));
+        changes.push(SettingsChange::Theme(theme));
+    }
+    if let Some(navigation) = navigation {
+        changes.push(SettingsChange::Navigation(navigation));
     }
     if let Some(language) = &language {
         changes.push(SettingsChange::DefaultGameLanguage(language.clone()));
     }
     Ok(PreparedSettings {
         view: SettingsChangeView::Environment {
-            theme: *theme,
+            theme,
+            navigation,
             default_game_language: language,
         },
         mutation: SettingsMutation::Changes(changes),

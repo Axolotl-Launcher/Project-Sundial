@@ -7,7 +7,7 @@ use axlauncher_network_spi::ServiceHost;
 use axlauncher_scheduler_backend::{Cancellation, Pipeline};
 use axlauncher_storage::DataDir;
 
-use super::super::events::DesktopEvents;
+use super::super::events::{DesktopEvents, event_trace};
 use super::configuration;
 
 use super::GlobalHeap;
@@ -73,11 +73,17 @@ impl SettingsClient {
     }
 
     pub fn submit(&self, request: SettingsRequest) -> SettingsReply {
-        self.pipeline.submit(EventEnvelope::new(
+        let command = EventEnvelope::new(
             self.scope,
             EventOrigin::User,
             SettingsCommand(SettingsEdit::Preferences(request)),
-        ))
+        );
+        let metadata = *command.metadata();
+        let _span =
+            axlauncher_observability::operation_span("settings.submit", event_trace(metadata))
+                .entered();
+        tracing::debug!(event_id = %metadata.id.as_uuid(), "submitting preferences");
+        self.pipeline.submit(command)
     }
 
     pub fn submit_global_heap(

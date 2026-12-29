@@ -45,6 +45,7 @@ pub use lifecycle::{
     DesktopEventStartupError, DesktopLifecycle, DesktopShutdown, LifecycleEvent, Stage, StageStatus,
 };
 use observability::Instrumentation;
+pub(super) use observability::trace as event_trace;
 pub use observability::{DiagnosticKind, InstrumentationEvent};
 use roots::EventRoot;
 pub use roots::RootScope;

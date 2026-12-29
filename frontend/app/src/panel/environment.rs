@@ -157,6 +157,7 @@ impl RootView {
             settings_commands::ENVIRONMENT,
             service.submit(SettingsRequest::Environment {
                 theme,
+                navigation: None,
                 default_game_language: language,
             }),
             Self::apply_environment_save,
