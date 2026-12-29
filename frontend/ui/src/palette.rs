@@ -4,7 +4,7 @@
 use std::{borrow::Cow, io, rc::Rc};
 
 use crate::{
-    ActiveTheme, App, Hsla, SharedString, fonts, kit, motion, palette_colors, rgb, tokens,
+    ActiveTheme, App, Hsla, SharedString, fonts, kit, motion_tokens, palette_colors, rgb, tokens,
 };
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode, ThemeRegistry};
 
@@ -62,13 +62,13 @@ impl Palette {
         let config = Rc::new(config);
         Theme::update(cx, |theme| {
             theme.apply_config(&config);
-            theme.motion.duration_fast = motion::HOVER_DURATION;
-            theme.motion.duration_normal = motion::PAGE_SLIDE;
-            theme.motion.duration_slow = motion::HORIZONTAL_SLIDE;
+            theme.motion.duration_fast = motion_tokens::HOVER_DURATION;
+            theme.motion.duration_normal = motion_tokens::PAGE_SLIDE;
+            theme.motion.duration_slow = motion_tokens::HORIZONTAL_SLIDE;
             theme.motion.distance_short = crate::rems(0.75);
-            theme.motion.easing_enter = motion::DECELERATE_MIN;
-            theme.motion.easing_exit = motion::EASY_EASE;
-            theme.motion.easing_move = motion::EASE_MOVE;
+            theme.motion.easing_enter = motion_tokens::DECELERATE_MIN;
+            theme.motion.easing_exit = motion_tokens::EASY_EASE;
+            theme.motion.easing_move = motion_tokens::EASE_MOVE;
             theme.notification.width = tokens::TOAST_WIDTH;
             theme.notification.placement = crate::Anchor::BottomRight;
             theme.notification.max_items = 3;

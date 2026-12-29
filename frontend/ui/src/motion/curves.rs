@@ -1,9 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Shared easing curves for motion, controls and content transitions.
+//! Shared durations and easing curves for theme and content transitions.
+
+use std::time::Duration;
 
 use gpui_kit::base::Easing;
+
+/// How long hover, row and list-item state changes take.
+pub const HOVER_DURATION: Duration = Duration::from_millis(160);
+pub const PAGE_SLIDE: Duration = Duration::from_millis(200);
+pub const HORIZONTAL_SLIDE: Duration = Duration::from_millis(280);
 
 /// Fluent's gentle deceleration for shared dialog, page and selection transitions.
 pub const DECELERATE_MIN: Easing = Easing::CubicBezier {

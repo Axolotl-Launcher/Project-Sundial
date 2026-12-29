@@ -40,6 +40,8 @@ mod list_content;
 mod locale;
 mod menu;
 pub mod motion;
+#[path = "motion/curves.rs"]
+mod motion_tokens;
 mod overlays;
 #[path = "shell/page.rs"]
 mod page;
@@ -97,7 +99,7 @@ pub use discover::{
 };
 pub use discover_capsule::{
     CAPSULE_BOTTOM, CAPSULE_HEIGHT, capsule_art, capsule_count, capsule_next, capsule_rule,
-    selection_capsule, selection_sheet,
+    expand_from_capsule, selection_capsule, selection_sheet,
 };
 pub use discover_card::{
     card_action, card_action_shape, card_facts, card_summary, card_text, card_title,

@@ -4,9 +4,10 @@
 //! Short transitions for content and floating surfaces. GPUI renders every
 //! animation in its settled state when the platform asks for reduced motion.
 
-mod curves;
-
-pub use curves::{DECELERATE_MID, DECELERATE_MIN, EASE_MOVE, EASY_EASE, SLIDE_IN, SLIDE_OUT};
+pub use crate::motion_tokens::{
+    DECELERATE_MID, DECELERATE_MIN, EASE_MOVE, EASY_EASE, HORIZONTAL_SLIDE, HOVER_DURATION,
+    PAGE_SLIDE, SLIDE_IN, SLIDE_OUT,
+};
 
 use std::{cell::Cell, rc::Rc, time::Duration};
 
@@ -24,8 +25,6 @@ pub const ENTER_DURATION: Duration = Duration::from_millis(240);
 pub const EXIT_DURATION: Duration = Duration::from_millis(160);
 /// How long swapped content takes to settle, such as a new preview or layout.
 pub const SWAP_DURATION: Duration = Duration::from_millis(180);
-/// How long hover, row and list-item state changes take.
-pub const HOVER_DURATION: Duration = Duration::from_millis(160);
 /// How long a plain fade takes, such as a foreground crossfade.
 pub const FADE_DURATION: Duration = Duration::from_millis(100);
 
@@ -38,9 +37,7 @@ fn arrival(duration: Duration) -> Animation {
 }
 
 pub const PAGE_EXIT: Duration = Duration::from_millis(70);
-pub const PAGE_SLIDE: Duration = Duration::from_millis(200);
 pub const HORIZONTAL_EXIT: Duration = Duration::from_millis(100);
-pub const HORIZONTAL_SLIDE: Duration = Duration::from_millis(280);
 const PAGE_RISE: Pixels = px(28.);
 const PAGE_TRAVEL: Pixels = px(200.);
 const RETURN_TRAVEL: Pixels = px(150.);
@@ -349,26 +346,6 @@ where
     element.with_animation(id, arrival(SWAP_DURATION), move |element, delta| {
         element.relative().top(travel * (1. - delta)).opacity(delta)
     })
-}
-
-/// Inset fractions of the collapsed capsule within the page it expands over.
-const CAPSULE_SIDE: f32 = 0.3;
-const CAPSULE_TOP: f32 = 0.88;
-
-/// Grows a page-filling surface out of the selection capsule.
-pub fn expand_from_capsule<E: Styled>(element: E, progress: f32, cx: &App) -> E {
-    let rest = 1. - progress;
-    let capsule = crate::rgb(crate::Palette::current(cx).colors().floating_toolbar);
-    element
-        .top(crate::relative(CAPSULE_TOP * rest))
-        .left(crate::relative(CAPSULE_SIDE * rest))
-        .right(crate::relative(CAPSULE_SIDE * rest))
-        .bottom(crate::discover_capsule::CAPSULE_BOTTOM * rest)
-        .rounded(crate::discover_capsule::CAPSULE_HEIGHT / 2. * rest)
-        .bg(cx
-            .theme()
-            .background
-            .blend(crate::Hsla::from(capsule).opacity(rest)))
 }
 
 #[cfg(all(test, feature = "test-support"))]

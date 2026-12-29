@@ -17,6 +17,26 @@ pub const CAPSULE_HEIGHT: crate::Pixels = px(64.);
 /// Gap between the capsule and the window's bottom edge.
 pub const CAPSULE_BOTTOM: crate::Pixels = px(28.);
 
+/// Inset fractions of the collapsed capsule within the page it expands over.
+const CAPSULE_SIDE: f32 = 0.3;
+const CAPSULE_TOP: f32 = 0.88;
+
+/// Grows a page-filling surface out of the selection capsule.
+pub fn expand_from_capsule<E: Styled>(element: E, progress: f32, cx: &App) -> E {
+    let rest = 1. - progress;
+    let capsule = rgb(Palette::current(cx).colors().floating_toolbar);
+    element
+        .top(crate::relative(CAPSULE_TOP * rest))
+        .left(crate::relative(CAPSULE_SIDE * rest))
+        .right(crate::relative(CAPSULE_SIDE * rest))
+        .bottom(CAPSULE_BOTTOM * rest)
+        .rounded(CAPSULE_HEIGHT / 2. * rest)
+        .bg(cx
+            .theme()
+            .background
+            .blend(crate::Hsla::from(capsule).opacity(rest)))
+}
+
 const CAPSULE_RADIUS: crate::Pixels = px(32.);
 const CAPSULE_START: crate::Pixels = px(22.);
 const CAPSULE_END: crate::Pixels = px(8.);

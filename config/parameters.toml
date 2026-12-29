@@ -4246,20 +4246,6 @@ value = "Duration::from_millis(100)"
 summary = "Exit duration of horizontal transitions."
 
 [[parameter]]
-name = "HORIZONTAL_SLIDE"
-owner = "frontend/ui/src/motion.rs"
-kind = "duration"
-value = "Duration::from_millis(280)"
-summary = "Slide duration of horizontal transitions."
-
-[[parameter]]
-name = "HOVER_DURATION"
-owner = "frontend/ui/src/motion.rs"
-kind = "duration"
-value = "Duration::from_millis(160)"
-summary = "How long hover, row and list-item state changes take."
-
-[[parameter]]
 name = "PAGE_EXIT"
 owner = "frontend/ui/src/motion.rs"
 kind = "duration"
@@ -4267,18 +4253,32 @@ value = "Duration::from_millis(70)"
 summary = "Exit duration of page transitions."
 
 [[parameter]]
-name = "PAGE_SLIDE"
-owner = "frontend/ui/src/motion.rs"
-kind = "duration"
-value = "Duration::from_millis(200)"
-summary = "Slide duration of page transitions."
-
-[[parameter]]
 name = "SWAP_DURATION"
 owner = "frontend/ui/src/motion.rs"
 kind = "duration"
 value = "Duration::from_millis(180)"
 summary = "How long swapped content takes to settle, such as a new preview or layout."
+
+[[parameter]]
+name = "HORIZONTAL_SLIDE"
+owner = "frontend/ui/src/motion/curves.rs"
+kind = "duration"
+value = "Duration::from_millis(280)"
+summary = "Slide duration of horizontal transitions."
+
+[[parameter]]
+name = "HOVER_DURATION"
+owner = "frontend/ui/src/motion/curves.rs"
+kind = "duration"
+value = "Duration::from_millis(160)"
+summary = "How long hover, row and list-item state changes take."
+
+[[parameter]]
+name = "PAGE_SLIDE"
+owner = "frontend/ui/src/motion/curves.rs"
+kind = "duration"
+value = "Duration::from_millis(200)"
+summary = "Slide duration of page transitions."
 
 [[parameter]]
 name = "MAX_BYTES"
