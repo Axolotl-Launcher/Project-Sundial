@@ -10,9 +10,6 @@ use std::sync::{
 use std::time::Duration;
 use tokio::time::{Instant, sleep};
 
-mod slow;
-pub(crate) use slow::slow;
-
 /// Polling interval of the lag watchdog.
 const LAG_POLL_INTERVAL: std::time::Duration = Duration::from_millis(200);
 /// Window watched while a connection is opening.
@@ -30,19 +27,19 @@ const RECENT_RATE_WINDOW: std::time::Duration = Duration::from_millis(190);
 /// Window waited for response headers.
 const HEADER_WAIT_WINDOW: std::time::Duration = Duration::from_millis(900);
 /// Slow-connection limit for a cold transfer.
-const COLD_SLOW_LIMIT: std::time::Duration = Duration::from_millis(250);
+pub(crate) const COLD_SLOW_LIMIT: std::time::Duration = Duration::from_millis(250);
 /// Slow-connection limit for a warm transfer.
-const WARM_SLOW_LIMIT: std::time::Duration = Duration::from_secs(2);
+pub(crate) const WARM_SLOW_LIMIT: std::time::Duration = Duration::from_secs(2);
 /// Lower bound of the adaptive slow limit.
-const SLOW_LIMIT_MIN: std::time::Duration = Duration::from_millis(1500);
+pub(crate) const SLOW_LIMIT_MIN: std::time::Duration = Duration::from_millis(1500);
 /// Upper bound of the adaptive slow limit.
-const SLOW_LIMIT_MAX: std::time::Duration = Duration::from_secs(6);
+pub(crate) const SLOW_LIMIT_MAX: std::time::Duration = Duration::from_secs(6);
 /// Window for the early transfer rate estimate.
-const EARLY_RATE_WINDOW: std::time::Duration = Duration::from_secs(1);
+pub(crate) const EARLY_RATE_WINDOW: std::time::Duration = Duration::from_secs(1);
 /// Time without progress before a transfer counts as stalled.
-const STALL_GRACE: std::time::Duration = Duration::from_millis(1250);
+pub(crate) const STALL_GRACE: std::time::Duration = Duration::from_millis(1250);
 /// Time without progress before the tail of a transfer counts as stalled.
-const TAIL_STALL_GRACE: std::time::Duration = Duration::from_millis(750);
+pub(crate) const TAIL_STALL_GRACE: std::time::Duration = Duration::from_millis(750);
 
 pub(crate) const MIN_SAMPLES: usize = 4;
 
@@ -52,7 +49,7 @@ pub(crate) struct Rates {
     completed: Mutex<VecDeque<(Instant, u64)>>,
 }
 impl Rates {
-    fn register(&self) -> Arc<AtomicU64> {
+    pub(crate) fn register(&self) -> Arc<AtomicU64> {
         let rate = Arc::new(AtomicU64::new(0));
         let mut all = self.active.lock().unwrap_or_else(PoisonError::into_inner);
         all.retain(|v| v.strong_count() != 0);
@@ -87,7 +84,7 @@ impl Rates {
         self.sample_median(Some(own), 0)
     }
 
-    fn median(&self) -> Option<f64> {
+    pub(crate) fn median(&self) -> Option<f64> {
         self.sample_median(None, MIN_SAMPLES)
     }
 
@@ -238,8 +235,8 @@ pub(crate) struct Signal {
     pub(crate) ranged: std::sync::atomic::AtomicBool,
     pub(crate) queued: std::sync::atomic::AtomicBool,
     pub(crate) generation: std::sync::OnceLock<u64>,
-    start: std::sync::OnceLock<Instant>,
-    headers: std::sync::OnceLock<Instant>,
+    pub(crate) start: std::sync::OnceLock<Instant>,
+    pub(crate) headers: std::sync::OnceLock<Instant>,
     pub(crate) bytes: AtomicU64,
 }
 impl Signal {

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+use crate::hedge::slow::slow;
 use crate::retry_tests::paused;
 use axlauncher_network_spi::Estimate;
 #[test]

@@ -6,7 +6,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use tokio::time::{Instant, sleep};
 
-use super::{
+use crate::watch::{
     COLD_SLOW_LIMIT, EARLY_RATE_WINDOW, Rates, SLOW_LIMIT_MAX, SLOW_LIMIT_MIN, STALL_GRACE, Signal,
     TAIL_STALL_GRACE, TICK, WARM_SLOW_LIMIT, WINDOW,
 };
