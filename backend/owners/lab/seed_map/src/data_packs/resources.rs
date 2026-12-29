@@ -55,7 +55,7 @@ struct Pack<'a> {
     file: &'a Path,
     source: Source,
     names: BTreeSet<String>,
-    directories: Vec<Value>,
+    overlay_names: Vec<Value>,
 }
 
 impl<'a> Pack<'a> {
@@ -77,12 +77,12 @@ impl<'a> Pack<'a> {
         } else {
             return Err(invalid("Missing pack.mcmeta at the data pack root"));
         };
-        let directories = index_overlays(meta, selectors)?;
+        let overlay_names = index_overlays(meta, selectors)?;
         Ok(Self {
             file,
             source,
             names,
-            directories,
+            overlay_names,
         })
     }
 }
@@ -100,13 +100,13 @@ fn index_overlays(mut meta: Value, selectors: &mut Vec<Value>) -> io::Result<Vec
     if entries.len() > MAX_OVERLAYS {
         return Err(invalid("Too many data pack overlays"));
     }
-    let mut directories = Vec::with_capacity(entries.len());
+    let mut overlay_names = Vec::with_capacity(entries.len());
     for mut entry in entries.drain(..) {
         let directory = entry.as_object_mut().and_then(|v| v.remove("directory"));
-        directories.push(directory.unwrap_or_default());
+        overlay_names.push(directory.unwrap_or_default());
         selectors.push(entry);
     }
-    Ok(directories)
+    Ok(overlay_names)
 }
 
 #[derive(serde::Deserialize)]
@@ -183,11 +183,11 @@ impl Index<'_> {
 }
 
 fn active_roots<'a>(
-    directories: &'a [Value],
+    overlay_names: &'a [Value],
     active: &mut impl Iterator<Item = Option<bool>>,
 ) -> io::Result<Vec<&'a str>> {
     let mut roots = vec![""];
-    for directory in directories {
+    for directory in overlay_names {
         let selected = active
             .next()
             .ok_or_else(|| invalid("Missing overlay response"))?
@@ -218,7 +218,7 @@ impl Inputs {
         active: &mut impl Iterator<Item = Option<bool>>,
         budget: &mut usize,
     ) -> io::Result<()> {
-        for name in active_roots(&pack.directories, active)? {
+        for name in active_roots(&pack.overlay_names, active)? {
             self.read_layer(&mut pack.source, &pack.names, name, budget)?;
         }
         self.sources.push(pack.source);
