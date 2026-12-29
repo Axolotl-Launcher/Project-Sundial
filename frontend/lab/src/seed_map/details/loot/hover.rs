@@ -11,7 +11,7 @@ use crate::seed_map::details::{
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, App, AppContext, AvailableSpace, Bounds, Context, Entity, Hsla, Label,
+    ActiveTheme, AnyElement, App, AppContext, AvailableSpace, Bounds, Context, Hsla, Label,
     PathBuilder, Pixels, Point, RenderImage, SurfaceLevels, Window, canvas, div, h_flex, img,
     kit::Size, point, px, relative, rgb, size, v_flex,
 };
@@ -28,12 +28,6 @@ const SLOT_ICON: f32 = 24.;
 const COUNT_TEXT: f32 = 9.;
 /// Extend the 11-pixel container square by two preview pixels on each side.
 const HOVER_SIDE: f32 = 15.;
-
-struct Callout {
-    card: AnyElement,
-    line: [Point<Pixels>; 2],
-    color: u32,
-}
 
 impl Inspector {
     pub(in crate::seed_map::details) fn hover_pin(
@@ -97,9 +91,14 @@ impl Inspector {
     ) -> Option<AnyElement> {
         let hover = self.hover?;
         let inspector = cx.entity();
+        let build = move |width, compact, cx: &App| {
+            inspector
+                .read(cx)
+                .pin_card(hover.target, width, compact, cx)
+        };
         let callout = canvas(
-            move |bounds, window, cx| Self::position_card(&inspector, hover, bounds, window, cx),
-            paint_callout,
+            move |bounds, window, cx| Callout::layout(hover, bounds, build, window, cx),
+            Callout::paint,
         )
         .absolute()
         .size_full();
@@ -125,53 +124,6 @@ impl Inspector {
                 })
                 .into_any_element(),
         )
-    }
-
-    /// Measure the actual text and inventory again when an asynchronous loot result arrives.
-    fn position_card(
-        inspector: &Entity<Self>,
-        hover: PinHit,
-        preview: Bounds<Pixels>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Option<Callout> {
-        let visible = preview.intersect(&window.content_mask().bounds);
-        let area = visible.inset(px(INSET));
-        let scale = preview.size.width / WIDTH as f32;
-        let [x, y] = hover.center;
-        let pin = preview.origin + point(scale * x, preview.size.height * (y / HEIGHT as f32));
-        if !visible.contains(&pin) || area.size.width < px(SLOT) {
-            return None;
-        }
-        let width = area.size.width.min(px(CARD_WIDTH));
-        let radius = hover.radius() as f32 + 0.5;
-        let radius = match hover.target {
-            Target::Container(_) => radius.max(HOVER_SIDE / 2.),
-            Target::Landmark(_) => radius,
-        };
-        let gap = px(LEADER_LENGTH) + scale * radius;
-        let side = (area.right() - pin.x).max(pin.x - area.left()) >= width + gap;
-        let room = if side {
-            area.size.height
-        } else {
-            (area.bottom() - pin.y).max(pin.y - area.top()) - gap
-        };
-        let available = size(AvailableSpace::Definite(width), AvailableSpace::MaxContent);
-        let mut card = inspector
-            .read(cx)
-            .pin_card(hover.target, width, false, cx)?;
-        let mut measured = card.layout_as_root(available, window, cx);
-        if measured.height > room && matches!(hover.target, Target::Container(_)) {
-            card = inspector.read(cx).pin_card(hover.target, width, true, cx)?;
-            measured = card.layout_as_root(available, window, cx);
-        }
-        let rect = card_bounds(area, pin, measured, gap, side);
-        card.prepaint_at(rect.origin, window, cx);
-        Some(Callout {
-            card,
-            line: connector(hover, pin, scale * radius, rect),
-            color: hover.color,
-        })
     }
 
     fn pin_card(
@@ -229,7 +181,8 @@ impl Inspector {
         let fill = SurfaceLevels::current(cx).card;
         let items = self.items(cx);
         let slots = loot.items.iter().take(shown).enumerate();
-        let slots = slots.map(|(index, item)| slot(index, item.count, items.icon(&item.id), fill));
+        let slots =
+            slots.map(|(index, item)| Callout::slot(index, item.count, items.icon(&item.id), fill));
         let grid = div()
             .grid()
             .grid_cols(columns as u16)
@@ -259,6 +212,99 @@ impl Inspector {
                 .child(summary)
                 .into_any_element(),
         )
+    }
+}
+
+struct Callout {
+    card: AnyElement,
+    line: [Point<Pixels>; 2],
+    color: u32,
+}
+
+impl Callout {
+    /// Measure the actual text and inventory again when an asynchronous loot result arrives.
+    fn layout(
+        hover: PinHit,
+        preview: Bounds<Pixels>,
+        build: impl Fn(Pixels, bool, &App) -> Option<AnyElement>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Option<Self> {
+        let visible = preview.intersect(&window.content_mask().bounds);
+        let area = visible.inset(px(INSET));
+        let scale = preview.size.width / WIDTH as f32;
+        let [x, y] = hover.center;
+        let pin = preview.origin + point(scale * x, preview.size.height * (y / HEIGHT as f32));
+        if !visible.contains(&pin) || area.size.width < px(SLOT) {
+            return None;
+        }
+        let width = area.size.width.min(px(CARD_WIDTH));
+        let radius = hover.radius() as f32 + 0.5;
+        let radius = match hover.target {
+            Target::Container(_) => radius.max(HOVER_SIDE / 2.),
+            Target::Landmark(_) => radius,
+        };
+        let gap = px(LEADER_LENGTH) + scale * radius;
+        let side = (area.right() - pin.x).max(pin.x - area.left()) >= width + gap;
+        let room = if side {
+            area.size.height
+        } else {
+            (area.bottom() - pin.y).max(pin.y - area.top()) - gap
+        };
+        let available = size(AvailableSpace::Definite(width), AvailableSpace::MaxContent);
+        let mut card = build(width, false, cx)?;
+        let mut measured = card.layout_as_root(available, window, cx);
+        if measured.height > room && matches!(hover.target, Target::Container(_)) {
+            card = build(width, true, cx)?;
+            measured = card.layout_as_root(available, window, cx);
+        }
+        let rect = card_bounds(area, pin, measured, gap, side);
+        card.prepaint_at(rect.origin, window, cx);
+        Some(Self {
+            card,
+            line: connector(hover, pin, scale * radius, rect),
+            color: hover.color,
+        })
+    }
+
+    fn paint(_: Bounds<Pixels>, callout: Option<Self>, window: &mut Window, cx: &mut App) {
+        let Some(mut callout) = callout else { return };
+        callout.stroke(window, px(3.), PIN_BORDER);
+        callout.stroke(window, px(1.5), callout.color);
+        callout.card.paint(window, cx);
+    }
+
+    fn stroke(&self, window: &mut Window, width: Pixels, color: u32) {
+        let [pin, end] = self.line;
+        let mut path = PathBuilder::stroke(width);
+        path.move_to(pin);
+        path.line_to(end);
+        if let Ok(line) = path.build() {
+            window.paint_path(line, rgb(color));
+        }
+    }
+
+    fn slot(index: usize, count: u32, icon: Option<Arc<RenderImage>>, fill: Hsla) -> AnyElement {
+        let icon = icon.map(|icon| img(icon).size(px(SLOT_ICON)));
+        let count = div()
+            .absolute()
+            .bottom_0()
+            .right(px(1.))
+            .text_size(px(COUNT_TEXT))
+            .text_color(axlauncher_ui::white())
+            .child(count.to_string());
+        div()
+            .id(("chest-slot", index))
+            .relative()
+            .size(px(SLOT))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_sm()
+            .bg(fill)
+            .children(icon)
+            .child(count)
+            .into_any_element()
     }
 }
 
@@ -304,43 +350,6 @@ fn connector(
     let extent = hover.extent(delta.x.into(), delta.y.into());
     let edge = pin + delta * (f32::from(radius) / extent.max(1.)).min(1.);
     [edge, end]
-}
-
-fn paint_callout(_: Bounds<Pixels>, callout: Option<Callout>, window: &mut Window, cx: &mut App) {
-    let Some(mut callout) = callout else { return };
-    let [pin, end] = callout.line;
-    for (width, color) in [(3., PIN_BORDER), (1.5, callout.color)] {
-        let mut path = PathBuilder::stroke(px(width));
-        path.move_to(pin);
-        path.line_to(end);
-        if let Ok(line) = path.build() {
-            window.paint_path(line, rgb(color));
-        }
-    }
-    callout.card.paint(window, cx);
-}
-
-fn slot(index: usize, count: u32, icon: Option<Arc<RenderImage>>, fill: Hsla) -> AnyElement {
-    let icon = icon.map(|icon| img(icon).size(px(SLOT_ICON)));
-    let count = div()
-        .absolute()
-        .bottom_0()
-        .right(px(1.))
-        .text_size(px(COUNT_TEXT))
-        .text_color(axlauncher_ui::white())
-        .child(count.to_string());
-    div()
-        .id(("chest-slot", index))
-        .relative()
-        .size(px(SLOT))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_sm()
-        .bg(fill)
-        .children(icon)
-        .child(count)
-        .into_any_element()
 }
 
 #[cfg(test)]
