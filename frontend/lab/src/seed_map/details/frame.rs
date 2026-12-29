@@ -9,7 +9,9 @@ use axlauncher_core::desktop::seed_map::Layout;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, Context, IconName, IntoElement, Label, QuietTabs, Render,
-    ScrollableElement, Window, div, h_flex, motion, square_icon_button, v_flex,
+    ScrollableElement, Window, div, h_flex,
+    kit::base::{Transition, transition},
+    motion, px, skeleton_block, skeleton_group, skeleton_line, square_icon_button, v_flex,
 };
 
 impl Inspector {
@@ -134,12 +136,44 @@ impl Inspector {
     }
 }
 
+fn loading(cx: &axlauncher_ui::App) -> AnyElement {
+    let label = tr(cx, "seed-map.details.loading");
+    skeleton_group("structure-loading", label)
+        .flex_1()
+        .min_h_0()
+        .gap_3()
+        .child(
+            Label::new(label)
+                .text_sm()
+                .text_color(cx.theme().muted_foreground),
+        )
+        .child(skeleton_block(cx).w_full().h_8())
+        .child(skeleton_line("structure-placeholder-heading", 0.58, cx))
+        .child(skeleton_line("structure-placeholder-text", 0.82, cx))
+        .child(
+            skeleton_block(cx)
+                .w_full()
+                .min_h_0()
+                .flex_1()
+                .max_h(px(96.)),
+        )
+        .into_any_element()
+}
+
 impl Render for Inspector {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         if self.layout.is_some() {
             self.sync_loot_select(window, cx);
         }
+        let progress = transition(
+            "structure-loaded",
+            if self.layout.is_some() { 1_f32 } else { 0. },
+            Transition::new(motion::SWAP_DURATION).easing(motion::DECELERATE_MID),
+            window,
+            cx,
+        );
         let mut panel = v_flex()
+            .id("structure-inspector")
             .flex_1()
             .min_w_0()
             .min_h_0()
@@ -150,7 +184,13 @@ impl Render for Inspector {
             .gap_3()
             .child(self.header(cx));
         if let Some(layout) = self.layout.clone() {
-            panel = panel.child(self.content(&layout, window, cx));
+            panel = panel.child(
+                v_flex()
+                    .flex_1()
+                    .min_h_0()
+                    .opacity(progress)
+                    .child(self.content(&layout, window, cx)),
+            );
         } else if let Some(error) = &self.error {
             panel = panel
                 .child(Label::new(tr(cx, "seed-map.details.failed")).text_sm())
@@ -160,8 +200,8 @@ impl Render for Inspector {
                         .text_color(cx.theme().muted_foreground),
                 );
         } else {
-            panel = panel.child(Label::new(tr(cx, "seed-map.details.loading")).text_sm());
+            panel = panel.child(loading(cx));
         }
-        panel
+        motion::unfold_above(panel, "inspect-structure", px(8.))
     }
 }

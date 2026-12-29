@@ -212,7 +212,7 @@ impl AreaPanel {
 
 impl Render for AreaPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        v_flex()
+        let panel = v_flex()
             .id("seed-map-area-analysis")
             .flex_1()
             .min_w_0()
@@ -229,6 +229,7 @@ impl Render for AreaPanel {
                 v_flex().gap_3().children(self.body(cx)),
                 "area-tab-content",
                 usize::from(self.tab == AreaTab::Loot),
-            ))
+            ));
+        motion::unfold_above(panel, "inspect-area", axlauncher_ui::px(8.))
     }
 }

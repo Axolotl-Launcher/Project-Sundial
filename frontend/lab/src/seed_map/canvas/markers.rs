@@ -34,7 +34,7 @@ impl SeedMap {
 
     pub(super) fn selected_marker(&self) -> Option<Marker> {
         match self.pick {
-            Pick::Feature(marker) => Some(marker),
+            Pick::Feature(marker) if self.pin == Some(marker.at) => Some(marker),
             _ => None,
         }
     }

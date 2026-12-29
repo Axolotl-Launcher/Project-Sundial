@@ -344,16 +344,11 @@ impl SeedMap {
             return;
         }
         let previous = self.world;
-        if previous.is_some_and(|old| !old.same_ores(world)) {
-            self.close_analysis();
-        }
         let new_seed = !previous.is_some_and(|old| old.same_seed(world));
         if previous != Some(world) {
+            self.reconcile_selection(world);
             self.invalidate(world, cx);
-            self.details = None;
             self.world = Some(world);
-            self.ruler.clear();
-            self.pin = self.pin.filter(|_| !new_seed);
             self.load_spawn(previous, cx);
         }
         self.record_generated_seed(new_seed, cx);

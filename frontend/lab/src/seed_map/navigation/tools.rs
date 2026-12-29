@@ -134,7 +134,7 @@ impl SeedMap {
         let Some(spawn) = self.spawn else {
             return;
         };
-        self.details = None;
+        self.clear_selection();
         self.pin = Some(spawn);
         self.pick = super::Pick::Spawn;
         self.center_on(spawn, window, cx);
@@ -198,8 +198,7 @@ impl SeedMap {
             "down" => self.pan_to([x, z + pan], window, cx),
             "+" | "=" => self.zoom(center, 2., window, cx),
             "-" => self.zoom(center, 0.5, window, cx),
-            "f" => self.chrome.expanded = !self.chrome.expanded,
-            "escape" => self.dismiss(),
+            "f" if !event.is_held => self.chrome.expanded = !self.chrome.expanded,
             _ => return,
         }
         cx.notify();
@@ -223,13 +222,70 @@ impl SeedMap {
         self.refresh(cx);
     }
 
-    fn dismiss(&mut self) {
+    pub(super) fn clear_selection(&mut self) {
         self.pin = None;
         self.drafting = false;
         self.details = None;
-        self.chrome.settings_open = false;
-        self.chrome.layers_open = false;
-        self.chrome.expanded = false;
+        self.part_focus = None;
+        self.pick = super::Pick::Point;
+    }
+
+    /// A linked pin survives a dimension change as a point, never as the old structure.
+    pub(super) fn reconcile_selection(&mut self, world: World) {
+        let same_generator = self.world.is_some_and(|old| old.same_ores(world));
+        if same_generator
+            && self
+                .selected_marker()
+                .is_some_and(|m| !self.layers.contains(m.kind))
+        {
+            self.clear_selection();
+        }
+        if same_generator {
+            return;
+        }
+        if !self.world.is_some_and(|old| old.same_spawn(world)) {
+            self.linked = None;
+        }
+        let point = self
+            .pin
+            .filter(|_| self.world.is_some_and(|old| old.same_seed(world)));
+        self.clear_selection();
+        self.pin = point;
+        self.close_analysis();
+        self.ruler.clear();
+    }
+
+    /// Let text fields and popovers handle Escape first. Only dismiss the top map surface.
+    pub(super) fn dismiss_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if event.keystroke.key != "escape" || event.is_held || self.underground_mode() {
+            return;
+        }
+        if self.chrome.layers_open {
+            self.chrome.layers_open = false;
+        } else if self.chrome.settings_open {
+            self.chrome.settings_open = false;
+        } else if self.drafting {
+            self.drafting = false;
+        } else if self.pin.is_some() || self.details.is_some() {
+            self.clear_selection();
+        } else if self.area.selected.is_some() {
+            self.close_analysis();
+        } else if self.chrome.measuring {
+            self.chrome.measuring = false;
+            self.ruler.clear();
+        } else if self.chrome.expanded {
+            self.chrome.expanded = false;
+        } else {
+            return;
+        }
+        window.focus(&self.focus, cx);
+        cx.stop_propagation();
+        cx.notify();
     }
 
     /// Centers the typed coordinates and selects that point.
@@ -238,9 +294,8 @@ impl SeedMap {
         if self.error.is_some() {
             return;
         }
+        self.clear_selection();
         self.pin = Some(self.camera.center.map(|v| v.round() as i32));
-        self.pick = super::Pick::Point;
-        self.details = None;
     }
 }
 

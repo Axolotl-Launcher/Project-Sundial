@@ -223,6 +223,7 @@ impl SeedMap {
     }
 
     fn locate_chest(&mut self, at: [i32; 2], window: &mut Window, cx: &mut Context<'_, Self>) {
+        self.clear_selection();
         self.center_on(at, window, cx);
         self.pin = Some(at);
         self.pick = super::Pick::Point;

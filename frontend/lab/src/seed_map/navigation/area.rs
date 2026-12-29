@@ -39,9 +39,7 @@ impl SeedMap {
         };
         let rect = normalized(corners);
         self.area.selected = Some(rect);
-        self.pin = None;
-        self.drafting = false;
-        self.details = None;
+        self.clear_selection();
         if self.analysis_allowed() {
             self.open_analysis(rect, window, cx);
         }

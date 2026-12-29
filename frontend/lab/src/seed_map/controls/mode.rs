@@ -60,9 +60,9 @@ impl SeedMap {
         }
         self.mode = mode;
         self.close_analysis();
-        self.pick = super::Pick::Point;
-        self.pin = None;
-        self.details = None;
+        self.clear_selection();
+        self.chrome.layers_open = false;
+        self.chrome.settings_open = false;
         self.ensure_ore_selection(cx);
         self.refresh(cx);
     }
@@ -116,6 +116,8 @@ impl SeedMap {
         let surfaces = SurfaceLevels::current(cx);
         let active = self.mode == mode;
         let available = self.mode_available(mode, cx);
+        let compact = self.split.width() < 640. && !active;
+        let label = tr(cx, key);
         let pending = active
             && mode == Mode::Underground
             && self
@@ -124,6 +126,7 @@ impl SeedMap {
                 .is_some_and(|fly| fly.read(cx).awaiting_frame());
         let button = h_flex()
             .id(("map-mode", index))
+            .aria_label(label)
             .h_7()
             .px_2()
             .gap_1()
@@ -131,7 +134,7 @@ impl SeedMap {
             .text_xs()
             .font_weight(axlauncher_ui::FontWeight::SEMIBOLD)
             .child(axlauncher_ui::Icon::new(icon).size_3p5())
-            .child(tr(cx, key))
+            .when(!compact, |button| button.child(label))
             .when(pending, |button| {
                 button.child(
                     div()
@@ -159,10 +162,14 @@ impl SeedMap {
             button.opacity(DISABLED_OPACITY)
         };
         let blocked = !available && mode == Mode::Ores;
+        let hint = if blocked {
+            tr(cx, "seed-map.ores-require-modern")
+        } else {
+            label
+        };
         div()
-            .child(button.when(blocked, |button| {
-                let text = tr(cx, "seed-map.ores-require-modern");
-                button.tooltip(move |window, cx| quiet_tooltip(text, window, cx))
+            .child(button.when(blocked || compact, |button| {
+                button.tooltip(move |window, cx| quiet_tooltip(hint, window, cx))
             }))
             .into_any_element()
     }

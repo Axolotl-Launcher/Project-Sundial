@@ -8,13 +8,13 @@ use super::{
     camera::{MAX_SCALE, MIN_SCALE},
 };
 use crate::i18n::tr;
+mod settings;
 mod status;
 use axlauncher_core::desktop::seed_map::Dimension;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, AnyElement, Button, Context, DesignIcon, Disableable, Div, IconName, Label,
-    QuietSwitch, SurfaceLevels, Window, div, h_flex, px, secondary_button, square_icon_button,
-    tonal_button,
+    ActiveTheme, AnyElement, Button, Context, DesignIcon, Disableable, Div, IconName,
+    SurfaceLevels, Window, div, h_flex, px, secondary_button, square_icon_button, tonal_button,
 };
 
 /// Stacks start below the coordinate ruler, matching the original 2.5rem inset.
@@ -49,6 +49,24 @@ pub(super) fn top_center(chip: Div) -> AnyElement {
 }
 
 impl SeedMap {
+    pub(super) fn short_map(&self) -> bool {
+        self.camera.bounds.size.height < px(270.)
+    }
+
+    pub(super) fn show_bottom_bar(&self) -> bool {
+        !self.short_map() || !(self.chrome.settings_open || self.popup_anchor().is_some())
+    }
+
+    fn controls_stack(&self, cx: &axlauncher_ui::App) -> Div {
+        let short = self.short_map();
+        floating(cx)
+            .top(px(if short { EDGE } else { STACK_TOP }))
+            .p(px(5.))
+            .flex()
+            .when(!short, |column| column.flex_col())
+            .gap(px(5.))
+    }
+
     pub(super) fn zoom_stack(&self, cx: &Context<'_, Self>) -> AnyElement {
         let zoom = |id, icon, key, factor: f64, disabled: bool, cx: &Context<'_, Self>| {
             square_icon_button(id, icon, tr(cx, key), false, cx)
@@ -64,13 +82,8 @@ impl SeedMap {
         )
         .disabled(self.spawn.is_none() || self.dimension != Dimension::Overworld)
         .on_click(cx.listener(|this, _, window, cx| this.center_spawn(window, cx)));
-        floating(cx)
-            .top(px(STACK_TOP))
+        self.controls_stack(cx)
             .left(px(EDGE))
-            .p(px(5.))
-            .flex()
-            .flex_col()
-            .gap(px(5.))
             .child(zoom(
                 "map-zoom-in",
                 IconName::Plus,
@@ -100,7 +113,8 @@ impl SeedMap {
         };
         let fullscreen =
             square_icon_button("map-fullscreen", full_icon, tr(cx, full_key), false, cx).on_click(
-                cx.listener(|this, _, _, cx| {
+                cx.listener(|this, _, window, cx| {
+                    window.focus(&this.focus, cx);
                     this.chrome.expanded = !this.chrome.expanded;
                     cx.notify();
                 }),
@@ -112,7 +126,8 @@ impl SeedMap {
             chrome.measuring,
             cx,
         )
-        .on_click(cx.listener(|this, _, _, cx| {
+        .on_click(cx.listener(|this, _, window, cx| {
+            window.focus(&this.focus, cx);
             this.chrome.measuring = !this.chrome.measuring;
             cx.notify();
         }));
@@ -123,17 +138,14 @@ impl SeedMap {
             chrome.settings_open,
             cx,
         )
-        .on_click(cx.listener(|this, _, _, cx| {
+        .on_click(cx.listener(|this, _, window, cx| {
+            window.focus(&this.focus, cx);
+            this.chrome.layers_open = false;
             this.chrome.settings_open = !this.chrome.settings_open;
             cx.notify();
         }));
-        floating(cx)
-            .top(px(STACK_TOP))
+        self.controls_stack(cx)
             .right(px(EDGE))
-            .p(px(5.))
-            .flex()
-            .flex_col()
-            .gap(px(5.))
             .child(fullscreen)
             .child(ruler)
             .child(settings)
@@ -196,94 +208,6 @@ impl SeedMap {
         chips
     }
 
-    fn setting_row(
-        &self,
-        label: &'static str,
-        id: &'static str,
-        on: bool,
-        disabled: bool,
-        cx: &Context<'_, Self>,
-        set: fn(&mut Self, bool),
-    ) -> AnyElement {
-        h_flex()
-            .mt_3()
-            .justify_between()
-            .gap_4()
-            .text_sm()
-            .child(Label::new(tr(cx, label)).id(label))
-            .child(
-                QuietSwitch::new(id, tr(cx, label), on)
-                    .hide_label()
-                    .disabled(disabled)
-                    .on_change(cx.listener(move |this, enabled, _, cx| {
-                        set(this, *enabled);
-                        this.generate(cx);
-                    })),
-            )
-            .into_any_element()
-    }
-
-    pub(super) fn settings_panel(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
-        if !self.chrome.settings_open {
-            return None;
-        }
-        let surfaces = SurfaceLevels::current(cx);
-        let close = square_icon_button(
-            "map-settings-close",
-            IconName::Close,
-            tr(cx, "seed-map.close-panel"),
-            false,
-            cx,
-        )
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.chrome.settings_open = false;
-            cx.notify();
-        }));
-        let panel = floating(cx)
-            .id("map-settings-panel")
-            .right(px(EDGE))
-            .bottom(px(69.))
-            .w(px(272.))
-            .max_h(px(448.))
-            .p_3()
-            .overflow_y_scroll()
-            .child(
-                h_flex()
-                    .justify_between()
-                    .child(
-                        Label::new(tr(cx, "seed-map.settings"))
-                            .text_sm()
-                            .font_weight(axlauncher_ui::FontWeight::BOLD),
-                    )
-                    .child(close),
-            )
-            .child(self.setting_row(
-                "seed-map.chunk-coordinates",
-                "map-chunk-grid",
-                self.chrome.chunk_grid,
-                false,
-                cx,
-                |this, on| this.chrome.chunk_grid = on,
-            ))
-            .child(self.setting_row(
-                "seed-map.contours",
-                "map-contours",
-                self.contours,
-                self.dimension == Dimension::Nether,
-                cx,
-                |this, on| this.contours = on,
-            ))
-            .child(
-                div()
-                    .mt_3()
-                    .pt_3()
-                    .border_t_1()
-                    .border_color(surfaces.border)
-                    .child(self.saved_markers(cx)),
-            );
-        Some(panel.into_any_element())
-    }
-
     fn action(
         &self,
         id: &'static str,
@@ -292,6 +216,15 @@ impl SeedMap {
         active: bool,
         cx: &Context<'_, Self>,
     ) -> Button {
+        let width = self.camera.bounds.size.width;
+        let full = if id == "map-nearby" {
+            px(670.)
+        } else {
+            px(856.)
+        };
+        if width < full {
+            return square_icon_button(id, icon, tr(cx, key), active, cx);
+        }
         let button = if active {
             tonal_button(id, false, cx)
         } else {
@@ -344,11 +277,11 @@ impl SeedMap {
             .disabled(self.markers().is_empty())
             .on_click(cx.listener(|this, _, window, cx| this.nearest_feature(window, cx)));
         floating(cx)
+            .id("map-bottom-toolbar")
             .left(px(EDGE))
             .right(px(EDGE))
             .bottom(px(EDGE))
             .flex()
-            .flex_wrap()
             .items_center()
             .gap_2()
             .px(px(10.))

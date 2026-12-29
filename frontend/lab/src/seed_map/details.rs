@@ -90,15 +90,14 @@ impl SeedMap {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.clear_selection();
         self.pin = Some(marker.at);
-        self.details = None;
-        self.drafting = false;
         if marker.kind == axlauncher_core::desktop::seed_map::Feature::Spawn {
             self.pick = super::Pick::Spawn;
             return;
         }
         self.pick = super::Pick::Feature(marker);
-        self.part_focus = None;
+        self.close_analysis();
         let (Some(root), Some(world)) = (self.root.clone(), self.world) else {
             return;
         };
@@ -156,10 +155,7 @@ impl SeedMap {
         let marker = panel.read(cx).marker;
         match *action {
             Action::Focus(index) => self.part_focus = index,
-            Action::Close => {
-                self.details = None;
-                self.pin = None;
-            }
+            Action::Close => self.clear_selection(),
             Action::Visited => self.toggle_completed(marker, cx),
             Action::Color(color) => self.marker_color = color,
             Action::Copy => self.copy_teleport(marker.at, None, window, cx),

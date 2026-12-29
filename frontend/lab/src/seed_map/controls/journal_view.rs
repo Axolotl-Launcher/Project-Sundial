@@ -199,6 +199,7 @@ impl SeedMap {
                     .cursor_pointer()
                     .hover(|row| row.bg(surfaces.overlay))
                     .on_click(cx.listener(move |this, _, window, cx| {
+                        this.clear_selection();
                         this.pin = Some(at);
                         this.pick = Pick::Custom(index);
                         this.chrome.settings_open = false;

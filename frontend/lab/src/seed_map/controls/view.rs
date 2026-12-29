@@ -156,13 +156,16 @@ impl SeedMap {
             .children(self.structure_badges(cx))
             .children(self.custom_pins(cx))
             .children(self.coordinate_rulers(cx))
+            .children(self.selection_ring(window, cx))
             .children(self.selection_mark())
             .child(self.zoom_stack(cx))
             .child(self.tool_stack(cx))
             .children(self.status_chips(cx))
+            .when(self.show_bottom_bar(), |map| {
+                map.child(self.bottom_toolbar(window, cx))
+            })
             .children(self.selection_popup(window, cx))
-            .children(self.settings_panel(cx))
-            .child(self.bottom_toolbar(window, cx))
+            .children(self.settings_panel(window, cx))
     }
 
     fn surface_plane(
@@ -234,7 +237,7 @@ impl SeedMap {
         let surfaces = SurfaceLevels::current(cx);
         v_flex()
             .flex_1()
-            .min_h(px(320.))
+            .min_h_0()
             .rounded_md()
             .child(self.layer_strip(window, cx))
             .child(
@@ -271,6 +274,7 @@ impl Render for SeedMap {
         self.sync_underground(window, cx);
         v_flex()
             .id("seed-map-page")
+            .on_key_down(cx.listener(Self::dismiss_key))
             .size_full()
             .min_h_0()
             .p(px(if expanded { 12. } else { 16. }))
