@@ -175,7 +175,6 @@ impl RootView {
             download_sources: init.download_sources,
             memory_edits: memory_edits::MemoryEdits::default(),
             launches: HashMap::new(),
-            crash_reports: HashMap::new(),
             environment_feedback: environment::EnvironmentFeedback::default(),
             language_picker: Self::new_language_picker(window, cx),
             activity: activity::ActivityLog::new(),

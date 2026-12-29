@@ -32,23 +32,39 @@ fn deduplication_preserves_an_owned_deletion_token() {
 
 #[test]
 fn upload_preview_fits_the_encoded_request_limit() {
-    let files = [Candidate {
-        name: "logs/console.log".to_owned(),
-        content: "\n\"\\".repeat(500),
-        priority: 0,
-    }];
-    let mut upload = Upload {
-        files: Vec::new(),
-        metadata: Vec::new(),
-        source: "axolotl/test".to_owned(),
-    };
-    let limits = axlauncher_log_share::Limits {
-        max_files: 5,
-        max_total_bytes: 1600,
-        max_request_body_bytes: 1700,
-    };
-    fit_upload(&mut upload, &files, &limits).unwrap();
-    assert_eq!(upload.files.len(), 1);
-    assert!(upload.files[0].content.contains("lines omitted"));
-    assert!(serde_json::to_vec(&upload).unwrap().len() <= limits.max_request_body_bytes);
+    let files = [
+        Candidate {
+            name: "logs/console.log".to_owned(),
+            content: "\n\"\\".repeat(500),
+            priority: 0,
+        },
+        Candidate {
+            name: "logs/debug.log".to_owned(),
+            content: "more details".repeat(20),
+            priority: 1,
+        },
+    ];
+    for (max_files, candidates) in [(5, &files[..1]), (1, &files[..])] {
+        let mut upload = Upload {
+            files: Vec::new(),
+            metadata: Vec::new(),
+            source: "axolotl/test".to_owned(),
+        };
+        let limits = axlauncher_log_share::Limits {
+            max_files,
+            max_total_bytes: 1600,
+            max_request_body_bytes: 1700,
+        };
+        fit_upload(&mut upload, candidates, &limits).unwrap();
+        assert_eq!(upload.files.len(), 1);
+        let changes = coverage(candidates, &upload);
+        assert_eq!(changes.shortened, ["logs/console.log"]);
+        if candidates.len() == 1 {
+            assert!(changes.omitted.is_empty());
+        } else {
+            assert_eq!(changes.omitted, ["logs/debug.log"]);
+        }
+        assert!(upload.files[0].content.contains("lines omitted"));
+        assert!(serde_json::to_vec(&upload).unwrap().len() <= limits.max_request_body_bytes);
+    }
 }

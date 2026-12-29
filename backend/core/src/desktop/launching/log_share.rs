@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::diagnostics::{self, RunReport};
+use super::diagnostics::{self, LogPreview, RunReport};
 use crate::desktop::DesktopRuntime;
 use axlauncher_crash_analysis::{Candidate, Limits, RedactionCounts, select};
-pub use axlauncher_log_share::{Insights, LogId, UploadedFile};
-use axlauncher_log_share::{LogShare, LogShareError, MetadataEntry, Upload, UploadFile, Uploaded};
+pub use axlauncher_log_share::{Insights, LogId, LogShareError, UploadedFile};
+use axlauncher_log_share::{LogShare, MetadataEntry, Upload, UploadFile, Uploaded};
 use axlauncher_network::{DnsResolution, auth::AuthHttp};
 use std::{
     collections::BTreeMap,
@@ -22,6 +22,22 @@ static HISTORY: Mutex<Vec<UploadRecord>> = Mutex::new(Vec::new());
 pub enum Provider {
     LogShare,
     McLogs,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum Failure {
+    #[error(transparent)]
+    Service(#[from] LogShareError),
+    #[error("The selected log exceeds the mclo.gs limits.")]
+    McLogsLimit,
+    #[error("This upload is no longer available in this session.")]
+    MissingLog,
+    #[error("This session cannot delete the upload.")]
+    NoToken,
+    #[error("The log service did not confirm deletion.")]
+    Unconfirmed,
+    #[error("{0}")]
+    Local(String),
 }
 
 #[derive(Clone)]
@@ -58,7 +74,29 @@ pub struct UploadPreview {
     provider: Provider,
     upload: Upload,
     counts: RedactionCounts,
+    coverage: Coverage,
 }
+
+#[derive(Default)]
+struct Coverage {
+    shortened: Vec<String>,
+    omitted: Vec<String>,
+}
+
+fn coverage(files: &[Candidate], upload: &Upload) -> Coverage {
+    let mut result = Coverage::default();
+    for file in files {
+        match upload.files.iter().find(|sent| sent.name == file.name) {
+            None => result.omitted.push(file.name.clone()),
+            Some(sent) if sent.content.len() < file.content.len() => {
+                result.shortened.push(file.name.clone())
+            }
+            Some(_) => {}
+        }
+    }
+    result
+}
+
 impl UploadPreview {
     pub fn provider(&self) -> Provider {
         self.provider
@@ -68,6 +106,12 @@ impl UploadPreview {
             .files
             .iter()
             .map(|file| (file.name.as_str(), file.content.len()))
+    }
+    pub fn shortened(&self) -> &[String] {
+        &self.coverage.shortened
+    }
+    pub fn omitted(&self) -> &[String] {
+        &self.coverage.omitted
     }
     pub fn counts(&self) -> RedactionCounts {
         self.counts
@@ -109,19 +153,15 @@ fn client() -> Result<Arc<LogShare<AuthHttp>>, LogShareError> {
     Ok(client)
 }
 
-async fn prepare_request(report: &RunReport) -> Result<UploadPreview, String> {
-    let limits = client()
-        .map_err(|error| error.to_string())?
-        .limits()
-        .await
-        .map_err(|error| error.to_string())?;
-    let (files, redactions) = candidates(report)?;
+async fn prepare_request(report: &RunReport) -> Result<UploadPreview, Failure> {
+    let limits = client()?.limits().await?;
+    let (files, redactions) = candidates(report).map_err(Failure::Local)?;
     let mut upload = Upload {
         files: Vec::new(),
         metadata: metadata(report),
         source: concat!("axolotl/", env!("CARGO_PKG_VERSION")).to_owned(),
     };
-    fit_upload(&mut upload, &files, &limits).map_err(|error| error.to_string())?;
+    fit_upload(&mut upload, &files, &limits)?;
     let mut counts = RedactionCounts::default();
     for file in &upload.files {
         if let Some(redacted) = redactions.get(&file.name) {
@@ -133,29 +173,31 @@ async fn prepare_request(report: &RunReport) -> Result<UploadPreview, String> {
     }
     Ok(UploadPreview {
         provider: Provider::LogShare,
+        coverage: coverage(&files, &upload),
         upload,
         counts,
     })
 }
 
-pub fn prepare_mclogs(report: &RunReport, selected: &str) -> Result<UploadPreview, String> {
-    let mut entries = diagnostics::export::redacted_files(report, |name| {
-        name.strip_prefix("logs/") == Some(selected)
+/// Validate the same immutable, unfiltered bytes shown in the reader.
+pub fn prepare_mclogs(log: &LogPreview) -> Result<UploadPreview, Failure> {
+    axlauncher_log_share::validate_mclogs(log.text()).map_err(|error| match error {
+        LogShareError::TooLarge => Failure::McLogsLimit,
+        other => Failure::Service(other),
     })?;
-    let (entry, counts) = entries.pop().ok_or("The selected log is unavailable.")?;
-    axlauncher_log_share::validate_mclogs(&entry.content).map_err(|e| e.to_string())?;
     let upload = Upload {
         files: vec![UploadFile {
-            name: entry.name,
-            content: entry.content,
+            name: format!("logs/{}", log.name),
+            content: log.text().to_owned(),
         }],
         metadata: Vec::new(),
         source: String::new(),
     };
     Ok(UploadPreview {
         provider: Provider::McLogs,
+        coverage: Coverage::default(),
         upload,
-        counts,
+        counts: log.counts,
     })
 }
 
@@ -238,18 +280,17 @@ fn metadata(report: &RunReport) -> Vec<MetadataEntry> {
     .collect()
 }
 
-async fn upload_request(preview: UploadPreview) -> Result<UploadRecord, String> {
-    let client = client().map_err(|error| error.to_string())?;
+async fn upload_request(preview: UploadPreview) -> Result<UploadRecord, Failure> {
+    let client = client()?;
     let uploaded = match preview.provider {
         Provider::LogShare => client.upload(&preview.upload).await,
         Provider::McLogs => {
             let [file] = preview.upload.files.as_slice() else {
-                return Err(LogShareError::InvalidRequest.to_string());
+                return Err(LogShareError::InvalidRequest.into());
             };
             client.upload_mclogs(&file.content).await
         }
-    }
-    .map_err(|error| error.to_string())?;
+    }?;
     let record = UploadRecord {
         provider: preview.provider,
         uploaded,
@@ -284,30 +325,18 @@ pub fn record(original: &UploadRecord) -> Option<UploadRecord> {
         .cloned()
 }
 
-async fn delete_request(original: &UploadRecord) -> Result<(), String> {
-    let record = record(original).ok_or("Upload record is no longer available.")?;
-    let token = record
-        .uploaded
-        .token
-        .as_ref()
-        .ok_or("A deduplicated upload cannot be deleted from this session.")?;
-    let client = client().map_err(|error| error.to_string())?;
+async fn delete_request(original: &UploadRecord) -> Result<(), Failure> {
+    let record = record(original).ok_or(Failure::MissingLog)?;
+    let token = record.uploaded.token.as_ref().ok_or(Failure::NoToken)?;
+    let client = client()?;
     match record.provider {
-        Provider::McLogs => client
-            .delete_mclogs(token, record.id())
-            .await
-            .map_err(|e| e.to_string())?,
+        Provider::McLogs => client.delete_mclogs(token, record.id()).await?,
         Provider::LogShare => {
             let result = client
                 .delete(token, std::slice::from_ref(record.id()))
-                .await
-                .map_err(|e| e.to_string())?;
+                .await?;
             if !result.deleted.contains(record.id()) {
-                return Err(result
-                    .failed
-                    .first()
-                    .map(|failure| failure.message.clone())
-                    .unwrap_or_else(|| "LogShare did not confirm deletion.".to_owned()));
+                return Err(Failure::Unconfirmed);
             }
         }
     }
@@ -318,9 +347,9 @@ async fn delete_request(original: &UploadRecord) -> Result<(), String> {
     Ok(())
 }
 
-async fn insights_request(record: &UploadRecord, file: &str) -> Result<Insights, String> {
+async fn insights_request(record: &UploadRecord, file: &str) -> Result<Insights, Failure> {
     if record.provider != Provider::LogShare {
-        return Err(LogShareError::InvalidRequest.to_string());
+        return Err(LogShareError::InvalidRequest.into());
     }
     if record.requires_file_selection()
         && !record
@@ -328,32 +357,31 @@ async fn insights_request(record: &UploadRecord, file: &str) -> Result<Insights,
             .iter()
             .any(|candidate| candidate.name == file)
     {
-        return Err("Select a file from this upload.".to_owned());
+        return Err(Failure::MissingLog);
     }
-    client()
-        .map_err(|error| error.to_string())?
+    client()?
         .insights(record.id(), file)
         .await
-        .map_err(|error| error.to_string())
+        .map_err(Failure::Service)
 }
 
-pub fn prepare(runtime: &DesktopRuntime, report: &RunReport) -> Result<UploadPreview, String> {
+pub fn prepare(runtime: &DesktopRuntime, report: &RunReport) -> Result<UploadPreview, Failure> {
     runtime.drive_owner_work(prepare_request(report))
 }
-pub fn upload(runtime: &DesktopRuntime, preview: UploadPreview) -> Result<UploadRecord, String> {
+pub fn upload(runtime: &DesktopRuntime, preview: UploadPreview) -> Result<UploadRecord, Failure> {
     runtime.drive_owner_work(upload_request(preview))
 }
-pub fn delete(runtime: &DesktopRuntime, record: &UploadRecord) -> Result<(), String> {
+pub fn delete(runtime: &DesktopRuntime, record: &UploadRecord) -> Result<(), Failure> {
     runtime.drive_owner_work(delete_request(record))
 }
 pub fn insights(
     runtime: &DesktopRuntime,
     record: &UploadRecord,
     file: &str,
-) -> Result<Insights, String> {
+) -> Result<Insights, Failure> {
     runtime
         .wait_local_background(insights_request(record, file))
-        .map_err(|error| error.to_string())?
+        .map_err(|error| Failure::Local(error.to_string()))?
 }
 
 #[cfg(test)]

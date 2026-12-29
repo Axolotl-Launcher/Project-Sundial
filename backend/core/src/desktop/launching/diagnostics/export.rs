@@ -94,16 +94,7 @@ fn redact_object(
     counts: &mut RedactionCounts,
 ) {
     for (key, mut value) in std::mem::take(values) {
-        if [
-            "accessToken",
-            "authToken",
-            "refreshToken",
-            "sessionToken",
-            "clientId",
-        ]
-        .iter()
-        .any(|credential| key.eq_ignore_ascii_case(credential))
-        {
+        if redactor.is_credential_field(&key) {
             counts.tokens += 1;
             value = serde_json::Value::String("[redacted]".to_owned());
         } else {

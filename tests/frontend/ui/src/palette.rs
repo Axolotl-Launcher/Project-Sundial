@@ -171,6 +171,13 @@ fn normal_control_text_has_readable_contrast() {
                 rgb(colors.switch_off_thumb)
             ) >= 3.
         );
+        for surface in [
+            rgb(colors.card),
+            rgb(colors.accent_soft),
+            colors.recessed().into(),
+        ] {
+            assert!(contrast(surface, rgb(colors.danger_text)) >= 4.5);
+        }
         assert!(contrast(rgb(colors.accent_soft), rgb(colors.accent_text)) >= 4.5);
         assert!(contrast(rgb(colors.nav_selected), rgb(colors.accent_text)) >= 4.5);
         assert!(contrast(rgb(colors.menu_selected_bg), rgb(colors.accent_text)) >= 4.5);

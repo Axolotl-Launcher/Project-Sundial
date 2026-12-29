@@ -80,8 +80,11 @@ fn an_unavailable_game_tree_releases_the_launch_after_failure() {
         cx.run_until_parked();
         let settled = cx.read(|cx| {
             matches!(
-                view.read(cx).launches.get(directory),
-                Some((_, Launch::Failed(_)))
+                view.read(cx)
+                    .launches
+                    .get(directory)
+                    .map(|record| &record.status),
+                Some(Launch::Failed(_))
             )
         });
         if settled {

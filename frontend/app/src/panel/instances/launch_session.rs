@@ -13,16 +13,16 @@ use axlauncher_ui::{AnyWindowHandle, AppContext, AsyncApp, Context, WeakEntity};
 
 use crate::launches::{self, Launch};
 
-use super::RootView;
+use super::{LaunchRecord, RootView, crash_dialog::Attempt};
 
 impl RootView {
     pub(in crate::panel) fn stop(&mut self, directory: &Path, cx: &mut Context<'_, Self>) {
         if let Some(control) = self.launch_controls.get(directory) {
             control.stop();
         }
-        if let Some((version, _)) = self.launches.get(directory) {
-            let version = version.clone();
-            self.set_launch(directory, &version, Launch::Stopping, cx);
+        if let Some(record) = self.launches.get(directory) {
+            let version = record.version.clone();
+            self.set_launch(directory, &version, Launch::Stopping, None, cx);
         }
     }
 
@@ -52,7 +52,7 @@ impl RootView {
                     let launch = launch_status(event.payload());
                     if view
                         .update(cx, |view, cx| {
-                            view.set_launch(&directory, &version, launch, cx)
+                            view.set_launch(&directory, &version, launch, None, cx)
                         })
                         .is_err()
                     {
@@ -80,7 +80,7 @@ impl RootView {
         cx: &mut Context<'_, Self>,
     ) {
         if let Some(latest) = latest {
-            self.set_launch(directory, version, latest, cx);
+            self.set_launch(directory, version, latest, None, cx);
         }
         self.launch_controls.remove(directory);
         if let Some(entry) = self.instances.find(directory) {
@@ -88,18 +88,10 @@ impl RootView {
             self.instances.invalidate_root(&root);
             self.check_instance_directories(cx);
         }
-        if needs_guide(terminal.payload().outcome()) {
-            self.crash_reports.insert(
-                directory.to_path_buf(),
-                super::crash_dialog::Attempt::new(
-                    Some(terminal.payload().attempt()),
-                    terminal.payload().outcome(),
-                ),
-            );
-        } else {
-            self.crash_reports.remove(directory);
-        }
-        let launch = match terminal.payload().outcome() {
+        let outcome = terminal.payload().outcome();
+        let guide =
+            needs_guide(outcome).then(|| Attempt::new(Some(terminal.payload().attempt()), outcome));
+        let launch = match outcome {
             LaunchOutcome::Stopped => Launch::Stopped,
             LaunchOutcome::StartupFailed(kind) => Launch::StartupFailed {
                 kind,
@@ -112,10 +104,10 @@ impl RootView {
             LaunchOutcome::Exited => Launch::Exited,
             LaunchOutcome::Canceled => Launch::Canceled,
             LaunchOutcome::Failed(LaunchFailureKind::JavaRequired(required)) => {
-                Launch::Failed(crate::i18n::interpolate(
-                    crate::i18n::tr(cx, "launch.java-required"),
-                    &[("major", &required.to_string())],
-                ))
+                Launch::JavaRequired {
+                    major: required,
+                    reason: terminal.payload().reason().map(str::to_owned),
+                }
             }
             LaunchOutcome::Failed(_) => Launch::Failed(
                 terminal
@@ -129,21 +121,23 @@ impl RootView {
             directory,
             terminal.payload().installed_version().unwrap_or(version),
             launch,
+            guide,
             cx,
         );
     }
 
-    pub(crate) fn set_launch(
+    pub(in crate::panel) fn set_launch(
         &mut self,
         directory: &Path,
         version: &str,
         launch: Launch,
+        guide: Option<Attempt>,
         cx: &mut Context<'_, Self>,
     ) {
         let launch = if self
             .launches
             .get(directory)
-            .is_some_and(|(_, previous)| matches!(previous, Launch::Stopping))
+            .is_some_and(|previous| matches!(previous.status, Launch::Stopping))
             && launch.is_active()
         {
             Launch::Stopping
@@ -152,8 +146,14 @@ impl RootView {
         };
         #[cfg(feature = "dev-tools")]
         self.activity.record_launch(directory, version, &launch);
-        self.launches
-            .insert(directory.to_path_buf(), (version.to_owned(), launch));
+        self.launches.insert(
+            directory.to_path_buf(),
+            LaunchRecord {
+                version: version.to_owned(),
+                status: launch,
+                guide,
+            },
+        );
         self.sync_content_busy(cx);
         cx.notify();
     }

@@ -2,12 +2,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::{Action, Guide, share};
-use crate::i18n::tr;
+use crate::i18n::{language, tr};
+use crate::launches::Launch;
 use axlauncher_core::desktop::diagnostics::{self, RunReport};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    Anchor, AnyElement, App, AsyncApp, DesignIcon, Div, NotificationType, QuietMenuItem, Window,
-    WindowExt, h_flex, library, primary_button, quiet_dropdown, quiet_toast, secondary_button,
+    Anchor, AnyElement, App, AsyncApp, ClipboardItem, DesignIcon, Div, NotificationType,
+    QuietMenuItem, Window, WindowExt, h_flex, library, primary_button, px, quiet_dropdown,
+    quiet_toast, secondary_button,
 };
 use std::fmt::Display;
 use std::future::Future;
@@ -16,9 +18,10 @@ use std::sync::Arc;
 
 fn destination(actions: &[String]) -> Option<(Action, &'static str)> {
     actions.iter().find_map(|s| match s.as_str() {
-        "change-java" => Some((Action::Settings, "crash.java")),
+        "change-java" => Some((Action::Java, "crash.java")),
         "raise-memory" | "review-memory" => Some((Action::Settings, "crash.memory")),
         "review-mods" => Some((Action::Mods, "crash.mods")),
+        "review-world" => Some((Action::Worlds, "crash.worlds")),
         _ => None,
     })
 }
@@ -35,58 +38,51 @@ pub(super) fn buttons(guide: &Guide, window: &Window, cx: &App) -> Div {
     let Some(report) = guide.report.clone() else {
         return fallback_buttons(guide, row.justify_end(), cx);
     };
-    let target = report
-        .analysis()
-        .primary
-        .as_ref()
-        .and_then(|f| destination(&f.actions));
-    let row = row.child(
-        axlauncher_ui::div()
-            .flex_1()
-            .child(more(guide, report.clone(), cx)),
-    );
+    let target = match &report.analysis().primary {
+        Some(finding) => destination(&finding.actions),
+        None => Some((Action::Settings, "instance-settings.title")),
+    };
+    let mut tools = h_flex()
+        .flex_1()
+        .gap_1()
+        .child(more(guide, report.clone(), cx));
     let export = move |_: &axlauncher_ui::ClickEvent, _: &mut Window, cx: &mut App| {
         choose_export_path(report.clone(), handle, cx)
     };
-    if let Some((target, label)) = target {
-        row.child(
-            secondary_button("crash-export", false, cx)
-                .icon(DesignIcon::Download)
-                .label(tr(cx, "crash.save"))
-                .tooltip(tr(cx, "crash.export"))
-                .on_click(export),
-        )
-        .child(
-            primary_button("crash-resolve", false, cx)
-                .label(tr(cx, label))
-                .on_click(move |_, window, cx| action(target, window, cx)),
-        )
+    let retry = guide.action.clone();
+    let retry = secondary_button("crash-retry", false, cx)
+        .label(tr(cx, "crash.retry"))
+        .on_click(move |_, window, cx| retry(Action::Retry, window, cx));
+    let primary = if let Some((target, label)) = target {
+        tools = tools.child(
+            library::icon_button(
+                "crash-export",
+                DesignIcon::Download,
+                tr(cx, "crash.export"),
+                cx,
+            )
+            .size(px(36.))
+            .on_click(export),
+        );
+        primary_button("crash-resolve", false, cx)
+            .label(tr(cx, label))
+            .on_click(move |_, window, cx| action(target, window, cx))
     } else {
-        let retry = guide.action.clone();
-        row.child(
-            secondary_button("crash-retry", false, cx)
-                .label(tr(cx, "crash.retry"))
-                .on_click(move |_, window, cx| retry(Action::Retry, window, cx)),
-        )
-        .child(
-            primary_button("crash-export", false, cx)
-                .icon(DesignIcon::Download)
-                .label(tr(cx, "crash.export"))
-                .on_click(export),
-        )
-    }
+        primary_button("crash-export", false, cx)
+            .icon(DesignIcon::Download)
+            .label(tr(cx, "crash.export"))
+            .on_click(export)
+    };
+    row.child(tools).child(retry).child(primary)
 }
 
 fn fallback_buttons(guide: &Guide, row: Div, cx: &App) -> Div {
     let (primary, secondary) = if guide.attempt.needs_java() {
-        (
-            (Action::Settings, "crash.java"),
-            (Action::Retry, "crash.retry"),
-        )
+        ((Action::Java, "crash.java"), (Action::Retry, "crash.retry"))
     } else {
         (
             (Action::Retry, "crash.retry"),
-            (Action::Settings, "navigation.settings"),
+            (Action::Settings, "instance-settings.title"),
         )
     };
     let main = guide.action.clone();
@@ -109,75 +105,76 @@ fn more(guide: &Guide, report: Arc<RunReport>, cx: &App) -> AnyElement {
         DesignIcon::Ellipsis,
         tr(cx, "instances.more"),
         cx,
-    );
-    let retry = guide.action.clone();
-    quiet_dropdown(
-        trigger,
-        Anchor::BottomLeft,
-        false,
-        move |mut menu, window, cx| {
-            let log = report.console_log().to_path_buf();
-            let handle = window.window_handle();
-            let upload = report.clone();
-            if report
-                .analysis()
-                .primary
-                .as_ref()
-                .and_then(|f| destination(&f.actions))
-                .is_some()
-            {
-                let retry = retry.clone();
-                menu = menu.item(
-                    QuietMenuItem::new(tr(cx, "crash.retry"))
-                        .icon(DesignIcon::RotateCcw)
-                        .on_click(move |window, cx| retry(Action::Retry, window, cx)),
-                );
-            }
-            menu.item(
-                QuietMenuItem::new(tr(cx, "crash.open-log"))
-                    .icon(DesignIcon::FileText)
-                    .on_click(move |_, cx| cx.open_with_system(&log)),
-            )
-            .separator()
-            .item(
-                QuietMenuItem::new(tr(cx, "crash.upload"))
-                    .icon(DesignIcon::Upload)
-                    .on_click(move |_, cx| start_upload(upload.clone(), handle, cx)),
-            )
-            .item(
-                QuietMenuItem::new(tr(cx, "log-share.history"))
-                    .icon(DesignIcon::Clock)
-                    .on_click(share::open_history),
-            )
-        },
     )
-}
-
-fn start_upload(report: Arc<RunReport>, handle: axlauncher_ui::AnyWindowHandle, cx: &mut App) {
-    let runtime = super::log_share_runtime(cx);
-    let task = cx.background_spawn(async move {
-        axlauncher_core::desktop::log_share::prepare(&runtime, &report)
-    });
-    cx.spawn(async move |cx| {
-        let result = task.await;
-        if let Err(error) = cx.update_window(handle, move |_, window, cx| {
-            show_upload_preview(result, window, cx)
-        }) {
-            tracing::debug!(%error, "crash dialog window closed before upload preview arrived");
-        }
+    .size(px(36.));
+    let status = guide.status.clone();
+    quiet_dropdown(trigger, Anchor::BottomLeft, false, move |menu, _, cx| {
+        let log = report.console_log().to_path_buf();
+        let upload = report.clone();
+        let summary = report.clone();
+        let status = status.clone();
+        menu.item(
+            QuietMenuItem::new(tr(cx, "crash.copy-summary"))
+                .icon(DesignIcon::Copy)
+                .on_click(move |window, cx| {
+                    copy_text(diagnosis_summary(&status, &summary, cx), window, cx);
+                }),
+        )
+        .item(
+            QuietMenuItem::new(tr(cx, "crash.open-log"))
+                .icon(DesignIcon::FileText)
+                .on_click(move |_, cx| cx.open_with_system(&log)),
+        )
+        .separator()
+        .item(
+            QuietMenuItem::new(tr(cx, "crash.upload"))
+                .icon(DesignIcon::Upload)
+                .on_click(move |window, cx| share::prepare_bundle(upload.clone(), window, cx)),
+        )
+        .item(
+            QuietMenuItem::new(tr(cx, "log-share.history"))
+                .icon(DesignIcon::Clock)
+                .on_click(share::open_history),
+        )
     })
-    .detach();
 }
 
-fn show_upload_preview(
-    result: Result<axlauncher_core::desktop::log_share::UploadPreview, String>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    match result {
-        Ok(preview) => share::open_preview(preview, window, cx),
-        Err(error) => window.push_notification(quiet_toast(NotificationType::Error, error, cx), cx),
+/// Include the same masked excerpt as the guide. Instance names and raw
+/// preparation errors may contain paths or personal information.
+fn diagnosis_summary(status: &Launch, report: &RunReport, cx: &App) -> String {
+    let mut lines = Vec::new();
+    if matches!(
+        status,
+        Launch::StartupFailed { .. } | Launch::Crashed { .. }
+    ) {
+        lines.push(status.message(language(cx)).into_owned());
     }
+    if let Some(finding) = &report.analysis().primary {
+        lines.push(tr(cx, finding.title_key).to_owned());
+        lines.push(tr(cx, finding.body_key).to_owned());
+    } else {
+        lines.push(tr(cx, "crash.unrecognized").to_owned());
+    }
+    if let Some(excerpt) = report.primary_excerpt() {
+        lines.push(if let Some(at) = report.primary_location() {
+            format!("{}:{} · {excerpt}", at.name, at.line)
+        } else {
+            excerpt
+        });
+    }
+    <[_]>::join(&lines, "\n")
+}
+
+fn copy_text(text: String, window: &mut Window, cx: &mut App) {
+    cx.write_to_clipboard(ClipboardItem::new_string(text));
+    window.push_notification(
+        quiet_toast(
+            NotificationType::Info,
+            tr(cx, "crash.copied").to_owned(),
+            cx,
+        ),
+        cx,
+    );
 }
 
 fn choose_export_path(

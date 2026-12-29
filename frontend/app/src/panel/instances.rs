@@ -99,6 +99,12 @@ impl InstanceOperations {
 #[path = "../../../../tests/frontend/app/src/panel/instances.rs"]
 mod tests;
 
+pub(super) struct LaunchRecord {
+    pub(super) version: String,
+    pub(super) status: crate::launches::Launch,
+    pub(super) guide: Option<crash_dialog::Attempt>,
+}
+
 impl RootView {
     pub(in crate::panel) fn check_instance_directories(&mut self, cx: &mut Context<'_, Self>) {
         let Some(paths) = self.paths.clone() else {

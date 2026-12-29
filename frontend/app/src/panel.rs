@@ -102,8 +102,7 @@ pub(crate) struct RootView {
     download_limits: download_limits::DownloadLimits,
     download_sources: service_sources::DownloadSources,
     memory_edits: memory_edits::MemoryEdits,
-    launches: HashMap<PathBuf, (String, Launch)>,
-    crash_reports: HashMap<PathBuf, instances::crash_dialog::Attempt>,
+    launches: HashMap<PathBuf, instances::LaunchRecord>,
     game_language: environment::GameLanguageField,
     environment_feedback: environment::EnvironmentFeedback,
     language_picker: environment::LanguagePicker,
@@ -130,8 +129,7 @@ impl RootView {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
-        self.crash_reports.remove(directory);
-        self.set_launch(directory, job.version_id(), Launch::Starting, cx);
+        self.set_launch(directory, job.version_id(), Launch::Starting, None, cx);
         let options = SettingsSnapshot::download_options(self.settings.as_ref());
         let version = job.version_id().to_owned();
         let launch = match launches::start(
@@ -145,11 +143,13 @@ impl RootView {
             Ok(launch) => launch,
             Err(error) => {
                 let outcome = LaunchOutcome::Failed(LaunchFailureKind::Admission);
-                self.crash_reports.insert(
-                    directory.to_owned(),
-                    instances::crash_dialog::Attempt::new(None, outcome),
+                self.set_launch(
+                    directory,
+                    &version,
+                    Launch::Failed(error.to_string()),
+                    Some(instances::crash_dialog::Attempt::new(None, outcome)),
+                    cx,
                 );
-                self.set_launch(directory, &version, Launch::Failed(error.to_string()), cx);
                 self.show_crash_report(directory, window, cx);
                 return;
             }

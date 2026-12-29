@@ -2,6 +2,26 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
+use crate::desktop::events::{EventView, ScopedSubscription, UiDelivery};
+use std::{sync::mpsc, time::Duration};
+
+pub(super) fn watch_attempt(
+    events: &DesktopEvents,
+    attempt: &LaunchAttempt,
+) -> (ScopedSubscription, mpsc::Receiver<LaunchTerminal>) {
+    let (sent, received) = mpsc::channel();
+    let subscription = events
+        .register_terminal_hook(
+            attempt.terminal_id(),
+            "test-prepare-terminal",
+            move |event: EventView<LaunchTerminal>| match sent.send(event.payload().clone()) {
+                Ok(()) => UiDelivery::Delivered,
+                Err(_) => UiDelivery::Closed,
+            },
+        )
+        .unwrap();
+    (subscription, received)
+}
 
 #[test]
 fn a_profile_without_game_files_attempts_install_before_launching() {
@@ -21,6 +41,7 @@ fn a_profile_without_game_files_attempts_install_before_launching() {
     let events = lifecycle.events();
     let directory = job.instance_directory().to_path_buf();
     let attempt = LaunchAttempt::begin(job, &events).unwrap();
+    let (_terminal, received) = watch_attempt(&events, &attempt);
     assert!(events.content_tasks().is_running(&directory));
     let failure = attempt
         .run(
@@ -33,4 +54,17 @@ fn a_profile_without_game_files_attempts_install_before_launching() {
         matches!(failure, LaunchFailure::Failed(reason) if reason.contains("installation is not enabled"))
     );
     assert_eq!(events.download_center().snapshot().1.len(), 1);
+    let terminal = received.recv_timeout(Duration::from_secs(5)).unwrap();
+    assert_eq!(
+        terminal.outcome(),
+        LaunchOutcome::Failed(LaunchFailureKind::NeedsInstall)
+    );
+    assert!(
+        terminal
+            .reason()
+            .unwrap()
+            .contains("installation is not enabled")
+    );
+    assert!(!terminal.has_report());
+    assert!(received.try_recv().is_err());
 }

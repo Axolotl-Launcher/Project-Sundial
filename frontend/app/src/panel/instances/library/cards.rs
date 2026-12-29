@@ -34,25 +34,12 @@ impl RootView {
         let path = entry.location().directory().to_owned();
         let (cover, badge) = self.library.art.instance_art(entry, false, cx);
         let launch = self.library_play(entry, false, cx);
-        let title = h_flex()
-            .w_full()
-            .gap_1()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(16.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(entry.name().to_owned()),
-            )
-            .child(self.tile_actions(entry, cx));
         let foot = v_flex()
             .w_full()
             .min_w_0()
             .px_3()
             .gap_2()
-            .child(title)
+            .child(self.tile_title(entry, cx))
             .child(Self::version_line(entry, cx))
             .child(Self::time_line(entry, cx));
         v_flex()
@@ -90,6 +77,40 @@ impl RootView {
             )
             .child(foot)
             .into_any_element()
+    }
+
+    fn launch_details(&self, entry: &Instance, cx: &Context<'_, Self>) -> Option<Button> {
+        let path = entry.location().directory();
+        if !self.has_crash_report(path) {
+            return None;
+        }
+        let directory = path.to_owned();
+        let open = Self::tile_handler(cx.weak_entity(), move |view, window, cx| {
+            cx.stop_propagation();
+            view.show_crash_report(&directory, window, cx);
+        });
+        Some(super::super::crash_dialog::details_button(path, open, cx))
+    }
+
+    fn tile_title(&self, entry: &Instance, cx: &Context<'_, Self>) -> Div {
+        h_flex()
+            .w_full()
+            .gap_1()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(16.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(entry.name().to_owned()),
+            )
+            .children(
+                self.launch_details(entry, cx).map(|button| {
+                    button.debug_selector(|| format!("tile-details:{}", entry.name()))
+                }),
+            )
+            .child(self.tile_actions(entry, cx))
     }
 
     fn tile_actions(&self, entry: &Instance, cx: &Context<'_, Self>) -> AnyElement {
@@ -144,7 +165,7 @@ impl RootView {
         cx: &Context<'_, Self>,
     ) -> Button {
         let directory = entry.location().directory().to_owned();
-        let status = self.launches.get(&directory).map(|(_, status)| status);
+        let status = self.launches.get(&directory).map(|record| &record.status);
         let action = instance_row::launch_action(status);
         let stopping = action == instance_row::RowAction::Stop;
         let (label, disabled, icon) = if stopping {
@@ -314,23 +335,19 @@ impl RootView {
         let badge = self.library.art.instance_badge(entry, false, cx);
         let title = list_title(kind, entry.name().to_owned(), false, cx);
         let root = entry.location().label(tr(cx, "settings.workspace.label"));
-        let status = self.launches.get(&path).and_then(|(version, status)| {
+        let status = self.launches.get(&path).and_then(|record| {
+            let status = &record.status;
             let game = entry.game()?;
-            (status.is_active() || game.version().or_else(|| game.base()) == Some(version.as_str()))
-                .then(|| status.message(crate::i18n::language(cx)).into_owned())
+            (status.is_active()
+                || game.version().or_else(|| game.base()) == Some(record.version.as_str()))
+            .then(|| status.message(crate::i18n::language(cx)).into_owned())
         });
         let meta = list_meta_line()
             .children(status.map(|message| list_meta(None, message, cx)))
             .child(list_meta(Some(DesignIcon::Folder.into()), root, cx));
-        let directory = path.clone();
-        let report = Self::tile_handler(cx.weak_entity(), move |view, window, cx| {
-            cx.stop_propagation();
-            view.show_crash_report(&directory, window, cx);
-        });
-        let details = self.has_crash_report(&path).then(|| {
-            super::super::crash_dialog::details_button(&path, report, cx)
-                .debug_selector(|| format!("row-details:{}", entry.name()))
-        });
+        let details = self
+            .launch_details(entry, cx)
+            .map(|button| button.debug_selector(|| format!("row-details:{}", entry.name())));
         let actions = h_flex()
             .gap_2()
             .flex_shrink_0()

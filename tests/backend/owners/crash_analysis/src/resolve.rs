@@ -1,0 +1,117 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+use super::*;
+use crate::tests::input;
+
+#[test]
+fn missing_entry_point_requires_a_jvm_diagnostic() {
+    for message in [
+        "Error: Could not find or load main class net.minecraft.client.main.Main",
+        "错误: 找不到或无法加载主类 com.example.game.Main",
+        "錯誤: 找不到或無法載入主要類別 com.example.game.Main",
+    ] {
+        let mut input = input(None);
+        let record = ConsoleRecord {
+            stream: Stream::Stderr,
+            level: None,
+            logger: None,
+            thread: None,
+            text: message.into(),
+        };
+        let console = [record.clone()];
+        input.console = &console;
+        let finding = analyze(&input).primary.unwrap();
+        assert_eq!(finding.id, "missing-main-class");
+        assert_eq!(finding.actions, ["repair-installation"]);
+        assert_eq!(finding.evidence[0].log, Some(LogSource::Console));
+        let chat = [ConsoleRecord {
+            text: format!("[CHAT] {message}"),
+            ..record.clone()
+        }];
+        input.console = &chat;
+        assert!(analyze(&input).primary.is_none());
+        let logged = [ConsoleRecord {
+            level: Some("ERROR".into()),
+            ..record
+        }];
+        input.console = &logged;
+        assert!(analyze(&input).secondary.is_empty());
+    }
+}
+
+#[test]
+fn native_crash_points_at_the_problematic_frame_in_the_jvm_log() {
+    let mut input = input(None);
+    input.hs_err = Some("# Fatal error\r\n#\r\n# Problematic frame:\r\n# C  [nvoglv64.dll+0x123]");
+    let finding = analyze(&input).primary.unwrap();
+    assert_eq!(finding.id, "graphics-driver");
+    assert_eq!(finding.evidence[0].line, 4);
+}
+
+#[test]
+fn console_evidence_accounts_for_embedded_newlines_in_previous_records() {
+    let record = |text: &str| ConsoleRecord {
+        stream: Stream::Stderr,
+        level: None,
+        logger: None,
+        thread: None,
+        text: text.to_owned(),
+    };
+    let console = [
+        record("starting\r\nloading\n"),
+        record("Invalid maximum heap size"),
+    ];
+    let mut input = input(None);
+    input.console = &console;
+    let finding = analyze(&input).primary.unwrap();
+    assert_eq!(finding.evidence[0].line, 4);
+}
+
+#[test]
+fn fatal_log_evidence_keeps_the_source_across_duplicate_and_multiline_events() {
+    let mut input = input(None);
+    let crash = "begin\n[12:34:56] [main/FATAL]: launch failed\njava.lang.OutOfMemoryError: Java heap space\n  at a.b.C";
+    input.latest = Some(crash);
+    input.debug = Some(crash);
+    let finding = analyze(&input).primary.unwrap();
+    assert_eq!(finding.evidence[0].log, Some(LogSource::Latest));
+    assert_eq!(finding.evidence[0].line, 3);
+    assert_eq!(finding.evidence[0].line_in_event, 1);
+    assert!(
+        finding
+            .evidence
+            .iter()
+            .any(|item| item.log == Some(LogSource::Debug))
+    );
+    input.latest = None;
+    input.debug = Some("[12:34:56] [main/FATAL]: unknown problem\n  at a.b.C");
+    let details = analyze(&input).unrecognized.unwrap();
+    assert_eq!(details.terminal_location, Some((LogSource::Debug, 1)));
+}
+
+#[test]
+fn unknown_fatal_event_points_at_its_innermost_exception_without_discarding_context() {
+    let mut run = input(None);
+    let event = "Encountered an unexpected exception\njava.lang.RuntimeException: failed\n  at a.b.C\nCaused by: example.UnknownException: no source";
+    let log = format!("start\n[12:34:56] [main/FATAL]: {event}");
+    run.latest = Some(&log);
+    let details = analyze(&run).unrecognized.unwrap();
+    assert_eq!(details.terminal_location, Some((LogSource::Latest, 5)));
+    assert_eq!(details.line_in_event, 3);
+    assert_eq!(details.terminal_exception.as_deref(), Some(event));
+}
+
+#[test]
+fn recent_errors_do_not_absorb_skipped_events_or_displace_a_fatal_cause() {
+    let mut latest = String::from(
+        "[12:00] [main/FATAL]: failed to load\njava.lang.OutOfMemoryError: Java heap space\n[12:01] [main/INFO]: waiting\nignored continuation\n",
+    );
+    latest.push_str(&"[12:02] [main/ERROR]: could not shut down\n".repeat(8100));
+    let mut run = input(None);
+    run.latest = Some(&latest);
+    let finding = analyze(&run).primary.unwrap();
+    assert_eq!(finding.id, "out-of-memory");
+    assert_eq!(finding.evidence[0].line, 2);
+    assert!(!finding.evidence[0].text.contains("waiting"));
+}

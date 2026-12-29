@@ -45,24 +45,7 @@ fn details_reopens_failed_attempt_and_keeps_steps_across_tabs_and_themes() {
         app.read(|cx| !view.read(cx).accounts.read(cx).account_selection_pending())
     });
     window.simulate_resize(size(px(1128.), px(720.)));
-    window.update(|_, cx| {
-        view.update(cx, |view, cx| {
-            let path = view
-                .instances
-                .entries()
-                .find(|e| e.name() == "Alpha")
-                .unwrap()
-                .location()
-                .directory()
-                .to_owned();
-            let attempt = Attempt::new(
-                Some(EventScope::System),
-                LaunchOutcome::Failed(LaunchFailureKind::JavaRequired(21)),
-            );
-            view.crash_reports.insert(path.clone(), attempt);
-            view.set_launch(&path, "1.21.11", Launch::Failed("Java 21".into()), cx);
-        });
-    });
+    fail_with_java(&view, &mut window);
     click(&mut window, "instances.view-list");
     wait_for(&mut window, "row-badge:Alpha");
     click(&mut window, "row-details:Alpha");
@@ -127,4 +110,69 @@ fn check_compact_labels(window: &mut VisualTestContext) {
             assert!(node.bounds().right() <= px(640.));
         }
     });
+}
+
+fn fail_with_java(
+    view: &super::Entity<super::RootView>,
+    window: &mut VisualTestContext,
+) -> std::path::PathBuf {
+    window.update(|_, cx| {
+        view.update(cx, |view, cx| {
+            let path = view
+                .instances
+                .entries()
+                .find(|e| e.name() == "Alpha")
+                .unwrap()
+                .location()
+                .directory()
+                .to_owned();
+            let attempt = Attempt::new(
+                Some(EventScope::System),
+                LaunchOutcome::Failed(LaunchFailureKind::JavaRequired(21)),
+            );
+            view.set_launch(
+                &path,
+                "1.21.11",
+                Launch::JavaRequired {
+                    major: 21,
+                    reason: None,
+                },
+                Some(attempt),
+                cx,
+            );
+            path
+        })
+    })
+}
+
+#[test]
+fn tile_details_stays_in_the_library_and_cannot_act_on_a_new_attempt() {
+    let root = tempfile::tempdir().unwrap();
+    let lifecycle = DesktopLifecycle::start().unwrap();
+    let (app, view, mut window) = library_window(root.path(), &lifecycle);
+    window.simulate_resize(size(px(960.), px(720.)));
+    let path = fail_with_java(&view, &mut window);
+    click(&mut window, "tile-details:Alpha");
+    wait_for(&mut window, "crash-split");
+    assert_eq!(app.read(|cx| view.read(cx).page), super::Page::Instances);
+    choose(&mut window, "crash.check-java");
+    assert!(progress(&mut window));
+
+    fail_with_java(&view, &mut window);
+    choose(&mut window, "crash.java");
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    assert!(window.debug_bounds("instance-settings").is_none());
+    window.simulate_keystrokes("escape");
+    click(&mut window, "tile-details:Alpha");
+    wait_for(&mut window, "crash-split");
+    assert!(!progress(&mut window));
+    window.simulate_keystrokes("escape");
+    window.update(|w, cx| {
+        view.update(cx, |view, cx| {
+            view.set_launch(&path, "1.21.11", Launch::Exited, None, cx);
+        });
+        w.draw(cx).clear(cx);
+    });
+    assert!(window.debug_bounds("tile-details:Alpha").is_none());
+    app.quit();
 }

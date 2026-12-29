@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::RunReport;
+use super::{RunReport, log_name};
 use crate::desktop::launching::LaunchJob;
 use axlauncher_content_index::{Cache, ContentPath, ScanFile, Sha1, unix_nanos};
-use axlauncher_crash_analysis::{AnalysisInput, Redactor};
+use axlauncher_crash_analysis::{AnalysisInput, LogSource, Redactor};
 use axlauncher_launch::{
     artifacts::{BundleEntry, version_documents},
     plan::Session,
@@ -109,20 +109,20 @@ fn log_entries(artifacts: &RunArtifacts) -> Vec<BundleEntry> {
         .map(|record| format!("[{:?}] {}\n", record.stream, record.text))
         .collect();
     let mut entries = vec![BundleEntry {
-        name: "logs/console.log".to_owned(),
+        name: format!("logs/{}", log_name(LogSource::Console)),
         content: console,
     }];
     entries.extend(
         [
-            ("crash-report.txt", &artifacts.crash_report),
-            ("hs-err.log", &artifacts.jvm_fatal_error),
-            ("latest.log", &artifacts.latest_log),
-            ("debug.log", &artifacts.debug_log),
+            (LogSource::CrashReport, &artifacts.crash_report),
+            (LogSource::HsErr, &artifacts.jvm_fatal_error),
+            (LogSource::Latest, &artifacts.latest_log),
+            (LogSource::Debug, &artifacts.debug_log),
         ]
         .into_iter()
-        .filter_map(|(name, content)| {
+        .filter_map(|(source, content)| {
             Some(BundleEntry {
-                name: format!("logs/{name}"),
+                name: format!("logs/{}", log_name(source)),
                 content: content.as_ref()?.clone(),
             })
         }),

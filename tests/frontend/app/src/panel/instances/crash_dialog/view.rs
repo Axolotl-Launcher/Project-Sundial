@@ -19,7 +19,9 @@ impl Render for Findings {
             &["raise-memory".into(), "review-memory".into()],
             ["First memory evidence", "Second memory evidence"]
                 .map(str::to_owned)
-                .into_iter(),
+                .into_iter()
+                .enumerate()
+                .map(|(i, text)| evidence_line(i, text, None, cx)),
             true,
             cx,
         );
@@ -28,7 +30,13 @@ impl Render for Findings {
             "crash.rule.java-version.title",
             "crash.rule.java-version.body",
             &["change-java".into()],
-            ["Java version evidence".to_owned()].into_iter(),
+            [evidence_line(
+                0,
+                "Java version evidence".to_owned(),
+                None,
+                cx,
+            )]
+            .into_iter(),
             false,
             cx,
         );

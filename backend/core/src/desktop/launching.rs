@@ -27,11 +27,13 @@ use super::{
 
 pub mod diagnostics;
 mod installation;
+use installation::{Preparation, PreparationFailure};
 pub mod log_share;
 mod observe;
 mod player;
 mod preflight;
 mod process;
+use process::launch_error;
 mod processor_check;
 pub mod quick;
 use player::resolve_session;
@@ -150,6 +152,10 @@ impl LaunchJob {
         &self.request.instance_directory
     }
 
+    fn instance_folder(&self) -> &Path {
+        self.instance.location().directory()
+    }
+
     pub fn version_id(&self) -> &str {
         &self.request.version_id
     }
@@ -194,7 +200,7 @@ impl LaunchJob {
 /// A reserved launch whose scope and terminal identity are known before it starts.
 pub struct LaunchAttempt {
     job: LaunchJob,
-    observation: Option<observe::Observation>,
+    observation: observe::Observation,
     control: LaunchControl,
     events: DesktopEvents,
     _running: DirectoryHold,
@@ -213,7 +219,7 @@ impl LaunchAttempt {
             .transpose()?;
         Ok(Self {
             job,
-            observation: Some(observe::Observation::new(events, scope, terminal)),
+            observation: observe::Observation::new(events, scope, terminal),
             control: LaunchControl::default(),
             events: events.clone(),
             _running: running,
@@ -222,17 +228,11 @@ impl LaunchAttempt {
     }
 
     pub fn scope(&self) -> EventScope {
-        self.observation
-            .as_ref()
-            .expect("live launch attempt")
-            .scope()
+        self.observation.scope()
     }
 
     pub fn terminal_id(&self) -> EventId {
-        self.observation
-            .as_ref()
-            .expect("live launch attempt")
-            .terminal_id()
+        self.observation.terminal_id()
     }
 
     pub fn control(&self) -> LaunchControl {
@@ -248,11 +248,7 @@ impl LaunchAttempt {
     }
 
     pub fn run(self, player: Player, options: DownloadOptions) -> Result<(), LaunchFailure> {
-        let trace = self
-            .observation
-            .as_ref()
-            .expect("live launch attempt")
-            .trace();
+        let trace = self.observation.trace();
         let span = operation_span("launch", trace);
         let runtime = self.events.runtime();
         runtime.drive_owner_work(tracing::Instrument::instrument(
@@ -267,26 +263,34 @@ impl LaunchAttempt {
         options: DownloadOptions,
     ) -> Result<(), LaunchFailure> {
         if self.control.is_requested() {
-            self.finish_after_dispatch(observe::LaunchOutcome::Canceled, None)
-                .await;
-            return Err(LaunchFailure::Canceled);
+            return self.fail(LaunchFailure::Canceled).await;
         }
         let session = match resolve_session(player, options.clone()).await {
             Ok(session) => session,
             Err(failure) => return self.fail(failure).await,
         };
         if self.control.is_requested() {
-            self.finish_after_dispatch(observe::LaunchOutcome::Canceled, None)
-                .await;
-            return Err(LaunchFailure::Canceled);
+            return self.fail(LaunchFailure::Canceled).await;
         }
         let workspace = match self.job.hold_workspace() {
             Ok(guard) => guard,
             Err(error) => return self.fail(error).await,
         };
-        let game = match self.ensure_installed(options).await {
+        let mut preparation = Preparation {
+            job: &mut self.job,
+            control: &self.control,
+            events: &self.events,
+            observation: &mut self.observation,
+        };
+        let game = match preparation.ensure_installed(options).await {
             Ok(game) => game,
-            Err(error) => return self.fail(error).await,
+            Err(PreparationFailure::Launch(error)) => return self.fail(error).await,
+            Err(PreparationFailure::Install(kind, reason)) => {
+                self.observation
+                    .finish_after_dispatch(LaunchOutcome::Failed(kind), Some(reason.clone()))
+                    .await;
+                return Err(LaunchFailure::Failed(reason));
+            }
         };
         if self.control.is_requested() {
             return self.fail(LaunchFailure::Canceled).await;
@@ -299,7 +303,7 @@ impl LaunchAttempt {
     }
 
     async fn start_game(
-        &mut self,
+        mut self,
         session: &Session,
         game: std::fs::File,
         workspace: Option<std::fs::File>,
@@ -313,16 +317,12 @@ impl LaunchAttempt {
             Ok(configured) => configured,
             Err(failure) => return self.fail(failure).await,
         };
-        self.advance(LaunchState::Prepared);
+        self.observation.advance(LaunchState::Prepared);
         if self.control.is_requested() {
             return self.fail(LaunchFailure::Canceled).await;
         }
-        self.advance(LaunchState::Starting);
-        let running = self
-            .observation
-            .as_ref()
-            .expect("live launch attempt")
-            .game_notice();
+        self.observation.advance(LaunchState::Starting);
+        let running = self.observation.game_notice();
         let _workspace = workspace;
         let Some(marker) = request.game_marker.clone() else {
             return self
@@ -350,41 +350,12 @@ impl LaunchAttempt {
         }
     }
 
-    fn advance(&mut self, state: observe::LaunchState) {
-        if let Some(observation) = self.observation.as_mut() {
-            observation.advance(state);
-        }
-    }
-
-    async fn fail(&mut self, failure: LaunchFailure) -> Result<(), LaunchFailure> {
+    async fn fail(self, failure: LaunchFailure) -> Result<(), LaunchFailure> {
         let (outcome, reason) = observe::failure_details(&failure);
-        self.finish_after_dispatch(outcome, reason).await;
+        self.observation
+            .finish_after_dispatch(outcome, reason)
+            .await;
         Err(failure)
-    }
-
-    async fn finish_after_dispatch(
-        &mut self,
-        outcome: observe::LaunchOutcome,
-        reason: Option<String>,
-    ) {
-        if let Some(observation) = self.observation.take() {
-            observation.finish_after_dispatch(outcome, reason).await;
-        }
-    }
-}
-
-fn launch_error(error: FlowError) -> LaunchFailure {
-    match error {
-        FlowError::Launch {
-            source: axlauncher_spi::game::LaunchError::Canceled,
-            ..
-        } => LaunchFailure::Canceled,
-        FlowError::NoMatchingJava { required, .. } => LaunchFailure::JavaRequired(required),
-        FlowError::Launch {
-            source: axlauncher_spi::game::LaunchError::NotFound(_),
-            ..
-        } => LaunchFailure::StartupFailed(StartupFailure::SpawnFailed),
-        error => LaunchFailure::Failed(error.to_string()),
     }
 }
 

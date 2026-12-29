@@ -3,7 +3,7 @@
 
 use regex::{Captures, Regex};
 use serde::Serialize;
-use std::path::Path;
+use std::{borrow::Cow, path::Path};
 
 #[derive(Debug, Clone, Copy, Default, Serialize)]
 pub struct RedactionCounts {
@@ -13,8 +13,15 @@ pub struct RedactionCounts {
     pub player: u32,
 }
 
+const TOKEN_FIELD: &str = concat!(
+    r"(?:(?:access|auth|refresh|session|id|identity|client|x)[_-]?token",
+    r"|client[_-]?(?:secret|id)|(?:x[_-]?)?api[_-]?key)",
+);
+const AUTHORIZATION: &str = r"(?:proxy[_-]?)?authorization";
+
 pub struct Redactor {
     tokens: Regex,
+    credential: Regex,
     paths: Regex,
     ipv4: Regex,
     ipv6: Regex,
@@ -27,9 +34,19 @@ pub struct Redactor {
 impl Redactor {
     pub fn new() -> Result<Self, regex::Error> {
         Ok(Self {
-            tokens: Regex::new(
-                r#"(?i)((?:--(?:accessToken|uuid|xuid|clientId)(?:["']?[ \t]*,[ \t]*|[ \t]*=[ \t]*|\s+)|["']?(?:accessToken|authToken|refreshToken|sessionToken)["']?\s*[:=]\s*|Session ID is token:)["']?)(\[redacted\]|[^\s"',;\]]+)"#,
-            )?,
+            tokens: Regex::new(&format!(
+                concat!(
+                    r#"(?i)((?:--(?:accessToken|uuid|xuid|clientId)(?:["']?[ \t]*,[ \t]*|[ \t]*=[ \t]*|\s+)"#,
+                    r#"|["']?{field}["']?\s*[:=]\s*"#,
+                    r#"|["']?{header}["']?\s*[:=]\s*["']?(?:bearer|basic)[ \t]+"#,
+                    r#"|XBL3\.0[ \t]+|Session ID is token:)["']?)"#,
+                    // An Xbox authorization value has two parts separated by a semicolon.
+                    r#"(\[redacted\]|(?:XBL3\.0[ \t]+)?x=[^\s"',;\]]+;[^\s"',;\]]+|[^\s"',;\]]+)"#,
+                ),
+                field = TOKEN_FIELD,
+                header = AUTHORIZATION,
+            ))?,
+            credential: Regex::new(&format!("(?i)^(?:{TOKEN_FIELD}|{AUTHORIZATION})$"))?,
             paths: Regex::new(
                 r"(?i)(?:[a-z]:[\\/]Users[\\/][^\\/\s]+|/home/[^/\s]+|/Users/[^/\s]+|USERNAME=[^\s]+|user\.home=[^\r\n]+)",
             )?,
@@ -98,20 +115,18 @@ impl Redactor {
         self
     }
 
+    /// JSON keys and text logs follow the same spelling and case rules.
+    pub fn is_credential_field(&self, key: &str) -> bool {
+        self.credential.is_match(key)
+    }
+
     pub fn redact(&self, text: &str) -> (String, RedactionCounts) {
         let mut counts = RedactionCounts::default();
-        let mut text = text.to_owned();
-        for secret in &self.secrets {
-            counts.tokens += text.matches(secret).count() as u32;
-            text = text.replace(secret, "[redacted]");
-        }
-        text = self
-            .tokens
-            .replace_all(&text, |captures: &Captures<'_>| {
-                counts.tokens += u32::from(!captures[2].eq_ignore_ascii_case("[redacted]"));
-                format!("{}[redacted]", &captures[1])
-            })
-            .into_owned();
+        let masked = mask_secrets(text, &self.secrets, &mut counts);
+        let text = self.tokens.replace_all(&masked, |captures: &Captures<'_>| {
+            counts.tokens += u32::from(!captures[2].eq_ignore_ascii_case("[redacted]"));
+            format!("{}[redacted]", &captures[1])
+        });
         let text = self.redact_paths(&text, &mut counts);
         (text, counts)
     }
@@ -130,6 +145,9 @@ impl Redactor {
                     .map(|matched| (matched.range(), "[user-path]")),
             )
             .collect::<Vec<_>>();
+        if ranges.is_empty() {
+            return self.redact_identifiers(text, counts).into_owned();
+        }
         ranges.sort_by_key(|(range, _)| (range.start, std::cmp::Reverse(range.len())));
         let mut result = String::new();
         let mut previous = 0;
@@ -144,15 +162,15 @@ impl Redactor {
         result
     }
 
-    fn redact_identifiers(&self, text: &str, counts: &mut RedactionCounts) -> String {
-        let text = self.user.as_ref().map_or_else(
-            || text.to_owned(),
-            |user| replace(user, text, "[user]", &mut counts.user_paths),
-        );
-        let mut text = addresses(&self.ipv4, &text, &mut counts.ips);
-        text = addresses(&self.ipv6, &text, &mut counts.ips);
+    fn redact_identifiers<'a>(&self, text: &'a str, counts: &mut RedactionCounts) -> Cow<'a, str> {
+        let mut text = Cow::Borrowed(text);
+        if let Some(user) = &self.user {
+            replace(user, &mut text, "[user]", &mut counts.user_paths);
+        }
+        addresses(&self.ipv4, &mut text, &mut counts.ips);
+        addresses(&self.ipv6, &mut text, &mut counts.ips);
         if let Some(identity) = &self.identity {
-            text = replace(identity, &text, "[player]", &mut counts.player);
+            replace(identity, &mut text, "[player]", &mut counts.player);
         }
         text
     }
@@ -200,20 +218,35 @@ fn uuid_forms(uuid: &str) -> Option<String> {
     ))
 }
 
-fn replace(pattern: &Regex, text: &str, replacement: &str, count: &mut u32) -> String {
-    pattern
-        .replace_all(text, |_: &Captures<'_>| {
-            *count += 1;
-            replacement.to_owned()
-        })
-        .into_owned()
+fn mask_secrets<'a>(
+    text: &'a str,
+    secrets: &[String],
+    counts: &mut RedactionCounts,
+) -> Cow<'a, str> {
+    let mut masked = Cow::Borrowed(text);
+    for secret in secrets {
+        let matches = masked.matches(secret).count();
+        if matches > 0 {
+            counts.tokens += matches as u32;
+            masked = Cow::Owned(masked.replace(secret, "[redacted]"));
+        }
+    }
+    masked
 }
 
-fn addresses(pattern: &Regex, text: &str, count: &mut u32) -> String {
-    let mut result = String::with_capacity(text.len());
+fn replace(pattern: &Regex, text: &mut Cow<'_, str>, replacement: &str, count: &mut u32) {
+    if let Cow::Owned(updated) = pattern.replace_all(text, |_: &Captures<'_>| {
+        *count += 1;
+        replacement
+    }) {
+        *text = Cow::Owned(updated);
+    }
+}
+
+fn addresses(pattern: &Regex, text: &mut Cow<'_, str>, count: &mut u32) {
+    let mut result = String::new();
     let mut previous = 0;
     for matched in pattern.find_iter(text) {
-        result.push_str(&text[previous..matched.start()]);
         let prefix = &text[..matched.start()];
         let suffix = &text[matched.end()..];
         let address = matched
@@ -229,14 +262,19 @@ fn addresses(pattern: &Regex, text: &str, count: &mut u32) -> String {
                 word.trim_matches([':', '='])
                     .eq_ignore_ascii_case("version")
             });
-        if exempt {
-            result.push_str(matched.as_str());
-        } else {
+        if !exempt {
+            result.push_str(&text[previous..matched.start()]);
             result.push_str("[ip]");
             *count += 1;
+            previous = matched.end();
         }
-        previous = matched.end();
     }
-    result.push_str(&text[previous..]);
-    result
+    if previous > 0 {
+        result.push_str(&text[previous..]);
+        *text = Cow::Owned(result);
+    }
 }
+
+#[cfg(test)]
+#[path = "../../../../tests/backend/owners/crash_analysis/src/redact.rs"]
+mod tests;

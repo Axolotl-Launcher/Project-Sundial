@@ -3,7 +3,7 @@
 
 use super::{LaunchAttempt, LaunchFailure, LaunchOutcome};
 pub use axlauncher_crash_analysis::Finding;
-use axlauncher_crash_analysis::{Analysis, Redactor};
+use axlauncher_crash_analysis::{Analysis, LogSource, RedactionCounts, Redactor};
 use axlauncher_event::EventScope;
 use axlauncher_launch::plan::Session;
 use axlauncher_spi::game::LaunchCommand;
@@ -30,40 +30,102 @@ pub struct RunReport {
     notices: Vec<String>,
 }
 
-/// A local, redacted log snapshot. Line numbers are one-based.
+/// The complete, redacted contents of one log captured during this attempt.
+/// Only the report can create a snapshot. A search result or an arbitrary
+/// string cannot be substituted when preparing a share.
 pub struct LogPreview {
-    pub name: String,
-    pub text: String,
-    pub evidence_line: Option<usize>,
+    pub(super) name: String,
+    text: String,
+    pub(super) counts: RedactionCounts,
+}
+
+impl LogPreview {
+    pub fn text(&self) -> &str {
+        &self.text
+    }
+}
+
+fn log_name(source: LogSource) -> &'static str {
+    match source {
+        LogSource::Console => "console.log",
+        LogSource::CrashReport => "crash-report.txt",
+        LogSource::HsErr => "hs-err.log",
+        LogSource::Latest => "latest.log",
+        LogSource::Debug => "debug.log",
+    }
+}
+
+/// A one-based position in the captured log, independent of the current game files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LogLocation {
+    pub name: &'static str,
+    pub line: usize,
+}
+
+impl LogLocation {
+    pub fn for_finding(finding: &Finding) -> Option<Self> {
+        let item = finding.evidence.first()?;
+        Some(Self {
+            name: log_name(item.log?),
+            line: item.line,
+        })
+    }
 }
 
 impl RunReport {
-    /// Only use the files captured for this attempt, never a newer log on disk.
-    pub fn log_previews(&self) -> Vec<LogPreview> {
-        self.entries
-            .iter()
-            .filter_map(|entry| self.preview(&entry.name, &entry.content))
-            .collect()
-    }
-
-    fn preview(&self, name: &str, content: &str) -> Option<LogPreview> {
-        let name = name.strip_prefix("logs/")?;
-        if content.trim().is_empty() {
-            return None;
-        }
-        Some(LogPreview {
-            name: name.to_owned(),
-            text: self.redact_text(content),
-            evidence_line: self.evidence_line(content),
+    fn logs(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.entries.iter().filter_map(|entry| {
+            let name = entry.name.strip_prefix("logs/")?;
+            (!entry.content.trim_start().is_empty()).then_some((name, entry.content.as_str()))
         })
     }
 
-    fn evidence_line(&self, content: &str) -> Option<usize> {
-        // Several snapshots can contain the same line number.
-        let evidence = self.analysis.primary.as_ref()?.evidence.first()?;
-        let line = content.lines().nth(evidence.line.checked_sub(1)?)?;
-        let needle = evidence.text.trim().trim_end_matches(':');
-        (!needle.is_empty() && line.contains(needle)).then_some(evidence.line)
+    /// List only snapshots from this attempt without redacting every file up front.
+    pub fn log_names(&self) -> impl Iterator<Item = &str> {
+        self.logs().map(|(name, _)| name)
+    }
+
+    /// Never reopen a path on disk. A later attempt may have replaced it already.
+    pub fn log_preview(&self, name: &str) -> Option<LogPreview> {
+        let (_, content) = self.logs().find(|(log, _)| *log == name)?;
+        let (text, counts) = self.redactor.redact(content);
+        Some(LogPreview {
+            name: name.to_owned(),
+            text,
+            counts,
+        })
+    }
+
+    pub fn primary_location(&self) -> Option<LogLocation> {
+        if let Some(primary) = &self.analysis.primary {
+            return LogLocation::for_finding(primary);
+        }
+        let (source, line) = self.analysis.unrecognized.as_ref()?.terminal_location?;
+        Some(LogLocation {
+            name: log_name(source),
+            line,
+        })
+    }
+
+    /// Redact the whole event before extracting the line shown next to the jump link.
+    pub fn evidence_excerpt(&self, finding: &Finding) -> Option<String> {
+        let item = finding.evidence.first()?;
+        self.redact_text(&item.text)
+            .lines()
+            .nth(item.line_in_event)
+            .map(str::to_owned)
+    }
+
+    /// Use the most specific exception available, even without a matching rule.
+    pub fn primary_excerpt(&self) -> Option<String> {
+        if let Some(primary) = &self.analysis.primary {
+            return self.evidence_excerpt(primary);
+        }
+        let details = self.analysis.unrecognized.as_ref()?;
+        self.redact_text(details.terminal_exception.as_deref()?)
+            .lines()
+            .nth(details.line_in_event)
+            .map(str::to_owned)
     }
 
     /// Use the same session-specific masking for diagnostic excerpts and logs.
@@ -133,19 +195,15 @@ pub(super) fn record(
 
 impl LaunchAttempt {
     pub(super) async fn complete_run(
-        &mut self,
+        mut self,
         outcome: axlauncher_launch::LaunchOutcome,
         session: &Session,
     ) -> Result<(), LaunchFailure> {
         let axlauncher_launch::LaunchOutcome { run, command, .. } = outcome;
-        if let Some(observation) = self.observation.as_mut() {
-            let has_report = record(observation.scope(), &self.job, &command, &run, session)
-                .inspect_err(
-                    |error| tracing::error!(%error, "game diagnosis could not be prepared"),
-                )
-                .unwrap_or(false);
-            observation.record_run(run.exit, has_report);
-        }
+        let has_report = record(self.scope(), &self.job, &command, &run, session)
+            .inspect_err(|error| tracing::error!(%error, "game diagnosis could not be prepared"))
+            .unwrap_or(false);
+        self.observation.record_run(run.exit, has_report);
         let outcome = match run.termination {
             GameTermination::Exited => LaunchOutcome::Exited,
             GameTermination::Stopped => LaunchOutcome::Stopped,
@@ -156,7 +214,7 @@ impl LaunchAttempt {
                 return self.fail(LaunchFailure::Crashed(kind)).await;
             }
         };
-        self.finish_after_dispatch(outcome, None).await;
+        self.observation.finish_after_dispatch(outcome, None).await;
         Ok(())
     }
 }

@@ -2,13 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use crate::i18n::tr;
-use axlauncher_core::desktop::launching::{CrashKind, GameTermination, StartupFailure};
+use crate::launches::Launch;
 use axlauncher_core::desktop::{DesktopRuntime, diagnostics};
 use axlauncher_core::desktop::{
     events::EventScope,
     launching::{LaunchFailureKind, LaunchOutcome},
 };
-use axlauncher_ui::{App, Button, ElementId, Global, Window, compact_secondary_button};
+use axlauncher_ui::kit::base::{Transition, TransitionId, transition};
+use axlauncher_ui::{
+    ActiveTheme, App, Button, ElementId, Global, Window, compact_secondary_button, motion,
+};
 use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
@@ -18,6 +21,24 @@ mod logs;
 mod share;
 mod steps;
 mod view;
+
+const SPLIT_WIDTH: axlauncher_ui::Pixels = axlauncher_ui::px(852.);
+
+fn transition_progress(
+    id: impl Into<TransitionId>,
+    active: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
+    transition(
+        id,
+        f32::from(active),
+        Transition::new(motion::SWAP_DURATION)
+            .easing(cx.theme().motion_tokens().easing_move.clone()),
+        window,
+        cx,
+    )
+}
 
 /// The shared desktop runtime that drives log share requests from dialogs.
 pub(crate) struct LogShareRuntime(pub(crate) DesktopRuntime);
@@ -32,7 +53,9 @@ fn log_share_runtime(cx: &App) -> DesktopRuntime {
 pub(super) enum Action {
     Retry,
     Settings,
+    Java,
     Mods,
+    Worlds,
 }
 
 pub(super) type Handler = Rc<dyn Fn(Action, &mut Window, &mut App)>;
@@ -64,6 +87,14 @@ impl Attempt {
     fn startup(&self) -> bool {
         !matches!(self.outcome, LaunchOutcome::Crashed(_))
     }
+
+    fn needs_install(&self) -> bool {
+        matches!(
+            self.outcome,
+            LaunchOutcome::Failed(LaunchFailureKind::NeedsInstall)
+        )
+    }
+
     fn needs_java(&self) -> bool {
         matches!(
             self.outcome,
@@ -75,14 +106,14 @@ impl Attempt {
 pub(super) fn open(
     attempt: &Attempt,
     label: String,
-    reason: String,
+    status: Launch,
     action: Handler,
     window: &mut Window,
     cx: &mut App,
 ) {
     let guide = Guide {
         label,
-        reason,
+        status,
         action,
         attempt: attempt.clone(),
         report: attempt.report(),
@@ -92,7 +123,7 @@ pub(super) fn open(
 
 struct Guide {
     label: String,
-    reason: String,
+    status: Launch,
     attempt: Attempt,
     action: Handler,
     report: Option<std::sync::Arc<diagnostics::RunReport>>,
@@ -109,25 +140,8 @@ pub(super) fn details_button(
         cx,
     )
     .label(tr(cx, "launch.details"))
+    .tooltip(tr(cx, "crash.reopen"))
     .on_click(move |_, window, cx| action(window, cx))
-}
-
-fn terminal_title_key(termination: GameTermination) -> &'static str {
-    match termination {
-        GameTermination::StartupFailed(StartupFailure::SpawnFailed) => "crash.startup.spawn",
-        GameTermination::StartupFailed(StartupFailure::JvmInit) => "crash.startup.jvm-init",
-        GameTermination::StartupFailed(StartupFailure::CrashedDuringInit) => {
-            "crash.startup.crashed-during-init"
-        }
-        GameTermination::StartupFailed(StartupFailure::ExitedBeforeReady) => {
-            "crash.startup.exited-before-ready"
-        }
-        GameTermination::Crashed(CrashKind::Report) => "crash.runtime.report",
-        GameTermination::Crashed(CrashKind::ReportUnsaved) => "crash.runtime.report-unsaved",
-        GameTermination::Crashed(CrashKind::Native) => "crash.runtime.native",
-        GameTermination::Crashed(CrashKind::AbnormalExit) => "crash.runtime.abnormal-exit",
-        GameTermination::Exited | GameTermination::Stopped => "crash.runtime.abnormal-exit",
-    }
 }
 
 #[cfg(test)]
