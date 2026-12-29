@@ -20,6 +20,7 @@ use crate::registration::Registration;
 use crate::registry::{RegistrationError, Registry, ScopedRegistration};
 
 mod observe;
+mod shutdown;
 const BUS_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Debug, Clone, Copy)]
 pub struct BusConfig {
@@ -404,24 +405,6 @@ impl EventBus {
     pub fn close(&self) {
         self.shared.queue().close();
         self.shared.queue_changed();
-    }
-
-    // no-trace: event-bus lifecycle barrier with bounded drain; it has no operation trace context.
-    /// Closes admission and waits for every active scope to drain.
-    pub async fn shutdown(&self) {
-        self.close();
-        let mut notified = self.shared.drained.notified();
-        let has_runtime = Handle::try_current().is_ok();
-        let deadline = tokio::time::Instant::now() + BUS_SHUTDOWN_TIMEOUT;
-        let drained = || self.shared.queue().drained();
-        while has_runtime && !drained() && tokio::time::timeout_at(deadline, notified).await.is_ok()
-        {
-            notified = self.shared.drained.notified();
-        }
-        if !drained() {
-            tracing::warn!(timeout = ?BUS_SHUTDOWN_TIMEOUT, "event bus shutdown timed out");
-        }
-        self.shared.trace.finish_diagnostics();
     }
 }
 

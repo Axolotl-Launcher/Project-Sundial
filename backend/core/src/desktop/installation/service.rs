@@ -16,7 +16,7 @@ use axlauncher_storage::{DataDir, DataPath};
 use uuid::Uuid;
 
 use super::{
-    events::DesktopEvents,
+    events::{DesktopEvents, ShutdownHook},
     instance_model::{Instance, InstanceId},
     java,
     settings::DownloadOptions,
@@ -111,6 +111,7 @@ pub struct InstallRequest {
     scope: EventScope,
     instance: Option<InstanceId>,
     cancellation: InstallCancellation,
+    _shutdown: ShutdownHook,
 }
 
 impl InstallRequest {
@@ -132,7 +133,7 @@ impl InstallRequest {
     ) -> Result<Self, ReserveError> {
         let scope = EventScope::Installation(Uuid::new_v4());
         let cancellation = InstallCancellation::default();
-        events.register_shutdown({
+        let shutdown = events.register_shutdown({
             let cancellation = cancellation.clone();
             move || cancellation.cancel()
         });
@@ -146,6 +147,7 @@ impl InstallRequest {
             scope,
             instance: None,
             cancellation,
+            _shutdown: shutdown,
         })
     }
 
@@ -153,7 +155,7 @@ impl InstallRequest {
         mut self,
         cancellation: InstallCancellation,
     ) -> Self {
-        self.events.register_shutdown({
+        self._shutdown = self.events.register_shutdown({
             let cancellation = cancellation.clone();
             move || cancellation.cancel()
         });
@@ -245,6 +247,11 @@ impl InstallRequest {
             false,
         );
         let _span = operation_span("install", observation.trace()).entered();
+        if self.cancellation.is_cancelled() {
+            let error = "Installation cancelled.".to_owned();
+            observation.finish(InstallOutcome::Canceled, None, Some(error.clone()));
+            return Err(error);
+        }
         let task = self.task.take();
         let (workspace, stages, owner) = match self.admit(task, purpose) {
             Ok(admitted) => admitted,

@@ -251,6 +251,27 @@ fn startup_recovers_a_published_move_before_its_locations_commit() {
 }
 
 #[test]
+fn relocation_created_after_shutdown_is_cancelled() {
+    let fixture = Fixture::new(WorkspaceAction::Move);
+    let mut lifecycle = DesktopLifecycle::start().unwrap();
+    let events = lifecycle.events();
+    let pending = load_locations(&fixture.data)
+        .unwrap()
+        .pending_workspace()
+        .cloned()
+        .unwrap();
+    let client = WorkspaceRelocationClient::new(fixture.data.clone(), pending, events);
+    let shutdown = lifecycle.begin_shutdown().unwrap();
+    let result = futures::executor::block_on(client.start(Arc::default())).unwrap();
+    let WorkspaceRelocationResult::Cancelled { data } = result else {
+        panic!("relocation started after shutdown should be cancelled");
+    };
+    shutdown.join().unwrap();
+    assert_eq!(data.path(DataPath::Workspace), fixture.from);
+    assert!(!fixture.to.exists());
+}
+
+#[test]
 fn startup_retries_cleanup_after_the_destination_becomes_active() {
     let fixture = Fixture::new(WorkspaceAction::Move);
     axlauncher_storage::relocate_tree(&fixture.from, &fixture.to, |_| {}, &AtomicBool::new(false))

@@ -5,7 +5,6 @@
 
 use std::collections::HashMap;
 use std::num::NonZeroU64;
-use std::panic::AssertUnwindSafe;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -33,6 +32,7 @@ mod observability;
 mod pipeline;
 pub(super) mod rooms;
 mod roots;
+mod shutdown;
 mod subscription;
 mod workers;
 
@@ -50,6 +50,7 @@ pub use observability::{DiagnosticKind, InstrumentationEvent};
 use roots::EventRoot;
 pub use roots::RootScope;
 pub(super) use roots::{InstanceCommitOrder, RootEvents};
+pub(in crate::desktop) use shutdown::ShutdownHook;
 pub use subscription::{EventView, ScopedSubscription, UiDelivery};
 pub use workers::WorkerEvent;
 
@@ -68,18 +69,12 @@ pub struct DesktopEvents {
     content: Arc<ContentTasks>,
     instrumentation: Arc<Instrumentation>,
     commands: BackendScheduler,
-    shutdown_hooks: Arc<Mutex<Vec<Box<dyn Fn() + Send + Sync>>>>,
+    shutdown_hooks: Arc<Mutex<HashMap<Uuid, Box<dyn Fn() + Send + Sync>>>>,
     services_shutdown: CancellationToken,
 }
 
 const ADMISSION_TIMEOUT: Duration = Duration::from_secs(5);
 const COMMAND_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
-
-fn run_shutdown_hook(hook: impl FnOnce()) {
-    if std::panic::catch_unwind(AssertUnwindSafe(hook)).is_err() {
-        tracing::error!("desktop service shutdown hook panicked");
-    }
-}
 
 impl DesktopEvents {
     #[cfg(test)]
@@ -124,27 +119,6 @@ impl DesktopEvents {
     fn close_background(&self) {
         self.cancel_services();
         self.runtime.close_background();
-    }
-
-    /// Registers a non-blocking service cancellation hook run at shutdown.
-    pub(super) fn register_shutdown(&self, hook: impl Fn() + Send + Sync + 'static) {
-        self.shutdown_hooks
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(Box::new(hook));
-    }
-
-    /// Signals registered service hooks without waiting for them to settle.
-    pub(super) fn run_shutdown_hooks(&self) {
-        let hooks = std::mem::take(
-            &mut *self
-                .shutdown_hooks
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner),
-        );
-        for hook in hooks {
-            run_shutdown_hook(hook);
-        }
     }
 
     // no-trace: cancellation token accessor; lifecycle shutdown logs the transition.

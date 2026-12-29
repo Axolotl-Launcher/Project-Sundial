@@ -111,7 +111,7 @@ shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::cancel_services"
 terminal = ["terminal"]
 deadline = ["LOOKUP_TIMEOUT", "SOURCE_TIMEOUT", "CATALOG_TIMEOUT", "IMAGE_TIMEOUT", "BUS_SHUTDOWN_TIMEOUT"]
 status = "wired"
-residency = "on-demand"
+residency = "resident"
 
 [[service]]
 name = "delivery"
@@ -276,7 +276,7 @@ events = ["ModpackCommand", "ModpackProgressEvent", "ModpackInstallTerminal", "M
 startup = ["ModpackClient::new"]
 run = ["ModpackClient::submit", "ModpackClient::inspect", "ModpackClient::check_update"]
 cancel = ["backend/core/src/desktop/modpacks/types.rs::ModpackCancellation::cancel", "backend/core/src/desktop/modpacks/export.rs::ModpackExportCancellation::cancel"]
-shutdown = ["ModpackClient::shutdown"]
+shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::close_commands"]
 terminal = ["backend/core/src/desktop/modpacks/finalize.rs::ModpackFinalizer::publish"]
 deadline = ["EXPORT_QUERY_TIMEOUT", "SNAPSHOT_QUERY_TIMEOUT", "INSPECT_QUERY_TIMEOUT", "INSTALL_HANDLER_TIMEOUT", "COMMAND_DRAIN_TIMEOUT"]
 status = "wired"
@@ -337,7 +337,7 @@ events = ["SettingsCommand", "SettingsCommitted", "SettingsRequestSettled"]
 startup = ["SettingsClient::new"]
 run = ["SettingsClient::submit", "SettingsClient::submit_global_heap"]
 cancel = ["SettingsCancellation::cancel"]
-shutdown = ["SettingsClient::shutdown"]
+shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::close_commands"]
 terminal = ["backend/core/src/desktop/settings/finalize.rs::SettingsFinalizer::publish"]
 deadline = ["SETTINGS_HANDLER_TIMEOUT", "COMMAND_DRAIN_TIMEOUT"]
 status = "wired"

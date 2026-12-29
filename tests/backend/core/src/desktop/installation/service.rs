@@ -68,6 +68,26 @@ fn stale_installation_cannot_open_the_old_workspace() {
 }
 
 #[test]
+fn an_install_started_after_shutdown_is_cancelled_without_writing() {
+    let root = tempfile::tempdir().unwrap();
+    let data = installed_data(root.path());
+    let mut lifecycle = crate::desktop::events::DesktopLifecycle::start().unwrap();
+    let events = lifecycle.events();
+    let request = InstallRequest::new(
+        &data,
+        InstallTarget::for_game(&Game::new("1.21.11")).unwrap(),
+        SettingsSnapshot::download_options(None),
+        &events,
+    )
+    .unwrap();
+    let shutdown = lifecycle.begin_shutdown().unwrap();
+    let result = request.install(data.path(DataPath::Profiles));
+    assert_eq!(result.unwrap_err(), "Installation cancelled.");
+    shutdown.join().unwrap();
+    assert!(!data.path(DataPath::Workspace).exists());
+}
+
+#[test]
 fn an_installation_excludes_relocation_through_finalization() {
     let root = tempfile::tempdir().unwrap();
     let data = installed_data(root.path());

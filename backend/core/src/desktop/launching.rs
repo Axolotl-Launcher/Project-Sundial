@@ -19,7 +19,7 @@ use axlauncher_storage::DataDir;
 use super::{
     content::DirectoryHold,
     data::DataRoot,
-    events::DesktopEvents,
+    events::{DesktopEvents, ShutdownHook},
     instance_model::Instance,
     java,
     settings::{DownloadOptions, SettingsSnapshot},
@@ -197,6 +197,7 @@ pub struct LaunchAttempt {
     observation: Option<observe::Observation>,
     control: LaunchControl,
     events: DesktopEvents,
+    _shutdown: ShutdownHook,
     _running: DirectoryHold,
     _shared: Option<DirectoryHold>,
 }
@@ -213,7 +214,10 @@ impl LaunchAttempt {
             .then(|| events.hold_launch_directory(job.instance_folder()))
             .transpose()?;
         let control = LaunchControl::default();
-        events.register_shutdown({
+        if events.services_shutdown().is_cancelled() {
+            control.stop();
+        }
+        let shutdown = events.register_shutdown({
             let control = control.clone();
             move || control.stop()
         });
@@ -222,6 +226,7 @@ impl LaunchAttempt {
             observation: Some(observe::Observation::new(events, scope, terminal)),
             control,
             events: events.clone(),
+            _shutdown: shutdown,
             _running: running,
             _shared: shared,
         })

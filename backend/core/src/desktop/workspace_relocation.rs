@@ -18,7 +18,7 @@ use axlauncher_state::locations::{
 };
 use axlauncher_storage::{DataDir, Directory, Document};
 
-use super::events::DesktopEvents;
+use super::events::{DesktopEvents, ShutdownHook};
 
 #[path = "workspace_relocation/events.rs"]
 mod events;
@@ -39,6 +39,7 @@ pub struct WorkspaceRelocationClient {
     pending: PendingWorkspace,
     events: DesktopEvents,
     shutdown: Arc<AtomicBool>,
+    _shutdown: ShutdownHook,
 }
 
 pub enum WorkspaceRelocationResult {
@@ -53,17 +54,18 @@ pub enum WorkspaceRelocationResult {
 
 impl WorkspaceRelocationClient {
     pub(super) fn new(data: DataDir, pending: PendingWorkspace, events: DesktopEvents) -> Self {
-        let client = Self {
+        let shutdown = Arc::new(AtomicBool::new(events.services_shutdown().is_cancelled()));
+        let hook = events.register_shutdown({
+            let shutdown = Arc::clone(&shutdown);
+            move || shutdown.store(true, Ordering::Release)
+        });
+        Self {
             data,
             pending,
-            events: events.clone(),
-            shutdown: Arc::default(),
-        };
-        events.register_shutdown({
-            let client = client.clone();
-            move || client.shutdown()
-        });
-        client
+            events,
+            shutdown,
+            _shutdown: hook,
+        }
     }
 
     /// Stops an in-flight relocation during desktop shutdown.
@@ -95,6 +97,9 @@ impl WorkspaceRelocationClient {
         keep_current: bool,
         cancel: Arc<AtomicBool>,
     ) -> Reply<WorkspaceRelocationResult, WorkspaceRelocationError> {
+        if self.events.services_shutdown().is_cancelled() {
+            self.shutdown();
+        }
         let reservation = match self
             .events
             .try_reserve(axlauncher_event::EventScope::System)

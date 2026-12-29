@@ -242,6 +242,14 @@ impl Drop for DesktopLifecycle {
     }
 }
 
+async fn shutdown_bus(bus: &EventBus) {
+    let closing = notification(Stage::Shutdown, StageStatus::Closing);
+    let _ = bus.close_with(closing);
+    if !bus.shutdown().await {
+        tracing::warn!("desktop event bus shutdown reached its deadline before all scopes drained");
+    }
+}
+
 async fn join_reporter(reporter: tokio::task::JoinHandle<()>) {
     match tokio::time::timeout(REPORTER_STOP_TIMEOUT, reporter).await {
         Ok(Ok(())) => {}
@@ -342,9 +350,7 @@ impl Dispatch {
         runtime.block_on(async move {
             drain_events.drain_commands().await;
             super::observability::cancel(&drain_events);
-            let shutdown = notification(Stage::Shutdown, StageStatus::Closing);
-            let _ = drain_bus.close_with(shutdown);
-            drain_bus.shutdown().await;
+            shutdown_bus(&drain_bus).await;
             join_reporter(reporter).await;
             instrumentation_reporter.abort();
         });
