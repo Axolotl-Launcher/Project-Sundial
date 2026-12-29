@@ -16,13 +16,13 @@ use super::{Admission, SegmentActivity, Transfer, TransferError};
 use crate::resources::{Lease, Shared};
 use crate::retry::Accepted;
 
-const FIRST: usize = 5;
-const SECOND: usize = 9;
-const PROBES: usize = 4;
+pub(crate) const FIRST: usize = 5;
+pub(crate) const SECOND: usize = 9;
+pub(crate) const PROBES: usize = 4;
 // Prepare the rest of the first probe group, then overlap two to three
 // round trips of TCP/TLS setup with one round trip for response headers.
-const INITIAL_HANDSHAKES: usize = PROBES - 1;
-const HANDSHAKES: usize = 10;
+pub(crate) const INITIAL_HANDSHAKES: usize = PROBES - 1;
+pub(crate) const HANDSHAKES: usize = 10;
 
 #[derive(Default)]
 pub(super) struct Origins(Shared<Origin, Window>);

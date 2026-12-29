@@ -9,8 +9,8 @@ use tokio::time::Instant;
 
 use crate::transfer::SegmentActivity;
 
-const MIN_PEERS: usize = 6;
-const SEGMENT_TIME: Duration = Duration::from_secs(2);
+pub(crate) const MIN_PEERS: usize = 6;
+pub(crate) const SEGMENT_TIME: Duration = Duration::from_secs(2);
 
 #[derive(PartialEq, Eq)]
 pub(super) enum Pace {

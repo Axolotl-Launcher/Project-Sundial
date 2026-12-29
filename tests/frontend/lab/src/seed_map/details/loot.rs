@@ -225,8 +225,13 @@ fn names_effects_and_enchantments_can_be_found_with_localized_text() {
         let disc = sample("music_disc_relic");
         assert!(matches_item(&trim.items[0], "向导", &items, cx));
         assert!(matches_item(&disc.items[0], "aaron cherof", &items, cx));
-        set_interface_locale("zh-TW", cx);
-        assert!(matches_item(&trim.items[0], "嚮導", &items, cx));
+        set_interface_locale("en-US", cx);
+        assert!(matches_item(
+            &trim.items[0],
+            "wayfinder armor trim",
+            &items,
+            cx
+        ));
     });
     app.quit();
 }

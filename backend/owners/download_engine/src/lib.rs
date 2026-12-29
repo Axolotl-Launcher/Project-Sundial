@@ -26,6 +26,33 @@ mod weighted;
 pub use axlauncher_download_spi::{DEFAULT_CONCURRENCY, DownloadJob, TransferStats};
 pub use axlauncher_network_spi::DownloadProtocol;
 pub use engine::{DownloadEngine, DownloadPolicy, DownloadWorkers};
+/// Named numeric constants of the download protocol, re-exported once so the
+/// protocol document and the unit tests read from a single list.
+#[cfg(test)]
+mod protocol {
+    pub(crate) use crate::connections::window::{
+        ASSET_FLOOR, ASSET_TINY_INTERVAL, BATCH_EXPAND_DIVISOR, BUSY_DENOMINATOR, BUSY_NUMERATOR,
+        EVALUATION_INTERVAL, FAILURE_DIVISOR, FAILURE_MIN, FREEZE_BYTES_PER_SLOT, FREEZE_MAX,
+        FREEZE_MIN, GROWTH_DIVISOR, GROWTH_MIN_STEP, GROWTH_THRESHOLD, REVERT_HOLD,
+        REVERT_THRESHOLD, SHRINK_DENOMINATOR, SHRINK_FLOOR, SHRINK_HOLD, SHRINK_NUMERATOR,
+        TINY_COMPLETION_THRESHOLD, TINY_SHARE_FACTOR, WINDOW_INITIAL,
+    };
+    pub(crate) use crate::profile::{
+        DEFAULT_BUFFER_BUDGET, DEFAULT_MIN_SPLIT, LARGE, MEDIUM, QUICK_OPEN,
+    };
+    pub(crate) use crate::ranges::RANGE_THRESHOLD;
+    pub(crate) use crate::ranges::ramp::{INITIAL, SAMPLE, TRIAL};
+    pub(crate) use crate::ranges::segments::{MIN_PEERS, SEGMENT_TIME};
+    pub(crate) use crate::ranges::startup::delayed::INTERVAL;
+    pub(crate) use crate::ranges::startup::{BURST, FOURTH_SAMPLE, GROUP, KIB, PAIR_MIN, QUICK};
+    pub(crate) use crate::resources::BUFFER_BYTES;
+    pub(crate) use crate::resume::{CHECKPOINT_BYTES, CHECKPOINT_TIME};
+    pub(crate) use crate::retry::{COOLDOWN_JITTER_MS, FIRST_BACKOFF_MS, RECOVERIES, WAIT_LIMIT};
+    pub(crate) use crate::transfer::opening::{
+        FIRST, HANDSHAKES, INITIAL_HANDSHAKES, PROBES, SECOND,
+    };
+    pub(crate) use crate::watch::{MIN_SAMPLES, TICK, WINDOW};
+}
 
 // Cargo Shear scans imports inside the crate but misses the mirrored tests.
 #[cfg(test)]
@@ -88,3 +115,7 @@ mod assets;
 #[cfg(test)]
 #[path = "../../../../tests/backend/owners/download_engine/src/lib/asset_ranges.rs"]
 mod asset_ranges;
+
+#[cfg(test)]
+#[path = "../../../../tests/backend/owners/download_engine/src/protocol.rs"]
+mod protocol_tests;

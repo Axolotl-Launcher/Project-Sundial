@@ -15,7 +15,7 @@ use xz2::read::XzDecoder;
 const ATLAS: &[u8] = include_bytes!("icons/items/texture-atlas.webp");
 const LAYOUT: &[u8] = include_bytes!(env!("LAB_ITEMS_TEXTURE_ATLAS"));
 const MANIFEST: &[u8] = include_bytes!(env!("LAB_ITEMS_MANIFEST"));
-// The same 26.4 language keys for all three locales, plus the variant
+// The same 26.4 language keys for each interface locale, plus the variant
 // names of smithing templates and the titles shared by disc tooltips.
 const NAMES: &[u8] = include_bytes!(env!("LAB_ITEMS_NAMES"));
 
@@ -48,8 +48,6 @@ struct ManifestItem {
 struct Names {
     en_us: HashMap<String, String>,
     zh_cn: HashMap<String, String>,
-    #[serde(default)]
-    zh_tw: HashMap<String, String>,
 }
 
 struct Icon {
@@ -182,7 +180,6 @@ impl Items {
         let names = self.names.as_ref()?;
         let preferred = match language {
             "zh-CN" => &names.zh_cn,
-            "zh-TW" => &names.zh_tw,
             _ => &names.en_us,
         };
         preferred.get(key).or_else(|| names.en_us.get(key)).cloned()

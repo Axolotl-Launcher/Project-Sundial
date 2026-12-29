@@ -109,7 +109,6 @@ fn room_names_keep_the_variant_number_and_hide_internal_paths() {
     for (locale, hall, secret, rare) in [
         ("en-US", "Tower hall 3", "Obsidian room · 1×1", "Rare finds"),
         ("zh-CN", "塔楼大厅 3", "黑曜石密室 · 1×1", "稀有考古战利品"),
-        ("zh-TW", "塔樓大廳 3", "黑曜石密室 · 1×1", "稀有考古戰利品"),
     ] {
         app.update(|cx| {
             set_interface_locale(locale, cx);
