@@ -48,6 +48,9 @@ impl ModLoader for InstallerLoader {
     fn kind(&self) -> LoaderKind {
         LoaderKind::Forge
     }
+    fn capabilities(&self) -> LoaderCapabilities {
+        LoaderCapabilities::ALL
+    }
 
     async fn versions(&self, _: &str) -> Result<Vec<LoaderVersion>, LoaderError> {
         unreachable!()
@@ -68,6 +71,7 @@ impl ModLoader for InstallerLoader {
         assert_eq!(game, GAME);
         self.bytes.borrow_mut().push(installer.to_vec());
         Ok(LoaderProfile {
+            launch: Default::default(),
             installer_recipe: None,
             version_id: GAME.into(),
             document: Vec::new(),

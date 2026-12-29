@@ -6,6 +6,7 @@
 Use this contract when adding a dependency, an I/O operation or a public API.
 The access rules apply to production code. Tests may create fixtures, inject
 doubles and instantiate concrete providers to verify their SPI contracts.
+The driver, adapter, core and module vocabulary is mapped in [architecture vocabulary](architecture-map.md).
 
 ## Resource owners
 

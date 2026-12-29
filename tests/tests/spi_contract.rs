@@ -118,6 +118,11 @@ impl axlauncher_spi::ModLoader for FixedLoader {
         axlauncher_spi::LoaderKind::Fabric
     }
 
+    fn capabilities(&self) -> axlauncher_spi::LoaderCapabilities {
+        axlauncher_spi::LoaderCapabilities::METADATA_NETWORK
+            .union(axlauncher_spi::LoaderCapabilities::PROFILE_WRITE)
+    }
+
     async fn versions(
         &self,
         _game_version: &str,
@@ -134,6 +139,7 @@ impl axlauncher_spi::ModLoader for FixedLoader {
     ) -> Result<axlauncher_spi::LoaderResolution, axlauncher_spi::LoaderError> {
         Ok(axlauncher_spi::LoaderResolution::Profile(
             axlauncher_spi::LoaderProfile {
+                launch: Default::default(),
                 installer_recipe: None,
                 version_id: format!("{}-0.20.1", request.game_version),
                 document: serde_json::to_vec(&serde_json::json!({

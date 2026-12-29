@@ -16,8 +16,8 @@
 use axlauncher_mc_version::is_path_safe_version;
 use axlauncher_network_spi::{FetchError, FetchKind, Network};
 use axlauncher_spi::{
-    LoaderError, LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution, LoaderVersion,
-    ModLoader,
+    LoaderCapabilities, LoaderError, LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution,
+    LoaderVersion, ModLoader,
 };
 use serde::Deserialize;
 
@@ -26,8 +26,9 @@ mod installer;
 mod library;
 mod maven_metadata;
 mod neoforge;
+mod profile;
 mod providers;
-pub use providers::{installer_candidates, provider, supported_kinds};
+pub use providers::{capabilities, installer_candidates, provider, supported_kinds};
 
 const BAD_REQUEST: u16 = 400;
 const NOT_FOUND: u16 = 404;
@@ -214,6 +215,10 @@ impl<N: Network> ModLoader for LoaderApi<N> {
         self.kind
     }
 
+    fn capabilities(&self) -> LoaderCapabilities {
+        LoaderCapabilities::METADATA_NETWORK.union(LoaderCapabilities::PROFILE_WRITE)
+    }
+
     async fn versions(&self, game_version: &str) -> Result<Vec<LoaderVersion>, LoaderError> {
         let url = self.versions_url(game_version);
         self.network
@@ -243,10 +248,12 @@ impl<N: Network> ModLoader for LoaderApi<N> {
         } else {
             (format!("{}-{chosen}", request.game_version), bytes)
         };
+        let launch = profile::launch(self.kind, &document)?;
         Ok(LoaderResolution::Profile(LoaderProfile {
             installer_recipe: None,
             version_id,
             document,
+            launch,
             files: Vec::new(),
         }))
     }

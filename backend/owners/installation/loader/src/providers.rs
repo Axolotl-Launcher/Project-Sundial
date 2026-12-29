@@ -3,8 +3,8 @@
 
 use axlauncher_network_spi::Network;
 use axlauncher_spi::{
-    LoaderError, LoaderInstaller, LoaderKind, LoaderProfile, LoaderRequest, LoaderResolution,
-    LoaderVersion, ModLoader,
+    LoaderCapabilities, LoaderError, LoaderInstaller, LoaderKind, LoaderProfile, LoaderRequest,
+    LoaderResolution, LoaderVersion, ModLoader,
 };
 
 use crate::{LoaderApi, forge::ForgeApi, maven_metadata, neoforge::NeoForgeApi};
@@ -31,6 +31,20 @@ pub fn installer_candidates(kind: LoaderKind, game: &str, build: &str) -> Vec<Lo
         .collect()
 }
 
+/// The capabilities the adapter for `kind` declares, or why this build has none.
+pub fn capabilities(kind: LoaderKind) -> Result<LoaderCapabilities, LoaderError> {
+    match kind {
+        LoaderKind::Fabric | LoaderKind::LegacyFabric | LoaderKind::Quilt => {
+            Ok(LoaderCapabilities::METADATA_NETWORK.union(LoaderCapabilities::PROFILE_WRITE))
+        }
+        LoaderKind::Forge | LoaderKind::NeoForge => Ok(LoaderCapabilities::METADATA_NETWORK
+            .union(LoaderCapabilities::INSTALLER_DOWNLOAD)
+            .union(LoaderCapabilities::INSTALLER_PROCESSOR)
+            .union(LoaderCapabilities::FILE_WRITE)
+            .union(LoaderCapabilities::PROFILE_WRITE)),
+        LoaderKind::OptiFine => Err(LoaderError::Unsupported { loader: kind }),
+    }
+}
 /// The loader kinds with a backend in this build, in picker order.
 pub fn supported_kinds() -> impl Iterator<Item = LoaderKind> {
     LoaderKind::ALL
@@ -63,6 +77,13 @@ impl<N: Network> ModLoader for Provider<N> {
             Self::Metadata(api) => api.kind(),
             Self::Forge(api) => api.kind(),
             Self::NeoForge(api) => api.kind(),
+        }
+    }
+    fn capabilities(&self) -> LoaderCapabilities {
+        match self {
+            Self::Metadata(api) => api.capabilities(),
+            Self::Forge(api) => api.capabilities(),
+            Self::NeoForge(api) => api.capabilities(),
         }
     }
 

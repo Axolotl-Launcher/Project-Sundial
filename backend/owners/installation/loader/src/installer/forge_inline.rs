@@ -78,10 +78,12 @@ pub(super) fn parse(
     normalise_libraries(&mut version, &install.path, embedded)?;
     let document = serde_json::to_vec(&version)
         .map_err(|error| malformed(FORGE, format!("an invalid version profile: {error}")))?;
+    let launch = crate::profile::launch(FORGE, &document)?;
     Ok(LoaderProfile {
         installer_recipe: None,
         version_id,
         document,
+        launch,
         files: vec![LoaderFile {
             path: format!("libraries/{path}"),
             bytes,

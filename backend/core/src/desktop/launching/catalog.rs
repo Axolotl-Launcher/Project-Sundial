@@ -22,7 +22,7 @@ use uuid::Uuid;
 use crate::desktop::events::DesktopEvents;
 use crate::desktop::settings::DownloadOptions;
 
-pub use axlauncher_loader::supported_kinds as supported_loaders;
+pub use crate::desktop::loader_support::supported_kinds as supported_loaders;
 pub use axlauncher_spi::LoaderKind;
 
 /// Timeout for launch catalog queries.
@@ -164,6 +164,7 @@ pub fn loader_versions(
 async fn read_loader_builds(
     (options, kind, game_version): (DownloadOptions, LoaderKind, String),
 ) -> Result<Vec<LoaderBuild>, String> {
+    crate::desktop::loader_support::supports(kind).map_err(|error| error.to_string())?;
     let provider =
         axlauncher_loader::provider(options.network()?, kind).map_err(|error| error.to_string())?;
     match provider.versions(&game_version).await {
