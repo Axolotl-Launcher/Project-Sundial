@@ -15,8 +15,8 @@ import {
 } from "./check-development-standard.ts";
 
 const STANDARD_DOC = [
-  "<!-- SPDX-FileCopyrightText: 2026 Axolotl Team -->",
-  "<!-- SPDX-License-Identifier: GPL-3.0-only -->",
+  "<!-- " + "SPDX-" + "FileCopyrightText: 2026 Axolotl Team -->",
+  "<!-- " + "SPDX-" + "License-Identifier: GPL-3.0-only -->",
   "# Special development standard",
   "Write N/A: <reason> when an item does not apply.",
   "## Lifecycle checklist",
