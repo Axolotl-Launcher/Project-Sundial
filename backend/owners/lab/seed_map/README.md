@@ -105,8 +105,11 @@ the previous map on failure.
   Ore, spawn, terrain, loot and 3D building queries still use vanilla rules.
   The map does not execute Java, mod hooks or custom codecs.
 
-The [reader](src/data_packs/resources.rs) applies version overlays, parses
-world generation JSON and reads size and named jigsaw anchors from starting
+The [reader](src/data_packs/resources.rs) indexes archives in place. For packs
+with overlays or NBT files it sends one batch of format selectors to cubiomes.
+The worker returns the active entries and the template directory for the
+release. The reader validates selected directory names locally, parses world
+generation JSON and reads sizes and named jigsaw anchors from starting
 templates. It never extracts an archive. It accepts at most 64 packs,
 65,536 entries in total and a 12 MiB serialized snapshot. Resource files
 can be up to 8 MiB. After gzip decoding, a starting template can occupy

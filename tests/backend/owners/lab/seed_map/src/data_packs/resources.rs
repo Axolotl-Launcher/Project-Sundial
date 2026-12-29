@@ -5,13 +5,25 @@ use super::*;
 use fastnbt::nbt;
 use flate2::{Compression, write::GzEncoder};
 use serde_json::json;
-use std::io::Write;
+use std::{
+    fs::{self, File},
+    io::Write,
+};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
 const BIOME: &str = "data/demo/worldgen/biome/test.json";
 const ROOM: &str = "data/demo/structure/room.nbt";
 const POOL: &str = "data/demo/worldgen/template_pool/start.json";
 const STRUCTURE: &str = "data/demo/worldgen/structure/tower.json";
+
+fn read(paths: &[PathBuf], dimensions: Option<Value>) -> io::Result<Option<Value>> {
+    let (files, request) = index(paths, 260400, 260400)?;
+    let layout = request.map(|_| Layout {
+        registry: "structure".to_owned(),
+        active: vec![],
+    });
+    files.read(layout, dimensions)
+}
 
 fn archive(path: &Path, files: &[(&str, &[u8])]) {
     let mut zip = ZipWriter::new(File::create(path).unwrap());
@@ -69,7 +81,17 @@ fn folder_overlays_zip_and_data_only_jar_retain_priority() {
     );
     let paths = [base, extra, jar];
     for (version, overlay) in [(12101, 1), (12111, 1), (260200, 2), (260400, 2)] {
-        let input = read(&paths, version, None).unwrap().unwrap();
+        let (index, request) = index(&paths, version, version).unwrap();
+        let request = request.unwrap();
+        assert_eq!(request["release"], version);
+        assert_eq!(request["overlays"][0]["formats"], json!([48, 94]));
+        assert_eq!(request["overlays"][1]["min_format"], json!([107, 1]));
+        assert!(!request.to_string().contains("current"));
+        let layout = Layout {
+            registry: "structure".into(),
+            active: vec![Some(overlay == 1), Some(overlay == 2), Some(false)],
+        };
+        let input = index.read(Some(layout), None).unwrap().unwrap();
         let packs = input["packs"].as_array().unwrap();
         let values: Vec<_> = packs
             .iter()
@@ -112,9 +134,7 @@ fn only_start_templates_are_read_and_named_anchors_survive_gzip() {
         ],
     );
     let dimensions = json!({"minecraft:overworld":{"generator":{"settings":"demo:custom"}}});
-    let inputs = read(&[data], 260400, Some(dimensions.clone()))
-        .unwrap()
-        .unwrap();
+    let inputs = read(&[data], Some(dimensions.clone())).unwrap().unwrap();
     assert_eq!(inputs["dimensions"], dimensions);
     assert_eq!(
         inputs["packs"][1][ROOM],
@@ -182,7 +202,7 @@ fn a_replaced_vanilla_pool_loads_its_root_and_skips_shadowed_templates() {
             (ROOM, &room),
         ],
     );
-    let inputs = read(&[first, last], 260400, None).unwrap().unwrap();
+    let inputs = read(&[first, last], None).unwrap().unwrap();
     assert_eq!(inputs["packs"][2][ROOM], json!([5, 13, 5]));
 }
 
@@ -191,20 +211,15 @@ fn irrelevant_packs_are_ignored_and_invalid_active_inputs_report_the_resource() 
     let dir = tempfile::tempdir().unwrap();
     let base = dir.path();
     let paths = [base.to_owned()];
-    assert!(read(&paths, 12111, None).is_err());
+    assert!(read(&paths, None).is_err());
     put(base, "pack.mcmeta", &json!({"pack":{"pack_format": 94}}));
     put(base, "data/demo/recipe/stone.json", &json!({}));
-    assert_eq!(read(&paths, 12111, None).unwrap(), None);
+    assert_eq!(read(&paths, None).unwrap(), None);
     put(base, BIOME, &json!({}));
     fs::write(base.join(BIOME), "{").unwrap();
-    assert!(
-        read(&paths, 12111, None)
-            .unwrap_err()
-            .to_string()
-            .contains(BIOME)
-    );
+    assert!(read(&paths, None).unwrap_err().to_string().contains(BIOME));
     assert!(bounded(&[0; 5][..], 4).is_err());
-    assert!(read(&vec![base.to_owned(); 65], 12111, None).is_err());
+    assert!(read(&vec![base.to_owned(); 65], None).is_err());
 }
 
 #[test]
@@ -212,7 +227,7 @@ fn archives_and_overlays_cannot_escape_the_selected_root() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("unsafe.zip");
     archive(&path, &[("pack.mcmeta", b"{}"), ("../outside", b"ignored")]);
-    assert!(read(&[path], 260400, None).is_err());
+    assert!(read(&[path], None).is_err());
     for entry in [
         "../x",
         "/x",
@@ -225,12 +240,16 @@ fn archives_and_overlays_cannot_escape_the_selected_root() {
     ] {
         assert!(!safe_path(entry));
     }
-    for overlay in [
-        json!({"directory":"../x","formats":129}),
-        json!({"directory":"ok","formats":{"min_inclusive":129}}),
-    ] {
-        let meta = json!({"overlays":{"entries":[overlay]}});
-        assert!(overlays::active_roots(&meta, 260400).is_err());
+    for directory in ["../x", "nested/path", "C:\\other", ".", "..", "x\0y"] {
+        let meta = json!({"overlays":{"entries":[{"directory":directory, "formats":129}]}});
+        put(dir.path(), "pack.mcmeta", &meta);
+        let paths = [dir.path().to_owned()];
+        let (files, _) = index(&paths, 260400, 260400).unwrap();
+        let layout = Layout {
+            registry: "structure".into(),
+            active: vec![Some(true)],
+        };
+        assert!(files.read(Some(layout), None).is_err());
     }
 }
 
@@ -242,9 +261,9 @@ fn symlinked_packs_and_resources_are_rejected() {
     put(&pack, "pack.mcmeta", &json!({}));
     let link = dir.path().join("linked");
     std::os::unix::fs::symlink(&pack, &link).unwrap();
-    assert!(read(&[link], 260400, None).is_err());
+    assert!(read(&[link], None).is_err());
     std::os::unix::fs::symlink(dir.path(), pack.join("data")).unwrap();
-    assert!(read(&[pack], 260400, None).is_err());
+    assert!(read(&[pack], None).is_err());
 }
 
 #[test]
@@ -257,9 +276,7 @@ fn saved_dimensions_do_not_require_a_worldgen_resource_layer() {
         "biome_source":{"type":"minecraft:fixed","biome":"minecraft:desert"}
     }}});
     for paths in [vec![], vec![dir.path().to_owned()]] {
-        let input = read(&paths, 260400, Some(dimensions.clone()))
-            .unwrap()
-            .unwrap();
+        let input = read(&paths, Some(dimensions.clone())).unwrap().unwrap();
         assert_eq!(input["dimensions"], dimensions);
         assert_eq!(input["packs"], json!([]));
     }
@@ -273,20 +290,47 @@ fn a_vanilla_start_can_be_replaced_by_nbt_alone() {
         let path = temp.path().join(format!("tower-{version}.zip"));
         let key = format!("data/minecraft/{registry}/trail_ruins/tower/tower_1.nbt");
         archive(&path, &[("pack.mcmeta", b"{}"), (&key, &tower)]);
-        let data = read(&[path], version, None).unwrap().unwrap();
+        let paths = [path];
+        let (files, request) = index(&paths, version, version).unwrap();
+        assert!(request.is_some());
+        let layout = Layout {
+            registry: registry.to_owned(),
+            active: vec![],
+        };
+        let data = files.read(Some(layout), None).unwrap().unwrap();
         assert_eq!(data["packs"][0][&key], json!([33, 13, 33]));
     }
 }
 
 #[test]
-fn legacy_overlay_ranges_include_both_endpoints() {
-    for formats in [
-        json!(48),
-        json!([41, 48]),
-        json!({"min_inclusive":48,"max_inclusive":57}),
-    ] {
-        let meta = json!({"overlays":{"entries":[{"formats":formats,"directory":"patch"}]}});
-        assert_eq!(overlays::active_roots(&meta, 12101).unwrap(), ["", "patch"]);
-        assert_eq!(overlays::active_roots(&meta, 260400).unwrap(), [""]);
-    }
+fn overlay_plan_must_match_the_index_and_ignore_inactive_layers() {
+    let temp = tempfile::tempdir().unwrap();
+    let paths = [temp.path().to_owned()];
+    let meta = json!({"overlays":{"entries":[{"formats":18,"directory":"v18"}]}});
+    put(temp.path(), "pack.mcmeta", &meta);
+    put(temp.path(), BIOME, &json!({"temperature":0}));
+    let shadowed = temp.path().join("v18").join(BIOME);
+    fs::create_dir_all(shadowed.parent().unwrap()).unwrap();
+    fs::write(shadowed, b"invalid").unwrap();
+    let run = |active| {
+        let (files, request) = index(&paths, 12000, 12002).unwrap();
+        let request = request.unwrap();
+        assert_eq!(request["version"], 12000);
+        assert_eq!(request["release"], 12002);
+        files.read(
+            Some(Layout {
+                registry: "structures".into(),
+                active,
+            }),
+            None,
+        )
+    };
+    assert!(run(vec![]).is_err());
+    assert!(run(vec![None]).is_err());
+    assert!(run(vec![Some(false), Some(true)]).is_err());
+    assert!(run(vec![Some(true)]).is_err());
+    assert_eq!(
+        run(vec![Some(false)]).unwrap().unwrap()["packs"][0][BIOME]["temperature"],
+        0
+    );
 }

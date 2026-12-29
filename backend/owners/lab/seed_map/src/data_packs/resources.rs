@@ -4,34 +4,27 @@
 //! Index packs in place. Archive entries never become filesystem paths.
 //! Only the templates reachable from a start pool need NBT metadata.
 
+mod source;
 mod templates;
 
-use super::{invalid, overlays};
-use axlauncher_attributes::compat;
+use super::invalid;
 use axlauncher_worker::seed_map::MAX_SNAPSHOT_BYTES;
 use serde_json::{Map, Value};
+use source::{Source, bounded, safe_path};
 use std::{
     collections::{BTreeMap, BTreeSet},
-    fs::{self, File},
-    io::{self, Read},
+    io,
     path::{Path, PathBuf},
 };
 use templates::{roots, template};
-use zip::ZipArchive;
 
 const MIB: usize = 1024 * 1024;
 /// Maximum number of enabled data packs per map.
 const MAX_PACKS: usize = 64;
+/// Maximum number of version-specific overlays declared by one data pack.
+const MAX_OVERLAYS: usize = 64;
 /// Maximum number of resource layers accepted by a native profile.
 const MAX_LAYERS: usize = 256;
-/// Maximum number of directory and archive entries indexed across enabled packs.
-const MAX_FILES: usize = 65_536;
-/// Maximum nesting depth when walking a data pack directory.
-const MAX_FOLDER_DEPTH: usize = 32;
-/// Maximum byte length of a relative data pack path.
-const MAX_PATH_BYTES: usize = 512;
-/// Maximum on-disk size of one seed map data pack archive.
-const MAX_ARCHIVE_BYTES: usize = 256 * MIB;
 /// Maximum file size of one world generation resource before inner gzip decoding.
 const MAX_ENTRY_BYTES: usize = 8 * MIB;
 /// Maximum uncompressed size of a single starting template.
@@ -58,142 +51,21 @@ const REGISTRIES: &[&str] = &[
 type Layer = Map<String, Value>;
 type Templates = BTreeMap<String, (usize, String)>;
 
-#[compat(
-    reason = "Java data packs before 1.21 use the plural structures folder",
-    remove_when = "Seed maps no longer support data packs before Java 1.21"
-)]
-fn template_registry(version: i32) -> &'static str {
-    if version >= 12101 {
-        "structure"
-    } else {
-        "structures"
-    }
+struct Pack<'a> {
+    file: &'a Path,
+    source: Source,
+    names: BTreeSet<String>,
+    directories: Vec<Value>,
 }
 
-enum Source {
-    Folder(PathBuf),
-    Archive(Box<ZipArchive<File>>),
-}
-
-fn safe_path(name: &str) -> bool {
-    name.len() <= MAX_PATH_BYTES
-        && !name.contains(['\\', ':', '\0'])
-        && name.split('/').all(|part| !matches!(part, "" | "." | ".."))
-}
-
-fn walk(
-    dir: &Path,
-    prefix: &str,
-    names: &mut BTreeSet<String>,
-    count: &mut usize,
-) -> io::Result<()> {
-    for entry in fs::read_dir(dir)? {
-        let entry = entry?;
-        *count += 1;
-        if *count > MAX_FILES {
-            return Err(invalid("Too many files in data pack"));
-        }
-        let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
-        let kind = entry.file_type()?;
-        if !safe_path(&name) || kind.is_symlink() || name.matches('/').count() > MAX_FOLDER_DEPTH {
-            return Err(invalid(format!("Unsafe data pack path {name}")));
-        }
-        if kind.is_dir() {
-            walk(&entry.path(), &format!("{name}/"), names, count)?;
-        } else if kind.is_file() {
-            names.insert(name);
-        }
-    }
-    Ok(())
-}
-
-fn bounded(reader: impl Read, limit: usize) -> io::Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    reader.take(limit as u64 + 1).read_to_end(&mut bytes)?;
-    if bytes.len() > limit {
-        return Err(invalid("Data pack exceeds the resource size limit"));
-    }
-    Ok(bytes)
-}
-
-fn archive_names(zip: &ZipArchive<File>) -> io::Result<BTreeSet<String>> {
-    let mut names = BTreeSet::new();
-    for name in zip.file_names() {
-        let name = name?;
-        if !safe_path(name.strip_suffix('/').unwrap_or(&name)) {
-            return Err(invalid(format!("Unsafe data pack entry {name}")));
-        }
-        if !name.ends_with('/') {
-            names.insert(name.into_owned());
-        }
-    }
-    Ok(names)
-}
-
-fn resource_file(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
-    if !path.symlink_metadata()?.is_file() {
-        return Err(invalid("Expected a regular resource file"));
-    }
-    bounded(File::open(path)?, limit)
-}
-
-fn archive_entry(zip: &mut ZipArchive<File>, name: &str, limit: usize) -> io::Result<Vec<u8>> {
-    let file = zip.by_name(name)?;
-    if file.is_symlink() || file.size() > limit as u64 {
-        return Err(invalid(format!("Unsupported data pack entry {name}")));
-    }
-    bounded(file, limit)
-}
-
-impl Source {
-    fn open(path: &Path, count: &mut usize) -> io::Result<(Self, BTreeSet<String>)> {
-        let meta = path.symlink_metadata()?;
-        let mut names = BTreeSet::new();
-        if meta.is_dir() {
-            walk(path, "", &mut names, count)?;
-            return Ok((Self::Folder(path.to_owned()), names));
-        }
-        if !meta.is_file() || meta.len() > MAX_ARCHIVE_BYTES as u64 {
-            return Err(invalid(format!(
-                "Expected a data pack folder or an archive up to {} MiB",
-                MAX_ARCHIVE_BYTES / MIB
-            )));
-        }
-        let zip = ZipArchive::new(File::open(path)?)?;
-        *count = count.saturating_add(zip.len());
-        if *count > MAX_FILES {
-            return Err(invalid("Too many files in data pack archive"));
-        }
-        let names = archive_names(&zip)?;
-        Ok((Self::Archive(Box::new(zip)), names))
-    }
-
-    fn bytes(&mut self, name: &str, limit: usize) -> io::Result<Vec<u8>> {
-        match self {
-            Self::Folder(dir) => resource_file(&dir.join(name), limit),
-            Self::Archive(zip) => archive_entry(zip, name, limit),
-        }
-    }
-
-    fn json(&mut self, name: &str, budget: &mut usize) -> io::Result<Value> {
-        let bytes = self.bytes(name, (*budget).min(MAX_ENTRY_BYTES))?;
-        *budget -= bytes.len();
-        let body = bytes.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&bytes);
-        serde_json::from_slice(body).map_err(|error| invalid(format!("{name} — {error}")))
-    }
-}
-
-#[derive(Default)]
-struct Inputs {
-    files: usize,
-    sources: Vec<Source>,
-    layers: Vec<Layer>,
-    templates: Templates,
-}
-
-impl Inputs {
-    fn add(&mut self, file: &Path, version: i32, budget: &mut usize) -> io::Result<()> {
-        let (mut source, names) = Source::open(file, &mut self.files)?;
+impl<'a> Pack<'a> {
+    fn open(
+        file: &'a Path,
+        count: &mut usize,
+        budget: &mut usize,
+        selectors: &mut Vec<Value>,
+    ) -> io::Result<Self> {
+        let (mut source, names) = Source::open(file, count)?;
         let meta = if names.contains("pack.mcmeta") {
             source.json("pack.mcmeta", budget)?
         } else if matches!(source, Source::Archive(_))
@@ -205,13 +77,151 @@ impl Inputs {
         } else {
             return Err(invalid("Missing pack.mcmeta at the data pack root"));
         };
-        if meta.get("filter").is_some() {
-            return Err(invalid("Data pack resource filters are unsupported"));
+        let directories = index_overlays(meta, selectors)?;
+        Ok(Self {
+            file,
+            source,
+            names,
+            directories,
+        })
+    }
+}
+
+fn index_overlays(mut meta: Value, selectors: &mut Vec<Value>) -> io::Result<Vec<Value>> {
+    if meta.get("filter").is_some() {
+        return Err(invalid("Data pack resource filters are unsupported"));
+    }
+    let Some(entries) = meta.get_mut("overlays").and_then(|v| v.get_mut("entries")) else {
+        return Ok(Vec::new());
+    };
+    let entries = entries
+        .as_array_mut()
+        .ok_or_else(|| invalid("Invalid overlay list"))?;
+    if entries.len() > MAX_OVERLAYS {
+        return Err(invalid("Too many data pack overlays"));
+    }
+    let mut directories = Vec::with_capacity(entries.len());
+    for mut entry in entries.drain(..) {
+        let directory = entry.as_object_mut().and_then(|v| v.remove("directory"));
+        directories.push(directory.unwrap_or_default());
+        selectors.push(entry);
+    }
+    Ok(directories)
+}
+
+#[derive(serde::Deserialize)]
+pub(super) struct Layout {
+    registry: String,
+    active: Vec<Option<bool>>,
+}
+
+pub(super) struct Index<'a> {
+    packs: Vec<Pack<'a>>,
+    budget: usize,
+}
+
+// Hold the indexed archives open so the selected entries come from the same
+// files as their metadata. Only format selectors go to cubiomes.
+pub(super) fn index(
+    paths: &[PathBuf],
+    version: i32,
+    release: i32,
+) -> io::Result<(Index<'_>, Option<Value>)> {
+    if paths.len() > MAX_PACKS {
+        return Err(invalid("Too many enabled data packs"));
+    }
+    let mut budget = MAX_JSON_BYTES;
+    let mut count = 0;
+    let mut selectors = Vec::new();
+    let mut packs = Vec::new();
+    for path in paths {
+        let pack = Pack::open(path, &mut count, &mut budget, &mut selectors)
+            .map_err(|error| invalid(format!("{} — {error}", path.display())))?;
+        packs.push(pack);
+    }
+    let files = Index { packs, budget };
+    if selectors.is_empty()
+        && !files
+            .packs
+            .iter()
+            .any(|p| p.names.iter().any(|n| n.ends_with(".nbt")))
+    {
+        return Ok((files, None));
+    }
+    let mut request = serde_json::json!({
+        "op":"data_pack_layout", "version":version, "release":release, "dimension":0, "seed":"0"
+    });
+    request["overlays"] = Value::Array(selectors);
+    if serde_json::to_vec(&request)?.len() > MAX_SNAPSHOT_BYTES {
+        return Err(invalid("Data pack overlay metadata exceeds the size limit"));
+    }
+    Ok((files, Some(request)))
+}
+
+impl Index<'_> {
+    pub(super) fn read(
+        mut self,
+        layout: Option<Layout>,
+        dimensions: Option<Value>,
+    ) -> io::Result<Option<Value>> {
+        let mut inputs = Inputs::default();
+        let mut active = layout.iter().flat_map(|l| l.active.iter().copied());
+        for pack in self.packs {
+            let file = pack.file;
+            inputs
+                .add(pack, &mut active, &mut self.budget)
+                .map_err(|error| invalid(format!("{} — {error}", file.display())))?;
         }
-        for directory in overlays::active_roots(&meta, version)? {
-            self.read_layer(&mut source, &names, directory, budget)?;
+        if active.next().is_some() {
+            return Err(invalid("Unexpected overlay response length"));
         }
-        self.sources.push(source);
+        if let Some(layout) = &layout {
+            inputs.read_templates(&layout.registry)?;
+        }
+        inputs.snapshot(dimensions)
+    }
+}
+
+fn active_roots<'a>(
+    directories: &'a [Value],
+    active: &mut impl Iterator<Item = Option<bool>>,
+) -> io::Result<Vec<&'a str>> {
+    let mut roots = vec![""];
+    for directory in directories {
+        let selected = active
+            .next()
+            .ok_or_else(|| invalid("Missing overlay response"))?
+            .ok_or_else(|| invalid("Invalid data pack overlay format"))?;
+        if !selected {
+            continue;
+        }
+        let name = directory
+            .as_str()
+            .filter(|name| safe_path(name) && !name.contains('/'))
+            .ok_or_else(|| invalid("Invalid overlay directory"))?;
+        roots.push(name);
+    }
+    Ok(roots)
+}
+
+#[derive(Default)]
+struct Inputs {
+    sources: Vec<Source>,
+    layers: Vec<Layer>,
+    templates: Templates,
+}
+
+impl Inputs {
+    fn add(
+        &mut self,
+        mut pack: Pack<'_>,
+        active: &mut impl Iterator<Item = Option<bool>>,
+        budget: &mut usize,
+    ) -> io::Result<()> {
+        for name in active_roots(&pack.directories, active)? {
+            self.read_layer(&mut pack.source, &pack.names, name, budget)?;
+        }
+        self.sources.push(pack.source);
         Ok(())
     }
 
@@ -226,8 +236,7 @@ impl Inputs {
         Ok(())
     }
 
-    fn read_templates(&mut self, version: i32) -> io::Result<()> {
-        let registry = template_registry(version);
+    fn read_templates(&mut self, registry: &str) -> io::Result<()> {
         let mut layer = Layer::new();
         let mut budget = MAX_TEMPLATE_BYTES;
         let files = roots(&self.layers, registry, self.templates.keys())
@@ -263,8 +272,7 @@ impl Inputs {
         self.push(layer)
     }
 
-    fn snapshot(mut self, version: i32, dimensions: Option<Value>) -> io::Result<Option<Value>> {
-        self.read_templates(version)?;
+    fn snapshot(self, dimensions: Option<Value>) -> io::Result<Option<Value>> {
         if self.layers.is_empty() && dimensions.is_none() {
             return Ok(None);
         }
@@ -310,31 +318,11 @@ fn read_resources(
             || (tail.ends_with(".json") && REGISTRIES.iter().any(|dir| tail.starts_with(dir)))
         {
             layer.insert(key, source.json(name, budget)?);
-        } else if tail.ends_with(".nbt")
-            && (tail.starts_with("structure/") || tail.starts_with("structures/"))
-        {
+        } else if tail.ends_with(".nbt") {
             templates.insert(key, (index, name.clone()));
         }
     }
     Ok(layer)
-}
-
-pub(super) fn read(
-    paths: &[PathBuf],
-    version: i32,
-    dimensions: Option<Value>,
-) -> io::Result<Option<Value>> {
-    if paths.len() > MAX_PACKS {
-        return Err(invalid("Too many enabled data packs"));
-    }
-    let mut inputs = Inputs::default();
-    let mut budget = MAX_JSON_BYTES;
-    for file in paths {
-        inputs
-            .add(file, version, &mut budget)
-            .map_err(|error| invalid(format!("{} — {error}", file.display())))?;
-    }
-    inputs.snapshot(version, dimensions)
 }
 
 #[cfg(test)]

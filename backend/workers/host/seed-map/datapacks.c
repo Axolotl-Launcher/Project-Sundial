@@ -17,6 +17,24 @@ void axl_drop_packs(void) {
     active.profile = NULL;
 }
 
+// Resolve all selectors in one request, without changing the active snapshot.
+// A null decision lets the host report an invalid range against its own path.
+cJSON *axl_pack_layout(const cJSON *command, int mc) {
+    const char *registry = getDataPackTemplateDirectory(mc);
+    const cJSON *entries = cJSON_GetObjectItemCaseSensitive(command, "overlays");
+    if (!registry || !cJSON_IsArray(entries)) return NULL;
+    int release = number(command, "release");
+    cJSON *layout = cJSON_CreateObject();
+    cJSON_AddStringToObject(layout, "registry", registry);
+    cJSON *active = cJSON_AddArrayToObject(layout, "active");
+    const cJSON *entry;
+    cJSON_ArrayForEach(entry, entries) {
+        int keep = isDataPackOverlayActive(release, entry);
+        cJSON_AddItemToArray(active, keep < 0 ? cJSON_CreateNull() : cJSON_CreateBool(keep));
+    }
+    return layout;
+}
+
 static cJSON *catalog(const DataPack *pack) {
     cJSON *result = cJSON_CreateObject();
     cJSON *biomes = cJSON_AddArrayToObject(result, "biomes");

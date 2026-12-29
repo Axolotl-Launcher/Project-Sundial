@@ -186,6 +186,8 @@ size_t axolotl_seed_map_find_features(
         const AxolotlStructureDefinition definition = AXOLOTL_STRUCTURES[index];
         if (!(feature_mask & definition.flag)) continue;
 
+        // Replaced sets use their own spacing and dimension in axl_pack_starts.
+        // getDataPackStructurePos skips those sets in this vanilla pass.
         StructureConfig config;
         if (!getStructureConfig(definition.type, minecraft_version, &config)) continue;
         if (config.dim != dimension || config.regionSize <= 0) continue;

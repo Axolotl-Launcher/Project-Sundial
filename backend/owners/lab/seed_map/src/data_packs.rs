@@ -4,7 +4,6 @@
 //! Read-only inputs for the cubiomes registry. Only the worker interprets
 //! climate parameters, biome tags and structure placement.
 
-mod overlays;
 mod resources;
 
 use super::{
@@ -205,41 +204,56 @@ async fn compile(
     saved: SavedGenerator,
 ) -> Result<Option<Arc<DataPacks>>, String> {
     let query = Query::start("seed_map.data_packs");
-    let release = saved.resource_version(version);
-    let contents = match resources::read(paths, release, saved.dimensions.clone()) {
-        Ok(Some(contents)) => contents,
-        Ok(None) => {
-            query.finish(None);
-            return Ok(None);
-        }
-        Err(error) => {
-            query.finish(Some(QueryError::InvalidInput));
-            return Err(error.to_string());
-        }
+    let result = prepare(root, paths, version, large, &saved, &query).await;
+    query.finish(result.as_ref().err().map(|(kind, _)| *kind));
+    let Some((snapshot, catalog)) = result.map_err(|(_, message)| message)? else {
+        return Ok(None);
     };
-    let prepared = match Worker::acquire(0) {
-        Ok(worker) => {
-            worker
-                .prepare_pack(root, version, i32::from(large), contents, &query.scope)
-                .await
-        }
-        Err(error) => Err(error),
-    };
-    let (snapshot, metadata) = match prepared {
-        Ok(pair) => pair,
-        Err(error) => {
-            query.finish(Some(QueryError::Unavailable));
-            return Err(error);
-        }
-    };
-    let catalog = serde_json::from_value(metadata);
-    query.finish(catalog.as_ref().err().map(|_| QueryError::InvalidReply));
     Ok(Some(Arc::new(DataPacks {
         paths: paths.to_vec(),
         saved,
         version,
         large,
         snapshot,
-        catalog: catalog.map_err(|e| e.to_string())?,
+        catalog,
     })))
+}
+
+async fn prepare(
+    root: &DataDir,
+    paths: &[PathBuf],
+    version: i32,
+    large: bool,
+    saved: &SavedGenerator,
+    query: &Query,
+) -> Result<Option<(PackSnapshot, Catalog)>, (QueryError, String)> {
+    let input = |e: io::Error| (QueryError::InvalidInput, e.to_string());
+    let unavailable = |message| (QueryError::Unavailable, message);
+    let reply = |e: serde_json::Error| (QueryError::InvalidReply, e.to_string());
+    let (index, selectors) =
+        resources::index(paths, version, saved.resource_version(version)).map_err(input)?;
+    let worker = Worker::acquire(0).map_err(unavailable)?;
+    let layout = if let Some(request) = selectors {
+        let result = worker
+            .call_traced(root, request, &query.scope)
+            .await
+            .map_err(unavailable)?;
+        Some(serde_json::from_value(result).map_err(reply)?)
+    } else {
+        None
+    };
+    let Some(contents) = index
+        .read(layout, saved.dimensions.clone())
+        .map_err(input)?
+    else {
+        return Ok(None);
+    };
+    let (snapshot, metadata) = worker
+        .prepare_pack(root, version, i32::from(large), contents, &query.scope)
+        .await
+        .map_err(unavailable)?;
+    Ok(Some((
+        snapshot,
+        serde_json::from_value(metadata).map_err(reply)?,
+    )))
 }

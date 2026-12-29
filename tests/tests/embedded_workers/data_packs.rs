@@ -31,7 +31,13 @@ fn biomes(root: &Path) {
     write(
         root,
         "pack.mcmeta",
-        json!({"pack":{"min_format":129,"max_format":129}}),
+        json!({"pack":{"min_format":129,"max_format":129},
+            "overlays":{"entries":[
+                {"formats":[48,94],"directory":"earlier"},
+                {"min_format":[107,1],"max_format":129,"directory":"current"},
+                {"min_format":[129,1],"max_format":130,"directory":"future"}
+            ]}
+        }),
     );
     let entries = [
         ("demo:frost", [-0.35, -0.15, 0.05, -0.1, 0.0, 0.22]),
@@ -66,10 +72,15 @@ fn biomes(root: &Path) {
             }
         }),
     );
-    for (name, color) in [("frost", "#76b6cd"), ("sun", "#e7ad53")] {
+    for (name, color) in [
+        ("data/demo/worldgen/biome/sun.json", "#e7ad53"),
+        ("earlier/data/demo/worldgen/biome/frost.json", "#000000"),
+        ("current/data/demo/worldgen/biome/frost.json", "#76b6cd"),
+        ("future/data/demo/worldgen/biome/frost.json", "#ffffff"),
+    ] {
         write(
             root,
-            &format!("data/demo/worldgen/biome/{name}.json"),
+            name,
             json!({
                 "effects":{"grass_color":color}
             }),

@@ -9,6 +9,7 @@
 #include "datapack.h"
 
 void axl_drop_packs(void);
+cJSON *axl_pack_layout(const cJSON *command, int mc);
 cJSON *axl_resolve_packs(const cJSON *command, int mc, int flags, int inspect, DataPack **pack);
 
 typedef struct {
