@@ -11,28 +11,12 @@ use axlauncher_ui::{
     ActiveTheme, AnyElement, AnyView, Context, DismissEvent, Div, ElementId, Entity, EventEmitter,
     Focusable, IntoElement, PAGE_RADIUS, Render, Window, WindowExt, div, motion, v_flex,
 };
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum SettingsSection {
-    General,
-    Directories,
-    Connections,
-    Runtime,
-    Network,
-}
-
-pub(super) const GROUPS: [(&str, &[SettingsSection]); 2] = {
-    use SettingsSection::{Connections, Directories, General, Network, Runtime};
-    [
-        ("settings.launcher", &[General, Directories, Connections]),
-        ("settings.game", &[Runtime, Network]),
-    ]
-};
+pub(crate) use crate::features::SettingsSection;
 
 pub(super) struct SettingsNavigation {
     pub(super) current: SettingsSection,
     pub(super) os_version: Option<String>,
-    pub(super) collapsed: [bool; GROUPS.len()],
+    pub(super) collapsed: Vec<bool>,
 }
 
 impl Default for SettingsNavigation {
@@ -40,7 +24,7 @@ impl Default for SettingsNavigation {
         Self {
             current: SettingsSection::General,
             os_version: axlauncher_core::desktop::settings::SettingsClient::os_version(),
-            collapsed: [false; GROUPS.len()],
+            collapsed: vec![false; crate::features::settings_groups().len()],
         }
     }
 }
