@@ -51,17 +51,26 @@ fn viewport_is_covered_by_aligned_tiles_at_every_scale() {
     }
 }
 
-#[test]
-fn continuous_drag_moves_before_release_and_does_not_select_a_pin() -> gpui::Result<()> {
-    let app = TestAppContext::single();
-    let (handle, panel) = axlauncher_ui::test_window!(&app, |cx| {
+pub(super) fn map_window(
+    app: &TestAppContext,
+    reduced: bool,
+) -> gpui::Result<(VisualTestContext, Entity<SeedMap>)> {
+    let (handle, panel) = axlauncher_ui::test_window!(app, move |cx| {
         kit::init(cx);
+        cx.set_reduce_motion(reduced);
         kit::open_window(WindowOptions::default(), cx, |window, cx| {
             cx.new(|cx| SeedMap::new(window, cx))
         })
     })?;
-    let mut window = VisualTestContext::from_window(handle, &app);
+    let window = VisualTestContext::from_window(handle, app);
     window.run_until_parked();
+    Ok((window, panel))
+}
+
+#[test]
+fn continuous_drag_moves_before_release_and_does_not_select_a_pin() -> gpui::Result<()> {
+    let app = TestAppContext::single();
+    let (mut window, panel) = map_window(&app, true)?;
     let bounds = window.update(|_, cx| panel.read(cx).camera.bounds);
     assert!(bounds.size.width > px(0.) && bounds.size.height > px(0.));
     let start = bounds.center();

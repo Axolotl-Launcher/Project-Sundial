@@ -262,6 +262,7 @@ impl SeedMap {
 
 impl Render for SeedMap {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        self.animate_camera(window, cx);
         let expanded = self.chrome.expanded;
         let surfaces = SurfaceLevels::current(cx);
         if self.mode == super::Mode::Ores {

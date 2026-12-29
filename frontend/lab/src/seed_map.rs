@@ -29,6 +29,8 @@ mod layouts;
 mod markers;
 #[path = "seed_map/controls/mode.rs"]
 mod mode;
+#[path = "seed_map/navigation/motion.rs"]
+mod motion;
 #[path = "seed_map/ores/art.rs"]
 mod ore_art;
 #[path = "seed_map/ores/marks.rs"]
@@ -125,7 +127,7 @@ pub(super) struct SeedMap {
     pick: Pick,
     part_focus: Option<usize>,
     ruler: Vec<[i32; 2]>,
-    zoom_target: Option<(Point<Pixels>, f64)>,
+    motion: Option<motion::Motion>,
     highlight: biome_panel::Highlight,
     biome_search: Entity<InputState>,
     history: SeedHistory,
@@ -252,7 +254,7 @@ impl SeedMap {
             pick: Pick::Point,
             part_focus: None,
             ruler: Vec::new(),
-            zoom_target: None,
+            motion: None,
             spawn: None,
             linked: None,
             profiles: profiles::Profiles::default(),
@@ -298,7 +300,7 @@ impl SeedMap {
         self.release_icons(cx);
         self.drag = None;
         self.pointer = None;
-        self.zoom_target = None;
+        self.motion = None;
     }
 
     pub(super) fn refresh_language(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
@@ -357,7 +359,7 @@ impl SeedMap {
         self.record_generated_seed(new_seed, cx);
         self.load_profile(cx);
         self.error = None;
-        self.zoom_target = None;
+        self.motion = None;
         self.camera.move_to(center.map(f64::from));
         self.apply_tint(cx);
         self.refresh(cx);

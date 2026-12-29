@@ -53,10 +53,8 @@ impl SeedMap {
         if mode != Mode::Underground {
             self.surface_mode = mode;
         }
-        if mode == Mode::Underground || self.underground_mode() {
-            self.zoom_target = None;
-            self.drag = None;
-        }
+        self.stop_camera(window, cx);
+        self.drag = None;
         if let Some(fly) = &self.underground {
             fly.update(cx, |fly, cx| fly.travel(mode == Mode::Underground, cx));
         }

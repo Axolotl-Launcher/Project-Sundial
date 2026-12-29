@@ -217,7 +217,7 @@ impl SeedMap {
     }
 
     fn pan_to(&mut self, at: [f64; 2], window: &mut Window, cx: &mut Context<'_, Self>) {
-        self.zoom_target = None;
+        self.motion = None;
         self.camera.move_to(at);
         self.sync_center(window, cx);
         self.refresh(cx);

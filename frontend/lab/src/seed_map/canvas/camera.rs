@@ -74,9 +74,13 @@ impl Camera {
     }
 
     pub fn zoom(&mut self, anchor: Point<Pixels>, factor: f64) {
+        self.zoom_to(anchor, self.scale / factor);
+    }
+
+    pub(super) fn zoom_to(&mut self, anchor: Point<Pixels>, scale: f64) {
         let [x, z] = self.world(anchor);
         let old = self.scale;
-        self.scale = (old / factor).clamp(MIN_SCALE, MAX_SCALE);
+        self.scale = scale.clamp(MIN_SCALE, MAX_SCALE);
         let ratio = self.scale / old;
         self.move_to([
             x + (self.center[0] - x) * ratio,
@@ -117,56 +121,6 @@ impl Camera {
     }
 }
 impl SeedMap {
-    pub(super) fn zoom(
-        &mut self,
-        anchor: Point<Pixels>,
-        factor: f64,
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        if self.drag.is_some() {
-            return;
-        }
-        let scale = self
-            .zoom_target
-            .map_or(self.camera.scale, |(_, scale)| scale);
-        let target = (scale / factor).clamp(MIN_SCALE, MAX_SCALE);
-        if self.zoom_target.replace((anchor, target)).is_none() {
-            self.zoom_frame(window, cx);
-        }
-    }
-
-    fn zoom_frame(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some((anchor, target)) = self.zoom_target else {
-            return;
-        };
-        let ratio = self.camera.scale / target;
-        let done = ratio.ln().abs() < 0.005;
-        self.camera
-            .zoom(anchor, if done { ratio } else { ratio.powf(0.36) });
-        if done {
-            self.zoom_target = None;
-            self.sync_center(window, cx);
-            self.refresh(cx);
-            return;
-        }
-        let next = cx.listener(|lab, _, window, cx| lab.zoom_frame(window, cx));
-        window.on_next_frame(move |window, cx| next(&(), window, cx));
-        cx.notify();
-    }
-
-    pub(super) fn center_on(
-        &mut self,
-        at: [i32; 2],
-        window: &mut Window,
-        cx: &mut Context<'_, Self>,
-    ) {
-        self.zoom_target = None;
-        self.camera.move_to(at.map(f64::from));
-        self.sync_center(window, cx);
-        self.refresh(cx);
-    }
-
     pub(super) fn sync_center(&self, window: &mut Window, cx: &mut Context<'_, Self>) {
         let [east, south] = &self.coordinates;
         let [x, z] = self.camera.center.map(|n| n.round().to_string());
