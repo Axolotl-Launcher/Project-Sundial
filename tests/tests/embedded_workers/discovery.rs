@@ -11,9 +11,28 @@ use axlauncher_core::desktop::{
 
 pub(super) fn nearby(renderer: &Renderer, data: &DataRoot) {
     let world = World::new("12345", "26.4", Dimension::Overworld, 64).unwrap();
+    for ([x, z], expected) in [([608, 32], false), ([-6768, -2576], true)] {
+        let region = Region {
+            x,
+            z,
+            scale: 1,
+            preview: false,
+        };
+        let point = [[x, z]; 2];
+        let starts =
+            run(renderer.structures_in(data, world, region, point, &[Feature::TrailRuins]))
+                .unwrap();
+        assert_eq!(
+            starts.len(),
+            usize::from(expected),
+            "trail ruins at {x}, {z}"
+        );
+    }
+
     for (kind, radius, nearest) in [
         (Feature::Outpost, 1024, Some([272, -960])),
-        (Feature::TrailRuins, 1024, Some([608, 32])),
+        (Feature::TrailRuins, 1024, None),
+        (Feature::TrailRuins, 4096, Some([1328, 336])),
         (Feature::Monument, 4096, Some([608, -1840])),
         (Feature::Mansion, 4096, None),
         (Feature::Mansion, 16384, Some([4656, 7056])),

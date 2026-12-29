@@ -18,7 +18,7 @@ pub(super) fn verify(renderer: &Renderer, data: &DataRoot) {
         (Feature::Outpost, [-416, 4656], 17, 1),
         (Feature::Monument, [608, -1840], 34, 0),
         (Feature::Mansion, [4224, 8272], 572, 5),
-        (Feature::TrailRuins, [608, 32], 16, 80),
+        (Feature::TrailRuins, [1328, 336], 20, 114),
     ] {
         let marker = Marker {
             kind,
@@ -188,7 +188,7 @@ fn archaeology(
             .containers()
             .filter(|c| c.rare_archaeology())
             .count(),
-        20
+        30
     );
     let containers = layout.insight.containers().cloned().collect::<Vec<_>>();
     let group = run(renderer.loot_many(data, world, marker, &containers));
@@ -201,8 +201,11 @@ fn archaeology(
         assert_eq!(loot.items.len(), 1);
         assert_eq!(loot.items[0].count, 1);
         match c.id {
-            0 => assert_eq!(loot.items[0].id, "minecraft:lead"),
-            6 => assert_eq!(loot.items[0].id, "minecraft:burn_pottery_sherd"),
+            0 => assert_eq!(loot.items[0].id, "minecraft:red_candle"),
+            6 => assert_eq!(
+                loot.items[0].id,
+                "minecraft:raiser_armor_trim_smithing_template"
+            ),
             _ => {}
         }
     }

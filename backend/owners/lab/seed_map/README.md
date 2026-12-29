@@ -104,7 +104,10 @@ spawners and vaults are separate points. Opening a vault depends on gameplay.
    including trial chambers at X 0, Z 224, and empty chests in 1.21.1.
    [Four 26.4 starts](../../../../tests/tests/embedded_workers/landmarks.rs)
    use the same seed. Check the outpost at (−416, 4656), the monument at
-   (608, −1840), the mansion at (4224, 8272) and trail ruins at (608, 32).
+   (608, −1840), the mansion at (4224, 8272) and trail ruins at (1328, 336).
+   The marker query checks the projected tower center. In the same world
+   the candidate at (608, 32) is in lush caves at Y 79 and must be absent.
+   The tower at (−6768, −2576) reaches a valid biome and must appear.
    It also compares 26.3 with 26.4 at the same seed for ice caves at
    (672, 0, 656), igloo loot at X 832, Z 1856 and ancient city loot at
    X −288, Z −288.
