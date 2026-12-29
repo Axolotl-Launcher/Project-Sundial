@@ -202,6 +202,7 @@ pub struct LaunchAttempt {
 }
 
 impl LaunchAttempt {
+    // no-trace: reserves launch identity and a shutdown hook; the launched operation traces itself.
     /// Reserves the attempt identity before the view subscribes to its events.
     pub fn begin(mut job: LaunchJob, events: &DesktopEvents) -> Result<Self, ReserveError> {
         let attempt = uuid::Uuid::new_v4();

@@ -19,16 +19,17 @@ use super::EventScope;
 pub struct RootScope(Uuid);
 
 impl RootScope {
-    pub(super) fn new(id: Uuid) -> Self {
+    pub(in crate::desktop) fn new(id: Uuid) -> Self {
         Self(id)
     }
 
+    // no-trace: pure identity projection of the managed root scope.
     pub const fn event_scope(self) -> EventScope {
         EventScope::Root(self.0)
     }
 }
 
-pub(super) struct RootEvents {
+pub(in crate::desktop) struct RootEvents {
     scope: RootScope,
     instance_commit: Mutex<()>,
     state_version: AtomicU64,
@@ -36,14 +37,14 @@ pub(super) struct RootEvents {
 }
 
 #[derive(PartialEq, Eq, Hash)]
-pub(super) enum EventRoot {
+pub(in crate::desktop) enum EventRoot {
     Accounts(Option<PathBuf>),
     Data(PathBuf),
     Profiles(PathBuf),
 }
 
 impl RootEvents {
-    pub(super) fn new() -> Self {
+    pub(in crate::desktop) fn new() -> Self {
         Self {
             scope: RootScope::new(Uuid::new_v4()),
             instance_commit: Mutex::new(()),
@@ -52,26 +53,26 @@ impl RootEvents {
         }
     }
 
-    pub(super) fn scope(&self) -> RootScope {
+    pub(in crate::desktop) fn scope(&self) -> RootScope {
         self.scope
     }
 
-    pub(super) fn order_instance_commits(&self) -> MutexGuard<'_, ()> {
+    pub(in crate::desktop) fn order_instance_commits(&self) -> MutexGuard<'_, ()> {
         self.instance_commit
             .lock()
             .expect("desktop instance commits")
     }
 
-    pub(super) fn account_commit(&self) -> Arc<AsyncMutex<()>> {
+    pub(in crate::desktop) fn account_commit(&self) -> Arc<AsyncMutex<()>> {
         Arc::clone(&self.account_commit)
     }
 
-    pub(super) fn state_version(&self) -> Option<NonZeroU64> {
+    pub(in crate::desktop) fn state_version(&self) -> Option<NonZeroU64> {
         NonZeroU64::new(self.state_version.load(Ordering::Acquire))
     }
 
     /// Advances the scope's version inside its serialized commit and publish sequence.
-    pub(super) fn advance_state_version(&self) -> NonZeroU64 {
+    pub(in crate::desktop) fn advance_state_version(&self) -> NonZeroU64 {
         let previous = self.state_version.fetch_add(1, Ordering::AcqRel);
         NonZeroU64::new(previous.wrapping_add(1)).unwrap_or_else(|| {
             axlauncher_observability::fatal("Desktop state version exhausted");

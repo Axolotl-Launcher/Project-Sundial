@@ -14,6 +14,7 @@ use super::events::DesktopEvents;
 /// Timeout for desktop content catalog queries.
 const CONTENT_CATALOG_TIMEOUT: std::time::Duration = Duration::from_secs(30);
 
+// no-trace: submits a traced desktop event query; the event pipeline owns the operation span.
 /// Catalog requests release their work when the view cancels.
 pub fn lookup(
     events: &DesktopEvents,

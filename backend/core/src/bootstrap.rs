@@ -194,6 +194,7 @@ impl EventPayload for DataRootRequest {
     const SCHEMA_VERSION: NonZeroU16 = crate::desktop::EVENT_SCHEMA_VERSION;
 }
 
+// no-trace: submits a traced desktop event query; the event pipeline owns the operation span.
 /// Resolves the directory and reads its snapshot off the desktop event executor.
 pub fn load_data_root(
     events: &DesktopEvents,
@@ -216,16 +217,6 @@ pub fn load_data_root(
             }
         },
     )
-}
-
-/// Stops an in-flight data root load during desktop shutdown.
-pub(crate) fn cancel(events: &DesktopEvents) {
-    events.cancel_services();
-}
-
-/// Releases bootstrap work when desktop shutdown begins.
-pub(crate) fn shutdown(events: &DesktopEvents) {
-    events.cancel_services();
 }
 
 fn read_data_root(

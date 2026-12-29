@@ -143,11 +143,13 @@ impl DesktopEvents {
         }
     }
 
+    // no-trace: cancellation token accessor; lifecycle shutdown logs the transition.
     /// The cancellation signal shared by desktop services with in-flight work.
     pub(crate) fn services_shutdown(&self) -> CancellationToken {
         self.services_shutdown.clone()
     }
 
+    // no-trace: synchronous cancellation signal; lifecycle shutdown owns the span.
     /// Cancels service-owned work without waiting for it to finish.
     pub(crate) fn cancel_services(&self) {
         self.services_shutdown.cancel();

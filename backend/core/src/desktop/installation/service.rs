@@ -123,6 +123,7 @@ impl InstallRequest {
         Self::new(&data.0, target, options, events)
     }
 
+    // no-trace: reserves install request identity and a shutdown hook; install work traces itself.
     pub fn new(
         data: &DataDir,
         target: InstallTarget,

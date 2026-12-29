@@ -6,7 +6,6 @@
 use std::time::Duration;
 
 use super::data::DataRoot;
-use super::events::DesktopEvents;
 use super::on_current_runtime;
 
 mod aggregate;
@@ -95,16 +94,6 @@ pub use model::{
 pub const PAGE_SIZE: u8 = 16;
 const SOURCE_TIMEOUT: Duration = Duration::from_secs(10);
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(25);
-
-/// Stops in-flight catalog lookups when desktop shutdown begins.
-pub(super) fn cancel(events: &DesktopEvents) {
-    events.cancel_services();
-}
-
-/// Releases catalog work during desktop shutdown.
-pub(super) fn shutdown(events: &DesktopEvents) {
-    events.cancel_services();
-}
 
 /// Drops cached catalog clients when the desktop service terminates.
 pub(super) fn terminal() {

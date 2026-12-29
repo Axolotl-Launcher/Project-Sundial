@@ -14,9 +14,7 @@ use axlauncher_observability::{Metrics, metric};
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::mpsc;
 
-use super::observability::{
-    DiagnosticSignal, Instrumentation, report_diagnostics, report_instrumentation,
-};
+use super::observability::{Instrumentation, report_diagnostics, report_instrumentation};
 use super::{DesktopEvents, workers};
 use axlauncher_worker::Images;
 
@@ -317,8 +315,6 @@ impl Dispatch {
 
     fn close(&self) {
         super::observability::cancel(&self.events);
-        crate::desktop::bootstrap::cancel(&self.events);
-        crate::desktop::content_catalog::cancel(&self.events);
         let shutdown = notification(Stage::Shutdown, StageStatus::Closing);
         let _ = self.bus.close_with(shutdown);
     }
@@ -332,8 +328,6 @@ impl Dispatch {
             instrumentation_reporter,
         } = self;
         super::observability::shutdown(&events);
-        crate::desktop::bootstrap::shutdown(&events);
-        crate::desktop::content_catalog::shutdown(&events);
         tracing::debug!("draining desktop rooms and accounts");
         // An interrupted room can need account credentials to reconcile its tunnel.
         events.drain_rooms();

@@ -406,6 +406,7 @@ impl EventBus {
         self.shared.queue_changed();
     }
 
+    // no-trace: event-bus lifecycle barrier with bounded drain; it has no operation trace context.
     /// Closes admission and waits for every active scope to drain.
     pub async fn shutdown(&self) {
         self.close();
