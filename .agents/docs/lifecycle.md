@@ -11,6 +11,14 @@ a screen currently uses it, and that no service can block a higher-level event
 or the shutdown broadcast. A broken service must fail or time out on its own
 budget; it must not leave the rest of the desktop waiting for a hook it never
 wired. Known violations are recorded as gaps instead of being hidden.
+Every implementation PR must confirm the checklists in the
+[special development standard](development-standard.md) item by item, with a
+reason for any item that does not apply.
+The registry schema does not yet have a residency field. Record an on-demand or
+non-resident service in `status`, `gap`, or explanatory text now, and add a
+dedicated residency field to the registry in a separate follow-up PR. Inactive
+or transient heavy modules stay behind a lightweight lib-style service and must
+not stay resident in memory.
 ## How the lifecycle is organized
 [`DesktopLifecycle`](../../backend/core/src/desktop/events/lifecycle.rs) owns one
 event bus and one runtime per desktop session. Services publish typed events
