@@ -9,7 +9,7 @@ use axlauncher_core::desktop::seed_map::InvalidSlice;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, App, Context, IconName, IntoElement, Label, Render, SurfaceLevels,
-    TagKind, Window, code_tag, div, h_flex, open_quiet_dialog, px, secondary_button,
+    TagKind, Window, code_tag, div, h_flex, open_quiet_dialog, secondary_button,
     square_icon_button, tag, v_flex,
 };
 
