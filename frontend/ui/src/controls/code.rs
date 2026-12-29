@@ -8,7 +8,8 @@ use crate::{
     SharedString, Stateful, Styled, div, h_flex, rgb, tokens,
 };
 
-/// Renders a compact, single-line monospace value as a non-interactive tag.
+/// Renders a compact monospace value as a non-interactive tag that wraps when
+/// the surrounding layout constrains its width.
 pub fn code_tag(
     id: impl Into<ElementId>,
     value: impl Into<SharedString>,
@@ -18,15 +19,16 @@ pub fn code_tag(
     h_flex()
         .id(id)
         .items_center()
-        .justify_center()
-        .h(tokens::TAG_HEIGHT)
+        .min_w_0()
+        .max_w_full()
+        .min_h(tokens::TAG_HEIGHT)
         .px(tokens::TAG_INSET)
         .rounded(tokens::TAG_RADIUS)
         .bg(rgb(colors.tag))
         .child(
             Label::new(value)
                 .min_w_0()
-                .truncate()
+                .whitespace_normal()
                 .font_family(tokens::TAG_COUNT_FONT_FAMILY)
                 .text_size(tokens::TAG_TEXT)
                 .line_height(tokens::TAG_HEIGHT)

@@ -143,7 +143,7 @@ pub use overlays::{
 };
 pub use page::{PageLayout, settings_disclosure, settings_transition};
 pub use page_scroll::{PageScroll, page_scroll};
-pub use palette::{Palette, cover_fallback_background};
+pub use palette::{NoticeColors, Palette, cover_fallback_background, warning_notice_colors};
 pub use shell::{
     PAGE_RADIUS, QuietTabs, TITLE_BAR_HEIGHT, TagKind, TitleNavigation, breadcrumb,
     breadcrumb_item, category_chip, edge_tabs, folder_trail, home_account, home_backdrop,

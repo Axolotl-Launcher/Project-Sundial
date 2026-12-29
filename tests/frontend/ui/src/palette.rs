@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use crate::{Rgba, rgb};
+use crate::{Rgba, rgb, rgba};
 use gpui_kit::component::try_parse_color;
 
 #[cfg(feature = "test-support")]
@@ -20,6 +20,27 @@ impl kit::Render for FontProbe {
         self.0.push(window.text_style().font_family);
         kit::div().child("Axolotl 启动器")
     }
+}
+
+#[cfg(feature = "test-support")]
+#[test]
+fn warning_notice_colors_use_palette_roles() {
+    let app = kit::TestAppContext::single();
+    app.update(|cx| {
+        Palette::Dark.install(cx);
+        let dark = warning_notice_colors(cx);
+        let dark_roles = Palette::Dark.colors();
+        assert_eq!(dark.border, rgb(dark_roles.amber).into());
+        assert_eq!(dark.fill, rgba(dark_roles.amber_fill).into());
+        Palette::Light.install(cx);
+        let light = warning_notice_colors(cx);
+        let light_roles = Palette::Light.colors();
+        assert_eq!(light.border, rgb(light_roles.amber).into());
+        assert_eq!(light.fill, rgba(light_roles.amber_fill).into());
+        assert_ne!(dark.border, light.border);
+        assert_ne!(dark.fill, light.fill);
+    });
+    app.quit();
 }
 
 #[cfg(feature = "test-support")]

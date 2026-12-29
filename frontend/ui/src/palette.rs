@@ -4,7 +4,8 @@
 use std::{borrow::Cow, io, rc::Rc};
 
 use crate::{
-    ActiveTheme, App, Hsla, SharedString, fonts, kit, motion_tokens, palette_colors, rgb, tokens,
+    ActiveTheme, App, Hsla, SharedString, fonts, kit, motion_tokens, palette_colors, rgb, rgba,
+    tokens,
 };
 use gpui_kit::component::{Theme, ThemeConfig, ThemeMode, ThemeRegistry};
 
@@ -200,6 +201,24 @@ pub fn cover_fallback_background(cx: &App) -> [u8; 3] {
         ((color >> 8) & 0xff) as u8,
         (color & 0xff) as u8,
     ]
+}
+
+/// Palette roles for a warning notice surface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct NoticeColors {
+    pub foreground: Hsla,
+    pub border: Hsla,
+    pub fill: Hsla,
+}
+
+/// Warning notice roles from the active palette.
+pub fn warning_notice_colors(cx: &App) -> NoticeColors {
+    let colors = Palette::current(cx).colors();
+    NoticeColors {
+        foreground: rgb(colors.amber).into(),
+        border: rgb(colors.amber).into(),
+        fill: rgba(colors.amber_fill).into(),
+    }
 }
 
 pub(crate) fn overlay_surface(cx: &App) -> Hsla {

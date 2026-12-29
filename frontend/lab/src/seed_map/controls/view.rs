@@ -297,16 +297,16 @@ impl Render for SeedMap {
             page.child(self.header(cx)).child(self.configuration(cx))
         })
         .when_some(self.notice.clone(), |page, notice| {
-            let warning = cx.theme().warning;
+            let colors = axlauncher_ui::warning_notice_colors(cx);
             page.child(
                 h_flex()
                     .gap_2()
                     .p_3()
                     .rounded_md()
                     .border_1()
-                    .border_color(warning.opacity(0.35))
-                    .bg(warning.opacity(0.1))
-                    .child(axlauncher_ui::Icon::new(IconName::Info).text_color(warning))
+                    .border_color(colors.border)
+                    .bg(colors.fill)
+                    .child(axlauncher_ui::Icon::new(IconName::Info).text_color(colors.foreground))
                     .child(
                         Label::new(notice)
                             .min_w_0()
