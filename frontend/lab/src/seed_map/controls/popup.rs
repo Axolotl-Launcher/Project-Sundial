@@ -79,6 +79,7 @@ impl SeedMap {
         let world = self.camera.world(at).map(|v| v.floor() as i32);
         if self.chrome.measuring {
             self.measure(world);
+            return;
         }
         if let Some((index, position)) = self.custom_at(at) {
             self.clear_selection();
@@ -123,6 +124,7 @@ impl SeedMap {
 
     /// A secondary click opens the marker draft at the pointer.
     pub(super) fn draft_at(&mut self, at: Point<Pixels>, cx: &mut Context<'_, Self>) {
+        self.stop_measuring();
         self.clear_selection();
         self.chrome.settings_open = false;
         self.chrome.layers_open = false;

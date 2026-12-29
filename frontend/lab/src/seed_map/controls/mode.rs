@@ -59,6 +59,7 @@ impl SeedMap {
             fly.update(cx, |fly, cx| fly.travel(mode == Mode::Underground, cx));
         }
         self.mode = mode;
+        self.stop_measuring();
         self.close_analysis();
         self.clear_selection();
         self.chrome.layers_open = false;

@@ -129,15 +129,19 @@ impl SeedMap {
     }
 
     fn paint_ruler(&self, window: &mut Window) {
-        let points = self
-            .ruler
-            .iter()
-            .map(|at| self.camera.screen(*at))
-            .collect::<Vec<_>>();
-        if let [a, b] = points.as_slice() {
-            dashed(window, *a, *b);
+        let segment = self.measurement();
+        if let Some([a, b]) = segment.and_then(|points| visible_segment(self.camera, points)) {
+            dashed(window, a, b);
         }
-        for at in points {
+        let points = segment
+            .as_ref()
+            .map_or(self.ruler.as_slice(), |pair| pair.as_slice());
+        let visible = self.camera.bounds.dilate(px(4.));
+        for at in points
+            .iter()
+            .map(|&p| self.camera.screen(p))
+            .filter(|p| visible.contains(p))
+        {
             disc(window, at, 4., rgb(RULER));
         }
     }
@@ -153,6 +157,42 @@ impl SeedMap {
                 .border_color(rgb(AREA_STROKE)),
         );
     }
+}
+
+/// Clip before tessellating dashes. A world-spanning ruler can reach nearly a billion
+/// screen pixels at the closest zoom.
+fn visible_segment(camera: Camera, [a, b]: [[i32; 2]; 2]) -> Option<[Point<Pixels>; 2]> {
+    if a == b {
+        return None;
+    }
+    let lo = camera.world(camera.bounds.origin);
+    let hi = camera.world(camera.bounds.bottom_right());
+    let mut start = 0_f64;
+    let mut end = 1_f64;
+    let delta = [f64::from(b[0] - a[0]), f64::from(b[1] - a[1])];
+    for axis in 0..2 {
+        let origin = f64::from(a[axis]);
+        if delta[axis] == 0. {
+            (lo[axis]..=hi[axis]).contains(&origin).then_some(())?;
+            continue;
+        }
+        let l = (lo[axis] - origin) / delta[axis];
+        let r = (hi[axis] - origin) / delta[axis];
+        start = start.max(l.min(r));
+        end = end.min(l.max(r));
+    }
+    if start >= end {
+        return None;
+    }
+    Some([start, end].map(|t| {
+        let offset = |axis: usize| {
+            px(
+                ((f64::from(a[axis]) + t * delta[axis] - camera.center[axis]) / camera.scale)
+                    as f32,
+            )
+        };
+        camera.bounds.center() + point(offset(0), offset(1))
+    }))
 }
 
 fn dashed(window: &mut Window, a: Point<Pixels>, b: Point<Pixels>) {
@@ -241,9 +281,16 @@ fn paint_icon(center: Point<Pixels>, side: f32, image: Arc<RenderImage>, window:
     }
 }
 
-/// Grid lines every chunk, coarsening in whole chunks once a chunk is under 16 px.
-pub(super) fn grid_step(scale: f64) -> i32 {
-    16.max(16 * (scale / 16.).ceil() as i32)
+/// Every second line survives the transition to the next coarser grid.
+fn grid_step(scale: f64) -> i32 {
+    16 * (scale.ceil() as u32).max(1).next_power_of_two() as i32
+}
+
+fn grid_opacity(at: i32, step: i32, scale: f64) -> f32 {
+    if at.rem_euclid(2 * step) == 0 {
+        return 1.;
+    }
+    ((f64::from(step) / scale - 16.) / 8.).clamp(0., 1.) as f32
 }
 
 fn paint_grid(camera: Camera, window: &mut Window) {
@@ -254,19 +301,23 @@ fn paint_grid(camera: Camera, window: &mut Window) {
     let [right, bottom] = camera
         .world(camera.bounds.bottom_right())
         .map(|v| v.ceil() as i32);
-    let ink = rgba(0xFFFFFF3D);
+    let ink = |at| rgba(0xFFFFFF3D).opacity(grid_opacity(at, step, camera.scale));
     for x in (left..=right).step_by(step as usize) {
         let origin = point(camera.screen([x, 0]).x, camera.bounds.top());
         window.paint_quad(fill(
             Bounds::new(origin, size(px(1.), camera.bounds.size.height)),
-            ink,
+            ink(x),
         ));
     }
     for z in (top..=bottom).step_by(step as usize) {
         let origin = point(camera.bounds.left(), camera.screen([0, z]).y);
         window.paint_quad(fill(
             Bounds::new(origin, size(camera.bounds.size.width, px(1.))),
-            ink,
+            ink(z),
         ));
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../tests/frontend/lab/src/seed_map/canvas/paint.rs"]
+mod tests;

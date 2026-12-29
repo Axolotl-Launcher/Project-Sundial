@@ -22,15 +22,14 @@ pub(super) fn scale_text(scale: f64) -> String {
 }
 
 impl SeedMap {
-    fn header(&self, cx: &Context<'_, Self>) -> AnyElement {
-        let surfaces = SurfaceLevels::current(cx);
+    fn subtitle(&self, cx: &App) -> String {
         let version = self
             .version
             .read(cx)
             .selected_value()
             .copied()
             .unwrap_or_default();
-        let subtitle = format!(
+        format!(
             "{} {version} · {}",
             if self.large_biomes(cx) {
                 tr(cx, "seed-map.edition.java-large-biomes")
@@ -38,7 +37,11 @@ impl SeedMap {
                 tr(cx, "seed-map.edition.java")
             },
             dimension_label(self.dimension, cx)
-        );
+        )
+    }
+
+    fn header(&self, cx: &Context<'_, Self>) -> AnyElement {
+        let surfaces = SurfaceLevels::current(cx);
         let scale = tr(cx, "seed-map.map-scale").replace("{scale}", &scale_text(self.camera.scale));
         let badge = div()
             .min_w(px(120.))
@@ -76,12 +79,19 @@ impl SeedMap {
                             .font_weight(axlauncher_ui::FontWeight::BOLD),
                     )
                     .child(
-                        Label::new(subtitle)
+                        Label::new(self.subtitle(cx))
                             .text_xs()
                             .text_color(cx.theme().muted_foreground),
                     ),
             )
-            .child(h_flex().gap_2().child(badge).child(info))
+            .child(
+                h_flex()
+                    .min_w_0()
+                    .gap_2()
+                    .children(self.cursor_readout(cx))
+                    .child(badge)
+                    .child(info),
+            )
             .into_any_element()
     }
 
@@ -153,7 +163,9 @@ impl SeedMap {
         cx: &mut Context<'_, Self>,
     ) -> axlauncher_ui::Stateful<axlauncher_ui::Div> {
         map.children(self.chunk_labels())
-            .children(self.structure_badges(window, cx))
+            .when(!self.chrome.measuring, |map| {
+                map.children(self.structure_badges(window, cx))
+            })
             .children(self.custom_pins(cx))
             .children(self.coordinate_rulers(cx))
             .children(self.selection_ring(window, cx))

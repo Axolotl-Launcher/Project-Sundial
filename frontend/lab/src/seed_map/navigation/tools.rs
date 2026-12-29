@@ -252,7 +252,7 @@ impl SeedMap {
         self.clear_selection();
         self.pin = point;
         self.close_analysis();
-        self.ruler.clear();
+        self.stop_measuring();
     }
 
     /// Let text fields and popovers handle Escape first. Only dismiss the top map surface.
@@ -271,13 +271,12 @@ impl SeedMap {
             self.chrome.settings_open = false;
         } else if self.drafting {
             self.drafting = false;
+        } else if self.chrome.measuring {
+            self.stop_measuring();
         } else if self.pin.is_some() || self.details.is_some() {
             self.clear_selection();
         } else if self.area.selected.is_some() {
             self.close_analysis();
-        } else if self.chrome.measuring {
-            self.chrome.measuring = false;
-            self.ruler.clear();
         } else if self.chrome.expanded {
             self.chrome.expanded = false;
         } else {

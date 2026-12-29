@@ -128,7 +128,7 @@ impl SeedMap {
         )
         .on_click(cx.listener(|this, _, window, cx| {
             window.focus(&this.focus, cx);
-            this.chrome.measuring = !this.chrome.measuring;
+            this.toggle_ruler();
             cx.notify();
         }));
         let settings = square_icon_button(
@@ -185,8 +185,7 @@ impl SeedMap {
                     .child(tr(cx, "seed-map.loading")),
             ));
         }
-        if let [a, b] = self.ruler.as_slice() {
-            let distance = f64::from(b[0] - a[0]).hypot(f64::from(b[1] - a[1])).round();
+        if let Some(message) = self.measurement_label(cx) {
             let clear = square_icon_button(
                 "map-clear-ruler",
                 IconName::Close,
@@ -200,8 +199,21 @@ impl SeedMap {
                     .bottom(px(84.))
                     .left(px(EDGE))
                     .child(axlauncher_ui::Icon::new(DesignIcon::Scale).size_3())
-                    .child(tr(cx, "seed-map.distance").replace("{distance}", &distance.to_string()))
-                    .child(clear)
+                    .child(message)
+                    .when(!self.ruler.is_empty(), |chip| chip.child(clear))
+                    .into_any_element(),
+            );
+        }
+        if self.chrome.expanded
+            && !self.chrome.measuring
+            && !self.short_map()
+            && let Some(readout) = self.cursor_readout(cx)
+        {
+            chips.push(
+                self.chip(cx)
+                    .bottom(px(84.))
+                    .left(px(EDGE))
+                    .child(readout)
                     .into_any_element(),
             );
         }

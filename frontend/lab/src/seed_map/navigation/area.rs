@@ -24,6 +24,7 @@ impl SeedMap {
         at: Point<Pixels>,
         cx: &mut Context<'_, Self>,
     ) {
+        self.stop_measuring();
         let delta = at - start;
         if f32::from(delta.x).hypot(f32::from(delta.y)) <= AREA_THRESHOLD {
             return;

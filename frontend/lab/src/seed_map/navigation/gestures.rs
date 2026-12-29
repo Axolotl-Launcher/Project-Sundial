@@ -44,6 +44,7 @@ impl SeedMap {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        let previous = self.cursor_block();
         self.pointer = Some(event.position);
         if self
             .drag
@@ -56,6 +57,8 @@ impl SeedMap {
         if self.drag.is_some() {
             self.drag = None;
             self.sync_center(window, cx);
+        } else if previous == self.cursor_block() {
+            return;
         }
         cx.notify();
     }
