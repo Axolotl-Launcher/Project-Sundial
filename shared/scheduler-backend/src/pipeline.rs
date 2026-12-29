@@ -111,9 +111,9 @@ impl<C: Command, F: Finalizer<C>> Pipeline<C, F> {
         self.enqueue(command, Cancellation::default(), None)
             .unwrap_or_else(|error| Reply::ready(Err(error)))
     }
-    /// Cancels admitted commands when the owning desktop service shuts down.
+    /// Stops admitting commands when the owning desktop service shuts down.
     pub fn shutdown(&self) {
-        self.backend.cancel();
+        self.backend.close();
     }
     /// Admits a cancellable command only if its reliable slots are available.
     pub fn submit_cancellable(

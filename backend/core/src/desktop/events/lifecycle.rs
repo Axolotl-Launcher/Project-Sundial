@@ -227,7 +227,6 @@ impl DesktopLifecycle {
         let dispatch = self.dispatch.take().expect("active desktop event runtime");
         self.events.close_rooms();
         let workers = begin_workers();
-        dispatch.close();
         Some(DesktopShutdown::start(move || {
             dispatch.drain(after_flush);
             reap_workers(workers);
@@ -313,12 +312,6 @@ impl Dispatch {
         ))
     }
 
-    fn close(&self) {
-        super::observability::cancel(&self.events);
-        let shutdown = notification(Stage::Shutdown, StageStatus::Closing);
-        let _ = self.bus.close_with(shutdown);
-    }
-
     fn drain(self, after_flush: impl FnOnce(&EventBus)) {
         let Self {
             runtime,
@@ -337,6 +330,9 @@ impl Dispatch {
         let drain_bus = bus.clone();
         runtime.block_on(async move {
             drain_events.drain_commands().await;
+            super::observability::cancel(&drain_events);
+            let shutdown = notification(Stage::Shutdown, StageStatus::Closing);
+            let _ = drain_bus.close_with(shutdown);
             drain_bus.shutdown().await;
             match tokio::time::timeout(REPORTER_STOP_TIMEOUT, reporter).await {
                 Ok(Ok(())) => {}

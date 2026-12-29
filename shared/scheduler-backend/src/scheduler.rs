@@ -12,7 +12,7 @@ use axlauncher_scheduler::{
 };
 use futures::FutureExt;
 use futures::future::BoxFuture;
-use tokio::sync::{Notify, watch};
+use tokio::sync::Notify;
 
 use crate::lane::IdWindow;
 use crate::limits::Limits;
@@ -28,7 +28,6 @@ struct Shared {
     limits: Limits,
     state: Mutex<State>,
     drained: Notify,
-    cancelled: watch::Sender<bool>,
 }
 
 struct State {
@@ -63,7 +62,6 @@ impl BackendScheduler {
                     active_limit: limits.active_scopes(),
                 }),
                 drained: Notify::new(),
-                cancelled: watch::channel(false).0,
             }),
         }
     }
@@ -144,11 +142,6 @@ impl BackendScheduler {
     pub fn close(&self) {
         self.shared.state().closed = true;
         self.shared.drained.notify_waiters();
-    }
-
-    /// Signals every admitted job to stop without closing admission.
-    pub fn cancel(&self) {
-        self.shared.cancelled.send_replace(true);
     }
 
     /// Waits up to `timeout` for every admitted command to reply after closing.
@@ -278,27 +271,8 @@ impl Runner {
 
 async fn run_job(shared: &Arc<Shared>, job: Job) {
     let Job { id, work } = job;
-    let work = AssertUnwindSafe(work).catch_unwind();
-    tokio::pin!(work);
-    let mut cancelled = shared.cancelled.subscribe();
-    let wait = async {
-        while !*cancelled.borrow() {
-            if cancelled.changed().await.is_err() {
-                break;
-            }
-        }
-    };
-    tokio::select! {
-        biased;
-        result = &mut work => {
-            if result.is_err() {
-                tracing::error!(event_id = %id.as_uuid(), "scheduler lane job panicked");
-            }
-        }
-        () = wait => tracing::warn!(
-            event_id = %id.as_uuid(),
-            "scheduler lane job cancelled during shutdown"
-        ),
+    if AssertUnwindSafe(work).catch_unwind().await.is_err() {
+        tracing::error!(event_id = %id.as_uuid(), "scheduler lane job panicked");
     }
     let mut state = shared.state();
     state.ids.finish(id);

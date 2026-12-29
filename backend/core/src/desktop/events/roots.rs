@@ -36,6 +36,12 @@ pub(in crate::desktop) struct RootEvents {
     account_commit: Arc<AsyncMutex<()>>,
 }
 
+/// Serializes instance root commits while an instance change is active.
+#[derive(Debug)]
+pub(in crate::desktop) struct InstanceCommitOrder<'a> {
+    _guard: MutexGuard<'a, ()>,
+}
+
 #[derive(PartialEq, Eq, Hash)]
 pub(in crate::desktop) enum EventRoot {
     Accounts(Option<PathBuf>),
@@ -57,10 +63,13 @@ impl RootEvents {
         self.scope
     }
 
-    pub(in crate::desktop) fn order_instance_commits(&self) -> MutexGuard<'_, ()> {
-        self.instance_commit
-            .lock()
-            .expect("desktop instance commits")
+    pub(in crate::desktop) fn order_instance_commits(&self) -> InstanceCommitOrder<'_> {
+        InstanceCommitOrder {
+            _guard: self
+                .instance_commit
+                .lock()
+                .expect("desktop instance commits"),
+        }
     }
 
     pub(in crate::desktop) fn account_commit(&self) -> Arc<AsyncMutex<()>> {

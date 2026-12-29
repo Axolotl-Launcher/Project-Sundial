@@ -48,8 +48,8 @@ pub use lifecycle::{
 use observability::Instrumentation;
 pub use observability::{DiagnosticKind, InstrumentationEvent};
 use roots::EventRoot;
-pub(super) use roots::RootEvents;
 pub use roots::RootScope;
+pub(super) use roots::{InstanceCommitOrder, RootEvents};
 pub use subscription::{EventView, ScopedSubscription, UiDelivery};
 pub use workers::WorkerEvent;
 
@@ -235,7 +235,6 @@ impl DesktopEvents {
     }
 
     pub(in crate::desktop) fn close_commands(&self) {
-        self.commands.cancel();
         self.commands.close();
     }
 
