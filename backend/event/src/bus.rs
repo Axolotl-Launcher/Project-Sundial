@@ -401,6 +401,7 @@ impl EventBus {
         self.shared.trace.snapshot()
     }
 
+    // no-trace: event-bus admission gate; lifecycle shutdown owns the trace context.
     /// Stops admission immediately. Admitted events continue draining.
     pub fn close(&self) {
         self.shared.queue().close();

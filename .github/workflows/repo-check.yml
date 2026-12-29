@@ -20,7 +20,7 @@ env:
   #   git hash-object scripts/diff-lines.ts
   DIFF_LINES_BLOB: c3bbb4dbbc6eaec8784e6c0843f70eeb383b9023
   #   git hash-object scripts/rust-scan.ts
-  RUST_SCAN_BLOB: ae72da441db9ada6a2096c4751bc35999c744d6d
+  RUST_SCAN_BLOB: 2f80d0205e03976044022363471c6a644f4aab2d
   #   git hash-object scripts/lifecycle-rust.ts
   LIFECYCLE_RUST_BLOB: ea6c728ec5e9fcb05e102ab28beb20903cf54979
 
