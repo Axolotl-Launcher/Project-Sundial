@@ -45,6 +45,30 @@ const LEGACY_FABRIC_META: &str = "https://meta.legacyfabric.net/v2";
 /// Quilt's metadata service, whose scheme matches Fabric's.
 const QUILT_META: &str = "https://meta.quiltmc.org/v3";
 
+/// Capabilities shared by adapters that only resolve metadata profiles.
+pub(crate) fn metadata_capabilities() -> LoaderCapabilities {
+    LoaderCapabilities::METADATA_NETWORK.union(LoaderCapabilities::PROFILE_WRITE)
+}
+
+/// Capabilities shared by adapters that also resolve installer artifacts.
+pub(crate) fn installer_capabilities() -> LoaderCapabilities {
+    LoaderCapabilities::METADATA_NETWORK
+        .union(LoaderCapabilities::INSTALLER_DOWNLOAD)
+        .union(LoaderCapabilities::INSTALLER_PROCESSOR)
+        .union(LoaderCapabilities::FILE_WRITE)
+        .union(LoaderCapabilities::PROFILE_WRITE)
+}
+
+/// Capabilities the Forge adapter declares.
+pub(crate) fn forge_capabilities() -> LoaderCapabilities {
+    installer_capabilities()
+}
+
+/// Capabilities the NeoForge adapter declares.
+pub(crate) fn neoforge_capabilities() -> LoaderCapabilities {
+    installer_capabilities()
+}
+
 /// A loader whose metadata service publishes versions and version profiles.
 ///
 /// The network provider is owned rather than borrowed so the type can be held
@@ -218,7 +242,7 @@ impl<N: Network> ModLoader for LoaderApi<N> {
     }
 
     fn capabilities(&self) -> LoaderCapabilities {
-        LoaderCapabilities::METADATA_NETWORK.union(LoaderCapabilities::PROFILE_WRITE)
+        metadata_capabilities()
     }
 
     async fn versions(&self, game_version: &str) -> Result<Vec<LoaderVersion>, LoaderError> {

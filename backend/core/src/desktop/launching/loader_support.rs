@@ -68,15 +68,12 @@ pub fn loader_availability(kind: LoaderKind) -> LoaderAvailability {
 
 /// Rejects adapters whose declared capabilities are unavailable in this build.
 pub fn supports(kind: LoaderKind) -> Result<LoaderCapabilities, LoaderError> {
-    let capabilities = axlauncher_loader::capabilities(kind)?;
-    let missing = capabilities.uncovered_by(PROVIDED);
-    if missing.is_empty() {
-        Ok(capabilities)
-    } else {
-        Err(LoaderError::MissingCapabilities {
-            loader: kind,
-            missing,
-        })
+    match loader_availability(kind) {
+        LoaderAvailability::Available { capabilities } => Ok(capabilities),
+        LoaderAvailability::Missing {
+            loader, missing, ..
+        } => Err(LoaderError::MissingCapabilities { loader, missing }),
+        LoaderAvailability::Unsupported { loader } => Err(LoaderError::Unsupported { loader }),
     }
 }
 

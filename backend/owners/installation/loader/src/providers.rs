@@ -35,13 +35,10 @@ pub fn installer_candidates(kind: LoaderKind, game: &str, build: &str) -> Vec<Lo
 pub fn capabilities(kind: LoaderKind) -> Result<LoaderCapabilities, LoaderError> {
     match kind {
         LoaderKind::Fabric | LoaderKind::LegacyFabric | LoaderKind::Quilt => {
-            Ok(LoaderCapabilities::METADATA_NETWORK.union(LoaderCapabilities::PROFILE_WRITE))
+            Ok(crate::metadata_capabilities())
         }
-        LoaderKind::Forge | LoaderKind::NeoForge => Ok(LoaderCapabilities::METADATA_NETWORK
-            .union(LoaderCapabilities::INSTALLER_DOWNLOAD)
-            .union(LoaderCapabilities::INSTALLER_PROCESSOR)
-            .union(LoaderCapabilities::FILE_WRITE)
-            .union(LoaderCapabilities::PROFILE_WRITE)),
+        LoaderKind::Forge => Ok(crate::forge_capabilities()),
+        LoaderKind::NeoForge => Ok(crate::neoforge_capabilities()),
         LoaderKind::OptiFine => Err(LoaderError::Unsupported { loader: kind }),
     }
 }
