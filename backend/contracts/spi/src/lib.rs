@@ -23,8 +23,8 @@ use std::path::{Path, PathBuf};
 
 mod loader;
 pub use loader::{
-    LoaderError, LoaderFile, LoaderInstaller, LoaderKind, LoaderProfile, LoaderRequest,
-    LoaderResolution, LoaderVersion, ModLoader,
+    LaunchProfile, LoaderCapabilities, LoaderError, LoaderFile, LoaderInstaller, LoaderKind,
+    LoaderProfile, LoaderRequest, LoaderResolution, LoaderVersion, ModLoader, ProfileLibrary,
 };
 
 /// Which of the platform's Java executables to run.

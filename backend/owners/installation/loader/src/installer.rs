@@ -66,9 +66,11 @@ pub(crate) fn parse(
     files.extend(embedded_maven(kind, &mut archive)?);
     let recipe =
         serde_json::to_vec(&install).map_err(|error| malformed(kind, error.to_string()))?;
+    let launch = crate::profile::launch(kind, &document)?;
     Ok(LoaderProfile {
         version_id,
         document,
+        launch,
         installer_recipe: Some(recipe),
         files,
     })

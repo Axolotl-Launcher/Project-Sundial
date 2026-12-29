@@ -66,6 +66,81 @@ impl fmt::Display for LoaderKind {
     }
 }
 
+/// Host capabilities a loader adapter declares it needs.
+///
+/// An adapter states what it requires; Core checks the declaration against
+/// what this build can supply before an adapter is used for a catalog query or
+/// an installation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct LoaderCapabilities(u16);
+
+impl LoaderCapabilities {
+    /// Reads metadata from the loader's service.
+    pub const METADATA_NETWORK: Self = Self(1 << 0);
+    /// Downloads a loader installer archive.
+    pub const INSTALLER_DOWNLOAD: Self = Self(1 << 1);
+    /// Runs the installer's Java processors.
+    pub const INSTALLER_PROCESSOR: Self = Self(1 << 2);
+    /// Writes files the profile names outside the version document.
+    pub const FILE_WRITE: Self = Self(1 << 3);
+    /// Writes the loader's version profile under the version tree.
+    pub const PROFILE_WRITE: Self = Self(1 << 4);
+    /// No capability at all.
+    pub const EMPTY: Self = Self(0);
+    /// Every capability the desktop provides.
+    pub const ALL: Self = Self::METADATA_NETWORK
+        .union(Self::INSTALLER_DOWNLOAD)
+        .union(Self::INSTALLER_PROCESSOR)
+        .union(Self::FILE_WRITE)
+        .union(Self::PROFILE_WRITE);
+
+    /// The union of two declarations.
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    /// Whether every capability in `other` is declared.
+    pub const fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    /// Whether no capability is declared.
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// The capabilities this declaration needs that `provided` does not cover.
+    pub const fn uncovered_by(self, provided: Self) -> Self {
+        Self(self.0 & !provided.0)
+    }
+
+    /// The names of the declared capabilities, for diagnostics.
+    pub fn names(self) -> Vec<&'static str> {
+        const NAMED: [(LoaderCapabilities, &str); 5] = [
+            (LoaderCapabilities::METADATA_NETWORK, "metadata-network"),
+            (LoaderCapabilities::INSTALLER_DOWNLOAD, "installer-download"),
+            (LoaderCapabilities::INSTALLER_PROCESSOR, "installer-processor"),
+            (LoaderCapabilities::FILE_WRITE, "file-write"),
+            (LoaderCapabilities::PROFILE_WRITE, "profile-write"),
+        ];
+        NAMED
+            .into_iter()
+            .filter(|(capability, _)| self.contains(*capability))
+            .map(|(_, name)| name)
+            .collect()
+    }
+}
+
+impl fmt::Display for LoaderCapabilities {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let names = self.names();
+        if names.is_empty() {
+            return formatter.write_str("none");
+        }
+        formatter.write_str(&names.join(", "))
+    }
+}
+
 /// One loader version a provider offers for a game version.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoaderVersion {
@@ -86,13 +161,50 @@ pub struct LoaderRequest {
     pub loader_version: Option<String>,
 }
 
-/// A loader resolved into what an install needs.
+/// One library a normalized launch profile names.
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProfileLibrary {
+    /// The Maven coordinate as the loader writes it.
+    pub name: String,
+    /// The artifact download URL, when the profile states one.
+    pub url: Option<String>,
+    /// The path under `libraries/`, when the profile states one.
+    pub path: Option<String>,
+    /// The published SHA-1, when the profile states one.
+    pub sha1: Option<String>,
+    /// The published size in bytes, when the profile states one.
+    pub size: Option<u64>,
+}
+
+/// The loader-independent view of a version document.
+///
+/// The raw [`LoaderProfile::document`] stays available for the version
+/// infrastructure to save verbatim. Business modules read these fields instead
+/// of parsing loader JSON themselves.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct LaunchProfile {
+    /// The main class the loader launches, when the document names one.
+    pub main_class: Option<String>,
+    /// The vanilla version the document inherits from, when it declares one.
+    pub inherits_from: Option<String>,
+    /// Unconditional game arguments in document order. Rule-conditioned
+    /// arguments remain in the opaque document.
+    pub game_arguments: Vec<String>,
+    /// Unconditional JVM arguments in document order.
+    pub jvm_arguments: Vec<String>,
+    /// Libraries the document lists.
+    pub libraries: Vec<ProfileLibrary>,
+}
+
+/// A loader resolved into what an install needs.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct LoaderProfile {
     /// The managed version id, which becomes a folder under `versions/`.
     pub version_id: String,
     /// The provider's version document, including any inheritance it declares.
     pub document: Vec<u8>,
+    /// The normalized view of `document` for callers that do not parse loader JSON.
+    pub launch: LaunchProfile,
     /// Installer-only JSON with embedded file references resolved to coordinates.
     pub installer_recipe: Option<Vec<u8>>,
     /// Files the profile refers to that no repository serves, at paths relative
@@ -159,6 +271,11 @@ pub enum LoaderError {
     },
     /// The requested loader version is not one the provider offers.
     UnknownVersion { loader: LoaderKind, version: String },
+    /// The adapter declares a capability this build cannot supply.
+    MissingCapabilities {
+        loader: LoaderKind,
+        missing: LoaderCapabilities,
+    },
 }
 
 impl fmt::Display for LoaderError {
@@ -183,6 +300,9 @@ impl fmt::Display for LoaderError {
             Self::UnknownVersion { loader, version } => {
                 write!(formatter, "{loader} {version} is not offered")
             }
+            Self::MissingCapabilities { loader, missing } => {
+                write!(formatter, "{loader} requires unavailable capabilities: {missing}")
+            }
         }
     }
 }
@@ -194,7 +314,8 @@ impl std::error::Error for LoaderError {
             Self::Unsupported { .. }
             | Self::Malformed { .. }
             | Self::NoVersions { .. }
-            | Self::UnknownVersion { .. } => None,
+            | Self::UnknownVersion { .. }
+            | Self::MissingCapabilities { .. } => None,
         }
     }
 }
@@ -206,6 +327,9 @@ impl std::error::Error for LoaderError {
 pub trait ModLoader {
     /// Which loader this provider installs.
     fn kind(&self) -> LoaderKind;
+
+    /// The host capabilities this adapter declares it needs.
+    fn capabilities(&self) -> LoaderCapabilities;
 
     /// The loader versions offered for `game_version`, newest first.
     ///

@@ -1398,6 +1398,7 @@ dependencies = [
  "axlauncher_install",
  "axlauncher_install_runtime",
  "axlauncher_launch",
+ "axlauncher_loader",
  "axlauncher_network",
  "axlauncher_network_spi",
  "axlauncher_spi",
@@ -1411,6 +1412,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "zbus 5.19.0+axolotl.1",
+ "zip",
 ]
 
 [[package]]

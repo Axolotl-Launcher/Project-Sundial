@@ -4,15 +4,14 @@
 use super::*;
 use axlauncher_install::loader::check_files;
 use axlauncher_network_spi::{FetchError, Network};
-use axlauncher_spi::LoaderFile;
+use axlauncher_spi::{LoaderCapabilities, LoaderFile};
 use axlauncher_storage::GameLayout;
 
 fn profile(id: &str) -> LoaderProfile {
     LoaderProfile {
-        installer_recipe: None,
         version_id: id.into(),
         document: format!(r#"{{"id":"{id}"}}"#).into_bytes(),
-        files: Vec::new(),
+        ..Default::default()
     }
 }
 
@@ -30,11 +29,9 @@ fn a_profile_lands_where_a_launch_looks_for_it() {
     let root = temp();
     let game = GameDir::new(&root, GameLayout::Axolotl);
     let parent = game.version_path("1.21.11", VersionPath::Document);
-    write(
-        &parent,
-        br#"{"id":"1.21.11","downloads":{"client":{"url":"https://example.com/client.jar"}}}"#,
-    )
-    .expect("parent");
+    let parent_doc =
+        br#"{"id":"1.21.11","downloads":{"client":{"url":"https://example.com/client.jar"}}}"#;
+    write(&parent, parent_doc).expect("parent");
     let mut profile = profile("1.21.11-0.20.1");
     profile.document = br#"{"id":"fabric-loader-0.20.1-1.21.11","inheritsFrom":"1.21.11","mainClass":"net.example.Fabric"}"#.to_vec();
     let placed = place(&game, &profile).expect("place");
@@ -193,6 +190,9 @@ impl axlauncher_spi::ModLoader for FakeLoader {
     fn kind(&self) -> axlauncher_spi::LoaderKind {
         axlauncher_spi::LoaderKind::Fabric
     }
+    fn capabilities(&self) -> LoaderCapabilities {
+        LoaderCapabilities::METADATA_NETWORK.union(LoaderCapabilities::PROFILE_WRITE)
+    }
 
     async fn versions(
         &self,
@@ -220,7 +220,6 @@ impl axlauncher_spi::ModLoader for FakeLoader {
             ""
         };
         Ok(LoaderResolution::Profile(LoaderProfile {
-            installer_recipe: None,
             version_id: format!("fabric-loader-0.20.1-{}", request.game_version),
             document: format!(
                 r#"{{"id":"fabric-loader-0.20.1-{}","inheritsFrom":"{}","mainClass":"net.example.Fabric"{processors}}}"#,
@@ -228,6 +227,7 @@ impl axlauncher_spi::ModLoader for FakeLoader {
             )
             .into_bytes(),
             files: self.files.clone(),
+            ..Default::default()
         }))
     }
 

@@ -1,0 +1,88 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Core checks for the capabilities a loader adapter declares.
+//!
+//! An adapter states what it needs; Core compares that declaration with what
+//! this desktop build can supply before a catalog query or installation uses
+//! the adapter. The availability query is public so a picker can show why a
+//! loader cannot be chosen without starting an install.
+
+use axlauncher_spi::{LoaderCapabilities, LoaderError, LoaderKind};
+
+/// The loader capabilities this desktop build can supply.
+pub const PROVIDED: LoaderCapabilities = LoaderCapabilities::ALL;
+
+/// Whether this build can use an adapter for `kind`, and why not when it cannot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoaderAvailability {
+    Available {
+        capabilities: LoaderCapabilities,
+    },
+    Missing {
+        loader: LoaderKind,
+        capabilities: LoaderCapabilities,
+        missing: LoaderCapabilities,
+    },
+    Unsupported {
+        loader: LoaderKind,
+    },
+}
+
+impl LoaderAvailability {
+    /// Whether an adapter for this kind can be used.
+    pub fn is_available(self) -> bool {
+        matches!(self, Self::Available { .. })
+    }
+
+    /// The message a picker or error mapping shows for an unavailable loader.
+    pub fn reason(self) -> Option<String> {
+        match self {
+            Self::Available { .. } => None,
+            Self::Missing { loader, missing, .. } => Some(
+                LoaderError::MissingCapabilities { loader, missing }.to_string(),
+            ),
+            Self::Unsupported { loader } => Some(LoaderError::Unsupported { loader }.to_string()),
+        }
+    }
+}
+
+/// Reports what this build can do with `kind`.
+pub fn loader_availability(kind: LoaderKind) -> LoaderAvailability {
+    match axlauncher_loader::capabilities(kind) {
+        Ok(capabilities) => {
+            let missing = capabilities.uncovered_by(PROVIDED);
+            if missing.is_empty() {
+                LoaderAvailability::Available { capabilities }
+            } else {
+                LoaderAvailability::Missing {
+                    loader: kind,
+                    capabilities,
+                    missing,
+                }
+            }
+        }
+        Err(_) => LoaderAvailability::Unsupported { loader: kind },
+    }
+}
+
+/// Returns the adapter's capabilities, or the typed error a caller maps.
+pub fn supports(kind: LoaderKind) -> Result<LoaderCapabilities, LoaderError> {
+    let capabilities = axlauncher_loader::capabilities(kind)?;
+    let missing = capabilities.uncovered_by(PROVIDED);
+    if missing.is_empty() {
+        Ok(capabilities)
+    } else {
+        Err(LoaderError::MissingCapabilities {
+            loader: kind,
+            missing,
+        })
+    }
+}
+
+/// The loader kinds whose adapter this build can use, in picker order.
+pub fn supported_kinds() -> impl Iterator<Item = LoaderKind> {
+    LoaderKind::ALL
+        .into_iter()
+        .filter(|kind| loader_availability(*kind).is_available())
+}

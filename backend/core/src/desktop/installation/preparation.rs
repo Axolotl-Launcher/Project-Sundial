@@ -20,7 +20,7 @@ impl InstallTarget {
         }
         let loader = game.loader.as_ref()?;
         let kind = super::LoaderKind::parse(&loader.kind)?;
-        if !axlauncher_loader::supported_kinds().any(|supported| supported == kind) {
+        if !crate::desktop::loader_support::loader_availability(kind).is_available() {
             return None;
         }
         let version = loader

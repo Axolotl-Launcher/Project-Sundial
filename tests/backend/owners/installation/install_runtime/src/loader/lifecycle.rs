@@ -51,6 +51,7 @@ impl Fixture {
         fs::write(game.version_path(VANILLA, VersionPath::ClientJar), CLIENT).unwrap();
         let java = stand_in::compile(scratch.path());
         let profile = LoaderProfile {
+            launch: Default::default(),
             installer_recipe: None,
             version_id: LOADER.into(),
             document: serde_json::to_vec(&serde_json::json!({
@@ -135,6 +136,13 @@ impl Java for Fixture {
 impl ModLoader for Fixture {
     fn kind(&self) -> LoaderKind {
         LoaderKind::NeoForge
+    }
+    fn capabilities(&self) -> LoaderCapabilities {
+        LoaderCapabilities::METADATA_NETWORK
+            .union(LoaderCapabilities::INSTALLER_DOWNLOAD)
+            .union(LoaderCapabilities::INSTALLER_PROCESSOR)
+            .union(LoaderCapabilities::FILE_WRITE)
+            .union(LoaderCapabilities::PROFILE_WRITE)
     }
 
     async fn versions(&self, _: &str) -> Result<Vec<LoaderVersion>, LoaderError> {

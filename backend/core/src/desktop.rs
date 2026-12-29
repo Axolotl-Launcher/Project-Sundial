@@ -62,6 +62,8 @@ mod instance_snapshot;
 pub mod instances;
 pub mod java;
 pub mod launching;
+#[path = "desktop/loader_support.rs"]
+pub mod loader_support;
 #[path = "desktop/modpacks/service.rs"]
 pub mod modpacks;
 #[path = "desktop/launching/rooms.rs"]
