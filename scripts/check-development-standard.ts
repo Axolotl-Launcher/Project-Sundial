@@ -13,8 +13,9 @@ export const LIFECYCLE_PATH = ".agents/docs/lifecycle.md";
 const LIFECYCLE_HEADING = "## Lifecycle checklist";
 const OBSERVABILITY_HEADING = "## Observability checklist";
 const RESIDENCY_HEADING = "## Residency checklist";
+const DEPENDENCY_HEADING = "## Dependency change checklist";
 const MIN_ITEMS_PER_SECTION = 5;
-const MIN_TEMPLATE_GATES = 3;
+const MIN_TEMPLATE_GATES = 4;
 const CHECKED_ITEM = /^- \[[xX]\] /;
 const STANDARD_LINK = /\]\([^)]*development-standard\.md\)/;
 const REQUIRED_TERMS = [
@@ -49,6 +50,15 @@ const REQUIRED_TERMS = [
   "idle",
   "transient",
   "non-resident",
+  "dependency change",
+  "changelog",
+  "deprecated",
+  "compatibility shim",
+  "upstream",
+  "N/A",
+  "workspace.dependencies",
+  "pnpm-workspace.yaml",
+  "deny.toml",
 ] as const;
 
 export interface StandardReport {
@@ -111,7 +121,8 @@ function checkStandardDocument(root: string, problems: string[]): number {
   }
   return checkSection(text, LIFECYCLE_HEADING, problems)
     + checkSection(text, OBSERVABILITY_HEADING, problems)
-    + checkSection(text, RESIDENCY_HEADING, problems);
+    + checkSection(text, RESIDENCY_HEADING, problems)
+    + checkSection(text, DEPENDENCY_HEADING, problems);
 }
 
 function checkTemplate(root: string, problems: string[]): number {
@@ -127,7 +138,7 @@ function checkTemplate(root: string, problems: string[]): number {
       `${PR_TEMPLATE_PATH}: expected at least ${String(MIN_TEMPLATE_GATES)} unchecked development-standard gates, found ${String(gates.length)}`,
     );
   }
-  for (const keyword of ["lifecycle", "observability", "residency"]) {
+  for (const keyword of ["lifecycle", "observability", "residency", "dependency"]) {
     if (!gates.some((gate) => gate.toLowerCase().includes(keyword))) {
       problems.push(`${PR_TEMPLATE_PATH}: no development-standard gate mentions ${keyword}`);
     }

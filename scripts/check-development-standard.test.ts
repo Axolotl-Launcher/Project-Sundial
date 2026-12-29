@@ -17,7 +17,7 @@ import {
 const STANDARD_DOC = [
   "<!-- SPDX-FileCopyrightText: 2026 Axolotl Team -->",
   "<!-- SPDX-License-Identifier: GPL-3.0-only -->",
-  "# Special development standard: lifecycle, observability, and residency",
+  "# Special development standard: lifecycle, observability, residency, and dependency changes",
   "## Lifecycle checklist",
   "- [ ] Register services in config/lifecycle.toml with startup, run, cancel, shutdown, and terminal hooks.",
   "- [ ] Bound waits with config/parameters.toml so no service blocks a higher-level event or the shutdown broadcast.",
@@ -36,6 +36,12 @@ const STANDARD_DOC = [
   "- [ ] Load state on demand and release it after idle time.",
   "- [ ] Release all state, tasks, and subscriptions in shutdown and terminal hooks.",
   "- [ ] Record the non-resident evaluation in the PR description.",
+  "## Dependency change checklist",
+  "- [ ] Evaluate every dependency change with changelog, release notes, and migration docs; record N/A with a reason when none applies.",
+  "- [ ] Remove deprecated API aliases and any compatibility shim instead of keeping dead code.",
+  "- [ ] Keep upstream types behind this repository's boundary and do not use private upstream APIs.",
+  "- [ ] Follow Cargo.toml [workspace.dependencies], pnpm-workspace.yaml, deny.toml, and config/parameters.toml.",
+  "- [ ] Record the dependency change evaluation in the PR description.",
 ].join("\n");
 
 const TEMPLATE = [
@@ -43,6 +49,7 @@ const TEMPLATE = [
   "- [ ] Every lifecycle item in `.agents/docs/development-standard.md` is confirmed",
   "- [ ] Every observability item in `.agents/docs/development-standard.md` is confirmed",
   "- [ ] Every residency item in `.agents/docs/development-standard.md` is confirmed",
+  "- [ ] Every dependency item in `.agents/docs/development-standard.md` is confirmed",
 ].join("\n");
 
 function baseFiles(): Record<string, string> {
@@ -72,7 +79,7 @@ function hasProblem(report: StandardReport, text: string): boolean {
   return report.problems.some((problem) => problem.includes(text));
 }
 
-void test("accepts the standard, all three PR gates, and both links", () => {
+void test("accepts the standard, all four PR gates, and both links", () => {
   const report = check(baseFiles());
   assert.deepEqual(report.problems, []);
   assert.ok(report.checklistItems > 0);
@@ -102,6 +109,13 @@ void test("requires the residency checklist section", () => {
   assert.ok(hasProblem(report, "missing `## Residency checklist`"));
 });
 
+void test("requires the dependency checklist section", () => {
+  const files = baseFiles();
+  files[STANDARD_PATH] = STANDARD_DOC.replace("## Dependency change checklist", "## Notes");
+  const report = check(files);
+  assert.ok(hasProblem(report, "missing `## Dependency change checklist`"));
+});
+
 void test("requires the observability vocabulary and lifecycle terms", () => {
   const files = baseFiles();
   files[STANDARD_PATH] = STANDARD_DOC.replaceAll("TraceContext", "Context");
@@ -116,6 +130,13 @@ void test("requires the residency vocabulary", () => {
   assert.ok(hasProblem(report, "missing required term `must not stay resident`"));
 });
 
+void test("requires the dependency vocabulary", () => {
+  const files = baseFiles();
+  files[STANDARD_PATH] = STANDARD_DOC.replaceAll("compatibility shim", "adapter");
+  const report = check(files);
+  assert.ok(hasProblem(report, "missing required term `compatibility shim`"));
+});
+
 void test("rejects checked items left in the standard template", () => {
   const files = baseFiles();
   files[STANDARD_PATH] = STANDARD_DOC.replace(
@@ -126,16 +147,30 @@ void test("rejects checked items left in the standard template", () => {
   assert.ok(hasProblem(report, "keep template items unchecked"));
 });
 
-void test("requires all three PR template gates", () => {
+void test("requires all four PR template gates", () => {
   const files = baseFiles();
   files[PR_TEMPLATE_PATH] = [
     "## Checklist",
     "- [ ] Every lifecycle item in `.agents/docs/development-standard.md` is confirmed",
   ].join("\n");
   const report = check(files);
-  assert.ok(hasProblem(report, "expected at least 3 unchecked development-standard gates"));
+  assert.ok(hasProblem(report, "expected at least 4 unchecked development-standard gates"));
   assert.ok(hasProblem(report, "no development-standard gate mentions observability"));
   assert.ok(hasProblem(report, "no development-standard gate mentions residency"));
+  assert.ok(hasProblem(report, "no development-standard gate mentions dependency"));
+});
+
+void test("requires the dependency PR template gate", () => {
+  const files = baseFiles();
+  files[PR_TEMPLATE_PATH] = [
+    "## Checklist",
+    "- [ ] Every lifecycle item in `.agents/docs/development-standard.md` is confirmed",
+    "- [ ] Every observability item in `.agents/docs/development-standard.md` is confirmed",
+    "- [ ] Every residency item in `.agents/docs/development-standard.md` is confirmed",
+  ].join("\n");
+  const report = check(files);
+  assert.ok(hasProblem(report, "expected at least 4 unchecked development-standard gates"));
+  assert.ok(hasProblem(report, "no development-standard gate mentions dependency"));
 });
 
 void test("requires links from AGENTS.md and the lifecycle guide", () => {

@@ -1,16 +1,16 @@
 <!-- SPDX-FileCopyrightText: 2026 Axolotl Team -->
 <!-- SPDX-License-Identifier: GPL-3.0-only -->
-# Special development standard: lifecycle, observability, and residency
+# Special development standard: lifecycle, observability, residency, and dependency changes
 
 This is the repository-wide development standard for every implementation PR.
 It applies to every change, not only to changes that touch a desktop service or
-an observability file. Confirm all three checklists below item by item.
+an observability file. Confirm all four checklists below item by item.
 
 For each `- [ ]` item, mark it `- [x]` when it is satisfied. When an item does
 not apply to the change, still mark it `- [x]` and write `N/A: <reason>` beside
 it or in the PR description. Do not delete items or leave them unconfirmed. The
-PR template has one gate for each checklist; tick all three gates only after
-you have confirmed every item in the corresponding section.
+PR template has one gate for each checklist; tick all four gates only after you
+have confirmed every item in the corresponding section.
 
 This standard extends the existing contracts rather than replacing them.
 [crates.md](crates.md) assigns observability ownership and requires event
@@ -20,7 +20,8 @@ parameter registry. [filesystem-paths.md](filesystem-paths.md) defines the
 functional log directories. [lifecycle.md](lifecycle.md) defines the desktop
 lifecycle registry and its hooks. No existing document contradicts this
 standard; this document adds the per-PR confirmation checklist, the full-chain
-instrumentation rule, and the residency evaluation rule.
+instrumentation rule, the residency evaluation rule, and the dependency change
+evaluation rule.
 
 ## Lifecycle checklist
 
@@ -95,3 +96,22 @@ Read-only data and indexes are loaded on demand, not fully at startup.
 - [ ] The `shutdown` and `terminal` hooks release all state held by an active on-demand instance and confirm that no task, thread, timer, subscription, or cache survives; if the instance is not active, the hooks are still safe and non-blocking.
 - [ ] After idle release or cancellation, no residual task, background loop, subscription, timer, cache, or child process remains, and a later call can construct a fresh instance.
 - [ ] I confirmed every residency item; each N/A item has a reason in the PR description, and the evaluation explains why the module is resident if it must stay in memory.
+
+## Dependency change checklist
+
+Evaluate every dependency change before touching it: adding, upgrading,
+downgrading, replacing, or removing a Cargo crate, npm package, toolchain, or
+external service client. A dependency is not upgraded blindly, and a broken
+upstream refactor must stop at this repository's adapter boundary.
+
+- [ ] I identified every dependency change in this PR (add, upgrade, downgrade, replace, or remove; Cargo crate, npm package, toolchain, or external service client), or marked this checklist `N/A: <reason>` when the PR has no dependency change.
+- [ ] Before changing a dependency, I evaluated the dependency's own changes by reading its changelog, release notes, upgrade guide, or migration documentation and comparing API and behaviour between versions: renames, moves, deprecations, semantic changes, default feature changes, and MSRV or engine requirements.
+- [ ] I recorded the dependency change impact in the PR description: affected callers, feature flags, build and runtime requirements, and the migration path.
+- [ ] I searched the whole repository for compatibility shims and stale references to the old dependency or API: `#[allow(deprecated)]`, old API aliases, compatibility shim or adapter layers, pinned temporary workarounds, copied or vendored patches, feature-flag compatibility branches, todo markers or temporary bypasses in comments, and old usages in documentation and scripts.
+- [ ] The dependency change removes obsolete compatibility code instead of keeping dead compatibility branches, old aliases, or workarounds after the upgrade.
+- [ ] I did not use deprecated upstream compatibility layers or old aliases, private or undocumented upstream APIs, global patches, forced version overrides, or ignored warnings to bypass a breaking change; the change follows the official migration path or an explicit adaptation at this repository's boundary.
+- [ ] The dependency is isolated behind the existing crate or module boundary with a deep module and narrow interface; callers depend only on this repository's types and errors, and upstream types, errors, and version details do not leak into the business layer.
+- [ ] Upstream breaking changes and refactors are absorbed inside the adapter layer, so a future upstream break does not spread through the repository; no caller reaches around the boundary.
+- [ ] Dependency declarations follow the repository policy: Rust crates inherit from `Cargo.toml [workspace.dependencies]` as required by `AGENTS.md`, JavaScript packages follow `pnpm-workspace.yaml`, licences and sources follow `deny.toml`, dependency-introduced tunables are registered in `config/parameters.toml`, and ownership notes in `crates.md` and the relevant `.agents/docs` are updated.
+- [ ] Removing or replacing a dependency also removes all references, feature flags, lockfile entries, registry entries, and documentation mentions.
+- [ ] I recorded the dependency change evaluation conclusion in the PR description: impact, compatibility cleanup list, whether breaking changes are involved, and the migration method.

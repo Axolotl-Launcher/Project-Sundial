@@ -48,13 +48,14 @@ None
 
 <!--
 Tick what applies. Leave items unticked rather than deleting them.
-The three development-standard gates apply to every PR: confirm
+The four development-standard gates apply to every PR: confirm
 `.agents/docs/development-standard.md` item by item, with a reason for any
 item that does not apply.
 -->
 - [ ] Every lifecycle item in `.agents/docs/development-standard.md` is confirmed, or its non-applicability is explained in this PR
 - [ ] Every observability item in `.agents/docs/development-standard.md` is confirmed, or its non-applicability is explained in this PR
 - [ ] Every residency item in `.agents/docs/development-standard.md` is confirmed, or its non-applicability is explained in this PR
+- [ ] Every dependency item in `.agents/docs/development-standard.md` is confirmed, or its non-applicability is explained in this PR
 - [ ] The change stays inside existing crate ownership, or the boundary change was agreed and `.agents/docs/crates.md` is updated
 - [ ] User-visible behaviour changes update `.github/docs/feature-inventory.md`
 - [ ] New `#[compat]` branches state `reason` and `remove_when`

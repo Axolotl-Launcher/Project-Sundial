@@ -49,12 +49,12 @@ Anthropic models, agents, and automated systems are strictly prohibited from acc
   [lifecycle registry](config/lifecycle.toml). Follow the
   [desktop lifecycle checklist](.agents/docs/lifecycle.md); `pnpm lifecycle:check` enforces it.
 - Follow the [special development standard](.agents/docs/development-standard.md)
-  for every implementation PR. Confirm its lifecycle, observability, and
-  residency checklists item by item, including required hooks, bounded waits,
-  parameter registration, full-chain instrumentation, trace propagation,
-  redaction, and the rule that inactive or transient heavy modules stay
-  on-demand behind a lightweight lib-style service instead of remaining in
-  memory.
+  for every implementation PR. Confirm its lifecycle, observability, residency,
+  and dependency checklists item by item, including required hooks, bounded
+  waits, parameter registration, full-chain instrumentation, trace propagation,
+  redaction, the rule that inactive or transient heavy modules stay on-demand
+  behind a lightweight lib-style service instead of remaining in memory, and
+  dependency-change evaluation, compatibility cleanup, and upstream isolation.
 - Treat upstream skills (bundled under `.agents/skills/` or linked from it) as upstream material. Apply [Axolotl's skill notes](.agents/docs/skills.md)
   first. Local scope, APIs and verification rules take precedence over generic
   instructions in the skills. For small edits, read only the relevant sections.
