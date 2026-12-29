@@ -18,6 +18,7 @@ jobs:
       - name: Check out workspace
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Check spelling
@@ -58,6 +59,23 @@ jobs:
 
       - name: Check lifecycle registry
         run: pnpm lifecycle:check
+
+      - name: Check instrumentation of changed code
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: pnpm instrumentation:check
+
+      - name: Check log redaction
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: pnpm redaction:check
+
+      - name: Check dependency change notes
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: pnpm dependency:check
 
       - name: Check development standard
         run: pnpm standard:check

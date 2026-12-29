@@ -154,8 +154,14 @@ impl BackendScheduler {
     /// Waits up to `timeout` for every admitted command to reply after closing.
     pub async fn drained(&self, timeout: Duration) {
         let shared = Arc::clone(&self.shared);
-        if tokio::time::timeout(timeout, shared.drained()).await.is_err() {
-            tracing::warn!(?timeout, "scheduler lanes did not drain within the shutdown budget");
+        if tokio::time::timeout(timeout, shared.drained())
+            .await
+            .is_err()
+        {
+            tracing::warn!(
+                ?timeout,
+                "scheduler lanes did not drain within the shutdown budget"
+            );
         }
     }
     pub fn limits(&self) -> Limits {

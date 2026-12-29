@@ -5,8 +5,8 @@
 
 use std::collections::HashMap;
 use std::num::NonZeroU64;
-use std::path::Path;
 use std::panic::AssertUnwindSafe;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -15,10 +15,7 @@ use axlauncher_event::{
 };
 use axlauncher_observability::{HookRegistry, Metrics};
 use axlauncher_scheduler_backend::{BackendScheduler, Limits, Reply, SchedulerError};
-use tokio::{
-    runtime::Handle,
-    sync::OwnedMutexGuard,
-};
+use tokio::{runtime::Handle, sync::OwnedMutexGuard};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -41,9 +38,6 @@ mod workers;
 
 pub use axlauncher_event::{EventId, EventOrigin, EventPayload, EventScope, ReserveError};
 pub use completion::RequestCompletion;
-pub use roots::RootScope;
-pub(super) use roots::RootEvents;
-use roots::EventRoot;
 pub(crate) use delivery::delivery_gap;
 pub use delivery::fatal_delivery;
 pub(super) use delivery::publish_reserved;
@@ -53,6 +47,9 @@ pub use lifecycle::{
 };
 use observability::Instrumentation;
 pub use observability::{DiagnosticKind, InstrumentationEvent};
+use roots::EventRoot;
+pub(super) use roots::RootEvents;
+pub use roots::RootScope;
 pub use subscription::{EventView, ScopedSubscription, UiDelivery};
 pub use workers::WorkerEvent;
 
@@ -207,7 +204,9 @@ impl DesktopEvents {
             let result = tokio::task::spawn_blocking(write)
                 .await
                 .unwrap_or_else(|_| Err(SchedulerError::Interrupted.into()));
-            events.publish_terminal(slot, &cause, terminal(&result)).await;
+            events
+                .publish_terminal(slot, &cause, terminal(&result))
+                .await;
             result
         })
     }
@@ -328,7 +327,11 @@ impl DesktopEvents {
 
     fn events_for_root(&self, root: EventRoot) -> Arc<RootEvents> {
         let mut roots = self.roots.lock().expect("desktop event roots");
-        Arc::clone(roots.entry(root).or_insert_with(|| Arc::new(RootEvents::new())))
+        Arc::clone(
+            roots
+                .entry(root)
+                .or_insert_with(|| Arc::new(RootEvents::new())),
+        )
     }
 
     pub fn metrics(&self) -> Metrics {

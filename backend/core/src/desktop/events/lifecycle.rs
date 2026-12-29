@@ -8,8 +8,7 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use axlauncher_event::{
-    EventBus, EventCategory, EventEnvelope, EventOrigin, EventPayload, EventScope,
-    LifecyclePhase,
+    EventBus, EventCategory, EventEnvelope, EventOrigin, EventPayload, EventScope, LifecyclePhase,
 };
 use axlauncher_observability::{Metrics, metric};
 use tokio::runtime::{Builder, Runtime};
