@@ -5,6 +5,7 @@
 
 mod actions;
 mod frame;
+mod interaction;
 pub(super) mod labels;
 mod landmarks;
 mod loot;
@@ -20,7 +21,7 @@ use axlauncher_core::desktop::{
     seed_map::{Layout, Marker, Renderer, World},
 };
 use axlauncher_ui::{
-    App, AppContext, Context, Entity, EventEmitter, InputState, Pixels, Point, SliderState, Window,
+    App, AppContext, Context, Entity, EventEmitter, InputState, Pixels, SliderState, Task, Window,
 };
 use projection::{Orbit, Preview};
 use std::sync::Arc;
@@ -79,10 +80,10 @@ pub(super) struct Inspector {
     error: Option<String>,
     orbit: Orbit,
     slice: Option<Entity<SliderState>>,
-    drag: Option<(Point<Pixels>, Orbit, axlauncher_ui::MouseButton)>,
+    drag: Option<interaction::Drag>,
     preview: std::rc::Rc<std::cell::Cell<axlauncher_ui::Bounds<Pixels>>>,
     frame: Option<Preview>,
-    rendering: bool,
+    rendering: Option<Task<()>>,
 }
 
 impl SeedMap {
@@ -264,7 +265,7 @@ impl Inspector {
             drag: None,
             preview: std::rc::Rc::default(),
             frame: None,
-            rendering: false,
+            rendering: None,
         }
     }
 
@@ -320,24 +321,23 @@ impl Inspector {
         let Some(layout) = self.layout.clone() else {
             return;
         };
-        if self.rendering || layout.parts.is_empty() {
+        if self.rendering.is_some() || layout.parts.is_empty() {
             return;
         }
-        self.rendering = true;
         let orbit = self.orbit;
         let job = cx.background_spawn(async move { projection::render(&layout, orbit) });
-        cx.spawn(async move |view, cx| {
+        self.rendering = Some(cx.spawn(async move |view, cx| {
             let frame = job.await;
-            view.update(cx, |panel, cx| panel.present(orbit, frame, cx))
+            view.update(cx, |panel, cx| panel.present(frame, cx))
                 .unwrap_or_else(|error| tracing::debug!(%error,"Structure preview released"));
-        })
-        .detach();
+        }));
     }
 
-    fn present(&mut self, orbit: Orbit, frame: Preview, cx: &mut Context<'_, Self>) {
+    fn present(&mut self, frame: Preview, cx: &mut Context<'_, Self>) {
         self.discard_image(cx);
+        let orbit = frame.orbit;
         self.frame = Some(frame);
-        self.rendering = false;
+        self.rendering = None;
         if self.orbit != orbit {
             self.redraw(cx);
         } else {

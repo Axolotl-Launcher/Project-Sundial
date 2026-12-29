@@ -203,6 +203,7 @@ pub(super) fn panned(layout: &Layout, orbit: Orbit, delta: [f32; 2]) -> [f64; 3]
 }
 
 pub(super) struct Preview {
+    pub orbit: Orbit,
     pub image: Arc<RenderImage>,
     pub rotation_pan: [f64; 3],
     pub hits: Vec<PinHit>,
@@ -382,6 +383,7 @@ pub(super) fn render(layout: &Layout, orbit: Orbit) -> Preview {
         .collect();
     let center_depth = surface.depth[((HEIGHT / 2) * WIDTH + WIDTH / 2) as usize];
     Preview {
+        orbit,
         hits,
         rotation_pan: surface.projection.rotation_pan(orbit.pan, center_depth),
         image: Arc::new(RenderImage::new(vec![Frame::new(surface.pixels)])),

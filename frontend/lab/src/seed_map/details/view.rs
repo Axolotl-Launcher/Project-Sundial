@@ -3,118 +3,36 @@
 
 use super::{
     Inspector, Orbit,
-    projection::{Mode, PinHit, Pins, Target},
+    projection::{Mode, Pins},
 };
-use crate::i18n::tr;
+use crate::{i18n::tr, seed_map::stage::capture_motion};
 use axlauncher_core::desktop::seed_map::{Feature, Layout};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, AnyElement, AppContext, Context, CursorStyle, Entity, IntoElement, Label,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, QuietTabs, ScrollEvent, Slider,
-    SliderEvent, SliderState, Window, div, h_flex, img, secondary_button, v_flex,
+    MouseButton, QuietTabs, Slider, SliderEvent, SliderState, Window, div, h_flex, img,
+    secondary_button, v_flex,
 };
 
-/// The preview texture width, independent of the displayed size.
-const PREVIEW_PIXELS: f32 = super::projection::WIDTH as f32;
 /// Match the renderer's frame while using the full width of the pane.
 pub(super) const PREVIEW_ASPECT: f32 = 4. / 3.;
-/// Pointer travel below this many pixels counts as a click rather than a drag.
-const CLICK_SLOP: f32 = 4.;
 
 impl Inspector {
-    fn start(&mut self, event: &MouseDownEvent, _: &mut Window, _: &mut Context<'_, Self>) {
-        let mut orbit = self.orbit;
-        if event.button == MouseButton::Left
-            && !orbit.plan
-            && !self.rendering
-            && let Some(frame) = &self.frame
-        {
-            orbit.pan = frame.rotation_pan;
-        }
-        self.drag = Some((event.position, orbit, event.button));
-    }
-
-    /// Primary drag orbits (or pans the plan view); secondary drag pans.
-    fn rotate(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some((start, orbit, button)) = self.drag else {
-            self.hover_pin(self.pin_hit(event.position), cx);
-            return;
-        };
-        if event.pressed_button != Some(button) {
-            self.drag = None;
-            return;
-        }
-        let delta = event.position - start;
-        let (dx, dy) = (f32::from(delta.x), f32::from(delta.y));
-        if button == MouseButton::Right || self.orbit.plan {
-            self.pan_from(orbit, [dx, dy]);
-        } else {
-            // As in OrbitControls, a drag spanning the viewport height turns
-            // the model once. Derive every pose from the mouse-down snapshot.
-            let height = f32::from(self.preview.get().size.height).max(1.);
-            let radians = std::f32::consts::TAU / height;
-            self.orbit.pan = orbit.pan;
-            self.orbit.yaw = orbit.yaw - dx * radians;
-            self.orbit.pitch = (orbit.pitch + dy * radians).clamp(-1.56, 1.56);
-        }
-        self.redraw(cx);
-    }
-
-    /// Only a click without a drag should pick a pin.
-    fn release(&mut self, event: &MouseUpEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let Some((start, _, _)) = self.drag.take() else {
-            return;
-        };
-        let moved = event.position - start;
-        if f32::from(moved.x).hypot(f32::from(moved.y)) > CLICK_SLOP {
-            return;
-        }
-        match self.pin_hit(event.position).map(|hit| hit.target) {
-            Some(Target::Container(id)) => self.open_container(id, window, cx),
-            Some(Target::Landmark(id)) => self.show_pins(Pins::Landmarks(id), cx),
-            None => {}
-        }
-    }
-
-    fn pin_hit(&self, position: axlauncher_ui::Point<axlauncher_ui::Pixels>) -> Option<PinHit> {
-        let bounds = self.preview.get();
-        let ratio = PREVIEW_PIXELS / f32::from(bounds.size.width).max(1.);
-        let local = position - bounds.origin;
-        let at = [f32::from(local.x) * ratio, f32::from(local.y) * ratio];
-        super::projection::pin_at(&self.frame.as_ref()?.hits, at)
-    }
-
-    fn pan_from(&mut self, orbit: Orbit, [dx, dy]: [f32; 2]) {
-        let ratio = PREVIEW_PIXELS / f32::from(self.preview.get().size.width).max(1.);
-        let Some(layout) = &self.layout else {
-            return;
-        };
-        self.orbit.pan = super::projection::panned(layout, orbit, [dx * ratio, dy * ratio]);
-    }
-
-    /// Records the preview's on-screen width so drags pan by the pointer distance.
-    fn size_probe(&self) -> impl IntoElement + use<> {
+    /// Use the same pointer capture as the map when a drag leaves the preview.
+    fn size_probe(&self, cx: &Context<'_, Self>) -> impl IntoElement + use<> {
         let preview = self.preview.clone();
-        axlauncher_ui::canvas(move |bounds, _, _| preview.set(bounds), |_, (), _, _| {})
-            .absolute()
-            .size_full()
+        let drag = self.drag.map(|_| cx.listener(Self::rotate));
+        axlauncher_ui::canvas(
+            move |bounds, _, _| preview.set(bounds),
+            move |bounds, (), window, _| {
+                drag.into_iter()
+                    .for_each(|listen| capture_motion(bounds, window, listen));
+            },
+        )
+        .absolute()
+        .size_full()
     }
 
-    fn zoom(&mut self, event: &ScrollEvent, window: &mut Window, cx: &mut Context<'_, Self>) {
-        let delta = event.delta.pixel_delta(window.rem_size()).y / window.rem_size();
-        let zoom = (self.orbit.zoom * 1.12_f32.powf(delta)).clamp(0.2, 40.);
-        // Keep the world point beneath the wheel cursor fixed. The next
-        // rotation still uses the point at the centre of the resulting view.
-        let offset = event.position - self.preview.get().center();
-        let shift = self.orbit.zoom / zoom - 1.;
-        self.pan_from(
-            self.orbit,
-            [f32::from(offset.x) * shift, f32::from(offset.y) * shift],
-        );
-        self.orbit.zoom = zoom;
-        self.redraw(cx);
-        cx.stop_propagation();
-    }
     fn modes(&self, cx: &Context<'_, Self>) -> AnyElement {
         let tabs = QuietTabs::segmented("structure-modes")
             .tab(None, "3D")
@@ -227,25 +145,20 @@ impl Inspector {
             .rounded_lg()
             .bg(cx.theme().muted)
             .overflow_hidden()
-            .cursor(CursorStyle::OpenHand)
+            .cursor(if self.drag.is_some() {
+                CursorStyle::ClosedHand
+            } else {
+                CursorStyle::OpenHand
+            })
             .on_scroll(cx.listener(Self::zoom))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::start))
             .on_mouse_down(MouseButton::Right, cx.listener(Self::start))
             .on_mouse_move(cx.listener(Self::rotate))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::release))
-            .on_mouse_up(
-                MouseButton::Right,
-                cx.listener(|this, _, _, _| this.drag = None),
-            )
-            .on_mouse_up_out(
-                MouseButton::Left,
-                cx.listener(|this, _, _, _| this.drag = None),
-            )
-            .on_mouse_up_out(
-                MouseButton::Right,
-                cx.listener(|this, _, _, _| this.drag = None),
-            )
-            .child(self.size_probe())
+            .on_mouse_up(MouseButton::Right, cx.listener(Self::release))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release))
+            .on_mouse_up_out(MouseButton::Right, cx.listener(Self::release))
+            .child(self.size_probe(cx))
             .on_hover(cx.listener(|this, over: &bool, _, cx| this.leave_preview(*over, cx)))
             .when_some(self.frame.as_ref(), |view, frame| {
                 view.child(img(frame.image.clone()).absolute().inset_0().size_full())

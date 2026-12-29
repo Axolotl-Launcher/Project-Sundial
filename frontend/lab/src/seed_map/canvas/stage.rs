@@ -93,7 +93,7 @@ fn resize_if_needed(
     }
 }
 
-fn capture_motion(
+pub(super) fn capture_motion(
     area: Bounds<Pixels>,
     window: &mut Window,
     drag: impl Fn(&MouseMoveEvent, &mut Window, &mut App) + 'static,
