@@ -18,7 +18,7 @@ pub(super) fn open(guide: Guide, window: &mut Window, cx: &mut App) {
     let reader = guide
         .report
         .as_ref()
-        .map(|report| cx.new(|cx| Reader::from_report(report, share::mclogs_button, window, cx)));
+        .map(|report| cx.new(|cx| Reader::from_report(report, share::send_mclogs, window, cx)));
     show(guide, reader, window, cx);
 }
 
@@ -91,11 +91,15 @@ fn pages(
     cx: &mut App,
 ) -> Div {
     let selected = tab.clone();
+    let source = reader.clone();
     let tabs = QuietTabs::segmented("crash-tabs")
         .tab(None, tr(cx, "crash.diagnosis"))
         .tab(None, tr(cx, "crash.guide"))
         .selected_index(tab.get())
-        .on_change(move |index, window, _| {
+        .on_change(move |index, window, cx| {
+            if let Some(reader) = &source {
+                reader.update(cx, Reader::dismiss_share);
+            }
             selected.set(*index);
             window.refresh();
         });

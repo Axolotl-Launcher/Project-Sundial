@@ -8,7 +8,7 @@ use std::{
 
 mod preview;
 mod qr;
-pub(super) use preview::{mclogs_button, prepare_bundle};
+pub(super) use preview::{prepare_bundle, send_mclogs};
 
 use axlauncher_core::desktop::DesktopRuntime;
 use axlauncher_core::desktop::log_share::{self, Failure, LogShareError, Provider, UploadRecord};

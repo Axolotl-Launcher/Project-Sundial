@@ -6,13 +6,13 @@ use super::{Receipt, interpolate, run_request, scroll_content, tr};
 use axlauncher_core::desktop::{
     DesktopRuntime,
     diagnostics::{LogPreview, RunReport},
-    log_share::{self, Provider, UploadPreview},
+    log_share::{self, UploadPreview, UploadRecord},
 };
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    App, Button, DesignIcon, DialogFooter, Disableable, Label, NotificationType, QuietDialog,
-    Skeleton, SurfaceLevels, Window, WindowExt, compact_secondary_button, open_quiet_dialog,
-    primary_button, px, quiet_toast, secondary_button, v_flex,
+    App, DesignIcon, DialogFooter, Label, NotificationType, QuietDialog, Skeleton, SurfaceLevels,
+    Window, WindowExt, compact_secondary_button, open_quiet_dialog, primary_button, px,
+    quiet_toast, secondary_button, v_flex,
 };
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -26,15 +26,13 @@ enum Stage {
 
 type Request = Rc<RefCell<Stage>>;
 
-pub(in super::super) fn mclogs_button(log: Option<Arc<LogPreview>>, cx: &App) -> Button {
-    compact_secondary_button("crash-mclogs", false, cx)
-        .label(tr(cx, "log-share.mclogs"))
-        .disabled(log.is_none())
-        .on_click(move |_, window, cx| {
-            if let Some(log) = log.clone() {
-                prepare(window, cx, move |_| log_share::prepare_mclogs(&log));
-            }
-        })
+pub(in super::super) fn send_mclogs(log: Arc<LogPreview>, window: &mut Window, cx: &mut App) {
+    let state = Rc::new(RefCell::new(Stage::Sending));
+    show(state.clone(), window, cx);
+    send(&state, window, cx, move |runtime| {
+        let preview = log_share::prepare_mclogs(&log)?;
+        log_share::upload(runtime, preview)
+    });
 }
 
 pub(in super::super) fn prepare_bundle(report: Arc<RunReport>, window: &mut Window, cx: &mut App) {
@@ -89,20 +87,10 @@ fn review(
     window: &Window,
     cx: &App,
 ) -> QuietDialog {
-    let consent = match preview.provider() {
-        Provider::McLogs => "log-share.mclogs-consent",
-        Provider::LogShare => "log-share.consent",
-    };
-    let files = preview.files().enumerate().map(|(i, (name, bytes))| {
+    let files = preview.files().enumerate().map(|(i, (name, _))| {
         let name = name.to_owned();
         let state = state.clone();
-        let label = interpolate(
-            tr(cx, "log-share.file-size"),
-            &[
-                ("name", &name),
-                ("size", &crate::byte_size::byte_size(bytes as u64)),
-            ],
-        );
+        let label = name.strip_prefix("logs/").unwrap_or(&name).to_owned();
         compact_secondary_button(("review-log", i), false, cx)
             .icon(DesignIcon::FileText)
             .label(label)
@@ -111,13 +99,9 @@ fn review(
     });
     let body = v_flex()
         .gap_2()
-        .child(Label::new(tr(cx, consent)).id("log-share-consent"))
+        .child(Label::new(tr(cx, "log-share.consent")).id("log-share-consent"))
         .children(files)
-        .child(
-            Label::new(preview_details(preview, cx))
-                .id("log-share-preview")
-                .text_sm(),
-        );
+        .children(coverage_notes(preview, cx));
     let state = state.clone();
     let footer = DialogFooter::new()
         .child(
@@ -159,59 +143,21 @@ fn inspect(state: &Request, name: &str, window: &mut Window, cx: &mut App) {
     initial.focus(window, cx);
 }
 
-fn preview_details(preview: &UploadPreview, cx: &App) -> String {
-    let counts = preview.counts();
-    let mut lines = Vec::new();
-    for (key, files) in [
+fn coverage_notes(preview: &UploadPreview, cx: &App) -> Vec<Label> {
+    [
         ("log-share.shortened", preview.shortened()),
         ("log-share.omitted", preview.omitted()),
-    ] {
-        if !files.is_empty() {
-            lines.push(interpolate(
-                tr(cx, key),
-                &[("files", &<[_]>::join(files, ", "))],
-            ));
-        }
-    }
-    let redactions = [
-        ("crash.redact.tokens", counts.tokens),
-        ("crash.redact.paths", counts.user_paths),
-        ("crash.redact.ips", counts.ips),
-        ("crash.redact.player", counts.player),
-    ];
-    if redactions.iter().any(|(_, count)| *count > 0) {
-        lines.push(tr(cx, "log-share.redactions").to_owned());
-        lines.extend(
-            redactions
-                .into_iter()
-                .filter(|(_, count)| *count > 0)
-                .map(|(key, count)| format!("{} · {count}", tr(cx, key))),
-        );
-    } else {
-        lines.push(tr(cx, "log-share.no-redactions").to_owned());
-    }
-    if preview.provider() == Provider::LogShare {
-        append_metadata(&mut lines, preview, cx);
-    }
-    <[_]>::join(&lines, "\n")
-}
-
-fn append_metadata(lines: &mut Vec<String>, preview: &UploadPreview, cx: &App) {
-    lines.push(String::new());
-    lines.push(tr(cx, "log-share.public-metadata").to_owned());
-    lines.extend(preview.metadata().map(|(key, value)| {
-        let label = match key {
-            "launcher" => tr(cx, "log-share.metadata-launcher"),
-            "minecraft" => tr(cx, "log-share.metadata-minecraft"),
-            "os" => tr(cx, "log-share.metadata-os"),
-            "findings" => tr(cx, "log-share.metadata-findings"),
-            _ => key,
-        };
-        format!("{label} · {value}")
-    }));
-    let source_label = tr(cx, "log-share.metadata-source");
-    let source = preview.source();
-    lines.extend(std::iter::once(format!("{source_label} · {source}")));
+    ]
+    .into_iter()
+    .filter(|(_, files)| !files.is_empty())
+    .map(|(key, files)| {
+        Label::new(interpolate(
+            tr(cx, key),
+            &[("files", &<[_]>::join(files, ", "))],
+        ))
+        .text_sm()
+    })
+    .collect()
 }
 
 fn confirm(state: &Request, window: &mut Window, cx: &mut App) {
@@ -222,28 +168,34 @@ fn confirm(state: &Request, window: &mut Window, cx: &mut App) {
         return;
     };
     window.refresh();
+    send(state, window, cx, move |runtime| {
+        log_share::upload(runtime, preview)
+    });
+}
+
+fn send(
+    state: &Request,
+    window: &Window,
+    cx: &App,
+    upload: impl FnOnce(&DesktopRuntime) -> Result<UploadRecord, log_share::Failure> + Send + 'static,
+) {
     let target = Rc::downgrade(state);
-    run_request(
-        window,
-        cx,
-        move |runtime| log_share::upload(runtime, preview),
-        move |result, window, cx| {
-            if let Some(state) = target.upgrade() {
-                *state.borrow_mut() =
-                    result.map_or_else(Stage::Failed, |record| Stage::Sent(Receipt::new(record)));
-                window.refresh();
-            } else {
-                let (kind, message) = match result {
-                    Ok(_) => (
-                        NotificationType::Info,
-                        tr(cx, "log-share.sent-background").to_owned(),
-                    ),
-                    Err(error) => (NotificationType::Error, error),
-                };
-                window.push_notification(quiet_toast(kind, message, cx), cx);
-            }
-        },
-    );
+    run_request(window, cx, upload, move |result, window, cx| {
+        if let Some(state) = target.upgrade() {
+            *state.borrow_mut() =
+                result.map_or_else(Stage::Failed, |record| Stage::Sent(Receipt::new(record)));
+            window.refresh();
+        } else {
+            let (kind, message) = match result {
+                Ok(_) => (
+                    NotificationType::Info,
+                    tr(cx, "log-share.sent-background").to_owned(),
+                ),
+                Err(error) => (NotificationType::Error, error),
+            };
+            window.push_notification(quiet_toast(kind, message, cx), cx);
+        }
+    });
 }
 
 #[cfg(test)]

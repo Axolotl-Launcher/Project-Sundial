@@ -8,13 +8,14 @@ use axlauncher_core::desktop::diagnostics::{LogLocation, LogPreview, RunReport};
 use axlauncher_ui::kit::base::MotionReveal;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, Anchor, AnyElement, App, Button, Context, DesignIcon, Disableable, Div, Entity,
-    Icon, InputState, QuietMenuItem, Render, Scrollbar, Task, UniformListScrollHandle, Window, div,
+    ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Disableable, Div, Entity,
+    InputState, QuietMenuItem, Render, Scrollbar, Task, UniformListScrollHandle, Window, div,
     h_flex, library, motion, px, quiet_dropdown, secondary_button, uniform_list, v_flex,
 };
 use axlauncher_ui::{FocusHandle, KeyDownEvent, Modifiers, kit::base::actions::Cancel};
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
+mod consent;
 mod detail;
 mod search;
 mod source;
@@ -22,11 +23,12 @@ use source::{File, Hit, Lines};
 
 const ROW_HEIGHT: axlauncher_ui::Pixels = px(24.);
 
-type ShareButton = fn(Option<Arc<LogPreview>>, &App) -> Button;
+type ShareLog = fn(Arc<LogPreview>, &mut Window, &mut App);
 
 pub(super) struct Reader {
     pub(super) guide_tab: Rc<Cell<usize>>,
-    share: Option<ShareButton>,
+    share: Option<ShareLog>,
+    confirming_share: bool,
     files: Vec<File>,
     selected: usize,
     input: Entity<InputState>,
@@ -47,7 +49,7 @@ impl Reader {
 
     pub(super) fn from_report(
         report: &Arc<RunReport>,
-        share: ShareButton,
+        share: ShareLog,
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> Self {
@@ -75,6 +77,7 @@ impl Reader {
         Self {
             guide_tab: Rc::default(),
             share: None,
+            confirming_share: false,
             files: Vec::new(),
             selected: 0,
             input,
@@ -119,6 +122,7 @@ impl Reader {
     }
 
     fn open_file(&mut self, selected: usize, cx: &mut Context<'_, Self>) {
+        self.confirming_share = false;
         self.selected = selected;
         self.scroll_to_anchor();
         self.filter(cx);
@@ -262,7 +266,7 @@ pub(super) fn shortcuts(
         })
         .on_action(move |_: &Cancel, window, cx| {
             if tab.as_ref().is_none_or(|tab| tab.get() == 0)
-                && reader.update(cx, Reader::close_search)
+                && reader.update(cx, Reader::cancel_or_close_search)
             {
                 root.focus(window, cx);
                 window.refresh();
@@ -337,19 +341,7 @@ impl Render for Reader {
                 "crash-log-source",
                 self.selected,
             ))
-            .child(
-                h_flex()
-                    .flex_shrink_0()
-                    .gap_2()
-                    .text_xs()
-                    .text_color(cx.theme().muted_foreground)
-                    .child(Icon::new(DesignIcon::ShieldCheck).size(px(15.)))
-                    .child(div().flex_1().min_w_0().child(tr(cx, "crash.local")))
-                    .when_some(self.share, |row, share| {
-                        let log = file.lines().and_then(|lines| lines.snapshot());
-                        row.child(share(log, cx))
-                    }),
-            )
+            .child(self.share_footer(file, cx))
     }
 }
 
