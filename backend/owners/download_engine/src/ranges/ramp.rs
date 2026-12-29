@@ -14,9 +14,9 @@ use axlauncher_network_spi::{ByteRange, Network};
 use std::time::Duration;
 use tokio::time::Instant;
 
-const INITIAL: usize = 8;
-const TRIAL: usize = 16;
-const SAMPLE: Duration = Duration::from_millis(300);
+pub(crate) const INITIAL: usize = 8;
+pub(crate) const TRIAL: usize = 16;
+pub(crate) const SAMPLE: Duration = Duration::from_millis(300);
 const MIB: f64 = 1024. * 1024.;
 
 pub(super) struct Ramp {

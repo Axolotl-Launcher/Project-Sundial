@@ -18,14 +18,14 @@ use crate::transfer::{Connection, RangeValidator, Transfer, TransferError};
 mod download;
 mod peers;
 mod persistent;
-mod ramp;
+pub(crate) mod ramp;
 mod schedule;
-mod segments;
-mod startup;
+pub(crate) mod segments;
+pub(crate) mod startup;
 
 use schedule::Schedule;
 
-const RANGE_THRESHOLD: u64 = 1024 * 1024 + 1;
+pub(crate) const RANGE_THRESHOLD: u64 = 1024 * 1024 + 1;
 const PROBE: ByteRange = ByteRange { start: 0, end: 1 };
 
 #[derive(Default)]
