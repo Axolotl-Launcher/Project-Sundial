@@ -116,10 +116,14 @@ impl Review {
         cx.refresh_windows();
     }
 
-    pub(super) fn groups(&self, cx: &Context<'_, Self>) -> Div {
+    pub(super) fn groups(
+        &self,
+        resources: impl Iterator<Item = (usize, Div)>,
+        cx: &Context<'_, Self>,
+    ) -> Div {
         let mut rows = v_flex().gap_1().w_full();
-        for (i, row) in self.batch.resources.iter().enumerate() {
-            rows = rows.child(self.row(Item::Resource(i), self.resource(i, row, cx), cx));
+        for (i, row) in resources {
+            rows = rows.child(self.row(Item::Resource(i), row, cx));
         }
         if !self.batch.packs.is_empty() {
             rows = rows.child(group("drop.create", self.batch.packs.len(), cx));

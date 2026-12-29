@@ -171,7 +171,14 @@ impl Review {
         if self.needs_world() && self.target.is_some() {
             body = body.child(self.world_field(cx));
         }
-        body.child(self.groups(cx))
+        let resources = self
+            .batch
+            .resources
+            .iter()
+            .enumerate()
+            .map(|(index, row)| (index, self.resource(index, row, cx)));
+        let groups = self.groups(resources, cx);
+        body.child(groups)
             .child(cart_note(tr(cx, "drop.note"), NoteTone::Muted, None, cx))
     }
 
@@ -196,7 +203,7 @@ impl Review {
         }
     }
 
-    pub(super) fn resource(&self, index: usize, row: &super::Row, cx: &Context<'_, Self>) -> Div {
+    fn resource(&self, index: usize, row: &super::Row, cx: &Context<'_, Self>) -> Div {
         if let Some(kind) = row.archive.unambiguous_kind() {
             return self.resource_row(&row.name, kind, cx);
         }
