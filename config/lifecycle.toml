@@ -1,0 +1,474 @@
+# SPDX-FileCopyrightText: 2026 Axolotl Team
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Desktop service and lifecycle hook registry. `pnpm lifecycle:check` verifies
+# every entry against the source tree. Register a new service or hook here
+# before wiring it into the desktop lifecycle.
+version = 1
+
+[[service]]
+name = "accounts"
+modules = ["accounts", "events/accounts"]
+owner = "backend/core/src/desktop/accounts/service.rs"
+scope = ["Root", "System"]
+events = ["AccountCommitted", "AccountSessionApplied", "AccountRequestSettled", "LaunchAccountSettled"]
+startup = []
+run = ["backend/owners/minecraft/accounts/src/runtime.rs::AccountRuntime::submit", "DesktopAccounts::sign_in"]
+cancel = ["SignInCommit::cancel"]
+shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::stop_accounts", "backend/owners/minecraft/accounts/src/runtime.rs::AccountRuntime::shutdown"]
+terminal = ["backend/core/src/desktop/events/accounts.rs::AccountSnapshotSlot::applied"]
+deadline = ["EXIT_TIMEOUT", "RUNTIME_STOP_TIMEOUT"]
+status = "gap"
+gap = "No startup registration hook; shutdown stops the account service and joins its thread without a deadline, and AccountRuntime::run drains spawned tasks with join_next().await after cancellation."
+
+[[service]]
+name = "background-runtime"
+modules = ["desktop.rs"]
+owner = "backend/core/src/desktop.rs"
+scope = []
+events = []
+startup = ["DesktopRuntime::new"]
+run = ["DesktopRuntime::background"]
+cancel = ["DesktopRuntime::close_background"]
+shutdown = ["DesktopRuntime::drain_local_reads"]
+terminal = ["DesktopRuntime::wait_local_background"]
+deadline = ["EXIT_TIMEOUT", "RUNTIME_STOP_TIMEOUT"]
+status = "wired"
+
+[[service]]
+name = "bootstrap"
+modules = ["bootstrap"]
+owner = "backend/core/src/bootstrap.rs"
+scope = ["Root"]
+events = ["DataRootRequest"]
+startup = ["load_startup_with_events", "load_data_root"]
+run = ["LoadedDataRoot::activate_network_settings"]
+cancel = []
+shutdown = []
+terminal = ["finish_startup"]
+deadline = ["LOAD_DATA_ROOT_TIMEOUT"]
+status = "gap"
+gap = "No cancel or shutdown hook: startup work only stops through LOAD_DATA_ROOT_TIMEOUT, and there is no registration for stopping an in-flight data-root load or activation on desktop shutdown."
+
+[[service]]
+name = "commands"
+modules = ["events/pipeline"]
+owner = "shared/scheduler-backend/src/scheduler.rs"
+scope = []
+events = []
+startup = ["BackendScheduler::new"]
+run = ["BackendScheduler::query", "BackendScheduler::commit", "backend/core/src/desktop/events/pipeline.rs::command_pipeline"]
+cancel = ["BackendScheduler::close"]
+shutdown = ["BackendScheduler::drained"]
+terminal = []
+deadline = []
+status = "gap"
+gap = "BackendScheduler::close stops admission but does not cancel admitted commands, and drained() awaits every reply without a deadline inside Dispatch::drain; there is no terminal hook owned by the scheduler."
+
+[[service]]
+name = "completion"
+modules = ["events/completion"]
+owner = "backend/core/src/desktop/events/completion.rs"
+scope = ["System"]
+events = []
+startup = []
+run = ["RequestCompletion::reserve"]
+cancel = []
+shutdown = []
+terminal = ["RequestCompletion::run"]
+deadline = []
+status = "partial"
+gap = "Generic terminal reservation helper; it has no independent service state, no cancel or shutdown hook of its own, and callers bound it through their own deadlines."
+
+[[service]]
+name = "content"
+modules = ["events/content"]
+owner = "backend/core/src/desktop/events/content/tasks.rs"
+scope = ["Instance", "Installation", "System"]
+events = ["ContentRefreshEvent", "ContentRefreshTerminal", "ContentOperationTerminal", "ContentInventoryChanged", "ContentMaintenanceCompleted", "ContentCommand"]
+startup = ["ContentTasks::new"]
+run = ["ContentTasks::refresh"]
+cancel = ["ContentTasks::close"]
+shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::close_content"]
+terminal = ["backend/core/src/desktop/events/content/observe.rs::ContentObservation::finish"]
+deadline = ["FOLDER_RELEASE_TIMEOUT"]
+status = "gap"
+gap = "ContentTasks::close only flips the closed flag and cancels the shared token; it does not join content tasks. Content reservations drain through EventBus::shutdown without a deadline, and close_content does not release terminals that never settle."
+
+[[service]]
+name = "content-catalog"
+modules = ["content_catalog", "content_catalog.rs"]
+owner = "backend/core/src/desktop/content_catalog.rs"
+scope = []
+events = []
+startup = ["backend/core/src/desktop/content_catalog/desktop_service.rs::cached_catalog"]
+run = ["read"]
+cancel = []
+shutdown = []
+terminal = []
+deadline = ["LOOKUP_TIMEOUT", "SOURCE_TIMEOUT", "CATALOG_TIMEOUT", "IMAGE_TIMEOUT"]
+status = "gap"
+gap = "No cancel or shutdown hook: catalog lookups and image work are bounded per request by parameter timeouts, but in-flight work is not cancelled or joined on desktop shutdown."
+
+[[service]]
+name = "delivery"
+modules = ["events/delivery"]
+owner = "backend/core/src/desktop/events/delivery.rs"
+scope = ["System"]
+events = []
+startup = []
+run = ["publish_reserved"]
+cancel = []
+shutdown = []
+terminal = ["publish_terminal"]
+deadline = []
+status = "partial"
+gap = "Publication helpers only; delivery gaps are reported through instrumentation rather than a service-level cancel or shutdown hook."
+
+[[service]]
+name = "desktop-events"
+modules = ["events.rs"]
+owner = "backend/core/src/desktop/events.rs"
+scope = []
+events = []
+startup = ["DesktopEvents::with_instrumentation"]
+run = ["DesktopEvents::publish"]
+cancel = ["DesktopEvents::close_commands", "DesktopEvents::close_background"]
+shutdown = ["DesktopEvents::close_downloads", "DesktopEvents::close_content", "backend/core/src/desktop/events/rooms.rs::DesktopEvents::close_rooms", "DesktopEvents::drain_commands", "backend/core/src/desktop/events/rooms.rs::DesktopEvents::drain_rooms", "DesktopEvents::stop_accounts"]
+terminal = []
+deadline = ["ADMISSION_TIMEOUT"]
+status = "gap"
+gap = "No terminal publication hook of its own, and its drain methods (drain_rooms, drain_commands, stop_accounts) are waited on without a deadline before the Shutdown notification is sent."
+
+[[service]]
+name = "downloads"
+modules = ["downloads"]
+owner = "backend/core/src/downloads/center.rs"
+scope = ["Downloads"]
+events = ["DownloadTasksChanged"]
+startup = ["DownloadCenter::new"]
+run = ["DownloadCenter::insert", "DownloadCenter::update"]
+cancel = ["DownloadCenter::cancel"]
+shutdown = ["backend/core/src/desktop/events.rs::DesktopEvents::close_downloads", "DownloadCenter::close"]
+terminal = ["DownloadCenter::finish"]
+deadline = ["DRAIN_TIMEOUT", "EXIT_TIMEOUT"]
+status = "gap"
+gap = "DownloadCenter::close cancels unfinished tasks and publishes the changed snapshot but does not wait for them to settle, and downloads publish no per-task terminal event. A task that ignores cancellation keeps its reservation alive and EventBus::shutdown waits for it without a deadline."
+
+[[service]]
+name = "installation"
+modules = ["installation"]
+owner = "backend/core/src/desktop/installation/service.rs"
+scope = ["Installation", "System"]
+events = ["InstallEvent", "InstallTerminal"]
+startup = ["InstallRequest::new"]
+run = ["InstallRequest::install"]
+cancel = ["InstallRequest::with_cancellation"]
+shutdown = []
+terminal = ["backend/core/src/desktop/installation/observe.rs::Observation::finish"]
+deadline = []
+status = "gap"
+gap = "No shutdown hook: installation cancels only through the caller-supplied cancellation token, and an install terminal reserved on the bus is waited on by EventBus::shutdown without a deadline."
+
+[[service]]
+name = "instance-settings"
+modules = ["instance_settings", "instance_settings.rs"]
+owner = "backend/core/src/desktop/instance_settings/facade.rs"
+scope = ["Root", "System"]
+events = ["InstanceSessionApplied", "InstanceRequestSettled", "TreeRequest"]
+startup = []
+run = ["submit_rename", "submit_heap", "submit_deletion"]
+cancel = ["backend/core/src/desktop/instance_settings.rs::EditCancellation::cancel"]
+shutdown = []
+terminal = ["backend/core/src/desktop/instance_settings/tree_commands.rs::submit"]
+deadline = ["DIRECTORY_READ_TIMEOUT"]
+status = "gap"
+gap = "No global cancel or shutdown hook: each edit owns an EditCancellation, and an edit reservation that never settles keeps EventBus::shutdown waiting without a deadline."
+
+[[service]]
+name = "instances"
+modules = ["instances", "instances.rs"]
+owner = "backend/core/src/desktop/instances/commits.rs"
+scope = ["Root"]
+events = ["InstanceCommitted"]
+startup = []
+run = ["InstanceCommits::publish"]
+cancel = []
+shutdown = []
+terminal = ["InstanceCommits::publish_in_place"]
+deadline = []
+status = "gap"
+gap = "No cancel or shutdown hook: instance commits publish in place and have no service-owned shutdown state."
+
+[[service]]
+name = "java"
+modules = ["java.rs"]
+owner = "backend/core/src/desktop/java.rs"
+scope = ["Root"]
+events = ["JavaOperation", "JavaRequestSettled"]
+startup = []
+run = ["backend/core/src/desktop_java/commands.rs::submit", "list", "add", "remove", "set_preferred"]
+cancel = []
+shutdown = []
+terminal = ["backend/core/src/desktop_java/commands.rs::submit"]
+deadline = ["JAVA_LANE_TIMEOUT"]
+status = "gap"
+gap = "No startup, cancel or shutdown hook: Java operations settle inside the shared command pipeline, so shutdown waits for in-flight work through BackendScheduler::drained and EventBus::shutdown without a deadline."
+
+[[service]]
+name = "launch-access"
+modules = ["events/launch_access"]
+owner = "backend/core/src/desktop/events/launch_access.rs"
+scope = []
+events = []
+startup = []
+run = ["DesktopEvents::hold_launch_directory"]
+cancel = []
+shutdown = []
+terminal = []
+deadline = []
+status = "partial"
+gap = "Reservation helper for launch directory holds; it has no independent lifecycle state, cancellation or shutdown hook, and the hold is released by dropping the returned guard."
+
+[[service]]
+name = "launching"
+modules = ["launching", "launching.rs"]
+owner = "backend/core/src/desktop/launching.rs"
+scope = ["Launch", "Installation", "System"]
+events = ["LaunchEvent", "LaunchTerminal", "Preflight"]
+startup = ["LaunchAttempt::begin"]
+run = ["LaunchAttempt::run"]
+cancel = ["backend/core/src/desktop/launching/installation.rs::LaunchControl::stop", "backend/core/src/desktop/launching/rooms.rs::stop"]
+shutdown = []
+terminal = ["backend/core/src/desktop/launching/observe.rs::Observation::finish"]
+deadline = ["PREFLIGHT_TIMEOUT", "CATALOG_QUERY_TIMEOUT", "CATALOG_TIMEOUT", "OPEN_TIMEOUT"]
+status = "gap"
+gap = "No desktop shutdown hook stops active launches; LaunchControl::stop is per-attempt and the frontend detaches launch tasks, so in-flight launches rely on their own timeouts and reservations while EventBus::shutdown waits without a deadline."
+
+[[service]]
+name = "lifecycle"
+modules = ["events", "events/lifecycle"]
+owner = "backend/core/src/desktop/events/lifecycle.rs"
+scope = ["System"]
+events = ["LifecycleEvent"]
+startup = ["DesktopLifecycle::start"]
+run = ["DesktopLifecycle::observe"]
+cancel = []
+shutdown = ["DesktopLifecycle::begin_shutdown", "Dispatch::drain", "DesktopShutdown::finish"]
+terminal = ["Dispatch::close"]
+deadline = ["EXIT_TIMEOUT", "RUNTIME_STOP_TIMEOUT"]
+status = "gap"
+gap = "Shutdown publishes LifecycleEvent(Shutdown) only after close_rooms, drain_rooms, stop_accounts/join_accounts, drain_commands and EventBus::shutdown return, and those waits have no deadline. EXIT_TIMEOUT bounds only the final DesktopShutdown join, and RUNTIME_STOP_TIMEOUT bounds the local-read drain."
+
+[[service]]
+name = "modpacks"
+modules = ["modpacks"]
+owner = "backend/core/src/desktop/modpacks/facade.rs"
+scope = ["Installation", "Root", "System"]
+events = ["ModpackCommand", "ModpackProgressEvent", "ModpackInstallTerminal", "ModpackExportProgressEvent", "ExportCommand", "SnapshotQuery", "Inspect", "Check"]
+startup = ["ModpackClient::new"]
+run = ["ModpackClient::submit", "ModpackClient::inspect", "ModpackClient::check_update"]
+cancel = ["backend/core/src/desktop/modpacks/types.rs::ModpackCancellation::cancel", "backend/core/src/desktop/modpacks/export.rs::ModpackExportCancellation::cancel"]
+shutdown = []
+terminal = ["backend/core/src/desktop/modpacks/finalize.rs::ModpackFinalizer::publish"]
+deadline = ["EXPORT_QUERY_TIMEOUT", "SNAPSHOT_QUERY_TIMEOUT", "INSPECT_QUERY_TIMEOUT", "INSTALL_HANDLER_TIMEOUT"]
+status = "gap"
+gap = "No shutdown hook: installs and exports cancel only through their per-request cancellation guards, and the pipeline drains through BackendScheduler::drained and EventBus::shutdown without a deadline."
+
+[[service]]
+name = "observability"
+modules = ["events/observability"]
+owner = "backend/core/src/desktop/events/observability.rs"
+scope = ["System"]
+events = ["InstrumentationEvent"]
+startup = ["start_bus"]
+run = ["backend/core/src/desktop/events/lifecycle.rs::report_instrumentation"]
+cancel = []
+shutdown = []
+terminal = ["backend/core/src/desktop/events/lifecycle.rs::report_diagnostics"]
+deadline = ["EXIT_TIMEOUT"]
+status = "gap"
+gap = "Reporters run on the shutdown thread and are joined with no deadline of their own; EXIT_TIMEOUT only bounds the final DesktopShutdown join. There is no cancel or shutdown hook for an in-flight reporter."
+
+[[service]]
+name = "rooms"
+modules = ["events/rooms"]
+owner = "backend/core/src/desktop/events/rooms.rs"
+scope = ["System"]
+events = ["Changed"]
+startup = ["Attempt::begin"]
+run = ["Attempt::update"]
+cancel = ["Registry::cancel", "backend/core/src/desktop/launching/rooms.rs::stop"]
+shutdown = ["DesktopEvents::close_rooms", "DesktopEvents::drain_rooms"]
+terminal = ["Attempt::finish"]
+deadline = []
+status = "gap"
+gap = "Registry::drain waits on a condition variable without a deadline before the Shutdown notification is published; a room attempt that never finishes blocks shutdown."
+
+[[service]]
+name = "seed-map"
+modules = ["seed_map.rs"]
+owner = "backend/core/src/desktop/seed_map.rs"
+scope = ["Worker"]
+events = []
+startup = ["Renderer::acquire"]
+run = ["Renderer::render", "Renderer::markers"]
+cancel = ["backend/workers/host/src/seed_map.rs::close"]
+shutdown = ["backend/workers/host/src/seed_map.rs::reap"]
+terminal = []
+deadline = ["STOP_TIMEOUT", "CLEANUP_TIMEOUT", "DIAGNOSTICS_TIMEOUT"]
+status = "partial"
+gap = "Renderer lanes have no terminal event of their own; worker lifecycle events are published by the workers service, and cancellation is owned by the worker host close and reap path."
+
+[[service]]
+name = "settings"
+modules = ["settings", "settings.rs"]
+owner = "backend/core/src/desktop/settings/facade.rs"
+scope = ["Root"]
+events = ["SettingsCommand", "SettingsCommitted", "SettingsRequestSettled"]
+startup = ["SettingsClient::new"]
+run = ["SettingsClient::submit", "SettingsClient::submit_global_heap"]
+cancel = ["SettingsCancellation::cancel"]
+shutdown = []
+terminal = ["backend/core/src/desktop/settings/finalize.rs::SettingsFinalizer::publish"]
+deadline = ["SETTINGS_HANDLER_TIMEOUT"]
+status = "gap"
+gap = "No shutdown hook: edits cancel only through SettingsCancellation, and the pipeline drains through BackendScheduler::drained and EventBus::shutdown without a deadline."
+
+[[service]]
+name = "subscription"
+modules = ["events/subscription"]
+owner = "backend/core/src/desktop/events/subscription.rs"
+scope = []
+events = []
+startup = []
+run = ["DesktopEvents::register", "DesktopEvents::register_event"]
+cancel = []
+shutdown = []
+terminal = ["DesktopEvents::register_terminal_hook"]
+deadline = ["CALLBACK_TIMEOUT"]
+status = "partial"
+gap = "Registration helpers for scoped subscriptions and hooks; they hold no service state and expose no cancel or shutdown hook."
+
+[[service]]
+name = "workers"
+modules = ["events/workers"]
+owner = "backend/core/src/desktop/events/workers.rs"
+scope = ["Worker"]
+events = ["WorkerEvent"]
+startup = ["WorkerEvents::install"]
+run = ["WorkerEvents::observe"]
+cancel = ["WorkerEvents::close"]
+shutdown = ["backend/workers/host/src/bootstrap.rs::Images::begin_shutdown", "backend/workers/host/src/bootstrap.rs::WorkerShutdown::reap"]
+terminal = ["backend/workers/host/src/client.rs::Service::close_and_wait"]
+deadline = ["STOP_TIMEOUT", "CLEANUP_TIMEOUT", "DIAGNOSTICS_TIMEOUT", "EXIT_TIMEOUT"]
+status = "wired"
+
+[[service]]
+name = "workspace-relocation"
+modules = ["workspace_relocation", "workspace_relocation.rs"]
+owner = "backend/core/src/desktop/workspace_relocation.rs"
+scope = ["System"]
+events = ["WorkspaceRelocationProgress", "WorkspaceRelocationSettled"]
+startup = ["WorkspaceRelocationClient::new"]
+run = ["WorkspaceRelocationClient::start"]
+cancel = ["WorkspaceRelocationClient::keep_current"]
+shutdown = []
+terminal = ["backend/core/src/desktop/workspace_relocation/events.rs::terminal"]
+deadline = []
+status = "gap"
+gap = "No desktop cancel or shutdown hook: cancellation is a caller-owned AtomicBool and submit() runs through spawn_cleanup outside close_background cancellation. The reserved System terminal is waited on by EventBus::shutdown without a deadline."
+
+[[excluded]]
+name = "ai-server"
+modules = ["ai_server"]
+owner = "backend/core/src/ai_server.rs"
+reason = "Desktop AI catalog facade re-exported by desktop.rs; it caches provider data and has no desktop events, cancellation or shutdown hook."
+
+[[excluded]]
+name = "instance-model"
+modules = ["instance_model"]
+owner = "backend/core/src/desktop/instance_model/model.rs"
+reason = "Pure discovery, identity, pack and snapshot model types; it holds no runtime state, events or lifecycle hooks."
+
+[[excluded]]
+name = "instance-snapshot"
+modules = ["instance_snapshot.rs"]
+owner = "backend/core/src/desktop/instance_snapshot.rs"
+reason = "Snapshot value types shared by desktop views; it holds no runtime state, events or lifecycle hooks."
+
+[[excluded]]
+name = "schematic"
+modules = ["schematic"]
+owner = "backend/core/src/schematic/service.rs"
+reason = "Schematic preview and export facade re-exported by desktop.rs; callers supply cancellation and the module has no desktop events or shutdown state."
+
+[[excluded]]
+name = "seed-history"
+modules = ["seed_history"]
+owner = "backend/core/src/seed_history.rs"
+reason = "Blocking seed-history persistence facade over State; it holds no runtime state, events or lifecycle hooks."
+
+[[unbounded_wait]]
+name = "accounts-join"
+service = "accounts"
+owner = "backend/core/src/desktop/events/lifecycle.rs"
+symbol = "join_accounts"
+wait = "join"
+summary = "DesktopLifecycle joins the stopped account service thread with no deadline before publishing Shutdown."
+
+[[unbounded_wait]]
+name = "accounts-tasks"
+service = "accounts"
+owner = "backend/owners/minecraft/accounts/src/runtime.rs"
+symbol = "AccountRuntime::run"
+wait = "await"
+summary = "The account task loop drains spawned account tasks with join_next().await and no deadline after cancellation."
+
+[[unbounded_wait]]
+name = "bus-shutdown"
+service = "lifecycle"
+owner = "backend/event/src/bus.rs"
+symbol = "EventBus::shutdown"
+wait = "await"
+summary = "EventBus::shutdown waits for every active scope and reservation to drain with no deadline; a stuck download, content or command reservation blocks it."
+
+[[unbounded_wait]]
+name = "commands-drain"
+service = "commands"
+owner = "shared/scheduler-backend/src/scheduler.rs"
+symbol = "BackendScheduler::drained"
+wait = "await"
+summary = "drained() waits until every admitted command replies; close() stops admission but does not cancel running commands."
+
+[[unbounded_wait]]
+name = "content-reservations"
+service = "content"
+owner = "backend/event/src/bus.rs"
+symbol = "EventBus::shutdown"
+wait = "await"
+summary = "Content refreshes and operations reserve System terminals; EventBus::shutdown waits for them without a deadline after ContentTasks::close only cancels the shared token."
+
+[[unbounded_wait]]
+name = "download-reservations"
+service = "downloads"
+owner = "backend/event/src/bus.rs"
+symbol = "EventBus::shutdown"
+wait = "await"
+summary = "DownloadCenter::close only cancels tasks; EventBus::shutdown waits without a deadline for any task reservation that never settles."
+
+[[unbounded_wait]]
+name = "rooms-drain"
+service = "rooms"
+owner = "backend/core/src/desktop/events/rooms.rs"
+symbol = "Registry::drain"
+wait = "wait_while"
+summary = "Registry::drain waits on a condition variable with no deadline before the Shutdown notification is published."
+
+[[unbounded_wait]]
+name = "shutdown-drain"
+service = "lifecycle"
+owner = "backend/core/src/desktop/events/lifecycle.rs"
+symbol = "Dispatch::drain"
+wait = "await"
+summary = "Dispatch::drain runs rooms, accounts, commands, EventBus::shutdown and reporter joins in order inside DesktopShutdown; only the outer join uses EXIT_TIMEOUT."
