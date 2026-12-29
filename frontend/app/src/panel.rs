@@ -55,7 +55,7 @@ mod java;
 mod memory_edits;
 mod profile_creation;
 mod service_sources;
-mod shell;
+pub(crate) mod shell;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CreationOrigin {

@@ -19,7 +19,7 @@ use super::{CreationOrigin, RootView};
 
 mod breadcrumbs;
 mod instance_content;
-mod navigation;
+pub(crate) mod navigation;
 pub(super) mod rooms;
 mod settings;
 mod sidebar;

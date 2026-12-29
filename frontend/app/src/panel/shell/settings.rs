@@ -3,7 +3,7 @@
 
 //! Launcher preferences with a searchable sidebar and a separate detail viewport.
 
-use super::navigation::{GROUPS, SettingsSection as Section};
+use super::navigation::SettingsSection as Section;
 use super::{Page, RootView};
 use crate::i18n::tr;
 use axlauncher_ui::prelude::*;
@@ -16,84 +16,23 @@ use axlauncher_ui::{
 
 impl Section {
     fn title(self) -> &'static str {
-        match self {
-            Self::General => "settings.general",
-            Self::Directories => "settings.directories",
-            Self::Connections => "connections.title",
-            Self::Runtime => "settings.runtime",
-            Self::Network => "settings.network",
-        }
+        crate::features::spec(self).title_key
     }
 
     fn icon(self) -> DesignIcon {
-        match self {
-            Self::General => DesignIcon::Palette,
-            Self::Directories => DesignIcon::Folder,
-            Self::Connections => DesignIcon::UserRound,
-            Self::Runtime => DesignIcon::Coffee,
-            Self::Network => DesignIcon::Download,
-        }
+        crate::features::spec(self).icon
     }
 
     fn matches(self, query: &str, cx: &App) -> bool {
         if query.is_empty() {
             return true;
         }
-        if self == Self::Connections
-            && [
-                "account",
-                "账户",
-                "帳戶",
-                "賬戶",
-                "sakurafrp",
-                "shimu space",
-                "拾木空间",
-                "拾木空間",
-                "樱花内网穿透",
-                "櫻花內網穿透",
-            ]
-            .iter()
-            .any(|term| term.contains(query))
-        {
+        let spec = crate::features::spec(self);
+        if spec.aliases.iter().any(|term| term.contains(query)) {
             return true;
         }
-        let fields: &[&str] = match self {
-            Self::General => &[
-                "settings.appearance",
-                "settings.theme",
-                "settings.languages",
-                "settings.theme.dark",
-                "settings.theme.light",
-                "settings.launcher-language.label",
-                "settings.game-language.label",
-            ],
-            Self::Directories => &["settings.workspace.label", "settings.minecraft-roots.title"],
-            Self::Connections => &["connections.sakura", "connections.shimu"],
-            Self::Runtime => &[
-                "instance-settings.runtime",
-                "settings.memory.title",
-                "settings.memory.configure",
-                "settings.memory.editor.maximum",
-                "settings.java.add",
-                "settings.java.detect",
-            ],
-            Self::Network => &[
-                "settings.downloads.title",
-                "settings.downloads.connections",
-                "settings.downloads.speed",
-                "settings.sources.title",
-                "settings.sources.metadata",
-                "settings.sources.files",
-                "settings.sources.maven",
-                "settings.sources.content",
-                "settings.sources.doh.label",
-                "settings.sources.fallen-proxy.label",
-                "settings.sources.mirror",
-                "settings.sources.official",
-            ],
-        };
         std::iter::once(self.title())
-            .chain(fields.iter().copied())
+            .chain(spec.fields.iter().copied())
             .any(|key| tr(cx, key).to_lowercase().contains(query))
     }
 }
@@ -137,9 +76,9 @@ impl RootView {
             .update(cx, |input, cx| input.set_value("", window, cx));
         let nav = &mut self.navigation.settings;
         nav.current = section;
-        if let Some(index) = GROUPS
+        if let Some(index) = crate::features::settings_groups()
             .iter()
-            .position(|(_, sections)| sections.contains(&section))
+            .position(|group| group.sections.iter().any(|spec| spec.section == section))
         {
             nav.collapsed[index] = false;
         }
@@ -162,9 +101,9 @@ impl RootView {
         let width = (layout.content_width() - gap) * 0.3;
         let nav = &self.navigation.settings;
         let query = self.settings_search.read(cx).value().trim().to_lowercase();
-        let matches = GROUPS
-            .into_iter()
-            .flat_map(|(_, sections)| sections.iter().copied())
+        let matches = crate::features::settings_groups()
+            .iter()
+            .flat_map(|group| group.sections.iter().map(|spec| spec.section))
             .filter(|section| section.matches(&query, cx))
             .collect::<Vec<_>>();
         let current = matches
@@ -225,16 +164,17 @@ impl RootView {
         if !grouped {
             return list.children(matches.iter().map(|&s| link(s, cx)));
         }
-        for (ix, (key, sections)) in GROUPS.into_iter().enumerate() {
+        for (ix, group) in crate::features::settings_groups().iter().enumerate() {
             let expanded = !self.navigation.settings.collapsed[ix];
-            let buttons = sections
+            let buttons = group
+                .sections
                 .iter()
-                .copied()
+                .map(|spec| spec.section)
                 .map(|s| link(s, cx).tab_stop(expanded));
             let links = v_flex().w_full().gap_1().pt_1().children(buttons);
-            let toggle = self.settings_group_toggle(key, ix, cx);
+            let toggle = self.settings_group_toggle(group.title_key, ix, cx);
             list = list.child(settings_disclosure(
-                key,
+                group.title_key,
                 expanded,
                 toggle,
                 |_| links,
@@ -277,12 +217,9 @@ impl RootView {
     }
 
     fn settings_link(&self, section: Section, active: bool, cx: &Context<'_, Self>) -> Button {
-        let key = section.title();
-        let id = if section == Section::Runtime {
-            "instance-settings.runtime"
-        } else {
-            key
-        };
+        let spec = crate::features::spec(section);
+        let key = spec.title_key;
+        let id = spec.id;
         let colors = SurfaceLevels::current(cx);
         let label = tr(cx, key);
         button(id, Tone::Plain, cx)
@@ -339,10 +276,10 @@ impl RootView {
             .min_h_0()
             .debug_selector(|| "settings-body".into())
             .child(page_scroll(("settings-scroll", index), content));
-        let titles = GROUPS
-            .into_iter()
-            .flat_map(|(_, sections)| sections.iter())
-            .map(|s| (s.icon(), tr(cx, s.title())))
+        let titles = crate::features::settings_groups()
+            .iter()
+            .flat_map(|group| group.sections.iter())
+            .map(|spec| (spec.icon, tr(cx, spec.title_key)))
             .collect::<Vec<_>>();
         let (title, body) =
             settings_transition(layout, titles.into_iter(), index, body, window, cx);
