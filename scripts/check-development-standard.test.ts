@@ -17,7 +17,8 @@ import {
 const STANDARD_DOC = [
   "<!-- SPDX-FileCopyrightText: 2026 Axolotl Team -->",
   "<!-- SPDX-License-Identifier: GPL-3.0-only -->",
-  "# Special development standard: lifecycle, observability, residency, and dependency changes",
+  "# Special development standard",
+  "Write N/A: <reason> when an item does not apply.",
   "## Lifecycle checklist",
   "- [ ] Register services in config/lifecycle.toml with startup, run, cancel, shutdown, and terminal hooks.",
   "- [ ] Bound waits with config/parameters.toml so no service blocks a higher-level event or the shutdown broadcast.",
@@ -42,15 +43,82 @@ const STANDARD_DOC = [
   "- [ ] Keep upstream types behind this repository's boundary and do not use private upstream APIs.",
   "- [ ] Follow Cargo.toml [workspace.dependencies], pnpm-workspace.yaml, deny.toml, and config/parameters.toml.",
   "- [ ] Record the dependency change evaluation in the PR description.",
+  "## Cancellation safety checklist",
+  "- [ ] Keep cancellation safety across every async boundary and never hold a lock across an await.",
+  "- [ ] Own every background task with a JoinHandle and abort it from cancel and shutdown.",
+  "- [ ] Release locks, temporary files, reservations, and subscriptions on the cancel path.",
+  "- [ ] Report cancellation as a bounded Outcome rather than an error.",
+  "- [ ] Test cancellation and confirm no partial state remains.",
+  "## Error handling checklist",
+  "- [ ] Classify errors as user-fixable, retryable, permanent, or cancelled with a bounded error_kind.",
+  "- [ ] Avoid unwrap, expect, and panic on business paths; tests and invariants state why they are safe.",
+  "- [ ] Map errors at the worker, IPC, or command boundary and keep upstream error types out of the UI.",
+  "- [ ] Bound retries and register retry parameters in config/parameters.toml.",
+  "- [ ] Use localized messages instead of raw errors or internal details.",
+  "## Removal checklist",
+  "- [ ] Remove the config/lifecycle.toml entry, hooks, EventScope, events, and subscriptions.",
+  "- [ ] Remove unused config/parameters.toml entries, i18n keys, feature-inventory entries, and docs.",
+  "- [ ] Remove tests, fixtures, #[compat] branches, temporary switches, and dead code.",
+  "- [ ] Search for the removed type, module, string ID, parameter, and event name.",
+  "- [ ] Run pnpm lifecycle:check, pnpm config:check, and pnpm standard:check and record the removal impact.",
+  "## Persistence and migration checklist",
+  "- [ ] Give every configuration, layout, cache, or index format change a schema version.",
+  "- [ ] Migrate old data explicitly or refuse with a recoverable message without data loss.",
+  "- [ ] Make migrations idempotent and write a temporary file before an atomic replace.",
+  "- [ ] Preserve original data on downgrade or an unknown newer schema version.",
+  "- [ ] Cover old-version fixtures and register migration constants.",
+  "## Security boundary checklist",
+  "- [ ] Validate external inputs at the entry point with size and count limits.",
+  "- [ ] Normalize paths and reject path traversal, absolute paths, and symlink escapes.",
+  "- [ ] Allowlist protocols and hosts, validate redirects, and keep credentials in Secret.",
+  "- [ ] Never log tokens or write plaintext credentials into event payloads.",
+  "- [ ] Limit archive entry count, total size, and compression ratio and add a policy test.",
+  "## Tests and reproduction checklist",
+  "- [ ] Add a failing reproduction test before a bug fix and unit tests for changed logic.",
+  "- [ ] Run tests/tests/policy/* or integration tests when crossing events, IPC, workers, or paths.",
+  "- [ ] Use fixtures instead of real networks, accounts, or credentials.",
+  "- [ ] Record run and unrun tests with reasons in the PR Testing section.",
+  "- [ ] Name tests and assertions for observable behavior and bounded waits.",
+  "## Feature flag and compatibility branch checklist",
+  "- [ ] Give every flag and #[compat] branch a reason, remove_when, owner, and default.",
+  "- [ ] Register flag defaults in config/parameters.toml.",
+  "- [ ] Test both compatibility paths or explain why one needs no test.",
+  "- [ ] Track expired branches in the PR or an issue and avoid parallel implementations.",
+  "- [ ] List compatibility branches added or removed in the PR description.",
+  "## Hot-path performance checklist",
+  "- [ ] Keep every hot path free of blocking I/O, global locks, and per-item allocations.",
+  "- [ ] Avoid per-item logging and metrics in hot loops.",
+  "- [ ] Load large data incrementally instead of fully at startup.",
+  "- [ ] Bound every cache and register its capacity in config/parameters.toml.",
+  "- [ ] Record the overhead assessment for hot-path changes in the PR description.",
 ].join("\n");
 
-const TEMPLATE = [
-  "## Checklist",
-  "- [ ] Every lifecycle item in `.agents/docs/development-standard.md` is confirmed",
-  "- [ ] Every observability item in `.agents/docs/development-standard.md` is confirmed",
-  "- [ ] Every residency item in `.agents/docs/development-standard.md` is confirmed",
-  "- [ ] Every dependency item in `.agents/docs/development-standard.md` is confirmed",
-].join("\n");
+const CHECKLIST_NAMES = [
+  "Lifecycle",
+  "Observability",
+  "Residency",
+  "Dependency change",
+  "Cancellation safety",
+  "Error handling",
+  "Removal",
+  "Persistence and migration",
+  "Security boundary",
+  "Tests and reproduction",
+  "Feature flag and compatibility branch",
+  "Hot-path performance",
+] as const;
+
+function gate(name: string): string {
+  return `- [ ] Confirmed every item in the ${name} checklist of .agents/docs/development-standard.md, or explained non-applicability in this PR`;
+}
+
+const TEMPLATE = ["## Checklist", ...CHECKLIST_NAMES.map(gate)].join("\n");
+
+function templateWithout(name: string): string {
+  return TEMPLATE.split("\n")
+    .filter((line) => line !== gate(name))
+    .join("\n");
+}
 
 function baseFiles(): Record<string, string> {
   return {
@@ -79,9 +147,10 @@ function hasProblem(report: StandardReport, text: string): boolean {
   return report.problems.some((problem) => problem.includes(text));
 }
 
-void test("accepts the standard, all four PR gates, and both links", () => {
+void test("accepts every checklist and its matching gate", () => {
   const report = check(baseFiles());
   assert.deepEqual(report.problems, []);
+  assert.ok(report.checklists > 0);
   assert.ok(report.checklistItems > 0);
   assert.ok(report.templateGates > 0);
 });
@@ -94,28 +163,6 @@ void test("reports a missing standard document", () => {
   assert.equal(report.checklistItems, 0);
 });
 
-void test("requires every checklist section and its items", () => {
-  const files = baseFiles();
-  files[STANDARD_PATH] = STANDARD_DOC.replace("## Observability checklist", "## Notes");
-  const report = check(files);
-  assert.ok(hasProblem(report, "missing `## Observability checklist`"));
-  assert.ok(report.checklistItems > 0);
-});
-
-void test("requires the residency checklist section", () => {
-  const files = baseFiles();
-  files[STANDARD_PATH] = STANDARD_DOC.replace("## Residency checklist", "## Notes");
-  const report = check(files);
-  assert.ok(hasProblem(report, "missing `## Residency checklist`"));
-});
-
-void test("requires the dependency checklist section", () => {
-  const files = baseFiles();
-  files[STANDARD_PATH] = STANDARD_DOC.replace("## Dependency change checklist", "## Notes");
-  const report = check(files);
-  assert.ok(hasProblem(report, "missing `## Dependency change checklist`"));
-});
-
 void test("requires the observability vocabulary and lifecycle terms", () => {
   const files = baseFiles();
   files[STANDARD_PATH] = STANDARD_DOC.replaceAll("TraceContext", "Context");
@@ -123,18 +170,46 @@ void test("requires the observability vocabulary and lifecycle terms", () => {
   assert.ok(hasProblem(report, "missing required term `TraceContext`"));
 });
 
-void test("requires the residency vocabulary", () => {
+void test("requires the N/A reason wording", () => {
   const files = baseFiles();
-  files[STANDARD_PATH] = STANDARD_DOC.replaceAll("must not stay resident", "may stay loaded");
+  files[STANDARD_PATH] = STANDARD_DOC.replaceAll("N/A: <reason>", "N/A");
   const report = check(files);
-  assert.ok(hasProblem(report, "missing required term `must not stay resident`"));
+  assert.ok(hasProblem(report, "missing required term `N/A: <reason>`"));
 });
 
-void test("requires the dependency vocabulary", () => {
+void test("reports a missing PR template gate", () => {
   const files = baseFiles();
-  files[STANDARD_PATH] = STANDARD_DOC.replaceAll("compatibility shim", "adapter");
+  files[PR_TEMPLATE_PATH] = templateWithout("Residency");
   const report = check(files);
-  assert.ok(hasProblem(report, "missing required term `compatibility shim`"));
+  assert.ok(hasProblem(report, "missing unchecked gate for `Residency` checklist"));
+});
+
+void test("reports an extra PR template gate", () => {
+  const files = baseFiles();
+  files[PR_TEMPLATE_PATH] = `${TEMPLATE}\n${gate("Unknown")}`;
+  const report = check(files);
+  assert.ok(hasProblem(report, "extra gate for unknown checklist `Unknown`"));
+});
+
+void test("reports a checklist heading mismatch", () => {
+  const files = baseFiles();
+  files[STANDARD_PATH] = STANDARD_DOC.replace(
+    "## Residency checklist",
+    "## Residency policy checklist",
+  );
+  const report = check(files);
+  assert.ok(hasProblem(report, "missing unchecked gate for `Residency policy` checklist"));
+  assert.ok(hasProblem(report, "extra gate for unknown checklist `Residency`"));
+});
+
+void test("reports an empty checklist", () => {
+  const files = baseFiles();
+  files[STANDARD_PATH] = STANDARD_DOC.replace(
+    /## Residency checklist\n(?:- \[ \] .*\n)+/,
+    "## Residency checklist\n",
+  );
+  const report = check(files);
+  assert.ok(hasProblem(report, "`## Residency checklist` needs at least 5"));
 });
 
 void test("rejects checked items left in the standard template", () => {
@@ -144,33 +219,25 @@ void test("rejects checked items left in the standard template", () => {
     "- [x] Confirm the observability checklist.",
   );
   const report = check(files);
-  assert.ok(hasProblem(report, "keep template items unchecked"));
+  assert.ok(hasProblem(report, "keep checklist items unchecked"));
 });
 
-void test("requires all four PR template gates", () => {
+void test("rejects a checked PR template gate", () => {
   const files = baseFiles();
-  files[PR_TEMPLATE_PATH] = [
-    "## Checklist",
-    "- [ ] Every lifecycle item in `.agents/docs/development-standard.md` is confirmed",
-  ].join("\n");
+  files[PR_TEMPLATE_PATH] = TEMPLATE.replace(
+    gate("Lifecycle"),
+    gate("Lifecycle").replace("- [ ]", "- [x]"),
+  );
   const report = check(files);
-  assert.ok(hasProblem(report, "expected at least 4 unchecked development-standard gates"));
-  assert.ok(hasProblem(report, "no development-standard gate mentions observability"));
-  assert.ok(hasProblem(report, "no development-standard gate mentions residency"));
-  assert.ok(hasProblem(report, "no development-standard gate mentions dependency"));
+  assert.ok(hasProblem(report, "gate for `Lifecycle` checklist must stay unchecked"));
+  assert.ok(hasProblem(report, "missing unchecked gate for `Lifecycle` checklist"));
 });
 
-void test("requires the dependency PR template gate", () => {
+void test("reports a duplicate PR template gate", () => {
   const files = baseFiles();
-  files[PR_TEMPLATE_PATH] = [
-    "## Checklist",
-    "- [ ] Every lifecycle item in `.agents/docs/development-standard.md` is confirmed",
-    "- [ ] Every observability item in `.agents/docs/development-standard.md` is confirmed",
-    "- [ ] Every residency item in `.agents/docs/development-standard.md` is confirmed",
-  ].join("\n");
+  files[PR_TEMPLATE_PATH] = `${TEMPLATE}\n${gate("Lifecycle")}`;
   const report = check(files);
-  assert.ok(hasProblem(report, "expected at least 4 unchecked development-standard gates"));
-  assert.ok(hasProblem(report, "no development-standard gate mentions dependency"));
+  assert.ok(hasProblem(report, "duplicate gate for `Lifecycle` checklist"));
 });
 
 void test("requires links from AGENTS.md and the lifecycle guide", () => {

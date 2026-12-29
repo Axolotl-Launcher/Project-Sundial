@@ -10,13 +10,12 @@ export const PR_TEMPLATE_PATH = ".github/PULL_REQUEST_TEMPLATE.md";
 export const AGENTS_PATH = "AGENTS.md";
 export const LIFECYCLE_PATH = ".agents/docs/lifecycle.md";
 
-const LIFECYCLE_HEADING = "## Lifecycle checklist";
-const OBSERVABILITY_HEADING = "## Observability checklist";
-const RESIDENCY_HEADING = "## Residency checklist";
-const DEPENDENCY_HEADING = "## Dependency change checklist";
 const MIN_ITEMS_PER_SECTION = 5;
-const MIN_TEMPLATE_GATES = 4;
+const GATE_REFERENCE = "development-standard.md";
 const CHECKED_ITEM = /^- \[[xX]\] /;
+const CHECKLIST_HEADING = /^##\s+(.+?)\s+checklist\s*$/;
+const GATE_LINE =
+  /^- \[([ xX])\] Confirmed every item in the (.+?) checklist of \.agents\/docs\/development-standard\.md, or explained non-applicability in this PR$/;
 const STANDARD_LINK = /\]\([^)]*development-standard\.md\)/;
 const REQUIRED_TERMS = [
   "config/lifecycle.toml",
@@ -56,13 +55,21 @@ const REQUIRED_TERMS = [
   "compatibility shim",
   "upstream",
   "N/A",
+  "N/A: <reason>",
   "workspace.dependencies",
   "pnpm-workspace.yaml",
   "deny.toml",
+  "cancellation safety",
+  "error_kind",
+  "schema version",
+  "path traversal",
+  "remove_when",
+  "hot path",
 ] as const;
 
 export interface StandardReport {
   readonly problems: readonly string[];
+  readonly checklists: number;
   readonly checklistItems: number;
   readonly templateGates: number;
 }
@@ -76,74 +83,123 @@ function read(root: string, path: string, problems: string[]): string | undefine
   }
 }
 
-function sectionBody(text: string, heading: string): string | undefined {
-  const start = text.indexOf(heading);
-  if (start < 0) {
+function checklistNames(text: string): string[] {
+  const names: string[] = [];
+  for (const line of text.split("\n")) {
+    const match = CHECKLIST_HEADING.exec(line);
+    if (match !== null) {
+      names.push(match[1] ?? "");
+    }
+  }
+  return names;
+}
+
+function sectionBody(text: string, name: string): string | undefined {
+  const lines = text.split("\n");
+  const headingIndex = lines.findIndex((line) => {
+    const match = CHECKLIST_HEADING.exec(line);
+    return match !== null && (match[1] ?? "") === name;
+  });
+  if (headingIndex < 0) {
     return undefined;
   }
-  const afterHeading = text.slice(start + heading.length);
-  const nextHeading = afterHeading.indexOf("\n## ");
-  return nextHeading < 0 ? afterHeading : afterHeading.slice(0, nextHeading);
+  const body: string[] = [];
+  for (const line of lines.slice(headingIndex + 1)) {
+    if (line.startsWith("## ")) {
+      break;
+    }
+    body.push(line);
+  }
+  return body.join("\n");
 }
 
 function isChecklistItem(line: string): boolean {
   return line.startsWith("- [ ] ");
 }
 
-function checkSection(text: string, heading: string, problems: string[]): number {
-  const body = sectionBody(text, heading);
+function checkSection(name: string, body: string | undefined, problems: string[]): number {
   if (body === undefined) {
-    problems.push(`${STANDARD_PATH}: missing \`${heading}\``);
+    problems.push(`${STANDARD_PATH}: missing \`## ${name} checklist\``);
     return 0;
   }
   const lines = body.split("\n");
   const items = lines.filter(isChecklistItem);
   for (const line of lines.filter((candidate) => CHECKED_ITEM.test(candidate))) {
-    problems.push(`${STANDARD_PATH}: keep template items unchecked: ${line.trim()}`);
+    problems.push(`${STANDARD_PATH}: keep checklist items unchecked: ${line.trim()}`);
   }
   if (items.length < MIN_ITEMS_PER_SECTION) {
     problems.push(
-      `${STANDARD_PATH}: \`${heading}\` needs at least ${String(MIN_ITEMS_PER_SECTION)} \`- [ ]\` items, found ${String(items.length)}`,
+      `${STANDARD_PATH}: \`## ${name} checklist\` needs at least ${String(MIN_ITEMS_PER_SECTION)} \`- [ ]\` items, found ${String(items.length)}`,
     );
   }
   return items.length;
 }
 
-function checkStandardDocument(root: string, problems: string[]): number {
+function checkStandardDocument(
+  root: string,
+  problems: string[],
+): { checklists: number; items: number; headings: string[] } {
   const text = read(root, STANDARD_PATH, problems);
   if (text === undefined) {
-    return 0;
+    return { checklists: 0, items: 0, headings: [] };
   }
   for (const term of REQUIRED_TERMS) {
     if (!text.includes(term)) {
       problems.push(`${STANDARD_PATH}: missing required term \`${term}\``);
     }
   }
-  return checkSection(text, LIFECYCLE_HEADING, problems)
-    + checkSection(text, OBSERVABILITY_HEADING, problems)
-    + checkSection(text, RESIDENCY_HEADING, problems)
-    + checkSection(text, DEPENDENCY_HEADING, problems);
+  const headings = checklistNames(text);
+  if (headings.length === 0) {
+    problems.push(`${STANDARD_PATH}: no \`## ... checklist\` headings found`);
+    return { checklists: 0, items: 0, headings };
+  }
+  let items = 0;
+  for (const name of headings) {
+    items += checkSection(name, sectionBody(text, name), problems);
+  }
+  return { checklists: headings.length, items, headings };
 }
 
-function checkTemplate(root: string, problems: string[]): number {
+function checkTemplate(root: string, headings: readonly string[], problems: string[]): number {
   const text = read(root, PR_TEMPLATE_PATH, problems);
   if (text === undefined) {
     return 0;
   }
-  const gates = text
-    .split("\n")
-    .filter((line) => line.startsWith("- [ ] ") && line.includes("development-standard.md"));
-  if (gates.length < MIN_TEMPLATE_GATES) {
-    problems.push(
-      `${PR_TEMPLATE_PATH}: expected at least ${String(MIN_TEMPLATE_GATES)} unchecked development-standard gates, found ${String(gates.length)}`,
-    );
-  }
-  for (const keyword of ["lifecycle", "observability", "residency", "dependency"]) {
-    if (!gates.some((gate) => gate.toLowerCase().includes(keyword))) {
-      problems.push(`${PR_TEMPLATE_PATH}: no development-standard gate mentions ${keyword}`);
+  const seen = new Set<string>();
+  let count = 0;
+  for (const line of text.split("\n")) {
+    if (!line.startsWith("- [") || !line.includes(GATE_REFERENCE)) {
+      continue;
+    }
+    const match = GATE_LINE.exec(line);
+    if (match === null) {
+      problems.push(
+        `${PR_TEMPLATE_PATH}: unexpected development-standard gate format: ${line.trim()}`,
+      );
+      continue;
+    }
+    count += 1;
+    const state = match[1] ?? "";
+    const name = match[2] ?? "";
+    if (state !== " ") {
+      problems.push(`${PR_TEMPLATE_PATH}: gate for \`${name}\` checklist must stay unchecked`);
+      continue;
+    }
+    if (seen.has(name)) {
+      problems.push(`${PR_TEMPLATE_PATH}: duplicate gate for \`${name}\` checklist`);
+      continue;
+    }
+    seen.add(name);
+    if (!headings.includes(name)) {
+      problems.push(`${PR_TEMPLATE_PATH}: extra gate for unknown checklist \`${name}\``);
     }
   }
-  return gates.length;
+  for (const name of headings) {
+    if (!seen.has(name)) {
+      problems.push(`${PR_TEMPLATE_PATH}: missing unchecked gate for \`${name}\` checklist`);
+    }
+  }
+  return count;
 }
 
 function checkLink(root: string, path: string, problems: string[]): void {
@@ -155,11 +211,16 @@ function checkLink(root: string, path: string, problems: string[]): void {
 
 export function checkDevelopmentStandard(root: string): StandardReport {
   const problems: string[] = [];
-  const checklistItems = checkStandardDocument(root, problems);
-  const templateGates = checkTemplate(root, problems);
+  const standard = checkStandardDocument(root, problems);
+  const templateGates = checkTemplate(root, standard.headings, problems);
   checkLink(root, AGENTS_PATH, problems);
   checkLink(root, LIFECYCLE_PATH, problems);
-  return { problems, checklistItems, templateGates };
+  return {
+    problems,
+    checklists: standard.checklists,
+    checklistItems: standard.items,
+    templateGates,
+  };
 }
 
 function main(): number {
@@ -173,7 +234,7 @@ function main(): number {
     return 1;
   }
   console.log(
-    `Development standard check passed: ${String(report.checklistItems)} checklist items, ${String(report.templateGates)} PR template gates.`,
+    `Development standard check passed: ${String(report.checklists)} checklists, ${String(report.checklistItems)} checklist items, ${String(report.templateGates)} PR template gates.`,
   );
   return 0;
 }
