@@ -11,6 +11,24 @@ const TITLE_SIZE: Pixels = px(25.);
 const COMPACT_TITLE_SIZE: Pixels = px(20.);
 pub(crate) const SEARCH_HEIGHT: Pixels = px(52.);
 
+pub fn settings_reveal(
+    key: &'static str,
+    visible: bool,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<impl FnOnce(Div) -> MotionReveal + use<>> {
+    let progress = transition(
+        (key, "visibility"),
+        if visible { 1_f32 } else { 0. },
+        Transition::new(motion::SWAP_DURATION).easing(tokens::DECELERATE_MIN),
+        window,
+        cx,
+    );
+    (progress > 0.).then_some(move |row: Div| {
+        MotionReveal::new(key, progress, row.opacity(progress).into_any_element())
+    })
+}
+
 pub fn settings_disclosure<V, T: IntoElement>(
     key: &'static str,
     expanded: bool,
@@ -43,6 +61,7 @@ pub fn settings_disclosure<V, T: IntoElement>(
 #[derive(Clone, Copy)]
 pub struct PageLayout {
     width: Pixels,
+    sidebar: Pixels,
 }
 
 pub fn settings_transition(
@@ -85,6 +104,11 @@ pub fn settings_transition(
 impl PageLayout {
     fn moving_title(self, icon: DesignIcon, title: &'static str, offset: f32, cx: &App) -> Div {
         let blur = offset.abs();
+        let glyph = (self.content_width() >= tokens::SETTINGS_ICON_MIN_WIDTH).then(|| {
+            Icon::new(icon)
+                .size_6()
+                .text_color(SurfaceLevels::current(cx).accent_text)
+        });
         let layer = |dy: f32, alpha: f32| {
             h_flex()
                 .absolute()
@@ -92,11 +116,7 @@ impl PageLayout {
                 .gap_3()
                 .top(px(22.) * offset + px(dy) * blur)
                 .opacity(alpha * (1. - blur))
-                .child(
-                    Icon::new(icon)
-                        .size_6()
-                        .text_color(SurfaceLevels::current(cx).accent_text),
-                )
+                .children(glyph.clone())
                 .child(self.title(title, cx).min_w_0().flex_1())
         };
         let title = div().absolute().inset_0();
@@ -117,9 +137,10 @@ impl PageLayout {
             .child(layer(0., 1. - 44. * spread))
     }
 
-    pub fn new(window: &Window) -> Self {
+    pub fn new(window: &Window, cx: &App) -> Self {
         Self {
             width: window.viewport_size().width,
+            sidebar: crate::NavigationLayout::current(cx).sidebar_width(),
         }
     }
 
@@ -132,7 +153,7 @@ impl PageLayout {
     }
 
     pub fn content_width(self) -> Pixels {
-        self.width - tokens::SIDEBAR_WIDTH - self.inset() * 2.
+        self.width - self.sidebar - self.inset() * 2.
     }
 
     pub fn title(self, title: &'static str, cx: &App) -> Div {

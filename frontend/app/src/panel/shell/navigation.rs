@@ -342,6 +342,7 @@ impl RootView {
         let exit = self.navigation.pending.map(|(_, slide)| slide);
         let content = self.render_page_content(window, cx);
         let home = self.page == Page::Home;
+        let sidebar = !axlauncher_ui::NavigationLayout::current(cx).is_top();
         let slide = self.navigation.entrance;
         let page = slide
             .enter(content, key.clone(), window, cx)
@@ -357,16 +358,15 @@ impl RootView {
             .flex_1()
             .min_w_0()
             .bg(cx.theme().background)
-            .rounded_tl(PAGE_RADIUS)
+            .when(sidebar, |page| page.rounded_tl(PAGE_RADIUS))
             .overflow_hidden()
             .child(page.when(home && exit.is_some(), |p| Self::fade_home_exit(p, cx)))
             .child(
                 div()
                     .absolute()
                     .inset_0()
-                    .rounded_tl(PAGE_RADIUS)
                     .border_t_1()
-                    .border_l_1()
+                    .when(sidebar, |edge| edge.rounded_tl(PAGE_RADIUS).border_l_1())
                     .border_color(cx.theme().sidebar_border),
             )
             .children(exit.map(|_| div().absolute().inset_0().occlude()))

@@ -71,7 +71,7 @@ pub fn home_backdrop(
     empty_library: bool,
     cx: &App,
 ) -> Div {
-    let corner = super::PAGE_RADIUS;
+    let corner = super::NavigationLayout::current(cx).page_corner();
     let dark = cx.theme().is_dark();
     let layer = div().absolute().inset_0();
     let Some((image, selector)) = home_artwork(artwork, empty_library) else {

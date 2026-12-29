@@ -50,7 +50,7 @@ fn a_room_preview_needs_no_live_account_or_network() -> gpui::Result<()> {
     view.update_in(&mut window, |v, w, cx| v.select_page(Page::Rooms, w, cx));
     assert_guest_form(&mut window);
     let bounds = window.debug_bounds("rooms-page").unwrap();
-    assert!(bounds.left() > px(0.) && bounds.right() <= px(720.));
+    assert_eq!((bounds.left(), bounds.right()), (px(0.), px(720.)));
     let code = Invite::sakura_code("a.natfrp.io:25566#sample");
     let panel = app.read(|cx| view.read(cx).rooms.clone());
     panel.update_in(&mut window, |v, w, cx| {

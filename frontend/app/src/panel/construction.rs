@@ -93,6 +93,7 @@ impl RootView {
     }
 
     fn finish_new(view: &mut Self, window: &mut Window, cx: &mut Context<'_, Self>) {
+        view.apply_navigation_layout(cx);
         view.initialize_events(window, cx);
         Self::bind_back_shortcut(window, cx);
         view.refresh_home(false, cx);
@@ -153,6 +154,11 @@ impl RootView {
             notice: loaded.notice,
             pending_toasts: Vec::new(),
             library: Self::new_library(window, cx),
+            navigation_preferences: loaded
+                .settings
+                .as_ref()
+                .map(|s| s.navigation())
+                .unwrap_or_default(),
             settings: loaded.settings,
             settings_client: init.settings_client,
             last_settings_commit: None,

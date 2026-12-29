@@ -41,6 +41,7 @@ fn download_progress_clips_the_rounded_button_at_a_straight_edge() -> kit::Resul
     let app = kit::TestAppContext::single();
     let (handle, _) = crate::test_window!(&app, |cx| {
         Palette::Dark.install(cx);
+        crate::NavigationLayout::Sidebar.apply(cx);
         kit::open_window(WindowOptions::default(), cx, |_, cx| cx.new(|_| Downloads))
     })?;
     let mut window = kit::VisualTestContext::from_window(handle, &app);

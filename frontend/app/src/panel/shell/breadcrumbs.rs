@@ -30,8 +30,11 @@ impl RootView {
         }
     }
 
-    pub(super) fn page_trail(&self, cx: &Context<'_, Self>) -> TitleNavigation {
+    pub(super) fn page_trail(&self, top: bool, cx: &Context<'_, Self>) -> Option<TitleNavigation> {
         let detail = self.origin_trail(cx).or_else(|| self.detail_trail(cx));
+        if top && detail.is_none() {
+            return None;
+        }
         let back = detail.as_ref().map(|_| {
             square_icon_button(
                 "navigate-back",
@@ -51,8 +54,19 @@ impl RootView {
                     .hover_tooltip(false),
             ]
         });
-        let trail = breadcrumb(items, cx).debug_selector(|| "page-breadcrumbs".into());
-        TitleNavigation { back, trail }
+        let trail = if top {
+            // The current page identifies itself. Keep the nearest actionable parent.
+            let parent = items
+                .into_iter()
+                .rev()
+                .nth(1)
+                .map(|item| item.flex_shrink_1());
+            breadcrumb(parent, cx)
+        } else {
+            breadcrumb(items, cx)
+        }
+        .debug_selector(|| "page-breadcrumbs".into());
+        Some(TitleNavigation { back, trail })
     }
 
     fn origin_trail(&self, cx: &Context<'_, Self>) -> Option<Vec<Button>> {

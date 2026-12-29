@@ -49,7 +49,7 @@ impl Discover {
             .child(self.render_provider(window, cx))
             .child(self.render_search(window, cx))
             .child(self.render_target(cx));
-        PageLayout::new(window)
+        PageLayout::new(window, cx)
             .header(tr(cx, "navigation.discover"), tools, cx)
             .child(search)
             .child(self.render_filters(window, cx))

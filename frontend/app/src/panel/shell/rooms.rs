@@ -216,7 +216,7 @@ impl RoomsPanel {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) -> AnyElement {
-        let layout = PageLayout::new(window);
+        let layout = PageLayout::new(window, cx);
         let mut drafting = false;
         let content = match view.phase {
             Phase::Preparing | Phase::Stopping if !self.node_request => {

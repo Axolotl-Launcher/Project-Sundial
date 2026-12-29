@@ -1,0 +1,184 @@
+// SPDX-FileCopyrightText: 2026 Axolotl Team
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Keep navigation centered on the window, independently of the visible title tools.
+
+use super::{
+    CONTROL_WIDTH, NavigationFrame, TITLE_BAR_HEIGHT, TITLE_BAR_START, TRAFFIC_LIGHT_INSET,
+    TitleNavigation, brand_mark, breadcrumb, drag_region, macos_fullscreen_controls, title_tools,
+    title_tools::TOOL_HEIGHT, window_controls,
+};
+use crate::prelude::*;
+use crate::{
+    ActiveTheme, AnyElement, App, Div, Entity, Pixels, SharedString, Stateful, Window, div, h_flex,
+    px, tokens, v_flex,
+};
+
+struct Bar {
+    brand: Div,
+    tools: Vec<AnyElement>,
+    labels: [&'static str; 2],
+    dragging: Entity<bool>,
+}
+
+/// The menu travels between the title bar and its own row without remounting its buttons.
+pub fn shell_title_bar(
+    brand: impl Into<SharedString>,
+    navigation: Option<TitleNavigation>,
+    tools: Vec<AnyElement>,
+    labels: [&'static str; 2],
+    (frame, menu): (NavigationFrame, Option<AnyElement>),
+    window: &mut Window,
+    cx: &mut App,
+) -> Div {
+    let shared = menu.is_some() && frame.separate < 1.;
+    let show_brand = !shared
+        || (navigation.is_none()
+            && frame.menu_left >= CONTROL_WIDTH * 4.
+            && window.viewport_size().width >= tokens::NAV_TITLE_COMPACT);
+    let bar = Bar {
+        brand: brand_mark(brand.into(), show_brand, window, cx),
+        tools,
+        labels,
+        dragging: window.use_keyed_state("shell-title-bar-drag", cx, |_, _| false),
+    };
+    let radii = gpui_kit::component::window_corner_radii(window, cx);
+    let mut header = v_flex()
+        .relative()
+        .rounded_tl(radii.top_left)
+        .rounded_tr(radii.top_right)
+        .w_full()
+        .h(TITLE_BAR_HEIGHT + frame.row_height)
+        .flex_shrink_0()
+        .bg(cx.theme().title_bar);
+    let Some(menu) = menu else {
+        return header.child(bar.standard(navigation, window, cx));
+    };
+    if frame.separate < 1. {
+        header = header.child(bar.centered(navigation, frame, window, cx));
+    } else {
+        header = header.child(bar.standard(navigation, window, cx));
+    }
+    header.child(
+        h_flex()
+            .absolute()
+            .bottom_0()
+            .left(frame.menu_left)
+            .w(frame.menu_width)
+            .h(TITLE_BAR_HEIGHT * (1. - frame.separate) + frame.row_height)
+            .justify_center()
+            .opacity(frame.top)
+            .child(menu),
+    )
+}
+
+impl Bar {
+    fn base(&self) -> Stateful<Div> {
+        h_flex()
+            .id("shell-title-bar")
+            .debug_selector(|| "shell-title-bar".into())
+            .w_full()
+            .h(TITLE_BAR_HEIGHT)
+            .flex_shrink_0()
+    }
+
+    fn standard(
+        self,
+        navigation: Option<TitleNavigation>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Stateful<Div> {
+        let controls = window_controls(window, cx);
+        self.base()
+            .pl(if cfg!(target_os = "macos") {
+                TRAFFIC_LIGHT_INSET
+            } else {
+                TITLE_BAR_START
+            })
+            .when(macos_fullscreen(window), |bar| {
+                bar.child(macos_fullscreen_controls(self.labels[0], self.labels[1]))
+            })
+            .child(
+                drag_region("shell-title-bar-brand", &self.dragging, window)
+                    .flex_shrink_0()
+                    .child(self.brand),
+            )
+            .children(navigation.map(|nav| breadcrumb::title_path(nav, window, cx)))
+            .child(
+                drag_region("shell-title-bar-drag", &self.dragging, window)
+                    .min_w(tokens::NAV_TITLE_MIN_DRAG)
+                    .flex_1(),
+            )
+            .child(title_tools(self.tools, controls.is_some(), cx))
+            .children(controls)
+    }
+
+    fn centered(
+        self,
+        navigation: Option<TitleNavigation>,
+        frame: NavigationFrame,
+        window: &Window,
+        cx: &App,
+    ) -> Stateful<Div> {
+        let base = self.base();
+        let start = if cfg!(target_os = "macos") {
+            TRAFFIC_LIGHT_INSET
+        } else {
+            px(0.)
+        };
+        let mut left = h_flex()
+            .h_full()
+            .w(frame.menu_left)
+            .flex_shrink_0()
+            .pl(start);
+        let drag = drag_region("shell-title-bar-drag", &self.dragging, window)
+            .flex_1()
+            .min_w(tokens::NAV_TITLE_MIN_DRAG);
+        left = if let Some(nav) = navigation {
+            left.pl(start + tokens::NAV_TITLE_GUTTER)
+                .children(nav.back)
+                .child(nav.trail.mt(tokens::NAV_TEXT_OFFSET))
+                .child(drag)
+        } else {
+            left.child(drag.pl(TITLE_BAR_START).child(self.brand))
+        };
+        let mut right = side().debug_selector(|| "shell-end".into()).justify_end();
+        let tools = h_flex()
+            .debug_selector(|| "shell-tools".into())
+            .flex_shrink_0()
+            .gap(tokens::NAV_TITLE_TOOL_GAP * frame.account.presence)
+            .children(self.tools);
+        right = right
+            .child(drag_region("shell-title-bar-end-drag", &self.dragging, window).flex_1())
+            .child(tools)
+            .child(div().w(tokens::NAV_TITLE_GUTTER).flex_shrink_0());
+        let controls = window_controls(window, cx);
+        right = right
+            .when(macos_fullscreen(window), |bar| {
+                bar.child(macos_fullscreen_controls(self.labels[0], self.labels[1]))
+            })
+            .children(controls);
+        base.child(left)
+            .child(div().w(frame.menu_width).flex_shrink_0())
+            .child(right)
+    }
+}
+
+fn side() -> Div {
+    h_flex().flex_1().min_w_0().h_full()
+}
+
+fn macos_fullscreen(window: &Window) -> bool {
+    cfg!(target_os = "macos") && window.is_fullscreen()
+}
+
+pub(super) fn title_tools_width(window: &Window) -> Pixels {
+    let controls = if !cfg!(target_os = "macos") {
+        CONTROL_WIDTH * 3.
+    } else if macos_fullscreen(window) {
+        CONTROL_WIDTH * 2.
+    } else {
+        Pixels::ZERO
+    };
+    controls + TOOL_HEIGHT + tokens::NAV_TITLE_GUTTER * 2.
+}

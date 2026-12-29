@@ -192,7 +192,7 @@ impl LabHome {
     }
 
     fn tool_list(&self, window: &Window, cx: &Context<'_, Self>) -> AnyElement {
-        let layout = PageLayout::new(window);
+        let layout = PageLayout::new(window, cx);
         v_flex()
             .id("lab-home")
             .size_full()

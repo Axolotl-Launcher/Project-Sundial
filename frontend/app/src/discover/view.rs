@@ -207,7 +207,7 @@ impl Discover {
     ) -> impl IntoElement + use<> {
         let full_page = self.stashed.is_some();
         let scroll = self.catalog_scroll();
-        let body = PageLayout::new(window)
+        let body = PageLayout::new(window, cx)
             .body()
             .when_some(self.error.as_ref(), |body, error| {
                 body.child(div().pb_3().child(error_label(error, cx)))
@@ -234,7 +234,7 @@ impl Discover {
             .when(!full_page, |page| {
                 let colors = axlauncher_ui::DiscoverColors::current(cx);
                 page.bg(colors.background)
-                    .rounded_tl(axlauncher_ui::PAGE_RADIUS)
+                    .rounded_tl(axlauncher_ui::NavigationLayout::current(cx).page_corner())
                     .text_color(colors.title)
                     .child(self.render_controls(window, cx))
             })

@@ -18,6 +18,7 @@ use super::RootView;
 
 mod language;
 mod minecraft_roots;
+mod navigation;
 mod root_init;
 pub(super) mod settings_commands;
 mod state;
@@ -25,6 +26,23 @@ mod workspace;
 pub(super) use language::LanguagePicker;
 pub(super) use root_init::RootInit;
 pub(super) use state::{EnvironmentFeedback, GameLanguageField};
+
+pub(super) const APPEARANCE_FIELDS: &[&str] = &[
+    "settings.appearance",
+    "settings.navigation.title",
+    "settings.navigation.position",
+    "settings.navigation.left",
+    "settings.navigation.top",
+    "settings.navigation.labels",
+    "settings.navigation.separate",
+    "settings.navigation.separate-description",
+    "settings.theme",
+    "settings.languages",
+    "settings.theme.dark",
+    "settings.theme.light",
+    "settings.launcher-language.label",
+    "settings.game-language.label",
+];
 
 pub(super) fn settings_appearance(settings: Option<&SettingsSnapshot>) -> (ThemeChoice, &str) {
     settings.map_or((ThemeChoice::default(), ""), |settings| {
@@ -59,14 +77,28 @@ impl RootView {
         }
     }
 
-    pub(super) fn render_environment(&self, cx: &Context<'_, Self>) -> AnyElement {
+    pub(super) fn environment_save(&self, cx: &Context<'_, Self>) -> axlauncher_ui::Button {
         let read_only = self.settings_readonly();
         let language = self.game_language.value(cx);
         let save_disabled = read_only
             || self.settings.as_ref().is_some_and(|settings| {
                 settings.theme() == self.theme
+                    && settings.navigation() == self.navigation_preferences
                     && language.trim() == settings.default_game_language()
             });
+        library::button("settings-save", library::Tone::Primary, cx)
+            .label(tr(cx, "settings.save"))
+            .icon(DesignIcon::Check)
+            .disabled(save_disabled)
+            .on_click(cx.listener(|view, _, window, cx| view.save_settings(window, cx)))
+    }
+
+    pub(super) fn render_environment(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) -> AnyElement {
+        let read_only = self.settings_readonly();
         let mut themes = h_flex().w_full().gap_3();
         for (palette, key) in [
             (Palette::Dark, "settings.theme.dark"),
@@ -81,16 +113,12 @@ impl RootView {
             themes = themes.child(option);
         }
         let game = self.game_language.render(read_only, cx).w_48();
-        let save = library::button("settings-save", library::Tone::Primary, cx)
-            .label(tr(cx, "settings.save"))
-            .icon(DesignIcon::Check)
-            .disabled(save_disabled)
-            .on_click(cx.listener(|view, _, window, cx| view.save_settings(window, cx)));
         v_flex()
             .id("environment")
             .gap_3()
             .w_full()
             .flex_shrink_0()
+            .child(self.navigation_controls(read_only, window, cx))
             .child(
                 library::settings_group(tr(cx, "settings.theme"), DesignIcon::Palette, cx)
                     .child(themes),
@@ -101,14 +129,6 @@ impl RootView {
                     .child(v_flex().child(self.render_language_picker(cx)).child(
                         library::preference_row(tr(cx, "settings.game-language.label"), game, cx),
                     )),
-            )
-            .child(
-                h_flex()
-                    .w_full()
-                    .justify_end()
-                    .gap_3()
-                    .children(self.environment_feedback.render(cx))
-                    .child(save),
             )
             .into_any_element()
     }
@@ -152,12 +172,14 @@ impl RootView {
         let raw_language = self.game_language.value(cx);
         let language_changed = raw_language.trim() != settings.default_game_language();
         let theme = (settings.theme() != self.theme).then_some(self.theme);
+        let navigation = (settings.navigation() != self.navigation_preferences)
+            .then_some(self.navigation_preferences);
         let language = language_changed.then(|| raw_language.to_string());
         self.submit_settings(
             settings_commands::ENVIRONMENT,
             service.submit(SettingsRequest::Environment {
                 theme,
-                navigation: None,
+                navigation,
                 default_game_language: language,
             }),
             Self::apply_environment_save,
@@ -189,11 +211,10 @@ impl RootView {
                 self.environment_feedback
                     .show_error(tr(cx, "settings.game-language.invalid"));
             }
-            Err(error) => {
-                let message = error.to_string();
-                self.environment_feedback.show_error(message.clone());
-                self.activity
-                    .error(format!("Settings save failed: {message}"));
+            Err(_) => {
+                let message = tr(cx, "settings.save-error");
+                self.environment_feedback.show_error(message);
+                self.activity.error(message);
             }
         }
         cx.notify();

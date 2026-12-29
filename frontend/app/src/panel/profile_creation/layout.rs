@@ -18,7 +18,7 @@ impl Render for ProfileCreation {
         if self.upgrading {
             return self.upgrade_fields(cx).into_any_element();
         }
-        let layout = PageLayout::new(window);
+        let layout = PageLayout::new(window, cx);
         let inset = layout.inset();
         let versions = self
             .version_column(disabled, cx)

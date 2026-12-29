@@ -4,7 +4,7 @@
 use axlauncher_core::desktop::instance_model::Instance;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
-    ActiveTheme, App, Context, Div, PAGE_RADIUS, Pixels, div, h_flex, linear_color_stop,
+    ActiveTheme, App, Context, Div, NavigationLayout, Pixels, div, h_flex, linear_color_stop,
     linear_gradient, px, v_flex,
 };
 
@@ -27,6 +27,7 @@ pub(super) fn reveal(progress: f32) -> f32 {
 
 impl RootView {
     fn pinned_cover(&self, instance: &Instance, cx: &App) -> Div {
+        let corner = NavigationLayout::current(cx).page_corner();
         let image = self.instance_cover(instance);
         let base = cx.theme().background;
         let edge = base.opacity(0.94);
@@ -44,7 +45,7 @@ impl RootView {
                     .max_w_full()
                     .min_h_full()
                     .max_h_full()
-                    .rounded_tl(PAGE_RADIUS),
+                    .rounded_tl(corner),
             )
             .child(
                 h_flex().absolute().inset_0().children(
@@ -55,7 +56,7 @@ impl RootView {
                             div()
                                 .flex_1()
                                 .h_full()
-                                .when(index == 0, |v| v.rounded_tl(PAGE_RADIUS))
+                                .when(index == 0, |v| v.rounded_tl(corner))
                                 .bg(linear_gradient(
                                     90.,
                                     linear_color_stop(from, 0.),
@@ -105,7 +106,7 @@ impl RootView {
                 .right_0()
                 .top(-RISE * (1. - shown))
                 .h(HEIGHT)
-                .rounded_tl(PAGE_RADIUS)
+                .rounded_tl(NavigationLayout::current(cx).page_corner())
                 .px(geometry.inset)
                 .gap_6()
                 .bg(cx.theme().background)

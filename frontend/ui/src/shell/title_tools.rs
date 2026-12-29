@@ -1,14 +1,18 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use gpui_kit::component::{Sizable as _, spinner::Spinner};
+use gpui_kit::component::{Sizable as _, progress::ProgressCircle, spinner::Spinner};
 use gpui_kit::prelude::FluentBuilder;
 
-use crate::gpui::{ContentMask, canvas, fill};
+use super::layout::{AccountSlot, TitleAccount};
+use super::{NavigationFrame, layout::title_reveal};
+use crate::gpui::{ContentMask, RenderOnce, canvas, fill};
+use crate::prelude::*;
 use crate::{
-    ActiveTheme, App, DesignIcon, Div, Icon, InteractiveElement as _, IntoElement, Palette,
-    ParentElement, Pixels, SharedString, Styled, div, h_flex, px, rgb, tokens,
+    ActiveTheme, App, DesignIcon, Div, Icon, IntoElement, Palette, Pixels, SharedString, div,
+    h_flex, px, rgb, tokens,
 };
+use crate::{AnyElement, Window, percentage};
 
 pub(super) const TOOL_HEIGHT: Pixels = px(34.);
 const PILL_RADIUS: Pixels = px(12.);
@@ -31,6 +35,102 @@ const CAPSULE_AVATAR_RADIUS: Pixels = px(6.);
 const CAPSULE_NAME_MAX: Pixels = px(140.);
 const CAPSULE_CHEVRON: Pixels = px(14.);
 
+const CAPSULE_BORDER: Pixels = px(1.);
+
+impl TitleAccount {
+    pub fn player(name: &str, window: &Window) -> Self {
+        let text = name_width(name.to_owned().into(), window).min(CAPSULE_NAME_MAX);
+        Self {
+            width: text
+                + CAPSULE_START
+                + CAPSULE_END
+                + CAPSULE_AVATAR
+                + CAPSULE_CHEVRON
+                + PILL_GAP * 2.
+                + CAPSULE_BORDER * 2.,
+            priority: false,
+        }
+    }
+
+    pub fn choose(label: &'static str, window: &Window) -> Self {
+        Self {
+            priority: true,
+            ..Self::player(label, window)
+        }
+    }
+
+    pub fn add(label: &'static str, inset: Pixels, window: &Window) -> Self {
+        Self {
+            width: name_width(label.into(), window) + inset,
+            priority: true,
+        }
+    }
+}
+
+fn name_width(name: SharedString, window: &Window) -> Pixels {
+    let mut style = window.text_style();
+    style.font_weight = tokens::SELECT_WEIGHT;
+    let run = style.to_run(name.len());
+    window
+        .text_system()
+        .shape_line(name, tokens::CONTROL_TEXT, &[run], None)
+        .width
+        .ceil()
+}
+
+impl AccountSlot {
+    fn width(self) -> Pixels {
+        TOOL_HEIGHT + (self.action.width - TOOL_HEIGHT) * self.reveal
+    }
+
+    pub(super) fn fit(&mut self, available: Pixels, window: &mut Window, cx: &mut App) -> Pixels {
+        let expand = self.action.priority || self.action.width <= available;
+        self.reveal = title_reveal("title-account-expansion", expand, window, cx);
+        (self.width() + tokens::NAV_TITLE_TOOL_GAP) * self.presence
+    }
+}
+
+impl NavigationFrame {
+    pub fn prepare_account(
+        &mut self,
+        account: Option<TitleAccount>,
+        on_page: bool,
+        top: bool,
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let visible = on_page && account.is_some();
+        self.account = AccountSlot {
+            action: account.unwrap_or_default(),
+            visible,
+            presence: title_reveal("title-account-presence", visible, window, cx),
+            reveal: 1.,
+        };
+        if !top {
+            self.account.fit(window.viewport_size().width, window, cx);
+        }
+    }
+
+    pub fn account_control(self, build: impl FnOnce() -> Option<AnyElement>) -> Option<AnyElement> {
+        let slot = self.account;
+        if slot.presence <= 0. {
+            return None;
+        }
+        let control = build()?;
+        let row = super::layout::revealing_row(slot.presence)
+            .debug_selector(|| "title-account-slot".into())
+            .relative()
+            .flex_shrink_0()
+            .justify_end()
+            .w(slot.width() * slot.presence)
+            .child(control)
+            .when(!slot.visible, |row| {
+                row.child(div().absolute().inset_0().occlude())
+            });
+        Some(row.into_any_element())
+    }
+}
+
 pub fn title_download_idle(open: bool, cx: &App) -> Div {
     let highlight = cx.theme().primary;
     h_flex()
@@ -46,6 +146,22 @@ pub fn title_download_idle(open: bool, cx: &App) -> Div {
         .child(Icon::new(DesignIcon::ArrowDownToLine).size(PILL_ICON))
 }
 
+fn compact_download(name: SharedString, progress: Option<f32>, cx: &App) -> Div {
+    h_flex()
+        .size(TOOL_HEIGHT)
+        .flex_shrink_0()
+        .justify_center()
+        .child(
+            ProgressCircle::new("title-download-progress")
+                .with_size(tokens::SMALL_BUTTON_HEIGHT)
+                .color(cx.theme().primary)
+                .accessibility_label(name)
+                .loading(progress.is_none())
+                .value(progress.unwrap_or_default())
+                .child(Icon::new(DesignIcon::ArrowDownToLine).size(tokens::MENU_ICON_SIZE)),
+        )
+}
+
 pub fn title_download_active(
     name: impl Into<SharedString>,
     speed: Option<SharedString>,
@@ -53,6 +169,9 @@ pub fn title_download_active(
     progress: Option<f32>,
     cx: &App,
 ) -> Div {
+    if crate::NavigationLayout::current(cx).is_top() {
+        return compact_download(name.into(), progress, cx);
+    }
     let colors = Palette::current(cx).colors();
     let indicator = progress.map(|percent| {
         canvas(
@@ -103,7 +222,6 @@ pub fn title_download_active(
         .h(TOOL_HEIGHT)
         .flex_shrink_0()
         .rounded(PILL_RADIUS)
-        .overflow_hidden()
         .bg(rgb(colors.toolbar))
         .children(indicator)
         .child(content)
@@ -126,49 +244,101 @@ pub fn title_count_badge(count: usize, cx: &App) -> Div {
 }
 
 pub fn title_account_capsule(
-    avatar: impl IntoElement,
-    name: impl Into<SharedString>,
+    avatar: AnyElement,
+    name: String,
     current: bool,
-    cx: &App,
-) -> Div {
-    let colors = Palette::current(cx).colors();
-    h_flex()
-        .h(TOOL_HEIGHT)
-        .flex_shrink_0()
-        .pl(CAPSULE_START)
-        .pr(CAPSULE_END)
+    open: bool,
+    frame: NavigationFrame,
+) -> AnyElement {
+    AccountCapsule {
+        avatar,
+        name,
+        current,
+        open,
+        slot: frame.account,
+    }
+    .into_any_element()
+}
+
+#[derive(gpui_kit::IntoElement)]
+struct AccountCapsule {
+    avatar: AnyElement,
+    name: String,
+    current: bool,
+    open: bool,
+    slot: AccountSlot,
+}
+
+impl RenderOnce for AccountCapsule {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let hovered = window.use_keyed_state("title-account-hover", cx, |_, _| false);
+        let over = *hovered.read(cx);
+        let hover = title_reveal("title-account-tint", over, window, cx);
+        let open = title_reveal("title-account-open", self.open, window, cx);
+        let active = title_reveal(
+            "title-account-active",
+            self.current || self.open,
+            window,
+            cx,
+        );
+        let colors = Palette::current(cx).colors();
+        let theme = cx.theme();
+        let reveal = self.slot.reveal;
+        let inset = (TOOL_HEIGHT - CAPSULE_AVATAR) / 2. - CAPSULE_BORDER;
+        h_flex()
+            .id("account-capsule")
+            .debug_selector(|| "account-capsule".into())
+            .cursor_pointer()
+            .on_hover(move |over, _, cx| hovered.write(cx, *over))
+            .h(TOOL_HEIGHT)
+            .w(self.slot.width())
+            .pl(inset + (CAPSULE_START - inset) * reveal)
+            .pr(inset + (CAPSULE_END - inset) * reveal)
+            .gap(PILL_GAP * reveal)
+            .flex_shrink_0()
+            .rounded(CAPSULE_RADIUS)
+            .bg(theme.title_bar.blend(theme.secondary_hover.opacity(hover)))
+            .border_1()
+            .border_color(theme.title_bar_border.blend(theme.primary.opacity(active)))
+            .child(
+                h_flex()
+                    .size(CAPSULE_AVATAR)
+                    .flex_shrink_0()
+                    .justify_center()
+                    .overflow_hidden()
+                    .rounded(CAPSULE_AVATAR_RADIUS)
+                    .bg(rgb(colors.menu_picker_well))
+                    .text_color(theme.muted_foreground)
+                    .child(self.avatar),
+            )
+            .when(reveal > 0., |row| {
+                row.child(account_name(self.name, reveal, open, cx))
+            })
+    }
+}
+
+fn account_name(name: String, reveal: f32, open: f32, cx: &App) -> Div {
+    super::layout::revealing_row(reveal)
+        .flex_1()
         .gap(PILL_GAP)
-        .rounded(CAPSULE_RADIUS)
-        .bg(cx.theme().title_bar)
-        .hover(|style| style.bg(cx.theme().secondary_hover))
-        .border_1()
-        .border_color(cx.theme().title_bar_border)
-        .when(current, |capsule| capsule.border_color(cx.theme().primary))
-        .child(
-            h_flex()
-                .size(CAPSULE_AVATAR)
-                .flex_shrink_0()
-                .justify_center()
-                .overflow_hidden()
-                .rounded(CAPSULE_AVATAR_RADIUS)
-                .bg(rgb(colors.menu_picker_well))
-                .text_color(cx.theme().muted_foreground)
-                .child(avatar),
-        )
         .child(
             div()
+                .debug_selector(|| "title-account-name".into())
                 .max_w(CAPSULE_NAME_MAX)
+                .flex_shrink_0()
                 .truncate()
                 .text_size(tokens::CONTROL_TEXT)
                 .line_height(PILL_LINE)
                 .font_weight(tokens::SELECT_WEIGHT)
                 .text_color(cx.theme().foreground)
-                .child(name.into()),
+                .child(name),
         )
         .child(
             Icon::new(DesignIcon::ChevronDown)
                 .size(CAPSULE_CHEVRON)
-                .text_color(rgb(colors.icon_button_foreground)),
+                .flex_shrink_0()
+                .rotate(percentage(open * 0.5))
+                .text_color(rgb(Palette::current(cx).colors().icon_button_foreground)),
         )
 }
 

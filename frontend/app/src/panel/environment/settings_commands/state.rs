@@ -55,6 +55,25 @@ impl RootView {
             );
             return;
         }
+        self.sync_appearance(saved, window, cx);
+        #[cfg(feature = "dev-tools")]
+        if self.settings.as_ref().is_none_or(|snapshot| {
+            snapshot.memory() != saved.memory()
+                || snapshot.service_sources().fallen_proxy()
+                    != saved.service_sources().fallen_proxy()
+        }) {
+            self.invalidate_inspection();
+        }
+        self.last_settings_commit = Some((scope, version));
+        self.apply_settings_snapshot(saved, saved.launcher_language(), window, cx);
+    }
+
+    fn sync_appearance(
+        &mut self,
+        saved: &SettingsSnapshot,
+        window: &mut Window,
+        cx: &mut Context<'_, Self>,
+    ) {
         let previous = self.settings.as_ref();
         let language_before = previous.map_or("", |snapshot| snapshot.default_game_language());
         self.game_language
@@ -65,17 +84,12 @@ impl RootView {
             self.theme = saved.theme();
             palette_for(self.theme).apply(cx);
         }
-        if previous.is_none_or(|snapshot| {
-            snapshot.memory() != saved.memory()
-                || snapshot.service_sources().fallen_proxy()
-                    != saved.service_sources().fallen_proxy()
-        }) {
-            #[cfg(feature = "dev-tools")]
-            self.invalidate_inspection();
+        if previous.is_none_or(|snapshot| self.navigation_preferences == snapshot.navigation())
+            && self.navigation_preferences != saved.navigation()
+        {
+            self.navigation_preferences = saved.navigation();
+            self.apply_navigation_layout(cx);
         }
-        let selected = saved.launcher_language();
-        self.last_settings_commit = Some((scope, version));
-        self.apply_settings_snapshot(saved, selected, window, cx);
     }
 
     fn apply_settings_snapshot(
@@ -127,6 +141,12 @@ impl RootView {
             .map(|settings| settings.launcher_language())
             .unwrap_or_default();
         self.set_settings(loaded.settings, cx);
+        self.navigation_preferences = self
+            .settings
+            .as_ref()
+            .map(|s| s.navigation())
+            .unwrap_or_default();
+        self.apply_navigation_layout(cx);
         self.configure_instance_destinations(window, cx);
         self.bind_instance_events(cx);
         self.apply_launcher_language(language, window, cx);

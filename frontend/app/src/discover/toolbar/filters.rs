@@ -158,7 +158,7 @@ impl Discover {
         let kind = self.toolbar_kind(cx);
         let mut space = FilterSpace {
             window,
-            remaining: PageLayout::new(window).content_width(),
+            remaining: PageLayout::new(window, cx).content_width(),
         };
         let mut row = h_flex()
             .id("discover-filters")

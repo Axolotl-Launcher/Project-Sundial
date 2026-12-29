@@ -5,9 +5,15 @@ mod breadcrumb;
 pub use breadcrumb::{breadcrumb, breadcrumb_item, folder_trail};
 mod home;
 mod indicators;
+mod layout;
+pub use layout::{NavigationFrame, NavigationLayout, TitleAccount};
 mod tabs;
+mod title_bar;
+pub use title_bar::shell_title_bar;
 mod title_popup;
 mod title_tools;
+mod top_navigation;
+pub use top_navigation::TopNavigation;
 
 pub use home::{
     home_account, home_backdrop, home_dock, home_dock_actions, home_stat, home_stats,
@@ -88,58 +94,6 @@ pub struct TitleNavigation {
     pub trail: Div,
 }
 
-pub fn shell_title_bar(
-    brand: impl Into<SharedString>,
-    navigation: TitleNavigation,
-    tools: Vec<AnyElement>,
-    close_label: &'static str,
-    exit_fullscreen_label: &'static str,
-    window: &mut Window,
-    cx: &mut App,
-) -> impl IntoElement {
-    let is_macos = cfg!(target_os = "macos");
-    let macos_fullscreen = is_macos && window.is_fullscreen();
-    let start_inset = if is_macos {
-        TRAFFIC_LIGHT_INSET
-    } else {
-        TITLE_BAR_START
-    };
-    let dragging = window.use_keyed_state("shell-title-bar-drag", cx, |_, _| false);
-    let radii = gpui_kit::component::window_corner_radii(window, cx);
-    h_flex()
-        .id("shell-title-bar")
-        .rounded_tl(radii.top_left)
-        .rounded_tr(radii.top_right)
-        .w_full()
-        .h(TITLE_BAR_HEIGHT)
-        .flex_shrink_0()
-        .bg(cx.theme().title_bar)
-        .pl(start_inset)
-        .when(macos_fullscreen, |bar| {
-            bar.child(macos_fullscreen_controls(
-                close_label,
-                exit_fullscreen_label,
-            ))
-        })
-        .child(
-            drag_region("shell-title-bar-brand", &dragging, window)
-                .flex_shrink_0()
-                .child(brand_mark(brand, cx)),
-        )
-        .child(breadcrumb::title_path(navigation, window, cx))
-        .child(
-            drag_region("shell-title-bar-drag", &dragging, window)
-                .min_w(px(54.))
-                .flex_1(),
-        )
-        .child(title_tools(
-            tools,
-            window_controls(window, cx).is_some(),
-            cx,
-        ))
-        .children(window_controls(window, cx))
-}
-
 fn title_tools(tools: Vec<AnyElement>, before_controls: bool, cx: &App) -> Div {
     let has_tools = !tools.is_empty();
     h_flex()
@@ -215,22 +169,43 @@ fn drag_region(id: &'static str, dragging: &Entity<bool>, window: &Window) -> cr
         })
 }
 
-fn brand_mark(brand: impl Into<SharedString>, cx: &App) -> impl IntoElement {
+fn brand_mark(brand: SharedString, show: bool, window: &mut Window, cx: &mut App) -> Div {
+    let reveal = layout::title_reveal("title-brand", show, window, cx);
     h_flex()
-        .gap(BRAND_GAP)
-        .child(
-            img(BRAND_MARK.clone())
-                .size(BRAND_MARK_SIZE)
-                .object_fit(crate::ObjectFit::Contain),
-        )
+        .min_w_0()
+        .gap(BRAND_GAP * reveal)
         .child(
             div()
-                .text_size(BRAND_TEXT)
-                .line_height(BRAND_LINE)
-                .font_weight(crate::FontWeight::BOLD)
-                .text_color(cx.theme().foreground)
-                .child(brand.into()),
+                .debug_selector(|| "title-brand-logo".into())
+                .size(BRAND_MARK_SIZE)
+                .flex_shrink_0()
+                .child(
+                    img(BRAND_MARK.clone())
+                        .size_full()
+                        .object_fit(crate::ObjectFit::Contain),
+                ),
         )
+        .when(reveal > 0., |row| {
+            let mut style = window.text_style();
+            style.font_weight = crate::FontWeight::BOLD;
+            let text = window.text_system().shape_line(
+                brand.clone(),
+                BRAND_TEXT,
+                &[style.to_run(brand.len())],
+                None,
+            );
+            row.child(
+                layout::revealing_row(reveal)
+                    .debug_selector(|| "title-brand-name".into())
+                    .w(text.width.ceil() * reveal)
+                    .whitespace_nowrap()
+                    .text_size(BRAND_TEXT)
+                    .line_height(BRAND_LINE)
+                    .font_weight(crate::FontWeight::BOLD)
+                    .text_color(cx.theme().foreground)
+                    .child(brand),
+            )
+        })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -312,6 +287,7 @@ fn caption_button(control: Control, cx: &App) -> AnyElement {
     let tone = crate::rgb(crate::Palette::current(cx).colors().icon_button_foreground);
     div()
         .id(control.id())
+        .debug_selector(move || control.id().into())
         .flex()
         .items_center()
         .justify_center()

@@ -181,7 +181,7 @@ impl Reader {
 
 impl Render for Reader {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
-        let width = (PageLayout::new(window).content_width() - px(48.)).clamp(px(1.), px(780.));
+        let width = (PageLayout::new(window, cx).content_width() - px(48.)).clamp(px(1.), px(780.));
         let cover = match self
             .images
             .load_state(self.story.image.as_deref(), window, cx)

@@ -152,8 +152,8 @@ impl Geometry {
         px(if self.inset < INSET { 40. } else { 84. })
     }
 
-    fn section(self, window: &Window) -> (Div, Pixels) {
-        let layout = axlauncher_ui::PageLayout::new(window);
+    fn section(self, window: &Window, cx: &axlauncher_ui::App) -> (Div, Pixels) {
+        let layout = axlauncher_ui::PageLayout::new(window, cx);
         let inset = self.inset.max(SWITCHER_END + SWITCHER_CELL + px(16.));
         let width = layout.content_width() + layout.inset() * 2. - inset * 2.;
         let section = v_flex()
@@ -165,7 +165,7 @@ impl Geometry {
         (section, width)
     }
 
-    fn new(window: &Window) -> Self {
+    fn new(window: &Window, cx: &axlauncher_ui::App) -> Self {
         let size = window.viewport_size();
         let inset = if size.width < COMPACT_WIDTH {
             INSET_COMPACT
@@ -173,7 +173,7 @@ impl Geometry {
             INSET
         };
         Self {
-            page: (size.height - axlauncher_ui::TITLE_BAR_HEIGHT).max(px(480.)),
+            page: axlauncher_ui::NavigationLayout::current(cx).page_height(window),
             inset,
             name: (size.width * 0.037).clamp(NAME_TEXT_MIN, NAME_TEXT_MAX),
         }
@@ -188,7 +188,7 @@ impl RootView {
             div()
                 .absolute()
                 .inset_0()
-                .rounded_tl(axlauncher_ui::PAGE_RADIUS)
+                .rounded_tl(axlauncher_ui::NavigationLayout::current(cx).page_corner())
                 .bg(shade),
         )
     }
@@ -352,3 +352,6 @@ fn section_title(title: &'static str, cx: &axlauncher_ui::App) -> Div {
 #[cfg(test)]
 #[path = "../../../../tests/frontend/app/src/panel/home.rs"]
 mod tests;
+
+#[cfg(all(test, debug_assertions))]
+pub(in crate::panel) use tests::home_window;
