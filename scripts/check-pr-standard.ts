@@ -26,7 +26,7 @@ const PLACEHOLDER_REASON = "<reason>";
 const TESTING_COMMAND =
   /\b(?:cargo|pnpm|node|git|gh|rustc|python|pytest|npm|deno|bun|make|cmake|just|prek|manual)\b|`[^`\n]+`/i;
 const TESTING_OUTCOME =
-  /\b(?:passed|pass|failed|fail|skipped|success(?:ful)?|succeeded|verified|confirmed|not run|not executed|did not run|could not run)\b|通过|失败|跳过|未运行|未执行/i;
+  /\b(?:passed|pass|failed|fail|skipped|successful|success|succeeded|verified|confirmed|not run|not executed|did not run|could not run)\b|通过|失败|跳过|未运行|未执行/i;
 const TESTING_NOT_RUN =
   /\b(?:not run|not executed|did not run|could not run|skipped)\b|未运行|未执行/i;
 const TWO = 2;

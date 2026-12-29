@@ -15,7 +15,7 @@ env:
   # pull-request-controlled code. Merge the checker change first, then update
   # its pins from main in a separate trusted commit.
   #   git hash-object scripts/check-pr-standard.ts
-  PR_STANDARD_BLOB: bb0d3f3908f582c0ad6636edd3e56385f8ec1add
+  PR_STANDARD_BLOB: c3c6f88929494e12219c3e8d13bb896e11eee977
   #   git hash-object scripts/check-dependency-change.ts
   DEPENDENCY_CHECKER_BLOB: 0c853b7b4ed8276a3da8b9f09fa925330830b524
   #   git hash-object scripts/diff-lines.ts
