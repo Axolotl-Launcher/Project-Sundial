@@ -46,7 +46,7 @@ export function parseUnifiedDiff(diff: string): DiffSummary {
   let file: string | null = null;
   let nextLine = 0;
   for (const rawLine of diff.split("\n")) {
-    const raw = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
+    const raw = rawLine.replace(/\r$/u, "");
     const header = DIFF_GIT.exec(raw);
     if (header !== null) {
       files.add(header[1] ?? "");
