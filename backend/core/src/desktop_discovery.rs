@@ -27,6 +27,13 @@ pub fn lookup(
         LookupRequest { paths, query },
     );
     let options = CallbackOptions::new("content-catalog", 0, CONTENT_CATALOG_TIMEOUT);
+    let stop = events.services_shutdown();
+    let cancelled = async move {
+        tokio::select! {
+            () = cancelled => {}
+            () = stop.cancelled() => {}
+        }
+    };
     events.query(envelope, options, move |request| async move {
         tokio::task::spawn_blocking(move || read_lookup(request.paths, request.query, cancelled))
             .await

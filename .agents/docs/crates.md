@@ -288,10 +288,15 @@ event and dispatch outcome without I/O. State versions and generations remain
 part of the destination's update check.
 Windows, Linux and macOS have no shared native quit interception point in
 the current desktop shell. The bus streams failure diagnostics to Telemetry
-while the app runs, independently of its recent trace. Shutdown is one ordered
-sequence: stop worker intake and close event admission atomically with the
-`Shutdown` event, drain admitted callbacks and outstanding reservations, flush
-dispatch diagnostics, reap worker processes, flush and join the file sink, then release storage.
+while the app runs, independently of its recent trace. Shutdown is one ordered,
+bounded sequence: close command admission, run registered service shutdown
+hooks (cancelling active launches, installs, settings/modpack edits and
+workspace relocation), close background work, downloads, content and rooms,
+start worker shutdown, publish the `Shutdown` event, then drain rooms,
+accounts, commands, the event bus and diagnostics reporters with per-wait
+deadlines that warn and continue on expiry. After flushing dispatch
+diagnostics and catalog caches, reap worker processes, flush and join the file
+sink, then release storage.
 Workers release their storage handles and scratch directories during reaping,
 and the shell drops its `DataDir` snapshots when it exits. A worker lifecycle
 event is never published after intake closes. The diagnostic stream is bounded

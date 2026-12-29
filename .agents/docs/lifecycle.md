@@ -24,14 +24,21 @@ isolates frontend view subscriptions from backend service work, while terminal
 reservations and system shutdown observations use the system lane. Views bind
 exact scopes or terminal event IDs and drop their registrations with the view.
 The frontend does not own desktop service state. A launch requested by the shell
-runs as a detached task, which is why `launching` has a gap: nothing on desktop
-shutdown stops it.
-Shutdown is ordered. `DesktopLifecycle::begin_shutdown` closes admission with a
-`LifecycleEvent` in the `Shutdown` stage, then `Dispatch::drain` closes rooms,
-joins the account service, drains commands, closes and drains the bus, joins
-diagnostics reporters, and finally reaps workers and the runtime. Only the outer
-`DesktopShutdown` join uses `EXIT_TIMEOUT`; the runtime local-read drain uses
-`RUNTIME_STOP_TIMEOUT`.
+runs as a detached task, and `LaunchAttempt::begin` registers a shutdown hook
+that calls `LaunchControl::stop`, so desktop shutdown stops active launches
+without waiting for the view.
+Shutdown is ordered and bounded. `DesktopLifecycle::begin_shutdown` closes
+command admission, runs registered service shutdown hooks, closes background
+work, downloads, content and rooms, starts worker shutdown, and publishes the
+`LifecycleEvent` in the `Shutdown` stage before `Dispatch::drain` begins. The
+drain then waits for rooms (`ROOM_DRAIN_TIMEOUT`), joins the stopped account
+thread (`ACCOUNT_JOIN_TIMEOUT`), drains commands (`COMMAND_DRAIN_TIMEOUT`),
+closes and drains the bus (`BUS_SHUTDOWN_TIMEOUT`), and joins the diagnostics
+reporter (`REPORTER_STOP_TIMEOUT`) while aborting the instrumentation reporter.
+Every expired deadline logs a warning and continues; a stuck lower-level service
+never blocks the Shutdown broadcast or exit. After flushing, the catalog
+terminal hook clears cached clients, the runtime local-read drain uses
+`RUNTIME_STOP_TIMEOUT`, and the outer `DesktopShutdown` join uses `EXIT_TIMEOUT`.
 ## Registry layout
 The file holds `version = 1` and three arrays of tables, each sorted by `name`.
 `[[service]]` describes a service or event domain. `[[excluded]]` covers a
@@ -107,30 +114,16 @@ implemented in the same file when one is named. Event names must match a
 9. `[[excluded]]` entries have a tracked owner, resolvable modules, and a reason;
    an excluded module still covers its desktop path.
 ## Current gaps
-The registry records the following gaps rather than treating the shutdown path
-as fully bounded. Fixing the wait points themselves is tracked separately from
-this inventory.
-- `lifecycle`, `rooms`, `accounts`, and `commands` have unbounded waits in the
-  shutdown sequence: room draining uses `wait_while`, the account thread is
-  joined, account tasks drain with `join_next().await`, and
-  `BackendScheduler::drained` awaits replies with no deadline. The `Shutdown`
-  broadcast is published only after those waits, and `EventBus::shutdown` waits
-  for every active scope and reservation.
-- `downloads` cancels unfinished tasks in `DownloadCenter::close` but does not
-  wait for them to settle, and it publishes no per-task terminal event. A task
-  that ignores cancellation keeps its reservation alive and blocks
-  `EventBus::shutdown`.
-- `content` closes by flipping a flag and cancelling a token without joining
-  tasks; content reservations can keep the bus waiting. `workspace-relocation`
-  cancels through a caller-owned `AtomicBool` and runs its cleanup outside
-  `close_background` cancellation.
-- `launching` has no desktop shutdown hook that stops active launches, and the
-  frontend detaches launch tasks. `java`, `modpacks`, and `settings` cancel only
-  through per-request guards and drain through the scheduler and bus without a
-  deadline.
-- `bootstrap`, `content-catalog`, `installation`, `instance-settings`,
-  `instances`, `observability`, and `java` have no desktop cancel or shutdown
-  hook for in-flight work; their gap text states what is bounded per request and
-  what is not joined.
-- `observability` reporters run on the shutdown thread without their own
-  deadline; `EXIT_TIMEOUT` bounds only the final join.
+The registry no longer records any `[[unbounded_wait]]` entries. The remaining
+partial services are deliberate limitations, not unbounded shutdown waits:
+- `content` closes by cancelling its shared token without joining individual
+  refresh tasks, and its reservations drain through the bounded
+  `EventBus::shutdown` (`BUS_SHUTDOWN_TIMEOUT`), which warns on expiry.
+- `downloads` cancels unfinished tasks in `DownloadCenter::close` without
+  joining them and publishes no per-task terminal event; reservations drain
+  through the same bounded bus shutdown.
+- `instance-settings` has no service-owned startup hook; per-edit cancellation
+  and shared scheduler cancellation stop admitted edits, and shutdown drains
+  through bounded `BackendScheduler::drained`.
+- `completion`, `delivery`, `launch-access`, `subscription`, and `seed-map` are
+  helpers or worker-owned lanes without independent desktop shutdown state.

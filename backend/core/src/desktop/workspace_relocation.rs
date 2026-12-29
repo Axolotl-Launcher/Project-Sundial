@@ -5,7 +5,10 @@
 
 use std::io;
 use std::path::Path;
-use std::sync::{Arc, atomic::AtomicBool};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 
 use axlauncher_event::EventOrigin;
 use axlauncher_scheduler_backend::{Reply, SchedulerError};
@@ -35,6 +38,7 @@ pub struct WorkspaceRelocationClient {
     data: DataDir,
     pending: PendingWorkspace,
     events: DesktopEvents,
+    shutdown: Arc<AtomicBool>,
 }
 
 pub enum WorkspaceRelocationResult {
@@ -49,11 +53,22 @@ pub enum WorkspaceRelocationResult {
 
 impl WorkspaceRelocationClient {
     pub(super) fn new(data: DataDir, pending: PendingWorkspace, events: DesktopEvents) -> Self {
-        Self {
+        let client = Self {
             data,
             pending,
-            events,
-        }
+            events: events.clone(),
+            shutdown: Arc::default(),
+        };
+        events.register_shutdown({
+            let client = client.clone();
+            move || client.shutdown()
+        });
+        client
+    }
+
+    /// Stops an in-flight relocation during desktop shutdown.
+    pub(super) fn shutdown(&self) {
+        self.shutdown.store(true, Ordering::Release);
     }
 
     pub fn destination(&self) -> &Path {
@@ -162,13 +177,20 @@ impl WorkspaceRelocationClient {
         }
         validate_pending_destination(&self.data, pending, locations)?;
         validate_move_paths(&self.data, pending, locations)?;
-        if !cancel.load(std::sync::atomic::Ordering::Acquire) {
+        let stopped = self.shutdown.load(Ordering::Acquire);
+        if !cancel.load(Ordering::Acquire) && !stopped {
             probe_game_lock(&self.data, pending.from())?;
         }
         let published = axlauncher_storage::workspace_move_published(pending.from(), pending.to())?;
         let mut report = ProgressReporter::new(&self.events);
         let ignore_cancel = AtomicBool::default();
-        let cancel = if published { &ignore_cancel } else { cancel };
+        let cancel = if published {
+            &ignore_cancel
+        } else if stopped {
+            self.shutdown.as_ref()
+        } else {
+            cancel
+        };
         match axlauncher_storage::relocate_tree(
             pending.from(),
             pending.to(),

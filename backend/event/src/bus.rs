@@ -20,7 +20,7 @@ use crate::registration::Registration;
 use crate::registry::{RegistrationError, Registry, ScopedRegistration};
 
 mod observe;
-
+const BUS_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(5);
 #[derive(Debug, Clone, Copy)]
 pub struct BusConfig {
     active_scopes: NonZeroUsize,
@@ -409,11 +409,17 @@ impl EventBus {
     /// Closes admission and waits for every active scope to drain.
     pub async fn shutdown(&self) {
         self.close();
-        // Observe notifications before checking the queue for a retired last lane.
         let mut notified = self.shared.drained.notified();
+        let has_runtime = Handle::try_current().is_ok();
+        let deadline = tokio::time::Instant::now() + BUS_SHUTDOWN_TIMEOUT;
         while !self.shared.queue().drained() {
-            notified.await;
+            if !has_runtime || tokio::time::timeout_at(deadline, notified).await.is_err() {
+                break;
+            }
             notified = self.shared.drained.notified();
+        }
+        if !self.shared.queue().drained() {
+            tracing::warn!(timeout = ?BUS_SHUTDOWN_TIMEOUT, "event bus shutdown timed out");
         }
         self.shared.trace.finish_diagnostics();
     }

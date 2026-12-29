@@ -59,14 +59,24 @@ impl ModpackClient {
                 ContentClient::new(events),
             ),
         );
-        Self {
+        let client = Self {
             events: events.clone(),
             pipeline,
-        }
+        };
+        events.register_shutdown({
+            let client = client.clone();
+            move || client.shutdown()
+        });
+        client
     }
 
     pub(super) fn events(&self) -> &DesktopEvents {
         &self.events
+    }
+
+    /// Cancels admitted modpack commands during desktop shutdown.
+    pub(super) fn shutdown(&self) {
+        self.pipeline.shutdown();
     }
 
     /// Reads a selected archive without touching the data directory.

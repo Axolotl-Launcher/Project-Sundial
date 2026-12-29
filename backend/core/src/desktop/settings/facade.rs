@@ -54,11 +54,16 @@ impl SettingsClient {
             events: events.clone(),
         };
         let pipeline = events.command_pipeline(finalizer, SETTINGS_HANDLER, handler);
-        Self {
+        let client = Self {
             scope,
             data,
             pipeline,
-        }
+        };
+        events.register_shutdown({
+            let client = client.clone();
+            move || client.shutdown()
+        });
+        client
     }
 
     /// Reads the document for a data directory without publishing a commit.
@@ -81,6 +86,11 @@ impl SettingsClient {
 
     pub fn scope(&self) -> EventScope {
         self.scope
+    }
+
+    /// Cancels admitted settings commands during desktop shutdown.
+    pub(super) fn shutdown(&self) {
+        self.pipeline.shutdown();
     }
 
     pub fn submit(&self, request: SettingsRequest) -> SettingsReply {

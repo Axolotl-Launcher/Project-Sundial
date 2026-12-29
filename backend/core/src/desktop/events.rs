@@ -6,11 +6,8 @@
 use std::collections::HashMap;
 use std::num::NonZeroU64;
 use std::path::Path;
-use std::path::PathBuf;
-use std::sync::{
-    Arc, Mutex, MutexGuard,
-    atomic::{AtomicU64, Ordering},
-};
+use std::panic::AssertUnwindSafe;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axlauncher_event::{
@@ -20,8 +17,9 @@ use axlauncher_observability::{HookRegistry, Metrics};
 use axlauncher_scheduler_backend::{BackendScheduler, Limits, Reply, SchedulerError};
 use tokio::{
     runtime::Handle,
-    sync::{Mutex as AsyncMutex, OwnedMutexGuard},
+    sync::OwnedMutexGuard,
 };
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use self::content::{ContentTasks, DirectoryHold, FOLDER_RELEASE_TIMEOUT};
@@ -37,11 +35,15 @@ mod lifecycle;
 mod observability;
 mod pipeline;
 pub(super) mod rooms;
+mod roots;
 mod subscription;
 mod workers;
 
 pub use axlauncher_event::{EventId, EventOrigin, EventPayload, EventScope, ReserveError};
 pub use completion::RequestCompletion;
+pub use roots::RootScope;
+pub(super) use roots::RootEvents;
+use roots::EventRoot;
 pub(crate) use delivery::delivery_gap;
 pub use delivery::fatal_delivery;
 pub(super) use delivery::publish_reserved;
@@ -69,58 +71,12 @@ pub struct DesktopEvents {
     content: Arc<ContentTasks>,
     instrumentation: Arc<Instrumentation>,
     commands: BackendScheduler,
-}
-
-/// Opaque identity of a managed root for the lifetime of a desktop session.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct RootScope(Uuid);
-
-impl RootScope {
-    pub const fn event_scope(self) -> EventScope {
-        EventScope::Root(self.0)
-    }
-}
-
-pub(super) struct RootEvents {
-    scope: RootScope,
-    instance_commit: Mutex<()>,
-    state_version: AtomicU64,
-    account_commit: Arc<AsyncMutex<()>>,
-}
-
-#[derive(PartialEq, Eq, Hash)]
-enum EventRoot {
-    Accounts(Option<PathBuf>),
-    Data(PathBuf),
-    Profiles(PathBuf),
-}
-
-impl RootEvents {
-    pub(super) fn scope(&self) -> RootScope {
-        self.scope
-    }
-
-    pub(super) fn order_instance_commits(&self) -> MutexGuard<'_, ()> {
-        self.instance_commit
-            .lock()
-            .expect("desktop instance commits")
-    }
-
-    pub(super) fn state_version(&self) -> Option<NonZeroU64> {
-        NonZeroU64::new(self.state_version.load(Ordering::Acquire))
-    }
-
-    /// Advances the scope's version inside its serialized commit and publish sequence.
-    pub(super) fn advance_state_version(&self) -> NonZeroU64 {
-        let previous = self.state_version.fetch_add(1, Ordering::AcqRel);
-        NonZeroU64::new(previous.wrapping_add(1)).unwrap_or_else(|| {
-            axlauncher_observability::fatal("Desktop state version exhausted");
-            std::process::abort();
-        })
-    }
+    shutdown_hooks: Arc<Mutex<Vec<Box<dyn Fn() + Send + Sync>>>>,
+    services_shutdown: CancellationToken,
 }
 
 const ADMISSION_TIMEOUT: Duration = Duration::from_secs(5);
+const COMMAND_DRAIN_TIMEOUT: Duration = Duration::from_secs(2);
 
 impl DesktopEvents {
     #[cfg(test)]
@@ -152,6 +108,8 @@ impl DesktopEvents {
             roots: Arc::default(),
             content: Arc::new(ContentTasks::new()),
             instrumentation,
+            shutdown_hooks: Arc::default(),
+            services_shutdown: CancellationToken::new(),
         }
     }
 
@@ -161,7 +119,41 @@ impl DesktopEvents {
     }
 
     fn close_background(&self) {
+        self.cancel_services();
         self.runtime.close_background();
+    }
+
+    /// Registers a non-blocking service cancellation hook run at shutdown.
+    pub(super) fn register_shutdown(&self, hook: impl Fn() + Send + Sync + 'static) {
+        self.shutdown_hooks
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push(Box::new(hook));
+    }
+
+    /// Signals registered service hooks without waiting for them to settle.
+    pub(super) fn run_shutdown_hooks(&self) {
+        let hooks = std::mem::take(
+            &mut *self
+                .shutdown_hooks
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner),
+        );
+        for hook in hooks {
+            if std::panic::catch_unwind(AssertUnwindSafe(|| hook())).is_err() {
+                tracing::error!("desktop service shutdown hook panicked");
+            }
+        }
+    }
+
+    /// The cancellation signal shared by desktop services with in-flight work.
+    pub(crate) fn services_shutdown(&self) -> CancellationToken {
+        self.services_shutdown.clone()
+    }
+
+    /// Cancels service-owned work without waiting for it to finish.
+    pub(crate) fn cancel_services(&self) {
+        self.services_shutdown.cancel();
     }
 
     pub(in crate::desktop) fn command_pipeline<C, F>(
@@ -215,9 +207,18 @@ impl DesktopEvents {
             let result = tokio::task::spawn_blocking(write)
                 .await
                 .unwrap_or_else(|_| Err(SchedulerError::Interrupted.into()));
-            publish_terminal(slot, &cause, terminal(&result)).await;
+            events.publish_terminal(slot, &cause, terminal(&result)).await;
             result
         })
+    }
+
+    pub(super) async fn publish_terminal<E: EventPayload>(
+        &self,
+        slot: Reservation,
+        cause: &EventMetadata,
+        payload: E,
+    ) {
+        publish_terminal(slot, cause, payload).await;
     }
 
     pub(super) fn spawn_cleanup(&self, task: impl Future<Output = ()> + Send + 'static) {
@@ -233,11 +234,12 @@ impl DesktopEvents {
     }
 
     pub(in crate::desktop) fn close_commands(&self) {
+        self.commands.cancel();
         self.commands.close();
     }
 
     pub(in crate::desktop) async fn drain_commands(&self) {
-        self.commands.drained().await;
+        self.commands.drained(COMMAND_DRAIN_TIMEOUT).await;
     }
 
     pub fn download_center(&self) -> DownloadCenter {
@@ -326,14 +328,7 @@ impl DesktopEvents {
 
     fn events_for_root(&self, root: EventRoot) -> Arc<RootEvents> {
         let mut roots = self.roots.lock().expect("desktop event roots");
-        Arc::clone(roots.entry(root).or_insert_with(|| {
-            Arc::new(RootEvents {
-                scope: RootScope(Uuid::new_v4()),
-                instance_commit: Mutex::new(()),
-                state_version: AtomicU64::new(0),
-                account_commit: Arc::default(),
-            })
-        }))
+        Arc::clone(roots.entry(root).or_insert_with(|| Arc::new(RootEvents::new())))
     }
 
     pub fn metrics(&self) -> Metrics {
@@ -377,10 +372,7 @@ impl DesktopEvents {
         root: &RootEvents,
     ) -> Result<OwnedMutexGuard<()>, ReserveError> {
         self.runtime
-            .timeout(
-                ADMISSION_TIMEOUT,
-                Arc::clone(&root.account_commit).lock_owned(),
-            )
+            .timeout(ADMISSION_TIMEOUT, root.account_commit().lock_owned())
             .await
             .map_err(|_| ReserveError::TimedOut)
     }

@@ -202,15 +202,30 @@ pub fn load_data_root(
     let DataRootRequest::Reload(data) = &request;
     let scope = events.root_events(data.identity()).scope().event_scope();
     let worker = events.clone();
+    let stop = events.services_shutdown();
     events.query(
         EventEnvelope::new(scope, EventOrigin::User, request),
         CallbackOptions::new("load-data-root", 0, LOAD_DATA_ROOT_TIMEOUT),
         move |request| async move {
-            tokio::task::spawn_blocking(move || read_data_root(request, &worker))
-                .await
-                .map_err(io::Error::other)?
+            tokio::select! {
+                biased;
+                () = stop.cancelled() => Err(SchedulerError::Cancelled.into()),
+                result = tokio::task::spawn_blocking(move || read_data_root(request, &worker)) => {
+                    result.map_err(io::Error::other)?
+                }
+            }
         },
     )
+}
+
+/// Stops an in-flight data root load during desktop shutdown.
+pub(crate) fn cancel(events: &DesktopEvents) {
+    events.cancel_services();
+}
+
+/// Releases bootstrap work when desktop shutdown begins.
+pub(crate) fn shutdown(events: &DesktopEvents) {
+    events.cancel_services();
 }
 
 fn read_data_root(

@@ -211,14 +211,24 @@ impl LaunchAttempt {
         let shared = (job.instance_directory() != job.instance_folder())
             .then(|| events.hold_launch_directory(job.instance_folder()))
             .transpose()?;
+        let control = LaunchControl::default();
+        events.register_shutdown({
+            let control = control.clone();
+            move || control.stop()
+        });
         Ok(Self {
             job,
             observation: Some(observe::Observation::new(events, scope, terminal)),
-            control: LaunchControl::default(),
+            control,
             events: events.clone(),
             _running: running,
             _shared: shared,
         })
+    }
+
+    /// Stops this launch attempt during desktop shutdown.
+    pub(super) fn shutdown(&self) {
+        self.control.stop();
     }
 
     pub fn scope(&self) -> EventScope {
@@ -248,6 +258,9 @@ impl LaunchAttempt {
     }
 
     pub fn run(self, player: Player, options: DownloadOptions) -> Result<(), LaunchFailure> {
+        if self.events.services_shutdown().is_cancelled() {
+            self.shutdown();
+        }
         let trace = self
             .observation
             .as_ref()
