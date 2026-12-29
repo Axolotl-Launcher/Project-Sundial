@@ -4,6 +4,7 @@
 //! A selected structure owns its request and view. Closing it drops late replies.
 
 mod actions;
+mod expanded;
 mod frame;
 mod interaction;
 pub(super) mod labels;
@@ -39,6 +40,7 @@ pub(super) enum Tab {
 enum Action {
     Focus(Option<usize>),
     Close,
+    PreviewResized,
     Visited,
     Color(u32),
     Copy,
@@ -77,6 +79,8 @@ pub(super) struct Inspector {
     filter: rooms::RoomFilter,
     part_order: Vec<usize>,
     part_scroll: axlauncher_ui::ListState,
+    /// Width of the fitted preview when it occupies the entire map workspace.
+    expanded_width: Option<Pixels>,
     compact: bool,
     error: Option<String>,
     orbit: Orbit,
@@ -176,6 +180,7 @@ impl SeedMap {
         match *action {
             Action::Focus(index) => self.part_focus = index,
             Action::Close => self.clear_selection(),
+            Action::PreviewResized => window.focus(&self.focus, cx),
             Action::Visited => self.toggle_completed(marker, cx),
             Action::Color(color) => self.marker_color = color,
             Action::Copy => self.copy_teleport(marker.at, None, window, cx),
@@ -257,6 +262,7 @@ impl Inspector {
             filter: rooms::RoomFilter::default(),
             part_order: Vec::new(),
             part_scroll: super::rows::state(),
+            expanded_width: None,
             compact: false,
             error: None,
             orbit: Orbit::for_structure(marker.kind),
@@ -352,6 +358,19 @@ impl Inspector {
         slider.update(cx, |state, cx| {
             state.set_value(state.max_value(), window, cx)
         });
+    }
+
+    pub(super) fn set_expanded(&mut self, expanded: bool, cx: &mut Context<'_, Self>) {
+        if self.expanded_width.is_some() == expanded {
+            return;
+        }
+        if self.drag.is_some() {
+            self.end_drag(cx);
+        }
+        self.hover = None;
+        self.expanded_width = expanded.then(|| self.preview.get().size.width);
+        cx.emit(Action::PreviewResized);
+        cx.notify();
     }
 
     fn set_tab(&mut self, tab: Tab, cx: &mut Context<'_, Self>) {

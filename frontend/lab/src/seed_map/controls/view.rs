@@ -290,24 +290,27 @@ impl Render for SeedMap {
             self.sync_range_sliders(window, cx);
         }
         self.sync_underground(window, cx);
-        v_flex()
+        let page = v_flex()
             .id("seed-map-page")
             .on_key_down(cx.listener(Self::dismiss_key))
             .size_full()
             .min_h_0()
             .p(px(if expanded { 12. } else { 16. }))
             .gap_3()
-            .bg(surfaces.floor)
-            .when(!expanded, |page| {
-                page.child(self.header(cx)).child(self.configuration(cx))
-            })
-            .when_some(self.notice.clone(), |page, notice| {
-                page.child(Label::new(notice).text_sm().text_color(cx.theme().warning))
-            })
-            .when_some(self.error.as_ref().filter(|_| !expanded), |page, error| {
-                page.child(self.error_banner(error, cx))
-            })
-            .child(self.experience(window, cx))
+            .bg(surfaces.floor);
+        if let Some(inspector) = self.expanded_preview(cx) {
+            return page.track_focus(&self.focus).child(inspector);
+        }
+        page.when(!expanded, |page| {
+            page.child(self.header(cx)).child(self.configuration(cx))
+        })
+        .when_some(self.notice.clone(), |page, notice| {
+            page.child(Label::new(notice).text_sm().text_color(cx.theme().warning))
+        })
+        .when_some(self.error.as_ref().filter(|_| !expanded), |page, error| {
+            page.child(self.error_banner(error, cx))
+        })
+        .child(self.experience(window, cx))
     }
 }
 

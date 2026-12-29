@@ -49,7 +49,8 @@ impl Inspector {
                             .text_color(cx.theme().muted_foreground),
                     ),
             )
-            .child(close)
+            .children(self.resize_button(cx))
+            .when(self.expanded_width.is_none(), |row| row.child(close))
             .into_any_element()
     }
 
@@ -165,6 +166,17 @@ fn loading(cx: &axlauncher_ui::App) -> AnyElement {
 
 impl Render for Inspector {
     fn render(&mut self, window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        if let Some(width) = self.expanded_width
+            && let Some(layout) = &self.layout
+        {
+            let page = v_flex()
+                .size_full()
+                .min_h_0()
+                .gap_2()
+                .child(self.header(cx))
+                .child(self.large_preview(layout, width, window, cx));
+            return motion::unfold_above(page, "inspect-expanded", px(6.)).into_any_element();
+        }
         if self.layout.is_some() {
             self.sync_loot_select(window, cx);
         }
@@ -205,6 +217,6 @@ impl Render for Inspector {
         } else {
             panel = panel.child(loading(cx));
         }
-        motion::unfold_above(panel, "inspect-structure", px(8.))
+        motion::unfold_above(panel, "inspect-structure", px(8.)).into_any_element()
     }
 }

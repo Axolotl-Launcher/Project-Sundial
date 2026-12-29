@@ -240,6 +240,7 @@ impl Inspector {
         window: &mut Window,
         cx: &mut Context<'_, Self>,
     ) {
+        self.set_expanded(false, cx);
         self.tab = Tab::Loot;
         self.sync_loot_select(window, cx);
         let Some(select) = &self.loot.select else {

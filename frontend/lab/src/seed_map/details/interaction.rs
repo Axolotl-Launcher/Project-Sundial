@@ -119,7 +119,7 @@ impl Inspector {
         self.redraw(cx);
     }
 
-    fn end_drag(&mut self, cx: &mut Context<'_, Self>) {
+    pub(super) fn end_drag(&mut self, cx: &mut Context<'_, Self>) {
         self.drag = None;
         if self.rendering.is_none()
             && self

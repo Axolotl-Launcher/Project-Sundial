@@ -271,7 +271,9 @@ impl SeedMap {
         if event.keystroke.key != "escape" || event.is_held || self.underground_mode() {
             return;
         }
-        if self.chrome.layers_open || self.chrome.settings_open || self.chrome.nearby.open {
+        if let Some(panel) = self.expanded_preview(cx) {
+            panel.update(cx, |panel, cx| panel.set_expanded(false, cx));
+        } else if self.chrome.layers_open || self.chrome.settings_open || self.chrome.nearby.open {
             self.chrome.dismiss_panels();
         } else if self.drafting {
             self.drafting = false;

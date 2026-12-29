@@ -33,7 +33,7 @@ impl Inspector {
         .size_full()
     }
 
-    fn modes(&self, cx: &Context<'_, Self>) -> AnyElement {
+    pub(super) fn modes(&self, cx: &Context<'_, Self>) -> AnyElement {
         let tabs = QuietTabs::segmented("structure-modes")
             .tab(None, "3D")
             .tab(None, tr(cx, "seed-map.plan"))
@@ -55,6 +55,7 @@ impl Inspector {
             }));
         h_flex()
             .justify_between()
+            .gap_2()
             .child(tabs)
             .child(fit)
             .into_any_element()
@@ -115,7 +116,7 @@ impl Inspector {
             .into_any_element()
     }
 
-    fn preview_toggles(&self, layout: &Layout, cx: &Context<'_, Self>) -> AnyElement {
+    pub(super) fn preview_toggles(&self, layout: &Layout, cx: &Context<'_, Self>) -> AnyElement {
         let modes = self.render_modes(layout, cx);
         let containers = layout.insight.containers().len();
         let points = layout.insight.markers().len();
@@ -135,7 +136,7 @@ impl Inspector {
             .into_any_element()
     }
 
-    fn preview(&self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
+    pub(super) fn preview(&self, window: &mut Window, cx: &mut Context<'_, Self>) -> AnyElement {
         let frame = div()
             .id("structure-preview")
             .relative()
@@ -215,7 +216,7 @@ impl Inspector {
         }
     }
 
-    fn slice_controls(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
+    pub(super) fn slice_controls(&self, cx: &Context<'_, Self>) -> Option<AnyElement> {
         let slider = self.slice.as_ref()?;
         let state = slider.read(cx);
         let y = state.value().end() as i32;
