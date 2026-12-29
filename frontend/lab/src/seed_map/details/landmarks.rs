@@ -27,16 +27,36 @@ fn kind_name(kind: LandmarkKind, cx: &App) -> &'static str {
         LandmarkKind::Spawner => "seed-map.jigsaw.spawner",
         LandmarkKind::Chest => "seed-map.jigsaw.empty-chest",
         LandmarkKind::Barrel => "seed-map.jigsaw.empty-barrel",
+        LandmarkKind::Mob => "seed-map.jigsaw.spawn",
+        LandmarkKind::UnseededChest => "seed-map.jigsaw.unseeded-chest",
+        LandmarkKind::DiamondBlock => "seed-map.jigsaw.diamond-block",
+        LandmarkKind::LapisBlock => "seed-map.jigsaw.lapis-block",
+        LandmarkKind::Tnt => "seed-map.jigsaw.tnt",
+        LandmarkKind::GoldBlock => "seed-map.monument.gold",
+        LandmarkKind::SpongeRoom => "seed-map.monument.sponge-room",
+        LandmarkKind::ElderGuardian => "seed-map.monument.guardian",
     };
     tr(cx, key)
 }
 
 fn name(point: &Landmark, cx: &App) -> String {
     let kind = kind_name(point.kind, cx);
+    if let Some(n) = point.amount
+        && point.kind == LandmarkKind::SpongeRoom
+    {
+        return format!("{kind} · {}", sponge_count(n, cx));
+    }
     match &point.mob {
         Some(mob) => format!("{kind} · {}", labels::mob(mob, cx)),
+        None if point.amount.is_some_and(|n| n > 1) => {
+            format!("{kind} × {}", point.amount.unwrap_or(1))
+        }
         None => kind.to_owned(),
     }
+}
+
+fn sponge_count(n: u32, cx: &App) -> String {
+    tr(cx, "seed-map.monument.sponges").replace("{count}", &n.to_string())
 }
 
 pub(super) fn caption(point: &Landmark, cx: &App) -> AnyElement {
@@ -63,10 +83,21 @@ pub(super) fn summary(insight: &Insight, cx: &App) -> Vec<String> {
         );
     }
     let mut totals = BTreeMap::new();
+    let mut sponges = None;
     for point in insight.markers() {
+        if point.kind == LandmarkKind::SpongeRoom
+            && let Some(n) = point.amount
+        {
+            *sponges.get_or_insert(0) += n;
+        }
+        let amount = if point.kind == LandmarkKind::SpongeRoom {
+            1
+        } else {
+            point.amount.unwrap_or(1)
+        };
         *totals
             .entry((point.kind, point.mob.as_deref()))
-            .or_insert(0) += 1;
+            .or_insert(0) += amount;
     }
     lines.extend(totals.into_iter().map(|((kind, mob), count)| {
         let label = kind_name(kind, cx);
@@ -75,6 +106,9 @@ pub(super) fn summary(insight: &Insight, cx: &App) -> Vec<String> {
             .unwrap_or_default();
         format!("{label}{mob} × {count}")
     }));
+    if let Some(count) = sponges {
+        lines.push(sponge_count(count, cx));
+    }
     if insight
         .markers()
         .any(|point| matches!(point.kind, LandmarkKind::Vault | LandmarkKind::OminousVault))
@@ -116,6 +150,7 @@ impl Inspector {
 
     pub(super) fn show_pins(&mut self, pins: Pins, cx: &mut Context<'_, Self>) {
         self.orbit.pins = pins;
+        self.orbit.tracked = None;
         self.redraw(cx);
     }
 

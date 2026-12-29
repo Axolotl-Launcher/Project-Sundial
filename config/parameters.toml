@@ -1859,6 +1859,20 @@ value = "4"
 summary = "Every structure with loot stays readable at this scale, so one pass finds them all."
 
 [[parameter]]
+name = "NEARBY_RADII"
+owner = "backend/owners/lab/seed_map/src/discovery/nearby.rs"
+kind = "array"
+value = "[1024, 4096, 16384]"
+summary = "Search radii in blocks offered by the nearby structure picker."
+
+[[parameter]]
+name = "RESULT_LIMIT"
+owner = "backend/owners/lab/seed_map/src/discovery/nearby.rs"
+kind = "number"
+value = "8"
+summary = "Maximum number of nearby structure results to keep."
+
+[[parameter]]
 name = "TILE_SIZE"
 owner = "backend/owners/lab/seed_map/src/lib.rs"
 kind = "number"
@@ -1885,6 +1899,13 @@ owner = "backend/owners/lab/seed_map/src/structure.rs"
 kind = "number"
 value = "2_000_000"
 summary = "Maximum structure blocks analysed."
+
+[[parameter]]
+name = "LOOT_BATCH"
+owner = "backend/owners/lab/seed_map/src/structure/loot.rs"
+kind = "number"
+value = "64"
+summary = "Keep even the most verbose supported tables well below the worker frame limit."
 
 [[parameter]]
 name = "CHUNK_LIMIT"
@@ -3238,6 +3259,13 @@ value = "Duration::from_secs(1)"
 summary = "Diagnostics timeout for the worker host client."
 
 [[parameter]]
+name = "REQUEST_TIMEOUT"
+owner = "backend/workers/host/src/client/lifetime.rs"
+kind = "duration"
+value = "Duration::from_secs(30)"
+summary = "Maximum queue and execution time for a seed map request before the lane drains."
+
+[[parameter]]
 name = "STOP_TIMEOUT"
 owner = "backend/workers/host/src/client/lifetime.rs"
 kind = "duration"
@@ -3924,13 +3952,6 @@ value = "1. / 16."
 summary = "Minimum seed map canvas scale."
 
 [[parameter]]
-name = "BADGE_MIN_Y"
-owner = "frontend/lab/src/seed_map/canvas/layouts.rs"
-kind = "number"
-value = "32."
-summary = "Minimum y of a seed map badge."
-
-[[parameter]]
 name = "LAYOUT_LIMIT"
 owner = "frontend/lab/src/seed_map/canvas/layouts.rs"
 kind = "number"
@@ -3943,6 +3964,13 @@ owner = "frontend/lab/src/seed_map/canvas/layouts.rs"
 kind = "number"
 value = "2."
 summary = "Layouts appear at 2 blocks per pixel or closer, like the original map."
+
+[[parameter]]
+name = "MIN_FOOTPRINT"
+owner = "frontend/lab/src/seed_map/canvas/layouts.rs"
+kind = "number"
+value = "18."
+summary = "Keep a single icon until the outline would make a practical target."
 
 [[parameter]]
 name = "CHUNK_LABEL_ROOM"
@@ -3973,6 +4001,13 @@ value = "28."
 summary = "The pin glyph is drawn this large; its tip marks the position."
 
 [[parameter]]
+name = "MARGIN"
+owner = "frontend/lab/src/seed_map/controls/popup/placement.rs"
+kind = "number"
+value = "10."
+summary = "Inset in logical pixels between the map popup and the viewport edge."
+
+[[parameter]]
 name = "KEY_STEP"
 owner = "frontend/lab/src/seed_map/controls/split.rs"
 kind = "number"
@@ -4001,6 +4036,13 @@ value = "9"
 summary = "Loot slots per row."
 
 [[parameter]]
+name = "MARGIN"
+owner = "frontend/lab/src/seed_map/details/orientation.rs"
+kind = "number"
+value = "6."
+summary = "Inset in logical pixels for the structure preview orientation axes."
+
+[[parameter]]
 name = "GRID_LIMIT"
 owner = "frontend/lab/src/seed_map/details/projection/voxels.rs"
 kind = "number"
@@ -4015,11 +4057,25 @@ value = "4."
 summary = "A drag must travel this far before it selects an area instead of opening the marker draft."
 
 [[parameter]]
+name = "PASTE_LIMIT"
+owner = "frontend/lab/src/seed_map/navigation/coordinates/parse.rs"
+kind = "number"
+value = "512"
+summary = "Maximum bytes in a trimmed coordinate pair or teleport command."
+
+[[parameter]]
 name = "WHEEL_LIMIT"
 owner = "frontend/lab/src/seed_map/navigation/gestures.rs"
 kind = "number"
 value = "300."
 summary = "Wheel limit of seed map gestures."
+
+[[parameter]]
+name = "WHEEL_DURATION"
+owner = "frontend/lab/src/seed_map/navigation/motion.rs"
+kind = "duration"
+value = "Duration::from_millis(150)"
+summary = "Duration of a mouse wheel zoom transition on the seed map."
 
 [[parameter]]
 name = "MIN_KEY_PAN"
@@ -4034,6 +4090,13 @@ owner = "frontend/lab/src/seed_map/navigation/tools.rs"
 kind = "number"
 value = "8."
 summary = "Nether coordinates map to Overworld coordinates at a ratio of one to eight."
+
+[[parameter]]
+name = "MAX_VISITS"
+owner = "frontend/lab/src/seed_map/navigation/visits.rs"
+kind = "number"
+value = "32"
+summary = "Maximum number of map positions in back navigation history."
 
 [[parameter]]
 name = "ORE_MAX_SCALE"
@@ -4428,6 +4491,11 @@ reason = "Unit conversion factor, not a tunable."
 name = "SVG_NAMESPACE"
 owner = "frontend/content-render/src/images/svg.rs"
 reason = "XML namespace identifier required by the SVG format."
+
+[[excluded]]
+name = "CHUNK"
+owner = "frontend/lab/src/seed_map/canvas/rulers.rs"
+reason = "Minecraft chunks span 16 blocks on each horizontal axis, a game format constant."
 
 [[excluded]]
 name = "BEACHED_STARTS"

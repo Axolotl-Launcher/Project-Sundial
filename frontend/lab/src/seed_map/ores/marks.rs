@@ -31,7 +31,7 @@ fn marker_side(scale: f64, selected: bool) -> f32 {
 impl SeedMap {
     fn selected_ore(&self) -> Option<Hit> {
         match self.pick {
-            Pick::Ore(hit) => Some(hit),
+            Pick::Ore(hit) if self.pin == Some([hit.at[0], hit.at[2]]) => Some(hit),
             _ => None,
         }
     }

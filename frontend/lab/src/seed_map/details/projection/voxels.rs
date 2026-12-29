@@ -5,7 +5,7 @@
 //! border keeps neighbor lookups local, even at the world's coordinate limit.
 
 use super::{Surface, Vec3, face, face_origin};
-use axlauncher_core::desktop::seed_map::Block;
+use axlauncher_core::desktop::seed_map::{Block, structure::BlockShape};
 
 const GRID_LIMIT: usize = 8 * 1024 * 1024;
 const AXES: [(usize, usize, usize, f32); 3] = [(0, 1, 2, 0.82), (1, 2, 0, 1.), (2, 0, 1, 0.65)];
@@ -35,7 +35,11 @@ impl Grid {
             origin: min.map(|v| v - 1),
             steps: [1, plane, width],
         };
-        for block in blocks {
+        // A fence or stair leaves part of its neighbor visible.
+        for block in blocks
+            .iter()
+            .filter(|block| block.shape == BlockShape::Cube)
+        {
             let index = grid.index(block.at);
             grid.cells[index as usize] = 1;
         }
@@ -77,16 +81,34 @@ impl Grid {
     }
 }
 
-pub(super) fn paint(surface: &mut Surface, blocks: &[&Block]) {
-    let Some(grid) = Grid::new(blocks) else {
-        for block in blocks {
-            surface.cuboid(block.at, block.at, block.color, false);
-        }
-        return;
-    };
+/// Projected offsets of the eight corners are sums of subsets of the three
+/// edges. One conservative range per axis works for every block in the frame.
+fn visible_origins(edges: &[Vec3; 3], axis: usize) -> std::ops::RangeInclusive<f32> {
+    let high = edges.iter().map(|p| p[axis].max(0.)).sum::<f32>();
+    let low = edges.iter().map(|p| p[axis].min(0.)).sum::<f32>();
+    (-high - 1.)..=(super::EXTENT[axis] as f32 - low + 1.)
+}
+
+pub(super) fn paint(surface: &mut Surface, blocks: &mut [&Block]) {
+    // Keep offscreen neighbors in the grid for culling and corner lighting.
+    let grid = Grid::new(blocks);
     let edges = surface.projection.edges([0; 3], [0; 3]);
-    for block in blocks {
-        paint_block(surface, &grid, &edges, block);
+    let x = visible_origins(&edges, 0);
+    let y = visible_origins(&edges, 1);
+    let mut parts = Vec::new();
+    surface.draw_order(blocks);
+    for block in blocks.iter() {
+        let origin = surface.projection.project_offset(block.at, 0.);
+        if !x.contains(&origin[0]) || !y.contains(&origin[1]) {
+            continue;
+        }
+        if block.shape != BlockShape::Cube {
+            super::shapes::paint(surface, block, &edges, origin, &mut parts);
+        } else if let Some(grid) = &grid {
+            paint_block(surface, grid, &edges, block, origin);
+        } else {
+            surface.paint_box(origin, edges, block.color, false);
+        }
     }
 }
 
@@ -95,11 +117,12 @@ fn corner_light(sides: u8, diagonal: u8) -> f32 {
     1. - 0.135 * f32::from(occlusion)
 }
 
-fn paint_block(surface: &mut Surface, grid: &Grid, edges: &[Vec3; 3], block: &Block) {
+fn paint_block(surface: &mut Surface, grid: &Grid, edges: &[Vec3; 3], block: &Block, origin: Vec3) {
     let index = grid.index(block.at);
-    let origin = surface.projection.project_offset(block.at, 0.);
     let tint = grid.tint(block, index);
-    for (normal, u, v, shade) in AXES {
+    let mut axes = AXES;
+    surface.draw_order(&mut axes);
+    for (normal, u, v, shade) in axes {
         let dir = edges[normal];
         let neighbor = grid.neighbor(index, normal, dir[2]);
         if dir[2].abs() < 0.0001 || grid.occupied(neighbor) {
@@ -119,3 +142,7 @@ fn paint_block(surface: &mut Surface, grid: &Grid, edges: &[Vec3; 3], block: &Bl
         );
     }
 }
+
+#[cfg(test)]
+#[path = "../../../../../../tests/frontend/lab/src/seed_map/details/projection/voxels.rs"]
+mod tests;

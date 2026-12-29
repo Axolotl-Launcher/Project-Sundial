@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use super::*;
-use axlauncher_core::desktop::seed_map::{Feature, Part};
+use axlauncher_core::desktop::seed_map::{Feature, Part, structure::BlockShape};
 use axlauncher_ui::{Palette, WindowOptions, kit, px, size};
 use gpui::{TestAppContext, VisualTestContext};
 
@@ -41,7 +41,7 @@ fn inspector_draws_both_modes_without_moving_the_map_and_closes() -> gpui::Resul
     };
     let panel = window.update(|window, cx| {
         let inputs = lab.update(cx, |map, cx| map.inspector_inputs(marker, cx));
-        let panel = cx.new(|cx| Inspector::pending(inputs, marker, None, cx));
+        let panel = cx.new(|cx| Inspector::pending(inputs, marker, None, None, cx));
         lab.update(cx, |map, cx| {
             map.bind_inspector(panel.clone(), window, cx);
             cx.notify();
@@ -90,6 +90,7 @@ pub(super) fn trial() -> Layout {
         parts: vec![part(-3), part(3)],
         blocks: vec![axlauncher_core::desktop::seed_map::Block {
             at: [0, -2, 0],
+            shape: BlockShape::Cube,
             color: [147, 101, 50],
             part: 0,
         }],
@@ -114,16 +115,7 @@ pub(super) fn draw(window: &mut VisualTestContext) {
 }
 
 fn press(window: &mut VisualTestContext, id: &'static str) {
-    let center = window.update(|w, _| {
-        let path = axlauncher_ui::ElementId::from(id);
-        let nodes = axlauncher_ui::accessibility_snapshots(w);
-        nodes
-            .iter()
-            .find(|node| node.path().last() == Some(&path))
-            .unwrap_or_else(|| panic!("missing {id}"))
-            .bounds()
-            .center()
-    });
+    let center = crate::seed_map::tests::map_button(window, id).center();
     window.simulate_click(center, gpui::Modifiers::default());
     draw(window);
 }
@@ -132,6 +124,15 @@ pub(super) fn chamber_window(
     app: &TestAppContext,
     layout: Layout,
     initial_focus: Option<usize>,
+) -> gpui::Result<(VisualTestContext, Entity<Inspector>)> {
+    source_window(app, layout, initial_focus, None)
+}
+
+pub(super) fn source_window(
+    app: &TestAppContext,
+    layout: Layout,
+    initial_focus: Option<usize>,
+    area_source: Option<u32>,
 ) -> gpui::Result<(VisualTestContext, Entity<Inspector>)> {
     let (handle, panel) = axlauncher_ui::test_window!(app, move |cx| {
         kit::init(cx);
@@ -146,7 +147,7 @@ pub(super) fn chamber_window(
             };
             let inputs = map.update(cx, |map, cx| map.inspector_inputs(marker, cx));
             cx.new(|cx| {
-                let mut panel = Inspector::pending(inputs, marker, None, cx);
+                let mut panel = Inspector::pending(inputs, marker, area_source, None, cx);
                 panel.orbit.plan = true;
                 panel.focus_quietly(initial_focus, window, cx);
                 panel.loaded(Ok(layout), cx);
