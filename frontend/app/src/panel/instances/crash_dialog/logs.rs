@@ -9,17 +9,18 @@ use axlauncher_ui::kit::base::MotionReveal;
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     ActiveTheme, Anchor, AnyElement, App, Context, DesignIcon, Disableable, Div, Entity,
-    InputState, QuietMenuItem, Render, Scrollbar, Task, UniformListScrollHandle, Window, div,
-    h_flex, library, motion, px, quiet_dropdown, secondary_button, uniform_list, v_flex,
+    InputState, ListHorizontalSizingBehavior, QuietMenuItem, Render, Scrollbar, Task,
+    UniformListScrollHandle, Window, div, h_flex, library, motion, px, quiet_dropdown,
+    secondary_button, uniform_list, v_flex,
 };
 use axlauncher_ui::{FocusHandle, KeyDownEvent, Modifiers, kit::base::actions::Cancel};
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
 mod consent;
-mod detail;
+mod row;
 mod search;
 mod source;
-use source::{File, Hit, Lines};
+use source::{File, Hit, Lines, Matches};
 
 const ROW_HEIGHT: axlauncher_ui::Pixels = px(24.);
 
@@ -33,11 +34,11 @@ pub(super) struct Reader {
     selected: usize,
     input: Entity<InputState>,
     searching: bool,
-    matches: Option<Vec<Hit>>,
+    matches: Option<Matches>,
     filter_task: Option<Task<()>>,
     copied: Option<Task<()>>,
     current: usize,
-    anchor: Option<usize>,
+    anchor: Option<Hit>,
     scroll: UniformListScrollHandle,
     filtered_scroll: UniformListScrollHandle,
 }
@@ -107,7 +108,11 @@ impl Reader {
     }
 
     fn select(&mut self, selected: usize, cx: &mut Context<'_, Self>) {
-        self.anchor = self.files.get(selected).and_then(File::evidence);
+        self.anchor = self
+            .files
+            .get(selected)
+            .and_then(File::evidence)
+            .map(Hit::start);
         self.open_file(selected, cx);
     }
 
@@ -119,7 +124,7 @@ impl Reader {
         {
             // Other clues can be opened from either tab in the compact guide.
             self.guide_tab.set(0);
-            self.anchor = location.line.checked_sub(1);
+            self.anchor = location.line.checked_sub(1).map(Hit::start);
             self.searching = false;
             self.open_file(selected, cx);
         }
@@ -199,7 +204,7 @@ impl Reader {
             .bg(cx.theme().muted)
             .py_1()
             .debug_selector(|| "crash-log-area".into());
-        if self.files[self.selected].lines().is_none() {
+        let Some(lines) = self.files[self.selected].lines() else {
             return area.child(
                 v_flex()
                     .px_3()
@@ -210,13 +215,17 @@ impl Reader {
                     .child(tr(cx, "crash.preparing-log"))
                     .child(axlauncher_ui::Skeleton::new().w_full().h(px(12.))),
             );
-        }
+        };
         if self.filter_task.is_some() {
             return area.child(axlauncher_ui::Skeleton::new().w_full().h(px(24.)));
         }
         if self.row_count() == 0 {
             return area.child(div().px_3().text_sm().child(tr(cx, "crash.no-matches")));
         }
+        let widest = self
+            .matches
+            .as_ref()
+            .map_or_else(|| lines.width_row(self.anchor), |matches| matches.widest);
         let scroll = self.active_scroll();
         let list = uniform_list(
             "crash-log-lines",
@@ -225,16 +234,15 @@ impl Reader {
                 range.filter_map(|row| reader.line(row, cx)).collect()
             }),
         )
+        .with_width_from_item(Some(widest))
+        .with_horizontal_sizing_behavior(ListHorizontalSizingBehavior::Unconstrained)
         .track_scroll(scroll)
         .size_full();
         area.child(list).child(
             div()
                 .absolute()
-                .right_0()
-                .top_0()
-                .bottom_0()
-                .w(Scrollbar::width())
-                .child(Scrollbar::vertical(scroll).viewport_from_layout()),
+                .inset_0()
+                .child(Scrollbar::new(scroll).viewport_from_layout()),
         )
     }
 }

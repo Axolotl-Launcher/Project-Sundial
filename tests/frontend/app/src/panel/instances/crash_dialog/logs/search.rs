@@ -10,9 +10,7 @@ fn on_screen(window: &mut VisualTestContext, text: &str) -> bool {
     let area = window.debug_bounds("crash-log-area").unwrap();
     window.update(|w, _| {
         accessibility_snapshots(w).iter().any(|node| {
-            node.label().is_some_and(|label| label.contains(text))
-                && node.visible()
-                && area.contains(&node.bounds().center())
+            node.value() == Some(text) && node.visible() && area.contains(&node.bounds().center())
         })
     })
 }
@@ -206,7 +204,7 @@ fn opening_a_clue_from_troubleshooting_reveals_the_log_in_compact_layout() -> gp
     });
     draw(&mut window);
     assert!(on_screen(&mut window, "ERROR console"));
-    app.read(|cx| assert_eq!(reader.read(cx).anchor, Some(1)));
+    app.read(|cx| assert_eq!(reader.read(cx).anchor.map(|hit| hit.line), Some(1)));
     app.quit();
     Ok(())
 }
@@ -225,7 +223,7 @@ fn the_match_counter_and_keyboard_jump_to_the_selected_unfiltered_line() -> gpui
     app.read(|cx| {
         let reader = reader.read(cx);
         assert!(!reader.search_open());
-        assert_eq!(reader.anchor, Some(3));
+        assert_eq!(reader.anchor.map(|hit| hit.line), Some(3));
         assert_eq!(reader.row_count(), 5);
     });
     assert!(on_screen(&mut window, "Error 模组"));
@@ -247,7 +245,7 @@ fn the_match_counter_and_keyboard_jump_to_the_selected_unfiltered_line() -> gpui
     app.read(|cx| {
         let reader = reader.read(cx);
         assert!(!reader.search_open());
-        assert_eq!(reader.anchor, Some(1));
+        assert_eq!(reader.anchor.map(|hit| hit.line), Some(1));
     });
     app.quit();
     Ok(())

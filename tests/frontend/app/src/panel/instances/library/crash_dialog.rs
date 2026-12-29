@@ -10,7 +10,7 @@ use axlauncher_core::desktop::{
     events::EventScope,
     launching::{LaunchFailureKind, LaunchOutcome},
 };
-use axlauncher_ui::{WindowExt, accessibility_snapshots};
+use axlauncher_ui::{Role, WindowExt, accessibility_snapshots};
 
 fn choose(window: &mut VisualTestContext, key: &'static str) {
     window.run_until_parked();
@@ -27,17 +27,36 @@ fn choose(window: &mut VisualTestContext, key: &'static str) {
     window.run_until_parked();
 }
 
-fn progress(window: &mut VisualTestContext) -> bool {
+fn check_java_steps(window: &mut VisualTestContext) {
+    window.update(|w, cx| w.draw(cx).clear(cx));
+    let steps = window.debug_bounds("crash-steps").unwrap();
     window.update(|w, cx| {
-        w.draw(cx).clear(cx);
-        accessibility_snapshots(w)
-            .into_iter()
-            .any(|n| n.visible() && n.value() == Some("1 / 3"))
-    })
+        let nodes = accessibility_snapshots(w);
+        for key in ["crash.check-java", "crash.choose-java", "crash.test-start"] {
+            let label = tr(cx, key);
+            let text = nodes
+                .iter()
+                .find(|node| node.visible() && node.value() == Some(label))
+                .unwrap_or_else(|| panic!("Missing suggestion {key}"));
+            assert_eq!(text.role(), Some(Role::Label));
+            assert!(steps.contains(&text.bounds().center()), "{key}");
+            assert!(text.bounds().right() <= steps.right(), "{key}");
+            assert!(
+                !nodes
+                    .iter()
+                    .any(|n| n.visible() && n.label() == Some(label))
+            );
+        }
+        assert!(!nodes.iter().any(|node| {
+            node.visible()
+                && node.role() == Some(Role::ProgressIndicator)
+                && node.label() == Some(tr(cx, "crash.guide"))
+        }));
+    });
 }
 
 #[test]
-fn details_reopens_failed_attempt_and_keeps_steps_across_tabs_and_themes() {
+fn details_shows_read_only_steps_across_tabs_themes_and_reopening() {
     let root = tempfile::tempdir().unwrap();
     let lifecycle = DesktopLifecycle::start().unwrap();
     let (app, view, mut window) = library_window(root.path(), &lifecycle);
@@ -55,14 +74,15 @@ fn details_reopens_failed_attempt_and_keeps_steps_across_tabs_and_themes() {
     let diagnosis = window.debug_bounds("crash-diagnosis").unwrap();
     let steps = window.debug_bounds("crash-steps").unwrap();
     assert!(diagnosis.right() <= steps.left());
-    choose(&mut window, "crash.check-java");
-    assert!(progress(&mut window));
+    window.simulate_click(steps.center(), Modifiers::default());
+    window.run_until_parked();
+    check_java_steps(&mut window);
     app.update(|cx| Palette::Light.apply(cx));
     window.simulate_resize(size(px(640.), px(550.)));
     wait_for(&mut window, "crash-tab-body");
     assert!(window.debug_bounds("crash-steps").is_none());
     choose(&mut window, "crash.guide");
-    assert!(progress(&mut window));
+    check_java_steps(&mut window);
     check_languages_and_resize(&mut window);
     window.simulate_keystrokes("escape");
     window.run_until_parked();
@@ -71,7 +91,7 @@ fn details_reopens_failed_attempt_and_keeps_steps_across_tabs_and_themes() {
     click(&mut window, "row-details:Alpha");
     window.run_until_parked();
     window.update(|w, cx| assert!(w.has_active_dialog(cx), "Details did not open"));
-    assert!(progress(&mut window));
+    check_java_steps(&mut window);
     choose(&mut window, "crash.java");
     wait_for(&mut window, "instance-settings");
     app.quit();
@@ -87,21 +107,21 @@ fn check_languages_and_resize(window: &mut VisualTestContext) {
         check_compact_labels(window);
         choose(window, "crash.diagnosis");
         choose(window, "crash.guide");
-        assert!(progress(window));
+        check_java_steps(window);
     }
     window.simulate_resize(size(px(1128.), px(720.)));
     wait_for(window, "crash-split");
-    assert!(progress(window));
+    check_java_steps(window);
     window.simulate_resize(size(px(640.), px(550.)));
     wait_for(window, "crash-tab-body");
-    assert!(progress(window));
+    check_java_steps(window);
 }
 
 fn check_compact_labels(window: &mut VisualTestContext) {
     window.update(|w, cx| {
         w.draw(cx).clear(cx);
         let nodes = accessibility_snapshots(w);
-        for key in ["crash.check-java", "crash.java", "crash.retry"] {
+        for key in ["crash.java", "crash.retry"] {
             let node = nodes
                 .iter()
                 .find(|n| n.visible() && n.label() == Some(tr(cx, key)))
@@ -154,8 +174,7 @@ fn tile_details_stays_in_the_library_and_cannot_act_on_a_new_attempt() {
     click(&mut window, "tile-details:Alpha");
     wait_for(&mut window, "crash-split");
     assert_eq!(app.read(|cx| view.read(cx).page), super::Page::Instances);
-    choose(&mut window, "crash.check-java");
-    assert!(progress(&mut window));
+    check_java_steps(&mut window);
 
     fail_with_java(&view, &mut window);
     choose(&mut window, "crash.java");
@@ -164,7 +183,7 @@ fn tile_details_stays_in_the_library_and_cannot_act_on_a_new_attempt() {
     window.simulate_keystrokes("escape");
     click(&mut window, "tile-details:Alpha");
     wait_for(&mut window, "crash-split");
-    assert!(!progress(&mut window));
+    check_java_steps(&mut window);
     window.simulate_keystrokes("escape");
     window.update(|w, cx| {
         view.update(cx, |view, cx| {

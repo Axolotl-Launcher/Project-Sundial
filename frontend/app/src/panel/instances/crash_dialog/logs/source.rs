@@ -4,7 +4,7 @@
 //! Immutable snapshots indexed only once, when their file is first opened.
 
 use axlauncher_core::desktop::diagnostics::{LogPreview, RunReport};
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 type Read = Box<dyn FnOnce() -> Lines + Send>;
 
@@ -107,10 +107,94 @@ pub(super) struct Hit {
     pub(super) offset: usize,
 }
 
+impl Hit {
+    pub(super) fn start(line: usize) -> Self {
+        Self { line, offset: 0 }
+    }
+}
+
+pub(super) struct Matches {
+    pub(super) hits: Vec<Hit>,
+    pub(super) widest: usize,
+}
+
+// Bound shaping work even if a log contains a whole document on one line.
+fn preview_range(line: &str, offset: usize) -> Range<usize> {
+    // Preserve normal timestamp and stream prefixes for matches near the start.
+    let start = if offset <= 32 {
+        0
+    } else {
+        line.floor_char_boundary(offset - 16)
+    };
+    let end = line.floor_char_boundary((start + 512).min(line.len()));
+    start..end
+}
+
+pub(super) fn excerpt(line: &str, offset: usize) -> String {
+    let Range { start, end } = preview_range(line, offset);
+    let mut text = String::with_capacity(end - start + 6);
+    if start > 0 {
+        text.push('…');
+    }
+    text.push_str(&line[start..end]);
+    if end < line.len() {
+        text.push('…');
+    }
+    text
+}
+
+// UniformList measures one representative row with the active font. Estimate
+// its index during the existing scan so scrolling never rescans the log.
+#[derive(Clone, Copy, Default)]
+struct RowWidth {
+    row: usize,
+    columns: usize,
+}
+
+impl RowWidth {
+    fn measure(row: usize, line: &str, offset: usize) -> Self {
+        let range = preview_range(line, offset);
+        let clipped = usize::from(range.start > 0) + usize::from(range.end < line.len());
+        Self {
+            row,
+            columns: estimated_columns(&line[range]) + clipped,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Widest {
+    first: RowWidth,
+    second: RowWidth,
+}
+
+impl Widest {
+    fn consider(&mut self, candidate: RowWidth) {
+        if candidate.columns > self.first.columns {
+            self.second = self.first;
+            self.first = candidate;
+        } else if candidate.columns > self.second.columns {
+            self.second = candidate;
+        }
+    }
+}
+
+fn estimated_columns(preview: &str) -> usize {
+    if preview.is_ascii() {
+        return preview.len();
+    }
+    // Approximate wide glyphs in CJK text, keeping the common ASCII path cheap.
+    preview
+        .chars()
+        .map(|ch| if ch.len_utf8() >= 3 { 2 } else { 1 })
+        .sum()
+}
+
 /// Keep a single copy of each snapshot. Even empty lines can be numerous.
 pub(super) struct Lines {
     content: Content,
     starts: Vec<usize>,
+    widest: Widest,
 }
 
 impl Lines {
@@ -126,12 +210,42 @@ impl Lines {
     }
 
     fn index(content: Content) -> Self {
-        let text = content.text();
-        let starts = std::iter::once(0)
-            .chain(text.match_indices('\n').map(|(index, _)| index + 1))
-            .take_while(|&index| index < text.len())
-            .collect();
-        Self { content, starts }
+        let mut starts = Vec::new();
+        let mut widest = Widest::default();
+        let mut start = 0;
+        for raw in content.text().split_inclusive('\n') {
+            widest.consider(RowWidth::measure(starts.len(), without_newline(raw), 0));
+            starts.push(start);
+            start += raw.len();
+        }
+        Self {
+            content,
+            starts,
+            widest,
+        }
+    }
+
+    // A jump to a late match can shorten the widest row. The remaining rows
+    // must still be able to scroll to their ends.
+    pub(super) fn width_row(&self, anchor: Option<Hit>) -> usize {
+        let widest = self.widest.first;
+        let Some(hit) = anchor.filter(|hit| hit.offset > 0) else {
+            return widest.row;
+        };
+        let Some(line) = self.get(hit.line) else {
+            return widest.row;
+        };
+        let other = if hit.line == widest.row {
+            self.widest.second
+        } else {
+            widest
+        };
+        let selected = RowWidth::measure(hit.line, line, hit.offset);
+        if selected.columns > other.columns {
+            hit.line
+        } else {
+            other.row
+        }
     }
 
     pub(super) fn len(&self) -> usize {
@@ -145,12 +259,7 @@ impl Lines {
             .get(index + 1)
             .copied()
             .unwrap_or(self.content.text().len());
-        let line = &self.content.text()[start..end];
-        Some(
-            line.strip_suffix("\r\n")
-                .or_else(|| line.strip_suffix('\n'))
-                .unwrap_or(line),
-        )
+        Some(without_newline(&self.content.text()[start..end]))
     }
 
     pub(super) fn small_enough_for_live_filter(&self) -> bool {
@@ -169,21 +278,36 @@ impl Lines {
         text
     }
 
-    pub(super) fn matches(&self, query: &str) -> Vec<Hit> {
+    pub(super) fn matches(&self, query: &str) -> Matches {
         let mut ascii = String::new();
-        self.content
+        let mut widest = RowWidth::default();
+        let hits = self
+            .content
             .text()
             .lines()
             .enumerate()
-            .filter_map(|(index, line)| {
-                let offset = match_offset(line, query, &mut ascii)?;
-                Some(Hit {
-                    line: index,
-                    offset,
-                })
+            .filter_map(|(line, text)| {
+                let offset = match_offset(text, query, &mut ascii)?;
+                Some((text, Hit { line, offset }))
             })
-            .collect()
+            .enumerate()
+            .map(|(row, (text, hit))| {
+                let width = RowWidth::measure(row, text, hit.offset);
+                widest = std::cmp::max_by_key(widest, width, |candidate| candidate.columns);
+                hit
+            })
+            .collect();
+        Matches {
+            hits,
+            widest: widest.row,
+        }
     }
+}
+
+fn without_newline(line: &str) -> &str {
+    line.strip_suffix("\r\n")
+        .or_else(|| line.strip_suffix('\n'))
+        .unwrap_or(line)
 }
 
 fn match_offset(line: &str, query: &str, ascii: &mut String) -> Option<usize> {

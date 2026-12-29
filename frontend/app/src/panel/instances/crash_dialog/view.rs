@@ -59,7 +59,8 @@ pub(super) fn show(
                 .border_l_1()
                 .border_color(cx.theme().border)
                 .gap_4()
-                .child(checklist(&guide, window, cx))
+                .child(Label::new(tr(cx, "crash.guide")).font_weight(FontWeight::BOLD))
+                .child(suggestions(&guide, cx))
                 .child(actions::buttons(&guide, window, cx));
             body.child(
                 h_flex()
@@ -112,7 +113,7 @@ fn pages(
     let page = if tab.get() == 0 {
         page.child(diagnosis(guide, reader, height, window, cx))
     } else {
-        page.child(checklist(guide, window, cx))
+        page.child(suggestions(guide, cx))
     };
     v_flex()
         .gap_3()
@@ -191,8 +192,8 @@ fn without_report(guide: &Guide, cx: &App) -> (String, Option<String>) {
     (message, detail)
 }
 
-fn checklist(guide: &Guide, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
-    scroll_panel("crash-checklist", steps::checklist(guide, window, cx))
+fn suggestions(guide: &Guide, cx: &App) -> impl IntoElement + use<> {
+    scroll_panel("crash-suggestions", steps::suggestions(guide, cx))
 }
 
 fn scroll_panel(id: &'static str, body: Div) -> impl IntoElement + use<> {

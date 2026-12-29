@@ -12,7 +12,6 @@ use axlauncher_ui::kit::base::{Transition, TransitionId, transition};
 use axlauncher_ui::{
     ActiveTheme, App, Button, ElementId, Global, Window, compact_secondary_button, motion,
 };
-use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -64,7 +63,7 @@ pub(super) type Handler = Rc<dyn Fn(Action, &mut Window, &mut App)>;
 pub(in crate::panel) struct Attempt {
     scope: Option<EventScope>,
     outcome: LaunchOutcome,
-    completed: Rc<Cell<[bool; 3]>>,
+    identity: Rc<()>,
 }
 
 impl Attempt {
@@ -72,12 +71,12 @@ impl Attempt {
         Self {
             scope,
             outcome,
-            completed: Rc::new(Cell::new([false; 3])),
+            identity: Rc::new(()),
         }
     }
 
     pub(super) fn same_attempt(&self, other: &Self) -> bool {
-        Rc::ptr_eq(&self.completed, &other.completed)
+        Rc::ptr_eq(&self.identity, &other.identity)
     }
 
     fn report(&self) -> Option<std::sync::Arc<diagnostics::RunReport>> {

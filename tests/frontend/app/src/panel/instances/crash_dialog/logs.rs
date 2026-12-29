@@ -191,7 +191,7 @@ fn keyboard_filter_cycles_matches_and_escape_returns_to_diagnosis() -> gpui::Res
         let reader = reader.read(cx);
         assert!(!reader.searching);
         assert_eq!(reader.row_count(), 5);
-        assert_eq!(reader.anchor, Some(1));
+        assert_eq!(reader.anchor.map(|hit| hit.line), Some(1));
     });
     window.simulate_keystrokes("escape");
     draw(&mut window);
@@ -238,7 +238,7 @@ fn switching_logs_and_revealing_evidence_supersede_pending_filters() -> gpui::Re
     draw(&mut window);
     app.read(|cx| {
         let reader = reader.read(cx);
-        assert_eq!(reader.anchor, Some(3));
+        assert_eq!(reader.anchor.map(|hit| hit.line), Some(3));
         assert_eq!(
             reader.visible_text(),
             "first\nERROR [player]\ncontext\nError 模组\nlast"

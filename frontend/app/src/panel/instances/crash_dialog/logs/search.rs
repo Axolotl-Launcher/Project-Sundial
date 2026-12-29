@@ -1,16 +1,16 @@
 // SPDX-FileCopyrightText: 2026 Axolotl Team
 // SPDX-License-Identifier: GPL-3.0-only
 
-use super::{File, Hit, Lines, ROW_HEIGHT, Reader, UniformListScrollHandle, tr};
+use super::{File, Lines, Matches, ROW_HEIGHT, Reader, UniformListScrollHandle, tr};
 use axlauncher_ui::prelude::*;
 use axlauncher_ui::{
     App, AppContext, Button, Context, DesignIcon, Disableable, Div, Focusable, InputEvent,
-    Modifiers, ScrollStrategy, Task, Window, compact_secondary_button, div, h_flex, library, px,
-    search_input,
+    Modifiers, ScrollStrategy, Task, Window, compact_secondary_button, div, h_flex, library, point,
+    px, search_input,
 };
 use std::sync::Arc;
 
-fn background_filter(lines: Arc<Lines>, query: String, cx: &App) -> Task<Vec<Hit>> {
+fn background_filter(lines: Arc<Lines>, query: String, cx: &App) -> Task<Matches> {
     // Coalesce quick edits before starting an expensive full scan. Dropping
     // the old task during the delay also drops the pending search.
     let pause = lines.debounce_filter().then(|| {
@@ -23,6 +23,12 @@ fn background_filter(lines: Arc<Lines>, query: String, cx: &App) -> Task<Vec<Hit
         }
         lines.matches(&query)
     })
+}
+
+fn reset_horizontal(scroll: &UniformListScrollHandle) {
+    let state = scroll.0.borrow();
+    let handle = &state.base_handle;
+    handle.set_offset(point(px(0.), handle.offset().y));
 }
 
 fn row_visible(scroll: &UniformListScrollHandle, row: usize) -> bool {
@@ -91,7 +97,7 @@ impl Reader {
         let (scroll, selected) = if self.matches.is_some() {
             (&self.filtered_scroll, Some(self.current))
         } else {
-            (&self.scroll, self.anchor)
+            (&self.scroll, self.anchor.map(|hit| hit.line))
         };
         // The split view and the compact view have different heights. Ask for
         // a non-strict reveal only if the user was still looking at this row.
@@ -102,9 +108,10 @@ impl Reader {
     }
 
     pub(super) fn scroll_to_anchor(&self) {
-        if let Some(index) = self.anchor {
+        reset_horizontal(&self.scroll);
+        if let Some(hit) = self.anchor {
             self.scroll
-                .scroll_to_item_strict(index, ScrollStrategy::Center);
+                .scroll_to_item_strict(hit.line, ScrollStrategy::Center);
         } else {
             self.scroll.scroll_to_bottom();
         }
@@ -129,6 +136,7 @@ impl Reader {
         let Some(lines) = file.lines().cloned() else {
             return;
         };
+        reset_horizontal(&self.filtered_scroll);
         self.filtered_scroll
             .scroll_to_item_strict(0, ScrollStrategy::Top);
         if lines.small_enough_for_live_filter() {
@@ -144,14 +152,19 @@ impl Reader {
         }));
     }
 
-    fn filtered(&mut self, matches: Vec<Hit>, cx: &mut Context<'_, Self>) {
+    fn filtered(&mut self, matches: Matches, cx: &mut Context<'_, Self>) {
         self.matches = Some(matches);
         self.filter_task = None;
         cx.notify();
     }
 
     fn step_match(&mut self, previous: bool, cx: &mut Context<'_, Self>) {
-        let Some(count) = self.matches.as_ref().map(Vec::len).filter(|&n| n > 0) else {
+        let Some(count) = self
+            .matches
+            .as_ref()
+            .map(|matches| matches.hits.len())
+            .filter(|&n| n > 0)
+        else {
             return;
         };
         self.current = if previous {
@@ -159,6 +172,7 @@ impl Reader {
         } else {
             (self.current + 1) % count
         };
+        reset_horizontal(&self.filtered_scroll);
         self.filtered_scroll
             .scroll_to_item(self.current, ScrollStrategy::Center);
         cx.notify();
@@ -168,18 +182,14 @@ impl Reader {
         let Some(hit) = self
             .matches
             .as_ref()
-            .and_then(|rows| rows.get(self.current))
+            .and_then(|matches| matches.hits.get(self.current))
         else {
             return false;
         };
-        self.show_context_at(hit.line, cx);
-        true
-    }
-
-    pub(super) fn show_context_at(&mut self, index: usize, cx: &mut Context<'_, Self>) {
-        self.anchor = Some(index);
+        self.anchor = Some(*hit);
         self.close_search(cx);
         self.scroll_to_anchor();
+        true
     }
 
     pub(super) fn row_count(&self) -> usize {
@@ -193,13 +203,13 @@ impl Reader {
                     .and_then(File::lines)
                     .map_or(0, |lines| lines.len())
             },
-            Vec::len,
+            |matches| matches.hits.len(),
         )
     }
 
     pub(super) fn line_index(&self, row: usize) -> Option<usize> {
         match &self.matches {
-            Some(rows) => rows.get(row).map(|hit| hit.line),
+            Some(matches) => matches.hits.get(row).map(|hit| hit.line),
             None => (row < self.row_count()).then_some(row),
         }
     }
@@ -235,10 +245,10 @@ impl Reader {
         if self.filter_task.is_some() {
             return String::new();
         }
-        let Some(hits) = &self.matches else {
+        let Some(matches) = &self.matches else {
             return source.unfiltered();
         };
-        let mut lines = hits.iter().filter_map(|hit| source.get(hit.line));
+        let mut lines = matches.hits.iter().filter_map(|hit| source.get(hit.line));
         let mut text = lines.next().unwrap_or_default().to_owned();
         for line in lines {
             text.push('\n');
@@ -283,7 +293,7 @@ impl Reader {
                     .child(search_input(&self.input, true, false, cx).cleanable(true)),
             );
         let (count, status) = if let Some(matches) = &self.matches {
-            let count = matches.len();
+            let count = matches.hits.len();
             let current = (self.current + 1).min(count);
             (count, format!("{current} / {count}"))
         } else if self.filter_task.is_some() {
